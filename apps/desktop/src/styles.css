@@ -4699,7 +4699,11 @@ body { min-width: 760px; min-height: 540px; }
 }
 .replace-project-prompt :focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 /* The unsaved-changes prompt's choices: one even row (Cancel, Save first, Discard). */
-.replace-project-prompt .unsaved-changes-actions { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+/* Each label on one line, the row's buttons the same height, right-aligned; the prompt is wide enough for the
+   longest pair of labels ("Save Local Project, then create it", "Discard everything and create it"). */
+.replace-project-prompt.unsaved-changes-prompt { max-width: 660px; }
+.replace-project-prompt .unsaved-changes-actions { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: max-content; justify-content: end; }
+.replace-project-prompt .unsaved-changes-actions button { white-space: nowrap; }
 /* The units dialog's Preset line: the label and its select side by side with a gap, so that the
    select's focus ring does not cover the label. */
 .project-units-dialog .project-units-preset { display: inline-flex; align-items: center; gap: var(--space-4); }

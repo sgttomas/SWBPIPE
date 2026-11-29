@@ -77,7 +77,7 @@ export function UnsavedChangesPrompt({ prompt }: { prompt: UnsavedChangesPromptS
         aria-modal="true"
         aria-labelledby="unsaved-changes-title"
         aria-describedby="unsaved-changes-detail"
-        className="replace-project-prompt panel"
+        className="replace-project-prompt unsaved-changes-prompt panel"
         data-testid="unsaved-changes-prompt"
       >
         <h2 id="unsaved-changes-title">
