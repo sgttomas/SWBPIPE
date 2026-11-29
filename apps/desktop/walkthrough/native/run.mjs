@@ -13,18 +13,19 @@
 //
 // Journeys (--journey a,b; without it, the first three), each one launch in its own new throwaway home:
 //
-//   solve-and-results  20  The bundled demonstration model: Run, the progress, the Results stage and each of its
+//   solve-and-results  20  The bundled demonstration model: Run, the progress (its Details opened, then Escape), the Results stage and each of its
 //                          panels, the filter to a support's rows, a row chosen and its place in the viewport, Key
 //                          results and each of its views, the Evidence tab, the Analyze page, the Issues drawer.
 //   report             21  Solved, then the Review stage, the Report tab, "Load for…" where offered, the composer,
-//                          Render (local private), the preview, Open in a window (what its protocol served the
+//                          Render with its defaults (working, its outcome, the Report packet), Render (local private), the preview, Open in a window (what its protocol served the
 //                          window recorded; fails unless it opened and was served the render; then closed), Save Shareable Report Package… to its release dialog
 //                          and its Cancel, Save Report Package… answered by the queued chooser, the outcome list.
 //                          Print is not pressed.
 //   exports            22  Solved, then the Exports page, top to foot.
 //   reference-system   23  Named alone (its solve is long, as evidence-journeys.mjs keeps it apart): File > Open Model
 //                          Document… of the reference system fixture, Run, the standing, the health line, Results,
-//                          Report.
+//                          Report, Render with its defaults (working, its outcome, the Report packet), Render (local
+//                          private) and its preview.
 //   prepared-project   24  A model document placed in the throwaway home before launch (the journey's `place`),
 //                          opened by File > Open Model Document…: the start other journeys build on.
 //   refused-stored-run 25  A local project store placed before launch, its saved run's record binding the result

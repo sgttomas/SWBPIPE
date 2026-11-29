@@ -1824,6 +1824,63 @@ fieldset.viewport-intent-controls {
   grid-column: 1 / -1;
 }
 
+/* A sentence in an action row (an output gate's refusal, a notice) takes the whole row, so it
+   never squeezes the short summary beside it into a column one character wide. */
+.report-actions > p {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+
+/* What the export check decided, in words, with its key=value line under a closed Details
+   (DEL-08-01); the rendered report's preview at a size a page can be read at. */
+.report-check {
+  display: grid;
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
+  min-width: 0;
+}
+.report-check p { margin: 0; overflow-wrap: anywhere; }
+.report-check-withheld {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  color: var(--ui-warning-text);
+  border: var(--border-width-hairline) solid var(--ui-warning-border);
+  border-radius: var(--radius-control);
+  background: var(--ui-warning-surface);
+}
+.report-check-details > summary { color: var(--ui-muted); cursor: pointer; font-size: var(--type-size-caption); }
+.report-check-details[open] > summary { margin-bottom: var(--space-3); }
+.report-check-details > p, .report-check-details .report-list span { color: var(--ui-muted); font-size: var(--type-size-caption); overflow-wrap: anywhere; }
+/* The package row: its tick box and its two buttons wrap as a row, so no button is squeezed to a
+   column three lines tall. */
+.report-actions[data-testid="report-package-controls"] { display: flex; flex-wrap: wrap; }
+/* The report panel's lines of identifiers and hashes (a package save's receipt, the render's hash)
+   wrap at any character rather than run past the panel's edge. */
+.rendered-report-panel .report-list > span,
+[data-testid="report-package-save-status"] > span { min-width: 0; overflow-wrap: anywhere; }
+/* A notice of the Report page (what a package leaves out, a source that cannot be packaged) runs
+   across the page above the two report columns. The source notice comes between the two panels in
+   the document (App.tsx), so `order` lifts it, after the comparison notice, above both; without it
+   the grid would put the rendered report alone in the first row and push the packet below the fold. */
+.workspace-dock-section[data-testid="workspace-section-report"] > [data-testid="report-comparison-package-notice"],
+.workspace-dock-section[data-testid="workspace-section-report"] > [data-testid="report-package-source-unavailable"] {
+  grid-column: 1 / -1;
+}
+.workspace-dock-section[data-testid="workspace-section-report"] > [data-testid="report-comparison-package-notice"] { order: -2; }
+.workspace-dock-section[data-testid="workspace-section-report"] > [data-testid="report-package-source-unavailable"] { order: -1; }
+.report-check-working { margin: 0 0 var(--space-4); color: var(--ui-info-text); }
+.report-check-reasons { display: grid; gap: var(--space-2); margin: var(--space-3) 0 0; padding-inline-start: var(--space-6); color: var(--ui-muted); font-size: var(--type-size-caption); overflow-wrap: anywhere; }
+.rendered-report-preview {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  height: max(32rem, calc(100vh - 10rem));
+  margin-top: var(--space-4);
+  border: var(--border-width-hairline) solid var(--ui-border);
+  border-radius: var(--radius-control);
+}
+
 .controlled-export-control {
   display: grid;
   gap: 6px;
@@ -3710,6 +3767,13 @@ body { min-width: 760px; min-height: 540px; }
 .workspace-dock-section { grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr)); gap: 8px; }
 .workspace-dock-section[data-testid="workspace-section-operations"] { display: block; }
 .workspace-dock-section.inactive, .workspace-dock-section[data-testid="workspace-section-operations"].inactive { display: none; }
+/* The Report page has two columns, the rendered report and the report packet, whatever notices
+   run across the page above them: an auto-fit grid would keep an empty third track for a notice
+   that spans the row. The rendered report, whose preview is read as a page, takes the wider one. */
+.workspace-dock-section[data-testid="workspace-section-report"] { grid-template-columns: minmax(0, 3fr) minmax(min(100%, 300px), 2fr); }
+@media (max-width: 900px) {
+  .workspace-dock-section[data-testid="workspace-section-report"] { grid-template-columns: minmax(0, 1fr); }
+}
 .operation-tabs { display: flex; flex-wrap: wrap; gap: 4px; background: #f7f9f8; padding-bottom: 6px; border-bottom: 1px solid #d6ded9; }
 .operation-tool-page { min-width: 0; margin-top: 8px; }
 .operation-tool-page[hidden] { display: none; }
@@ -4664,19 +4728,22 @@ body { min-width: 760px; min-height: 540px; }
   overflow-wrap: anywhere;
 }
 
-/* Solve progress panel (DEL-07-07 Design `solve-progress-panel.md`): a raised
-   card over the workspace's bottom-right corner, above the status bar. */
+/* Solve progress panel (DEL-07-07): a raised card over the workspace's bottom-right corner,
+   above the status bar. The header (with Close once the job has ended) and the Cancel row stay
+   put; only the body between them scrolls. An ended job's card is narrower and short: its events
+   and progress basis are folded under Details. */
 .solve-progress-panel {
   position: fixed;
   z-index: 55;
   right: var(--space-5);
   bottom: calc(var(--layout-statusBar) + var(--space-4));
-  display: grid;
+  display: flex;
+  flex-direction: column;
   gap: var(--space-3);
   box-sizing: border-box;
   width: min(420px, calc(100vw - 2 * var(--space-5)));
   max-height: min(60vh, 520px);
-  overflow: auto;
+  overflow: hidden;
   padding: var(--space-4) var(--space-5);
   color: var(--ui-text);
   background: var(--surface-raised);
@@ -4685,13 +4752,22 @@ body { min-width: 760px; min-height: 540px; }
   box-shadow: var(--elevation-2);
   font-size: var(--type-size-chip);
 }
-.solve-progress-header { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); }
-.solve-progress-header h2 { margin: 0; font-size: var(--type-size-caption); }
-.solve-progress-header code { overflow: hidden; color: var(--ui-muted); text-overflow: ellipsis; white-space: nowrap; }
+/* An ended card is short enough, even with its Details open (its body then scrolls), to clear the
+   foot of the Key results card above it at the product's window sizes. */
+.solve-progress-panel.finished { width: min(340px, calc(100vw - 2 * var(--space-5))); max-height: min(30vh, 280px); }
+.solve-progress-header { display: flex; flex: none; align-items: center; gap: var(--space-3); }
+.solve-progress-header h2 { flex: none; margin: 0; font-size: var(--type-size-caption); }
+.solve-progress-job { flex: none; color: var(--ui-muted); overflow-wrap: anywhere; }
+.solve-progress-header .solve-progress-close { flex: none; width: auto; min-height: var(--layout-control); margin: 0 0 0 auto; padding: 0 var(--space-3); }
+.solve-progress-body { display: grid; flex: 1 1 auto; gap: var(--space-3); min-height: 0; overflow: auto; }
 .solve-progress-state { display: grid; gap: var(--space-1); margin: 0; overflow-wrap: anywhere; }
 .solve-progress-basis, .solve-progress-line { margin: 0; color: var(--ui-muted); overflow-wrap: anywhere; }
 .solve-progress-events { display: grid; gap: var(--space-2); margin: 0; padding-inline-start: var(--space-5); overflow-wrap: anywhere; }
-.solve-progress-actions { display: flex; justify-content: flex-end; gap: var(--space-3); }
+.solve-progress-details { display: grid; gap: var(--space-2); }
+.solve-progress-details > summary { color: var(--ui-muted); cursor: pointer; }
+.solve-progress-details[open] > summary { margin-bottom: var(--space-2); }
+.solve-progress-details > .solve-progress-basis { margin-bottom: var(--space-2); }
+.solve-progress-actions { display: flex; flex: none; justify-content: flex-end; gap: var(--space-3); }
 .solve-progress-actions [aria-disabled="true"] { opacity: 0.6; cursor: default; }
 
 /* On-demand model checks (DEL-04-06 Design `on-demand-model-checks.md`). */

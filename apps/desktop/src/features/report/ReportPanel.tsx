@@ -1,6 +1,6 @@
 import type { PreviewComparisonUnavailable } from "../comparison/withinRunComparison";
 import { N_INTENSIFIED, PREVIEW_INTENSIFIED_KIND } from "../results/knownSemanticLimitations";
-import { LoadReferenceOutputGate } from "../results/LoadReferenceOutputGate";
+import { LoadReferenceOutputGate, outputGateRefuses } from "../results/LoadReferenceOutputGate";
 import { componentBodyNotices } from "../results/componentBody";
 import { analysisResultHashScope } from "../results/analysisResultHashScope";
 import { Download, FileText } from "lucide-react";
@@ -19,6 +19,7 @@ import type {
 } from "../../types";
 import { buildUnitDisplaySummary, DEC018_UNIT_SYSTEM_REF } from "./renderableReportInput";
 import { controlReportDomAndJson } from "./reportRedactionProjector";
+import { packetSummaryWords, packetWithheldWords } from "./reportCheckWords";
 import { isSpringHangerSupport, springHangerKind } from "./springHangerSupport";
 import type { NumericalHealthView } from "../results/numericalHealth";
 import { reportLineText } from "../results/numericalHealthText";
@@ -120,15 +121,12 @@ export function ReportPanel({
         </ControlledExportLink>
         </LoadReferenceOutputGate>
             <span data-testid="report-export-summary">
-              {exportPacket
-                ? `${exportPacket.selected_result_refs.length} refs; ${exportPacket.diagnostic_refs.length} diagnostics; no private payload`
-                : "not available"}
+              {exportPacket ? packetSummaryWords(exportPacket.selected_result_refs.length, exportPacket.diagnostic_refs.length, controlledReport.summary.redacted_count) : "not available"}
             </span>
           </div>
           {controlledReport.summary.redacted_count > 0 ? (
             <p className="muted" data-testid="report-redaction-blocked">
-              Raw report DOM suppressed by redaction controls; the sanitized JSON packet is available above (
-              {controlledReport.summary.redacted_count} redacted values).
+              {packetWithheldWords(controlledReport.summary.redacted_count, !outputGateRefuses(result, "report"))}
             </p>
           ) : (
           <div className="report-list" data-testid="report-packet-body">
@@ -286,7 +284,7 @@ export function ReportPanel({
       ) : (
         <p className="muted" data-testid="report-redaction-blocked">
           {result && controlledReport?.blocked
-            ? `Report exposure blocked by redaction controls (${controlledReport.summary.finding_count} findings).`
+            ? `The report packet is not shown: the export check stopped it (${controlledReport.summary.finding_count} ${controlledReport.summary.finding_count === 1 ? "finding" : "findings"}). Nothing of it is listed here or offered for saving.`
             : "Run the bounded preview mechanics path to assemble a report packet from computed result and diagnostic IDs."}
         </p>
       )}
