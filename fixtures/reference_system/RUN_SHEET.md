@@ -586,7 +586,7 @@ minute, halves up. Step solve's press is entry; the solve itself is given a wait
 of 2 minutes, for the solve to run and its key results to show, which is waiting, not entry.
 The estimate does not count moving between stages and pages, the 34 cycles or waiting for a
 batch's validation. It is not a measurement. A timed entry records the entry time and the
-solve waiting time separately; their sum is compared with the threshold.
+solve waiting time separately; their sum is stated beside the 30-minute aim.
 
 | Step | Entries | Presses | Cycles | Arithmetic | Estimate (min) |
 |---|---|---|---|---|---|
@@ -676,5 +676,5 @@ How the larger counts arise:
   once.
 
 The estimate of about 76 minutes (74 entry and 2 solve waiting) is about 2.5 times the
-provisional 30. The four largest steps are rows (22), states (12.75), regions (9.25) and
+30-minute aim. The four largest steps are rows (22), states (12.75), regions (9.25) and
 material (6).

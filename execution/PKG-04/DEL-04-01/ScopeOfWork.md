@@ -45,7 +45,7 @@ A kernel result is a numerical statement about the discrete linear model it was 
 - **REQ-003** — The kernel assembles the global stiffness of the frame system (SOW-005; PRD §12.2).
 - **REQ-004** — The kernel transforms between local and global frame representations by the direction cosines of validated local axes (SOW-005; PRD §12.2, FR-SOL-002).
 - **REQ-005** — The kernel applies the restraints, including a restraint along an authored direction, and the prescribed displacements it is given. Which restraints a model may carry, and what they mean, is DEL-04-03's and DEL-04-04's (PRD §12.2).
-- **REQ-006** — The kernel solves through a sparse interface built for sparse numerical performance and reproducible results on practical piping models (SOW-035). No kernel-level time or memory limit is decided: the release limits are exit criterion 9's, measured by DEL-04-05.
+- **REQ-006** — The kernel solves through a sparse interface built for sparse numerical performance and reproducible results on practical piping models (SOW-035). No kernel-level time or memory limit is decided: exit criterion 9 states the sizes DEL-04-05 measures and sets no limit on the kernel.
 - **REQ-007** — Kernel inputs and outputs are unit-aware and dimensionally checked (`docs/CONTRACT.md` OPS-K-UNIT-1).
 - **REQ-008** — A missing or invalid solve-required value is an explicit finding. The kernel supplies no default (`docs/CONTRACT.md` OPS-K-DATA-2; PRD §5.5).
 - **REQ-009** — Kernel outputs are mechanics only. They carry no rule-pack acceptability, compliance or approval meaning (`docs/CONTRACT.md` OPS-K-MECH-2; PRD §21.2).

@@ -304,7 +304,7 @@ target remains adequate. A failure alone does not justify relaxing one.
    *Owning deliverables:* DEL-17-04, DEL-07-12.
 7. **Authoring time.** After the interface gate of criterion 8 is passed, a
    person enters the reference system from blank by run sheet and solves it,
-   once, and the time is reported with the request for the verdict. Thirty
+   once, and the time is reported to the owner before the verdict. Thirty
    minutes is the aim the interface work serves. It is not a threshold: the
    criterion is met by the measurement. Agent 0 set this on 28 November 2026;
    the run sheet's own estimate for the fixture as it stood was about 76
@@ -327,11 +327,15 @@ target remains adequate. A failure alone does not justify relaxing one.
 
    *Owning deliverables:* DEL-07-06.
 9. **Performance.** The DEL-04-05 harness measures, on the 16 GiB base
-   machine, how the solve time of the rack model grows with its size. v1.0
-   states the largest size measured to solve in ≤ 10 s linear static and
-   ≤ 60 s nonlinear operating *(provisional)*, and the release limitations
-   give that size as what v1.0 supports. No size is required, and no solver
-   work is undertaken for v1.0 to raise it. The owner, 28 November 2026: "I
+   machine, how the time from run request to first paint grows with the size
+   of the rack model, for linear static and for nonlinear operating. v1.0
+   states what was measured, and the release limitations give it: the time at
+   each size measured; the largest size measured to complete within the
+   per-invocation memory budget; and the largest measured to complete in
+   ≤ 10 s linear static and ≤ 60 s nonlinear operating *(provisional)*, or
+   that none did. No size is required, and no solver work is undertaken for
+   v1.0 to raise one; the two times are the aim of later releases. The owner,
+   28 November 2026: "I
    think we can scale back what we're solving in v1.0 to something less
    ambitious because initial use and testing won't probably go so large.
    Subsequent releases could improve the efficiency of the solve."
