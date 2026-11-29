@@ -5,8 +5,9 @@ Checks that the committed files are the generator's output, that the model is a 
 document (its data boundary stated, no authored diagnostic), that it solves on EX with every tranche-1 case solved and
 nothing refused, that the generator's ledger and the authoring file's pending flags agree, that no key result carries an
 expected value without a recorded basis, EQ-1/2/3/5 in both solver modes, the member states RS-OPE and RS-OPE-REF
-publish, RS-CE1's applied load and support action (KR-03's identity), and KR-05's presence (the tee's rows, no values).
-Invented inputs only."""
+publish, RS-CE1's applied load and support action (KR-03's identity), RS-HYD's published test condition (KR-07's
+identity), RS-LO1's published state in every case, and KR-05's presence (the tee's rows, no values). Invented inputs
+only."""
 
 from __future__ import annotations
 
@@ -129,11 +130,12 @@ def test_tranche_one_holds_its_families_and_leaves_the_pending_ones_out():
     assert len(MODEL["nodes"]) == 27 and len(MODEL["pipe_segments"]) == 26
     for present in ("component:RS-B1", "component:RS-B2", "component:RS-B3", "component:RS-T1", "component:RS-F1",
                     "component:RS-V1", "component:RS-F2", "component:RS-R1", "component:RS-EJ1", "support:RS-CE1",
-                    "support:RS-FR1V", "load:RS-SUS", "load:RS-OPE", "load:RS-SAM", "load:RS-OPE-REF", "combination:RS-EXP",
+                    "support:RS-FR1V", "support:RS-VS1", "support:RS-VS2", "support:RS-LO1", "condition_set:RS-CS1",
+                    "load:RS-SUS", "load:RS-OPE", "load:RS-SAM", "load:RS-OPE-REF", "load:RS-HYD", "combination:RS-EXP",
                     "combination:RS-dSAM"):
         assert present in ids, present
     for row in AUTHORING["pending"]:
-        if not row["in_tranche_1"] and row["family"] != "RS-FR1 with RS-FR1V: lift-off friction shoe pending RT-A3 S7":
+        if not row["in_tranche_1"] and row["family"] != "RS-FR1 with RS-FR1V: a friction shoe on a one-way rest":
             assert not set(row["entities"]) & ids, row["family"]
     # RS-P180 carries no load: no primitive targets it and no case weighs it.
     for case in MODEL["load_cases"]:
@@ -233,7 +235,7 @@ def test_every_tranche_one_case_solves_on_ex_with_nothing_refused(solved):
     # there is in a region: the junction is no closure (RT-A3 increment 1, D-1).
     assert not codes & {"EXACT_PRESSURE_JUNCTION_PRESSURES_DIFFER", "EXACT_PRESSURE_JUNCTION_PIPE_OUTSIDE_REGIONS"}
     cases = [case["id"] for case in MODEL["load_cases"]]
-    assert cases == ["load:RS-SUS", "load:RS-OPE", "load:RS-SAM", "load:RS-OPE-REF"]
+    assert cases == ["load:RS-SUS", "load:RS-OPE", "load:RS-SAM", "load:RS-OPE-REF", "load:RS-HYD"]
     quality = {entry["basis_ref"]["ref_id"]: entry for entry in envelope["numerical_quality"]["cases"]}
     assert set(cases) <= set(quality)
     bases = {(row["basis_ref"]["ref_type"], row["basis_ref"]["ref_id"]) for row in envelope["results"]
@@ -271,15 +273,19 @@ def test_every_key_result_is_named_with_a_basis_and_no_unrecorded_expected_value
 # when |obs - exp| <= 1e-9 |exp|; a zero row when |obs| <= 1e-9 * zero_scale, the largest nonzero magnitude of its
 # family in the case. Product sign convention for support_reaction_component_v2: the action of the support on the
 # pipe, global axes, moments about the support's node.
-# The fixture holds RS-R1 and RS-CE1: EQ-1 and EQ-2 are reference_system_r1_ce's, bound to RS-OPE-REF by
-# reference_system_ope_ref, which also states EQ-3 on RS-OPE-REF - RS-SUS and the member states of RS-OPE and
-# RS-OPE-REF. The tranche-1 package reference_system stays frozen as the earlier fixture's; its README states EQ-5 and
-# the row conventions.
+# The fixture holds the arrangement of spec §6 and the hydrotest RS-HYD: EQ-1 and EQ-2, RS-CE1's action and KR-07's held
+# supports are reference_system_arrangement's, which binds the operating weight to the frozen reference_system_r1_ce
+# and RS-HYD's to the frozen reference_system_pending_cases. reference_system_ope_ref states EQ-3 on RS-OPE-REF - RS-SUS
+# and the member states of RS-OPE and RS-OPE-REF. The earlier packages stay frozen as the earlier fixtures'; the
+# tranche-1 package's README states EQ-5 and the row conventions.
 REFERENCE_PACKAGES = ("validation/references/reference_system/", "validation/references/reference_system_r1_ce/",
-                      "validation/references/reference_system_ope_ref/")
-REFERENCES = ROOT / "validation" / "references" / "reference_system_r1_ce" / "references.json"
+                      "validation/references/reference_system_ope_ref/",
+                      "validation/references/reference_system_arrangement/")
+REFERENCES = ROOT / "validation" / "references" / "reference_system_arrangement" / "references.json"
+R1CE_REFERENCES = ROOT / "validation" / "references" / "reference_system_r1_ce" / "references.json"
 OPE_REF_REFERENCES = ROOT / "validation" / "references" / "reference_system_ope_ref" / "references.json"
-EQ_CASES = ("load:RS-SUS", "load:RS-OPE", "load:RS-SAM", "load:RS-OPE-REF")
+EQ_CASES = ("load:RS-SUS", "load:RS-OPE", "load:RS-SAM", "load:RS-OPE-REF", "load:RS-HYD")
+TEST_CASE = "load:RS-HYD"
 SOLVER_MODES = ("sparse_interactive", "dense_scrutiny")
 RELATIVE = 1e-9
 FORCES, MOMENTS = ("Fx", "Fy", "Fz"), ("Mx", "My", "Mz")
@@ -294,22 +300,31 @@ NOT_COMPONENT_ROWS = {"branch_intensified_bending_stress_v1", "curved_bend_direc
                       "curved_bend_directional_intensified_bending_stress_v1", "element_local_normal_stress_extreme",
                       "element_local_transverse_shear_stress_maximum", "pipe_elastic_normal_stress_maximum_v2",
                       "linear_solver_mode_basis"}
+# The nonlinear-support loop's records, published per solved case for RS-LO1 (spec §6): its state, iteration counts,
+# residuals, observed deltas and final reaction and displacement. They are solver records, not signed component rows,
+# and no combination publishes them; RS-LO1's action is in its support_reaction_component_v2 rows, which are combined.
+NOT_COMPONENT_ROWS |= {"nonlinear_support_active_set_state_code", "nonlinear_support_active_set_iteration_count",
+                       "nonlinear_support_active_set_final_residual_count", "nonlinear_support_active_set_converged_flag",
+                       "nonlinear_support_free_dof_work_residual", "nonlinear_support_observed_free_dof_force_residual",
+                       "nonlinear_support_observed_free_dof_moment_residual", "nonlinear_support_final_displacement",
+                       "nonlinear_support_final_reaction", "nonlinear_support_observed_max_force_reaction_delta",
+                       "nonlinear_support_observed_max_moment_reaction_delta",
+                       "nonlinear_support_observed_max_translation_delta", "nonlinear_support_observed_max_rotation_delta"}
 # Rows the combination withholds by name (a tie-rod row's key is shared by the connector's rods).
 WITHHELD_KINDS = {"connector_tie_rod_force_v1"}
 COMBINATION_RECORDS = {"combination_modulus_basis_record"}
 
 
 def reference_values(case="load:RS-SUS"):
-    """W_total and the weight's moment about the origin for `case`: the r1_ce package's for the three cases it states,
-    reference_system_ope_ref's binding of the same record for RS-OPE-REF."""
+    """W_total and the weight's moment about the origin for `case`, from reference_system_arrangement: the sections'
+    contents for the four cases that carry them, the test contents for RS-HYD."""
     refs = json.loads(REFERENCES.read_text(encoding="utf-8"))
-    if case == "load:RS-OPE-REF":
-        bound = json.loads(OPE_REF_REFERENCES.read_text(encoding="utf-8"))["eq1_eq2"]
-        assert case in bound["cases"] and bound["bound_to"] == REFERENCES.relative_to(ROOT).as_posix()
-        key = bound["key_values"]
+    if case == TEST_CASE:
+        assert refs["cases"]["test_contents"] == [case]
+        key = refs["key_values"]["RS-HYD"]
     else:
-        assert case in refs["cases"]
-        key = refs["key_values"]
+        assert case in refs["cases"]["operating_contents"]
+        key = refs["key_values"]["operating"]
     return key["W_total_N"]["value"], [v["value"] for v in key["weight_moment_about_origin_N_m"]]
 
 
@@ -401,8 +416,9 @@ def resultants(case_rows):
 
 def test_eq1_eq2_reactions_balance_the_independent_weight(mode_rows):
     """EQ-1: sum of vertical reactions = W_total; EQ-2: horizontal resultant zero, moment resultant = -M_weight.
-    RS-CE1 is one support among all, its action counted once; the negative controls of the references (RS-P150's
-    weight kept beside RS-R1's, RS-R1 omitted, RS-CE1 counted twice or left out) each miss."""
+    RS-CE1 is one support among all, its action counted once, and in RS-HYD it is held; the negative controls of the
+    references (RS-P150's weight kept beside RS-R1's, RS-R1 omitted, RS-CE1 counted twice or left out; in RS-HYD the
+    sections' contents, the test contents beside them, RS-CE1's force kept, RS-R1 omitted) each miss."""
     mode, summary = mode_rows
     negative = json.loads(REFERENCES.read_text(encoding="utf-8"))["negative_controls"]
     failures, eq1, eq2 = [], {}, {}
@@ -410,6 +426,8 @@ def test_eq1_eq2_reactions_balance_the_independent_weight(mode_rows):
         weight, weight_moment = reference_values(case)
         force, moment, (force_scale, moment_scale) = resultants(summary["rows"][case])
         for label, control in negative.items():
+            if (control.get("case") == TEST_CASE) != (case == TEST_CASE):
+                continue
             wrong = (control.get("W_N") or control["sum_Fz_N"])["value"]
             assert abs(force[2] - wrong) > 1e3 * RELATIVE * abs(wrong), (mode, case, label, force[2], wrong)
         check_row(f"EQ-1 {case} sum Fz", force[2], weight, force_scale, failures, eq1)
@@ -423,34 +441,65 @@ def test_eq1_eq2_reactions_balance_the_independent_weight(mode_rows):
 
 
 def test_rs_ce1_applies_and_publishes_its_entered_constant_load_in_every_case(mode_rows):
-    """KR-03's identity for RS-CE1 (DEC-049): in every case, its applied-load row and its published support action Fz
-    are its entered constant_load, and its other five components are zero. RS-SUS, RS-OPE and RS-SAM are compared with
-    the frozen reference_system_r1_ce, which also gives the supports other than RS-CE1 W less it; RS-OPE-REF, which that
-    package does not name, is compared with the entered load alone, the identity needing nothing else."""
+    """KR-03's identity for RS-CE1 (DEC-049): in every case that does not hold it, its applied-load row and its published
+    support action Fz are its entered constant_load, and its other five components are zero; the supports other than
+    RS-CE1 carry W less it. All four are compared with reference_system_arrangement. RS-HYD holds it (spec §8.3): no
+    applied-load row, and its reaction is a held restraint's, on UZ only."""
     mode, summary = mode_rows
     refs = json.loads(REFERENCES.read_text(encoding="utf-8"))
     ce = refs["constant_effort"]
     record = next(s for s in MODEL["supports"] if s["id"] == ce["support"])
     assert (record["family"], record["node"], record["restraints"]) == ("constant_effort_support", ce["node"], ["UZ"])
     assert record["hanger"]["constant_load"] == {"value": float(ce["constant_load_N"]), "unit": "N"}
-    entered = record["hanger"]["constant_load"]["value"]
     others_expected = ce["other_supports_sum_Fz_N"]["value"]
-    assert [c["id"] for c in MODEL["load_cases"]] == [*ce["cases"], "load:RS-OPE-REF"]
-    for case in [*ce["cases"], "load:RS-OPE-REF"]:
+    assert [c["id"] for c in MODEL["load_cases"]] == [*ce["cases"], *ce["held_in"]]
+    for case in [*ce["cases"], *ce["held_in"]]:
         rows = summary["rows"][case]
         applied = [row for row in rows if row["key"][0] == "constant_effort_support_applied_load"
                    and row["key"][2] == ce["support"]]
         action = supports(rows)[ce["support"]]
-        if case in ce["cases"]:
-            assert [row["value"] for row in applied] == [float(ce["applied_load_N"])], (mode, case, applied)
-            expected = dict(zip(FORCES + MOMENTS, [float(v) for v in ce["support_action_on_pipe_N"]]
-                                + [float(v) for v in ce["support_action_moment_about_node_N_m"]]))
-            others = sum(values["Fz"] for support, values in supports(rows).items() if support != ce["support"])
-            assert abs(others - others_expected) <= RELATIVE * others_expected, (mode, case, others, others_expected)
-        else:
-            assert [row["value"] for row in applied] == [entered], (mode, case, applied)
-            expected = dict(zip(FORCES + MOMENTS, [0.0, 0.0, entered, 0.0, 0.0, 0.0]))
+        if case in ce["held_in"]:
+            assert applied == [], (mode, case, applied)
+            assert action["Fz"] > 0.0 and all(action[c] == 0.0 for c in ("Fx", "Fy", "Mx", "My", "Mz")), (mode, action)
+            continue
+        assert [row["value"] for row in applied] == [float(ce["applied_load_N"])], (mode, case, applied)
+        expected = dict(zip(FORCES + MOMENTS, [float(v) for v in ce["support_action_on_pipe_N"]]
+                            + [float(v) for v in ce["support_action_moment_about_node_N_m"]]))
+        others = sum(values["Fz"] for support, values in supports(rows).items() if support != ce["support"])
+        assert abs(others - others_expected) <= RELATIVE * others_expected, (mode, case, others, others_expected)
         assert action == expected, (mode, case, action)
+
+
+def test_kr07_rs_hyd_publishes_its_test_condition_with_the_held_supports(solved):
+    """KR-07's identity (spec §8.3, §9.1): RS-HYD's published test-condition record names the hydrostatic test, holds the
+    springs and the constant-effort support, and lists RS-VS1, RS-VS2 and RS-CE1; no other case carries one."""
+    _, output = solved
+    held = json.loads(REFERENCES.read_text(encoding="utf-8"))["held_supports"]
+    exact = {case["load_case_id"]: case for case in output["payload"]["mechanics_envelope"]["contract_evidence"]["exact_cases"]}
+    assert sorted(exact) == sorted(c["id"] for c in MODEL["load_cases"])
+    for case, record in exact.items():
+        if case not in held:
+            assert "test_condition" not in record, case
+            continue
+        mark = record["test_condition"]
+        expected = held[case]
+        assert (mark["kind"], mark["held_supports"]) == (expected["kind"], expected["held_supports"]), mark
+        assert mark["held_support_refs"] == sorted(expected["held_support_refs"]), mark
+        assert mark["contents_condition"] == GENERATOR.TEST_CONDITION_KEY, mark
+    assert set(held) == {TEST_CASE}
+    authored = next(c for c in MODEL["load_cases"] if c["id"] == TEST_CASE)
+    assert authored["test_condition"] == {"kind": "hydrostatic", "held_supports": "springs_and_constant_effort"}
+    assert authored["condition_use"] == {"contents_density": GENERATOR.TEST_CONDITION_KEY}
+
+
+def test_rs_lo1_publishes_its_state_in_every_case(mode_rows):
+    """RS-LO1 is in the fixture in its intended nonlinear form (spec §6, §10): each case publishes its one state row.
+    Which state is a solve result, not claimed (KR-04 waits for a verified solve), so no state is asserted."""
+    mode, summary = mode_rows
+    for case in (c["id"] for c in MODEL["load_cases"]):
+        states = [row for row in summary["rows"][case] if row["key"][0] == "nonlinear_support_active_set_state_code"
+                  and row["key"][2] == "support:RS-LO1"]
+        assert len(states) == 1, (mode, case, states)
 
 
 def test_eq5_the_anchor_movement_term_is_self_equilibrated(mode_rows):
@@ -689,22 +738,35 @@ def test_kr05_names_its_presence_check_and_no_expected_value():
 
 
 def test_eq1_eq2_expected_values_are_the_frozen_references():
-    weight, weight_moment = reference_values()
+    """key_results.json copies reference_system_arrangement's values, by contents; the operating values are the frozen
+    reference_system_r1_ce's (the weight does not move with the supports), which reference_system_ope_ref also binds to
+    RS-OPE-REF."""
     expected = {entry["id"]: entry["expected"] for entry in KEY_RESULTS["results"]}
-    assert expected["EQ-1"]["value"] == weight and expected["EQ-2"]["value"] == weight_moment
-    assert reference_values("load:RS-OPE-REF") == (weight, weight_moment)
     refs = json.loads(REFERENCES.read_text(encoding="utf-8"))
-    assert expected["EQ-1"]["exact"] == refs["key_values"]["W_total_N"]["exact"]
     assert expected["EQ-1"]["basis_record"] == expected["EQ-2"]["basis_record"] == REFERENCES.relative_to(ROOT).as_posix()
+    groups = {"operating": ["RS-SUS", "RS-OPE", "RS-OPE-REF", "RS-SAM"], "RS-HYD": ["RS-HYD"]}
     for rid in ("EQ-1", "EQ-2"):
-        assert expected[rid]["cases"] == ["RS-SUS", "RS-OPE", "RS-OPE-REF", "RS-SAM"], rid
-        assert expected[rid]["case_binding"] == {"RS-OPE-REF": OPE_REF_REFERENCES.relative_to(ROOT).as_posix()}, rid
+        assert [(g["key_values"], g["cases"]) for g in expected[rid]["by_contents"]] == list(groups.items()), rid
+    for group in expected["EQ-1"]["by_contents"]:
+        weight, weight_moment = reference_values(f"load:{group['cases'][0]}")
+        key = refs["key_values"][group["key_values"]]
+        assert (group["value"], group["exact"]) == (weight, key["W_total_N"]["exact"]), group["cases"]
+        moment = next(g for g in expected["EQ-2"]["by_contents"] if g["cases"] == group["cases"])
+        assert moment["value"] == weight_moment, group["cases"]
+        for case in group["cases"]:
+            assert reference_values(f"load:{case}") == (weight, weight_moment), case
+    r1ce = json.loads(R1CE_REFERENCES.read_text(encoding="utf-8"))["key_values"]
+    assert r1ce == {k: v for k, v in refs["key_values"]["operating"].items() if k in r1ce}
+    bound = json.loads(OPE_REF_REFERENCES.read_text(encoding="utf-8"))["eq1_eq2"]["key_values"]
+    assert bound["W_total_N"] == refs["key_values"]["operating"]["W_total_N"]
     for rid in ("EQ-3", "EQ-5"):
         assert expected[rid]["identity"] and expected[rid]["basis_record"].endswith("README.md"), rid
     assert expected["EQ-3"]["cases"] == ["RS-EXP", "RS-OPE-REF", "RS-SUS"]
     assert expected["EQ-3"]["basis_record"].startswith("validation/references/reference_system_ope_ref/")
-    check = next(e for e in KEY_RESULTS["results"] if e["id"] == "KR-03")
-    assert check["expected"] is None and check["check"]["kind"] == "identity"
+    for rid in ("KR-03", "KR-07"):
+        check = next(e for e in KEY_RESULTS["results"] if e["id"] == rid)
+        assert check["expected"] is None and check["check"]["kind"] == "identity", rid
+        assert check["check"]["basis_record"] == REFERENCES.relative_to(ROOT).as_posix(), rid
 
 
 def test_the_fixture_holds_the_inputs_the_references_derive_from():
@@ -726,7 +788,7 @@ def test_the_fixture_holds_the_inputs_the_references_derive_from():
         assert [cog[a] for a in "xyz"] == [float(Fraction(v)) for v in comp["center_of_gravity_from_node_m"]], comp
         assert [nodes[comp["node"]][a] + cog[a] for a in "xyz"] == pytest.approx(
             [float(Fraction(v)) for v in comp["position_m"]], rel=1e-15, abs=1e-15)
-    reducer = refs["reducer"]
+    reducer = json.loads(R1CE_REFERENCES.read_text(encoding="utf-8"))["reducer"]  # RS-R1 has not moved
     record = next(c for c in MODEL["components"] if c["id"] == reducer["component"])
     offset = record["geometry"]["eccentric_offset"]
     assert (offset["unit"], [offset[a] for a in "xyz"]) == ("mm", [float(v) for v in reducer["eccentric_offset_mm"]])
@@ -737,17 +799,19 @@ def test_the_fixture_holds_the_inputs_the_references_derive_from():
 def test_the_reference_generator_checks_pass(tmp_path):
     """The adopted references' checks (RS-OPE-REF's and RS-R1/RS-CE1's), in place; and the frozen tranche-1 package's, on the tranche-1 inputs it was
     generated from (tests/reference_packages.py stages them)."""
-    for name in ("reference_system_ope_ref", "reference_system_r1_ce", "reference_system"):
+    for name in ("reference_system_arrangement", "reference_system_ope_ref", "reference_system_r1_ce", "reference_system"):
         problems = reference_packages.check_problems(name, 0, tmp_path / name / "check_output")
         assert not problems, problems
 
 
-def test_the_rs_ope_ref_reference_generator_is_independent_of_the_product():
-    """reference_system_ope_ref's generator imports only the standard library, makes no dynamic import or evaluation,
-    and names no product path: its inputs are the specification's statements, transcribed."""
+@pytest.mark.parametrize("package, generator", [("reference_system_ope_ref", "rs_ope_ref_reference.py"),
+                                                ("reference_system_arrangement", "rs_arrangement_reference.py")])
+def test_the_adopted_reference_generators_are_independent_of_the_product(package, generator):
+    """reference_system_ope_ref's and reference_system_arrangement's generators import only the standard library, make
+    no dynamic import or evaluation, and name no product path: their inputs are the specification's statements,
+    transcribed."""
     import ast
-    tree = ast.parse((ROOT / "validation" / "references" / "reference_system_ope_ref" / "generators" /
-                      "rs_ope_ref_reference.py").read_text(encoding="utf-8"))
+    tree = ast.parse((ROOT / "validation" / "references" / package / "generators" / generator).read_text(encoding="utf-8"))
     modules, called, paths = set(), set(), set()
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):

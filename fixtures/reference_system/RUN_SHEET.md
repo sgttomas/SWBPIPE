@@ -5,7 +5,8 @@ blank project and solve it (release target exit criterion 7). It enters the fixt
 committed, [`reference_system.json`](reference_system.json) (model document 0.9.0), whose
 system is stated in [`SPECIFICATION.md`](SPECIFICATION.md). Where the fixture and the
 specification differ, the fixture is what this sheet enters; §5 lists the families the
-specification holds and the fixture does not yet.
+specification holds and the fixture does not yet. Two members of the fixture the desktop
+cannot enter, RS-HYD's test condition and its contents selection, are differences (§4).
 
 Every value is the fixture's own invented data. Every duration is an estimate, not a
 measurement; the measured time comes from a person's timed entry (DEL-07-02, DEL-07-06). No
@@ -67,15 +68,17 @@ renumbering the others. Fields not mentioned are left as the form shows them.
 | [profile](#step-profile) | Loads › Load Cases, Pressure mechanics profile | units |
 | [material](#step-material) | Loads › Load Cases, Create explicit E/nu material; Model › Model, inspector | profile |
 | [sections](#step-sections) | Model › Model, inspector, New section | units |
-| [rows](#step-rows) | Model › Model, Grid, Run sheet | material, sections |
+| [conditions](#step-conditions) | Model › Model, model tree, Condition sets | units |
+| [rows](#step-rows) | Model › Model, Grid, Run sheet | material, sections, conditions |
 | [rs050](#step-rs050) | Model › Model, inspector, Task | rows |
 | [joint](#step-joint) | Model › Model, inspector, New component | rows |
 | [tee](#step-tee) | Model › Model, inspector, New component; Task | rows |
 | [reducer](#step-reducer) | Model › Model, inspector, New component; Task | rows |
 | [spring](#step-spring) | Model › Model, inspector, New support configuration | rows |
+| [lo1](#step-lo1) | Model › Model, inspector, New support configuration | rows |
 | [ce](#step-ce) | Model › Model, inspector, New support configuration | rows |
 | [reference](#step-reference) | Loads › Load Cases, Reference configurations | rows |
-| [weight](#step-weight) | Model › Review changes, Self weight | rs050, joint, tee, reducer, spring, ce |
+| [weight](#step-weight) | Model › Review changes, Self weight | rs050, joint, tee, reducer, spring, lo1, ce |
 | [regions](#step-regions) | Loads › Load Cases, Pressure regions | weight |
 | [elongation](#step-elongation) | Model › Model, inspector, Model settings | weight |
 | [states](#step-states) | Loads › Load Cases, Analysis state | reference, weight |
@@ -143,6 +146,16 @@ section**, three times: Section ID, Name, Length unit mm, Outside diameter, Wall
 These hold the outside diameter and wall only; the other section quantities are entered per
 member in step rows.
 
+### Step conditions
+
+On the Model stage's Model tab, in the model tree open **Condition sets**, then **New
+condition set**: **Condition set id** `condition_set:RS-CS1`; **Condition set label**
+`RS-CS1 test conditions`; **Condition set provenance** ⟨P⟩. **Add condition**: Condition 1
+key `RS-HYD-TEST`; Condition 1 label `Hydrotest: test pressure and test contents`;
+Condition 1 pressure 2600 kPa; Condition 1 contents density 1000 kg/m^3. Leave the other
+fields as the form shows them. **Check and queue new condition set**, Apply. Step rows names
+the set on every member.
+
 ### Step rows
 
 *Model* tab, model tree **Grid**, **Run sheet**.
@@ -164,10 +177,10 @@ member in step rows.
 **Rows.** The sheet starts with one row. Type the 26 rows in table order. After completing
 each of rows 1 to 25, press **Enter** in its **Support** cell, empty or not: the row is then the
 last, so this adds the next row and moves to its dX cell. Do not press it after row 26. Then **Queue rows**, **Validate batch** and **Apply entire
-batch**. Blank increments are zero. Section, material and the section
+batch**. Blank increments are zero. Section, material, the condition set and the section
 quantities are entered once and inherit down the chain; the `F` row continues from RS-130
-with row 14's values. The Condition set column stays blank: the fixture has no condition
-set. **No.** is the sheet's id number, not the grid row; `F` and `S` rows take none. Ids are
+with row 14's values. Row 2's Condition set cell names `condition_set:RS-CS1`, so every
+member names it. **No.** is the sheet's id number, not the grid row; `F` and `S` rows take none. Ids are
 written here without their `node:` or `pipe:` prefix; the cells take the full id. **(t)**
 marks an id typed in the Node id or Pipe id cell; the others are derived from the
 numbering.
@@ -175,20 +188,20 @@ numbering.
 | # | No. | dX | dY | dZ | Kind | Node | Section | Orientation | Other cells | Node id | Pipe id |
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | 1 | 10 | | | 1 | P | | | | Support A | RS-010 | |
-| 2 | 20 | 0.4 | | | | | section:RS-S270 | 0 0 1 | Material `material:RS-M1`; Ins. thk 60, Ins. dens. 140, Contents dens. 820, Material density 7850, Mill tolerance 1.0, Corrosion allowance 1.5 | RS-020 | RS-P010 |
+| 2 | 20 | 0.4 | | | | | section:RS-S270 | 0 0 1 | Material `material:RS-M1`; Condition set `condition_set:RS-CS1`; Ins. thk 60, Ins. dens. 140, Contents dens. 820, Material density 7850, Mill tolerance 1.0, Corrosion allowance 1.5 | RS-020 | RS-P010 |
 | 3 | 30 | 0.15 | | | L | | | | Flange F1, Component details | RS-030 | RS-P020 |
 | 4 | 40 | 0.6 | | | V | | | | Valve V1, Component details | RS-040 | RS-P030 |
 | 5 | 50 | 0.15 | | | L | | | | Flange F2, Component details | RS-050 | RS-P040 |
-| 6 | 60 | 2.2 | | | | | | | Support LS1 | RS-060 | RS-P050 |
-| 7 | — | | | | S | | | | Support V060 | | |
+| 6 | 60 | 2.2 | | | | | | | Support FR1V | RS-060 | RS-P050 |
+| 7 | — | | | | S | | | | Support G3 | | |
 | 8 | 70 | 2.5 | | | B | | | | Bend B1 | RS-B1-CORNER (t) | RS-P060 |
 | 9 | 80 | | | 3 | | | | 1 0 0 | | RS-080 | RS-P070 (t) |
 | 10 | 90 | | | 3 | B | | | | Bend B2 | RS-B2-CORNER (t) | RS-P080 |
 | 11 | 100 | | 3 | | | | | 0 0 1 | | RS-100 | RS-P090 (t) |
 | 12 | 110 | | 4 | | | | | | | RS-110 | RS-P100 |
-| 13 | 120 | | 4 | | | | | | Support FR1V | RS-120 | RS-P110 |
+| 13 | 120 | | 4 | | | | | | | RS-120 | RS-P110 |
 | 14 | 130 | | 4 | | | | | | | RS-130 | RS-P120 |
-| 15 | 140 | | 3 | | | | | | Support V140 | RS-140 | RS-P130 |
+| 15 | 140 | | 3 | | | | | | | RS-140 | RS-P130 |
 | 16 | 150 | | 2 | | | | | | | RS-150 | RS-P140 |
 | 17 | 160 | | 0.4 | -0.025 | | | | | | RS-160 | RS-P150 |
 | 18 | 170 | | 2.6 | | | | section:RS-S220 | | Mill tolerance 0.9; Support G2 | RS-170 | RS-P160 |
@@ -197,7 +210,7 @@ numbering.
 | 21 | 200 | | 2.4 | | | | | | Support V200 | RS-200 | RS-P190 |
 | 22 | 210 | | 2 | | | | | | Support B | RS-210 | RS-P200 |
 | 23 | — | | | | F | node:RS-130 | | | | | |
-| 24 | 220 | | | -2.5 | | | section:RS-S170 | 1 0 0 | Ins. thk 50; Mill tolerance 0.8; Support G3 | RS-215 (t) | RS-P210 (t) |
+| 24 | 220 | | | -2.5 | | | section:RS-S170 | 1 0 0 | Ins. thk 50; Mill tolerance 0.8 | RS-215 (t) | RS-P210 (t) |
 | 25 | 230 | | | -2.5 | B | | | | Bend B3 | RS-B3-CORNER (t) | RS-P220 (t) |
 | 26 | 240 | 2 | | | | | | 0 0 1 | Support C | RS-230 (t) | RS-P230 (t) |
 
@@ -217,13 +230,13 @@ derived labels (§4).
 | 3 | `RS-030 Valve V1 start` |
 | 4 | `RS-040 Flange F2 start` |
 | 5 | `RS-050 Flange F2 end` |
-| 6 | `RS-060 Line stop LS1; vertical support V060` |
+| 6 | `RS-060 Resting support FR1V with friction FR1; guide G3` |
 | 9 | `RS-080 Variable spring VS1 (riser)` |
-| 11 | `RS-100 Constant-effort support CE1` |
-| 12 | `RS-110 Lift-off support LO1` |
-| 13 | `RS-120 Resting support with friction FR1` |
+| 11 | `RS-100 Lift-off support LO1` |
+| 12 | `RS-110 Snubber SN1` |
+| 13 | `RS-120 Constant-effort support CE1; gap stop G1` |
 | 14 | `RS-130 Tee T1` |
-| 15 | `RS-140 Gap guide G1; vertical support V140` |
+| 15 | `RS-140 Variable spring VS2` |
 | 16 | `RS-150 Reducer R1, large end` |
 | 17 | `RS-160 Reducer R1, small end (eccentric, flat on bottom)` |
 | 18 | `RS-170 Guide G2` |
@@ -231,7 +244,7 @@ derived labels (§4).
 | 20 | `RS-190 Expansion joint EJ1, face j` |
 | 21 | `RS-200 Vertical support V200` |
 | 22 | `RS-210 Anchor B (nozzle B)` |
-| 24 | `RS-215 Branch guide G3` |
+| 24 | `RS-215 Branch drop` |
 | 26 | `RS-230 Anchor C (nozzle C; seismic anchor movement)` |
 
 **Valve and flanges** (rows 3–5, Component details). Kind L is a flange and V a valve, on the
@@ -255,18 +268,16 @@ sources). Restraints `*` is all six.
 | # | Support | Restraints | Support id | Support label |
 |---|---|---|---|---|
 | 1 | A | * | `support:RS-A` | Anchor A (nozzle A) |
-| 6 | L | UX | `support:RS-LS1` | Line stop LS1 |
-| 7 | V | UZ | `support:RS-V060` | Vertical support V060 |
-| 13 | V | UZ | `support:RS-FR1V` | RS-FR1V interim linear vertical support (one_way target pending R-4 S7) |
-| 15 | V | UZ | `support:RS-V140` | Vertical support V140 |
+| 6 | V | UZ | `support:RS-FR1V` | RS-FR1V interim linear vertical support (one_way target pending) |
+| 7 | G | UY | `support:RS-G3` | Guide G3 |
 | 18 | G | UX UZ | `support:RS-G2` | Guide G2 |
 | 21 | V | UZ | `support:RS-V200` | Vertical support V200 |
 | 22 | A | * | `support:RS-B` | Anchor B (nozzle B) |
-| 24 | G | UX UY | `support:RS-G3` | Branch guide G3 |
 | 26 | A | * | `support:RS-C` | Anchor C (nozzle C) |
 
-The other two supports, the variable spring RS-VS1 and the constant-effort support RS-CE1,
-have hanger data that no support code carries; steps spring and ce enter them.
+The other four supports have data that no support code carries: the variable springs RS-VS1
+and RS-VS2 and the constant-effort support RS-CE1 their hanger data, and the lift-off support
+RS-LO1 its nonlinear behaviour. Steps spring, lo1 and ce enter them.
 
 **Bends** (Bend R, k, k source and the two SIF cells; the ids and Bend geometry source under
 Ids and sources). Bend R inherits within a chain; k and the SIFs never inherit. The SIFs'
@@ -352,23 +363,37 @@ Queue, Apply.
 
 ### Step spring
 
-Select node RS-080. Inspector, **New support configuration** (the **Support
-configuration** form, **Create support**): **Support ID** `support:RS-VS1`; **Support
-label** `Variable spring VS1 (user stiffness)`; **Support node** shows RS-080; **Support
-family** variable_spring_hanger; tick no restraint; **Support provenance** ⟨P⟩. Tick
-**Include hanger data**: **Hanger type** variable_spring_hanger; **Add hanger stiffness**,
-**Hanger stiffness DOF** UZ, quantity 180000 N/m; Hanger installed load 8000 N, cold load
-8000 N, hot load 7400 N, travel range 50 mm; **Hanger source reference** ⟨S5⟩; **Hanger
+Twice, once for each spring in the table. Select the spring's node. Inspector, **New support
+configuration** (the **Support configuration** form, **Create support**): **Support ID**;
+**Support label**; **Support node** shows the node; **Support family**
+variable_spring_hanger; tick no restraint; **Support provenance** ⟨P⟩. Tick **Include hanger
+data**: **Hanger type** variable_spring_hanger; **Add hanger stiffness**, **Hanger stiffness
+DOF** UZ, quantity 40000 N/m; Hanger installed load, cold load and hot load as the table
+gives them, each in N; travel range 50 mm; **Hanger source reference** ⟨S5⟩; **Hanger
 mechanics consumption** linear_spring_primitive_user_stiffness. **Queue support creation**,
 Apply.
 
-### Step ce
+| Support ID | Node | Support label | Installed load (N) | Cold load (N) | Hot load (N) |
+|---|---|---|---|---|---|
+| `support:RS-VS1` | RS-080 | `Variable spring VS1 (user stiffness)` | 7200 | 7200 | 7100 |
+| `support:RS-VS2` | RS-140 | `Variable spring VS2 (user stiffness)` | 7400 | 7400 | 7000 |
+
+### Step lo1
 
 Select node RS-100. Inspector, **New support configuration**: **Support ID**
+`support:RS-LO1`; **Support label** `Lift-off support LO1`; **Support node** shows RS-100;
+**Support family** nonlinear; tick no restraint; **Support provenance** ⟨P⟩. Tick **Include
+nonlinear behavior**: **Nonlinear behavior** lift_off; **Nonlinear DOF** UZ; **Initial
+state** active; **contact when** positive_reaction. Leave the other nonlinear fields empty.
+**Queue support creation**, Apply.
+
+### Step ce
+
+Select node RS-120. Inspector, **New support configuration**: **Support ID**
 `support:RS-CE1`; **Support label** `Constant-effort support CE1`; **Support node** shows
-RS-100; **Support family** constant_effort_support; tick **Restrain UZ** only; **Support
+RS-120; **Support family** constant_effort_support; tick **Restrain UZ** only; **Support
 provenance** ⟨P⟩. Tick **Include hanger data**: **Hanger type** constant_effort_support; Hanger
-constant load 9000 N; Hanger travel range 50 mm; **Hanger source reference** ⟨S5⟩. Leave the
+constant load 9300 N; Hanger travel range 50 mm; **Hanger source reference** ⟨S5⟩. Leave the
 hanger stiffness, the other loads and the mechanics consumption empty. **Queue support
 creation**, Apply. Step states' support fill gives RS-CE1 its support state with the others.
 
@@ -389,7 +414,7 @@ with **Self-weight action** Create a self-weight case, as it starts: **Self-weig
 **Self-weight case label**; **Self-weight provenance**. For the first case also enter
 **Gravity value** -9.80665, **Gravity unit** m/s^2 and **Gravity direction** GLOBAL Z, and
 choose the 25 **Self-weight pipes**, every pipe except RS-P180; the panel keeps the gravity
-and the pipes for the next three cases. **Generate
+and the pipes for the next four cases. **Generate
 self-weight plan**, **Queue complete self-weight plan**, then Validate batch and Apply
 entire batch.
 
@@ -399,6 +424,7 @@ entire batch.
 | `load:RS-OPE` | `RS-OPE operating: W + P + T (210 degC, modulus at 210 degC)` | ⟨P⟩`; W of RS-OPE: self-weight of every member except RS-P180, component weights at their centres of gravity (spec §8.1)` |
 | `load:RS-SAM` | `RS-SAM seismic anchor movement: W + P + anchor RS-C moved UX +15 mm, UY -10 mm` | ⟨P⟩`; W of RS-SAM: self-weight of every member except RS-P180, component weights at their centres of gravity (spec §8.1)` |
 | `load:RS-OPE-REF` | `RS-OPE-REF operating thermal state on the 20 degC modulus: W + P + T (210 degC, modulus at 20 degC)` | ⟨P⟩`; W of RS-OPE-REF: self-weight of every member except RS-P180, component weights at their centres of gravity (spec §8.1)` |
+| `load:RS-HYD` | `RS-HYD hydrotest: W with test contents + test pressure 2600 kPa` | ⟨P⟩`; W of RS-HYD: self-weight of every member except RS-P180, component weights at their centres of gravity (spec §8.1)` |
 
 Each case gets the fixture's 29 primitives: 21 line loads, and a force and a moment for each
 of RS-F1, RS-V1, RS-F2 and RS-R1. RS-R1's weight replaces RS-P150's distributed weight, so
@@ -426,15 +452,18 @@ pressure regions with the copy**, which re-derives the ids (`region:RS-OPE-RG-1`
 **Queue pressure regions**, Apply. The same for RS-SAM (`region:RS-SAM-RG-1`,
 `region:RS-SAM-RG-2`, `region:RS-SAM-RG-3`, `region:RS-SAM-RG-R`, `region:RS-SAM-RG-4`) and for
 RS-OPE-REF (`region:RS-OPE-REF-RG-1`, `region:RS-OPE-REF-RG-2`, `region:RS-OPE-REF-RG-3`,
-`region:RS-OPE-REF-RG-R`, `region:RS-OPE-REF-RG-4`).
+`region:RS-OPE-REF-RG-R`, `region:RS-OPE-REF-RG-4`) and for RS-HYD (`region:RS-HYD-RG-1`,
+`region:RS-HYD-RG-2`, `region:RS-HYD-RG-3`, `region:RS-HYD-RG-R`, `region:RS-HYD-RG-4`). Before
+queueing RS-HYD's copy, set each of its five regions to the test pressure 2600 kPa (the value
+only; the unit stays kPa).
 
 ### Step elongation
 
 On the Model stage's Model tab, select the project in the model tree. Inspector, **Model
 settings**, **Pressure elongation (Bourdon)**: switch on **Include pressure elongation**; under
-**Operating load cases** tick RS-SUS, RS-OPE, RS-SAM and RS-OPE-REF (none is ticked when the
-switch comes on, since no case's kind is operating). **Queue pressure elongation**, Apply. The
-fixture includes pressure elongation in every pressurised case, these four.
+**Operating load cases** tick RS-SUS, RS-OPE, RS-SAM, RS-OPE-REF and RS-HYD (none is ticked
+when the switch comes on, since no case's kind is operating). **Queue pressure elongation**,
+Apply. The fixture includes pressure elongation in every pressurised case, these five.
 
 ### Step states
 
@@ -485,6 +514,11 @@ state**, Apply, per case.
   material basis (spec §8.1)` and the **analysis-basis provenance** ⟨P⟩; fill and copy never
   carry these two fields, so each row takes its own. Factor 1, **Add every primitive of this
   case**.
+- **RS-HYD.** **Copy analysis state from case** RS-SUS, **Replace this draft's analysis state
+  with the copy**: RS-SUS's element and support states are RS-HYD's (spec §8.3), and the
+  copied RS-SUS load sources name primitives RS-HYD does not hold. Factor 1, **Add every
+  primitive of this case**. The test condition and the contents selection are not entered
+  (§4).
 
 ### Step combinations
 
@@ -510,7 +544,7 @@ solve of every static load case and combination the sheet enters completes with 
 diagnostic (DEL-07-02 REQ-019). On the *Results* stage, *Results* tab: reactions at RS-A, RS-B and RS-C
 and the spring load (KR-01, KR-03) in **Support Load Summary**; the largest translation
 (KR-02) in **Displacement Extremes**; and the **Key results** panel's **Anchors and equipment
-connections**. The fixture's four cases solve on EX in the headless runner with nothing
+connections**. The fixture's five cases solve on EX in the headless runner with nothing
 refused ([`tests/test_reference_system_fixture.py`](../../tests/test_reference_system_fixture.py));
 no maintained test solves the model entered through the desktop.
 
@@ -543,6 +577,16 @@ differences remain; none is in criterion 6's identity set or a numerical value:
   reference reads `none`; the fixture's reads `none (authored directly in the connector basis)`.
 - **Combination terms.** Each subtraction combination carries `terms: []`, which the fixture
   omits; an empty list means no terms.
+- **Test condition.** The desktop offers no input for a load case's test condition, so the
+  entered RS-HYD carries none. The fixture's RS-HYD carries
+  `{"held_supports": "springs_and_constant_effort", "kind": "hydrostatic"}`: it holds RS-VS1,
+  RS-VS2 and RS-CE1 (specification §8.3).
+- **Condition use.** On a document with a pressure contract the load manager's Conditions
+  control is refused by name (`LOAD_CASE_CONDITION_USE_EXACT_UNSUPPORTED`) and offers no input,
+  so the entered RS-HYD carries no condition use. The fixture's RS-HYD carries
+  `{"contents_density": "RS-HYD-TEST"}`, the test contents. With neither member, the entered
+  RS-HYD solves as an ordinary case at the test pressure with the sections' contents, its
+  springs and constant-effort support acting; it is not the fixture's hydrotest.
 - **Self-weight hash.** Each self-weight primitive's provenance records the hash of the model
   it was generated from, which is not the fixture generator's capture model.
 - **Order.** Records are created in step order, so collections and per-member lists are in a
@@ -552,21 +596,20 @@ differences remain; none is in criterion 6's identity set or a numerical value:
 
 When a family of the specification's §10 ledger enters the fixture, this sheet gains the
 step or rows that enter it, at the place below, and §6 is recounted. The run-sheet rows of
-step rows do not change, except row 13's support when RS-FR1V becomes one-way.
+step rows do not change, except rows 6 and 7's supports when RS-FR1V becomes one-way.
 
 | Ledger family | Where it enters |
 |---|---|
-| Lift-off, friction and gap | A step beside step spring: RS-LO1 (RS-110, UZ), RS-FR1 (RS-120, UY, μ 0.30, normal from RS-FR1V UZ), RS-G1 (RS-140, UX, 5 mm) |
-| RS-FR1V one-way | RS-FR1V leaves row 13 for the support form, as nonlinear one_way UZ |
+| Friction and gap | A step beside step lo1: RS-FR1 (RS-060, UX, μ 0.30, initial state sticking, normal from RS-FR1V UZ), RS-G1 (RS-120, UX, 5 mm) |
+| RS-FR1V one-way | RS-FR1V leaves row 6 for the support form, as nonlinear one_way UZ |
+| The springs' cold load | No step: the preload law changes what the solve consumes, not what is entered |
 | `difference_basis` on RS-EXP | Step combinations: the basis |
 | Wind and static seismic | Cases RS-WIN, RS-EQX, RS-EQY, RS-EQZ and their difference combinations |
 | SRSS and absolute sum | Step combinations: RS-EQ-SRSS, RS-EQ-ABS, RS-OCC-SRSS, RS-OCC-ABS |
-| Hydrotest RS-HYD | A case with test contents, test pressure and held supports |
-| Operating condition set | A condition set, assigned by the Condition set column of step rows; it replaces the per-member temperatures of step states |
 | Modal | A modal request on RS-OPE to 60 Hz, after step solve |
 | Response spectrum RS-SP1 | The spectrum and its request, after step solve |
-| Hanger sizing | A sizing request for RS-VS1 and RS-CE1, after step solve |
-| Snubber RS-SN1 | A step beside step spring: RS-110, UX, rigid |
+| Hanger sizing | A sizing request for RS-VS1, RS-VS2 and RS-CE1, after step solve |
+| Snubber RS-SN1 | A step beside step lo1: RS-110, UX, rigid |
 
 ## 6. Counts and estimate
 
@@ -575,7 +618,7 @@ or toggle; a unit is an entry where the person sets it. A **press** is one press
 or tab the steps name other than queue, validate and apply, and each key the steps name for
 a purpose other than committing an entry: Add …, Fill …, Replace …, Mark …, Generate …, Enter
 in a Support cell to add a row, F2 to open a grid cell's editor, Start task, Cancel, the inspector's Task and Properties tabs, Blank
-load/reference model, Create, New combination, the openers Analysis settings, Create explicit E/nu material, Pressure, Reference state and More, and Run
+load/reference model, Create, New combination, the openers Analysis settings, Create explicit E/nu material, Condition sets, New condition set, Pressure, Reference state and More, and Run
 mechanics preview. A **cycle** is one Apply or one Apply
 entire batch. Moving between stages and pages is not counted.
 
@@ -584,7 +627,7 @@ entry and every press at about 5.5 s, the rates of the earlier estimate of this 
 practised person pasting ⟨P⟩ and ⟨S5⟩). Each step's time is rounded to the nearest quarter
 minute, halves up. Step solve's press is entry; the solve itself is given a waiting allowance
 of 2 minutes, for the solve to run and its key results to show, which is waiting, not entry.
-The estimate does not count moving between stages and pages, the 34 cycles or waiting for a
+The estimate does not count moving between stages and pages, the 40 cycles or waiting for a
 batch's validation. It is not a measurement. A timed entry records the entry time and the
 solve waiting time separately; their sum is stated beside the 30-minute aim.
 
@@ -594,29 +637,31 @@ solve waiting time separately; their sum is stated beside the 30-minute aim.
 | profile | 2 | 1 | 1 | 3 × 5.5 s = 16.5 s | 0.25 |
 | material | 59 | 6 | 3 | 65 × 5.5 s = 357.5 s | 6 |
 | sections | 19 | 0 | 3 | 19 × 5.5 s = 104.5 s | 1.75 |
-| rows | 224 | 40 | 1 | 224 × 8/98 min = 18.29 min; 40 × 5.5 s = 220 s | 22 |
+| conditions | 9 | 3 | 1 | 12 × 5.5 s = 66 s | 1 |
+| rows | 213 | 40 | 1 | 213 × 8/98 min = 17.39 min; 40 × 5.5 s = 220 s | 21 |
 | rs050 | 3 | 4 | 1 | 7 × 5.5 s = 38.5 s | 0.75 |
 | joint | 52 | 2 | 1 | 54 × 5.5 s = 297 s | 5 |
 | tee | 24 | 12 | 4 | 36 × 5.5 s = 198 s | 3.25 |
 | reducer | 27 | 4 | 2 | 31 × 5.5 s = 170.5 s | 2.75 |
-| spring | 20 | 1 | 1 | 21 × 5.5 s = 115.5 s | 2 |
+| spring | 40 | 2 | 2 | 42 × 5.5 s = 231 s | 3.75 |
+| lo1 | 10 | 0 | 1 | 10 × 5.5 s = 55 s | 1 |
 | ce | 13 | 0 | 1 | 13 × 5.5 s = 71.5 s | 1.25 |
 | reference | 12 | 4 | 1 | 16 × 5.5 s = 88 s | 1.5 |
-| weight | 40 | 4 | 4 | 44 × 5.5 s = 242 s | 4 |
-| regions | 88 | 12 | 4 | 100 × 5.5 s = 550 s | 9.25 |
-| elongation | 6 | 0 | 1 | 6 × 5.5 s = 33 s | 0.5 |
-| states | 117 | 23 | 4 | 140 × 5.5 s = 770 s | 12.75 |
+| weight | 43 | 5 | 5 | 48 × 5.5 s = 264 s | 4.5 |
+| regions | 95 | 14 | 5 | 109 × 5.5 s = 599.5 s | 10 |
+| elongation | 7 | 0 | 1 | 7 × 5.5 s = 38.5 s | 0.75 |
+| states | 120 | 26 | 5 | 146 × 5.5 s = 803 s | 13.5 |
 | combinations | 9 | 3 | 2 | 12 × 5.5 s = 66 s | 1 |
 | solve | 0 | 1 | 0 | 1 × 5.5 s = 5.5 s entry; 2 min solve waiting | 0 entry + 2 waiting |
-| **Total** | **715** | **119** | **34** | | **about 74 entry + 2 waiting = about 76** |
+| **Total** | **757** | **129** | **40** | | **about 79 entry + 2 waiting = about 81** |
 
-Two subtotals, both estimates: **entry** about 74 minutes (the grid cells, form entries and
+Two subtotals, both estimates: **entry** about 79 minutes (the grid cells, form entries and
 presses, each step rounded), and **solve waiting** 2 minutes (an allowance, not entry). Their
-sum is about 76 minutes.
+sum is about 81 minutes.
 
-Unrounded, by direct arithmetic, the entry is 224 × 8/98 min + (491 form entries + 119
-presses) × 5.5/60 min = 18.286 + 55.917 = 74.20 minutes, and with the 2 minutes of solve
-waiting the sum is 76.20 minutes.
+Unrounded, by direct arithmetic, the entry is 213 × 8/98 min + (544 form entries + 129
+presses) × 5.5/60 min = 17.388 + 61.692 = 79.08 minutes, and with the 2 minutes of solve
+waiting the sum is 81.08 minutes.
 
 How the larger counts arise:
 
@@ -627,13 +672,16 @@ How the larger counts arise:
   expansion law.
 - **sections, 19.** The project's selection and 6 for each of three sections (Type is
   preset to pipe).
-- **rows, 224 entries and 40 presses.** The header's 14: Source, the two prefixes, the padding, Pipe number from,
-  three group toggles and six column units. The rows' 210 cells: 57 Component details cells
+- **conditions, 9 entries and 3 presses.** The set's id, label and provenance; the condition's
+  key and label, its pressure and contents density with their units. The presses are the
+  openers Condition sets and New condition set, and Add condition.
+- **rows, 213 entries and 40 presses.** The header's 14: Source, the two prefixes, the padding, Pipe number from,
+  three group toggles and six column units. The rows' 199 cells: 57 Component details cells
   of the valve and flanges (19 each) with their 3 increments and 3 Kind codes; 39 bend
   cells (13, 12 and 14 on rows 8, 10 and 25, including their increments, codes and corner
-  ids); 40 support cells (four for each of ten supports) and the `S` row's Kind; 21 node
-  labels; and 46 others (increments, section and material cells, section quantities,
-  orientations, the `F` row's two cells and the other typed ids). The 40 presses are Enter
+  ids); 28 support cells (four for each of seven supports) and the `S` row's Kind; 21 node
+  labels; and 47 others (increments, section, material and condition-set cells, section
+  quantities, orientations, the `F` row's two cells and the other typed ids). The 40 presses are Enter
   in the Support cell of rows 1 to 25, which adds rows 2 to 26, and F2 before each of the 15
   pasted grid cells (k source and Bend geometry source on three bend rows; Stiffness scale
   source, Component geometry source and Component provenance on three component rows).
@@ -645,36 +693,45 @@ How the larger counts arise:
   references; the stiffness behavior reference, stiffness scale, its source and the solver
   consumption; the geometry source and provenance (23); then the offset's Task edit, 4 entries
   (selection, property, value, unit) and its 4 presses.
+- **spring, 40 entries and 2 presses.** For each of two springs, 20: the node's selection;
+  support ID, label, family and provenance; the hanger data box and hanger type; the stiffness
+  DOF and quantity with its unit; installed, cold and hot load and travel range, each with its
+  unit; the hanger source reference and mechanics consumption. The presses are Add hanger
+  stiffness, once per spring.
+- **lo1, 10 entries.** The node's selection; support ID, label, family and provenance; the
+  nonlinear behavior box; behavior, DOF, initial state and contact condition.
 - **ce, 13 entries.** The node's selection; support ID, label, family, the UZ box and
   provenance; the hanger data box and hanger type; constant load and travel range, each with
   its unit; the hanger source reference.
 - **joint, 52 entries and 2 presses.** The project's selection, kind, node and pipe, ID and
   label; 18 connector, reference and stiffness fields; 9 for each of two tie rods; 10
   pressure and provenance fields. The presses are Add tie rod twice.
-- **weight, 40 entries and 4 presses.** Case ID, label and provenance per case (12); the
+- **weight, 43 entries and 5 presses.** Case ID, label and provenance per case (15); the
   gravity value, unit and direction once (3); the 25 pipes, chosen once. Generate self-weight
   plan per case.
-- **regions, 88 entries and 12 presses.** RS-SUS's selection; 11 per region (ID, basis,
+- **regions, 95 entries and 14 presses.** RS-SUS's selection; 11 per region (ID, basis,
   pressure value and unit, six terminal fields, provenance) for five regions; 26 picker
-  choices (25 member pipes and the connector); two entries for each of three copies. The
-  presses are Pressure once per case, Add pressure region five times and Replace once per copy.
-- **elongation, 6 entries.** The project's selection, the switch and the four case boxes.
-- **states, 117 entries and 23 presses.** RS-SUS 19: its selection, a typed element row of 6
+  choices (25 member pipes and the connector); two entries for each of four copies; RS-HYD's
+  test pressure on its five regions. The presses are Pressure once per case, Add pressure
+  region five times and Replace once per copy.
+- **elongation, 7 entries.** The project's selection, the switch and the five case boxes.
+- **states, 120 entries and 26 presses.** RS-SUS 19: its selection, a typed element row of 6
   fields, the element fill's two choices, one RS-P180 edit and 9 shared entries (contract,
   reference, the typed support state's two fields, the support fill's two choices, factor,
   history, provenance). RS-OPE 20: its selection, the copy's source, 11 element fields, two
   fill choices, four RS-P180 edits and the factor. RS-SAM 11: its selection, the copy's
   source, the factor and two motions of four fields. RS-OPE-REF 67: its selection, the copy's
   source, 8 element fields, two fill choices, four RS-P180 edits, the analysis-basis reason and
-  provenance on 25 rows and the factor. The presses: for RS-SUS, Add element state, Fill
-  element states, Add support state, Fill support states and Add every primitive; for RS-OPE
-  and for RS-OPE-REF, Replace, Mark element_states absent, Add element state, Fill element
-  states and Add every primitive; for RS-SAM, Replace, Add every primitive and Add boundary
-  motion twice; and Reference state once per case.
+  provenance on 25 rows and the factor. RS-HYD 3: its selection, the copy's source and the
+  factor. The presses: for RS-SUS, Add element state, Fill element states, Add support state,
+  Fill support states and Add every primitive; for RS-OPE and for RS-OPE-REF, Replace, Mark
+  element_states absent, Add element state, Fill element states and Add every primitive; for
+  RS-SAM, Replace, Add every primitive and Add boundary motion twice; for RS-HYD, Replace and
+  Add every primitive; and Reference state once per case.
 - **combinations, 9 entries and 3 presses.** The first: ID, label, basis, minuend, subtrahend,
   provenance; the second: ID, label, minuend. The presses are New combination twice and More
   once.
 
-The estimate of about 76 minutes (74 entry and 2 solve waiting) is about 2.5 times the
-30-minute aim. The four largest steps are rows (22), states (12.75), regions (9.25) and
+The estimate of about 81 minutes (79 entry and 2 solve waiting) is about 2.7 times the
+30-minute aim. The four largest steps are rows (21), states (13.5), regions (10) and
 material (6).

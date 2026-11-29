@@ -50,12 +50,12 @@ def _generator():
 
 
 GENERATOR = _generator()
-COLLECTIONS = ("materials", "sections", "nodes", "pipe_segments", "components", "supports", "load_cases",
-               "combinations", "reference_configurations")
+COLLECTIONS = ("materials", "sections", "condition_sets", "nodes", "pipe_segments", "components", "supports",
+               "load_cases", "combinations", "reference_configurations")
 # Whole identity tokens: everything up to the next character an identity cannot hold, so that a suffix such
 # as `pipe:RS-P010_old` is part of the token and not left behind.
 FULL_ID = re.compile(r"\b(?:node|pipe|component|support|load|combination|material|section|point|law|rod|reference"
-                     r"|region|spectrum):RS-[\w-]*[A-Za-z0-9_]")
+                     r"|region|spectrum|condition_set):RS-[\w-]*[A-Za-z0-9_]")
 # A bare tag (`RS-P150`, `RS-130`, `RS-B1`, `RS-SUS-RG-1`): what the records' tables and prose use.
 TAG = re.compile(r"(?<![\w:-])RS-[\w]+(?:-[\w]+)*(?![\w-])")
 NUMBERING_PREFIXES = {"pipe:RS-P"}  # the run sheet's Pipe prefix, not an identity
@@ -106,7 +106,7 @@ def spec_ledger(spec: str) -> dict[str, dict[str, object]]:
         family = row["Family or analysis"]
         assert family not in ledger, f"ledger family listed twice: {family}"
         ledger[family] = {"in_tranche_1": row["State"].startswith("in tranche 1"), "state": row["State"],
-                          "entities": sorted(re.findall(r"`([a-z]+:[^`]+)`", row["Identities"]))}
+                          "entities": sorted(re.findall(r"`([a-z_]+:[^`]+)`", row["Identities"]))}
     return ledger
 
 
@@ -208,10 +208,16 @@ FAMILY_PRESENT = {
         and "stiffness_scaling_user_value" in c.get("modifiers", {}) for c in _rigid(m)),
     "Expansion joint with tie rods, pressurized": _joint_in_region,
     "Pressure (five regions, shared terminals `transfers_to_wall`)": _regions_closed,
-    "Anchors, guides, line stop, vertical supports": lambda m: {"anchor", "guide", "line_stop", "vertical_support"}
+    "Anchors, guides, vertical supports": lambda m: {"anchor", "guide", "vertical_support"}
     <= {s.get("family") for s in m["supports"]},
-    "Variable spring as a user-stiffness spring": lambda m: bool(_supports(m, "variable_spring_hanger")) and all(
+    "Variable springs RS-VS1 and RS-VS2 as user-stiffness springs": lambda m: len(
+        _supports(m, "variable_spring_hanger")) >= 2 and all(
         s.get("hanger", {}).get("stiffness") for s in _supports(m, "variable_spring_hanger")),
+    # The preload law is a solve rule, not a record: the fixture "holds" it once a spring's entered cold load is
+    # consumed as preload rather than recorded as review metadata (mechanics_consumption names the user stiffness).
+    "The variable springs' cold load (preload)": lambda m: any(
+        s.get("hanger", {}).get("mechanics_consumption") not in (None, "linear_spring_primitive_user_stiffness")
+        for s in _supports(m, "variable_spring_hanger")),
     "Tee RS-T1 with user SIFs": lambda m: bool(_components(m, "tee")) and all(
         {"branch_header_sif_user_value", "branch_branch_sif_user_value"} <= set(c.get("modifiers", {}))
         for c in _components(m, "tee")),
@@ -225,13 +231,16 @@ FAMILY_PRESENT = {
         s.get("hanger", {}).get("constant_load") and len(s.get("restraints", [])) == 1
         and all(any(x["support_ref"] == s["id"] for x in case["analysis_state"]["support_states"]) for case in _cases(m))
         for s in _supports(m, "constant_effort_support")),
-    "Lift-off, friction and gap (RS-LO1, RS-FR1, RS-G1)": lambda m: bool(_supports(m, "nonlinear")),
-    "RS-FR1 with RS-FR1V: lift-off friction shoe pending RT-A3 S7": lambda m: any(
+    "Lift-off support RS-LO1": lambda m: any(
+        s.get("nonlinear", {}).get("behavior") == "lift_off" for s in _supports(m, "nonlinear")),
+    "Friction and gap (RS-FR1, RS-G1)": lambda m: any(
+        s.get("nonlinear", {}).get("behavior") in ("friction", "gap") for s in _supports(m, "nonlinear")),
+    "RS-FR1 with RS-FR1V: a friction shoe on a one-way rest": lambda m: any(
         s["id"] == "support:RS-FR1V" and s.get("family") != "vertical_support" for s in m["supports"]),
     "RS-SUS, RS-OPE and RS-OPE-REF (thermal; modulus by temperature, or the 20 °C modulus with its stated basis)":
         _ope_thermal,
     "RS-EXP": lambda m: bool(_combination(m, "combination:RS-EXP")),
-    "RS-WIN, RS-EQX, RS-EQY, RS-EQZ on the document that carries temperature": lambda m: any(
+    "RS-WIN, RS-EQX, RS-EQY, RS-EQZ and their difference combinations": lambda m: any(
         "equivalent_static" in c or c["id"] in ("load:RS-WIN", "load:RS-EQX", "load:RS-EQY", "load:RS-EQZ")
         for c in _cases(m)),
     "RS-SAM (`boundary_motion` on rigid anchor RS-C)": lambda m: any(
@@ -239,8 +248,9 @@ FAMILY_PRESENT = {
         for s in (_case(m, "load:RS-SAM") or {}).get("analysis_state", {}).get("support_states", [])),
     "RS-EQ-SRSS, RS-EQ-ABS, RS-OCC-SRSS, RS-OCC-ABS": lambda m: any(
         c.get("basis") in ("srss", "absolute_sum") for c in m["combinations"]),
-    "RS-HYD": lambda m: any("test_condition" in c or c["id"] == "load:RS-HYD" for c in _cases(m)),
-    "Operating condition set": lambda m: bool(m.get("condition_sets")) or any(
+    "RS-HYD with the test condition set RS-CS1": lambda m: any(
+        c.get("test_condition", {}).get("kind") == "hydrostatic" and c.get("condition_use", {}).get("contents_density")
+        for c in _cases(m)) and bool(m.get("condition_sets")) and all(
         "condition_set_ref" in p for p in m["pipe_segments"]),
     "Modal (RS-OPE linearization)": lambda m: any("modal" in key for key in walk_keys(m)),
     "Response spectrum, RS-SP1": lambda m: bool(m.get("spectra")),
@@ -255,7 +265,7 @@ SUB_FEATURES = {
 # An interim record a pending row says is in tranche 1 (`<tag> is in tranche 1`), and what the fixture
 # must hold for it.
 INTERIM = {
-    "RS-FR1 with RS-FR1V: lift-off friction shoe pending RT-A3 S7": ("RS-FR1V", lambda m: any(
+    "RS-FR1 with RS-FR1V: a friction shoe on a one-way rest": ("RS-FR1V", lambda m: any(
         s["id"] == "support:RS-FR1V" and s.get("family") == "vertical_support" and s.get("restraints") == ["UZ"]
         for s in m["supports"])),
 }
@@ -271,6 +281,11 @@ def fixture_identities(model: dict) -> set[str]:
     for case in model["load_cases"]:
         ids |= {region["id"] for region in case.get("pressure_regions", [])}
     return ids
+
+
+def condition_keys(model: dict) -> set[str]:
+    """The keys of the conditions the fixture's condition sets hold (`RS-HYD-TEST`): named bare, not identities."""
+    return {condition["key"] for record in model.get("condition_sets", []) for condition in record["conditions"]}
 
 
 def coverage_problems(spec: str, model: dict) -> list[str]:
@@ -351,7 +366,7 @@ def missing_identities(record: str, text: str, model: dict) -> list[str]:
 def unknown_identities(text: str, model: dict) -> list[str]:
     known = fixture_identities(model) | LEDGER_IDS | DRAFTING_IDS
     unknown = set(FULL_ID.findall(text)) - known - NUMBERING_PREFIXES
-    unknown |= set(TAG.findall(text)) - {tag(identity) for identity in known}
+    unknown |= set(TAG.findall(text)) - {tag(identity) for identity in known} - condition_keys(model)
     return sorted(unknown)
 
 
@@ -515,10 +530,15 @@ BINDINGS = [
     ("reducer", "New component geometry source",
      lambda m: [c["geometry"]["rigid_component_source_reference"] for c in _components(m, "reducer")]),
     ("reducer", "New component provenance", lambda m: [c["provenance"] for c in _components(m, "reducer")]),
-    ("spring", "Support label", lambda m: [s["label"] for s in _supports(m, "variable_spring_hanger")]),
+    ("conditions", "Condition set label", lambda m: [c["label"] for c in m.get("condition_sets", [])]),
+    ("conditions", "Condition set provenance", lambda m: [c["provenance"] for c in m.get("condition_sets", [])]),
+    ("conditions", "Condition 1 key", lambda m: [c["conditions"][0]["key"] for c in m.get("condition_sets", [])]),
+    ("conditions", "Condition 1 label", lambda m: [c["conditions"][0]["label"] for c in m.get("condition_sets", [])]),
     ("spring", "Support provenance", lambda m: [s["provenance"] for s in _supports(m, "variable_spring_hanger")]),
     ("spring", "Hanger source reference",
      lambda m: [s["hanger"]["source_reference"] for s in _supports(m, "variable_spring_hanger")]),
+    ("lo1", "Support label", lambda m: [s["label"] for s in _supports(m, "nonlinear")]),
+    ("lo1", "Support provenance", lambda m: [s["provenance"] for s in _supports(m, "nonlinear")]),
     ("ce", "Support label", lambda m: [s["label"] for s in _supports(m, "constant_effort_support")]),
     ("ce", "Support provenance", lambda m: [s["provenance"] for s in _supports(m, "constant_effort_support")]),
     ("ce", "Hanger source reference",
@@ -672,6 +692,7 @@ def label_problems(text: str, model: dict) -> list[str]:
     for step_name, first, key, column, collection in (
             ("rows", "#", "Support id", "Support label", "supports"),
             ("rows", "#", "Component id", "Component label", "components"),
+            ("spring", "Support ID", "Support ID", "Support label", "supports"),
             ("weight", "Self-weight case ID", "Self-weight case ID", "Self-weight case label", "load_cases"),
             ("combinations", "ID", "ID", "Label", "combinations")):
         records = by_id(model, collection)
@@ -765,6 +786,19 @@ def value_problems(text: str, model: dict) -> list[str]:
               region.get("member_connector_ids", []))
         check(where.format("terminals"), [f"node:{t}" for t in re.findall(r"RS-\d{3}", row["Terminal 1, terminal 2"])],
               [t["node_ref"] for t in region.get("terminals", [])])
+    springs = by_id(model, "supports")
+    tabled = set()
+    for row in table(step(text, "spring"), "Support ID"):
+        identity = row["Support ID"].strip("`")
+        tabled.add(identity)
+        record = springs.get(identity, {})
+        check(f"step spring, node of {row['Support ID']}", f"node:{row['Node']}", record.get("node"))
+        for column, key in (("Installed load (N)", "installed_load"), ("Cold load (N)", "cold_load"),
+                            ("Hot load (N)", "hot_load")):
+            held = record.get("hanger", {}).get(key, {})
+            check(f"step spring, {key.replace('_', ' ')} of {row['Support ID']}", (number(row[column]), "N"),
+                  (float(held.get("value", "nan")), held.get("unit")))
+    check("step spring, the springs tabled", sorted(tabled), sorted(s["id"] for s in _supports(model, "variable_spring_hanger")))
     combinations = by_id(model, "combinations")
     for row in table(step(text, "combinations"), "ID"):
         record = combinations.get(row["ID"].strip("`"), {})
@@ -805,16 +839,19 @@ NUMBERS = [
     ("reducer", "Stiffness scale", lambda m: [(float(c["modifiers"]["stiffness_scaling_user_value"]["value"]), None)
                                               for c in _components(m, "reducer")]),
     ("spring", "quantity", lambda m: [_q(s["hanger"]["stiffness"]["value"]) for s in _supports(m, "variable_spring_hanger")]),
-    ("spring", "installed load", lambda m: [_q(s["hanger"]["installed_load"]) for s in _supports(m, "variable_spring_hanger")]),
-    ("spring", "cold load", lambda m: [_q(s["hanger"]["cold_load"]) for s in _supports(m, "variable_spring_hanger")]),
-    ("spring", "hot load", lambda m: [_q(s["hanger"]["hot_load"]) for s in _supports(m, "variable_spring_hanger")]),
+    ("conditions", "Condition 1 pressure", lambda m: [_q(c["conditions"][0]["pressure"]) for c in m.get("condition_sets", [])]),
+    ("conditions", "Condition 1 contents density",
+     lambda m: [_q(c["conditions"][0]["contents_density"]) for c in m.get("condition_sets", [])]),
     ("spring", "travel range", lambda m: [_q(s["hanger"]["travel_range"]) for s in _supports(m, "variable_spring_hanger")]),
     ("ce", "constant load", lambda m: [_q(s["hanger"]["constant_load"]) for s in _supports(m, "constant_effort_support")]),
     ("ce", "travel range", lambda m: [_q(s["hanger"]["travel_range"]) for s in _supports(m, "constant_effort_support")]),
     ("reference", "installation temperature", lambda m: [_q(r["basis"]["installation_temperature"])
                                                          for c in m["reference_configurations"] for r in c["member_references"]]),
     ("weight", "Gravity value", lambda m: [(v, None) for v, _u in _gravity(m)]),
-    ("regions", "pressure", lambda m: [_q(r["pressure"]) for c in _cases(m) for r in c["pressure_regions"]]),
+    ("regions", "pressure", lambda m: [_q(r["pressure"]) for c in _cases(m) if "test_condition" not in c
+                                       for r in c["pressure_regions"]]),
+    ("regions", "test pressure", lambda m: [(float(r["pressure"]["value"]), None) for c in _cases(m)
+                                            if "test_condition" in c for r in c["pressure_regions"]]),
     ("states", "operating temperature", lambda m: [_q(s["operating_temperature"]) for c in _cases(m)
                                                    for s in c["analysis_state"]["element_states"] if "operating_temperature" in s]),
     ("states", "selection temperature", lambda m: [_q(s["material_selection"]["temperature"]) for c in _cases(m)
@@ -965,7 +1002,10 @@ def spec_table_problems(spec: str, model: dict) -> list[str]:
             problems.append(f"specification, label {quoted!r}: no case or combination of the fixture has it")
     numbers = {
         "effective area": [float(_connector(model)["pressure_model"]["effective_area"]["value"])],
-        "Operating pressure": [float(r["pressure"]["value"]) for c in _cases(model) for r in c["pressure_regions"]],
+        "Operating pressure": [float(r["pressure"]["value"]) for c in _cases(model) if "test_condition" not in c
+                               for r in c["pressure_regions"]],
+        "test pressure": [float(r["pressure"]["value"]) for c in _cases(model) if "test_condition" in c
+                          for r in c["pressure_regions"]],
         "installation temperature": [float(r["basis"]["installation_temperature"]["value"])
                                      for c in model["reference_configurations"] for r in c["member_references"]],
         "operating temperature": [float(s["operating_temperature"]["value"]) for c in _cases(model)
@@ -1102,27 +1142,29 @@ FLIP = {
         lambda m: [r.pop("member_connector_ids", None) for c in _cases(m) for r in c["pressure_regions"]],
     "Pressure (five regions, shared terminals `transfers_to_wall`)": lambda m: _cases(m)[0]["pressure_regions"][0][
         "terminals"][0].__setitem__("closure_transfer", "separately_supported_or_compensated"),
-    "Anchors, guides, line stop, vertical supports": _keep("supports", lambda s: s.get("family") != "guide"),
-    "Variable spring as a user-stiffness spring": _keep("supports", lambda s: s.get("family") != "variable_spring_hanger"),
+    "Anchors, guides, vertical supports": _keep("supports", lambda s: s.get("family") != "guide"),
+    "Variable springs RS-VS1 and RS-VS2 as user-stiffness springs": _keep("supports", lambda s: s["id"] != "support:RS-VS2"),
+    "The variable springs' cold load (preload)": lambda m: _supports(m, "variable_spring_hanger")[0]["hanger"].__setitem__(
+        "mechanics_consumption", "preloaded_spring"),
     "Tee RS-T1 with user SIFs":
         lambda m: [c["modifiers"].pop("branch_header_sif_user_value") for c in _components(m, "tee")],
     "Eccentric reducer RS-R1 in region RG-R": _keep("components", lambda c: c.get("kind") != "reducer"),
     "Constant-effort support RS-CE1": _keep("supports", lambda s: s.get("family") != "constant_effort_support"),
-    "Lift-off, friction and gap (RS-LO1, RS-FR1, RS-G1)":
-        _add("supports", {"id": "support:RS-LO1", "family": "nonlinear"}),
-    "RS-FR1 with RS-FR1V: lift-off friction shoe pending RT-A3 S7":
+    "Lift-off support RS-LO1": _keep("supports", lambda s: s["id"] != "support:RS-LO1"),
+    "Friction and gap (RS-FR1, RS-G1)":
+        _add("supports", {"id": "support:RS-G1", "family": "nonlinear", "nonlinear": {"behavior": "gap"}}),
+    "RS-FR1 with RS-FR1V: a friction shoe on a one-way rest":
         lambda m: by_id(m, "supports")["support:RS-FR1V"].__setitem__("family", "nonlinear"),
     "RS-SUS, RS-OPE and RS-OPE-REF (thermal; modulus by temperature, or the 20 °C modulus with its stated basis)":
         lambda m: [s.pop("analysis_basis_override", None) for s in _element_states(m, "load:RS-OPE-REF")],
     "RS-EXP": _keep("combinations", lambda c: c["id"] != "combination:RS-EXP"),
-    "RS-WIN, RS-EQX, RS-EQY, RS-EQZ on the document that carries temperature":
+    "RS-WIN, RS-EQX, RS-EQY, RS-EQZ and their difference combinations":
         _set_case("load:RS-SUS", "equivalent_static", {}),
     "RS-SAM (`boundary_motion` on rigid anchor RS-C)":
         lambda m: [s.pop("boundary_motion", None) for s in _case(m, "load:RS-SAM")["analysis_state"]["support_states"]],
     "RS-EQ-SRSS, RS-EQ-ABS, RS-OCC-SRSS, RS-OCC-ABS":
         _add("combinations", {"id": "combination:RS-EQ-SRSS", "basis": "srss"}),
-    "RS-HYD": _set_case("load:RS-SUS", "test_condition", {"kind": "hydrostatic"}),
-    "Operating condition set": _add("condition_sets", {"id": "condition_set:RS-OPER"}),
+    "RS-HYD with the test condition set RS-CS1": lambda m: _case(m, "load:RS-HYD").pop("test_condition"),
     "Modal (RS-OPE linearization)": lambda m: m.__setitem__("modal_request", {}),
     "Response spectrum, RS-SP1": _add("spectra", {"id": "spectrum:RS-SP1"}),
     "Hanger sizing and table": lambda m: m.__setitem__("hanger_sizing_request", {}),
@@ -1198,9 +1240,9 @@ def test_a_ledger_identity_the_fixture_lacks_or_holds_wrongly_is_caught():
     model["components"] = [c for c in model["components"] if c["id"] != "component:RS-T1"]
     assert reports(coverage_problems(SPEC, model), "Tee RS-T1 with user SIFs: in tranche 1, but the fixture has no component:RS-T1")
     model = copy.deepcopy(MODEL)
-    model["supports"].append({"id": "support:RS-LO1", "family": "anchor"})
+    model["supports"].append({"id": "support:RS-G1", "family": "anchor"})
     assert reports(coverage_problems(SPEC, model),
-                   "Lift-off, friction and gap (RS-LO1, RS-FR1, RS-G1): pending, but the fixture holds support:RS-LO1")
+                   "Friction and gap (RS-FR1, RS-G1): pending, but the fixture holds support:RS-G1")
 
 
 def test_a_missing_or_unknown_identity_is_caught():
@@ -1215,7 +1257,7 @@ def test_a_missing_or_unknown_identity_is_caught():
         assert unknown_identities(text + "\n| RS-P010_old |\n", MODEL) == ["RS-P010_old"], record
     without_region = re.sub(r"(?<![\w-])RG-4(?![\w-])", "", SPEC)
     assert missing_identities("SPECIFICATION.md", without_region, MODEL) == [
-        "region:RS-OPE-REF-RG-4", "region:RS-OPE-RG-4", "region:RS-SAM-RG-4", "region:RS-SUS-RG-4"]
+        "region:RS-HYD-RG-4", "region:RS-OPE-REF-RG-4", "region:RS-OPE-RG-4", "region:RS-SAM-RG-4", "region:RS-SUS-RG-4"]
 
 
 def _primitive(model, case_index, contains):
@@ -1440,7 +1482,9 @@ def test_a_wrong_tabled_value_is_caught():
              "weight of `component:RS-V1`"),
             ("| −0.3, 0, 0.3 |", "| −0.3, 0, 0.35 |", "COG of `component:RS-V1`"),
             ("| 18 | G | UX UZ |", "| 18 | G | UX UY |", "restraints of `support:RS-G2`"),
-            ("| 6 | L | UX |", "| 6 | V | UX |", "family of `support:RS-LS1`"),
+            ("| 7 | G | UY |", "| 7 | V | UY |", "family of `support:RS-G3`"),
+            ("| `support:RS-VS2` | RS-140 |", "| `support:RS-VS2` | RS-120 |", "node of `support:RS-VS2`"),
+            ("| 7400 | 7400 | 7000 |", "| 7400 | 7400 | 7100 |", "hot load of `support:RS-VS2`"),
             ("| (inherits 0.4) | 4.2 |", "| (inherits 0.5) | 4.2 |", "Bend R of `component:RS-B2`"),
             ("| 0.25 | 3.6 | ⟨S5⟩ | 2.3 | 1.9 |", "| 0.25 | 3.6 | ⟨S5⟩ | 2.3 | 1.8 |", "out-of-plane SIF of `component:RS-B3`"),
             ("| `region:RS-SUS-RG-3` | RS-P130, RS-P140 |", "| `region:RS-SUS-RG-3` | RS-P130 |", "member pipes of `region:RS-SUS-RG-3`"),
@@ -1457,9 +1501,13 @@ def test_a_wrong_number_row_or_specification_value_is_caught():
     assert number_problems(RUN_SHEET, MODEL) == [] and geometry_problems(RUN_SHEET, MODEL) == []
     assert spec_table_problems(SPEC, MODEL) == []
     sheet = {
-        "hot load 7400 N": ("hot load 7500 N", number_problems, "step spring, hot load: the sheet enters 7500.0 N"),
-        "7400 N, travel": ("7400 kN, travel", number_problems, "step spring, hot load: the sheet enters 7400.0 kN"),
+        "quantity 40000 N/m": ("quantity 40000 kN/m", number_problems, "step spring, quantity: the sheet enters 40000.0 kN/m"),
+        "constant load 9300 N": ("constant load 9000 N", number_problems, "step ce, constant load: the sheet enters 9000.0 N"),
         "pressure 1600 kPa": ("pressure 1500 kPa", number_problems, "step regions, pressure: the sheet enters 1500.0"),
+        "to the test pressure 2600 kPa": ("to the test pressure 2500 kPa", number_problems,
+                                   "step regions, test pressure: the sheet enters 2500.0"),
+        "contents density 1000 kg/m^3": ("contents density 820 kg/m^3", number_problems,
+                                         "step conditions, Condition 1 contents density: the sheet enters 820.0"),
         "Rod stiffness 1.2e8 N/m": ("Rod stiffness of each rod", number_problems,
                                     "step joint, Rod stiffness: the sheet no longer gives a number"),
         "150000 0 0 0 0 0 400000": ("160000 0 0 0 0 0 400000", number_problems, "step joint, work matrix"),
@@ -1486,6 +1534,7 @@ def test_a_wrong_number_row_or_specification_value_is_caught():
             "`RS-OPE operating: W + P + T (200 degC, modulus at 200 degC)`", "specification, label 'RS-OPE operating"),
         "effective area 0.0490 m²": ("effective area 0.0500 m²", "specification, effective area: states 0.05"),
         "Operating pressure 1600 kPa": ("Operating pressure 1500 kPa", "specification, Operating pressure: states 1500.0"),
+        "test pressure 2600 kPa": ("test pressure 2500 kPa", "specification, test pressure: states 2500.0"),
     }
     for old, (new, fragment) in spec.items():
         changed = SPEC.replace(old, new, 1)
