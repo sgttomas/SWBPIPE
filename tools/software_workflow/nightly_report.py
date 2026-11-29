@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
-"""Report a full run of main that did not pass as a GitHub issue labelled `nightly`.
+"""Report a run of main that did not pass as a GitHub issue labelled `nightly` (DEL-10-04 REQ-019).
 
-The last job of nightly-full-ci.yml runs this on every run. A run that passed,
-or a scheduled run that skipped an unchanged main, reports nothing. Any other
+Two runs report through it: the full run (nightly-full-ci.yml, `--run-kind full`,
+the default), whose last job runs this on every run, and `harness` on a push to
+main (governance-harness.yml, `--run-kind harness`). A run that passed, or a
+scheduled full run that skipped an unchanged main, reports nothing. Any other
 outcome on main (a failed, cancelled or timed-out job, or results that cannot
 be read) opens an issue naming the commit, the merged pull request, the jobs
 that did not succeed and the run, or adds a comment to the open issue for the
@@ -14,12 +16,14 @@ placed in the issue by this script, never in a shell command.
 """
 from __future__ import annotations
 
+import argparse
 from collections import Counter
 from datetime import datetime
 from itertools import count
 import json
 import os
 import re
+import sys
 import time
 import urllib.request
 
@@ -32,25 +36,40 @@ PASSED = frozenset({"success", "skipped", "neutral"})
 # conclusion is `cancelled`, as for a cancelled run, so the conclusion alone
 # cannot tell the two apart.
 TIMEOUT_ANNOTATION = "exceeded the maximum execution time"
-TRIGGERS = {"schedule": "scheduled nightly run", "workflow_dispatch": "manual dispatch"}
+TRIGGERS = {"schedule": "scheduled nightly run", "workflow_dispatch": "manual dispatch", "push": "push to main"}
+RUN_KINDS = {"full": "Full run of main", "harness": "harness on main"}
 MAX_JOB_PAGES = 5
 RETRY_DELAYS = (2, 5)  # seconds between attempts to read the open issues
 
 
-def outcome(needs) -> tuple[bool, str]:
-    """(failed, summary) from the workflow's `needs` results. Only a suite that
-    ran and succeeded, or a scheduled skip of an unchanged main, passes."""
+def outcome(needs, kind: str = "full") -> tuple[bool, str]:
+    """(failed, summary) from the workflow's `needs` results. Only a run whose
+    jobs ran and succeeded, or a scheduled skip of an unchanged main, passes."""
+    if kind == "harness":
+        try:
+            result = needs["harness"]["result"]
+        except (KeyError, TypeError):
+            return True, "the job results could not be read"
+        if result == "success":
+            return False, "harness passed"
+        return True, f"harness ended as {text(result)}"
     try:
         gate, suite = needs["changed"], needs["full-suite"]
         gate_result, suite_result = gate["result"], suite["result"]
         run = (gate.get("outputs") or {}).get("run")
+        others = {name: job["result"] for name, job in needs.items() if name not in ("changed", "full-suite")}
     except (KeyError, TypeError, AttributeError):
         return True, "the job results could not be read"
-    if gate_result == "success" and run == "true" and suite_result == "success":
+    # The Windows workflows and the repository regressions run beside the suite and skip with it.
+    if gate_result == "success" and run == "true" and suite_result == "success" and all(
+            result == "success" for result in others.values()):
         return False, "the full suite passed"
-    if gate_result == "success" and run == "false" and suite_result == "skipped":
+    if gate_result == "success" and run == "false" and suite_result == "skipped" and all(
+            result == "skipped" for result in others.values()):
         return False, "main is unchanged since the last successful full run; the suite was skipped"
-    return True, f"the change check ended as {text(gate_result)} and the full suite as {text(suite_result)}"
+    failing = ", ".join(f"{name} as {text(result)}" for name, result in sorted(others.items()) if result != "success")
+    return True, (f"the change check ended as {text(gate_result)} and the full suite as {text(suite_result)}"
+                  + (f"; beside it, {failing}" if failing else ""))
 
 
 def marker(sha: str) -> str:
@@ -142,11 +161,12 @@ def merged_pull_request(pulls, sha: str) -> int | None:
 
 
 def render(sha: str, event: str, pull: int | None, summary: str, run_url: str,
-           lines: list[str], kinds: Counter, notes: list[str]) -> tuple[str, str]:
-    title = f"Full run of main did not pass at {sha[:12]}" + (f" (merge of #{pull})" if pull else "")
+           lines: list[str], kinds: Counter, notes: list[str], kind: str = "full") -> tuple[str, str]:
+    title = f"{RUN_KINDS[kind]} did not pass at {sha[:12]}" + (f" (merge of #{pull})" if pull else "")
     merged = f"#{pull}" if pull else "none found for this commit"
     counts = ", ".join(f"{count} {kind}" for kind, count in sorted(kinds.items()))
-    body = [marker(sha), "", f"A full run of `main` did not pass: {summary}.", "",
+    what = "A full run of `main`" if kind == "full" else "The `harness` run on a push to `main`"
+    body = [marker(sha), "", f"{what} did not pass: {summary}.", "",
             f"- Commit: {sha}", f"- Merged pull request: {merged}",
             f"- Trigger: {TRIGGERS.get(event, 'unrecognised event')}", f"- Run: {run_url}", ""]
     if lines:
@@ -199,12 +219,15 @@ def open_issues(repository: str) -> list:
     raise AssertionError("unreachable")
 
 
-def main() -> int:
+def main(argv: list[str] = ()) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--run-kind", choices=sorted(RUN_KINDS), default="full")
+    kind = parser.parse_args(list(argv)).run_kind
     try:
         needs = json.loads(os.environ.get("RESULTS", ""))
     except ValueError:
         needs = None
-    failed, summary = outcome(needs)
+    failed, summary = outcome(needs, kind)
     if not failed:
         print(f"Nothing to report: {summary}.")
         return 0
@@ -236,7 +259,7 @@ def main() -> int:
         issues = []
         notes.append(f"Open `{LABEL}` issues could not be listed ({type(exc).__name__}); this may repeat one.")
     action, number = decide(True, sha, issues)
-    title, body = render(sha, os.environ.get("GITHUB_EVENT_NAME", ""), pull, summary, run_url, lines, kinds, notes)
+    title, body = render(sha, os.environ.get("GITHUB_EVENT_NAME", ""), pull, summary, run_url, lines, kinds, notes, kind)
     if action == "comment":
         api("POST", f"/repos/{repository}/issues/{number}/comments", {"body": body})
         print(f"Commented on open {LABEL} issue #{number} for {sha}.")
@@ -249,4 +272,4 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    raise SystemExit(main(sys.argv[1:]))

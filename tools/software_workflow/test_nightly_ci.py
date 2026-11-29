@@ -125,3 +125,56 @@ def test_any_history_lookup_failure_fails_toward_running(tmp_path, monkeypatch):
         output.write_text("")
         nightly_ci.main()
         assert output.read_text() == "run=true\n"
+
+
+def test_a_pass_then_a_failure_at_the_same_head_runs_again():
+    """DEL-10-04 REQ-019: the night after a failed run of an unchanged head runs, whatever passed before it."""
+    passed_then_failed = {"workflow_runs": [
+        {"head_sha": A, "head_branch": "main", "conclusion": "failure", "event": "schedule", "updated_at": "2026-11-11T09:40:00Z"},
+        {"head_sha": A, "head_branch": "main", "conclusion": "success", "event": "schedule", "updated_at": "2026-11-10T09:40:00Z"}]}
+    assert nightly_ci.decide("schedule", A, nightly_ci.last_successful_sha(passed_then_failed))[0] is True
+    # And the next pass at that head lets the following night skip.
+    passed_then_failed["workflow_runs"].insert(0, {"head_sha": A, "head_branch": "main", "conclusion": "success",
+                                                   "event": "workflow_dispatch", "updated_at": "2026-11-11T12:00:00Z"})
+    assert nightly_ci.decide("schedule", A, nightly_ci.last_successful_sha(passed_then_failed))[0] is False
+
+
+def _pages(runs, per_page, total=None):
+    """A reader of an invented listing served `per_page` runs at a time, in creation order."""
+    seen = []
+
+    def read(url):
+        page = int(dict(part.split("=") for part in url.split("?", 1)[1].split("&"))["page"])
+        seen.append(page)
+        return {"total_count": len(runs) if total is None else total,
+                "workflow_runs": runs[(page - 1) * per_page:page * per_page]}
+    return read, seen
+
+
+def test_the_history_is_read_from_every_page_so_a_late_re_run_decides(monkeypatch):
+    """A run created long ago and re-run most recently is listed on a later page; it still decides."""
+    monkeypatch.setattr(nightly_ci, "PER_PAGE", 2)
+    runs = [{"head_sha": A, "head_branch": "main", "conclusion": "success", "event": "schedule",
+             "updated_at": f"2026-11-1{day}T09:40:00Z"} for day in (5, 4, 3, 2)]
+    # The oldest-created run was re-run after all the others and failed.
+    runs.append({"head_sha": A, "head_branch": "main", "conclusion": "failure", "event": "workflow_dispatch",
+                 "updated_at": "2026-11-16T10:00:00Z"})
+    read, seen = _pages(runs, 2)
+    history = nightly_ci.fetch_history("https://api.invalid", "o/r", "nightly-full-ci.yml", "t", read=read)
+    assert seen == [1, 2, 3] and len(history["workflow_runs"]) == 5
+    assert nightly_ci.decide("schedule", A, nightly_ci.last_successful_sha(history))[0] is True
+    # Reading the first page alone would have skipped.
+    assert nightly_ci.decide("schedule", A, nightly_ci.last_successful_sha({"workflow_runs": runs[:2]}))[0] is False
+
+
+def test_an_incomplete_or_endless_history_raises_so_the_suite_runs(monkeypatch):
+    monkeypatch.setattr(nightly_ci, "PER_PAGE", 2)
+    runs = [{"head_sha": A, "head_branch": "main", "conclusion": "success", "event": "schedule"}] * 3
+    for total in (5, None):
+        read, _ = _pages(runs, 2, total=5 if total else "x")
+        with pytest.raises(ValueError):
+            nightly_ci.fetch_history("https://api.invalid", "o/r", "w.yml", "t", read=read)
+    monkeypatch.setattr(nightly_ci, "MAX_PAGES", 1)
+    read, _ = _pages(runs, 2)
+    with pytest.raises(ValueError):
+        nightly_ci.fetch_history("https://api.invalid", "o/r", "w.yml", "t", read=read)

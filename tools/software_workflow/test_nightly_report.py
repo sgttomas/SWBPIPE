@@ -1,4 +1,5 @@
-"""A full run of main that did not pass yields one open `nightly` issue; a pass yields none."""
+"""A run of main that did not pass (the full run, or `harness` on a push) yields one open `nightly` issue for its
+commit; a pass yields none (DEL-10-04 REQ-019, AC-017, VER-013). The expected issues are written from REQ-019."""
 import json
 
 import pytest
@@ -127,14 +128,14 @@ class Api:
         raise AssertionError(path)
 
 
-def report(monkeypatch, tmp_path, api, results, event="schedule", ref="refs/heads/main", sha=A, attempt="1"):
+def report(monkeypatch, tmp_path, api, results, event="schedule", ref="refs/heads/main", sha=A, attempt="1", kind="full"):
     for name, value in {"RESULTS": results if isinstance(results, str) else json.dumps(results), "GITHUB_REF": ref,
                         "GITHUB_SHA": sha, "GITHUB_REPOSITORY": REPO, "GITHUB_RUN_ID": "7", "GITHUB_RUN_ATTEMPT": attempt,
                         "GITHUB_EVENT_NAME": event, "GH_TOKEN": "t",
                         "GITHUB_SERVER_URL": "https://github.com"}.items():
         monkeypatch.setenv(name, value)
     monkeypatch.setattr(nightly_report, "api", api)
-    assert nightly_report.main() == 0
+    assert nightly_report.main(["--run-kind", kind]) == 0
     return api
 
 
@@ -227,3 +228,49 @@ def test_a_failure_off_main_opens_nothing_and_a_dropped_label_or_failed_write_fa
         return {"jobs": []} if "/jobs?" in path else []
     with pytest.raises(OSError):
         report(monkeypatch, tmp_path, refused, needs(suite="failure"))
+
+
+def full(**others):
+    """The full run's results with the jobs that run beside the suite (the Windows workflows, the regressions)."""
+    return {**needs(), **{name: {"result": result} for name, result in others.items()}}
+
+
+def test_a_job_beside_the_suite_that_does_not_pass_fails_the_full_run():
+    assert nightly_report.outcome(full(**{"windows-core": "success", "repository-regressions": "success"}))[0] is False
+    for result in ("failure", "cancelled", "skipped"):
+        failed, summary = nightly_report.outcome(full(**{"windows-core": result}))
+        assert failed and "windows-core" in summary
+    skipped = {**needs(run="false", suite="skipped"), "windows-core": {"result": "skipped"}}
+    assert nightly_report.outcome(skipped)[0] is False
+    # A skipped suite does not excuse a Windows job that ran and failed.
+    skipped["windows-core"]["result"] = "failure"
+    assert nightly_report.outcome(skipped)[0] is True
+
+
+def test_harness_on_main_passes_only_when_harness_succeeded():
+    assert nightly_report.outcome({"harness": {"result": "success"}}, "harness") == (False, "harness passed")
+    for result in ("failure", "cancelled", "skipped", None):
+        assert nightly_report.outcome({"harness": {"result": result}}, "harness")[0] is True
+    for unreadable in (None, [], {}, {"harness": None}):
+        assert nightly_report.outcome(unreadable, "harness")[0] is True
+
+
+@pytest.mark.parametrize("result", ["failure", "cancelled"])
+def test_a_failing_harness_push_opens_the_commit_s_issue_or_adds_to_it(monkeypatch, tmp_path, result):
+    jobs = [job("Route and document checks", "success"),
+            job("Desktop type-check and build", "failure", [("Type-check and build the desktop (tsc -b, vite build)", "failure")], job_id=2),
+            job("harness", "failure", [("Require every job of the route to have run and passed", "failure")], job_id=3)]
+    api = Api(jobs=jobs, pulls=[{"number": 616, "merge_commit_sha": A, "merged_at": "t"}])
+    report(monkeypatch, tmp_path, api, {"harness": {"result": result}}, event="push", kind="harness")
+    [(path, payload)] = api.writes
+    assert path == "/repos/o/r/issues" and payload["labels"] == ["nightly"]
+    assert payload["title"] == f"harness on main did not pass at {A[:12]} (merge of #616)"
+    assert f"- Commit: {A}\n" in payload["body"] and "- Trigger: push to main\n" in payload["body"]
+    assert "- `Desktop type-check and build` failed in step `Type-check and build the desktop (tsc -b, vite build)`" in payload["body"]
+    # The full run of the same commit then adds to that issue rather than opening another.
+    report(monkeypatch, tmp_path, api, needs(suite="failure"))
+    assert [path for path, _ in api.writes] == ["/repos/o/r/issues", "/repos/o/r/issues/51/comments"]
+    # A passing harness push opens nothing.
+    calls = len(api.calls)
+    report(monkeypatch, tmp_path, api, {"harness": {"result": "success"}}, event="push", kind="harness")
+    assert len(api.calls) == calls

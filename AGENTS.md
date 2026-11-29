@@ -359,12 +359,6 @@ such as pricing, the native smoke and the release-candidate sweep, runs for the
 release candidate or when an identified need calls for it.
 `docs/CI_STRATEGY.md` describes the workflows.
 
-Until the workflows match DEL-10-04, a PR passes the `harness` then deployed on
-its exact head, and the nightly run is the evidence of `main`: the run on each
-push to `main` begins with the workflow that provides it, and its absence
-neither shows that `main` passed nor holds a merge. The pull request that
-brings the workflows into line removes this paragraph.
-
 Registered checks are in `software-workflow.json`. To find the checks that bear
 on a change, select by project-relative changed paths from the repository root:
 

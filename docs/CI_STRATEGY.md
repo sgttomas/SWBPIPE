@@ -1,120 +1,188 @@
 ---
 name: swbpipe-ci-strategy
-description: Select consequential CI checks and the required aggregate result.
+description: The required harness check on pull requests and the full suite of main.
 metadata:
   kind: instruction
   surface: reference
 ---
 # Piping CI
 
-`harness` is the single required result. It calls the product workflows and
-fails if any selected verification fails, is cancelled or never runs. Unselected
-product jobs are explicitly skipped. Selection uses the complete PR diff;
-missing diff information conservatively selects coverage.
+DEL-10-04 (`execution/PKG-10/DEL-10-04/ScopeOfWork.md`, REQ-002, REQ-012 to
+REQ-014, REQ-017, REQ-019) defines what this page describes: build before the
+merge, test after it. A pull request waits for the safety scans and a product
+that builds. The product's test suites run on `main`.
 
-A draft pull request runs the documentation checks and CI selection and, on the
-product route, the Repository checks; it does not run the product jobs
-(`piping`). On the product route its `harness` fails with "Draft pull request:
-the product jobs did not run. Mark it ready for review to run them." A skipped
-required check would count as passing, so `harness` runs and fails instead.
-Marking the pull request ready (`ready_for_review`) starts the full run on its
-head, in the pull request's concurrency group, which cancels an unfinished draft
-run. A draft on the documentation route has no product jobs to skip and is
-verified as before. A green `harness` therefore always means that every product
-job the route selects ran: in product mode the aggregate requires both the
-Repository checks and `piping` to succeed, so a skipped `piping` never
-aggregates green. Merge-queue and dispatch runs have no draft state and are
-unchanged, as are the Windows workflows.
+## `harness` on a pull request
 
-GitHub offers its merge queue only to organization-owned repositories, so it is
-not enabled here. The workflow stays ready for it: the merge queue
-(`merge_group`) verifies its temporary merge commit exactly as
-a pull request with the queue's base and that commit as head: the same
-checkout, complete-diff selection, document route and aggregate. Queue runs
-neither cancel nor are cancelled by other runs, do not reuse or record
-verified results, and, like pull requests, do not run the broad browser matrix.
+`harness` (`.github/workflows/governance-harness.yml`) is the one required
+result. It starts on every pull request, draft or ready, on the merge queue's
+temporary merge commit (the queue is not enabled here: GitHub offers it only to
+organization-owned repositories), on every push to `main` and by dispatch. It
+runs no product test suite: no Cargo tests, Vitest, Playwright, Python product
+suites or numerical manifests.
 
-Documents have a short verification route. The first job checks the complete
-PR diff at the exact candidate. Two kinds of change take it:
+The first job, `Route and document checks`, chooses the route from the complete
+diff (`tools/software_workflow/documentation_ci.py plan`):
 
-- `execution/` holds declarative specifications only: Markdown, YAML, JSON,
-  CSV, text, SHA256 lists and patches. Code that runs lives in the project's
-  code locations. Any regular, non-executable UTF-8 change of those kinds there,
-  including additions, deletions and renames, is a document change. It runs the
-  maintained boundary guard (`tools/validation/execution_boundary.py`), parses
-  each changed JSON, YAML and CSV file, and runs the parity and graph checks the
-  changed specifications feed (`DOCUMENT_TESTS`).
-- In-place, regular UTF-8 Markdown edits under `docs/`, or to root
-  `README.md`/`AGENTS.md`, under a current reader audit (below).
+- **The document route.** A change confined to declarative specifications under
+  `execution/`, to Markdown that is not a build input, or to both, whether it
+  edits, adds, renames or removes them. Every changed file is a regular,
+  non-executable UTF-8 file before and after (or absent on one side). The same
+  job then parses each changed JSON, YAML and CSV specification, runs the
+  maintained boundary guard (`tools/validation/execution_boundary.py`) and the
+  checks the changed documents feed (`DOCUMENT_TESTS`: the content checks of
+  the security policies, the plugin boundary and the local FEA handoff
+  guidance), and runs the safety scans of the document route. No product job
+  runs. An invalid specification fails here; it does not acquire product
+  coverage.
+- **The product route.** Every other change, and any change whose diff cannot
+  be read, whose candidate is not the checked-out commit, or that includes a
+  file the rule cannot place. A push to `main` and a dispatch have no
+  pull-request diff and take it too. Four jobs run in parallel after the first:
+  - `Safety scans and Python syntax` (ubuntu, the whole tree): the safety scans
+    below, then a compile of every tracked Python file outside `execution/`,
+    which writes no bytecode.
+  - `Desktop type-check and build` (`ubuntu-24.04`): the pinned Node, Rust and
+    locked dependencies and the WebAssembly engines through
+    `.github/actions/setup-piping-e2e` with `build-only: 'true'` (no browser),
+    then `npm run build:desktop`, which is `tsc -b && vite build`.
+  - `Desktop host compile check` (`macos-26`, the product platform):
+    `cargo check --locked --tests` of `apps/desktop/src-tauri`.
+  - `Headless runner and touched crates compile check` (ubuntu):
+    `tools/ci/crate_check.py`. It checks `core/runner/headless` on every
+    product-route change, and each other crate the change touches that neither
+    the desktop host (with its dev dependencies), the WebAssembly engines nor the
+    headless runner compiles: a changed path in its directory or in the
+    directory of a crate it compiles, a file its compile reads by a literal
+    `include*!` or `#[path]`, or Cargo configuration in a directory above it.
+    Every such crate is checked when there is no pull-request diff, when the
+    change touches the job's own definition, and for a crate whose inputs cannot
+    be established. Thirteen crates lie outside the other jobs' reach today. The
+    checks share one target directory.
 
-Both run the dependency-structure, changed-content credential and conflict
-checks, and neither starts product builds, numerical tests or the broad Python
-cohort. Those source tests cannot establish the correctness of a document edit.
-Authority, numerical meaning and commitment wording still require their
-ordinary independent review. An invalid specification fails the document
-checks; it does not acquire product coverage.
+  The build jobs check out the tree without `execution/`, so a product read that
+  escaped the guard fails there rather than passing on absent data.
 
-The boundary guard keeps `execution/` free of runnable material and of execution
-edges into it. It rejects other file kinds, executable modes, links and
-tool-discovery files there, and maintained Python, Rust, JS/TS, script,
-workflow, build-configuration and registry sources that import, load, compile,
-execute, put on a path or collect anything from it. Python reads of it are
-limited to the declared document readers; an execution path the guard cannot
-classify must be classified in the guard after review. The 22 accepted SCA-011
-helper sources stay in place as hash-checked fidelity evidence that is never
-run. The guard is a bounded static check, not a proof about arbitrary programs;
-its docstring states its limits. Product jobs check out the tree without
-`execution/`, so a product read that escaped the guard fails there rather than
-passing on absent data. The guard runs on the document route for any
-`execution/` change and in the repository checks for every product-route PR.
+**Which Markdown is a build input** (`documentation_ci.markdown_build_input`,
+read from the checked-out candidate): Markdown in the desktop build tree
+(`apps/`), in any Cargo package directory, the notices and licences the
+application bundles (`docs/third-party/`, `docs/THIRD_PARTY_NOTICES.md`), and
+any Markdown file that a Rust include macro names (a literal relative to the
+including file, or `concat!` of literals from `env!("CARGO_MANIFEST_DIR")`) or
+that the desktop build's own sources import (`apps/desktop/src/`, its scripts,
+Vite and TypeScript configuration; tests are not build sources). Comments and
+string contents are not reads. When any include argument is not of those forms,
+or a desktop build source globs over Markdown, no Markdown change can be placed
+and every one takes the product route. A file only a test reads, such as
+`docs/claims_registry.md`, is not a build input: the tests run on `main`. The
+rule replaces the earlier document-reader audit
+(`documentation-inputs.json`), which tracked test readers and no longer decides
+a route.
 
-Markdown outside `execution/` used as a runtime asset or verification input
-keeps its owning route. This includes embedded-agent resources, notices/licences
-and the claims registry read by desktop tests. The document consumer inventory
-is maintained alongside the classifier: a new content reader must add its
-focused check or reserve its input for product coverage. The inventory is bound
-to all non-Markdown source/configuration/fixture bytes and every tracked path
-and mode outside `execution/`. A source change or a newly introduced document
-there invalidates it, so subsequent prose PRs fall back to product verification
-until the reader inventory is reviewed and refreshed. Declarative `execution/`
-changes neither need nor invalidate it. After reviewing changed readers, stage
-the source changes, run
-`python3 tools/software_workflow/documentation_ci.py refresh-audit`, and stage
-`tools/software_workflow/documentation-inputs.json`. This is an audit of document
-inputs, not a re-pin of any protected product or numerical baseline.
-Outside `execution/`, additions, deletions, renames and type/mode changes keep
-product verification; anywhere, mixed code/document changes, runnable or
-unreadable input, missing diff information and manual dispatch retain it. On the
-product route a changed `execution/` path selects no product suite; the code
-paths in the same diff select their own checks. The short route targets less than two minutes from hosted run
-event to required `harness` completion, including setup and runner queueing.
-Classification or document-check failure, cancellation or missing
-output fails `harness`; skipped product jobs are permitted only after a
-successful documentation classification and verification job.
-The classification log names every changed path and the reason for its route.
+**The safety scans** (`tools/ci/repository_checks.py`), one list that the hosted
+jobs and an agent's local run share:
 
-`piping-windows-core.yml` supplies supplemental RT-V7 feasibility evidence on
-`windows-2025` with Rust 1.97.1 and `x86_64-pc-windows-msvc`. It runs the existing
-frame-kernel, curved-bend (including frozen formation bits), sparse-direct and
-canonical-JSON tests, then checks the product-physics library. Its PR path filter
-covers core sources, fixtures, frozen references, schemas and ancestor
-Cargo/toolchain configuration; manual dispatch
-is also available. It is separate from `harness` while Windows remains outside
-the Must v1.0 release conditions. It checks native x64 OS/toolchain identity and
-uses a runner-local target directory. This establishes only the named core
-tests and compilation: desktop memory controls, persistence, WebView2, native
-journeys, packaging and retained-memory qualification need their own Windows
-evidence. Parallels Windows on Arm and emulated x64 runs are labelled separately.
+1. the deliverables check (`python3 -m tools.deliverables --project . check`,
+   written to `deliverable-check.json`);
+2. on the product route, the boundary guard and the structure of every changed
+   specification (`documentation_ci.py documents`);
+3. conflict markers, and credentials and links that escape the repository in
+   what the change adds (`validate_conflict_markers.py`,
+   `validate_run_record_leaks.py`);
+4. private terms and junit host names (`validate_private_terms.py`). Hosted
+   jobs are given no private terms, so there only the host-name rule runs; the
+   owner's full scan with terms is the release candidate's
+   (`docs/BUILD_AND_RELEASE.md`);
+5. on the product route, Python syntax.
+
+Before a push, from a clean checkout at the repository root:
+
+```sh
+python3 tools/ci/repository_checks.py --route product --event pull_request --base origin/main --head HEAD
+```
+
+The steps run in order and the first failure ends the run. Each validates and
+none refreshes an inventory, digest or declaration. The diff steps use the
+given base; one that names no commit (a dispatch, or a push whose `before` is
+all zeros) is replaced by `HEAD^1`, except in a merge queue, which fails closed.
+`software-workflow.json` registers the list as `repository-checks` in
+`always_checks`, and the repository regressions (below) as
+`repository-regressions`, selected by changes to the tools they test.
+
+**The aggregate.** The `harness` job always runs and passes only when the first
+job succeeded with a known route and every product job succeeded on the product
+route, or was skipped on the document route
+(`documentation_ci.require_results`). A failed, cancelled, skipped or missing
+job, or an unreadable route, fails it. `harness` reuses no earlier result.
+
+**Concurrency.** A pull request's newer head cancels its older run. Each push
+to `main` has its own group, so none is dropped; merge-queue groups never
+cancel.
+
+**Times.** A document-route run targets less than two minutes from the run
+event to the `harness` result, queueing and setup included. A product-route
+run with a warm build cache targets ten minutes; a cold run is reported and has
+no target. No check fails on a time. The desktop host job restores the
+main-scoped `piping-desktop-rust` cache that `shared-build-cache.yml` warms
+with `cargo test --no-run`; the crate-check job restores and, on pushes to
+`main`, saves its own `crate-check-v1` cache. Pull requests save no build cache.
+
+## Other workflows and pull requests
+
+No other workflow that runs product tests starts on a pull request. The one
+exception is the annular-bend reference check
+(`.github/workflows/annular-bend-reference.yml`), which runs the package's own
+check, with its pinned numpy and scipy, apart from `harness` and only on the
+paths its reference package's generator binds (the five paths of its
+`software-workflow.json` rule). It is not optional: before merging a pull
+request that touches those paths, Agent 0 reads its result, and the record of
+the review names that run and its outcome.
+
+`piping-desktop-e2e.yml` holds the product suites. Only the full run of `main`
+calls it, and it can be dispatched. `retained-registration-rust.yml` is called
+by the dispatched drift check (below).
+
+## Windows
+
+Windows is not a release platform for v1.0. The five Windows workflows are
+separate from `harness`, do not start on a pull request, and run with the
+scheduled full run of `main`, which calls each (`workflow_call`) and reports a
+failure of any through the `nightly` issue. Each can be dispatched on a named
+head, which is how a Windows change gets hosted Windows evidence before it
+merges. Each covers only what it runs:
+
+- `piping-windows-core.yml`: supplemental RT-V7 feasibility evidence on
+  `windows-2025` with Rust 1.97.1 and `x86_64-pc-windows-msvc`. It runs the
+  existing frame-kernel, curved-bend (including frozen formation bits),
+  sparse-direct and canonical-JSON tests, then checks the product-physics
+  library. It checks native x64 OS/toolchain identity and uses a runner-local
+  target directory. It establishes only the named core tests and compilation:
+  desktop memory controls, persistence, WebView2, native journeys, packaging
+  and retained-memory qualification need their own Windows evidence. Parallels
+  Windows on Arm and emulated x64 runs are labelled separately.
+- `piping-windows-read-script.yml`: DEL-17-05's read script on `windows-11-arm`
+  (ARM64) and `windows-2025` (x64), run as the exact maintained script by
+  digest through `cmd /c` and Windows PowerShell 5.1, against named jobs the
+  test creates and closes, with three controls that must fail. It shows the
+  script's behaviour on the runner only, not any guest's.
+- `piping-windows-arena-probe.yml`, `piping-windows-runner-startup-probe.yml`
+  and `piping-windows-worker-fixture.yml`: the arena investigation, the
+  PARTIAL startup diagnostics and the worker fixture of
+  `validation/platform/`.
+
 DEL-10-04 owns the Windows port.
 
-`piping-windows-read-script.yml` runs DEL-17-05's read script on hosted Windows,
-on `windows-11-arm` (ARM64) and `windows-2025` (x64). It runs the exact
-maintained script by digest, through `cmd /c` and Windows PowerShell 5.1, and
-checks its job query against named jobs the test creates and closes, with three
-controls that must fail. Its PR path filter covers the read script, the harness,
-the test and the workflow; manual dispatch is also available. It reports beside
-`harness`, which does not wait on it, and the required-check setting is
-unchanged. It shows the script's behaviour on the runner only, not any guest's.
+## Selection in the product workflow
+
+What follows is how `piping-desktop-e2e.yml` and its selectors
+(`tools/software_workflow/hosted_ci.py`, `tools/ci/numerical_ci.py`,
+`tools/ci/python_ci.py`) choose suites from a candidate diff. No pull request
+runs that workflow now: the full run of `main` and a dispatch have no candidate
+base and select full coverage (`hosted_ci.FULL_COVERAGE_EVENTS`). The
+candidate selection stays as a local tool to find the tests that bear on a
+change (`hosted_ci.py plan --event pull_request --base origin/main --head HEAD
+--suite piping --output plan.json`), and its rules below still describe what a
+candidate diff selects. "A PR" in this section means such a candidate diff.
 
 On a relevant PR, desktop coverage is a production build and one Chromium
 project (`chromium-desktop`) running core specs: the R2 smoke and save/reopen
@@ -261,60 +329,15 @@ Missing inputs, unresolved dependencies, unknown paths and shared execution
 controls select all discovered crates. Existing numerical oracles remain
 unchanged. Python coverage is gated independently.
 
-The standalone required repository job runs the bounded tool/routing suite and
-`tests/test_ci_numerical.py` on every product-route pull request or merge-queue group and every
-workflow dispatch (which always takes the product route), including Rust and Cargo manifest
-additions/removals, in parallel (`pytest -n auto`). A documentation-route change does not run it. Its own plan
-(`hosted_ci.py repository`) omits only the seven source-reachability tests named in
-`SOURCE_REACHABILITY_TESTS`, and only for a pull request whose complete diff is
-in-place edits of UTF-8 Markdown regular files outside `.github/`, `tools/` and
-`tests/`. Adding, deleting, renaming or retyping a file keeps every test, since a
-file's existence can itself be a selection input. Those tests read the real
-tree's Rust, TypeScript, manifests and routing, and dominate the step's time; a
-2026-10-30 trace of every file the step opens found that they read no Markdown.
-Any other diff, an unavailable diff or a non-PR run keeps every test. A test that
-reads Markdown must not join that list. When the governance harness calls the product
-workflow (`repository-checks-run: true`), the Python product job leaves that routing suite
-out to avoid running it twice; a direct dispatch keeps it. This closes the former
-monorepo's routing-self-test selection
-gap. The local `tools/tools-test-routing.json` records this bounded estate; it
-does not import the former combined repository's unrelated tool suites. Product-selection
-failure propagation remains required.
-
-The job's whole list (selection, the bounded suite, the routing invariants, the deliverable check, the execution-boundary and
-changed-specification check, and the conflict and run-record checks) is one
-maintained script, `tools/ci/repository_checks.py`, which the job calls after
-setting up Python, Rust and the check dependencies. The routing invariants are
-the tests in `tests/test_ci_python.py` whose truth an edit outside `tools/ci/` can
-change (`ROUTING_INVARIANT_TESTS`). Otherwise a pull request selects that file
-only through `tools/ci/`, an edit to the file itself, or a full run, so without this
-step such an invariant would be green on the pull request that breaks it and red on
-`main` after it. Its remaining tests test
-the selector's own algorithm and stay scoped to `tools/ci/` changes; the file
-keeps the two sets a partition of its tests. Before a push, run it
-locally from a clean checkout at the repository root:
-
-```sh
-python3 tools/ci/repository_checks.py --event pull_request --base origin/main --head HEAD
-```
-
-It runs the steps in order, names each, stops at the first failure and writes
-`repository-ci-plan.json` and `deliverable-check.json` at the root. It validates
-inventories and digests and never refreshes them: where a check finds one stale,
-the run fails, and its owning tool refreshes it deliberately. A base that names no commit is
-replaced by `HEAD^1` for the documents and conflict checks, except in a merge
-queue, which fails closed. `.gitignore` names both output files, so a local run
-leaves the checkout clean.
-
-`software-workflow.json` registers the script as `repository-checks` in
-`always_checks`, so the selection names it for every change. That costs about
-four minutes locally on a documentation-route change, for which the hosted job
-does not run it. The registry selects by path, and the route also depends on
-what paths cannot show: a file's mode, whether it is added or deleted, whether
-it is UTF-8, and whether the document-reader audit is current. A path rule that
-excluded `execution/` or prose would miss a product-route change there, such as
-an executable or linked file under `execution/` (which the boundary guard in
-this list rejects) or a prose edit while the audit is stale.
+The repository regressions are the tests of the shared tools, the routing and
+the CI itself (`repository_checks.REGRESSION_TARGETS` and
+`tests/test_ci_python.py`). The Python product selection leaves them out
+(`python_test_reads.REPOSITORY_CHECK_TESTS`). No pull request runs them; the
+full run of `main` runs them in one job (`repository_checks.py
+--regressions`). The candidate planner's `hosted_ci.py repository` plan, which
+once omitted the source-reachability tests for Markdown-only pull requests, is
+no longer called by a workflow. The local `tools/tools-test-routing.json`
+records this bounded estate.
 
 Python-test-only edits retain their Python checks with zero Cargo crates. Python PR coverage keeps security and constraint/source-block validation, then
 adds qualification, schema and canonical-JSON families when their inputs change.
@@ -326,7 +349,7 @@ and a declared byte-pinned fixture selects the tests that pin it;
 full-fallback plans retain the broad Python cohort and directly edited tests.
 Edited product tests are run directly; shared CI/input changes expand the selection.
 Every maintained Python test, under `tests/` or beside the tool it tests
-(outside the Repository checks suites), is also selected by the paths it reads,
+(outside the repository regressions), is also selected by the paths it reads,
 derived from its own code by `tools/ci/python_test_reads.py`, in addition to any
 rule above that names it. The derivation fails toward over-selection: a false
 negative is the failure it exists to prevent, so wherever the code does not show
@@ -391,7 +414,7 @@ verified-result reuse by its shard identity, full selection and exact commands.
 All shards restore the same main-scoped `piping-numerical` dependency cache;
 the main warmer still compiles the full unsharded plan, including both physics
 profiles. The aggregate requires the selected matrix to succeed; failure,
-cancellation or skipping selected coverage fails the required harness.
+cancellation or skipping selected coverage fails the product workflow.
 Execution stops at the first failing command within a shard; the other shards
 continue. `--dry-run` validates and records the shard plan without executing
 commands and reports `planned`, never verification success. Before pushing a change to retained
@@ -465,12 +488,13 @@ paragraph describes what the selector detects. It does not narrow DEL-10-04
 AC-003: a tracked input that the readers load and the selector misses is a gap
 to repair, not an exclusion.
 
-No post-merge duplicate suite is required. Reuse passing
-hosted results rather than repeating the same suite locally without a change or
-unresolved concern. Failure diagnostics stay in CI artifacts. The optional
-macOS release sweep remains available for release preparation.
+Failure diagnostics stay in CI artifacts. The optional macOS release sweep
+remains available for release preparation.
 
-Successful numerical and core-browser results can be reused on PRs. The key
+The product workflow's result reuse applies only to a `pull_request` event,
+which no longer runs it, so its reuse steps do not start; the full run of
+`main` neither reuses nor records results. As built, successful numerical and
+core-browser results could be reused on PRs. The key
 covers every tracked file available in the sparse product checkout, the runner
 image/architecture, language runtime and selected numerical command set and the plan's classification, reasons and exact manifest identity. The browser key also covers the selected Chromium project and spec list, so a pass without a group's specs is never reused for a run that selects them. Selection is recomputed before execution or reuse. This
 is intentionally conservative: source, fixture, test or workflow changes rerun;
@@ -548,12 +572,15 @@ check (below).
   fails closed to both parts. An empty diff changes nothing and runs neither.
   The planner's tests (`tools/software_workflow/test_hosted_ci.py`) hold that
   the two parts are selected together or left out together.
-  Such a change runs both parts of the drift check in its `harness`: every
-  drift-check Python file in the Python shards, and the registered build's Rust
-  tests (`retained-registration-rust.yml`, called by the product workflow when
-  the selection's `retained_registration` output is `true`). The product
-  workflow's aggregate requires that job's success when it is selected and its
-  skip otherwise. The source-independent tool tests,
+  In the candidate selection such a change selects both parts of the drift
+  check: every drift-check Python file in the Python shards, and the registered
+  build's Rust tests (`retained-registration-rust.yml`, called by the product
+  workflow when the selection's `retained_registration` output is `true`, its
+  success then required by the aggregate). No pull request runs the product
+  workflow, so a pull request that touches a registration path has the drift
+  check dispatched on its reviewed head (`retained-drift-check.yml`; DEL-04-08
+  AC-004). That run's record names the commit checked and the result of each
+  part, the four Python shards and the Rust job. The source-independent tool tests,
   `tests/test_retained_pricing_tool.py` and the Rust tests of the `Stale`
   fallback stay where their reads and rules select them. While the solver core
   carries changes not yet registered, a pull request that touches a
@@ -564,8 +591,8 @@ check (below).
   generator and `core/product_physics/src/retained_memory_law_tests.rs`, so it
   is not part of the drift check, and a change to that file selects it in every
   pull request without making the file a registration path.
-- **Every other selection leaves it out**, including the nightly full run and a
-  dispatched `governance-harness` run, so drift does not fail them.
+- **Every other selection leaves it out**, including the nightly full run, so
+  drift does not fail it.
 - **The drift check workflow** runs by `workflow_dispatch` on any ref. It has
   no schedule: until the solver freeze, `main` is expected to fail it, so a
   daily run would spend a macOS runner to report what is already known. The
@@ -628,69 +655,67 @@ drifted is cited as retained-route evidence.
 
 ## Known costs
 
-Measured on main at `bfc649fd7` (2026-11-13) over 14 pull requests. None is
-repaired by this section; each stays open until its cause is changed.
-
-- **Runs on heads that never merge.** 24% of hosted job-minutes ran on the head
-  that merged. The rest ran on superseded pushes, which `cancel-in-progress`
-  stops only after they have used minutes. The practice that answers it takes
-  one push per merged change as its target: read the local commit, run the
-  affected tests and the Repository checks script (above) locally, then
-  push the head meant to merge. A deliberate early hosted run stays allowed
-  where a platform or integration question needs one.
-- **The Python job runs for every product pull request and is its longest
-  job.** 146 of the 293 maintained tests derive a read root of every path,
-  through a few shared helpers, and they carry nearly all of the recorded test
-  time, so a product change selects at least those 146 tests; other selection
-  rules can add more.
-- **The documentation route is off.** The document-reader audit digest has been
-  stale since 2026-11-08, so an in-place prose edit under `docs/` or to
-  `AGENTS.md` runs in product mode until the audit is refreshed. A change
-  confined to `execution/` is unaffected.
+- **Runs on heads that never merge.** Superseded pushes use runner minutes
+  until `cancel-in-progress` stops them. The practice that answers it takes one
+  push per merged change as its target: run the safety scans and what the
+  change bears on locally, then push the head meant to merge.
+- **A failure is found after the merge.** A test a change breaks fails on
+  `main`, in the next full run, rather than on its pull request. The `nightly`
+  issue and the rule that a failing `main` comes first (AGENTS.md, "Standing
+  Git grant") answer it.
 
 ## Nightly full run
 
-Pull-request selection follows paths, so it can miss a test that a change
-breaks elsewhere. `main` does not require an up-to-date branch, so two PRs that
-each pass alone can also break it together. `nightly-full-ci.yml` closes both
-gaps on `main`. It runs at 09:00 UTC on a schedule (`0 9 * * *`) and by manual
-`workflow_dispatch`. It calls the product workflow, `piping-desktop-e2e.yml`,
-as `harness` does. Its events have no candidate base, so the planner gives them
-full coverage (`hosted_ci.FULL_COVERAGE_EVENTS`). It never computes a diff
-range from them and never falls back to `HEAD^1`. The run therefore covers:
+`main` does not require an up-to-date branch, so two pull requests that each
+pass alone can break it together, and no pull request runs the product's tests.
+`nightly-full-ci.yml` is the full suite of `main` (DEL-10-04 REQ-002). It runs
+at 09:00 UTC on a schedule (`0 9 * * *`) and by manual `workflow_dispatch`. Its
+jobs:
 
-- the broad browser matrix;
-- the core browser journey with every spec group;
-- both desktop behaviour shards and the desktop Rust tests;
-- all three numerical Cargo shards;
-- all four Python shards, including `tests/test_ci_numerical.py`, without the
-  retained registration drift check, which has its own workflow (above).
+- `Full suite of main`: the product workflow, `piping-desktop-e2e.yml`. Its
+  events have no candidate base, so the planner gives them full coverage
+  (`hosted_ci.FULL_COVERAGE_EVENTS`); it never computes a diff range from them
+  and never falls back to `HEAD^1`. That is the broad browser matrix, the core
+  browser journey with every spec group, both desktop behaviour shards with the
+  native-smoke tooling's node tests, the desktop Rust tests, all three numerical
+  Cargo shards with the headless artifact readers, and all four Python shards,
+  without the retained registration drift check, which has its own workflow
+  (above);
+- `Repository regressions`: the tool, routing and CI self-tests (above);
+- the five Windows workflows (above).
 
-The run does not reuse or record verified results. The repository
-tool/routing suite is not path-selected, so it runs whole on every product PR
-in `harness` and has no job here.
+The run does not reuse or record verified results.
 
-A scheduled run skips the suite and succeeds only when the most recently
-finished run of this workflow on `main` succeeded on `main`'s current head
-(`tools/software_workflow/nightly_ci.py`), so the suite runs only when `main`
-has changed. Runs of `main` share one concurrency group, so a skip is only ever
-decided from a finished run that succeeded on that head. A scheduled run that
-succeeded on a later attempt is not evidence, because re-running its failed jobs
-keeps the earlier decision to skip. If the history cannot be read, it runs. After a failed, cancelled or timed-out run, the suite runs
-every night until one passes. A manual dispatch always runs.
+A scheduled run skips every job and succeeds only when the most recently
+finished run of this workflow on `main` succeeded at `main`'s current head
+(`tools/software_workflow/nightly_ci.py`). It reads every page of the run
+history, because GitHub lists runs by creation and the most recently finished
+run may be an old one that was re-run; an incomplete or overlong history fails
+toward running. The night after a failed, cancelled or timed-out run of an
+unchanged head therefore runs again, whatever passed before it. Runs of `main`
+share one concurrency group, so a skip is only ever decided from a finished
+run. A scheduled run that succeeded on a later attempt is not evidence, because
+re-running its failed jobs keeps the earlier decision to skip. If the history
+cannot be read, it runs. A manual dispatch always runs.
+
+What the nightly does not carry runs for the release candidate or when an
+identified need calls for it: pricing and the retained registration drift
+check, the native smoke and the release-candidate sweep.
 
 The run adds no GitHub required check. Its check names (`Full run change
-check`, `Full suite of main / …`, `Full run report`) cannot be taken for the
-required `harness` context.
+check`, `Full suite of main / …`, `Repository regressions`, the Windows jobs,
+`Full run report`) cannot be taken for the required `harness` context.
 
-## Reporting a full run that did not pass
+## Reporting a run of `main` that did not pass
 
-The workflow's last job (`Full run report`,
-`tools/software_workflow/nightly_report.py`) runs after every full run,
-nightly and manual. When a run of `main` passed, or a scheduled
-run skipped an unchanged `main`, it does nothing. Otherwise (a job failed, was
-cancelled or timed out, or the results cannot be read) it opens a GitHub issue
-labelled `nightly`. Nothing outside the repository is needed to open it. The
+Two runs of `main` report through `tools/software_workflow/nightly_report.py`:
+the full run's last job (`Full run report`), after every full run, nightly and
+manual, and `harness`'s `Report a failing main` job after every run on a push
+to `main` (`--run-kind harness`). When the run passed, or a scheduled full run
+skipped an unchanged `main`, it does nothing. Otherwise (a job failed, was
+cancelled or timed out, including a Windows job or the regressions beside the
+suite, or the results cannot be read) it opens a GitHub issue labelled
+`nightly`. Nothing outside the repository is needed to open it. The
 issue names:
 
 - the commit;
@@ -705,20 +730,20 @@ GitHub gives a timed-out job the conclusion `cancelled`; the report reads the
 job's annotation to tell the two apart, and says so when it cannot.
 
 One commit has at most one open issue: a later failed run of the same commit
-(a rerun, or the next nightly run) adds a comment to
-it. A failure at another commit opens its own issue. A manual run of another
-branch reports nothing. `issues: write` is granted to this job alone, and it
-uses no secret other than `GITHUB_TOKEN`.
+(a rerun, the next nightly run, or `harness` and the full run of one commit)
+adds a comment to it; the two report jobs share one concurrency group per
+commit, so the second finds the first's issue. A failure at another commit
+opens its own issue. A run of another branch reports nothing. `issues: write`
+is granted to the two report jobs alone, and they use no secret other than
+`GITHUB_TOKEN`.
 
-Before merging, Agent 0 triages any open `nightly` issue
-([AGENTS.md, Standing Git grant](../AGENTS.md#standing-git-grant)): it finds
-the cause and repairs it, or assigns the repair, before merging unrelated work.
-The PR that repairs a finding may merge. Agent 0 acts on a failed full run it
-sees itself and does not wait for the issue.
+A failing `main` comes first
+([AGENTS.md, Standing Git grant](../AGENTS.md#standing-git-grant)): before
+merging or arming, Agent 0 reads the open `nightly` issues and the latest runs
+of `main`, and has a failure repaired or the change that caused it reverted
+before merging anything else. The PR that repairs it may merge. Agent 0 acts on
+a failed run it sees itself and does not wait for the issue.
 
 The product, desktop behaviour, desktop Rust and browser-matrix jobs have a
-90-minute limit (45 before 2026-11-10). Agent 0 measured the longest
-successful pull-request jobs over 45 `harness` runs at 25.1, 29.2 and 38.9
-minutes for the first three; the product job's full-coverage time and the
-matrix's time were unmeasured. The limit is an execution allowance, not a
-performance bound.
+90-minute limit. The limit is an execution allowance, not a performance
+bound.

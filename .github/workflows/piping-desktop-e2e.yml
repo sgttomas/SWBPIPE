@@ -1,4 +1,7 @@
 name: Piping Desktop E2E
+# The product suites of the full run of main (DEL-10-04 REQ-002): called by nightly-full-ci.yml, and dispatchable. No
+# pull request runs it. With no candidate diff every selection is full; the candidate-only steps (result reuse, the
+# registered-build call) do not start.
 
 on:
   workflow_call:

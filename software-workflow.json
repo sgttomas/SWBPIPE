@@ -190,11 +190,21 @@
         "generators/annular_reference.py"
       ]
     },
+    "repository-regressions": {
+      "cwd": ".",
+      "command": [
+        "python3",
+        "tools/ci/repository_checks.py",
+        "--regressions"
+      ]
+    },
     "repository-checks": {
       "cwd": ".",
       "command": [
         "python3",
         "tools/ci/repository_checks.py",
+        "--route",
+        "product",
         "--event",
         "pull_request",
         "--base",
@@ -208,6 +218,21 @@
     "repository-checks"
   ],
   "path_rules": [
+    {
+      "paths": [
+        ".github/**",
+        "tools/ci/**",
+        "tools/software_workflow/**",
+        "tools/deliverables/**",
+        "tools/validation/**",
+        "tools/hosted-ci-routing.json",
+        "tests/test_ci_*.py",
+        "software-workflow.json"
+      ],
+      "checks": [
+        "repository-regressions"
+      ]
+    },
     {
       "paths": [
         "tools/agent_journey_fixture.py",

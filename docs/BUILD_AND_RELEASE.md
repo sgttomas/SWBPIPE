@@ -297,13 +297,17 @@ notarization and the remaining release gates still apply.
 
 ## 7. Hosted verification
 
-This repository's `.github/workflows/governance-harness.yml` calls selected product
-workflows and produces the single required `harness` result. Piping selection
-is defined by `tools/hosted-ci-routing.json` and the numerical/Python selectors.
-Changed numerical crates and consumers get focused oracles; selected Python
-contracts, desktop checks and a core browser journey cover their changed inputs.
-Broad matrices are manual. Exact successful-result reuse is permitted only when
-inputs and environment match; a reused pass identifies its original run.
+`.github/workflows/governance-harness.yml` produces the single required
+`harness` result on a pull request. It runs the safety scans on every change
+and, on the product route, type-checks and builds the desktop and
+compile-checks the desktop host, the headless runner and the other crates the
+change touches. It runs no product test suite. It also runs on every push to
+`main`. The product's suites (Cargo tests, Vitest, Playwright, the Python
+contract and validation tests and the numerical oracles), the repository
+regressions and the Windows workflows run as the full suite of `main`
+(`nightly-full-ci.yml`), nightly and by dispatch. A run of `harness` on `main`
+or of the full suite that does not pass opens or updates an issue labelled
+`nightly`.
 
 See [CI_STRATEGY.md](CI_STRATEGY.md). Release publication and actual product
 acceptance remain separate owner decisions.

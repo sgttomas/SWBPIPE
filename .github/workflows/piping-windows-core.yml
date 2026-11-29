@@ -2,31 +2,17 @@ name: Piping Windows core portability
 
 # Supplemental RT-V7 feasibility evidence; this does not qualify the desktop
 # or add Windows to the macOS-first release matrix / required harness result.
+# Not a pull-request check (DEL-10-04 REQ-017): the scheduled full run of main calls this workflow
+# (nightly-full-ci.yml) and reports its failure through the `nightly` issue, and it can be dispatched on a named
+# head, which is how a Windows change gets hosted Windows evidence before it merges. It is separate from `harness`.
 on:
-  pull_request:
-    paths:
-      - .github/workflows/piping-windows-core.yml
-      - .gitattributes
-      - .cargo/**
-      - Cargo.toml
-      - Cargo.lock
-      - rust-toolchain*
-      - .cargo/**
-      - .gitattributes
-      - Cargo.toml
-      - Cargo.lock
-      - rust-toolchain*
-      - core/**
-      - fixtures/**
-      - validation/references/**
-      - schemas/**
+  workflow_call:
   workflow_dispatch:
-
 permissions:
   contents: read
 concurrency:
-  group: piping-windows-core-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: piping-windows-core-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   core:
@@ -44,7 +30,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          ref: ${{ github.sha }}
           persist-credentials: false
           # Match the existing numerical checkout: historical execution records
           # are not build inputs and include paths beyond Windows MAX_PATH.

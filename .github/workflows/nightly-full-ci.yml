@@ -1,7 +1,8 @@
 name: nightly-full-ci
-# Advisory full runs of main (docs/CI_STRATEGY.md, "Nightly full run"): nightly
-# on a schedule when main has changed, and by hand. It adds no required check: `harness` on the pull request stays the
-# merge check. A run that does not pass opens or updates a `nightly` issue.
+# The full suite of main (DEL-10-04 REQ-002, REQ-017, REQ-019; docs/CI_STRATEGY.md, "Nightly full run"): every
+# night, skipped only when the most recently finished full run passed at main's current head, and by dispatch. It is
+# not a pull request's check: `harness` is. It carries the product suites, the repository regressions and the Windows
+# workflows; a run of any of them that does not pass opens or updates the `nightly` issue for the commit.
 on:
   schedule:
     - cron: '0 9 * * *'
@@ -45,14 +46,59 @@ jobs:
     if: needs.changed.outputs.run == 'true'
     uses: ./.github/workflows/piping-desktop-e2e.yml
     with:
-      # No Repository checks job runs here, so the Python shards keep tests/test_ci_numerical.py.
-      repository-checks-run: false
+      # The repository-regressions job below runs tests/test_ci_numerical.py.
+      repository-checks-run: true
+  repository-regressions:
+    # The shared-tool, routing and CI self-tests (tools/ci/repository_checks.py --regressions), which no pull request runs.
+    name: Repository regressions
+    needs: changed
+    if: needs.changed.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          filter: blob:none
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: '1.97.1'
+      - name: Install check dependencies
+        run: python3 -m pip install pytest pytest-xdist pyyaml jsonschema
+      - name: Repository regressions
+        run: python3 tools/ci/repository_checks.py --regressions
+  # The Windows workflows (REQ-017): separate from `harness`, never on a pull request, each also dispatchable.
+  windows-core:
+    needs: changed
+    if: needs.changed.outputs.run == 'true'
+    uses: ./.github/workflows/piping-windows-core.yml
+  windows-arena-probe:
+    needs: changed
+    if: needs.changed.outputs.run == 'true'
+    uses: ./.github/workflows/piping-windows-arena-probe.yml
+  windows-runner-startup-probe:
+    needs: changed
+    if: needs.changed.outputs.run == 'true'
+    uses: ./.github/workflows/piping-windows-runner-startup-probe.yml
+  windows-read-script:
+    needs: changed
+    if: needs.changed.outputs.run == 'true'
+    uses: ./.github/workflows/piping-windows-read-script.yml
+  windows-worker-fixture:
+    needs: changed
+    if: needs.changed.outputs.run == 'true'
+    uses: ./.github/workflows/piping-windows-worker-fixture.yml
   report:
     # Always runs, and decides in Python from the job results: a timed-out job
     # can be reported as cancelled while the run itself is not, so neither
     # failure() nor cancelled() is a complete condition.
     name: Full run report
-    needs: [changed, full-suite]
+    needs: [changed, full-suite, repository-regressions, windows-core, windows-arena-probe, windows-runner-startup-probe,
+            windows-read-script, windows-worker-fixture]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -63,8 +109,9 @@ jobs:
       pull-requests: read
       issues: write
     concurrency:
-      # Two failed runs of one commit report in turn, so the second finds the first's issue.
-      group: nightly-full-ci-report-${{ github.sha }}
+      # Two failed runs of one commit, of this workflow or of harness on main, report in turn, so the second finds
+      # the first's issue (governance-harness.yml shares the group).
+      group: nightly-report-${{ github.sha }}
       cancel-in-progress: false
     steps:
       - uses: actions/checkout@v4

@@ -7,7 +7,9 @@ the suite also concludes success, and that carries the verdict forward soundly:
 runs of main share one concurrency group, so a skip is only ever decided from a
 finished run that succeeded on the same head. A scheduled run that succeeded on
 a later attempt is not evidence: re-running its failed jobs keeps the earlier
-attempt's decision to skip. A manual dispatch always runs. An unavailable or malformed run history fails toward running.
+attempt's decision to skip. A manual dispatch always runs. The decision reads every page of the run history (`fetch_history`), because a run
+re-run most recently may have been created long before. An unavailable, incomplete or malformed run history fails
+toward running.
 """
 from __future__ import annotations
 
@@ -72,14 +74,44 @@ def decide(event: str, sha: str, last_success: str | None, lookup_error: str | N
     return True, f"main moved from {last_success} to {sha}; running the full suite"
 
 
-def fetch_history(api: str, repository: str, workflow: str, token: str) -> dict:
-    query = urllib.parse.urlencode({"branch": BRANCH, "status": "completed", "exclude_pull_requests": "true", "per_page": "100"})
-    url = f"{api}/repos/{repository}/actions/workflows/{urllib.parse.quote(workflow, safe='')}/runs?{query}"
-    request = urllib.request.Request(url, headers={"Accept": "application/vnd.github+json",
-                                                   "Authorization": f"Bearer {token}",
-                                                   "X-GitHub-Api-Version": "2022-11-28"})
-    with urllib.request.urlopen(request, timeout=30) as response:
-        return json.load(response)
+# Listing pages read at most. GitHub lists runs by creation, so a run re-run most recently can sit on any page; the
+# whole completed history is read, and a history longer than this fails toward running.
+MAX_PAGES = 50
+PER_PAGE = 100
+
+
+def fetch_history(api: str, repository: str, workflow: str, token: str, read=None) -> dict:
+    """Every completed run of the workflow on main, from every page of the listing.
+
+    The most recently finished run can be an old run that was re-run, listed far down by its creation time, so no
+    single page is sufficient. A listing whose pages do not add up to its `total_count`, or that has more pages than
+    MAX_PAGES, raises, and the caller runs the suite."""
+    def get(url):
+        request = urllib.request.Request(url, headers={"Accept": "application/vnd.github+json",
+                                                       "Authorization": f"Bearer {token}",
+                                                       "X-GitHub-Api-Version": "2022-11-28"})
+        with urllib.request.urlopen(request, timeout=30) as response:
+            return json.load(response)
+    read = read or get
+    runs, total = [], None
+    for page in range(1, MAX_PAGES + 1):
+        query = urllib.parse.urlencode({"branch": BRANCH, "status": "completed", "exclude_pull_requests": "true",
+                                        "per_page": str(PER_PAGE), "page": str(page)})
+        listing = read(f"{api}/repos/{repository}/actions/workflows/{urllib.parse.quote(workflow, safe='')}/runs?{query}")
+        if not isinstance(listing, dict) or not isinstance(listing.get("workflow_runs"), list):
+            raise ValueError("Malformed workflow run listing")
+        count = listing.get("total_count")
+        if not isinstance(count, int) or isinstance(count, bool) or (total is not None and count != total):
+            raise ValueError("Workflow run listing changed or has no total while it was read")
+        total = count
+        runs += listing["workflow_runs"]
+        if len(runs) >= total or len(listing["workflow_runs"]) < PER_PAGE:
+            break
+    else:
+        raise ValueError(f"Workflow run history is longer than {MAX_PAGES} pages")
+    if len(runs) != total:
+        raise ValueError("Workflow run listing is incomplete")
+    return {"total_count": total, "workflow_runs": runs}
 
 
 def main() -> int:

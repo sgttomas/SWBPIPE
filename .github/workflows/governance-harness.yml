@@ -1,103 +1,212 @@
 name: governance-harness
+# `harness`, the one required result on a pull request (DEL-10-04 REQ-012, REQ-013, REQ-019; docs/CI_STRATEGY.md).
+# It runs the safety scans on every change and, on the product route, builds and type-checks the desktop and
+# compile-checks the Rust. It runs no product test suite: the full suite runs on main (nightly-full-ci.yml). It also
+# runs on every push to main, where a run that does not pass opens or updates a `nightly` issue.
 on:
   pull_request:
-    # The three default activity types, and ready_for_review: marking a draft ready runs the
-    # product jobs on its head (docs/CI_STRATEGY.md).
-    types: [opened, synchronize, reopened, ready_for_review]
-  # The merge queue's temporary merge commit is verified exactly as a pull
-  # request with that base and head (docs/CI_STRATEGY.md).
+  # The merge queue's temporary merge commit is verified exactly as a pull request with that base and head.
   merge_group:
     types: [checks_requested]
+  push:
+    branches: [main]
   workflow_dispatch:
 permissions:
   contents: read
 concurrency:
-  group: governance-harness-${{ github.event.pull_request.number || github.event.merge_group.head_ref || github.ref }}
+  # Pull requests cancel their own stale runs. Each push to main has its own group, so none is dropped.
+  group: governance-harness-${{ github.event.pull_request.number || github.event.merge_group.head_ref || (github.event_name == 'push' && github.sha) || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+env:
+  HEAD_SHA: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha || github.sha }}
+  BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
 jobs:
   changes:
-    name: Documentation checks and CI selection
+    name: Route and document checks
     runs-on: ubuntu-latest
-    timeout-minutes: 2
+    timeout-minutes: 5
     outputs:
       mode: ${{ steps.classify.outputs.mode }}
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha || github.sha }}
+          ref: ${{ env.HEAD_SHA }}
           fetch-depth: 0
           filter: blob:none
-      - name: Classify the complete candidate diff
+      - name: Choose the route from the complete diff
         id: classify
         env:
           EVENT: ${{ github.event_name }}
-          BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
-          HEAD: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha || github.sha }}
-        run: python3 tools/software_workflow/documentation_ci.py plan --event "$EVENT" --base "$BASE" --head "$HEAD" --output documentation-ci-plan.json
-      - name: Install documentation structure dependency
+        run: python3 tools/software_workflow/documentation_ci.py plan --event "$EVENT" --base "$BASE_SHA" --head "$HEAD_SHA" --output documentation-ci-plan.json
+      - name: Install document check dependencies
         if: steps.classify.outputs.mode == 'documentation'
         run: python3 -m pip install pyyaml==6.0.3 pytest jsonschema==4.26.0
-      - name: Verify documentation structure and changed content
+      - name: Parsers, boundary guard and the checks the changed documents feed
+        if: steps.classify.outputs.mode == 'documentation'
+        run: python3 tools/software_workflow/documentation_ci.py verify --plan documentation-ci-plan.json
+      - name: Safety scans
         if: steps.classify.outputs.mode == 'documentation'
         env:
-          BASE: ${{ steps.classify.outputs.base }}
-        run: |
-          python3 tools/software_workflow/documentation_ci.py verify --plan documentation-ci-plan.json
-          python3 -m tools.deliverables --project . check > deliverable-check.json
-          python3 tools/validation/validate_conflict_markers.py --base "$BASE" --head HEAD
-          python3 tools/validation/validate_run_record_leaks.py --base "$BASE" --head HEAD
-  repository-checks:
-    name: Repository checks
+          EVENT: ${{ github.event_name }}
+        run: python3 tools/ci/repository_checks.py --route documentation --event "$EVENT" --base "$BASE_SHA" --head "$HEAD_SHA"
+
+  safety:
+    name: Safety scans and Python syntax
     needs: changes
     if: needs.changes.outputs.mode == 'product'
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 15
     steps:
+      # The deliverables check and the boundary guard read execution/, so this job has the whole tree.
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha || github.sha }}
+          ref: ${{ env.HEAD_SHA }}
           fetch-depth: 0
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          toolchain: '1.97.1'
+          filter: blob:none
       - name: Install check dependencies
-        run: python3 -m pip install pytest pytest-xdist pyyaml jsonschema
-      - name: Repository checks
-        # The job's whole list is tools/ci/repository_checks.py, which an agent runs locally before a push.
+        run: python3 -m pip install pyyaml==6.0.3 jsonschema==4.26.0
+      - name: Safety scans
         env:
           EVENT: ${{ github.event_name }}
-          BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
-          HEAD: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha || github.sha }}
-        run: python3 tools/ci/repository_checks.py --event "$EVENT" --base "$BASE" --head "$HEAD"
-  piping:
+        run: python3 tools/ci/repository_checks.py --route product --event "$EVENT" --base "$BASE_SHA" --head "$HEAD_SHA"
+
+  desktop-build:
+    name: Desktop type-check and build
     needs: changes
-    # A draft pull request does not run the product jobs; harness fails it until it is marked ready.
-    if: needs.changes.outputs.mode == 'product' && !(github.event_name == 'pull_request' && github.event.pull_request.draft)
-    uses: ./.github/workflows/piping-desktop-e2e.yml
-    with:
-      # repository-checks above runs tests/test_ci_numerical.py on every run.
-      repository-checks-run: true
-  harness:
-    name: harness
-    needs: [changes, repository-checks, piping]
-    if: always()
-    runs-on: ubuntu-latest
+    if: needs.changes.outputs.mode == 'product'
+    # The WebAssembly output cache is keyed by runner image (tools/software_workflow/wasm_cache.py).
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha || github.sha }}
+          ref: ${{ env.HEAD_SHA }}
+          filter: blob:none
+          sparse-checkout: |
+            /*
+            !/execution/
+          sparse-checkout-cone-mode: false
+      # Node, the pinned Rust toolchain, the locked npm and Cargo dependencies and the WebAssembly engines; no browser.
+      - uses: ./.github/actions/setup-piping-e2e
+        with:
+          build-only: 'true'
+      - name: Type-check and build the desktop (tsc -b, vite build)
+        run: npm run build:desktop
+
+  desktop-rust:
+    name: Desktop host compile check
+    needs: changes
+    if: needs.changes.outputs.mode == 'product'
+    # macOS Apple Silicon is the product platform.
+    runs-on: macos-26
+    timeout-minutes: 45
+    env:
+      CARGO_INCREMENTAL: '0'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.HEAD_SHA }}
+          filter: blob:none
+          sparse-checkout: |
+            /*
+            !/execution/
+          sparse-checkout-cone-mode: false
+      - uses: dtolnay/rust-toolchain@1.97.1
+      # The main-scoped dependency cache shared-build-cache.yml writes (docs/CI_STRATEGY.md, "Build caches").
+      - name: Restore main-scoped desktop Rust build dependencies
+        uses: ./.github/actions/restore-build-cache
+        with:
+          suite: piping-desktop-rust
+      - name: Compile-check the desktop host and its tests
+        run: cargo check --locked --tests --manifest-path apps/desktop/src-tauri/Cargo.toml
+
+  crate-check:
+    name: Headless runner and touched crates compile check
+    needs: changes
+    if: needs.changes.outputs.mode == 'product'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      CARGO_INCREMENTAL: '0'
+      CARGO_TARGET_DIR: ${{ github.workspace }}/crate-check-target
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.HEAD_SHA }}
+          fetch-depth: 0
+          filter: blob:none
+          sparse-checkout: |
+            /*
+            !/execution/
+          sparse-checkout-cone-mode: false
+      - uses: dtolnay/rust-toolchain@1.97.1
+      - name: Restore the crate-check build dependencies
+        id: cache
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            crate-check-target
+          key: crate-check-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: crate-check-v1-${{ runner.os }}-${{ runner.arch }}-
+      - name: Compile-check the headless runner and every other crate the change touches
+        env:
+          EVENT: ${{ github.event_name }}
+        run: python3 tools/ci/crate_check.py --event "$EVENT" --base "$BASE_SHA" --head "$HEAD_SHA" --run
+      # Main is the cache scope every pull request reads; a pull request saves nothing.
+      - name: Save the crate-check build dependencies from main
+        if: success() && github.event_name == 'push' && steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            crate-check-target
+          key: crate-check-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/Cargo.lock') }}
+
+  harness:
+    name: harness
+    needs: [changes, safety, desktop-build, desktop-rust, crate-check]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.HEAD_SHA }}
           fetch-depth: 1
           sparse-checkout: tools/software_workflow
-      - name: A draft pull request has not run the product jobs
-        # A skipped required check counts as passing, so harness runs and fails rather than skipping.
-        if: github.event_name == 'pull_request' && github.event.pull_request.draft && needs.changes.outputs.mode == 'product'
-        run: |
-          echo "::error::Draft pull request: the product jobs did not run. Mark it ready for review to run them."
-          exit 1
-      - name: Require every selected verification to succeed
+      - name: Require every job of the route to have run and passed
         env:
           RESULTS: ${{ toJSON(needs) }}
         run: python3 tools/software_workflow/documentation_ci.py aggregate
+
+  report:
+    # A run on a push to main that does not pass opens or updates a `nightly` issue (REQ-019).
+    name: Report a failing main
+    needs: [harness]
+    if: always() && github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+      checks: read
+      pull-requests: read
+      issues: write
+    concurrency:
+      # Two failed runs of one commit report in turn, so the second finds the first's issue.
+      group: nightly-report-${{ github.sha }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 1
+          sparse-checkout: tools/software_workflow
+      - name: Open or update the nightly issue when harness on main did not pass
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RESULTS: ${{ toJSON(needs) }}
+        run: python3 tools/software_workflow/nightly_report.py --run-kind harness
