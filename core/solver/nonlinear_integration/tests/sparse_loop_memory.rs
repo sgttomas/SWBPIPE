@@ -899,13 +899,16 @@ fn tie_rod_chain(count: usize, every: usize) -> Model {
 }
 
 fn convergence() -> ConvergenceControl {
-    // The product's control (DEC-046 product preview policy): count tolerance 0, cap 4.
+    // The product's control (DEC-046 product preview policy): count tolerance 0 and
+    // the product's cap, `DEC_046_PRODUCT_PREVIEW_ACTIVE_SET_MAX_ITERATIONS` in
+    // core/product_physics (twelve). This crate does not depend on the product, so
+    // the value is restated here and must follow it.
     ConvergenceControl::new(
         "DEC-046-CV-B-product-preview-active-set-count-v1",
         ConvergencePolicyStatus::Accepted,
         0.0,
         0.0,
-        4,
+        12,
     )
     .unwrap()
 }
