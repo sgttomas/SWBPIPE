@@ -6382,7 +6382,6 @@ export function useWorkspaceSession() {
       revision: modelRevision.current, generation: projectSessionGenerationRef.current,
       result: currentSolvedResultRef.current, standing: { eligible: numericallyEligible, health: numericalHealth, integrityBound } }),
     register: (batch, context) => registerOperationBatch(batch, { agentContext: context }),
-    beginHandOver: () => handOvers.current.begin(),
     proposal: (key) => agentProposalStandingRef.current.get(key) ?? null,
     solve: (mode) => handleRunWithAgentReceipt(mode ?? solverMode, mode !== undefined),
     withdraw: key => {
@@ -6397,9 +6396,8 @@ export function useWorkspaceSession() {
   const agentSessionRef = useRef<EmbeddedAgentSession | null>(null);
   if (!agentSessionRef.current) agentSessionRef.current = new EmbeddedAgentSession({
     snapshot: () => agentOwnerRef.current!.snapshot(), register: (batch, context) => agentOwnerRef.current!.register(batch, context),
-    proposal: (key) => agentOwnerRef.current!.proposal(key), solve: (mode) => agentOwnerRef.current!.solve(mode), withdraw: key => agentOwnerRef.current!.withdraw(key),
-    beginHandOver: () => agentOwnerRef.current!.beginHandOver!()
-  });
+    proposal: (key) => agentOwnerRef.current!.proposal(key), solve: (mode) => agentOwnerRef.current!.solve(mode), withdraw: key => agentOwnerRef.current!.withdraw(key)
+  }, undefined, () => handOvers.current.begin());
   useEffect(() => () => { void agentSessionRef.current?.close(); }, []);
 
   return {

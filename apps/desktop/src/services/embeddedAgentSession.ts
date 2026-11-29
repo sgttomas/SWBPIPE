@@ -44,16 +44,17 @@ export type AgentRunReceipt=Extract<AgentSolveOutcome,{kind:'completed'}>;
 export interface WorkspaceExecution {
  snapshot(): {model:PreviewModel|null;hash:ModelHashEvidence|null;revision:number;generation:number;result:SessionResult|null;standing:ResultOverlayStanding|null};
  register(batch:OperationBatch,context:AgentContext):Promise<string|null>;
- /** Accounting only (DEL-07-11 REQ-006, rule 2): marks a proposal on its way into the review queue, from
- * its submission until its registration ends, so that the session is busy meanwhile. It waits at the
- * session's gate while a question is open or a project operation runs. It changes nothing of what the
- * agent may propose or of what is done with a proposal. */
- beginHandOver?():Promise<()=>void>;
  proposal(key:string):{status:'pending_review'|'withdrawn'|'applied'|'unknown';outcomeModelHash:ModelHashEvidence|null}|null;
  /** Solves in `mode` when given (and sets the session's selection to it), else in the session's mode. */
  solve(mode?:AgentSolverMode):Promise<AgentSolveOutcome>;
  withdraw(key:string):void;
 }
+/** Accounting only (DEL-07-11 REQ-006, rule 2), given beside the host and not part of it (DEL-16-06 keeps
+ * the host to its five functions): marks a proposal on its way into the review queue, from its submission
+ * until its registration ends, so that the workspace is busy meanwhile. It waits at the workspace's gate
+ * while a question is open or a project operation runs, and returns the function that ends it. It changes
+ * nothing of what the agent may propose or of what is done with a proposal. */
+export type BeginHandOver=()=>Promise<()=>void>;
 export type AgentSessionView=Readonly<{status:string;closed:boolean;turnActive:boolean;turnStatus:string;failure:string|null;messages:readonly {itemId:string;text:string;role?:'user'|'agent'}[];truncated?:boolean}>;
 type Authority=AgentScope&{ownerCapability:string};
 type Invoke=(request:Record<string,unknown>)=>Promise<unknown>;
@@ -426,7 +427,7 @@ export class EmbeddedAgentSession {
  #timer:ReturnType<typeof setTimeout>|null=null;#closed=true;#polling=false;
  // Advanced by close(); a poll answered after Stop or restart is stale and is not published.
  #lifecycle=0;
- constructor(private readonly owner:WorkspaceExecution,private readonly invoke:Invoke=defaultInvoke){}
+ constructor(private readonly owner:WorkspaceExecution,private readonly invoke:Invoke=defaultInvoke,private readonly beginHandOver:BeginHandOver=async()=>()=>{}){}
  async availability():Promise<unknown>{return this.invoke({kind:'availability'});}
  async provider(request:Record<string,unknown>):Promise<unknown>{
   if(!['provider_snapshot','provider_save','provider_clear','provider_recover'].includes(String(request.kind)))throw new Error('AGENT-CONFIG-REQUEST');
@@ -557,8 +558,8 @@ export class EmbeddedAgentSession {
      :entered.path?`${which} has a value that names ${entered.label}, which only the person enters. A value naming it cannot be told apart from it, even as text, so nothing was queued. Propose it without that name and ask the person to enter the value.`
      :`${which} carries ${entered.label}, a person-entered value an agent cannot write; nothing was queued. Propose it without that member and ask the person to enter the value.`);}
    // The submitted proposal is on its way into the review queue from here until its registration ends
-   // (accounting only; `beginHandOver`).
-   const endHandOver=this.owner.beginHandOver?await this.owner.beginHandOver():()=>{};
+   // (accounting only; `BeginHandOver`).
+   const endHandOver=await this.beginHandOver();
    try{
    const handle=opaque();const context:AgentContext=Object.freeze({requestRef:call.requestRef,threadId:call.threadId,turnId:call.turnId,callId:call.callId,basis:structuredClone(call.basis),assumptions:structuredClone(call.arguments.assumptions as AgentAssumption[])});
    const operations=stampAgentOperations(call.arguments.operations as Record<string,unknown>[],handle,call.requestRef);
