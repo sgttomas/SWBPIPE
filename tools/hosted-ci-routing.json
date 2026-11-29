@@ -263,7 +263,7 @@
       "core/loads/user_loads/Cargo.toml": "6c0add4912f9400459da5f89cfccfe6c7419d29a6641ebff65dbb8dc0c6a3ef6",
       "core/model_operations/operation_applier/Cargo.toml": "c9385f4a24c531ee1581356c9ccc472c64a546df36842e3fdd5a1b6f5ea97ff0",
       "core/numerics/correct_norm/Cargo.toml": "57cbcd985c88d79c7ebf198d9a5d3a68fa67fe74bfd11440791be7c9a44c8844",
-      "core/product_physics/Cargo.toml": "825b8bbcb681830d12ddf605b80a5018184bcdf8beea5c8d1566b10e76644b86",
+      "core/product_physics/Cargo.toml": "4027632ae7791c12bb4a803db45aa5ac887589babde1facc7479a7cdece0a969",
       "core/reporting/audit_manifest/Cargo.toml": "b8bc4623a383ed2c22205326bc737486becd9d931bf869e1e8cf40e147f4fad7",
       "core/reporting/modal_result/Cargo.toml": "a9f1ac9044c7592d6bd9cec5356c58cc699b92d4422c83b6e55f558dbbe4824d",
       "core/reporting/numerical_vocabulary/Cargo.toml": "967e62ee8ece891f63dd80249b2371ca4302cb9d08766e124565da22071dc438",

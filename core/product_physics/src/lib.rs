@@ -3794,7 +3794,8 @@ pub(crate) fn pre_formation(mut model: PreviewModel, mut materials: Vec<Material
     );
     if has_blocking(&diagnostics) { return PreFormation::Blocked(model, diagnostics); }
     let built = built.expect("build_model returns Some when no blocking diagnostics were added");
-    append_constant_effort_consumption_diagnostics(&model, &mut diagnostics); spring_preload::append_model_diagnostics(&model, &mut diagnostics);
+    append_constant_effort_consumption_diagnostics(&model, &mut diagnostics);
+    spring_preload::append_model_diagnostics(&model, &mut diagnostics);
     topology::append_topology_diagnostics(&model, &built, &mut diagnostics);
 
     let boundary = prepare_boundary(built.nodes.len(), &built.supports);
