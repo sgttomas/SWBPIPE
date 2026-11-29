@@ -174,7 +174,9 @@ mod u4b_rows;
 mod joint;
 use exact_admission::PRESSURE_SEMANTIC_CONTRACT_ID;
 mod pressure_runtime;
-mod preview_physics; mod spring_preload; // DEL-04-11 REQ-014 (the variable spring preload), on this line so that no line moves.
+mod preview_physics;
+// DEL-04-11 REQ-014: the variable spring hanger preload law.
+mod spring_preload;
 mod pf_timoshenko;
 mod retained_product;
 mod retained_receipt;
@@ -2133,7 +2135,9 @@ fn force_scaling_admission(
         .iter()
         .any(|(_, disposition)| disposition.is_ok())
     {
-        Some("constant_effort_support") } else if spring_preload::dispositions(model, load_case).iter().any(|(_, disposition)| disposition.is_ok()) { Some(spring_preload::W2_FAMILY)
+        Some("constant_effort_support")
+    } else if spring_preload::dispositions(model, load_case).iter().any(|(_, disposition)| disposition.is_ok()) {
+        Some(spring_preload::W2_FAMILY)
     } else if !force.terms().iter().all(term_is_authored_nodal) {
         Some("non_nodal_load_term")
     } else if force.terms().iter().any(|term| {
@@ -5727,7 +5731,8 @@ fn solve_prepared_load_case(
         Some(state) => load_state_spring_ground(state, spring_entries, &load_case.id, diagnostics),
         None => imposed_motion::case_spring_ground(model, load_case, spring_entries, diagnostics),
     };
-    certified_loads::spring_base_motion(&mut ledger, spring_entries, &spring_ground); spring_preload::add_loads(&mut ledger, model, load_case);
+    certified_loads::spring_base_motion(&mut ledger, spring_entries, &spring_ground);
+    spring_preload::add_loads(&mut ledger, model, load_case);
     if let Some(observer) = product.as_deref_mut() {
         observer.case_source(model, built, materials, load_case, restrained_dofs, spring_entries,
             &load_application, &thermal_loads);
@@ -6713,7 +6718,8 @@ fn solve_prepared_load_case(
         model,
         &published_displacements,
         load_case,
-    ); spring_preload::append_results(&mut results, diagnostics, model, load_case);
+    );
+    spring_preload::append_results(&mut results, diagnostics, model, load_case);
 
     // S11-G R-b' (section 4): (member, end, q, B) of each straight member end
     // published from the formed K_e * u, decided after the loop.
