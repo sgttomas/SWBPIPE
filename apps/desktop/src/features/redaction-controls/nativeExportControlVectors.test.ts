@@ -108,7 +108,8 @@ const EXCLUDED: Record<string, string> = {
   [`${REPORTS}/invented/report_standing_witnesses/pressure_3_gap_unresolved.frame_statements.json`]: "the frame statements a listed render input's renderer reads; not a route payload",
   [`${REPORTS}/invented/report_standing_witnesses/pressure_3_gap_unresolved.package.json`]: "hashes and the release record of the package built from a listed render input; it holds no request",
   [`${REPORTS}/invented/state_comparison_handoff_desktop_parity.json`]: "parity vectors of the handoff sections builder; their outputs are members of the listed requests",
-  [`${REPORTS}/invented/user_release_derivation_vectors.json`]: "parity vectors of the user-release derivation; its first request is committed as the listed runner refusal request",
+  [`${REPORTS}/invented/report_by_handle_vectors/desktop_refusals.json`]: "the desktop's refusal codes for changed sessions (records, manifests and sources); it holds no report route input",
+  [`${REPORTS}/invented/report_by_handle_vectors/witness_run_records.json`]: "the run records the desktop builds for the standing witnesses; it holds no report route input",
   [`${REPORTS}/invented/user_release_record.json`]: "the user-release record, carried inside the listed route 010 requests"
 };
 
@@ -116,10 +117,14 @@ const isObject = (value: unknown): value is Record<string, Json> => typeof value
 const isReport = (value: unknown) => isObject(value) && isObject(value.calculation_report) && "report_title" in value;
 const isPackageRequest = (value: unknown) => isObject(value) && isReport(value.report) && Array.isArray(value.result_documents);
 
+type Pointer = (string | number)[];
 type Taken = {
-  renderInputs: [string, string[]][];
-  packageRequests: { file: string; pointer: string[]; model: { file: string; pointer: string[] } }[];
-  reportJson: [string, string[]][];
+  renderInputs: [string, Pointer][];
+  packageRequests: { file: string; pointer: Pointer; model: { file: string; pointer: Pointer } }[];
+  reportJson: [string, Pointer][];
+  /** Inputs found again elsewhere, each with the first place it was taken from. */
+  duplicates: { kind: string; file: string; pointer: Pointer; same_as: { file: string; pointer: Pointer } }[];
+  files: number;
 };
 
 function walkFiles(relative: string): string[] {
@@ -128,53 +133,68 @@ function walkFiles(relative: string): string[] {
     .sort();
 }
 
-/** Every committed file under fixtures/reports taken by its shape: a render input (an object
- * with a report title and a calculation report, at `input`, at `report`, or at a request's
- * `report`); a package request (an object whose `report` is a render input and which carries
- * result documents, at `request` with the fixture's `model`, or bare with its derivation's
- * model); a report document (an object with a calculation report and no title). */
+/** Every report route input committed under fixtures/reports, found by its shape at any depth of
+ * any JSON file: a render input (an object with a report title and a calculation report), a
+ * package request (an object whose `report` is a render input and which carries result documents;
+ * its model is its fixture's sibling `model`, or for a bare request its derivation's model), and
+ * a report document (a file whose root has a calculation report and no title). Each distinct
+ * input is taken once (by the SHA-256 of its canonical JSON), the first place it is found; a file
+ * that holds none must be named in `EXCLUDED` with a reason. */
 function inventory(): Taken {
-  const taken: Taken = { renderInputs: [], packageRequests: [], reportJson: [] };
+  const taken: Taken = { renderInputs: [], packageRequests: [], reportJson: [], duplicates: [], files: 0 };
+  const firstOf = new Map<string, { file: string; pointer: Pointer }>();
   const unaccounted: string[] = [];
+  const once = (kind: string, value: unknown, file: string, pointer: Pointer): boolean => {
+    const key = `${kind}:${sha256(canonical(value))}`;
+    const first = firstOf.get(key);
+    if (first !== undefined) {
+      taken.duplicates.push({ kind, file, pointer, same_as: first });
+      return false;
+    }
+    firstOf.set(key, { file, pointer });
+    return true;
+  };
   for (const file of walkFiles(REPORTS)) {
+    taken.files += 1;
     if (!file.endsWith(".json")) {
       unaccounted.push(file);
       continue;
     }
     const data = read(file);
-    let takenHere = false;
-    if (isReport(data.input)) {
-      taken.renderInputs.push([file, ["input"]]);
-      takenHere = true;
-    }
-    if (isReport(data.report)) {
-      taken.renderInputs.push([file, ["report"]]);
-      takenHere = true;
-    }
-    if (isPackageRequest(data.request)) {
-      expect(isObject(data.model), `${file}: a request fixture carries its model`).toBe(true);
-      taken.renderInputs.push([file, ["request", "report"]]);
-      taken.packageRequests.push({ file, pointer: ["request"], model: { file, pointer: ["model"] } });
-      takenHere = true;
-    }
-    if (isPackageRequest(data)) {
-      const model = BARE_REQUEST_MODELS[file];
-      expect(model, `${file}: a bare request names the model it was derived with`).toBeDefined();
-      taken.packageRequests.push({ file, pointer: [], model: { file: model(), pointer: [] } });
-      takenHere = true;
-    }
-    if (isObject(data.calculation_report) && !isReport(data)) {
-      taken.reportJson.push([file, []]);
-      takenHere = true;
-    }
-    if (takenHere) expect(EXCLUDED[file], `${file} is both taken and excluded`).toBeUndefined();
+    let holds = false;
+    const visit = (node: unknown, pointer: Pointer, parent: unknown): void => {
+      if (isReport(node)) {
+        holds = true;
+        if (once("render", node, file, pointer)) taken.renderInputs.push([file, pointer]);
+      }
+      if (isPackageRequest(node)) {
+        holds = true;
+        let model: { file: string; pointer: Pointer };
+        if (pointer.length === 0) {
+          const named = BARE_REQUEST_MODELS[file];
+          expect(named, `${file}: a bare request names the model it was derived with`).toBeDefined();
+          model = { file: named(), pointer: [] };
+        } else {
+          expect(pointer[pointer.length - 1] === "request" && isObject(parent) && isObject(parent.model), `${file} ${JSON.stringify(pointer)}: a request carries its model beside it`).toBe(true);
+          model = { file, pointer: [...pointer.slice(0, -1), "model"] };
+        }
+        if (once("package", node, file, pointer)) taken.packageRequests.push({ file, pointer, model });
+      }
+      if (pointer.length === 0 && isObject(node) && isObject(node.calculation_report) && !isReport(node)) {
+        holds = true;
+        if (once("report_json", node, file, pointer)) taken.reportJson.push([file, pointer]);
+      }
+      if (Array.isArray(node)) node.forEach((item, index) => visit(item, [...pointer, index], node));
+      else if (isObject(node)) for (const [key, item] of Object.entries(node)) visit(item, [...pointer, key], node);
+    };
+    visit(data, [], null);
+    if (holds) expect(EXCLUDED[file], `${file} holds a report route input and is excluded`).toBeUndefined();
     else if (EXCLUDED[file] === undefined) unaccounted.push(file);
   }
-  expect(unaccounted, "files under fixtures/reports neither taken nor excluded with a reason").toEqual([]);
+  expect(unaccounted, "files under fixtures/reports that hold no report route input and are not excluded with a reason").toEqual([]);
   for (const file of Object.keys(EXCLUDED)) expect(existsSync(path.join(root, file)), `${file} is excluded but absent`).toBe(true);
   return taken;
 }
-const TAKEN = inventory();
 
 /** Payloads whose controlled copy equals them though a decision redacts (the marker itself, at
  * the root and nested), an admitted null, an intent member's removal, and a format route's
@@ -198,7 +218,34 @@ const SPECIAL_PAYLOADS: [string, unknown][] = [
   ["DREP-IPC-003", { record: { value: "[REDACTED]", concrete_path_present: true, note: "[REDACTED]" } }],
   ["DREP-IPC-003", { holder: { local_private_intent: true, note: "[REDACTED]" } }],
   ["DREP-IPC-003", { "\uE000": { professional_claim: true }, "\u{10000}": { professional_claim: true } }],
-  ["DOTH-FORMAT-003", PCF_PAYLOAD]
+  ["DOTH-FORMAT-003", PCF_PAYLOAD],
+  // A member whose name is a flattened allowlisted path: the rule's path tests read the written
+  // path, so the TypeScript decides it as it decides the nested member.
+  ["DOTH-FORMAT-003", { ...PCF_PAYLOAD, "export_profile.profile_id": "invented-flattened" }]
+];
+/** Payloads given as JSON text, read by JSON.parse as the TypeScript control reads them: an
+ * integer beyond 2^53 (read as the nearest double), a negative zero, exponent forms and a number
+ * with more digits than a double holds. */
+const SPECIAL_PAYLOAD_TEXTS: [string, string][] = [
+  ["DREP-IPC-003", "9007199254740993"],
+  ["DREP-IPC-003", '{"big":9007199254740993,"negative_zero":-0,"exponent":1E+3,"small":-1.5e-7,"long":0.12345678901234567890123}'],
+  ["DREP-IPC-003", '{"record":{"value":9007199254740993,"privacy_classification":"public","redistribution_status":"public_permissive"},"rows":[18446744073709551615,-0.0,2.5E-324]}']
+];
+/** Counted members whose names make the written path of one node equal another's: a dot, a
+ * bracket, a quote, the projector's key prefix and the empty name, at several depths. Each is
+ * given as payload, the member in the member-path syntax and its segments; the TypeScript is run on
+ * the payload and on it with the member emptied, and the difference is what lies in the member. */
+const COUNTED_CASES: { payload: Record<string, unknown>; member: string; segments: (string | number)[] }[] = [
+  { payload: { group: { rows: [1, 2] }, "group.rows": [3] }, member: "$.group.rows", segments: ["group", "rows"] },
+  { payload: { group: { rows: [1, 2] }, "group.rows": [3] }, member: '$["group.rows"]', segments: ["group.rows"] },
+  { payload: { group: [{ rows: [1, 2] }], "group[0].rows": [3] }, member: "$.group[0].rows", segments: ["group", 0, "rows"] },
+  { payload: { group: [{ rows: [1, 2] }], "group[0].rows": [3] }, member: '$["group[0].rows"]', segments: ["group[0].rows"] },
+  { payload: { 'a"b': { x: [1, 2] }, a: { '"b': { x: [3] } } }, member: '$["a\\"b"].x', segments: ['a"b', "x"] },
+  { payload: { "": { rows: [1, 2] }, rows: [3], ".rows": [4] }, member: '$[""].rows', segments: ["", "rows"] },
+  { payload: { outer: { group: { rows: [1, 2] }, "group.rows": [3] }, "outer.group": { rows: [4] } }, member: "$.outer.group.rows", segments: ["outer", "group", "rows"] },
+  { payload: { x: [{ "y.z": [1], y: { z: [2, 3] } }] }, member: "$.x[0].y.z", segments: ["x", 0, "y", "z"] },
+  { payload: { "__route_key__a": [1], a: [2] }, member: "$.a", segments: ["a"] },
+  { payload: { rows: [{ note: "invented", contains_payload: true }, { note: "invented" }], "rows[0]": { note: "x" } }, member: "$.rows", segments: ["rows"] }
 ];
 
 /** The row-scale members the native side places (DEL-08-01 report by handle). */
@@ -206,10 +253,14 @@ const ROW_MEMBERS: string[][] = [["result_rows"], ["calculation_report", "result
 /** Held documents: invented text, including the forms the leaf rule reads as unknown or not. */
 const HELD_DOCUMENTS = ["<!doctype html><html><body><p>Invented report</p></body></html>", "TBD", "", "tbd", " TBD", "<p>TBD</p>"];
 
-/** The value at `pointer`; a missing member fails. */
-const at = (value: Json, pointer: string[]): Json =>
+/** The value at `pointer` (member names and list indices); a missing step fails. */
+const at = (value: Json, pointer: (string | number)[]): Json =>
   pointer.reduce((node, key) => {
-    if (!isObject(node) || !Object.prototype.hasOwnProperty.call(node, key)) throw new Error(`no member ${key} at ${pointer.join(".")}`);
+    if (typeof key === "number") {
+      if (!Array.isArray(node) || key >= node.length) throw new Error(`no entry ${key} at ${JSON.stringify(pointer)}`);
+      return node[key];
+    }
+    if (!isObject(node) || !Object.prototype.hasOwnProperty.call(node, key)) throw new Error(`no member ${key} at ${JSON.stringify(pointer)}`);
     return node[key];
   }, value);
 
@@ -323,6 +374,9 @@ const ITEM_SETTINGS: [ControlExportContext, boolean, boolean][] = [
   ["user_released_report", false, true]
 ];
 
+/** Taken once, after the digest helpers it uses are defined. */
+const TAKEN = inventory();
+
 function parityVectors() {
   const decisionRow = (decision: RedactionDecision) => [
     decision.action,
@@ -345,7 +399,14 @@ function parityVectors() {
     }),
     user_release: [false, true].map((intent) => {
       const controlled = controlUserReleasedReportPackageRequest({ item: parityCase.item }, {}, intent);
-      return { decisions: controlled.decisions.map(digestLine).sort(), blocked: controlled.blocked, materialization_withheld: controlled.summary.materialization_withheld };
+      const { payload, payload_sha256 } = outcome(controlled, { item: parityCase.item });
+      return {
+        decisions: controlled.decisions.map(digestLine).sort(),
+        blocked: controlled.blocked,
+        materialization_withheld: controlled.summary.materialization_withheld,
+        payload,
+        payload_sha256
+      };
     })
   }));
   const statements = statementPayloads().map(([caseId, payload]) => ({
@@ -395,6 +456,43 @@ function parityVectors() {
       })
     )
   }));
+  const specialTexts = SPECIAL_PAYLOAD_TEXTS.map(([routeId, text]) => {
+    const payload = JSON.parse(text) as unknown;
+    return {
+      route_id: routeId,
+      payload_text: text,
+      settings: SETTINGS.flatMap(([context, intent]) =>
+        [false, true].map((lossless) => {
+          const controlled = controlRouteExport(payload, { routeId, exportContext: context, explicitLocalPrivateIntent: intent, requireLosslessMaterialization: lossless });
+          return { lossless, ...outcome(controlled, payload), decisions: controlled.decisions.map(digestLine).sort() };
+        })
+      )
+    };
+  });
+  const emptied = (payload: unknown, segments: (string | number)[]): unknown => {
+    const copy = structuredClone(payload) as Json;
+    const parent = at(copy, segments.slice(0, -1));
+    const last = segments[segments.length - 1];
+    parent[last] = Array.isArray(parent[last]) ? [] : {};
+    return copy;
+  };
+  const counted = COUNTED_CASES.map(({ payload, member, segments }) => {
+    const bare = emptied(payload, segments);
+    return {
+      payload,
+      member,
+      segments,
+      route: SETTINGS.map(([context, intent]) => {
+        const options = { routeId: "DREP-IPC-003", exportContext: context, explicitLocalPrivateIntent: intent };
+        const full = controlRouteExport(payload, options);
+        return { full: outcome(full, payload), emptied_tally: tally(controlRouteExport(bare, options).decisions) };
+      }),
+      user_release: [false, true].map((intent) => {
+        const full = controlUserReleasedReportPackageRequest(payload, {}, intent);
+        return { full: outcome(full, payload), emptied_tally: tally(controlUserReleasedReportPackageRequest(bare, {}, intent).decisions) };
+      })
+    };
+  });
   const reportJson = TAKEN.reportJson.map(([file, pointer]) => {
     const input = at(read(file), pointer);
     return {
@@ -436,7 +534,7 @@ function parityVectors() {
   });
   return {
     description:
-      "DEL-12-02: the TypeScript control's answers, which the native route rule (core/security/export_control) is held equal to. Written by apps/desktop/src/features/redaction-controls/nativeExportControlVectors.test.ts from the real TypeScript control; stale fails. Settings are [context, wrapper local-private intent]; item settings add the wrapper's user-release intent. A decision line is the JSON text of [path, field_class, privacy_classification, redistribution_status, review_status, export_context, action, reason_code, source_metadata_present]; decisions_sha256 is the SHA-256 of a decision list's lines sorted by JavaScript's string order and joined by newlines. payload is null, input (the controlled copy equals the input) or other; payload_sha256 is the SHA-256 of the controlled payload's RFC 8785 canonical JSON, null for a null payload. Every value is invented.",
+      "DEL-12-02: the TypeScript control's answers, which the native route rule (core/security/export_control) is held equal to. Written by apps/desktop/src/features/redaction-controls/nativeExportControlVectors.test.ts from the real TypeScript control; stale fails. Settings are [context, wrapper local-private intent]; item settings add the wrapper's user-release intent. A decision line is the JSON text of [path, field_class, privacy_classification, redistribution_status, review_status, export_context, action, reason_code, source_metadata_present]; decisions_sha256 is the SHA-256 of a decision list's lines sorted by JavaScript's string order and joined by newlines. payload is null, input (the controlled copy equals the input) or other; payload_sha256 is the SHA-256 of the controlled payload's RFC 8785 canonical JSON, over the value as JavaScript reads it (every number a double), null for a null payload; every entry for which the TypeScript returns a payload carries it. special_payload_texts give their payload as the JSON text the TypeScript parsed. counted_cases give, per setting, the whole control and the tally of the same payload with the member emptied. Every value is invented.",
     deliverable_id: "DEL-12-02",
     settings: SETTINGS,
     item_settings: ITEM_SETTINGS,
@@ -446,6 +544,9 @@ function parityVectors() {
     statement_cases: statements,
     held_documents: held,
     special_payloads: special,
+    special_payload_texts: specialTexts,
+    counted_cases: counted,
+    inventory: { files: TAKEN.files, excluded: EXCLUDED, duplicates: TAKEN.duplicates },
     report_json: reportJson,
     render_inputs: renderInputs,
     package_requests: packageRequests
@@ -487,8 +588,20 @@ function memberVectors() {
           }
           expect([...remaining.values()].every((left) => left === 0), `${file} ${context} ${intent}: the skeleton decides nothing the input does not`).toBe(true);
           return {
-            full: { summary: summaryOf(full), tally: tally(full.decisions), blocked: full.blocked, materialization_withheld: full.summary.materialization_withheld },
-            skeleton: { summary: summaryOf(bare), tally: tally(bare.decisions), blocked: bare.blocked, materialization_withheld: bare.summary.materialization_withheld },
+            full: {
+              summary: summaryOf(full),
+              tally: tally(full.decisions),
+              blocked: full.blocked,
+              materialization_withheld: full.summary.materialization_withheld,
+              payload_sha256: payloadDigest(full.payload)
+            },
+            skeleton: {
+              summary: summaryOf(bare),
+              tally: tally(bare.decisions),
+              blocked: bare.blocked,
+              materialization_withheld: bare.summary.materialization_withheld,
+              payload_sha256: payloadDigest(bare.payload)
+            },
             member_decisions_sha256: digest(added)
           };
         })
@@ -528,9 +641,22 @@ function holdOrWrite(relative: string, text: string): void {
 
 describe("DEL-12-02: the native route rule's vectors from the TypeScript control", () => {
   it("takes every committed report fixture or names why not", () => {
-    // `inventory` fails on a file neither taken nor excluded; these pin what it takes.
-    expect(TAKEN.renderInputs.length).toBe(20);
+    // `inventory` fails on a file that holds no input and is not excluded; these pin what it takes.
+    expect(TAKEN.files).toBe(58);
+    expect(TAKEN.renderInputs.length).toBe(26);
     expect(TAKEN.packageRequests.length).toBe(9);
+    expect(Object.keys(EXCLUDED).length).toBe(33);
+    // The four embedded render inputs of the derivation vectors; the runner refusal request's
+    // report is the first of them, found again.
+    expect(TAKEN.renderInputs.filter(([file]) => file.endsWith("user_release_derivation_vectors.json")).length).toBe(4);
+    expect(TAKEN.duplicates).toEqual([
+      {
+        kind: "render",
+        file: `${REPORTS}/invented/user_release_runner_refusal_request.json`,
+        pointer: ["report"],
+        same_as: { file: `${REPORTS}/invented/user_release_derivation_vectors.json`, pointer: ["vectors", 0, "expected", "report"] }
+      }
+    ]);
     expect(TAKEN.reportJson.map(([file]) => file)).toEqual([`${REPORTS}/invented/calculation_report_fixture.json`]);
     expect(TAKEN.packageRequests.map(({ file }) => file)).toContain(`${REPORTS}/invented/user_release_runner_refusal_request.json`);
   });

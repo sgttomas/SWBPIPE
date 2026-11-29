@@ -113,7 +113,7 @@ fn the_fast_path_is_the_typescripts_difference_and_the_walkers() {
     let members: Vec<Vec<String>> = vectors["members"].as_array().unwrap().iter().map(segments).collect();
     assert_eq!(members.len(), 3);
     let inputs = vectors["inputs"].as_array().unwrap();
-    assert_eq!(inputs.len(), 20);
+    assert_eq!(inputs.len(), 26);
     let mut compared = 0;
     for entry in inputs {
         let file = entry["file"].as_str().unwrap();
@@ -135,7 +135,6 @@ fn the_fast_path_is_the_typescripts_difference_and_the_walkers() {
                     control_fixed_member(&skeleton, &path_refs, member_list(input, path), 0, &request).unwrap_or_else(|error| panic!("{where_}: {error}"))
                 })
                 .collect();
-            let mut fast = Tally::default();
             let mut fast_tally_rows: BTreeMap<String, u64> = BTreeMap::new();
             for control in &controls {
                 for (action, reason, count) in control.tally.entries() {
@@ -155,7 +154,6 @@ fn the_fast_path_is_the_typescripts_difference_and_the_walkers() {
             };
             let typescript = vector_difference(&vector["full"]["tally"], &vector["skeleton"]["tally"]);
             assert_eq!(fast_rows, typescript, "{where_}: the fast path against the TypeScript's difference");
-            let _ = &mut fast;
 
             // The walker over the whole input and the skeleton.
             let full = control_all(input, ROUTE, *context, *intent, true);
@@ -164,6 +162,8 @@ fn the_fast_path_is_the_typescripts_difference_and_the_walkers() {
             assert_eq!(summary_value(&bare), vector["skeleton"]["summary"], "{where_}");
             assert_eq!(json!(full.blocked), vector["full"]["blocked"], "{where_}");
             assert_eq!(json!(bare.blocked), vector["skeleton"]["blocked"], "{where_}");
+            assert_eq!(payload_digest(&full), vector["full"]["payload_sha256"], "{where_}");
+            assert_eq!(payload_digest(&bare), vector["skeleton"]["payload_sha256"], "{where_}");
             assert_eq!(difference(&full.tally, &bare.tally), typescript, "{where_}: the walker's difference");
             let added = added(&full.records, &bare.records);
             assert_eq!(json!(digest_of(&added)), vector["member_decisions_sha256"], "{where_}: the member decisions");
@@ -172,7 +172,7 @@ fn the_fast_path_is_the_typescripts_difference_and_the_walkers() {
             // whole input with the same members counted.
             let counted = control_route(Content::Value(input), &request, Records::Counted(&MEMBERS), false).unwrap();
             let bare_counted = control_route(Content::Value(&skeleton), &request, Records::Counted(&MEMBERS), false).unwrap();
-            let merged = merge_members(bare_counted, controls);
+            let merged = merge_members(bare_counted, controls).unwrap();
             assert_eq!(merged.summary, counted.summary, "{where_}");
             assert_eq!(merged.tally, counted.tally, "{where_}");
             assert_eq!((merged.blocked, merged.materialization_withheld, merged.decisions_block), (counted.blocked, counted.materialization_withheld, counted.decisions_block), "{where_}");
@@ -190,7 +190,7 @@ fn the_fast_path_is_the_typescripts_difference_and_the_walkers() {
             compared += 1;
         }
     }
-    assert_eq!(compared, 20 * 6);
+    assert_eq!(compared, 26 * 6);
 }
 
 #[test]
@@ -241,7 +241,7 @@ fn a_member_split_between_the_skeleton_and_the_native_side_counts_once_per_membe
             })
             .collect();
         let bare = control_route(Content::Value(&skeleton), &request, Records::Counted(&MEMBERS), false).unwrap();
-        let merged = merge_members(bare, controls);
+        let merged = merge_members(bare, controls).unwrap();
         let whole = control_route(Content::Value(input), &request, Records::Counted(&MEMBERS), false).unwrap();
         assert_eq!(merged.member_counts, whole.member_counts, "{context} {intent}");
         assert_eq!(merged.tally, whole.tally, "{context} {intent}");

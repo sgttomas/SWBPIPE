@@ -84,12 +84,27 @@ pub fn list<'a>(value: &'a Value, what: &str) -> &'a Vec<Value> {
     value.as_array().unwrap_or_else(|| panic!("{what} is not a list: {value}"))
 }
 
-/// The SHA-256 of the controlled payload's RFC 8785 canonical JSON, or null for a null payload,
-/// as the vectors write it.
+/// A decoded value as JavaScript reads the same JSON text: every number the nearest double, and
+/// a negative zero zero (which `JSON.stringify` writes as `0`).
+pub fn as_javascript_reads(value: &Value) -> Value {
+    match value {
+        Value::Number(number) => {
+            let double = number.as_f64().expect("a JSON number has a double");
+            let double = if double == 0.0 { 0.0 } else { double };
+            Value::Number(serde_json::Number::from_f64(double).expect("finite"))
+        }
+        Value::Array(items) => Value::Array(items.iter().map(as_javascript_reads).collect()),
+        Value::Object(map) => Value::Object(map.iter().map(|(key, item)| (key.clone(), as_javascript_reads(item))).collect()),
+        other => other.clone(),
+    }
+}
+
+/// The SHA-256 of the controlled payload's RFC 8785 canonical JSON, over the payload as
+/// JavaScript reads it, or null for a null payload, as the vectors write it.
 pub fn payload_digest(controlled: &ControlledExport) -> Value {
     match &controlled.payload {
         None | Some(Value::Null) => Value::Null,
-        Some(payload) => json!(format!("{:x}", Sha256::digest(open_pipe_stress_canonical_json::canonical_json(payload).as_bytes()))),
+        Some(payload) => json!(format!("{:x}", Sha256::digest(open_pipe_stress_canonical_json::canonical_json(&as_javascript_reads(payload)).as_bytes()))),
     }
 }
 
@@ -119,10 +134,14 @@ pub fn control_all(input: &Value, route_id: &str, context: ExportContext, intent
         .expect("a decoded value is decided")
 }
 
-/// The value at `segments` (each a member name); a missing member fails.
+/// The value at `segments` (member names and list indices); a missing step fails.
 pub fn at<'a>(value: &'a Value, segments: &[Value]) -> &'a Value {
-    segments.iter().fold(value, |node, key| {
-        let key = key.as_str().expect("a member name");
-        node.get(key).unwrap_or_else(|| panic!("no member {key} on the way to {segments:?}"))
+    segments.iter().fold(value, |node, key| match key {
+        Value::String(name) => node.get(name.as_str()).unwrap_or_else(|| panic!("no member {name} on the way to {segments:?}")),
+        Value::Number(index) => {
+            let index = index.as_u64().expect("an index") as usize;
+            node.get(index).unwrap_or_else(|| panic!("no entry {index} on the way to {segments:?}"))
+        }
+        other => panic!("{other} is not a step"),
     })
 }

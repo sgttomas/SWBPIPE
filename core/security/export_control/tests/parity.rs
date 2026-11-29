@@ -71,7 +71,7 @@ fn check_settings(name: &str, input: &Value, route_id: &str, lossless: bool, vec
 fn every_committed_render_input_is_controlled_as_the_typescript_controls_it() {
     let vectors = parse(PARITY_VECTORS);
     let inputs = list(&vectors["render_inputs"], "render inputs");
-    assert_eq!(inputs.len(), 20);
+    assert_eq!(inputs.len(), 26);
     let mut failures = Vec::new();
     for entry in inputs {
         let file = entry["file"].as_str().unwrap();
@@ -163,6 +163,34 @@ fn special_payloads_are_controlled_and_copied_as_the_typescript_does() {
     assert!(failures.is_empty(), "{} differences: {failures:#?}", failures.len());
     assert!(admitted_null, "an admitted null is among the vectors");
     assert!(marker_unchanged > 0, "a redaction that leaves the copy unchanged is among the vectors");
+}
+
+#[test]
+fn payloads_given_as_json_text_are_read_and_digested_as_the_typescript_reads_them() {
+    // The TypeScript reads every number as a double; the digest is over that reading, whatever
+    // the Rust holds of the text (an integer beyond 2^53 exactly, a negative zero).
+    let vectors = parse(PARITY_VECTORS);
+    let payloads = list(&vectors["special_payload_texts"], "special payload texts");
+    assert!(payloads.len() >= 3);
+    let settings = settings(&vectors);
+    let expanded: Vec<(open_pipe_stress_export_control::ExportContext, bool, bool)> =
+        settings.iter().flat_map(|(context, intent)| [false, true].map(|lossless| (*context, *intent, lossless))).collect();
+    let mut failures = Vec::new();
+    for entry in payloads {
+        let text = entry["payload_text"].as_str().unwrap();
+        let payload: Value = serde_json::from_str(text).unwrap();
+        let route_id = entry["route_id"].as_str().unwrap();
+        for ((context, intent, lossless), vector) in zip_exact(&expanded, list(&entry["settings"], text), text) {
+            let controlled = control_all(&payload, route_id, *context, *intent, *lossless);
+            for difference in outcome_differences(&controlled, &payload, vector) {
+                failures.push(format!("{text} {context} {intent} {lossless}: {difference}"));
+            }
+            if json!(sorted_lines(&controlled.records)) != vector["decisions"] {
+                failures.push(format!("{text} {context} {intent} {lossless}: decisions"));
+            }
+        }
+    }
+    assert!(failures.is_empty(), "{} differences: {failures:#?}", failures.len());
 }
 
 #[test]

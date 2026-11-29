@@ -24,6 +24,10 @@ const WITNESSES: &[(&str, &str)] = &[
     ("fixtures/reports/invented/user_release_exact/pressure_2_straight.json", include_str!("../../../../../fixtures/reports/invented/user_release_exact/pressure_2_straight.json")),
     ("fixtures/reports/invented/user_release_exact/pressure_source_1.json", include_str!("../../../../../fixtures/reports/invented/user_release_exact/pressure_source_1.json")),
     ("fixtures/reports/invented/user_release_runner_refusal_request.json", include_str!("../../../../../fixtures/reports/invented/user_release_runner_refusal_request.json")),
+    ("fixtures/reports/invented/user_release_derivation_vectors.json", include_str!("../../../../../fixtures/reports/invented/user_release_derivation_vectors.json")),
+    ("fixtures/reports/invented/report_by_handle_vectors/health_lines.json", include_str!("../../../../../fixtures/reports/invented/report_by_handle_vectors/health_lines.json")),
+    ("fixtures/reports/invented/report_by_handle_vectors/rule_pack_exclusion.json", include_str!("../../../../../fixtures/reports/invented/report_by_handle_vectors/rule_pack_exclusion.json")),
+    ("fixtures/reports/invented/report_by_handle_vectors/rule_pack_exclusion_carried.json", include_str!("../../../../../fixtures/reports/invented/report_by_handle_vectors/rule_pack_exclusion_carried.json")),
     ("fixtures/reports/invented/calculation_report_fixture.json", include_str!("../../../../../fixtures/reports/invented/calculation_report_fixture.json")),
     // The model the runner refusal request was derived with.
     ("fixtures/model_operations/precision_connected_ui_model.json", include_str!("../../../../../fixtures/model_operations/precision_connected_ui_model.json")),

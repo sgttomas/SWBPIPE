@@ -117,6 +117,9 @@ fn every_corpus_item_in_every_setting_is_decided_as_the_typescript_decides_it() 
             assert_eq!(json!(sorted_lines(&controlled.records)), expected["decisions"], "{id} user release {intent}");
             assert_eq!(json!(controlled.blocked), expected["blocked"], "{id} user release {intent}");
             assert_eq!(json!(controlled.materialization_withheld), expected["materialization_withheld"], "{id} user release {intent}");
+            // What is returned: a payload exactly where the TypeScript returns one, with its digest.
+            assert_eq!(json!(payload_kind(&controlled, &payload)), expected["payload"], "{id} user release {intent}");
+            assert_eq!(payload_digest(&controlled), expected["payload_sha256"], "{id} user release {intent}");
             compared += 1;
         }
     }
