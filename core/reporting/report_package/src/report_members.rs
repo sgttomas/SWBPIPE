@@ -336,6 +336,10 @@ impl ReportRoute {
 /// The prefix of a numerical-health line's `row_id` (`renderableReportInput.ts`).
 pub const NUMERICAL_HEALTH_ROW_PREFIX: &str = "numerical-health:";
 
+/// The id prefix of a load case's numerical-integrity diagnostic, the only
+/// integrity diagnostic id the health reader gives (`historical_health.rs`).
+const NUMERICAL_INTEGRITY_ID_PREFIX: &str = "diagnostic:numerical-integrity:";
+
 /// `NUMERICAL_HEALTH_STATE_TEXT` (`apps/desktop/src/features/results/numericalHealthText.ts`),
 /// in its order: the words of each state a numerical-health line can state.
 const NUMERICAL_HEALTH_STATE_TEXTS: [&str; 5] = ["solver checks found no problem", "sensitive", "quality unresolved", "solve failed", "not assessed"];
@@ -348,8 +352,11 @@ const NUMERICAL_HEALTH_STATE_TEXTS: [&str; 5] = ["solver checks found no problem
 /// non-empty `<case>`, `case_ref` is `load_case:<case>` for the same case,
 /// `label` is `reportLineText(state)` for one of the five states
 /// (`Numerical health of the ordinary solve: <state words>.`),
-/// `quantity_display` is empty and `source_ref` is not (the case's integrity
-/// diagnostic id, or `numerical_quality`). It carries none of the four bound
+/// `quantity_display` is empty and `source_ref` is one of the two forms the
+/// builder writes (`item.integrityDiagnosticId ?? "numerical_quality"`): the
+/// same case's integrity diagnostic id, `diagnostic:numerical-integrity:<case>`
+/// (the only id the reader gives, `historical_health.rs`, `integrity`), or
+/// `numerical_quality` where the reader gives none. It carries none of the four bound
 /// members (`kind`, `entity_ref`, `value_text`, `unit`), so the renderer and
 /// its composer read it as a disclosure line, never as a result value.
 pub fn is_numerical_health_row(row: &Value) -> bool {
@@ -364,7 +371,7 @@ pub fn is_numerical_health_row(row: &Value) -> bool {
     object.len() == 5
         && case_ref.strip_prefix("load_case:") == Some(case)
         && quantity.is_empty()
-        && !source_ref.is_empty()
+        && (source_ref == "numerical_quality" || source_ref.strip_prefix(NUMERICAL_INTEGRITY_ID_PREFIX) == Some(case))
         && label
             .strip_prefix("Numerical health of the ordinary solve: ")
             .and_then(|rest| rest.strip_suffix('.'))
@@ -388,9 +395,9 @@ pub fn is_numerical_health_row(row: &Value) -> bool {
 ///   or the input refuses ([`BINDING_MISMATCH`]).
 /// - `result_rows` may be absent, null or an empty list. On the plain
 ///   pressure-free route ([`ReportRoute::PressureFree`]) it may instead hold
-///   numerical-health lines only ([`is_numerical_health_row`]), which are
-///   kept, in their order, after the source rows, as the desktop's builder
-///   appends them. Any other row, and on the exact and pressure-free
+///   numerical-health lines only ([`is_numerical_health_row`]), at most one
+///   per load case, which are kept, in their order, after the source rows,
+///   as the desktop's builder appends them. Any other row, and on the exact and pressure-free
 ///   Timoshenko routes any row at all, refuses ([`MEMBERS_NOT_PLACED`]),
 ///   naming its index and no value.
 /// - `calculation_report.result_export_refs` must be absent or null, and a
@@ -423,6 +430,12 @@ pub fn place_row_members(report: &mut Value, model: &Value, source: &Value) -> R
             other => format!("result_rows entry {index} is sent on the {} route, which takes no row from its caller", other.name()),
         }));
     }
+    // The builder writes one line per load case.
+    let mut cases = std::collections::HashSet::with_capacity(health.len());
+    if let Some(index) = health.iter().position(|row| !cases.insert(row["row_id"].as_str())) {
+        return Err(not_placed(format_args!("result_rows entry {index} is a second numerical-health line for its load case")));
+    }
+    drop(cases);
     let report_object = report.pointer("/calculation_report").and_then(Value::as_object).ok_or_else(|| not_placed("the report input has no /calculation_report object"))?;
     if report_object.get("result_export_refs").is_some_and(|value| !value.is_null()) {
         return Err(not_placed("the report input already carries calculation_report.result_export_refs"));
@@ -615,22 +628,31 @@ fn carries_rule_pack_ref_diagnostic(item: &Value, annotation: &Value) -> bool {
 /// affected object and the derivative's provenance.
 ///
 /// A run record with no such diagnostic gives exactly
-/// [`current_result_document_base`]'s base. One with fewer diagnostics than
-/// the source refuses (`REPORT-USER-RELEASE-BASIS-INVALID`; the desktop's
-/// assembly takes none of the record's then, which no record it builds
-/// does); one whose appended diagnostics are not exactly rule-pack reference
-/// diagnostics refuses as the desktop refuses it
-/// ([`RUN_DIAGNOSTICS_MISMATCH`]). Of the run record it reads the
-/// `analysis_run` header, not its `result_refs`.
+/// [`current_result_document_base`]'s base. One whose diagnostics do not
+/// begin with the source's, each as `{source_annotation: <diagnostic>}`, or
+/// whose appended diagnostics are not exactly rule-pack reference
+/// diagnostics, refuses as the desktop's Current builder refuses it
+/// (`validateAnalysisRunV03`, [`RUN_DIAGNOSTICS_MISMATCH`]); one whose `run_id` is not the source's
+/// refuses as `buildCurrentResultExport` refuses it
+/// ([`CURRENT_RUN_BINDING_MISMATCH`]), so the document never names another
+/// run than the source's. Of the run record it reads the `analysis_run`
+/// header, not its `result_refs`.
 pub fn received_result_document_base(model: &Value, source: &Value, run_record: &Value, manifest_ref: &str, solver_basis: &Value) -> Result<Value, String> {
     let invalid = |detail: &str| format!("{}: {detail}", crate::user_release::BASIS_INVALID);
     let run = run_record.get("analysis_run").ok_or_else(|| invalid("the run record has no analysis_run"))?;
     let produced = source["diagnostics"].as_array().ok_or_else(|| invalid("/diagnostics is not a list"))?;
-    let recorded = run["diagnostics"].as_array().ok_or_else(|| invalid("/diagnostics is not a list"))?;
-    if recorded.len() < produced.len() {
-        return Err(invalid("the run record carries fewer diagnostics than the source"));
+    let recorded = run["diagnostics"].as_array().ok_or_else(|| format!("{RUN_DIAGNOSTICS_MISMATCH}: the run record's diagnostics are not a list"))?;
+    // `validateAnalysisRunV03`: the record's diagnostics begin with the producer's, each
+    // as `{source_annotation: <diagnostic>}`.
+    let wraps = |item: &Value, diagnostic: &Value| item.as_object().is_some_and(|object| object.len() == 1 && object.get("source_annotation") == Some(diagnostic));
+    if recorded.len() < produced.len() || !recorded.iter().zip(produced).all(|(item, diagnostic)| wraps(item, diagnostic)) {
+        return Err(format!("{RUN_DIAGNOSTICS_MISMATCH}: the run record's diagnostics do not begin with the source's"));
     }
     let annotations = record_rule_pack_ref_annotations(&recorded[produced.len()..])?;
+    // `buildCurrentResultExport`: the record is the source's run's.
+    if run["run_id"] != source["run_id"] || !source["run_id"].is_string() {
+        return Err(format!("{CURRENT_RUN_BINDING_MISMATCH}: the run record's run_id is not the source's"));
+    }
     // The header the base reads, with only the producer's diagnostics: the
     // base then counts them as the source's.
     let header = json!({"analysis_run": {
@@ -715,10 +737,10 @@ pub struct Custody<'a> {
 
 /// What [`report_facts`] derives from: the model, the delivered source
 /// result, the session's run record for it, the session's input manifest
-/// (the manifest document itself, `CurrentSessionInputManifestEvidence.manifest`),
-/// the custody facts, and the reader's standing of the source
-/// (`reader_verdict::standing`) where the host already holds it; `None`
-/// derives it here with the manifest's solver mode.
+/// (the manifest document itself, `CurrentSessionInputManifestEvidence.manifest`)
+/// and the custody facts. The reader's standing is derived here, never
+/// taken from the caller: a standing the facts would state must be the one
+/// the reader gives for this source, model and invocation.
 #[derive(Clone, Copy, Debug)]
 pub struct FactsInputs<'a> {
     pub model: &'a Value,
@@ -726,7 +748,6 @@ pub struct FactsInputs<'a> {
     pub run_record: &'a Value,
     pub input_manifest: &'a Value,
     pub custody: Custody<'a>,
-    pub standing: Option<&'a Value>,
 }
 
 /// The technical-preview limitation's effect, which the exact and
@@ -779,32 +800,53 @@ fn is_lower_hex_64(text: &str) -> bool {
 /// `exactReportAdmission.ts`, `resultExportAdapter.ts`), on the routes where
 /// it writes one; which members a given report carries stays the web view's
 /// decision, as today. The admission's input-manifest reference and hash
-/// are the manifest's (`inputManifestRef(model_ref, sha256)`), and the run
-/// record must name that manifest by its one reference and hash, and the
-/// manifest's model payload must be `model` (both refuse,
-/// [`BINDING_MISMATCH`], otherwise). Custody facts are checked for form
-/// only: the job id not blank, the bytes' hash lowercase hexadecimal.
+/// are the manifest's (`inputManifestRef(model_ref, sha256)`).
+///
+/// Before it derives anything it makes the checks the desktop's Current
+/// builder (`buildCurrentResultExport`, purpose `report`) and its admission
+/// (`admitExactReportSource`) make on the session it is given, in their
+/// order and refusing by their names ([`check_current_session`]): the reader
+/// reads the source as solved ([`CURRENT_RESULT_NOT_READABLE`],
+/// `reader_readability::readability` over the standing derived here, as the
+/// desktop's reader reads it); its identity is a fresh one; the
+/// manifest's model payload is the model; the record's version, semantic
+/// contract, solver, model state, run, manifest, received-result and row
+/// checksums, statuses, load bases and professional boundary bind this source
+/// and this manifest, and its diagnostics begin with the source's
+/// ([`received_result_document_base`]). On the exact and pressure-free Timoshenko routes a standing
+/// record the reader cannot derive refuses as the admission does
+/// ([`REPORT_EXACT_ADMISSION_BINDING_MISMATCH`]). On the plain pressure-free
+/// route the desktop's rendered report builds no document and makes none of
+/// these checks; a render there that needs only the unit display summary
+/// and the coordinate systems takes [`unit_display_summary`] and
+/// [`result_coordinate_systems`] directly.
+///
+/// What the caller must have established, because these facts do not:
+/// that the run record is the one the session recorded, whole (its record
+/// checksum, `verifyAnalysisRunRecord`, and the rest of
+/// `validateAnalysisRunV03`, whose native forms are the desktop host's
+/// `analysis_run_v03_validate::verify_record` and `validate_v03`); that the
+/// source is the bytes the custody's job delivered and the model the text it
+/// was sent (`hasNativeMechanicsInvocation`, the host's
+/// `exact_source_binding`); and that the route admits the surface the facts
+/// are for (the output policy, `refuseSurfaceOutput`, which the host's render
+/// route admission applies). Custody facts are checked for form only: the
+/// job id not blank, the bytes' hash lowercase hexadecimal.
 ///
 /// Nothing here decides what may leave or counts anything: that is the
 /// export control's.
 pub fn report_facts(inputs: &FactsInputs<'_>) -> Result<Value, String> {
-    let FactsInputs { model, source, run_record, input_manifest, custody, standing } = *inputs;
+    let FactsInputs { model, source, run_record, input_manifest, custody } = *inputs;
     let route = ReportRoute::of(source);
     let text = |value: &Value, what: &str| value.as_str().filter(|text| !js_trim(text).is_empty()).map(str::to_string).ok_or_else(|| mismatch(what));
-    let model_ref = text(&input_manifest["model_basis"]["model_ref"], "the input manifest's model_basis.model_ref")?;
-    let model_sha256 = digest(model).map_err(|detail| format!("{SOURCE_INVALID}: {detail}"))?;
-    if digest(&input_manifest["model_basis"]["model_payload"]).ok().as_deref() != Some(model_sha256.as_str()) || model["project"]["id"] != model_ref.as_str() {
-        return Err(mismatch("the input manifest's model payload is not the model"));
-    }
-    let input_manifest_sha256 = digest(input_manifest).map_err(|detail| format!("{SOURCE_INVALID}: {detail}"))?;
-    let manifest_ref = crate::user_release::input_manifest_ref(&model_ref, &input_manifest_sha256);
-    let reproducibility = &run_record["analysis_run"]["reproducibility"];
-    let (refs, hashes) = (reproducibility["input_manifest_refs"].as_array(), reproducibility["input_manifest_hashes"].as_array());
-    let names_manifest = matches!((refs.map(Vec::as_slice), hashes.map(Vec::as_slice)), (Some([r]), Some([h])) if r["ref"] == manifest_ref.as_str() && h["value"] == input_manifest_sha256.as_str());
-    if !names_manifest {
-        return Err(mismatch("the run record does not name the input manifest"));
-    }
     let solver_basis = &input_manifest["solver_basis"];
+    // The reader's standing, with the invocation the native binding builds
+    // (`exact_source_binding`): the model and the manifest's solver mode.
+    let mode = text(&solver_basis["solver_mode"], "the input manifest's solver mode")?;
+    let invocation = json!({"request": {"model": model, "materials": []}, "solver_mode": mode});
+    let standing = &open_pipe_stress_result_export::reader_verdict::standing(source, Some(model), Some(&invocation));
+    drop(invocation);
+    let CurrentSession { model_sha256, input_manifest_sha256, manifest_ref } = check_current_session(model, source, run_record, input_manifest, standing)?;
     let run = text(&source["run_id"], "the source's run_id")?;
     let identity = text(&source["producer"]["semantic_contract_id"], "the source's semantic_contract_id")?;
     if js_trim(custody.native_job_id).is_empty() {
@@ -871,22 +913,12 @@ pub fn report_facts(inputs: &FactsInputs<'_>) -> Result<Value, String> {
         }
         ReportRoute::PressureFree => {}
     }
+    // `reportStanding`'s record, which the admission requires (`numerical_standing`),
+    // for a source the reader reads as solved (checked above).
     let numerical_standing = match route {
         ReportRoute::PressureFree => Value::Null,
-        _ => {
-            let derived;
-            let standing = match standing {
-                Some(standing) => standing,
-                None => {
-                    let mode = text(&solver_basis["solver_mode"], "the input manifest's solver mode")?;
-                    let invocation = json!({"request": {"model": model, "materials": []}, "solver_mode": mode});
-                    derived = open_pipe_stress_result_export::reader_verdict::standing(source, Some(model), Some(&invocation));
-                    &derived
-                }
-            };
-            open_pipe_stress_report_standing::report_standing::historical_standing_record(source, model, standing)
-                .map_err(|refusal| mismatch(format_args!("numerical_standing: {refusal}")))?
-        }
+        _ => open_pipe_stress_report_standing::report_standing::historical_standing_record(source, model, standing)
+            .map_err(|refusal| format!("{REPORT_EXACT_ADMISSION_BINDING_MISMATCH}: numerical_standing: {refusal}"))?,
     };
     Ok(json!({
         "route": route.name(),
@@ -900,6 +932,215 @@ pub fn report_facts(inputs: &FactsInputs<'_>) -> Result<Value, String> {
         "numerical_standing": numerical_standing,
         "envelope": envelope
     }))
+}
+
+// --- The desktop's checks of the session (`buildCurrentResultExport`, `admitExactReportSource`) ---
+
+/// The reader does not read the source as a solved result (`currentStandingAdmitted`, purpose `report`).
+pub const CURRENT_RESULT_NOT_READABLE: &str = "CURRENT_RESULT_NOT_READABLE";
+/// The source's identity is not one a fresh solve publishes (`isFreshSemanticResult`).
+pub const CURRENT_SOURCE_IDENTITY_NOT_FRESH: &str = "CURRENT_SOURCE_IDENTITY_NOT_FRESH";
+/// The input manifest's model reference is blank or not its payload's (`verifyCurrentSessionInputManifest`).
+pub const INPUT_MANIFEST_HASH_MISMATCH: &str = "INPUT-MANIFEST-HASH-MISMATCH";
+/// The manifest's model payload is not the model, or the source names another model.
+pub const CURRENT_MODEL_PAYLOAD_MISMATCH: &str = "CURRENT_MODEL_PAYLOAD_MISMATCH";
+/// The run record is not version 0.3.0.
+pub const CURRENT_ANALYSIS_VERSION_UNSUPPORTED: &str = "CURRENT_ANALYSIS_VERSION_UNSUPPORTED";
+/// The record's semantic contract is not the source's table binding.
+pub const CURRENT_SEMANTIC_CONTRACT_MISMATCH: &str = "CURRENT_SEMANTIC_CONTRACT_MISMATCH";
+/// The manifest's solver is not the source's producer.
+pub const CURRENT_PRODUCER_BINDING_MISMATCH: &str = "CURRENT_PRODUCER_BINDING_MISMATCH";
+/// The record's solver version is not the manifest's solver.
+pub const CURRENT_SOLVER_BINDING_MISMATCH: &str = "CURRENT_SOLVER_BINDING_MISMATCH";
+/// The record is not a DEL-14-02 record of the source model's preview state.
+pub const CURRENT_MODEL_STATE_BINDING_MISMATCH: &str = "CURRENT_MODEL_STATE_BINDING_MISMATCH";
+/// The record's run is not the source's, or the record or source does not state the run solved.
+pub const CURRENT_RUN_BINDING_MISMATCH: &str = "CURRENT_RUN_BINDING_MISMATCH";
+/// The record does not name the input manifest by its one reference and checksum.
+pub const CURRENT_MANIFEST_BINDING_MISMATCH: &str = "CURRENT_MANIFEST_BINDING_MISMATCH";
+/// A source row declares a dimension (a current carrier declares none).
+pub const CURRENT_CARRIER_DIMENSION_PRESENT: &str = "CURRENT_CARRIER_DIMENSION_PRESENT";
+/// The record does not carry exactly its two checksums.
+pub const CURRENT_HASH_INVENTORY_MISMATCH: &str = "CURRENT_HASH_INVENTORY_MISMATCH";
+/// The record's received-result checksum or row count is not the source's.
+pub const CURRENT_RESULT_BINDING_MISMATCH: &str = "CURRENT_RESULT_BINDING_MISMATCH";
+/// A source row has no single checksum reference of its own in the record.
+pub const CURRENT_ROW_BINDING_MISMATCH: &str = "CURRENT_ROW_BINDING_MISMATCH";
+/// The record's statuses are not exactly the three a current record states.
+pub const CURRENT_STATUS_BINDING_MISMATCH: &str = "CURRENT_STATUS_BINDING_MISMATCH";
+/// The record's load bases are not the model's (`validateAnalysisRunV03`).
+pub const ANALYSIS_SOURCE_LOAD_BASIS_MISMATCH: &str = "ANALYSIS_SOURCE_LOAD_BASIS_MISMATCH";
+/// The record's professional boundary makes a claim, or does not require human review.
+pub const CURRENT_BOUNDARY_MISMATCH: &str = "CURRENT_BOUNDARY_MISMATCH";
+/// The admission's refusal of a field it cannot bind (`REPORT_EXACT_ADMISSION_BINDING_MISMATCH`).
+pub const REPORT_EXACT_ADMISSION_BINDING_MISMATCH: &str = "REPORT-EXACT-ADMISSION-BINDING-MISMATCH";
+
+const CHECKED_PROFILE: &str = "openpipestress_jcs_ijson_v1";
+const RULE_STATUSES: [&str; 3] = ["RULE_INPUTS_INCOMPLETE", "USER_RULE_CHECKED", "USER_RULE_FAILED"];
+
+/// What [`check_current_session`] establishes of the manifest and the model.
+struct CurrentSession {
+    model_sha256: String,
+    input_manifest_sha256: String,
+    manifest_ref: String,
+}
+
+/// `proofChecksum(h, scope, type, id, profile)`: a SHA-256 record of `profile`
+/// over `scope`, naming `type` `id`, with a lowercase hexadecimal value.
+fn proof_checksum(h: &Value, scope: &str, object_type: &str, id: &str, profile: &str) -> bool {
+    h["algorithm"] == "sha256"
+        && h["canonicalization"] == profile
+        && h["payload_scope"] == scope
+        && h["payload_ref"]["object_type"] == object_type
+        && h["payload_ref"]["ref"] == id
+        && h["value"].as_str().is_some_and(is_lower_hex_64)
+}
+
+/// The desktop's checks of the session a report's members are derived from,
+/// in `buildCurrentResultExport`'s order (purpose `report`) and by its names,
+/// each refusal `<NAME>: <what>`; then the admission's custody forms are the
+/// caller's ([`report_facts`]). `standing` is the reader's standing of the
+/// source. Left to the caller, as [`report_facts`] states: the output policy,
+/// the record's own checksum and validation, and the live custody.
+fn check_current_session(model: &Value, source: &Value, run_record: &Value, input_manifest: &Value, standing: &Value) -> Result<CurrentSession, String> {
+    let refuse = |name: &str, what: &str| Err(format!("{name}: {what}"));
+    let readability = open_pipe_stress_report_standing::reader_readability::readability(source, standing);
+    if readability["readable"] != true || readability["solved"] != true {
+        return refuse(CURRENT_RESULT_NOT_READABLE, "the reader does not read the source as a solved result");
+    }
+    let (route, _) = open_pipe_stress_result_export::reader_verdict::route(source).map_err(|_| "SOURCE_SEMANTIC_CONTRACT_UNSUPPORTED".to_string())?;
+    let binding = open_pipe_stress_result_export::reader_verdict::binding_of(route, source);
+    if !binding["id"].as_str().is_some_and(open_pipe_stress_result_export::semantic_contract::is_fresh_identity) {
+        return refuse(CURRENT_SOURCE_IDENTITY_NOT_FRESH, "the source's identity is not one a fresh solve publishes");
+    }
+    // `verifyCurrentSessionInputManifest`: the reference and hash are derived from
+    // the manifest here, so only its model reference is checked.
+    let model_ref = input_manifest["model_basis"]["model_ref"].as_str().filter(|text| !js_trim(text).is_empty());
+    let Some(model_ref) = model_ref.filter(|text| input_manifest["model_basis"]["model_payload"]["project"]["id"] == *text) else {
+        return refuse(INPUT_MANIFEST_HASH_MISMATCH, "the input manifest's model reference is blank or not its payload's");
+    };
+    let model_sha256 = digest(model).map_err(|detail| format!("{SOURCE_INVALID}: {detail}"))?;
+    let payload = digest(&input_manifest["model_basis"]["model_payload"]).ok();
+    if payload.as_deref() != Some(model_sha256.as_str()) || source["model_ref"] != model["project"]["id"] {
+        return refuse(CURRENT_MODEL_PAYLOAD_MISMATCH, "the input manifest's model payload is not the model, or the source names another model");
+    }
+    let input_manifest_sha256 = digest(input_manifest).map_err(|detail| format!("{SOURCE_INVALID}: {detail}"))?;
+    let manifest_ref = crate::user_release::input_manifest_ref(model_ref, &input_manifest_sha256);
+    if run_record["schema_version"] != "0.3.0" {
+        return refuse(CURRENT_ANALYSIS_VERSION_UNSUPPORTED, "the run record is not version 0.3.0");
+    }
+    let run = &run_record["analysis_run"];
+    if run["reproducibility"]["semantic_contract"] != binding {
+        return refuse(CURRENT_SEMANTIC_CONTRACT_MISMATCH, "the run record's semantic contract is not the source's");
+    }
+    let solver = &input_manifest["solver_basis"];
+    // Stricter than the desktop where both sides lack a member: each solver member is
+    // text here, so the envelope's solver version never states a null.
+    let texts = ["solver_name", "solver_version", "solver_build_ref"].iter().all(|key| solver[*key].as_str().is_some_and(|text| !js_trim(text).is_empty()));
+    if !texts || solver["solver_name"] != source["producer"]["component_name"] || solver["solver_version"] != source["producer"]["component_version"] {
+        return refuse(CURRENT_PRODUCER_BINDING_MISMATCH, "the input manifest's solver is not text, or not the source's producer");
+    }
+    let expected_solver = json!({
+        "solver_name": solver["solver_name"],
+        "solver_version": solver["solver_version"],
+        "build_ref": {"object_type": "ExternalReference", "ref": solver["solver_build_ref"]}
+    });
+    if run["solver_version"] != expected_solver {
+        return refuse(CURRENT_SOLVER_BINDING_MISMATCH, "the run record's solver version is not the input manifest's solver");
+    }
+    let state = format!("state:{}:preview", source["model_ref"].as_str().unwrap_or_default());
+    if run_record["deliverable_id"] != "DEL-14-02" || run["model_state_ref"]["object_type"] != "ModelState" || run["model_state_ref"]["ref"] != state.as_str() {
+        return refuse(CURRENT_MODEL_STATE_BINDING_MISMATCH, "the run record is not of the source model's preview state");
+    }
+    let statuses = run["analysis_status"].as_array().map(Vec::as_slice).unwrap_or(&[]);
+    let states = |status: &str| statuses.iter().any(|item| item == status);
+    if run["run_id"] != source["run_id"] || !source["run_id"].is_string() || !states("MECHANICS_SOLVED") || !states("HUMAN_REVIEW_REQUIRED") || source["status"]["mechanics"] != "MECHANICS_SOLVED" {
+        return refuse(CURRENT_RUN_BINDING_MISMATCH, "the run record is not the source's run, or the run is not stated solved");
+    }
+    let reproducibility = &run["reproducibility"];
+    let names_manifest = match (reproducibility["input_manifest_hashes"].as_array().map(Vec::as_slice), reproducibility["input_manifest_refs"].as_array().map(Vec::as_slice)) {
+        (Some([hash]), Some([reference])) => {
+            reference["object_type"] == "InputManifest"
+                && proof_checksum(hash, "input_manifest", "InputManifest", &manifest_ref, "rfc8785_jcs")
+                && hash["value"] == input_manifest_sha256.as_str()
+                && reference["ref"] == manifest_ref.as_str()
+        }
+        _ => false,
+    };
+    if !names_manifest {
+        return refuse(CURRENT_MANIFEST_BINDING_MISMATCH, "the run record does not name the input manifest by its one reference and checksum");
+    }
+    let rows = source["results"].as_array().ok_or_else(|| mismatch("the source has no result rows"))?;
+    if rows.iter().any(|row| row.get("dimension").is_some()) {
+        return refuse(CURRENT_CARRIER_DIMENSION_PRESENT, "a source row declares a dimension");
+    }
+    let hashes = run["hashes"].as_array().map(Vec::as_slice).unwrap_or(&[]);
+    if hashes.len() != 2 {
+        return refuse(CURRENT_HASH_INVENTORY_MISMATCH, "the run record does not carry exactly its two checksums");
+    }
+    let received: Vec<&Value> = hashes.iter().filter(|hash| hash["payload_scope"] == "received_result").collect();
+    let envelope = format!("result-envelope:{}", source["run_id"].as_str().unwrap_or_default());
+    let source_digest = digest(source).map_err(|detail| format!("{SOURCE_INVALID}: {detail}"))?;
+    let result_refs = run["result_refs"].as_array().map(Vec::as_slice).unwrap_or(&[]);
+    let binds_result = matches!(received.as_slice(), [hash] if proof_checksum(hash, "received_result", "ResultEnvelope", &envelope, CHECKED_PROFILE) && hash["value"] == source_digest.as_str());
+    if !binds_result || result_refs.len() != rows.len() {
+        return refuse(CURRENT_RESULT_BINDING_MISMATCH, "the run record's received-result checksum or row count is not the source's");
+    }
+    // `firstMatchResultRefLookup`: a row's reference is the first that names its id.
+    let mut first: std::collections::HashMap<&str, &Value> = std::collections::HashMap::with_capacity(result_refs.len());
+    for entry in result_refs {
+        if let Some(id) = entry["result_ref"]["ref"].as_str() {
+            first.entry(id).or_insert(entry);
+        }
+    }
+    let mut seen = std::collections::HashSet::with_capacity(rows.len());
+    for row in rows {
+        let id = row["id"].as_str().unwrap_or_default();
+        let entry = first.get(id).copied();
+        let bound = seen.insert(id)
+            && entry.is_some_and(|entry| {
+                entry["result_ref"]["object_type"] == "Result"
+                    && entry["hash_refs"].as_array().is_some_and(|refs| refs.len() == 1)
+                    && proof_checksum(&entry["hash_refs"][0], "result_row", "Result", id, CHECKED_PROFILE)
+                    && digest(row).is_ok_and(|row_digest| entry["hash_refs"][0]["value"] == row_digest.as_str())
+            });
+        if !bound || !row["id"].is_string() {
+            return Err(format!("{CURRENT_ROW_BINDING_MISMATCH}: source row {} has no single checksum reference of its own in the run record", seen.len()));
+        }
+    }
+    let rule = statuses.iter().filter_map(Value::as_str).find(|status| RULE_STATUSES.contains(status));
+    let mut found: Vec<&str> = statuses.iter().map(|status| status.as_str().unwrap_or("\u{0}not text")).collect();
+    found.sort_unstable();
+    let three = rule.map(|rule| {
+        let mut expected = vec!["HUMAN_REVIEW_REQUIRED", "MECHANICS_SOLVED", rule];
+        expected.sort_unstable();
+        expected
+    });
+    if three.as_deref() != Some(found.as_slice()) {
+        return refuse(CURRENT_STATUS_BINDING_MISMATCH, "the run record's statuses are not exactly the three a current record states");
+    }
+    // `validateAnalysisRunV03`'s load bases for the model (`modelLoadBasisRefs`): its
+    // load cases, then its combinations.
+    let combinations = model["combinations"].as_array().map(Vec::as_slice).unwrap_or(&[]);
+    let model_load_bases: Vec<Value> = model["load_cases"]
+        .as_array()
+        .map(Vec::as_slice)
+        .unwrap_or(&[])
+        .iter()
+        .map(|case| json!({"object_type": "LoadCase", "ref": case["id"]}))
+        .chain(combinations.iter().map(|combination| json!({"object_type": "Combination", "ref": combination["id"]})))
+        .collect();
+    if run["load_basis_refs"] != Value::Array(model_load_bases) {
+        return refuse(ANALYSIS_SOURCE_LOAD_BASIS_MISMATCH, "the run record's load bases are not the model's load cases and combinations");
+    }
+    let boundary = run["professional_boundary"].as_object();
+    let bounded = boundary.is_some_and(|members| {
+        members.get("human_review_required") == Some(&Value::Bool(true)) && members.iter().all(|(key, value)| key == "human_review_required" || *value == Value::Bool(false))
+    });
+    if !bounded {
+        return refuse(CURRENT_BOUNDARY_MISMATCH, "the run record's professional boundary makes a claim or does not require human review");
+    }
+    Ok(CurrentSession { model_sha256, input_manifest_sha256, manifest_ref })
 }
 
 /// The source's `model_ref`, which the document's model hash names.
