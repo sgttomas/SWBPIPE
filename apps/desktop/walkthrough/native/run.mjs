@@ -347,7 +347,9 @@ const STORE_AT = `${APP_DATA}/openpipestress-projects.sqlite3`;
  * A journey's `store_copies`: names (a-z, 0-9 and -, up to 26 characters) of the moments its driver has the app copy
  * its own store (driver.js storeCopy). A name is not a path: the copy is written by the app, through a read-only
  * connection, beside the launch's report in the run's folder. Refused by name when an entry is not such a name, is
- * repeated, or the journey places no store at {app-data}/openpipestress-projects.sqlite3. None declared is [].
+ * repeated, or the journey places no store at {app-data}/openpipestress-projects.sqlite3 and does not declare
+ * `store_records` (its copies' stored runs are compared with the placed store's; a journey that counts the records in
+ * the store the app makes, `store_records: true`, compares with nothing placed). None declared is [].
  */
 export function storeCopiesFor(spec) {
   if (spec.store_copies === undefined) return [];
@@ -356,7 +358,7 @@ export function storeCopiesFor(spec) {
     if (typeof name !== "string" || !/^[a-z0-9][a-z0-9-]{0,25}$/.test(name)) throw new Error(`store_copies[${index}] (${String(name)}): a store copy is named by a-z, 0-9 and -, up to 26 characters; it is not a path`);
   });
   if (new Set(spec.store_copies).size !== spec.store_copies.length) throw new Error("store_copies names a copy twice");
-  if (!(spec.place ?? []).some((entry) => entry?.at === STORE_AT)) throw new Error(`store_copies needs a store placed at ${STORE_AT}`);
+  if (spec.store_records !== true && !(spec.place ?? []).some((entry) => entry?.at === STORE_AT)) throw new Error(`store_copies needs a store placed at ${STORE_AT}`);
   return [...spec.store_copies];
 }
 

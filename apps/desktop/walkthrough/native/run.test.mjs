@@ -1356,6 +1356,10 @@ test("store copies: each is a name, never a path; a journey that declares none h
   }
   assert.throws(() => storeCopiesFor({ place: store, store_copies: ["a", "a"] }), /twice/);
   assert.throws(() => storeCopiesFor({ place: [], store_copies: ["a"] }), /needs a store placed at \{app-data\}/);
+  assert.throws(() => storeCopiesFor({ place: [], store_copies: ["a"], store_records: "yes" }), /needs a store placed at \{app-data\}/);
+  // A journey that counts the records in the store the app makes places none.
+  assert.deepEqual(storeCopiesFor({ place: [], store_copies: ["after-save"], store_records: true }), ["after-save"]);
+  assert.deepEqual(storeCopiesFor(JOURNEYS["guard-real-store"]), ["after-first-save", "after-empty-save", "after-asked"]);
   assert.throws(() => storeCopiesFor({ place: store, store_copies: "after-open" }), /a list of names/);
 });
 
