@@ -62,15 +62,11 @@ const clone = <T,>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
  * Steps the desktop cannot enter as the fixture records them. The comparison excludes exactly
  * these records, and the support states that name them, from the fixture side; the list is
  * asserted, so a step that stops entering fails the comparison rather than being left out of it.
- * (RS-VS1 was the earlier one: #130 admits its `restraints: []` for a variable spring hanger whose
- * hanger stiffness DOF is UX/UY/UZ.) RS-LO1, a nonlinear support whose one DOF is its nonlinear
- * DOF, has the same `restraints: []`, which the operation engine refuses on creation; the step
- * attempts it and asserts the refusal (run sheet §4).
+ * It is empty: RS-VS1 (#130) and then RS-LO1 were the earlier ones, each with `restraints: []`,
+ * which the operation engine now admits for a variable spring hanger whose hanger stiffness DOF is
+ * UX/UY/UZ and for a nonlinear support whose own DOF is its one DOF.
  */
-const BLOCKED: ReadonlyArray<{ step: string; missing: string; evidence: string; records: readonly string[] }> = [
-  { step: "lo1", missing: "a nonlinear support created with `restraints: []` (OP-RESTRAINT-SET-EMPTY)",
-    evidence: "step lo1 queues the fixture's record from the support form and the engine refuses it", records: ["support:RS-LO1"] },
-];
+const BLOCKED: ReadonlyArray<{ step: string; missing: string; evidence: string; records: readonly string[] }> = [];
 
 /** The run sheet's §4 differences, each allowed by member path (and checked to be the stated value). */
 const ALLOWED_DIFFERENCES = [
@@ -671,17 +667,11 @@ describe("the reference system entered from blank through the desktop's authorin
     click(lo1, "Queue support creation");
     await waitFor(() => expect(ops().editorIntents, `step lo1: queued (${alerts()})`).toHaveLength(1), { timeout: 20_000 });
     const lo1Payload = JSON.parse(ops().editorIntents[0].change.after) as AnyRecord;
+    // The form sends the fixture's record, with no restraint ticked (`restraints: []`), and the
+    // engine writes it as sent.
     expect(lo1Payload).toEqual(reference.supports.find((item) => item.id === "support:RS-LO1"));
-    // The form sends the fixture's record; the engine refuses its empty restraint set (BLOCKED). The
-    // refused change is cleared, and the document holds no RS-LO1.
-    const beforeLo1 = model();
-    const applyLo1 = screen.getByTestId("operation-apply-panel").querySelector<HTMLButtonElement>('[data-testid^="apply-intent-"]')!;
-    await waitFor(() => expect(applyLo1).toBeEnabled());
-    await act(async () => { fireEvent.click(applyLo1); });
-    await waitFor(() => expect(diagnostics(), "step lo1: refused").toContain("OP-RESTRAINT-SET-EMPTY"), { timeout: 20_000 });
-    act(() => { ops().handleClearReviewQueue(); });
-    await waitFor(() => expect(ops().editorIntents).toHaveLength(0));
-    expect(model()).toEqual(beforeLo1);
+    await applyQueuedIntent("step lo1");
+    expect(model().supports.find((item) => item.id === "support:RS-LO1")).toEqual(lo1Payload);
 
     // Step ce: Constant-effort support RS-CE1 (typed UI): select RS-120, New support configuration, UZ, with hanger data.
     select({ type: "node", id: "node:RS-120" });
@@ -935,21 +925,21 @@ describe("the reference system entered from blank through the desktop's authorin
     await undoRedo("combination: RS-dSAM (§3.12)", beforeCombination);
 
     // The comparison, by record keyed by id, with the run sheet's §4 differences allowed by member path.
-    expect(BLOCKED.map((item) => [item.step, item.records])).toEqual([["lo1", ["support:RS-LO1"]]]);
+    expect(BLOCKED).toEqual([]);
     expect(ALLOWED_DIFFERENCES).toHaveLength(17);
     expect(DOCUMENT_DIFFERENCES_NOT_IN_3_14).toEqual(["analysis_status", "data_boundary", "diagnostics"]);
-    // 39 queue/apply cycles: the run sheet's §6 count of 40 cycles less step lo1's, which the engine refuses (BLOCKED).
+    // 40 queue/apply cycles: the run sheet's §6 count.
     // The Undo/Redo labels below keep their earlier section numbers, which the expected list asserts.
-    expect(cycles).toHaveLength(39);
+    expect(cycles).toHaveLength(40);
     expect(undoRedone).toEqual([
       "geometry and supports: the run sheet's batch (§3.4)", "component: the tee RS-T1 (§3.6)",
       "support: the variable spring RS-VS1 (§3.7)", "load/reference state: RS-INSTALLED (§3.8)", "combination: RS-dSAM (§3.12)",
     ]);
     const compared = compareWithFixture(model(), "entered");
-    // materials, sections, condition sets, nodes, pipes, components, supports (RS-LO1 blocked), cases, combinations,
-    // reference configurations: 85 of the fixture's 86.
-    expect(compared).toBe(1 + 3 + 1 + 27 + 26 + 9 + 10 + 5 + 2 + 1);
-    expect(compared).toBe(85);
+    // materials, sections, condition sets, nodes, pipes, components, supports, cases, combinations,
+    // reference configurations: all 86 of the fixture's records.
+    expect(compared).toBe(1 + 3 + 1 + 27 + 26 + 9 + 11 + 5 + 2 + 1);
+    expect(compared).toBe(86);
 
     // Browser save and reopen through the session (`handleSaveProject`, `handleOpenProject`), compared again.
     const projectId = model().project.id;

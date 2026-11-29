@@ -5,9 +5,8 @@ blank project and solve it (release target exit criterion 7). It enters the fixt
 committed, [`reference_system.json`](reference_system.json) (model document 0.9.0), whose
 system is stated in [`SPECIFICATION.md`](SPECIFICATION.md). Where the fixture and the
 specification differ, the fixture is what this sheet enters; §5 lists the families the
-specification holds and the fixture does not yet. Three members of the fixture the desktop
-cannot enter today, the lift-off support RS-LO1 and RS-HYD's test condition and contents
-selection, are differences (§4).
+specification holds and the fixture does not yet. Two members of the fixture the desktop
+cannot enter today, RS-HYD's test condition and contents selection, are differences (§4).
 
 Every value is the fixture's own invented data. Every duration is an estimate, not a
 measurement; the measured time comes from a person's timed entry (DEL-07-02, DEL-07-06). No
@@ -386,9 +385,8 @@ Select node RS-100. Inspector, **New support configuration**: **Support ID**
 **Support family** nonlinear; tick no restraint; **Support provenance** ⟨P⟩. Tick **Include
 nonlinear behavior**: **Nonlinear behavior** lift_off; **Nonlinear DOF** UZ; **Initial
 state** active; **contact when** positive_reaction. Leave the other nonlinear fields empty.
-**Queue support creation**, Apply. Today the Apply is refused: the operation engine refuses a
-support created with no restraint unless it is a variable spring
-(`OP-RESTRAINT-SET-EMPTY`), and RS-LO1's one degree of freedom is its nonlinear one (§4).
+**Queue support creation**, Apply. RS-LO1's one degree of freedom is its nonlinear one, so it
+has no restraint.
 
 ### Step ce
 
@@ -580,11 +578,6 @@ differences remain; none is in criterion 6's identity set or a numerical value:
   reference reads `none`; the fixture's reads `none (authored directly in the connector basis)`.
 - **Combination terms.** Each subtraction combination carries `terms: []`, which the fixture
   omits; an empty list means no terms.
-- **Lift-off support.** The form sends the fixture's RS-LO1 record, `restraints` `[]` with
-  the nonlinear behavior on UZ, and the operation engine refuses its creation
-  (`OP-RESTRAINT-SET-EMPTY`), so the entered model has no RS-LO1 and no support state for it.
-  The scripted journey attempts the step and asserts the refusal. Until the engine admits it,
-  the entered model's cases solve without the lift-off support.
 - **Test condition.** The desktop offers no input for a load case's test condition, so the
   entered RS-HYD carries none. The fixture's RS-HYD carries
   `{"held_supports": "springs_and_constant_effort", "kind": "hydrostatic"}`: it holds RS-VS1,
