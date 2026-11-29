@@ -239,15 +239,11 @@ describe("solve progress panel", () => {
     window.removeEventListener("keydown", onWindow);
   });
 
-  // Focus returns only to a control that can take it now: connected, not inert or hidden, enabled
-  // and drawn. jsdom draws nothing, so a drawn control is given a box here.
-  function drawn<T extends HTMLElement>(element: T): T {
-    element.getBoundingClientRect = () => ({ x: 0, y: 0, width: 40, height: 20, top: 0, left: 0, right: 40, bottom: 20, toJSON: () => ({}) }) as DOMRect;
-    return element;
-  }
-
-  it("returns focus that was inside it to where it was before, if that can take focus now", () => {
-    const before = drawn(document.createElement("button"));
+  // Review of #625, round three, item 3: focus is offered to each candidate in turn (the earlier
+  // place, the current stage's rail button, Run) and stays with the first the page lets take it;
+  // whether it can is not predicted from its box.
+  it("returns focus that was inside it to where it was before, when that takes focus", () => {
+    const before = document.createElement("button");
     document.body.append(before);
     const running = progressSolveJob(startSolveJob(model, receipt), status({ state: "running" }));
     const view = renderRun(running);
@@ -260,28 +256,35 @@ describe("solve progress panel", () => {
   });
 
   it.each([
-    ["disabled", (element: HTMLButtonElement) => { element.disabled = true; }],
-    ["in a section no longer drawn (display: none)", (element: HTMLButtonElement) => { element.getBoundingClientRect = () => ({ width: 0, height: 0 }) as DOMRect; }],
-    ["removed", (element: HTMLButtonElement) => { element.remove(); }]
-  ])("when the earlier place is %s, returns focus to the current stage's rail button, else Run, never the page's body", (_case, spoil) => {
-    const rail = drawn(document.createElement("button"));
+    // A real browser refuses focus to an element inside a closed <details>, though it can still
+    // measure as drawn; jsdom does not, so the opener's focus is made to do what the browser does.
+    ["inside a closed <details>", (opener: HTMLButtonElement) => {
+      const details = document.createElement("details");
+      opener.before(details);
+      details.append(opener);
+      opener.focus = () => {};
+    }],
+    ["disabled", (opener: HTMLButtonElement) => { opener.disabled = true; }],
+    ["removed", (opener: HTMLButtonElement) => { opener.remove(); }]
+  ])("when the earlier place is %s, focus goes to the current stage's rail button, else Run, never the page's body", (_case, spoil) => {
+    const rail = document.createElement("button");
     rail.dataset.testid = "rail-stage-model";
     rail.setAttribute("aria-current", "page");
-    const run = drawn(document.createElement("button"));
+    const run = document.createElement("button");
     run.dataset.testid = "toolbar-run";
-    const before = drawn(document.createElement("button"));
-    document.body.append(rail, run, before);
+    const opener = document.createElement("button");
+    document.body.append(rail, run, opener);
     const running = progressSolveJob(startSolveJob(model, receipt), status({ state: "running" }));
     const view = renderRun(running);
     view.rerender(panel(failSolveJob(running, new Error("invented failure")), false));
-    before.focus();
+    opener.focus();
     const close = screen.getByTestId("solve-progress-close");
     close.focus();
-    spoil(before);
+    spoil(opener);
     fireEvent.keyDown(close, { key: "Escape" });
     expect(screen.queryByTestId("solve-progress-panel")).toBeNull();
     expect(document.activeElement).toBe(rail);
-    // With no rail button that can take focus, Run.
+    // With a rail button that will not take focus, Run.
     view.rerender(panel(failSolveJob(running, new Error("invented failure")), true));
     view.rerender(panel(startSolveJob(model, { ...receipt, job_id: "backend-solve-job-35" }), true));
     view.rerender(panel(failSolveJob(startSolveJob(model, { ...receipt, job_id: "backend-solve-job-35" }), new Error("invented second failure")), false));
@@ -289,7 +292,25 @@ describe("solve progress panel", () => {
     screen.getByTestId("solve-progress-close").focus();
     fireEvent.click(screen.getByTestId("solve-progress-close"));
     expect(document.activeElement).toBe(run);
-    for (const element of [rail, run, before]) element.remove();
+    document.querySelectorAll("details").forEach((element) => element.remove());
+    for (const element of [rail, run, opener]) element.remove();
+  });
+
+  it("never counts the page's body as where focus was before", () => {
+    const rail = document.createElement("button");
+    rail.dataset.testid = "rail-stage-model";
+    rail.setAttribute("aria-current", "page");
+    document.body.append(rail);
+    const running = progressSolveJob(startSolveJob(model, receipt), status({ state: "running" }));
+    const view = renderRun(running);
+    view.rerender(panel(failSolveJob(running, new Error("invented failure")), false));
+    const close = screen.getByTestId("solve-progress-close");
+    // Focus enters the card from the body.
+    fireEvent.focus(close, { relatedTarget: document.body });
+    close.focus();
+    fireEvent.click(close);
+    expect(document.activeElement).toBe(rail);
+    rail.remove();
   });
 
   it("shows the whole job identifier on a line of its own, not cut off", () => {

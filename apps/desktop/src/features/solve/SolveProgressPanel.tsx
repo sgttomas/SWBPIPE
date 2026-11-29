@@ -91,14 +91,6 @@ function runView(solveJob: SolveJobAuditState, running: boolean, tracker: RunTra
  * card returns to where it was before it entered the card, or to a control that
  * can take it. The job's identifier has a line of its own and wraps.
  */
-/** Whether `element` can take keyboard focus now (as the workspace's own `available()` test). */
-function canTakeFocus(element: HTMLElement | null | undefined): element is HTMLElement {
-  if (!element?.isConnected || element.closest('[inert], [hidden], [aria-hidden="true"]') ||
-      element.matches(":disabled") || element.getAttribute("aria-disabled") === "true") return false;
-  const box = element.getBoundingClientRect();
-  return box.width > 0 && box.height > 0 && getComputedStyle(element).visibility !== "hidden";
-}
-
 export function SolveProgressPanel({
   solveJob,
   running,
@@ -142,21 +134,25 @@ export function SolveProgressPanel({
   }
 
   // Only focus that was inside the card moves as it closes (as the Key results panel does), so it is
-  // not lost with the card: to where it was before it entered the card, else to the current stage's
-  // rail button, else to the toolbar's Run, each only if it can take focus now (the workspace's own
-  // test: connected, not inert or hidden, enabled, and drawn); never to the page's body.
+  // not lost with the card: it is offered in turn to where it was before it entered the card, the
+  // current stage's rail button and the toolbar's Run, and stays with the first that takes it. Whether
+  // an element can take focus is not predicted: each is asked, and the page's answer is read back.
   function close() {
     const hadFocus = sectionRef.current?.contains(document.activeElement) ?? false;
     const back = focusBefore.current;
     tracker.current.closed = true;
     focusBefore.current = null;
     if (hadFocus) {
-      const target = [
+      const candidates = [
         back,
         document.querySelector<HTMLElement>('[data-testid^="rail-stage-"][aria-current="page"]'),
         document.querySelector<HTMLElement>('[data-testid="toolbar-run"]')
-      ].find(canTakeFocus);
-      target?.focus();
+      ];
+      for (const candidate of candidates) {
+        if (!candidate?.isConnected || candidate === document.body || sectionRef.current?.contains(candidate)) continue;
+        candidate.focus();
+        if (document.activeElement === candidate) break;
+      }
     }
     rerender();
   }
