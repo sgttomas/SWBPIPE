@@ -140,10 +140,11 @@ fn refused(model: &Value, intent: &Value, code: &str) {
     assert_eq!(*model, original);
 }
 
-/// One otherwise valid record of each family that has no nonlinear member and is not the
-/// variable spring hanger, with an empty restraint list: (family, record, the refusal's code on
-/// the configuration replacement). A snubber is not a family the support configuration admits,
-/// so that route answers for the payload; every other route and family answers for the list.
+/// One record of each family that has no nonlinear member and is not the variable spring
+/// hanger, with an empty restraint list and otherwise valid (but for the snubber, which no
+/// support operation creates): (family, record, the refusal's code on the configuration
+/// replacement). A snubber is not a family the support configuration admits, so that route
+/// answers for the payload; every other route and family answers for the list.
 fn ordinary_families() -> Vec<(&'static str, Value, &'static str)> {
     let plain = |family: &str| json!({"id":"support:nl","label":"Ordinary","node":"node:n","family":family,"restraints":[],"provenance":"user"});
     let mut spring = plain("spring");
@@ -335,6 +336,12 @@ fn every_other_empty_list_keeps_its_refusal() {
     for (family, empty, on_configuration) in ordinary_families() {
         let mut with_uy = empty.clone();
         with_uy["restraints"] = json!(["UY"]);
+        // The record is valid but for its empty list: with one restraint it is created. (A
+        // plain snubber is not creatable by an operation at all; its empty list is still
+        // answered first on create and on the restraint replacement.)
+        if family != "snubber" {
+            assert_eq!(stored(&applied(&base(), &create(&with_uy)), "support:nl")["restraints"], json!(["UY"]), "{family}");
+        }
         for (route, model, intent, code) in [
             ("create", base(), create(&empty), EMPTY),
             ("restraint replacement", with(&with_uy), set_restraints("support:nl", "UY", ""), EMPTY),
