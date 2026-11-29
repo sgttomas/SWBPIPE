@@ -3665,6 +3665,15 @@ export function useWorkspaceSession() {
     const retainedRun = dropRun ? null : retainedReferencePersistence(requestModel);
     const requestHistoricalRun = dropRun ? null : historicalRun?.designation === "historical_saved_run" ? historicalRun : retainedRun?.history ?? null;
     let pendingObservation: { envelope: LocalProjectEnvelope; ordinal: number } | null = null;
+    // Before the write, as a save (saveProject): a selection made while it is prepared does not stop it; a
+    // changed model or project session does, and says so.
+    const preparedCurrent = () => request === projectRequest.current && sameProjectSession() &&
+      currentModel.current === requestModel;
+    const notPrepared = () => {
+      if (request !== projectRequest.current) return;
+      setProjectMessage("Not created: the working model changed while the save was being prepared; nothing was written. Save again.");
+      setProjectOperation("create_superseded");
+    };
     try {
       // A hand-over in progress ends before the queue is taken (rule 2): the write carries what it
       // delivers. None begins meanwhile: this operation holds the gate.
@@ -3691,7 +3700,7 @@ export function useWorkspaceSession() {
       const restored = requestHistoricalRun?.restored ?? null;
       const snapshotResult = requestHistoricalRun ? (restored ? null : requestHistoricalRun.rawMechanicsResult as MechanicsResult | null) : retainedRun?.result ?? (dropRun || native ? null : persisted!.result);
       const snapshotAnalysisRun = requestHistoricalRun ? (restored ? null : requestHistoricalRun.rawAnalysisRun as AnalysisRunEnvelope | null) : retainedRun?.analysisRun ?? (dropRun || native ? null : persisted!.analysisRun);
-      if (!stillCurrent()) return;
+      if (!preparedCurrent()) return notPrepared();
       const computedEnvelopeHash = native || restored ? null : await computeProjectEnvelopeHash({
         model: requestModel,
         editor_intents: combinedContext,
@@ -3703,7 +3712,7 @@ export function useWorkspaceSession() {
       });
       const envelopeHash = requestHistoricalRun && computedEnvelopeHash?.value === requestHistoricalRun.envelopePayloadHash
         ? requestHistoricalRun.envelopeHash : computedEnvelopeHash;
-      if (!stillCurrent()) return;
+      if (!preparedCurrent()) return notPrepared();
       const written = await writeWithReplaceConfirmation("create", requestModel, (confirmedRevision) => restored
         ? saveRestoredLocalProject(restored, restoredEnvelopeBasis(requestHistoricalRun!), {
           mode: "create", model: requestModel, editorIntents: combinedContext, proposal, selectedReviewTarget,
@@ -3808,11 +3817,13 @@ export function useWorkspaceSession() {
       const keepStoredBinding = () => {
         if (!(verifiedBasis && request === projectRequest.current && sameProjectSession())) return;
         setProjectSummary(created.summary);
-        // Issue 519: what this write did to the stored proposal stays true whatever came after it. It
-        // takes the line only if nothing newer was published there (a close refused while the write ran
-        // publishes without a new request); otherwise it is added to that newer message.
+        // Issue 519: what this write did to the stored proposal stays true whatever came after it, and so
+        // does what it wrote of the queue: a write is never left unsaid because a selection superseded its
+        // interface. It takes the line only if nothing newer was published there (a close refused while
+        // the write ran publishes without a new request); otherwise it is added to that newer message.
         const outcome = writtenStoredProposalSentence(unadmitted, { projectId: requestModel.project.id, generation, kept: false, replacedWhole: true });
-        if (outcome) settleLateProjectMessage(publicationsAtStart, `${created.summary.message}${outcome}`, outcome);
+        const work = savedWorkSentence(savedQueue, unappliedWork(), takeRenameWithdrawn(requestModel));
+        settleLateProjectMessage(publicationsAtStart, `${created.summary.message}${outcome}${work}`, `${outcome}${work}`);
       };
       if (!stillCurrent()) { keepStoredBinding(); return; }
       const returnedHistory = requestHistoricalRun
@@ -4710,6 +4721,17 @@ export function useWorkspaceSession() {
     const retainedRun = dropRun ? null : retainedReferencePersistence(requestModel);
     const requestHistoricalRun = dropRun ? null : historicalRun?.designation === "historical_saved_run" ? historicalRun : retainedRun?.history ?? null;
     let pendingObservation: { envelope: LocalProjectEnvelope; ordinal: number } | null = null;
+    // Before the write, the save the person chose goes ahead while it would still write the working model of
+    // this project session: a selection made while it is prepared (the model's hash takes a moment on a large
+    // model) does not stop it. A changed model or project session does, and says so; a save is never dropped
+    // without a word.
+    const preparedCurrent = () => request === projectRequest.current && sameProjectSession() &&
+      currentModel.current === requestModel;
+    const notPrepared = () => {
+      if (request !== projectRequest.current) return;
+      setProjectMessage("Not saved: the working model changed while the save was being prepared; nothing was written. Save again.");
+      setProjectOperation("save_superseded");
+    };
     try {
       // A hand-over in progress ends before the queue is taken (rule 2): the write carries what it
       // delivers. None begins meanwhile: this operation holds the gate.
@@ -4750,7 +4772,7 @@ export function useWorkspaceSession() {
         kept = keepStoredProposal && writes++ === 0 && confirmedRevision === null;
         return kept;
       };
-      if (!stillCurrent()) return;
+      if (!preparedCurrent()) return notPrepared();
       const computedEnvelopeHash = native || restored ? null : await computeProjectEnvelopeHash({
         model: requestModel,
         editor_intents: combinedContext,
@@ -4762,7 +4784,7 @@ export function useWorkspaceSession() {
       });
       const envelopeHash = requestHistoricalRun && computedEnvelopeHash?.value === requestHistoricalRun.envelopePayloadHash
         ? requestHistoricalRun.envelopeHash : computedEnvelopeHash;
-      if (!stillCurrent()) return;
+      if (!preparedCurrent()) return notPrepared();
       // The session's own stored project: a save in place from the revision it last opened or wrote.
       const expectedBase = storedBaseRef.current?.projectId === requestModel.project.id ? storedBaseRef.current.value : null;
       const keepFor = (confirmedRevision: string | null) => keeping(confirmedRevision) ? { keepStoredProposal: true as const } : {};
@@ -4914,11 +4936,13 @@ export function useWorkspaceSession() {
       const keepStoredBinding = () => {
         if (!(verifiedBasis && request === projectRequest.current && sameProjectSession())) return;
         setProjectSummary(saved.summary);
-        // Issue 519: what this write did to the stored proposal stays true whatever came after it. It
-        // takes the line only if nothing newer was published there (a close refused while the write ran
-        // publishes without a new request); otherwise it is added to that newer message.
+        // Issue 519: what this write did to the stored proposal stays true whatever came after it, and so
+        // does what it wrote of the queue: a write is never left unsaid because a selection superseded its
+        // interface. It takes the line only if nothing newer was published there (a close refused while
+        // the write ran publishes without a new request); otherwise it is added to that newer message.
         const outcome = writtenStoredProposalSentence(unadmitted, { projectId: requestModel.project.id, generation, kept, replacedWhole: keepStoredProposal && !kept });
-        if (outcome) settleLateProjectMessage(publicationsAtStart, `${saved.summary.message}${outcome}`, outcome);
+        const work = savedWorkSentence(savedQueue, unappliedWork(), takeRenameWithdrawn(requestModel));
+        settleLateProjectMessage(publicationsAtStart, `${saved.summary.message}${outcome}${work}`, `${outcome}${work}`);
       };
       if (!stillCurrent()) { keepStoredBinding(); return; }
       // A kept save's history is read from the stored envelope as written (the browser preview's

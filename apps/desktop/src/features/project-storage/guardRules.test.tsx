@@ -170,7 +170,7 @@ function holdNextHash() {
     basis = model;
     return held.promise;
   });
-  return { release: async () => { held.resolve(await real(basis!)); }, fail: () => { held.reject(new Error("invented hash failure")); } };
+  return { requested: () => basis !== null, release: async () => { held.resolve(await real(basis!)); }, fail: () => { held.reject(new Error("invented hash failure")); } };
 }
 
 // The routes that replace the working model or close the window, as in the VER-006 matrix. An autosave is
@@ -664,6 +664,46 @@ describe("Reproductions of PR 631's third and fourth rounds", () => {
     const written = invokeMock.mock.calls.filter(([command]) => command === "save_local_project").at(-1)![1] as { request: { model: PreviewModel } };
     expect(written.request.model.nodes.find((node) => node.id === "node:A")!.position.y).toEqual(session.model.model!.nodes.find((node) => node.id === "node:A")!.position.y);
     expect(written.request.model).not.toEqual(fixture.basis_model);
+  }, 30_000);
+
+  it("G1 (guard-real-store, launched): a node selected while the save is prepared (its model's hash still computing): the save writes and says what it wrote", async () => {
+    await renderSheet();
+    queueChange(1);
+    native(true);
+    const held = holdNextHash();
+    let saving: Promise<void> = Promise.resolve();
+    act(() => { saving = session.project.handleSaveProject() as Promise<void>; });
+    await waitFor(() => expect(held.requested()).toBe(true));
+    act(() => { session.selection.handleSelectEntity({ type: "node", id: "node:A" }); });
+    await act(async () => { await held.release(); await saving; });
+    expect(host.saves).toHaveLength(1);
+    expect(host.saves[0]).toHaveLength(1);
+    expect(projectMessage()).toContain("1 queued change saved with the project");
+  }, 30_000);
+
+  it("G1: the working model changed while the save is prepared: nothing is written, and the save says so", async () => {
+    await renderSheet();
+    queueChange(1);
+    queueChange(2);
+    const intent = session.operations.editorIntents.at(-1)!;
+    native(true);
+    const held = holdNextHash();
+    let saving: Promise<void> = Promise.resolve();
+    act(() => { saving = session.project.handleSaveProject() as Promise<void>; });
+    await waitFor(() => expect(held.requested()).toBe(true));
+    let applied: Promise<boolean> = Promise.resolve(false);
+    native(false);
+    act(() => { applied = session.operations.handleApplyIntent(intent); });
+    const didApply = await act(async () => applied);
+    native(true);
+    await act(async () => { await held.release(); await saving; });
+    if (didApply) {
+      expect(host.saves).toHaveLength(0);
+      expect(projectMessage()).toBe("Not saved: the working model changed while the save was being prepared; nothing was written. Save again.");
+    } else {
+      expect(host.saves).toHaveLength(1);
+    }
+    expect(didApply).toBe(true);
   }, 30_000);
 
   it("E9: \"Edited\" is a status beside the name, outside the box that cuts the name with an ellipsis", async () => {
