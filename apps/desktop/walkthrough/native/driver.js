@@ -1127,28 +1127,57 @@
       await showSection("project");
       return `the Project page says: ${shownText("local-project-message") ?? "(not shown)"}; the toolbar: ${toolbarSays()}`;
     });
-    // The prompt follows the work while it is open: the drafted row queued (its batch is checked and registered after
-    // the press) and Quit asked at once. While the batch is checked the row is the sheet's (a drafted row); once it is
-    // registered it is a queued change, and the open prompt says so.
-    let queued = false;
-    await journey.step("queue-then-quit", "The run sheet's Source entered, Queue rows pressed and Quit asked at once: what the prompt said first", async () => {
-      await toRunSheet();
-      const source = document.querySelector('input[aria-label="Run sheet source"]');
-      if (source && !source.value) { setValue(source, "Walkthrough source (invented)"); await settle(); await sleep(300); }
-      const queue = byTestId("run-sheet-queue");
-      if (!queue || queue.disabled) return `Queue rows is not available: ${shownText("run-sheet-queue-reason") ?? disabledReason(queue ?? document.body)}; nothing was queued`;
-      acting(queue, "run-sheet-queue").click();
+    // A change queued after a save, and the prompt following the work while it is open: the saved demonstration
+    // reopened (Discard gives up the drafted row), a node coordinate queued, then Apply pressed and Quit asked at
+    // once. The prompt first names the queued change; when the apply lands, the same prompt, still open, names
+    // the model's unsaved edits instead.
+    await journey.step("reopen-saved", "The saved demonstration reopened from the Project page; Discard gives up the drafted row", async () => {
+      await showSection("project");
+      await waitFor("the saved row", () => byTestId(`project-saved-open-${saved}`), T.ui);
+      await press(`project-saved-open-${saved}`);
+      const prompt = await waitFor("the prompt about the drafted row", prompted, T.ui).catch(() => null);
+      if (prompt) await press("unsaved-changes-discard", { root: prompt });
+      await waitFor("the saved project", savedRow, T.step);
+      await sleep(1500);
+      return `the toolbar: ${toolbarSays()}`;
+    });
+    let queuedNode = false;
+    await journey.step("queued-after-save", "A node's Y changed in the grid and queued, after the last save: what the toolbar says of it", async () => {
+      await closeOverlays();
+      await press("rail-stage-model");
+      const table = byTestId("view-switch-table");
+      if (table && table.getAttribute("aria-pressed") !== "true") await press("view-switch-table");
+      await press("layout-mode-grid");
+      const nodes = byTestId("entity-grid-type-nodes");
+      if (nodes && nodes.getAttribute("aria-pressed") !== "true") await press("entity-grid-type-nodes");
+      const disclosure = await control("node-grid-review-disclosure", { timeoutMs: T.ui });
+      if (disclosure.getAttribute("aria-expanded") !== "true") { acting(disclosure, "node-grid-review-disclosure").click(); await settle(); }
+      const cell = await waitFor("a node's Y cell", () => [...document.querySelectorAll('[data-testid^="review-cell-node:"][data-testid$="-y"]')].find(visible) ?? null, T.ui);
+      acting(cell, cell.getAttribute("data-testid")).dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+      const input = await waitFor("the cell's editor", () => byTestId("engineering-table-review")?.querySelector("input"), T.ui);
+      setValue(input, "0.75");
+      await settle();
+      await press("queue-entity-grid-intents");
+      await waitFor("the queued change", () => document.querySelector('[data-testid^="apply-intent-editor-intent-"]'), T.ui);
+      queuedNode = true;
+      await sleep(400);
+      return `the toolbar: ${toolbarSays()}`;
+    });
+    await journey.step("apply-then-quit", "Apply pressed on the queued change and Quit asked at once: what the prompt said first", async () => {
+      if (!queuedNode) return "skipped: nothing was queued";
+      const apply = [...document.querySelectorAll('[data-testid^="apply-intent-editor-intent-"]')].find(visible);
+      if (!apply || apply.disabled) return `Apply is not available: ${apply ? disabledReason(apply) : "no Apply shown"}`;
+      acting(apply, apply.getAttribute("data-testid")).click();
       await call("native_smoke_request_close", { kind: "quit" });
       const prompt = await waitFor("the prompt", prompted, 15000);
-      queued = true;
-      return `read when the prompt first showed, and not in the picture, which is made later and may show it already updated: ${promptSays(prompt)}`;
+      return `read when the prompt first showed, and not in the picture, which is made later and may show it already changed: ${promptSays(prompt)}`;
     });
-    await journey.step("prompt-updated", "The same prompt once the batch was registered: it says the queued change, without being reopened", async () => {
-      if (!queued) return "skipped: nothing was queued";
-      const prompt = await waitFor("the prompt naming the queued change", () => { const open = prompted(); return open && byTestId("unsaved-changes-queued", open) ? open : null; }, T.ui).catch(() => prompted());
+    await journey.step("prompt-updated", "The same prompt, still open, once the apply landed: it names the model's unsaved edits", async () => {
+      if (!queuedNode) return "skipped: nothing was queued";
+      const prompt = await waitFor("the prompt naming unsaved edits", () => { const open = prompted(); return open && !byTestId("unsaved-changes-queued", open) && /unsaved edits/.test(open.textContent) ? open : null; }, T.ui).catch(() => prompted());
       return prompt ? promptSays(prompt) : "the prompt is no longer open";
     });
-    await journey.step("queued-after-save", "Cancel: the change queued after the last save, and what the toolbar says of it", async () => {
+    await journey.step("quit-cancelled-again", "Cancel: the application stays open with the applied edit", async () => {
       if (prompted()) await press("unsaved-changes-cancel", { root: prompted() });
       await waitFor("the prompt closed", () => !byTestId("unsaved-changes-prompt"), T.ui);
       await sleep(300);
