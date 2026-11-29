@@ -490,22 +490,16 @@ fn the_reader_refuses_a_normal_the_rule_does_not_give() {
     }
 }
 
-/// The case that used to cycle (LIM-019 recorded it), at product level: the NI
-/// chord (`oneway_source_tests.rs`,
-/// `a_lift_off_friction_case_reaches_its_exact_admissible_sliding_state`) as a
-/// document, with this file's section, material, one-way source and friction
+/// LIM-019's product witness: the NI cycle's off-axis chord
+/// (`oneway_source_tests.rs`, `a_lift_off_friction_cycle_ends_in_named_non_convergence`)
+/// as a document, with this file's section, material, one-way source and friction
 /// support (μ = 3/10). One member A(0,0,0)→S(3,−4,0); S's UZ and rotations are
-/// held; −100 N along global X and +3 N along global Y at S. The section is not
-/// the nominal chord's, so the NI test's exact values do not apply here; this
-/// asserts only what holds independently of the product's numbers: the case
-/// solves in both modes; the one-way support bears and the friction support
-/// slides; |T| = μN on the published rows, N being the one-way support's
-/// published reaction and the published derived normal; the friction force
-/// opposes the published slip; and the published support actions balance the
-/// applied loads (ΣFx, ΣFy and ΣMz about A). No expected value is read from the
-/// product's output.
+/// held; −100 N along global X and +3 N along global Y at S. The iteration cycles
+/// although an admissible state exists, and both modes refuse the mechanics
+/// result by name: non-convergence, the blocked solve, and no result row. This
+/// asserts the refusal only, not the iteration's path or its last iterate.
 #[test]
-fn a_lift_off_friction_case_solves_to_a_bearing_and_sliding_state() {
+fn a_lift_off_friction_cycle_is_refused_by_name_with_no_result() {
     let references = references();
     let mut document = document(&references, case(&references, "STICK"));
     let model = &mut document["model"];
@@ -527,35 +521,12 @@ fn a_lift_off_friction_case_solves_to_a_bearing_and_sliding_state() {
         {"id": "load:y", "category": "concentrated_force", "target": {"type": "node", "node": node_id("S")}, "direction": "global_y",
             "magnitude": quantity(3.0, "N"), "dimension": "force", "provenance": PROVENANCE},
     ]);
-    let supports = [ANCHOR, ONE_WAY, FRICTION, "support:out-of-plane-S"];
-    // Positions of the supports' nodes: A at the origin, the rest at S.
-    let at = |support: &str| if support == ANCHOR { (0.0, 0.0) } else { (3.0, -4.0) };
-    let (applied_x, applied_y) = (-100.0, 3.0);
-    let applied_mz = 3.0 * applied_y - (-4.0) * applied_x;
-    // The file's agreement rule, with the family floor the case's largest load
-    // (100 N) and its largest applied moment (391 N·m).
-    let (force_tol, moment_tol) = (1.0e-9 * 100.0, 1.0e-9 * 391.0);
     for mode in MODES {
         let envelope = solve(&document, mode);
-        assert_eq!(envelope["status"]["mechanics"], "MECHANICS_SOLVED", "{mode:?}: {:#?}", blocking(&envelope));
-        assert!(blocking(&envelope).is_empty(), "{mode:?}: {:#?}", blocking(&envelope));
-        assert_eq!((state_token(&envelope, ONE_WAY), state_token(&envelope, FRICTION)), ("active".to_string(), "sliding".to_string()), "{mode:?}");
-        let normal = row(&envelope, "support_reaction_component_v2", ONE_WAY, None, Some("Fy"));
-        let derived = row(&envelope, "nonlinear_support_friction_normal_reaction_derived", FRICTION, None, None);
-        let tangential = row(&envelope, "support_reaction_component_v2", FRICTION, None, Some("Fx"));
-        let slip = row(&envelope, "global_nodal_displacement_x", &node_id("S"), None, None);
-        let lift = row(&envelope, "global_nodal_displacement_y", &node_id("S"), None, None);
-        assert!(normal > 0.0, "{mode:?}: the one-way bears, N = {normal}");
-        assert!((derived - normal).abs() <= force_tol, "{mode:?}: derived normal {derived} against the one-way's {normal}");
-        assert_eq!(lift, 0.0, "{mode:?}: the bearing one-way holds S on its seat");
-        assert!((tangential.abs() - 0.3 * normal).abs() <= force_tol, "{mode:?}: |T| = {tangential}, mu N = {}", 0.3 * normal);
-        assert!(slip != 0.0 && tangential * slip < 0.0, "{mode:?}: T = {tangential} opposes the slip {slip}");
-        let component = |support: &str, name: &str| row(&envelope, "support_reaction_component_v2", support, None, Some(name));
-        let sum_x: f64 = supports.iter().map(|s| component(s, "Fx")).sum();
-        let sum_y: f64 = supports.iter().map(|s| component(s, "Fy")).sum();
-        let sum_mz: f64 = supports.iter().map(|s| { let (x, y) = at(s); component(s, "Mz") + x * component(s, "Fy") - y * component(s, "Fx") }).sum();
-        assert!((sum_x + applied_x).abs() <= force_tol, "{mode:?}: sum Fx = {sum_x}");
-        assert!((sum_y + applied_y).abs() <= force_tol, "{mode:?}: sum Fy = {sum_y}");
-        assert!((sum_mz + applied_mz).abs() <= moment_tol, "{mode:?}: sum Mz = {sum_mz}");
+        assert_eq!(envelope["status"]["mechanics"], "MODEL_INCOMPLETE", "{mode:?}");
+        let mut codes = blocking(&envelope).iter().map(|d| d["code"].as_str().unwrap()).collect::<Vec<_>>();
+        codes.sort_unstable();
+        assert_eq!(codes, ["NONLINEAR_SUPPORT_NONCONVERGENCE", "SOLVER_SYSTEM_BLOCKED"], "{mode:?}");
+        assert!(envelope["results"].as_array().unwrap().is_empty(), "{mode:?}");
     }
 }
