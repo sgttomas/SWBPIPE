@@ -452,7 +452,10 @@ a fault in `main`, such as a runner outage, is closed with its reason. Agent 0
 acts on a failed run it sees itself and does not wait for the issue.
 
 **Conflicts and overlap.** `main` does not require an up-to-date branch. Agent 0
-decides the order in which PRs land. When a PR conflicts with `main`, Agent 0
+decides the order in which PRs land. Only one piece of work at a time changes
+each of `apps/desktop/src/features/workspace/workspaceSession.ts`,
+`apps/desktop/src/App.tsx`, `apps/desktop/src-tauri/src/lib.rs` and
+`core/product_physics`, in an order Agent 0 sets. When a PR conflicts with `main`, Agent 0
 assigns the repair, usually to the PR's author, and the review covers what the
 repair changed. A PR that Git merges cleanly is not updated or run again
 because another PR changed the same file or deliverable, with two exceptions.
