@@ -1478,16 +1478,20 @@ pub(crate) fn model_checks(source: &Value, model: &Value) -> Check {
     }
     // DEL-04-11 REQ-014, the same binding for the other fixed-load source: every solved
     // case publishes exactly the model's applying springs' applied-load rows, in model
-    // order, each the producer's whole row, and nothing else of that kind.
-    let springs = applying_springs(model)?;
+    // order, each the producer's whole row, and nothing else of that kind. A hydrostatic
+    // test case that holds springs applies no held spring's cold load, so, as for
+    // constant effort, its set excludes the springs it holds (the same held set).
+    let applying = applying_springs(model)?;
     for (position, case) in items(&source["contract_evidence"]["exact_cases"]).iter().enumerate() {
         let id = case["load_case_id"].as_str().ok_or_else(|| fail("MODEL_SPRING_PRELOAD"))?;
+        let held = cases.iter().find(|c| c["id"] == id).map(|c| crate::reader_verdict::held_supports(model, c)).unwrap_or_default();
+        let springs: Vec<&SpringRow<'_>> = applying.iter().filter(|spring| !held.contains(&spring.preload.id)).collect();
         let published: Vec<&Value> = results
             .iter()
             .filter(|r| r["kind"] == crate::spring_preload::APPLIED_LOAD && r["basis_ref"]["ref_type"] == "load_case" && r["basis_ref"]["ref_id"] == id)
             .collect();
         require(published.len() == springs.len(), "MODEL_SPRING_PRELOAD")?;
-        for (row, spring) in published.iter().zip(&springs) {
+        for (row, spring) in published.iter().zip(springs) {
             require(bit_equal(row, &spring_applied_load_row(spring, id, position)), "MODEL_SPRING_PRELOAD")?;
         }
     }

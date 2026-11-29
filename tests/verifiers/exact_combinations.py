@@ -1115,11 +1115,16 @@ def model_checks(source: Mapping[str, Any], model: Mapping[str, Any]) -> None:
         for row, support in zip(published, consuming):
             _require(bit_equal(row, applied_load_row(support, cid, position)), "MODEL_CONSTANT_EFFORT")
     # DEL-04-11 REQ-014, the same binding for the other fixed-load source: every solved case publishes exactly the
-    # model's applying springs' applied-load rows, in model order, each the producer's whole row.
-    springs = applying_springs(model)
+    # model's applying springs' applied-load rows, in model order, each the producer's whole row. A hydrostatic test
+    # case that holds springs applies no held spring's cold load, so, as for constant effort, its set excludes the
+    # springs it holds (the same held set).
+    applying = applying_springs(model)
     for position, case in enumerate(_items((source.get("contract_evidence") or {}).get("exact_cases"))):
         cid = case.get("load_case_id") if isinstance(case, Mapping) else None
         _require(isinstance(cid, str), "MODEL_SPRING_PRELOAD")
+        declared = next((c for c in cases if isinstance(c, Mapping) and c.get("id") == cid), None)
+        held = held_supports(model, declared) if declared is not None else []
+        springs = [spring for spring in applying if spring["id"] not in held]
         published = [r for r in results if isinstance(r, Mapping) and r.get("kind") == spring_preload.APPLIED_LOAD
                      and isinstance(r.get("basis_ref"), Mapping) and r["basis_ref"].get("ref_type") == "load_case"
                      and r["basis_ref"].get("ref_id") == cid]
