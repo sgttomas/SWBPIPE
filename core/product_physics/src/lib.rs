@@ -8685,6 +8685,9 @@ fn range_bound(value: f64) -> String {
 
 /// The most supports the shares warning names with their ranges, those that
 /// bear first; every holder is in its references and every range on its row.
+/// The rule (Agent 0): the ranges of the first three holders, those that bear
+/// first, are never dropped, and the message always says how many holders it does
+/// not list.
 const SHARES_MESSAGE_SUPPORTS: usize = 3;
 /// The most characters of an identity the warning quotes; a longer one is cut
 /// and ends in "..." (the whole identity is in the references).
@@ -8766,7 +8769,10 @@ mod shares_message_tests {
 
     /// The bound by construction: the longest message for the most supports it
     /// lists and more, with identities longer than any it quotes, values in their
-    /// longest form and the rotational unit, stays below 1000 characters.
+    /// longest form and the rotational unit, stays below 1000 characters. The rule
+    /// it keeps (Agent 0): the ranges of the first three holders, those that bear
+    /// first, are never dropped, and the message always says how many holders it
+    /// does not list.
     #[test]
     fn the_shares_warning_is_below_1000_characters_for_any_input() {
         let long = "\u{10FFFF}".repeat(4096);
@@ -8797,6 +8803,10 @@ mod shares_message_tests {
         assert!(message.contains("4 supports hold node node:b direction UY at one position"), "{message}");
         assert!(message.find("support:stop").unwrap() < message.find("support:f1").unwrap(), "{message}");
         assert!(!message.contains("support:f3") && message.contains(" 1 more support holds there."), "{message}");
+        // The first three holders' ranges are never dropped.
+        for text in ["support:stop carries -500 N, range -500 to 0", "support:f1 carries 0 N, range 0 to 3000", "support:f2 carries 0 N, range 0 to 3000"] {
+            assert!(message.contains(text), "{text}: {message}");
+        }
     }
 }
 
