@@ -9,6 +9,7 @@ import {
   resolveNativeCloseRequest, syncNativeShellState, type NativeCloseRequest
 } from "../../services/nativeMenu";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import type { MutableRefObject } from "react";
 import {
   canonicalSha256Hex,
   checkedJsonText,
@@ -617,9 +618,18 @@ export function useWorkspaceSession() {
     modelHashOwner.current?.revision === uiModelRevision;
   const modelEdited = Boolean(model && isLocalModelEdited(savedModelBasis, projectSessionGeneration,
     uiModelRevision, currentHashOwned, modelHash));
-  // The unsaved-changes guard reads the current notion when a command starts.
-  const modelEditedRef = useRef(modelEdited);
-  modelEditedRef.current = modelEdited;
+  // The unsaved-changes guard reads the current notion when a command starts, as current as the queue it
+  // reads with it (`useLiveState`): a model published since the last render (an apply that also took its
+  // change out of the queue, an undo) counts as edited until the render decides, so that no work falls
+  // between the two in the same turn.
+  const renderedEdited = useRef(modelEdited);
+  renderedEdited.current = modelEdited;
+  const renderedModel = useRef(model);
+  renderedModel.current = model;
+  const modelEditedRef = useMemo<MutableRefObject<boolean>>(() => ({
+    get current() { return renderedEdited.current || currentModel.current !== renderedModel.current; },
+    set current(_ignored: boolean) { /* derived; set by rendering */ }
+  }), [currentModel]);
   // Work entered and not yet part of the model (`unsavedChangesGuard.ts`). The run sheet's work
   // (read through the shell, which holds the sheet) is kept by no save. A queued change is written
   // by a save as a stored record. One rule says which are written: a queued change is written only if

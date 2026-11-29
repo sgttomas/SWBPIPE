@@ -314,6 +314,25 @@ describe("13: what the guard reads is current in the same turn the work changed"
     expect(unload.defaultPrevented).toBe(true);
   }, 30_000);
 
+  it("an applied change, before the next render: the queue no longer holds it and the model is edited, so a reload still asks", async () => {
+    await renderSheet();
+    queueChange(1);
+    const intent = session.operations.editorIntents.at(-1)!;
+    let renderedEdited: boolean | null = null;
+    let prevented: boolean | null = null;
+    await act(async () => {
+      expect(await session.operations.handleApplyIntent(intent)).toBe(true);
+      // Published, not yet rendered: the change has left the queue, and the rendered model is not yet edited.
+      renderedEdited = session.project.modelEdited;
+      const unload = new Event("beforeunload", { cancelable: true });
+      window.dispatchEvent(unload);
+      prevented = unload.defaultPrevented;
+    });
+    expect(renderedEdited).toBe(false);
+    expect(prevented).toBe(true);
+    await waitFor(() => expect(session.project.modelEdited).toBe(true));
+  }, 30_000);
+
   it("a change queued and Open Most Recent in the same turn: the prompt opens, and nothing is read", async () => {
     await renderSheet();
     native(true);
