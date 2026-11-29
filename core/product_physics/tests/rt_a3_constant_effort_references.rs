@@ -889,11 +889,17 @@ fn ce2_withheld_envelope_fixture_is_current() {
 /// factor-sum and unsigned-operand messages, after their existing sentence.
 const SUBTRACTION_SENTENCE: &str = " The difference of two solved cases is available as a result state subtraction.";
 
-/// The constant-effort-only control of the variable spring preload: CE-2 (no variable
-/// spring hanger) solved at this head equals main's committed bytes of the same
-/// envelope (`fixtures/results/rt_a3_ce2_withheld_sparse.json`, not rewritten here)
-/// once the appended sentence is removed from the one diagnostic it names
-/// (CONSTANT_EFFORT_COMBINATION_REQUIRES_SOLVE), and in nothing else.
+/// The SHA-256 of `fixtures/results/rt_a3_ce2_withheld_sparse.json` as main 1d55d07387
+/// holds it, before DEL-04-11 REQ-014's stage appended its sentence.
+const MAIN_CE2_WITHHELD_SHA256: &str = "66221bb3cb1955451e6412cf838504d1aa7dd46c8105aaeab16195972d43f72c";
+
+/// The constant-effort-only control of the variable spring preload: the law changes
+/// nothing for a model whose only fixed-load source is constant effort except the one
+/// appended sentence. CE-2 (no variable spring hanger) solved at this head, with that
+/// sentence removed from the one diagnostic it names
+/// (CONSTANT_EFFORT_COMBINATION_REQUIRES_SOLVE), has main's bytes of the same envelope:
+/// its SHA-256 is MAIN_CE2_WITHHELD_SHA256. The committed fixture is this head's output
+/// (ce2_withheld_envelope_fixture_is_current), sentence included.
 #[test]
 fn ce2_withheld_envelope_differs_from_main_only_by_the_appended_sentence() {
     let references = references();
@@ -921,9 +927,9 @@ fn ce2_withheld_envelope_differs_from_main_only_by_the_appended_sentence() {
         "combination_id": id,
         "envelope": envelope,
     })).unwrap());
-    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/results/rt_a3_ce2_withheld_sparse.json");
-    let main = std::fs::read_to_string(&path).unwrap();
-    assert!(main == text, "the CE-2 envelope differs from main's committed bytes beyond the appended sentence");
+    use sha2::{Digest, Sha256};
+    let digest: String = Sha256::digest(text.as_bytes()).iter().map(|b| format!("{b:02x}")).collect();
+    assert_eq!(digest, MAIN_CE2_WITHHELD_SHA256, "the CE-2 envelope differs from main's committed bytes beyond the appended sentence");
 }
 
 fn record_index(source: &Value, id: &str) -> usize {
