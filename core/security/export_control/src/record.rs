@@ -192,13 +192,16 @@ pub enum Records<'a> {
     ///
     /// - Content with no reserved internal name: the first `n` blocking decisions in the order of
     ///   their decision lines ([`DecisionRecord::digest_line`], compared by UTF-16 code units).
-    /// - Content with a reserved internal name: the export is refused with one block per
-    ///   reserved member and no other decision, and the reserved paths are bounded first, in the
+    /// - On the generic route ([`crate::control_route`]), content with a reserved internal name:
+    ///   the export is refused with one block per reserved member and no other decision, and the
+    ///   reserved paths are bounded first, in the
     ///   order of the paths themselves (compared by UTF-16 code units, the order of
     ///   `reserved_name_paths`). The records kept are those of the first `n` reserved paths in
     ///   path order, which need not be the first `n` by decision line: a decision line writes its
     ///   path as a JSON string, so a member named by a line feed comes before one named by a
-    ///   space by path and after it by line (the line feed is escaped as a backslash).
+    ///   space by path and after it by line (the line feed is escaped as a backslash). Route 010
+    ///   has no such refusal: it screens its request and its model, reports no reserved-name
+    ///   path, and its blocking decisions are bounded by decision line as in the first case.
     ///
     /// Either way the kept records are listed in the order of their decision lines. A decoded
     /// value and a content source walked in UTF-16 order keep the same records
@@ -264,8 +267,8 @@ impl Collector {
             CollectMode::Blocking(bound) => {
                 // The first `bound` blocking records in the order of their decision lines
                 // (`DecisionRecord::digest_line`, by UTF-16 code units): one selection whatever
-                // order the content was read in, so a decoded value, a source and a skeleton
-                // merged with its members keep the same records.
+                // order the content was read in, so a decoded value and a source keep the same
+                // records.
                 if record.action == Action::BlockExport && bound > 0 {
                     let owned = record.owned();
                     let line = owned.digest_line();

@@ -45,7 +45,7 @@
 //!   nothing decided) when it breaks a promise the rule can see: names listed twice, a walk that
 //!   hands over other names than those listed or out of order, a member walked in another
 //!   pairing or with another value than its peek gave, a listed name it asks for unanswered or
-//!   an unlisted one answered, `provenance` not held as a value, nesting beyond the bound, or a
+//!   an unlisted name it asks for answered, `provenance` not held as a value, nesting beyond the bound, or a
 //!   walk that stops. What the interface does not let the rule see is the producer's to keep:
 //!   that a list hands over every entry it holds (a list silently shorter than what its producer
 //!   staged looks complete), and that what a source shows is what it staged.
