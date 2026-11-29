@@ -24,7 +24,7 @@ foreach ($file in $fixtureFiles) {
 }
 Write-Host 'P7 committed fixture hashes/labels checked; solve fixture remains inactive'
 $lock = Join-Path $project 'core/runner/headless/Cargo.lock'
-$lockHash = '965687fa007cb8f68c7abfca215a4a92884dc7fd155280a35babfd2a3cce684d'
+$lockHash = '72c82cb42811ae3eee4766877cce3e9777e7196ec2a328ec97279563547bcc45'
 if ((Get-FileHash $lock -Algorithm SHA256).Hash.ToLowerInvariant() -ne $lockHash) { throw 'Runner lock identity mismatch' }
 $rust = (& rustc -Vv) -join "`n"
 if ($LASTEXITCODE -ne 0 -or $rust -notmatch '(?m)^release: 1\.97\.1$' -or $rust -notmatch '(?m)^host: x86_64-pc-windows-msvc$') { throw 'Rust 1.97.1 native MSVC required' }
