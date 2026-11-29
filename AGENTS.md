@@ -352,8 +352,7 @@ merges:
   [How agents are organised](#how-agents-are-organised) provides.
 
 After a merge, `harness` runs again on `main`. The full suite runs on `main`
-every night, skipped only when the most recently finished full run passed at
-`main`'s current head, and when Agent 0 dispatches it after a batch of merges. A failure
+every night, and when Agent 0 dispatches it after a batch of merges. A failure
 of either opens an issue labelled `nightly`. What the nightly does not carry,
 such as pricing, the native smoke and the release-candidate sweep, runs for the
 release candidate or when an identified need calls for it.
