@@ -534,6 +534,8 @@ describe("RenderedReportPanel", () => {
     expect(screen.getByTestId("rendered-report-unit-words")).toHaveTextContent(/^Units: each result row is shown in its own unit; this result's rows use m\. The report shows the rows chosen under Report sections\.$/);
     // The reasons the check gave are listed under Details, read from its decisions.
     expect(screen.getByTestId("rendered-report-check-reasons").closest("details")).not.toBeNull();
+    // Each reason in words and its count only: no place taken from a decision's path (round three, item 1).
+    expect(screen.getByTestId("rendered-report-check-reasons").textContent).not.toMatch(/\$\.|__route_key__|calculation_report|report_title|\(.*;/);
     expect(invokeMock).not.toHaveBeenCalled();
     expect(screen.queryByTestId("rendered-report-hash")).not.toBeInTheDocument();
     expect(screen.queryByTestId("rendered-report-save")).not.toBeInTheDocument();

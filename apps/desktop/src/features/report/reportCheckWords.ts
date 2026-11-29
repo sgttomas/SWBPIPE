@@ -31,32 +31,22 @@ export type ReportNextSteps = {
 };
 
 /** What the check reported for each value it did not pass whole: the count of decisions by reason
- * code, and the first few places of each, read from the decisions once, as the render is prepared. */
+ * code, read once from the decisions as the render is prepared. Only the check's own codes are kept:
+ * nothing from a decision's path or value, which can carry names the project supplied. */
 export type CheckReasons = Readonly<{
   counts: Readonly<Partial<Record<RedactionReasonCode, number>>>;
-  places: Readonly<Partial<Record<RedactionReasonCode, readonly string[]>>>;
 }>;
 
-export const NO_CHECK_REASONS: CheckReasons = { counts: {}, places: {} };
-const PLACES_KEPT = 5;
+export const NO_CHECK_REASONS: CheckReasons = { counts: {} };
 
-/** Reads the reasons of every decision that did not pass a value whole (it changes nothing). */
+/** Reads the reason code of every decision that did not pass a value whole (it changes nothing). */
 export function checkReasonsOf(controlled: Pick<ControlledRouteExport, "decisions">): CheckReasons {
   const counts: Partial<Record<RedactionReasonCode, number>> = {};
-  const places: Partial<Record<RedactionReasonCode, string[]>> = {};
   for (const decision of controlled.decisions) {
     if (decision.action === "include" || decision.action === "warning_only") continue;
-    const reason = decision.reason_code;
-    counts[reason] = (counts[reason] ?? 0) + 1;
-    const kept = (places[reason] ??= []);
-    if (kept.length < PLACES_KEPT) kept.push(placeWords(decision.path));
+    counts[decision.reason_code] = (counts[decision.reason_code] ?? 0) + 1;
   }
-  return { counts, places };
-}
-
-/** A decision's path as a person can read it: the route's internal member prefix removed. */
-function placeWords(path: string): string {
-  return path.replace(/^\$\.?/, "").replaceAll("__route_key__", "") || "the report as a whole";
+  return { counts };
 }
 
 /** Values that are the project's own data or carry no label clearing them for sharing: withheld
@@ -64,20 +54,29 @@ function placeWords(path: string): string {
 const OWN_OR_UNLABELLED: ReadonlySet<string> = new Set([
   "PRIVATE_DATA_REDACTED", "REDISTRIBUTION_STATUS_UNKNOWN", "MISSING_METADATA_REDACTED", "UNKNOWN_PROVENANCE_WARNING"
 ]);
-/** Values the check withholds from every report, a local private one included, and the kind of
- * value each is, as a person would name it. */
-const WITHHELD_EVERYWHERE: Readonly<Record<string, string>> = {
-  CONCRETE_PATH_REDACTED: "a file location on this computer"
-};
-/** Values that stop any report, and the kind of value each is. */
-const BLOCKING_KINDS: Readonly<Record<string, string>> = {
-  PROTECTED_CONTENT_BLOCKED: "protected content",
+/** Reasons for which the check withholds a value from every report, a local private one included. */
+const WITHHELD_EVERYWHERE: ReadonlySet<string> = new Set(["CONCRETE_PATH_REDACTED"]);
+/** Reasons for which the check stops every report. */
+const BLOCKING: ReadonlySet<string> = new Set([
+  "PROTECTED_CONTENT_BLOCKED", "PROFESSIONAL_BOUNDARY_BLOCKED", "SECRET_MATERIAL_BLOCKED", "CLOUD_OR_NETWORK_REFERENCE_BLOCKED",
+  "DIRECT_SQL_ACCESS_BLOCKED", "STORAGE_BYPASS_BLOCKED", "PAYLOAD_METADATA_ONLY_REQUIRED"
+]);
+/** What each reason code means, in the check's own terms and no more. One code covers several
+ * dispositions where the check does: PROTECTED_CONTENT_BLOCKED is given for suspected protection,
+ * rejection and quarantine alike. */
+const REASON_WORDS: Readonly<Record<string, string>> = {
+  PRIVATE_DATA_REDACTED: "this project's own data, withheld from a shareable report",
+  REDISTRIBUTION_STATUS_UNKNOWN: "no label saying whether it may be shared",
+  MISSING_METADATA_REDACTED: "no privacy or source label",
+  UNKNOWN_PROVENANCE_WARNING: "no privacy label the check can act on",
+  CONCRETE_PATH_REDACTED: "a file location on this computer",
+  PROTECTED_CONTENT_BLOCKED: "content the check marks as suspected protected, rejected or quarantined",
   PROFESSIONAL_BOUNDARY_BLOCKED: "a claim of professional acceptance",
-  SECRET_MATERIAL_BLOCKED: "a secret such as a key or a password",
-  CLOUD_OR_NETWORK_REFERENCE_BLOCKED: "a network or cloud address",
-  DIRECT_SQL_ACCESS_BLOCKED: "a database query",
-  STORAGE_BYPASS_BLOCKED: "a request to bypass the project store",
-  PAYLOAD_METADATA_ONLY_REQUIRED: "a whole payload where only a reference may go"
+  SECRET_MATERIAL_BLOCKED: "secret material",
+  CLOUD_OR_NETWORK_REFERENCE_BLOCKED: "a cloud or network reference",
+  DIRECT_SQL_ACCESS_BLOCKED: "direct SQL access",
+  STORAGE_BYPASS_BLOCKED: "a storage bypass",
+  PAYLOAD_METADATA_ONLY_REQUIRED: "a payload where only metadata may go"
 };
 
 /** "1 value", "2 values", "no values". */
@@ -104,8 +103,9 @@ function sum(counts: CheckReasons["counts"], keep: (reason: string) => boolean):
   return Object.entries(counts).reduce((total, [reason, count]) => total + (keep(reason) ? count ?? 0 : 0), 0);
 }
 
-function kindsOf(counts: CheckReasons["counts"], kinds: Readonly<Record<string, string>>): string[] {
-  return Object.keys(counts).filter((reason) => kinds[reason]).map((reason) => kinds[reason]);
+/** The meaning of each reason in `counts` that `keep` selects, in the check's own terms. */
+function reasonWordsOf(counts: CheckReasons["counts"], keep: ReadonlySet<string>): string[] {
+  return Object.keys(counts).filter((reason) => keep.has(reason)).map((reason) => REASON_WORDS[reason]);
 }
 
 /**
@@ -123,7 +123,7 @@ export function renderWithheldWords(
   const summary = evidence.summary;
   const total = summary.decision_count;
   const notSent = "Nothing was rendered and nothing was sent to the renderer.";
-  const toDetails = "Which values, and where, is under Details.";
+  const toDetails = "Which reasons, and how many values each, is under Details.";
   const noRenderer = offers.renderer ? [] : ["This browser preview has no report renderer: reports are rendered and saved in the desktop application."];
   const withheld = (why: string) => ({ lines: [`Not rendered: ${why} ${notSent}`, ...noRenderer] });
 
@@ -131,17 +131,19 @@ export function renderWithheldWords(
     return withheld(`this report cannot be made in the ${context === "local_private" ? "local private" : "shareable"} form from here (${summary.local_first.reason_code}). The check's counts are under Details.`);
   }
   const counts = reasons.counts;
-  const known = (reason: string) => OWN_OR_UNLABELLED.has(reason) || reason in WITHHELD_EVERYWHERE || reason in BLOCKING_KINDS;
+  const known = (reason: string) => OWN_OR_UNLABELLED.has(reason) || WITHHELD_EVERYWHERE.has(reason) || BLOCKING.has(reason);
   const unknown = sum(counts, (reason) => !known(reason));
+  // The count and the reason are separate clauses, so the sentence agrees in number whatever the
+  // reason's own wording.
   if (summary.blocking_count > 0) {
-    const kinds = kindsOf(counts, BLOCKING_KINDS);
-    const what = unknown === 0 && kinds.length > 0 ? `: ${kinds.join(", ")}` : "";
-    return withheld(`${partOf(summary.blocking_count, total)} ${be(summary.blocking_count)} of a kind no report may carry${what}. ${toDetails}`);
+    const kinds = reasonWordsOf(counts, BLOCKING);
+    const why = unknown === 0 && kinds.length > 0 ? ` The check's reason: ${kinds.join("; ")}.` : "";
+    return withheld(`${partOf(summary.blocking_count, total)} ${summary.blocking_count === 1 ? "stops" : "stop"} every report.${why} ${toDetails}`);
   }
-  const everywhere = sum(counts, (reason) => reason in WITHHELD_EVERYWHERE);
+  const everywhere = sum(counts, (reason) => WITHHELD_EVERYWHERE.has(reason));
   if (everywhere > 0) {
-    const kinds = kindsOf(counts, WITHHELD_EVERYWHERE).join(" or ");
-    return withheld(`${partOf(everywhere, total)} ${be(everywhere)} ${kinds}, which the export check withholds from every report, a local private one included, and a report is rendered whole or not at all. ${toDetails}`);
+    const kinds = reasonWordsOf(counts, WITHHELD_EVERYWHERE).join("; ");
+    return withheld(`${partOf(everywhere, total)} would be withheld from every report, a local private one included, and a report is rendered whole or not at all. The check's reason: ${kinds}. ${toDetails}`);
   }
   const own = sum(counts, (reason) => OWN_OR_UNLABELLED.has(reason));
   if (unknown > 0 || own === 0 || context !== "public_report" || !summary.materialization_withheld) {
@@ -163,13 +165,10 @@ export function renderWithheldWords(
   };
 }
 
-/** The reasons as Details lists them: each reason the check gave, its count and its first places. */
+/** The reasons as Details lists them: each reason in words, its code and its count; nothing else. */
 export function checkReasonLines(reasons: CheckReasons): string[] {
-  return Object.entries(reasons.counts).map(([reason, count]) => {
-    const places = reasons.places[reason as RedactionReasonCode] ?? [];
-    const more = (count ?? 0) > places.length ? ", …" : "";
-    return `${reason}: ${countWords(count ?? 0, "value")}${places.length ? ` (${places.join("; ")}${more})` : ""}`;
-  });
+  return Object.entries(reasons.counts).map(([reason, count]) =>
+    `${REASON_WORDS[reason] ? `${upperFirst(REASON_WORDS[reason])} (${reason})` : reason}: ${countWords(count ?? 0, "value")}`);
 }
 
 /**
@@ -182,11 +181,7 @@ export function packageCheckWords(evidence: ControlledRouteEvidence): string {
   const summary = evidence.summary;
   const head = "Export check for a local report package:";
   if (!evidence.blocked) {
-    const n = summary.decision_count;
-    const all = n === 1 ? "its one value, which may include" : n === 0 ? "no values" : `all ${n} values, which may include`;
-    return n === 0
-      ? `${head} it carries no values; such a package is not for sharing.`
-      : `${head} it may carry ${all} this project's private values; such a package is not for sharing.`;
+    return `${head} it may carry ${countWords(summary.decision_count, "value")}. A local report package may hold this project's private values and is not for sharing.`;
   }
   const notSaved = "Nothing was saved.";
   if (summary.local_first?.reason_code === "LOCAL_PRIVATE_INTENT_REQUIRED") {

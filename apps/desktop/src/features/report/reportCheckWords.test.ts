@@ -30,7 +30,7 @@ function evidence(overrides: Omit<Partial<ControlledRouteEvidence["summary"]>, "
 
 const NO_CLAIM = /passed|verified|approved|compliant/i;
 const DESKTOP: ReportNextSteps = { renderer: true, localPrivateRender: true, shareablePackage: true };
-const OWN = (n: number): CheckReasons => ({ counts: { PRIVATE_DATA_REDACTED: n }, places: {} });
+const OWN = (n: number): CheckReasons => ({ counts: { PRIVATE_DATA_REDACTED: n } });
 const BLANKED_PUBLIC = evidence({ blocked: true, redacted_count: 7, materialization_withheld: true });
 const SHAREABLE = /Save Shareable Report Package/;
 const LOCAL_BOX = /Include known private values in this local rendered report/;
@@ -42,7 +42,14 @@ const inputs = {
   own: { report_title: { field_class: "report_title", value: "Invented", privacy_classification: "private_project_data", redistribution_status: "private_only", review_status: "accepted" } },
   unlabelled: { report_title: { field_class: "report_title", value: "Invented", privacy_classification: "unknown", redistribution_status: "unknown", review_status: "pending" } },
   fileLocation: { report_title: { field_class: "report_title", value: "Invented", ...PUBLIC, file_path: "/invented/place/model.json" } },
-  protectedContent: { report_title: { field_class: "report_title", value: "Invented", privacy_classification: "protected_suspected", redistribution_status: "unknown", review_status: "pending" } }
+  protectedContent: { report_title: { field_class: "report_title", value: "Invented", privacy_classification: "protected_suspected", redistribution_status: "unknown", review_status: "pending" } },
+  // The third-round reviewer's case: a material marked only as rejected.
+  rejectedMaterial: { materials: [{ field_class: "material", value: "Invented steel", ...PUBLIC, review_status: "rejected" }] },
+  // Names and values a project supplies, which may appear in a decision's path or value.
+  projectNamed: {
+    "ProjectNamedKey-MARKER": { field_class: "unit", value: "VALUE-MARKER", privacy_classification: "private_project_data", redistribution_status: "private_only", review_status: "accepted" },
+    "__route_key__Reserved-MARKER": { field_class: "unit", value: "VALUE-MARKER-2", ...PUBLIC, file_path: "/PATH-MARKER/model.json" }
+  }
 };
 function decided(input: unknown, local: boolean) {
   const controlled = controlReportRendererInput(input, local);
@@ -105,11 +112,11 @@ describe("the export check's decision in words", () => {
         expect(shown.blocked).toBe(true);
         expect(reasons.counts.CONCRETE_PATH_REDACTED).toBe(1);
         const words = renderWithheldWords(shown, local ? "local_private" : "public_report", DESKTOP, reasons)!;
-        expect(words.lines[0]).toBe("Not rendered: the report's one value is a file location on this computer, which the export check withholds from every report, a local private one included, and a report is rendered whole or not at all. Which values, and where, is under Details. Nothing was rendered and nothing was sent to the renderer.");
+        expect(words.lines[0]).toBe("Not rendered: the report's one value would be withheld from every report, a local private one included, and a report is rendered whole or not at all. The check's reason: a file location on this computer. Which reasons, and how many values each, is under Details. Nothing was rendered and nothing was sent to the renderer.");
         expect(text(words)).not.toMatch(LOCAL_BOX);
         expect(text(words)).not.toMatch(SHAREABLE);
         expect(text(words)).not.toMatch(/own data|no label/);
-        expect(checkReasonLines(reasons)).toEqual(["CONCRETE_PATH_REDACTED: 1 value (report_title)"]);
+        expect(checkReasonLines(reasons)).toEqual(["A file location on this computer (CONCRETE_PATH_REDACTED): 1 value"]);
       }
     });
 
@@ -117,25 +124,52 @@ describe("the export check's decision in words", () => {
       const { evidence: shown, reasons } = decided(inputs.protectedContent, false);
       expect(shown.summary.blocking_count).toBe(1);
       const words = text(renderWithheldWords(shown, "public_report", DESKTOP, reasons));
-      expect(words).toContain("Not rendered: the report's one value is of a kind no report may carry: protected content.");
+      expect(words).toContain("Not rendered: the report's one value stops every report. The check's reason: content the check marks as suspected protected, rejected or quarantined.");
       expect(words).not.toMatch(SHAREABLE);
       expect(words).not.toMatch(LOCAL_BOX);
     });
 
     it("a reason these words do not know: says the check withheld the render, names no cause and no retry", () => {
-      const reasons: CheckReasons = { counts: { USER_RELEASE_VALUE_UNBOUND: 2, PRIVATE_DATA_REDACTED: 3 }, places: {} };
+      const reasons: CheckReasons = { counts: { USER_RELEASE_VALUE_UNBOUND: 2, PRIVATE_DATA_REDACTED: 3 }};
       const words = text(renderWithheldWords(evidence({ blocked: true, redacted_count: 5, materialization_withheld: true }), "public_report", DESKTOP, reasons));
       expect(words).toBe("Not rendered: the export check withheld this report. Its reasons are under Details. Nothing was rendered and nothing was sent to the renderer.");
-      const blocking = text(renderWithheldWords(evidence({ blocked: true, blocking_count: 2 }), "public_report", DESKTOP, { counts: { EXPORT_INPUT_RESERVED_NAME: 2 }, places: {} }));
-      expect(blocking).toBe("Not rendered: 2 of the report's 10 values are of a kind no report may carry. Which values, and where, is under Details. Nothing was rendered and nothing was sent to the renderer.");
+      const blocking = text(renderWithheldWords(evidence({ blocked: true, blocking_count: 2 }), "public_report", DESKTOP, { counts: { EXPORT_INPUT_RESERVED_NAME: 2 }}));
+      expect(blocking).toBe("Not rendered: 2 of the report's 10 values stop every report. Which reasons, and how many values each, is under Details. Nothing was rendered and nothing was sent to the renderer.");
     });
+  });
+
+  // Round three, item 2: one code covers suspected protection, rejection and quarantine, so the words
+  // say what the code means and no more.
+  it("says of a rejected material only what the check's code means", () => {
+    const { evidence: shown, reasons } = decided(inputs.rejectedMaterial, false);
+    expect(reasons.counts.PROTECTED_CONTENT_BLOCKED).toBe(1);
+    const words = text(renderWithheldWords(shown, "public_report", DESKTOP, reasons));
+    expect(words).toContain("The check's reason: content the check marks as suspected protected, rejected or quarantined.");
+    expect(words).not.toMatch(/: protected content|is protected/);
+    expect(checkReasonLines(reasons)).toEqual(["Content the check marks as suspected protected, rejected or quarantined (PROTECTED_CONTENT_BLOCKED): 1 value"]);
+  });
+
+  // Round three, item 1: Details lists each reason in words and its count, nothing taken from a
+  // decision's path or value, which can carry names a project supplied.
+  it("puts nothing from a decision's path or value on the page", () => {
+    for (const local of [false, true]) {
+      const controlled = controlReportRendererInput(inputs.projectNamed, local);
+      expect(controlled.decisions.some((decision) => decision.path.includes("MARKER"))).toBe(true);
+      const reasons = checkReasonsOf(controlled);
+      const shown = [
+        ...checkReasonLines(reasons),
+        ...(renderWithheldWords({ summary: controlled.summary, blocked: controlled.blocked }, local ? "local_private" : "public_report", DESKTOP, reasons)?.lines ?? []),
+        JSON.stringify(reasons)
+      ].join(" ");
+      expect(shown).not.toMatch(/MARKER|ProjectNamedKey|Reserved|model\.json|\$\./);
+    }
   });
 
   // Findings 7 and 8: the check's sentence says what the check found, never that a package exists,
   // and states no count that does not apply.
   it("says what the package check found, without saying a package was written", () => {
     const kept = packageCheckWords(evidence({ blocked: false }));
-    expect(kept).toBe("Export check for a local report package: it may carry all 10 values, which may include this project's private values; such a package is not for sharing.");
+    expect(kept).toBe("Export check for a local report package: it may carry 10 values. A local report package may hold this project's private values and is not for sharing.");
     expect(kept).not.toMatch(/your local copy|holds|saved|written/);
     expect(packageCheckWords(evidence({ blocked: true, local_first: { reason_code: "LOCAL_PRIVATE_INTENT_REQUIRED", blocked: true } })))
       .toBe("Export check for a local report package: a package carries this project's own values, so it is saved only with “Include known private values in this local package” ticked. Nothing was saved.");
@@ -159,9 +193,14 @@ describe("the export check's decision in words", () => {
       expect(at(2)).toContain("All 2 values of the report are not: they are this project's own data, or carry no label that clears them.");
       const one = text(renderWithheldWords(evidence({ blocked: true, decision_count: 1, redacted_count: 1, materialization_withheld: true }), "public_report", DESKTOP, OWN(1)));
       expect(one).toContain("The report's one value is not: it is");
-      const blocking = (n: number) => text(renderWithheldWords(evidence({ blocked: true, decision_count: 2, blocking_count: n }), "public_report", DESKTOP, { counts: { PROTECTED_CONTENT_BLOCKED: n }, places: {} }));
-      expect(blocking(1)).toContain("1 of the report's 2 values is of a kind");
-      expect(blocking(2)).toContain("all 2 values of the report are of a kind");
+      const blocking = (n: number) => text(renderWithheldWords(evidence({ blocked: true, decision_count: 2, blocking_count: n }), "public_report", DESKTOP, { counts: { PROTECTED_CONTENT_BLOCKED: n }}));
+      expect(blocking(1)).toContain("1 of the report's 2 values stops every report. The check's reason: content the check marks as suspected protected, rejected or quarantined.");
+      expect(blocking(2)).toContain("all 2 values of the report stop every report. The check's reason:");
+      // Round three, item 4: a count and a reason in separate clauses agree for 1 and 2.
+      const fileLocations = (n: number) => text(renderWithheldWords(evidence({ blocked: true, decision_count: 2, redacted_count: n, materialization_withheld: true }), "public_report", DESKTOP, { counts: { CONCRETE_PATH_REDACTED: n } }));
+      expect(fileLocations(1)).toContain("1 of the report's 2 values would be withheld from every report, a local private one included, and a report is rendered whole or not at all. The check's reason: a file location on this computer.");
+      expect(fileLocations(2)).toContain("all 2 values of the report would be withheld from every report, a local private one included, and a report is rendered whole or not at all. The check's reason: a file location on this computer.");
+      expect(fileLocations(2)).not.toMatch(/values (is|are) a file location/);
       // No count of zero produces a withheld sentence: with nothing blanked it names no cause.
       expect(text(renderWithheldWords(evidence({ blocked: true, decision_count: 2, materialization_withheld: true }), "public_report", DESKTOP, NO_CHECK_REASONS)))
         .toBe("Not rendered: the export check withheld this report. Its reasons are under Details. Nothing was rendered and nothing was sent to the renderer.");
@@ -169,9 +208,9 @@ describe("the export check's decision in words", () => {
 
     it("the package check", () => {
       const kept = (n: number) => packageCheckWords(evidence({ blocked: false, decision_count: n }));
-      expect(kept(0)).toBe("Export check for a local report package: it carries no values; such a package is not for sharing.");
-      expect(kept(1)).toBe("Export check for a local report package: it may carry its one value, which may include this project's private values; such a package is not for sharing.");
-      expect(kept(2)).toContain("it may carry all 2 values, which may include");
+      expect(kept(0)).toBe("Export check for a local report package: it may carry no values. A local report package may hold this project's private values and is not for sharing.");
+      expect(kept(1)).toBe("Export check for a local report package: it may carry 1 value. A local report package may hold this project's private values and is not for sharing.");
+      expect(kept(2)).toContain("it may carry 2 values.");
       expect(packageCheckWords(evidence({ blocked: true, blocking_count: 1 }))).toContain("1 value in it is of a kind no package may carry.");
       expect(packageCheckWords(evidence({ blocked: true, blocking_count: 2 }))).toContain("2 values in it are of a kind no package may carry.");
       expect(packageCheckWords(evidence({ blocked: true, redacted_count: 1, materialization_withheld: true }))).toContain("1 value would have had to be blanked");
@@ -188,8 +227,9 @@ describe("the export check's decision in words", () => {
     });
 
     it("the reasons under Details", () => {
-      expect(checkReasonLines({ counts: { PRIVATE_DATA_REDACTED: 1, CONCRETE_PATH_REDACTED: 2 }, places: { CONCRETE_PATH_REDACTED: ["a"] } }))
-        .toEqual(["PRIVATE_DATA_REDACTED: 1 value", "CONCRETE_PATH_REDACTED: 2 values (a, …)".replace(", …", ", …")]);
+      expect(checkReasonLines({ counts: { PRIVATE_DATA_REDACTED: 1, CONCRETE_PATH_REDACTED: 2 } }))
+        .toEqual(["This project's own data, withheld from a shareable report (PRIVATE_DATA_REDACTED): 1 value", "A file location on this computer (CONCRETE_PATH_REDACTED): 2 values"]);
+      expect(checkReasonLines({ counts: { EXPORT_INPUT_RESERVED_NAME: 0 } })).toEqual(["EXPORT_INPUT_RESERVED_NAME: no values"]);
     });
   });
 
