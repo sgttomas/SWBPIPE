@@ -277,7 +277,7 @@ A sizing result is a numerical statement about the discrete model under the user
 - **AC-014** — Maintained checks show:
   - the preload reference agrees with the force-plus-spring derived solve, in displacements, in published support forces and in the published applied force, including a moved base;
   - targeted regression covers the spring-hanger tests and diagnostics, the combination gate, and a held and an unheld spring, with no preload on the held one;
-  - the retained route's memory profile priced with the preload term, under the memory-pricing law (DEL-04-08/REQ-004);
+  - the retained route's memory profile priced with the preload term, under the memory-pricing law (DEL-04-08/REQ-004). For v1.0 this is not met, and this is acceptable: pricing waits until a surface a user can reach activates the retained route (DEL-04-08 REQ-004, "Registration"), and the retained admission declines every model with a hanger, so a model with a variable spring takes the ordinary route, whose solve applies the preload;
   - the reference system's spring results including the preload.
 
 ## Production and Verification Method — Praxeology
@@ -303,7 +303,7 @@ A sizing result is a numerical statement about the discrete model under the user
 - **VER-008** — Comparison with named references, with an executable check: the product against every frozen reference package at the stated tolerance; the check scans each generator's imports, and each reference package is derived and refuted under the independent-references method choice above.
 - **VER-009** — Executable check: observes the solve count, that no full result is kept between solves, the worker's peak footprint against the per-invocation budget, and that a cancelled run publishes nothing; the timing profile is measured through the performance harness.
 - **VER-010** — Executable check with judgment by a reviewer who did not write the text: the check observes the pinned product texts and runs the repository's check of claims vocabulary over them; the reviewer examines the texts against `docs/claims_registry.md`.
-- **VER-011** — Comparison with a named reference, with an executable check: the solve against the preload reference in `validation/references/hanger_sizing`; the check observes agreement with the force-plus-spring derived solve, the held and unheld spring, the combination gate, and the actual-source pricing audit with its stack witnesses (DEL-04-08/AC-004).
+- **VER-011** — Comparison with a named reference, with an executable check: the solve against the preload reference in `validation/references/hanger_sizing`; the check observes agreement with the force-plus-spring derived solve, the held and unheld spring and the combination gate. The actual-source pricing audit with its stack witnesses (DEL-04-08/AC-004) is made when DEL-04-08 REQ-004 ("Registration") next requires a registration; for v1.0 it does not.
 
 ## Governing Values and Decisions — Axiology
 

@@ -555,7 +555,9 @@ its source, which only the pricing driver does, and it runs no four-point
 pricing of any revision. The driver's premise-pin step
 (`tools/retained_pricing/price.py`, after its line map) makes that comparison at
 registration, and the pricing (`tools/retained_pricing/README.md`) is the D3
-audit that a registration or a release candidate needs. Nor does a green run
+audit that a registration needs. DEL-04-08 REQ-004 ("Registration") says when
+one is required: not for a release candidate until a surface a user can reach
+activates the retained route, which no v1.0 surface does. Nor does a green run
 show the running total's overflow behaviour outside a registered build: every
 build checks only the spelling of its accumulation
 (`b1_sp_seam_running_total_saturates_in_every_build`), and the behavioural
