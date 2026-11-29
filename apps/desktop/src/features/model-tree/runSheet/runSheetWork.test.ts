@@ -51,6 +51,27 @@ describe("run sheet work at stake", () => {
     expect(work(cleared)).toMatchObject({ editedRows: 1 });
   });
 
+  it("counts a cell being typed on an applied row as an edit the sheet cannot queue, once per row", () => {
+    const base = initialRunSheetState("project:test");
+    const key = base.rows[0].key;
+    const entry = { batchId: "b1", action: "create" as const, ownedIds: [], removedIds: [], valuesAfter: { dx: "3" }, expected: [] };
+    const applied: RunSheetState = { ...base, ledger: { base: { [key]: entry }, records: [], cursor: 0 } };
+    expect(work(applied, { rowKey: key, column: "dx", text: "99.5", committed: "3" })).toMatchObject({ draftRows: 0, editedRows: 1 });
+    expect(work(applied, { rowKey: key, column: "dx", text: "3", committed: "3" })).toMatchObject({ draftRows: 0, editedRows: 0 });
+    const edited: RunSheetState = { ...applied, rows: [{ ...applied.rows[0], edits: { label: "Field change" } }] };
+    expect(work(edited, { rowKey: key, column: "dx", text: "99.5", committed: "3" })).toMatchObject({ editedRows: 1 });
+  });
+
+  it("names the rows Queue rows took while their batch is not registered, and counts them in neither draft nor edited", () => {
+    const base = setCell(initialRunSheetState("project:test"), "r1", "dx", "3");
+    const taken: RunSheetState = { ...base, rows: base.rows.map((row) => ({ ...row, pending: { batchId: "batch:run-sheet-1", registrationKey: null, action: "create" } as never })) };
+    const counted = work(taken);
+    expect(counted).toMatchObject({ draftRows: 0, editedRows: 0, pending: [{ rowKey: "r1", batchId: "batch:run-sheet-1" }] });
+    expect(counted.items.some((item) => item.startsWith("pending:batch:run-sheet-1:r1:"))).toBe(true);
+    const registered: RunSheetState = { ...taken, rows: taken.rows.map((row) => ({ ...row, pending: { ...row.pending!, registrationKey: "operation-batch-1" } })) };
+    expect(work(registered).pending).toEqual([]);
+  });
+
   it("does not change its fingerprints when the sheet records state that enters no value (pipe ids shown, the header)", () => {
     const state = setCell(initialRunSheetState("project:test"), "r1", "dx", "3");
     const recorded: RunSheetState = { ...state, idState: { ...state.idState, pipes: { r1: { id: "P-1", rule: "end" } } }, header: { ...state.header, source: "invented" } };

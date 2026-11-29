@@ -80,9 +80,13 @@ A model solves on one of two routes:
   again; a generated self-weight refresh is regenerated from the model).
   Run sheet rows that are drafted and not queued, a cell you are still
   typing in, and an edit to an applied row are kept by no save; queue the
-  drafted rows first. The prompt says what each choice keeps, and after a
-  save the toolbar says what the save did not keep. Opening or creating
-  another project asks the same. If you enter work while a save, an open or
+  drafted rows first. The prompt says what each choice keeps, and follows
+  the work while it is open: work that arrives then is shown before a
+  choice is taken. The toolbar says in short whatever a quit would ask
+  about, for as long as it is so. Save as a new project keeps the queued
+  changes; a batch prepared on the old project's model (a generated plan)
+  is withdrawn, the copy prompt says so first and the save says so after.
+  Opening or creating another project asks the same. If you enter work while a save, an open or
   a new project you chose is still running, nothing is closed or replaced:
   the window keeps your work and says so. A value you have typed into a
   form and not yet added to the review queue (in the Inspector, an Insert

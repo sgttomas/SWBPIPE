@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef } from "react";
 import { createPortal } from "react-dom";
+import { canSurfaceRevealNow } from "../workspace/surfaceReveal";
 import { draftedRowsSentence, editedRowsSentence, hasUnappliedWork, queuedChangesSentence, refusedSentence, saveKeepsSomething, type QuitWhileBusyPromptState, type UnsavedChangesPromptState } from "./unsavedChangesGuard";
 
 /** A modal dialog is open: a closed prompt's deferred focus return must not take focus from it. */
@@ -7,8 +8,8 @@ function anotherModalOpen(): boolean {
   return document.querySelector('[aria-modal="true"]') !== null;
 }
 
-const focusable = (element: Element | null): element is HTMLElement =>
-  element instanceof HTMLElement && element.isConnected && !element.closest("[inert], [hidden]") && element.getClientRects().length > 0;
+/** Shown and able to take focus, by the workspace's one visibility rule (`surfaceReveal.ts`). */
+const focusable = (element: Element | null): element is HTMLElement => element instanceof HTMLElement && canSurfaceRevealNow(element);
 
 /** Where focus goes when a prompt closes, read when it opens: the opener; else what replaced it
  * (a run sheet cell editor's own cell, which the editor leaves when it commits on losing focus, or the

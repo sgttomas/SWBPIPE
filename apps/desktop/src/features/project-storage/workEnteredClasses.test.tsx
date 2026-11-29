@@ -18,11 +18,13 @@ import { useModelledVisibility } from "../../test-support/modelledVisibility";
 import { deferred, installWorkLossHost, storedEnvelope, verifiedSaveReply, type WorkLossHost } from "../../test-support/workLossHost";
 import { NO_UNAPPLIED_WORK, unsavedChangesRefusal, type UnappliedWork } from "./unsavedChangesGuard";
 
-// DEL-07-11 REQ-006, AC-006, VER-006, by class of failure (round 3 of PR 631's review): every piece of
-// entered work is counted by exactly one of the run sheet and the review queue, from the moment it is
-// entered until it is in the model, whatever produced it; a cell being typed counts on any row; a save
-// that landed is known as landed whatever the interface did after it; and what the guard reads is
-// current in the same turn the work changed. The mounted application, the run sheet's invented fixture
+// DEL-07-11 REQ-006, AC-006, VER-006, by rule and by class of failure: the prompt shows what is at
+// stake as it stands and takes a press only for what it showed; which queued changes a save wrote is
+// read from the latest write's reply, by content; a rename keeps the queue live; focus never falls to
+// the document's body; every piece of entered work is counted by exactly one of the run sheet and the
+// review queue, from the moment it is entered until it is in the model, whatever produced it; a cell
+// being typed counts on any row; a save that landed is known as landed whatever the interface did
+// after it; and what the guard reads is current in the same turn the work changed. The mounted application, the run sheet's invented fixture
 // model and a native host whose replies the test can hold back.
 
 useModelledVisibility();
@@ -397,5 +399,183 @@ describe("What the store is known to hold: a requeued stored record is that reco
     expect(note()).toBeNull();
     await act(async () => { await session.project.handleSaveProject(); });
     expect(note()).toBe("1 queued change not saved");
+  }, 30_000);
+});
+
+/** Changes of the run sheet's first row, as a value committed there would make (a sheet update). */
+const sheetValue = () => store.update((state) => ({ ...state, rows: state.rows.map((row, index) => index === 0 ? { ...row, edits: { ...row.edits, dx: "4" } } : row) }));
+const ARRIVALS: Array<{ name: string; arrive: () => void; shown: string; carried: boolean }> = [
+  { name: "a queued change", arrive: () => { session.operations.handleQueueEditorIntent(coordinateIntent(7)); }, shown: "unsaved-changes-queued", carried: true },
+  { name: "a queued batch (an agent's proposal)", arrive: () => { void session.operations.handleQueueOperationBatch(agentBatch("batch:agent-while-open", 8)); }, shown: "unsaved-changes-queued", carried: true },
+  { name: "a run sheet value", arrive: sheetValue, shown: "unsaved-changes-rows", carried: false },
+];
+
+describe("1: the prompt shows what is at stake as it stands, and takes a press only for what it showed", () => {
+  it.each(ARRIVALS.flatMap((arrival) => (["discard", "save"] as const).map((choice) => ({ ...arrival, choice }))))("$name arriving while the prompt is open, then $choice", async ({ arrive, shown, carried, choice }) => {
+    await renderSheet();
+    await applyEdit();
+    native(true);
+    const id = closeRequest("quit");
+    await screen.findByTestId("unsaved-changes-prompt");
+    expect(screen.queryByTestId(shown)).not.toBeInTheDocument();
+    // The work arrives and the button is pressed before the prompt has shown it: the press is not taken.
+    act(() => { arrive(); fireEvent.click(screen.getByTestId(`unsaved-changes-${choice}`)); });
+    expect(screen.getByTestId("unsaved-changes-prompt")).toBeInTheDocument();
+    expect(await screen.findByTestId(shown)).toBeInTheDocument();
+    expect(answer(id)).toBeUndefined();
+    expect(host.saves).toHaveLength(0);
+    await settle();
+    // Shown: the same press is taken.
+    fireEvent.click(screen.getByTestId(`unsaved-changes-${choice}`));
+    await waitFor(() => expect(answer(id)).toEqual({ requestId: id, proceed: true }));
+    if (choice === "save") {
+      expect(host.saves).toHaveLength(1);
+      if (carried) expect(host.saves[0]).toHaveLength(2);
+    }
+  }, 30_000);
+});
+
+describe("2: a queued change is written only if the latest write that reached the store is shown to hold it, by content", () => {
+  it("save A verified, then a later write whose reply holds no record: Quit asks about A", async () => {
+    await renderSheet();
+    queueChange(1);
+    await save();
+    expect(note()).toBeNull();
+    const base = invokeMock.getMockImplementation()!;
+    invokeMock.mockImplementation(async (command: string, args: Record<string, unknown> = {}) =>
+      command === "save_local_project" ? verifiedSaveReply((args.request as { model: PreviewModel }).model, [], "Saved without the queued record.") : base(command, args));
+    await act(async () => { await session.project.handleSaveProject(); });
+    expect(projectMessage()).toContain("1 queued change not confirmed saved");
+    const id = closeRequest("quit");
+    expect(await screen.findByTestId("unsaved-changes-queued")).toHaveTextContent(/^1 queued change is not saved\./);
+    fireEvent.click(screen.getByTestId("unsaved-changes-cancel"));
+    await waitFor(() => expect(answer(id)).toEqual({ requestId: id, proceed: false }));
+  }, 30_000);
+
+  it("two saved changes moved to batch review as one batch: still written (by content), so Quit does not ask", async () => {
+    await renderSheet();
+    queueChange(1);
+    queueChange(2);
+    await save();
+    await act(async () => { await session.operations.handleReviewQueuedIntentsAsBatch(); });
+    await waitFor(() => expect(session.operations.queuedBatches).toHaveLength(1));
+    expect(session.operations.editorIntents).toHaveLength(0);
+    expect(note()).toBeNull();
+    const id = closeRequest("quit");
+    await waitFor(() => expect(answer(id)).toEqual({ requestId: id, proceed: true }));
+    expect(screen.queryByTestId("unsaved-changes-prompt")).not.toBeInTheDocument();
+  }, 30_000);
+
+  it("a duplicate counts once: the same change queued twice after a save of one is one change not saved", async () => {
+    await renderSheet();
+    queueChange(1);
+    await save();
+    queueChange(1);
+    expect(note()).toBe("1 queued change not saved");
+  }, 30_000);
+});
+
+describe("3: Save as a new project keeps the queue live", () => {
+  const fixtureId = () => fixture.basis_model.project.id;
+  function collideOnSave() {
+    const stored = { project_id: fixtureId(), project_name: "Stored invented", storage_mode: "local_sqlite", created_at_unix: 1760000000, updated_at_unix: 1760086400, revision: "rev:stored", saved_state_count: 0 };
+    const base = invokeMock.getMockImplementation()!;
+    invokeMock.mockImplementation(async (command: string, args: Record<string, unknown> = {}) => {
+      if (command === "find_local_project") return args.projectId === fixtureId() ? stored : null;
+      if (command === "save_local_project" && (args.request as { model: PreviewModel }).model.project.id === fixtureId()) {
+        throw `PROJECT-ID-EXISTS: project \`${fixtureId()}\` is already stored; replacing it needs the user's confirmation.`;
+      }
+      return base(command, args);
+    });
+  }
+
+  it("a queued batch holding a value only the person enters stays live on the renamed model, its warning stays, and Open asks", async () => {
+    await renderSheet();
+    const { makeRichIntent } = await import("../rich-authoring/formSupport");
+    const sif = makeRichIntent({ object_type: "Component", ref: "component:C-1" }, "set_field", "modifiers.sif_user_value.value", "TBD", 1.5, "Bend SIF");
+    await act(async () => { expect(await session.operations.handleQueueOperationBatch({ batch_id: "batch:sif-rename", operations: [sif] })).toBe(true); });
+    native(true);
+    collideOnSave();
+    menu("file.save-local");
+    expect(screen.queryByTestId("replace-project-save-as-new-withdraws")).not.toBeInTheDocument();
+    fireEvent.click(await screen.findByTestId("replace-project-save-as-new"));
+    await waitFor(() => expect(session.model.model!.project.id).toMatch(/:copy-/));
+    await waitFor(() => expect(session.project.projectOperation).toBe("save"));
+    const [entry] = session.operations.queuedBatches;
+    expect(entry.retired).toBeFalsy();
+    expect(entry.basisModel.project.id).toBe(session.model.model!.project.id);
+    expect(note()).toBe("1 queued change the reopen will refuse");
+    menu("file.open-local");
+    expect(await screen.findByTestId("unsaved-changes-enter-again")).toHaveTextContent("the reopen will say: “This stored record writes a value only you enter");
+    fireEvent.click(screen.getByTestId("unsaved-changes-cancel"));
+  }, 30_000);
+
+  it("a batch bound to the old model's hash: the copy dialog says so first, the save says it was withdrawn, the note says so while its entry shows, and a later quit does not count it", async () => {
+    await renderSheet();
+    const hash = await hashService.computeModelHash(session.model.model!);
+    await act(async () => { expect(await session.operations.handleQueueOperationBatch({ batch_id: "batch:generated-plan", operations: [coordinateIntent(30)], source_model_hash: hash!.value })).toBe(true); });
+    native(true);
+    collideOnSave();
+    menu("file.save-local");
+    expect(await screen.findByTestId("replace-project-save-as-new-withdraws")).toHaveTextContent("batch:generated-plan");
+    fireEvent.click(screen.getByTestId("replace-project-save-as-new"));
+    await waitFor(() => expect(session.model.model!.project.id).toMatch(/:copy-/));
+    await waitFor(() => expect(session.project.projectOperation).toBe("save"));
+    expect(projectMessage()).toContain("Withdrawn when the project was saved as a new project: queued batch batch:generated-plan, prepared on the old project's model; prepare it again.");
+    expect(session.operations.queuedBatches[0].retired).toBeTruthy();
+    expect(note()).toBe("1 batch withdrawn");
+    expect(screen.getByTestId("toolbar-save-not-kept")).toHaveAttribute("title", expect.stringContaining("queued batch batch:generated-plan"));
+    const id = closeRequest("quit");
+    await waitFor(() => expect(answer(id)).toEqual({ requestId: id, proceed: true }));
+  }, 30_000);
+});
+
+describe("5: focus after a prompt closes goes to the opener, else what replaced it, else the main region; never the body", () => {
+  it("the opener still connected: Escape returns focus to it", async () => {
+    await renderSheet();
+    await applyEdit();
+    fireEvent.click(screen.getByTestId("stage-tab-model-tree"));
+    native(true);
+    const opener = screen.getByTestId("run-sheet-add-row");
+    act(() => opener.focus());
+    const id = closeRequest("quit");
+    await screen.findByTestId("unsaved-changes-prompt");
+    fireEvent.keyDown(window, { key: "Escape" });
+    await waitFor(() => expect(answer(id)).toEqual({ requestId: id, proceed: false }));
+    await waitFor(() => expect(opener).toHaveFocus());
+  }, 30_000);
+
+  it("a cell editor the prompt replaced (it commits on losing focus): Escape returns focus to its cell", async () => {
+    await renderSheet();
+    const { row, input } = typeWithoutCommitting("21.75");
+    expect(input).toHaveFocus();
+    native(true);
+    const id = closeRequest("quit");
+    await screen.findByTestId("unsaved-changes-prompt");
+    fireEvent.keyDown(window, { key: "Escape" });
+    await waitFor(() => expect(answer(id)).toEqual({ requestId: id, proceed: false }));
+    await waitFor(() => expect(document.activeElement).not.toBe(document.body));
+    expect(cell(row, "dx").contains(document.activeElement)).toBe(true);
+  }, 30_000);
+
+  it("the quit-while-busy prompt: Keep waiting returns focus to its opener, not the body", async () => {
+    await renderSheet();
+    queueChange(1);
+    fireEvent.click(screen.getByTestId("stage-tab-model-tree"));
+    native(true);
+    const opener = screen.getByTestId("run-sheet-add-row");
+    act(() => opener.focus());
+    host.pendingSave = deferred();
+    const id = closeRequest("quit");
+    fireEvent.click(await screen.findByTestId("unsaved-changes-save"));
+    await waitFor(() => expect(host.saves).toHaveLength(1));
+    await waitFor(() => expect(opener).toHaveFocus());
+    act(() => { window.dispatchEvent(new CustomEvent("openpipestress-native-close-request", { detail: { requestId: id, attempt: 2, kind: "quit" } })); });
+    expect(await screen.findByTestId("quit-while-busy-detail")).toHaveTextContent("work it has not saved is lost");
+    fireEvent.click(screen.getByTestId("quit-while-busy-wait"));
+    await waitFor(() => expect(screen.queryByTestId("quit-while-busy-prompt")).not.toBeInTheDocument());
+    await waitFor(() => expect(opener).toHaveFocus());
+    await act(async () => { host.pendingSave!.resolve(undefined); });
+    await waitFor(() => expect(answer(id)).toEqual({ requestId: id, proceed: true }));
   }, 30_000);
 });

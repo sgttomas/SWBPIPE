@@ -638,7 +638,13 @@ export function useWorkspaceSession() {
   // (re-registered on it) when the rename publishes a model revision; and the batches it could not
   // keep live (a generated plan bound to the old model's hash), for the save's sentence.
   const renameRebase = useRef<{ to: PreviewModel; hash: ModelHashEvidence } | null>(null);
-  const renameWithdrawn = useRef<string[]>([]);
+  const renameWithdrawn = useRef<{ model: PreviewModel; ids: string[] } | null>(null);
+  /** The batches the rename of `model` withdrew, said once, by the save of that renamed model. */
+  function takeRenameWithdrawn(model: PreviewModel): string[] {
+    const taken = renameWithdrawn.current;
+    renameWithdrawn.current = null;
+    return taken && taken.model === model ? taken.ids : [];
+  }
   const storedRecordsRef = useRef<{ projectId: string; records: readonly unknown[] } | null>(null);
   const refusalCache = useRef(new Map<string, string | null>());
   function refusalOf(key: string, record: unknown): string | null {
@@ -2288,7 +2294,6 @@ export function useWorkspaceSession() {
         continue;
       }
       batchRegistrations.current.delete(entry.key);
-      if (rebase) renameWithdrawn.current.push(entry.batch.batch_id);
       retired.set(entry.key, rebase ? RENAME_WITHDRAWN_NOTICE : RETIRED_BATCH_NOTICE);
     }
     setQueuedBatches((current) => current.map((entry) => rebased.get(entry.key) ?? (retired.has(entry.key) && !entry.retired ? { ...entry, retired: retired.get(entry.key)! } : entry)));
@@ -3596,6 +3601,12 @@ export function useWorkspaceSession() {
     // The queued batches are the same work on the same document: they are re-registered on the renamed
     // model when its revision retires the old basis (`retireStaleBatchRegistrations`).
     renameRebase.current = renamedHash ? { to: renamed, hash: renamedHash } : null;
+    // What the rename cannot keep live is known now, for the save's sentence, whenever its revision
+    // retires them: a batch bound to the old model's hash (or every batch, if the renamed model's hash
+    // could not be computed).
+    renameWithdrawn.current = { model: renamed, ids: [...batchRegistrations.current.values()]
+      .filter(({ entry }) => !renamedHash || bindsSourceModelHash(entry.batch))
+      .map(({ entry }) => entry.batch.batch_id) };
     commitModel(renamed);
     // The same work under a new id: a decision taken before the rename still holds.
     if (previous) renamedModels.current.set(renamed, previous);
@@ -3812,7 +3823,7 @@ export function useWorkspaceSession() {
       setSelectedReviewTarget(created.selected_review_target ?? null);
       setProjectEnvelopeHash(created.project_envelope_hash ?? null);
       setModelDocumentVersion(created.model_document_version ?? null);
-      setProjectMessage(`${created.summary.message}${writtenStoredProposalSentence(unadmitted, { projectId: requestModel.project.id, generation, kept: false, replacedWhole: true })}${savedWorkSentence(savedQueue, unappliedWork(), renameWithdrawn.current.splice(0))}`);
+      setProjectMessage(`${created.summary.message}${writtenStoredProposalSentence(unadmitted, { projectId: requestModel.project.id, generation, kept: false, replacedWhole: true })}${savedWorkSentence(savedQueue, unappliedWork(), takeRenameWithdrawn(requestModel))}`);
       setProjectOperation("create");
       void autosave.afterProjectSaved(created.summary.project_id, returnedModelHash?.value ?? null);
     } catch (error) {
@@ -4915,7 +4926,7 @@ export function useWorkspaceSession() {
       setSelectedReviewTarget(saved.selected_review_target ?? null);
       setProjectEnvelopeHash(saved.project_envelope_hash ?? null);
       setModelDocumentVersion(saved.model_document_version ?? null);
-      setProjectMessage(`${saved.summary.message}${writtenStoredProposalSentence(unadmitted, { projectId: requestModel.project.id, generation, kept, replacedWhole: keepStoredProposal && !kept })}${savedWorkSentence(savedQueue, unappliedWork(), renameWithdrawn.current.splice(0))}`);
+      setProjectMessage(`${saved.summary.message}${writtenStoredProposalSentence(unadmitted, { projectId: requestModel.project.id, generation, kept, replacedWhole: keepStoredProposal && !kept })}${savedWorkSentence(savedQueue, unappliedWork(), takeRenameWithdrawn(requestModel))}`);
       setProjectOperation("save");
       void autosave.afterProjectSaved(saved.summary.project_id, returnedModelHash?.value ?? null);
     } catch (error) {

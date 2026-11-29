@@ -5,6 +5,7 @@ const invokeMock = vi.hoisted(() => vi.fn());
 vi.mock("@tauri-apps/api/core", async () => ({ invoke: (await import("../../test/nativeIngress")).ingressDecodingInvoke(invokeMock) }));
 
 import fixtureJson from "../../../../../fixtures/model_operations/run_sheet_authoring.json";
+import mbfRepliesJson from "../../../../../fixtures/caepipe_mbf/invented/desktop_import/import_replies.json";
 import { App } from "../../App";
 import * as previewService from "../../services/previewService";
 import type { EditorOperationIntent, PreviewModel } from "../../types";
@@ -14,6 +15,7 @@ import { RUN_SHEET_TIMING } from "../model-tree/runSheet/RunSheet";
 import { buildGridOperationIntent, type GridColumn } from "../workspace/table/modelTableAdapter";
 import { makeRichIntent } from "../rich-authoring/formSupport";
 import { useModelledVisibility } from "../../test-support/modelledVisibility";
+import { computeModelHash } from "../../services/hashService";
 import { deferred, installWorkLossHost, storedEnvelope, type WorkLossHost } from "../../test-support/workLossHost";
 
 // DEL-07-11 REQ-006, AC-006, VER-006: no entered work is lost without the person having been
@@ -271,6 +273,96 @@ describe("VER-006: every replacing command and window close, in every state with
     const id = closeRequest("quit");
     await waitFor(() => expect(answer(id)).toEqual({ requestId: id, proceed: true }));
     expect(screen.queryByTestId("unsaved-changes-prompt")).not.toBeInTheDocument();
+  }, 30_000);
+});
+
+
+// The two routes that reach the guard through another dialog (autosave recovery, MBF adoption), and on
+// every route the effect of each choice: Discard and Save first go ahead and replace (or close), Save
+// first only after its save, and Cancel keeps everything (the matrix above, and below for the two).
+const mbfReplies = mbfRepliesJson as { replies: Record<string, string> };
+const MBF_ADOPTED = JSON.parse(mbfReplies.replies["bound-adopt"]).document.project.id as string;
+const AUTOSAVE = { file_name: "auto-1.json", slot: "slot-1", written_unix_millis: 1790000000000, model_hash: `sha256:${"d".repeat(64)}`, byte_count: 2048 };
+/** The state Open State reads: the working project's model with node:A moved, under its own hash. */
+async function stateRead() {
+  const model = structuredClone(fixture.basis_model);
+  model.nodes.find((node) => node.id === "node:A")!.position.y = 9;
+  const hash = await computeModelHash(model);
+  return { state: { ...STATE, model_hash: hash!.value }, record: {}, model, model_document_version: { status: "current" } };
+}
+/** The commands every route reaches; autosaves are listed only for the recovery route (a listed autosave
+ * is offered at once, and the offer holds the other commands). */
+async function installRoutes(autosaves: boolean) {
+  const read = await stateRead();
+  host.states = [read.state];
+  host.document = { outcome: "opened", file_name: "invented-other.json", byte_count: 1, schema_status: "current", document: structuredClone(OTHER) };
+  let epoch = 0;
+  const base = invokeMock.getMockImplementation()!;
+  invokeMock.mockImplementation(async (command: string, args: Record<string, unknown> = {}) => {
+    switch (command) {
+      case "get_autosave_settings": return { settings: { autosave_minutes: 5, backup_folder: null, backup_keep: null }, source: "default", status: null };
+      case "list_project_autosaves": return { outcome: "listed", entries: autosaves ? [AUTOSAVE] : [], not_listed: 0 };
+      case "read_project_autosave": return { outcome: "read", ...AUTOSAVE, document: structuredClone(OTHER) };
+      case "cancel_mbf_import": return { cancelled: 0, too_late: 0, epoch: ++epoch, retirement_id: args.retirementId };
+      case "open_mbf_import": return JSON.parse(mbfReplies.replies["bound-open"]);
+      case "adopt_mbf_import": return JSON.parse(mbfReplies.replies["bound-adopt"]);
+      case "read_model_state": return structuredClone(read);
+      default: return base(command, args);
+    }
+  });
+}
+const createBlank = async () => { fireEvent.click(await screen.findByTestId("project-units-create")); };
+const ROUTES: Array<{ name: string; start: () => Promise<number | null> | number | null; effect: (id: number | null) => Promise<void> }> = [
+  { name: "Open Most Recent Local Project", start: () => { menu("file.open-local"); return null; }, effect: async () => { await waitFor(() => expect(session.model.model!.project.id).toBe(OTHER.project.id)); } },
+  { name: "Open Model Document", start: () => { menu("file.open-model"); return null; }, effect: async () => { await waitFor(() => expect(session.model.model!.project.id).toBe(OTHER.project.id)); } },
+  { name: "New Blank", start: () => { menu("file.new-blank"); return null; }, effect: async () => { await createBlank(); await waitFor(() => expect(session.model.model!.nodes).toHaveLength(0)); } },
+  { name: "the blank load and reference model", start: () => { act(() => { session.project.requestBlankProject("load_state"); }); return null; }, effect: async () => { await createBlank(); await waitFor(() => expect(session.model.model!.project.id).not.toBe(fixture.basis_model.project.id)); } },
+  { name: "Open State", start: () => { act(() => { void session.project.history.openState(STATE.state_id); }); return null; }, effect: async () => { await waitFor(() => expect(session.model.model!.nodes.find((node) => node.id === "node:A")!.position.y).toBe(9)); } },
+  { name: "native Quit", start: () => closeRequest("quit"), effect: async (id) => { await waitFor(() => expect(answer(id!)).toEqual({ requestId: id, proceed: true })); } },
+  { name: "window close", start: () => closeRequest("window"), effect: async (id) => { await waitFor(() => expect(answer(id!)).toEqual({ requestId: id, proceed: true })); } },
+  { name: "a saved project's row", start: async () => { menu("file.list-local"); const row = await screen.findByTestId(`project-saved-open-${OTHER.project.id}`); await waitFor(() => expect(row).toBeEnabled()); fireEvent.click(row); return null; }, effect: async () => { await waitFor(() => expect(session.model.model!.project.id).toBe(OTHER.project.id)); } },
+  // A listed autosave is offered at once (the offer reads it to describe it); its Open is the route.
+  { name: "autosave recovery", start: async () => { if (!screen.queryByTestId("autosave-recovery-open")) { menu("file.list-local"); fireEvent.click(await screen.findByTestId("project-recover-autosave")); } fireEvent.click(await screen.findByTestId("autosave-recovery-open")); return null; }, effect: async () => { await waitFor(() => expect(session.model.model!.project.id).toBe(OTHER.project.id)); } },
+  { name: "MBF adoption", start: async () => { menu("file.import-mbf"); const adopt = await screen.findByTestId("mbf-import-adopt"); await waitFor(() => expect(adopt).toBeEnabled()); fireEvent.click(adopt); return null; }, effect: async () => { await waitFor(() => expect(session.model.model!.project.id).toBe(MBF_ADOPTED)); } },
+];
+
+describe("VER-006: every route, the effect of each choice (autosave recovery and MBF adoption included)", () => {
+  it.each(ROUTES.flatMap((route) => (["discard", "save"] as const).map((choice) => ({ ...route, choice }))))("$name, $choice: the route goes ahead and does what it does", async ({ name, start, effect, choice }) => {
+    await renderSheet();
+    await installRoutes(name === "autosave recovery");
+    queueChange();
+    fireEvent.click(screen.getByTestId("stage-tab-model-tree"));
+    native(true);
+    await act(async () => { await session.project.history.refreshStates(); });
+    const id = await start();
+    expect(await screen.findByTestId("unsaved-changes-queued")).toHaveTextContent("1 queued change is not saved");
+    fireEvent.click(screen.getByTestId(`unsaved-changes-${choice}`));
+    await effect(id);
+    // Save first saved the queued change before the route went ahead; Discard saved nothing.
+    const saves = invokeMock.mock.calls.filter(([command]) => command === "save_local_project");
+    expect(saves).toHaveLength(choice === "save" ? 1 : 0);
+    if (choice === "save") expect((saves[0][1] as { request: { editor_intents: unknown[] } }).request.editor_intents).toHaveLength(1);
+  }, 30_000);
+
+  it.each(ROUTES.filter((route) => route.name === "autosave recovery" || route.name === "MBF adoption"))("$name, Cancel: nothing is read or adopted, and everything is kept", async ({ name, start }) => {
+    await renderSheet();
+    await installRoutes(name === "autosave recovery");
+    queueChange();
+    fireEvent.click(screen.getByTestId("stage-tab-model-tree"));
+    native(true);
+    await start();
+    await screen.findByTestId("unsaved-changes-prompt");
+    // The recovery offer reads its record to describe it (again once it is shown again); an adoption is
+    // the replacing call. Either way the working model and its queue stay.
+    const replacing = () => invokeMock.mock.calls.filter(([command]) => command === "adopt_mbf_import").length;
+    const before = replacing();
+    expect(screen.getByTestId("unsaved-changes-cancel")).toHaveFocus();
+    fireEvent.keyDown(window, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByTestId("unsaved-changes-prompt")).not.toBeInTheDocument());
+    await settle();
+    expect(replacing()).toBe(before);
+    expect(session.model.model!.project.id).toBe(fixture.basis_model.project.id);
+    expect(session.operations.editorIntents).toHaveLength(1);
   }, 30_000);
 });
 

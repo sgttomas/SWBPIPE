@@ -51,6 +51,41 @@
   const text = (id, root) => byTestId(id, root)?.textContent?.replace(/\s+/g, " ").trim() ?? null;
   const menu = (commandId) => call("native_smoke_menu", { commandId });
   const visible = (element) => Boolean(element && element.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }));
+  // What a picture made now shows of `root`, as text: the text of elements that are rendered, not inside a closed
+  // details (its own summary excepted), and whose place is inside the window and inside every ancestor that clips
+  // what overflows it (a scrolled table's cells out of view are not read). Null when none is shown. The notes of
+  // the save-and-reopen journeys read the window only through this.
+  function seenText(root) {
+    if (!root || !visible(root)) return null;
+    const parts = [];
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const words = node.textContent.replace(/\s+/g, " ").trim();
+      const parent = node.parentElement;
+      // Text kept for assistive technology only (`.visually-hidden`) is not in the picture.
+      if (!words || !parent || !visible(parent) || parent.closest(".visually-hidden")) continue;
+      const closed = parent.closest("details:not([open])");
+      if (closed && parent.closest("summary")?.parentElement !== closed) continue;
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      const box = range.getBoundingClientRect();
+      if (box.width === 0 || box.height === 0 || !insideClips(parent, box)) continue;
+      parts.push(words);
+    }
+    return parts.join(" ").replace(/\s+/g, " ").trim() || null;
+  }
+  /** Whether the middle of `box` lies inside the window and inside every ancestor of `element` that clips overflow. */
+  function insideClips(element, box) {
+    const x = (box.left + box.right) / 2, y = (box.top + box.bottom) / 2;
+    if (x < 0 || y < 0 || x > window.innerWidth || y > window.innerHeight) return false;
+    for (let node = element; node && node !== document.documentElement; node = node.parentElement) {
+      const style = getComputedStyle(node);
+      if (!/(auto|scroll|hidden|clip)/.test(`${style.overflowX} ${style.overflowY}`)) continue;
+      const clip = node.getBoundingClientRect();
+      if (x < clip.left || x > clip.right || y < clip.top || y > clip.bottom) return false;
+    }
+    return true;
+  }
   const disabledReason = (element) => {
     const described = element.getAttribute("aria-describedby");
     const fromIds = described ? described.split(/\s+/).map((id) => document.getElementById(id)?.textContent ?? "").join(" ").trim() : "";
@@ -652,7 +687,11 @@
 
   // A prepared project (run.mjs JOURNEYS `place` and `open`): the files were placed in the home before the app
   // started; it is opened here by the File menu, as a person opens it. One step, "opened".
-  async function openPrepared(journey, plan, what) {
+  /** `seenOnly`: the note reads only what the step's picture shows (`seenText`); the open's outcome is waited for on
+   * the Project page's line either way. */
+  async function openPrepared(journey, plan, what, { seenOnly = false } = {}) {
+    const outcome = (shown) => !seenOnly ? shown
+      : seenText(byTestId("local-project-message")) ?? `the open ended; its line is on the Project page, not in this picture; the model tree: ${seenText(byTestId(`tree-row-project-${encodeURIComponent(open.project_id)}`)) ?? "(not shown)"}`;
     const open = plan.open;
     if (!open) throw new Error("the journey declares nothing to open");
     if (open.by === "model-document") {
@@ -667,7 +706,7 @@
         }, T.step);
         if (!shown.includes("Opened model document")) throw new Error(shown);
         await waitFor("the opened project in the model tree", () => byTestId(`tree-row-project-${encodeURIComponent(open.project_id)}`), T.step);
-        return shown;
+        return outcome(shown);
       });
     } else if (open.by === "local-project") {
       await journey.step("opened", `File > Open Most Recent Local Project of ${what}, from the store placed in the home`, async () => {
@@ -675,7 +714,7 @@
         await menu("file.open-local");
         const shown = await waitFor("the open's outcome", () => { const now = text("local-project-message") ?? ""; return now && now !== before ? now : null; }, T.step);
         if (open.project_id) await waitFor("the opened project in the model tree", () => byTestId(`tree-row-project-${encodeURIComponent(open.project_id)}`), T.ui).catch(() => { throw new Error(shown); });
-        return shown;
+        return outcome(shown);
       });
     } else {
       throw new Error(`the journey declares an unknown way to open: ${open.by}`);
@@ -893,13 +932,14 @@
   async function saveAndReopen(journey, plan) {
     const saved = plan.open?.project_id ?? plan.bundled_project_id;
     const savedRow = () => byTestId(`tree-row-project-${encodeURIComponent(saved)}`);
-    const shownText = (id, root) => { const item = byTestId(id, root); return visible(item) ? item.textContent.replace(/\s+/g, " ").trim() : null; };
+    // Every note reads the window through `seenText`: what the step's picture shows.
+    const shownText = (id, root) => seenText(byTestId(id, root));
     // The toolbar, which is on every screen: the project's name, and the save, backup, autosave and opening statuses.
     // The save note shows a short line; its full sentence is its title and accessible text, not on screen.
-    const noteShown = () => { const note = byTestId("toolbar-save-not-kept"); return visible(note) ? (note.querySelector('[aria-hidden="true"]')?.textContent ?? note.textContent).replace(/\s+/g, " ").trim() : null; };
+    const noteShown = () => shownText("toolbar-save-not-kept");
     const toolbarSays = () => [...["toolbar-project-name", "autosave-status", "backup-status", "toolbar-opening-status"].map((id) => shownText(id)), noteShown()].filter(Boolean).join(" · ");
     const prompted = () => { const prompt = byTestId("unsaved-changes-prompt"); return visible(prompt) ? prompt : null; };
-    const promptSays = (prompt) => `${prompt.querySelector("h2")?.textContent?.trim() ?? ""}: ${text("unsaved-changes-detail") ?? ""} Buttons: ${[...prompt.querySelectorAll("button")].map((button) => button.textContent.replace(/\s+/g, " ").trim()).join(" | ")}`;
+    const promptSays = (prompt) => seenText(prompt) ?? "(the prompt shows no text)";
     const toRunSheet = async () => {
       await closeOverlays();
       await press("rail-stage-model");
@@ -910,7 +950,7 @@
       return control("run-sheet", { timeoutMs: T.ui });
     };
     await journey.step("first-open", "The application as first opened, with its demonstration model");
-    if (plan.open) await openPrepared(journey, plan, "the model to save");
+    if (plan.open) await openPrepared(journey, plan, "the model to save", { seenOnly: true });
     let runAt = 0;
     await journey.step("run", "Run pressed", async () => { runAt = Date.now(); return pressRun(); });
     await journey.step("solved", "The solve, once it ended", async () => `${await awaitSolve()} (${Math.round((Date.now() - runAt) / 100) / 10} s after Run)`);
@@ -938,7 +978,7 @@
       await showSection("project");
       const list = await control("project-saved-list", { timeoutMs: T.ui });
       await waitFor("the saved projects listed", () => list.querySelector("button"), T.ui);
-      return [...list.querySelectorAll("li")].map((item) => item.textContent.replace(/\s+/g, " ").trim()).join(" | ");
+      return [...list.querySelectorAll("li")].map((item) => seenText(item)).filter(Boolean).join(" | ");
     });
     let pressedAt = 0;
     await journey.step("reopen-from-list", "The saved project's row pressed in the Project page's list: what the window says at once", async () => {
@@ -948,7 +988,8 @@
       pressedAt = started;
       await sleep(300);
       // Read from the page at that moment. The step's picture is made after the read and may show the project already open.
-      return `a third of a second after the press, the Project page says: ${projectMessage() === before ? "nothing new" : projectMessage()}; the row reads: ${text(`project-saved-open-${saved}`) ?? "(row gone)"}; the toolbar: ${toolbarSays()} (read from the page then; the picture may show the project already open)`;
+      const line = shownText("local-project-message");
+      return `read a third of a second after the press, and not in the picture, which is made later and may show the project already open: the Project page said: ${line && projectMessage() !== before ? line : "nothing new"}; the row read: ${shownText(`project-saved-open-${saved}`) ?? "(not shown)"}; the toolbar: ${toolbarSays()}`;
     });
     await journey.step("reopened", "The saved project, once it opened", async () => {
       const opened = await waitFor("the saved project in the model tree", savedRow, T.step).then(() => true, () => false);
@@ -966,7 +1007,7 @@
       await openStage("results");
       const section = await waitFor("the Results section", () => { const item = byTestId("workspace-section-results"); return visible(item) ? item : null; }, T.ui);
       await sleep(1500);
-      return section.textContent.replace(/\s+/g, " ").trim().slice(0, 300);
+      return (seenText(section) ?? "").slice(0, 300);
     });
     await journey.step("enter-again-queued", "A bend's SIF typed in the Inspector and added to the review queue: a value only the person enters", async () => {
       await closeOverlays();
@@ -996,7 +1037,7 @@
       await settle();
       await press("queue-editor-intent");
       await sleep(400);
-      return `the component chosen: ${row.textContent.replace(/\s+/g, " ").trim().slice(0, 80)}; the Inspector says: ${shownText("editor-intent-panel")?.slice(0, 200) ?? ""}`;
+      return `the component chosen: ${(seenText(row) ?? "(not shown)").slice(0, 80)}; the Inspector says: ${shownText("editor-intent-panel")?.slice(0, 200) ?? "(not shown)"}`;
     });
     await journey.step("quit-with-enter-again", "Quit asked with that change queued: what the window asks of a change whose value must be entered again", async () => {
       await log("quit requested with a queued change whose stored record cannot be queued again");
@@ -1026,7 +1067,7 @@
       await press("rail-stage-model");
       await menu("file.list-local");
       const list = await waitFor("the saved projects on the Project page", () => { const item = byTestId("project-saved-list"); return visible(item) && item.querySelector("button") ? item : null; }, T.step);
-      return [...list.querySelectorAll("li")].map((item) => item.textContent.replace(/\s+/g, " ").trim()).join(" | ");
+      return [...list.querySelectorAll("li")].map((item) => seenText(item)).filter(Boolean).join(" | ");
     });
     let typingCell = null;
     await journey.step("typing-cell", "The run sheet: a row added and a value being typed into its dX cell, the editor still open", async () => {
@@ -1064,7 +1105,7 @@
       }
       const row = typingCell?.closest("tr");
       if (!row || !/2\.5/.test(row.textContent)) throw new Error(`the typed value is not in the row after Cancel: ${row?.textContent?.replace(/\s+/g, " ").trim() ?? "(row gone)"}`);
-      return `${how}; the row reads: ${row.textContent.replace(/\s+/g, " ").trim().slice(0, 120)}; the footer says: ${shownText("run-sheet-queue-reason") ?? ""}`;
+      return `${how}; the row reads: ${(seenText(row) ?? "(not shown)").slice(0, 120)}; the footer says: ${shownText("run-sheet-queue-reason") ?? "(not shown)"}`;
     });
     await journey.step("save-with-draft", "File > Save Local Project with the drafted row unqueued: what the toolbar says beside it", async () => {
       const before = projectMessage();
@@ -1072,7 +1113,7 @@
       // The save's outcome is waited for on the Project page's line; the note reads only what this screen shows.
       await waitFor("the save's outcome", () => { const now = projectMessage(); return now && now !== before ? now : null; }, T.save).catch(() => null);
       await waitFor("the toolbar's save status", noteShown, T.ui).catch(() => null);
-      return `the toolbar: ${toolbarSays()}; the run sheet footer says: ${shownText("run-sheet-queue-reason") ?? ""}`;
+      return `the toolbar: ${toolbarSays()}; the run sheet footer says: ${shownText("run-sheet-queue-reason") ?? "(not shown)"}`;
     });
     await journey.step("quit-with-draft", "Quit asked with the drafted row unqueued: what the window asks", async () => {
       await log("quit requested with a drafted, unqueued run sheet row");
@@ -1085,6 +1126,33 @@
       await waitFor("the prompt closed", () => !byTestId("unsaved-changes-prompt"), T.ui);
       await showSection("project");
       return `the Project page says: ${shownText("local-project-message") ?? "(not shown)"}; the toolbar: ${toolbarSays()}`;
+    });
+    // The prompt follows the work while it is open: the drafted row queued (its batch is checked and registered after
+    // the press) and Quit asked at once. While the batch is checked the row is the sheet's (a drafted row); once it is
+    // registered it is a queued change, and the open prompt says so.
+    let queued = false;
+    await journey.step("queue-then-quit", "The run sheet's Source entered, Queue rows pressed and Quit asked at once: what the prompt said first", async () => {
+      await toRunSheet();
+      const source = document.querySelector('input[aria-label="Run sheet source"]');
+      if (source && !source.value) { setValue(source, "Walkthrough source (invented)"); await settle(); await sleep(300); }
+      const queue = byTestId("run-sheet-queue");
+      if (!queue || queue.disabled) return `Queue rows is not available: ${shownText("run-sheet-queue-reason") ?? disabledReason(queue ?? document.body)}; nothing was queued`;
+      acting(queue, "run-sheet-queue").click();
+      await call("native_smoke_request_close", { kind: "quit" });
+      const prompt = await waitFor("the prompt", prompted, 15000);
+      queued = true;
+      return `read when the prompt first showed, and not in the picture, which is made later and may show it already updated: ${promptSays(prompt)}`;
+    });
+    await journey.step("prompt-updated", "The same prompt once the batch was registered: it says the queued change, without being reopened", async () => {
+      if (!queued) return "skipped: nothing was queued";
+      const prompt = await waitFor("the prompt naming the queued change", () => { const open = prompted(); return open && byTestId("unsaved-changes-queued", open) ? open : null; }, T.ui).catch(() => prompted());
+      return prompt ? promptSays(prompt) : "the prompt is no longer open";
+    });
+    await journey.step("queued-after-save", "Cancel: the change queued after the last save, and what the toolbar says of it", async () => {
+      if (prompted()) await press("unsaved-changes-cancel", { root: prompted() });
+      await waitFor("the prompt closed", () => !byTestId("unsaved-changes-prompt"), T.ui);
+      await sleep(300);
+      return `the toolbar: ${toolbarSays()}`;
     });
   }
 
