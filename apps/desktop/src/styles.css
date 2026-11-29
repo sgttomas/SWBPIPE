@@ -2256,7 +2256,7 @@ fieldset.viewport-intent-controls {
 /* The case editor's Hydrostatic test section: each held-supports choice on its own line, its
    explanation under its name; the section's own paragraphs keep the page's measure. */
 .load-hydrostatic-test { display: grid; gap: var(--space-3); min-width: 0; }
-.load-hydrostatic-test > button, .load-hydrostatic-test-needs > button { justify-self: start; }
+.load-hydrostatic-test > button { justify-self: start; }
 .load-hydrostatic-test p { margin: 0; max-width: 46rem; }
 .app-shell .load-hydrostatic-test fieldset { display: grid; gap: var(--space-3); margin: 0; max-width: 46rem; }
 .load-hydrostatic-test-choice { display: grid; grid-template-columns: auto 1fr; column-gap: var(--space-2); align-items: baseline; }

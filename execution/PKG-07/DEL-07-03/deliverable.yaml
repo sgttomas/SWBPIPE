@@ -192,3 +192,5 @@ checks:
 - apps/desktop/e2e/r2-smoke.spec.ts
 - apps/desktop/src/features/condition-sets/conditionSets.engine.test.tsx
 - apps/desktop/src/features/condition-sets/conditionSetSurfaces.engine.test.tsx
+- apps/desktop/src/features/load-cases/hydrostaticTest.engine.test.tsx
+- apps/desktop/src/features/self-weight-authoring/SelfWeightExistingCase.test.tsx

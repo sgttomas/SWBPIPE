@@ -221,3 +221,5 @@ checks:
 - apps/desktop/src/features/results/ResultsPanel.numericalHealth.test.tsx
 - apps/desktop/src/features/results/numericalHealth.test.ts
 - apps/desktop/src/features/results/numericalHealthText.test.ts
+- apps/desktop/src/features/results/hydrostaticTestMark.test.tsx
+- apps/desktop/src/features/results/hydrostaticTestCaseCell.test.tsx

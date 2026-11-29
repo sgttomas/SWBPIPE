@@ -91,7 +91,7 @@ export function testCaseMarkFor(contractEvidence: unknown, basis: ResultBasisRef
   return testCaseMarks(contractEvidence).get(basis.ref_id) ?? null;
 }
 
-const short = (ref: string) => ref.replace(/^[A-Za-z_]+:/, "") || ref;
+// Ids are shown as the result record gives them: stripping a prefix can make distinct ids look alike.
 const NOT_STATED = "is not stated in the result record";
 
 function heldText(mark: TestCaseMark): string {
@@ -100,12 +100,12 @@ function heldText(mark: TestCaseMark): string {
     if (!refs.stated) return `The result record states that no support is held; its list of held supports ${NOT_STATED}.`;
     return refs.value.length === 0
       ? "No supports held: every support acts as in any other case."
-      : `The result record states that no support is held, yet lists ${refs.value.map(short).join(", ")} as held; the record does not state its held supports consistently.`;
+      : `The result record states that no support is held, yet lists ${refs.value.join(", ")} as held; the record does not state its held supports consistently.`;
   }
   if (!refs.stated) return `Springs and constant-effort supports are to be held; which supports were held ${NOT_STATED}.`;
   return refs.value.length === 0
     ? "Springs and constant-effort supports are to be held; the result record lists no support held."
-    : `Held during the test: ${refs.value.map(short).join(", ")} (springs and constant-effort supports), each a rigid restraint at zero displacement on the degree of freedom it acts on, with neither its stiffness nor its force acting.`;
+    : `Held during the test: ${refs.value.join(", ")} (springs and constant-effort supports), each a rigid restraint at zero displacement on the degree of freedom it acts on, with neither its stiffness nor its force acting.`;
 }
 
 function contentsText(mark: TestCaseMark): string {
@@ -116,7 +116,7 @@ function contentsText(mark: TestCaseMark): string {
   const { groups, pipes, unreadable } = mark.contents.value;
   const further = unreadable ? ` ${unreadable === 1 ? "One further entry" : `${unreadable} further entries`} of the record ${unreadable === 1 ? "is" : "are"} not in the form the engine writes, and ${unreadable === 1 ? "its" : "their"} contents are not stated here.` : "";
   if (groups.length) {
-    return `Test contents: ${groups.map((group) => `condition ${group.key} of ${short(group.conditionSet)}, ${group.density}`).join("; ")}, in the case's own generated weight (${pipes} ${pipes === 1 ? "pipe" : "pipes"}).${further}`;
+    return `Test contents: ${groups.map((group) => `condition ${group.key} of set ${group.conditionSet} at ${group.density}`).join("; ")}, in the case's own generated weight, over its ${pipes} ${pipes === 1 ? "pipe" : "pipes"}.${further}`;
   }
   if (unreadable) return `Test contents: ${condition ?? "the condition is not stated in the result record"}; the record's per-pipe ${unreadable === 1 ? "entry is" : "entries are"} not in the form the engine writes, so which pipes took them and at what density is not stated here.`;
   return condition ? `Test contents: ${condition}; the result record lists no pipe that took them.` : "The result record states no test contents.";

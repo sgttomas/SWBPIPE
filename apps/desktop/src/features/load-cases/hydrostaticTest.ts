@@ -66,68 +66,98 @@ export type CaseNeed = Readonly<{
   findings: readonly Diagnostic[];
 }>;
 
-/** What a load case holds that another case would need in its place, read from the model: its loads
- * (its own generated weight apart), its pressure regions, its analysis state and load sources, its
- * condition use and test mark, and what names it (combinations, the pressure-elongation setting). */
-export type CaseHoldings = Readonly<{
-  loads: readonly string[];
-  generatedWeight: number;
-  pressureRegions: number;
-  analysisState: boolean;
-  loadSources: number;
-  conditionUse: boolean;
-  testCondition: boolean;
-  combinations: readonly string[];
-  pressureElongation: boolean;
-}>;
+/** The self-weight plan's methods (`core/product_physics/src/self_weight.rs`: `GENERATED_METHOD`, a pipe's
+ * weight; `COMPONENT_WEIGHT_METHOD`, a component's). */
+export const PLAN_WEIGHT_METHODS: ReadonlySet<string> = new Set(["pipe_mass_per_length_times_explicit_axis_acceleration/v2", "component_weight_at_center_of_gravity_global_offset/v1"]);
 
-const GENERATED_WEIGHT = /^load:self-weight:/;
+/** Whether a load is the case's own generated weight, as the engine tells one: the method its provenance
+ * states is one of the plan's, and its id is the one the plan forms for this case
+ * (`load:self-weight:<length>:<case>:…`, `hydrostatic.rs` `generated_id`). A manual override, a legacy
+ * weight, a weight generated for another case, or any load given such an id by hand is not. */
+export function isOwnGeneratedWeight(load: unknown, caseId: string): boolean {
+  if (!load || typeof load !== "object") return false;
+  const record = load as { id?: unknown; provenance?: unknown };
+  if (typeof record.id !== "string" || !record.id.startsWith(`load:self-weight:${caseId.length}:${caseId}:`) || typeof record.provenance !== "string") return false;
+  try {
+    const method = (JSON.parse(record.provenance) as { method?: unknown }).method;
+    return typeof method === "string" && PLAN_WEIGHT_METHODS.has(method);
+  } catch {
+    return false;
+  }
+}
 
-export function caseHoldings(model: PreviewModel, caseId: string): CaseHoldings | null {
-  const loadCase = model.load_cases.find((item) => item.id === caseId);
-  if (!loadCase) return null;
-  const ids = (loadCase.primitive_loads ?? []).map((load) => String((load as { id?: unknown }).id ?? ""));
-  const state = loadCase.analysis_state as { load_sources?: unknown[] } | null | undefined;
+const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+const ids = (refs: readonly string[]) => namedList(refs);
+
+/** For every member of a load case (the model schema's LoadCase): what a new case started in the
+ * self-weight plan needs of it and how it is carried across, or null where the new case gets it from the
+ * plan or the case does not hold it. Typed over every key of the load case, so a member added to the type
+ * is a compile error here; the test holds the list to the schema's members. */
+export const HOLDING_MEMBERS: { readonly [K in keyof Required<LoadCase>]: (loadCase: LoadCase) => string | null } = {
+  id: () => null, // the new case has its own, entered in the plan
+  label: () => null, // entered in the plan
+  provenance: () => null, // entered in the plan
+  kind: (loadCase) => `its kind, ${loadCase.kind}, and status, ${loadCase.status}, set again in Case`,
+  status: () => null, // said with the kind
+  tags: (loadCase) => (loadCase.tags?.length ? `its tags (${loadCase.tags.join(", ")}), entered again in its properties` : null),
+  notes: (loadCase) => (loadCase.notes ? "its notes, entered again in its properties" : null),
+  primitive_loads: (loadCase) => {
+    const other = (loadCase.primitive_loads ?? []).filter((load) => !isOwnGeneratedWeight(load, loadCase.id)).map((load) => String((load as { id?: unknown }).id ?? "an unnamed load"));
+    return other.length ? `its ${count(other.length, "load", "loads")} other than its own generated weight (${ids(other)}), each entered again on the new case with Add load, since no command copies loads between cases` : null;
+  },
+  pressure_regions: (loadCase) => (loadCase.pressure_regions === undefined ? null : loadCase.pressure_regions.length
+    ? `its ${count(loadCase.pressure_regions.length, "pressure region", "pressure regions")}, which Pressure on the new case can copy from ${loadCase.id}`
+    : "its pressure regions, stated as an empty list, stated again in Pressure"),
+  modulus_basis_ref: (loadCase) => (loadCase.modulus_basis_ref ? `its modulus basis, ${loadCase.modulus_basis_ref}, entered again in its properties` : null),
+  modulus_basis_temperature: (loadCase) => (loadCase.modulus_basis_temperature ? `its modulus basis temperature, ${loadCase.modulus_basis_temperature.value} ${loadCase.modulus_basis_temperature.unit}, entered again in its properties` : null),
+  equivalent_static: (loadCase) => (loadCase.equivalent_static ? "its wind or seismic generation inputs, entered again in its properties" : null),
+  analysis_state: (loadCase) => {
+    const state = loadCase.analysis_state as { load_sources?: unknown[] } | null | undefined;
+    if (state === undefined || state === null) return null;
+    const sources = Array.isArray(state.load_sources) ? state.load_sources.length : 0;
+    return `its analysis state with ${count(sources, "load source", "load sources")}, which Reference state on the new case can copy from ${loadCase.id}; the copy names ${loadCase.id}'s loads, so the new case's load sources are then made to name its own loads`;
+  },
+  condition_use: (loadCase) => {
+    const use = loadCase.condition_use;
+    if (!use) return null;
+    const parts: string[] = [];
+    if (typeof use.contents_density === "string") parts.push(`its test contents, condition ${use.contents_density}, chosen again in Conditions`);
+    const others = Object.entries(use).filter(([key]) => key !== "contents_density" || typeof use.contents_density !== "string").map(([key, value]) => `${key} ${typeof value === "string" ? value : JSON.stringify(value)}`);
+    if (others.length) parts.push(`its condition use (${others.join(", ")}), entered again in Conditions`);
+    return parts.join("; ");
+  },
+  test_condition: (loadCase) => (loadCase.test_condition ? `its test mark, ${loadCase.test_condition.held_supports === "none" ? "no supports held" : "springs and constant-effort supports held"}, set again in Hydrostatic test` : null)
+};
+
+/** The combinations that name `caseId`, by the members a combination names a case with. */
+export function combinationsNaming(model: PreviewModel, caseId: string): string[] {
   const names = (value: unknown) => value === caseId;
-  const combinations = (model.combinations ?? []).filter((combination) => {
+  return (model.combinations ?? []).filter((combination) => {
     const record = combination as unknown as Record<string, unknown>;
     return (Array.isArray(record.terms) && record.terms.some((term) => term && typeof term === "object" && names((term as Record<string, unknown>).load_case)))
       || names(record.minuend_id) || names(record.subtrahend_id)
       || (Array.isArray(record.operand_ids) && record.operand_ids.some(names));
   }).map((combination) => combination.id);
-  const elongation = (model.model_settings as { pressure_elongation?: { operating_load_cases?: unknown[] } } | undefined)?.pressure_elongation;
-  return Object.freeze({
-    loads: Object.freeze(ids.filter((id) => !GENERATED_WEIGHT.test(id))),
-    generatedWeight: ids.filter((id) => GENERATED_WEIGHT.test(id)).length,
-    pressureRegions: loadCase.pressure_regions?.length ?? 0,
-    analysisState: state !== undefined && state !== null,
-    loadSources: Array.isArray(state?.load_sources) ? state!.load_sources!.length : 0,
-    conditionUse: loadCase.condition_use !== undefined,
-    testCondition: loadCase.test_condition !== undefined,
-    combinations: Object.freeze(combinations),
-    pressureElongation: Array.isArray(elongation?.operating_load_cases) && elongation!.operating_load_cases!.includes(caseId)
-  });
 }
 
-const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
-
-/** What a new case would need of `caseId` before that case is deleted, each with how the desktop carries
- * it across, and what the deletion removes; said of the case as the model holds it. */
+/** What a new case would need of `caseId` before that case is deleted, member by member, with how each
+ * is carried across, what else names the case, and what the deletion removes. Ids are shown as the model
+ * holds them. A stored member this list does not describe is named, so the list never claims more than it covers. */
 export function replacementText(model: PreviewModel, caseId: string): string {
-  const held = caseHoldings(model, caseId);
-  const name = caseId.replace(/^[A-Za-z_]+:/, "") || caseId;
-  if (!held) return `${name} is not in the model.`;
-  const parts: string[] = [];
-  if (held.loads.length) parts.push(`its ${count(held.loads.length, "other load", "other loads")} (${namedList(held.loads)}), each entered again on the new case with Add load, since no command copies loads between cases`);
-  if (held.pressureRegions) parts.push(`its ${count(held.pressureRegions, "pressure region", "pressure regions")}, which Pressure on the new case can copy from ${name}`);
-  if (held.analysisState) parts.push(`its analysis state with ${count(held.loadSources, "load source", "load sources")}, which Reference state on the new case can copy from ${name}; the copy names ${name}'s loads, so the new case's load sources are then made to name its own loads`);
-  if (held.testCondition || held.conditionUse) parts.push("its test mark and test contents, entered again in Hydrostatic test and Conditions");
+  const loadCase = model.load_cases.find((item) => item.id === caseId);
+  if (!loadCase) return `${caseId} is not in the model.`;
+  const handlers = HOLDING_MEMBERS as Record<string, (loadCase: LoadCase) => string | null>;
+  const parts = Object.keys(handlers).map((key) => handlers[key](loadCase)).filter((part): part is string => Boolean(part));
+  const undescribed = Object.keys(loadCase).filter((key) => !Object.hasOwn(handlers, key));
+  if (undescribed.length) parts.push(`members this list does not describe (${undescribed.join(", ")}), entered again on the new case`);
   const naming: string[] = [];
-  if (held.combinations.length) naming.push(`combinations ${namedList(held.combinations)}`);
-  if (held.pressureElongation) naming.push("the pressure-elongation setting");
-  const needs = parts.length ? ` Before ${name} is deleted, the new case needs what ${name} holds: ${parts.join("; ")}.` : "";
-  const named = naming.length ? ` ${name} is named by ${naming.join(" and ")}: change each to name the new case first; the engine refuses the deletion while any names it.` : "";
-  return `${needs}${named} Deleting ${name} removes everything it holds.`.trim();
+  const combinations = combinationsNaming(model, caseId);
+  if (combinations.length) naming.push(`${combinations.length === 1 ? "combination" : "combinations"} ${ids(combinations)}`);
+  const elongation = (model.model_settings as { pressure_elongation?: { operating_load_cases?: unknown[] } } | undefined)?.pressure_elongation;
+  if (Array.isArray(elongation?.operating_load_cases) && elongation!.operating_load_cases!.includes(caseId)) naming.push("the pressure-elongation setting");
+  const needs = parts.length ? ` Before ${caseId} is deleted, the new case needs what ${caseId} holds: ${parts.join("; ")}.` : "";
+  const named = naming.length ? ` ${caseId} is named by ${naming.join(" and ")}: change each to name the new case first; the engine refuses the deletion while any names it.` : "";
+  return `${needs}${named} Deleting ${caseId} removes everything it holds.`.trim();
 }
 
 /** Where a test case has no generated weight of its own. The self-weight plan makes a new case and adds
@@ -138,10 +168,11 @@ export function newWeightCaseText(model: PreviewModel | undefined, caseId: strin
   return model ? `${lead} ${replacementText(model, caseId)}` : `${lead} Before this case is deleted, the new case needs everything this one holds, entered or copied on it; deleting this case removes everything it holds.`;
 }
 
-/** Short names for a list of references: the first few and how many more. */
+/** A list of references as given: the first few and how many more. */
 export function namedList(refs: readonly string[], shown = 6): string {
   const unique = [...new Set(refs)];
-  const head = unique.slice(0, shown).map((ref) => ref.replace(/^[A-Za-z_]+:/, ""));
+  // Ids are shown as the engine or the model gives them: stripping a prefix can make distinct ids look alike.
+  const head = unique.slice(0, shown);
   return unique.length > shown ? `${head.join(", ")} and ${unique.length - shown} more` : head.join(", ");
 }
 
@@ -172,9 +203,9 @@ function wordsFor(finding: Diagnostic, context: { model?: PreviewModel; caseId: 
       return { group: code, what: () => "The case has no generated weight of its own for the test contents to enter.", todo: newWeightCaseText(context.model, context.caseId) };
     case "LOAD_CASE_TEST_CONTENTS_SELF_WEIGHT_INVALID":
       // References: [case, load] for an unlisted or unusable load; [case, pipe, load] where the weight cannot be formed.
-      if (id.includes(":test:contents-unlisted:")) return { group: `${code}:unlisted`, what: (all) => `The case's generated weight loads ${namedList(loadsOf(all))} are not among its load sources, so the case would apply none of that weight.`, todo: "In Reference state, add each of these weight loads to the case's load sources at factor 1." };
-      if (/:test:contents:[^:]+:mass$/.test(id)) return { group: `${code}:mass`, what: (all) => `The weight with the test contents cannot be formed for pipes ${namedList(pipesOf(all))}.`, todo: "Read Details for what the self-weight calculation lacks, and supply it on the pipe or its section." };
-      return { group: `${code}:load`, what: (all) => `Weight loads ${namedList(loadsOf(all))} cannot take the test contents: each is a manual or older weight, or was generated for another case or target.`, todo: `Remove those loads from the case; removing a load removes it and its magnitude from this case. If that leaves the case without generated weight of its own: ${newWeightCaseText(context.model, context.caseId)}` };
+      if (id.includes(":test:contents-unlisted:")) return { group: `${code}:unlisted`, what: (all) => { const loads = [...new Set(loadsOf(all))]; return loads.length === 1 ? `The case's generated weight load ${namedList(loads)} is not among its load sources, so the case would apply none of that weight.` : `The case's generated weight loads ${namedList(loads)} are not among its load sources, so the case would apply none of that weight.`; }, todo: "In Reference state, add each of these weight loads to the case's load sources at factor 1." };
+      if (/:test:contents:[^:]+:mass$/.test(id)) return { group: `${code}:mass`, what: (all) => { const pipes = [...new Set(pipesOf(all))]; return `The weight with the test contents cannot be formed for ${pipes.length === 1 ? "pipe" : "pipes"} ${namedList(pipes)}.`; }, todo: "Read Details for what the self-weight calculation lacks, and supply it on the pipe or its section." };
+      return { group: `${code}:load`, what: (all) => { const loads = [...new Set(loadsOf(all))]; return loads.length === 1 ? `Weight load ${namedList(loads)} cannot take the test contents: it is a manual or older weight, or was generated for another case or target.` : `Weight loads ${namedList(loads)} cannot take the test contents: each is a manual or older weight, or was generated for another case or target.`; }, todo: `Remove such a load from the case; removing a load removes it and its magnitude from this case. If that leaves the case without generated weight of its own: ${newWeightCaseText(context.model, context.caseId)}` };
     case "LOAD_CASE_TEST_HELD_SUPPORT_DUPLICATE":
       // References: [case, the supports…, the node]. One finding per node.
       return { group: `${code}:${id}`, what: () => `Held supports ${namedList(refs.slice(1, -1))} act on one degree of freedom at node ${namedList(refs.slice(-1))}, so the split of the reaction between them is not determined.`, todo: "Keep one support on that degree of freedom (a support removed is removed from every case), or choose No supports held." };
@@ -189,17 +220,17 @@ function wordsFor(finding: Diagnostic, context: { model?: PreviewModel; caseId: 
       return { group: `${code}:${id}`, what: () => `A movement is prescribed at held support ${namedList(refs.slice(1, 2))}${refs.length > 2 ? ` (load ${namedList(refs.slice(2, 3))})` : ""}; a held support stays at zero displacement.`, todo: "Remove the movement from this case (that removes it from this case only), or choose No supports held." };
     case "OPERATING_CONDITION_SET_MISSING":
       // References: [case, pipe, "contents_density"].
-      return { group: code, what: (all) => `Pipes ${namedList(pipesOf(all))} name no condition set; the test contents are taken from each pipe's own condition set.`, todo: "Name the condition set on each of these pipes (the pipe's Condition set field)." };
+      return { group: code, what: (all) => { const pipes = [...new Set(pipesOf(all))]; return `${pipes.length === 1 ? "Pipe" : "Pipes"} ${namedList(pipes)} ${pipes.length === 1 ? "names" : "name"} no condition set; the test contents are taken from each pipe's own condition set.`; }, todo: "Name the condition set on each of these pipes (the pipe's Condition set field)." };
     case "OPERATING_CONDITION_KEY_MISSING":
       // References: [case, pipe, set, key, "contents_density"]. One group per set and key.
-      return { group: `${code}:${refs[2]}:${refs[3]}`, what: (all) => `Condition set ${namedList(refs.slice(2, 3))} has no condition ${refs[3] ?? ""}, which pipes ${namedList(pipesOf(all))} take their test contents from.`, todo: "Add the condition to that set, or name a set that has it on these pipes." };
+      return { group: `${code}:${refs[2]}:${refs[3]}`, what: (all) => { const pipes = [...new Set(pipesOf(all))]; return `Condition set ${namedList(refs.slice(2, 3))} has no condition ${refs[3] ?? ""}, which ${pipes.length === 1 ? `pipe ${namedList(pipes)} takes its` : `pipes ${namedList(pipes)} take their`} test contents from.`; }, todo: "Add the condition to that set, or name a set that has it on these pipes." };
     case "OPERATING_CONDITION_VALUE_MISSING":
-      return { group: `${code}:${refs[2]}:${refs[3]}`, what: (all) => `Condition ${refs[3] ?? ""} of set ${namedList(refs.slice(2, 3))} states no contents density (pipes ${namedList(pipesOf(all))}).`, todo: "Enter the test contents density on that condition (Condition sets)." };
+      return { group: `${code}:${refs[2]}:${refs[3]}`, what: (all) => { const pipes = [...new Set(pipesOf(all))]; return `Condition ${refs[3] ?? ""} of set ${namedList(refs.slice(2, 3))} states no contents density (${pipes.length === 1 ? "pipe" : "pipes"} ${namedList(pipes)}).`; }, todo: "Enter the test contents density on that condition (Condition sets)." };
     case "LOAD_CASE_CONDITION_USE_EXACT_UNSUPPORTED":
       return { group: code, what: () => "The case takes values from the condition sets that a document set up for internal pressure does not take.", todo: "In Conditions, clear the condition use (clearing removes the whole use, every member of it); only a hydrostatic test case's contents density is taken from a condition, stated alone." };
     case "COMBINATION_HYDROSTATIC_TEST_WITHHELD":
       // References: [the combination, the test cases it reaches…].
-      return { group: code, what: (all) => `Combinations ${namedList(all.map((item) => item.refs[0]))} have this test case among their operands and are withheld; a combination that includes a test case is not defined.`, todo: "Report the test case on its own. Removing it from those combinations changes what each of them forms." };
+      return { group: code, what: (all) => { const combinations = [...new Set(all.map((item) => item.refs[0]))]; return combinations.length === 1 ? `Combination ${namedList(combinations)} has this test case among its operands and is withheld; a combination that includes a test case is not defined.` : `Combinations ${namedList(combinations)} have this test case among their operands and are withheld; a combination that includes a test case is not defined.`; }, todo: "Report the test case on its own. Removing it from a combination changes what that combination forms." };
     default:
       return { group: `${code}:other`, what: () => "The model checks state a finding for this case that this form does not explain.", todo: "Read Details for the finding as the checks state it." };
   }
