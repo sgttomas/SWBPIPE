@@ -18,6 +18,8 @@ mod oneway_source_tests;
 mod p_tests;
 #[cfg(test)]
 mod s11k_tests;
+#[cfg(test)]
+mod shared_dof_tests;
 pub mod structural_adapter;
 mod shared_dof;
 pub use shared_dof::{SharedDofPublication, SharedDofShare};
@@ -818,6 +820,7 @@ fn solve_active_set_loop(
         exact_gap_remaining_work,
         groups,
         shared_dof: Vec::new(),
+        seen: Vec::new(),
     };
 
     for iteration_index in 1..=input.convergence.max_iterations {
@@ -953,6 +956,33 @@ struct LoopState {
     groups: Vec<shared_dof::Group>,
     /// The groups' publication for the last solved pass.
     shared_dof: Vec<SharedDofPublication>,
+    /// DEL-04-04, clause 4: the full states at the start of each pass of this solve
+    /// (every support's record and every group's piece), kept only with groups. A
+    /// loop state belongs to one solve of one case, so the record starts empty for
+    /// every case.
+    seen: Vec<FullState>,
+}
+
+/// One full state of a solve with groups: every support's record, in id order,
+/// and each group's piece (by its bits, so that equality is exact).
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct FullState {
+    records: Vec<(String, &'static str)>,
+    pieces: Vec<(usize, u8, u64, u64)>,
+}
+
+fn full_state(states: &[SupportStateRecord], groups: &[shared_dof::Group]) -> FullState {
+    FullState {
+        records: states.iter().map(|record| (record.support_id.clone(), record.state.as_str())).collect(),
+        pieces: groups
+            .iter()
+            .map(|group| match group.piece {
+                shared_dof::Piece::Unforced => (group.dof, 0, 0, 0),
+                shared_dof::Piece::Held(b) => (group.dof, 1, b.to_bits(), 0),
+                shared_dof::Piece::Free(a, b) => (group.dof, 2, a.to_bits(), b.to_bits()),
+            })
+            .collect(),
+    }
 }
 
 /// RT-A5 S2: when `complete_iteration` finishes the solve.
@@ -994,10 +1024,24 @@ fn complete_iteration(
     // DOF's law (`shared_dof`); every other support is judged below exactly as
     // before. Without such a DOF `group_step` is `None` and the lone sets are
     // the whole sets, in their order.
-    let group_step = (!state.groups.is_empty())
-        .then(|| group_pass(ctx, &state.current_states, &state.groups, &sliding_solve))
-        .transpose()?;
-    let source_own = group_step.as_ref().map(|step| step.source_own.clone()).unwrap_or_default();
+    let group_evaluation = (!state.groups.is_empty()).then(|| {
+        evaluate_groups(
+            ctx.input,
+            &state.current_states,
+            &state.groups,
+            &sliding_solve.reactions,
+            &sliding_solve.applied_forces,
+            ctx.friction_normals,
+            ctx.derived_friction_normals,
+        )
+    });
+    let repeated = !state.groups.is_empty() && {
+        let now = full_state(&state.current_states, &state.groups);
+        let seen = state.seen.contains(&now);
+        state.seen.push(now);
+        seen
+    };
+    let source_own = group_evaluation.as_ref().map(|(_, own)| own.clone()).unwrap_or_default();
     let lone = lone_supports(ctx.input, &state.groups);
     let lone_ids: HashSet<&str> = lone.iter().map(|support| support.support_id.as_str()).collect();
     let lone_prior: Vec<SupportStateRecord> = state
@@ -1039,6 +1083,10 @@ fn complete_iteration(
             &active_set_input,
             &resolved_friction.states,
         )?,
+    };
+    let group_step = match group_evaluation {
+        Some((evaluations, _)) => Some(group_advance(ctx, &state.current_states, &state.groups, &sliding_solve, evaluations, &mut active_set, repeated)),
+        None => None,
     };
     if let Some(step) = &group_step {
         merge_group_step(&mut active_set, step, &active_set_input)?;
@@ -1252,7 +1300,7 @@ fn initial_groups(
         let law = shared_dof::Law { supports: &input.nonlinear_supports, ground_motion: &input.ground_motion, members: &members, capacity: &capacity };
         let piece = shared_dof::start_piece(&law, states);
         write_member_states(states, &input.nonlinear_supports, &shared_dof::states_for(&law, piece));
-        groups.push(shared_dof::Group { dof, members, piece, entry: None });
+        groups.push(shared_dof::Group { dof, members, piece, start: piece, entry: None });
     }
     groups
 }
@@ -1313,42 +1361,78 @@ struct GroupStep {
     member_states: Vec<SupportStateRecord>,
     changed: Vec<String>,
     publications: Vec<SharedDofPublication>,
-    source_own: HashMap<String, f64>,
 }
 
-/// DEL-04-04: each group's acceptance of the solved piece, by its law, and,
-/// where it does not accept, the next piece; the members' next records.
-fn group_pass(
+/// DEL-04-04: each group's acceptance of the solved piece by its own law and,
+/// where it does not accept, the next piece; the members' next records. Runs after
+/// the supports alone on their DOF are classified (`active_set`), because clause 2's
+/// narrowing and clause 4 read whether any of them changed; clause 4 may keep their
+/// states for this pass.
+fn group_advance(
     ctx: &IterationContext<'_>,
     states: &[SupportStateRecord],
     groups: &[shared_dof::Group],
     solved: &SlidingIterationSolve,
-) -> Result<GroupStep, NonlinearIntegrationError> {
+    evaluations: Vec<GroupEvaluation>,
+    active_set: &mut ActiveSetIteration,
+    repeated: bool,
+) -> GroupStep {
     let input = ctx.input;
     let displacements = &solved.linearized.displacements;
-    let (evaluations, source_own) = evaluate_groups(
-        input,
-        states,
-        groups,
-        &solved.reactions,
-        &solved.applied_forces,
-        ctx.friction_normals,
-        ctx.derived_friction_normals,
-    );
-    let mut step = GroupStep {
-        next: Vec::with_capacity(groups.len()),
-        all_accepted: true,
-        member_states: Vec::new(),
-        changed: Vec::new(),
-        publications: Vec::with_capacity(groups.len()),
-        source_own,
-    };
-    for (group, evaluation) in groups.iter().zip(evaluations) {
+    let outside_changed = !active_set.changed_supports.is_empty();
+    let mut proposals = Vec::with_capacity(groups.len());
+    let mut all_accepted = true;
+    for (group, evaluation) in groups.iter().zip(&evaluations) {
         let law = shared_dof::Law { supports: &input.nonlinear_supports, ground_motion: &input.ground_motion, members: &group.members, capacity: &evaluation.capacity };
         let (u, total) = (displacements[group.dof], solved.reactions[group.dof]);
         let accepted = shared_dof::accepts(&law, group.piece, u, total);
-        let (piece, entry) = if accepted { (group.piece, group.entry) } else { shared_dof::next_piece(&law, group.piece, group.entry, u, total) };
-        step.all_accepted &= accepted;
+        let (mut piece, mut entry) = if accepted { (group.piece, group.entry) } else { shared_dof::next_piece(&law, group.piece, group.entry, u, total) };
+        #[cfg(test)]
+        if !accepted && shared_dof::hooks::wrong() == shared_dof::hooks::Wrong::Absent {
+            (piece, entry) = (group.start, None);
+        }
+        if piece != group.piece {
+            entry = shared_dof::narrowed_entry(entry, outside_changed);
+        }
+        all_accepted &= accepted;
+        proposals.push((accepted, piece, entry));
+    }
+    // Clause 4: after a repeat, a group that moves moves and the supports outside
+    // every group keep their states for this pass.
+    let a_group_moves = groups
+        .iter()
+        .zip(&proposals)
+        .any(|(group, (_, piece, _))| group.piece != shared_dof::Piece::Unforced && *piece != group.piece);
+    if shared_dof::after_a_repeat_the_group_moves_first(repeated, a_group_moves, outside_changed) {
+        for record in active_set.states.iter_mut() {
+            if let Some(prior) = states.iter().find(|p| p.support_id == record.support_id) {
+                record.state = prior.state;
+            }
+        }
+        active_set.changed_supports.clear();
+    }
+    // The members' next records. A derived normal bears next pass as its source's
+    // next record says (the transcription forms the force from that record).
+    let mut next_records: Vec<SupportStateRecord> = states.to_vec();
+    for record in &active_set.states {
+        if let Some(r) = next_records.iter_mut().find(|r| r.support_id == record.support_id) {
+            r.state = record.state;
+        }
+    }
+    let mut step = GroupStep {
+        next: Vec::with_capacity(groups.len()),
+        all_accepted,
+        member_states: Vec::new(),
+        changed: Vec::new(),
+        publications: Vec::with_capacity(groups.len()),
+    };
+    for ((group, evaluation), (accepted, piece, entry)) in groups.iter().zip(evaluations).zip(proposals) {
+        let bears = start_capacities(input, &group.members, &next_records, ctx.friction_normals, ctx.derived_friction_normals);
+        let labelling: std::collections::BTreeMap<usize, (f64, bool)> = bears
+            .iter()
+            .map(|(index, (_, bears))| (*index, (evaluation.capacity.get(index).map_or(0.0, |(c, _)| *c), *bears)))
+            .collect();
+        let law = shared_dof::Law { supports: &input.nonlinear_supports, ground_motion: &input.ground_motion, members: &group.members, capacity: &labelling };
         for (index, state) in shared_dof::states_for(&law, piece) {
             let id = &input.nonlinear_supports[index].support_id;
             let prior = states.iter().find(|record| &record.support_id == id).map(|record| record.state);
@@ -1357,10 +1441,10 @@ fn group_pass(
             }
             step.member_states.push(SupportStateRecord::new(id.clone(), state));
         }
-        step.next.push(shared_dof::Group { dof: group.dof, members: group.members.clone(), piece, entry });
+        step.next.push(shared_dof::Group { dof: group.dof, members: group.members.clone(), piece, start: group.start, entry });
         step.publications.push(evaluation.publication);
     }
-    Ok(step)
+    step
 }
 
 /// Merges the groups' records and changes into the classifier's iteration for the
@@ -1420,7 +1504,7 @@ fn recheck_groups(
             Some(at) => shared_dof::Piece::Held(last.active_prescribed_displacements[at]),
             None => shared_dof::Piece::Free(f64::NAN, f64::NAN),
         };
-        groups.push(shared_dof::Group { dof, members, piece, entry: None });
+        groups.push(shared_dof::Group { dof, members, piece, start: piece, entry: None });
     }
     // A free piece is the one that contains the final displacement.
     let (evaluations, _) = evaluate_groups(input, &solve.final_states, &groups, &solve.reactions, &last.applied_sliding_friction_forces, friction_normals, derived_friction_normals);
@@ -2391,6 +2475,7 @@ pub fn solve_held_status_iteration(
         exact_gap_remaining_work: structural_adapter::GAP_RUN_WORK_LIMIT,
         groups,
         shared_dof: Vec::new(),
+        seen: Vec::new(),
     };
     // The loop's own deferral rule: false whenever an orienting iterate exists.
     let sliding_force_deferred = loop_state.iterations.is_empty()

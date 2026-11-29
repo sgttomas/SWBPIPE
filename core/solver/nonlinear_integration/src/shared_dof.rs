@@ -27,7 +27,31 @@
 //! total reaction at b lies in what the supports there can carry; free, the solved
 //! u lies strictly inside the piece. The transition ([`next_piece`]) is used only
 //! when the solved piece is not accepted; it chooses which piece is solved next and
-//! never what is accepted.
+//! never what is accepted. The loop converges only on a pass every group accepts,
+//! so a wrong transition can cost a refusal at the cap and cannot publish a state
+//! the law does not accept (`shared_dof_tests::acceptance_is_the_laws_own_test`).
+//!
+//! # The four path clauses
+//!
+//! Each is one named function. Each changes only which piece is solved next.
+//! Counts are starts that stop at the cap (12 passes) on the transcription when
+//! the clause alone is removed (scratch `shared-dof-repair/probes/clauses.py`).
+//!
+//! | Clause | Reason | Shown on | Stops at the cap without it |
+//! |---|---|---|---|
+//! | [`release_to_seat`] | a stop that lets go leaves the DOF to the friction supports; the next position where the group can hold is their seat | the guide, 1 mm, friction 3000 N, k 32.5 N/mm, 500 N (point 1) | none in any corpus: it carries passes (point 1 converges in 2 passes, 3 without it; riser starts needing 5 or more passes 3 684, 5 006 without it) |
+//! | [`no_return`] with [`narrowed_entry`] | on a free piece entered from a breakpoint by the load, a solve that lands behind that breakpoint shows the piece has no equilibrium (a normal that falls as the pipe slides), so the motion goes on; the inference holds only if nothing else in the model changed in the pass that entered the piece | the coupled lift-off family (124 starts cycle without the clause; the narrowing alone made 12 of them stop) | families 112, riser 3 696 |
+//! | [`two_positions_read_as_seat`] | entered states that hold at two different positions name no one state; the pipe starts at its undeformed position, where the friction supports stick | the package's starts that hold twice | none in any corpus: it fixes the reading of such a start (without it the start is read as unforced; passes only) |
+//! | [`after_a_repeat_the_group_moves_first`] | a full state seen again in one solve proves that changing everything at once oscillates; the group, whose law alone has the no-return and release properties, moves first for that pass | the riser family (564 starts stop with the narrowing alone; 742 with this rule alone; none with both) | families 12 (the coupled lift-off family), riser 564 |
+//!
+//! Without the narrowing of [`no_return`] (the clause kept, its entry not narrowed)
+//! the riser leaves 530 starts at the cap. The narrowed entry and the repeat rule
+//! are a pair: the narrowing without the repeat rule leaves the riser's 564 and the
+//! lift-off family's 12; the repeat rule without the narrowing leaves 530; together
+//! no start stops at the cap in any corpus examined (the package's 539 starts, the
+//! point-2 families' 3 216, 400 randomized models' 5 610, the riser's 26 880), at
+//! most 9 passes of 12. The corpora were built by the implementer who chose the
+//! path clauses.
 
 use crate::{exact_gap_closing_position, gap_sense, ground_offset, AppliedSlidingFrictionForce};
 use open_pipe_stress_frame_kernel::node_dof_index;
@@ -38,6 +62,62 @@ use open_pipe_stress_nonlinear_supports::{
 use std::collections::BTreeMap;
 
 const INF: f64 = f64::INFINITY;
+
+/// The four path clauses (module docs), named so that a test can switch one off.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Clause {
+    ReleaseToSeat,
+    NoReturn,
+    NarrowedEntry,
+    TwoPositionsReadAsSeat,
+    RepeatGroupFirst,
+}
+
+fn clause_on(clause: Clause) -> bool {
+    #[cfg(test)]
+    {
+        !hooks::off(clause)
+    }
+    #[cfg(not(test))]
+    {
+        let _ = clause;
+        true
+    }
+}
+
+/// Tests only: a clause switched off, or a wrong transition substituted, to show
+/// what each clause carries and that acceptance does not depend on the path.
+#[cfg(test)]
+pub(crate) mod hooks {
+    use super::Clause;
+    use std::cell::Cell;
+    #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+    pub(crate) enum Wrong {
+        None,
+        /// The transition returns the piece it was given.
+        NeverMove,
+        /// The transition moves to the adjacent piece against the law's drive.
+        Inverted,
+        /// Every pass returns to the group's starting piece.
+        Absent,
+    }
+    thread_local! {
+        static OFF: Cell<u8> = const { Cell::new(0) };
+        static WRONG: Cell<Wrong> = const { Cell::new(Wrong::None) };
+    }
+    pub(crate) fn off(clause: Clause) -> bool {
+        OFF.with(|cell| cell.get() & (1 << clause as u8) != 0)
+    }
+    pub(crate) fn set_off(clauses: &[Clause]) {
+        OFF.with(|cell| cell.set(clauses.iter().fold(0, |bits, c| bits | (1 << *c as u8))));
+    }
+    pub(crate) fn wrong() -> Wrong {
+        WRONG.with(Cell::get)
+    }
+    pub(crate) fn set_wrong(wrong: Wrong) {
+        WRONG.with(|cell| cell.set(wrong));
+    }
+}
 
 /// One state of a group's law.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -59,6 +139,8 @@ pub(crate) struct Group {
     /// Indices into `input.nonlinear_supports`, in model order.
     pub(crate) members: Vec<usize>,
     pub(crate) piece: Piece,
+    /// The piece the group started from (tests: the `Absent` wrong transition).
+    pub(crate) start: Piece,
     /// `Some(up)` while the group is on a free piece it entered from the held
     /// breakpoint at its lower end (`up`) or upper end (`!up`), driven by the load.
     pub(crate) entry: Option<bool>,
@@ -198,14 +280,24 @@ impl Law<'_> {
         (lower, upper)
     }
 
-    /// The seats of the friction members whose normal bears, inside [L, U].
+    /// The seats of the friction members inside [L, U] (a breakpoint whether or not
+    /// the normal bears in this pass, so the pieces do not change with a normal).
     fn seats(&self) -> Vec<f64> {
+        self.seats_where(|_| true)
+    }
+
+    /// The seats where a friction member can hold this pass (capacity > 0).
+    fn holding_seats(&self) -> Vec<f64> {
+        self.seats_where(|i| self.cap(i) > 0.0)
+    }
+
+    fn seats_where(&self, keep: impl Fn(usize) -> bool) -> Vec<f64> {
         let (lower, upper) = self.bounds();
         let mut seats: Vec<f64> = self
             .members
             .iter()
             .copied()
-            .filter(|&i| is_friction(self.member(i)) && self.bears(i))
+            .filter(|&i| is_friction(self.member(i)) && keep(i))
             .map(|i| seat(self.member(i), self.ground_motion))
             .filter(|&z| lower <= z && z <= upper)
             .collect();
@@ -271,7 +363,7 @@ impl Law<'_> {
         self.members
             .iter()
             .copied()
-            .filter(|&i| is_friction(self.member(i)) && self.bears(i) && seat(self.member(i), self.ground_motion) == b)
+            .filter(|&i| is_friction(self.member(i)) && seat(self.member(i), self.ground_motion) == b)
             .collect()
     }
 
@@ -283,7 +375,7 @@ impl Law<'_> {
         let mut sliding = 0.0;
         let mut capacity = 0.0;
         for &i in self.members {
-            if !is_friction(self.member(i)) || !self.bears(i) {
+            if !is_friction(self.member(i)) {
                 continue;
             }
             let z = seat(self.member(i), self.ground_motion);
@@ -355,14 +447,14 @@ pub(crate) fn locate(law: &Law<'_>, u: f64) -> Piece {
 /// The next piece when the solved `piece` is not accepted, and the new entry.
 ///
 /// Held at b, the load drives the group up (the total reaction is below what the
-/// supports there can carry) or down. A stop that lets go moves the group to the
-/// nearest seat in the driven sense, the next position where the group can hold;
-/// otherwise the group moves to the adjacent free piece. Free on (a, b), the group
-/// moves to the first breakpoint the solved displacement reached or passed; on a
-/// piece entered from a breakpoint by the load, a solved displacement back behind
-/// that breakpoint means no equilibrium inside the piece, and the group goes on to
-/// the far breakpoint (no return).
+/// supports there can carry) or down: [`release_to_seat`] where a stop lets go,
+/// else the adjacent piece. Free on (a, b): [`no_return`], else the first
+/// breakpoint the solved displacement reached or passed.
 pub(crate) fn next_piece(law: &Law<'_>, piece: Piece, entry: Option<bool>, displacement: f64, total_reaction: f64) -> (Piece, Option<bool>) {
+    #[cfg(test)]
+    if let Some(wrong) = wrong_transition(law, piece, entry, displacement, total_reaction) {
+        return wrong;
+    }
     let pieces = law.pieces();
     let Some(index) = pieces.iter().position(|p| *p == piece) else {
         return (locate(law, displacement), None);
@@ -372,14 +464,8 @@ pub(crate) fn next_piece(law: &Law<'_>, piece: Piece, entry: Option<bool>, displ
         Piece::Held(b) => {
             let (lo, _, _) = law.held_range(b);
             let up = total_reaction < lo;
-            let (lower, upper) = law.bounds();
-            let stop_released = (b == lower && up) || (b == upper && !up);
-            if stop_released {
-                let seats = law.seats();
-                let next = if up { seats.iter().copied().find(|&z| z > b) } else { seats.iter().copied().rev().find(|&z| z < b) };
-                if let Some(z) = next {
-                    return (Piece::Held(z), None);
-                }
+            if let Some(next) = release_to_seat(law, b, up) {
+                return (next, None);
             }
             let target = if up { index + 1 } else { index.wrapping_sub(1) };
             match pieces.get(target) {
@@ -389,10 +475,8 @@ pub(crate) fn next_piece(law: &Law<'_>, piece: Piece, entry: Option<bool>, displ
             }
         }
         Piece::Free(a, b) => {
-            match entry {
-                Some(true) if displacement <= a && b < INF => return (Piece::Held(b), None),
-                Some(false) if displacement >= b && a > -INF => return (Piece::Held(a), None),
-                _ => {}
+            if let Some(next) = no_return(entry, a, b, displacement) {
+                return (next, None);
             }
             if displacement >= b {
                 (Piece::Held(b), None)
@@ -401,6 +485,83 @@ pub(crate) fn next_piece(law: &Law<'_>, piece: Piece, entry: Option<bool>, displ
             } else {
                 (piece, entry)
             }
+        }
+    }
+}
+
+/// Clause 1, release to the seat. A stop at b that lets go (the group is held at
+/// its lower bound and driven up, or at its upper bound and driven down) leaves the
+/// DOF to the friction supports; the next position where the group can hold is the
+/// nearest seat, in the driven sense, of a friction support with capacity this
+/// pass. `None`: no stop let go, or no such seat.
+pub(crate) fn release_to_seat(law: &Law<'_>, b: f64, up: bool) -> Option<Piece> {
+    if !clause_on(Clause::ReleaseToSeat) {
+        return None;
+    }
+    let (lower, upper) = law.bounds();
+    let stop_released = (b == lower && up) || (b == upper && !up);
+    if !stop_released {
+        return None;
+    }
+    let seats = law.holding_seats();
+    let next = if up { seats.iter().copied().find(|&z| z > b) } else { seats.iter().copied().rev().find(|&z| z < b) };
+    next.map(Piece::Held)
+}
+
+/// Clause 2, no return. On a free piece entered from its lower end driven up
+/// (`entry == Some(true)`) a solved displacement at or behind that end, or from its
+/// upper end driven down a displacement at or beyond it, shows that the piece has
+/// no equilibrium (the friction force grows with the motion faster than the
+/// structure resists it, as with a normal that falls while the pipe slides): the
+/// motion goes on to the far breakpoint. The entry is recorded only as
+/// [`narrowed_entry`] allows.
+pub(crate) fn no_return(entry: Option<bool>, a: f64, b: f64, displacement: f64) -> Option<Piece> {
+    if !clause_on(Clause::NoReturn) {
+        return None;
+    }
+    match entry {
+        Some(true) if displacement <= a && b < INF => Some(Piece::Held(b)),
+        Some(false) if displacement >= b && a > -INF => Some(Piece::Held(a)),
+        _ => None,
+    }
+}
+
+/// Clause 2's narrowing. A free piece's entry is kept only when the pass that
+/// moved the group onto it changed no support outside the group: if one did (a
+/// normal source lifting, say), the next solve is of a changed law, and landing
+/// behind the breakpoint is no evidence about this piece.
+pub(crate) fn narrowed_entry(entry: Option<bool>, outside_changed: bool) -> Option<bool> {
+    if clause_on(Clause::NarrowedEntry) && outside_changed {
+        None
+    } else {
+        entry
+    }
+}
+
+/// Clause 4, after a repeat the group moves first. When the full state at the start
+/// of a pass (every support's record and every group's piece) equals one already
+/// seen in this solve, changing everything at once is oscillating; for that pass a
+/// group that moves moves, and the supports outside every group keep their states.
+pub(crate) fn after_a_repeat_the_group_moves_first(repeated: bool, a_group_moves: bool, outside_changed: bool) -> bool {
+    clause_on(Clause::RepeatGroupFirst) && repeated && a_group_moves && outside_changed
+}
+
+/// Tests only: a wrong transition in place of [`next_piece`]'s.
+#[cfg(test)]
+fn wrong_transition(law: &Law<'_>, piece: Piece, entry: Option<bool>, displacement: f64, total_reaction: f64) -> Option<(Piece, Option<bool>)> {
+    let pieces = law.pieces();
+    match hooks::wrong() {
+        hooks::Wrong::None => None,
+        hooks::Wrong::NeverMove | hooks::Wrong::Absent => Some((piece, entry)),
+        hooks::Wrong::Inverted => {
+            let index = pieces.iter().position(|p| *p == piece)?;
+            let up = match piece {
+                Piece::Held(b) => total_reaction >= law.held_range(b).0,
+                Piece::Free(_, b) => displacement < b,
+                Piece::Unforced => return Some((piece, entry)),
+            };
+            let target = if up { index + 1 } else { index.wrapping_sub(1) };
+            Some((pieces.get(target).copied().unwrap_or(piece), None))
         }
     }
 }
@@ -429,15 +590,30 @@ pub(crate) fn start_piece(law: &Law<'_>, entered: &[SupportStateRecord]) -> Piec
             }
         }
     }
-    let seats = law.seats();
-    match positions.as_slice() {
-        [p] => Piece::Held(*p),
-        [_, _, ..] if !seats.is_empty() => {
-            Piece::Held(seats.iter().copied().min_by(|x, y| x.abs().total_cmp(&y.abs())).expect("a seat"))
-        }
-        _ if law.members.iter().any(|&i| is_friction(law.member(i))) => Piece::Unforced,
-        _ => locate(law, 0.0),
+    if let [p] = positions.as_slice() {
+        return Piece::Held(*p);
     }
+    if positions.len() > 1 {
+        if let Some(seat) = two_positions_read_as_seat(law) {
+            return Piece::Held(seat);
+        }
+    }
+    if law.members.iter().any(|&i| is_friction(law.member(i))) {
+        Piece::Unforced
+    } else {
+        locate(law, 0.0)
+    }
+}
+
+/// Clause 3, two positions read as the seat. Entered states that hold at two
+/// different positions name no one state of the law; the pipe starts at its
+/// undeformed position, where the friction supports stick: the start is read as
+/// the seat nearest zero. `None`: no friction support in the group.
+pub(crate) fn two_positions_read_as_seat(law: &Law<'_>) -> Option<f64> {
+    if !clause_on(Clause::TwoPositionsReadAsSeat) {
+        return None;
+    }
+    law.seats().into_iter().min_by(|x, y| x.abs().total_cmp(&y.abs()))
 }
 
 /// Per-member states for a piece: on a held piece the first stop holding there in
