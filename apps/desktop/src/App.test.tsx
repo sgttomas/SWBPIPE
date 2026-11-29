@@ -11881,9 +11881,10 @@ describe("Tier3 adversarial batch publication", () => {
     await act(async () => { save.reject(new Error("Synthetic save failure before replacement")); await save.promise.catch(() => undefined); });
     await waitFor(() => expect(screen.getByTestId("project-save")).toBeEnabled());
     act(() => nativeMenuCommand("file.open-local"));
-    // The save did not land, so the pending batch is still unsaved: the open asks first.
-    fireEvent.click(await screen.findByTestId("unsaved-changes-discard"));
+    // The pending batch is the stored record requeued, which the store still holds (DEL-07-11 REQ-006: a queued
+    // change equal by content to a record the store is known to hold is not unsaved), so the open asks nothing.
     await waitFor(() => expect(screen.getByTestId("command-selection-readout")).toHaveTextContent("project:second-replacement"));
+    expect(screen.queryByTestId("unsaved-changes-prompt")).not.toBeInTheDocument();
     await act(async () => { apply.resolve({ deliberately: "unreadable stale application" }); await apply.promise; });
     expect(screen.getByTestId("command-selection-readout")).toHaveTextContent("project:second-replacement");
     expect(screen.getByTestId("retained-context-summary")).toHaveTextContent("0 retained operation records");

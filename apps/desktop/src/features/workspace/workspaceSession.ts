@@ -703,7 +703,7 @@ export function useWorkspaceSession() {
       return { key, record, written: held, refusal: refusalOf(key, record) };
     });
   }
-  // Batches whose registration is in flight (`registerOperationBatch` awaits the model's hash before
+  // Batches whose registration is in flight (registration awaits the model's hash before
   // the batch is in the queue): whatever produced them (an agent's proposal, a requeue, offline
   // intake, the run sheet's Queue rows), they are at stake from the moment registration starts.
   const registeringBatches = useRef(new Map<number, OperationBatch>());
