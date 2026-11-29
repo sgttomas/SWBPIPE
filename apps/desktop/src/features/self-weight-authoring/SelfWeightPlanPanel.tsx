@@ -81,11 +81,11 @@ export function SelfWeightPlanPanel(props: WorkflowProps & { selectedPipeRefs?: 
   async function queue() {
     if (!current || !review) return;
     // Rule 2 (`useHandOver`): from the press until the plan's batch is in the review queue, or refused.
-    return handOver(() => state.run(async () => {
+    return handOver((attempt) => state.run(async () => {
       const hash = await computeModelHash(props.model);
       if (!hash) throw new Error("Model hash is unavailable.");
       return selfWeightPlanBatch(review.plan, hash.value);
-    }, batch => { props.onQueueBatch(batch); setReview(null); }));
+    }, batch => { props.onQueueBatch(batch); setReview(null); }, (reason) => attempt.notQueued(`the self-weight plan: ${reason}`, state.setError)));
   }
   return <section id="self-weight-plan" tabIndex={-1} aria-label="Self-weight planning">
     <h3>Plan self-weight loads</h3>

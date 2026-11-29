@@ -5,6 +5,7 @@ import * as hashService from "../../services/hashService";
 import * as operationService from "../../services/operationService";
 import type { EditorOperationIntent, PreviewModel } from "../../types";
 import { useEngineCheckedQueue } from "../condition-sets/engineCheckedQueue";
+import { PREPARATION_SUPERSEDED, usePreparation } from "../offline-proposal-intake/workflowSupport";
 import { createHandOvers, FORM_CLOSED, HandOverContext, useHandOver, type HandOvers } from "./handOvers";
 
 // Rule 2's one call for a form (DEL-07-11 REQ-006): `useHandOver()` declares work in hand from the press
@@ -93,5 +94,21 @@ describe("an engine-checked queue (condition sets, load-case deletion, support c
     expect(onQueueIntent).not.toHaveBeenCalled();
     expect(reported).toEqual(["Not queued: Condition set label: its form closed while the operation engine checked it; prepare it again."]);
     expect(handOvers.active()).toBe(false);
+  });
+});
+
+describe("a prepared batch (the self-weight plan's usePreparation) whose form closed while it was prepared", () => {
+  it("is not queued, and the dropped result is passed on to be said, not discarded unsaid", async () => {
+    const props = { model: {} as PreviewModel, selection: { type: "project", id: "project:invented" }, busy: false, requestEpoch: 0 } as never;
+    const { result, unmount } = renderHook(() => usePreparation(props, {}));
+    const prepared = deferred<string>();
+    const consume = vi.fn();
+    const dropped = vi.fn();
+    let running: Promise<void> = Promise.resolve();
+    act(() => { running = result.current.run(() => prepared.promise, consume, dropped); });
+    unmount();
+    await act(async () => { prepared.resolve("batch"); await running; });
+    expect(consume).not.toHaveBeenCalled();
+    expect(dropped).toHaveBeenCalledWith(PREPARATION_SUPERSEDED);
   });
 });
