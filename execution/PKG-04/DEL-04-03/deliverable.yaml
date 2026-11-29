@@ -64,6 +64,16 @@ code_paths:
 - validation/references/kd5_nonlinear_preload/**
 - validation/references/t4_i12_preload/**
 - validation/references/demo_friction_reversal_preload/**
+# The variable spring hanger preload law (REQ-014, DEL-04-11 REQ-014): the one module with its
+# per-case decision, and its tests. lib.rs above carries it into the solve.
+- core/product_physics/src/spring_preload.rs
+- core/product_physics/src/spring_preload_tests.rs
+- core/product_physics/tests/common/spring_preload_model.rs
+- core/product_physics/tests/spring_preload_law.rs
+- core/product_physics/tests/spring_preload_paths.rs
+- core/product_physics/tests/spring_preload_references.rs
+- core/product_physics/tests/spring_hanger_preload_warning.rs
+- core/product_physics/tests/hanger_direction_refusal.rs
 checks:
 - core/solver/linear_supports/src/lib.rs
 - core/solver/linear_supports/src/skew_tests.rs
@@ -75,5 +85,11 @@ checks:
 - core/product_physics/src/w16_nonlinear_motion_tests.rs
 - validation/references/w16_nonlinear_motion/generators/w16_nl_reference.py
 - validation/references/w16_nonlinear_motion_preload/generators/w16_nl_preload_reference.py
+- core/product_physics/src/spring_preload_tests.rs
+- core/product_physics/tests/spring_preload_law.rs
+- core/product_physics/tests/spring_preload_paths.rs
+- core/product_physics/tests/spring_preload_references.rs
+- core/product_physics/tests/spring_hanger_preload_warning.rs
+- core/product_physics/tests/hanger_direction_refusal.rs
 - core/product_physics/tests/rt_a3_constant_effort_references.rs
 - core/product_physics/tests/support_reactions_runtime.rs

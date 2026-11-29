@@ -124,6 +124,9 @@ code_paths:
 # is DEL-05-01's.
 - core/model_operations/operation_applier/tests/hydrostatic_test_authoring.rs
 - core/model_operations/operation_applier/tests/model_document_0_9_0.rs
+# The removal of a support's stored direction as a change of its own (DEL-04-03 REQ-014, a hanger
+# takes no direction; DEL-07-02 REQ-018).
+- core/model_operations/operation_applier/tests/support_direction_removal.rs
 checks:
 - tests/test_model_schema.py
 - tests/test_model_document_schema.py
@@ -138,6 +141,7 @@ checks:
 - core/model_operations/operation_applier/tests/document_validation_apply.rs
 - core/model_operations/operation_applier/tests/model_data_authoring.rs
 - core/model_operations/operation_applier/tests/model_settings_authoring.rs
+- core/model_operations/operation_applier/tests/support_direction_removal.rs
 - core/model_operations/operation_applier/tests/condition_set_authoring.rs
 - core/model_operations/operation_applier/tests/hydrostatic_test_authoring.rs
 - core/model_operations/operation_applier/tests/model_document_0_9_0.rs
