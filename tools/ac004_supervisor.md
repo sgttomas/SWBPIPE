@@ -38,10 +38,11 @@ teardown and release included.
 
 ## Protocol
 
-The supervisor follows `t3_exclusive.sh` and `t3_exclusive_stage2.sh` (hashes `c6891d51…`
-and `09a2ba88…`, read for protocol only) and interoperates with them and with `t3_slot.sh`:
+The supervisor follows `t3_exclusive.sh` and `t3_exclusive_stage2.sh` (hashes `e83ad174…`
+and `3a375b1d…`, the host's six-slot wrappers, read for protocol only) and interoperates with
+them and with `t3_slot.sh`:
 
-1. Preflight, all before queueing. The guard directory and its four lock files must exist as
+1. Preflight, all before queueing. The guard directory and its six lock files must exist as
    regular files, not symlinks. No `exclusive.pending` may exist. The payload must resolve
    to an executable. The kernel process-group query must work. `pgrep -f
    <guard>/memguard.sh` must find the memory guard (exit 97 if it does not, as the wrappers
@@ -51,8 +52,9 @@ and `09a2ba88…`, read for protocol only) and interoperates with them and with 
    supervisor's own live PID. If a marker already exists, refuse; a foreign marker is never
    opened, overwritten or removed. A short PID write fails the run. Cleanup identifies the
    created inode, so it also removes an owned partial write without reading marker contents.
-4. Take `cargo_job.slot2.lock` and `cargo_job.slot3.lock`, waiting without a time limit.
-5. Poll `cargo_job.slot4.lock` without blocking. The time of the attempt that succeeds is
+4. Take `cargo_job.slot2.lock`, `cargo_job.slot3.lock`, `cargo_job.slot4.lock` and
+   `cargo_job.slot5.lock` in that order, waiting without a time limit.
+5. Poll `cargo_job.slot6.lock` without blocking. The time of the attempt that succeeds is
    taken before that attempt, so the deadline is **armed no later than the final lock's
    acquisition**. The wait for existing slot holders to drain is not timed.
 6. Check that each held descriptor is still the inode at its path; a replaced lock file is
@@ -72,7 +74,7 @@ the bound.
 
 The supervisor takes locks with `flock(2)`. On macOS `/usr/bin/lockf` (BSD) excludes and
 is excluded by `flock(2)` locks on the same file. The tests exercise both directions with
-the real utility: a `lockf` holder delays the supervisor on each of the four slots, and
+the real utility: a `lockf` holder delays the supervisor on each of the six slots, and
 `lockf -s -k -t 0` reports 75 on every slot while the payload runs and 0 afterwards. On
 Linux the tests use `flock(1)` or a Python `flock` holder. The supervisor does not rely on
 `fcntl.lockf`/`flock` equivalence; it uses the flavour that BSD `lockf(1)` uses.
