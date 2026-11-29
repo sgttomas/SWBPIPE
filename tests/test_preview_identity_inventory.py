@@ -93,7 +93,11 @@ LITERAL_SITES = {
         "not yet registered: at #1663's D3 turn the table joins REVIEWED_INPUTS and its cache is priced (design "
         "§6). Adding it before then would make the registered retained profile Stale", None, None),
     "core/product_physics/src/retained_memory.rs": (
-        {"table", "hash"}, EB_ONLY, "the registered retained-memory profile's reviewed inputs (route L; S5's D3 registration owns them)", None, None),
+        {"table"}, EB_ONLY,
+        "the registered retained-memory profile's reviewed inputs (route L; S5's D3 registration owns them). They name "
+        "the table's digest as last priced, which is the former one until the deferred pricing turn moves the record "
+        "(DEL-04-08 REQ-004, \"Registration\": not required until a surface a user can reach is activated for the "
+        "retained route); the hash needle returns to this entry then", None, None),
     "tools/validation/qualification_gate.py": (
         {"id", "table", "hash"}, EB_ONLY, "the qualification gate's closed dispatch over committed Euler-Bernoulli witness carriers", None, None),
     "core/reporting/result_export/src/recorded_tables.rs": (
