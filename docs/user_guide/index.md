@@ -837,10 +837,13 @@ Two present conditions apply to an applied model:
 - A model with an applied hanger selection cannot be released as a shareable report
   package (`REPORT-USER-RELEASE-LIBRARY-REFERENCED`); its local private report is
   unaffected.
-- The solve does not yet apply a variable spring's cold load. A solve of the applied
-  model carries the hanger's rate and not its sized cold load, so it does not reproduce
-  the run's verified positions at that hanger, and it warns of this by name
-  (`SPRING_HANGER_LOAD_NOT_APPLIED_AS_PRELOAD`).
+- The solve applies a variable spring's cold load as a constant force along the
+  positive axis of its stiffness degree of freedom, beside its rate, in every case
+  that does not hold it; the spring's support force is F_cold − k·u. A solve of the
+  applied model therefore carries the sized cold load. A case that cannot apply it (for
+  example a rotational stiffness degree of freedom) says so by name
+  (`SPRING_HANGER_COLD_LOAD_NOT_APPLIED`), and an installed load that differs from the
+  cold load is warned (`SPRING_HANGER_INSTALLED_LOAD_DIFFERS_FROM_COLD_LOAD`).
 
 Engineering judgement on the inputs, the cases, the library and the result remains
 yours, and competent human review is required before professional reliance (§1).
@@ -1154,8 +1157,8 @@ The following remain explicit limitations or open decisions:
   [Current Desktop App](#current-desktop-app-010): reports only as local private
   documents, and the report JSON packet only for pressure-free results, no model states, run history or comparison, no rigid elements, no model export
   to a file, and no design-knowledge entry or constraint validation;
-- hanger sizing results are not recorded as analysis runs, and the solve does
-  not yet apply a variable spring's cold load (§7.1);
+- hanger sizing results are not recorded as analysis runs (§7.1), and a hanger
+  takes no direction: an inclined hanger is not provided (LIM-043);
 - modal analysis only through the headless runner and only as an experimental
   result, not a public engineering result, on the dense path, with Timoshenko
   straight members and skewed restraints refused and no desktop view or

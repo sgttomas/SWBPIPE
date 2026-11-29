@@ -101,7 +101,8 @@ the magnitude bounds every signed combination's magnitude from above.
 ## Assumptions: the fixed-load count κ
 
 A fixed load acts in every case state: a consuming constant-effort support's force,
-or a connector's or tie rod's nonzero installed reference. Superposing states
+a variable spring hanger's applied cold load (DEL-04-11 REQ-014), or a connector's or
+tie rod's nonzero installed reference. Superposing states
 counts it κ times, where κ is computed exactly from the operand tree: a load case
 has κ = 1; `mechanics` κ = Σ fᵢκᵢ; a subtraction κ_m − κ_s; an envelope the
 operands' common κ when all are exactly equal, otherwise undefined; an absolute
