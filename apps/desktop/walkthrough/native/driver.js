@@ -757,6 +757,9 @@
   // snapshot) as `<report>.store-<name>.store.sqlite3`; the runner reads its stored runs after the launch
   // (run.mjs storedRunEvidence). Nothing in the store is written.
   const storeCopy = (name) => call("native_smoke_checkpoint", { name: `store-${name}`, report: { nonce, store_copy: name, at: Date.now() }, storeSnapshot: true });
+  // Stands in a note for the stored records the runner counts after the launch in the store copy `name` (run.mjs
+  // storeCountsInNotes): what the store held at the moment of the step, not something its picture shows.
+  const storeCountMark = (name) => `[store records at copy ${name}]`;
   const projectMessage = () => text("local-project-message") ?? "";
 
   // F. A saved project whose stored run's record binds its result rules at a revision this version does not read,
@@ -1280,6 +1283,25 @@
       await sleep(1000);
       await storeCopy("after-first-save");
       return `the toolbar: ${toolbarSays()} (the save's line is on the Project page, not in this picture)`;
+    });
+    // Rule 1's headline case, the one PR 631 failed on: the proposal saved (the store holds its record) and still
+    // queued; the question is asked all the same. The app copies its store at the moment it asks, and the runner
+    // puts that copy's count in this step's note after the launch (STORE_COUNT_MARK, run.mjs storeCountsInNotes).
+    await journey.step("saved-and-asked", "With the proposal saved and still queued, the project's row pressed: the question asked about it", async () => {
+      await menu("file.list-local");
+      await waitFor("the row", () => { const row = byTestId(`project-saved-open-${saved}`); return visible(row) && !row.disabled ? row : null; }, T.ui);
+      await press(`project-saved-open-${saved}`);
+      const prompt = await waitFor("the question", prompted, T.ui);
+      await storeCopy("saved-asked");
+      return `${seenText(prompt) ?? "(the prompt shows no text)"}; ${storeCountMark("saved-asked")}`;
+    });
+    await journey.step("saved-and-asked-cancelled", "Cancel: the project not reopened, and the saved proposal still queued", async () => {
+      await press("unsaved-changes-cancel", { root: prompted() ?? document });
+      await waitFor("the prompt closed", () => !byTestId("unsaved-changes-prompt"), T.ui);
+      await showSection("operations");
+      await press("operation-tab-review");
+      await sleep(500);
+      return `Batch review says: ${shownText("batch-review-summary") ?? "(not shown)"}; the toolbar: ${toolbarSays()}`;
     });
     await journey.step("cleared-and-saved-empty", "Clear pending changes and batches, then File > Save Local Project with the queue empty", async () => {
       await showSection("operations");

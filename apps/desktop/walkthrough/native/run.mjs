@@ -171,7 +171,7 @@ export const JOURNEYS = Object.freeze({
     timeouts: { solve: 45 * 60 * 1000 }, launch_ms: 75 * 60 * 1000,
     // Copies of the store the driver has the app write (driver.js storeCopy), whose stored records are read after
     // the launch (storedRecordEvidence).
-    store_copies: ["after-first-save", "after-empty-save", "after-asked"],
+    store_copies: ["after-first-save", "saved-asked", "after-empty-save", "after-asked"],
     store_records: true
   }
 });
@@ -384,6 +384,24 @@ export async function readStoredRecordCounts(file) {
   } finally {
     db.close();
   }
+}
+
+/**
+ * A step's note that marks a store copy (driver.js storeCountMark, "[store records at copy <name>]") gets that copy's
+ * counted records in place of the mark: what the store held at the moment of the step, counted after the launch in
+ * the copy the app made then, and said to be outside the picture. A copy not read says so.
+ */
+export function storeCountsInNotes(screens, storedRecords) {
+  const at = storedRecords?.at ?? {};
+  const counted = (name) => {
+    const rows = at[name];
+    if (!Array.isArray(rows)) return `the store's records at this step were not read (${rows?.missing ?? storedRecords?.error ?? `no copy named ${name}`})`;
+    const held = rows.map((row) => `${row.records} record${row.records === 1 ? "" : "s"} for ${row.project_id}`).join(", ");
+    return `the store held ${held || "no project"} at this step (counted after the launch in the copy of the store the app made at this step; not in the picture)`;
+  };
+  return screens.map((screen) => typeof screen.note === "string" && screen.note.includes("[store records at copy ")
+    ? { ...screen, note: screen.note.replace(/\[store records at copy ([a-z0-9-]+)\]/g, (_, name) => counted(name)) }
+    : screen);
 }
 
 /** The stored records at each copy of the store the app wrote at a named moment (a journey's `store_records`). */
@@ -1440,7 +1458,7 @@ async function main() {
       }
     }
     const launchFailure = failures.length > 0 ? failures.join("; ") : (seen?.ok === false ? seen.error?.split("\n")[0] ?? "the driver did not finish" : null);
-    const screens = screensFromRecords(records, { journey: name, number: spec.number, launchFailure });
+    const screens = storeCountsInNotes(screensFromRecords(records, { journey: name, number: spec.number, launchFailure }), storedRecords);
     const { chromium } = await import("@playwright/test");
     const executablePath = process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH || undefined;
     await renderScreens(records, screens, { out, snapshots: path.join(where.root, "snapshots"), launchBrowser: () => chromium.launch({ executablePath }) });

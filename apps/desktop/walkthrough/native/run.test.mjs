@@ -11,7 +11,7 @@ import { composeIndex } from "../compose-index.mjs";
 import { MENU_SURFACE, NATIVE_SURFACE, NATIVE_SURFACES, PICTURE_BASIS, VIEW_3D_SURFACE, nativeSurfacesFor, readStepRecords, renderScreens, screensFromRecords, writePart } from "./render.mjs";
 import { existsSync, mkdirSync, symlinkSync } from "node:fs";
 import { createHash } from "node:crypto";
-import { DEFAULT_JOURNEYS, JOURNEYS, boundLaunchProfile, buildProfile, composeDriver, emptyNativeOutput, nativeMenuRecord, parseArguments, placeFiles, placementsFor, readStoredRuns, screenLockState, storeCopiesFor, storedRunEvidence, windowShownRecord } from "./run.mjs";
+import { DEFAULT_JOURNEYS, JOURNEYS, boundLaunchProfile, buildProfile, composeDriver, emptyNativeOutput, nativeMenuRecord, parseArguments, placeFiles, placementsFor, readStoredRuns, screenLockState, storeCopiesFor, storeCountsInNotes, storedRunEvidence, windowShownRecord } from "./run.mjs";
 
 function scratch(t) {
   const folder = mkdtempSync(path.join(os.tmpdir(), "native-walkthrough-test-"));
@@ -1359,7 +1359,7 @@ test("store copies: each is a name, never a path; a journey that declares none h
   assert.throws(() => storeCopiesFor({ place: [], store_copies: ["a"], store_records: "yes" }), /needs a store placed at \{app-data\}/);
   // A journey that counts the records in the store the app makes places none.
   assert.deepEqual(storeCopiesFor({ place: [], store_copies: ["after-save"], store_records: true }), ["after-save"]);
-  assert.deepEqual(storeCopiesFor(JOURNEYS["guard-real-store"]), ["after-first-save", "after-empty-save", "after-asked"]);
+  assert.deepEqual(storeCopiesFor(JOURNEYS["guard-real-store"]), ["after-first-save", "saved-asked", "after-empty-save", "after-asked"]);
   assert.throws(() => storeCopiesFor({ place: store, store_copies: "after-open" }), /a list of names/);
 });
 
@@ -1801,4 +1801,27 @@ test("the report journey's view-window step fails unless the window opened and w
     assert.match(failed.step.failed ?? "", why, JSON.stringify(scenario));
     assert.equal(failed.report.stopped_at, "view-window");
   }
+});
+
+test("a step's note that marks a store copy gets the records counted in that copy, said to be outside the picture", () => {
+  const screens = [
+    { number: 2809, step: "saved-and-asked", note: "Entered work is not yet in the model …; [store records at copy saved-asked]" },
+    { number: 2810, step: "other", note: "no mark" },
+    { number: 2811, step: "missing", note: "[store records at copy never]" }
+  ];
+  const stored = { what: "w", at: { "saved-asked": [{ project_id: "project:RS", records: 1 }, { project_id: "project:blank", records: 0 }], never: { missing: "the app wrote no copy of the store at this moment" } } };
+  const [asked, other, missing] = storeCountsInNotes(screens, stored);
+  assert.equal(asked.note, "Entered work is not yet in the model …; the store held 1 record for project:RS, 0 records for project:blank at this step (counted after the launch in the copy of the store the app made at this step; not in the picture)");
+  assert.equal(other, screens[1]);
+  assert.match(missing.note, /^the store's records at this step were not read \(the app wrote no copy/);
+  assert.match(storeCountsInNotes([screens[0]], undefined)[0].note, /not read \(no copy named saved-asked\)/);
+});
+
+test("guard-real-store asks with the proposal saved and still queued, and marks that step's store copy", () => {
+  const driver = readFileSync(new URL("./driver.js", import.meta.url), "utf8");
+  const asked = driver.slice(driver.indexOf('journey.step("saved-and-asked"'), driver.indexOf('journey.step("saved-and-asked-cancelled"'));
+  assert.match(asked, /storeCopy\("saved-asked"\)/);
+  assert.match(asked, /storeCountMark\("saved-asked"\)/);
+  assert.ok(driver.indexOf('journey.step("saved-while-selecting"') < driver.indexOf('journey.step("saved-and-asked"'));
+  assert.ok(driver.indexOf('journey.step("saved-and-asked-cancelled"') < driver.indexOf('journey.step("cleared-and-saved-empty"'));
 });
