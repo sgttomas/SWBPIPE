@@ -2,24 +2,29 @@
 //! active-set loop; with no restraint and no stiffness the solve forms no linear row for it,
 //! so `restraints: []` is its authored form (the reference system's `support:RS-LO1`). The
 //! applier admits an actually empty list on create, on a direct restraint replacement and on
-//! a configuration replacement only when the support's `nonlinear` member names its
+//! a configuration replacement for two kinds of support only: the variable spring hanger
+//! (`variable_spring_hanger_restraints.rs`), and a support whose `nonlinear` member names its
 //! behaviour exactly and a DOF exactly from the vocabulary the solve admits for it: `UX`..`RZ`
-//! for one-way and lift-off, `UX`, `UY` or `UZ` for gap and friction. The family is not read: the
-//! member decides. Every other change that would write an empty list is refused on all three
-//! routes and nothing is written, so no operation leaves a support with nothing.
+//! for one-way and lift-off, `UX`, `UY` or `UZ` for gap and friction. For the second the member
+//! decides and the family is not read. A change that would write any other empty list is
+//! refused on all three routes and nothing is written, so no operation leaves a support with
+//! nothing.
 //!
-//! Two things that rule does not say. A configuration replacement that resubmits the stored
-//! configuration unchanged is a no-op and is not judged, so an empty list a document already
-//! carries outside the admission (before this rule the configuration replacement could write
-//! one) stays until the record is changed, and any change to it is then refused. And the
-//! admission reads the member's behaviour and DOF only: the rest of the member (its initial
-//! state, its contact sense) is the rich validator's on create and on a configuration
-//! replacement, and the solve's on a stored record, whose direct restraint replacement does
-//! not look at it.
+//! Two limits of that rule. The configuration replacement applies the empty-list check only
+//! to a configuration that differs from the stored one: an unchanged resubmission skips that
+//! check (its payload validation still runs) and leaves the document as it is. So an empty
+//! list a document already carries outside the admission (before this rule the configuration
+//! replacement did not refuse one) stays as stored, and a changed configuration is judged on
+//! the list and the member it proposes: still empty outside the admission, it is refused;
+//! given a restraint or an admitted member, it is accepted. And the admission reads the
+//! member's behaviour and DOF only: the rest of the member (its initial state, its contact
+//! sense) is the rich validator's on create and on a configuration replacement, and the
+//! solve's on a stored record, whose direct restraint replacement does not look at it.
 //!
 //! Which code answers depends on the route. Create and the restraint replacement judge the
-//! list before the rest of the record, so an empty list outside the admission is refused as
-//! `OP-RESTRAINT-SET-EMPTY` whatever else is wrong. The configuration replacement validates the
+//! list before they validate the `nonlinear` member, so an empty list with no member, or with
+//! one outside the admission, is refused as `OP-RESTRAINT-SET-EMPTY` however the member is
+//! malformed. The configuration replacement validates the
 //! whole replacement first (`rich_authoring::validate_support_configuration`), so a `nonlinear`
 //! member that is malformed as a payload (null, no DOF, a DOF or behaviour outside the
 //! model's vocabulary) is refused there as `OP-RICH-PAYLOAD-INVALID`, which names what is
@@ -203,9 +208,9 @@ fn each_behaviour_is_created_with_an_actually_empty_list() {
     }
 }
 
-/// The member decides, not the family: the solve reads a support's `nonlinear` member whatever
-/// family it carries (the reference system's rest RS-FR1V becomes one-way as a
-/// `vertical_support`), so the admission does too.
+/// The member decides, not the family: the solve builds a nonlinear support from the record's
+/// `nonlinear` member whatever family the record carries, and forms no linear row for it when
+/// it has no restraint and no stiffness, so the admission does not read the family either.
 #[test]
 fn the_family_is_not_read() {
     let lift_off = json!({"behavior":"lift_off","dof":"UZ","initial_state":"active","contact_when":"positive_reaction"});
@@ -216,6 +221,39 @@ fn the_family_is_not_read() {
         assert_eq!(canonical_json(stored(&created, "support:nl")), canonical_json(&record), "{family}");
         assert!(support_findings(&created).is_empty(), "{family}: {:?}", support_findings(&created));
     }
+}
+
+/// One configuration replacement turns a linear support into a nonlinear one: it introduces
+/// the member and removes the last linear restraint together. The stored support does not
+/// admit an empty list; the proposed one does, and the proposed one is what is judged. The
+/// reference system's rest RS-FR1V is specified as a one-way support of family `nonlinear`
+/// and stored for now as a linear `vertical_support` on UZ.
+#[test]
+fn a_linear_support_becomes_nonlinear_in_one_configuration_replacement() {
+    for (name, nonlinear) in behaviours() {
+        let dof = nonlinear["dof"].as_str().unwrap().to_string();
+        let linear = json!({"id":"support:nl","label":"Nonlinear","node":"node:n","family":"vertical_support","restraints":[dof],"provenance":"user"});
+        let model = with(&linear);
+        // To family `nonlinear`, and keeping the linear family.
+        for family in ["nonlinear", "vertical_support"] {
+            let mut next = support(nonlinear.clone(), json!([]));
+            next["family"] = json!(family);
+            let converted = applied(&model, &configure(&linear, &next));
+            assert_eq!(canonical_json(stored(&converted, "support:nl")), canonical_json(&next), "{name}, {family}");
+            assert!(support_findings(&converted).is_empty(), "{name}, {family}: {:?}", support_findings(&converted));
+            // And back: the inverse replacement restores the linear support.
+            assert_eq!(applied(&converted, &configure(&next, &linear)), model, "{name}, {family}");
+        }
+    }
+    let model: Value = serde_json::from_str(REFERENCE_SYSTEM).unwrap();
+    let rest = stored(&model, "support:RS-FR1V").clone();
+    assert_eq!((rest["family"].clone(), rest["restraints"].clone()), (json!("vertical_support"), json!(["UZ"])), "the fixture's interim record");
+    let mut one_way = rest.clone();
+    one_way["family"] = json!("nonlinear");
+    one_way["restraints"] = json!([]);
+    one_way["nonlinear"] = json!({"behavior":"one_way","dof":"UZ","initial_state":"active","active_when":"positive_reaction"});
+    let converted = applied(&model, &configure(&rest, &one_way));
+    assert_eq!(canonical_json(stored(&converted, "support:RS-FR1V")), canonical_json(&one_way));
 }
 
 #[test]
@@ -361,10 +399,11 @@ fn every_other_empty_list_keeps_its_refusal() {
     refused(&with(&constant), &configure(&constant, &constant_empty), EMPTY);
 }
 
-/// A configuration replacement that resubmits the stored configuration unchanged is a no-op
-/// and is not judged. A document may already carry an empty list outside the admission (the
-/// configuration replacement could write one before this rule): it stays as stored, and the
-/// first change to it is refused.
+/// The configuration replacement applies the empty-list check only to a configuration that
+/// differs from the stored one. A document may already carry an empty list outside the
+/// admission (the configuration replacement did not refuse one before this rule). Resubmitted
+/// unchanged, it stays as stored. Changed and still empty outside the admission, it is
+/// refused. Given a restraint, or an admitted member, it is accepted.
 #[test]
 fn an_unchanged_resubmission_of_a_stored_empty_list_is_a_no_op() {
     let lift_off = json!({"behavior":"lift_off","dof":"UZ","initial_state":"active","contact_when":"positive_reaction"});
@@ -380,6 +419,12 @@ fn an_unchanged_resubmission_of_a_stored_empty_list_is_a_no_op() {
         let mut changed = record.clone();
         changed["provenance"] = json!("user, revised");
         refused(&model, &configure(&record, &changed), "OP-RESTRAINT-SET-EMPTY");
+        let mut restrained = record.clone();
+        restrained["restraints"] = json!(["UY"]);
+        assert_eq!(stored(&applied(&model, &configure(&record, &restrained)), "support:nl")["restraints"], json!(["UY"]), "{name}: given a restraint");
+        let mut admitted = record.clone();
+        admitted["nonlinear"] = lift_off.clone();
+        assert_eq!(stored(&applied(&model, &configure(&record, &admitted)), "support:nl")["nonlinear"], lift_off, "{name}: given an admitted member");
     }
 }
 
@@ -423,10 +468,12 @@ fn the_reference_systems_rs_lo1_is_authored_as_stored() {
     assert_eq!(canonical_json(&placed), canonical_json(&model));
 }
 
-/// The propose-operations description the embedded agent reads states the empty-list rule. Its
-/// stated rule, read from the text, and the engine's answer agree for every form the text names
-/// on each DOF, and for one otherwise valid record of every family it does not name, which
-/// its "only for" says is refused. So the two cannot part in either direction.
+/// The propose-operations description the embedded agent reads states the empty-list rule.
+/// This test reads the rule from the text and compares it with the engine's answer on create:
+/// for each form the text names, on each of the six DOFs; and for each record of
+/// `ordinary_families()`, which has no nonlinear member and is not a variable spring hanger,
+/// so that the text's "only for" says it is refused. A description wider or narrower than the
+/// engine in one of those cases fails here.
 #[test]
 fn the_agents_description_states_the_engines_rule() {
     let catalog: Value = serde_json::from_str(CATALOG).unwrap();
@@ -483,7 +530,8 @@ fn the_agents_description_states_the_engines_rule() {
             }
         }
     }
-    // "only for": a family the clause does not name is refused with an empty list.
+    // "only for": a record with no nonlinear member that is not a variable spring hanger is
+    // refused with an empty list, whatever its family.
     for (family, record, _) in ordinary_families() {
         let outcome = apply_operation(&base(), &create(&record), Some(&claim(&base())));
         assert!(outcome.applied_model.is_none(), "{family}: the description says only the named forms; the engine wrote it");
