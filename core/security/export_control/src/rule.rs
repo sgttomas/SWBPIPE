@@ -9,8 +9,12 @@ use crate::record::Records;
 use crate::vocab::{finding_class, Action};
 use crate::control_route;
 
-/// This rule's revision. It changes with any change that can alter the presence, contents or
-/// order of a finding.
+/// This rule's revision. It is raised by any change that can alter the presence, contents or
+/// order of a finding (the interface's `ContentRule::rule_revision`). The order of findings
+/// changed while this crate was under review in pull request 633 (decoded objects came to be
+/// walked in UTF-16 order), before anything called the rule; nothing has ever been decided under
+/// an earlier form, so the revision is 1 at first merge. From then on every such change raises
+/// it.
 pub const RULE_REVISION: &str = "swbpipe-export-control/route-rule/1";
 
 /// The generic route exporter as a [`ContentRule`]. It refuses the `user_released_report`

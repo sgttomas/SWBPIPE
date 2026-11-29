@@ -2,13 +2,27 @@
 //!
 //! A report input's row-scale members (`result_rows`, `calculation_report.result_export_refs`,
 //! the result entries of `report_sections.diagnostics`) are lists of entries of a few fixed
-//! shapes. The route rule's decisions for one entry depend on the entry's member names, on the
-//! exact values of the members the rule reads by value (labels, flags, claims, intent members,
-//! field classes), and, for every other scalar, only on its kind and on whether it is null or
-//! `TBD`. Everything else of an entry (its row ids, labels, numbers and checksums) is never
-//! read. So two entries with the same [`signature`] get the same decisions, at paths that differ
-//! only in the entry's index; the index never takes part in a decision (no path token or `tbd`
-//! can be made of brackets and digits).
+//! shapes. What is cached per shape, and what each depends on:
+//!
+//! - the decisions (the tally, the concrete records with their paths within the entry, the
+//!   counted inclusions and warnings): the entry's member names and nesting (each list's length
+//!   included), the exact values of the members the rule reads by value (labels, flags, claims,
+//!   intent members, field classes, provenance), and, for every other scalar, only its kind and
+//!   whether it is null or `TBD`;
+//! - the reserved-name paths: the member names;
+//! - whether the entry's controlled copy differs from it: the decisions, the intent and unsafe
+//!   member names, `privacy_classification` (read by value), and whether a scalar is the
+//!   redaction marker `[REDACTED]` (a redaction that writes the marker over the marker changes
+//!   nothing).
+//!
+//! The [`signature`] writes all of these: every member name, the nesting and lengths, the exact
+//! value under every member read by value, and for any other scalar its kind and whether it is
+//! null, `TBD` or the marker. Nothing else of an entry (its row ids, labels, numbers and
+//! checksums) is read. So two entries with one signature get the same cached answers, at paths
+//! that differ only in the entry's index; the index never takes part in a decision (no path token
+//! or `tbd` can be made of brackets and digits). `tests/fixed_members_differential.rs` holds the
+//! fast path equal to the walker on generated members, so that this account is checked, not
+//! trusted.
 //!
 //! [`control_fixed_member`] decides each new signature by running this crate's own walker on that
 //! one entry, in place (at the member's path, with the state an element of a list under plain
@@ -60,7 +74,8 @@ const READ_KEYS: [&str; 26] = [
 ];
 
 /// An entry's shape: its structure with every member name, the exact value of every member the
-/// rule reads by value, and of every other scalar only its kind and whether it is `TBD`.
+/// rule reads by value, and of every other scalar only its kind and whether it is null, `TBD` or
+/// the redaction marker.
 pub fn signature(value: &Value) -> String {
     let mut out = String::new();
     write_signature(value, &mut out);
@@ -72,7 +87,11 @@ fn write_signature(value: &Value, out: &mut String) {
         Value::Null => out.push('n'),
         Value::Bool(_) => out.push('b'),
         Value::Number(_) => out.push('#'),
-        Value::String(text) => out.push(if text == "TBD" { 'T' } else { 's' }),
+        Value::String(text) => out.push(match text.as_str() {
+            "TBD" => 'T',
+            crate::vocab::REDACTED_VALUE => 'R',
+            _ => 's',
+        }),
         Value::Array(items) => {
             out.push('[');
             for item in items {
@@ -140,6 +159,10 @@ pub enum MemberError {
     /// record), or a segment that is not an object member, an intent member or a reserved name,
     /// or the skeleton does not hold the member as a list.
     PositionNotPlain { at: String },
+    /// The skeleton's control neither counts this member nor is bounded: a member's fast-path
+    /// control counts its inclusions and warnings, which a control keeping every record cannot
+    /// take.
+    NotCounted { member: String },
 }
 
 impl std::fmt::Display for MemberError {
@@ -147,6 +170,7 @@ impl std::fmt::Display for MemberError {
         match self {
             MemberError::Rule(error) => error.fmt(formatter),
             MemberError::PositionNotPlain { at } => write!(formatter, "EXPORT_MEMBER_POSITION_NOT_PLAIN: the counted member is not under plain records at {at}"),
+            MemberError::NotCounted { member } => write!(formatter, "EXPORT_MEMBER_NOT_COUNTED: the skeleton's control does not count {member} and is not bounded"),
         }
     }
 }
@@ -193,6 +217,7 @@ pub fn control_fixed_member(
     if !at.is_array() {
         return Err(MemberError::PositionNotPlain { at: raw });
     }
+    let canonical = crate::member_path::MemberPath::of_names(segments).canonical();
     let structural = match skeleton {
         Value::Object(map) => structural_projection(Some(View::map(map)), request.route_id),
         _ => None,
@@ -201,7 +226,7 @@ pub fn control_fixed_member(
     let mut shapes: HashMap<String, usize> = HashMap::new();
     let mut decided: Vec<Shape> = Vec::new();
     let mut control = MemberControl {
-        member: raw.clone(),
+        member: canonical.clone(),
         tally: Tally::default(),
         summary: Summary::default(),
         records: Vec::new(),
@@ -229,7 +254,7 @@ pub fn control_fixed_member(
                     false,
                     false,
                     &entry_path,
-                    &[],
+                    Vec::new(),
                     Collector::new(CollectMode::All),
                 );
                 engine.raw.clone_from(&entry_raw);
@@ -292,7 +317,7 @@ pub fn control_fixed_member(
         .map(|((action, reason), count)| {
             let reason_code = ReasonCode::ALL[reason];
             MemberCount {
-                member: raw.clone(),
+                member: canonical.clone(),
                 action,
                 reason_code,
                 finding_class: (action != Action::Include).then(|| finding_class(reason_code)),
@@ -319,10 +344,19 @@ fn reserved_record(path: &str, export_context: open_pipe_stress_export_decision:
 }
 
 /// The control of an input from the control of its skeleton (the same input with the counted
-/// members' entries left out, on the same request) and the members' controls. A reserved name in
-/// either blocks the whole input with one decision per reserved member and no other decision, as
-/// the walker over the whole input does.
-pub fn merge_members(skeleton: ControlledExport, members: Vec<MemberControl>) -> ControlledExport {
+/// members' entries left out, or some of them, on the same request) and the members' controls.
+/// The skeleton's control is made with `Records::Counted` naming each member, or with
+/// `Records::Blocking(n)`; one made with `Records::All` is refused, since a member's control
+/// counts its inclusions and warnings instead of recording them. A reserved name in either blocks
+/// the whole input with one decision per reserved member and no other decision, as the walker
+/// over the whole input does.
+pub fn merge_members(skeleton: ControlledExport, members: Vec<MemberControl>) -> Result<ControlledExport, MemberError> {
+    if skeleton.records_bound.is_none() {
+        if let Some(member) = members.iter().find(|member| !skeleton.counted_members.contains(&member.member)) {
+            return Err(MemberError::NotCounted { member: member.member.clone() });
+        }
+    }
+    let bounded = skeleton.records_bound.is_some();
     let mut merged = skeleton;
     let count = merged.reserved_name_count + members.iter().map(|member| member.reserved_name_paths.len() as u64).sum::<u64>();
     let reserved: Vec<String> = merged
@@ -332,7 +366,11 @@ pub fn merge_members(skeleton: ControlledExport, members: Vec<MemberControl>) ->
         .chain(members.iter().flat_map(|member| member.reserved_name_paths.iter().cloned()))
         .collect();
     if count > 0 {
-        let reserved = sorted_reserved(reserved);
+        let mut reserved = sorted_reserved(reserved);
+        if let Some(bound) = merged.records_bound {
+            // The bound of the skeleton's `Records::Blocking(n)` is kept; the count stays exact.
+            reserved.truncate(bound);
+        }
         merged.tally = Tally::default();
         merged.tally.add(Action::BlockExport, ReasonCode::ExportInputReservedName, count);
         merged.records.clear();
@@ -346,7 +384,7 @@ pub fn merge_members(skeleton: ControlledExport, members: Vec<MemberControl>) ->
         for member in members {
             merged.tally.absorb(&member.tally);
             merged.records.extend(member.records);
-            for count in member.member_counts {
+            for count in member.member_counts.into_iter().filter(|_| !bounded) {
                 // One record per member, action and reason: a count the skeleton already holds
                 // for the same member (its own entries) is summed, not repeated.
                 match merged
@@ -361,7 +399,14 @@ pub fn merge_members(skeleton: ControlledExport, members: Vec<MemberControl>) ->
             merged.controlled_copy_differs |= member.controlled_copy_differs;
         }
     }
+    if let Some(bound) = merged.records_bound {
+        // The bounded selection of `Records::Blocking(n)`: the first `n` blocking records in the
+        // order of their decision lines, as the walker over the whole input keeps them.
+        merged.records.retain(|record| record.action == Action::BlockExport);
+        merged.records.sort_by(|a, b| crate::vocab::utf16_cmp(&a.digest_line(), &b.digest_line()));
+        merged.records.truncate(bound);
+    }
     merged.payload = None;
     merged.settle();
-    merged
+    Ok(merged)
 }

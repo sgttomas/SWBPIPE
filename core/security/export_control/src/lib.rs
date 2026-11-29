@@ -53,6 +53,7 @@ mod admission;
 mod classify;
 mod engine;
 mod held;
+mod member_path;
 mod members;
 mod record;
 mod rule;
@@ -63,6 +64,7 @@ pub use admission::{
     USER_RELEASE_ROUTE_ID,
 };
 pub use held::{control_held_document, HeldDocumentControl, HeldDocumentError};
+pub use member_path::{MemberPath, MemberPathError, Segment};
 pub use members::{control_fixed_member, merge_members, MemberControl, MemberError};
 pub use open_pipe_stress_export_decision::{Content, ExportContext, FindingClass, ReasonCode, RouteRequest, RuleError};
 pub use record::{DecisionRecord, Finding, MemberCount, Records, Summary, Tally};
@@ -111,6 +113,13 @@ pub struct ControlledExport {
     /// `Records::Blocking(n)` only the first `n` are kept; `reserved_name_count` is exact.
     pub reserved_name_paths: Vec<String>,
     pub reserved_name_count: u64,
+    /// The counted member paths given that cannot be read unambiguously; each names no node.
+    pub unparsed_members: Vec<String>,
+    /// The bound of `Records::Blocking(n)`, kept when members are merged in.
+    pub records_bound: Option<usize>,
+    /// Under `Records::Counted`, the members counted, canonical; a member's fast-path control
+    /// merges only into a control that counts it (or into a bounded one).
+    pub counted_members: Vec<String>,
     /// The controlled payload, built only for a decoded value when asked, and only when the
     /// export is not blocked (`Some(Value::Null)` when the whole payload is omitted).
     pub payload: Option<Value>,
@@ -150,11 +159,23 @@ impl ControlledExport {
     }
 }
 
-fn collect_mode(records: Records<'_>) -> (CollectMode, &[&str]) {
+/// The collection mode, the counted members parsed once into segments, and the member paths
+/// that cannot be read.
+fn collect_mode(records: Records<'_>) -> (CollectMode, Vec<MemberPath>, Vec<String>) {
     match records {
-        Records::All => (CollectMode::All, &[]),
-        Records::Counted(members) => (CollectMode::Counted, members),
-        Records::Blocking(bound) => (CollectMode::Blocking(bound), &[]),
+        Records::All => (CollectMode::All, Vec::new(), Vec::new()),
+        Records::Counted(members) => {
+            let mut parsed = Vec::new();
+            let mut unparsed = Vec::new();
+            for member in members {
+                match MemberPath::parse(member) {
+                    Ok(path) => parsed.push(path),
+                    Err(_) => unparsed.push((*member).to_owned()),
+                }
+            }
+            (CollectMode::Counted, parsed, unparsed)
+        }
+        Records::Blocking(bound) => (CollectMode::Blocking(bound), Vec::new(), Vec::new()),
     }
 }
 
@@ -203,7 +224,7 @@ fn refuse_reserved(engine: &mut Engine<'_>) -> (Vec<String>, u64) {
 pub fn control_route(content: Content<'_>, request: &RouteRequest<'_>, records: Records<'_>, materialize: bool) -> Result<ControlledExport, RuleError> {
     assert_generic_route(request)?;
     let local_first = enforce_local_first_route(request.route_id, request.export_context.as_str(), request.explicit_local_private_intent, None);
-    let (mode, members) = collect_mode(records);
+    let (mode, members, unparsed_members) = collect_mode(records);
     let materialize = materialize && matches!(content, Content::Value(_));
     let mut engine = Engine::new(
         Mode::Route { structural: None },
@@ -240,7 +261,7 @@ pub fn control_route(content: Content<'_>, request: &RouteRequest<'_>, records: 
         explicit_user_release_intent: None,
         require_lossless_materialization: request.require_lossless_materialization,
         summary: Summary::default(),
-        member_counts: engine.collector.member_counts(members),
+        member_counts: engine.collector.member_counts(engine.tracker.members()),
         controlled_copy_differs: copy_differs,
         tally: engine.tally,
         decisions_block: false,
@@ -250,6 +271,12 @@ pub fn control_route(content: Content<'_>, request: &RouteRequest<'_>, records: 
         records: std::mem::take(&mut engine.collector.records),
         reserved_name_paths: reserved,
         reserved_name_count: reserved_count,
+        unparsed_members,
+        records_bound: match records {
+            Records::Blocking(bound) => Some(bound),
+            _ => None,
+        },
+        counted_members: engine.tracker.members().iter().map(MemberPath::canonical).collect(),
         payload,
     };
     controlled.settle();
@@ -270,7 +297,7 @@ pub fn control_user_released_report_package_request(
     materialize: bool,
 ) -> Result<ControlledExport, RuleError> {
     let local_first = enforce_local_first_route(USER_RELEASE_ROUTE_ID, "user_released_report", false, Some(explicit_user_release_intent));
-    let (mode, members) = collect_mode(records);
+    let (mode, members, unparsed_members) = collect_mode(records);
     let mut engine = Engine::new(
         Mode::Release,
         USER_RELEASE_ROUTE_ID,
@@ -283,10 +310,10 @@ pub fn control_user_released_report_package_request(
         Collector::new(mode),
     );
     let label = ReleaseLabel::default_label();
-    engine.screen_root(node_of(request), &label).map_err(inconsistent)?;
+    engine.screen_root("request", node_of(request), &label).map_err(inconsistent)?;
     engine.path = "$.model".into();
     engine.raw = "$.model".into();
-    engine.screen_root(node_of(model), &label).map_err(inconsistent)?;
+    engine.screen_root("model", node_of(model), &label).map_err(inconsistent)?;
     let payload = match request {
         Content::Value(value) if materialize => Some(value.clone()),
         _ => None,
@@ -298,7 +325,7 @@ pub fn control_user_released_report_package_request(
         explicit_user_release_intent: Some(explicit_user_release_intent),
         require_lossless_materialization: true,
         summary: Summary::default(),
-        member_counts: engine.collector.member_counts(members),
+        member_counts: engine.collector.member_counts(engine.tracker.members()),
         controlled_copy_differs: false,
         tally: engine.tally,
         decisions_block: false,
@@ -308,6 +335,12 @@ pub fn control_user_released_report_package_request(
         records: std::mem::take(&mut engine.collector.records),
         reserved_name_paths: Vec::new(),
         reserved_name_count: 0,
+        unparsed_members,
+        records_bound: match records {
+            Records::Blocking(bound) => Some(bound),
+            _ => None,
+        },
+        counted_members: engine.tracker.members().iter().map(MemberPath::canonical).collect(),
         payload,
     };
     controlled.settle();

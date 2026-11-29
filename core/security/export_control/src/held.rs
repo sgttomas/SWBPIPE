@@ -70,7 +70,7 @@ pub fn control_held_document(bytes: &[u8], request: &RouteRequest<'_>) -> Result
         false,
         false,
         "$",
-        &[],
+        Vec::new(),
         Collector::new(CollectMode::All),
     );
     let walk = engine.root_walk();
@@ -93,6 +93,9 @@ pub fn control_held_document(bytes: &[u8], request: &RouteRequest<'_>) -> Result
         member_counts: Vec::new(),
         reserved_name_paths: Vec::new(),
         reserved_name_count: 0,
+        unparsed_members: Vec::new(),
+        records_bound: None,
+        counted_members: Vec::new(),
         payload: None,
     };
     controlled.settle();

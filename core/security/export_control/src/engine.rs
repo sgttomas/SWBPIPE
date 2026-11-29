@@ -24,6 +24,7 @@ use serde_json::{Map, Value};
 use std::collections::BTreeMap;
 
 use crate::classify::*;
+use crate::member_path::{MemberPath, Step as SegStep, Tracker};
 use crate::record::{Collector, RecIn, Tally};
 use crate::vocab::*;
 
@@ -170,7 +171,8 @@ pub(crate) struct Engine<'r> {
     /// The path without the prefix: the projector's path, and the reserved-name reading's.
     pub raw: String,
     pub depth: usize,
-    pub members: &'r [&'r str],
+    /// The counted members, and the ones the current node follows, by segments.
+    pub tracker: Tracker,
     pub tally: Tally,
     pub collector: Collector,
     /// Reserved-name paths, sorted as JavaScript sorts strings; at most `reserved_bound` of them
@@ -209,7 +211,7 @@ impl Step {
 
 /// The member names the rule reads by name. A source that does not list one of them must not
 /// answer a peek for it.
-const READ_BY_NAME: [&str; 12] = [
+const READ_BY_NAME: [&str; 10] = [
     "value",
     "text",
     "classification",
@@ -220,8 +222,6 @@ const READ_BY_NAME: [&str; 12] = [
     "conversion_witnesses",
     "document_kind",
     "deliverable_id",
-    "provenance",
-    "export_policy",
 ];
 
 fn all_read_by_name() -> impl Iterator<Item = &'static str> {
@@ -248,7 +248,7 @@ pub(crate) fn ordered(map: &Map<String, Value>) -> Vec<(&String, &Value)> {
 
 impl<'r> Engine<'r> {
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn new(mode: Mode, route_id: &'r str, context: ExportContext, local_intent: bool, release_intent: bool, materialize: bool, root: &str, members: &'r [&'r str], collector: Collector) -> Self {
+    pub(crate) fn new(mode: Mode, route_id: &'r str, context: ExportContext, local_intent: bool, release_intent: bool, materialize: bool, root: &str, members: Vec<MemberPath>, collector: Collector) -> Self {
         Engine {
             mode,
             route_id,
@@ -259,7 +259,7 @@ impl<'r> Engine<'r> {
             path: root.to_owned(),
             raw: root.to_owned(),
             depth: 0,
-            members,
+            tracker: Tracker::new(members),
             tally: Tally::default(),
             collector,
             reserved: Vec::new(),
@@ -270,8 +270,9 @@ impl<'r> Engine<'r> {
         }
     }
 
-    pub(crate) fn member_at(&self, raw: &str) -> Option<usize> {
-        self.members.iter().position(|member| *member == raw)
+    /// The counted member the current node is, by its segments.
+    pub(crate) fn member_here(&self) -> Option<usize> {
+        self.tracker.here()
     }
 
     fn stop(&self) -> Stop {
@@ -289,7 +290,7 @@ impl<'r> Engine<'r> {
 
     /// The root's walk state.
     pub(crate) fn root_walk(&self) -> W {
-        W { basis: false, floor: None, omit: false, member: self.member_at(&self.raw) }
+        W { basis: false, floor: None, omit: false, member: self.member_here() }
     }
 
     fn note_reserved(&mut self, path: String) {
@@ -376,8 +377,10 @@ impl<'r> Engine<'r> {
         let segment = format!("[{index}]");
         self.path.push_str(&segment);
         self.raw.push_str(&segment);
-        let child = walk.map(|w| W { basis: false, member: w.member.or_else(|| self.member_at(&self.raw)), ..w });
+        self.tracker.enter(SegStep::Index(index));
+        let child = walk.map(|w| W { basis: false, member: w.member.or_else(|| self.member_here()), ..w });
         let step = self.visit(node, whole, ReadSet::default(), child);
+        self.tracker.leave();
         self.path.truncate(path);
         self.raw.truncate(raw);
         step
@@ -621,21 +624,23 @@ impl<'r> Engine<'r> {
         self.path.push_str(name);
         self.raw.push('.');
         self.raw.push_str(name);
+        self.tracker.enter(SegStep::Name(name));
         let read = if name == "provenance" { frame.provenance_read } else { ReadSet::default() };
         let (walk, kept) = match frame.role {
             Role::Projected { basis, w } if !intent => {
-                (Some(W { basis, member: w.member.or_else(|| self.member_at(&self.raw)), ..w }), true)
+                (Some(W { basis, member: w.member.or_else(|| self.member_here()), ..w }), true)
             }
             Role::ValueRecord { basis, w, item, redacts } if !intent => {
                 let own_omit = redacts && unsafe_detail_key(name);
                 let raise = own_omit || name == "value" || name == "text" || (redacts && name == "privacy_classification");
                 let floor = stricter_floor(w.floor, raise.then_some(item));
                 let omit = own_omit || w.omit;
-                (Some(W { basis, floor, omit, member: w.member.or_else(|| self.member_at(&self.raw)) }), !omit)
+                (Some(W { basis, floor, omit, member: w.member.or_else(|| self.member_here()) }), !omit)
             }
             _ => (None, false),
         };
         let result = self.visit(child, frame.members_whole, read, walk);
+        self.tracker.leave();
         self.path.truncate(path);
         self.raw.truncate(raw);
         let step = result?;
@@ -695,7 +700,9 @@ impl<'r> Engine<'r> {
         let segment = format!("[{index}]");
         self.path.push_str(&segment);
         self.raw.push_str(&segment);
+        self.tracker.enter(SegStep::Index(index));
         let result = self.screen_in(node, label);
+        self.tracker.leave();
         self.path.truncate(path);
         self.raw.truncate(raw);
         result
@@ -704,13 +711,17 @@ impl<'r> Engine<'r> {
     /// The counted member the current node lies in, by the path of nodes: the one entered at
     /// this node or an enclosing one, never a member whose name merely prefixes this node's.
     fn release_member(&self) -> Option<usize> {
-        self.release_in.or_else(|| self.member_at(&self.raw))
+        self.release_in.or_else(|| self.member_here())
     }
 
-    /// Screens a root (`$.request` or `$.model`).
-    pub(crate) fn screen_root(&mut self, node: Node<'_>, label: &ReleaseLabel) -> Result<(), Stop> {
+    /// Screens a root, `$.request` or `$.model`, which is the member of that name of `$`.
+    pub(crate) fn screen_root(&mut self, name: &str, node: Node<'_>, label: &ReleaseLabel) -> Result<(), Stop> {
         self.release_in = None;
-        self.screen_in(node, label)
+        self.tracker.reset();
+        self.tracker.enter(SegStep::Name(name));
+        let result = self.screen_in(node, label);
+        self.tracker.leave();
+        result
     }
 
     /// Screens `node` at the current path with the member it lies in entered.
@@ -838,7 +849,9 @@ impl<'r> Engine<'r> {
         self.path.push_str(name);
         self.raw.push('.');
         self.raw.push_str(name);
+        self.tracker.enter(SegStep::Name(name));
         let result = self.screen_in(child, label);
+        self.tracker.leave();
         self.path.truncate(path);
         self.raw.truncate(raw);
         result

@@ -156,8 +156,8 @@ impl Tally {
 /// reason among its inclusions and warnings.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct MemberCount {
-    /// The member's path, written without the projector's prefix (for example
-    /// `$.calculation_report.result_export_refs`).
+    /// The member's path in the member-path syntax, canonical (for example
+    /// `$.calculation_report.result_export_refs`, or `$["group.rows"]` for a member so named).
     pub member: String,
     pub action: Action,
     pub reason_code: ReasonCode,
@@ -187,12 +187,15 @@ impl MemberCount {
 pub enum Records<'a> {
     /// One record per decision, as the TypeScript returns them.
     All,
-    /// For each member named (by its path without the projector's prefix), its inclusions and
-    /// warnings are counted per action and reason instead of recorded; every other decision in
-    /// it (a redaction, an omission or a block), and every decision outside the members, keeps
-    /// its concrete record.
+    /// For each member named (by its path in the member-path syntax of [`crate::MemberPath`],
+    /// which names a node by its segments), its inclusions and warnings are counted per action
+    /// and reason instead of recorded; every other decision in it (a redaction, an omission or a
+    /// block), and every decision outside the members, keeps its concrete record. A path that
+    /// cannot be read unambiguously names no node: nothing is counted for it, its decisions keep
+    /// their records, and the control lists it in `unparsed_members`.
     Counted(&'a [&'a str]),
-    /// Only the first `n` blocking decisions; the counts are exact.
+    /// Only `n` blocking decisions, the first in the order of their decision lines
+    /// ([`DecisionRecord::digest_line`], by UTF-16 code units); the counts are exact.
     Blocking(usize),
 }
 
@@ -252,8 +255,18 @@ impl Collector {
                 _ => self.records.push(record.owned()),
             },
             CollectMode::Blocking(bound) => {
-                if record.action == Action::BlockExport && self.records.len() < bound {
-                    self.records.push(record.owned());
+                // The first `bound` blocking records in the order of their decision lines
+                // (`DecisionRecord::digest_line`, by UTF-16 code units): one selection whatever
+                // order the content was read in, so a decoded value, a source and a skeleton
+                // merged with its members keep the same records.
+                if record.action == Action::BlockExport && bound > 0 {
+                    let owned = record.owned();
+                    let line = owned.digest_line();
+                    let at = self.records.partition_point(|kept| crate::vocab::utf16_cmp(&kept.digest_line(), &line).is_le());
+                    if at < bound {
+                        self.records.insert(at, owned);
+                        self.records.truncate(bound);
+                    }
                 }
             }
         }
@@ -264,13 +277,13 @@ impl Collector {
         self.member_counts.clear();
     }
 
-    pub(crate) fn member_counts(&self, members: &[&str]) -> Vec<MemberCount> {
+    pub(crate) fn member_counts(&self, members: &[crate::member_path::MemberPath]) -> Vec<MemberCount> {
         self.member_counts
             .iter()
             .map(|((member, action, reason), count)| {
                 let reason_code = ReasonCode::ALL[*reason];
                 MemberCount {
-                    member: members[*member].to_owned(),
+                    member: members[*member].canonical(),
                     action: *action,
                     reason_code,
                     finding_class: (*action != Action::Include).then(|| finding_class(reason_code)),
