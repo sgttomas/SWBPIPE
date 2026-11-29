@@ -102,12 +102,6 @@ impl Tally {
         self.counts[action.index() * ReasonCode::ALL.len() + reason_index(reason)] += count;
     }
 
-    pub(crate) fn absorb(&mut self, other: &Tally) {
-        for (mine, theirs) in self.counts.iter_mut().zip(&other.counts) {
-            *mine += theirs;
-        }
-    }
-
     /// The number of decisions with `action` and `reason`.
     pub fn count(&self, action: Action, reason: ReasonCode) -> u64 {
         self.counts[action.index() * ReasonCode::ALL.len() + reason_index(reason)]
@@ -194,8 +188,21 @@ pub enum Records<'a> {
     /// cannot be read unambiguously names no node: nothing is counted for it, its decisions keep
     /// their records, and the control lists it in `unparsed_members`.
     Counted(&'a [&'a str]),
-    /// Only `n` blocking decisions, the first in the order of their decision lines
-    /// ([`DecisionRecord::digest_line`], by UTF-16 code units); the counts are exact.
+    /// At most `n` records, all blocking; the counts are exact. Which are kept:
+    ///
+    /// - Content with no reserved internal name: the first `n` blocking decisions in the order of
+    ///   their decision lines ([`DecisionRecord::digest_line`], compared by UTF-16 code units).
+    /// - Content with a reserved internal name: the export is refused with one block per
+    ///   reserved member and no other decision, and the reserved paths are bounded first, in the
+    ///   order of the paths themselves (compared by UTF-16 code units, the order of
+    ///   `reserved_name_paths`). The records kept are those of the first `n` reserved paths in
+    ///   path order, which need not be the first `n` by decision line: a decision line writes its
+    ///   path as a JSON string, so a member named by a line feed comes before one named by a
+    ///   space by path and after it by line (the line feed is escaped as a backslash).
+    ///
+    /// Either way the kept records are listed in the order of their decision lines. A decoded
+    /// value and a content source walked in UTF-16 order keep the same records
+    /// (`tests/source_walk.rs`).
     Blocking(usize),
 }
 

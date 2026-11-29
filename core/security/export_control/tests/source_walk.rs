@@ -153,6 +153,31 @@ fn the_bounded_records_are_the_first_in_the_one_order() {
     }
 }
 
+#[test]
+fn bounded_reserved_records_are_the_first_reserved_paths_in_path_order() {
+    // A line feed sorts before a space as a path and after it as a decision line (JSON escapes
+    // it as a backslash): the bound keeps the first reserved paths by path, listed by line.
+    let payload = json!({"\n": {"_route_value_record": 0}, " ": {"_route_value_record": 0}});
+    let source = ObjectSource(payload.as_object().unwrap());
+    let request = request("DREP-JSON-002", ExportContext::PublicReport, false, false);
+    let all = control_route(Content::Value(&payload), &request, Records::All, false).unwrap();
+    assert_eq!(all.reserved_name_count, 2);
+    let by_path = all.reserved_name_paths.clone();
+    // The two orders differ on these paths, so the test tells them apart.
+    assert!(serde_json::to_string(&by_path[0]).unwrap() > serde_json::to_string(&by_path[1]).unwrap(), "{by_path:?}");
+    for bound in 0..=3usize {
+        let decoded = control_route(Content::Value(&payload), &request, Records::Blocking(bound), false).unwrap();
+        let streamed = control_route(Content::Object(&source), &request, Records::Blocking(bound), false).unwrap();
+        assert_eq!(decoded.records, streamed.records, "bound {bound}");
+        assert_eq!(decoded.reserved_name_paths, streamed.reserved_name_paths, "bound {bound}");
+        let kept: Vec<&str> = decoded.records.iter().map(|record| record.path.as_str()).collect();
+        let mut first: Vec<&str> = by_path.iter().take(bound).map(String::as_str).collect();
+        first.sort_by_key(|path| serde_json::to_string(path).unwrap());
+        assert_eq!(kept, first, "bound {bound}: the first reserved paths by path, listed by decision line");
+        assert_eq!(decoded.summary.blocking_count, 2, "bound {bound}");
+    }
+}
+
 /// A source that lists no member and walks none, but answers a peek for a structural member.
 struct Inert;
 

@@ -29,7 +29,9 @@ const WITNESSES: &[(&str, &str)] = &[
     ("fixtures/reports/invented/report_by_handle_vectors/rule_pack_exclusion.json", include_str!("../../../../../fixtures/reports/invented/report_by_handle_vectors/rule_pack_exclusion.json")),
     ("fixtures/reports/invented/report_by_handle_vectors/rule_pack_exclusion_carried.json", include_str!("../../../../../fixtures/reports/invented/report_by_handle_vectors/rule_pack_exclusion_carried.json")),
     ("fixtures/reports/invented/calculation_report_fixture.json", include_str!("../../../../../fixtures/reports/invented/calculation_report_fixture.json")),
-    // The model the runner refusal request was derived with.
+    // The headless runner's export-results witness: a package request and its render input.
+    ("validation/witness/inputs/del1005_export_results_success_input.json", include_str!("../../../../../validation/witness/inputs/del1005_export_results_success_input.json")),
+    // The model the runner refusal request and the export-results witness were derived with.
     ("fixtures/model_operations/precision_connected_ui_model.json", include_str!("../../../../../fixtures/model_operations/precision_connected_ui_model.json")),
 ];
 

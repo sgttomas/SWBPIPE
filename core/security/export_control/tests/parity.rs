@@ -4,15 +4,17 @@
 //!
 //! - the route catalogue, member for member, and route admission for every route, context,
 //!   local-private intent and user-release intent;
-//! - whole-request parity on every committed report fixture the writer's inventory takes (it
-//!   enumerates `fixtures/reports` and fails on a file it neither takes nor excludes with a
+//! - whole-request parity on every committed report witness the writer's inventory takes (it
+//!   enumerates every file under its search roots, `fixtures/reports` and
+//!   `validation/witness/inputs`, and fails on a file it neither takes nor excludes with a
 //!   reason): each render input on `DREP-IPC-003` and each package request on
 //!   `DREP-PACKAGE-SAVE-009`, in the five contexts with and without the wrapper's local-private
 //!   intent, each package request through the user-release projector of route 010 with its
 //!   model, with and without the wrapper's release intent, and each report document on
 //!   `DREP-UI-001/DREP-JSON-002`. Each is compared in its summary, its blocked and withheld
 //!   outcome, its admission evidence, the count of each action and reason, the SHA-256 of its
-//!   whole decision list and whether its controlled copy is the input;
+//!   whole decision list, and its payload: absent (blocked), JSON null, the input or other, and
+//!   the SHA-256 of the payload as JavaScript reads it;
 //! - special payloads (the redaction marker as a value, at the root and nested; an admitted
 //!   null; a removed intent member; keys whose UTF-16 and byte orders differ; a format route's
 //!   structural projection), lossless and not: the same outcome, and the controlled copy's
@@ -71,7 +73,7 @@ fn check_settings(name: &str, input: &Value, route_id: &str, lossless: bool, vec
 fn every_committed_render_input_is_controlled_as_the_typescript_controls_it() {
     let vectors = parse(PARITY_VECTORS);
     let inputs = list(&vectors["render_inputs"], "render inputs");
-    assert_eq!(inputs.len(), 26);
+    assert_eq!(inputs.len(), 27);
     let mut failures = Vec::new();
     for entry in inputs {
         let file = entry["file"].as_str().unwrap();
@@ -86,7 +88,7 @@ fn every_committed_render_input_is_controlled_as_the_typescript_controls_it() {
 fn every_committed_package_request_is_controlled_as_the_typescript_controls_it() {
     let vectors = parse(PARITY_VECTORS);
     let requests = list(&vectors["package_requests"], "package requests");
-    assert_eq!(requests.len(), 9);
+    assert_eq!(requests.len(), 10);
     let mut failures = Vec::new();
     for entry in requests {
         let file = entry["file"].as_str().unwrap();

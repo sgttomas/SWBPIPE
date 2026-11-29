@@ -4,24 +4,21 @@
  * (`classifyExportItem`, `controlRouteExport`, `controlUserReleasedReportPackageRequest`,
  * `enforceLocalFirstRoute`) on committed invented inputs.
  *
- * Two files are written, each compared byte for byte with the committed file (stale fails;
- * `OPENPIPESTRESS_WRITE_EXPORT_CONTROL_VECTORS=1` writes them instead):
- * - `fixtures/redaction_export_controls/native_parity_vectors.json`: the route catalogue; route
+ * One file is written, compared byte for byte with the committed file (stale fails;
+ * `OPENPIPESTRESS_WRITE_EXPORT_CONTROL_VECTORS=1` writes it instead):
+ * `fixtures/redaction_export_controls/native_parity_vectors.json`: the route catalogue; route
  *   admission for every route, context and intent; every corpus item through the item
  *   classifier in every context with and without intent, through the generic route and through
  *   the user-release projector; every expanded statement case and raw case through the route in
  *   every setting, route 010 included; a held document's one-leaf decision; special payloads
  *   (the redaction marker as a value, an admitted null, a removed intent member, keys whose
  *   UTF-16 and byte orders differ, a format route's structural projection); and whole-request
- *   parity on every committed report fixture: the inventory enumerates `fixtures/reports` and
- *   takes each render input, package request (with its model) and report document by its shape,
- *   and fails on a file it neither takes nor names in `EXCLUDED` with a reason. Each is written
- *   as its summary, its blocked and withheld outcome, its admission evidence, the count of each
- *   action and reason, and the SHA-256 of its whole decision list.
- * - `fixtures/redaction_export_controls/native_member_count_vectors.json`: for every committed
- *   render input and setting, `controlRouteExport(full) − controlRouteExport(skeleton)`, the
- *   skeleton being the input with the three row-scale members (`result_rows`,
- *   `calculation_report.result_export_refs`, `report_sections.diagnostics`) emptied.
+ *   parity on every committed report witness: the inventory enumerates every file under its
+ *   search roots (`SEARCH_ROOTS`) and takes each render input, package request (with its model)
+ *   and report document by its shape at any depth, and fails on a file it neither takes nor
+ *   names in `EXCLUDED` with a reason. Each is written as its summary, its blocked and withheld
+ *   outcome, its admission evidence, the count of each action and reason, the SHA-256 of its
+ *   whole decision list, and its payload.
  *
  * A decision list is digested as its decisions, each the JSON text of `[path, field_class,
  * privacy_classification, redistribution_status, review_status, export_context, action,
@@ -51,7 +48,6 @@ type Json = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../../..");
 const read = (relative: string): Json => JSON.parse(readFileSync(path.join(root, relative), "utf8"));
 const PARITY = "fixtures/redaction_export_controls/native_parity_vectors.json";
-const MEMBERS = "fixtures/redaction_export_controls/native_member_count_vectors.json";
 const WRITE = process.env.OPENPIPESTRESS_WRITE_EXPORT_CONTROL_VECTORS === "1";
 const TIMEOUT_MS = 600_000;
 
@@ -66,15 +62,24 @@ const SETTINGS: [RedactionExportContext, boolean][] = [
 ];
 
 const REPORTS = "fixtures/reports";
-/** The model a bare committed request was derived with, named by the derivation that wrote it:
- * the runner refusal request is the first user-release derivation vector's request
- * (`core/reporting/report_package/tests/user_release_package.rs`,
- * `the_committed_runner_refusal_request_is_the_derivation`). */
-const BARE_REQUEST_MODELS: Record<string, () => string> = {
-  [`${REPORTS}/invented/user_release_runner_refusal_request.json`]: () =>
-    read(`${REPORTS}/invented/user_release_derivation_vectors.json`).vectors[0].model_fixture
+const WITNESS_INPUTS = "validation/witness/inputs";
+/** Where the inventory looks: every file under each of these folders, at any depth. The report
+ * fixtures, and the headless runner's witness inputs (the DEL-10-05 export-results witness holds
+ * a package request and its render input). */
+const SEARCH_ROOTS = [REPORTS, WITNESS_INPUTS];
+/** The model a committed request that carries no sibling `model` was derived with, named by
+ * whatever wrote it, keyed by the request's file and JSON pointer:
+ * - the runner refusal request is the first user-release derivation vector's request
+ *   (`core/reporting/report_package/tests/user_release_package.rs`,
+ *   `the_committed_runner_refusal_request_is_the_derivation`);
+ * - the export-results witness's request was built from the model its generator names
+ *   (`core/runner/headless/tests/del1005_package_witness.rs`, `MODEL`). */
+const NAMED_REQUEST_MODELS: Record<string, () => string> = {
+  [`${REPORTS}/invented/user_release_runner_refusal_request.json []`]: () =>
+    read(`${REPORTS}/invented/user_release_derivation_vectors.json`).vectors[0].model_fixture,
+  [`${WITNESS_INPUTS}/del1005_export_results_success_input.json ["export_results"]`]: () => "fixtures/model_operations/precision_connected_ui_model.json"
 };
-/** Every committed file under fixtures/reports that the inventory does not take as a route
+/** Every committed file under the search roots that the inventory does not take as a route
  * payload, with the reason. The writer fails on a file it neither takes nor names here, and on a
  * name here that it takes or that does not exist. */
 const EXCLUDED: Record<string, string> = {
@@ -110,12 +115,27 @@ const EXCLUDED: Record<string, string> = {
   [`${REPORTS}/invented/state_comparison_handoff_desktop_parity.json`]: "parity vectors of the handoff sections builder; their outputs are members of the listed requests",
   [`${REPORTS}/invented/report_by_handle_vectors/desktop_refusals.json`]: "the desktop's refusal codes for changed sessions (records, manifests and sources); it holds no report route input",
   [`${REPORTS}/invented/report_by_handle_vectors/witness_run_records.json`]: "the run records the desktop builds for the standing witnesses; it holds no report route input",
-  [`${REPORTS}/invented/user_release_record.json`]: "the user-release record, carried inside the listed route 010 requests"
+  [`${REPORTS}/invented/user_release_record.json`]: "the user-release record, carried inside the listed route 010 requests",
+  [`${WITNESS_INPUTS}/del1005_export_results_alias_overlay.json`]: "an overlay of edits to the listed export-results witness (its base); the edited input is not committed",
+  [`${WITNESS_INPUTS}/del1005_export_results_missing_payload_input.json`]: "a runner request whose export-results payload is missing; it holds no report route input",
+  [`${WITNESS_INPUTS}/del1005_payload_binding_benchmark_multi_case_input.json`]: "a runner request with benchmark cases; it holds no report route input",
+  [`${WITNESS_INPUTS}/del1005_payload_binding_benchmark_payload_missing_input.json`]: "a runner request whose benchmark payload is missing; it holds no report route input",
+  [`${WITNESS_INPUTS}/del1005_payload_binding_benchmark_single_case_input.json`]: "a runner request with a benchmark case; it holds no report route input",
+  [`${WITNESS_INPUTS}/del1005_payload_binding_regression_full_suite_input.json`]: "a runner request with a regression suite; it holds no report route input",
+  [`${WITNESS_INPUTS}/del1005_payload_binding_regression_payload_missing_input.json`]: "a runner request whose regression payload is missing; it holds no report route input",
+  [`${WITNESS_INPUTS}/tp_runner_015_final_cli_benchmark_stub_input.json`]: "a runner request for the benchmark stub; it holds no report route input",
+  [`${WITNESS_INPUTS}/tp_runner_015_final_cli_solve_input.json`]: "a runner solve request (model and materials); it holds no report route input",
+  [`${WITNESS_INPUTS}/tp_runner_015_final_cli_validation_blocking_input.json`]: "a runner validation request; it holds no report route input",
+  [`${WITNESS_INPUTS}/generate_del1005_export_results_inputs.py`]: "the script deriving the export-results failure inputs; not JSON",
+  [`${WITNESS_INPUTS}/generate_del1005_payload_binding_inputs.py`]: "the script writing the payload-binding inputs; not JSON",
+  [`${WITNESS_INPUTS}/generate_tp_runner_015_inputs.py`]: "the script writing the runner CLI inputs; not JSON"
 };
 
 const isObject = (value: unknown): value is Record<string, Json> => typeof value === "object" && value !== null && !Array.isArray(value);
 const isReport = (value: unknown) => isObject(value) && isObject(value.calculation_report) && "report_title" in value;
 const isPackageRequest = (value: unknown) => isObject(value) && isReport(value.report) && Array.isArray(value.result_documents);
+/** A report document: an object with a calculation report and no title (a render input has one). */
+const isReportDocument = (value: unknown) => isObject(value) && isObject(value.calculation_report) && !isReport(value);
 
 type Pointer = (string | number)[];
 type Taken = {
@@ -133,19 +153,20 @@ function walkFiles(relative: string): string[] {
     .sort();
 }
 
-/** Every report route input committed under fixtures/reports, found by its shape at any depth of
+/** Every report route input committed under the search roots, found by its shape at any depth of
  * any JSON file: a render input (an object with a report title and a calculation report), a
  * package request (an object whose `report` is a render input and which carries result documents;
- * its model is its fixture's sibling `model`, or for a bare request its derivation's model), and
- * a report document (a file whose root has a calculation report and no title). Each distinct
- * input is taken once (by the SHA-256 of its canonical JSON), the first place it is found; a file
- * that holds none must be named in `EXCLUDED` with a reason. */
+ * its model is the one `NAMED_REQUEST_MODELS` names for it, else its sibling `model`), and a
+ * report document (an object with a calculation report and no title). Each distinct input is
+ * taken once, the first place it is found: a render input or a report document by the SHA-256 of
+ * its canonical JSON, a package request by that of the request and of its model together. A file
+ * that holds none must be named in `EXCLUDED` with a reason, and a file that is not JSON too. */
 function inventory(): Taken {
   const taken: Taken = { renderInputs: [], packageRequests: [], reportJson: [], duplicates: [], files: 0 };
   const firstOf = new Map<string, { file: string; pointer: Pointer }>();
   const unaccounted: string[] = [];
-  const once = (kind: string, value: unknown, file: string, pointer: Pointer): boolean => {
-    const key = `${kind}:${sha256(canonical(value))}`;
+  const once = (kind: string, value: unknown, file: string, pointer: Pointer, model?: unknown): boolean => {
+    const key = `${kind}:${sha256(canonical(value))}${model === undefined ? "" : `:${sha256(canonical(model))}`}`;
     const first = firstOf.get(key);
     if (first !== undefined) {
       taken.duplicates.push({ kind, file, pointer, same_as: first });
@@ -154,10 +175,10 @@ function inventory(): Taken {
     firstOf.set(key, { file, pointer });
     return true;
   };
-  for (const file of walkFiles(REPORTS)) {
+  for (const file of SEARCH_ROOTS.flatMap(walkFiles)) {
     taken.files += 1;
     if (!file.endsWith(".json")) {
-      unaccounted.push(file);
+      if (EXCLUDED[file] === undefined) unaccounted.push(file);
       continue;
     }
     const data = read(file);
@@ -170,17 +191,16 @@ function inventory(): Taken {
       if (isPackageRequest(node)) {
         holds = true;
         let model: { file: string; pointer: Pointer };
-        if (pointer.length === 0) {
-          const named = BARE_REQUEST_MODELS[file];
-          expect(named, `${file}: a bare request names the model it was derived with`).toBeDefined();
+        const named = NAMED_REQUEST_MODELS[`${file} ${JSON.stringify(pointer)}`];
+        if (named !== undefined) {
           model = { file: named(), pointer: [] };
         } else {
-          expect(pointer[pointer.length - 1] === "request" && isObject(parent) && isObject(parent.model), `${file} ${JSON.stringify(pointer)}: a request carries its model beside it`).toBe(true);
+          expect(pointer[pointer.length - 1] === "request" && isObject(parent) && isObject(parent.model), `${file} ${JSON.stringify(pointer)}: a request names its model or carries it beside it`).toBe(true);
           model = { file, pointer: [...pointer.slice(0, -1), "model"] };
         }
-        if (once("package", node, file, pointer)) taken.packageRequests.push({ file, pointer, model });
+        if (once("package", node, file, pointer, at(read(model.file), model.pointer))) taken.packageRequests.push({ file, pointer, model });
       }
-      if (pointer.length === 0 && isObject(node) && isObject(node.calculation_report) && !isReport(node)) {
+      if (isReportDocument(node)) {
         holds = true;
         if (once("report_json", node, file, pointer)) taken.reportJson.push([file, pointer]);
       }
@@ -191,7 +211,10 @@ function inventory(): Taken {
     if (holds) expect(EXCLUDED[file], `${file} holds a report route input and is excluded`).toBeUndefined();
     else if (EXCLUDED[file] === undefined) unaccounted.push(file);
   }
-  expect(unaccounted, "files under fixtures/reports that hold no report route input and are not excluded with a reason").toEqual([]);
+  expect(unaccounted, "files under the search roots that hold no report route input and are not excluded with a reason").toEqual([]);
+  for (const name of Object.keys(NAMED_REQUEST_MODELS)) {
+    expect(taken.packageRequests.some(({ file, pointer }) => `${file} ${JSON.stringify(pointer)}` === name), `${name} names a model for a request that is not taken`).toBe(true);
+  }
   for (const file of Object.keys(EXCLUDED)) expect(existsSync(path.join(root, file)), `${file} is excluded but absent`).toBe(true);
   return taken;
 }
@@ -235,7 +258,7 @@ const SPECIAL_PAYLOAD_TEXTS: [string, string][] = [
  * bracket, a quote, the projector's key prefix and the empty name, at several depths. Each is
  * given as payload, the member in the member-path syntax and its segments; the TypeScript is run on
  * the payload and on it with the member emptied, and the difference is what lies in the member. */
-const COUNTED_CASES: { payload: Record<string, unknown>; member: string; segments: (string | number)[] }[] = [
+const COUNTED_CASES: { payload: Record<string, unknown>; member: string; segments: (string | number)[]; also?: string[] }[] = [
   { payload: { group: { rows: [1, 2] }, "group.rows": [3] }, member: "$.group.rows", segments: ["group", "rows"] },
   { payload: { group: { rows: [1, 2] }, "group.rows": [3] }, member: '$["group.rows"]', segments: ["group.rows"] },
   { payload: { group: [{ rows: [1, 2] }], "group[0].rows": [3] }, member: "$.group[0].rows", segments: ["group", 0, "rows"] },
@@ -245,11 +268,13 @@ const COUNTED_CASES: { payload: Record<string, unknown>; member: string; segment
   { payload: { outer: { group: { rows: [1, 2] }, "group.rows": [3] }, "outer.group": { rows: [4] } }, member: "$.outer.group.rows", segments: ["outer", "group", "rows"] },
   { payload: { x: [{ "y.z": [1], y: { z: [2, 3] } }] }, member: "$.x[0].y.z", segments: ["x", 0, "y", "z"] },
   { payload: { "__route_key__a": [1], a: [2] }, member: "$.a", segments: ["a"] },
-  { payload: { rows: [{ note: "invented", contains_payload: true }, { note: "invented" }], "rows[0]": { note: "x" } }, member: "$.rows", segments: ["rows"] }
+  { payload: { rows: [{ note: "invented", contains_payload: true }, { note: "invented" }], "rows[0]": { note: "x" } }, member: "$.rows", segments: ["rows"] },
+  // Overlapping members: the member and members inside it are counted together; what lies in
+  // both is counted under the enclosing member.
+  { payload: { section: { rows: [10, 20] } }, member: "$.section", segments: ["section"], also: ["$.section.rows"] },
+  { payload: { a: { b: [{ c: 1, note: "invented" }, 2], d: "invented" }, e: [3] }, member: "$.a", segments: ["a"], also: ["$.a.b[0]", "$.a.b"] }
 ];
 
-/** The row-scale members the native side places (DEL-08-01 report by handle). */
-const ROW_MEMBERS: string[][] = [["result_rows"], ["calculation_report", "result_export_refs"], ["report_sections", "diagnostics"]];
 /** Held documents: invented text, including the forms the leaf rule reads as unknown or not. */
 const HELD_DOCUMENTS = ["<!doctype html><html><body><p>Invented report</p></body></html>", "TBD", "", "tbd", " TBD", "<p>TBD</p>"];
 
@@ -333,7 +358,9 @@ function outcome(controlled: ControlledRouteExport, input: unknown) {
     local_first: controlled.summary.local_first ?? null,
     tally: tally(controlled.decisions),
     decisions_sha256: digest(controlled.decisions.map(digestLine)),
-    payload: controlled.payload === null ? "null" : jsonEqual(controlled.payload, input) ? "input" : "other",
+    // A blocked export returns no payload; one that is not blocked returns its payload, which may
+    // be JSON null (an admitted null, or a root the walk omits).
+    payload: controlled.blocked ? "absent" : controlled.payload === null ? "null" : jsonEqual(controlled.payload, input) ? "input" : "other",
     payload_sha256: payloadDigest(controlled.payload)
   };
 }
@@ -476,12 +503,13 @@ function parityVectors() {
     parent[last] = Array.isArray(parent[last]) ? [] : {};
     return copy;
   };
-  const counted = COUNTED_CASES.map(({ payload, member, segments }) => {
+  const counted = COUNTED_CASES.map(({ payload, member, segments, also }) => {
     const bare = emptied(payload, segments);
     return {
       payload,
       member,
       segments,
+      ...(also === undefined ? {} : { also }),
       route: SETTINGS.map(([context, intent]) => {
         const options = { routeId: "DREP-IPC-003", exportContext: context, explicitLocalPrivateIntent: intent };
         const full = controlRouteExport(payload, options);
@@ -534,7 +562,7 @@ function parityVectors() {
   });
   return {
     description:
-      "DEL-12-02: the TypeScript control's answers, which the native route rule (core/security/export_control) is held equal to. Written by apps/desktop/src/features/redaction-controls/nativeExportControlVectors.test.ts from the real TypeScript control; stale fails. Settings are [context, wrapper local-private intent]; item settings add the wrapper's user-release intent. A decision line is the JSON text of [path, field_class, privacy_classification, redistribution_status, review_status, export_context, action, reason_code, source_metadata_present]; decisions_sha256 is the SHA-256 of a decision list's lines sorted by JavaScript's string order and joined by newlines. payload is null, input (the controlled copy equals the input) or other; payload_sha256 is the SHA-256 of the controlled payload's RFC 8785 canonical JSON, over the value as JavaScript reads it (every number a double), null for a null payload; every entry for which the TypeScript returns a payload carries it. special_payload_texts give their payload as the JSON text the TypeScript parsed. counted_cases give, per setting, the whole control and the tally of the same payload with the member emptied. Every value is invented.",
+      "DEL-12-02: the TypeScript control's answers, which the native route rule (core/security/export_control) is held equal to. Written by apps/desktop/src/features/redaction-controls/nativeExportControlVectors.test.ts from the real TypeScript control; stale fails. Settings are [context, wrapper local-private intent]; item settings add the wrapper's user-release intent. A decision line is the JSON text of [path, field_class, privacy_classification, redistribution_status, review_status, export_context, action, reason_code, source_metadata_present]; decisions_sha256 is the SHA-256 of a decision list's lines sorted by JavaScript's string order and joined by newlines. payload is absent (the export is blocked and returns no payload), null (it returns JSON null), input (the controlled copy equals the input) or other; payload_sha256 is the SHA-256 of the controlled payload's RFC 8785 canonical JSON, over the value as JavaScript reads it (every number a double), null for a null or absent payload; every entry for which the TypeScript returns a payload carries it. special_payload_texts give their payload as the JSON text the TypeScript parsed. counted_cases give, per setting, the whole control and the tally of the same payload with the member emptied; also names members inside the member counted with it. Every value is invented.",
     deliverable_id: "DEL-12-02",
     settings: SETTINGS,
     item_settings: ITEM_SETTINGS,
@@ -550,63 +578,6 @@ function parityVectors() {
     report_json: reportJson,
     render_inputs: renderInputs,
     package_requests: packageRequests
-  };
-}
-
-function memberVectors() {
-  return {
-    description:
-      "DEL-12-02: for every committed render input and setting, the TypeScript control of the whole input on route DREP-IPC-003 (lossless) and of its skeleton, the same input with the row-scale members (members, by JSON pointer segments) emptied; the difference is what the natively placed members add. Written by apps/desktop/src/features/redaction-controls/nativeExportControlVectors.test.ts; stale fails. member_decisions_sha256 digests the decision lines the whole input has and the skeleton does not, as native_parity_vectors.json digests a list. Every value is invented.",
-    deliverable_id: "DEL-12-02",
-    members: ROW_MEMBERS,
-    settings: SETTINGS,
-    inputs: TAKEN.renderInputs.map(([file, pointer]) => {
-      const input = at(read(file), pointer);
-      const skeleton = structuredClone(input);
-      const entries = ROW_MEMBERS.map((segments) => {
-        const parent = at(skeleton, segments.slice(0, -1));
-        const list = parent?.[segments[segments.length - 1]];
-        expect(Array.isArray(list), `${file} ${segments.join(".")}`).toBe(true);
-        parent[segments[segments.length - 1]] = [];
-        return list.length;
-      });
-      return {
-        file,
-        pointer,
-        entries,
-        settings: SETTINGS.map(([context, intent]) => {
-          const options = { routeId: "DREP-IPC-003", exportContext: context, explicitLocalPrivateIntent: intent, requireLosslessMaterialization: true };
-          const full = controlRouteExport(input, options);
-          const bare = controlRouteExport(skeleton, options);
-          const remaining = new Map<string, number>();
-          for (const line of bare.decisions.map(digestLine)) remaining.set(line, (remaining.get(line) ?? 0) + 1);
-          const added: string[] = [];
-          for (const line of full.decisions.map(digestLine)) {
-            const left = remaining.get(line) ?? 0;
-            if (left > 0) remaining.set(line, left - 1);
-            else added.push(line);
-          }
-          expect([...remaining.values()].every((left) => left === 0), `${file} ${context} ${intent}: the skeleton decides nothing the input does not`).toBe(true);
-          return {
-            full: {
-              summary: summaryOf(full),
-              tally: tally(full.decisions),
-              blocked: full.blocked,
-              materialization_withheld: full.summary.materialization_withheld,
-              payload_sha256: payloadDigest(full.payload)
-            },
-            skeleton: {
-              summary: summaryOf(bare),
-              tally: tally(bare.decisions),
-              blocked: bare.blocked,
-              materialization_withheld: bare.summary.materialization_withheld,
-              payload_sha256: payloadDigest(bare.payload)
-            },
-            member_decisions_sha256: digest(added)
-          };
-        })
-      };
-    })
   };
 }
 
@@ -642,10 +613,10 @@ function holdOrWrite(relative: string, text: string): void {
 describe("DEL-12-02: the native route rule's vectors from the TypeScript control", () => {
   it("takes every committed report fixture or names why not", () => {
     // `inventory` fails on a file that holds no input and is not excluded; these pin what it takes.
-    expect(TAKEN.files).toBe(58);
-    expect(TAKEN.renderInputs.length).toBe(26);
-    expect(TAKEN.packageRequests.length).toBe(9);
-    expect(Object.keys(EXCLUDED).length).toBe(33);
+    expect(TAKEN.files).toBe(58 + 14);
+    expect(TAKEN.renderInputs.length).toBe(27);
+    expect(TAKEN.packageRequests.length).toBe(10);
+    expect(Object.keys(EXCLUDED).length).toBe(33 + 13);
     // The four embedded render inputs of the derivation vectors; the runner refusal request's
     // report is the first of them, found again.
     expect(TAKEN.renderInputs.filter(([file]) => file.endsWith("user_release_derivation_vectors.json")).length).toBe(4);
@@ -659,13 +630,16 @@ describe("DEL-12-02: the native route rule's vectors from the TypeScript control
     ]);
     expect(TAKEN.reportJson.map(([file]) => file)).toEqual([`${REPORTS}/invented/calculation_report_fixture.json`]);
     expect(TAKEN.packageRequests.map(({ file }) => file)).toContain(`${REPORTS}/invented/user_release_runner_refusal_request.json`);
+    // The headless runner's export-results witness: its package request with the model its
+    // generator names, and its render input.
+    const witness = `${WITNESS_INPUTS}/del1005_export_results_success_input.json`;
+    expect(TAKEN.packageRequests.filter(({ file }) => file === witness)).toEqual([
+      { file: witness, pointer: ["export_results"], model: { file: "fixtures/model_operations/precision_connected_ui_model.json", pointer: [] } }
+    ]);
+    expect(TAKEN.renderInputs.filter(([file]) => file === witness)).toEqual([[witness, ["export_results", "report"]]]);
   });
 
   it("writes or holds the parity vectors", () => {
     holdOrWrite(PARITY, vectorText(parityVectors()));
-  }, TIMEOUT_MS);
-
-  it("writes or holds the member count vectors", () => {
-    holdOrWrite(MEMBERS, vectorText(memberVectors()));
   }, TIMEOUT_MS);
 });

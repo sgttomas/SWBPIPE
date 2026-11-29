@@ -8,7 +8,6 @@ use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 
 pub const PARITY_VECTORS: &str = include_str!("../../../../../fixtures/redaction_export_controls/native_parity_vectors.json");
-pub const MEMBER_VECTORS: &str = include_str!("../../../../../fixtures/redaction_export_controls/native_member_count_vectors.json");
 pub const CORPUS: &str = include_str!("../../../../../fixtures/redaction_export_controls/cases.json");
 
 pub fn parse(text: &str) -> Value {
@@ -63,11 +62,14 @@ pub fn summary_value(controlled: &ControlledExport) -> Value {
     serde_json::to_value(controlled.summary).unwrap()
 }
 
-/// `null`, `input` (the controlled copy equals the input) or `other`, as the vectors write it:
-/// a null payload is `null` whatever the input, an admitted JSON null included.
+/// `absent` (no payload), `null` (the payload is JSON null), `input` (the controlled copy equals
+/// the input) or `other`, as the vectors write it. Every comparison builds the payload of a
+/// decoded value, so no payload means a blocked export, as the TypeScript's `null` payload does
+/// when it blocks; an admitted JSON null is a payload.
 pub fn payload_kind(controlled: &ControlledExport, input: &Value) -> &'static str {
     match &controlled.payload {
-        None | Some(Value::Null) => "null",
+        None => "absent",
+        Some(Value::Null) => "null",
         Some(payload) if payload == input => "input",
         Some(_) => "other",
     }
@@ -100,7 +102,7 @@ pub fn as_javascript_reads(value: &Value) -> Value {
 }
 
 /// The SHA-256 of the controlled payload's RFC 8785 canonical JSON, over the payload as
-/// JavaScript reads it, or null for a null payload, as the vectors write it.
+/// JavaScript reads it, or null for a null or absent payload, as the vectors write it.
 pub fn payload_digest(controlled: &ControlledExport) -> Value {
     match &controlled.payload {
         None | Some(Value::Null) => Value::Null,

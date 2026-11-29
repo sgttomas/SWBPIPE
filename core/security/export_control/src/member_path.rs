@@ -57,11 +57,6 @@ impl MemberPath {
         MemberPath { segments }
     }
 
-    /// The path of the members named `names`, in order, from the root.
-    pub fn of_names(names: &[&str]) -> Self {
-        MemberPath { segments: names.iter().map(|name| Segment::Name((*name).to_owned())).collect() }
-    }
-
     pub fn segments(&self) -> &[Segment] {
         &self.segments
     }

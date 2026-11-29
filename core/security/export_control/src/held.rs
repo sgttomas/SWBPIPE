@@ -25,18 +25,6 @@ pub struct HeldDocumentControl {
     pub controlled: ControlledExport,
 }
 
-impl HeldDocumentControl {
-    /// Whether these exact bytes (and no others) may leave by `route_id`: the decision was made
-    /// for that route, it admits the document unchanged, and `bytes` are the bytes it was bound
-    /// to. A decision for one route admits nothing on another.
-    pub fn admits(&self, route_id: &str, bytes: &[u8]) -> bool {
-        self.controlled.route_id == route_id
-            && self.controlled.admits_content_unchanged()
-            && bytes.len() as u64 == self.byte_length
-            && Sha256Digest::from_bytes(Sha256::digest(bytes).into()) == self.text_sha256
-    }
-}
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum HeldDocumentError {
     /// The bytes are not UTF-8 text, so they are not a document the route controls.
@@ -94,8 +82,6 @@ pub fn control_held_document(bytes: &[u8], request: &RouteRequest<'_>) -> Result
         reserved_name_paths: Vec::new(),
         reserved_name_count: 0,
         unparsed_members: Vec::new(),
-        records_bound: None,
-        counted_members: Vec::new(),
         payload: None,
     };
     controlled.settle();

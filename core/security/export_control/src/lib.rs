@@ -23,10 +23,6 @@
 //!   stricter screening of every enclosing object.
 //! - [`classify_export_item`]: one item's decision (`classifyExportItem`).
 //! - [`enforce_local_first_route`]: route admission on route metadata alone, and the catalogue.
-//! - [`control_fixed_member`] and [`merge_members`]: a counted member's decisions taken once per
-//!   distinct entry shape and counted per entry, for the row-scale members of a report input
-//!   (result rows, row references, result diagnostics) placed natively. The shape's decisions are
-//!   this crate's own walker's, run on one entry of that shape.
 //! - [`control_held_document`]: the one-leaf rule for a held HTML or print document, bound to the
 //!   SHA-256 of the exact bytes given, under the context and intent the caller's wrapper owns.
 //! - [`RouteRule`]: the rule behind `open_pipe_stress_export_decision::ContentRule`.
@@ -44,17 +40,27 @@
 //! - The content is borrowed and never changed.
 //! - A decoded value must have been read with a duplicated member name refused (serde_json keeps
 //!   the last); every other JSON value is plain data, so the TypeScript's plain-data gate has
-//!   nothing to refuse here. A content source that breaks a promise of `SourceObject` or
-//!   `SourceList` is refused ([`RuleError::ContentSourceInconsistent`]); nothing is decided.
+//!   nothing to refuse here. A content source is refused ([`RuleError::ContentSourceInconsistent`],
+//!   nothing decided) when it breaks a promise the rule can see: names listed twice, a walk that
+//!   hands over other names than those listed or out of order, a member walked in another
+//!   pairing or with another value than its peek gave, a listed name it asks for unanswered or
+//!   an unlisted one answered, `provenance` not held as a value, nesting beyond the bound, or a
+//!   walk that stops. What the interface does not let the rule see is the producer's to keep:
+//!   that a list hands over every entry it holds (a list silently shorter than what its producer
+//!   staged looks complete), and that what a source shows is what it staged.
 //! - Records come in the order the content is visited, not the TypeScript's; the decisions, as a
 //!   set, are the TypeScript's.
+//! - Counted members ([`Records::Counted`]) name nodes. On route 010 they are written from
+//!   `$.request` or `$.model`, so `$` names no node the projector screens and
+//!   `Records::Counted(&["$"])` there counts nothing (every decision keeps its record). Where two
+//!   counted members overlap (a member and its ancestor both named), what lies in both is counted
+//!   under the ancestor, whatever the order they are named in.
 
 mod admission;
 mod classify;
 mod engine;
 mod held;
 mod member_path;
-mod members;
 mod record;
 mod rule;
 pub mod vocab;
@@ -65,7 +71,6 @@ pub use admission::{
 };
 pub use held::{control_held_document, HeldDocumentControl, HeldDocumentError};
 pub use member_path::{MemberPath, MemberPathError, Segment};
-pub use members::{control_fixed_member, merge_members, MemberControl, MemberError};
 pub use open_pipe_stress_export_decision::{Content, ExportContext, FindingClass, ReasonCode, RouteRequest, RuleError};
 pub use record::{DecisionRecord, Finding, MemberCount, Records, Summary, Tally};
 pub use rule::{RouteRule, RULE_REVISION};
@@ -115,11 +120,6 @@ pub struct ControlledExport {
     pub reserved_name_count: u64,
     /// The counted member paths given that cannot be read unambiguously; each names no node.
     pub unparsed_members: Vec<String>,
-    /// The bound of `Records::Blocking(n)`, kept when members are merged in.
-    pub records_bound: Option<usize>,
-    /// Under `Records::Counted`, the members counted, canonical; a member's fast-path control
-    /// merges only into a control that counts it (or into a bounded one).
-    pub counted_members: Vec<String>,
     /// The controlled payload, built only for a decoded value when asked, and only when the
     /// export is not blocked (`Some(Value::Null)` when the whole payload is omitted).
     pub payload: Option<Value>,
@@ -272,11 +272,6 @@ pub fn control_route(content: Content<'_>, request: &RouteRequest<'_>, records: 
         reserved_name_paths: reserved,
         reserved_name_count: reserved_count,
         unparsed_members,
-        records_bound: match records {
-            Records::Blocking(bound) => Some(bound),
-            _ => None,
-        },
-        counted_members: engine.tracker.members().iter().map(MemberPath::canonical).collect(),
         payload,
     };
     controlled.settle();
@@ -336,11 +331,6 @@ pub fn control_user_released_report_package_request(
         reserved_name_paths: Vec::new(),
         reserved_name_count: 0,
         unparsed_members,
-        records_bound: match records {
-            Records::Blocking(bound) => Some(bound),
-            _ => None,
-        },
-        counted_members: engine.tracker.members().iter().map(MemberPath::canonical).collect(),
         payload,
     };
     controlled.settle();

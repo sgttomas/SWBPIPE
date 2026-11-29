@@ -1172,9 +1172,3 @@ fn next_release_label(view: &View<'_>, inherited: &ReleaseLabel) -> ReleaseLabel
     }
 }
 
-/// Every reserved-name path, sorted as JavaScript sorts strings.
-pub(crate) fn sorted_reserved(mut paths: Vec<String>) -> Vec<String> {
-    paths.sort_by(|a, b| utf16_cmp(a, b));
-    paths
-}
-
