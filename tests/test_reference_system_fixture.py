@@ -526,6 +526,62 @@ def test_kr06_the_joint_pressure_force_is_the_case_pressure_times_the_effective_
     assert abs(wrong - float(Fraction(joint["cases"][TEST_CASE]["joint_pressure_force_N"]))) > 1e3 * RELATIVE * wrong
 
 
+PRESSURE_ROW_KINDS = {"pipe_lame_radial_stress_v2", "pipe_lame_hoop_stress_v2", "pipe_toroidal_radial_surface_stress_v1",
+                      "pipe_toroidal_membrane_hoop_stress_v1"}
+PRESSURE_LOCATIONS = ("end_i", "quarter_1", "midspan", "quarter_3", "end_j")
+
+
+def pressure_evidence_misses(case_rows, evidence, case):
+    """What the case's published pressure rows miss of spec §7 and §8: every member in a region publishes its bore
+    radial stress -p and its outer radial stress 0 at every location on both section bases, on the row its kind
+    publishes, exactly once; no member outside the regions publishes any pressure row."""
+    pressure = float(Fraction(evidence["cases"][case]["pressure_Pa"]))
+    bore = float(Fraction(evidence["cases"][case]["bore_radial_stress_Pa"]))
+    arcs = set(evidence["published_as"]["arc"]["members"])
+    members = [m for region in evidence["regions"].values() for m in region["members"]]
+    published = {}
+    for row in case_rows:
+        kind, unit, entity, location, component, _, section = row["key"]
+        if kind in PRESSURE_ROW_KINDS:
+            published.setdefault(entity, []).append((kind, unit, location, component, section, row["value"]))
+    misses = [f"{case}: {entity} publishes pressure rows outside every region" for entity in sorted(published)
+              if entity not in members]
+    for member in members:
+        shape = evidence["published_as"]["arc" if member in arcs else "straight"]
+        rows = [r for r in published.get(member, []) if r[0] == shape["kind"]]
+        for location in PRESSURE_LOCATIONS:
+            for section in SECTION_BASES:
+                for surface, want in (("bore", bore), ("outer", 0.0)):
+                    found = [r for r in rows if r[1:5] == ("Pa", location, shape[surface], section)]
+                    if len(found) != 1:
+                        misses.append(f"{case}: {member} {location} {section} {shape[surface]}: {len(found)} rows")
+                    elif abs(found[0][5] - want) > RELATIVE * (abs(want) or pressure):
+                        misses.append(f"{case}: {member} {location} {section} {shape[surface]}: {found[0][5]!r}, "
+                                      f"expected {want!r}")
+    return misses
+
+
+def test_every_member_in_a_region_carries_its_case_pressure_and_none_outside(mode_rows):
+    """Spec §7, §8, §8.3, an identity with the entered inputs: in every case each member §7 puts in a region publishes
+    its bore radial stress as minus the case's pressure and its outer radial stress as zero (the traction boundary
+    conditions of an internal differential with zero external pressure), the straight members, component-mapped ones
+    included, on the Lame row and the realized arcs on the toroidal row; RS-P180 publishes none. The regions and the
+    pressures are reference_system_arrangement's, transcribed from the specification, not the fixture's. KR-06's joint
+    force sees only RG-4; this sees every member. The check is shown to catch RG-1 starting at RS-060 (its first five
+    members unpressurised) on the solved rows themselves."""
+    mode, summary = mode_rows
+    evidence = json.loads(REFERENCES.read_text(encoding="utf-8"))["pressure_evidence"]
+    assert sorted(evidence["cases"]) == sorted(c["id"] for c in MODEL["load_cases"])
+    assert evidence["outside_regions"] == ["pipe:RS-P180"]
+    for case in evidence["cases"]:
+        misses = pressure_evidence_misses(summary["rows"][case], evidence, case)
+        assert misses == [], (mode, len(misses), misses[:3])
+    control = evidence["negative_controls"]["RG-1_from_RS-060"]["members_without_pressure"]
+    truncated = [row for row in summary["rows"][TEST_CASE] if row["key"][2] not in control]
+    misses = pressure_evidence_misses(truncated, evidence, TEST_CASE)
+    assert {m.split()[1] for m in misses} == set(control) and len(misses) == len(control) * 20, (mode, misses[:3])
+
+
 def test_rs_lo1_publishes_its_state_in_every_case(mode_rows):
     """RS-LO1 is in the fixture in its intended nonlinear form (spec §6, §10): each case publishes its one state row.
     Which state is a solve result, not claimed (KR-04 waits for a verified solve), so no state is asserted."""
