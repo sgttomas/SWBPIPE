@@ -80,6 +80,11 @@ code_paths:
 # The types and the traits a native caller of the content rule uses: the request, the content
 # or its source, the decision and its outcome, and the rule's refusals.
 - core/security/export_decision/**
+# The native route rule: the generic route exporter, the user-release projector, route admission,
+# the counted members and the one-leaf rule for a held document, decided for what the native
+# side holds; held equal to the TypeScript by the corpus, the sweeps and the TypeScript's own
+# vectors (written by redaction-controls/nativeExportControlVectors.test.ts).
+- core/security/export_control/**
 # Route admission. The file sits beside DEL-12-01's storage guard, which it applies. DEL-08-04
 # lists it too, for the CSV route's entry in the catalogue.
 - core/security/local_first_storage/route_control.py
@@ -117,3 +122,11 @@ checks:
 - apps/desktop/src-tauri/src/rendered_report_routes.rs
 - core/runner/headless/src/redaction_binding.rs
 - core/security/export_decision/tests/interface.rs
+- apps/desktop/src/features/redaction-controls/nativeExportControlVectors.test.ts
+- core/security/export_control/tests/corpus.rs
+- core/security/export_control/tests/sweeps.rs
+- core/security/export_control/tests/parity.rs
+- core/security/export_control/tests/fixed_members.rs
+- core/security/export_control/tests/held_document.rs
+- core/security/export_control/tests/stream.rs
+- core/security/export_control/tests/rule.rs
