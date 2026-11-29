@@ -41,7 +41,6 @@ code_paths:
 # A friction normal taken from a one-way support, frozen before the engine work it judges; the
 # product binding and the two readers' test read it.
 - validation/references/friction_one_way_normal/**
-- validation/references/op_mf_held_status_released_friction/**
 - tests/test_friction_one_way_normal_references.py
 - core/product_physics/tests/friction_one_way_normal_source.rs
 - tests/test_friction_one_way_normal_reader.py
