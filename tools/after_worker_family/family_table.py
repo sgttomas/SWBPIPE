@@ -219,13 +219,15 @@ ROWS = [
     row("the panel's first page and the empty-page re-read", PANEL, 'inline', 'inline in the panel',
         'the first page under the panel\'s initial filters (no view request) and its semantics equal; an empty page '
         'with rows remaining (the re-read) is refused (stricter)',
-        passage={'from': 'let read = await queryNativeRows(result, filter, pageIndex * pageSize, pageSize);',
+        passage={'from': 'let read = await queryNativeRows(result, filter, pageIndex * pageSize, pageSize, sortOrder);',
                  'to': 'line:const outcomes = read.rows.length ? await semanticsOf(',
                  'mark': 'if (read.rows.length === 0 && read.total > 0) {'},
         also=[{'rel': PANEL, 'from': 'const [filterText, setFilterText] = useState("");',
                'to': 'line:}), [filterText, familyFilter, activeFrame, activeCase, kindFilter, selectionOnly, selectionEntityId]);',
                'mark': None},
-              decl(NATIVE_RESULT, 'queryNativeRows'), decl(S + 'resultDetail.ts', 'panelDetailFilter'),
+              # The panel passes its order (publication order at first) where the judge passes none:
+              # queryResultRows decides that publication order and no located row send the request as before.
+              decl(NATIVE_RESULT, 'queryNativeRows'), decl(S + 'resultDetail.ts', 'queryResultRows'), decl(S + 'resultDetail.ts', 'panelDetailFilter'),
               decl(R + 'ResultsPanel.tsx', 'ALL_FRAMES'),
               decl(R + 'resultsNavigator.ts', 'ALL_CASES')]),
     row("the semantics' recorded-table agreement", PANEL, 'inline', 'inline in the panel',
