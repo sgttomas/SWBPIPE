@@ -23,8 +23,9 @@ derived from it is regenerated here, never edited by hand:
           replaced by the current file's SHA-256. The old values are read from the
           given revisions (`--from-rev`, repeatable; after a merge pass both parents).
           `--dry-run` lists the edits without writing. Frozen and historical trees
-          (validation/references/**, execution/**) and the retained-pricing tool
-          (tools/retained_pricing/**, whose basis pins S5's D3 registration owns) are
+          (validation/references/**, execution/**), the retained-pricing tool
+          (tools/retained_pricing/**, whose basis pins S5's D3 registration owns) and the
+          byte-compare tool's captured build (tools/byte_compare/captured_build/**) are
           never edited; an old value found only there is refused, since its pins are not this tool's to move.
           Carrier fixtures whose bytes embed a checksum are never edited here; their
           writers are printed instead. Protected records inside an editable file are
@@ -122,6 +123,11 @@ INHERITED = (
 EXCLUDED = ("validation/references/", "execution/",
             # The retained-pricing tool's basis pins belong to S5's D3 registration.
             "tools/retained_pricing/",
+            # The byte-compare tool's maintained capture of a real build (tools/byte_compare/README.md):
+            # what the driver printed and read at the toolchain it was captured on. A table digest in
+            # it is a file's bytes as that build read them, captured evidence that only a new capture
+            # changes, never a pin to move.
+            "tools/byte_compare/captured_build/",
             # Runs recorded under an earlier table, kept verbatim as ruling a2's regressions
             # (DEL-02-01 Design model-document-0.9.0.md §3.2): their recorded digest is history.
             "fixtures/persistence/recorded_model_",

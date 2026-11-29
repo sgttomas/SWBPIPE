@@ -370,7 +370,7 @@ fn the_pressure_1_table_is_the_physical_family_plus_the_connector_rows() {
     // end-action signatures (108-113), two new kinds -> 135 over 68; RT-A3 increment 1:
     // + the branch intensified signature on both bases (114), a new kind -> 137 over 69.
     assert_eq!(rows.len(), 137);
-    assert_eq!(p["source_kind_count"], 69);
+    assert_eq!(p["source_kind_count"], 70);
     // Signature ids are identities, not positions: stable and ascending, and
     // removed rows are not renumbered: B3's three retired rows (008, 020, 021),
     // E14's retired parity signature (037) and H-4's joint and thrust rows (038-042).

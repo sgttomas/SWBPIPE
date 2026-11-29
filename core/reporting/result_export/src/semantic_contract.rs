@@ -100,20 +100,20 @@ pub const PRESSURE_SOURCE_ID: &str = crate::physics_source::PRESSURE_CONTRACT_ID
 /// Independent current resident source-family table, with no ordinary alias.
 /// T4-U6 (D-5, §2.4): both tables carry one stress signature per (recovery
 /// token × section basis), each with its `source_basis`.
-pub const PRESSURE_SOURCE_TABLE_SHA256: &str = "84f37c63c6cc5ec7539d6ee2b39c338bd2c6ef16b25772005fe0c8f9300fddb9";
-pub const PRESSURE_TABLE_SHA256: &str = "757e5b18e97b5f5c5dcca235a682abfb25768d6af6c70bc81cb10813998200d9";
+pub const PRESSURE_SOURCE_TABLE_SHA256: &str = "b59c3338ab6b5c7fb92660fe5decfc50e7eb2d0aff4a62f624bb1d60ed29a775";
+pub const PRESSURE_TABLE_SHA256: &str = "61aad9fd1404f33391c2b5c3adaa8ba38c47f971a86dc820de9dbc523ef1c117";
 /// The pinned counts, re-derived from the tables (T4-U6: pressure-2 106
 /// signatures over 59 kinds, T4-U5b: plus the tie-rod force, 107 over 60, T4-U4b:
 /// plus 22 section stress, toroidal and directional signatures, 129 over 66,
 /// W-7: plus the six global end-action signatures, 135 over 68, RT-A3 increment
-/// 1: plus the two branch intensified signatures, 137 over 69;
-/// pressure-source-1 88 over 51).
-pub const PRESSURE_SIGNATURE_COUNT: u64 = 137;
-pub const PRESSURE_KIND_COUNT: u64 = 69;
+/// 1: plus the two branch intensified signatures, 137 over 69, DEL-04-11 REQ-014: plus
+/// the variable spring hanger's applied load, 138 over 70; pressure-source-1 88 over 51).
+pub const PRESSURE_SIGNATURE_COUNT: u64 = 138;
+pub const PRESSURE_KIND_COUNT: u64 = 70;
 /// T4-U4b §4.3 (S4): + the straight derived signatures (sigma+, sigma-, tau on both bases), 88 -> 94
-/// over 51 -> 53 kinds.
-pub const PRESSURE_SOURCE_SIGNATURE_COUNT: u64 = 94;
-pub const PRESSURE_SOURCE_KIND_COUNT: u64 = 53;
+/// over 51 -> 53 kinds; DEL-04-11 REQ-014: + the variable spring hanger's applied load, 95 over 54.
+pub const PRESSURE_SOURCE_SIGNATURE_COUNT: u64 = 95;
+pub const PRESSURE_SOURCE_KIND_COUNT: u64 = 54;
 /// B1 (b7-plan): precision-1 is no longer read. A stored precision-1 result is
 /// refused by name (re-run the analysis); no table, route or notice remains.
 pub const RETIRED_PRECISION_ID: &str = "openpipestress.result_semantics/0.3.0/precision-1";
@@ -136,7 +136,7 @@ pub const RETIRED_PREVIEW_PHYSICS_1_ID: &str = "openpipestress.result_semantics/
 pub const SOURCE_PREVIEW_PHYSICS_1_RETIRED: &str = "SOURCE_PREVIEW_PHYSICS_1_RETIRED";
 pub const PREVIEW_PHYSICS_ID: &str = "openpipestress.result_semantics/0.3.0/preview-physics-2";
 pub const PREVIEW_PHYSICS_SHA256: &str =
-    "16eeb49cb298c6d3634594bbd9ebf6bf86be8f114e2e524dbd624e401e31a729";
+    "93bfcf2049297a6889368577a340b357e62ebcfb6c321ed58df0806deb2ed98f";
 pub const PREVIEW_PHYSICS_PROFILE: &str = "product_preview_mechanics_v1";
 /// DEL-05-03 Design `pf-timoshenko.md` §4: the pressure-free Timoshenko identity, a
 /// second complete identity on the preview-physics route. Its table is preview-physics-2's
@@ -146,7 +146,7 @@ pub const PREVIEW_PHYSICS_TIMOSHENKO_ID: &str =
     "openpipestress.result_semantics/0.3.0/preview-physics-timoshenko-1";
 pub const PREVIEW_PHYSICS_TIMOSHENKO_PROFILE: &str = "product_preview_mechanics_timoshenko_v1";
 pub const PREVIEW_PHYSICS_TIMOSHENKO_SHA256: &str =
-    "8a0abaeac93729b5d6ee6c922f2a60f0caf9332948622bb8b5896747ce41442d";
+    "78a4bbcf1ba7f7efed4dda769668dd3ace39c60fed73ef135e880fa8cbd55d60";
 /// The preview-physics route's admitted identities, `(id, profile)`, in one place: every
 /// identity-aware site keys by the envelope's `semantic_contract_id` through this list.
 pub const PREVIEW_PHYSICS_IDENTITIES: [(&str, &str); 2] = [
@@ -192,7 +192,7 @@ pub fn preview_physics_identity_of(source: &Value) -> (&'static Value, &'static 
 pub const PREVIEW_PHYSICS_RETAINED_ID: &str = crate::retained_precision::CONTRACT_ID;
 pub const PREVIEW_PHYSICS_RETAINED_PROFILE: &str = crate::retained_precision::PROFILE;
 pub const PREVIEW_PHYSICS_RETAINED_SHA256: &str =
-    "ef59ef338d4e2cafca7017e13b7a450d1094ede8068c47cf5e44416c1adc177a";
+    "ba7ab4f6c69dc314780592425d208fdb12363f7619eb69a5e978be7fb4d44163";
 /// B3b (B3-D §6.1): the exact successor `<physics-retained>`, whose base is
 /// pressure-2 since B7b D4 (a). Like the preview successor, its raw and transport statements are
 /// checked only by the accepted reader (`crate::retained_precision`, its exact
@@ -201,7 +201,7 @@ pub const PHYSICS_RETAINED_ID: &str = crate::retained_precision::EXACT_CONTRACT_
 pub const PHYSICS_RETAINED_PROFILE: &str = crate::retained_precision::EXACT_PROFILE;
 /// T4-U6: its rows, vocabulary and counts follow the inherited pressure-2 table.
 pub const PHYSICS_RETAINED_SHA256: &str =
-    "094e41545efdc9815af124e91ede505213a70e4425bf32c8e2138cd74ce22893";
+    "626258fbd24a90b9e3a41947a65471255b2478b8f06a4f9bcbd5ebccdcef0030";
 /// A receipt member or a W1 method-token row offered under any other identity
 /// (I66 F-5: the base readers' closed lists do not name `retained_precision`).
 pub const RETAINED_PRECISION_DOWNGRADE_FORBIDDEN: &str = "RETAINED_PRECISION_DOWNGRADE_FORBIDDEN";
@@ -426,7 +426,7 @@ mod b7b_current_table_tests {
         assert_eq!(ordinary["rows"].as_array().unwrap().len(), 137);
         // T4-U4b §4.3: + six straight derived signatures over two kinds.
         assert_eq!(source["rows"].as_array().unwrap().len(), 94);
-        assert_eq!(source["source_kind_count"], 53);
+        assert_eq!(source["source_kind_count"], 54);
         assert!(ordinary.get("inherited_semantic_contract_sha256").is_none());
         assert!(source.get("inherited_semantic_contracts").is_none());
         let scalar: Vec<_> = ordinary["rows"].as_array().unwrap().iter()

@@ -44,11 +44,11 @@ LRSCHEMA = "load_reference_state.schema.json"
 
 PRS_ID = "openpipestress.result_semantics/0.3.0/pressure-source-1"
 # T4-U6 (D-5): the per-basis stress signatures (88).
-PRS_SHA = "84f37c63c6cc5ec7539d6ee2b39c338bd2c6ef16b25772005fe0c8f9300fddb9"
+PRS_SHA = "b59c3338ab6b5c7fb92660fe5decfc50e7eb2d0aff4a62f624bb1d60ed29a775"
 PRS_POLICY = "PRESSURE-SOURCE-1"
 PROFILE = "exact_pressure_v3"
 PRESSURE_ID = "openpipestress.result_semantics/0.3.0/pressure-3"
-PRESSURE_SHA = "757e5b18e97b5f5c5dcca235a682abfb25768d6af6c70bc81cb10813998200d9"
+PRESSURE_SHA = "61aad9fd1404f33391c2b5c3adaa8ba38c47f971a86dc820de9dbc523ef1c117"
 PREVIEW_ID = "openpipestress.result_semantics/0.3.0/preview-physics-2"
 SUCCESSOR_ID = "openpipestress.result_semantics/0.3.0/preview-physics-retained-1"
 EXACT_ID = "openpipestress.result_semantics/0.3.0/physics-retained-1"

@@ -656,7 +656,7 @@ fn assert_reviewed_reader_input_bindings() {
     // (94 over 53), and its digest is reviewed input #10.
     {
         use open_pipe_stress_result_export::semantic_contract as sc;
-        assert_eq!((sc::PRESSURE_SOURCE_SIGNATURE_COUNT, sc::PRESSURE_SOURCE_KIND_COUNT), (94, 53));
+        assert_eq!((sc::PRESSURE_SOURCE_SIGNATURE_COUNT, sc::PRESSURE_SOURCE_KIND_COUNT), (95, 54));
         assert_eq!(sc::PRESSURE_SOURCE_TABLE_SHA256, COMPILED_REVIEWED_INPUTS.unwrap().split(';').nth(10).unwrap()
             .strip_prefix("../../fixtures/results/semantic_contract_v0_3_pressure_source_1.json=").unwrap());
     }
@@ -922,15 +922,15 @@ fn reviewed_inputs_bind_the_lock_and_the_reader_statics() {
         "5866cdac7f6c537d325b70ea31542faa8f8633a8fb2e9efe043042b7e7a6bf45",
         "73bebc5fb562b7f519c7d59be8e7830f98b21ce29fa0b7c017e43426f50cfcaa",
         "a056c395e27f964c842a1347db689eb24377d0b5a79a3b954435105a2c422d08",
-        "ef59ef338d4e2cafca7017e13b7a450d1094ede8068c47cf5e44416c1adc177a",
-        "16eeb49cb298c6d3634594bbd9ebf6bf86be8f114e2e524dbd624e401e31a729",
+        "ba7ab4f6c69dc314780592425d208fdb12363f7619eb69a5e978be7fb4d44163",
+        "93bfcf2049297a6889368577a340b357e62ebcfb6c321ed58df0806deb2ed98f",
         "fe371e07cd727154235f3725eeeef393ad0a433f0e8c98656f98468940d9aea2",
         "ce61278a855e9337af18fdc7a1fd517bbe881290be7a5fba049add2491511326",
-        "094e41545efdc9815af124e91ede505213a70e4425bf32c8e2138cd74ce22893",
-        "84f37c63c6cc5ec7539d6ee2b39c338bd2c6ef16b25772005fe0c8f9300fddb9",
+        "626258fbd24a90b9e3a41947a65471255b2478b8f06a4f9bcbd5ebccdcef0030",
+        "b59c3338ab6b5c7fb92660fe5decfc50e7eb2d0aff4a62f624bb1d60ed29a775",
         "4e1e877b05b2fb3a11d934d2854a37de2de61b3dfb1d9613cec136aeca5da4d7",
-        "757e5b18e97b5f5c5dcca235a682abfb25768d6af6c70bc81cb10813998200d9",
-        "8a0abaeac93729b5d6ee6c922f2a60f0caf9332948622bb8b5896747ce41442d",
+        "61aad9fd1404f33391c2b5c3adaa8ba38c47f971a86dc820de9dbc523ef1c117",
+        "78a4bbcf1ba7f7efed4dda769668dd3ace39c60fed73ef135e880fa8cbd55d60",
     ];
     // The same files, read here at compile time (test-only), by the sha2 dependency.
     let files: [&[u8]; build_identity::REVIEWED_INPUT_COUNT] = [
