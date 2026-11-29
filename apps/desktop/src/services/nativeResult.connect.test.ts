@@ -112,7 +112,7 @@ describe("C1 slice 4: a fresh solve's result is read natively and never taken", 
     const record = fullResultRefusalWords(new FullResultRefused("RESULT-DETAIL-WEBVIEW-LIMIT", 88 * MIB, 64 * MIB, "record_bytes", "record"), "the report package");
     expect(record).toEqual({
       fact: "This run record is too large for the report package: 88 MiB, and the most it can take is 64 MiB.",
-      stillWorks: "The results can still be read: the summary, the tables and the model view.",
+      stillWorks: "The results can still be read and checked: the summary, the result tables, the model view and the rule check.",
       advice: "To use the report package for this model, solve fewer load cases at a time: remove the cases and combinations this review does not need, or solve them in groups, each in its own copy of the model (File > Save Model Document…), or split the model into parts.",
       details: "RESULT-DETAIL-WEBVIEW-LIMIT: run record 92274688 bytes; limit 67108864 bytes.",
       reading: "this run record is too large for it (88 MiB; the most it can take is 64 MiB)"

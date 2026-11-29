@@ -169,6 +169,69 @@ describe("solve progress panel", () => {
     expect(screen.getByTestId("solve-progress-panel")).toHaveAttribute("data-state", "queued");
   });
 
+  it("once ended, keeps the outcome in view, folds the events and the progress basis under a closed Details, and offers Close in the header", () => {
+    const running = progressSolveJob(startSolveJob(model, receipt), status({ state: "running" }));
+    const view = renderRun(running);
+    // While the job runs nothing is folded and there is no Close, only Cancel.
+    expect(screen.queryByTestId("solve-progress-details")).toBeNull();
+    expect(screen.queryByTestId("solve-progress-close")).toBeNull();
+    expect(screen.getByTestId("solve-progress-basis").closest("details")).toBeNull();
+    const result = { results: [{}, {}], diagnostics: [] } as unknown as MechanicsResult;
+    const run = { analysis_run: { run_id: "analysis-run:invented-folded", analysis_status: [] } } as unknown as AnalysisRunEnvelope;
+    view.rerender(panel(completeSolveJob(running, result, run), false));
+    const details = screen.getByTestId("solve-progress-details");
+    expect(details.tagName).toBe("DETAILS");
+    expect(details).not.toHaveAttribute("open");
+    expect(within(details).getByTestId("solve-progress-events")).toBeInTheDocument();
+    expect(within(details).getByTestId("solve-progress-basis")).toBeInTheDocument();
+    // The state, the stage and the counts are not folded.
+    for (const id of ["solve-progress-state", "solve-progress-stage", "solve-progress-completed"]) {
+      expect(screen.getByTestId(id).closest("details")).toBeNull();
+    }
+    const close = screen.getByTestId("solve-progress-close");
+    expect(close.closest("header")).not.toBeNull();
+    expect(close).toHaveAttribute("aria-keyshortcuts", "Escape");
+    expect(screen.queryByTestId("solve-progress-cancel")).toBeNull();
+  });
+
+  it("keeps a refusal's reason in view, not folded", () => {
+    const started = startSolveJob(model, receipt);
+    const view = renderRun(started);
+    view.rerender(panel(refusedSolveJob(started, { kind: "headroom_insufficient", required_bytes: 68165632, available_bytes: 52641792 }), false));
+    expect(screen.getByTestId("solve-progress-refusal").closest("details")).toBeNull();
+    expect(screen.getByTestId("solve-progress-retry").closest("details")).toBeNull();
+    expect(screen.getByTestId("solve-progress-details")).not.toHaveAttribute("open");
+  });
+
+  it("closes an ended card on Escape, from inside it or from the window, but not while the job runs, from a field or under a dialog", () => {
+    const running = progressSolveJob(startSolveJob(model, receipt), status({ state: "running" }));
+    const view = renderRun(running);
+    fireEvent.keyDown(window, { key: "Escape" });
+    fireEvent.keyDown(screen.getByTestId("solve-progress-panel"), { key: "Escape" });
+    expect(screen.getByTestId("solve-progress-panel")).toBeInTheDocument();
+    const failed = failSolveJob(running, new Error("invented failure"));
+    view.rerender(panel(failed, false));
+    // A key meant for a field, or a key while a dialog is open, leaves the card.
+    const field = document.createElement("input");
+    document.body.append(field);
+    fireEvent.keyDown(field, { key: "Escape" });
+    const dialog = document.createElement("div");
+    dialog.setAttribute("aria-modal", "true");
+    document.body.append(dialog);
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(screen.getByTestId("solve-progress-panel")).toBeInTheDocument();
+    dialog.remove();
+    field.remove();
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(screen.queryByTestId("solve-progress-panel")).toBeNull();
+    // A second run opens it again, and Escape from inside the card closes it.
+    view.rerender(panel(failed, true));
+    view.rerender(panel(startSolveJob(model, { ...receipt, job_id: "backend-solve-job-33" }), true));
+    view.rerender(panel(failSolveJob(startSolveJob(model, { ...receipt, job_id: "backend-solve-job-33" }), new Error("invented second failure")), false));
+    fireEvent.keyDown(screen.getByTestId("solve-progress-close"), { key: "Escape" });
+    expect(screen.queryByTestId("solve-progress-panel")).toBeNull();
+  });
+
   it("closes when the record no longer describes a job (the model changed)", () => {
     const running = progressSolveJob(startSolveJob(model, receipt), status({ state: "running" }));
     const view = renderRun(running);

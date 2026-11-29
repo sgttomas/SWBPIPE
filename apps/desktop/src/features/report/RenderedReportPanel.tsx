@@ -20,6 +20,7 @@ import {
   type SessionRuleCheckRun
 } from "./renderableReportInput";
 import { controlLocalPrivateRenderedHtml } from "./reportRedactionProjector";
+import { packageCheckWords, RENDERING_WORDS, renderWithheldWords, unitBasisWords } from "./reportCheckWords";
 import { provenanceReasonEntity } from "./provenanceReasonEntities";
 import { assembleRenderedReport } from "./renderedReportAssembly";
 import type { NumericalHealthView } from "../results/numericalHealth";
@@ -381,6 +382,8 @@ export function RenderedReportPanel({
     setRenderError(null);
     setRendering(false);
   }
+  // What the export check decided about the shown render, in words (it decides nothing here).
+  const withheld = redaction && redactionState ? renderWithheldWords(redaction, redactionState.context) : null;
   const unitBasis = result ? buildUnitDisplaySummary(model, result) : null;
   const unitBasisText = unitBasis
     ? [
@@ -664,29 +667,54 @@ export function RenderedReportPanel({
         </div>
       ) : null}
       {packageRedaction ? (
-        <p data-testid="report-package-redaction-summary">
-          route={packageRedaction.summary.route_id}; decisions={packageRedaction.summary.decision_count}; findings=
-          {packageRedaction.summary.finding_count}; blocking={packageRedaction.summary.blocking_count}; blocked=
-          {String(packageRedaction.blocked)}
-        </p>
+        <div className="report-check" data-testid="report-package-check">
+          <p data-testid="report-package-check-words">{packageCheckWords(packageRedaction)}</p>
+          <details className="report-check-details">
+            <summary>Details of the package's export check</summary>
+            <p data-testid="report-package-redaction-summary">
+              route={packageRedaction.summary.route_id}; decisions={packageRedaction.summary.decision_count}; findings=
+              {packageRedaction.summary.finding_count}; blocking={packageRedaction.summary.blocking_count}; blocked=
+              {String(packageRedaction.blocked)}
+            </p>
+          </details>
+        </div>
       ) : null}
       <ReportPackageSaveStatus route={packageRoute} />
-      {unitBasisText ? (
-        <div className="report-list">
-          <span data-testid="rendered-report-unit-basis">{unitBasisText}</span>
+      {unitBasis && unitBasisText ? (
+        <div className="report-check">
+          <p data-testid="rendered-report-unit-words">{unitBasisWords(unitBasis)}</p>
+          <details className="report-check-details">
+            <summary>Details of the unit basis</summary>
+            <div className="report-list">
+              <span data-testid="rendered-report-unit-basis">{unitBasisText}</span>
+            </div>
+          </details>
         </div>
+      ) : null}
+      {rendering ? (
+        <p role="status" className="report-check-working" data-testid="rendered-report-rendering">{RENDERING_WORDS}</p>
       ) : null}
       {renderError ? (
         <p data-testid="rendered-report-error">Render failed: {renderError}</p>
       ) : null}
-      {redaction ? (
-        <p data-testid="rendered-report-redaction-summary">
-          route={redaction.summary.route_id}; context={redactionState?.context}; explicit_intent=
-          {String(redaction.summary.local_first?.explicit_local_private_intent === true)}; decisions=
-          {redaction.summary.decision_count}; findings={redaction.summary.finding_count}; warnings=
-          {redaction.summary.warning_count}; blocking={redaction.summary.blocking_count}; blocked=
-          {String(redaction.blocked)}
-        </p>
+      {redaction && redactionState ? (
+        <div className="report-check" data-testid="rendered-report-check">
+          {withheld ? (
+            <div className="report-check-withheld" role="status" data-testid="rendered-report-withheld">
+              {withheld.lines.map((line) => <p key={line}>{line}</p>)}
+            </div>
+          ) : null}
+          <details className="report-check-details">
+            <summary>Details of the export check</summary>
+            <p data-testid="rendered-report-redaction-summary">
+              route={redaction.summary.route_id}; context={redactionState?.context}; explicit_intent=
+              {String(redaction.summary.local_first?.explicit_local_private_intent === true)}; decisions=
+              {redaction.summary.decision_count}; findings={redaction.summary.finding_count}; warnings=
+              {redaction.summary.warning_count}; blocking={redaction.summary.blocking_count}; blocked=
+              {String(redaction.blocked)}
+            </p>
+          </details>
+        </div>
       ) : null}
       {redaction && redactionState?.context === "local_private" && !redaction.blocked ? (
         <p role="note" data-testid="rendered-report-local-private-warning">
@@ -802,7 +830,7 @@ export function RenderedReportPanel({
               data-testid="rendered-report-preview"
               sandbox=""
               srcDoc={previewHtml}
-              style={{ width: "100%", height: "20rem", border: "1px solid #888" }}
+              className="rendered-report-preview"
             />
           ) : null}
           {!nativeRoutes && printRequest !== null && printHtml !== null ? (

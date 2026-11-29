@@ -511,9 +511,26 @@ describe("RenderedReportPanel", () => {
 
     fireEvent.click(screen.getByTestId("rendered-report-render"));
 
+    // While it is prepared and checked, the window says it is working.
+    expect(screen.getByTestId("rendered-report-rendering")).toHaveTextContent("Rendering the report.");
     await waitFor(() => {
       expect(screen.getByTestId("rendered-report-redaction-summary")).toHaveTextContent("blocked=true");
     });
+    expect(screen.queryByTestId("rendered-report-rendering")).not.toBeInTheDocument();
+    // The decision in words, where the person looks: what was withheld, why, and what to do.
+    const withheld = screen.getByTestId("rendered-report-withheld");
+    expect(withheld).toHaveTextContent(/^Not rendered: without the box ticked, Render report makes a report you could share/);
+    expect(withheld).toHaveTextContent(/All \d+ values of the report are not: they are this project's own data, or carry no label that clears them\./);
+    expect(withheld).toHaveTextContent("Nothing was rendered and nothing was sent to the renderer.");
+    expect(withheld).toHaveTextContent("tick “Include known private values in this local rendered report” and render again");
+    expect(withheld).toHaveTextContent("Save Shareable Report Package…");
+    expect(withheld).not.toHaveTextContent(/passed|verified|approved|compliant/i);
+    // The check's key=value line is kept, under a closed Details.
+    const details = screen.getByTestId("rendered-report-redaction-summary").closest("details");
+    expect(details).not.toBeNull();
+    expect(details).not.toHaveAttribute("open");
+    expect(screen.getByTestId("rendered-report-unit-basis").closest("details")).not.toBeNull();
+    expect(screen.getByTestId("rendered-report-unit-words")).toHaveTextContent(/^Units: the model's values are reported as entered \(force N, length m\); results in m\.$/);
     expect(invokeMock).not.toHaveBeenCalled();
     expect(screen.queryByTestId("rendered-report-hash")).not.toBeInTheDocument();
     expect(screen.queryByTestId("rendered-report-save")).not.toBeInTheDocument();

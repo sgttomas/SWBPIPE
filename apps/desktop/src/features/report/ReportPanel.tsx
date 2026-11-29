@@ -1,6 +1,6 @@
 import type { PreviewComparisonUnavailable } from "../comparison/withinRunComparison";
 import { N_INTENSIFIED, PREVIEW_INTENSIFIED_KIND } from "../results/knownSemanticLimitations";
-import { LoadReferenceOutputGate } from "../results/LoadReferenceOutputGate";
+import { LoadReferenceOutputGate, outputGateRefuses } from "../results/LoadReferenceOutputGate";
 import { componentBodyNotices } from "../results/componentBody";
 import { analysisResultHashScope } from "../results/analysisResultHashScope";
 import { Download, FileText } from "lucide-react";
@@ -120,15 +120,12 @@ export function ReportPanel({
         </ControlledExportLink>
         </LoadReferenceOutputGate>
             <span data-testid="report-export-summary">
-              {exportPacket
-                ? `${exportPacket.selected_result_refs.length} refs; ${exportPacket.diagnostic_refs.length} diagnostics; no private payload`
-                : "not available"}
+              {exportPacket ? packetSummaryWords(exportPacket, controlledReport.summary.redacted_count) : "not available"}
             </span>
           </div>
           {controlledReport.summary.redacted_count > 0 ? (
             <p className="muted" data-testid="report-redaction-blocked">
-              Raw report DOM suppressed by redaction controls; the sanitized JSON packet is available above (
-              {controlledReport.summary.redacted_count} redacted values).
+              {packetWithheldWords(controlledReport.summary.redacted_count, !outputGateRefuses(result, "report"))}
             </p>
           ) : (
           <div className="report-list" data-testid="report-packet-body">
@@ -286,7 +283,7 @@ export function ReportPanel({
       ) : (
         <p className="muted" data-testid="report-redaction-blocked">
           {result && controlledReport?.blocked
-            ? `Report exposure blocked by redaction controls (${controlledReport.summary.finding_count} findings).`
+            ? `The report packet is not shown: the export check stopped it (${controlledReport.summary.finding_count} ${controlledReport.summary.finding_count === 1 ? "finding" : "findings"}). Nothing of it is listed here or offered for saving.`
             : "Run the bounded preview mechanics path to assemble a report packet from computed result and diagnostic IDs."}
         </p>
       )}
@@ -295,6 +292,27 @@ export function ReportPanel({
       </small>
     </section>
   );
+}
+
+/** The packet's one-line summary: what it holds, and whether values were blanked in it. */
+function packetSummaryWords(packet: { selected_result_refs: readonly unknown[]; diagnostic_refs: readonly unknown[] }, blanked: number): string {
+  const refs = packet.selected_result_refs.length;
+  const diagnostics = packet.diagnostic_refs.length;
+  return `Packet: ${refs} result ${refs === 1 ? "reference" : "references"} and ${diagnostics} ${diagnostics === 1 ? "diagnostic" : "diagnostics"}; ${
+    blanked > 0 ? `${blanked} private or unlabelled ${blanked === 1 ? "value" : "values"} blanked` : "no private values"
+  }.`;
+}
+
+/** Why the packet's details are not listed, and what the person can do instead. The packet's JSON
+ * is offered only where this result's output gate admits it (`LoadReferenceOutputGate`). */
+function packetWithheldWords(blanked: number, jsonOffered: boolean): string {
+  return [
+    `The packet's details are not listed here: ${blanked} of its ${blanked === 1 ? "value is" : "values are"} this project's own data or ${blanked === 1 ? "carries" : "carry"} no label that clears ${blanked === 1 ? "it" : "them"} for sharing, and this column shows only what could be shared.`,
+    jsonOffered
+      ? "Local JSON above saves the packet with those values blanked."
+      : "This result's packet cannot be saved from the desktop; the notice above says why.",
+    "To read every value yourself, render the report with its local private box ticked."
+  ].join(" ");
 }
 
 function ReportLine({ label, value, testId }: { label: string; value: string; testId?: string }) {

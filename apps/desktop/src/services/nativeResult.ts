@@ -586,7 +586,7 @@ export function fullResultRefusalWords(refusal: FullResultRefused, feature: stri
     fact: known
       ? `This ${subject} is too large for ${feature}: ${shown}, and the most it can take is ${most}.`
       : `This ${subject} is too large for ${feature}.`,
-    stillWorks: "The results can still be read: the summary, the tables and the model view.",
+    stillWorks: "The results can still be read and checked: the summary, the result tables, the model view and the rule check.",
     advice: `To use ${feature} for this model, solve fewer load cases at a time: remove the cases and combinations this review does not need, or solve them in groups, each in its own copy of the model (File > Save Model Document…), or split the model into parts.`,
     details: `${refusal.code}: ${subject} ${bytes}; limit ${limit}.`,
     reading: known
