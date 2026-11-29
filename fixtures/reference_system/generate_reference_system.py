@@ -11,7 +11,7 @@ generator writes three files beside itself:
   authored diagnostic;
 - `authoring.json`: the authoring marks, the bend corners and the pending ledger (RT-E1's input);
 - `key_results.json`: the named results and equilibrium references of §9, each expected value naming its
-  frozen record under `validation/references/reference_system/` (EXPECTED).
+  frozen record under `validation/references/` (EXPECTED).
 
 W (spec §8.1) is the product's own self-weight generator's output
 (`core/product_physics/src/self_weight.rs` through `core/loads/self_weight_wasm`), captured in
@@ -315,11 +315,11 @@ LEDGER = [
      "absent; the exact route solves them on this document, and with them the result is about 81 MiB against the "
      "desktop's 64 MiB"),
     ("RS-EQ-SRSS, RS-EQ-ABS, RS-OCC-SRSS, RS-OCC-ABS", "pending, with the cases above (LIM-010)", "LIM-010", "absent"),
-    ("Modal (RS-OPE linearization)", "pending", "after v1.0 (LIM-035)", "no modal request"),
-    ("Response spectrum, RS-SP1", "pending", "after v1.0 (LIM-035)", "no spectrum and no spectrum request"),
+    ("Modal (RS-OPE linearization)", "pending: after v1.0 (LIM-035)", "after v1.0 (LIM-035)", "no modal request"),
+    ("Response spectrum, RS-SP1", "pending: after v1.0 (LIM-035)", "after v1.0 (LIM-035)", "no spectrum and no spectrum request"),
     ("Hanger sizing and table", "pending: stated in §8.8, adopted with the last regeneration", "DEL-04-11",
      "no sizing request"),
-    ("Snubber RS-SN1 (RS-110, UX, rigid)", "pending", "after v1.0 (LIM-035)",
+    ("Snubber RS-SN1 (RS-110, UX, rigid)", "pending: after v1.0 (LIM-035)", "after v1.0 (LIM-035)",
      "`SNUBBER_DYNAMIC_ONLY_UNSUPPORTED` on every static solve"),
 ]
 # The model entities each tranche-1 row covers, and the entities a pending row will add (ids of spec §2-§8).

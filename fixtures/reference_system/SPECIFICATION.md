@@ -648,10 +648,10 @@ and the sizing request.
 | RS-HYD with the test condition set RS-CS1 | in tranche 1 | `load:RS-HYD`, `condition_set:RS-CS1` | solved, with RS-VS1, RS-VS2 and RS-CE1 held |
 | RS-WIN, RS-EQX, RS-EQY, RS-EQZ and their difference combinations | pending: the desktop's full-result limit (LIM-010) | `load:RS-WIN`, `load:RS-EQX`, `load:RS-EQY`, `load:RS-EQZ`, `combination:RS-dWIN`, `combination:RS-dEQX`, `combination:RS-dEQY`, `combination:RS-dEQZ` | absent; the exact route solves them on this document (§8.7), and with them the result is about 81 MiB against the desktop's 64 MiB |
 | RS-EQ-SRSS, RS-EQ-ABS, RS-OCC-SRSS, RS-OCC-ABS | pending, with the cases above (LIM-010) | `combination:RS-EQ-SRSS`, `combination:RS-EQ-ABS`, `combination:RS-OCC-SRSS`, `combination:RS-OCC-ABS` | absent |
-| Modal (RS-OPE linearization) | pending | — | absent: no modal request |
-| Response spectrum, RS-SP1 | pending | `spectrum:RS-SP1` | absent: no spectrum and no spectrum request |
+| Modal (RS-OPE linearization) | pending: after v1.0 (LIM-035) | — | absent: no modal request |
+| Response spectrum, RS-SP1 | pending: after v1.0 (LIM-035) | `spectrum:RS-SP1` | absent: no spectrum and no spectrum request |
 | Hanger sizing and table | pending: stated in §8.8, adopted with the last regeneration | — | absent: no sizing request |
-| Snubber RS-SN1 (RS-110, UX, rigid) | pending | `support:RS-SN1` | absent; on any static solve it would be refused (§6) |
+| Snubber RS-SN1 (RS-110, UX, rigid) | pending: after v1.0 (LIM-035) | `support:RS-SN1` | absent; on any static solve it would be refused (§6) |
 
 [`core/product_physics/tests/rt_a3_reducer_2b_reference_system.rs`](../../core/product_physics/tests/rt_a3_reducer_2b_reference_system.rs)
 examines the fixture's own RS-R1 and RS-CE1 on the connecting path. With the pending
