@@ -4,6 +4,8 @@ import { computeModelHash } from "../../services/hashService";
 import { generateSelfWeightPlan, SELF_WEIGHT_SCOPES, type SelfWeightOperationPlan } from "../../services/selfWeightPlanService";
 import { draftIntent, usePreparation, type WorkflowProps } from "../offline-proposal-intake/workflowSupport";
 import { VirtualMultiTargetPicker } from "../workspace/VirtualTargetPicker";
+import { replacementText } from "../load-cases/hydrostaticTest";
+import type { PreviewModel } from "../../types";
 
 export function selfWeightPlanBatch(plan: SelfWeightOperationPlan, sourceHash: string): OperationBatch {
   if (plan.source_model_hash !== sourceHash || !(SELF_WEIGHT_SCOPES as readonly string[]).includes(plan.scope_label) || !plan.changes.length)
@@ -34,9 +36,10 @@ export function selfWeightPlanBatch(plan: SelfWeightOperationPlan, sourceHash: s
   };
 }
 /** What to do when the plan is asked for weight in a case that already exists: the plan makes a new
- * case with its own generated weight and adds weight to no existing case. */
-export function existingCaseWords(caseId: string): string {
-  return `${caseId} is already a load case, and the self-weight plan makes a new case: it does not add weight to an existing one. To give a case its own generated weight, start it here under a new case ID, then give that case its other loads, pressure regions, states and, for a hydrostatic test, its test mark and test contents.`;
+ * case with its own generated weight and adds weight to no existing case. What the existing case holds,
+ * and what deleting it would remove, is read from the model. */
+export function existingCaseWords(caseId: string, model: PreviewModel): string {
+  return `${caseId} is already a load case, and the self-weight plan makes a new case: it does not add weight to an existing one. To give a case its own generated weight, start it here under a new case ID. The new case holds only its weight. The existing case keeps what it holds until it is deleted. ${replacementText(model, caseId)}`;
 }
 
 export function SelfWeightPlanPanel(props: WorkflowProps & { selectedPipeRefs?: readonly string[] }) {
@@ -80,7 +83,7 @@ export function SelfWeightPlanPanel(props: WorkflowProps & { selectedPipeRefs?: 
         // that is already a load case, say first what to do instead, then its own words.
         const existing = input.mode === "create" && props.model.load_cases.some(loadCase => loadCase.id === input.caseId.trim()) &&
           result.diagnostics.some(d => d.code === "SELF_WEIGHT_INPUT_INVALID" && d.affected_objects.includes("case_id"));
-        throw new Error(existing ? `${existingCaseWords(input.caseId.trim())}\n${engine}` : engine);
+        throw new Error(existing ? `${existingCaseWords(input.caseId.trim(), props.model)}\n${engine}` : engine);
       }
       if (result.source_model_hash !== hash.value || result.plan.source_model_hash !== hash.value)
         throw new Error("The generated plan has a different source model hash.");

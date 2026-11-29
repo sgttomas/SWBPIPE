@@ -112,7 +112,7 @@ function ExactConditionUse(props: EngineCheckedQueueProps & { loadCase: LoadCase
         <details><summary>Details</summary><p>{REFUSED_EXACT.code}: {REFUSED_EXACT.text}</p></details>
       </div>
       <button type="button" data-testid="load-condition-use-queue"
-        {...disabledBy(queue.busy, [!key && stored === undefined, "Choose the condition whose contents density the test uses."], [!key && stored !== undefined, "To stop using the test contents, clear the use."], [unchanged, "The stored use is already this."])}
+        {...disabledBy(queue.busy, [!key && stored === undefined, "Choose the condition whose contents density the test uses."], [!key && stored !== undefined, "To stop using the test contents, clear the use; clearing removes the whole use, every member of it."], [unchanged, "The stored use is already this."])}
         onClick={() => void queue.submit((canonicalize) => conditionUseIntent(canonicalize, loadCase, next))}>
         Check and queue test contents
       </button>
@@ -184,7 +184,7 @@ export function ConditionUseControl(props: EngineCheckedQueueProps & { loadCase:
       {retained.length ? (
         <p data-testid="load-condition-use-retained">
           <strong>Retained as authored</strong> (not edited here, or stored as a value the engine refuses): {retained.map(([key, value]) => `${key}: ${JSON.stringify(value)}`).join("; ")}.
-          {pressureFree ? " It is written back with the use, and the engine judges it by name." : " It is written back with a changed use, and the engine refuses it by name; to remove it, clear the use."}
+          {pressureFree ? " It is written back with the use, and the engine judges it by name." : " It is written back with a changed use, and the engine refuses it by name; to remove it, clear the use, which removes the whole use, every member of it."}
         </p>
       ) : null}
       <button type="button" data-testid="load-condition-use-clear" {...disabledBy(queue.busy, [stored === undefined, "This case uses no conditions."])}

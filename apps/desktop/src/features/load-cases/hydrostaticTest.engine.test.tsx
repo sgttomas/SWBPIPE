@@ -14,7 +14,7 @@ import { loadWasmEngine } from "../../services/wasmEngine/loadWasmEngine";
 import { runModelChecks, type ModelCheckRun } from "../diagnostics/modelChecks";
 import { ConditionUseControl } from "../condition-sets/ConditionUseControl";
 import { HydrostaticTestControl, TestCaseNeeds } from "./HydrostaticTestControl";
-import { caseNeeds, contentsConditionKeys, contentsOptionText } from "./hydrostaticTest";
+import { caseNeeds, contentsConditionKeys, contentsOptionText, replacementText } from "./hydrostaticTest";
 import { corpusBase } from "../../test-support/conditionSetCorpus";
 
 const checks = vi.hoisted(() => ({ value: null as null | { modelCheckRun: ModelCheckRun | null; modelCheckBusy: boolean; handleRunModelChecks: () => Promise<void> } }));
@@ -161,7 +161,10 @@ describe("setting up the reference system's hydrostatic test case through the fo
     render(<TestCaseNeeds model={model} caseId={HYD} />);
     const need = screen.getByTestId("load-hydrostatic-test-need-LOAD_CASE_TEST_SELF_WEIGHT_MISSING");
     expect(need).toHaveTextContent("The case has no generated weight of its own for the test contents to enter.");
-    expect(need).toHaveTextContent("The self-weight plan cannot add weight to a case that already exists. Start the test case from Plan self-weight loads (Model stage, Self weight) under a new case ID");
+    expect(need).toHaveTextContent("The self-weight plan cannot add weight to a case that already exists, so the test case's own weight comes from a new case started in Plan self-weight loads (Model stage, Self weight) under a new case ID.");
+    expect(need).toHaveTextContent("its 5 pressure regions, which Pressure on the new case can copy from RS-HYD");
+    expect(need).toHaveTextContent("RS-HYD is named by the pressure-elongation setting: change each to name the new case first; the engine refuses the deletion while any names it.");
+    expect(need).toHaveTextContent("Deleting RS-HYD removes everything it holds.");
     expect(need.querySelector("details")).toHaveTextContent("LOAD_CASE_TEST_SELF_WEIGHT_MISSING");
   }, 120000);
 
@@ -315,7 +318,7 @@ describe("a stored test on a document without a pressure contract", () => {
     target.test_condition = { kind: "hydrostatic", held_supports: "none" };
     const list: EditorOperationIntent[] = [];
     render(<HydrostaticTestControl model={model} onQueueIntent={(intent) => list.push(intent)} loadCase={target} />);
-    expect(screen.getByTestId("load-hydrostatic-test-pressure-free")).toHaveTextContent("Clear the test from this case.");
+    expect(screen.getByTestId("load-hydrostatic-test-pressure-free")).toHaveTextContent("Clear the test from this case; clearing removes the test mark only.");
     const button = screen.getByTestId("load-hydrostatic-test-queue");
     expect(button).toBeEnabled();
     expect(button).toHaveTextContent("Check and queue clearing the test");
@@ -375,5 +378,42 @@ describe("the held-support findings' words", () => {
     const { needs } = caseNeeds([finding("LOAD_CASE_TEST_FUTURE", [HYD, "support:X"], "f")], HYD);
     expect(needs[0].what).toBe("The model checks state a finding for this case that this form does not explain.");
     expect(needs[0].findings[0].message).toBe("LOAD_CASE_TEST_FUTURE message");
+  });
+});
+
+// Item 11 of the first review of pull request 639: the guidance for a test case with no generated weight
+// of its own says what the case holds that a new case needs, how each is carried across, and what
+// deleting the case removes, read from the model.
+describe("the guidance for a test case with no weight of its own", () => {
+  it("names the case's other load, its pressure regions, its analysis state and the combination that names it", async () => {
+    const model = structuredClone(FIXTURE);
+    const hyd = caseOf(model, HYD);
+    const generated = (hyd.primitive_loads ?? []).map((load) => String(load.id)).filter((id) => id.startsWith("load:self-weight:"));
+    const nodal = { id: "load:RS-HYD-NODAL", category: "concentrated_force", target: { type: "node", node: "node:RS-080" }, direction: "global_z", magnitude: { value: -350, unit: "N" }, dimension: "force", provenance: "invented review input" };
+    hyd.primitive_loads = [...(hyd.primitive_loads ?? []).filter((load) => !generated.includes(String(load.id))), nodal];
+    const state = hyd.analysis_state as { load_sources: Array<{ source_ref: string; factor: number }> };
+    state.load_sources = [...state.load_sources.filter((source) => !generated.includes(source.source_ref)), { source_ref: nodal.id, factor: 1 }];
+    model.combinations = [...(model.combinations ?? []), { id: "combination:RS-HYD-PLUS", label: "invented", basis: "mechanics", terms: [{ load_case: HYD, factor: 1 }], provenance: "invented review input" } as never];
+    const words = replacementText(model, HYD);
+    expect(words).toContain("its 1 other load (RS-HYD-NODAL), each entered again on the new case with Add load, since no command copies loads between cases");
+    expect(words).toContain("its 5 pressure regions, which Pressure on the new case can copy from RS-HYD");
+    expect(words).toContain("its analysis state with 1 load source, which Reference state on the new case can copy from RS-HYD");
+    expect(words).toContain("its test mark and test contents, entered again in Hydrostatic test and Conditions");
+    expect(words).toContain("RS-HYD is named by combinations RS-HYD-PLUS and the pressure-elongation setting: change each to name the new case first");
+    expect(words).toMatch(/Deleting RS-HYD removes everything it holds\.$/);
+    const run = await runModelChecks(model);
+    checks.value = { modelCheckRun: run, modelCheckBusy: false, handleRunModelChecks: async () => undefined };
+    render(<TestCaseNeeds model={model} caseId={HYD} />);
+    const need = screen.getByTestId("load-hydrostatic-test-need-LOAD_CASE_TEST_SELF_WEIGHT_MISSING");
+    expect(need).toHaveTextContent("RS-HYD-NODAL");
+    expect(need).not.toHaveTextContent("then delete this case");
+  }, 120000);
+
+  it("tells no one to delete a case without saying what the deletion removes", () => {
+    const model = structuredClone(FIXTURE);
+    for (const id of model.load_cases.map((item) => item.id)) {
+      const words = replacementText(model, id);
+      expect(words).toMatch(/removes everything it holds\.$/);
+    }
   });
 });

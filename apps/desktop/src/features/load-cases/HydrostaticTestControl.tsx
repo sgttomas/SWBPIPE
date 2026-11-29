@@ -69,7 +69,7 @@ export function HydrostaticTestControl(props: EngineCheckedQueueProps & { loadCa
         </>
       ) : (
         <>
-          {pressureFree ? <p role="note" data-testid="load-hydrostatic-test-pressure-free">{PRESSURE_FREE_TEST.text} Clear the test from this case.</p> : (
+          {pressureFree ? <p role="note" data-testid="load-hydrostatic-test-pressure-free">{PRESSURE_FREE_TEST.text} Clear the test from this case; clearing removes the test mark only.</p> : (
             <>
               <label className="load-hydrostatic-test-mark">
                 <input type="checkbox" data-testid="load-hydrostatic-test-mark" checked={draft.test}
@@ -147,7 +147,7 @@ export function TestCaseNeeds({ model, caseId }: { model: PreviewModel; caseId: 
       </section>
     );
   }
-  const { needs, other } = caseNeeds(run.findings.map((finding) => finding.diagnostic), caseId);
+  const { needs, other } = caseNeeds(run.findings.map((finding) => finding.diagnostic), caseId, model);
   // The report is bounded: a finding past its bound is counted, not listed, and which case it names
   // is not known. "Nothing further" is said only of a report that lists every finding it has.
   const omitted = run.notShown.solve + run.notShown.slots + run.notShown.library;

@@ -24,7 +24,9 @@ describe("a self-weight plan asked for an existing case", () => {
     fireEvent.click(screen.getByRole("button", { name: "Use selected pipes" }));
     fireEvent.click(screen.getByRole("button", { name: "Generate self-weight plan" }));
     const alert = await waitFor(() => screen.getByRole("alert"));
-    expect(alert).toHaveTextContent(existingCaseWords(existing));
+    expect(alert).toHaveTextContent(existingCaseWords(existing, model));
+    expect(alert).toHaveTextContent("The existing case keeps what it holds until it is deleted.");
+    expect(alert).toHaveTextContent("removes everything it holds");
     expect(alert).toHaveTextContent("SELF_WEIGHT_INPUT_INVALID");
     expect(alert.textContent!.indexOf("start it here under a new case ID")).toBeLessThan(alert.textContent!.indexOf("SELF_WEIGHT_INPUT_INVALID"));
   });
