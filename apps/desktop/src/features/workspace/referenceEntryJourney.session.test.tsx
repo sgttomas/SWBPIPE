@@ -62,9 +62,9 @@ const clone = <T,>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
  * Steps the desktop cannot enter as the fixture records them. The comparison excludes exactly
  * these records, and the support states that name them, from the fixture side; the list is
  * asserted, so a step that stops entering fails the comparison rather than being left out of it.
- * It is empty: RS-VS1 (#130) and then RS-LO1 were the earlier ones, each with `restraints: []`,
- * which the operation engine now admits for a variable spring hanger whose hanger stiffness DOF is
- * UX/UY/UZ and for a nonlinear support whose own DOF is its one DOF.
+ * It is empty: RS-VS1 (#130) and then RS-LO1 were the earlier ones, each with `restraints: []`.
+ * The operation engine now admits both: RS-VS1 is a variable spring hanger whose hanger stiffness
+ * DOF is UZ, and RS-LO1 is a lift-off support on UZ, entered with no linear restraint.
  */
 const BLOCKED: ReadonlyArray<{ step: string; missing: string; evidence: string; records: readonly string[] }> = [];
 

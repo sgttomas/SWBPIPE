@@ -4,8 +4,18 @@
 //! applier admits an actually empty list on create, on a direct restraint replacement and on
 //! a configuration replacement only when the support's `nonlinear` member names its
 //! behaviour exactly and a DOF exactly from the vocabulary the solve admits for it: `UX`..`RZ`
-//! for one-way and lift-off, `UX`, `UY` or `UZ` for gap and friction. Every other empty list is
-//! refused on all three routes and nothing is written, so a support is never left with nothing.
+//! for one-way and lift-off, `UX`, `UY` or `UZ` for gap and friction. The family is not read: the
+//! member decides. Every other change that would write an empty list is refused on all three
+//! routes and nothing is written, so no operation leaves a support with nothing.
+//!
+//! Two things that rule does not say. A configuration replacement that resubmits the stored
+//! configuration unchanged is a no-op and is not judged, so an empty list a document already
+//! carries outside the admission (before this rule the configuration replacement could write
+//! one) stays until the record is changed, and any change to it is then refused. And the
+//! admission reads the member's behaviour and DOF only: the rest of the member (its initial
+//! state, its contact sense) is the rich validator's on create and on a configuration
+//! replacement, and the solve's on a stored record, whose direct restraint replacement does
+//! not look at it.
 //!
 //! Which code answers depends on the route. Create and the restraint replacement judge the
 //! list before the rest of the record, so an empty list outside the admission is refused as
@@ -130,6 +140,36 @@ fn refused(model: &Value, intent: &Value, code: &str) {
     assert_eq!(*model, original);
 }
 
+/// One otherwise valid record of each family that has no nonlinear member and is not the
+/// variable spring hanger, with an empty restraint list: (family, record, the refusal's code on
+/// the configuration replacement). A snubber is not a family the support configuration admits,
+/// so that route answers for the payload; every other route and family answers for the list.
+fn ordinary_families() -> Vec<(&'static str, Value, &'static str)> {
+    let plain = |family: &str| json!({"id":"support:nl","label":"Ordinary","node":"node:n","family":family,"restraints":[],"provenance":"user"});
+    let mut spring = plain("spring");
+    spring["stiffness"] = json!({"dof":"UZ","value":q(5000.0,"N/m")});
+    let mut spring_hanger = plain("spring_hanger");
+    spring_hanger["hanger"] = json!({"hanger_type":"spring_hanger","source_reference":"user","stiffness":{"dof":"UZ","value":q(42000.0,"N/m")},
+        "installed_load":q(460.0,"N"),"cold_load":q(430.0,"N"),"hot_load":q(390.0,"N"),"travel_range":q(0.045,"m")});
+    let mut constant = plain("constant_effort_support");
+    constant["hanger"] = json!({"hanger_type":"constant_effort_support","source_reference":"user","constant_load":q(2.0,"kN"),"travel_range":q(0.05,"m")});
+    let mut omitted = plain("guide");
+    omitted.as_object_mut().unwrap().remove("family");
+    const EMPTY: &str = "OP-RESTRAINT-SET-EMPTY";
+    vec![
+        ("anchor", plain("anchor"), EMPTY),
+        ("guide", plain("guide"), EMPTY),
+        ("line_stop", plain("line_stop"), EMPTY),
+        ("vertical_support", plain("vertical_support"), EMPTY),
+        ("spring", spring, EMPTY),
+        ("spring_hanger", spring_hanger, EMPTY),
+        ("constant_effort_support", constant, EMPTY),
+        ("nonlinear with no member", plain("nonlinear"), EMPTY),
+        ("no family", omitted, EMPTY),
+        ("snubber", plain("snubber"), "OP-RICH-PAYLOAD-INVALID"),
+    ]
+}
+
 fn stored<'a>(model: &'a Value, id: &str) -> &'a Value {
     model["supports"].as_array().unwrap().iter().find(|s| s["id"] == id).unwrap()
 }
@@ -159,6 +199,21 @@ fn each_behaviour_is_created_with_an_actually_empty_list() {
         let undone = applied(&created, &delete(&record));
         assert_eq!(undone, base(), "{name}");
         assert_eq!(canonical_json(&applied(&undone, &create(&record))), canonical_json(&created), "{name}");
+    }
+}
+
+/// The member decides, not the family: the solve reads a support's `nonlinear` member whatever
+/// family it carries (the reference system's rest RS-FR1V becomes one-way as a
+/// `vertical_support`), so the admission does too.
+#[test]
+fn the_family_is_not_read() {
+    let lift_off = json!({"behavior":"lift_off","dof":"UZ","initial_state":"active","contact_when":"positive_reaction"});
+    for family in ["vertical_support", "guide", "anchor", "line_stop"] {
+        let mut record = support(lift_off.clone(), json!([]));
+        record["family"] = json!(family);
+        let created = applied(&base(), &create(&record));
+        assert_eq!(canonical_json(stored(&created, "support:nl")), canonical_json(&record), "{family}");
+        assert!(support_findings(&created).is_empty(), "{family}: {:?}", support_findings(&created));
     }
 }
 
@@ -274,19 +329,51 @@ fn every_other_empty_list_keeps_its_refusal() {
     refused(&base(), &create(&support(lift_off.clone(), json!([" "]))), EMPTY);
     refused(&with(&support(lift_off, json!(["UY"]))), &set_restraints("support:nl", "UY", " "), "OP-RESTRAINT-SET-EMPTY");
 
-    // An ordinary support keeps its refusal on all three routes.
-    let plain = json!({"id":"support:p","label":"Stop","node":"node:n","family":"guide","restraints":[],"provenance":"user"});
-    refused(&base(), &create(&plain), "OP-RESTRAINT-SET-EMPTY");
-    let mut guide = plain.clone();
-    guide["restraints"] = json!(["UY"]);
-    refused(&with(&guide), &set_restraints("support:p", "UY", ""), "OP-RESTRAINT-SET-EMPTY");
-    refused(&with(&guide), &configure(&guide, &plain), "OP-RESTRAINT-SET-EMPTY");
-    // So does a constant-effort support, whose force axis is its restraint.
+    // Every ordinary family keeps its refusal on all three routes: created empty, emptied by
+    // the restraint replacement, and emptied by a configuration replacement from a guide.
+    let guide = json!({"id":"support:nl","label":"Ordinary","node":"node:n","family":"guide","restraints":["UY"],"provenance":"user"});
+    for (family, empty, on_configuration) in ordinary_families() {
+        let mut with_uy = empty.clone();
+        with_uy["restraints"] = json!(["UY"]);
+        for (route, model, intent, code) in [
+            ("create", base(), create(&empty), EMPTY),
+            ("restraint replacement", with(&with_uy), set_restraints("support:nl", "UY", ""), EMPTY),
+            ("configuration replacement", with(&guide), configure(&guide, &empty), on_configuration),
+        ] {
+            let outcome = apply_operation(&model, &intent, Some(&claim(&model)));
+            assert!(outcome.applied_model.is_none(), "{family}, {route}: no model is written");
+            assert!(blocking(&outcome).iter().any(|c| c == code), "{family}, {route}: {code} not in {:?}", blocking(&outcome));
+            refused(&model, &intent, code);
+        }
+    }
+    // A constant-effort support emptied in place, whose force axis is its restraint.
     let constant = json!({"id":"support:ce","label":"Constant effort","node":"node:n","family":"constant_effort_support","restraints":["UZ"],"provenance":"user",
         "hanger":{"hanger_type":"constant_effort_support","source_reference":"user","constant_load":q(2.0,"kN"),"travel_range":q(0.05,"m")}});
     let mut constant_empty = constant.clone();
     constant_empty["restraints"] = json!([]);
-    refused(&with(&constant), &configure(&constant, &constant_empty), "OP-RESTRAINT-SET-EMPTY");
+    refused(&with(&constant), &configure(&constant, &constant_empty), EMPTY);
+}
+
+/// A configuration replacement that resubmits the stored configuration unchanged is a no-op
+/// and is not judged. A document may already carry an empty list outside the admission (the
+/// configuration replacement could write one before this rule): it stays as stored, and the
+/// first change to it is refused.
+#[test]
+fn an_unchanged_resubmission_of_a_stored_empty_list_is_a_no_op() {
+    let lift_off = json!({"behavior":"lift_off","dof":"UZ","initial_state":"active","contact_when":"positive_reaction"});
+    let mut alias = lift_off.clone();
+    alias["behavior"] = json!("lift-off");
+    for (name, record) in [
+        ("guide", json!({"id":"support:nl","label":"Stop","node":"node:n","family":"guide","restraints":[],"provenance":"user"})),
+        ("behaviour alias", support(alias, json!([]))),
+        ("rotational gap", support(json!({"behavior":"gap","dof":"RX","initial_state":"inactive","closes_when":"positive_displacement","gap":q(5.0,"mm")}), json!([]))),
+    ] {
+        let model = with(&record);
+        assert_eq!(applied(&model, &configure(&record, &record)), model, "{name}: unchanged");
+        let mut changed = record.clone();
+        changed["provenance"] = json!("user, revised");
+        refused(&model, &configure(&record, &changed), "OP-RESTRAINT-SET-EMPTY");
+    }
 }
 
 /// The overlap of a linear restraint with the nonlinear DOF is the solve's to refuse, by its
@@ -330,8 +417,9 @@ fn the_reference_systems_rs_lo1_is_authored_as_stored() {
 }
 
 /// The propose-operations description the embedded agent reads states the empty-list rule. Its
-/// stated rule, read from the text, and the engine's answer agree for every family, behaviour
-/// and DOF, so the two cannot part.
+/// stated rule, read from the text, and the engine's answer agree for every form the text names
+/// on each DOF, and for one otherwise valid record of every family it does not name, which
+/// its "only for" says is refused. So the two cannot part in either direction.
 #[test]
 fn the_agents_description_states_the_engines_rule() {
     let catalog: Value = serde_json::from_str(CATALOG).unwrap();
@@ -387,5 +475,11 @@ fn the_agents_description_states_the_engines_rule() {
                 assert!(blocking(&outcome).iter().any(|c| c == "OP-RESTRAINT-SET-EMPTY"), "{behaviour} {dof}: {:?}", blocking(&outcome));
             }
         }
+    }
+    // "only for": a family the clause does not name is refused with an empty list.
+    for (family, record, _) in ordinary_families() {
+        let outcome = apply_operation(&base(), &create(&record), Some(&claim(&base())));
+        assert!(outcome.applied_model.is_none(), "{family}: the description says only the named forms; the engine wrote it");
+        assert!(blocking(&outcome).iter().any(|c| c == "OP-RESTRAINT-SET-EMPTY"), "{family}: {:?}", blocking(&outcome));
     }
 }
