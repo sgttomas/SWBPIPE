@@ -1003,14 +1003,17 @@
       await waitFor("the prompt closed", () => !byTestId("unsaved-changes-prompt"), T.ui);
       return `the toolbar: ${toolbarSays()}`;
     });
-    await journey.step("blank-again", "File > New Blank Project again, to work on a model with nothing applied: the prompt about the queued change, answered Discard", async () => {
+    await journey.step("blank-again-asked", "File > New Blank Project again, to work on a model with nothing applied: what the window asks of the queued change", async () => {
       await menu("file.new-blank");
       const prompt = await waitFor("the prompt or the New blank project dialog", () => prompted() ?? (visible(byTestId("project-units-dialog")) ? "dialog" : null), T.ui);
-      const asked = prompt === "dialog" ? "no prompt" : promptSays(prompt);
-      if (prompt !== "dialog") await press("unsaved-changes-discard", { root: prompt });
+      return prompt === "dialog" ? "no prompt: the New blank project dialog opened at once" : promptSays(prompt);
+    });
+    await journey.step("blank-again", "Discard, then Create: the blank project in place of the reopened one", async () => {
+      const prompt = prompted();
+      if (prompt) await press("unsaved-changes-discard", { root: prompt });
       await press("project-units-create", { timeoutMs: T.ui });
       await waitFor("the blank project in place of the saved one", () => !byTestId("project-units-dialog") && !savedRow(), T.step);
-      return `asked first: ${asked}; then the toolbar: ${toolbarSays()}`;
+      return `the toolbar: ${toolbarSays()}`;
     });
     await journey.step("open-local-menu", "File > Open Local Project…: the Project page with its saved projects", async () => {
       await closeOverlays();
