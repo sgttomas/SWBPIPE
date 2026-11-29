@@ -5,7 +5,7 @@
 // four creates as one sequence (validate-only on the current model), reports its findings in
 // place by code, and queues the four changes, in order, for Review/Apply (singly, or together
 // through "Review queued changes as one batch"). Nothing here writes the model.
-import { useHandOvers } from "../workspace/handOvers";
+import { useHandOver, FORM_CLOSED } from "../workspace/handOvers";
 import { useEffect, useRef, useState } from "react";
 import { ListPlus } from "lucide-react";
 import { computeModelHash } from "../../services/hashService";
@@ -84,7 +84,7 @@ export function SeismicTemplateSection(props: Props) {
 
   function reset() { setError(""); setNotice(""); setDiagnostics([]); }
 
-  const handOvers = useHandOvers();
+  const handOver = useHandOver();
   async function checkAndQueue() {
     if (busy || operationBusy || problem) return;
     const captured = props;
@@ -93,37 +93,37 @@ export function SeismicTemplateSection(props: Props) {
     const intents = seismicTemplateIntents(captured.model, capturedDraft);
     setBusy(true);
     reset();
-    // Rule 2 (`handOvers.ts`): from the press until the change is queued or refused.
-    const end = handOvers.tryBegin() ?? await handOvers.begin();
-    try {
-      const refs = new Set(intents.map((intent) => intent.target.ref));
-      const pending = captured.queuedIntents?.find((queued) => queued.target.object_type === "Combination" && refs.has(queued.target.ref));
-      if (pending) throw new Error(`Review or remove the pending change for ${pending.target.ref} before queuing the template.`);
-      const outcome = await validateOperationBatch(captured.model, { batch_id: `seismic-template-${draft.combinationId.trim()}`, operations: intents }, await computeModelHash(captured.model));
-      const current = latest.current;
-      if (!live.current) return;
-      if (epoch(current) !== capturedEpoch || current.model !== captured.model || current.operationBusy || current.queuedIntents !== captured.queuedIntents) {
-        throw new Error("The model or pending changes changed. Review this draft and queue it again.");
+    // Rule 2 (`useHandOver`): from the press until the change is queued or refused.
+    return handOver(async (attempt) => {
+      try {
+        const refs = new Set(intents.map((intent) => intent.target.ref));
+        const pending = captured.queuedIntents?.find((queued) => queued.target.object_type === "Combination" && refs.has(queued.target.ref));
+        if (pending) throw new Error(`Review or remove the pending change for ${pending.target.ref} before queuing the template.`);
+        const outcome = await validateOperationBatch(captured.model, { batch_id: `seismic-template-${draft.combinationId.trim()}`, operations: intents }, await computeModelHash(captured.model));
+        const current = latest.current;
+        if (!attempt.shown()) { attempt.notQueued(FORM_CLOSED); return; }
+        if (epoch(current) !== capturedEpoch || current.model !== captured.model || current.operationBusy || current.queuedIntents !== captured.queuedIntents) {
+          throw new Error("The model or pending changes changed. Review this draft and queue it again.");
+        }
+        if (latestDraft.current !== capturedDraft) {
+          throw new Error("The template changed while the operation engine was checking it; nothing was queued. Review the preview and check again.");
+        }
+        setDiagnostics(outcome.diagnostics);
+        if (outcome.diagnostics.some(isBlocking) || outcome.validation.batch_validation_status !== "passed") {
+          setError("The template was refused by the operation engine; nothing was queued.");
+          return;
+        }
+        for (const intent of intents) current.onQueueIntent(intent);
+        setNotice(
+          `Checked by the operation engine as one sequence and queued as four changes for Review/Apply: ${intents.map((intent) => intent.target.ref).join(", ")}. ` +
+            `${SEISMIC_TEMPLATE_APPLY_TEXT} Applied singly, apply them in this order: ${capturedDraft.combinationId.trim()} names the three differences, so applied before them the engine refuses it (OP-COMBINATION-TERM-LOAD-NOT-FOUND).`
+        );
+      } catch (caught) {
+        attempt.notQueued(caught instanceof Error ? caught.message : String(caught), setError);
+      } finally {
+        if (live.current) setBusy(false);
       }
-      if (latestDraft.current !== capturedDraft) {
-        throw new Error("The template changed while the operation engine was checking it; nothing was queued. Review the preview and check again.");
-      }
-      setDiagnostics(outcome.diagnostics);
-      if (outcome.diagnostics.some(isBlocking) || outcome.validation.batch_validation_status !== "passed") {
-        setError("The template was refused by the operation engine; nothing was queued.");
-        return;
-      }
-      for (const intent of intents) current.onQueueIntent(intent);
-      setNotice(
-        `Checked by the operation engine as one sequence and queued as four changes for Review/Apply: ${intents.map((intent) => intent.target.ref).join(", ")}. ` +
-          `${SEISMIC_TEMPLATE_APPLY_TEXT} Applied singly, apply them in this order: ${capturedDraft.combinationId.trim()} names the three differences, so applied before them the engine refuses it (OP-COMBINATION-TERM-LOAD-NOT-FOUND).`
-      );
-    } catch (caught) {
-      if (live.current) setError(caught instanceof Error ? caught.message : String(caught));
-    } finally {
-      end();
-      if (live.current) setBusy(false);
-    }
+    });
   }
 
   const payloads = problem ? null : seismicTemplatePayloads(draft);

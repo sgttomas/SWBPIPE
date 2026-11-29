@@ -8,7 +8,11 @@
 // - No hand-over begins while a modal question is open or a project operation runs (`blocked`): a
 //   producer waits at this one gate until the question is answered and the operation has ended, so a
 //   dialog never has to learn of work that arrived after it opened.
-import { createContext, useContext } from "react";
+// - A form declares its work in hand with one call, `useHandOver()`, from the press until the queue holds the
+//   change or the attempt is refused, fails or is abandoned: a form that queues after an await (an engine
+//   check, a hash) does all of that inside `handOver(work)`. guardHandOverScan.test.ts finds a form that
+//   queues after an await outside it.
+import { createContext, useCallback, useContext, useEffect, useRef } from "react";
 
 export type HandOvers = Readonly<{
   /** Waits at the gate (unless `gate: false`, for a hand-over nested in one already begun), then begins a
@@ -25,11 +29,13 @@ export type HandOvers = Readonly<{
   subscribe: (listener: () => void) => () => void;
   /** The gate's conditions may have changed (a question closed, an operation ended). */
   gateChanged: () => void;
+  /** Says, where the session reports on the review queue, what became of work in hand whose form has gone. */
+  report: (message: string) => void;
 }>;
 
 const GATE_POLL_MS = 50;
 
-export function createHandOvers(blocked: () => boolean): HandOvers {
+export function createHandOvers(blocked: () => boolean, report: (message: string) => void = () => {}): HandOvers {
   let count = 0;
   const listeners = new Set<() => void>();
   const gateWaiters = new Set<() => void>();
@@ -73,7 +79,8 @@ export function createHandOvers(blocked: () => boolean): HandOvers {
       listeners.add(listener);
       return () => { listeners.delete(listener); };
     },
-    gateChanged: releaseGate
+    gateChanged: releaseGate,
+    report
   };
 }
 
@@ -84,7 +91,8 @@ export const NO_HAND_OVERS: HandOvers = Object.freeze({
   active: () => false,
   idle: () => Promise.resolve(),
   subscribe: () => () => {},
-  gateChanged: () => {}
+  gateChanged: () => {},
+  report: () => {}
 });
 
 export const HandOverContext = createContext<HandOvers>(NO_HAND_OVERS);
@@ -102,4 +110,42 @@ export async function handingOver<T>(handOvers: HandOvers, work: () => Promise<T
   } finally {
     end();
   }
+}
+
+/** What a form's work in hand may ask of its hand-over. */
+export type HandOverAttempt = Readonly<{
+  /** Whether the form that began this hand-over is still shown. */
+  shown: () => boolean;
+  /** The change was not queued, and why ("the model changed while it was checked; prepare it again."): said
+   * in the form by `inForm` while the form is shown, else where the session reports on the review queue, so
+   * a draft whose form has gone is never dropped unsaid. */
+  notQueued: (reason: string, inForm?: (reason: string) => void) => void;
+}>;
+
+/** Why a form's change was not queued when the form was closed before the change could be (`notQueued`). */
+export const FORM_CLOSED = "its form was closed before the change could be queued; prepare it again.";
+
+/** Runs a form's work in hand as one hand-over (rule 2): begun at the gate, in the press's own turn when
+ * nothing blocks; ended however `work` ends (queued, refused, failed or abandoned). */
+export type HandOver = <T>(work: (attempt: HandOverAttempt) => Promise<T>) => Promise<T>;
+
+/** The one call a form makes to declare its work in hand: `const handOver = useHandOver();` then, at the
+ * press, `handOver(async (attempt) => { build; await check; if (attempt.shown()) …; onQueue(change); })`. */
+export function useHandOver(): HandOver {
+  const handOvers = useHandOvers();
+  const latest = useRef(handOvers);
+  latest.current = handOvers;
+  const shown = useRef(false);
+  useEffect(() => { shown.current = true; return () => { shown.current = false; }; }, []);
+  return useCallback(<T,>(work: (attempt: HandOverAttempt) => Promise<T>) => {
+    const session = latest.current;
+    const attempt: HandOverAttempt = {
+      shown: () => shown.current,
+      notQueued: (reason, inForm) => {
+        if (shown.current) inForm?.(reason);
+        else session.report(`Not queued: ${reason}`);
+      }
+    };
+    return handingOver(session, () => work(attempt));
+  }, []);
 }

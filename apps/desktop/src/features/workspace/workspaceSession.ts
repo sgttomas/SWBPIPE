@@ -579,7 +579,9 @@ export function useWorkspaceSession() {
   const handOversRef = useRef<HandOvers | null>(null);
   // Questions being decided (the guard's prompt, until the command it decided has begun).
   const decidingRef = useRef(0);
-  if (!handOversRef.current) handOversRef.current = createHandOvers(() => decidingRef.current > 0 || projectSessionBusy());
+  // What became of work in hand whose form has gone is said beside the review queue (`useHandOver`).
+  const reportHandOverRef = useRef<(message: string) => void>(() => {});
+  if (!handOversRef.current) handOversRef.current = createHandOvers(() => decidingRef.current > 0 || projectSessionBusy(), (message) => reportHandOverRef.current(message));
   const handOvers = handOversRef as MutableRefObject<HandOvers>;
   // The open "Units at creation" dialog (W-17 §3), if a blank project is waiting
   // for its units. It is modal in the same way as the replace prompt.
@@ -972,6 +974,7 @@ export function useWorkspaceSession() {
     directDraftReviews,
     directDraftReviewSequence
   } = useOperationsSessionState();
+  reportHandOverRef.current = setOperationMessage;
   const {
     projectRequest, projectOperationOwner,
     storageCapability, setStorageCapability,

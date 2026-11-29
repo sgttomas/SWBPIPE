@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { useHandOvers } from "../workspace/handOvers";
+import { useHandOver } from "../workspace/handOvers";
 import type { OperationBatch } from "../../services/operationBatchService";
 import { computeModelHash } from "../../services/hashService";
 import { generateSelfWeightPlan, SELF_WEIGHT_SCOPES, type SelfWeightOperationPlan } from "../../services/selfWeightPlanService";
@@ -77,20 +77,15 @@ export function SelfWeightPlanPanel(props: WorkflowProps & { selectedPipeRefs?: 
     }, plan => setReview({ plan, model: props.model, inputs: input,
       selectionId: props.selection.id, selectionType: props.selection.type, requestEpoch: props.requestEpoch, revision: state.revision }));
   }
-  const handOvers = useHandOvers();
+  const handOver = useHandOver();
   async function queue() {
     if (!current || !review) return;
-    // Rule 2 (`handOvers.ts`): from the press until the plan's batch is in the review queue, or refused.
-    const end = handOvers.tryBegin() ?? await handOvers.begin();
-    try {
-      await state.run(async () => {
-        const hash = await computeModelHash(props.model);
-        if (!hash) throw new Error("Model hash is unavailable.");
-        return selfWeightPlanBatch(review.plan, hash.value);
-      }, batch => { props.onQueueBatch(batch); setReview(null); });
-    } finally {
-      end();
-    }
+    // Rule 2 (`useHandOver`): from the press until the plan's batch is in the review queue, or refused.
+    return handOver(() => state.run(async () => {
+      const hash = await computeModelHash(props.model);
+      if (!hash) throw new Error("Model hash is unavailable.");
+      return selfWeightPlanBatch(review.plan, hash.value);
+    }, batch => { props.onQueueBatch(batch); setReview(null); }));
   }
   return <section id="self-weight-plan" tabIndex={-1} aria-label="Self-weight planning">
     <h3>Plan self-weight loads</h3>

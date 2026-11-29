@@ -9,7 +9,7 @@
 import { useEffect, useRef, useState } from "react";
 import { computeModelHash, canonicalJsonString } from "../../services/hashService";
 import { validateModelOperation } from "../../services/operationService";
-import { useHandOvers } from "../workspace/handOvers";
+import { useHandOver } from "../workspace/handOvers";
 import type { EditorOperationIntent, OperationOutcomeDiagnostic, PreviewModel } from "../../types";
 import type { Canonicalize } from "../model-data/modelDataIntents";
 
@@ -33,7 +33,7 @@ export function useEngineCheckedQueue(props: EngineCheckedQueueProps, canonicali
   latest.current = props;
   const live = useRef(false);
   const pending = useRef(false);
-  const handOvers = useHandOvers();
+  const handOver = useHandOver();
   useEffect(() => { live.current = true; return () => { live.current = false; }; }, []);
   const epoch = (current: EngineCheckedQueueProps) => current.getPreparationEpoch?.() ?? current.preparationEpoch ?? 0;
 
@@ -46,35 +46,39 @@ export function useEngineCheckedQueue(props: EngineCheckedQueueProps, canonicali
     const capturedEpoch = epoch(captured);
     pending.current = true;
     setBusy(true); reset();
-    // Rule 2 (`handOvers.ts`): from the press until the checked change is queued or refused.
-    const end = handOvers.tryBegin() ?? await handOvers.begin();
-    try {
-      const intent = await build(canonicalize);
-      if (captured.queuedIntents?.some((queued) => queued.target.object_type === intent.target.object_type && queued.target.ref === intent.target.ref && queued.change.field_path === intent.change.field_path)) {
-        throw new Error("Review or remove the pending change for this record before queuing another.");
-      }
-      const outcome = await validateModelOperation(captured.model, intent, await computeModelHash(captured.model));
-      const current = latest.current;
-      if (!live.current) return false;
-      if (epoch(current) !== capturedEpoch || current.model !== captured.model || current.operationBusy || current.queuedIntents !== captured.queuedIntents) {
-        throw new Error("The model or pending changes changed. Review this draft and queue it again.");
-      }
-      setDiagnostics(outcome.diagnostics);
-      if (outcome.diagnostics.some(isBlocking)) {
-        setError(`${intent.change.field_label} was refused by the operation engine; nothing was queued.`);
+    // Rule 2 (`useHandOver`): from the press until the checked change is queued, refused, fails or is
+    // abandoned; a form gone before the check returns does not queue what it can no longer show, and says so.
+    return handOver(async (attempt) => {
+      try {
+        const intent = await build(canonicalize);
+        if (captured.queuedIntents?.some((queued) => queued.target.object_type === intent.target.object_type && queued.target.ref === intent.target.ref && queued.change.field_path === intent.change.field_path)) {
+          throw new Error("Review or remove the pending change for this record before queuing another.");
+        }
+        const outcome = await validateModelOperation(captured.model, intent, await computeModelHash(captured.model));
+        const current = latest.current;
+        if (!attempt.shown()) {
+          attempt.notQueued(`${intent.change.field_label}: its form closed while the operation engine checked it; prepare it again.`);
+          return false;
+        }
+        if (epoch(current) !== capturedEpoch || current.model !== captured.model || current.operationBusy || current.queuedIntents !== captured.queuedIntents) {
+          throw new Error("The model or pending changes changed. Review this draft and queue it again.");
+        }
+        setDiagnostics(outcome.diagnostics);
+        if (outcome.diagnostics.some(isBlocking)) {
+          setError(`${intent.change.field_label} was refused by the operation engine; nothing was queued.`);
+          return false;
+        }
+        current.onQueueIntent(intent);
+        setNotice(`${intent.change.field_label} checked by the operation engine and queued for Review/Apply.`);
+        return true;
+      } catch (caught) {
+        attempt.notQueued(caught instanceof Error ? caught.message : String(caught), setError);
         return false;
+      } finally {
+        pending.current = false;
+        if (live.current) setBusy(false);
       }
-      current.onQueueIntent(intent);
-      setNotice(`${intent.change.field_label} checked by the operation engine and queued for Review/Apply.`);
-      return true;
-    } catch (caught) {
-      if (live.current) setError(caught instanceof Error ? caught.message : String(caught));
-      return false;
-    } finally {
-      end();
-      pending.current = false;
-      if (live.current) setBusy(false);
-    }
+    });
   }
 
   return { busy: busy || Boolean(props.operationBusy), error, notice, diagnostics, submit, setError, reset };

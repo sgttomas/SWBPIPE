@@ -1,0 +1,132 @@
+import { readdirSync, readFileSync } from "node:fs";
+import { join, relative, resolve } from "node:path";
+import ts from "typescript";
+import { describe, expect, it } from "vitest";
+
+// Rule 2 (DEL-07-11 REQ-006, `handOvers.ts`): a form that queues a change after an await (an engine check,
+// a hash, a build) declares its work in hand with `useHandOver()` and does that work inside `handOver(…)`,
+// so the session is busy from the press and a closed form's draft is said, not dropped. This scan finds the
+// next form that queues after an await outside it.
+//
+// What it finds: in every source file under src (tests excepted), a call to a queue handler (a callee named
+// on…Queue…/handleQueue…, such as onQueueIntent, onQueueBatch, handleQueueOperationBatch, or registerBatch
+// or queueBatch, called bare or as a property) that some await in the same function precedes, and that is
+// not inside the callback given to handOver(…) or handingOver(…), nor in a named function the file passes to
+// handOver(…) and references nowhere else.
+// What it cannot find: a handler passed or called under another name (an alias, a prop renamed `submit`); a
+// wait written as a promise chain (.then) rather than await; an await in a caller before it calls a helper
+// that queues synchronously (the await and the call in different functions); a queue call deferred into a
+// timer or event callback. Reviews of a new producer still ask whether it declares its work in hand.
+
+const QUEUE_HANDLER = /^(on[A-Za-z]*Queue[A-Za-z]*|handleQueue[A-Za-z]*|registerBatch|queueBatch)$/;
+const HAND_OVER = new Set(["handOver", "handingOver"]);
+// The session registers what it is handed (`registerOperationBatch` accounts for itself, nested in the
+// producer's hand-over or begun at its own gate), and the agent's proposal is accounted by `BeginHandOver`.
+const ACCOUNTED_ELSEWHERE = new Set(["features/workspace/workspaceSession.ts", "features/workspace/handOvers.ts", "services/embeddedAgentSession.ts"]);
+
+type Finding = { file: string; line: number; call: string };
+
+const calleeName = (call: ts.CallExpression): string | null => {
+  const callee = call.expression;
+  if (ts.isIdentifier(callee)) return callee.text;
+  if (ts.isPropertyAccessExpression(callee)) return callee.name.text;
+  return null;
+};
+const isFunction = (node: ts.Node): node is ts.FunctionLikeDeclaration =>
+  ts.isFunctionDeclaration(node) || ts.isFunctionExpression(node) || ts.isArrowFunction(node) || ts.isMethodDeclaration(node);
+
+/** The awaits a function makes itself (not those of functions nested in it). */
+function ownAwaits(fn: ts.FunctionLikeDeclaration): number[] {
+  const at: number[] = [];
+  const visit = (node: ts.Node) => {
+    if (node !== fn && isFunction(node)) return;
+    if (ts.isAwaitExpression(node) || (ts.isForOfStatement(node) && node.awaitModifier)) at.push(node.getStart());
+    ts.forEachChild(node, visit);
+  };
+  if (fn.body) visit(fn.body);
+  return at;
+}
+
+function insideHandOver(node: ts.Node): boolean {
+  for (let at: ts.Node | undefined = node.parent; at; at = at.parent) {
+    if (ts.isCallExpression(at) && HAND_OVER.has(calleeName(at) ?? "") && at.arguments.some((argument) => argument.pos <= node.pos && node.end <= argument.end)) return true;
+  }
+  return false;
+}
+
+/** Named functions run only as a hand-over: passed to handOver(…) by name and referenced nowhere else. */
+function runOnlyAsHandOver(source: ts.SourceFile): Set<string> {
+  const passed = new Set<string>();
+  const uses = new Map<string, number>();
+  const visit = (node: ts.Node) => {
+    if (ts.isCallExpression(node) && HAND_OVER.has(calleeName(node) ?? "")) {
+      for (const argument of node.arguments) if (ts.isIdentifier(argument)) passed.add(argument.text);
+    }
+    if (ts.isIdentifier(node) && !(node.parent && (ts.isFunctionDeclaration(node.parent) || ts.isVariableDeclaration(node.parent)) && node.parent.name === node)) {
+      uses.set(node.text, (uses.get(node.text) ?? 0) + 1);
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(source);
+  return new Set([...passed].filter((name) => uses.get(name) === 1));
+}
+
+const functionName = (fn: ts.Node): string | null =>
+  ts.isFunctionDeclaration(fn) && fn.name ? fn.name.text
+    : (ts.isArrowFunction(fn) || ts.isFunctionExpression(fn)) && ts.isVariableDeclaration(fn.parent) && ts.isIdentifier(fn.parent.name) ? fn.parent.name.text : null;
+
+export function queuesAfterAwaitWithoutHandOver(file: string, text: string): Finding[] {
+  const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, file.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
+  const findings: Finding[] = [];
+  const handedOver = runOnlyAsHandOver(source);
+  const visit = (node: ts.Node) => {
+    if (ts.isCallExpression(node)) {
+      const name = calleeName(node);
+      if (name && QUEUE_HANDLER.test(name) && !insideHandOver(node)) {
+        let fn: ts.Node | undefined = node.parent;
+        while (fn && !isFunction(fn)) fn = fn.parent;
+        if (fn && !handedOver.has(functionName(fn) ?? "") && ownAwaits(fn as ts.FunctionLikeDeclaration).some((at) => at < node.getStart())) {
+          findings.push({ file, line: source.getLineAndCharacterOfPosition(node.getStart()).line + 1, call: name });
+        }
+      }
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(source);
+  return findings;
+}
+
+function sources(dir: string, root: string): string[] {
+  return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    const path = join(dir, entry.name);
+    if (entry.isDirectory()) return entry.name === "node_modules" ? [] : sources(path, root);
+    return /\.(ts|tsx)$/.test(entry.name) && !/\.test\.(ts|tsx)$/.test(entry.name) && !entry.name.endsWith(".d.ts") ? [relative(root, path)] : [];
+  });
+}
+
+describe("rule 2: every form that queues after an await declares its work in hand (useHandOver)", () => {
+  it("finds one, and passes the same form inside handOver (the scan's own check)", () => {
+    const form = `
+      export function Form({ onQueueBatch }) {
+        const handOver = useHandOver();
+        async function bad() { const batch = await build(); onQueueBatch(batch); }
+        async function propsBad(props) { await check(); props.onQueueIntent(intent); }
+        async function good() { return handOver(async (attempt) => { const batch = await build(); onQueueBatch(batch); }); }
+        async function before() { onQueueBatch(batch); await settle(); }
+        function sync() { onQueueBatch(batch); }
+        async function named() { return handOver(taken); }
+        async function taken() { await build(); onQueueBatch(batch); }
+        async function namedAndCalled() { await handOver(twice); await twice(); }
+        async function twice() { await build(); onQueueBatch(batch); }
+      }`;
+    expect(queuesAfterAwaitWithoutHandOver("invented/Form.tsx", form).map(({ line, call }) => [line, call])).toEqual([[4, "onQueueBatch"], [5, "onQueueIntent"], [12, "onQueueBatch"]]);
+  });
+
+  it("no source under src queues a change after an await outside handOver", () => {
+    const root = resolve(process.cwd(), "src");
+    const files = sources(root, root).filter((file) => !ACCOUNTED_ELSEWHERE.has(file));
+    expect(files.length).toBeGreaterThan(100);
+    const findings = files.flatMap((file) => queuesAfterAwaitWithoutHandOver(file, readFileSync(join(root, file), "utf8")));
+    expect(findings).toEqual([]);
+  });
+});

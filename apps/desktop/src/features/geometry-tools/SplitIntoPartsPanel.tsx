@@ -1,7 +1,7 @@
 // B5 (DEL-07-01 Design `split-and-slope-entry.md` §2): Split into equal parts. It previews the
 // plan for one pipe and queues it as one batch through the session's existing batch queue, where
 // it is validated, applied whole and reverted by one Undo.
-import { useHandOvers } from "../workspace/handOvers";
+import { useHandOver } from "../workspace/handOvers";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { OperationBatch } from "../../services/operationBatchService";
 import { canonicalJsonString } from "../../services/hashService";
@@ -73,28 +73,28 @@ export function SplitIntoPartsPanel({ model, onQueueBatch, busy = false, selecte
   const pipeOptions = useMemo(() => model.pipe_segments.map((pipe) => ({ value: pipe.id, label: pipe.label || pipe.id, keywords: [pipe.from, pipe.to] })), [model.pipe_segments]);
   const set = (key: keyof SplitPartsRequest, value: string) => { setRequest((previous) => ({ ...previous, [key]: value })); setMessage(null); };
 
-  const handOvers = useHandOvers();
+  const handOver = useHandOver();
   async function queue() {
     if (blocked) return;
     const captured = { model, request };
     setQueuing(true);
     setMessage(null);
-    // Rule 2 (`handOvers.ts`): from the press until the batch is in the review queue, or refused.
-    const end = handOvers.tryBegin() ?? await handOvers.begin();
-    try {
-      const batch = await buildSplitIntoPartsBatch(model, request, canonicalize, `split-parts-${++sequence.current}`, convert);
-      if (latest.current.model !== captured.model || latest.current.request !== captured.request) {
-        setMessage({ tone: "alert", text: "The model or the split changed. Review the preview and queue again." });
-        return;
+    // Rule 2 (`useHandOver`): from the press until the batch is in the review queue, or refused.
+    return handOver(async (attempt) => {
+      try {
+        const batch = await buildSplitIntoPartsBatch(model, request, canonicalize, `split-parts-${++sequence.current}`, convert);
+        if (latest.current.model !== captured.model || latest.current.request !== captured.request) {
+          setMessage({ tone: "alert", text: "The model or the split changed. Review the preview and queue again." });
+          return;
+        }
+        await onQueueBatch(batch);
+        setMessage({ tone: "status", text: `${batch.operations.length} operations queued as one batch for review.` });
+      } catch (error) {
+        attempt.notQueued(error instanceof Error ? error.message : String(error), (text) => setMessage({ tone: "alert", text: `Nothing was queued: ${text}` }));
+      } finally {
+        setQueuing(false);
       }
-      await onQueueBatch(batch);
-      setMessage({ tone: "status", text: `${batch.operations.length} operations queued as one batch for review.` });
-    } catch (error) {
-      setMessage({ tone: "alert", text: `Nothing was queued: ${error instanceof Error ? error.message : String(error)}` });
-    } finally {
-      end();
-      setQueuing(false);
-    }
+    });
   }
 
   const unit = model.project.units.length ?? "";

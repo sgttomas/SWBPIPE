@@ -93,7 +93,9 @@ A model solves on one of two routes:
   being added to the review queue (a proposal being checked, rows being
   queued from the run sheet), opening or creating another project does not
   start and says why, Quit asks whether to keep waiting, and a save waits
-  for the change and writes it. If you enter work
+  for the change and writes it. If you close a form while the change you
+  pressed it to queue is still being checked, the change is not queued, and
+  Review changes says so. If you enter work
   while a save, an open or a new project you chose is still running, nothing
   is closed or replaced: the window keeps your work and says so. A value you have typed into a
   form and not yet added to the review queue (in the Inspector, an Insert
