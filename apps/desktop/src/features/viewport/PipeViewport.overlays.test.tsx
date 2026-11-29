@@ -99,7 +99,8 @@ describe("PipeViewport result overlays", () => {
     const fz = source.results.find((row) => row.id === "result:support-action:10:load:L-100:13:support:S-100:Fz")!;
     expect(fz.value).toBeLessThan(0);
     // W-15: C-130's scale redistributes the demo's support actions (was −116.6 N unscaled).
-    expect(within(focus).getByTestId("viewport-reaction-focus-force")).toHaveTextContent(/Fz \u2212120\s?N/u);
+    // DEL-04-11 REQ-014: SH-140's applied 430 N cold load carries most of it (was −120 N).
+    expect(within(focus).getByTestId("viewport-reaction-focus-force")).toHaveTextContent(/Fz \u221210\.76\s?N/u);
     // Colour stays off: the reaction legend alone.
     expect(screen.queryByTestId("viewport-result-colour-legend")).toBeNull();
   });

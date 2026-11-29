@@ -379,7 +379,8 @@ describe("the names the panels show for the known project", () => {
 
   it("the local FEA handoff's qualifier is its region, drawn from the model's own entity ids", () => {
     const name = localFeaHandoffFileName(buildLocalFeaHandoffPacket({ model: MODEL, result: RESULT, analysisRun }));
-    expect(name).toBe("local-fea-handoff-pipe-p-100-node-n-140.json");
+    // DEL-04-11 REQ-014: with SH-140's cold load applied, the demo's governing stress element is pipe:P-120 (was pipe:P-100).
+    expect(name).toBe("local-fea-handoff-pipe-p-120-node-n-140.json");
     expect(outOfConvention(name)).toEqual([]);
   });
 
@@ -396,7 +397,7 @@ describe("the names the panels show for the known project", () => {
     ["external prover", "features/external-prover/ExternalProverBoundaryPanel.tsx", () => <ExternalProverBoundaryPanel model={MODEL} result={RESULT} analysisRun={analysisRun} />, ["externalProver"]],
     ["handoff", "features/handoff/HandoffPanel.tsx", () => <HandoffPanel model={MODEL} knowledge={null} result={RESULT} analysisRun={analysisRun} comparison={null} editorIntents={[SAMPLE_INTENT]} proposal={null} selectedReviewTarget={null} />, ["handoff"]],
     ["headless runner", "features/headless-runner/HeadlessRunnerPanel.tsx", () => <HeadlessRunnerPanel model={MODEL} result={RESULT} analysisRun={analysisRun} solveJob={SOLVE_JOB} />, ["headlessRunner"]],
-    ["local FEA handoff", "features/local-fea-handoff/LocalFeaHandoffPanel.tsx", () => <LocalFeaHandoffPanel model={MODEL} result={RESULT} analysisRun={analysisRun} />, ["localFeaHandoff"], { expectedNames: ["local-fea-handoff-pipe-p-100-node-n-140.json"] }],
+    ["local FEA handoff", "features/local-fea-handoff/LocalFeaHandoffPanel.tsx", () => <LocalFeaHandoffPanel model={MODEL} result={RESULT} analysisRun={analysisRun} />, ["localFeaHandoff"], { expectedNames: ["local-fea-handoff-pipe-p-120-node-n-140.json"] }],
     ["missing data", "features/missing-data/MissingDataBlockingPanel.tsx", () => <MissingDataBlockingPanel model={MODEL} result={RESULT} />, ["missingData"]],
     ["native package", "features/native-package/NativePackagePanel.tsx", () => <NativePackagePanel analysisRun={analysisRun} editorIntents={[SAMPLE_INTENT]} model={MODEL} modelHash={null} projectSummary={null} proposal={null} result={RESULT} selectedReviewTarget={null} storageCapability={null} />, ["nativePackage"]],
     [

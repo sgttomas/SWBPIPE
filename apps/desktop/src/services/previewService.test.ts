@@ -177,7 +177,8 @@ describe("previewService explicit reference inspection and browser refusal", () 
       // regenerated demo, whose valve C-130 is solved with its scale 15 (W-15). The
       // unscaled demo's 0.5237328198735871 N stays held against its independent record by
       // core/product_physics/tests/friction_reversal_stop_release_runtime.rs (C-130 not consumed).
-      value: 0.5692827995447135,
+      // DEL-04-11 REQ-014: with support:SH-140's 430 N cold load applied (was 0.5692827995447135 N).
+      value: -0.051019265769111415,
     });
     const frictionNormal = result.results.find(
       (item) =>
@@ -189,11 +190,14 @@ describe("previewService explicit reference inspection and browser refusal", () 
       entity_ref: "support:NL-130-FRIC",
       // The source restraint's certified reaction of the
       // regenerated demo with valve C-130's scale 15 (W-15; was 52.373281987358716 unscaled).
-      value: 56.92827995447134,
+      // DEL-04-11 REQ-014: with support:SH-140's 430 N cold load applied (was 56.92827995447134 N).
+      value: 5.101926576911142,
       unit: "N",
     });
-    // The accepted same-iterate current-normal law, at the old fixture's 6-digit rounding.
-    expect(Math.round((frictionReaction?.value ?? Number.NaN) * 1_000_000) / 1_000_000).toBe(
+    // The accepted same-iterate current-normal law, at the old fixture's 6-digit rounding: the
+    // friction force's magnitude is mu times the current normal; its sign is the sliding
+    // direction's, which with SH-140's cold load applied is negative (DEL-04-11 REQ-014).
+    expect(Math.round(Math.abs(frictionReaction?.value ?? Number.NaN) * 1_000_000) / 1_000_000).toBe(
       Math.round(
         0.01 * (frictionNormal?.value ?? Number.NaN) * 1_000_000,
       ) / 1_000_000,
