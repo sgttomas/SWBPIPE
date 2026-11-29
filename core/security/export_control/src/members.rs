@@ -1,0 +1,335 @@
+//! A counted member's decisions, taken once per distinct entry shape and counted per entry.
+//!
+//! A report input's row-scale members (`result_rows`, `calculation_report.result_export_refs`,
+//! the result entries of `report_sections.diagnostics`) are lists of entries of a few fixed
+//! shapes. The route rule's decisions for one entry depend on the entry's member names, on the
+//! exact values of the members the rule reads by value (labels, flags, claims, intent members,
+//! field classes), and, for every other scalar, only on its kind and on whether it is null or
+//! `TBD`. Everything else of an entry (its row ids, labels, numbers and checksums) is never
+//! read. So two entries with the same [`signature`] get the same decisions, at paths that differ
+//! only in the entry's index; the index never takes part in a decision (no path token or `tbd`
+//! can be made of brackets and digits).
+//!
+//! [`control_fixed_member`] decides each new signature by running this crate's own walker on that
+//! one entry, in place (at the member's path, with the state an element of a list under plain
+//! records has: no public basis, no floor, no omission, not inside a route item), and then counts.
+//! [`merge_members`] adds the members to the control of the input without them (the skeleton),
+//! which gives the control of the whole input: `tests/fixed_members.rs` holds that equal to the
+//! walker over the whole input and to the TypeScript's `controlRouteExport(full) −
+//! controlRouteExport(skeleton)` on every committed report input.
+
+use std::collections::{BTreeMap, HashMap};
+
+use open_pipe_stress_export_decision::{ReasonCode, RouteRequest, RuleError};
+use serde_json::Value;
+
+use crate::classify::{has_explicit_metadata, has_scalar_value, is_route_item, ReadSet, View};
+use crate::engine::{sorted_reserved, structural_projection, Engine, Mode, Node, W};
+use crate::record::{CollectMode, Collector, DecisionRecord, MemberCount, Summary, Tally};
+use crate::vocab::{finding_class, reserved_name, route_intent_key, Action, ROUTE_KEY_PREFIX};
+use crate::{assert_generic_route, ControlledExport};
+
+/// The members whose exact values the rule reads.
+const READ_KEYS: [&str; 26] = [
+    "field_class",
+    "privacy_classification",
+    "classification",
+    "privacy_class",
+    "redistribution_status",
+    "review_status",
+    "professional_claim",
+    "provenance",
+    "export_policy",
+    "contains_payload",
+    "payload_present",
+    "secret_material_present",
+    "concrete_path_present",
+    "cloud_or_network_reference",
+    "direct_sql_access",
+    "storage_bypass",
+    "storage_bypass_requested",
+    "direct_storage_bypass",
+    "application_service_bypass",
+    "local_private_intent",
+    "explicit_local_private_intent",
+    "user_intent",
+    "symbolic_path_class",
+    "path_class",
+    "storage_locality",
+    "document_kind",
+];
+
+/// An entry's shape: its structure with every member name, the exact value of every member the
+/// rule reads by value, and of every other scalar only its kind and whether it is `TBD`.
+pub fn signature(value: &Value) -> String {
+    let mut out = String::new();
+    write_signature(value, &mut out);
+    out
+}
+
+fn write_signature(value: &Value, out: &mut String) {
+    match value {
+        Value::Null => out.push('n'),
+        Value::Bool(_) => out.push('b'),
+        Value::Number(_) => out.push('#'),
+        Value::String(text) => out.push(if text == "TBD" { 'T' } else { 's' }),
+        Value::Array(items) => {
+            out.push('[');
+            for item in items {
+                write_signature(item, out);
+                out.push(',');
+            }
+            out.push(']');
+        }
+        Value::Object(map) => {
+            out.push('{');
+            for (key, item) in map {
+                out.push_str(&serde_json::to_string(key).expect("a string serialises"));
+                out.push(':');
+                if READ_KEYS.contains(&key.as_str()) {
+                    out.push_str(&serde_json::to_string(item).expect("a value serialises"));
+                } else {
+                    write_signature(item, out);
+                }
+                out.push(',');
+            }
+            out.push('}');
+        }
+    }
+}
+
+/// One entry shape's decisions, relative to the entry.
+struct Shape {
+    tally: Tally,
+    /// Each concrete decision (not an inclusion or a warning), its path less the entry's own.
+    concrete: Vec<(String, DecisionRecord)>,
+    /// The inclusions and warnings, by action and reason.
+    counted: BTreeMap<(Action, usize), u64>,
+    reserved: Vec<String>,
+    intent_removed: bool,
+}
+
+/// A counted member's control.
+#[derive(Debug, Clone, PartialEq)]
+pub struct MemberControl {
+    /// The member's path without the projector's prefix.
+    pub member: String,
+    pub tally: Tally,
+    pub summary: Summary,
+    /// Every decision in the member that is not an inclusion or a warning, at its own path.
+    pub records: Vec<DecisionRecord>,
+    /// What was decided for how many values, per action and reason, among the inclusions and
+    /// warnings.
+    pub member_counts: Vec<MemberCount>,
+    pub reserved_name_paths: Vec<String>,
+    pub controlled_copy_differs: bool,
+    pub entries: u64,
+    /// The number of distinct entry shapes, each decided once by the walker.
+    pub shapes: usize,
+    /// For each distinct shape, its number of decisions (for a report member, its leaves).
+    pub decisions_per_shape: Vec<u64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum MemberError {
+    Rule(RuleError),
+    /// The member does not sit where an element's decisions are its own: `at` is the first
+    /// enclosing object that is not a plain record of the projector (a route item or a value
+    /// record), or a segment that is not an object member, an intent member or a reserved name,
+    /// or the skeleton does not hold the member as a list.
+    PositionNotPlain { at: String },
+}
+
+impl std::fmt::Display for MemberError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            MemberError::Rule(error) => error.fmt(formatter),
+            MemberError::PositionNotPlain { at } => write!(formatter, "EXPORT_MEMBER_POSITION_NOT_PLAIN: the counted member is not under plain records at {at}"),
+        }
+    }
+}
+
+impl std::error::Error for MemberError {}
+
+/// Whether the walk reaches `view`'s members as a plain record's: not a route item and not a
+/// value record.
+fn plain_record(view: &View<'_>) -> bool {
+    let stripped = view.stripped();
+    !(has_scalar_value(&stripped) && (is_route_item(&stripped) || has_explicit_metadata(&stripped)))
+}
+
+/// The control of `entries` placed at the member `segments` of `skeleton`, starting at index
+/// `first_index`, on the request's route: each distinct entry shape decided once by the walker,
+/// in place, and counted per entry. The skeleton must hold the member as a list (its own entries
+/// are its own control's), under plain records only.
+pub fn control_fixed_member(
+    skeleton: &Value,
+    segments: &[&str],
+    entries: &[Value],
+    first_index: usize,
+    request: &RouteRequest<'_>,
+) -> Result<MemberControl, MemberError> {
+    assert_generic_route(request).map_err(MemberError::Rule)?;
+    let mut path = String::from("$");
+    let mut raw = String::from("$");
+    let mut at = skeleton;
+    for segment in segments {
+        let map = match at {
+            Value::Object(map) if plain_record(&View::map(map)) => map,
+            _ => return Err(MemberError::PositionNotPlain { at: raw }),
+        };
+        if route_intent_key(segment) || reserved_name(segment) {
+            return Err(MemberError::PositionNotPlain { at: format!("{raw}.{segment}") });
+        }
+        path.push('.');
+        path.push_str(ROUTE_KEY_PREFIX);
+        path.push_str(segment);
+        raw.push('.');
+        raw.push_str(segment);
+        at = map.get(*segment).ok_or_else(|| MemberError::PositionNotPlain { at: raw.clone() })?;
+    }
+    if !at.is_array() {
+        return Err(MemberError::PositionNotPlain { at: raw });
+    }
+    let structural = match skeleton {
+        Value::Object(map) => structural_projection(Some(View::map(map)), request.route_id),
+        _ => None,
+    };
+
+    let mut shapes: HashMap<String, usize> = HashMap::new();
+    let mut decided: Vec<Shape> = Vec::new();
+    let mut control = MemberControl {
+        member: raw.clone(),
+        tally: Tally::default(),
+        summary: Summary::default(),
+        records: Vec::new(),
+        member_counts: Vec::new(),
+        reserved_name_paths: Vec::new(),
+        controlled_copy_differs: false,
+        entries: entries.len() as u64,
+        shapes: 0,
+        decisions_per_shape: Vec::new(),
+    };
+    let mut counted: BTreeMap<(Action, usize), u64> = BTreeMap::new();
+    let entry_path = format!("{path}[0]");
+    let entry_raw = format!("{raw}[0]");
+    for (offset, entry) in entries.iter().enumerate() {
+        let index = first_index + offset;
+        let key = signature(entry);
+        let shape = match shapes.get(&key) {
+            Some(shape) => *shape,
+            None => {
+                let mut engine = Engine::new(
+                    Mode::Route { structural },
+                    request.route_id,
+                    request.export_context,
+                    request.explicit_local_private_intent,
+                    false,
+                    false,
+                    &entry_path,
+                    &[],
+                    Collector::new(CollectMode::All),
+                );
+                engine.raw.clone_from(&entry_raw);
+                let walk = W { basis: false, floor: None, omit: false, member: None };
+                engine
+                    .visit(Node::Value(entry), false, ReadSet::default(), Some(walk))
+                    .map_err(|stop| MemberError::Rule(RuleError::ContentSourceInconsistent { path: stop.path }))?;
+                let mut shape = Shape {
+                    tally: std::mem::take(&mut engine.tally),
+                    concrete: Vec::new(),
+                    counted: BTreeMap::new(),
+                    reserved: engine.reserved.iter().map(|reserved| reserved[entry_raw.len()..].to_owned()).collect(),
+                    intent_removed: engine.intent_removed,
+                };
+                for record in std::mem::take(&mut engine.collector.records) {
+                    if matches!(record.action, Action::Include | Action::WarningOnly) {
+                        let reason = ReasonCode::ALL.iter().position(|known| *known == record.reason_code).expect("listed");
+                        *shape.counted.entry((record.action, reason)).or_insert(0) += 1;
+                    } else {
+                        shape.concrete.push((record.path[entry_path.len()..].to_owned(), record));
+                    }
+                }
+                control.decisions_per_shape.push(shape.tally.summary().decision_count);
+                decided.push(shape);
+                shapes.insert(key, decided.len() - 1);
+                decided.len() - 1
+            }
+        };
+        let shape = &decided[shape];
+        control.tally.absorb(&shape.tally);
+        control.controlled_copy_differs |= shape.intent_removed || shape.tally.destructive();
+        for (key, count) in &shape.counted {
+            *counted.entry(*key).or_insert(0) += count;
+        }
+        for (suffix, record) in &shape.concrete {
+            let mut placed = record.clone();
+            placed.path = format!("{path}[{index}]{suffix}");
+            control.records.push(placed);
+        }
+        for suffix in &shape.reserved {
+            control.reserved_name_paths.push(format!("{raw}[{index}]{suffix}"));
+        }
+    }
+    control.shapes = decided.len();
+    control.summary = control.tally.summary();
+    control.member_counts = counted
+        .into_iter()
+        .map(|((action, reason), count)| {
+            let reason_code = ReasonCode::ALL[reason];
+            MemberCount {
+                member: raw.clone(),
+                action,
+                reason_code,
+                finding_class: (action != Action::Include).then(|| finding_class(reason_code)),
+                count,
+            }
+        })
+        .collect();
+    Ok(control)
+}
+
+/// The control of an input from the control of its skeleton (the same input with the counted
+/// members' entries left out, on the same request) and the members' controls. A reserved name in
+/// either blocks the whole input with one decision per reserved member and no other decision, as
+/// the walker over the whole input does.
+pub fn merge_members(skeleton: ControlledExport, members: Vec<MemberControl>) -> ControlledExport {
+    let mut merged = skeleton;
+    let reserved: Vec<String> = merged
+        .reserved_name_paths
+        .iter()
+        .cloned()
+        .chain(members.iter().flat_map(|member| member.reserved_name_paths.iter().cloned()))
+        .collect();
+    if !reserved.is_empty() {
+        let reserved = sorted_reserved(reserved);
+        merged.tally = Tally::default();
+        merged.records.clear();
+        merged.member_counts.clear();
+        for path in &reserved {
+            merged.tally.add(Action::BlockExport, ReasonCode::ExportInputReservedName, 1);
+            merged.records.push(DecisionRecord {
+                path: path.clone(),
+                field_class: "export_input".into(),
+                privacy_classification: "unknown".into(),
+                redistribution_status: "unknown".into(),
+                review_status: "unknown".into(),
+                export_context: merged.export_context,
+                action: Action::BlockExport,
+                reason_code: ReasonCode::ExportInputReservedName,
+                source_metadata_present: false,
+            });
+        }
+        merged.reserved_name_paths = reserved;
+    } else {
+        for member in members {
+            merged.tally.absorb(&member.tally);
+            merged.records.extend(member.records);
+            merged.member_counts.extend(member.member_counts);
+            merged.controlled_copy_differs |= member.controlled_copy_differs;
+        }
+    }
+    merged.payload = None;
+    merged.settle();
+    merged
+}
