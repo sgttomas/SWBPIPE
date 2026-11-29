@@ -110,6 +110,12 @@ pub fn payload_digest(controlled: &ControlledExport) -> Value {
     }
 }
 
+/// Whether the TypeScript lets the content out exactly as given, from a vector: not blocked, and
+/// its controlled payload is the input (a JSON null input admitted as null included).
+pub fn typescript_admits_unchanged(vector: &Value, input: &Value) -> bool {
+    vector["blocked"] == json!(false) && (vector["payload"] == json!("input") || (vector["payload"] == json!("null") && input.is_null()))
+}
+
 /// Compares a whole controlled export (made with `Records::All` and a payload) with a vector
 /// written by `outcome` in the vitest; returns the differences.
 pub fn outcome_differences(controlled: &ControlledExport, input: &Value, vector: &Value) -> Vec<String> {
@@ -127,6 +133,7 @@ pub fn outcome_differences(controlled: &ControlledExport, input: &Value, vector:
     check("decisions_sha256", json!(digest(&controlled.records)), &vector["decisions_sha256"]);
     check("payload", json!(payload_kind(controlled, input)), &vector["payload"]);
     check("payload_sha256", payload_digest(controlled), &vector["payload_sha256"]);
+    check("admits_content_unchanged", json!(controlled.admits_content_unchanged()), &json!(typescript_admits_unchanged(vector, input)));
     found
 }
 

@@ -38,7 +38,12 @@ fn the_held_document_rule_is_the_typescripts_and_the_walkers() {
             assert_eq!(json!(held.controlled.blocked), vector["blocked"], "{where_}");
             assert_eq!(json!(held.controlled.materialization_withheld), vector["materialization_withheld"], "{where_}");
             assert_eq!(serde_json::to_value(&held.controlled.local_first).unwrap(), vector["local_first"], "{where_}");
+            // The TypeScript's route lets the document out when its controlled payload is the
+            // document and it is not blocked.
+            let open = vector["payload"] == "input" && vector["blocked"] == false;
+            assert_eq!(held.controlled.admits_content_unchanged(), open, "{where_}");
             assert_eq!(held.text_sha256.as_bytes()[..], Sha256::digest(text.as_bytes())[..], "{where_}");
+            assert_eq!(held.byte_length, text.len() as u64, "{where_}");
         }
     }
 }
@@ -49,10 +54,13 @@ fn the_context_and_intent_are_the_callers_and_never_the_documents() {
     let text = br#"{"local_private_intent": true, "explicit_local_private_intent": "explicit"}"#;
     let without = control_held_document(text, &request(RENDERED_REPORT_ROUTE_ID, ExportContext::LocalPrivate, false, true)).unwrap();
     assert!(without.controlled.blocked);
+    assert!(!without.controlled.admits_content_unchanged());
     let public = control_held_document(text, &request(RENDERED_REPORT_ROUTE_ID, ExportContext::PublicReport, false, true)).unwrap();
     assert!(public.controlled.blocked);
+    assert!(!public.controlled.admits_content_unchanged());
     let with = control_held_document(text, &request(RENDERED_REPORT_ROUTE_ID, ExportContext::LocalPrivate, true, true)).unwrap();
     assert!(!with.controlled.blocked);
+    assert!(with.controlled.admits_content_unchanged());
 }
 
 #[test]

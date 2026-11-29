@@ -108,6 +108,7 @@ fn every_corpus_item_in_every_setting_is_decided_as_the_typescript_decides_it() 
             assert_eq!(json!(controlled.blocked), expected["blocked"], "{id} route {context} {intent}");
             assert_eq!(json!(payload_kind(&controlled, &payload)), expected["payload"], "{id} route {context} {intent}");
             assert_eq!(payload_digest(&controlled), expected["payload_sha256"], "{id} route {context} {intent}");
+            assert_eq!(controlled.admits_content_unchanged(), typescript_admits_unchanged(expected, &payload), "{id} route {context} {intent}");
             compared += 1;
         }
         let model = json!({});
@@ -120,6 +121,7 @@ fn every_corpus_item_in_every_setting_is_decided_as_the_typescript_decides_it() 
             // What is returned: a payload exactly where the TypeScript returns one, with its digest.
             assert_eq!(json!(payload_kind(&controlled, &payload)), expected["payload"], "{id} user release {intent}");
             assert_eq!(payload_digest(&controlled), expected["payload_sha256"], "{id} user release {intent}");
+            assert_eq!(controlled.admits_content_unchanged(), typescript_admits_unchanged(expected, &payload), "{id} user release {intent}");
             compared += 1;
         }
     }
