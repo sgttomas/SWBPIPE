@@ -436,8 +436,9 @@ the sections' contents; every other use is refused
 (`LOAD_CASE_CONDITION_USE_EXACT_UNSUPPORTED`) until the exact route's resolution
 (S4). A hydrostatic `test_condition` is admitted on a document with a pressure
 contract and refused on a pressure-free one
-(`LOAD_CASE_TEST_CONDITION_PRESSURE_FREE`); a skewed support `direction` keeps
-its own refusal. The retained Direct and headless routes and the independent
+(`LOAD_CASE_TEST_CONDITION_PRESSURE_FREE`); a skewed support `direction` is
+refused on a document with a pressure contract by its own code
+(`SUPPORT_DIRECTION_SKEW_EXACT_UNSUPPORTED`). The retained Direct and headless routes and the independent
 source readers still decline condition sets, references and uses by name; the
 ordinary solve publishes. `design`, `peak`, `snow_ice` and `wave` are
 carried but not used by the solve in 0.9.0, nor is `contents_density` except in
@@ -445,10 +446,13 @@ a hydrostatic test case.
 
 **Editing through the operations (S3a).** The engine's structured operations
 author condition sets, pipe assignments and case uses, one record or one member
-at a time, alone or in an atomic batch (all applied, or nothing). The desktop's
-condition-set manager, pipe field and load-manager Conditions control are a
-later slice (S3b); until then these operations are reached through the
-operation seam.
+at a time, alone or in an atomic batch (all applied, or nothing). The desktop reaches
+them through the model tree's condition sets, the pipe's condition-set field and
+the load manager's Conditions control. On a document with a pressure contract
+the Conditions control is refused by name and offers no input, and the desktop
+has no test-condition input, so a hydrostatic test case's declaration and its
+contents selection are reached only through the operation seam (see the
+hydrostatic test workflow below).
 
 - `create_condition_set`, `update_condition_set` and `delete_condition_set` write
   one whole set as you entered it. A set's shape, units, temperature range,
@@ -464,8 +468,18 @@ operation seam.
   document `temperature`, `added_weight: true` and `wind_exposure: true` are
   admitted. `contents_density` (`LOAD_CASE_CONDITION_CONTENTS_UNSUPPORTED`) and
   `pressure` (`LOAD_CASE_CONDITION_PRESSURE_WITHOUT_PRESSURE_CONTRACT`) are
-  refused, and so is every use on a document with a pressure contract
+  refused. On a document with a pressure contract the only use admitted is
+  `contents_density` stated alone on a hydrostatic test case; any other use, that
+  one on a case that is not a test, and clearing the test condition of a case
+  whose use still selects contents are refused
   (`LOAD_CASE_CONDITION_USE_EXACT_UNSUPPORTED`).
+- `set_load_case_test_condition` and `clear_load_case_test_condition` declare,
+  change or remove a case's hydrostatic `test_condition` (`kind: hydrostatic`
+  with `held_supports` `springs_and_constant_effort` or `none`), and
+  `create_load_case` may carry one. A test condition is authored only on a
+  document with a pressure contract (`LOAD_CASE_TEST_CONDITION_PRESSURE_FREE` on a
+  pressure-free one, where one the document already carries can still be
+  cleared).
 
 You may state a case's use before every pipe has its set. After each of these
 operations the engine runs the solve's own resolution on the result and reports
@@ -491,8 +505,9 @@ never means the model solves.
 
 Nothing is defaulted at any step: no set is created or suggested, no pipe is
 given a set it was not assigned, and no temperature, weight, exposure or wind
-input is filled in. A hydrostatic `test_condition` and a support `direction`
-stay refused at authoring (a `subtrahend_support_state` of `minuend_final` is
+input is filled in. A hydrostatic `test_condition` is authored only on a
+document with a pressure contract, and a skewed support `direction` only on one
+without (a `subtrahend_support_state` of `minuend_final` is
 authored without a pressure contract); a
 declared operating comparison (`difference_basis`) is authored on a model
 without a pressure contract and refused by name on one with it; absolute sums,
@@ -505,26 +520,39 @@ drag, snap, view primitives, diagnostics, and command intents. Durable edits
 should pass through application-service command boundaries rather than bypass
 schema, unit, provenance, privacy, diagnostic, report, or human-review controls.
 
-#### Hydrostatic test workflow: designed, not yet runnable
+#### Hydrostatic test workflow: runnable through the operations, no desktop input yet
 
-A stored `test_condition` still refuses at solve and authoring; this design is
-not a new desktop command. The planned EX workflow is to enter test pressure in
-pressure regions, assign explicit test contents, choose the held-support
-behavior, generate/review weight with entered gravity, save and reopen, solve,
-and inspect a test-marked case and report. Pressure is the user's value; no test
-factor or fluid density is supplied. Ordinary and test contents will share one
-resolver, and generated weight must preserve its selected source when a new
-case is created or inspection uses a scratch case.
+A load case's hydrostatic `test_condition` solves on EX; a pressure-free
+document refuses it (`LOAD_CASE_TEST_CONDITION_PRESSURE_FREE`). The workflow is
+to enter the test pressure in the case's pressure regions, declare the test and
+choose the held-support behavior (`set_load_case_test_condition`), select the
+test contents (`set_load_case_condition_use` with `contents_density` alone),
+generate and review the case's weight with entered gravity, save and reopen,
+solve, and inspect the test-marked case. Until the case states a pressure
+region, selects its contents and carries a generated self-weight for them to
+enter, the solve refuses it by name (`LOAD_CASE_TEST_PRESSURE_REGION_REQUIRED`,
+`LOAD_CASE_TEST_CONTENTS_UNSELECTED`, `LOAD_CASE_TEST_SELF_WEIGHT_MISSING`).
+Pressure is the user's value; no test factor or fluid density is supplied. The
+selected contents density replaces the sections' contents in the case's
+generated self-weight, once, and implies no hydrostatic pressure head; ordinary
+and test contents share one resolver, and generated weight must preserve its
+selected source when a new case is created or inspection uses a scratch case.
+The desktop does not yet offer the declaration or the contents selection: it has
+no test-condition input, and its Conditions control is refused on a document
+with a pressure contract. They are made through the operation seam or in the
+model document.
 
 A held spring or constant-effort device is replaced at zero displacement from
 the authored installed geometry; both its stiffness and force/preload law are
 suppressed, and its reaction keeps the original support identity. Plant
 coordinates and a preceding operating displacement do not define that zero.
-PF test cases remain refused, test cases in combinations remain withheld by a
-named rule until their meaning is defined, and the legacy hydrotest pressure
-primitive remains refused with pressure regions as the authored alternative.
-The complete workflow includes real held devices and hydrotest/static seismic
-in one saved document, not just an interim no-hold case. The mechanics,
+PF test cases remain refused, a combination with a test case among its operands
+is withheld (`COMBINATION_HYDROSTATIC_TEST_WITHHELD`) until its meaning is
+defined, and the legacy hydrotest pressure primitive remains refused with
+pressure regions as the authored alternative. Held devices solve: the reference
+system's RS-HYD holds its two variable springs and its constant-effort support.
+A held test case beside static seismic cases in one saved document is not yet
+shown (DEL-05-01). The mechanics,
 source-context and future connected verification contract is in the
 [DEL-05-01 scope](../../execution/PKG-05/DEL-05-01/ScopeOfWork.md).
 
