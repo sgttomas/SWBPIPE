@@ -197,6 +197,8 @@ export function NativeResultsPanel({
   // Issue 588: the page, kind filter and navigator entity are held with this view's identity (the
   // run's stored identity, else this handle's job id), never the run id distinct runs share.
   const viewKey = resultViewIdentity(result, runIdentityKey)!;
+  // DEL-05-01 REQ-014: the result's own marks of its hydrostatic test cases.
+  const testMarks = useMemo(() => testCaseMarks(result.contract_evidence), [result]);
   const [filterText, setFilterText] = useState("");
   const [selectionOnly, setSelectionOnly] = useState(false);
   const [frameFilter, setFrameFilter] = useState<string>(ALL_FRAMES);
@@ -230,8 +232,6 @@ export function NativeResultsPanel({
   const familyCounts = tables.family_counts;
   const frameCounts = useMemo(() => new Map<string, number>((tables.frame_counts.counts as [string, number][]).map(([frame, count]) => [frame, count])), [tables]);
   const cases = tables.navigator_cases as NavigatorCase[];
-  // DEL-05-01 REQ-014: the result's own marks of its hydrostatic test cases.
-  const testMarks = useMemo(() => testCaseMarks(result.contract_evidence), [result]);
   const activeFrame = frameFilter !== ALL_FRAMES && frameCounts.has(frameFilter) ? frameFilter : ALL_FRAMES;
   const activeCase = caseFilter !== ALL_CASES && cases.some((item) => item.key === caseFilter) ? caseFilter : ALL_CASES;
   const filter = useMemo(() => panelDetailFilter({
