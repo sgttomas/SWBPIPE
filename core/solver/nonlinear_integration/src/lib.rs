@@ -3012,6 +3012,13 @@ fn active_boundary_grouped(
     }
 
     boundary_pairs.sort_by_key(|(dof, _)| *dof);
+    // An integrity guard: on the product's admitted input it cannot fire. Nonlinear
+    // supports that share a DOF form a group, which prescribes one value there (above);
+    // a rigid restraint with a nonlinear support on one DOF is refused before solving
+    // (`SUPPORT_LINEAR_NONLINEAR_DOF_CONFLICT`, product_physics `validation.rs`), and a
+    // held support beside one in a hydrostatic test case too
+    // (`LOAD_CASE_TEST_HELD_SUPPORT_RESTRAINED`). It stays for a caller of this crate
+    // that builds such an input itself.
     for pair in boundary_pairs.windows(2) {
         if pair[0].0 == pair[1].0 {
             return Err(NonlinearIntegrationError::InvalidInput {
