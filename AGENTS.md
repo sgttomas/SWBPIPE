@@ -345,18 +345,25 @@ merges:
   has merged. A change to governing text or records has no product use to
   show; its PR names what was changed and its review. A Windows change
   dispatches the hosted Windows workflows on its head. Tests may be written
-  with the code and run where they help; no suite has to be run for a PR to
-  merge.
+  with the code and run where they help. There is no general run of the
+  product's suites before a merge; evidence that a governing scope requires
+  of a particular change still applies.
 - **Independent review** of the change and of that evidence, as
   [How agents are organised](#how-agents-are-organised) provides.
 
 After a merge, `harness` runs again on `main`. The full suite runs on `main`
-every night, unless `main` is unchanged since a full run that passed, and when
-Agent 0 dispatches it after a batch of merges. A failure
+every night, skipped only when the most recently finished full run passed at
+`main`'s current head, and when Agent 0 dispatches it after a batch of merges. A failure
 of either opens an issue labelled `nightly`. What the nightly does not carry,
 such as pricing, the native smoke and the release-candidate sweep, runs for the
 release candidate or when an identified need calls for it.
 `docs/CI_STRATEGY.md` describes the workflows.
+
+Until the workflows match DEL-10-04, a PR passes the `harness` then deployed on
+its exact head, and the nightly run is the evidence of `main`: the run on each
+push to `main` begins with the workflow that provides it, and its absence
+neither shows that `main` passed nor holds a merge. The pull request that
+brings the workflows into line removes this paragraph.
 
 Registered checks are in `software-workflow.json`. To find the checks that bear
 on a change, select by project-relative changed paths from the repository root:
