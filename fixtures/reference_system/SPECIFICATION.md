@@ -664,8 +664,9 @@ criterion 6 met.
 
 ### 11.2 Criterion 7 (authoring time)
 
-Criterion 7 says the system is "entered by run sheet and solved in ≤ 30 minutes
-*(provisional)*". The run sheet enters nodes, members, realized bends, the valve and
+Under criterion 7 a person enters the system from blank by run sheet and solves it, once,
+after the interface gate, and the time is reported; thirty minutes is its aim, not a
+threshold. The run sheet enters nodes, members, realized bends, the valve and
 flanges and ten of the twelve supports through the desktop's run sheet, and everything else
 through the desktop's forms and load manager. [`RUN_SHEET.md`](RUN_SHEET.md) gives the
 steps for the fixture as it is, their entry counts and an estimate of the time, and lists

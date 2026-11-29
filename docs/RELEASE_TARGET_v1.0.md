@@ -55,7 +55,7 @@ results with".
   seismic, with the others exit criterion 1 lists as standard.
 - **One route.** EX is extended and PF gets no pressure. Nothing necessary is
   omitted by this provided EX admits every family PF has. Pressure on PF is
-  revisited only if EX fails the performance targets (exit criterion 9).
+  revisited only if what exit criterion 9 measures on EX shows the need.
 - **Seismic.** Static seismic is v1.0's seismic analysis: three-axis static
   seismic with SRSS and absolute-sum combination, and seismic anchor movement
   (exit criterion 1). Modal analysis and response-spectrum analysis, with
@@ -223,9 +223,11 @@ The validation lane proposes the set; this section records the method only:
 
 ## Exit criteria
 
-Thresholds marked *(provisional)* are Agent 0's targets. Agent 0 sets them from
-intended use and representative examination; a revision explains why the
-target remains adequate. A failure alone does not justify relaxing one.
+Criteria 7 and 9 are met by a reported measurement, not by a threshold. The
+30-minute aim in criterion 7 and the comparison times in criterion 9 are
+Agent 0's values, set from intended use and representative examination; a
+revision explains why the value remains adequate. Exceeding one does not
+alone justify relaxing it.
 
 1. **One model, every required analysis.** An invented reference system solves on
    EX in the desktop with no admitted family refused. It contains:
@@ -302,8 +304,16 @@ target remains adequate. A failure alone does not justify relaxing one.
      unmet.
 
    *Owning deliverables:* DEL-17-04, DEL-07-12.
-7. **Authoring time.** From blank, the reference system is entered by run sheet
-   and solved in ≤ 30 minutes *(provisional)*.
+7. **Authoring time.** After the interface gate of criterion 8 is passed, a
+   person enters the reference system from blank by run sheet and solves it,
+   once, and the time is reported to the owner before the verdict. Thirty
+   minutes is the aim the interface work serves. It is not a threshold.
+   Criterion 7 is met when the owner receives the entry time, solve waiting
+   time and total for the unassisted entry and completed static solve defined
+   by DEL-07-02 AC-010 and VER-007, before giving the criterion 8 verdict.
+   Agent 0 set this on 28 November 2026;
+   the run sheet's own estimate for the fixture as it stood was about 76
+   minutes, and a number no one has timed is a poor gate.
 
    *Owning deliverables:* DEL-07-02, DEL-07-06.
 8. **Usability.**
@@ -321,10 +331,23 @@ target remains adequate. A failure alone does not justify relaxing one.
      ready. The criterion is met on yes.
 
    *Owning deliverables:* DEL-07-06.
-9. **Performance.** On a 2,000-node rack model, on the 16 GiB base machine,
-   measured by the DEL-04-05 harness *(provisional)*:
-   - linear static ≤ 10 s;
-   - nonlinear operating ≤ 60 s.
+9. **Performance.** On the 16 GiB base machine, DEL-04-05 measures the time
+   from desktop run request to verified first paint at a series of rack sizes
+   for each exact-route profile, linear static and nonlinear operating. The
+   release limitations identify the racks and their omissions, give the
+   whole-clock time at each completed size, and identify any refused or
+   stopped runs. For each profile they state the largest measured size that
+   completed within the 12 GiB per-invocation budget, or that none did. Among
+   those completed runs they also state the largest measured size within the comparison time,
+   or that none reached it. The comparison times are 10 s for linear static
+   and 60 s for nonlinear operating. They are aims for later releases.
+   Criterion 9 is met when the measured series for both profiles is reported.
+   No particular node count is required. Solver refactoring to increase the
+   measured sizes is deferred beyond v1.0. The owner,
+   28 November 2026: "I
+   think we can scale back what we're solving in v1.0 to something less
+   ambitious because initial use and testing won't probably go so large.
+   Subsequent releases could improve the efficiency of the solve."
 
    *Owning deliverables:* DEL-04-05.
 10. **Autosave.** It is on by default; a crash loses at most one interval.

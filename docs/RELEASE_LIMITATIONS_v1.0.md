@@ -23,7 +23,7 @@ acts (F-PIP-3, release target "Reserved to the owner"). The release notes'
 "Known Limitations And Open Risks" section (`docs/RELEASE_NOTES_TEMPLATE.md`)
 is written from the entries declared acceptable.
 
-DEL-04-05 AX-003 also requires unmet targets to be listed here. For an unmet-target entry, "What is refused" states what is not met, and the other fields describe the target and its practical effect. Its status records Agent 0's limitation declaration; neither listing it nor declaring it acceptable makes its criterion met or supplies acceptance, issuance or release.
+DEL-04-05 AX-003 also requires unmet targets, and the series exit criterion 9's measurement gives, to be listed here. For an unmet-target entry, "What is refused" states what is not met, and the other fields describe the target and its practical effect; once exit criterion 9's base-machine measurement is made, its entry states the measured times and sizes. Its status records Agent 0's limitation declaration; neither listing an unmet target nor declaring it acceptable makes its criterion met, and no entry supplies acceptance, issuance or release.
 
 The list also carries applicability limitations, which exit criterion 3 does not require. An applicability limitation is a method that the exit criteria rely on and the product applies without refusal, but whose application range SWBPIPE's verification has not established. It causes no automatic refusal. Its entry says so in its Kind field. "Code" names any diagnostic or recorded field that bears on it, or none. "What is refused" says that nothing is refused and states what the method omits, and the other fields describe the method and its practical effect. Its status records Agent 0's limitation declaration. Declaring an applicability limitation acceptable does not establish that the method is adequate for any model, does not demonstrate the unestablished range and does not make an unmet criterion met.
 
@@ -246,26 +246,26 @@ Entries are added in the same PR that makes the refusal standing. A previously u
 
 - **Id:** LIM-014
 - **Exit criteria:** 9
-- **Requirement affected:** DEL-04-05/AC-001's nonlinear operating profile: on the 2,000-node nonlinear reference rack, on a 16 GiB base machine, the measured clock is at most 60 s, with the solve within the 12 GiB per-invocation budget.
+- **Requirement affected:** DEL-04-05/AC-001's nonlinear operating profile: the sizes at which its clock can be measured on a 16 GiB base machine, each solve within the 12 GiB per-invocation budget.
 - **Code:** `NONLINEAR_DENSE_MEMORY_LIMIT_EXCEEDED` (blocking).
-- **What is refused:** a solve, in either solver mode, of a model with a nonlinear support whose estimated leading dense storage exceeds the provisional limit. The nonlinear operating reference rack exceeds it from 1,775 nodes, so criterion 9's nonlinear profile cannot be run at 2,000 nodes.
+- **What is refused:** a solve, in either solver mode, of a model with a nonlinear support whose estimated leading dense storage exceeds the provisional limit. The nonlinear operating reference rack is refused from 1,775 nodes. Any run attempted at or above that size appears in the criterion 9 series as refused, with no whole-clock time.
 - **What it means in practice for a user:** a model with a nonlinear support above the estimate's limit is refused with that code before any case is solved; for the nonlinear operating reference rack, that is from 1,775 nodes.
 - **Why:** the sparse mode keeps the dense active-set loop's storage estimate as a provisional admission cap. That cap is not an established bound on the sparse iteration's memory (DEL-04-07, Completion and Reliance Basis, "Not met").
 - **What the user does instead:** the refusal's message names no alternative. A model under the limit passes this guard; that does not establish that it will solve or fit within the per-invocation budget.
 - **Basis:** DEL-04-07 [scope](../execution/PKG-04/DEL-04-07/ScopeOfWork.md), Completion and Reliance Basis, "Not met" (the nonlinear admission cap). The refusal was standing before this entry; the entry was added with PR #311.
 - **Status:** not yet declared.
 
-### LIM-015 — Exit criterion 9 is not met
+### LIM-015 — The model sizes exit criterion 9 states have not been measured on a base machine
 
 - **Id:** LIM-015
 - **Exit criteria:** 9
-- **Requirement affected:** DEL-04-05/AC-001: on the 2,000-node reference racks, on a 16 GiB base machine, the measured clock is at most 10 s for linear static and at most 60 s for nonlinear operating, with every solve within the 12 GiB per-invocation budget.
+- **Requirement affected:** DEL-04-05/AC-001: on a 16 GiB base machine, the clock measured for the linear static and nonlinear operating reference racks over a series of sizes, with, for each profile, the largest size measured to complete within the 12 GiB per-invocation budget, or that none did, and the largest measured to complete in at most 10 s (linear static) or 60 s (nonlinear operating), or that none did.
 - **Code:** none.
-- **What is refused:** nothing; this is an unmet target, not a refusal, listed under DEL-04-05 AX-003, and for it "what is refused" is read as "what is not met". No measurement shows criterion 9's linear static clock at most 10 s, or its nonlinear operating clock at most 60 s, on a base machine.
-- **What it means in practice for a user:** only what was measured is established. On the development host, an Apple M5 Max with 128 GiB on macOS 27.2, at the engine of commit 16039fa62, the timing driver's entry stage for the 2,000-node linear rack took 457.9 and 479.5 s. After that stage, the route's footprint passed the 12 GiB budget. No base-machine performance measurement is supplied here. The nonlinear profile cannot be run at 2,000 nodes (LIM-014). Whatever the engine's time, the desktop cannot read a result whose parse is priced above 12 GiB (LIM-018). By extrapolation that includes the 2,000-node linear rack's result, so on main criterion 9's clock cannot reach first paint there.
-- **Why:** the linear rack's time and memory at 2,000 nodes are measured but not yet attributed to the work that takes them.
+- **What is refused:** nothing; this is an unmet target, not a refusal, listed under DEL-04-05 AX-003, and for it "what is refused" is read as "what is not met". Exit criterion 9's measurement has not been made on a base machine, so v1.0 does not yet state the sizes the criterion asks for. When it is made, this entry gives them.
+- **What it means in practice for a user:** only what was measured is established. On the development host, an Apple M5 Max with 128 GiB on macOS 27.2, at the engine of commit 16039fa62, the timing driver's entry stage for the linear rack had four-run median times of 18.9 s at 250 nodes, 51.0 s at 500 and 139.0 s at 1,000. Two individual runs at 2,000 nodes took 457.9 and 479.5 s. After that stage at 2,000 nodes, the route's footprint passed the 12 GiB budget. No base-machine performance measurement is supplied here. The nonlinear rack is refused from 1,775 nodes (LIM-014). Whatever the engine's time, the desktop cannot read a result whose parse is priced above 12 GiB (LIM-018). LIM-018 records parse admission at 500 nodes and refusal at 1,000 on the measured linear rack. Extrapolation at the observed pricing rate places the cutoff near 795 nodes. Its exact location is unmeasured.
+- **Why:** the base-machine measurement has not been made. The linear rack's time and memory are measured on the development host but not attributed to the work that takes them, and solver refactoring to increase the measured sizes is deferred beyond v1.0 (exit criterion 9).
 - **What the user does instead:** none.
-- **Basis:** DEL-04-05 [scope](../execution/PKG-04/DEL-04-05/ScopeOfWork.md), AC-001, AX-003 and "Measured and not met, as of 2026-11-13". The entry was added with PR #311.
+- **Basis:** DEL-04-05 [scope](../execution/PKG-04/DEL-04-05/ScopeOfWork.md), AC-001, AX-003 and "Measured on the development host, as of 2026-11-13". The entry was added with PR #311 and rewritten with PR #623, when exit criterion 9 became a measurement.
 - **Status:** not yet declared.
 
 ### LIM-016 — On the pressure-free routes the desktop refuses report-package saves and user releases of results whose numerical standing is not eligible

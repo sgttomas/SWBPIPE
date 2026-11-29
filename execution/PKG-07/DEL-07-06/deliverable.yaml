@@ -22,7 +22,7 @@ needs:
   when: Examining the timed-entry use case
   condition: >-
     The authoring-time requirement defines the timed entry of the reference system by run sheet,
-    from a blank project to a solve, and its threshold.
+    from a blank project to a completed solve, and how the elapsed time is measured.
   gating: false
 - from: DEL-07-04
   condition: >-
