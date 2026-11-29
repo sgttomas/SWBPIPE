@@ -64,7 +64,7 @@ A question below about the target's observable behaviour may be closed by a reco
 - `TBD-17-04-007`: whether the layout comment `L=` is the documented load reference and which case a force or moment without `FLC` joins. Bound imports apply the writer's conventions. Unbound imports refuse both, except that a retained bounded profile decision admits both for the MBF version the writer emits, 15.10.
 - `TBD-17-04-008`: whether CAEPIPE's MBF export keeps node numbers, row order and bend rows as imported. An unbound identity file is applied only on explicit request.
 - `TBD-17-04-009`: whether the absolute-coordinate marker precedes or follows the node number; the public sources disagree. The profile selects the trailing marker and refuses any other placement.
-- `TBD-17-04-010`: the unit of the rotational stiffnesses `ROTK` and `KR`, and three further support-record meanings the public pages leave open. These records are refused; a zero `ROTK` is read; the writer writes no rotational spring.
+- `TBD-17-04-010`: three support-record meanings the public pages leave open. Its unit question is answered by observation: the rotational stiffnesses `ROTK` and `KR` are per degree, in N-m in an SI file and in-lb in an English file (DEL-17-01 `CQ-17-01-017`). Admitting a non-zero `ROTK` or a `KR` on that basis is not yet done: these records are still refused; a zero `ROTK` is read; the writer writes no rotational spring.
 - The solve-equality threshold of the round trip (AC-008) is provisional and is not derived from the printed precision.
 - An English-unit writer. An English import cannot be written back by the SI writer; whether iteration in English units is served by a writer extension or by documented normalization to SI is not selected.
 
