@@ -194,6 +194,14 @@ code_paths:
 # `reference_system_pending_cases` remains the EQ-6 reference.
 - validation/references/reference_system_generated_loads/**
 - tests/test_reference_system_generated_loads_references.py
+# Its successor, the same derivation on inputs staged from the corrected fixture, which carries the live comparison.
+- validation/references/reference_system_generated_loads_r2/**
+- tests/test_reference_system_generated_loads_r2_references.py
+# VER-002's and VER-008's reference for the reference system: each member's and component's weight, the weight
+# totals and moments as its fixture now holds it, and the check that compares the captured and applied self-weight
+# and the reactions with them.
+- validation/references/reference_system_arrangement/**
+- tests/test_reference_system_fixture.py
 # The wind-exposure form is authoring, which is DEL-07-03's subject; no other deliverable lists it.
 - apps/desktop/src/features/wind-exposure/WindExposureForm.tsx
 checks:

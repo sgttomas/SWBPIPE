@@ -1,5 +1,5 @@
 // G7/G8 (DEL-07-03 design §3; DEL-09-01 run sheet §3.8, §3.10, §3.11):
-// the reference system's reference-configuration members, its four analysis states
+// the reference system's reference-configuration members, its five analysis states
 // (RS-OPE-REF's analysis-basis overrides typed row by row, since fill and copy never carry
 // them: `analysisBasisOverride.engine.test.tsx`) and its copied pressure regions, entered
 // with the fill and copy controls, then queued and applied through the wasm operation
@@ -113,6 +113,17 @@ it("enters the reference system's load/reference state with fills and copies, RS
   model = await queuedAndApplied(model, queue);
   expect(caseOf(model, "load:RS-SAM").analysis_state).toEqual(caseOf(fixture, "load:RS-SAM").analysis_state);
 
+  // RS-HYD: copied from RS-SUS, whose element and support states are its own (spec §8.3); its own primitives added.
+  queue = renderCaseLoadStateInputs(model, "load:RS-HYD");
+  change("Copy analysis state from case", "load:RS-SUS");
+  click("Replace this draft's analysis state with the copy");
+  expect(screen.getByText(/29 load sources name primitives this case does not hold/)).toBeTruthy();
+  change("Factor for every primitive (dimensionless)", "1");
+  click("Add every primitive of this case");
+  click("Queue analysis state");
+  model = await queuedAndApplied(model, queue);
+  expect(caseOf(model, "load:RS-HYD").analysis_state).toEqual(caseOf(fixture, "load:RS-HYD").analysis_state);
+
   // RS-OPE: one operating element state typed and filled; the replaced span RS-P180 edited.
   queue = renderCaseLoadStateInputs(model, "load:RS-OPE");
   click("Add element state");
@@ -165,12 +176,18 @@ it("enters the reference system's load/reference state with fills and copies, RS
   model = await queuedAndApplied(model, queue);
   expect(caseOf(model, "load:RS-OPE-REF").analysis_state).toEqual(caseOf(fixture, "load:RS-OPE-REF").analysis_state);
 
-  // RS-SUS's five regions copied to RS-OPE, RS-SAM and RS-OPE-REF with their own ids.
-  for (const caseId of ["load:RS-OPE", "load:RS-SAM", "load:RS-OPE-REF"]) {
+  // RS-SUS's five regions copied to RS-OPE, RS-SAM, RS-OPE-REF and RS-HYD with their own ids; RS-HYD's set to the
+  // test pressure before they are queued.
+  for (const caseId of ["load:RS-OPE", "load:RS-SAM", "load:RS-OPE-REF", "load:RS-HYD"]) {
     const form = renderCasePressureRegions(model, caseId);
     queue = form.queue;
     fireEvent.change(form.regions().getByLabelText("Copy pressure regions from case"), { target: { value: "load:RS-SUS" } });
     fireEvent.click(form.regions().getByRole("button", { name: "Replace this draft's pressure regions with the copy" }));
+    if (caseId === "load:RS-HYD") {
+      for (let region = 1; region <= 5; region++) {
+        fireEvent.change(form.regions().getByLabelText(`Region ${region} pressure value`), { target: { value: "2600" } });
+      }
+    }
     fireEvent.click(form.regions().getByRole("button", { name: "Queue pressure regions" }));
     model = await queuedAndApplied(model, queue);
     expect(caseOf(model, caseId).pressure_regions).toEqual(caseOf(fixture, caseId).pressure_regions);

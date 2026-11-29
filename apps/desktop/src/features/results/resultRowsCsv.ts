@@ -21,6 +21,8 @@ export type ResultRowsCsvRow = Readonly<{
   withheld: string;
   componentBody: string;
   entity: string;
+  /** The row's load case or combination (`rowCaseLabel`). */
+  caseLabel: string;
   location: string;
   frame: string;
   quantity: DisplaySourceQuantity;
@@ -116,6 +118,7 @@ export function resultGroupCsvTable(rows: readonly ResultRowsCsvRow[], layout: R
     textColumn("Withheld", rows.map((row) => row.withheld)),
     textColumn("Component body", rows.map((row) => row.componentBody)),
     textColumn("Entity", rows.map((row) => row.entity)),
+    textColumn("Case", rows.map((row) => row.caseLabel)),
     textColumn("Location", rows.map((row) => row.location)),
     textColumn("Frame", rows.map((row) => row.frame)),
     ...valueColumns(rows, layout)

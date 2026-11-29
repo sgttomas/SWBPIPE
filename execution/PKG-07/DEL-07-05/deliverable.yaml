@@ -76,7 +76,9 @@ needs:
   when: Showing a result held by the native host
   condition: >-
     A result held by the native host is summarized and read as bounded pages of rows in source
-    order, so that a table can show a result too large to hold in the display.
+    order, so that a table can show a result too large to hold in the display; and, when asked, in
+    the results tables' order by value with a named row's position in that order, admitting the
+    same rows as in source order.
   gating: true
 - from: DEL-07-01
   when: Drawing results in the viewport
@@ -130,6 +132,8 @@ code_paths:
 - apps/desktop/src/test-support/keyResultsFixtures.ts
 - apps/desktop/src/test-support/ruleCheckRunOn.ts
 - apps/desktop/src/test-support/resultOverlayFixtures.ts
+# The order by value's hand-worked cases, shared with DEL-07-07's native rows query.
+- fixtures/results/result_sort_cases.json
 - apps/desktop/e2e/result-overlays/
 - apps/desktop/e2e/result-overlays.spec.ts
 - apps/desktop/e2e/rotation-glyph/

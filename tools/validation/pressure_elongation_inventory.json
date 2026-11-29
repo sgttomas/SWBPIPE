@@ -28,9 +28,9 @@
    ".json",
    ".jsonl"
   ],
-  "files": 564,
+  "files": 565,
   "claimed_by": {
-   "group": 146,
+   "group": 147,
    "in_code": 71,
    "exemption": 347
   }
@@ -74,7 +74,7 @@
   "reference_system": {
    "files": 1,
    "documents": 1,
-   "pressurised_load_cases": 4
+   "pressurised_load_cases": 5
   },
   "caepipe_benchmark": {
    "files": 22,
@@ -141,6 +141,11 @@
    "pressurised_load_cases": 3,
    "held_documents": 2,
    "held_pressurised_load_cases": 3
+  },
+  "report_by_handle_desktop_refusals": {
+   "files": 1,
+   "documents": 2,
+   "pressurised_load_cases": 2
   },
   "report_standing_app_render_request": {
    "files": 1,
@@ -1575,7 +1580,7 @@
    },
    "pinned_by": [
     "tests/test_reference_system_fixture.py",
-    "tools/validation/test_reference_system_ledger.py",
+    "tests/test_reference_system_records.py",
     "core/product_physics/tests/rt_a3_s6_reference_system.rs",
     "core/product_physics/tests/rt_a3_reducer_2b_reference_system.rs"
    ],
@@ -1590,7 +1595,8 @@
       "load:RS-SUS",
       "load:RS-OPE",
       "load:RS-SAM",
-      "load:RS-OPE-REF"
+      "load:RS-OPE-REF",
+      "load:RS-HYD"
      ]
     }
    ]
@@ -4028,6 +4034,42 @@
      "pressurised_load_cases": [
       "load:PRESSURE",
       "load:VACUUM"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "report_by_handle_desktop_refusals",
+   "group": "report_by_handle_desktop_refusals",
+   "path": "fixtures/reports/invented/report_by_handle_vectors/desktop_refusals.json",
+   "producer": {
+    "kind": "ts_test",
+    "path": "apps/desktop/src/features/report/reportByHandleVectors.test.ts",
+    "write": "its write mode (OPENPIPESTRESS_WRITE_REPORT_BY_HANDLE_VECTORS), carrying the exact run of the pressure replay pair whole: the hand-authored model with its committed sparse result replayed",
+    "switch_plumbed": false,
+    "switch_route": "apply the selected setting to the hand-authored fixtures/model_operations/exact_pressure_authoring_model.json, regenerate fixtures/results/pressure_connected_ui_mechanics_sparse.json from that model, then rerun this writer"
+   },
+   "pinned_by": [
+    "apps/desktop/src/features/report/reportByHandleVectors.test.ts",
+    "core/reporting/report_package/tests/report_members_parity.rs"
+   ],
+   "anchor": {
+    "kind": "excluded",
+    "reason": "the model is held inside a carried run's session and its input manifest, beside the desktop's refusal codes for changed sessions; the vector is compared for refusal codes and is not solved"
+   },
+   "documents": [
+    {
+     "pointer": "/runs/1/model",
+     "schema_version": "0.9.0",
+     "pressurised_load_cases": [
+      "case:closed-pressure"
+     ]
+    },
+    {
+     "pointer": "/runs/1/input_manifest/model_basis/model_payload",
+     "schema_version": "0.9.0",
+     "pressurised_load_cases": [
+      "case:closed-pressure"
      ]
     }
    ]
@@ -6886,7 +6928,7 @@
      ]
     },
     {
-     "pointer": "/requests/742/args/modelJson",
+     "pointer": "/requests/743/args/modelJson",
      "text_pointers": [
       ""
      ],
@@ -6897,7 +6939,7 @@
      ]
     },
     {
-     "pointer": "/requests/753/args/modelJson",
+     "pointer": "/requests/754/args/modelJson",
      "text_pointers": [
       ""
      ],
@@ -6907,7 +6949,7 @@
      ]
     },
     {
-     "pointer": "/requests/762/args/inputManifest/canonical_bytes",
+     "pointer": "/requests/763/args/inputManifest/canonical_bytes",
      "text_pointers": [
       "/model_basis/model_payload"
      ],
@@ -6917,7 +6959,7 @@
      ]
     },
     {
-     "pointer": "/requests/776/args/inputManifest/canonical_bytes",
+     "pointer": "/requests/777/args/inputManifest/canonical_bytes",
      "text_pointers": [
       "/model_basis/model_payload"
      ],
@@ -6928,7 +6970,7 @@
      ]
     },
     {
-     "pointer": "/requests/778/args/modelJson",
+     "pointer": "/requests/779/args/modelJson",
      "text_pointers": [
       ""
      ],
@@ -6938,7 +6980,7 @@
      ]
     },
     {
-     "pointer": "/requests/784/args/modelJson",
+     "pointer": "/requests/785/args/modelJson",
      "text_pointers": [
       ""
      ],
@@ -6948,7 +6990,7 @@
      ]
     },
     {
-     "pointer": "/requests/784/args/invocationJson",
+     "pointer": "/requests/785/args/invocationJson",
      "text_pointers": [
       "/request/model"
      ],
@@ -6958,7 +7000,7 @@
      ]
     },
     {
-     "pointer": "/requests/808/args/modelJson",
+     "pointer": "/requests/809/args/modelJson",
      "text_pointers": [
       ""
      ],
@@ -6969,7 +7011,7 @@
      ]
     },
     {
-     "pointer": "/requests/813/args/modelJson",
+     "pointer": "/requests/814/args/modelJson",
      "text_pointers": [
       ""
      ],
@@ -6979,24 +7021,13 @@
      ]
     },
     {
-     "pointer": "/requests/818/args/modelJson",
+     "pointer": "/requests/819/args/modelJson",
      "text_pointers": [
       ""
      ],
      "schema_version": "0.9.0",
      "pressurised_load_cases": [
       "case:closed-pressure"
-     ]
-    },
-    {
-     "pointer": "/requests/827/args/modelJson",
-     "text_pointers": [
-      ""
-     ],
-     "schema_version": "0.9.0",
-     "pressurised_load_cases": [
-      "case:cold-pressure",
-      "case:hot-pressure"
      ]
     },
     {
@@ -7011,7 +7042,18 @@
      ]
     },
     {
-     "pointer": "/requests/843/args/modelJson",
+     "pointer": "/requests/829/args/modelJson",
+     "text_pointers": [
+      ""
+     ],
+     "schema_version": "0.9.0",
+     "pressurised_load_cases": [
+      "case:cold-pressure",
+      "case:hot-pressure"
+     ]
+    },
+    {
+     "pointer": "/requests/844/args/modelJson",
      "text_pointers": [
       ""
      ],
@@ -7021,7 +7063,7 @@
      ]
     },
     {
-     "pointer": "/requests/857/args/inputManifest/canonical_bytes",
+     "pointer": "/requests/858/args/inputManifest/canonical_bytes",
      "text_pointers": [
       "/model_basis/model_payload"
      ],
@@ -7031,7 +7073,7 @@
      ]
     },
     {
-     "pointer": "/requests/872/args/modelJson",
+     "pointer": "/requests/873/args/modelJson",
      "text_pointers": [
       ""
      ],
@@ -7041,7 +7083,7 @@
      ]
     },
     {
-     "pointer": "/requests/874/args/modelJson",
+     "pointer": "/requests/875/args/modelJson",
      "text_pointers": [
       ""
      ],
@@ -7051,7 +7093,7 @@
      ]
     },
     {
-     "pointer": "/requests/897/args/modelJson",
+     "pointer": "/requests/898/args/modelJson",
      "text_pointers": [
       ""
      ],
@@ -7061,7 +7103,7 @@
      ]
     },
     {
-     "pointer": "/requests/942/args/modelJson",
+     "pointer": "/requests/943/args/modelJson",
      "text_pointers": [
       ""
      ],
@@ -7071,7 +7113,7 @@
      ]
     },
     {
-     "pointer": "/requests/946/args/modelJson",
+     "pointer": "/requests/947/args/modelJson",
      "text_pointers": [
       ""
      ],
@@ -7081,7 +7123,7 @@
      ]
     },
     {
-     "pointer": "/requests/951/args/modelJson",
+     "pointer": "/requests/952/args/modelJson",
      "text_pointers": [
       ""
      ],
@@ -7091,7 +7133,7 @@
      ]
     },
     {
-     "pointer": "/requests/1006/args/modelJson",
+     "pointer": "/requests/1007/args/modelJson",
      "text_pointers": [
       ""
      ],
@@ -7101,7 +7143,7 @@
      ]
     },
     {
-     "pointer": "/requests/1031/args/invocationJson",
+     "pointer": "/requests/1032/args/invocationJson",
      "text_pointers": [
       "/request/model"
      ],
@@ -7111,7 +7153,7 @@
      ]
     },
     {
-     "pointer": "/requests/1042/args/inputManifest/canonical_bytes",
+     "pointer": "/requests/1043/args/inputManifest/canonical_bytes",
      "text_pointers": [
       "/model_basis/model_payload"
      ],
@@ -7122,7 +7164,7 @@
      ]
     },
     {
-     "pointer": "/requests/1098/args/modelJson",
+     "pointer": "/requests/1099/args/modelJson",
      "text_pointers": [
       ""
      ],
@@ -7133,7 +7175,7 @@
      ]
     },
     {
-     "pointer": "/requests/1102/args/modelJson",
+     "pointer": "/requests/1103/args/modelJson",
      "text_pointers": [
       ""
      ],
@@ -7143,7 +7185,7 @@
      ]
     },
     {
-     "pointer": "/requests/1120/args/modelJson",
+     "pointer": "/requests/1121/args/modelJson",
      "text_pointers": [
       ""
      ],
@@ -7153,7 +7195,7 @@
      ]
     },
     {
-     "pointer": "/requests/1132/args/modelJson",
+     "pointer": "/requests/1133/args/modelJson",
      "text_pointers": [
       ""
      ],
@@ -7164,7 +7206,7 @@
      ]
     },
     {
-     "pointer": "/requests/1148/args/modelJson",
+     "pointer": "/requests/1149/args/modelJson",
      "text_pointers": [
       ""
      ],
@@ -7175,7 +7217,7 @@
      ]
     },
     {
-     "pointer": "/requests/1154/args/modelJson",
+     "pointer": "/requests/1155/args/modelJson",
      "text_pointers": [
       ""
      ],
@@ -7186,7 +7228,7 @@
      ]
     },
     {
-     "pointer": "/requests/1177/args/invocationJson",
+     "pointer": "/requests/1178/args/invocationJson",
      "text_pointers": [
       "/request/model"
      ],
@@ -7196,7 +7238,7 @@
      ]
     },
     {
-     "pointer": "/requests/1178/args/modelJson",
+     "pointer": "/requests/1179/args/modelJson",
      "text_pointers": [
       ""
      ],
@@ -7206,7 +7248,7 @@
      ]
     },
     {
-     "pointer": "/requests/1197/args/modelJson",
+     "pointer": "/requests/1198/args/modelJson",
      "text_pointers": [
       ""
      ],
@@ -7216,7 +7258,7 @@
      ]
     },
     {
-     "pointer": "/requests/1201/args/modelJson",
+     "pointer": "/requests/1202/args/modelJson",
      "text_pointers": [
       ""
      ],
@@ -7227,7 +7269,7 @@
      ]
     },
     {
-     "pointer": "/requests/1210/args/inputManifest/canonical_bytes",
+     "pointer": "/requests/1211/args/inputManifest/canonical_bytes",
      "text_pointers": [
       "/model_basis/model_payload"
      ],
@@ -7237,7 +7279,7 @@
      ]
     },
     {
-     "pointer": "/requests/1216/args/modelJson",
+     "pointer": "/requests/1217/args/modelJson",
      "text_pointers": [
       ""
      ],

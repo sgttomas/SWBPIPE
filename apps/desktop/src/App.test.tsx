@@ -634,7 +634,7 @@ describe("SWBPIPE desktop preview", () => {
     // C-120 fix: the demo drops the elbow-placed tee component:C-120 and its 4 intensified rows (P-120 end_i and P-110 end_j, 2 cases); no other row moved. DEL-04-11 REQ-014: + support:SH-140's applied-load row in each of its 2 cases (837 -> 839).
     expect(within(reference).getByTestId("result-family-count-all")).toHaveTextContent("839");
     // C-120 fix: the demo drops the elbow-placed tee component:C-120 and its 4 intensified rows (P-120 end_i and P-110 end_j, 2 cases); no other row moved. DEL-04-11 REQ-014: + support:SH-140's applied-load row in each of its 2 cases (837 -> 839).
-    expect(within(reference).getByTestId("result-page-summary")).toHaveTextContent("Showing 1 to 50 of 839 matching results; page 1 of 17");
+    expect(within(reference).getByTestId("result-page-summary")).toHaveTextContent("Rows 1–50 of 839; page 1 of 17");
     expect(screen.queryByTestId("status-pill-solve-proof")).not.toBeInTheDocument();
     expectNoDeformationOffered();
     const solve = openWorkspaceSection("solve");
@@ -7547,7 +7547,7 @@ describe("SWBPIPE desktop preview", () => {
     expect(renderedReportButton()).toBeDisabled();
     const referenceReportView = render(<ReportPanel model={basis.model} knowledge={await loadDesignKnowledge()} result={basis.result} analysisRun={basis.analysisRun} comparison={buildPreviewComparison(basis)} editorIntents={[]} projectOperation="historical_reference_inspection" projectSummary={savedStoragePacket.project_summary} proposal={proposal} selectedReviewTarget={target} storageCapability={await getLocalStorageCapability()} />);
     const referenceReport = within(referenceReportView.container).getByLabelText("Report packet");
-    expect(within(referenceReport).getByTestId("report-redaction-blocked")).toHaveTextContent("Raw report DOM suppressed by redaction controls");
+    expect(within(referenceReport).getByTestId("report-redaction-blocked")).toHaveTextContent("The packet's details are not listed here");
     expect(within(referenceReport).getByTestId("report-export-link")).toBeInTheDocument();
     referenceReportView.unmount();
 
@@ -7951,9 +7951,10 @@ describe("SWBPIPE desktop preview", () => {
     expect(
       within(results).getByTestId("result-family-count-other").textContent,
     ).toContain("35");
+    // The row id is shown whole in its row's first cell (split into parts only where it may wrap).
     expect(
-      within(results).getByText("result:disp:node-N-140"),
-    ).toBeInTheDocument();
+      within(results).getByTestId("result-row-result:disp:node-N-140").querySelector("td")?.textContent,
+    ).toMatch(/^result:disp:node-N-140/);
     const displayedDisplacement = expectedSource.results.find(row => row.id === "result:disp:node-N-140")!;
     expect(Number.isFinite(displayedDisplacement.value)).toBe(true);
     expect(within(results).getByTestId("result-row-result:disp:node-N-140")).toHaveTextContent(`${displayedDisplacement.value} ${displayedDisplacement.unit}`);
@@ -7964,7 +7965,7 @@ describe("SWBPIPE desktop preview", () => {
     // C-120 fix: the demo drops the elbow-placed tee component:C-120 and its 4 intensified rows (P-120 end_i and P-110 end_j, 2 cases); no other row moved. DEL-04-11 REQ-014: + support:SH-140's applied-load row in each of its 2 cases (837 -> 839).
     expect(
       within(results).getByTestId("result-page-summary").textContent,
-    ).toContain("Showing 1 to 50 of 839 matching results; page 1 of 17");
+    ).toContain("Rows 1–50 of 839; page 1 of 17");
     expect(within(results).getByTestId("previous-result-page")).toBeDisabled();
     expect(within(results).getByTestId("next-result-page")).not.toBeDisabled();
     // C-120 fix: the demo drops the elbow-placed tee component:C-120 and its 4 intensified rows (P-120 end_i and P-110 end_j, 2 cases); no other row moved. DEL-04-11 REQ-014: + support:SH-140's applied-load row in each of its 2 cases (837 -> 839).
@@ -8001,7 +8002,7 @@ describe("SWBPIPE desktop preview", () => {
     ).toContain("102 of 839 results match filter");
     expect(
       within(results).getByTestId("result-page-summary").textContent,
-    ).toContain("Showing 1 to 50 of 102 matching results; page 1 of 3");
+    ).toContain("Rows 1–50 of 102; page 1 of 3");
     expect(
       within(results).getByTestId("result-group-reaction"),
     ).toBeInTheDocument();
@@ -8024,7 +8025,7 @@ describe("SWBPIPE desktop preview", () => {
     // C-120 fix: the demo drops the tee component:C-120 and its 4 intensified stress rows; no other row moved.
     expect(
       within(results).getByTestId("result-page-summary").textContent,
-    ).toContain("Showing 1 to 50 of 292 matching results; page 1 of 6");
+    ).toContain("Rows 1–50 of 292; page 1 of 6");
     expect(
       within(results).getByTestId("result-group-stress"),
     ).toBeInTheDocument();
@@ -8054,7 +8055,7 @@ describe("SWBPIPE desktop preview", () => {
     // C-120 fix: the demo drops the elbow-placed tee component:C-120 and its 4 intensified rows (P-120 end_i and P-110 end_j, 2 cases); no other row moved. DEL-04-11 REQ-014: + support:SH-140's applied-load row in each of its 2 cases (837 -> 839).
     expect(
       within(results).getByTestId("result-page-summary").textContent,
-    ).toContain("Showing 51 to 100 of 839 matching results; page 2 of 17");
+    ).toContain("Rows 51–100 of 839; page 2 of 17");
     expect(
       within(results).getByTestId("result-row-result:disp:node-N-140:rz"),
     ).toBeInTheDocument();
@@ -8065,7 +8066,7 @@ describe("SWBPIPE desktop preview", () => {
     // C-120 fix: the demo drops the elbow-placed tee component:C-120 and its 4 intensified rows (P-120 end_i and P-110 end_j, 2 cases); no other row moved. DEL-04-11 REQ-014: + support:SH-140's applied-load row in each of its 2 cases (837 -> 839).
     expect(
       within(results).getByTestId("result-page-summary").textContent,
-    ).toContain("Showing 1 to 50 of 839 matching results; page 1 of 17");
+    ).toContain("Rows 1–50 of 839; page 1 of 17");
 
     fireEvent.change(within(results).getByTestId("result-filter-input"), {
       target: { value: "torsional-shear" },
@@ -8076,7 +8077,7 @@ describe("SWBPIPE desktop preview", () => {
     ).toContain("40 of 839 results match filter");
     expect(
       within(results).getByTestId("result-page-summary").textContent,
-    ).toContain("Showing 1 to 40 of 40 matching results; page 1 of 1");
+    ).toContain("Rows 1–40 of 40; page 1 of 1");
     expect(
       within(results).getByTestId("result-group-stress"),
     ).toBeInTheDocument();
@@ -8108,7 +8109,7 @@ describe("SWBPIPE desktop preview", () => {
     // C-120 fix: the demo drops the tee component:C-120; 2 of its intensified rows (header P-120 end_i, one per case) matched pipe-P-120.
     expect(
       within(results).getByTestId("result-page-summary").textContent,
-    ).toContain("Showing 1 to 50 of 154 matching results; page 1 of 4");
+    ).toContain("Rows 1–50 of 154; page 1 of 4");
     expect(
       within(results).getByTestId("result-row-result:force:pipe-P-120:axial"),
     ).toBeInTheDocument();
@@ -8618,7 +8619,7 @@ describe("SWBPIPE desktop preview", () => {
         }),
       ]),
     );
-    expect(screen.getByTestId("report-redaction-blocked")).toHaveTextContent("Raw report DOM suppressed by redaction controls");
+    expect(screen.getByTestId("report-redaction-blocked")).toHaveTextContent("The packet's details are not listed here");
     const native = buildNativePackageReview({ ...basis, editorIntents: [], modelHash: await computeModelHash(model), projectSummary: null, proposal: null, selectedReviewTarget: null, storageCapability: null });
     expect(native.manifest.package_members).toHaveLength(10);
     expect(native.validation_report.model_hash_status).toBe("computed_local_preview_sha256");
@@ -9010,7 +9011,7 @@ describe("SWBPIPE desktop preview", () => {
     const reportView = render(<ReportPanel model={model} knowledge={knowledge} result={stored} analysisRun={null} comparison={null} editorIntents={[]} projectOperation="reference_inspection" projectSummary={null} proposal={preservedProposal} selectedReviewTarget={target} storageCapability={null} />);
     const report = within(reportView.container).getByLabelText("Report packet");
     expect(within(report).getByTestId("report-redaction-blocked")).toHaveTextContent(
-      "Raw report DOM suppressed by redaction controls",
+      "The packet's details are not listed here",
     );
     expect(within(report).queryByTestId("report-selected-review-target")).not.toBeInTheDocument();
     expect(within(report).getByTestId("report-export-link")).toBeInTheDocument();

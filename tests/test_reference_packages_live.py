@@ -42,9 +42,11 @@ LIVE_CHECKS = {
         ("generators/demo_friction_preload_reference.py", "--check-live"), (R.DEMO_MODEL, R.FRICTION_REVERSAL_TEST),
         whole=((R.DEMO_MODEL, "ee695f4a6b4e5006fbc2eeb51c6c0fb80197d32cdb331b0fd36d7c37e11e34dc"),
                (R.FRICTION_REVERSAL_TEST, "1234030ce58270ef98f311ed58c13b6ce85504819d04adac6a50a8d408507dd0"))),
-    "reference_system_generated_loads": LiveCheck(
+    # The successor of the frozen reference_system_generated_loads, whose staged inputs still stand for its output; the
+    # live comparison moved to the successor when the fixture's node labels and condition_set_ref moved on.
+    "reference_system_generated_loads_r2": LiveCheck(
         ("generators/rsgl_reference.py", "--check-live"), (R.REFERENCE_FIXTURE,),
-        whole=((R.REFERENCE_FIXTURE, "efe17ce6443b3b7df1f95c8cff6c7ab6611563c9c72a50201875c64db277000b"),)),
+        whole=((R.REFERENCE_FIXTURE, "0ba758a876b70118cbdffbf356e89abfd7d0040dd7a47608bc364ec3e424f902"),)),
 }
 
 # A live check compares part of its source: the leaves of a model document that the derivation reads, or the lines
@@ -318,7 +320,7 @@ DRIFTS = {
     ("demo_friction_reversal_preload", R.FRICTION_REVERSAL_TEST): (
         _another_number_in_a_row, _a_seventh_row, _a_comment_in_the_table, _a_commented_copy_and_a_changed_table,
         _a_second_declaration_behind_an_attribute, _a_closing_line_with_more_on_it),
-    ("reference_system_generated_loads", R.REFERENCE_FIXTURE): (
+    ("reference_system_generated_loads_r2", R.REFERENCE_FIXTURE): (
         _a_reference_node_moved, _another_valve_weight, _a_reference_boolean_where_a_number_was),
 }
 
@@ -372,9 +374,9 @@ def test_a_source_the_generator_does_not_name_fails_its_declaration(monkeypatch)
 
 
 def test_a_change_outside_the_reference_system_members_passes_the_leaf_check_and_fails_the_digest(tmp_path):
-    """Both sides for reference_system_generated_loads: a load case appended outside the four compared members
+    """Both sides for reference_system_generated_loads_r2: a load case appended outside the four compared members
     passes the leaf check (exit 0) and fails the whole-file digest."""
-    name, source = "reference_system_generated_loads", R.REFERENCE_FIXTURE
+    name, source = "reference_system_generated_loads_r2", R.REFERENCE_FIXTURE
     root = _copy_of_the_tree_the_live_check_reads(tmp_path, name)
     assert not whole_problems(name, root)
     (root / source).write_text(_a_load_case_appended((root / source).read_text(encoding="utf-8")), encoding="utf-8")

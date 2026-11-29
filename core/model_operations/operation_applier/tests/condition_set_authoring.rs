@@ -477,7 +477,9 @@ fn create_load_case_admits_a_use_under_the_same_judgement() {
 }
 
 /// Route admission: contents density and pressure-free pressure are refused;
-/// every use on a document with a pressure contract is refused (S4).
+/// on a document with a pressure contract every use of a case that is not a
+/// hydrostatic test is refused (S4); a test case's contents selection is
+/// admitted, in `hydrostatic_test_authoring.rs`.
 #[test]
 fn the_exact_route_and_contents_refusals() {
     let model = with_refs(with_sets(&[set_a()]), &[("P1", "cs:a"), ("P2", "cs:a"), ("P3", "cs:a")]);

@@ -232,6 +232,10 @@ PACKAGES: dict[str, Package] = {
         "rs_ope_ref_reference.py", deliverables="DEL-09-01",
         members=_generated("generators/rs_ope_ref_reference.py",
                            "its file table: SHA256SUMS hashes every other file of the package")),
+    "reference_system_arrangement": _plain(
+        "rs_arrangement_reference.py", deliverables="DEL-09-01",
+        members=_generated("generators/rs_arrangement_reference.py",
+                           "its file table: SHA256SUMS hashes every other file of the package")),
     "rt_a3_s6": _plain("rt_a3_s6_reference.py", *PE_ALL, deliverables="DEL-04-07"),
     "rt_a3_constant_effort": _plain("rt_a3_constant_effort_reference.py", "--check", deliverables="DEL-04-07"),
     "rt_a3_nonlinear": _plain("rt_a3_nonlinear_reference.py", "--check", deliverables="DEL-04-07"),
@@ -477,6 +481,7 @@ PACKAGES: dict[str, Package] = {
     # reference_system_pending_cases (the reference for EQ-6). Its default check reads the model members it staged
     # from REFERENCE_FIXTURE; tests/test_reference_packages_live.py runs its live check (--check-live).
     "reference_system_generated_loads": _plain("rsgl_reference.py", deliverables="DEL-05-01, DEL-09-01"),
+    "reference_system_generated_loads_r2": _plain("rsgl_reference.py", deliverables="DEL-05-01, DEL-09-01"),
     "snubber_static": _plain("snubber_static_reference.py", deliverables="DEL-04-10"),
     # Supplements the inline EXPECTED table of FRICTION_REVERSAL_TEST, not a package, so it has no sibling entry.
     "demo_friction_reversal_preload": _plain(

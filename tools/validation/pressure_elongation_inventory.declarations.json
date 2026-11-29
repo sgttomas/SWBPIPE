@@ -183,7 +183,7 @@
    },
    "pinned_by": [
     "tests/test_reference_system_fixture.py",
-    "tools/validation/test_reference_system_ledger.py",
+    "tests/test_reference_system_records.py",
     "core/product_physics/tests/rt_a3_s6_reference_system.rs",
     "core/product_physics/tests/rt_a3_reducer_2b_reference_system.rs"
    ],
@@ -458,6 +458,27 @@
    "anchor": {
     "kind": "excluded",
     "reason": "the model is held inside the input manifest of package-request witness inputs, beside the render inputs that hold it as intake text"
+   }
+  },
+  {
+   "id": "report_by_handle_desktop_refusals",
+   "paths": [
+    "fixtures/reports/invented/report_by_handle_vectors/desktop_refusals.json"
+   ],
+   "producer": {
+    "kind": "ts_test",
+    "path": "apps/desktop/src/features/report/reportByHandleVectors.test.ts",
+    "write": "its write mode (OPENPIPESTRESS_WRITE_REPORT_BY_HANDLE_VECTORS), carrying the exact run of the pressure replay pair whole: the hand-authored model with its committed sparse result replayed",
+    "switch_plumbed": false,
+    "switch_route": "apply the selected setting to the hand-authored fixtures/model_operations/exact_pressure_authoring_model.json, regenerate fixtures/results/pressure_connected_ui_mechanics_sparse.json from that model, then rerun this writer"
+   },
+   "pinned_by": [
+    "apps/desktop/src/features/report/reportByHandleVectors.test.ts",
+    "core/reporting/report_package/tests/report_members_parity.rs"
+   ],
+   "anchor": {
+    "kind": "excluded",
+    "reason": "the model is held inside a carried run's session and its input manifest, beside the desktop's refusal codes for changed sessions; the vector is compared for refusal codes and is not solved"
    }
   },
   {

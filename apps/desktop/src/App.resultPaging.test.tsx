@@ -16,8 +16,8 @@ import type { MechanicsResult } from "./types";
 // or it lands after the click and silently undoes it.
 
 // C-120 fix: the demo drops the elbow-placed tee component:C-120 and its 4 intensified rows (841 -> 837; still 17 pages). DEL-04-11 REQ-014: + support:SH-140's applied-load row in each of its 2 cases (837 -> 839; still 17 pages).
-const PAGE_ONE = "Showing 1 to 50 of 839 matching results; page 1 of 17";
-const PAGE_TWO = "Showing 51 to 100 of 839 matching results; page 2 of 17";
+const PAGE_ONE = "Rows 1–50 of 839; page 1 of 17";
+const PAGE_TWO = "Rows 51–100 of 839; page 2 of 17";
 
 function openWorkspaceSection(section: "solve"): HTMLElement {
   fireEvent.click(screen.getByTestId("menu-view"));

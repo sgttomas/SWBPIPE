@@ -437,6 +437,24 @@
     await journey.step("first-open", "The application as first opened, with its demonstration model");
     await journey.step("run", "Run pressed on the demonstration model", pressRun);
     await journey.step("solve-progress", "The solve's progress, once it ended", awaitSolve);
+    await journey.step("solve-progress-details", "The ended solve's Details opened", async () => {
+      const details = byTestId("solve-progress-details");
+      if (!visible(details)) return "no Details on the card";
+      details.open = true;
+      await sleep(300);
+      return `${details.querySelectorAll("li").length} event(s)`;
+    });
+    await journey.step("solve-progress-escape", "Escape pressed on the ended solve card's Close, then where focus went", async () => {
+      if (!visible(byTestId("solve-progress-panel"))) return "the card is not open";
+      const close = byTestId("solve-progress-close");
+      if (!visible(close)) return "the card shows no Close";
+      close.focus();
+      close.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+      await sleep(300);
+      const focused = document.activeElement;
+      const where = focused === document.body || !focused ? "the page's body" : focused.getAttribute("data-testid") || focused.getAttribute("aria-label") || focused.tagName;
+      return `${visible(byTestId("solve-progress-panel")) ? "the card stayed open" : "the card closed"}; focus on ${where}`;
+    });
     await journey.step("results-stage", "The Results stage as first shown", async () => {
       await openStage("results");
       await waitFor("the results table's rows", () => document.querySelector('[data-testid^="result-row-"]'), T.step);
@@ -525,6 +543,33 @@
     return `${status} ${served.window_label} ${served.kind}: wrapper ${served.wrapper_served ? "served" : "not served"}, document served (${served.document_byte_count} B, SHA-256 ${served.document_sha256_hex}, the render's); closed ${closed.join(", ")}`;
   }
 
+  // Render report with its defaults (the local-private box clear), as a person first presses it: one picture while it
+  // works, one when it has settled, and one of the Report packet column beside it.
+  async function renderDefault(journey) {
+    await journey.step("render-default-working", "Render report pressed with its defaults: the window while it works", async () => {
+      const intent = await control("rendered-report-local-private-intent", { timeoutMs: T.step });
+      if (intent.checked) { intent.click(); await waitFor("the local-private intent cleared", () => !byTestId("rendered-report-local-private-intent")?.checked, T.ui); }
+      const render = await control("rendered-report-render", { timeoutMs: T.step });
+      await scrollTo(render, "center");
+      render.click();
+      await sleep(400);
+      return text("rendered-report-render") ?? "";
+    });
+    await journey.step("render-default", "Render report with its defaults: what the window says", async () => {
+      await waitFor("the render settled", () => !/Rendering/.test(byTestId("rendered-report-render")?.textContent ?? "")
+        && (byTestId("rendered-report-hash") || byTestId("rendered-report-error") || byTestId("rendered-report-route") || byTestId("rendered-report-redaction-summary")), T.save);
+      const said = byTestId("rendered-report-withheld") ?? byTestId("rendered-report-redaction-summary") ?? byTestId("rendered-report-hash");
+      if (said) await scrollTo(said, "center");
+      return said?.textContent?.replace(/\s+/g, " ").trim().slice(0, 400) ?? "";
+    });
+    await journey.step("report-packet", "The Report packet column beside it", async () => {
+      const packet = byTestId("report-panel");
+      if (!visible(packet)) return "not on screen";
+      await scrollTo(packet, "start");
+      return text("report-redaction-blocked") ?? "";
+    });
+  }
+
   // B. The report, from the Review stage to a saved package.
   async function report(journey, plan) {
     await journey.step("run", "Run pressed on the demonstration model", pressRun);
@@ -547,6 +592,7 @@
       const composer = await control("report-composer", { timeoutMs: T.step });
       await scrollTo(composer, "start");
     });
+    await renderDefault(journey);
     await journey.step("render", "Render, local private", async () => {
       const intent = await control("rendered-report-local-private-intent", { timeoutMs: T.step });
       if (!intent.checked) { intent.click(); await waitFor("the local-private intent ticked", () => byTestId("rendered-report-local-private-intent")?.checked, T.ui); }
@@ -690,8 +736,17 @@
     });
   }
 
-  // D. The reference system, opened as a model document and solved.
+  // D. The reference system, opened as a model document and solved, then read as DEL-07-06 AC-007 "Review and export
+  // results" asks: the largest displacement and support load found and chosen, a case's reaction table ordered by
+  // value (its first and last pages) and exported to CSV.
   async function referenceSystem(journey, plan) {
+    const flat = (element) => (element?.textContent ?? "").replace(/\s+/g, " ").trim();
+    const rowIds = () => [...document.querySelectorAll('tr[data-testid^="result-row-"]')].map((row) => row.getAttribute("data-testid").slice("result-row-".length));
+    const firstRowText = () => { const row = document.querySelector('tr[data-testid^="result-row-"]'); return row ? flat(row).slice(0, 240) : "no row"; };
+    const rowsSettled = async (label, before) => {
+      await waitFor(label, () => !byTestId("result-page-reading") && document.querySelector('tr[data-testid^="result-row-"]') && rowIds().join() !== before ? true : null, T.step);
+      await sleep(300);
+    };
     await journey.step("first-open", "The application as first opened");
     await openPrepared(journey, plan, "the reference system");
     await journey.step("run", "Run pressed on the reference system", pressRun);
@@ -701,32 +756,135 @@
       return outcome?.completed ?? "still running";
     });
     await journey.step("solved", "The solve, once it ended", awaitSolve);
-    await journey.step("results-stage", "The Results stage after the solve", async () => {
+    await journey.step("results-stage", "The Results stage as first shown", async () => {
       await openStage("results");
       await waitFor("the results table's rows", () => document.querySelector('[data-testid^="result-row-"]'), T.step);
-    });
-    await journey.step("standing", "The result's standing, as the window states it", async () => {
-      const standing = await control("numerical-result-standing", { timeoutMs: T.ui });
-      await scrollTo(standing, "center");
-      return standing.textContent.replace(/\s+/g, " ").trim().slice(0, 300);
+      return text("results-headline") ?? "the stage shows no headline values";
     });
     await journey.step("health-line", "The numerical health line", async () => {
       const line = await control("numerical-health-header-line", { timeoutMs: T.ui });
       await scrollTo(line, "center");
       return line.textContent.replace(/\s+/g, " ").trim().slice(0, 300);
     });
-    await journey.step("results", "The results table", async () => {
-      const row = document.querySelector('[data-testid^="result-row-"]');
-      if (row) await scrollTo(row, "start");
-      return text("result-filter-summary") ?? "";
+    await journey.step("headline", "The largest values the stage opens on", async () => {
+      const headline = await control("results-headline", { timeoutMs: T.ui });
+      await scrollTo(headline, "center");
+      return ["displacement", "support-force", "support-moment"].map((item) => text(`results-headline-${item}`)).join(" | ");
     });
-    await journey.scrolled("results", "The Results stage", 3);
+    await journey.step("standing", "The result's standing, its disclosure opened", async () => {
+      // The disclosure, where the route folds its standing, is opened by its summary, as a person opens it.
+      const details = byTestId("result-standing-details");
+      if (details && visible(details) && !details.open) { acting(details.querySelector(":scope > summary"), "result-standing-details summary").click(); await settle(); }
+      const standing = await control("numerical-result-standing", { timeoutMs: T.ui });
+      await scrollTo(details ?? standing, "start");
+      return standing.textContent.replace(/\s+/g, " ").trim().slice(0, 300);
+    });
+    await journey.step("largest-displacement", "The largest displacement chosen: its node selected, its row in the displacement extremes", async () => {
+      await closeOverlays();
+      const headline = await control("results-headline", { timeoutMs: T.ui });
+      await scrollTo(headline, "center");
+      await press("results-headline-displacement-show");
+      await sleep(600);
+      return `${text("results-headline-displacement")}; selection: ${text("status-selection") ?? "none shown"}`;
+    });
+    await journey.step("largest-displacement-in-viewport", "The chosen node in the viewport (Both view)", async () => {
+      const both = byTestId("view-switch-both");
+      if (both && both.getAttribute("aria-pressed") !== "true") await press("view-switch-both");
+      return text("status-selection") ?? "";
+    });
+    await journey.step("largest-support-force", "The largest support force chosen: its support selected, its rows in the support load summary", async () => {
+      const headline = await control("results-headline", { timeoutMs: T.ui });
+      await scrollTo(headline, "center");
+      await press("results-headline-support-force-show");
+      await sleep(600);
+      return `${text("results-headline-support-force")}; selection: ${text("status-selection") ?? "none shown"}; summary: ${text("support-load-position") ?? ""}`;
+    });
+    for (const [which, label] of [["support-force", "support"], ["displacement", "node"]]) {
+      await journey.step(`largest-${which}-table-view`, `The largest ${which.replace("-", " ")} chosen again in the Table view: its ${label}'s row and value in view`, async () => {
+        const table = byTestId("view-switch-table");
+        if (table && table.getAttribute("aria-pressed") !== "true") await press("view-switch-table");
+        const headline = await control("results-headline", { timeoutMs: T.ui });
+        await scrollTo(headline, "center");
+        await press(`results-headline-${which}-show`);
+        await sleep(600);
+        const cell = document.querySelector(`${which === "displacement" ? ".displacement-extremes" : ".support-load-summary"} td[data-focused="true"]`);
+        return cell ? `cell: ${cell.textContent.replace(/\s+/g, " ").trim()}; row: ${cell.closest("tr").textContent.replace(/\s+/g, " ").trim().slice(0, 200)}` : "no chosen cell shown";
+      });
+    }
+    await journey.step("back-to-both", "The Both view again", async () => {
+      const both = byTestId("view-switch-both");
+      if (both && both.getAttribute("aria-pressed") !== "true") await press("view-switch-both");
+    });
+    await journey.step("reaction-table", "The results table: the Reaction rows of one load case", async () => {
+      const before = rowIds().join();
+      await press("result-family-reaction");
+      await rowsSettled("the Reaction rows", before);
+      const select = await control("results-navigator-case-select");
+      const option = [...select.options].find((item) => /\bRS-OPE\b(?!-)/.test(item.textContent)) ?? [...select.options].find((item) => item.value !== "all");
+      if (!option) throw new Error("the case list offers no load case");
+      const prior = rowIds().join();
+      setValue(select, option.value);
+      await rowsSettled(`the rows of ${option.textContent}`, prior);
+      await scrollTo(select, "start");
+      return `${option.textContent}: ${text("result-filter-summary")}; ${text("result-page-summary")}`;
+    });
+    await journey.step("reaction-sorted", "The case's reactions ordered by value, largest magnitude first: the first page", async () => {
+      const sort = await control("result-sort");
+      const prior = rowIds().join();
+      setValue(sort, "magnitude_descending");
+      await rowsSettled("the rows in order of magnitude", prior);
+      const table = document.querySelector('tr[data-testid^="result-row-"]')?.closest("table");
+      if (table) await scrollTo(table, "start");
+      return `${text("result-page-summary")}; first row: ${firstRowText()}; ${text("result-sort-rule") ?? ""}`;
+    });
+    await journey.step("reaction-sorted-last-page", "The same order, its last page", async () => {
+      for (let guard = 0; guard < 400; guard += 1) {
+        const next = byTestId("next-result-page");
+        if (!next || next.disabled) break;
+        const prior = rowIds().join();
+        await press("next-result-page");
+        await rowsSettled("the next page", prior);
+      }
+      const rows = document.querySelectorAll('tr[data-testid^="result-row-"]');
+      const last = rows[rows.length - 1];
+      if (last) await scrollTo(last, "end");
+      return `${text("result-page-summary")}; last row: ${last ? flat(last).slice(0, 240) : "none"}`;
+    });
+    await journey.step("reaction-csv", "Export CSV of the case's reactions (saved by the app to the throwaway home's Downloads)", async () => {
+      const id = "result-group-reaction-export-csv";
+      const button = await control(id, { timeoutMs: T.ui });
+      await scrollTo(button, "center");
+      const prior = text(`${id}-status`);
+      acting(button, id).click();
+      const status = await waitFor(`${id} saved`, () => {
+        const now = text(`${id}-status`);
+        return now && now !== prior && /^(Saved |CSV export did not complete|Downloaded )/.test(now) ? now : null;
+      }, T.save);
+      return status;
+    });
     await journey.step("report", "The Review stage's Report tab", async () => {
       await openStage("review");
       await waitFor("the report panel", () => byTestId("rendered-report-panel") || byTestId("report-panel"), T.step);
       return text("report-package-source-unavailable") ?? text("rendered-report-precondition") ?? "";
     });
-    await journey.scrolled("report", "The Report tab", 4);
+    await journey.scrolled("report", "The Report tab", 2);
+    await renderDefault(journey);
+    await journey.step("render-private", "Render, local private", async () => {
+      const intent = await control("rendered-report-local-private-intent", { timeoutMs: T.step });
+      if (!intent.checked) { intent.click(); await waitFor("the local-private intent ticked", () => byTestId("rendered-report-local-private-intent")?.checked, T.ui); }
+      const render = await control("rendered-report-render", { timeoutMs: T.step });
+      await scrollTo(render, "center");
+      render.click();
+      await waitFor("the render's outcome", () => byTestId("rendered-report-hash") || byTestId("rendered-report-error") || byTestId("rendered-report-route"), T.save);
+      await waitFor("the render settled", () => !/Rendering/.test(byTestId("rendered-report-render")?.textContent ?? ""), T.save);
+      const error = text("rendered-report-error");
+      if (error) throw new Error(`the render was refused: ${error}`);
+      return text("rendered-report-hash") ?? "";
+    });
+    await journey.step("preview", "The rendered report's preview", async () => {
+      const preview = await control("rendered-report-preview", { timeoutMs: T.ui });
+      await scrollTo(preview, "start");
+    });
   }
 
   const JOURNEYS = { "solve-and-results": solveAndResults, report, exports: exportsPage, "reference-system": referenceSystem, "prepared-project": preparedProject, "refused-stored-run": refusedStoredRun };

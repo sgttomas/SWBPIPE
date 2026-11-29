@@ -651,7 +651,7 @@ test("R2 browser smoke covers authoring, explicit reference results, and qualifi
   await page.getByTestId("result-family-reaction").click();
   await expect(page.getByTestId("result-filter-summary")).toContainText("102 of 837 results match filter");
   await expect(page.getByTestId("result-page-summary")).toContainText(
-    "Showing 1 to 50 of 102 matching results; page 1 of 3"
+    "Rows 1–50 of 102; page 1 of 3"
   );
   await expect(page.getByTestId("result-row-result:support-action:10:load:L-100:13:support:S-120:Fz")).toBeVisible();
   await page.getByTestId("result-family-all").click();
@@ -660,7 +660,7 @@ test("R2 browser smoke covers authoring, explicit reference results, and qualifi
   // C-120 fix: 2 of the tee's intensified rows (header P-120 end_i, one per case) matched pipe-P-120 (156 -> 154).
   await expect(page.getByTestId("result-filter-summary")).toContainText("154 of 837 results match filter");
   await expect(page.getByTestId("result-page-summary")).toContainText(
-    "Showing 1 to 50 of 154 matching results; page 1 of 4"
+    "Rows 1–50 of 154; page 1 of 4"
   );
   await expectWorkspaceStatusClearOfTarget(page, "result-row-result:force:pipe-P-120:axial");
   const inspectorBeforeReferenceSelection = await page.getByTestId("property-inspector").textContent();

@@ -16,9 +16,8 @@
  * here. A step whose list is still being read waits for it; a reply for a step, filter or result
  * that is no longer current is discarded. A group's CSV is written through the native stream in
  * pages (`resultGroupCsvStream`), byte for byte the CSV the full rows would give. */
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { awaitsSolveFirstPage, cancelSolveFirstPage, markSolveFirstPageCommitted } from "../../services/solveTimeline";
-import { QuantityReadout } from "../display-units";
 import { CsvExportControl } from "../result-export/CsvExportControl";
 import { CSV_SOFTWARE_VERSION, csvAnalysisRoute, csvModelHash, csvResultHash } from "../result-export/csvProvenance";
 import { CSV_NOT_RECORDED } from "../result-export/csvTable";
@@ -27,12 +26,14 @@ import { displayConversionBasis, ENDPOINT_PAIR_CSV_KIND, endpointPairCsv, result
 import { resultGroupCsvStream } from "./resultGroupCsvStream";
 import { canSurfaceRevealNow } from "../workspace/surfaceReveal";
 import { useDisplayQuantityResolver, type DisplaySourceQuantity } from "../display-units";
-import { hangerPreloadStanding } from "./hangerPreload";
+import { ResultQualifications } from "./ResultQualifications";
 import { knownSemanticNotices, PREVIEW_ALONG_DIRECTION_KIND, resultRowLabel } from "./knownSemanticLimitations";
 import { BOUNDARY_SENTENCE, NUMERICAL_HEALTH_STATE_TEXT } from "./numericalHealthText";
 import { nativeSupportStates, numericalHealthLead, ordinarySolveLead, recoveredCaseIds } from "./integrityStatus";
 import { gatedState, numericalHealthView, parseNumericalHealth, rowHealthState, type NumericalHealthLocation, type NumericalHealthView } from "./numericalHealth";
-import { ALL_CASES, isNavigatorExcludedTarget, navigatorKeyStep, stepIndex, type NavigatorAxis, type NavigatorCase } from "./resultsNavigator";
+import { ALL_CASES, isNavigatorExcludedTarget, navigatorKeyStep, rowCaseLabel, stepIndex, type NavigatorAxis, type NavigatorCase } from "./resultsNavigator";
+import type { ResultSortOrder } from "./resultSort";
+import { BreakableRef, ResultExactValueNote, ResultStandingDisclosure, ResultValueReadout, storedValueText } from "./resultTableParts";
 import { mechanicsGaps } from "./resultInterpretation";
 import type { ResultsViewRequest } from "./ResultsPanel";
 import {
@@ -123,6 +124,27 @@ type PageState =
   | { status: "ready"; key: string; total: number; offset: number; rows: readonly DetailRow[]; labels: RowLabels }
   | { status: "refused"; key: string; text: string };
 
+/** One page of `limit` rows from `offset`, whole. A native page stops early (`truncated`) rather
+ * than pass the response's byte limit. That can happen near the cap: the response budgets its
+ * framing as well as the rows, so a source of 67,107,913 bytes under the 64 MiB limit returned 49 of
+ * 50 rows. The panel never shows such a page as if it were full: it asks again from the row after
+ * the last one returned until the page holds `limit` rows or the rows end. Pages stay fixed at
+ * `limit` rows, and "Rows a–b of n; page i of k" stays true. A reply that cannot be part of one
+ * page (a continuation with no rows before the page is full and the rows have ended, or a total
+ * that changes between the answers) is refused, so no rows are shown under a wrong count. */
+export async function readWholePage(result: NativeResult, filter: DetailFilter, offset: number, limit: number, sort: ResultSortOrder): Promise<{ total: number; offset: number; rows: readonly DetailRow[] }> {
+  const first = await queryNativeRows(result, filter, offset, limit, sort);
+  let rows: readonly DetailRow[] = first.rows;
+  let read = first;
+  while (read.truncated && rows.length < limit && offset + rows.length < first.total) {
+    read = await queryNativeRows(result, filter, offset + rows.length, limit - rows.length, sort);
+    if (read.total !== first.total) throw new Error(`the row count changed between the answers of one page (${first.total}, then ${read.total})`);
+    if (read.rows.length === 0) throw new Error(`a page's continuation from row ${offset + rows.length + 1} returned no rows before the rows ended`);
+    rows = [...rows, ...read.rows];
+  }
+  return { total: first.total, offset: first.offset, rows };
+}
+
 export function NativeResultsPanel({
   result,
   analysisRun,
@@ -137,9 +159,12 @@ export function NativeResultsPanel({
   model = null,
   exportAnalysisRun = null,
   runIdentityKey = null,
-  recordedTableRead = null
+  recordedTableRead = null,
+  headline = null
 }: {
   result: NativeResult;
+  /** The headline numbers (`ResultsHeadline`), under the numerical-health line. */
+  headline?: ReactNode;
   /** RT-A4 §10.4: a reopened run recorded before RT-A4 names the registry table it was read under
    * (the native reopen's, which this handle's native readers read under); the panel then classifies
    * and states it as read under that table, labelled as-recorded. A table other than the handle's is
@@ -177,6 +202,8 @@ export function NativeResultsPanel({
   const [familyFilter, setFamilyFilter] = useState<string>("all");
   const [caseFilter, setCaseFilter] = useState<string>(ALL_CASES);
   const [pageSize, setPageSize] = useState<number>(DEFAULT_RESULT_PAGE_SIZE);
+  // The table's order (`resultSort.ts`), asked of the native query; the CSV keeps publication order.
+  const [sortOrder, setSortOrder] = useState<ResultSortOrder>("publication");
   const [pagePosition, setPagePosition] = useState<{ viewKey: string; index: number }>({ viewKey, index: 0 });
   const pageIndex = pagePosition.viewKey === viewKey ? pagePosition.index : 0;
   const setPageIndex = (next: number | ((current: number) => number)) => setPagePosition((current) => {
@@ -209,18 +236,18 @@ export function NativeResultsPanel({
     selectionEntity: selectionOnly ? selectionEntityId : null
   }), [filterText, familyFilter, activeFrame, activeCase, kindFilter, selectionOnly, selectionEntityId]);
   const filterKey = JSON.stringify(filter);
-  const requestKey = `${custody.jobId}\u0000${filterKey}\u0000${pageIndex}\u0000${pageSize}`;
+  const requestKey = `${custody.jobId}\u0000${filterKey}\u0000${pageIndex}\u0000${pageSize}\u0000${sortOrder}`;
   const [pageState, setPageState] = useState<PageState>({ status: "reading" });
   useEffect(() => {
     if (selectionOnlyWithoutEntity) return;
     let live = true;
     (async () => {
-      let read = await queryNativeRows(result, filter, pageIndex * pageSize, pageSize);
+      let read = await readWholePage(result, filter, pageIndex * pageSize, pageSize, sortOrder);
       // The native query returns an empty page past the end; the panel shows the last page, as
       // `paginateResults` clamps a page index from the row count.
       if (read.rows.length === 0 && read.total > 0) {
         const last = Math.max(0, Math.ceil(read.total / pageSize) - 1);
-        read = await queryNativeRows(result, filter, last * pageSize, pageSize);
+        read = await readWholePage(result, filter, last * pageSize, pageSize, sortOrder);
         if (live) setPageIndex(last);
       }
       const outcomes = read.rows.length ? await semanticsOf(read.rows.map((entry) => entry.ordinal)) : [];
@@ -277,7 +304,7 @@ export function NativeResultsPanel({
             id: item.id, category: chunkLabels.category(item), label: (labelSource && resultRowLabel(item, labelSource as never, recordedTableRead)) || "",
             health: state ? NUMERICAL_HEALTH_STATE_TEXT[state] : "", withheld: kindFilter?.withheld[item.id] ?? "",
             componentBody: item.component_body ? `reference section of component body ${item.component_body.component_ref}` : "",
-            entity: item.entity_ref, location: item.metadata?.location ?? "summary", frame: frameLabel(resultFrame(item)), quantity,
+            entity: item.entity_ref, caseLabel: rowCaseLabel(item), location: item.metadata?.location ?? "summary", frame: frameLabel(resultFrame(item)), quantity,
             display: await displayResolver.resolve(quantity)
           });
         }
@@ -359,14 +386,18 @@ export function NativeResultsPanel({
   const selectedRow = selected?.row ?? null;
   // The navigator's support or element: the one a step chose, else the session's. A newly selected
   // result row, or a new selection, made anywhere moves it (once its row is read); a new run clears it.
-  const [tracked, setTracked] = useState(() => ({ entity: selectionEntityId, selection: selectionEntityId, resultId: null as string | null, viewKey }));
+  // `fromSelection`: the entity is the model selection made elsewhere (see `ResultsPanel`).
+  const [tracked, setTracked] = useState(() => ({ entity: selectionEntityId, fromSelection: true, selection: selectionEntityId, resultId: null as string | null, viewKey }));
   let navEntity = tracked.entity;
+  let navFromSelection = tracked.fromSelection;
   if ((tracked.selection !== selectionEntityId || tracked.resultId !== selectedResultId || tracked.viewKey !== viewKey) && !(tracked.resultId !== selectedResultId && selectedPending)) {
     let entity = tracked.viewKey !== viewKey ? null : tracked.entity;
-    if (tracked.resultId !== selectedResultId && selectedRow) entity = selectedRow.entity_ref;
-    else if (tracked.selection !== selectionEntityId) entity = selectionEntityId;
+    let fromSelection = tracked.viewKey !== viewKey ? false : tracked.fromSelection;
+    if (tracked.resultId !== selectedResultId && selectedRow) { entity = selectedRow.entity_ref; fromSelection = false; }
+    else if (tracked.selection !== selectionEntityId) { entity = selectionEntityId; fromSelection = true; }
     navEntity = entity;
-    setTracked({ entity, selection: selectionEntityId, resultId: selectedResultId, viewKey });
+    navFromSelection = fromSelection;
+    setTracked({ entity, fromSelection, selection: selectionEntityId, resultId: selectedResultId, viewKey });
   }
   const entityAt = navEntity === null || !navigatorRead ? -1 : navigatorRead.entities.indexOf(navEntity);
   // The current row: the selected row when it is the entity's and the filters admit it, else the
@@ -384,9 +415,10 @@ export function NativeResultsPanel({
   const [endNotice, setEndNotice] = useState<string | null>(null);
   const [reveal, setReveal] = useState<{ rowId: string; focus: boolean } | null>(null);
   // A step's reply applies only while it is the latest step, on the same result and filters.
-  const latest = useRef({ step: 0, navigatorKey, result, mounted: true });
+  const latest = useRef({ step: 0, navigatorKey, result, sortOrder, mounted: true });
   latest.current.navigatorKey = navigatorKey;
   latest.current.result = result;
+  latest.current.sortOrder = sortOrder;
   useEffect(() => {
     latest.current.mounted = true;
     return () => { latest.current.mounted = false; };
@@ -411,7 +443,9 @@ export function NativeResultsPanel({
    * destination has none, to that step's own button. */
   async function follow(entity: string | null, filterAt: DetailFilter, focus: NavigatorStep | null, step: number) {
     const expected = `${custody.jobId}\u0000${JSON.stringify(filterAt)}`;
-    const current = () => latest.current.mounted && latest.current.step === step && latest.current.result === result && latest.current.navigatorKey === expected;
+    // A step's reply is for the order it was taken in: a change of order during the step discards it.
+    const order = sortOrder;
+    const current = () => latest.current.mounted && latest.current.step === step && latest.current.result === result && latest.current.navigatorKey === expected && latest.current.sortOrder === order;
     if (entity === null) {
       setPageIndex(0);
       focusStepButton(focus);
@@ -430,8 +464,18 @@ export function NativeResultsPanel({
       const found = await lookupNativeRows(result, { ordinals: [read.firstOrdinals[at]], match: "first" });
       const row = found.ordinals[0]?.row;
       if (!current() || !row) return;
-      setTracked((now) => ({ ...now, entity }));
-      setPageIndex(selectionOnly ? 0 : Math.floor(read.firstIndices[at] / pageSize));
+      // The row's position in the table's order: the navigator's (publication order; with "Selected
+      // entity only" the entity's first row is the first listed), or under an order by value the rows
+      // query's `locate` in that order, over the entity's rows alone with "Selected entity only" (the
+      // selection moves to the entity with the row).
+      let position = selectionOnly ? 0 : read.firstIndices[at];
+      if (order !== "publication") {
+        const located = await queryNativeRows(result, selectionOnly ? { ...filterAt, entities: [entity] } : { ...filterAt }, 0, 1, order, read.firstOrdinals[at]);
+        if (!current()) return;
+        position = located.located ?? 0;
+      }
+      setTracked((now) => ({ ...now, entity, fromSelection: false }));
+      setPageIndex(Math.floor(position / pageSize));
       setReveal({ rowId: row.id, focus: focus !== null });
       onSelectResult(row.id);
     } catch (error) {
@@ -460,7 +504,7 @@ export function NativeResultsPanel({
         if (index === null) setEndNotice(`${delta > 0 ? "Last" : "First"} ${NAVIGATOR_AXIS_NOUN[axis]} reached.`);
         else {
           setEndNotice(null);
-          setTracked((now) => ({ ...now, entity: read.entities[index] }));
+          setTracked((now) => ({ ...now, entity: read.entities[index], fromSelection: false }));
           void follow(read.entities[index], filterAt, focus, step);
         }
       }, (error) => { if (latest.current.step === step && latest.current.mounted) setEndNotice(`The step could not be completed: ${refusalText(error)}`); });
@@ -482,7 +526,7 @@ export function NativeResultsPanel({
     } else {
       const step = ++latest.current.step;
       const entity = navigatorRead!.entities[target];
-      setTracked((now) => ({ ...now, entity }));
+      setTracked((now) => ({ ...now, entity, fromSelection: false }));
       void follow(entity, navigatorFilter, focus, step);
     }
   }
@@ -514,7 +558,12 @@ export function NativeResultsPanel({
         <p className="numerical-health-header-line" data-testid="numerical-health-header-line"><NumericalHealthBadgeText badge={health.badge} text={health.headline} testId="numerical-health-header" />{health.outputSentence ? <>. <span data-testid="numerical-health-output-sentence">{health.outputSentence}</span></> : null}</p>
       ) : null}
       {health ? <NumericalHealthDetail health={health} resolveCauseLocation={resolveCauseLocation} onSelectCauseLocation={onSelectCauseLocation} onShowDiagnostic={onShowDiagnostic} /> : null}
-      <p data-testid="numerical-result-standing">{standingLine}{hangerPreloadStanding(result) ? ` ${hangerPreloadStanding(result)}` : null}</p>
+      {headline}
+      {/* REQ-006: what qualifies the listed numbers stays in view, with or without a headline. */}
+      <ResultQualifications result={result as never} />
+      <ResultStandingDisclosure fold={!recordedTableRead && route !== "unsupported" && !isRetainedRoute(route)} limitations={result.formulation_basis?.limitations?.length ?? null}>
+        <p className="result-standing" data-testid="numerical-result-standing">{standingLine}</p>
+      </ResultStandingDisclosure>
       {/* REQ-023: where no indicator is shown, the line standing in its place carries the boundary sentence once. */}
       {!health && route !== "unsupported" && !isRetainedRoute(route) ? <p data-testid="numerical-health-boundary">{BOUNDARY_SENTENCE}</p> : null}
       {notices.map((notice) => <p className="muted" key={notice.id} data-testid={`results-notice-${notice.id}`}>{notice.text}</p>)}
@@ -542,6 +591,8 @@ export function NativeResultsPanel({
         frameCounts={frameCounts}
         frameFilter={activeFrame}
         onFrameFilterChange={(value) => { setFrameFilter(value); setPageIndex(0); }}
+        sortOrder={sortOrder}
+        onSortOrderChange={(value) => { setSortOrder(value); setPageIndex(0); }}
       />
       {kindFilter ? (
         <p className="results-kind-filter" data-testid="results-kind-filter">
@@ -556,6 +607,7 @@ export function NativeResultsPanel({
         caseKey={activeCase}
         entities={entities}
         entity={navEntity}
+        entityFromSelection={navFromSelection}
         currentRowId={currentRowId}
         rowCount={filteredCount}
         rowsReading={!current && !selectionOnlyWithoutEntity}
@@ -592,20 +644,22 @@ export function NativeResultsPanel({
             <h3>{group.title}</h3>
             <RotationGroupNote group={group.title} result={result} />
             <CsvExportControl tableLabel={`${group.title} results`} testId={`result-group-${group.title.toLowerCase()}-export-csv`} stream={() => exportGroup(group.title)} />
+            <ResultExactValueNote />
             <table data-csv-export={resultGroupCsvKind(group.title)}>
-              <thead><tr><th>ID</th><th>Entity</th><th>Location</th><th title="The coordinate frame the row's value is stated in, as the row states it">Frame</th><th>Value</th><th>Entered source</th></tr></thead>
+              <thead><tr><th>ID</th><th>Entity</th><th title="The load case or combination the row belongs to">Case</th><th>Location</th><th title="The coordinate frame the row's value is stated in, as the row states it">Frame</th><th className="result-value-cell" title="Six significant digits, in the display units chosen; the exact stored value is in Entered source">Value</th><th className="result-entered-col">Entered source</th></tr></thead>
               <tbody>
                 {group.items.map((item) => (
                   <tr key={item.id} aria-selected={item.id === selectedResultId} className={item.id === selectedResultId ? "selected-result-row" : ""} data-testid={`result-row-${item.id}`}
                     onClick={() => onSelectResult(item.id)}
                     onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); onSelectResult(item.id); } }}
                     tabIndex={0}>
-                    <td>{item.id}<small> {labels.category(item)}</small>{labelSource && resultRowLabel(item, labelSource as never, recordedTableRead) ? <small data-testid={`result-row-label-${item.id}`}> {resultRowLabel(item, labelSource as never, recordedTableRead)}</small> : null}<RowHealthBadge health={health} item={item} />{kindFilter?.withheld[item.id] ? <small data-testid={`result-row-withheld-${item.id}`}> {kindFilter.withheld[item.id]}</small> : null}{item.component_body ? <small data-testid={`result-row-component-body-${item.id}`}> reference section of component body {item.component_body.component_ref}</small> : null}</td>
-                    <td>{item.entity_ref}</td>
+                    <td className="result-id-cell"><BreakableRef text={item.id} /><small> {labels.category(item)}</small>{labelSource && resultRowLabel(item, labelSource as never, recordedTableRead) ? <small data-testid={`result-row-label-${item.id}`}> {resultRowLabel(item, labelSource as never, recordedTableRead)}</small> : null}<RowHealthBadge health={health} item={item} />{kindFilter?.withheld[item.id] ? <small data-testid={`result-row-withheld-${item.id}`}> {kindFilter.withheld[item.id]}</small> : null}{item.component_body ? <small data-testid={`result-row-component-body-${item.id}`}> reference section of component body {item.component_body.component_ref}</small> : null}</td>
+                    <td className="result-entity-cell"><BreakableRef text={item.entity_ref} /></td>
+                    <td className="result-case-cell" data-testid={`result-row-case-${item.id}`}><BreakableRef text={rowCaseLabel(item)} colons={false} /></td>
                     <td>{item.metadata?.location ?? "summary"}</td>
                     <td data-testid={`result-row-frame-${item.id}`}>{frameLabel(resultFrame(item))}</td>
-                    <td><QuantityReadout quantity={{ value: item.value, unit: item.unit, dimension_id: labels.dimension(item) ?? "unknown" }} /></td>
-                    <td className="dual-unit-cell" data-testid={`result-row-dual-${item.id}`}><span>Entered: {item.value} {item.unit}</span></td>
+                    <td className="result-value-cell" data-testid={`result-row-value-${item.id}`}><ResultValueReadout quantity={{ value: item.value, unit: item.unit, dimension_id: labels.dimension(item) ?? "unknown" }} /></td>
+                    <td className="dual-unit-cell result-entered-col" data-testid={`result-row-dual-${item.id}`}><span>Entered: <span className="result-entered-value">{storedValueText(item.value)} {item.unit}</span></span></td>
                   </tr>
                 ))}
               </tbody>
@@ -729,7 +783,7 @@ function NativeResultDetail({ result, semanticsOf, selectedResultId, selected, a
   const hashes = analysisRun ? 1 : 0;
   return (
     <section className="result-detail" aria-label="Selected result" data-testid="result-detail">
-      <p data-testid="result-detail-id"><strong>{row.id}</strong> {row.kind} at {row.entity_ref} ({row.metadata?.location ?? "summary"}): {row.value} {row.unit}</p>
+      <p data-testid="result-detail-id"><strong>{row.id}</strong> {row.kind} at {row.entity_ref} ({row.metadata?.location ?? "summary"}): <span data-testid="result-detail-stored-value">stored value {storedValueText(row.value)} {row.unit}</span></p>
       <p data-testid="result-detail-frame">Frame: {row.metadata?.coordinate_system ?? "result_envelope"}; component {row.metadata?.component ?? row.kind}; sign convention {row.metadata?.sign_convention ?? "not specified in result metadata"}; result value checksums in the run record: {hashes}.</p>
       {row.source_result_refs?.length ? <p data-testid="result-detail-sources">Source results: {row.source_result_refs.join(", ")}</p> : null}
       {read.error ? <p role="status" data-testid="endpoint-pair-refused">{read.error}</p> : null}
@@ -737,7 +791,7 @@ function NativeResultDetail({ result, semanticsOf, selectedResultId, selected, a
         <section className="endpoint-pair" aria-label="Endpoint pair results" data-testid="endpoint-pair-table">
           <CsvExportControl tableLabel="Endpoint pair results" testId="endpoint-pair-export-csv" build={() => exportEndpointPair(read.pair)} />
           <table data-csv-export={ENDPOINT_PAIR_CSV_KIND}>
-            <tbody>{read.pair.map(({ row: item }) => <tr key={item.id}><td>{item.metadata?.location}</td><td>{item.id}</td><td>{item.value} {item.unit}</td></tr>)}</tbody>
+            <tbody>{read.pair.map(({ row: item }) => <tr key={item.id}><td>{item.metadata?.location}</td><td>{item.id}</td><td>{storedValueText(item.value)} {item.unit}</td></tr>)}</tbody>
           </table>
         </section>
       ) : null}

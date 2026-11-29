@@ -179,6 +179,8 @@ checks:
 - apps/desktop/src/features/rich-authoring/richForms.test.tsx
 - apps/desktop/src/features/rich-authoring/formSupport.test.tsx
 - apps/desktop/src/features/load-cases/LoadCaseManagerPanel.test.tsx
+# The templates menu marks its Escape handled, so focus stays with Templates (also DEL-07-07).
+- apps/desktop/src/features/solve/solveProgressEscape.app.test.tsx
 - apps/desktop/src/features/self-weight-authoring/SelfWeightRefresh.test.tsx
 - apps/desktop/src/services/selfWeightPlanService.test.ts
 - apps/desktop/e2e/load-state-inputs.spec.ts

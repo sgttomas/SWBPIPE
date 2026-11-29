@@ -4,6 +4,7 @@
 // regression per factor in use (0.0254, 4.4482216152605, 0.001, pi/180): the CSV value parses
 // to exactly the panel's pre-rounding value, bit for bit, with the panel's own converter
 // (`convertDisplayQuantities`, through `QuantityReadout`) as the oracle.
+import { displayQuantityParts } from "../report/reportQuantityDisplay";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -35,7 +36,7 @@ function Probe({ quantity, onText }: { quantity: DisplaySourceQuantity; onText: 
       <button type="button" disabled={busy} onClick={async () => {
         setBusy(true);
         const display = await resolver.resolve(quantity);
-        const rows: ResultRowsCsvRow[] = [{ id: "r:1", category: "physical_quantity", label: "", health: "", withheld: "", componentBody: "", entity: "node:A", location: "node", frame: "Global", quantity, display }];
+        const rows: ResultRowsCsvRow[] = [{ id: "r:1", category: "physical_quantity", label: "", health: "", withheld: "", componentBody: "", entity: "node:A", caseLabel: "Load case L1", location: "node", frame: "Global", quantity, display }];
         const unitBasis = await displayConversionBasis({ preference: resolver.preference, rows, convertRaw: resolver.convertRaw });
         onText(serializeCsvTable(resultGroupCsv({ title: "Displacement", rows, provenance: PROVENANCE, softwareVersion: "0.1.0", unitBasis, caseOrFilter: "c" }).table));
         setBusy(false);
@@ -137,7 +138,10 @@ describe("ResultsPanel row tables: the panel's own converted value, bit for bit"
         const readout = shown.querySelector("[data-display-status]")!;
         const cell = numericField(csv, line, "Value");
         if (Number.isNaN(Number(cell.field))) continue;
-        expect(readout.textContent!.startsWith(`${cell.field} ${cell.unit === "1" ? "" : cell.unit}`.trim())).toBe(true);
+        // The readout shows the CSV's value by the report's display rule (six significant digits,
+        // Pa as MPa); the CSV keeps it unrounded (DEL-08-04 AC-002).
+        const parts = displayQuantityParts(Number(cell.field), cell.unit === "1" ? "" : cell.unit);
+        expect(readout.textContent!.startsWith(`${parts.number} ${parts.unit}`.trim()), `${readout.textContent} / ${cell.field} ${cell.unit}`).toBe(true);
         compared += 1;
       }
     }

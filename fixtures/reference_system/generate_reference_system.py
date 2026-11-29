@@ -11,7 +11,7 @@ generator writes three files beside itself:
   authored diagnostic;
 - `authoring.json`: the authoring marks, the bend corners and the pending ledger (RT-E1's input);
 - `key_results.json`: the named results and equilibrium references of §9, each expected value naming its
-  frozen record under `validation/references/reference_system/` (EXPECTED).
+  frozen record under `validation/references/` (EXPECTED).
 
 W (spec §8.1) is the product's own self-weight generator's output
 (`core/product_physics/src/self_weight.rs` through `core/loads/self_weight_wasm`), captured in
@@ -83,17 +83,17 @@ NODES = [
     ("RS-030", "0.550", "0", "1.000", "Valve V1 start"),
     ("RS-040", "1.150", "0", "1.000", "Flange F2 start"),
     ("RS-050", "1.300", "0", "1.000", "Flange F2 end"),
-    ("RS-060", "3.500", "0", "1.000", "Line stop LS1; vertical support V060"),
+    ("RS-060", "3.500", "0", "1.000", "Resting support FR1V with friction FR1; guide G3"),
     ("RS-070", "5.600", "0", "1.000", "Bend B1 near tangent"),
     ("RS-075", "6.000", "0", "1.400", "Bend B1 far tangent"),
     ("RS-080", "6.000", "0", "4.000", "Variable spring VS1 (riser)"),
     ("RS-090", "6.000", "0", "6.600", "Bend B2 near tangent"),
     ("RS-095", "6.000", "0.400", "7.000", "Bend B2 far tangent"),
-    ("RS-100", "6.000", "3.000", "7.000", "Constant-effort support CE1"),
-    ("RS-110", "6.000", "7.000", "7.000", "Lift-off support LO1"),
-    ("RS-120", "6.000", "11.000", "7.000", "Resting support with friction FR1"),
+    ("RS-100", "6.000", "3.000", "7.000", "Lift-off support LO1"),
+    ("RS-110", "6.000", "7.000", "7.000", "Snubber SN1"),
+    ("RS-120", "6.000", "11.000", "7.000", "Constant-effort support CE1; gap stop G1"),
     ("RS-130", "6.000", "15.000", "7.000", "Tee T1"),
-    ("RS-140", "6.000", "18.000", "7.000", "Gap guide G1; vertical support V140"),
+    ("RS-140", "6.000", "18.000", "7.000", "Variable spring VS2"),
     ("RS-150", "6.000", "20.000", "7.000", "Reducer R1, large end"),
     ("RS-160", "6.000", "20.400", "6.975", "Reducer R1, small end (eccentric, flat on bottom)"),
     ("RS-170", "6.000", "23.000", "6.975", "Guide G2"),
@@ -101,7 +101,7 @@ NODES = [
     ("RS-190", "6.000", "25.600", "6.975", "Expansion joint EJ1, face j"),
     ("RS-200", "6.000", "28.000", "6.975", "Vertical support V200"),
     ("RS-210", "6.000", "30.000", "6.975", "Anchor B (nozzle B)"),
-    ("RS-215", "6.000", "15.000", "4.500", "Branch guide G3"),
+    ("RS-215", "6.000", "15.000", "4.500", "Branch drop"),
     ("RS-220", "6.000", "15.000", "2.250", "Bend B3 near tangent"),
     ("RS-225", "6.250", "15.000", "2.000", "Bend B3 far tangent"),
     ("RS-230", "8.000", "15.000", "2.000", "Anchor C (nozzle C; seismic anchor movement)"),
@@ -196,30 +196,37 @@ JOINT = {
 }
 
 # -- §6 supports (tranche 1) ------------------------------------------------------------------------------------------
+# (tag, node, family, restraints, label), in the specification's table order. RS-FR1V is in tranche 1 as an interim
+# linear vertical support (§10); RS-FR1, RS-G1 and the snubber RS-SN1 are pending and absent.
 SUPPORTS = [
     ("RS-A", "RS-010", "anchor", ["UX", "UY", "UZ", "RX", "RY", "RZ"], "Anchor A (nozzle A)"),
     ("RS-B", "RS-210", "anchor", ["UX", "UY", "UZ", "RX", "RY", "RZ"], "Anchor B (nozzle B)"),
     ("RS-C", "RS-230", "anchor", ["UX", "UY", "UZ", "RX", "RY", "RZ"], "Anchor C (nozzle C)"),
-    ("RS-LS1", "RS-060", "line_stop", ["UX"], "Line stop LS1"),
-    ("RS-V060", "RS-060", "vertical_support", ["UZ"], "Vertical support V060"),
+    ("RS-FR1V", "RS-060", "vertical_support", ["UZ"], "RS-FR1V interim linear vertical support (one_way target pending)"),
+    ("RS-G3", "RS-060", "guide", ["UY"], "Guide G3"),
     ("RS-VS1", "RS-080", "variable_spring_hanger", [], "Variable spring VS1 (user stiffness)"),
-    ("RS-CE1", "RS-100", "constant_effort_support", ["UZ"], "Constant-effort support CE1"),
-    ("RS-FR1V", "RS-120", "vertical_support", ["UZ"],
-     "RS-FR1V interim linear vertical support (one_way target pending R-4 S7)"),
-    ("RS-V140", "RS-140", "vertical_support", ["UZ"], "Vertical support V140"),
+    ("RS-LO1", "RS-100", "nonlinear", [], "Lift-off support LO1"),
+    ("RS-CE1", "RS-120", "constant_effort_support", ["UZ"], "Constant-effort support CE1"),
+    ("RS-VS2", "RS-140", "variable_spring_hanger", [], "Variable spring VS2 (user stiffness)"),
     ("RS-G2", "RS-170", "guide", ["UX", "UZ"], "Guide G2"),
     ("RS-V200", "RS-200", "vertical_support", ["UZ"], "Vertical support V200"),
-    ("RS-G3", "RS-215", "guide", ["UX", "UY"], "Branch guide G3"),
 ]
-SPRING_STIFFNESS = 180000.0  # N/m, UZ
-# §6: the spring's entered loads and travel, review metadata only (never applied as preload on main).
-SPRING_LOADS_N = {"installed_load": 8000.0, "cold_load": 8000.0, "hot_load": 7400.0}
+# §6 the variable springs: UZ stiffness (N/m) and their entered loads (N), review metadata on main: never applied as
+# preload until the preload law of DEL-04-11 REQ-014 lands (§10); travel range (mm).
+SPRINGS = {
+    "RS-VS1": {"stiffness_N_m": 40000.0, "installed_load": 7200.0, "cold_load": 7200.0, "hot_load": 7100.0},
+    "RS-VS2": {"stiffness_N_m": 40000.0, "installed_load": 7400.0, "cold_load": 7400.0, "hot_load": 7000.0},
+}
 SPRING_TRAVEL_RANGE_MM = 50.0
-# §6 RS-CE1: the entered constant load (N), applied along its one translational restraint, +UZ, in every case; and an
-# invented travel range (mm), review metadata that support creation requires (a positive travel range or movement
-# limit) and that the solve compares with the computed movement only.
-CONSTANT_LOAD_N = 9000.0
+# §6 RS-CE1: the entered constant load (N), applied along its one translational restraint, +UZ, in every case that
+# does not hold it; and an invented travel range (mm), review metadata that support creation requires (a positive
+# travel range or movement limit) and that the solve compares with the computed movement only.
+CONSTANT_LOAD_N = 9300.0
 CONSTANT_EFFORT_TRAVEL_RANGE_MM = 50.0
+# §6 RS-LO1: a lift-off support, in its intended nonlinear form.
+NONLINEAR = {
+    "RS-LO1": {"behavior": "lift_off", "dof": "UZ", "initial_state": "active", "contact_when": "positive_reaction"},
+}
 # Supports a pending ledger row keeps out of tranche 1 (their slots and ids stay).
 PENDING_SUPPORTS: set[str] = set()
 
@@ -233,6 +240,12 @@ REGIONS = [
     ("RG-4", ["RS-P160", "RS-P170", "RS-P190", "RS-P200"], ["RS-EJ1"], ("RS-160", "RS-210")),
 ]
 OPERATING_PRESSURE_KPA = 1600
+TEST_PRESSURE_KPA = 2600
+
+# -- §8 the test condition set: every member names it; only RS-HYD uses it, for its contents (§8.3) -------------------
+CONDITION_SET = "RS-CS1"
+TEST_CONDITION_KEY = "RS-HYD-TEST"
+TEST_CONTENTS_KG_M3 = 1000
 
 # -- §8 tranche-1 load cases and combinations -------------------------------------------------------------------------
 # Each case's element state (spec §8.1): INSTALLED (the 20 degC point, no thermal state), OPERATING (the operating
@@ -246,7 +259,16 @@ CASES = [
      ("RS-C", [("UX", 15), ("UY", -10)])),
     ("RS-OPE-REF", "RS-OPE-REF operating thermal state on the 20 degC modulus: W + P + T (210 degC, modulus at 20 degC)",
      OPERATING_REFERENCE_MODULUS, None),
+    ("RS-HYD", "RS-HYD hydrotest: W with test contents + test pressure 2600 kPa", INSTALLED, None),
 ]
+# spec §8.3: the hydrostatic test case. Its regions carry the test pressure; it holds the springs and the
+# constant-effort support and selects the test contents from the condition set. Every other case's regions carry the
+# operating pressure, and no case uses an operating condition (§8).
+TEST_CASES = {
+    "RS-HYD": {"pressure_kPa": TEST_PRESSURE_KPA,
+               "test_condition": {"kind": "hydrostatic", "held_supports": "springs_and_constant_effort"},
+               "condition_use": {"contents_density": TEST_CONDITION_KEY}},
+}
 # spec §8.1: the reason each member of RS-OPE-REF gives for a modulus that is not the one at its temperature.
 REFERENCE_MODULUS_REASON = "Modulus at 20 degC so that RS-EXP compares two states on one material basis (spec §8.1)"
 COMBINATIONS = [
@@ -257,65 +279,64 @@ COMBINATIONS = [
     ("RS-dSAM", "RS-dSAM anchor movement term: RS-SAM - RS-SUS", "RS-SAM", "RS-SUS"),
 ]
 
-# -- §10 pending-family ledger (family text, state, row / lane, expected until then), as in the spec ----------------
+# -- §10 pending-family ledger (family text, state, what it waits for, expected until then), as in the spec ---------
 LEDGER = [
     ("Straight members, sections, temperature-dependent material", "in tranche 1", "—", "—"),
     ("Realized bends with user k and SIFs", "in tranche 1", "—", "—"),
     ("Valve and flanges, weight at CoG, stiffness scale", "in tranche 1", "—", "—"),
     ("Expansion joint with tie rods, pressurized", "in tranche 1", "—", "—"),
     ("Pressure (five regions, shared terminals `transfers_to_wall`)", "in tranche 1", "—", "—"),
-    ("Anchors, guides, line stop, vertical supports", "in tranche 1", "—", "—"),
-    ("Variable spring as a user-stiffness spring", "in tranche 1", "—", "—"),
+    ("Anchors, guides, vertical supports", "in tranche 1", "—", "—"),
+    ("Variable springs RS-VS1 and RS-VS2 as user-stiffness springs", "in tranche 1", "—",
+     "solved as linear springs from zero load"),
+    ("The variable springs' cold load (preload)",
+     "pending: the preload law of DEL-04-11 REQ-014 (draft pull request 464)", "DEL-04-11 REQ-014",
+     "the entered loads are review metadata, not applied as preload; the springs carry almost nothing in the cases "
+     "that do not hold them"),
     ("Tee RS-T1 with user SIFs", "in tranche 1", "—", "—"),
     ("Eccentric reducer RS-R1 in region RG-R", "in tranche 1", "—", "—"),
     ("Constant-effort support RS-CE1", "in tranche 1", "—", "—"),
-    ("Lift-off, friction and gap (RS-LO1, RS-FR1, RS-G1)", "pending",
-     "RT-A3 increment 4; with the connector, increment 5",
-     "admitted in the combined test overlay; solved and published unqualified: "
-     "`NUMERICAL_INTEGRITY_RECOVERY_BASIS_UNQUALIFIED`, quality unresolved "
-     "(core/product_physics/tests/rt_a3_s6_reference_system.rs; LIM-017)"),
-    ("RS-FR1 with RS-FR1V: lift-off friction shoe pending RT-A3 S7",
-     "interim: RS-FR1V authored as a linear `vertical_support` UZ (Agent 0, 2026-10-31)",
-     "fixture adoption (DEL-09-01); the solve admits the one-way source (DEL-04-04 REQ-012)",
-     "the intended one-way normal source solves in the combined test overlay and is not confirmed: "
-     "without RS-G1 RS-SUS, RS-OPE and RS-SAM are each `NUMERICAL_INTEGRITY_SENSITIVE` (friction normal source "
-     "is not a base restraint), with RS-G1 unqualified (core/product_physics/tests/rt_a3_s6_reference_system.rs)"),
+    ("Lift-off support RS-LO1", "in tranche 1", "—", "—"),
+    ("Friction and gap (RS-FR1, RS-G1)", "pending: the repair of the active-set iteration (LIM-019)",
+     "DEL-04-04 / LIM-019", "absent"),
+    ("RS-FR1 with RS-FR1V: a friction shoe on a one-way rest",
+     "pending, with RS-FR1 (LIM-019); RS-FR1V is in tranche 1 as an interim linear `vertical_support` UZ",
+     "DEL-04-04 / LIM-019", "RS-FR1V solved as a linear vertical support; no one-way support and no friction"),
     ("RS-SUS, RS-OPE and RS-OPE-REF (thermal; modulus by temperature, or the 20 °C modulus with its stated basis)",
-     "in tranche 1 as linear cases (load/reference-state group)", "—", "—"),
+     "in tranche 1 (load/reference-state group); with RS-LO1 in the model each is a nonlinear solve with its own "
+     "support status (§8)", "—", "—"),
     ("RS-EXP", "in tranche 1 as a subtraction, RS-OPE-REF - RS-SUS; `difference_basis` pending; on the exact route "
-               "the declared basis follows after v1.0 (LIM-038)",
-     "RT-A5 slice 1b / load-cases lane (0.9.0)", "basis not recorded"),
-    ("RS-WIN, RS-EQX, RS-EQY, RS-EQZ on the document that carries temperature", "pending",
-     "#1678 / load-cases lane", "`EXACT_EQUIVALENT_STATIC_LOAD_STATE_UNSUPPORTED`"),
+               "the declared basis follows after v1.0 (LIM-038)", "LIM-038", "basis not recorded"),
     ("RS-SAM (`boundary_motion` on rigid anchor RS-C)",
-     "in tranche 1, on the load/reference-state document beside the temperature state; it shares #1678's "
-     "conflict with wind and seismic", "— (plain EX documents: RT-A3)", "—"),
-    ("RS-EQ-SRSS, RS-EQ-ABS, RS-OCC-SRSS, RS-OCC-ABS", "pending",
-     "RT-A4 / load-cases lane (0.9.0 S1, then its slice)", "not authorable at 0.8.0"),
-    ("RS-HYD", "pending", "RT-A6 / load-cases lane (0.9.0, then its slice)", "not authorable at 0.8.0"),
-    ("Operating condition set", "pending", "RT-G5 / load-cases lane (0.9.0)", "authored per case at 0.8.0"),
-    ("Modal (RS-OPE linearization)", "pending", "RT-A7 / dynamics lane (DEL-04-09, M5 in scope)",
-     "no modal analysis"),
-    ("Response spectrum, RS-SP1", "pending", "RT-A8 / dynamics lane (DEL-04-10, proposed)",
-     "no spectrum analysis; `spectra[]` not authorable at 0.8.0"),
-    ("Hanger sizing and table", "pending", "RT-A11 / DEL-04-11", "no sizing procedure"),
-    ("Snubber RS-SN1 (RS-110, UX, rigid)", "pending",
-     "RT-A8 / dynamics lane (DEL-04-10 slice: static solves ignore a snubber)",
-     "`SNUBBER_DYNAMIC_ONLY_UNSUPPORTED` on every static solve; not authorable at 0.8.0"),
+     "in tranche 1, on the load/reference-state document beside the temperature state", "—", "—"),
+    ("RS-HYD with the test condition set RS-CS1", "in tranche 1", "—", "—"),
+    ("RS-WIN, RS-EQX, RS-EQY, RS-EQZ and their difference combinations",
+     "pending: the desktop's full-result limit (LIM-010)", "LIM-010",
+     "absent; the exact route solves them on this document, and with them the result is about 81 MiB against the "
+     "desktop's 64 MiB"),
+    ("RS-EQ-SRSS, RS-EQ-ABS, RS-OCC-SRSS, RS-OCC-ABS", "pending, with the cases above (LIM-010)", "LIM-010", "absent"),
+    ("Modal (RS-OPE linearization)", "pending: after v1.0 (LIM-035)", "after v1.0 (LIM-035)", "no modal request"),
+    ("Response spectrum, RS-SP1", "pending: after v1.0 (LIM-035)", "after v1.0 (LIM-035)", "no spectrum and no spectrum request"),
+    ("Hanger sizing and table", "pending: stated in §8.8, adopted with the last regeneration", "DEL-04-11",
+     "no sizing request"),
+    ("Snubber RS-SN1 (RS-110, UX, rigid)", "pending: after v1.0 (LIM-035)", "after v1.0 (LIM-035)",
+     "`SNUBBER_DYNAMIC_ONLY_UNSUPPORTED` on every static solve"),
 ]
 # The model entities each tranche-1 row covers, and the entities a pending row will add (ids of spec §2-§8).
 LEDGER_ENTITIES = {
+    "Variable springs RS-VS1 and RS-VS2 as user-stiffness springs": ["support:RS-VS1", "support:RS-VS2"],
     "Tee RS-T1 with user SIFs": ["component:RS-T1"],
     "Eccentric reducer RS-R1 in region RG-R": ["component:RS-R1"],
     "Constant-effort support RS-CE1": ["support:RS-CE1"],
-    "Lift-off, friction and gap (RS-LO1, RS-FR1, RS-G1)": ["support:RS-LO1", "support:RS-FR1", "support:RS-G1"],
-    "RS-FR1 with RS-FR1V: lift-off friction shoe pending RT-A3 S7": ["support:RS-FR1V"],
-    "RS-WIN, RS-EQX, RS-EQY, RS-EQZ on the document that carries temperature":
+    "Lift-off support RS-LO1": ["support:RS-LO1"],
+    "Friction and gap (RS-FR1, RS-G1)": ["support:RS-FR1", "support:RS-G1"],
+    "RS-FR1 with RS-FR1V: a friction shoe on a one-way rest": ["support:RS-FR1V"],
+    "RS-HYD with the test condition set RS-CS1": ["load:RS-HYD", "condition_set:RS-CS1"],
+    "RS-WIN, RS-EQX, RS-EQY, RS-EQZ and their difference combinations":
         ["load:RS-WIN", "load:RS-EQX", "load:RS-EQY", "load:RS-EQZ", "combination:RS-dWIN", "combination:RS-dEQX",
          "combination:RS-dEQY", "combination:RS-dEQZ"],
     "RS-EQ-SRSS, RS-EQ-ABS, RS-OCC-SRSS, RS-OCC-ABS":
         ["combination:RS-EQ-SRSS", "combination:RS-EQ-ABS", "combination:RS-OCC-SRSS", "combination:RS-OCC-ABS"],
-    "RS-HYD": ["load:RS-HYD"],
     "Response spectrum, RS-SP1": ["spectrum:RS-SP1"],
     "Snubber RS-SN1 (RS-110, UX, rigid)": ["support:RS-SN1"],
 }
@@ -326,7 +347,7 @@ KEY_RESULTS = [
      "verified_solve", "verified solve"),
     ("KR-02", "Largest translation and its node",
      ["RS-SUS", "RS-OPE", "RS-EXP", "RS-HYD", "RS-OCC-SRSS", "RS-OCC-ABS"], "verified_solve", "verified solve"),
-    ("KR-03", "Spring RS-VS1 and constant-effort RS-CE1 loads", ["RS-SUS", "RS-OPE"], "verified_solve",
+    ("KR-03", "Spring RS-VS1 and RS-VS2 and constant-effort RS-CE1 loads", ["RS-SUS", "RS-OPE"], "verified_solve",
      "verified solve"),
     ("KR-04", "Nonlinear support status: RS-LO1 in contact or lifted, RS-G1 open or closed, RS-FR1 sticking or "
      "sliding, with RS-FR1's force", ["RS-OPE", "RS-SUS"], "verified_solve",
@@ -335,22 +356,21 @@ KEY_RESULTS = [
      "section bases", ["RS-SUS", "RS-OPE", "RS-EXP"], "verified_solve",
      "presence: identity; values: verified solve"),
     ("KR-06", "RS-EJ1 tie-rod forces, joint pressure force pAe and effective axial force",
-     ["RS-SUS", "RS-OPE", "RS-HYD"], "verified_solve", "verified solve"),
-    ("KR-07", "Hydrotest marked as a test case, with RS-VS1 and RS-CE1 held", ["RS-HYD"], "identity",
-     "identity (published flags)"),
+     ["RS-SUS", "RS-OPE", "RS-HYD"], "verified_solve",
+     "pAe: identity with the entered inputs (§5.1, §8, §8.3); tie-rod forces and effective axial force: verified solve"),
+    ("KR-07", "Hydrotest marked as a test case, with RS-VS1, RS-VS2 and RS-CE1 held", ["RS-HYD"], "identity",
+     "identity (the published test-condition record)"),
     ("KR-08", "Frequencies up to 60 Hz, mass participation per direction", ["modal"], "verified_solve",
      "verified solve"),
     ("KR-09", "Spectrum reactions at A, B, C and displacements, per direction and combined", ["spectrum"],
      "verified_solve", "verified solve"),
     ("KR-10", "Hanger table: per hanger, the sized load, travel and selected invented record", ["hanger sizing"],
      "verified_solve", "verified solve"),
-    ("EQ-1", "The sum of vertical reactions over all supports, the spring and the constant-effort support included, "
-     "equals the total weight, in RS-SUS, RS-OPE, RS-OPE-REF and RS-SAM, and in RS-HYD (with the test contents) when "
-     "it lands",
+    ("EQ-1", "The sum of vertical reactions over all supports, the springs and the constant-effort support included, "
+     "equals the total weight, in RS-SUS, RS-OPE, RS-OPE-REF and RS-SAM, and in RS-HYD with the test contents",
      ["RS-SUS", "RS-OPE", "RS-OPE-REF", "RS-SAM", "RS-HYD"], "closed_form", "closed form: the total weight recomputed independently "
      "from the inputs (§4, §5) on EX's stated mass bases"),
-    ("EQ-2", "In RS-SUS, RS-OPE, RS-OPE-REF and RS-SAM, and in RS-HYD when it lands, the horizontal reaction resultant "
-     "is zero, and the reaction moment resultant about the origin equals minus the moment of the weight",
+    ("EQ-2", "In RS-SUS, RS-OPE, RS-OPE-REF, RS-SAM and RS-HYD, the horizontal reaction resultant is zero, and the reaction moment resultant about the origin equals minus the moment of the weight",
      ["RS-SUS", "RS-OPE", "RS-OPE-REF", "RS-SAM", "RS-HYD"], "closed_form", "closed form from the inputs"),
     ("EQ-3", "On every published signed component row, RS-EXP equals RS-OPE-REF - RS-SUS; magnitude rows are "
      "recomputed from the combined components; withheld rows are excluded. The identity establishes the "
@@ -385,31 +405,40 @@ KEY_RESULTS = [
 
 # Frozen expected values (spec §1): copied from the independent references in REFERENCES (EQ-1, EQ-2; the fixture
 # test checks the copy against references.json) or naming the identity and its record (EQ-3, EQ-5). EQ-1 and EQ-2 are
-# those of the fixture as it now holds RS-R1 and RS-CE1 (REFERENCES), for RS-SUS, RS-OPE and RS-SAM there and for
-# RS-OPE-REF through REFERENCES_OPE_REF, which binds the same record to it; the tranche-1 package REFERENCES_TRANCHE_1
-# stays frozen as the earlier fixture's, and its README states the EQ-5 identity and the product-row conventions.
-# REFERENCES_OPE_REF_README states EQ-3 on RS-EXP's operands RS-OPE-REF and RS-SUS. The tranche-1 cases only: RS-HYD's
-# weight (test contents) is not yet referenced.
-REFERENCES = "validation/references/reference_system_r1_ce/references.json"
+# those of the fixture with the arrangement of §6 and the hydrotest RS-HYD (REFERENCES): one value for the cases with
+# the sections' contents and one for RS-HYD with the test contents. REFERENCES binds the first to the frozen
+# reference_system_r1_ce and the second to the frozen reference_system_pending_cases; the earlier packages stay frozen
+# as the earlier fixtures' (the tranche-1 package's README states the EQ-5 identity and the product-row conventions).
+# REFERENCES_OPE_REF_README states EQ-3 on RS-EXP's operands RS-OPE-REF and RS-SUS.
+REFERENCES = "validation/references/reference_system_arrangement/references.json"
 REFERENCES_TRANCHE_1 = "validation/references/reference_system/references.json"
 REFERENCES_README = "validation/references/reference_system/README.md"
 REFERENCES_OPE_REF = "validation/references/reference_system_ope_ref/references.json"
 REFERENCES_OPE_REF_README = "validation/references/reference_system_ope_ref/README.md"
 EXPECTED = {
     "EQ-1": {
-        "basis_record": REFERENCES, "key": "W_total_N", "unit": "N", "cases": ["RS-SUS", "RS-OPE", "RS-OPE-REF", "RS-SAM"],
-        "case_binding": {"RS-OPE-REF": REFERENCES_OPE_REF},
-        "check": "the sum of the global Z support action components over every support, RS-VS1 and RS-CE1 included, "
-                 "equals W_total",
-        "exact": "(3600) + (66155686593423/5000000000)*pi + (124534361799687/800000000000)*pi^2",
-        "value": 46703.2249056486,
+        "basis_record": REFERENCES, "key": "W_total_N", "unit": "N",
+        "check": "the sum of the global Z support action components over every support, RS-VS1, RS-VS2 and RS-CE1 "
+                 "included, equals W_total",
+        "by_contents": [
+            {"cases": ["RS-SUS", "RS-OPE", "RS-OPE-REF", "RS-SAM"], "key_values": "operating",
+             "exact": '(3600) + (66155686593423/5000000000)*pi + (124534361799687/800000000000)*pi^2',
+             "value": 46703.2249056486},
+            {"cases": ["RS-HYD"], "key_values": "RS-HYD",
+             "exact": '(3600) + (1433812448397/100000000)*pi + (1349997364443/8000000000)*pi^2',
+             "value": 50310.039036291804},
+        ],
     },
     "EQ-2": {
         "basis_record": REFERENCES, "key": "weight_moment_about_origin_N_m", "unit": "N*m",
-        "cases": ["RS-SUS", "RS-OPE", "RS-OPE-REF", "RS-SAM"], "case_binding": {"RS-OPE-REF": REFERENCES_OPE_REF},
         "check": "the horizontal (X, Y) reaction resultant is zero, and the reaction moment resultant about the origin "
                  "(sum of r x F + M over every support) equals minus the weight's moment about the origin",
-        "value": [-442344.66809078795, 249877.7487664089, 0.0],
+        "by_contents": [
+            {"cases": ["RS-SUS", "RS-OPE", "RS-OPE-REF", "RS-SAM"], "key_values": "operating",
+             "value": [-442344.66809078795, 249877.7487664089, 0.0]},
+            {"cases": ["RS-HYD"], "key_values": "RS-HYD",
+             "value": [-478061.3694480114, 270365.44863737526, 0.0]},
+        ],
     },
     "EQ-3": {
         "basis_record": REFERENCES_OPE_REF_README, "cases": ["RS-EXP", "RS-OPE-REF", "RS-SUS"],
@@ -422,15 +451,15 @@ EXPECTED = {
         "identity": "the RS-dSAM reaction resultant force and its moment about the origin are zero",
     },
 }
-# Checks that bind a key result's presence (an identity) while its values await a verified solve; the expected value
+# Checks that bind a key result's presence or an identity while its values await a verified solve; the expected value
 # stays null until then (spec §1, §9.1).
 CHECKS = {
     "KR-03": {
         "kind": "identity", "test": "tests/test_reference_system_fixture.py", "basis_record": REFERENCES,
         "check": "in RS-SUS, RS-OPE, RS-SAM and RS-OPE-REF RS-CE1's constant_effort_support_applied_load row and its "
-                 "published support_reaction_component_v2 Fz each equal its entered constant_load, 9000 N, and its Fx, Fy, "
-                 "Mx, My and Mz are zero (DEC-049); the basis record names the first three, and RS-OPE-REF's are compared "
-                 "with the entered load alone; RS-VS1's load awaits a verified solve, so no value of it is recorded",
+                 "published support_reaction_component_v2 Fz each equal its entered constant_load, 9300 N, and its Fx, "
+                 "Fy, Mx, My and Mz are zero (DEC-049); RS-HYD holds it; the loads of RS-VS1 and RS-VS2 await a "
+                 "verified solve, so no value of them is recorded",
     },
     "KR-05": {
         "kind": "presence", "test": "tests/test_reference_system_fixture.py",
@@ -440,6 +469,20 @@ CHECKS = {
                  "records; RS-EXP publishes none today (the combination withholds intensified rows by name, "
                  "COMBINATION_INTENSIFIED_STRESS_UNAVAILABLE), and the same four if it ever publishes them; presence "
                  "and basis only, no value",
+    },
+    "KR-06": {
+        "kind": "identity", "test": "tests/test_reference_system_fixture.py", "basis_record": REFERENCES,
+        "check": "in RS-SUS, RS-OPE, RS-SAM, RS-OPE-REF and RS-HYD RS-EJ1's published connector_pressure_force_v1 "
+                 "pe_x equals the case's region pressure times the effective area 0.0490 m^2 (spec §5.1): 78 400 N at "
+                 "the operating 1600 kPa (§8) and 127 400 N at the test 2600 kPa (§8.3), the basis record's "
+                 "joint_pressure; the tie-rod forces and the effective axial force await a verified solve, so no value "
+                 "of them is recorded",
+    },
+    "KR-07": {
+        "kind": "identity", "test": "tests/test_reference_system_fixture.py", "basis_record": REFERENCES,
+        "check": "RS-HYD's published contract_evidence.exact_cases test_condition names the hydrostatic test with "
+                 "held_supports springs_and_constant_effort and held_support_refs RS-VS1, RS-VS2 and RS-CE1, the "
+                 "basis record's held_supports; no other case publishes a test condition",
     },
 }
 
@@ -533,7 +576,8 @@ def pipes():
             "id": f"pipe:{tag}", "label": tag + (f" ({carries})" if carries else ""), "from": f"node:{start}",
             "to": f"node:{end}", "material": f"material:{MATERIAL}", "section_ref": f"section:RS-{section}",
             "section": section_record(section),
-            "y_reference": arc_y_reference(bend) if bend else straight_y_reference(tag), "provenance": PROVENANCE,
+            "y_reference": arc_y_reference(bend) if bend else straight_y_reference(tag),
+            "condition_set_ref": f"condition_set:{CONDITION_SET}", "provenance": PROVENANCE,
         })
     return rows
 
@@ -646,15 +690,18 @@ def supports():
         row = {"id": f"support:{tag}", "label": label, "node": f"node:{node}", "family": family,
                "restraints": restraints, "provenance": PROVENANCE}
         if family == "variable_spring_hanger":
+            spring = SPRINGS[tag]
             row["hanger"] = {"hanger_type": "variable_spring_hanger",
-                             "stiffness": {"dof": "UZ", "value": q(SPRING_STIFFNESS, "N/m")},
-                             **{name: q(value, "N") for name, value in SPRING_LOADS_N.items()},
+                             "stiffness": {"dof": "UZ", "value": q(spring["stiffness_N_m"], "N/m")},
+                             **{name: q(spring[name], "N") for name in ("installed_load", "cold_load", "hot_load")},
                              "travel_range": q(SPRING_TRAVEL_RANGE_MM, "mm"),
                              "source_reference": SOURCE,
                              "mechanics_consumption": "linear_spring_primitive_user_stiffness"}
         if family == "constant_effort_support":
             row["hanger"] = {"hanger_type": "constant_effort_support", "constant_load": q(CONSTANT_LOAD_N, "N"),
                              "travel_range": q(CONSTANT_EFFORT_TRAVEL_RANGE_MM, "mm"), "source_reference": SOURCE}
+        if family == "nonlinear":
+            row["nonlinear"] = dict(NONLINEAR[tag])
         rows.append(row)
     return rows
 
@@ -679,6 +726,12 @@ def base_model():
                       "provenance": PROVENANCE} for tag, (od, wall, *_rest) in SECTIONS.items()],
         "nodes": [{"id": f"node:{tag}", "label": f"{tag} {role}", "position": {"x": num(x), "y": num(y), "z": num(z)},
                    "provenance": PROVENANCE} for tag, x, y, z, role in NODES],
+        "condition_sets": [{
+            "id": f"condition_set:{CONDITION_SET}", "label": f"{CONDITION_SET} test conditions",
+            "conditions": [{"key": TEST_CONDITION_KEY, "label": "Hydrotest: test pressure and test contents",
+                            "pressure": q(TEST_PRESSURE_KPA, "kPa"),
+                            "contents_density": q(TEST_CONTENTS_KG_M3, "kg/m^3")}],
+            "provenance": PROVENANCE}],
         "pipe_segments": pipes(),
         "supports": supports(),
         "components": components(),
@@ -757,12 +810,17 @@ def element_states(element_basis):
 
 def load_case(case, label, element_basis, motion, captured):
     record = dict(captured["case_record"])
+    test = TEST_CASES.get(case)
+    if test:
+        record["test_condition"] = dict(test["test_condition"])
+        record["condition_use"] = dict(test["condition_use"])
+    pressure = test["pressure_kPa"] if test else OPERATING_PRESSURE_KPA
     primitives = captured["primitive_loads"]
     record["primitive_loads"] = primitives
     record["pressure_regions"] = [{
         "id": f"region:{case}-{region}", "member_pipe_ids": [f"pipe:{p}" for p in members],
         **({"member_connector_ids": [f"component:{c}" for c in connectors]} if connectors else {}),
-        "pressure_basis": "internal_differential_zero_external_v1", "pressure": q(OPERATING_PRESSURE_KPA, "kPa"),
+        "pressure_basis": "internal_differential_zero_external_v1", "pressure": q(pressure, "kPa"),
         "terminals": [{"node_ref": f"node:{n}", "closure_transfer": "transfers_to_wall", "provenance": PROVENANCE}
                       for n in terminals],
         "provenance": PROVENANCE} for region, members, connectors, terminals in REGIONS]
@@ -833,7 +891,7 @@ def leaf_paths(value, prefix=""):
 
 def authoring(model):
     inputs = []
-    collections = ["materials", "sections", "nodes", "pipe_segments", "components", "supports",
+    collections = ["materials", "sections", "condition_sets", "nodes", "pipe_segments", "components", "supports",
                    "reference_configurations", "load_cases", "combinations"]
     for collection in collections:
         for entity in model[collection]:

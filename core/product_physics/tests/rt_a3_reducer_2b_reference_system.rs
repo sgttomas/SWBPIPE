@@ -4,17 +4,21 @@
 //! stiffness scaling): the RS-R1
 //! connecting path through PP's public entry, with weight, pressure, the
 //! temperature modulus state, thermal eigenstrain and boundary motion together,
-//! in each of the fixture's four cases: RS-SUS, RS-OPE (the operating thermal
-//! state on the modulus at 210 degC), RS-SAM and RS-OPE-REF (the same thermal
-//! state on the 20 degC modulus, specification §8.1), and the combinations
-//! RS-EXP = RS-OPE-REF - RS-SUS and RS-dSAM = RS-SAM - RS-SUS.
+//! in each of the fixture's four cases with the sections' contents: RS-SUS,
+//! RS-OPE (the operating thermal state on the modulus at 210 degC), RS-SAM and
+//! RS-OPE-REF (the same thermal state on the 20 degC modulus, specification
+//! §8.1), and the combinations RS-EXP = RS-OPE-REF - RS-SUS and
+//! RS-dSAM = RS-SAM - RS-SUS. The fixture's fifth case, the hydrotest RS-HYD
+//! (§8.3), is solved with them and counted where a check counts every case; its
+//! weight takes the test contents, so the weight and recovery relations here,
+//! which use the sections' contents, are not stated for it.
 //!
 //! **Input.** The maintained fixture `fixtures/reference_system/reference_system.json`
 //! (read only), which holds RS-R1 and RS-CE1 (DEL-09-01 specification §10):
 //! RS-R1 a `reducer` at RS-160 mapping RS-P150 as `mechanics_geometry_only`,
 //! the declared offset (0, 0, +25) mm, end sizes 270/220 mm, weight 300 N with
 //! its centre of gravity at the body midpoint (global, from the component's
-//! node) and the DEC-045 scale 2; RS-CE1 at RS-100, UZ, 9000 N. The test first
+//! node) and the DEC-045 scale 2; RS-CE1 at RS-120, UZ, 9300 N. The test first
 //! checks that the fixture's RS-R1 is that record as spec §5 enters it. Its
 //! variants change only what they name, and the test checks that: the fixture
 //! with `shear_model` switched to `timoshenko_annulus_energy_v1`, the fixture
@@ -40,7 +44,9 @@
 //!   `validation/references/reference_system/` totals less RS-P150's record plus
 //!   300 N at the body midpoint (checked here); RS-OPE-REF carries the same
 //!   weight, as `validation/references/reference_system_ope_ref/` binds; EQ-5 on
-//!   RS-dSAM; RS-CE1 is one support action among all, counted once;
+//!   RS-dSAM; RS-CE1 is one support action among all, counted once. The weight
+//!   does not move with the supports: `validation/references/reference_system_arrangement/`
+//!   binds the same totals to the present arrangement;
 //! - the generated W: every member intensity equals the record's section
 //!   weight per length, RS-P150 has none, and RS-R1's wrench is F = (0, 0, -300) N
 //!   with M = r x F;
@@ -94,6 +100,11 @@ const BODY: &str = "pipe:RS-P150";
 const N: &str = "node:RS-160";
 const F: &str = "node:RS-150";
 const CASES: [&str; 4] = ["load:RS-SUS", "load:RS-OPE", "load:RS-SAM", "load:RS-OPE-REF"];
+/// Every case of the fixture, the hydrotest RS-HYD included: what a per-case count counts.
+const FIXTURE_CASES: [&str; 5] = ["load:RS-SUS", "load:RS-OPE", "load:RS-SAM", "load:RS-OPE-REF", "load:RS-HYD"];
+/// RS-CE1's node and entered constant load (spec §6).
+const CE1_NODE: &str = "node:RS-120";
+const CE1_LOAD_N: f64 = 9300.0;
 /// The cases whose integrity code the RT-S3 test below states. RS-CE1's applied
 /// load and support action, KR-03's identity, are stated in every case of
 /// `CASES`, RS-OPE-REF's from the entered load alone; RS-OPE-REF's equilibrium
@@ -744,7 +755,7 @@ fn check_variant(v: &Variant, shear: &str, reducer: Reducer) {
     assert!((0..3).all(|k| (cog[k] - R1_COG[k]).abs() <= 1e-14), "the entered CoG is the body midpoint: {cog:?}");
     let transverse = sub(d, scale(run, dot(d, run)));
     assert!((transverse[2] - 0.025).abs() < 1e-15 && transverse[0] == 0.0 && transverse[1] == 0.0, "{transverse:?}");
-    assert_eq!(v.scope, vec![COMPONENT_WEIGHT_SCOPE; CASES.len()]);
+    assert_eq!(v.scope, vec![COMPONENT_WEIGHT_SCOPE; FIXTURE_CASES.len()]);
     let wpl = |pipe: &str| {
         let section = fixture["pipe_segments"].as_array().unwrap().iter().find(|p| p["id"] == pipe).unwrap()["section_ref"].as_str().unwrap();
         weight_per_length(section)
@@ -1142,7 +1153,7 @@ fn the_fixtures_rs_r1_forms_and_recovers_the_actual_step_on_the_full_reference_s
             assert!(scaled[0]["message"].as_str().unwrap().contains("scale 2 to mapped member pipe:RS-P150"), "{label}: {}", scaled[0]["message"]);
             // Against the fixture without RS-R1 solved alike: RS-R1 adds
             // exactly those two records, drops one preview-mapping warning per
-            // case (RS-P150's replaced distributed weight, four cases) and
+            // case (RS-P150's replaced distributed weight, five cases) and
             // nothing else, and publishes the same rows.
             let base = solve(&baseline.model, mode);
             assert_eq!(base["status"]["mechanics"], "MECHANICS_SOLVED", "{label} baseline");
@@ -1155,7 +1166,7 @@ fn the_fixtures_rs_r1_forms_and_recovers_the_actual_step_on_the_full_reference_s
                 }
             }
             let expected: BTreeMap<(String, String), i64> = [
-                (("LOAD_CATEGORY_PREVIEW_MAPPED", "warning"), -(CASES.len() as i64)),
+                (("LOAD_CATEGORY_PREVIEW_MAPPED", "warning"), -(FIXTURE_CASES.len() as i64)),
                 (("RIGID_COMPONENT_ECCENTRIC_OFFSET_REALIZED", "info"), 1),
                 (("RIGID_COMPONENT_STIFFNESS_SCALING_APPLIED", "info"), 1),
             ].into_iter().map(|((c, s), d)| ((c.to_string(), s.to_string()), d)).collect();
@@ -1191,8 +1202,8 @@ fn rs_r1_with_a_weight_generated_without_it_is_refused_as_stale() {
     let envelope = solve(&model, PreviewSolverMode::SparseInteractive);
     assert_ne!(envelope["status"]["mechanics"], "MECHANICS_SOLVED");
     let refused: Vec<&Value> = diagnostics(&envelope).iter().filter(|d| d["severity"] == "blocking").collect();
-    assert_eq!(refused.len(), CASES.len(), "{refused:#?}");
-    for (d, case) in refused.iter().zip(CASES) {
+    assert_eq!(refused.len(), FIXTURE_CASES.len(), "{refused:#?}");
+    for (d, case) in refused.iter().zip(FIXTURE_CASES) {
         assert_eq!(d["code"], "SELF_WEIGHT_INPUTS_STALE", "{d}");
         let load = format!("load:self-weight:{}:{case}:{}:{BODY}", case.len(), BODY.len());
         assert_eq!(d["affected_refs"], json!([case, load]), "{d}");
@@ -1205,7 +1216,7 @@ fn rs_r1_with_a_weight_generated_without_it_is_refused_as_stale() {
 /// along Z and its moment about X (r x F with r = (0, -0.2, 0.0125) m and
 /// F = (0, 0, -W): only M_x is nonzero). Their values are EQ-1/EQ-2's; this
 /// test is freshness only, through the public applied-self-weight check.
-const R1_RECORDS: [(&str, &str, &str); 8] = [
+const R1_RECORDS: [(&str, &str, &str); 10] = [
     ("load:RS-SUS", "force", "load:self-weight:11:load:RS-SUS:component:15:component:RS-R1:force:z"),
     ("load:RS-SUS", "moment", "load:self-weight:11:load:RS-SUS:component:15:component:RS-R1:moment:x"),
     ("load:RS-OPE", "force", "load:self-weight:11:load:RS-OPE:component:15:component:RS-R1:force:z"),
@@ -1214,9 +1225,11 @@ const R1_RECORDS: [(&str, &str, &str); 8] = [
     ("load:RS-SAM", "moment", "load:self-weight:11:load:RS-SAM:component:15:component:RS-R1:moment:x"),
     ("load:RS-OPE-REF", "force", "load:self-weight:15:load:RS-OPE-REF:component:15:component:RS-R1:force:z"),
     ("load:RS-OPE-REF", "moment", "load:self-weight:15:load:RS-OPE-REF:component:15:component:RS-R1:moment:x"),
+    ("load:RS-HYD", "force", "load:self-weight:11:load:RS-HYD:component:15:component:RS-R1:force:z"),
+    ("load:RS-HYD", "moment", "load:self-weight:11:load:RS-HYD:component:15:component:RS-R1:moment:x"),
 ];
 
-/// Each of RS-R1's eight records is fresh in the committed fixture, and is
+/// Each of RS-R1's ten records is fresh in the committed fixture, and is
 /// stale, with an in-place refresh and a blocking SELF_WEIGHT_INPUTS_STALE, after
 /// the smallest change of the one input its value is formed from: the force
 /// after the entered weight (300 to 301 N, F_z = -W), the moment after the
@@ -1368,18 +1381,38 @@ fn to_metres(model: &mut Value) {
     }
 }
 
-/// The RT-S3 model below: the fixture, which holds RS-R1 and RS-CE1, as
-/// committed; with `metre`, its sections re-authored in m (`to_metres`) and W
-/// regenerated on the result.
+/// The fixture without its one nonlinear support, the lift-off RS-LO1 (spec
+/// §6), and RS-LO1's support state in every case: the no-nonlinear system the
+/// RT-S3 test below examines. Nothing else changes; W does not depend on the
+/// supports.
+fn without_lift_off(mut model: Value) -> Value {
+    const LO1: &str = "support:RS-LO1";
+    let supports = model["supports"].as_array_mut().unwrap();
+    let nonlinear: Vec<String> = supports.iter().filter(|s| s.get("nonlinear").is_some()).map(|s| s["id"].as_str().unwrap().to_string()).collect();
+    assert_eq!(nonlinear, [LO1], "the fixture's one nonlinear support is RS-LO1");
+    supports.retain(|s| s["id"] != LO1);
+    for case in model["load_cases"].as_array_mut().unwrap() {
+        let states = case["analysis_state"]["support_states"].as_array_mut().unwrap();
+        let before = states.len();
+        states.retain(|s| s["support_ref"] != LO1);
+        assert_eq!(states.len() + 1, before, "{}: one RS-LO1 support state", case["id"]);
+    }
+    model
+}
+
+/// The RT-S3 model below: the fixture, which holds RS-R1 and RS-CE1, without
+/// RS-LO1 (`without_lift_off`); with `metre`, its sections re-authored in m
+/// (`to_metres`) and W regenerated on the result.
 fn ce_model(metre: bool) -> Value {
     const CE: &str = "support:RS-CE1";
-    let mut model = fixture();
+    let model = fixture();
     check_fixture_r1(&model);
+    let mut model = without_lift_off(model);
     assert!(model["supports"].as_array().unwrap().iter().all(|s| s.get("nonlinear").is_none()));
     let ce: Vec<&Value> = model["supports"].as_array().unwrap().iter().filter(|s| s["id"] == CE).collect();
     assert_eq!(ce.len(), 1, "the fixture carries RS-CE1 once");
-    assert_eq!((&ce[0]["family"], &ce[0]["node"], &ce[0]["restraints"]), (&json!("constant_effort_support"), &json!("node:RS-100"), &json!(["UZ"])));
-    assert_eq!(ce[0]["hanger"]["constant_load"], q(9000.0, "N"));
+    assert_eq!((&ce[0]["family"], &ce[0]["node"], &ce[0]["restraints"]), (&json!("constant_effort_support"), &json!(CE1_NODE), &json!(["UZ"])));
+    assert_eq!(ce[0]["hanger"]["constant_load"], q(CE1_LOAD_N, "N"));
     for c in model["load_cases"].as_array().unwrap() {
         assert_eq!(c["analysis_state"]["support_states"].as_array().unwrap().iter().filter(|s| s["support_ref"] == CE).count(), 1);
     }
@@ -1396,7 +1429,7 @@ fn ce_model(metre: bool) -> Value {
             }
         }
     }
-    let mut original = fixture();
+    let mut original = without_lift_off(fixture());
     to_metres(&mut original);
     for key in ["nodes", "pipe_segments", "sections", "materials", "components", "supports", "reference_configurations", "combinations", "pressure_contract"] {
         assert_eq!(model[key], original[key], "the metre twin preserves {key}");
@@ -1405,7 +1438,10 @@ fn ce_model(metre: bool) -> Value {
 }
 
 /// RT-S3 F-CE: ordinary/no-NL reproduction on main 00832d746. The former
-/// fallback published CE Fz=0 although the ledger and applied row consumed 9000 N.
+/// fallback published CE Fz=0 although the ledger and applied row consumed the
+/// entered load (then 9000 N at RS-100; now 9300 N at RS-120). The fixture now
+/// holds the lift-off RS-LO1; `ce_model` removes it, so the test still
+/// examines the ordinary, no-nonlinear publication.
 ///
 /// Its numerical standing is fixed by unit equivalence, not by the repaired
 /// check: the metre twin of the same model (`ce_model(true)`) publishes each
@@ -1448,10 +1484,10 @@ fn rt_s3_consumed_constant_effort_is_published_on_the_no_nonlinear_reference_sys
         assert_eq!(reader_verdict::validate("pressure", &envelope, None, None)["ok"], true, "{label}: standalone reader");
         let rows = Rows::new(&envelope);
         for case in CASES {
-            assert_eq!(rows.get("constant_effort_support_applied_load", CE, case, None, None, ""), 9000.0);
+            assert_eq!(rows.get("constant_effort_support_applied_load", CE, case, None, None, ""), CE1_LOAD_N);
             for (k, component) in ["Fx", "Fy", "Fz", "Mx", "My", "Mz"].iter().enumerate() {
                 let got = rows.get("support_reaction_component_v2", CE, case, None, Some(component), "");
-                checked.push((label.clone(), case, *component, got, if k == 2 { 9000.0_f64 } else { 0.0 }));
+                checked.push((label.clone(), case, *component, got, if k == 2 { CE1_LOAD_N } else { 0.0 }));
             }
         }
         // Uses the frozen independent weight/first-moment record of the fixture

@@ -2,11 +2,12 @@
 //! (`LinearSupport::spring`), never through rigid restraint rows, so an actually empty
 //! restraint list is its authored form: the reference system's `support:RS-VS1` and the
 //! invented preview model's `support:SH-140` both store `restraints: []` with stiffness DOF
-//! `UZ`. The applier admits that form on create and on a direct restraint replacement, only
-//! for family exactly `variable_spring_hanger` with stiffness DOF exactly `UX`, `UY` or
-//! `UZ`; every other empty set keeps `OP-RESTRAINT-SET-EMPTY`. Configuration replacement
-//! already admitted it (the rich validator iterates the list) and is unchanged. The empty
-//! and the matching singleton forms solve identically.
+//! `UZ`. The applier admits that form on create, on a direct restraint replacement and on a
+//! configuration replacement for family exactly `variable_spring_hanger` with stiffness DOF
+//! exactly `UX`, `UY` or `UZ`. It is one of two exceptions: a nonlinear support acting only on
+//! its own DOF is the other (`nonlinear_support_restraints.rs`, `support_admits_empty_restraints`).
+//! Every other empty set is refused, as `OP-RESTRAINT-SET-EMPTY` on create and on the direct
+//! replacement. The empty and the matching singleton forms solve identically.
 use open_pipe_stress_operation_applier::{apply_operation, canonical_json, sha256_hex, validate_operation, OperationOutcome};
 use open_pipe_stress_product_physics::{run_linear_static_preview_value_with_mode, PreviewSolverMode};
 use serde_json::{json, Value};

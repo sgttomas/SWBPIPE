@@ -1,9 +1,9 @@
 // §8.30 correction 3 (RT-S3): the solver's SPRING_HANGER_LOAD_NOT_APPLIED_AS_PRELOAD warnings
-// reach every surface where results are read: the Diagnostics panel, the results standing line
-// and the report's diagnostics. DEL-04-11 REQ-014 retired the warning, since the solve now applies
-// the cold load, so the current demo carries none; a result stored before the law still carries
-// it and is still read. The source is that stored demo result (main's verbatim pre-RT-A4 copy),
-// whose variable spring hanger support:SH-140 enters installed, cold and hot loads.
+// reach every surface where results are read: the Diagnostics panel, the results panel (in view
+// above its tables) and the report's diagnostics. DEL-04-11 REQ-014 retired the warning, since the
+// solve now applies the cold load, so the current demo carries none; a result stored before the law
+// still carries it and is still read. The source is that stored demo result (main's verbatim
+// pre-RT-A4 copy), whose variable spring hanger support:SH-140 enters installed, cold and hot loads.
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import demoJson from "../../../../../fixtures/persistence/recorded_pre_rt_a4_pf/preview_physics_2/invented_demo_result_preview_physics_1_sparse.json";
@@ -32,13 +32,19 @@ describe("hanger loads not applied as preload", () => {
     );
   });
 
-  it("ends the results standing line, after today's text", () => {
+  // PR 626 (DEL-07-05 REQ-006): the warning qualifies the listed rows, so it stays in view above the
+  // tables, outside the folded standing statement, once.
+  it("is in view above the results tables, once, and the standing line keeps today's text", () => {
     const result = demo();
     expect(hangerPreloadStanding(result)).toBe(SENTENCE);
     render(<ResultsPanel result={result} knowledge={null} analysisRun={null} selectedResultId={null} onSelectResult={() => {}} />);
+    const warning = screen.getByTestId("results-hanger-preload");
+    expect(warning.textContent).toBe(SENTENCE);
+    expect(warning.closest("details")).toBeNull();
+    expect(document.body.textContent!.split(SENTENCE)).toHaveLength(2);
     const standing = screen.getByTestId("numerical-result-standing").textContent ?? "";
     expect(standing.startsWith(`Numerical health: ${numericalQualityStatusText(result.numerical_quality!.status)}. `)).toBe(true);
-    expect(standing.endsWith(` Numerical checks do not establish engineering correctness. ${SENTENCE}`)).toBe(true);
+    expect(standing.endsWith(" Numerical checks do not establish engineering correctness.")).toBe(true);
   });
 
   it("is not in the current demo result, whose solve applies the cold load (DEL-04-11 REQ-014)", () => {
