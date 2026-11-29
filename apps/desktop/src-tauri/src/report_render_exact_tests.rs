@@ -1753,7 +1753,7 @@ mod direct_native {
     /// writes and checks it, under a pinned clock), bound by its SHA-256, which that test also holds.
     const APP_RENDER_REQUEST: &str =
         include_str!("../../../../fixtures/reports/invented/report_standing_witnesses/pressure_3_coupled_friction_sensitive.app_render_request.json");
-    const APP_RENDER_REQUEST_SHA256: &str = "217708dc55ad57f8c8a6ff241008ffdffa4a057fe980dadf8a7f5717e45ca27f";
+    const APP_RENDER_REQUEST_SHA256: &str = "96c2007dc6d1e961fef84afb9b241ca331786d6adfb8334b1a412baf19df63c4";
 
     /// DEL-08-01 REQ-017, REQ-024, end to end across the IPC boundary: the request the App
     /// sends for a solved exact-route result that is not numerically eligible renders through
