@@ -5,6 +5,7 @@
 // four creates as one sequence (validate-only on the current model), reports its findings in
 // place by code, and queues the four changes, in order, for Review/Apply (singly, or together
 // through "Review queued changes as one batch"). Nothing here writes the model.
+import { useHandOvers } from "../workspace/handOvers";
 import { useEffect, useRef, useState } from "react";
 import { ListPlus } from "lucide-react";
 import { computeModelHash } from "../../services/hashService";
@@ -83,6 +84,7 @@ export function SeismicTemplateSection(props: Props) {
 
   function reset() { setError(""); setNotice(""); setDiagnostics([]); }
 
+  const handOvers = useHandOvers();
   async function checkAndQueue() {
     if (busy || operationBusy || problem) return;
     const captured = props;
@@ -91,6 +93,8 @@ export function SeismicTemplateSection(props: Props) {
     const intents = seismicTemplateIntents(captured.model, capturedDraft);
     setBusy(true);
     reset();
+    // Rule 2 (`handOvers.ts`): from the press until the change is queued or refused.
+    const end = await handOvers.begin();
     try {
       const refs = new Set(intents.map((intent) => intent.target.ref));
       const pending = captured.queuedIntents?.find((queued) => queued.target.object_type === "Combination" && refs.has(queued.target.ref));
@@ -117,6 +121,7 @@ export function SeismicTemplateSection(props: Props) {
     } catch (caught) {
       if (live.current) setError(caught instanceof Error ? caught.message : String(caught));
     } finally {
+      end();
       if (live.current) setBusy(false);
     }
   }

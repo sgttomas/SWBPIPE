@@ -81,6 +81,7 @@ import {
 } from "./features/workspace/menuCommands";
 import { useWorkspaceSession } from "./features/workspace/workspaceSession";
 import { WorkspaceSessionProvider } from "./features/workspace/WorkspaceSessionContext";
+import { HandOverContext } from "./features/workspace/handOvers";
 import { ModelTree } from "./features/model-tree/ModelTree";
 import { OperationApplyPanel } from "./features/operations/OperationApplyPanel";
 import { OperationLedgerPanel } from "./features/operations/OperationLedgerPanel";
@@ -431,6 +432,7 @@ function AppSession() {
 
   return (
     <WorkspaceSessionProvider session={session}>
+    <HandOverContext.Provider value={session.project.handOvers}>
     <CompactSelectScope scopeKey={JSON.stringify([projectSessionGeneration, shell.stage, stageView, activeSection, inspectorCollapsed, armedCreationTool])}>
     <main
       className={showInAppMenuBar ? "app-shell" : "app-shell native-menu"}
@@ -1361,6 +1363,7 @@ function AppSession() {
       <MbfImportDialog request={mbfImportRequest} />
     </main>
     </CompactSelectScope>
+    </HandOverContext.Provider>
     </WorkspaceSessionProvider>
   );
 }

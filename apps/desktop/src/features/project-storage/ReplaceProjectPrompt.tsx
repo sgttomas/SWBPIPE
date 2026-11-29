@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { savedStatesSentence, storedProjectDescription, type ReplaceProjectPromptState } from "./storedProjectConflict";
+import { afterClose, focusReturn } from "./UnsavedChangesPrompt";
 
 /** Asks before a save would replace a stored project (HELP_HUMAN rulings
  * 2026-10-10). It is modal: the workspace is inert while it is open (App.tsx),
@@ -16,7 +17,9 @@ export function ReplaceProjectPrompt({ prompt }: { prompt: ReplaceProjectPromptS
   const cancel = useRef<HTMLButtonElement>(null);
   useLayoutEffect(() => {
     if (!prompt) return;
-    const opener = prompt.opener;
+    // The one focus return of the project prompts (`focusReturn`): the opener, else what replaced it,
+    // else the main region; never the document's body.
+    const returnFocus = focusReturn(prompt.opener);
     cancel.current?.focus();
     const hold = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
@@ -43,9 +46,8 @@ export function ReplaceProjectPrompt({ prompt }: { prompt: ReplaceProjectPromptS
     window.addEventListener("keydown", hold, true);
     return () => {
       window.removeEventListener("keydown", hold, true);
-      // Focus returns to where it was when the prompt opened, once the
-      // workspace is no longer inert.
-      if (opener?.isConnected) requestAnimationFrame(() => opener.focus());
+      // Focus returns once the workspace is no longer inert.
+      afterClose(returnFocus);
     };
   }, [prompt]);
   if (!prompt) return null;

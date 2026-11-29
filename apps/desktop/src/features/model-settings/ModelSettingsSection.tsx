@@ -24,6 +24,7 @@
 // needs at least one ticked case. Switching off queues clear_model_setting. While the
 // member is absent a contextual note states the default and the earlier behaviour; while
 // it is present a line names every pressurised case it does not include.
+import { useHandOvers } from "../workspace/handOvers";
 import { useEffect, useRef, useState } from "react";
 import type { EditorOperationIntent, OperationOutcomeDiagnostic, PreviewModel } from "../../types";
 import { canonicalJsonString, computeModelHash } from "../../services/hashService";
@@ -163,6 +164,7 @@ export function ModelSettingsSection(props: ModelSettingsSectionProps) {
     ? SHEAR_MODEL_UNSTATED
     : SHEAR_MODEL_CHOICES.find((choice) => choice.value === authoredShear)?.label ?? authoredShear;
 
+  const handOvers = useHandOvers();
   async function submit(build: (canonicalize: Canonicalize) => Promise<EditorOperationIntent>, path: SettingPath = NODE_PROXIMITY_TOLERANCE_PATH) {
     if (working) return;
     const captured = props;
@@ -172,6 +174,8 @@ export function ModelSettingsSection(props: ModelSettingsSectionProps) {
     const setDiagnostics = (items: OperationOutcomeDiagnostic[]) => report({ diagnostics: items });
     setBusy(true);
     report(NO_FEEDBACK);
+    // Rule 2 (`handOvers.ts`): from the press until the change is queued or refused.
+    const end = await handOvers.begin();
     try {
       if (captured.queuedIntents?.some((queued) =>
         queued.target.object_type === "Project" && queued.change.field_path === path)) {
@@ -199,6 +203,7 @@ export function ModelSettingsSection(props: ModelSettingsSectionProps) {
     } catch (caught) {
       if (live.current) setError(caught instanceof Error ? caught.message : String(caught));
     } finally {
+      end();
       if (live.current) setBusy(false);
     }
   }

@@ -180,13 +180,13 @@ async function editedAppliedRow() {
 type Prepared = { texts: RegExp[]; save: boolean };
 const STATES: Array<{ name: string; prepare: () => Promise<Prepared> | Prepared }> = [
   { name: "unsaved edits", prepare: async () => { await applyEdit(); return { texts: [/edits since the last save are not saved/], save: true }; } },
-  { name: "a queued change unsaved", prepare: () => { queueChange(); return { texts: [/1 queued change is not saved\. A save keeps it/], save: true }; } },
-  { name: "a queued change saved whose value must be entered again", prepare: async () => { queueEnterAgain(); await save(); native(false); return { texts: [/1 queued change cannot be queued again after reopening; the reopen will say: “This stored record writes a value only you enter/, /Enter the value again in the component inspector\.” A save keeps only its record\. Cancel to go back and apply it\./], save: false }; } },
+  { name: "a queued change unsaved", prepare: () => { queueChange(); return { texts: [/1 queued change is not in the model\. A save keeps it/], save: true }; } },
+  { name: "a queued change saved whose value must be entered again", prepare: async () => { queueEnterAgain(); await save(); native(false); return { texts: [/1 queued change cannot be queued again after reopening; the reopen will say: “This stored record writes a value only you enter/, /Enter the value again in the component inspector\.” A save keeps only its record\. Cancel to go back and apply it\./], save: true }; } },
   { name: "a drafted row", prepare: () => { drafted(); return { texts: [/1 drafted run sheet row is not queued, so no save keeps it\. Cancel to go back and queue it/], save: false }; } },
   { name: "rows restored by Undo", prepare: async () => { await restoredByUndo(); return { texts: [/3 drafted run sheet rows are not queued/], save: false }; } },
   { name: "an edited applied row", prepare: async () => { await editedAppliedRow(); return { texts: [/1 applied run sheet row has an edit not applied\. The sheet cannot queue it, so no save keeps it/], save: false }; } },
   { name: "a cell being typed", prepare: () => { typeWithoutCommitting(); return { texts: [/1 drafted run sheet row is not queued/], save: false }; } },
-  { name: "unsaved edits, a queued change and a drafted row", prepare: async () => { await applyEdit(); queueChange(2); drafted(); return { texts: [/edits since the last save/, /1 queued change is not saved/, /1 drafted run sheet row/], save: true }; } },
+  { name: "unsaved edits, a queued change and a drafted row", prepare: async () => { await applyEdit(); queueChange(2); drafted(); return { texts: [/edits since the last save/, /1 queued change is not in the model/, /1 drafted run sheet row/], save: true }; } },
 ];
 
 const ENTRY_POINTS: Array<{ name: string; start: () => Promise<number | null> | number | null }> = [
@@ -266,13 +266,15 @@ describe("VER-006: every replacing command and window close, in every state with
     expect(host.saves).toHaveLength(1);
   }, 30_000);
 
-  it("a queued change saved that can be queued again is not at stake: no prompt", async () => {
+  it("rule 1: a queued change saved and confirmed is still asked about, for as long as it is queued", async () => {
     await renderSheet();
     queueChange();
     await save();
+    expect(projectMessage()).toContain("1 queued change saved with the project as a record to queue again after reopening");
     const id = closeRequest("quit");
-    await waitFor(() => expect(answer(id)).toEqual({ requestId: id, proceed: true }));
-    expect(screen.queryByTestId("unsaved-changes-prompt")).not.toBeInTheDocument();
+    expect(await screen.findByTestId("unsaved-changes-queued")).toHaveTextContent("1 queued change is not in the model.");
+    fireEvent.click(screen.getByTestId("unsaved-changes-cancel"));
+    await waitFor(() => expect(answer(id)).toEqual({ requestId: id, proceed: false }));
   }, 30_000);
 });
 
@@ -335,7 +337,7 @@ describe("VER-006: every route, the effect of each choice (autosave recovery and
     native(true);
     await act(async () => { await session.project.history.refreshStates(); });
     const id = await start();
-    expect(await screen.findByTestId("unsaved-changes-queued")).toHaveTextContent("1 queued change is not saved");
+    expect(await screen.findByTestId("unsaved-changes-queued")).toHaveTextContent("1 queued change is not in the model");
     fireEvent.click(screen.getByTestId(`unsaved-changes-${choice}`));
     await effect(id);
     // Save first saved the queued change before the route went ahead; Discard saved nothing.
@@ -612,10 +614,11 @@ describe("4: what a save says, and where", () => {
     expect(projectMessage()).toContain("1 queued change saved only as a record the reopen will refuse to queue again; it will say: “This stored record writes a value only you enter (a flexibility factor k, a SIF or another component modifier), and its author cannot be verified after reopening. Enter the value again in the component inspector.”");
     expect(projectMessage()).not.toContain("to queue again after reopening, not as part of the model");
     expect(screen.getByTestId("toolbar-save-not-kept")).toHaveAttribute("title", "1 queued change cannot be queued again after reopening; the reopen will say: “This stored record writes a value only you enter (a flexibility factor k, a SIF or another component modifier), and its author cannot be verified after reopening. Enter the value again in the component inspector.” A save keeps only its record. Cancel to go back and apply it.");
-    expect(screen.getByTestId("toolbar-save-not-kept").querySelector('[aria-hidden="true"]')).toHaveTextContent("1 queued change the reopen will refuse");
+    expect(screen.getByTestId("toolbar-save-not-kept").querySelector('[aria-hidden="true"]')).toHaveTextContent("1 queued change not in the model (1 the reopen will refuse)");
     id = closeRequest("quit");
     expect(await screen.findByTestId("unsaved-changes-enter-again")).toBeInTheDocument();
-    expect(screen.queryByTestId("unsaved-changes-save")).not.toBeInTheDocument();
+    // Rule 1: still queued, so still asked about, and a save is still offered (it writes the record again).
+    expect(screen.getByTestId("unsaved-changes-save")).toBeInTheDocument();
     fireEvent.click(screen.getByTestId("unsaved-changes-cancel"));
     await waitFor(() => expect(answer(id)?.proceed).toBe(false));
   }, 30_000);
@@ -631,18 +634,18 @@ describe("4: what a save says, and where", () => {
   }, 30_000);
 });
 
-describe("5: which queued changes a landed save wrote, by record", () => {
-  it("save A, then queue B: Quit names one queued change, B", async () => {
+describe("5, rule 1: every queued change is asked about, whatever an earlier save wrote", () => {
+  it("save A, then queue B: Quit names both queued changes", async () => {
     await renderSheet();
     queueChange(1);
     await save();
     queueChange(2);
     closeRequest("quit");
-    expect(await screen.findByTestId("unsaved-changes-queued")).toHaveTextContent("1 queued change is not saved.");
+    expect(await screen.findByTestId("unsaved-changes-queued")).toHaveTextContent("2 queued changes are not in the model.");
     fireEvent.click(screen.getByTestId("unsaved-changes-cancel"));
   }, 30_000);
 
-  it("5a: a save whose reply is not verified does not count as writing the queued change, and does not say it saved it", async () => {
+  it("5a: a save whose reply is not verified says so, and Quit asks about the change", async () => {
     await renderSheet();
     queueChange(1);
     native(true);
@@ -656,12 +659,12 @@ describe("5: which queued changes a landed save wrote, by record", () => {
     expect(projectMessage()).not.toContain("1 queued change saved");
     expect(projectMessage()).toContain("1 queued change not confirmed saved");
     const id = closeRequest("quit");
-    expect(await screen.findByTestId("unsaved-changes-queued")).toHaveTextContent("1 queued change is not saved.");
+    expect(await screen.findByTestId("unsaved-changes-queued")).toHaveTextContent("1 queued change is not in the model.");
     fireEvent.click(screen.getByTestId("unsaved-changes-cancel"));
     await waitFor(() => expect(answer(id)?.proceed).toBe(false));
   }, 30_000);
 
-  it("5: a verified write whose completion a selection change superseded still wrote its record", async () => {
+  it("5: a verified write whose completion a selection change superseded says what it wrote, and Quit still asks", async () => {
     await renderSheet();
     queueChange(1);
     native(true);
@@ -672,10 +675,12 @@ describe("5: which queued changes a landed save wrote, by record", () => {
     act(() => { session.selection.handleSelectEntity({ type: "node", id: "node:A" }); });
     await act(async () => { host.pendingSave!.resolve(undefined); await saving; });
     const id = closeRequest("quit");
-    await waitFor(() => expect(answer(id)).toEqual({ requestId: id, proceed: true }));
+    expect(await screen.findByTestId("unsaved-changes-queued")).toHaveTextContent("1 queued change is not in the model.");
+    fireEvent.click(screen.getByTestId("unsaved-changes-cancel"));
+    await waitFor(() => expect(answer(id)?.proceed).toBe(false));
   }, 30_000);
 
-  it("5b: after Save as a new project the records the write carried are written", async () => {
+  it("5b: Save as a new project writes the queue as it stands and says so; Quit still asks", async () => {
     await renderSheet();
     queueChange(1);
     native(true);
@@ -691,10 +696,12 @@ describe("5: which queued changes a landed save wrote, by record", () => {
     await waitFor(() => expect(projectMessage()).toContain("1 queued change saved with the project as a record to queue again"));
     expect(host.saves.at(-1)).toHaveLength(1);
     const id = closeRequest("quit");
-    await waitFor(() => expect(answer(id)).toEqual({ requestId: id, proceed: true }));
+    expect(await screen.findByTestId("unsaved-changes-queued")).toHaveTextContent("1 queued change is not in the model.");
+    fireEvent.click(screen.getByTestId("unsaved-changes-cancel"));
+    await waitFor(() => expect(answer(id)?.proceed).toBe(false));
   }, 30_000);
 
-  it("5c: save two queued changes, apply one and undo it: Quit does not ask about the one still saved", async () => {
+  it("5c: save two queued changes, apply one and undo it: Quit asks about the one still queued", async () => {
     await renderSheet();
     queueChange(1);
     queueChange(2);
@@ -706,7 +713,9 @@ describe("5: which queued changes a landed save wrote, by record", () => {
     await waitFor(() => expect(session.project.modelEdited).toBe(false));
     native(true);
     const id = closeRequest("quit");
-    await waitFor(() => expect(answer(id)).toEqual({ requestId: id, proceed: true }));
+    expect(await screen.findByTestId("unsaved-changes-queued")).toHaveTextContent(`${session.operations.editorIntents.length} queued change`);
+    fireEvent.click(screen.getByTestId("unsaved-changes-cancel"));
+    await waitFor(() => expect(answer(id)?.proceed).toBe(false));
   }, 30_000);
 });
 
@@ -760,7 +769,7 @@ describe("6: opening feedback and the words of Cancel", () => {
     const saveButton = await screen.findByTestId("unsaved-changes-save");
     expect(saveButton).toHaveTextContent(/^Save Local Project, then quit$/);
     expect(saveButton).toHaveAccessibleDescription("1 drafted run sheet row is not queued, so no save keeps it. Cancel to go back and queue it.");
-    expect(within(screen.getByTestId("unsaved-changes-actions")).getAllByRole("button").map((button) => button.textContent)).toEqual(["Cancel", "Save Local Project, then quit", "Discard everything and quit"]);
+    expect(within(screen.getByTestId("unsaved-changes-actions")).getAllByRole("button").map((button) => button.textContent)).toEqual(["Cancel", "Save Local Project, then quit", "Quit without saving"]);
     fireEvent.click(screen.getByTestId("unsaved-changes-cancel"));
     await settle();
   }, 30_000);

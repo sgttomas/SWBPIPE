@@ -9,6 +9,7 @@
 import { useEffect, useRef, useState } from "react";
 import { computeModelHash, canonicalJsonString } from "../../services/hashService";
 import { validateModelOperation } from "../../services/operationService";
+import { useHandOvers } from "../workspace/handOvers";
 import type { EditorOperationIntent, OperationOutcomeDiagnostic, PreviewModel } from "../../types";
 import type { Canonicalize } from "../model-data/modelDataIntents";
 
@@ -32,6 +33,7 @@ export function useEngineCheckedQueue(props: EngineCheckedQueueProps, canonicali
   latest.current = props;
   const live = useRef(false);
   const pending = useRef(false);
+  const handOvers = useHandOvers();
   useEffect(() => { live.current = true; return () => { live.current = false; }; }, []);
   const epoch = (current: EngineCheckedQueueProps) => current.getPreparationEpoch?.() ?? current.preparationEpoch ?? 0;
 
@@ -44,6 +46,8 @@ export function useEngineCheckedQueue(props: EngineCheckedQueueProps, canonicali
     const capturedEpoch = epoch(captured);
     pending.current = true;
     setBusy(true); reset();
+    // Rule 2 (`handOvers.ts`): from the press until the checked change is queued or refused.
+    const end = await handOvers.begin();
     try {
       const intent = await build(canonicalize);
       if (captured.queuedIntents?.some((queued) => queued.target.object_type === intent.target.object_type && queued.target.ref === intent.target.ref && queued.change.field_path === intent.change.field_path)) {
@@ -67,6 +71,7 @@ export function useEngineCheckedQueue(props: EngineCheckedQueueProps, canonicali
       if (live.current) setError(caught instanceof Error ? caught.message : String(caught));
       return false;
     } finally {
+      end();
       pending.current = false;
       if (live.current) setBusy(false);
     }

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useHandOvers } from "../workspace/handOvers";
 import type { EntityRef, PreviewModel } from "../../types";
 import type { OperationBatch } from "../../services/operationBatchService";
 
@@ -35,6 +36,7 @@ export function useBatchQueue(props: BatchFormProps, draft: unknown) {
   latest.current = { props, draft, epoch: previous.epoch + (changed ? 1 : 0) };
   const live = useRef(false);
   const pending = useRef(false);
+  const handOvers = useHandOvers();
   useEffect(() => {
     live.current = true;
     return () => { live.current = false; latest.current.epoch++; };
@@ -49,6 +51,8 @@ export function useBatchQueue(props: BatchFormProps, draft: unknown) {
     pending.current = true;
     setPreparing(true);
     setFeedback("");
+    // Rule 2 (`handOvers.ts`): from the press until the batch is in the review queue, or refused.
+    const end = await handOvers.begin();
     try {
       const batch = await build();
       if (!live.current) return;
@@ -61,6 +65,7 @@ export function useBatchQueue(props: BatchFormProps, draft: unknown) {
     } catch (error) {
       if (live.current && epoch === latest.current.epoch) setFeedback(error instanceof Error ? error.message : String(error));
     } finally {
+      end();
       pending.current = false;
       if (live.current) setPreparing(false);
     }

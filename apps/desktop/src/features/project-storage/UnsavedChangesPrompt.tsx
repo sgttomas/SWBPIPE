@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { canSurfaceRevealNow } from "../workspace/surfaceReveal";
-import { draftedRowsSentence, editedRowsSentence, hasUnappliedWork, queuedChangesSentence, refusedSentence, saveKeepsSomething, type QuitWhileBusyPromptState, type UnsavedChangesPromptState } from "./unsavedChangesGuard";
+import { draftedRowsSentence, editedRowsSentence, hasUnappliedWork, queuedChangesSentence, refusedSentence, saveKeepsSomething, withoutSavingSentence, type QuitWhileBusyPromptState, type UnsavedChangesPromptState } from "./unsavedChangesGuard";
 
 /** A modal dialog is open: a closed prompt's deferred focus return must not take focus from it. */
 function anotherModalOpen(): boolean {
@@ -14,7 +14,9 @@ const focusable = (element: Element | null): element is HTMLElement => element i
 /** Where focus goes when a prompt closes, read when it opens: the opener; else what replaced it
  * (a run sheet cell editor's own cell, which the editor leaves when it commits on losing focus, or the
  * nearest named part around it); else the workspace's main region. Never the document's body. */
-export function focusReturn(opener: HTMLElement | null): () => void {
+export function focusReturn(given: HTMLElement | null): () => void {
+  // The document's body is no opener: focus that was nowhere returns to the main region.
+  const opener = given && given !== document.body && given !== document.documentElement ? given : null;
   const anchors: string[] = [];
   const cell = opener?.closest("[data-cell]")?.getAttribute("data-cell");
   if (cell) anchors.push(`[data-cell="${CSS.escape(cell)}"]`);
@@ -39,6 +41,12 @@ export function focusReturn(opener: HTMLElement | null): () => void {
       main.focus();
     }
   };
+}
+
+/** Returns focus once the workspace is no longer inert. A task, not an animation frame: a hidden or
+ * covered window (the native web view not in front) runs no frames, and focus would stay on the body. */
+export function afterClose(returnFocus: () => void) {
+  setTimeout(returnFocus, 0);
 }
 
 /** Asks before a command replaces a working model that has unsaved edits
@@ -89,23 +97,37 @@ export function UnsavedChangesPrompt({ prompt }: { prompt: UnsavedChangesPromptS
       window.removeEventListener("keydown", hold, true);
       // Focus returns once the workspace is no longer inert, unless another modal has opened since
       // and holds focus (a quit's Keep waiting, a replace prompt).
-      requestAnimationFrame(returnFocus);
+      afterClose(returnFocus);
     };
   }, [choose, opener]);
   if (!prompt) return null;
-  const unapplied = hasUnappliedWork(prompt.unapplied);
   const work = prompt.unapplied;
+  const unapplied = hasUnappliedWork(work);
+  // Nothing at stake any longer (work that was at stake went away while the prompt was open): it says so
+  // and offers only Cancel and the command itself.
+  const nothing = !unapplied && !prompt.edited;
   const queued = queuedChangesSentence(work.queuedChanges);
   const refused = work.refused.map(refusedSentence);
   const rows = draftedRowsSentence(work.runSheetRows);
   const editedRows = editedRowsSentence(work.runSheetEditedRows);
   // A save writes the model's edits and the queued changes' records; nothing but queueing keeps a
-  // drafted row, and a record the reopen will refuse keeps no change to queue.
-  const offerSave = saveKeepsSomething(prompt.edited, work) || !unapplied;
+  // drafted row.
+  const offerSave = saveKeepsSomething(prompt.edited, work);
+  // What the third button gives up, said in its own paragraph where a save is offered.
+  const without = offerSave ? withoutSavingSentence(prompt.edited, work) : "";
   // What a save does not keep is said in its paragraphs, which describe the Save button.
   const notKeptIds = [...refused.map((_, index) => `unsaved-changes-refused-${index}`), rows ? "unsaved-changes-rows" : null, editedRows ? "unsaved-changes-edited-rows" : null].filter(Boolean).join(" ");
   const one = work.runSheetRows + work.runSheetEditedRows + work.queuedChanges + work.enterAgainChanges === 1;
   const effect = prompt.consequence ?? `${prompt.action} replaces the working model.`;
+  const command = prompt.verb.split(" ")[0];
+  const Command = `${command.charAt(0).toUpperCase()}${command.slice(1)}`;
+  const third = nothing ? `${prompt.verb.charAt(0).toUpperCase()}${prompt.verb.slice(1)}`
+    : offerSave ? `${Command} without saving`
+    : `Discard ${one ? "it" : "them"} and ${prompt.verb}`;
+  const title = nothing ? "Nothing is at stake now"
+    : !unapplied ? "The working model has unsaved edits"
+    : prompt.edited ? "Unsaved edits, and entered work not yet in the model"
+    : "Entered work is not yet in the model";
   return createPortal(
     <div className="replace-project-backdrop" data-testid="unsaved-changes-backdrop">
       <section
@@ -117,15 +139,14 @@ export function UnsavedChangesPrompt({ prompt }: { prompt: UnsavedChangesPromptS
         className="replace-project-prompt unsaved-changes-prompt panel"
         data-testid="unsaved-changes-prompt"
       >
-        <h2 id="unsaved-changes-title">
-          {!unapplied ? "The working model has unsaved edits" : prompt.edited ? "Unsaved edits, and entered work not yet in the model" : "Entered work is not yet in the model"}
-        </h2>
+        <h2 id="unsaved-changes-title">{title}</h2>
         <div id="unsaved-changes-detail" data-testid="unsaved-changes-detail">
-          <p>{effect}{prompt.edited || !unapplied ? " Its edits since the last save are not saved and would be lost." : ""}</p>
+          <p>{effect}{prompt.edited ? " Its edits since the last save are not saved." : nothing ? " Nothing entered would be lost." : ""}</p>
           {queued ? <p data-testid="unsaved-changes-queued">{queued}</p> : null}
           {refused.map((sentence, index) => <p key={sentence} id={`unsaved-changes-refused-${index}`} data-testid="unsaved-changes-enter-again">{sentence}</p>)}
           {rows ? <p id="unsaved-changes-rows" data-testid="unsaved-changes-rows">{rows}</p> : null}
           {editedRows ? <p id="unsaved-changes-edited-rows" data-testid="unsaved-changes-edited-rows">{editedRows}</p> : null}
+          {without ? <p data-testid="unsaved-changes-without">{without}</p> : null}
         </div>
         <div className="report-actions unsaved-changes-actions" data-testid="unsaved-changes-actions">
           <button type="button" ref={cancel} data-testid="unsaved-changes-cancel" onClick={() => prompt.choose("cancel")}>
@@ -137,7 +158,7 @@ export function UnsavedChangesPrompt({ prompt }: { prompt: UnsavedChangesPromptS
             </button>
           ) : null}
           <button type="button" data-testid="unsaved-changes-discard" onClick={() => prompt.choose("discard")}>
-            {!unapplied ? `Discard edits and ${prompt.verb}` : prompt.edited ? `Discard everything and ${prompt.verb}` : `Discard ${one ? "it" : "them"} and ${prompt.verb}`}
+            {third}
           </button>
         </div>
       </section>
@@ -181,7 +202,7 @@ export function QuitWhileBusyPrompt({ prompt }: { prompt: QuitWhileBusyPromptSta
     window.addEventListener("keydown", hold, true);
     return () => {
       window.removeEventListener("keydown", hold, true);
-      requestAnimationFrame(returnFocus);
+      afterClose(returnFocus);
     };
   }, [prompt]);
   if (!prompt) return null;
@@ -196,9 +217,9 @@ export function QuitWhileBusyPrompt({ prompt }: { prompt: QuitWhileBusyPromptSta
         className="replace-project-prompt panel"
         data-testid="quit-while-busy-prompt"
       >
-        <h2 id="quit-while-busy-title">A project operation is still running</h2>
+        <h2 id="quit-while-busy-title">{prompt.title ?? "A project operation is still running"}</h2>
         <p id="quit-while-busy-detail" data-testid="quit-while-busy-detail">
-          {prompt.running} has not finished. If you {prompt.verb} now, work it has not saved is lost.
+          {prompt.detail ?? `${prompt.running} has not finished. If you ${prompt.verb} now, work it has not saved is lost.`}
         </p>
         <div className="report-actions">
           <button type="button" ref={wait} data-testid="quit-while-busy-wait" onClick={() => prompt.choose("wait")}>

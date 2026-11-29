@@ -10,11 +10,16 @@
 //   everything it was to keep, with nothing entered while it ran;
 // - Discard: the command goes ahead and what is at stake is dropped.
 // The same prompt also asks while work has been entered that is not yet part
-// of the model (`UnappliedWork`). A queued change is written by a save as a
-// stored record; after a reopen it is queued again by the rule requeue applies
+// of the model (`UnappliedWork`). Rule 1: every queued change is asked about
+// for as long as it is queued, whatever an earlier save wrote; nothing
+// remembered of earlier writes takes one out. A save writes it as a stored
+// record; after a reopen it is queued again by the rule requeue applies
 // (`storedRecordRequeue.ts`). A record that rule will refuse is named with the
-// rule's own reason and remedy and stays at stake after a save. Run sheet rows
-// drafted (or a cell being typed) and edits to applied rows are kept by no save.
+// rule's own reason and remedy. Run sheet rows drafted (or a cell being typed)
+// and edits to applied rows are kept by no save.
+// Rule 2: while a change is still being added to the queue (a hand-over,
+// `handOvers.ts`) a replacing command does not start, and Quit gets the
+// quit-while-busy question.
 // The prompt shows what is at stake as it stands while it is open, and an answer is
 // taken only for what it showed: a press made while work it did not show is at
 // stake is not taken; the prompt shows that work and stays open.
@@ -42,8 +47,6 @@ export type RefusedQueuedChanges = Readonly<{
   /** The requeue rule's refusal, as the reopen says it. */
   reason: string;
   count: number;
-  /** Of `count`, those no save has written yet (a save still keeps their records). */
-  unsaved: number;
 }>;
 
 /** Work entered in this window that is not yet part of the model, which a
@@ -55,17 +58,15 @@ export type UnappliedWork = Readonly<{
   /** Applied run sheet rows with a value edited and not applied. No save keeps them, and the sheet
    * cannot queue them. */
   runSheetEditedRows: number;
-  /** Queued changes no confirmed save has written that a save keeps as records to queue again. */
+  /** Queued changes (not in the model), which a save keeps as records to queue again. */
   queuedChanges: number;
-  /** Queued changes the reopen will refuse to queue again (all reasons), at stake whether or not a
-   * save wrote them; `refused` groups them by reason. */
+  /** Queued changes the reopen will refuse to queue again (all reasons); `refused` groups them by
+   * reason. */
   enterAgainChanges: number;
-  /** Of `enterAgainChanges`, those no save has written yet. */
-  enterAgainUnsaved: number;
   refused: readonly RefusedQueuedChanges[];
 }>;
 
-export const NO_UNAPPLIED_WORK: UnappliedWork = Object.freeze({ runSheetRows: 0, runSheetEditedRows: 0, queuedChanges: 0, enterAgainChanges: 0, enterAgainUnsaved: 0, refused: Object.freeze([]) as readonly RefusedQueuedChanges[] });
+export const NO_UNAPPLIED_WORK: UnappliedWork = Object.freeze({ runSheetRows: 0, runSheetEditedRows: 0, queuedChanges: 0, enterAgainChanges: 0, refused: Object.freeze([]) as readonly RefusedQueuedChanges[] });
 
 export function hasUnappliedWork(work: UnappliedWork): boolean {
   return work.runSheetRows > 0 || work.runSheetEditedRows > 0 || work.queuedChanges > 0 || work.enterAgainChanges > 0;
@@ -73,7 +74,7 @@ export function hasUnappliedWork(work: UnappliedWork): boolean {
 
 /** Whether a save would keep anything of what is at stake. */
 export function saveKeepsSomething(edited: boolean, work: UnappliedWork): boolean {
-  return edited || work.queuedChanges > 0 || work.enterAgainUnsaved > 0;
+  return edited || work.queuedChanges > 0 || work.enterAgainChanges > 0;
 }
 
 const plural = (count: number, noun: string) => `${count} ${noun}${count === 1 ? "" : "s"}`;
@@ -90,11 +91,21 @@ export function unappliedWorkPhrase(work: UnappliedWork): string {
   return list(parts);
 }
 
-/** What the prompt says of queued changes no save has written that a save keeps to queue again. */
+/** What the prompt says of queued changes (Agent 0's words). */
 export function queuedChangesSentence(count: number): string {
   if (count <= 0) return "";
   const one = count === 1;
-  return `${plural(count, "queued change")} ${one ? "is" : "are"} not saved. A save keeps ${one ? "it" : "them"} with the project as ${one ? "a record" : "records"} to queue again after reopening, not as part of the model.`;
+  return `${plural(count, "queued change")} ${one ? "is" : "are"} not in the model. A save keeps ${one ? "it" : "them"} with the project as ${one ? "a record" : "records"} to queue again after reopening.`;
+}
+
+/** What the prompt's third button gives up, where a save is offered: said in its own paragraph. */
+export function withoutSavingSentence(edited: boolean, work: UnappliedWork): string {
+  const lost = [edited ? "the model's unsaved edits" : "", work.runSheetRows + work.runSheetEditedRows > 0 ? "the run sheet's work" : ""].filter(Boolean);
+  const queued = work.queuedChanges + work.enterAgainChanges > 0;
+  const lostPart = lost.length ? `${list(lost)} ${lost.length === 1 && !lost[0].endsWith("edits") ? "is" : "are"} lost` : "";
+  const queuedPart = queued ? "queued changes are kept only as far as an earlier save wrote them" : "";
+  const parts = [lostPart, queuedPart].filter(Boolean);
+  return parts.length ? `Without saving, ${parts.join(", and ")}.` : "";
 }
 
 /** What the prompt says of queued changes the reopen will refuse for one reason: one paragraph,
@@ -123,15 +134,13 @@ export function atStakeSentences(work: UnappliedWork): string[] {
   return [queuedChangesSentence(work.queuedChanges), ...work.refused.map(refusedSentence), draftedRowsSentence(work.runSheetRows), editedRowsSentence(work.runSheetEditedRows)].filter(Boolean);
 }
 
-/** The toolbar's one-line form of what is at stake ("1 queued change not saved · 1 drafted row not
- * queued"): whatever the prompt would ask about other than the model's edits, which the toolbar's
- * "Edited" says, each part true of its own work (a refused change may have been written as a record;
- * it is at stake because the reopen will not queue it). Its full text is `atStakeSentences`. Empty
- * when there is none. */
+/** The toolbar's one-line form of what is at stake ("2 queued changes not in the model · 1 drafted row
+ * not queued"): whatever the prompt would ask about other than the model's edits, which the toolbar's
+ * "Edited" says, for as long as it is so. Its full text is `atStakeSentences`. Empty when there is none. */
 export function atStakeShort(work: UnappliedWork): string {
   const parts: string[] = [];
-  if (work.queuedChanges > 0) parts.push(`${plural(work.queuedChanges, "queued change")} not saved`);
-  if (work.enterAgainChanges > 0) parts.push(`${plural(work.enterAgainChanges, "queued change")} the reopen will refuse`);
+  const queued = work.queuedChanges + work.enterAgainChanges;
+  if (queued > 0) parts.push(`${plural(queued, "queued change")} not in the model${work.enterAgainChanges > 0 ? ` (${work.enterAgainChanges} the reopen will refuse)` : ""}`);
   if (work.runSheetRows > 0) parts.push(`${plural(work.runSheetRows, "drafted row")} not queued`);
   if (work.runSheetEditedRows > 0) parts.push(`${plural(work.runSheetEditedRows, "applied-row edit")} not applied`);
   return parts.join(" · ");
@@ -187,8 +196,9 @@ export type UnsavedChangesPromptState = UnsavedChangesRequest & {
  * landed, but work was entered while it ran (kept; nothing is closed or replaced).
  * `not-confirmed`: Save first landed, but its reply did not confirm what it was to keep (the
  * model's edits, the queued changes), so that work stays at stake and nothing is closed or replaced.
- * `busy`: another project operation or prompt owns the session, so no prompt was shown. */
-export type UnsavedChangesOutcome = "proceed" | "cancelled" | "not-saved" | "entered-during-save" | "not-confirmed" | "busy";
+ * `busy`: another project operation or prompt owns the session, so no prompt was shown.
+ * `hand-over`: a change is still being added to the review queue (rule 2), so nothing started. */
+export type UnsavedChangesOutcome = "proceed" | "cancelled" | "not-saved" | "entered-during-save" | "not-confirmed" | "busy" | "hand-over";
 
 /** What was at stake when the person decided: the working model (as the session identifies it
  * across a rename), whether it had unsaved edits, the queued changes at stake (by content, each
@@ -228,7 +238,18 @@ export type QuitWhileBusyRequest = {
   verb: string;
   /** What is still running: "The save you chose before quitting" … */
   running: string;
+  /** The question's title, where it is not "A project operation is still running". */
+  title?: string;
+  /** Its sentence, where it is not "<running> has not finished. …". */
+  detail?: string;
 };
+
+export const HAND_OVER_TITLE = "A change is still being added to the review queue";
+
+/** The quit-while-busy question while a change is still being added to the review queue (rule 2). */
+export function handOverQuitRequest(verb: string): QuitWhileBusyRequest {
+  return { verb, running: "Adding a change to the review queue", title: HAND_OVER_TITLE, detail: `It is not in the queue yet. Keep waiting to be asked about it once it is; if you ${verb} now, it is not added, and work not saved is lost.` };
+}
 
 export type QuitWhileBusyPromptState = QuitWhileBusyRequest & {
   opener: HTMLElement | null;
@@ -236,12 +257,14 @@ export type QuitWhileBusyPromptState = QuitWhileBusyRequest & {
 };
 
 export const PROJECT_SESSION_BUSY = "another project operation or prompt is in progress; nothing was replaced.";
+export const HAND_OVER_BUSY = "a change is still being added to the review queue; nothing was replaced. Try again once it is in the queue.";
 
 /** Why a guarded command did not go ahead. `kept` is what is at stake as the sentence is said (the
  * model's unsaved edits, the work not in the model): the sentence names only what is true of it, and
  * without it names only the working model. */
 export function unsavedChangesRefusal(outcome: Exclude<UnsavedChangesOutcome, "proceed">, refused: string, kept: { edited: boolean; unapplied: UnappliedWork } = { edited: false, unapplied: NO_UNAPPLIED_WORK }): string {
   if (outcome === "busy") return `${refused}: ${PROJECT_SESSION_BUSY}`;
+  if (outcome === "hand-over") return `${refused}: ${HAND_OVER_BUSY}`;
   if (outcome === "entered-during-save") return `${refused}: work was entered while the save ran. It was kept, and nothing was closed or replaced.`;
   const work = unappliedWorkPhrase(kept.unapplied);
   const what = kept.edited
@@ -274,6 +297,8 @@ export function useUnsavedChangesGuard(deps: {
   unappliedWork?: () => UnappliedWork;
   /** What is at stake now (`WorkStake`). */
   captureStake: () => WorkStake;
+  /** A change is still being added to the review queue (rule 2, `handOvers.ts`). */
+  handOverInProgress?: () => boolean;
 }) {
   const [openPrompt, setOpenPrompt] = useState<OpenPrompt | null>(null);
   const [, setShown] = useState(0);
@@ -295,7 +320,8 @@ export function useUnsavedChangesGuard(deps: {
   /** True when a model-replacing command must ask first. Read synchronously,
    * so a command without edits to protect starts exactly as it did before. */
   function replacingNeedsConfirmation(): boolean {
-    return depsRef.current.modelEditedRef.current || hasUnappliedWork(unapplied());
+    // A hand-over in progress needs the guard too: it answers that the session is busy (rule 2).
+    return Boolean(depsRef.current.handOverInProgress?.()) || depsRef.current.modelEditedRef.current || hasUnappliedWork(unapplied());
   }
 
   /** Whether work has been entered since the person decided (`stake`). */
@@ -304,6 +330,8 @@ export function useUnsavedChangesGuard(deps: {
   }
 
   async function confirmReplacingEdits(request: UnsavedChangesRequest): Promise<UnsavedChangesDecision> {
+    // Rule 2: a hand-over in progress makes the session busy, whatever is at stake.
+    if (depsRef.current.handOverInProgress?.()) return { outcome: "hand-over", stake: depsRef.current.captureStake() };
     if (!replacingNeedsConfirmation()) return { outcome: "proceed", stake: depsRef.current.captureStake() };
     if (depsRef.current.projectSessionBusy()) return { outcome: "busy", stake: depsRef.current.captureStake() };
     const { choice, stake } = await new Promise<{ choice: UnsavedChangesChoice; stake: WorkStake }>((resolve) => {

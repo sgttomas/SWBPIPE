@@ -1,4 +1,5 @@
 import { CompactSelect } from "../workspace/CompactSelect";
+import { useHandOvers } from "../workspace/handOvers";
 import { useEffect, useRef, useState } from "react";
 import type { EditorOperationIntent, EntityRef, OperationOutcomeDiagnostic, PreviewModel } from "../../types";
 import { canonicalJsonString } from "../../services/hashService";
@@ -199,6 +200,7 @@ export function useRichQueue(props: RichFormProps) {
   fallbackContext.current = nextContext;
   const live = useRef(false);
   const pending = useRef(false);
+  const handOvers = useHandOvers();
   useEffect(() => {
     live.current = true;
     return () => {
@@ -219,6 +221,8 @@ export function useRichQueue(props: RichFormProps) {
     setBusy(true);
     setError("");
     setNotice("");
+    // Rule 2 (`handOvers.ts`): from the press until the change is queued or refused.
+    const end = await handOvers.begin();
     try {
       if (props.queuedIntents?.some(i => i.target.ref === target.ref && (i.change.field_path === path || i.change.change_kind === "create_support")))
         throw new Error("Review or remove the pending change for this record before queuing another.");
@@ -246,6 +250,7 @@ export function useRichQueue(props: RichFormProps) {
         setError(e instanceof Error ? e.message : String(e));
     }
     finally {
+      end();
       pending.current = false;
       if (live.current)
         setBusy(false);

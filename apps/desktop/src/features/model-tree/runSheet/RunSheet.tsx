@@ -5,6 +5,7 @@
 // typed, inherited from a typed value, read from a stored record, or derived by
 // a stated rule.
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactElement } from "react";
+import { useHandOvers } from "../../workspace/handOvers";
 import { computeModelHash } from "../../../services/hashService";
 import { validateOperationBatch, type OperationBatch } from "../../../services/operationBatchService";
 import { convertDisplayQuantities } from "../../../services/displayQuantityService";
@@ -282,8 +283,20 @@ export function RunSheet({ host, model, operationBusy = false, viewCommand, onSe
   const queueingRef = useRef(false);
   const latest = useRef({ model, reservedIds, conversions });
   latest.current = { model, reservedIds, conversions };
+  const handOvers = useHandOvers();
   async function queue() {
     if (queueingRef.current || operationBusy) return;
+    // Rule 2 (`handOvers.ts`): from the press until the batch is in the review queue, or refused, the
+    // rows are being handed over and the session is busy.
+    const end = await handOvers.begin();
+    try {
+      await queueTaken();
+    } finally {
+      end();
+    }
+  }
+  async function queueTaken() {
+    if (queueingRef.current) return;
     const { model: basis, reservedIds: reserved, conversions: known } = latest.current;
     const viewOf = (state: RunSheetState) => sheetView({ state, statuses: reconcileRunSheet(state, store.lookup), model: basis, conversions: known, reservedIds: reserved, lookup: store.lookup });
     // Pipe ids an edit in the same keystroke shows for the first time are fixed before the

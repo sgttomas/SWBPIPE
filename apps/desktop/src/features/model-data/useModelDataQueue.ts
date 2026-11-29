@@ -4,6 +4,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { EditorOperationIntent, PreviewModel } from "../../types";
 import { canonicalJsonString } from "../../services/hashService";
+import { useHandOvers } from "../workspace/handOvers";
 import type { Canonicalize } from "./modelDataIntents";
 
 export type ModelDataQueueProps = {
@@ -20,6 +21,7 @@ export function useModelDataQueue(props: ModelDataQueueProps, canonicalize: Cano
   const latest = useRef(props);
   latest.current = props;
   const live = useRef(false);
+  const handOvers = useHandOvers();
   useEffect(() => {
     live.current = true;
     return () => {
@@ -33,6 +35,8 @@ export function useModelDataQueue(props: ModelDataQueueProps, canonicalize: Cano
     setBusy(true);
     setError("");
     setNotice("");
+    // Rule 2 (`handOvers.ts`): from the press until the change is queued or refused.
+    const end = await handOvers.begin();
     try {
       const intent = await build(canonicalize);
       const current = latest.current;
@@ -52,6 +56,7 @@ export function useModelDataQueue(props: ModelDataQueueProps, canonicalize: Cano
       if (live.current) setError(caught instanceof Error ? caught.message : String(caught));
       return false;
     } finally {
+      end();
       if (live.current) setBusy(false);
     }
   }

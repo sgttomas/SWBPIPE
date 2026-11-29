@@ -8,6 +8,7 @@
 // while nodes exist. A key the document lacks gets a notice naming it: an offer
 // to set it, or, for `length` with nodes, a re-author diagnostic with no fix.
 // Nothing here converts a stored value.
+import { useHandOvers } from "../workspace/handOvers";
 import { useEffect, useRef, useState } from "react";
 import type { EditorOperationIntent, OperationOutcomeDiagnostic, PreviewModel } from "../../types";
 import { canonicalJsonString, computeModelHash } from "../../services/hashService";
@@ -126,6 +127,7 @@ export function ProjectUnitsSection(props: ProjectUnitsSectionProps) {
   const working = busy || Boolean(props.operationBusy);
   const canonicalize = props.canonicalize ?? canonicalJsonString;
 
+  const handOvers = useHandOvers();
   async function choose(key: ProjectUnitKey, symbol: string) {
     if (working || !symbol) return;
     const captured = props;
@@ -133,6 +135,8 @@ export function ProjectUnitsSection(props: ProjectUnitsSectionProps) {
     setError("");
     setNotice("");
     setDiagnostics([]);
+    // Rule 2 (`handOvers.ts`): from the press until the change is queued or refused.
+    const end = await handOvers.begin();
     try {
       const fieldPath = projectUnitFieldPath(key);
       if (captured.queuedIntents?.some((queued) =>
@@ -157,6 +161,7 @@ export function ProjectUnitsSection(props: ProjectUnitsSectionProps) {
     } catch (caught) {
       if (live.current) setError(caught instanceof Error ? caught.message : String(caught));
     } finally {
+      end();
       if (live.current) setBusy(false);
     }
   }

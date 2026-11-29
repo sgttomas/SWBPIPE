@@ -345,17 +345,15 @@ export type RunSheetWork = Readonly<{
   /** Applied or detached rows with a value edited and not applied, or whose cell editor holds text
    * not yet committed. The sheet can only discard such an edit (Discard edit); it cannot queue it. */
   editedRows: number;
-  /** One fingerprint per piece of entered work (a row's entered values, an open editor's text, a row
-   * being queued), so that what is at stake now can be compared with what was at stake when the person
-   * decided. `draftRows` and `editedRows` are counted from these, one per row. */
+  /** One fingerprint per piece of entered work (a row's entered values, an open editor's text), so that
+   * what is at stake now can be compared with what was at stake when the person decided. `draftRows`
+   * and `editedRows` are counted from these, one per row. Rows Queue rows took are being handed over
+   * to the review queue (`handOvers.ts`) while their batch is checked and registered: the session is
+   * busy meanwhile, and the queue holds them after. */
   items: readonly string[];
-  /** Rows Queue rows took and whose batch is not registered yet (it is being built, checked or
-   * registered). They are the sheet's until the batch is in the review queue; the session counts each
-   * one whose batch it does not yet hold, so that every row is counted by exactly one of the two. */
-  pending: readonly Readonly<{ rowKey: string; batchId: string }>[];
 }>;
 
-export const NO_RUN_SHEET_WORK: RunSheetWork = Object.freeze({ draftRows: 0, editedRows: 0, items: Object.freeze([]) as readonly string[], pending: Object.freeze([]) as RunSheetWork["pending"] });
+export const NO_RUN_SHEET_WORK: RunSheetWork = Object.freeze({ draftRows: 0, editedRows: 0, items: Object.freeze([]) as readonly string[] });
 
 /** JSON text with sorted keys, so that equal values give equal text. */
 function stableJson(value: unknown): string {
@@ -370,17 +368,9 @@ export function runSheetWork(state: RunSheetState, statuses: ReadonlyMap<string,
   // Each row with entered work is one draft row or one edited row, whatever pieces of work it holds.
   const rows = new Map<string, "draft" | "edited">();
   const items: string[] = [];
-  const pending: { rowKey: string; batchId: string }[] = [];
   for (const row of state.rows) {
     const status = statuses.get(row.key)?.status ?? "draft";
-    if (status === "deleted") continue;
-    if (status === "queued") {
-      if (row.pending && row.pending.registrationKey === null) {
-        pending.push({ rowKey: row.key, batchId: row.pending.batchId });
-        items.push(`pending:${row.pending.batchId}:${row.key}:${stableJson({ ...row.restored, ...row.edits })}`);
-      }
-      continue;
-    }
+    if (status === "deleted" || status === "queued") continue;
     if (status === "draft") {
       const values = { ...row.restored, ...row.edits };
       if (!showsEnteredValue(values)) continue;
@@ -401,7 +391,7 @@ export function runSheetWork(state: RunSheetState, statuses: ReadonlyMap<string,
     }
   }
   const kinds = [...rows.values()];
-  return { draftRows: kinds.filter((kind) => kind === "draft").length, editedRows: kinds.filter((kind) => kind === "edited").length, items, pending };
+  return { draftRows: kinds.filter((kind) => kind === "draft").length, editedRows: kinds.filter((kind) => kind === "edited").length, items };
 }
 
 /** Reconciliation: every row with a current entry, by one lookup and one

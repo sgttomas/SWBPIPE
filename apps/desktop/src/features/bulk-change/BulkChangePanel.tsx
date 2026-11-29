@@ -1,5 +1,6 @@
 // B2 (DEL-07-02 Design `bulk-change.md`): the Bulk change panel. It previews the plan for the
 // current selection and queues it as one batch through the session's existing batch queue.
+import { useHandOvers } from "../workspace/handOvers";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { OperationBatch } from "../../services/operationBatchService";
 import { canonicalJsonString } from "../../services/hashService";
@@ -72,11 +73,14 @@ export function BulkChangePanel({ model, scope, onQueueBatch, busy = false, focu
   const plan = useMemo(() => planBulkChange(model, scope, request), [model, scope, request]);
   const blocked = scope.length === 0 ? "Select the entities to change first." : busy || queuing ? "Another operation is running." : planBlockedReason(plan);
 
+  const handOvers = useHandOvers();
   async function queue() {
     if (blocked) return;
     const captured = { model, scope };
     setQueuing(true);
     setMessage(null);
+    // Rule 2 (`handOvers.ts`): from the press until the batch is in the review queue, or refused.
+    const end = await handOvers.begin();
     try {
       const batch = await buildBulkChangeBatch(model, scope, request, canonicalize, `bulk-${kind}-${++sequence.current}`);
       if (latest.current.model !== captured.model || latest.current.scope !== captured.scope) {
@@ -88,6 +92,7 @@ export function BulkChangePanel({ model, scope, onQueueBatch, busy = false, focu
     } catch (error) {
       setMessage({ tone: "alert", text: `Nothing was queued: ${error instanceof Error ? error.message : String(error)}` });
     } finally {
+      end();
       setQueuing(false);
     }
   }

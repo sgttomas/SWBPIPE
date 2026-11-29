@@ -70,9 +70,21 @@
       range.selectNodeContents(node);
       const box = range.getBoundingClientRect();
       if (box.width === 0 || box.height === 0 || !insideClips(parent, box)) continue;
-      parts.push(words);
+      // Text an ellipsis cuts is drawn only in part: said as cut, so a note never quotes a word the picture
+      // does not show whole.
+      parts.push(cutByEllipsis(parent, root) ? `${words} [drawn cut off by an ellipsis]` : words);
     }
     return parts.join(" ").replace(/\s+/g, " ").trim() || null;
+  }
+  /** Whether `element`, or an ancestor up to `root`, draws its text cut off by an ellipsis (its text is wider
+   * than its box and its style ends overflowing text with one). */
+  function cutByEllipsis(element, root) {
+    for (let node = element; node; node = node.parentElement) {
+      const style = getComputedStyle(node);
+      if (style.textOverflow === "ellipsis" && node.scrollWidth > node.clientWidth + 1) return true;
+      if (node === root) break;
+    }
+    return false;
   }
   /** Whether the middle of `box` lies inside the window and inside every ancestor of `element` that clips overflow. */
   function insideClips(element, box) {

@@ -44,6 +44,11 @@ export type AgentRunReceipt=Extract<AgentSolveOutcome,{kind:'completed'}>;
 export interface WorkspaceExecution {
  snapshot(): {model:PreviewModel|null;hash:ModelHashEvidence|null;revision:number;generation:number;result:SessionResult|null;standing:ResultOverlayStanding|null};
  register(batch:OperationBatch,context:AgentContext):Promise<string|null>;
+ /** Accounting only (DEL-07-11 REQ-006, rule 2): marks a proposal on its way into the review queue, from
+ * its submission until its registration ends, so that the session is busy meanwhile. It waits at the
+ * session's gate while a question is open or a project operation runs. It changes nothing of what the
+ * agent may propose or of what is done with a proposal. */
+ beginHandOver?():Promise<()=>void>;
  proposal(key:string):{status:'pending_review'|'withdrawn'|'applied'|'unknown';outcomeModelHash:ModelHashEvidence|null}|null;
  /** Solves in `mode` when given (and sets the session's selection to it), else in the session's mode. */
  solve(mode?:AgentSolverMode):Promise<AgentSolveOutcome>;
@@ -551,6 +556,10 @@ export class EmbeddedAgentSession {
      :entered.route==='malformed'?`${which} has ${entered.label}, so nothing was queued. Propose it with the after value as text.`
      :entered.path?`${which} has a value that names ${entered.label}, which only the person enters. A value naming it cannot be told apart from it, even as text, so nothing was queued. Propose it without that name and ask the person to enter the value.`
      :`${which} carries ${entered.label}, a person-entered value an agent cannot write; nothing was queued. Propose it without that member and ask the person to enter the value.`);}
+   // The submitted proposal is on its way into the review queue from here until its registration ends
+   // (accounting only; `beginHandOver`).
+   const endHandOver=this.owner.beginHandOver?await this.owner.beginHandOver():()=>{};
+   try{
    const handle=opaque();const context:AgentContext=Object.freeze({requestRef:call.requestRef,threadId:call.threadId,turnId:call.turnId,callId:call.callId,basis:structuredClone(call.basis),assumptions:structuredClone(call.arguments.assumptions as AgentAssumption[])});
    const operations=stampAgentOperations(call.arguments.operations as Record<string,unknown>[],handle,call.requestRef);
    const batch:OperationBatch={batch_id:`agent-${handle}`,operations,source_model_hash:snap.hash!.value};
@@ -563,6 +572,7 @@ export class EmbeddedAgentSession {
    this.#proposals.set(handle,{basis:structuredClone(call.basis),key,context});
    if(this.#interrupted.has(call.turnId)){this.owner.withdraw(key);return this.failure(call,'Turn interrupted; inspect the retained queue record.','unknown');}
    return this.result(call,'pending_review','Immutable batch registered for explicit human review.',{proposalHandle:handle,author_type:'agent'},{kind:'proposal',handle,basis:call.basis,status:'pending_review',outcomeModelHash:null});
+   }finally{endHandOver();}
   }
   if(call.tool==='swbpipe_solve'){
    if(this.#runs.size>=64)return this.failure(call,'Run retention is full.');

@@ -234,7 +234,8 @@ describe("Window close and quit: asked first while the working model has unsaved
     setTauriRuntime(true);
     closeRequest(2, "quit");
     expect(await screen.findByTestId("unsaved-changes-detail")).toHaveTextContent("Quitting SWBPIPE closes the working model.");
-    expect(screen.getByTestId("unsaved-changes-discard")).toHaveTextContent("Discard edits and quit");
+    expect(screen.getByTestId("unsaved-changes-discard")).toHaveTextContent("Quit without saving");
+    expect(screen.getByTestId("unsaved-changes-without")).toHaveTextContent("Without saving, the model's unsaved edits are lost.");
     expect(acknowledgements()).toEqual([2]);
     expect(answers()).toEqual([]);
     // A repeat of the open request is acknowledged; its prompt is already showing.
@@ -258,10 +259,11 @@ describe("Window close and quit: asked first while the working model has unsaved
     const detail = await screen.findByTestId("unsaved-changes-detail");
     expect(detail).toHaveTextContent("Quitting SWBPIPE closes the working model.");
     expect(detail).not.toHaveTextContent("Its edits since the last save");
-    expect(screen.getByTestId("unsaved-changes-queued")).toHaveTextContent("1 queued change is not saved. A save keeps it with the project as a record to queue again after reopening, not as part of the model.");
+    expect(screen.getByTestId("unsaved-changes-queued")).toHaveTextContent("1 queued change is not in the model. A save keeps it with the project as a record to queue again after reopening.");
     expect(screen.getByRole("alertdialog")).toHaveAccessibleName("Entered work is not yet in the model");
     expect(screen.getByTestId("unsaved-changes-save")).toHaveTextContent("Save Local Project, then quit");
-    expect(screen.getByTestId("unsaved-changes-discard")).toHaveTextContent("Discard it and quit");
+    expect(screen.getByTestId("unsaved-changes-discard")).toHaveTextContent("Quit without saving");
+    expect(screen.getByTestId("unsaved-changes-without")).toHaveTextContent("Without saving, queued changes are kept only as far as an earlier save wrote them.");
     fireEvent.click(screen.getByTestId("unsaved-changes-cancel"));
     await waitFor(() => expect(answers()).toEqual([{ requestId: 21, proceed: false }]));
     expect(projectMessage()).toHaveTextContent("Not quit: the working model and 1 queued change were kept.");
@@ -276,16 +278,17 @@ describe("Window close and quit: asked first while the working model has unsaved
     setTauriRuntime(true);
     closeRequest(22, "quit");
     const detail = await screen.findByTestId("unsaved-changes-detail");
-    expect(detail).toHaveTextContent("Its edits since the last save are not saved and would be lost.");
-    expect(screen.getByTestId("unsaved-changes-queued")).toHaveTextContent("1 queued change is not saved.");
+    expect(detail).toHaveTextContent("Its edits since the last save are not saved.");
+    expect(screen.getByTestId("unsaved-changes-queued")).toHaveTextContent("1 queued change is not in the model.");
     expect(screen.getByRole("alertdialog")).toHaveAccessibleName("Unsaved edits, and entered work not yet in the model");
-    expect(screen.getByTestId("unsaved-changes-discard")).toHaveTextContent("Discard everything and quit");
+    expect(screen.getByTestId("unsaved-changes-discard")).toHaveTextContent("Quit without saving");
+    expect(screen.getByTestId("unsaved-changes-without")).toHaveTextContent("Without saving, the model's unsaved edits are lost, and queued changes are kept only as far as an earlier save wrote them.");
     fireEvent.click(screen.getByTestId("unsaved-changes-cancel"));
     await waitFor(() => expect(answers()).toEqual([{ requestId: 22, proceed: false }]));
     expect(projectMessage()).toHaveTextContent("Not quit: the working model and its unsaved edits, and 1 queued change, were kept.");
   });
 
-  it("a save says what it did with a queued change, and a quit after it goes ahead without a prompt", async () => {
+  it("a save says what it did with a queued change; a quit after it still asks, the change being still queued (rule 1)", async () => {
     nativeCommands();
     await renderApp();
     await queueNodeEdit();
@@ -293,8 +296,9 @@ describe("Window close and quit: asked first while the working model has unsaved
     act(() => { window.dispatchEvent(new CustomEvent("openpipestress-native-menu-command", { detail: "file.save-local" })); });
     await waitFor(() => expect(projectMessage()).toHaveTextContent("1 queued change saved with the project as a record to queue again after reopening, not as part of the model."));
     closeRequest(23, "quit");
-    await waitFor(() => expect(answers()).toEqual([{ requestId: 23, proceed: true }]));
-    expect(screen.queryByTestId("unsaved-changes-prompt")).not.toBeInTheDocument();
+    expect(await screen.findByTestId("unsaved-changes-queued")).toHaveTextContent("1 queued change is not in the model.");
+    fireEvent.click(screen.getByTestId("unsaved-changes-cancel"));
+    await waitFor(() => expect(answers()).toEqual([{ requestId: 23, proceed: false }]));
   });
 
   it("with a run sheet row drafted and not queued Quit asks, says no save keeps it and offers none", async () => {

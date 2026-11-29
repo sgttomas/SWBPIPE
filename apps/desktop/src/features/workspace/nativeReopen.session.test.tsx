@@ -202,18 +202,21 @@ describe("saved and recorded runs reopen into native custody (C1 slice 6)", () =
     await waitFor(() => expect(disposed).toEqual([SAVE_HANDLE]));
   });
 
-  // DEL-07-11 REQ-006: a reply that kept its envelope basis shows only what that basis held. A replayed
-  // receipt of the earlier unchanged re-save (no records) answers a re-save that carries a change queued
-  // since the reopen: the change is not counted saved, and the next replacing command asks.
-  it("a kept reply shows only its basis: a change queued after the reopen is not counted saved, and the next open asks", async () => {
+  // DEL-07-11 REQ-006, rule 1: whatever a re-save's reply says (here a replayed receipt of the earlier
+  // unchanged re-save, which kept its envelope basis), the change still queued is asked about at the next
+  // open. A kept reply whose payload hash is not the named basis's contradicts its own flag
+  // (`envelope_basis_kept`, stored_save.rs run_save) and confirms nothing.
+  it.each([["consistent with its flag", false], ["contradicting its flag", true]] as const)("a kept reply %s: the next open asks about the change still queued", async (_label, contradict) => {
     const recorded = (JSON.parse(readFileSync(REPLIES, "utf8")).requests as Json[]).find((entry) => entry.command === NATIVE_SAVE_RESTORED_PROJECT_COMMAND)!;
     expect(recorded.reply.value.restored.envelope_basis_kept).toBe(true);
-    const KEPT_HANDLE = "restored-stored-result-replay-9";
+    const KEPT_HANDLE = contradict ? "restored-stored-result-replay-10" : "restored-stored-result-replay-9";
     let sent: unknown[] | null = null;
     const { state, openReply } = await session(KEPT_HANDLE, (command, args) => {
       if (command !== NATIVE_SAVE_RESTORED_PROJECT_COMMAND) return undefined;
       sent = args.editorIntents;
-      return structuredClone(substitute(recorded.reply.value, "$HANDLE", KEPT_HANDLE));
+      const reply = structuredClone(substitute(recorded.reply.value, "$HANDLE", KEPT_HANDLE)) as Json;
+      if (contradict) reply.restored.envelope_payload_hash = `sha256:${"e".repeat(64)}`;
+      return reply;
     });
     await act(async () => { await state().project.handleOpenProject(openReply.model.project.id); });
     await waitFor(() => expect(state().project.projectEnvelopeHashIntegrity?.integrity_status).toBe("verified_match"));
@@ -221,8 +224,9 @@ describe("saved and recorded runs reopen into native custody (C1 slice 6)", () =
     act(() => { state().operations.handleQueueEditorIntent(queued as never); });
     await act(async () => { await state().project.handleSaveProject(); });
     expect(sent).toHaveLength(recorded.args.editorIntents.length + 1);
-    expect(state().project.projectMessage).toContain("1 queued change not confirmed saved: the store's reply does not show it stored.");
-    expect(state().project.projectMessage).not.toContain("saved with the project as a record");
+    if (contradict) {
+      expect(state().project.projectMessage).not.toContain("saved with the project as a record");
+    }
     let ended = false;
     act(() => { void state().project.handleOpenProject(openReply.model.project.id).finally(() => { ended = true; }); });
     await waitFor(() => expect(state().project.unsavedChangesPrompt).not.toBeNull());

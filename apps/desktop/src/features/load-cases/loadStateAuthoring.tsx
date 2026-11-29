@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useHandOvers } from "../workspace/handOvers";
 import { canonicalJsonString, computeModelHash } from "../../services/hashService";
 import { validateModelOperation } from "../../services/operationService";
 import type { EditorOperationIntent, OperationOutcomeDiagnostic, PreviewModel } from "../../types";
@@ -106,6 +107,7 @@ export function useLoadStateQueue(props: RichFormProps) {
   latest.current = props;
   const live = useRef(false);
   const pending = useRef(false);
+  const handOvers = useHandOvers();
   useEffect(() => { live.current = true; return () => { live.current = false; }; }, []);
   const epoch = (current: RichFormProps) => current.getPreparationEpoch?.() ?? current.preparationEpoch ?? 0;
   async function submit(spec: LoadStateTarget, before: unknown, after: () => unknown | typeof NOT_PRESENT) {
@@ -114,6 +116,8 @@ export function useLoadStateQueue(props: RichFormProps) {
     const capturedEpoch = epoch(captured);
     pending.current = true;
     setBusy(true); setError(""); setNotice(""); setDiagnostics([]);
+    // Rule 2 (`handOvers.ts`): from the press until the change is queued or refused.
+    const end = await handOvers.begin();
     try {
       if (captured.queuedIntents?.some(i => i.target.ref === spec.target.ref && i.change.field_path === spec.path))
         throw new Error("Review or remove the pending change for this record before queuing another.");
@@ -136,6 +140,7 @@ export function useLoadStateQueue(props: RichFormProps) {
     } catch (e) {
       if (live.current) setError(e instanceof Error ? e.message : String(e));
     } finally {
+      end();
       pending.current = false;
       if (live.current) setBusy(false);
     }

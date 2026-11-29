@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
+import { useHandOvers } from "../workspace/handOvers";
 import { clone, makeRichIntent, parseQuantities, QueueFeedback, QuantityField, record, requireText, setMember, TextField, useRichQueue, type DraftRecord, type RichFormProps } from "../rich-authoring/formSupport";
 import { setShearModelIntent, type Canonicalize } from "../model-settings/modelSettingsIntents";
 import { canonicalJsonString } from "../../services/hashService";
@@ -192,6 +193,7 @@ export function PressureAuthoringPanel(props: RichFormProps & { loadCaseId?: str
     return () => { live.current = false; };
   }, []);
   const batchPending = useRef(false);
+  const handOvers = useHandOvers();
   const [batchBusy, setBatchBusy] = useState(false);
   const epochOf = (current: typeof props) => current.getPreparationEpoch?.() ?? current.preparationEpoch;
   const [profile, setProfile] = useState("");
@@ -218,6 +220,8 @@ export function PressureAuthoringPanel(props: RichFormProps & { loadCaseId?: str
     setBatchBusy(true);
     state.setError("");
     state.setNotice("");
+    // Rule 2 (`handOvers.ts`): from the press until the batch is in the review queue, or refused.
+    const end = await handOvers.begin();
     try {
       if (props.queuedIntents?.some(i => i.change.field_path === "pressure_profile" || i.change.field_path === "model_settings.shear_model"))
         throw new Error("Review or remove the pending pressure profile or shear deformation change before queuing another.");
@@ -232,6 +236,7 @@ export function PressureAuthoringPanel(props: RichFormProps & { loadCaseId?: str
     } catch (e) {
       if (live.current) state.setError(e instanceof Error ? e.message : String(e));
     } finally {
+      end();
       batchPending.current = false;
       if (live.current) setBatchBusy(false);
     }
