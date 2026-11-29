@@ -19,6 +19,20 @@
  *   request commits no record hash, so its record is shown to be the request's by the derivative
  *   hash its admission binds, which the record's run hashes enter.
  *
+ * - `desktop_refusals.json`: the desktop's own answer to changed sessions, as the native facts'
+ *   order of checks is held to it. On a plain pressure-free run (the health_lines session) and
+ *   an exact run (the pressure replay pair, carried here), each named change of the record, the
+ *   manifest, the source or the custody's job id (`changes`, as JSON-pointer operations), applied
+ *   alone, and chosen pairs of them, each with the code the desktop's real builder gives:
+ *   `buildCurrentResultExport` (purpose `report`) on the plain run, `admitExactReportSource` on
+ *   the exact run and the pressure-free Timoshenko run (carried whole), after the
+ *   record is re-sealed as the desktop would have it and, where the manifest changed, the manifest
+ *   evidence rebuilt and the record re-bound to it. `null` is an admission. The pairs: one change
+ *   per distinct code is ordered by the desktop itself (a pair's code is the earlier check's), and
+ *   every adjacent pair of that order is committed, with the pairs the reviews reproduced. A
+ *   custody fault is the admission's reading of a blank delivered job id (the one function this file
+ *   replaces, and only while such a change is applied).
+ *
  * Stale fails; `OPENPIPESTRESS_WRITE_REPORT_BY_HANDLE_VECTORS=<dir>` writes them. Unit transport
  * replay of committed producer bytes through mocked IPC; NOT a native UI qualification witness.
  * Every name, rule pack, job id and numerical-health line is invented. Standard claim fence
@@ -28,14 +42,24 @@ import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { resolve } from "node:path";
 const invokeMock = vi.hoisted(() => vi.fn());
 vi.mock("@tauri-apps/api/core", async () => ({ invoke: (await import("../../test/nativeIngress")).ingressDecodingInvoke(invokeMock) }));
+// A custody fault of the refusals vector: the delivered job's id, blank, as the admission reads it.
+const custodyFault = vi.hoisted(() => ({ blankJob: false }));
+vi.mock("../../services/previewService", async (importOriginal) => {
+  const original = await importOriginal<typeof import("../../services/previewService")>();
+  return { ...original, deliveredMechanicsResultJob: (result: Parameters<typeof original.deliveredMechanicsResultJob>[0]) => (custodyFault.blankJob ? " " : original.deliveredMechanicsResultJob(result)) };
+});
 import type { MechanicsResult, PreviewModel, RulePackReference } from "../../types";
 import { createSolveJobTransport, nativeMechanicsReplayPair } from "../../test/nativeMechanicsReplay";
 import { hex, inventedEnvelope, inventedReference } from "../../test/inventedRulePacks";
 import { buildAnalysisRunPreview, resetSessionResultCustodyForTests, runPreviewMechanics } from "../../services/previewService";
-import { buildCurrentSessionInputManifest } from "../../services/inputManifestService";
+import { buildCurrentSessionInputManifest, inputManifestRef } from "../../services/inputManifestService";
+import { analysisRecordProjection } from "../../services/analysisRunCompatibility";
+import { deliveredMechanicsResultJob } from "../../services/previewService";
+import { admitExactReportSource } from "./exactReportAdmission";
+import { createHash } from "node:crypto";
 import { resolveModelRulePacks } from "../../services/modelRulePackResolution";
 import { RULE_PACK_REF_UNRESOLVED } from "../../services/rulePackRefDiagnostics";
-import { canonicalJsonString, canonicalSha256Hex } from "../../services/hashService";
+import { canonicalJsonString, canonicalSha256Hex, canonicalSha256HexCheckedV1 } from "../../services/hashService";
 import { buildCurrentResultExport, type JsonObject } from "../result-export/resultExportAdapter";
 import type { NumericalHealthView } from "../results/numericalHealth";
 import type { NumericalHealthState } from "../results/numericalHealthText";
@@ -172,6 +196,215 @@ async function standingSession(item: Shape): Promise<Session> {
   return solve(model, text(item.rawPath), `invented-standing-${item.name}-job`);
 }
 
+/** One JSON-pointer operation of a named change: `value` set at `pointer` in the record, the
+ * manifest document or the source result. */
+type Op = { target: "record" | "manifest" | "source" | "custody"; pointer: string; value: Json };
+type Change = { name: string; ops: Op[] };
+const OTHER = "invented-other-value";
+
+function pointerParts(pointer: string): string[] {
+  return pointer.split("/").slice(1).map((part) => part.replaceAll("~1", "/").replaceAll("~0", "~"));
+}
+/** Sets `value` at `pointer`; throws where the path does not exist. */
+function setAt(document: Json, pointer: string, value: Json): void {
+  const parts = pointerParts(pointer);
+  let item = document;
+  for (const part of parts.slice(0, -1)) {
+    if (item === null || typeof item !== "object" || !(part in item)) throw new Error(`NO_SUCH_MEMBER ${pointer}`);
+    item = item[part];
+  }
+  if (item === null || typeof item !== "object") throw new Error(`NO_SUCH_MEMBER ${pointer}`);
+  item[parts[parts.length - 1]] = structuredClone(value);
+}
+function membersOf(value: Json, prefix: string, skip: readonly string[] = []): string[] {
+  return Object.keys(value).map((key) => `${prefix}/${key}`).filter((pointer) => !skip.includes(pointer));
+}
+
+/** The changes tried on a session: the targeted faults first (so that each code's first change is
+ * a targeted one), then every member of the record (top level, `analysis_run`, its
+ * reproducibility, its two checksums, a row reference) and the manifest replaced in turn. */
+function catalogue(session: Session): Change[] {
+  const record = session.analysisRun, manifest = session.inputManifest.manifest;
+  const r = (pointer: string, value: Json): Change => ({ name: `record ${pointer} = ${JSON.stringify(value)}`, ops: [{ target: "record", pointer, value }] });
+  const m = (pointer: string, value: Json): Change => ({ name: `manifest ${pointer} = ${JSON.stringify(value)}`, ops: [{ target: "manifest", pointer, value }] });
+  const otherMode = manifest.solver_basis.solver_mode === "sparse_interactive" ? "dense_scrutiny" : "sparse_interactive";
+  const changes: Change[] = [
+    { name: "source numerical_quality.status = sensitive", ops: [{ target: "source", pointer: "/numerical_quality/status", value: "sensitive" }] },
+    r("/analysis_run/diagnostics/0/source_annotation/message", "invented changed"),
+    r("/analysis_run/load_basis_refs", []),
+    r("/analysis_run/professional_boundary/human_review_required", false),
+    r("/analysis_run/professional_boundary/software_makes_compliance_claim", true),
+    r("/analysis_run/run_id", "run:other-invented-run"),
+    r("/analysis_run/analysis_status", ["HUMAN_REVIEW_REQUIRED", "MECHANICS_SOLVED"]),
+    r("/analysis_run/analysis_status", ["HUMAN_REVIEW_REQUIRED", "MECHANICS_SOLVED", "RULE_INPUTS_INCOMPLETE", "USER_RULE_CHECKED"]),
+    { name: "source results/0/dimension = length", ops: [{ target: "source", pointer: "/results/0/dimension", value: "length" }] },
+    r("/analysis_run/result_refs/0/hash_refs/0/value", "0".repeat(64)),
+    r(`/analysis_run/hashes/${record.analysis_run.hashes.findIndex((hash: Json) => hash.payload_scope === "received_result")}/value`, "0".repeat(64)),
+    r("/analysis_run/result_refs/0/result_ref/object_type", OTHER),
+    r("/analysis_run/reproducibility/input_manifest_hashes/0/payload_ref/ref", "input-manifest:invented-other"),
+    r("/analysis_run/reproducibility/input_manifest_refs/0/object_type", OTHER),
+    m("/solver_basis/solver_mode", otherMode),
+    m("/solver_basis/solver_build_ref", ""),
+    m("/solver_basis/solver_name", ""),
+    m("/model_basis/model_payload/project/name", "Invented other model name"),
+    m("/model_basis/model_ref", OTHER),
+    m("/solver_basis/solver_mode", ""),
+    { name: "custody native_job_id = \" \"", ops: [{ target: "custody", pointer: "/native_job_id", value: " " }] },
+    // Both sides lacking a solver member: the native check is stricter there.
+    { name: "both sides solver build ref = \"\"", ops: [{ target: "manifest", pointer: "/solver_basis/solver_build_ref", value: "" }, { target: "record", pointer: "/analysis_run/solver_version/build_ref/ref", value: "" }] },
+    { name: "both sides solver name = null", ops: [{ target: "source", pointer: "/producer/component_name", value: null }, { target: "manifest", pointer: "/solver_basis/solver_name", value: null }, { target: "record", pointer: "/analysis_run/solver_version/solver_name", value: null }] },
+  ];
+  for (const pointer of [...membersOf(record, "", ["/analysis_run"]), ...membersOf(record.analysis_run, "/analysis_run", ["/analysis_run/reproducibility"]), ...membersOf(record.analysis_run.reproducibility, "/analysis_run/reproducibility")]) changes.push(r(pointer, OTHER));
+  record.analysis_run.hashes.forEach((hash: Json, index: number) => {
+    for (const key of Object.keys(hash)) {
+      // The record's own checksum value is re-sealed; changing it is no change.
+      if (hash.payload_scope === "analysis_run_record" && key === "value") continue;
+      changes.push(r(`/analysis_run/hashes/${index}/${key}`, key === "value" ? "0".repeat(64) : OTHER));
+    }
+  });
+  for (const key of ["result_ref", "hash_refs"]) changes.push(r(`/analysis_run/result_refs/0/${key}`, OTHER));
+  for (const pointer of [...membersOf(manifest, "", ["/model_basis", "/solver_basis"]), ...membersOf(manifest.model_basis, "/model_basis"), ...membersOf(manifest.solver_basis, "/solver_basis", ["/solver_basis/solver_mode"])]) changes.push(m(pointer, OTHER));
+  // A targeted fault the member walk repeats is tried once.
+  return changes.filter((change, index) => changes.findIndex((other) => other.name === change.name) === index);
+}
+
+/** The desktop's answer to `changes` applied in order to `session`: the code of the refusal its
+ * real builder gives (the text before the first colon; an unnamed throw by its error name), or
+ * null for an admission. `"conflict"` where one change's pointer no longer exists after another. */
+async function desktopAnswer(session: Session, exact: boolean, changes: Change[]): Promise<string | null> {
+  const changed = await changedSession(session, changes);
+  if (changed === "conflict") return "conflict";
+  const { record, evidence, result } = changed;
+  custodyFault.blankJob = changes.some((change) => change.ops.some((op) => op.target === "custody"));
+  try {
+    const inputs = { model: session.model, result, analysisRun: record, inputManifest: evidence, purpose: "report" as const };
+    if (exact) await admitExactReportSource(inputs);
+    else await buildCurrentResultExport(inputs);
+    return null;
+  } catch (error) {
+    const message = String((error as Error)?.message ?? error);
+    const code = message.split(":")[0].trim();
+    return /^[A-Z][A-Z0-9_-]+$/.test(code) ? code : (error as Error)?.name ?? "Error";
+  } finally {
+    custodyFault.blankJob = false;
+  }
+}
+
+/** `session` with `changes` applied as the desktop would hold it: the source re-solved where
+ * it changed, the manifest evidence rebuilt and the record re-bound where the manifest changed,
+ * and the record re-sealed. */
+async function changedSession(session: Session, changes: Change[]): Promise<{ record: Json; evidence: Json; result: MechanicsResult } | "conflict"> {
+  const record = structuredClone(session.analysisRun);
+  const evidence = structuredClone(session.inputManifest);
+  let result = session.result;
+  try {
+    const sourceOps = changes.flatMap((change) => change.ops.filter((op) => op.target === "source"));
+    if (sourceOps.length) {
+      const source = JSON.parse(session.bytes);
+      for (const op of sourceOps) setAt(source, op.pointer, op.value);
+      try {
+        result = (await solve(session.model, JSON.stringify(source), "invented-by-handle-refusal-job")).result;
+      } catch (error) {
+        // A source the session does not record (its record builder refuses it) is the original
+        // record's beside the changed source: replayed without a record of its own.
+        const message = String((error as Error)?.message ?? error);
+        if (!/^[A-Z][A-Z0-9_-]+/.test(message)) throw error;
+        (window as Json).__TAURI_INTERNALS__ = {};
+        const transport = createSolveJobTransport(() => JSON.stringify(source), { jobIdPrefix: "invented-by-handle-refusal-job" });
+        invokeMock.mockImplementation(transport.invoke);
+        result = await runPreviewMechanics(session.model, "sparse_interactive");
+      }
+    }
+    const manifestOps = changes.flatMap((change) => change.ops.filter((op) => op.target === "manifest"));
+    for (const op of manifestOps) setAt(evidence.manifest, op.pointer, op.value);
+    if (manifestOps.length) {
+      // The evidence rebuilt for the changed manifest, and the record re-bound to it.
+      evidence.manifest_sha256 = await canonicalSha256Hex(evidence.manifest);
+      evidence.canonical_bytes = await canonicalJsonString(evidence.manifest);
+      evidence.manifest_ref = { object_type: "InputManifest", ref: inputManifestRef(evidence.manifest.model_basis.model_ref, evidence.manifest_sha256) };
+      const reproducibility = record.analysis_run.reproducibility;
+      reproducibility.input_manifest_refs[0] = structuredClone(evidence.manifest_ref);
+      reproducibility.input_manifest_hashes[0].payload_ref = structuredClone(evidence.manifest_ref);
+      reproducibility.input_manifest_hashes[0].value = evidence.manifest_sha256;
+    }
+    for (const change of changes) for (const op of change.ops) if (op.target === "record") setAt(record, op.pointer, op.value);
+  } catch (error) {
+    if (String((error as Error).message).startsWith("NO_SUCH_MEMBER")) return "conflict";
+    throw error;
+  }
+  // Re-sealed as the desktop would have it: the record's own checksum over its projection.
+  const own = Array.isArray(record.analysis_run?.hashes) ? record.analysis_run.hashes.find((hash: Json) => hash?.payload_scope === "analysis_run_record") : undefined;
+  if (own && typeof own === "object") {
+    try { own.value = await canonicalSha256HexCheckedV1(analysisRecordProjection(record)); } catch { /* an unsealable record stays as changed */ }
+  }
+  return { record, evidence, result };
+}
+
+/** The desktop refusals vector for one run: every change alone; then one change per distinct
+ * code, ordered by the desktop (inserted where its pair with each earlier one says it comes), and
+ * every adjacent pair of that order; and the `extra` pairs. */
+async function refusalEntries(run: string, session: Session, exact: boolean, extra: Array<[string, string]>) {
+  const changes = catalogue(session);
+  const byName = new Map(changes.map((change) => [change.name, change]));
+  expect(byName.size).toBe(changes.length);
+  const entries: JsonObject[] = [];
+  const single = new Map<string, string | null>();
+  // The render input with the identities every change moves masked: the record's own
+  // checksum and the manifest's digest (in its reference too), and the sections' checksum.
+  const ownChecksum = (record: Json) => record.analysis_run.hashes.find((hash: Json) => hash.payload_scope === "analysis_run_record")?.value as string;
+  const masked = async (input: JsonObject, ids: string[]) => {
+    const copy = structuredClone(input);
+    for (const entry of copy.calculation_report?.report_section_refs ?? []) if (entry?.checksum) entry.checksum.value = "<sections>";
+    let text = await canonicalJsonString(copy);
+    for (const id of ids.filter(Boolean)) text = text.replaceAll(id, "<identity>");
+    return text;
+  };
+  const baseIds = [ownChecksum(session.analysisRun), session.inputManifest.manifest_sha256];
+  const baseInput = exact ? null : await masked(await reportInput(session), baseIds);
+  for (const change of changes) {
+    const code = await desktopAnswer(session, exact, [change]);
+    single.set(change.name, code);
+    const entry: JsonObject = { run, changes: [change.name], code };
+    // On the plain run, whether a change the desktop admits reaches its render input
+    // (`buildRenderableReportInput`): the web view's builder reads that member.
+    if (baseInput !== null && code === null && !change.ops.some((op) => op.target === "custody")) {
+      const changed = await changedSession(session, [change]);
+      // A builder that throws on the changed member reads it too.
+      if (changed !== "conflict") {
+        try {
+          const ids = [...baseIds, ownChecksum(changed.record), changed.evidence.manifest_sha256];
+          entry.web_view_reads = await masked(await reportInput({ ...session, analysisRun: changed.record, inputManifest: changed.evidence, result: changed.result }), ids) !== await masked(await reportInput(session), ids);
+        } catch {
+          entry.web_view_reads = true;
+        }
+      }
+    }
+    entries.push(entry);
+  }
+  const representatives: string[] = [];
+  const seen = new Set<string>();
+  for (const change of changes) {
+    const code = single.get(change.name)!;
+    if (code === null || code === "conflict" || seen.has(code)) continue;
+    seen.add(code);
+    representatives.push(change.name);
+  }
+  // Insertion by the desktop's own order: `a` precedes `b` when their pair gives `a`'s code.
+  const order: string[] = [];
+  for (const name of representatives) {
+    let at = order.length;
+    for (let index = 0; index < order.length; index += 1) {
+      const code = await desktopAnswer(session, exact, [byName.get(name)!, byName.get(order[index])!]);
+      if (code === single.get(name)) { at = index; break; }
+    }
+    order.splice(at, 0, name);
+  }
+  const pairs: Array<[string, string]> = order.slice(1).map((name, index) => [order[index], name]);
+  for (const pair of extra) if (!pairs.some(([a, b]) => (a === pair[0] && b === pair[1]) || (a === pair[1] && b === pair[0]))) pairs.push(pair);
+  for (const [a, b] of pairs) entries.push({ run, changes: [a, b], code: await desktopAnswer(session, exact, [byName.get(a)!, byName.get(b)!]) });
+  return { changes, entries, order: order.map((name) => single.get(name)) };
+}
+
 describe("report by handle vectors (DEL-08-01)", () => {
   it("writes the builders' output for the health lines, the rule-pack exclusions and the witnesses' run records, and the committed vectors are current", async () => {
     const outDir = process.env[WRITE];
@@ -226,6 +459,45 @@ describe("report by handle vectors (DEL-08-01)", () => {
       witnesses
     }]);
 
+    // The desktop's refusals, on the plain run above and an exact run.
+    const exactPair = nativeMechanicsReplayPair("sparse_interactive", { profile: "pressure" });
+    const exactSession = await solve(structuredClone(exactPair.model) as PreviewModel, exactPair.bytes, "invented-by-handle-exact-job");
+    const reviewed: Array<[string, string]> = [
+      ["record /analysis_run/diagnostics/0/source_annotation/message = \"invented changed\"", "record /analysis_run/load_basis_refs = []"],
+      ["record /analysis_run/diagnostics/0/source_annotation/message = \"invented changed\"", "record /analysis_run/professional_boundary/human_review_required = false"],
+      ["record /analysis_run/diagnostics/0/source_annotation/message = \"invented changed\"", "record /analysis_run/run_id = \"run:other-invented-run\""],
+    ];
+    const aggregateBlankMode: [string, string] = ["source numerical_quality.status = sensitive", "manifest /solver_basis/solver_mode = \"\""];
+    const diagnosticBlankJob: [string, string] = ["record /analysis_run/diagnostics/0/source_annotation/message = \"invented changed\"", "custody native_job_id = \" \""];
+    const plainRefusals = await refusalEntries("plain", plain, false, [...reviewed, aggregateBlankMode]);
+    const exactRefusals = await refusalEntries("exact", exactSession, true, [...reviewed, aggregateBlankMode, diagnosticBlankJob]);
+    // The pressure-free Timoshenko render request's session (above), which takes the admission.
+    const pfRefusals = await refusalEntries("pf_timoshenko", pfSession, true, [...reviewed, aggregateBlankMode, diagnosticBlankJob]);
+    const custody = (session: Session) => ({
+      native_job_id: deliveredMechanicsResultJob(session.result),
+      received_bytes_sha256: createHash("sha256").update(session.bytes).digest("hex"),
+      solver_mode: "sparse_interactive"
+    });
+    const changes: Record<string, Op[]> = {};
+    for (const change of [...plainRefusals.changes, ...exactRefusals.changes, ...pfRefusals.changes]) {
+      // One name is one change on every run (its ops may name a run's own member index).
+      if (changes[change.name]) expect(changes[change.name], change.name).toEqual(change.ops);
+      changes[change.name] = change.ops;
+    }
+    files.push(["desktop_refusals.json", {
+      schema_version: "1.0.0",
+      generator: GENERATOR,
+      description: "DEL-08-01 report by handle: the desktop's own answers to changed sessions. On a plain pressure-free run (the health_lines vector's session), an exact run (the pressure replay pair) and the pressure-free Timoshenko render request's run (both carried here whole), each named change (JSON-pointer operations on the record, the manifest, the source or the custody's job id) alone and chosen pairs of them, with the code the desktop's real builder gives (buildCurrentResultExport, purpose report, on the plain run; admitExactReportSource on the two runs that take the admission), the record re-sealed and, where the manifest changed, re-bound to its rebuilt evidence; null is an admission. Pairs: one change per distinct code ordered by the desktop's own pair answers, every adjacent pair of that order, and the five pairs the reviews reproduced. On the plain run, each admitted change states whether it reaches the desktop's render input (web_view_reads). Unit transport replay of committed producer bytes; invented changes.",
+      name: "desktop_refusals",
+      runs: [
+        { run: "plain", session_vector: "health_lines", custody: custody(plain), order: plainRefusals.order },
+        { run: "exact", model: exactSession.model, source_text: exactSession.bytes, input_manifest: exactSession.inputManifest.manifest, run_record: exactSession.analysisRun, custody: custody(exactSession), order: exactRefusals.order },
+        { run: "pf_timoshenko", model: pfSession.model, source_text: pfSession.bytes, input_manifest: pfSession.inputManifest.manifest, run_record: pfSession.analysisRun, custody: custody(pfSession), order: pfRefusals.order }
+      ],
+      changes,
+      entries: [...plainRefusals.entries, ...exactRefusals.entries, ...pfRefusals.entries]
+    }]);
+
     for (const [name, value] of files) {
       const body = `${JSON.stringify(value)}\n`;
       if (outDir) {
@@ -235,5 +507,5 @@ describe("report by handle vectors (DEL-08-01)", () => {
       }
       expect(text(`${DIR}/${name}`) === body, `${DIR}/${name} is stale; regenerate it with ${WRITE}=<dir>`).toBe(true);
     }
-  }, 180_000);
+  }, 600_000);
 });

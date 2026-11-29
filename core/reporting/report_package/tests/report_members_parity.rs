@@ -1228,7 +1228,7 @@ fn limitations_with(report: &Value, infix: &str) -> Vec<Value> {
 fn by_handle_c_the_facts_are_the_desktop_builders_members() {
     let mut counted = std::collections::BTreeMap::new();
     for run in runs() {
-        let custody = Custody { native_job_id: &run.custody.0, received_bytes_sha256: &run.custody.1 };
+        let custody = Custody { native_job_id: &run.custody.0, received_bytes_sha256: &run.custody.1, solver_mode: captured_mode(&run) };
         let inputs = FactsInputs { model: &run.model, source: &run.source, run_record: &run.run_record, input_manifest: &run.input_manifest, custody };
         let facts = report_facts(&inputs).unwrap_or_else(|error| panic!("{}: {error}", run.name));
         let report = &run.report;
@@ -1278,16 +1278,40 @@ fn by_handle_c_the_facts_are_the_desktop_builders_members() {
 /// three by-handle vectors with a run): the binding of record, manifest and
 /// source is exercised on these.
 fn recorded_runs() -> Vec<Run> {
-    let runs: Vec<Run> = runs()
+    let mut runs: Vec<Run> = runs()
         .into_iter()
         .filter(|run| run.name.starts_with("user_release_exact/") || run.name.starts_with("vector ") || run.name.starts_with("by-handle vector "))
         .collect();
-    assert_eq!(runs.len(), 9);
+    // The desktop refusals vector's two runs it carries whole: the pressure replay pair and
+    // the pressure-free Timoshenko render request's run (109 rows).
+    for entry in parse(DESKTOP_REFUSALS)["runs"].as_array().unwrap().iter().filter(|entry| entry.get("run_record").is_some()) {
+        runs.push(Run {
+            name: format!("desktop refusals run {}", entry["run"].as_str().unwrap()),
+            model: entry["model"].clone(),
+            source: parse(entry["source_text"].as_str().unwrap()),
+            report: Value::Null,
+            run_record: entry["run_record"].clone(),
+            input_manifest: entry["input_manifest"].clone(),
+            custody: (entry["custody"]["native_job_id"].as_str().unwrap().into(), entry["custody"]["received_bytes_sha256"].as_str().unwrap().into()),
+            document: None,
+            envelope: None,
+            derivative: None,
+            document_sha256: None,
+        });
+    }
+    assert_eq!(runs.len(), 11);
     runs
 }
 
+const DESKTOP_REFUSALS: &str = include_str!("../../../../fixtures/reports/invented/report_by_handle_vectors/desktop_refusals.json");
+
+/// The solver mode the run's job was captured under: its session manifest's.
+fn captured_mode(run: &Run) -> &str {
+    run.input_manifest["solver_basis"]["solver_mode"].as_str().unwrap()
+}
+
 fn facts_of(run: &Run, model: &Value, source: &Value, record: &Value, manifest: &Value) -> Result<Value, String> {
-    let custody = Custody { native_job_id: &run.custody.0, received_bytes_sha256: &run.custody.1 };
+    let custody = Custody { native_job_id: &run.custody.0, received_bytes_sha256: &run.custody.1, solver_mode: captured_mode(run) };
     report_facts(&FactsInputs { model, source, run_record: record, input_manifest: manifest, custody })
 }
 
@@ -1321,7 +1345,7 @@ fn by_handle_c_the_facts_refuse_another_runs_record() {
         assert_refused(facts_of(&run, &run.model, &run.source, &record, &run.input_manifest), "CURRENT_RUN_BINDING_MISMATCH", &run.name);
         let manifest_ref = manifest_ref_of(&run);
         let base = received_result_document_base(&run.model, &run.source, &record, &manifest_ref, &run.input_manifest["solver_basis"]);
-        assert_eq!(base.unwrap_err(), "CURRENT_RUN_BINDING_MISMATCH: the run record's run_id is not the source's", "{}", run.name);
+        assert!(base.unwrap_err().starts_with("CURRENT_RUN_BINDING_MISMATCH: "), "{}", run.name);
         assert!(streamed_result_document(&run.model, &run.source, &record, &manifest_ref, &run.input_manifest["solver_basis"]).is_err(), "{}", run.name);
     }
 }
@@ -1381,18 +1405,43 @@ fn by_handle_c_an_unreadable_result_has_no_facts() {
     manifest["solver_basis"]["solver_mode"] = json!("dense_scrutiny");
     let mut record = run.run_record.clone();
     rebind_manifest(&mut record, &manifest);
+    // Captured under dense scrutiny, the reader does not read this pressure-source-1 result.
     let invocation = json!({"request": {"model": run.model, "materials": []}, "solver_mode": "dense_scrutiny"});
     let standing = open_pipe_stress_result_export::reader_verdict::standing(&run.source, Some(&run.model), Some(&invocation));
     let readability = open_pipe_stress_report_standing::reader_readability::readability(&run.source, &standing);
     assert_eq!(readability["readable"], false);
-    assert_refused(facts_of(&run, &run.model, &run.source, &record, &manifest), "CURRENT_RESULT_NOT_READABLE", "another solver mode");
+    let custody = Custody { native_job_id: &run.custody.0, received_bytes_sha256: &run.custody.1, solver_mode: "dense_scrutiny" };
+    let inputs = FactsInputs { model: &run.model, source: &run.source, run_record: &record, input_manifest: &manifest, custody };
+    assert_refused(report_facts(&inputs), "CURRENT_RESULT_NOT_READABLE", "captured under another solver mode");
+}
+
+/// Item 1 of the second round: the manifest's solver mode is the one the job was
+/// captured under. A manifest that names another mode, its record re-bound to it,
+/// refuses as the desktop's `hasNativeMechanicsInvocation` refuses it, on every
+/// recorded run; the reader reads the source under the captured mode, never the
+/// manifest's.
+#[test]
+fn by_handle_c_the_manifests_solver_mode_is_the_captured_one() {
+    for run in recorded_runs() {
+        for mode in ["dense_scrutiny", "sparse_interactive", ""] {
+            if mode == captured_mode(&run) {
+                continue;
+            }
+            let mut manifest = run.input_manifest.clone();
+            manifest["solver_basis"]["solver_mode"] = json!(mode);
+            let mut record = run.run_record.clone();
+            rebind_manifest(&mut record, &manifest);
+            assert_refused(facts_of(&run, &run.model, &run.source, &record, &manifest), "CURRENT_NATIVE_INVOCATION_REQUIRED", &format!("{}: manifest mode {mode:?}", run.name));
+        }
+    }
 }
 
 /// One member at a time over the run record's and the manifest's members:
-/// each change either refuses by the desktop's name, or is one the desktop's
-/// Current builder does not refuse and the facts do not read, or is the
-/// record's own checksum, which the caller verifies (`report_facts`' "What the
-/// caller must have established"). A member not classified here fails, so a
+/// each change either refuses by the desktop's name; or is not read by the
+/// facts or the document, and is read by the web view's report builder, which
+/// keeps building that part; or is read by neither, bound only by the record's
+/// own checksum and validation, which the caller runs; or is the record's own
+/// checksum (`report_facts`' "What the caller must have established"). A member not classified here fails, so a
 /// member the record or manifest gains is classified when it is added.
 #[test]
 fn by_handle_c_every_member_of_the_binding_is_classified() {
@@ -1416,15 +1465,36 @@ fn by_handle_c_every_member_of_the_binding_is_classified() {
     ]
     .into_iter()
     .collect();
-    // Members the Current builder reads only through the record's own checksum and
-    // `validateAnalysisRunV03`, which the caller runs: the facts neither read nor refuse them.
-    let record_unread = [
+    // Members neither the facts nor the document read, which the web view's report builder
+    // reads for the report context and its TBD lists and keeps building (`renderableReportInput.ts`).
+    let record_read_by_web_view = ["/analysis_run/run_name", "/analysis_run/created_at", "/analysis_run/settings_ref", "/analysis_run/reproducibility/unresolved_tbd"];
+    // Members the facts, the document and the web view's builder do not read: bound only by
+    // the record's own checksum and `validateAnalysisRunV03`, which the caller runs.
+    let record_read_by_none = [
         "/package_id", "/scope_item", "/objectives", "/run_contract_status",
-        "/analysis_run/run_name", "/analysis_run/run_kind", "/analysis_run/created_at", "/analysis_run/settings_ref",
-        "/analysis_run/unit_system_ref", "/analysis_run/rule_pack_refs", "/analysis_run/library_refs",
+        "/analysis_run/run_kind", "/analysis_run/unit_system_ref", "/analysis_run/rule_pack_refs", "/analysis_run/library_refs",
         "/analysis_run/immutability_policy", "/analysis_run/provenance", "/analysis_run/contract_evidence", "/analysis_run/source_block_recovery",
-        "/analysis_run/reproducibility/determinism_notes", "/analysis_run/reproducibility/unresolved_tbd",
+        "/analysis_run/reproducibility/determinism_notes",
     ];
+    let record_unread: Vec<&str> = record_read_by_web_view.iter().chain(&record_read_by_none).copied().collect();
+    // Each class checked against the desktop: on the plain run, whether a change the desktop
+    // admits reaches its render input (`desktop_refusals.json`, `web_view_reads`).
+    let refusals = parse(DESKTOP_REFUSALS);
+    let mut checked = 0;
+    for entry in refusals["entries"].as_array().unwrap().iter().filter(|entry| entry.get("web_view_reads").is_some()) {
+        let name = entry["changes"][0].as_str().unwrap();
+        let reads = entry["web_view_reads"].as_bool().unwrap();
+        let (kind, rest) = name.split_once(' ').unwrap();
+        let pointer = rest.split(" = ").next().unwrap();
+        match kind {
+            "manifest" => assert_eq!(reads, pointer == "/solver_basis/settings", "{name}"),
+            "record" if record_read_by_web_view.contains(&pointer) => assert!(reads, "{name}: classified as read by the web view's builder, which does not read it"),
+            "record" => assert!(record_read_by_none.contains(&pointer) && !reads, "{name}: classified as read by none, which the web view's builder reads"),
+            other => panic!("{name}: an admitted change of the {other}"),
+        }
+        checked += 1;
+    }
+    assert_eq!(checked, 23);
     let mut seen = std::collections::BTreeSet::new();
     for run in recorded_runs() {
         let committed = facts_of(&run, &run.model, &run.source, &run.run_record, &run.input_manifest).unwrap();
@@ -1507,12 +1577,14 @@ fn by_handle_c_every_member_of_the_binding_is_classified() {
             ("/solver_basis/solver_name", "CURRENT_PRODUCER_BINDING_MISMATCH"),
             ("/solver_basis/solver_version", "CURRENT_PRODUCER_BINDING_MISMATCH"),
             ("/solver_basis/solver_build_ref", "CURRENT_SOLVER_BINDING_MISMATCH"),
-            ("/solver_basis/solver_mode", "CURRENT_RESULT_NOT_READABLE"),
+            ("/solver_basis/solver_mode", "CURRENT_NATIVE_INVOCATION_REQUIRED"),
         ]
         .into_iter()
         .collect();
         // Members the Current builder does not refuse: the facts follow the manifest's
-        // reference and checksum (the admission's), and nothing else changes.
+        // reference and checksum (the admission's), and nothing else changes. Of these the
+        // web view's builder reads the solver settings (the report context), and none of the
+        // others but through the manifest's identity.
         let manifest_accepted = ["/schema_version", "/document_kind", "/unit_basis", "/solver_basis/settings", "/load_basis", "/active_rule_packs", "/external_assets", "/identity_policy", "/replay_boundary"];
         let mut pointers: Vec<String> = run.input_manifest.as_object().unwrap().keys().map(|key| format!("/{key}")).collect();
         for parent in ["model_basis", "solver_basis"] {
@@ -1529,21 +1601,11 @@ fn by_handle_c_every_member_of_the_binding_is_classified() {
             };
             *manifest.pointer_mut(&pointer).unwrap() = changed;
             let mut record = run.run_record.clone();
-            if pointer.starts_with("/model_basis/model_ref") {
-                // The manifest's own model reference names its record.
-            }
             rebind_manifest(&mut record, &manifest);
             let outcome = facts_of(&run, &run.model, &run.source, &record, &manifest);
             let what = format!("{}: manifest {pointer}", run.name);
             if let Some(name) = manifest_refusals.get(pointer.as_str()) {
-                if pointer == "/solver_basis/solver_mode" && outcome.is_ok() {
-                    // A mode under which the reader still reads the source: only the
-                    // manifest's identity in the admission follows it.
-                    let facts = outcome.unwrap();
-                    assert_eq!(facts["admission"]["input_manifest_sha256"], digest(&manifest).unwrap(), "{what}");
-                } else {
-                    assert_refused(outcome, name, &what);
-                }
+                assert_refused(outcome, name, &what);
             } else if manifest_accepted.contains(&pointer.as_str()) {
                 let facts = outcome.unwrap_or_else(|error| panic!("{what}: {error}"));
                 let mut expected = committed.clone();
@@ -1659,8 +1721,231 @@ fn by_handle_c_the_facts_refuse_custody_of_the_wrong_form_or_another_model() {
     model["project"]["name"] = json!("invented other name");
     assert_refused(facts_of(&run, &model, &run.source, &run.run_record, &run.input_manifest), "CURRENT_MODEL_PAYLOAD_MISMATCH", "another model");
     for (job, bytes, field) in [(" ", run.custody.1.as_str(), "native_job_id"), (run.custody.0.as_str(), "ABC", "received_bytes_sha256")] {
-        let custody = Custody { native_job_id: job, received_bytes_sha256: bytes };
+        let custody = Custody { native_job_id: job, received_bytes_sha256: bytes, solver_mode: captured_mode(&run) };
         let inputs = FactsInputs { model: &run.model, source: &run.source, run_record: &run.run_record, input_manifest: &run.input_manifest, custody };
-        assert_eq!(report_facts(&inputs).unwrap_err(), format!("REPORT-PACKAGE-BINDING-MISMATCH: admission.{field}"));
+        assert_eq!(report_facts(&inputs).unwrap_err(), format!("REPORT-EXACT-ADMISSION-BINDING-MISMATCH: {field}"));
     }
+}
+
+/// Item 5 of the second round: only the report identities take a report. The
+/// retained-precision successor refuses as the desktop's output policy refuses it on
+/// every report surface (DEL-08-01 REQ-016), and an unknown identity refuses by name, in
+/// the facts, the placement and the document functions alike.
+#[test]
+fn by_handle_a_only_the_report_identities_take_a_report() {
+    let retained = parse(include_str!("../../../../fixtures/results/retained_precision_l0_successor_sparse_interactive.json"))["source"].clone();
+    let run = recorded_runs().into_iter().find(|run| run.name == "user_release_exact/pressure_2_straight").unwrap();
+    let mut unknown = run.source.clone();
+    unknown["producer"]["semantic_contract_id"] = json!("openpipestress.result_semantics/0.3.0/invented-unknown-1");
+    let manifest_ref = manifest_ref_of(&run);
+    let solver_basis = &run.input_manifest["solver_basis"];
+    for (source, code) in [(&retained, "RETAINED-PRECISION-OUTPUT-NOT-YET-AVAILABLE"), (&unknown, "REPORT-PACKAGE-ROUTE-NOT-ADMITTED")] {
+        assert!(ReportRoute::admitted(source).unwrap_err().starts_with(&format!("{code}: ")));
+        assert_refused(facts_of(&run, &run.model, source, &run.run_record, &run.input_manifest), code, "facts");
+        let mut report = skeleton(&health_lines_built());
+        assert!(place_row_members(&mut report, &run.model, source).unwrap_err().starts_with(&format!("{code}: ")), "placement");
+        assert!(received_result_document_base(&run.model, source, &run.run_record, &manifest_ref, solver_basis).unwrap_err().starts_with(&format!("{code}: ")), "base");
+        assert!(streamed_result_document(&run.model, source, &run.run_record, &manifest_ref, solver_basis).is_err_and(|error| error.starts_with(&format!("{code}: "))), "stream");
+    }
+    // The desktop's sentence for a retained result, whole.
+    assert!(ReportRoute::admitted(&retained).unwrap_err().ends_with("The result remains readable here; this is not a finding about the result."));
+}
+
+/// Item 2 of the second round: JSON values compare as the desktop compares them. A
+/// diagnostic member written 1.0 in the delivered bytes and 1 in the run record is one
+/// value: the desktop admits the pair (`sameCheckedJson`), and so do the facts and the
+/// base, on a plain and an exact run.
+#[test]
+fn by_handle_c_equal_json_numbers_are_one_value() {
+    for name in ["by-handle vector health_lines", "user_release_exact/pressure_2_straight"] {
+        let run = recorded_runs().into_iter().find(|run| run.name == name).unwrap();
+        let mut text = serde_json::to_string(&run.source).unwrap();
+        let first = run.source["diagnostics"][0]["id"].as_str().unwrap().to_string();
+        // The delivered bytes write the member 1.0; the record writes it 1.
+        text = text.replacen(&format!("\"id\":\"{first}\""), &format!("\"id\":\"{first}\",\"provenance\":{{\"invented_number\":1.0}}"), 1);
+        let source: Value = serde_json::from_str(&text).unwrap();
+        assert!(source["diagnostics"][0]["provenance"]["invented_number"].is_f64());
+        let mut record = run.run_record.clone();
+        record["analysis_run"]["diagnostics"][0]["source_annotation"]["provenance"] = json!({"invented_number": 1});
+        assert!(record["analysis_run"]["diagnostics"][0]["source_annotation"]["provenance"]["invented_number"].is_u64());
+        // The received result's checksum is over the canonical text, where the two are one.
+        for hash in record["analysis_run"]["hashes"].as_array_mut().unwrap() {
+            if hash["payload_scope"] == "received_result" {
+                hash["value"] = json!(digest(&source).unwrap());
+            }
+        }
+        facts_of(&run, &run.model, &source, &record, &run.input_manifest).unwrap_or_else(|error| panic!("{name}: {error}"));
+        received_result_document_base(&run.model, &source, &record, &manifest_ref_of(&run), &run.input_manifest["solver_basis"]).unwrap();
+    }
+}
+
+/// A run of the desktop refusals vector: its session and the captured custody.
+struct VectorRun {
+    model: Value,
+    source_text: String,
+    record: Value,
+    manifest: Value,
+    custody: [String; 3],
+}
+
+/// Applies a vector entry's changes as the desktop's writer applied them: the source's,
+/// then the manifest's with the record re-bound to the changed manifest, then the
+/// record's, and the custody's. The record is not re-sealed: its own checksum is the
+/// caller's, so no answer here reads it.
+fn changed(run: &VectorRun, ops: &[&Value]) -> (Value, Value, Value, [String; 3]) {
+    let (mut source, mut record, mut manifest, mut custody): (Value, Value, Value, [String; 3]) = (serde_json::from_str(&run.source_text).unwrap(), run.record.clone(), run.manifest.clone(), run.custody.clone());
+    let manifest_changed = ops.iter().any(|op| op["target"] == "manifest");
+    for target in ["source", "manifest", "record", "custody"] {
+        for op in ops.iter().filter(|op| op["target"] == target) {
+            let pointer = op["pointer"].as_str().unwrap();
+            match target {
+                "source" => set_at(&mut source, pointer, op["value"].clone()),
+                "manifest" => set_at(&mut manifest, pointer, op["value"].clone()),
+                "record" => set_at(&mut record, pointer, op["value"].clone()),
+                _ => {
+                    assert_eq!(pointer, "/native_job_id");
+                    custody[0] = op["value"].as_str().unwrap().into();
+                }
+            }
+        }
+        if target == "manifest" && manifest_changed {
+            let sha = digest(&manifest).unwrap();
+            let manifest_ref = input_manifest_ref(manifest["model_basis"]["model_ref"].as_str().unwrap_or_default(), &sha);
+            let reproducibility = &mut record["analysis_run"]["reproducibility"];
+            reproducibility["input_manifest_refs"][0] = json!({"object_type": "InputManifest", "ref": manifest_ref});
+            reproducibility["input_manifest_hashes"][0]["payload_ref"] = json!({"object_type": "InputManifest", "ref": manifest_ref});
+            reproducibility["input_manifest_hashes"][0]["value"] = json!(sha);
+        }
+    }
+    (source, record, manifest, custody)
+}
+
+/// The writer's `setAt`: `value` at `pointer`, whose parent exists (an object member may be new).
+fn set_at(document: &mut Value, pointer: &str, value: Value) {
+    let (parent, key) = pointer.rsplit_once('/').unwrap();
+    let key = key.replace("~1", "/").replace("~0", "~");
+    match document.pointer_mut(parent).unwrap() {
+        Value::Object(object) => {
+            object.insert(key, value);
+        }
+        Value::Array(items) => items[key.parse::<usize>().unwrap()] = value,
+        other => panic!("{pointer}: the parent is {other}"),
+    }
+}
+
+/// The code of a refusal (the text before its first colon), or None for an admission.
+fn code_of(outcome: &Result<impl Sized, String>) -> Option<String> {
+    outcome.as_ref().err().map(|error| error.split(':').next().unwrap().trim().to_string())
+}
+
+/// Item 3 of the second round: the desktop's own answers. For every entry of
+/// `desktop_refusals.json` (each named change of the session alone, and the pairs the
+/// desktop's own order gives), the native facts give the desktop's code, and the
+/// document base and stream give it where they make that check. Where the native side
+/// deliberately differs, the entry is named below with its reason.
+#[test]
+fn by_handle_e_the_desktops_answers_are_the_facts() {
+    use std::collections::BTreeMap;
+    let vector = parse(DESKTOP_REFUSALS);
+    let changes = vector["changes"].as_object().unwrap();
+    let health = by_handle_vector("health_lines");
+    let mut runs = BTreeMap::new();
+    for entry in vector["runs"].as_array().unwrap() {
+        let session = if entry["session_vector"] == "health_lines" { &health } else { entry };
+        let custody = &entry["custody"];
+        runs.insert(entry["run"].as_str().unwrap().to_string(), VectorRun {
+            model: session["model"].clone(),
+            source_text: session["source_text"].as_str().unwrap().into(),
+            record: session["run_record"].clone(),
+            manifest: session["input_manifest"].clone(),
+            custody: ["native_job_id", "received_bytes_sha256", "solver_mode"].map(|key| custody[key].as_str().unwrap().to_string()),
+        });
+    }
+    // The named differences: a change the desktop answers with a check that is the named
+    // caller's here, or that the desktop does not name. Each: the native answer and why.
+    // Keyed by run ("*" for every run) and change.
+    const OWN_CHECKSUM: &str = "the record's own checksum is the caller's (verifyAnalysisRunRecord; analysis_run_v03_validate::verify_record)";
+    let differences: BTreeMap<(&str, &str), (Option<&str>, &str)> = BTreeMap::from([
+        (("*", "record /analysis_run/hashes/0/algorithm = \"invented-other-value\""), (None, OWN_CHECKSUM)),
+        (("*", "record /analysis_run/hashes/0/canonicalization = \"invented-other-value\""), (None, OWN_CHECKSUM)),
+        (("*", "record /analysis_run/hashes/0/payload_scope = \"invented-other-value\""), (None, OWN_CHECKSUM)),
+        (("*", "record /analysis_run/hashes/0/payload_ref = \"invented-other-value\""), (Some("REPORT-USER-RELEASE-BASIS-INVALID"), "the record's own checksum is the caller's; the document base refuses the unreadable reference it would copy into the document")),
+        (("*", "record /run_contract_status = \"invented-other-value\""), (None, "validateAnalysisRunV03's record contract check is the caller's (analysis_run_v03_validate::validate_v03)")),
+        (("*", "manifest /model_basis/model_payload = \"invented-other-value\""), (Some("INPUT-MANIFEST-HASH-MISMATCH"), "the desktop throws an unnamed TypeError reading the payload's project id; the facts refuse the same manifest by name")),
+        (("*", "both sides solver build ref = \"\""), (Some("CURRENT_SOLVER_BINDING_MISMATCH"), "stricter where both sides lack the member: the facts require the build reference as text, so the envelope never states a blank one")),
+        (("plain", "custody native_job_id = \" \""), (Some("REPORT-EXACT-ADMISSION-BINDING-MISMATCH"), "the plain route's desktop builds no admission and reads no custody; the facts carry an admission on every route and check its custody's form")),
+    ]);
+    fn difference<'d>(differences: &'d BTreeMap<(&str, &str), (Option<&str>, &str)>, run: &str, name: &str) -> Option<&'d (Option<&'d str>, &'d str)> {
+        differences.iter().find(|((found_run, found_name), _)| (*found_run == run || *found_run == "*") && *found_name == name).map(|(_, value)| value)
+    }
+    let mut met = std::collections::BTreeSet::new();
+    let base_codes = ["CURRENT_RUN_BINDING_MISMATCH", "ANALYSIS_SOURCE_DIAGNOSTICS_MISMATCH"];
+    let mut singles: BTreeMap<(String, String), Option<String>> = BTreeMap::new();
+    let mut failures = Vec::new();
+    let mut counted = (0, 0, 0);
+    for pass in [1, 2] {
+        for entry in vector["entries"].as_array().unwrap() {
+            let names: Vec<&str> = entry["changes"].as_array().unwrap().iter().map(|name| name.as_str().unwrap()).collect();
+            if (names.len() == 1) != (pass == 1) {
+                continue;
+            }
+            let desktop = entry["code"].as_str().map(str::to_string);
+            if desktop.as_deref() == Some("conflict") {
+                continue;
+            }
+            let run_name = entry["run"].as_str().unwrap();
+            let run = &runs[run_name];
+            let ops: Vec<&Value> = names.iter().flat_map(|name| changes[*name].as_array().unwrap()).collect();
+            let (source, record, manifest, custody) = changed(run, &ops);
+            let inputs = FactsInputs {
+                model: &run.model,
+                source: &source,
+                run_record: &record,
+                input_manifest: &manifest,
+                custody: Custody { native_job_id: &custody[0], received_bytes_sha256: &custody[1], solver_mode: &custody[2] },
+            };
+            let native = code_of(&report_facts(&inputs));
+            let what = format!("{run_name}: {names:?}");
+            // The expected native answer: the desktop's, or a named difference's.
+            let expected: Vec<Option<String>> = if names.len() == 1 {
+                if let Some((code, reason)) = difference(&differences, run_name, names[0]) {
+                    met.insert((run_name.to_string(), names[0].to_string()));
+                    eprintln!("named difference, {run_name}: {}: desktop {desktop:?}, native {code:?}: {reason}", names[0]);
+                }
+                vec![difference(&differences, run_name, names[0]).map_or(desktop.clone(), |(code, _)| code.map(str::to_string))]
+            } else if names.iter().any(|name| difference(&differences, run_name, name).is_some()) {
+                // A pair with a named difference: the native answer is either change's own.
+                names.iter().map(|name| singles[&(run_name.to_string(), name.to_string())].clone()).collect()
+            } else {
+                vec![desktop.clone()]
+            };
+            if !expected.contains(&native) {
+                failures.push(format!("{what}: desktop {desktop:?}, native {native:?}, expected {expected:?}"));
+            }
+            if names.len() == 1 {
+                singles.insert((run_name.to_string(), names[0].to_string()), native.clone());
+            }
+            // The base and the stream, where every change of the entry is one they check.
+            let checked_by_base = names.iter().all(|name| singles.get(&(run_name.to_string(), name.to_string())).is_some_and(|code| code.as_deref().is_some_and(|code| base_codes.contains(&code))));
+            if checked_by_base && desktop.as_deref().is_some_and(|code| base_codes.contains(&code)) {
+                let manifest_ref = input_manifest_ref(manifest["model_basis"]["model_ref"].as_str().unwrap(), &digest(&manifest).unwrap());
+                let base = code_of(&received_result_document_base(&run.model, &source, &record, &manifest_ref, &manifest["solver_basis"]));
+                let stream = code_of(&streamed_result_document(&run.model, &source, &record, &manifest_ref, &manifest["solver_basis"]).map(|_| ()));
+                if base != desktop || stream != desktop {
+                    failures.push(format!("{what}: desktop {desktop:?}, base {base:?}, stream {stream:?}"));
+                }
+                counted.2 += 1;
+            }
+            if names.len() == 1 { counted.0 += 1 } else { counted.1 += 1 }
+        }
+    }
+    assert!(failures.is_empty(), "{} of the desktop's answers differ:\n{}", failures.len(), failures.join("\n"));
+    // Every named difference is met by an entry, on each run it names.
+    for (run, name) in differences.keys() {
+        let runs_named: Vec<&String> = if *run == "*" { runs.keys().collect() } else { runs.keys().filter(|found| found.as_str() == *run).collect() };
+        for found in runs_named {
+            assert!(met.contains(&(found.clone(), name.to_string())), "{found}: {name}: a named difference no entry meets");
+        }
+    }
+    eprintln!("desktop answers held: {} single, {} pair, {} by the base and stream", counted.0, counted.1, counted.2);
 }
