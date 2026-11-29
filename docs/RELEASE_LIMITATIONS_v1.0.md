@@ -752,7 +752,7 @@ Entries are added in the same PR that makes the refusal standing. A previously u
   - On a free straight run of length L that ends at such a terminal, the result publishes a shortening of p·A_i·L/(E·A_s). The wall's exact response is a shortening of 2ν·p·A_i·L/(E·A_s). The published wall force there is zero, which is exact.
   - On a straight run held axially at both ends with no closure on its wall, the result publishes a wall force of p·A_i and support loads of p·A_i. The exact values are 2ν·p·A_i.
   - Example, an invented single member (length 10.4 m, outside diameter 292.4 mm, wall 4.078 mm, E 70 GPa, ν 0.33, 1.33 MPa, so p·A_i = 84,396 N): the free run publishes −3.395 mm where the exact value is −2.240 mm, and the restrained run publishes 84,396 N where the exact value is 55,702 N.
-  - On these straight runs the published value exceeds the exact one by the factor 1/(2ν). For a region with a bend, a branch or one terminal of each kind the difference has not been worked out, and no bound is established.
+  - On these straight runs the published value exceeds the exact one by the factor 1/(2ν). For a region with a bend or a branch the difference has not been worked out, and no bound is established.
   - The models this reaches are those with an untied expansion joint, a slip joint, or a closure carried by something other than the pipe.
   - With pressure elongation included for the case, each of these runs equals the closed form.
 - **Why:** REQ-009 defines "off" as leaving out the closed-end free pressure strain while the pressure thrust at unbalanced locations is applied in both settings. That is the effective-force model of a thrust load. It answers "pressure does not move the pipe" only where a member's free state is the closed-end state.
