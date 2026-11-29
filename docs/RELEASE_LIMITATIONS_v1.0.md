@@ -9,10 +9,14 @@ metadata:
 
 **Status:** companion to `docs/RELEASE_TARGET_v1.0.md`, for exit criterion 3:
 "Every remaining refusal of a capability these criteria require is listed in the
-release limitations and declared acceptable by Agent 0. The entry states
-the requirement the refusal affects, what that means in practice for a
-user, and the reason, and the limitations are shown to the owner with the
-request for the verdict. Declaring a refusal acceptable is a limitation
+release limitations and declared acceptable by Agent 0. What is shown to
+the owner with the request for the verdict is one short list: each entry
+names the requirement the refusal affects and says in a few sentences what
+a user meets, the reason, and what the user does instead. An entry
+written earlier at greater length is cut to that form once, before the
+request, when the product's behaviour has settled; what it established in
+detail stays in the pull request and the tests that established it.
+Declaring a refusal acceptable is a limitation
 decision: it does not demonstrate the refused capability, and it does not
 make an unmet criterion met." This is the single list. Each entry is drafted by the
 lane that owns the refusal and names the deliverable that
@@ -33,7 +37,29 @@ The list also records known product defects: demonstrated failures to meet state
 
 ## Entry form
 
-Each entry is one subsection:
+An entry numbered LIM-050 or later is short. It is one subsection, `### LIM-nnn`
+with a title that says what a user meets, and these lines and no others:
+
+- **Kind:** as below, present only where the entry is not a refusal.
+- **Affects:** the exit criteria by number, and the requirement by its
+  identifier with the deliverable that governs it.
+- **What a user meets:** at most three sentences in the user's terms, naming
+  the refusal or warning code the product emits, if any.
+- **Why:** one sentence.
+- **Instead:** one sentence, or that there is no alternative in v1.0.
+- **Status:** as below.
+
+A short entry carries no worked example, no table of values and no account
+of how the matter was found: those stay in the pull request that records the
+entry and in the tests that pin the behaviour. A number appears only where
+the user needs it to act.
+
+Entries LIM-001 to LIM-049 keep the longer form that follows until they are
+cut to the short form, once, before the request for the verdict (exit
+criterion 3). An entry in the longer form is not extended except to keep it
+true.
+
+In the longer form each entry is one subsection:
 
 - **Id:** `LIM-nnn`, assigned in order and never reused.
 - **Kind:** present only for an applicability limitation: `applicability
