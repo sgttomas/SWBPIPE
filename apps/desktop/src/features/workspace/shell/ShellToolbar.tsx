@@ -177,8 +177,8 @@ export function ShellToolbar({ children }: { children: ReactNode }) {
   );
 }
 
-/** What a quit or a replacing command would ask about now, in one short line ("Not saved: 1 queued
- * change"), with the full sentences as its title and accessible text (DEL-07-11 REQ-006). It renders
+/** What a quit or a replacing command would ask about now, in one short line ("1 queued change not
+ * saved"), with the full sentences as its title and accessible text (DEL-07-11 REQ-006). It renders
  * with the session, and again whenever the run sheet's open editor changes. */
 function AtStakeNote() {
   const { atStakeNote, subscribeEnteredWork } = useSessionProject();

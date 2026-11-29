@@ -342,15 +342,20 @@ export type RunSheetWork = Readonly<{
   /** Draft rows that show an entered value, or whose cell editor holds text not yet committed: the
    * sheet's Queue takes them. */
   draftRows: number;
-  /** Applied or detached rows with a value edited and not applied. The sheet can only discard such
-   * an edit (Discard edit); it cannot queue it. */
+  /** Applied or detached rows with a value edited and not applied, or whose cell editor holds text
+   * not yet committed. The sheet can only discard such an edit (Discard edit); it cannot queue it. */
   editedRows: number;
-  /** One fingerprint per piece of entered work (a row's entered values, an open editor's text), so
-   * that what is at stake now can be compared with what was at stake when the person decided. */
+  /** One fingerprint per piece of entered work (a row's entered values, an open editor's text, a row
+   * being queued), so that what is at stake now can be compared with what was at stake when the person
+   * decided. `draftRows` and `editedRows` are counted from these, one per row. */
   items: readonly string[];
+  /** Rows Queue rows took and whose batch is not registered yet (it is being built, checked or
+   * registered). They are the sheet's until the batch is in the review queue; the session counts each
+   * one whose batch it does not yet hold, so that every row is counted by exactly one of the two. */
+  pending: readonly Readonly<{ rowKey: string; batchId: string }>[];
 }>;
 
-export const NO_RUN_SHEET_WORK: RunSheetWork = Object.freeze({ draftRows: 0, editedRows: 0, items: Object.freeze([]) as readonly string[] });
+export const NO_RUN_SHEET_WORK: RunSheetWork = Object.freeze({ draftRows: 0, editedRows: 0, items: Object.freeze([]) as readonly string[], pending: Object.freeze([]) as RunSheetWork["pending"] });
 
 /** JSON text with sorted keys, so that equal values give equal text. */
 function stableJson(value: unknown): string {
@@ -362,30 +367,41 @@ function stableJson(value: unknown): string {
 
 /** What `RunSheetWork` counts, from the sheet's latest state, its reconciliation and its open editor. */
 export function runSheetWork(state: RunSheetState, statuses: ReadonlyMap<string, RowReconciliation>, editing: RunSheetCellEdit | null = null): RunSheetWork {
-  let draftRows = 0;
-  let editedRows = 0;
+  // Each row with entered work is one draft row or one edited row, whatever pieces of work it holds.
+  const rows = new Map<string, "draft" | "edited">();
   const items: string[] = [];
-  const draftKeys = new Set<string>();
+  const pending: { rowKey: string; batchId: string }[] = [];
   for (const row of state.rows) {
     const status = statuses.get(row.key)?.status ?? "draft";
-    if (status === "queued" || status === "deleted") continue;
+    if (status === "deleted") continue;
+    if (status === "queued") {
+      if (row.pending && row.pending.registrationKey === null) {
+        pending.push({ rowKey: row.key, batchId: row.pending.batchId });
+        items.push(`pending:${row.pending.batchId}:${row.key}:${stableJson({ ...row.restored, ...row.edits })}`);
+      }
+      continue;
+    }
     if (status === "draft") {
       const values = { ...row.restored, ...row.edits };
       if (!showsEnteredValue(values)) continue;
-      draftRows += 1;
-      draftKeys.add(row.key);
+      rows.set(row.key, "draft");
       items.push(`draft:${row.key}:${stableJson(values)}`);
     } else if (editedNotApplied(state, row).length > 0) {
-      editedRows += 1;
+      rows.set(row.key, "edited");
       items.push(`edited:${row.key}:${stableJson(row.edits)}`);
     }
   }
+  // A cell being typed counts on any row the sheet lets a person type in: on a draft row it is draft
+  // work the Queue takes; on an applied or detached row it is an edit the sheet cannot queue.
   if (editing && editing.text.trim() !== editing.committed.trim() && state.rows.some((row) => row.key === editing.rowKey)) {
-    items.push(`typing:${editing.rowKey}:${editing.column}:${editing.text}`);
     const status = statuses.get(editing.rowKey)?.status ?? "draft";
-    if (status === "draft" && !draftKeys.has(editing.rowKey)) draftRows += 1;
+    if (status !== "queued" && status !== "deleted") {
+      items.push(`typing:${editing.rowKey}:${editing.column}:${editing.text}`);
+      if (!rows.has(editing.rowKey)) rows.set(editing.rowKey, status === "draft" ? "draft" : "edited");
+    }
   }
-  return { draftRows, editedRows, items };
+  const kinds = [...rows.values()];
+  return { draftRows: kinds.filter((kind) => kind === "draft").length, editedRows: kinds.filter((kind) => kind === "edited").length, items, pending };
 }
 
 /** Reconciliation: every row with a current entry, by one lookup and one

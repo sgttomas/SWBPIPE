@@ -469,7 +469,7 @@ describe("3: Save as a new project keeps the run sheet", () => {
     await waitFor(() => expect(session.model.model!.project.id).toMatch(/:copy-/));
     await waitFor(() => expect(session.project.projectOperation).toBe("save"));
     expect(store.current().rows.some((row) => row.edits.dx === "3")).toBe(true);
-    expect(projectMessage()).toContain("Not in this save: 1 drafted run sheet row; queue it to keep it.");
+    expect(projectMessage()).toContain("Not in this save: 1 drafted run sheet row (queue it to keep it).");
     const id = closeRequest("quit");
     expect(await screen.findByTestId("unsaved-changes-rows")).toBeInTheDocument();
     fireEvent.click(screen.getByTestId("unsaved-changes-cancel"));
@@ -485,7 +485,7 @@ describe("4: what a save says, and where", () => {
     await save();
     const note = await screen.findByTestId("toolbar-save-not-kept");
     // One short line on screen; the full sentence is its title and its accessible text.
-    expect(note.querySelector('[aria-hidden="true"]')).toHaveTextContent(/^Not saved: 1 drafted row$/);
+    expect(note.querySelector('[aria-hidden="true"]')).toHaveTextContent(/^1 drafted row not queued$/);
     expect(note).toHaveAttribute("title", "1 drafted run sheet row is not queued, so no save keeps it. Cancel to go back and queue it.");
     expect(within(note).getByText("1 drafted run sheet row is not queued, so no save keeps it. Cancel to go back and queue it.")).toHaveClass("visually-hidden");
     expect(screen.getByTestId("run-sheet")).toBeVisible();
@@ -520,7 +520,7 @@ describe("4: what a save says, and where", () => {
     expect(projectMessage()).toContain("1 queued change saved only as a record the reopen will refuse to queue again; it will say: “This stored record writes a value only you enter (a flexibility factor k, a SIF or another component modifier), and its author cannot be verified after reopening. Enter the value again in the component inspector.”");
     expect(projectMessage()).not.toContain("to queue again after reopening, not as part of the model");
     expect(screen.getByTestId("toolbar-save-not-kept")).toHaveAttribute("title", "1 queued change cannot be queued again after reopening; the reopen will say: “This stored record writes a value only you enter (a flexibility factor k, a SIF or another component modifier), and its author cannot be verified after reopening. Enter the value again in the component inspector.” A save keeps only its record. Cancel to go back and apply it.");
-    expect(screen.getByTestId("toolbar-save-not-kept").querySelector('[aria-hidden="true"]')).toHaveTextContent("Not saved: 1 refused on reopen");
+    expect(screen.getByTestId("toolbar-save-not-kept").querySelector('[aria-hidden="true"]')).toHaveTextContent("1 queued change the reopen will refuse");
     id = closeRequest("quit");
     expect(await screen.findByTestId("unsaved-changes-enter-again")).toBeInTheDocument();
     expect(screen.queryByTestId("unsaved-changes-save")).not.toBeInTheDocument();

@@ -630,11 +630,10 @@ export function useWorkspaceSession() {
   const runSheetWorkRef = useRef<() => RunSheetWork>(() => NO_RUN_SHEET_WORK);
   // Notifies the toolbar when the sheet's open editor changes (it renders nothing of the session).
   const runSheetSubscribeRef = useRef<(listener: () => void) => () => void>(() => () => {});
-  // The live queue's records (single changes, and the members of batches not withdrawn) and the
-  // stored records the session holds as retained context, as values.
-  const queueRecordsRef = useRef<readonly unknown[]>([]);
-  const retainedContextRef = useRef<readonly unknown[]>([]);
-  const queuedBatchesRef = useRef<readonly QueuedBatch[]>([]);
+  // The live queue (single changes, and the members of batches not withdrawn) and the stored records
+  // the session holds as retained context are read from their cells as last set
+  // (`operationsSessionState.ts`, `useLiveState`), not as last rendered: a change queued in the same
+  // turn as a quit, a reload or a replacing command is at stake at once.
   // Save as a new project: the renamed model and its hash, for which the queued batches are kept live
   // (re-registered on it) when the rename publishes a model revision; and the batches it could not
   // keep live (a generated plan bound to the old model's hash), for the save's sentence.
@@ -657,25 +656,68 @@ export function useWorkspaceSession() {
     counts.set(key, left - 1);
     return true;
   }
-  /** What the latest write that reached `projectId`'s store is shown to hold, less the records the
-   * session holds as retained context (each holds its own place there). */
+  /** What the store is known to hold for `projectId`: the records the latest write that reached it is
+   * shown to hold, or before any write in this session, the records read from it at open (the
+   * retained context). By content, each occurrence counted once. */
   function storedForQueue(projectId: string | undefined): Map<string, number> {
     const known = storedRecordsRef.current;
-    const counts = known && known.projectId === projectId ? contentCounts(known.records) : new Map<string, number>();
-    for (const record of retainedContextRef.current) take(counts, recordContentKey(record));
-    return counts;
+    return known && known.projectId === projectId ? contentCounts(known.records) : new Map<string, number>();
+  }
+  // A stored record requeued (`handleRequeueRetainedRecord`) is queued as the requeue rule builds it
+  // from the record at its place in the retained context (the same content, its source marked as a
+  // requeued stored record). That member is the stored record, by content, while the store still
+  // holds the record: quitting loses nothing, because the record is still there to requeue.
+  const requeuedCache = useRef(new Map<string, readonly string[]>());
+  function requeuedKeys(record: unknown, index: number): readonly string[] {
+    const cacheKey = `${index}:${recordContentKey(record)}`;
+    let keys = requeuedCache.current.get(cacheKey);
+    if (!keys) {
+      const result = requeueStoredRecord(record, index);
+      keys = "refused" in result ? [] : (result.batch.operations as unknown[]).map(recordContentKey);
+      requeuedCache.current.set(cacheKey, keys);
+    }
+    return keys;
   }
   type QueueRecordStatus = { key: string; record: unknown; written: boolean; refusal: string | null };
   function statusesOf(records: readonly unknown[], projectId: string | undefined): QueueRecordStatus[] {
     const stored = storedForQueue(projectId);
-    return records.map((record) => {
-      const key = recordContentKey(record);
-      return { key, record, written: take(stored, key), refusal: refusalOf(key, record) };
+    // A requeued member's content, mapped to the stored record it was built from.
+    const requeuedFrom = new Map<string, string>();
+    retainedReviewContextLive.current.forEach((record, index) => {
+      const storedKey = recordContentKey(record);
+      for (const key of requeuedKeys(record, index)) if (!requeuedFrom.has(key)) requeuedFrom.set(key, storedKey);
     });
+    // Exact copies of a stored record are matched first, then requeued members, each stored
+    // occurrence holding one queued change.
+    const written = records.map((record) => take(stored, recordContentKey(record)));
+    return records.map((record, index) => {
+      const key = recordContentKey(record);
+      const from = requeuedFrom.get(key);
+      const held = written[index] || (from !== undefined && take(stored, from));
+      return { key, record, written: held, refusal: refusalOf(key, record) };
+    });
+  }
+  // Batches whose registration is in flight (`registerOperationBatch` awaits the model's hash before
+  // the batch is in the queue): whatever produced them (an agent's proposal, a requeue, offline
+  // intake, the run sheet's Queue rows), they are at stake from the moment registration starts.
+  const registeringBatches = useRef(new Map<number, OperationBatch>());
+  const registeringSequence = useRef(0);
+  /** The batch ids the queue holds or is registering (the run sheet's rows taken by one of them are
+   * the queue's to count). */
+  function queueHoldsBatchIds(): Set<string> {
+    return new Set([...queuedBatchesLive.current.filter((entry) => !entry.retired).map((entry) => entry.batch.batch_id), ...[...registeringBatches.current.values()].map((batch) => batch.batch_id)]);
   }
   /** The live queue's records with whether they are written and the reopen's refusal, if any. */
   function queueStatus(): QueueRecordStatus[] {
-    return statusesOf(queueRecordsRef.current, currentModel.current?.project.id);
+    const registering = [...registeringBatches.current.values()].flatMap((batch) => batch.operations as unknown[]);
+    return statusesOf([...carriedQueueRecords(editorIntentsLive.current, queuedBatchesLive.current), ...registering], currentModel.current?.project.id);
+  }
+  /** The run sheet's work, with each row Queue rows took counted by the sheet until its batch is
+   * registering or in the queue, and by the queue from then on. */
+  function runSheetRowsAtStake(): { draftRows: number; editedRows: number } {
+    const sheet = runSheetWorkRef.current();
+    const held = sheet.pending.length ? queueHoldsBatchIds() : null;
+    return { draftRows: sheet.draftRows + sheet.pending.filter((row) => !held!.has(row.batchId)).length, editedRows: sheet.editedRows };
   }
   const atStake = (status: QueueRecordStatus) => !status.written || status.refusal !== null;
   function groupRefused(statuses: readonly QueueRecordStatus[]) {
@@ -690,7 +732,7 @@ export function useWorkspaceSession() {
     return [...groups.values()];
   }
   function unappliedWork(): UnappliedWork {
-    const sheet = runSheetWorkRef.current();
+    const sheet = runSheetRowsAtStake();
     const statuses = queueStatus();
     const refused = groupRefused(statuses);
     return {
@@ -927,13 +969,13 @@ export function useWorkspaceSession() {
     } catch { return null; }
   }
   const {
-    editorIntents, setEditorIntents,
-    retainedReviewContext, setRetainedReviewContext,
+    editorIntents, setEditorIntents, editorIntentsLive,
+    retainedReviewContext, setRetainedReviewContext, retainedReviewContextLive,
     operationOutcomes, setOperationOutcomes,
     appliedOperations, setAppliedOperations,
     undoStack, setUndoStack,
     redoStack, setRedoStack,
-    queuedBatches, setQueuedBatches,
+    queuedBatches, setQueuedBatches, queuedBatchesLive,
     batchOutcomes, setBatchOutcomes,
     batchReceipts, setBatchReceipts,
     batchMessage, setBatchMessage,
@@ -2179,7 +2221,7 @@ export function useWorkspaceSession() {
       setOperationMessage(`The queued changes were not moved to batch review: ${shared.map((id) => `${moving.filter((intent) => intent.operation_id === id).length} changes share the operation id ${id}`).join("; ")}. Apply or remove all but one of them singly first; every change stays queued.`);
       return;
     }
-    const key = await registerOperationBatch({ batch_id: `queued-changes-${++batchSequence.current}`, operations: moving.map((intent) => structuredClone(intent)) });
+    const key = await registerOperationBatch({ batch_id: `queued-changes-${++batchSequence.current}`, operations: moving.map((intent) => structuredClone(intent)) }, { movesQueued: true });
     if (!key) return;
     const moved = new Set(moving.map(intentKey));
     setEditorIntents((current) => current.filter((intent) => !moved.has(intentKey(intent))));
@@ -2295,7 +2337,7 @@ export function useWorkspaceSession() {
    * `reveal: false` (the run sheet, §5.1) leaves the section and focus where they are.
    * `precondition`, made only by the host's own code, is kept beside the registration in this session and asked at
    * the final Apply (`handleRunOperationBatch`); it is in no batch document, receipt, history or stored record. */
-  async function registerOperationBatch(batch: OperationBatch, options: { reveal?: boolean; agentContext?: AgentContext; importContext?: ImportContext; precondition?: BatchPrecondition } = {}): Promise<string | null> {
+  async function registerOperationBatch(batch: OperationBatch, options: { reveal?: boolean; agentContext?: AgentContext; importContext?: ImportContext; precondition?: BatchPrecondition; movesQueued?: boolean } = {}): Promise<string | null> {
     if (!model) return null;
     // Offline intake (the only producer passing importContext) never registers a write of a support's hanger
     // selection, read by the batch's structure; the host's own features and an agent's proposals register as before.
@@ -2308,6 +2350,10 @@ export function useWorkspaceSession() {
     const queueEpoch = batchQueueEpoch.current;
     const basisModel = clonePreviewModel(model);
     const submitted = structuredClone(batch);
+    // At stake while it registers, unless it only moves changes already queued singly (they stay
+    // queued, and counted, until it is registered).
+    const registering = ++registeringSequence.current;
+    if (!options.movesQueued) registeringBatches.current.set(registering, submitted);
     try {
       const basisHash = await computeModelHash(basisModel);
       if (revision !== modelRevision.current || epoch !== requestEpochRef.current || queueEpoch !== batchQueueEpoch.current) return null;
@@ -2337,6 +2383,8 @@ export function useWorkspaceSession() {
         setBatchMessage(`Batch could not be queued: ${nativeFailureText(error)}`);
       }
       return null;
+    } finally {
+      registeringBatches.current.delete(registering);
     }
   }
 
@@ -3502,7 +3550,7 @@ export function useWorkspaceSession() {
         setReplaceProjectPrompt({
           kind, existing, stale, opener, note: replaceRemovesStoredProposal(requestModel),
           // Said before the person chooses: Save as a new project withdraws a generated plan bound to this model.
-          saveAsNewWithdraws: queuedBatchesRef.current.filter((entry) => !entry.retired && bindsSourceModelHash(entry.batch)).map((entry) => entry.batch.batch_id),
+          saveAsNewWithdraws: queuedBatchesLive.current.filter((entry) => !entry.retired && bindsSourceModelHash(entry.batch)).map((entry) => entry.batch.batch_id),
           choose: (picked) => { release(); setReplaceProjectPrompt(null); resolve(picked); }
         });
       });
@@ -4831,6 +4879,11 @@ export function useWorkspaceSession() {
         ? nativeReplyShownRecords(saved.native, combinedContext, requestModel.project.id, verifiedResponse)
         : verifiedResponse ? saved.editor_intents ?? [] : null);
       const savedQueue = savedQueueOf(carried, requestModel.project.id);
+      // The write is known to have landed: recorded here, before any return for a superseded interface,
+      // so that a continuation (the guard's Save first, Save Model State's prerequisite save) decides
+      // from the write itself and from what was entered since, never from whether the interface was
+      // still current (a selection change supersedes it without entering work).
+      projectSaveLanded.current = { projectId: saved.summary.project_id, base: !plainKept || keptClaimAccepted ? saved.project_envelope_hash?.value ?? null : null, model: requestModel, verified: Boolean(verifiedBasis) && savedQueue.unconfirmed === 0 };
       // An edit landed while this save was written and verified (or while its history was read), and
       // no other project operation followed: the write stands, so the session stays bound to the
       // stored project, and the newer working model (with its unsaved edits) is kept as it is.
@@ -4863,7 +4916,6 @@ export function useWorkspaceSession() {
       setProjectEnvelopeHash(saved.project_envelope_hash ?? null);
       setModelDocumentVersion(saved.model_document_version ?? null);
       setProjectMessage(`${saved.summary.message}${writtenStoredProposalSentence(unadmitted, { projectId: requestModel.project.id, generation, kept, replacedWhole: keepStoredProposal && !kept })}${savedWorkSentence(savedQueue, unappliedWork(), renameWithdrawn.current.splice(0))}`);
-      projectSaveLanded.current = { projectId: saved.summary.project_id, base: !plainKept || keptClaimAccepted ? saved.project_envelope_hash?.value ?? null : null, model: requestModel, verified: Boolean(verifiedBasis) && savedQueue.unconfirmed === 0 };
       setProjectOperation("save");
       void autosave.afterProjectSaved(saved.summary.project_id, returnedModelHash?.value ?? null);
     } catch (error) {
@@ -6227,9 +6279,6 @@ export function useWorkspaceSession() {
     return projectSaveLanded.current;
   }
 
-  queueRecordsRef.current = carriedQueueRecords(editorIntents, queuedBatches);
-  retainedContextRef.current = retainedReviewContext;
-  queuedBatchesRef.current = queuedBatches;
   const { unsavedChangesPrompt, replacingNeedsConfirmation, confirmReplacingEdits, enteredSince, quitWhileBusyPrompt, confirmQuitWhileBusy, dismissQuitWhileBusy } = useUnsavedChangesGuard({
     modelEditedRef, holdModal, projectSessionBusy, saveLocalProject: async () => { const landed = await saveLocalProjectFirst(); return landed ? { verified: landed.verified } : null; }, unappliedWork, captureStake
   });
@@ -6240,7 +6289,7 @@ export function useWorkspaceSession() {
   // its withdrawn entry is on screen.
   function atStakeNote(): { short: string; full: string } | null {
     const work = unappliedWork();
-    const withdrawn = queuedBatchesRef.current.filter((entry) => entry.retired === RENAME_WITHDRAWN_NOTICE).map((entry) => entry.batch.batch_id);
+    const withdrawn = queuedBatchesLive.current.filter((entry) => entry.retired === RENAME_WITHDRAWN_NOTICE).map((entry) => entry.batch.batch_id);
     const short = [atStakeShort(work), withdrawn.length ? `${withdrawn.length} batch${withdrawn.length === 1 ? "" : "es"} withdrawn` : ""].filter(Boolean).join(" · ");
     if (!short) return null;
     return { short, full: [...atStakeSentences(work), withdrawnSentence(withdrawn)].filter(Boolean).join(" ") };

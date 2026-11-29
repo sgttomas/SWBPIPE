@@ -303,7 +303,7 @@ describe("Window close and quit: asked first while the working model has unsaved
     await draftRunSheetRow();
     setTauriRuntime(true);
     act(() => { window.dispatchEvent(new CustomEvent("openpipestress-native-menu-command", { detail: "file.save-local" })); });
-    await waitFor(() => expect(projectMessage()).toHaveTextContent("Not in this save: 1 drafted run sheet row; queue it to keep it."));
+    await waitFor(() => expect(projectMessage()).toHaveTextContent("Not in this save: 1 drafted run sheet row (queue it to keep it)."));
     closeRequest(24, "quit");
     expect(await screen.findByTestId("unsaved-changes-rows")).toHaveTextContent("1 drafted run sheet row is not queued, so no save keeps it. Cancel to go back and queue it.");
     expect(screen.queryByTestId("unsaved-changes-save")).not.toBeInTheDocument();
@@ -425,7 +425,7 @@ describe("Window close and quit: asked first while the working model has unsaved
     fireEvent.click(await screen.findByTestId("unsaved-changes-save"));
     await waitFor(() => expect(called("save_local_project")).toHaveLength(1));
     closeRequest(10, "quit", 2);
-    expect(await screen.findByTestId("quit-while-busy-detail")).toHaveTextContent("has not finished. If you quit now, edits it has not saved are lost.");
+    expect(await screen.findByTestId("quit-while-busy-detail")).toHaveTextContent("has not finished. If you quit now, work it has not saved is lost.");
     // The prompt takes focus in an effect after it renders.
     await waitFor(() => expect(screen.getByTestId("quit-while-busy-wait")).toHaveFocus());
     expect(answers()).toEqual([]);

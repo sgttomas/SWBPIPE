@@ -77,7 +77,7 @@ export function saveKeepsSomething(edited: boolean, work: UnappliedWork): boolea
 }
 
 const plural = (count: number, noun: string) => `${count} ${noun}${count === 1 ? "" : "s"}`;
-const pluralEdit = (count: number) => `${count} edit${count === 1 ? "" : "s"} to applied run sheet rows`;
+const pluralEdit = (count: number) => (count === 1 ? "1 edit to an applied run sheet row" : `${count} edits to applied run sheet rows`);
 const list = (parts: readonly string[]) => (parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}` : parts.join(""));
 
 /** "1 drafted run sheet row and 3 queued changes"; empty when there is none. */
@@ -123,16 +123,18 @@ export function atStakeSentences(work: UnappliedWork): string[] {
   return [queuedChangesSentence(work.queuedChanges), ...work.refused.map(refusedSentence), draftedRowsSentence(work.runSheetRows), editedRowsSentence(work.runSheetEditedRows)].filter(Boolean);
 }
 
-/** The toolbar's one-line form of what is at stake ("Not saved: 1 queued change, 1 drafted row"):
- * whatever the prompt would ask about other than the model's edits, which the toolbar's "Edited"
- * says. Its full text is `atStakeSentences`. Empty when there is none. */
+/** The toolbar's one-line form of what is at stake ("1 queued change not saved · 1 drafted row not
+ * queued"): whatever the prompt would ask about other than the model's edits, which the toolbar's
+ * "Edited" says, each part true of its own work (a refused change may have been written as a record;
+ * it is at stake because the reopen will not queue it). Its full text is `atStakeSentences`. Empty
+ * when there is none. */
 export function atStakeShort(work: UnappliedWork): string {
   const parts: string[] = [];
-  if (work.queuedChanges > 0) parts.push(plural(work.queuedChanges, "queued change"));
-  if (work.enterAgainChanges > 0) parts.push(`${work.enterAgainChanges} refused on reopen`);
-  if (work.runSheetRows > 0) parts.push(plural(work.runSheetRows, "drafted row"));
-  if (work.runSheetEditedRows > 0) parts.push(`${work.runSheetEditedRows} applied-row edit${work.runSheetEditedRows === 1 ? "" : "s"}`);
-  return parts.length ? `Not saved: ${parts.join(", ")}` : "";
+  if (work.queuedChanges > 0) parts.push(`${plural(work.queuedChanges, "queued change")} not saved`);
+  if (work.enterAgainChanges > 0) parts.push(`${plural(work.enterAgainChanges, "queued change")} the reopen will refuse`);
+  if (work.runSheetRows > 0) parts.push(`${plural(work.runSheetRows, "drafted row")} not queued`);
+  if (work.runSheetEditedRows > 0) parts.push(`${plural(work.runSheetEditedRows, "applied-row edit")} not applied`);
+  return parts.join(" · ");
 }
 
 /** What a write that reached the store wrote of the queued changes it carried: those its reply shows
@@ -152,11 +154,14 @@ export function savedWorkSentence(saved: SavedQueue, work: UnappliedWork, withdr
   }
   if (saved.unconfirmed > 0) parts.push(`${plural(saved.unconfirmed, "queued change")} not confirmed saved: the store's reply does not show ${saved.unconfirmed === 1 ? "it" : "them"} stored.`);
   if (withdrawn.length > 0) parts.push(withdrawnSentence(withdrawn));
+  // What the save did not keep of the run sheet, in one sentence.
+  const notKept: string[] = [];
   if (work.runSheetRows > 0) {
     const one = work.runSheetRows === 1;
-    parts.push(`Not in this save: ${plural(work.runSheetRows, "drafted run sheet row")}; queue ${one ? "it" : "them"} to keep ${one ? "it" : "them"}.`);
+    notKept.push(`${plural(work.runSheetRows, "drafted run sheet row")} (queue ${one ? "it" : "them"} to keep ${one ? "it" : "them"})`);
   }
-  if (work.runSheetEditedRows > 0) parts.push(`Not in this save: ${pluralEdit(work.runSheetEditedRows)}, which the sheet cannot queue.`);
+  if (work.runSheetEditedRows > 0) notKept.push(`${pluralEdit(work.runSheetEditedRows)} (the sheet cannot queue ${work.runSheetEditedRows === 1 ? "it" : "them"})`);
+  if (notKept.length) parts.push(`Not in this save: ${list(notKept)}.`);
   return parts.length ? ` ${parts.join(" ")}` : "";
 }
 
@@ -232,13 +237,16 @@ export type QuitWhileBusyPromptState = QuitWhileBusyRequest & {
 
 export const PROJECT_SESSION_BUSY = "another project operation or prompt is in progress; nothing was replaced.";
 
-export function unsavedChangesRefusal(outcome: Exclude<UnsavedChangesOutcome, "proceed">, refused: string, kept: { edited: boolean; unapplied: UnappliedWork } = { edited: true, unapplied: NO_UNAPPLIED_WORK }): string {
+/** Why a guarded command did not go ahead. `kept` is what is at stake as the sentence is said (the
+ * model's unsaved edits, the work not in the model): the sentence names only what is true of it, and
+ * without it names only the working model. */
+export function unsavedChangesRefusal(outcome: Exclude<UnsavedChangesOutcome, "proceed">, refused: string, kept: { edited: boolean; unapplied: UnappliedWork } = { edited: false, unapplied: NO_UNAPPLIED_WORK }): string {
   if (outcome === "busy") return `${refused}: ${PROJECT_SESSION_BUSY}`;
   if (outcome === "entered-during-save") return `${refused}: work was entered while the save ran. It was kept, and nothing was closed or replaced.`;
   const work = unappliedWorkPhrase(kept.unapplied);
-  const what = kept.edited || !work
+  const what = kept.edited
     ? `the working model and its unsaved edits${work ? `, and ${work},` : ""} were kept.`
-    : `the working model and ${work} were kept.`;
+    : work ? `the working model and ${work} were kept.` : "the working model was kept.";
   if (outcome === "cancelled") return `${refused}: ${what}`;
   if (outcome === "not-confirmed") return `${refused}: the save's reply did not confirm everything it was to keep, so ${what}`;
   return `${refused}: the local project was not saved, so ${what}`;

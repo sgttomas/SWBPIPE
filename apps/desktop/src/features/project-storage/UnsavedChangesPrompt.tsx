@@ -197,7 +197,7 @@ export function QuitWhileBusyPrompt({ prompt }: { prompt: QuitWhileBusyPromptSta
       >
         <h2 id="quit-while-busy-title">A project operation is still running</h2>
         <p id="quit-while-busy-detail" data-testid="quit-while-busy-detail">
-          {prompt.running} has not finished. If you {prompt.verb} now, edits it has not saved are lost.
+          {prompt.running} has not finished. If you {prompt.verb} now, work it has not saved is lost.
         </p>
         <div className="report-actions">
           <button type="button" ref={wait} data-testid="quit-while-busy-wait" onClick={() => prompt.choose("wait")}>

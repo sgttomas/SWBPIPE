@@ -83,7 +83,10 @@ export function RunSheet({ host, model, operationBusy = false, viewCommand, onSe
     store.setEditing(next ? { ...next, committed: typedText(viewRow(next.rowKey), next.column) } : null);
     setEditingState(next);
   };
-  useEffect(() => () => { store.editing.current = null; }, [store.editing]);
+  // The sheet unmounting closes its editor: the toolbar's note is told, as on every other close.
+  const clearEditing = useRef(store.setEditing);
+  clearEditing.current = store.setEditing;
+  useEffect(() => () => { clearEditing.current(null); }, [store.editing]);
   const [extent, setExtent] = useState<string | null>(null);
   const [live, setLive] = useState("");
   const [changed, setChanged] = useState<ReadonlyMap<string, ReadonlyMap<SheetColumnKey, number>>>(() => new Map());
