@@ -4,9 +4,10 @@
 //!
 //! It decides nothing differently from the TypeScript. It is held equal to it, and to the
 //! scope's rules, by the shared invented corpus and the input-reading sweeps
-//! (`fixtures/redaction_export_controls/`) and by whole-request parity on every committed report
-//! witness (`fixtures/redaction_export_controls/native_parity_vectors.json`, written by the
-//! TypeScript control itself). The tests say which command runs each.
+//! (`fixtures/redaction_export_controls/`) and by whole-request parity on every render input,
+//! package request and report document the vector writer's inventory takes from its search roots
+//! (`fixtures/redaction_export_controls/native_parity_vectors.json`, written by the TypeScript
+//! control itself). The tests say which command runs each.
 //!
 //! # What it offers
 //!
