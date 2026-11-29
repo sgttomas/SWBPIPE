@@ -119,7 +119,7 @@
       }
     ]
   },
-  "catalogSha256": "23e6e4a05db68ac91e869bc2b4cac5636d26a3c2c99732108c3acf673edf491d",
+  "catalogSha256": "08476843fff6f70e4ff50b5dd3e12f210ee3716f6e2b894653aa9d3bbf008ede",
   "clientConfiguration": {
     "contextWindow": 8192,
     "reasoningEffort": "low",
