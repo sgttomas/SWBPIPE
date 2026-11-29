@@ -5,9 +5,12 @@
 // native query's order is checked against the same rule in `resultSort.test.ts` and
 // `result_detail_tests.rs`.
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { loadBundledMechanicsReference } from "../../services/previewService";
-import type { MechanicsResult } from "../../types";
+import type { EntityRef, MechanicsResult } from "../../types";
+import { navigatorEntities } from "./resultsNavigator";
+import { setSurfaceVisibilityProbeForTests } from "../workspace/surfaceReveal";
 import { readCsv, textField } from "../../test/csvRead";
 import { displayQuantityParts } from "../report/reportQuantityDisplay";
 import { ResultsPanel } from "./ResultsPanel";
@@ -91,5 +94,48 @@ describe("the results table read by value", () => {
     expect(csv.header.indexOf("Case")).toBe(csv.header.indexOf("Entity") + 1);
     expect(csv.rows.map((line) => textField(csv, line, "Result id"))).toEqual(reactions.map((row: Row) => row.id));
     expect(csv.rows.map((line) => textField(csv, line, "Case"))).toEqual(reactions.map((row: Row) => rowCaseLabel(row)));
+  });
+
+  // PR 626 review finding 4: under an order by value with "Selected entity only" on, a navigator step
+  // to an entity whose first published row is past the first page of its rows in that order shows
+  // that row's page, not page 1.
+  it("shows a stepped-to row on its page in the order, with Selected entity only on", async () => {
+    const { source: bundled } = await loadBundledMechanicsReference();
+    // Invented: the second entity's first row is followed by 60 copies of larger magnitude, so that
+    // in the order largest first its first published row is on the second page of its rows.
+    const entities = navigatorEntities(bundled.results);
+    const late = 1;
+    const first = bundled.results.find((row) => row.entity_ref === entities[late])!;
+    const copies = Array.from({ length: 60 }, (_, i) => ({ ...first, id: `${first.id}:larger-${i}`, value: (Math.abs(first.value) + 1 + i) * (first.value < 0 ? -1 : 1) }));
+    const source = { ...bundled, results: [...bundled.results, ...copies] } as MechanicsResult;
+    const ownRows = source.results.filter((row) => row.entity_ref === entities[late]);
+    expect(sortResultRows(ownRows, "magnitude_descending").indexOf(first)).toBeGreaterThanOrEqual(50);
+    const before = entities[late - 1];
+    const target = entities[late];
+    const chosen: string[] = [];
+    function Session() {
+      const [entity, setEntity] = useState<EntityRef>({ type: "node", id: before });
+      const [selected, setSelected] = useState<string | null>(null);
+      return <ResultsPanel result={source} knowledge={null} analysisRun={null} selectedResultId={selected} selectedEntity={entity}
+        onSelectResult={(id) => {
+          chosen.push(id);
+          setSelected(id);
+          // As the session does: choosing a row selects its entity.
+          setEntity({ type: "node", id: source.results.find((row) => row.id === id)!.entity_ref });
+        }} />;
+    }
+    setSurfaceVisibilityProbeForTests(() => true);
+    try {
+      render(<Session />);
+      fireEvent.change(screen.getByTestId("result-sort"), { target: { value: "magnitude_descending" } });
+      fireEvent.click(screen.getByTestId("result-selection-only"));
+      fireEvent.click(screen.getByTestId("results-navigator-entity-next"));
+      const firstRow = source.results.find((row) => row.entity_ref === target)!;
+      await waitFor(() => expect(chosen.at(-1)).toBe(firstRow.id));
+      await waitFor(() => expect(screen.queryByTestId(`result-row-${firstRow.id}`)).not.toBeNull());
+      expect(screen.getByTestId("result-page-summary").textContent).not.toMatch(/; page 1 of/);
+    } finally {
+      setSurfaceVisibilityProbeForTests(null);
+    }
   });
 });

@@ -30,39 +30,90 @@ export type HeadlineValue = Readonly<{
   unit: string;
   /** The display-units dimension of the value. */
   dimension: "displacement" | "force" | "moment";
-  /** The component's label (ux, Fx, ...). */
+  /** The component's label (ux, Fx, ...), and its column in the summary table with the extreme it is. */
   component: string;
+  columnId: string;
+  which: "max" | "min";
+  /** The sign convention the support's reaction rows state (first listed row), or null: a
+   * displacement states none here. */
+  signConvention: string | null;
   resultId: string;
   caseKey: string;
   caseLabel: string;
   place: HeadlinePlace;
 }>;
 
-export type Headline = Readonly<{ state: "available"; value: HeadlineValue } | { state: "unavailable"; reason: string }>;
+/** Nodes or supports whose admitted values of a compared component are stored in different units
+ * across cases: their extremes derivation forms no extreme for it (its "Units differ" note), so they
+ * are left out of the comparison, and the headline says how many and why. */
+export type HeadlineLeftOut = Readonly<{ count: number; kind: "node" | "support"; components: readonly string[]; units: readonly string[]; text: string }>;
+
+export type Headline = Readonly<
+  | { state: "available"; value: HeadlineValue; leftOut: HeadlineLeftOut | null }
+  | { state: "unavailable"; reason: string }
+>;
 
 export const HEADLINE_BASIS_TEXT =
-  "The largest magnitudes among the emitted global components of the solved cases the numerical standing admits; range envelopes and unsigned combinations are left out. A maximum of values, not a check: no limit is applied.";
+  "The largest magnitudes among the emitted global components (each a component, not the resultant) of the solved cases the numerical standing admits; range envelopes and unsigned combinations are left out. A maximum of values, not a check: no limit is applied.";
 
 const TRANSLATIONS: readonly DisplacementComponentId[] = ["ux", "uy", "uz"];
 
-type Candidate = { value: number; unit: string; resultId: string; caseKey: string; caseLabel: string; component: string; place: HeadlinePlace };
+type Candidate = { value: number; unit: string; resultId: string; caseKey: string; caseLabel: string; component: string; columnId: string; which: "max" | "min"; signConvention: string | null; place: HeadlinePlace };
+/** The candidates, and each place left out because a compared component's units differ across cases. */
+type Collected = { candidates: Candidate[]; leftOut: Map<string, { units: Set<string>; components: Set<string> }> };
+
+function leaveOut(collected: Collected, placeId: string, component: string, note: string) {
+  const entry = collected.leftOut.get(placeId) ?? { units: new Set<string>(), components: new Set<string>() };
+  noteUnits(note).forEach((unit) => entry.units.add(unit));
+  entry.components.add(component);
+  collected.leftOut.set(placeId, entry);
+}
 
 function unitsDifferText(what: string, units: readonly string[]): string {
   return `The ${what} are stated in different units (${units.join(", ")}), so no largest is formed; the tables list each.`;
 }
 
-/** The first candidate of largest magnitude, or why none is formed. */
-function largest(candidates: readonly Candidate[], what: string, dimension: HeadlineValue["dimension"]): Headline | null {
-  if (candidates.length === 0) return null;
-  const units = [...new Set(candidates.map((item) => item.unit))].sort();
-  if (units.length > 1) return Object.freeze({ state: "unavailable", reason: unitsDifferText(what, units) });
-  let best = candidates[0];
-  for (const item of candidates) if (Math.abs(item.value) > Math.abs(best.value)) best = item;
-  return Object.freeze({ state: "available", value: Object.freeze({ ...best, dimension }) });
+const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? "" : "s"}`;
+
+/** The units a derivation's "Units differ (a, b); ..." note names. */
+function noteUnits(note: string): string[] {
+  const match = /\(([^)]*)\)/.exec(note);
+  return match ? match[1].split(",").map((unit) => unit.trim()).filter(Boolean) : [];
 }
 
-/** Why no case could enter, from the derivation's own case standing. */
-function noCaseReason(cases: readonly { standing: "admitted" | "withheld"; withheldReason: string | null; envelope: boolean }[]): string {
+function leftOutOf(collected: Collected, kind: "node" | "support", what: string): HeadlineLeftOut | null {
+  if (collected.leftOut.size === 0) return null;
+  const entries = [...collected.leftOut.values()];
+  const units = [...new Set(entries.flatMap((entry) => [...entry.units]))].sort();
+  const components = [...new Set(entries.flatMap((entry) => [...entry.components]))].sort();
+  const count = collected.leftOut.size;
+  return Object.freeze({
+    count, kind, components: Object.freeze(components), units: Object.freeze(units),
+    text: `Not compared: ${components.join(", ")} of ${plural(count, kind)}, whose ${what} are stored in different units across cases (${units.join(", ")}), so no extreme is formed there; the tables list each.`
+  });
+}
+
+/** The first candidate of largest magnitude, or why none is formed. A place left out is never
+ * silent: it is counted beside the value, or, where every place with values was left out, it is the
+ * reason. */
+function largest(collected: Collected, kind: "node" | "support", what: string, dimension: HeadlineValue["dimension"]): Headline | null {
+  const { candidates } = collected;
+  const leftOut = leftOutOf(collected, kind, what);
+  if (candidates.length === 0) {
+    return leftOut ? Object.freeze({ state: "unavailable", reason: `No largest is formed: ${leftOut.text}` }) : null;
+  }
+  const units = [...new Set(candidates.map((item) => item.unit))].sort();
+  if (units.length > 1) {
+    return Object.freeze({ state: "unavailable", reason: `${unitsDifferText(what, units)}${leftOut ? ` Also: ${leftOut.text}` : ""}` });
+  }
+  let best = candidates[0];
+  for (const item of candidates) if (Math.abs(item.value) > Math.abs(best.value)) best = item;
+  return Object.freeze({ state: "available", value: Object.freeze({ ...best, dimension }), leftOut });
+}
+
+/** Why no case could enter, from the derivation's own case standing: every case withheld, or the
+ * rest range envelopes or unsigned combinations, or else none states the rows. */
+function noCaseReason(cases: readonly { standing: "admitted" | "withheld"; withheldReason: string | null; envelope: boolean }[], none: string): string {
   const withheld = cases.filter((item) => item.standing === "withheld");
   if (withheld.length > 0 && withheld.length === cases.length) {
     return `No solved case is admitted: ${withheld[0].withheldReason ?? "the numerical standing withholds every case."}`;
@@ -70,27 +121,29 @@ function noCaseReason(cases: readonly { standing: "admitted" | "withheld"; withh
   if (cases.length > 0 && cases.every((item) => item.standing === "withheld" || item.envelope)) {
     return "No solved case is admitted: the remaining cases are range envelopes or unsigned combinations, which are not one solved state.";
   }
-  return "No admitted solved case states these rows.";
+  return none;
 }
 
 /** The largest translation component of any node over every admitted case. */
 export function largestDisplacement(data: DisplacementExtremes): Headline {
   if (data.state === "unavailable") return Object.freeze({ state: "unavailable", reason: data.reason ?? "No displacement rows." });
   const view = displacementExtremesView(data, { caseKeys: null, filter: FILTER_ALL, sort: "model" });
-  if (view.chosenCases.length === 0) return Object.freeze({ state: "unavailable", reason: noCaseReason(data.cases) });
+  if (view.chosenCases.length === 0) return Object.freeze({ state: "unavailable", reason: noCaseReason(data.cases, "No admitted solved case states these rows.") });
   const labels = new Map(DISPLACEMENT_COMPONENTS.map((item) => [item.id, item.label] as const));
-  const candidates: Candidate[] = [];
+  const collected: Collected = { candidates: [], leftOut: new Map() };
   for (const row of view.rows) {
     const supports = row.supports.map((item) => `${item.label}: ${item.kindText}`).join("; ");
     const place: HeadlinePlace = Object.freeze({ kind: "node", id: row.nodeId, label: row.label, nodeId: row.nodeId, detail: supports || null });
     for (const component of TRANSLATIONS) {
       const extreme = row.extremes[component];
-      for (const value of [extreme.max, extreme.min]) {
-        if (value) candidates.push({ value: value.value, unit: value.unit, resultId: value.resultId, caseKey: value.caseKey, caseLabel: value.caseLabel, component: labels.get(component) ?? component, place });
+      if (extreme.note) leaveOut(collected, row.nodeId, labels.get(component) ?? component, extreme.note);
+      for (const which of ["max", "min"] as const) {
+        const value = extreme[which];
+        if (value) collected.candidates.push({ value: value.value, unit: value.unit, resultId: value.resultId, caseKey: value.caseKey, caseLabel: value.caseLabel, component: labels.get(component) ?? component, columnId: component, which, signConvention: null, place });
       }
     }
   }
-  return largest(candidates, "translations", "displacement")
+  return largest(collected, "node", "translations", "displacement")
     ?? Object.freeze({ state: "unavailable", reason: "No node has an admitted translation row in the global frame." });
 }
 
@@ -102,24 +155,31 @@ export function largestSupportLoad(summaries: SupportLoadSummaries, group: "forc
   if (summaries.state === "unavailable") return Object.freeze({ state: "unavailable", reason: summaries.reason ?? "No support rows." });
   const columns = group === "force" ? FORCE_COLUMNS : MOMENT_COLUMNS;
   const labels = new Map(SUPPORT_LOAD_COLUMNS.map((item) => [item.id, item.label] as const));
-  const candidates: Candidate[] = [];
+  const collected: Collected = { candidates: [], leftOut: new Map() };
   let rowsInExtremes = 0;
   for (const summary of summaries.supports) {
     rowsInExtremes += summary.extremeRowCount;
     const place: HeadlinePlace = Object.freeze({ kind: "support", id: summary.supportId, label: summary.label, nodeId: summary.nodeId, detail: summary.equipment ? summary.equipment.equipmentReference : null });
     for (const column of columns) {
       const extreme = summary.extremes.find((item) => item.column === column);
-      for (const value of [extreme?.max ?? null, extreme?.min ?? null]) {
-        if (value) candidates.push({ value: value.value, unit: value.unit, resultId: value.resultId, caseKey: value.caseKey, caseLabel: value.caseLabel, component: labels.get(column) ?? column, place });
+      if (extreme?.note) leaveOut(collected, summary.supportId, labels.get(column) ?? column, extreme.note);
+      for (const which of ["max", "min"] as const) {
+        const value = extreme?.[which] ?? null;
+        if (value) collected.candidates.push({ value: value.value, unit: value.unit, resultId: value.resultId, caseKey: value.caseKey, caseLabel: value.caseLabel, component: labels.get(column) ?? column, columnId: column, which, signConvention: summary.signConvention, place });
       }
     }
   }
   const what = group === "force" ? "support forces" : "support moments";
-  const found = largest(candidates, what, group);
+  const found = largest(collected, "support", what, group);
   if (found) return found;
   if (rowsInExtremes === 0) {
-    const withheld = summaries.supports.flatMap((summary) => summary.rows).find((row) => row.standing === "withheld");
-    return Object.freeze({ state: "unavailable", reason: withheld?.withheldReason ? `No solved case is admitted: ${withheld.withheldReason}` : "No support has an admitted reaction row in the global frame." });
+    // As for the displacement: every case withheld, or the rest envelopes or unsigned sums, or no rows.
+    const cases = summaries.cases.map((item) => {
+      const rows = summaries.supports.map((summary) => summary.rows.find((row) => row.case.key === item.key)).filter((row) => row !== undefined);
+      const withheld = rows.length > 0 && rows.every((row) => row!.standing === "withheld");
+      return { standing: withheld ? "withheld" as const : "admitted" as const, withheldReason: withheld ? rows[0]!.withheldReason : null, envelope: item.envelope };
+    });
+    return Object.freeze({ state: "unavailable", reason: noCaseReason(cases, "No support has an admitted reaction row in the global frame.") });
   }
   return Object.freeze({ state: "unavailable", reason: `No support states a global ${group} component for an admitted solved case.` });
 }

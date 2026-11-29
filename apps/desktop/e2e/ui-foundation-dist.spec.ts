@@ -1009,13 +1009,19 @@ async function expectPopulatedResultsGeometry(page: Page, width: number, inspect
     const groups = [...element.querySelectorAll(".result-group")].map((group) => ({
       group: rect(group), table: rect(group.querySelector("table")!), overflowX: getComputedStyle(group).overflowX,
     }));
-    const values = [...element.querySelectorAll('td:nth-child(4) [data-display-status]')].map((value) => {
+    // The value cell by its own class, wherever its column stands.
+    const values = [...element.querySelectorAll('td.result-value-cell [data-display-status]')].map((value) => {
       const range = document.createRange();
       range.selectNodeContents(value);
       const lines = [...range.getClientRects()].filter((box) => box.width > 0 && box.height > 0);
       return { text: value.textContent, box: rect(value), cell: rect(value.closest("td")!), lineTops: lines.map((box) => box.top) };
     });
-    return { section: rect(section), owner: rect(owner), results: rect(element), groups, values,
+    // No identifier's part (between colons), number or entered value is broken across lines, and no
+    // cell is wider than its column (PR 626: "suppor / t:RS-A", a clipped Entered source).
+    const lineCount = (node: Element) => { const range = document.createRange(); range.selectNodeContents(node); return new Set([...range.getClientRects()].filter((box) => box.width > 0).map((box) => Math.round(box.top))).size; };
+    const broken = [...element.querySelectorAll(".result-group .result-ref-part, .result-group .result-value, .result-group .result-entered-value")].filter((node) => lineCount(node) > 1).map((node) => node.textContent);
+    const clipped = [...element.querySelectorAll(".result-group td")].filter((cell) => cell.scrollWidth > cell.clientWidth + 1).map((cell) => cell.textContent);
+    return { section: rect(section), owner: rect(owner), results: rect(element), groups, values, broken, clipped,
       horizontalOverflow: document.documentElement.scrollWidth - innerWidth };
   });
   expect(geometry.owner.width, "main result owner spans the complete dock row").toBeGreaterThanOrEqual(geometry.section.width - 2);
@@ -1025,6 +1031,8 @@ async function expectPopulatedResultsGeometry(page: Page, width: number, inspect
     expect(group.table.width, "populated table uses the available result panel width").toBeGreaterThanOrEqual(geometry.results.width * 0.85);
     if (group.table.width > group.group.width + 1) expect(group.overflowX).toBe("auto");
   }
+  expect(geometry.broken, "no identifier part, number or entered value breaks across lines").toEqual([]);
+  expect(geometry.clipped, "no result cell is clipped").toEqual([]);
   expect(geometry.values.length).toBeGreaterThan(0);
   for (const value of geometry.values) {
     expect(value.text).toMatch(/\d/);

@@ -35,6 +35,7 @@ import {
   type DisplacementSort
 } from "./displacementExtremes";
 import { withSectionRotationNote } from "./sectionRotationNote";
+import { BreakableRef } from "./resultTableParts";
 
 export const DISPLACEMENT_EXTREMES_TITLE = "Displacement Extremes";
 export const DISPLACEMENT_EXTREMES_PAGE = 50;
@@ -292,15 +293,16 @@ function ExtremesTable({ view, rows, selectedNodeId, onSelectNode, tid }: {
                 aria-current={selected ? "true" : undefined} className={selected ? "selected-result-row" : undefined}>
                 <th scope="row">
                   {onSelectNode ? (
-                    <button type="button" className="displacement-extremes-node" aria-label={`Select node ${name}`} onClick={() => onSelectNode(row.nodeId)}>{name}</button>
-                  ) : name}
+                    <button type="button" className="displacement-extremes-node" aria-label={`Select node ${name}`} onClick={() => onSelectNode(row.nodeId)}><BreakableRef text={name} colons={false} /></button>
+                  ) : <BreakableRef text={name} colons={false} />}
                 </th>
                 <td className="displacement-extremes-supports">
                   {row.supports.length > 0 ? row.supports.map((item) => `${item.label}: ${item.kindText}`).join("; ") : <Dash label={DISPLACEMENT_NO_SUPPORT} />}
                 </td>
                 {DISPLACEMENT_COMPONENTS.flatMap((item) => {
                   const extreme = row.extremes[item.id];
-                  const shareUnit = view.units[item.id] !== null;
+                  // The selected node's values state their unit in their own cells.
+                  const shareUnit = view.units[item.id] !== null && !selected;
                   return (["max", "min"] as const).map((which) => {
                     const value = extreme[which];
                     return (

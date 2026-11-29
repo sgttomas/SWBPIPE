@@ -726,12 +726,11 @@
       return ["displacement", "support-force", "support-moment"].map((item) => text(`results-headline-${item}`)).join(" | ");
     });
     await journey.step("standing", "The result's standing, its disclosure opened", async () => {
-      // The disclosure is opened by its summary, as a person opens it.
-      const details = await waitFor("the standing's disclosure", () => { const item = byTestId("result-standing-details"); return visible(item) ? item : null; }, T.ui);
-      const summary = details.querySelector(":scope > summary");
-      if (!details.open) { acting(summary, "result-standing-details summary").click(); await settle(); }
+      // The disclosure, where the route folds its standing, is opened by its summary, as a person opens it.
+      const details = byTestId("result-standing-details");
+      if (details && visible(details) && !details.open) { acting(details.querySelector(":scope > summary"), "result-standing-details summary").click(); await settle(); }
       const standing = await control("numerical-result-standing", { timeoutMs: T.ui });
-      await scrollTo(details, "start");
+      await scrollTo(details ?? standing, "start");
       return standing.textContent.replace(/\s+/g, " ").trim().slice(0, 300);
     });
     await journey.step("largest-displacement", "The largest displacement chosen: its node selected, its row in the displacement extremes", async () => {
@@ -753,6 +752,22 @@
       await press("results-headline-support-force-show");
       await sleep(600);
       return `${text("results-headline-support-force")}; selection: ${text("status-selection") ?? "none shown"}; summary: ${text("support-load-position") ?? ""}`;
+    });
+    for (const [which, label] of [["support-force", "support"], ["displacement", "node"]]) {
+      await journey.step(`largest-${which}-table-view`, `The largest ${which.replace("-", " ")} chosen again in the Table view: its ${label}'s row and value in view`, async () => {
+        const table = byTestId("view-switch-table");
+        if (table && table.getAttribute("aria-pressed") !== "true") await press("view-switch-table");
+        const headline = await control("results-headline", { timeoutMs: T.ui });
+        await scrollTo(headline, "center");
+        await press(`results-headline-${which}-show`);
+        await sleep(600);
+        const cell = document.querySelector('td[data-focused="true"]') ?? document.querySelector('.displacement-extremes tr[aria-current="true"]');
+        return cell ? cell.closest("tr").textContent.replace(/\s+/g, " ").trim().slice(0, 240) : "no chosen row shown";
+      });
+    }
+    await journey.step("back-to-both", "The Both view again", async () => {
+      const both = byTestId("view-switch-both");
+      if (both && both.getAttribute("aria-pressed") !== "true") await press("view-switch-both");
     });
     await journey.step("reaction-table", "The results table: the Reaction rows of one load case", async () => {
       const before = rowIds().join();

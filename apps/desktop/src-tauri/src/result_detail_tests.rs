@@ -987,7 +987,8 @@ const SORT_CASES: &str = "fixtures/results/result_sort_cases.json";
 /// largest page: the rows come in the hand-worked order the whole-value rule
 /// gives (`resultSort.test.ts` checks it against the same orders), across
 /// page boundaries; the total is the filter's; each row is its exact bytes;
-/// the header states the order asked for. A query without `sort` states none.
+/// the header states an order by value asked for. A query without `sort`, or
+/// naming publication order, states none and is the plain query byte for byte.
 #[test]
 fn a_sorted_query_pages_the_admitted_rows_in_the_rule_order() {
     let host = ScriptedHost::normal();
@@ -1009,7 +1010,9 @@ fn a_sorted_query_pages_the_admitted_rows_in_the_rule_order() {
             loop {
                 let page = rows(&registry, &json!({"jobId": job, "filter": case["filter"], "sort": case["order"], "offset": ordinals.len(), "limit": limit})).unwrap();
                 assert_eq!(page.header["total"].as_u64(), Some(expected.len() as u64), "{name}");
-                assert_eq!(page.header["sort"], case["order"], "{name}");
+                // An order by value is stated; publication order, the plain query, states none.
+                let stated = if case["order"] == json!("publication") { Value::Null } else { case["order"].clone() };
+                assert_eq!(page.header["sort"], stated, "{name}");
                 let got: Vec<u64> = page.header["ordinals"].as_array().unwrap().iter().map(|o| o.as_u64().unwrap()).collect();
                 for (ordinal, text) in got.iter().zip(&page.texts) {
                     assert_eq!(text, &tokens[*ordinal as usize], "{name}: row {ordinal} is its exact bytes");
@@ -1031,6 +1034,11 @@ fn a_sorted_query_pages_the_admitted_rows_in_the_rule_order() {
     }
     let unsorted = rows(&registry, &json!({"jobId": job, "offset": 0, "limit": 5})).unwrap();
     assert!(unsorted.header.get("sort").is_none(), "a query without `sort` is answered as before");
+    // Publication order named explicitly is the plain query, byte for byte (the webview's decoder
+    // refuses an order it did not ask for, and never sends this one).
+    let plain = call(&registry, ROWS_COMMAND, run_rows, &json!({"jobId": job, "filter": {"text": "N"}, "offset": 1, "limit": 4})).unwrap();
+    let named = call(&registry, ROWS_COMMAND, run_rows, &json!({"jobId": job, "filter": {"text": "N"}, "sort": "publication", "offset": 1, "limit": 4})).unwrap();
+    assert_eq!(named, plain, "an explicit publication order echoes nothing");
     let message = invalid_message(rows(&registry, &json!({"jobId": job, "sort": "value", "offset": 0, "limit": 5})).unwrap_err());
     assert!(message.starts_with("INGRESS-ARGS-INVALID"), "{message}");
     registry.dispose_result(&job).unwrap();

@@ -33,7 +33,7 @@ import { nativeSupportStates, numericalHealthLead, ordinarySolveLead, recoveredC
 import { gatedState, numericalHealthView, parseNumericalHealth, rowHealthState, type NumericalHealthLocation, type NumericalHealthView } from "./numericalHealth";
 import { ALL_CASES, isNavigatorExcludedTarget, navigatorKeyStep, rowCaseLabel, stepIndex, type NavigatorAxis, type NavigatorCase } from "./resultsNavigator";
 import type { ResultSortOrder } from "./resultSort";
-import { ResultStandingDisclosure, ResultValueReadout } from "./resultTableParts";
+import { BreakableRef, ResultStandingDisclosure, ResultValueReadout, storedValueText } from "./resultTableParts";
 import { mechanicsGaps } from "./resultInterpretation";
 import type { ResultsViewRequest } from "./ResultsPanel";
 import {
@@ -394,9 +394,10 @@ export function NativeResultsPanel({
   const [endNotice, setEndNotice] = useState<string | null>(null);
   const [reveal, setReveal] = useState<{ rowId: string; focus: boolean } | null>(null);
   // A step's reply applies only while it is the latest step, on the same result and filters.
-  const latest = useRef({ step: 0, navigatorKey, result, mounted: true });
+  const latest = useRef({ step: 0, navigatorKey, result, sortOrder, mounted: true });
   latest.current.navigatorKey = navigatorKey;
   latest.current.result = result;
+  latest.current.sortOrder = sortOrder;
   useEffect(() => {
     latest.current.mounted = true;
     return () => { latest.current.mounted = false; };
@@ -421,7 +422,9 @@ export function NativeResultsPanel({
    * destination has none, to that step's own button. */
   async function follow(entity: string | null, filterAt: DetailFilter, focus: NavigatorStep | null, step: number) {
     const expected = `${custody.jobId}\u0000${JSON.stringify(filterAt)}`;
-    const current = () => latest.current.mounted && latest.current.step === step && latest.current.result === result && latest.current.navigatorKey === expected;
+    // A step's reply is for the order it was taken in: a change of order during the step discards it.
+    const order = sortOrder;
+    const current = () => latest.current.mounted && latest.current.step === step && latest.current.result === result && latest.current.navigatorKey === expected && latest.current.sortOrder === order;
     if (entity === null) {
       setPageIndex(0);
       focusStepButton(focus);
@@ -440,16 +443,18 @@ export function NativeResultsPanel({
       const found = await lookupNativeRows(result, { ordinals: [read.firstOrdinals[at]], match: "first" });
       const row = found.ordinals[0]?.row;
       if (!current() || !row) return;
-      // The row's position in the table's order: the navigator's (publication order), or under an
-      // order by value the rows query's `locate` in that order.
-      let position = read.firstIndices[at];
-      if (!selectionOnly && sortOrder !== "publication") {
-        const located = await queryNativeRows(result, { ...filterAt }, 0, 1, sortOrder, read.firstOrdinals[at]);
+      // The row's position in the table's order: the navigator's (publication order; with "Selected
+      // entity only" the entity's first row is the first listed), or under an order by value the rows
+      // query's `locate` in that order, over the entity's rows alone with "Selected entity only" (the
+      // selection moves to the entity with the row).
+      let position = selectionOnly ? 0 : read.firstIndices[at];
+      if (order !== "publication") {
+        const located = await queryNativeRows(result, selectionOnly ? { ...filterAt, entities: [entity] } : { ...filterAt }, 0, 1, order, read.firstOrdinals[at]);
         if (!current()) return;
         position = located.located ?? 0;
       }
       setTracked((now) => ({ ...now, entity, fromSelection: false }));
-      setPageIndex(selectionOnly ? 0 : Math.floor(position / pageSize));
+      setPageIndex(Math.floor(position / pageSize));
       setReveal({ rowId: row.id, focus: focus !== null });
       onSelectResult(row.id);
     } catch (error) {
@@ -533,7 +538,7 @@ export function NativeResultsPanel({
       ) : null}
       {health ? <NumericalHealthDetail health={health} resolveCauseLocation={resolveCauseLocation} onSelectCauseLocation={onSelectCauseLocation} onShowDiagnostic={onShowDiagnostic} /> : null}
       {headline}
-      <ResultStandingDisclosure>
+      <ResultStandingDisclosure fold={!recordedTableRead && route !== "unsupported" && !isRetainedRoute(route)} limitations={result.formulation_basis?.limitations?.length ?? null}>
         <p className="result-standing" data-testid="numerical-result-standing">{standingLine}{hangerPreloadStanding(result) ? ` ${hangerPreloadStanding(result)}` : null}</p>
       </ResultStandingDisclosure>
       {/* REQ-023: where no indicator is shown, the line standing in its place carries the boundary sentence once. */}
@@ -617,20 +622,20 @@ export function NativeResultsPanel({
             <RotationGroupNote group={group.title} result={result} />
             <CsvExportControl tableLabel={`${group.title} results`} testId={`result-group-${group.title.toLowerCase()}-export-csv`} stream={() => exportGroup(group.title)} />
             <table data-csv-export={resultGroupCsvKind(group.title)}>
-              <thead><tr><th>ID</th><th>Entity</th><th title="The load case or combination the row belongs to">Case</th><th>Location</th><th title="The coordinate frame the row's value is stated in, as the row states it">Frame</th><th className="result-value-cell" title="Six significant digits, in the display units chosen; the exact stored value is in Entered source">Value</th><th>Entered source</th></tr></thead>
+              <thead><tr><th>ID</th><th>Entity</th><th title="The load case or combination the row belongs to">Case</th><th>Location</th><th title="The coordinate frame the row's value is stated in, as the row states it">Frame</th><th className="result-value-cell" title="Six significant digits, in the display units chosen; the exact stored value is in Entered source, and in each value's own title where a narrow pane leaves that column out">Value</th><th className="result-entered-col">Entered source</th></tr></thead>
               <tbody>
                 {group.items.map((item) => (
                   <tr key={item.id} aria-selected={item.id === selectedResultId} className={item.id === selectedResultId ? "selected-result-row" : ""} data-testid={`result-row-${item.id}`}
                     onClick={() => onSelectResult(item.id)}
                     onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); onSelectResult(item.id); } }}
                     tabIndex={0}>
-                    <td>{item.id}<small> {labels.category(item)}</small>{labelSource && resultRowLabel(item, labelSource as never, recordedTableRead) ? <small data-testid={`result-row-label-${item.id}`}> {resultRowLabel(item, labelSource as never, recordedTableRead)}</small> : null}<RowHealthBadge health={health} item={item} />{kindFilter?.withheld[item.id] ? <small data-testid={`result-row-withheld-${item.id}`}> {kindFilter.withheld[item.id]}</small> : null}{item.component_body ? <small data-testid={`result-row-component-body-${item.id}`}> reference section of component body {item.component_body.component_ref}</small> : null}</td>
-                    <td>{item.entity_ref}</td>
-                    <td className="result-case-cell" data-testid={`result-row-case-${item.id}`}>{rowCaseLabel(item)}</td>
+                    <td className="result-id-cell"><BreakableRef text={item.id} /><small> {labels.category(item)}</small>{labelSource && resultRowLabel(item, labelSource as never, recordedTableRead) ? <small data-testid={`result-row-label-${item.id}`}> {resultRowLabel(item, labelSource as never, recordedTableRead)}</small> : null}<RowHealthBadge health={health} item={item} />{kindFilter?.withheld[item.id] ? <small data-testid={`result-row-withheld-${item.id}`}> {kindFilter.withheld[item.id]}</small> : null}{item.component_body ? <small data-testid={`result-row-component-body-${item.id}`}> reference section of component body {item.component_body.component_ref}</small> : null}</td>
+                    <td className="result-entity-cell"><BreakableRef text={item.entity_ref} /></td>
+                    <td className="result-case-cell" data-testid={`result-row-case-${item.id}`}><BreakableRef text={rowCaseLabel(item)} colons={false} /></td>
                     <td>{item.metadata?.location ?? "summary"}</td>
                     <td data-testid={`result-row-frame-${item.id}`}>{frameLabel(resultFrame(item))}</td>
                     <td className="result-value-cell" data-testid={`result-row-value-${item.id}`}><ResultValueReadout quantity={{ value: item.value, unit: item.unit, dimension_id: labels.dimension(item) ?? "unknown" }} /></td>
-                    <td className="dual-unit-cell" data-testid={`result-row-dual-${item.id}`}><span>Entered: <span className="result-entered-value">{item.value} {item.unit}</span></span></td>
+                    <td className="dual-unit-cell result-entered-col" data-testid={`result-row-dual-${item.id}`}><span>Entered: <span className="result-entered-value">{storedValueText(item.value)} {item.unit}</span></span></td>
                   </tr>
                 ))}
               </tbody>

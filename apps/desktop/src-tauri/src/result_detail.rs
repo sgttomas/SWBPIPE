@@ -946,8 +946,9 @@ pub(crate) fn page<'t>(
     Ok(page)
 }
 
-/// The rows response's header. `sort` states the order only when one was
-/// asked for, so a query without it is answered exactly as before.
+/// The rows response's header. `sort` states the order only when an order by
+/// value was asked for: a query without it, or naming publication order (the
+/// plain query), is answered exactly as before.
 fn rows_header(job_id: &str, page: &Page<'_>, offset: u64, sort: Option<SortOrder>, locate: Option<u64>) -> Value {
     let mut header = json!({
         "document_kind": ROWS_KIND,
@@ -960,7 +961,7 @@ fn rows_header(job_id: &str, page: &Page<'_>, offset: u64, sort: Option<SortOrde
         "ordinals": page.ordinals,
         "lengths": page.rows.iter().map(|row| row.len()).collect::<Vec<_>>(),
     });
-    if let Some(sort) = sort {
+    if let Some(sort) = sort.filter(|sort| sort.by_magnitude()) {
         header["sort"] = json!(sort.header());
     }
     if let Some(ordinal) = locate {

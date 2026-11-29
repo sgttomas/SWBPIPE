@@ -27,6 +27,8 @@ import {
   supportLoadsAllCsv
 } from "./supportLoadSummaryCsv";
 import type { ResultOverlayStanding } from "./numericalHealth";
+import { hangerPreloadSupportNotice } from "./hangerPreload";
+import { BreakableRef } from "./resultTableParts";
 import {
   SUPPORT_ALONG_DIRECTION_KIND,
   SUPPORT_LOAD_COLUMNS,
@@ -75,6 +77,9 @@ export type SupportLoadSummaryPanelProps = Readonly<{
   /** A request count: each new value shows `focusSupportId` again, even when it is unchanged and
    * the user has stepped to another support (A6's "Show support load summary"). */
   focusRequest?: number;
+  /** The value the results headline chose (its support, case row and column): that row is marked
+   * as selected and that cell states its unit, while the panel shows that support. */
+  focusCell?: Readonly<{ supportId: string; caseKey: string; column: string }> | null;
   /** A prefix for the panel's test ids, so two embeddings stay distinct. */
   testIdPrefix?: string;
 }>;
@@ -117,7 +122,7 @@ function exclusionText(summary: SupportLoadSummary): string {
   return parts.length > 0 ? `${base}; not included: ${parts.join(", ")}.` : `${base}.`;
 }
 
-export function SupportLoadSummaryPanel({ model, result, analysisRun = null, standing, focusSupportId = null, focusRequest = 0, testIdPrefix = "support-load" }: SupportLoadSummaryPanelProps) {
+export function SupportLoadSummaryPanel({ model, result, analysisRun = null, standing, focusSupportId = null, focusRequest = 0, focusCell = null, testIdPrefix = "support-load" }: SupportLoadSummaryPanelProps) {
   // C1: a native result's summaries are S's table (the builder's output over the full rows).
   const nativeSummary = boundSummary(result, model);
   const summaries = useMemo(() => (result && isNativeResult(result)
@@ -180,6 +185,8 @@ export function SupportLoadSummaryPanel({ model, result, analysisRun = null, sta
             {equipmentText(summary) ? <> <span data-testid={tid("equipment")}>{equipmentText(summary)}.</span></> : null}
           </p>
           {health ? <p data-testid={tid("standing")}>{health.headline}{health.outputSentence ? `. ${health.outputSentence}` : ""}</p> : null}
+          {/* DEL-07-05 REQ-006: the solver's preload warning, with the values it qualifies. */}
+          {hangerPreloadSupportNotice(result as MechanicsResult | null, summary.supportId) ? <p role="note" className="results-headline-warning" data-testid={tid("hanger-preload")}>{hangerPreloadSupportNotice(result as MechanicsResult | null, summary.supportId)}</p> : null}
           <div className="csv-export-controls">
             <CsvExportControl
               tableLabel={`Loads and movements at support ${summary.label}`}
@@ -192,7 +199,7 @@ export function SupportLoadSummaryPanel({ model, result, analysisRun = null, sta
               build={async () => supportLoadsAllCsv({ summaries, ...await csvContext() })}
             />
           </div>
-          <SupportLoadTable summary={summary} tid={tid} />
+          <SupportLoadTable summary={summary} tid={tid} focus={focusCell && focusCell.supportId === summary.supportId ? focusCell : null} />
           <SupportAlongDirection summary={summary} tid={tid} />
           <p data-testid={tid("extremes-note")}>{exclusionText(summary)}</p>
           {summary.rows.some((row) => row.case.envelope && row.case.note === undefined && row.standing === "admitted") ? <small data-testid={tid("envelope-note")}>{SUPPORT_LOAD_ENVELOPE_TEXT}</small> : null}
@@ -205,7 +212,7 @@ export function SupportLoadSummaryPanel({ model, result, analysisRun = null, sta
   );
 }
 
-function SupportLoadTable({ summary, tid }: { summary: SupportLoadSummary; tid: (suffix: string) => string }) {
+function SupportLoadTable({ summary, tid, focus }: { summary: SupportLoadSummary; tid: (suffix: string) => string; focus: Readonly<{ caseKey: string; column: string }> | null }) {
   const listed = summary.rows.filter((row) => row.standing === "admitted");
   const units = new Map(SUPPORT_LOAD_COLUMNS.map((item) => [item.id, columnUnit(listed, item)] as const));
   const header = (item: SupportLoadColumn) => {
@@ -224,8 +231,9 @@ function SupportLoadTable({ summary, tid }: { summary: SupportLoadSummary; tid: 
         </thead>
         <tbody>
           {summary.rows.map((row) => (
-            <tr key={row.case.key} data-testid={tid(`row-${row.case.key}`)} data-standing={row.standing}>
-              <th scope="row">{row.case.label}{row.case.envelope ? <small> {row.case.note ?? "range envelope"}</small> : null}</th>
+            <tr key={row.case.key} data-testid={tid(`row-${row.case.key}`)} data-standing={row.standing}
+              aria-current={focus?.caseKey === row.case.key ? "true" : undefined} className={focus?.caseKey === row.case.key ? "selected-result-row" : undefined}>
+              <th scope="row"><BreakableRef text={row.case.label} colons={false} />{row.case.envelope ? <small> {row.case.note ?? "range envelope"}</small> : null}</th>
               {row.standing === "withheld" ? (
                 <td colSpan={SUPPORT_LOAD_COLUMNS.length} data-testid={tid(`withheld-${row.case.key}`)}>{row.withheldReason}</td>
               ) : (
@@ -235,9 +243,9 @@ function SupportLoadTable({ summary, tid }: { summary: SupportLoadSummary; tid: 
                       {supportLoadAbsenceText(row)}
                     </td>
                   ) : (
-                    SUPPORT_LOAD_COLUMNS.filter((item) => item.of === "support").map((item) => <ValueCell key={item.id} row={row} item={item} shareUnit={units.get(item.id) !== null} tid={tid} />)
+                    SUPPORT_LOAD_COLUMNS.filter((item) => item.of === "support").map((item) => <ValueCell key={item.id} row={row} item={item} shareUnit={units.get(item.id) !== null} tid={tid} focused={focus?.caseKey === row.case.key && focus.column === item.id} />)
                   )}
-                  {SUPPORT_LOAD_COLUMNS.filter((item) => item.of === "node").map((item) => <ValueCell key={item.id} row={row} item={item} shareUnit={units.get(item.id) !== null} tid={tid} />)}
+                  {SUPPORT_LOAD_COLUMNS.filter((item) => item.of === "node").map((item) => <ValueCell key={item.id} row={row} item={item} shareUnit={units.get(item.id) !== null} tid={tid} focused={focus?.caseKey === row.case.key && focus.column === item.id} />)}
                 </>
               )}
             </tr>
@@ -287,9 +295,10 @@ function SupportAlongDirection({ summary, tid }: { summary: SupportLoadSummary; 
   );
 }
 
-function ValueCell({ row, item, shareUnit, tid }: { row: SupportLoadRow; item: SupportLoadColumn; shareUnit: boolean; tid: (suffix: string) => string }) {
+function ValueCell({ row, item, shareUnit, tid, focused = false }: { row: SupportLoadRow; item: SupportLoadColumn; shareUnit: boolean; tid: (suffix: string) => string; focused?: boolean }) {
   const value = row.values[item.id];
-  return <td data-testid={tid(`cell-${row.case.key}-${item.id}`)}>{value ? <ValueText value={value} shareUnit={shareUnit} /> : <Dash label={SUPPORT_LOAD_NOT_EMITTED} />}</td>;
+  // The chosen value states its unit in its own cell, readable without the column's heading.
+  return <td data-testid={tid(`cell-${row.case.key}-${item.id}`)} data-focused={focused ? "true" : undefined}>{value ? <ValueText value={value} shareUnit={shareUnit && !focused} /> : <Dash label={SUPPORT_LOAD_NOT_EMITTED} />}</td>;
 }
 
 /** An empty cell: a dash on screen, a word for a screen reader. */

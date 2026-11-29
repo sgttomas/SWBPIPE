@@ -7948,9 +7948,10 @@ describe("SWBPIPE desktop preview", () => {
     expect(
       within(results).getByTestId("result-family-count-other").textContent,
     ).toContain("33");
+    // The row id is shown whole in its row's first cell (split into parts only where it may wrap).
     expect(
-      within(results).getByText("result:disp:node-N-140"),
-    ).toBeInTheDocument();
+      within(results).getByTestId("result-row-result:disp:node-N-140").querySelector("td")?.textContent,
+    ).toMatch(/^result:disp:node-N-140/);
     const displayedDisplacement = expectedSource.results.find(row => row.id === "result:disp:node-N-140")!;
     expect(Number.isFinite(displayedDisplacement.value)).toBe(true);
     expect(within(results).getByTestId("result-row-result:disp:node-N-140")).toHaveTextContent(`${displayedDisplacement.value} ${displayedDisplacement.unit}`);

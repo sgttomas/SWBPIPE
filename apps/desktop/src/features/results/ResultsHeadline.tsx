@@ -11,6 +11,7 @@ import { displacementExtremesFromSummary } from "../../services/resultSummary";
 import type { MechanicsResult, PreviewModel } from "../../types";
 import { buildDisplacementExtremes } from "./displacementExtremes";
 import type { ResultOverlayStanding } from "./numericalHealth";
+import { hangerPreloadStanding } from "./hangerPreload";
 import { HEADLINE_BASIS_TEXT, largestDisplacement, largestSupportLoad, type Headline } from "./resultsHeadlineValues";
 import { ResultValueReadout } from "./resultTableParts";
 import { buildSupportLoadSummaries, type SupportLoadSummaries } from "./supportLoadSummary";
@@ -22,7 +23,9 @@ export type ResultsHeadlineProps = Readonly<{
    * the summary panels' input). */
   standing: ResultOverlayStanding | null | undefined;
   onSelectNode?: (nodeId: string) => void;
-  onSelectSupport?: (supportId: string) => void;
+  /** Selects a support; `focus` names the case row and column of the value chosen, which the
+   * support load summary marks. */
+  onSelectSupport?: (supportId: string, focus: Readonly<{ caseKey: string; column: string }>) => void;
 }>;
 
 function HeadlineLine({ label, headline, testId, onChoose }: { label: string; headline: Headline; testId: string; onChoose?: (headline: Extract<Headline, { state: "available" }>) => void }) {
@@ -49,6 +52,7 @@ function HeadlineLine({ label, headline, testId, onChoose }: { label: string; he
         {value.place.detail ? <small className="muted"> ({value.place.detail})</small> : null}
         {", "}
         <span data-testid={`${testId}-case`}>{value.caseLabel}</span>
+        {value.signConvention ? <small className="muted" data-testid={`${testId}-sign`}> Sign, as the rows state it: {value.signConvention}.</small> : null}
         {onChoose ? (
           <>
             {" "}
@@ -58,6 +62,7 @@ function HeadlineLine({ label, headline, testId, onChoose }: { label: string; he
             </button>
           </>
         ) : null}
+        {headline.leftOut ? <small className="muted results-headline-left-out" data-testid={`${testId}-left-out`}> {headline.leftOut.text}</small> : null}
       </dd>
     </div>
   );
@@ -76,30 +81,37 @@ export function ResultsHeadline({ model, result, standing, onSelectNode, onSelec
   const displacement = useMemo(() => largestDisplacement(extremes), [extremes]);
   const force = useMemo(() => largestSupportLoad(supports, "force"), [supports]);
   const moment = useMemo(() => largestSupportLoad(supports, "moment"), [supports]);
+  // The solver's warning that a hanger's entered loads are not applied as preload qualifies the
+  // support values shown here, so it is shown with them (DEL-07-05 REQ-006).
+  const preload = useMemo(() => (result ? hangerPreloadStanding(result as MechanicsResult) : null), [result]);
   if (!result) return null;
   // After the selection, the panel that lists the chosen node's or support's rows is brought into
   // view once the panels have rendered it (a task later, not an animation frame, so that a window
   // not in front still scrolls).
+  // The chosen value's own cell is brought into view, across and down, in the summary that lists it.
   const reveal = (selector: string) => window.setTimeout(() => {
     const target = document.querySelector(selector);
-    if (canSurfaceRevealNow(target)) target.scrollIntoView?.({ block: "center" });
+    if (canSurfaceRevealNow(target)) target.scrollIntoView?.({ block: "center", inline: "center" });
   }, 50);
   const chooseNode = onSelectNode ? (headline: Extract<Headline, { state: "available" }>) => {
-    onSelectNode(headline.value.place.id);
-    reveal(`[data-testid="displacement-extremes-row-${CSS.escape(headline.value.place.id)}"]`);
+    const { place, columnId, which } = headline.value;
+    onSelectNode(place.id);
+    reveal(`[data-testid="${CSS.escape(`displacement-extremes-cell-${place.id}-${columnId}-${which}`)}"]`);
   } : undefined;
   const chooseSupport = onSelectSupport ? (headline: Extract<Headline, { state: "available" }>) => {
-    onSelectSupport(headline.value.place.id);
-    reveal(`[data-testid="support-load-summary"]`);
+    const { place, caseKey, columnId } = headline.value;
+    onSelectSupport(place.id, { caseKey, column: columnId });
+    reveal(`[data-testid="${CSS.escape(`support-load-cell-${caseKey}-${columnId}`)}"]`);
   } : undefined;
   return (
     <section className="result-detail-panel results-headline" aria-label="Largest values" data-testid="results-headline">
       <h3>Largest values</h3>
       <dl>
-        <HeadlineLine label="Displacement" headline={displacement} testId="results-headline-displacement" onChoose={chooseNode} />
-        <HeadlineLine label="Support force" headline={force} testId="results-headline-support-force" onChoose={chooseSupport} />
-        <HeadlineLine label="Support moment" headline={moment} testId="results-headline-support-moment" onChoose={chooseSupport} />
+        <HeadlineLine label="Displacement, largest global component" headline={displacement} testId="results-headline-displacement" onChoose={chooseNode} />
+        <HeadlineLine label="Support force, largest global component" headline={force} testId="results-headline-support-force" onChoose={chooseSupport} />
+        <HeadlineLine label="Support moment, largest global component" headline={moment} testId="results-headline-support-moment" onChoose={chooseSupport} />
       </dl>
+      {preload ? <p className="results-headline-warning" role="note" data-testid="results-headline-hanger-preload">{preload}</p> : null}
       <small className="muted" data-testid="results-headline-basis">{HEADLINE_BASIS_TEXT}</small>
     </section>
   );

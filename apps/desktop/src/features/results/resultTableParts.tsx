@@ -1,6 +1,6 @@
 /** Parts the results tables share on both routes (`ResultsPanel` for whole-value rows,
  * `NativeResultsPanel` for rows paged natively; DEL-07-05 REQ-003, REQ-010, REQ-011). */
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 import { useDisplayQuantity, type DisplaySourceQuantity } from "../display-units";
 import { displayQuantityParts } from "../report/reportQuantityDisplay";
 import { RESULT_SORT_OPTIONS, RESULT_SORT_RULE_TEXT, type ResultSortOrder } from "./resultSort";
@@ -18,21 +18,36 @@ export function ResultValueReadout({ quantity }: { quantity: DisplaySourceQuanti
       ? displayQuantityParts(quantity.value, quantity.unit)
       : { number: String(quantity.value), unit: quantity.unit };
   return (
-    <span className="result-value" data-display-status={display.status} title={`Stored value: ${String(quantity.value)} ${quantity.unit}`}>
+    <span className="result-value" data-display-status={display.status} title={`Stored value: ${storedValueText(quantity.value)} ${quantity.unit}`}>
       <span className="result-value-number">{shown.number}</span> {shown.unit}
       {display.notice ? <small role="status"> ({display.notice})</small> : null}
     </span>
   );
 }
 
+/** A stored value as stored, for the screen: its shortest round-trip text, a negative zero kept as
+ * "-0" (JavaScript's own text of it is "0"; the CSV keeps it too). */
+export function storedValueText(value: unknown): string {
+  return Object.is(value, -0) ? "-0" : String(value);
+}
+
 /** The name of the closed disclosure that holds the result's standing statement, word for word. */
 export const RESULT_STANDING_SUMMARY = "Solver basis, admitted families and limitations of these results";
+export function resultStandingSummary(limitations: number | null): string {
+  return limitations === null || limitations === 0 ? RESULT_STANDING_SUMMARY
+    : `Solver basis, admitted families and the ${limitations} published limitation${limitations === 1 ? "" : "s"} of these results`;
+}
 
-/** The standing statement (REQ-011), kept whole and reachable below the headline numbers. */
-export function ResultStandingDisclosure({ children }: { children: ReactNode }) {
+/** The standing statement (REQ-011), kept whole and reachable below the headline numbers. It is
+ * folded only where `fold` holds: on the ordinary routes, whose statement is the solver basis and
+ * its published limitations. A run read under a recorded table, an unsupported result and a
+ * retained-precision result keep theirs in view: there it qualifies every number shown. A warning
+ * that qualifies shown values (the hanger preload) is shown with them, outside (REQ-006). */
+export function ResultStandingDisclosure({ children, fold = true, limitations = null }: { children: ReactNode; fold?: boolean; limitations?: number | null }) {
+  if (!fold) return <>{children}</>;
   return (
     <details className="result-detail-panel result-standing-details" data-testid="result-standing-details">
-      <summary>{RESULT_STANDING_SUMMARY}</summary>
+      <summary>{resultStandingSummary(limitations)}</summary>
       {children}
     </details>
   );
@@ -57,4 +72,22 @@ export function ResultSortControl({ order, onChange }: { order: ResultSortOrder;
 /** The page line an engineer reads: which rows of how many are on screen. */
 export function resultPageText(page: Readonly<{ start: number; end: number; pageIndex: number; pageCount: number }>, filteredCount: number): string {
   return filteredCount === 0 ? "No rows to show" : `Rows ${page.start}–${page.end} of ${filteredCount}; page ${page.pageIndex + 1} of ${page.pageCount}`;
+}
+
+/** An identifier or label that may wrap only between its parts: at a space, or (with `colons`, the
+ * default) after a colon ("support:" then "RS-A"), never inside a part ("RS-OPE-REF" stays whole, as
+ * does a number). Its text is the text given, unchanged. */
+export function BreakableRef({ text, colons = true }: { text: string; colons?: boolean }) {
+  const tokens = text.split(/(\s+)/);
+  return (
+    <>
+      {tokens.map((token, t) => (/^\s+$/.test(token) || token === "" ? token : (
+        <Fragment key={t}>
+          {(colons ? token.split(/(?<=:)/) : [token]).map((part, p) => (
+            <Fragment key={p}>{p > 0 ? <wbr /> : null}<span className="result-ref-part">{part}</span></Fragment>
+          ))}
+        </Fragment>
+      )))}
+    </>
+  );
 }

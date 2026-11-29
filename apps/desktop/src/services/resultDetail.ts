@@ -195,6 +195,12 @@ export function decodeRowsPage(input: ArrayBuffer | Uint8Array, sort: ResultSort
     if (header.located?.ordinal !== locate) fail("not the located row's answer");
     located = header.located.index === null ? null : count(header.located.index, "the located row's index");
     if (located !== null && located >= total) fail("the located row's index is outside the total");
+    // Against the page it came with: a located row the page shows is at its own position; a position
+    // inside the page holds the located row; a row the page shows is never reported absent.
+    const offset = count(header.offset, "offset");
+    const shownAt = rows.findIndex((row) => row.ordinal === locate);
+    if (shownAt >= 0 && located !== offset + shownAt) fail("the located row is not at the position the page shows it");
+    if (located !== null && located >= offset && located < offset + rows.length && rows[located - offset].ordinal !== locate) fail("the located position holds another row");
   }
   return Object.freeze({ total, offset: count(header.offset, "offset"), truncated: header.truncated, rows: Object.freeze(rows), ...(located !== undefined ? { located } : {}) });
 }

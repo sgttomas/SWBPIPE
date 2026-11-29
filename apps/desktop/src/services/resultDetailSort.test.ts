@@ -16,6 +16,10 @@ const ROWS: Record<number, Json> = {
 function response(ordinals: number[], extra: Json = {}, total = 11): Uint8Array {
   const texts = ordinals.map((ordinal) => JSON.stringify(ROWS[ordinal]));
   const header = { document_kind: RESULT_DETAIL_KINDS.rows, version: RESULT_DETAIL_VERSION, job_id: "j", total, offset: 0, returned: ordinals.length, truncated: false, ordinals, lengths: texts.map((text) => new TextEncoder().encode(text).length), ...extra };
+  return encode(header, texts);
+}
+
+function encode(header: Json, texts: string[]): Uint8Array {
   const head = new TextEncoder().encode(JSON.stringify(header));
   const body = new TextEncoder().encode(texts.join(""));
   const out = new Uint8Array(16 + head.length + body.length);
@@ -61,5 +65,16 @@ describe("a sorted rows response", () => {
     const sorted: ResultDetailInvoke = async (_command, args) => { sent.push(args); return response([0], { sort: "magnitude_descending", located: { ordinal: 3, index: 1 } }); };
     await queryResultRows(sorted, "j", {}, 0, 1, "magnitude_descending", 3);
     expect(sent[1]).toEqual({ jobId: "j", filter: {}, offset: 0, limit: 1, sort: "magnitude_descending", locate: 3 });
+  });
+
+  // PR 626 review finding 2 (the reviewer's probe): a page with ordinals 3 and 10 at positions 3 and 4.
+  it("is refused when a located row disagrees with the page it came with", () => {
+    const at = (located: Json) => encode({ document_kind: RESULT_DETAIL_KINDS.rows, version: RESULT_DETAIL_VERSION, job_id: "j", total: 11, offset: 3, returned: 2, truncated: false, ordinals: [3, 10], lengths: [3, 10].map((o) => new TextEncoder().encode(JSON.stringify(ROWS[o])).length), sort: "magnitude_descending", located }, [3, 10].map((o) => JSON.stringify(ROWS[o])));
+    expect(decodeRowsPage(at({ ordinal: 3, index: 3 }), "magnitude_descending", 3).located).toBe(3);
+    expect(decodeRowsPage(at({ ordinal: 0, index: 1 }), "magnitude_descending", 0).located).toBe(1);
+    expect(decodeRowsPage(at({ ordinal: 0, index: null }), "magnitude_descending", 0).located).toBeNull();
+    for (const located of [{ ordinal: 3, index: 4 }, { ordinal: 3, index: null }, { ordinal: 3, index: 9 }, { ordinal: 0, index: 3 }]) {
+      expect(() => decodeRowsPage(at(located), "magnitude_descending", located.ordinal), JSON.stringify(located)).toThrow(ResultDetailMalformed);
+    }
   });
 });

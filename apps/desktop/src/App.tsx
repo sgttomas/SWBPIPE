@@ -179,6 +179,8 @@ function AppSession() {
     entries: session.results.reportOutputEntries
   };
   const [routingPanelContainer, setRoutingPanelContainer] = useState<HTMLDivElement | null>(null);
+  // The headline's chosen support value: its support, case row and column, marked in the summary.
+  const [supportFocusCell, setSupportFocusCell] = useState<{ supportId: string; caseKey: string; column: string } | null>(null);
   const {
     model,
     knowledge,
@@ -804,7 +806,7 @@ function AppSession() {
                     result={result}
                     standing={viewportResultStanding}
                     onSelectNode={(nodeId) => { const entity = resolveEntitySelection(model, nodeId); if (entity) handleSelectEntity(entity); }}
-                    onSelectSupport={(supportId) => { const entity = resolveEntitySelection(model, supportId); if (entity) handleSelectEntity(entity); }}
+                    onSelectSupport={(supportId, focus) => { setSupportFocusCell({ supportId, ...focus }); const entity = resolveEntitySelection(model, supportId); if (entity) handleSelectEntity(entity); }}
                   />
                 }
                 resolveCauseLocation={(location) => resolveLocatedCauseSelection(model, location)}
@@ -824,6 +826,7 @@ function AppSession() {
                   standing={viewportResultStanding}
                   focusSupportId={selection.type === "support" ? selection.id : null}
                   focusRequest={keyResults.supportRequest}
+                  focusCell={supportFocusCell}
                 />
               )}
               {historicalRun ? null : (

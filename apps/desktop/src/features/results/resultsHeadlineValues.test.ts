@@ -22,12 +22,12 @@ function model(): PreviewModel {
   } as unknown as PreviewModel;
 }
 
-function standing(l2: "checks_passed" | "sensitive"): ResultOverlayStanding {
+function standing(l2: "checks_passed" | "sensitive", combinations: string[] = []): ResultOverlayStanding {
   const parsed = parseNumericalHealth({
     route: "generic",
     verdict_only: false,
     cases: [["load:L-1", "checks_passed"], ["load:L-2", l2]].map(([caseId, state]) => ({ case_id: caseId, state, code: null, integrity_diagnostic_id: null, rcond: null, digits: null, conditioning_sensitive: false, causes: [] })),
-    combinations: []
+    combinations: combinations.map((id) => ({ combination_id: id, state: "checks_passed", cases: ["load:L-1", "load:L-2"], withheld: false }))
   });
   return { eligible: true, health: numericalHealthView(parsed, { eligible: true, verdictHold: false }) };
 }
@@ -95,5 +95,59 @@ describe("the headline numbers", () => {
     const result = { ...overlayResult(rows()), status: { mechanics: "MECHANICS_NOT_SOLVED" } } as unknown as MechanicsResult;
     const headline = largestDisplacement(buildDisplacementExtremes({ model: model(), result, standing: standing("checks_passed") }));
     expect(headline).toEqual({ state: "unavailable", reason: "Mechanics not solved" });
+  });
+
+  // PR 626 review finding 1: a node or support whose admitted values of a compared component are
+  // stored in different units across cases forms no extreme; the headline never leaves it out silently.
+  it("count and name a node left out because its units differ, beside the value they show", () => {
+    const mixed = [...u("node:A", L1, [10, 0, 0]), ...u("node:A", L2, [0.5, 0, 0], "m").filter((item) => item.kind.endsWith("_x")), ...u("node:B", L1, [5, 0, 0])];
+    const { displacement } = headlines(mixed, standing("checks_passed"));
+    expect(displacement).toMatchObject({ state: "available", value: { value: 5, place: { id: "node:B" } }, leftOut: { count: 1, kind: "node", components: ["ux"], units: ["m", "mm"] } });
+    expect(displacement.state === "available" && displacement.leftOut!.text).toBe("Not compared: ux of 1 node, whose translations are stored in different units across cases (m, mm), so no extreme is formed there; the tables list each.");
+  });
+
+  it("say that units differ, not that nothing was admitted, where every node was left out", () => {
+    const mixed = [...u("node:A", L1, [300, 0, 0]), ...u("node:A", L2, [2, 0, 0], "m")].filter((item) => item.kind.endsWith("_x"));
+    const { displacement } = headlines(mixed, standing("checks_passed"));
+    expect(displacement.state).toBe("unavailable");
+    expect(displacement.state === "unavailable" && displacement.reason).toBe("No largest is formed: Not compared: ux of 1 node, whose translations are stored in different units across cases (m, mm), so no extreme is formed there; the tables list each.");
+  });
+
+  it("name a component left out on the node whose other component it shows", () => {
+    const mixed = [...u("node:A", L1, [300, 1, 0]), ...u("node:A", L2, [2, 0, 0], "m")].map((item) => (item.kind.endsWith("_y") || item.kind.endsWith("_z") ? { ...item, unit: "mm" } : item));
+    const { displacement } = headlines(mixed, standing("checks_passed"));
+    expect(displacement).toMatchObject({ state: "available", value: { value: 1, component: "uy", place: { id: "node:A" } }, leftOut: { count: 1, components: ["ux"] } });
+  });
+
+  // The reviewers' support input: support A with Fx 200 N in one case and 50 kN in another,
+  // support B with 100 N.
+  const fx = (support: string, basis: Row["basis_ref"], value: number, unit: string) =>
+    row(`r:${support}:Fx:${basis!.ref_id}`, "support_reaction_component_v2", support, value, unit, { basis_ref: basis, metadata: meta("Fx") });
+
+  it("count and name a support left out because its units differ, beside the value they show", () => {
+    const { force } = headlines([fx("support:S-A", L1, 200, "N"), fx("support:S-A", L2, 50, "kN"), fx("support:S-C", L1, 100, "N")], standing("checks_passed"));
+    expect(force).toMatchObject({ state: "available", value: { value: 100, unit: "N", component: "Fx", place: { id: "support:S-C" } }, leftOut: { count: 1, kind: "support", components: ["Fx"], units: ["N", "kN"] } });
+    expect(force.state === "available" && force.leftOut!.text).toBe("Not compared: Fx of 1 support, whose support forces are stored in different units across cases (N, kN), so no extreme is formed there; the tables list each.");
+  });
+
+  it("say that units differ, not that nothing was admitted, where every support was left out", () => {
+    const { force } = headlines([fx("support:S-A", L1, 200, "N"), fx("support:S-A", L2, 50, "kN"), fx("support:S-C", L1, 100, "N"), fx("support:S-C", L2, 1, "kN")], standing("checks_passed"));
+    expect(force.state).toBe("unavailable");
+    expect(force.state === "unavailable" && force.reason).toBe("No largest is formed: Not compared: Fx of 2 supports, whose support forces are stored in different units across cases (N, kN), so no extreme is formed there; the tables list each.");
+  });
+
+  it("say that units differ where every one of several nodes was left out", () => {
+    const mixed = [...u("node:A", L1, [10, 0, 0]), ...u("node:A", L2, [0.5, 0, 0], "m"), ...u("node:B", L1, [5, 0, 0]), ...u("node:B", L2, [0.2, 0, 0], "m")].filter((item) => item.kind.endsWith("_x"));
+    const { displacement } = headlines(mixed, standing("checks_passed"));
+    expect(displacement.state === "unavailable" && displacement.reason).toBe("No largest is formed: Not compared: ux of 2 nodes, whose translations are stored in different units across cases (m, mm), so no extreme is formed there; the tables list each.");
+  });
+
+  it("say, for support loads as for displacements, that the only admitted cases are range envelopes", () => {
+    const ENV = { ref_type: "combination", ref_id: "combination:ENV" } as const;
+    const envelope = reactions("support:S-A", ENV, [999, 0, 0], [0, 0, 0]).map((item) => ({ ...item, metadata: { ...item.metadata!, basis: "explicit_user_range_envelope", sign_convention: "max mode-selected" } }));
+    const theModel = { ...model(), combinations: [{ id: "combination:ENV", label: "Range", basis: "range_envelope", terms: [], provenance: "invented" }] } as unknown as PreviewModel;
+    const summaries = buildSupportLoadSummaries({ model: theModel, result: overlayResult(envelope), standing: standing("checks_passed", ["combination:ENV"]) });
+    const force = largestSupportLoad(summaries, "force");
+    expect(force.state === "unavailable" && force.reason).toBe("No solved case is admitted: the remaining cases are range envelopes or unsigned combinations, which are not one solved state.");
   });
 });
