@@ -174,6 +174,13 @@ pub struct SharedDofPublication {
 
 /// The DOFs with two or more nonlinear supports, in DOF order, members in model order.
 pub(crate) fn groups(supports: &[NonlinearSupport]) -> Vec<(usize, Vec<usize>)> {
+    // Without a shared DOF nothing is allocated: the empty list costs no memory
+    // and the loop's paths branch on it (a model without a group does main's work).
+    let key = |support: &NonlinearSupport| node_dof_index(support.node_index, support.dof);
+    let shared = supports.iter().enumerate().any(|(index, support)| supports[..index].iter().any(|other| key(other) == key(support)));
+    if !shared {
+        return Vec::new();
+    }
     let mut by: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
     for (index, support) in supports.iter().enumerate() {
         by.entry(node_dof_index(support.node_index, support.dof)).or_default().push(index);

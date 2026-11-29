@@ -8165,7 +8165,7 @@ fn append_nonlinear_support_loop_results(
                     } else {
                         "N*m"
                     };
-                    let share = shares.get(support.support_id.as_str());
+                    let share = (!shares.is_empty()).then(|| shares.get(support.support_id.as_str())).flatten();
                     // Where statics does not determine the share, the row's basis
                     // states the range it can take (NONLINEAR_SUPPORT_SHARES_NOT_DETERMINED).
                     let range = share
@@ -15918,7 +15918,7 @@ fn append_nonlinear_friction_normal_evidence(
             continue;
         };
         // DEL-04-04: a source that shares its DOF gives its own force.
-        let reaction = shares.get(source.source_ref.as_str()).map_or(reaction, |share| share.own_force);
+        let reaction = (!shares.is_empty()).then(|| shares.get(source.source_ref.as_str())).flatten().map_or(reaction, |share| share.own_force);
         // DEL-04-04 REQ-012: |R| from a linear source; from a one-way or lift-off
         // source, its bearing reaction while active and +0 otherwise.
         let bearing_source = nonlinear_supports.iter().any(|support| {

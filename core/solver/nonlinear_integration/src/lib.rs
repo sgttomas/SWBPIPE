@@ -47,6 +47,7 @@ use open_pipe_stress_solver_diagnostics::{
     SolverDiagnosticCode,
 };
 use open_pipe_stress_sparse_direct::{solve_symmetric_system_from_entries, SymmetricMatrixEntry};
+use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 use std::error::Error;
 use std::fmt;
@@ -1042,14 +1043,22 @@ fn complete_iteration(
         seen
     };
     let source_own = group_evaluation.as_ref().map(|(_, own)| own.clone()).unwrap_or_default();
+    // Without a group both are borrowed: the pass does main's work, the one
+    // clone of each below being the classifier input's, as on main.
     let lone = lone_supports(ctx.input, &state.groups);
-    let lone_ids: HashSet<&str> = lone.iter().map(|support| support.support_id.as_str()).collect();
-    let lone_prior: Vec<SupportStateRecord> = state
-        .current_states
-        .iter()
-        .filter(|record| lone_ids.contains(record.support_id.as_str()))
-        .cloned()
-        .collect();
+    let lone_prior: Cow<'_, [SupportStateRecord]> = if state.groups.is_empty() {
+        Cow::Borrowed(&state.current_states)
+    } else {
+        let lone_ids: HashSet<&str> = lone.iter().map(|support| support.support_id.as_str()).collect();
+        Cow::Owned(
+            state
+                .current_states
+                .iter()
+                .filter(|record| lone_ids.contains(record.support_id.as_str()))
+                .cloned()
+                .collect(),
+        )
+    };
     let trial_states = build_trial_states(
         &lone,
         &state.current_states,
@@ -1071,9 +1080,9 @@ fn complete_iteration(
         iteration: iteration_index,
         max_iterations: ctx.input.convergence.max_iterations,
         tolerance: ctx.input.convergence.effective_tolerance(),
-        supports: lone,
+        supports: lone.into_owned(),
         trial_states,
-        prior_states: lone_prior,
+        prior_states: lone_prior.into_owned(),
     };
     let mut active_set = match &strict_gap {
         StrictGapEvidence::Qualified(report) => {
@@ -1206,9 +1215,9 @@ fn complete_iteration(
 
 /// DEL-04-04: the supports alone on their DOF, in model order; the whole set
 /// when the model has no group.
-fn lone_supports(input: &NonlinearFrameSolveInput, groups: &[shared_dof::Group]) -> Vec<NonlinearSupport> {
+fn lone_supports<'a>(input: &'a NonlinearFrameSolveInput, groups: &[shared_dof::Group]) -> Cow<'a, [NonlinearSupport]> {
     if groups.is_empty() {
-        return input.nonlinear_supports.clone();
+        return Cow::Borrowed(&input.nonlinear_supports);
     }
     let grouped: HashSet<usize> = groups.iter().flat_map(|group| group.members.iter().copied()).collect();
     input
@@ -1217,7 +1226,8 @@ fn lone_supports(input: &NonlinearFrameSolveInput, groups: &[shared_dof::Group])
         .enumerate()
         .filter(|(index, _)| !grouped.contains(index))
         .map(|(_, support)| support.clone())
-        .collect()
+        .collect::<Vec<_>>()
+        .into()
 }
 
 /// Each friction member's (capacity mu*N, normal bears) for one pass. A derived
@@ -1736,7 +1746,7 @@ fn product_final_state_conditions(
     )?;
     let grouped: HashSet<usize> = groups.iter().flat_map(|group| group.members.iter().copied()).collect();
     for (index, support) in input.nonlinear_supports.iter().enumerate() {
-        if grouped.contains(&index) {
+        if !grouped.is_empty() && grouped.contains(&index) {
             continue;
         }
         if !ordinary_gap_inspection && matches!(support.behavior, NonlinearSupportBehavior::Gap { .. }) {
@@ -2142,7 +2152,7 @@ fn solve_iteration_with_sliding_friction_grouped(
     let group_dofs: HashSet<usize> = groups.iter().map(|group| group.dof).collect();
     // The source force a derived normal is read from: the reported reaction, or
     // at a group's DOF the raw one (`reported_reactions` adds the sliding forces).
-    let source_force = |reported: &[f64], raw: &[f64], dof: usize| if group_dofs.contains(&dof) { raw[dof] } else { reported[dof] };
+    let source_force = |reported: &[f64], raw: &[f64], dof: usize| if !group_dofs.is_empty() && group_dofs.contains(&dof) { raw[dof] } else { reported[dof] };
 
     let mut explicit_forces = Vec::new();
     let mut derived_candidates = Vec::new();
@@ -2982,7 +2992,7 @@ fn active_boundary_grouped(
                 ),
             }
         })?;
-        if grouped.contains(&index) {
+        if !grouped.is_empty() && grouped.contains(&index) {
             continue;
         }
         let ground = ground_offset(ground_motion, &support.support_id);
@@ -4013,7 +4023,7 @@ fn friction_normal_for_support(
         .get(support.support_id.as_str())
         .copied()
     {
-        if let Some(&own) = source_own.get(&source.source_ref) {
+        if let Some(&own) = (!source_own.is_empty()).then(|| source_own.get(&source.source_ref)).flatten() {
             return Ok(derived_friction_normal(supports, states, source, own));
         }
         let global_dof = node_dof_index(source.source_node_index, source.source_dof);

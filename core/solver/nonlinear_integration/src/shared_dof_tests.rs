@@ -399,5 +399,8 @@ fn a_model_without_a_shared_dof_has_no_group() {
     let lone = input(guide_member(), &[(UY, 500.0)], vec![NonlinearSupport::friction("f", 1, FrameDof::Uy, 0.3).unwrap()], &[("f", St)], &[("f", 10000.0)], &[]);
     let result = solve(&lone, LinearSolveMode::DenseScrutiny);
     assert!(result.shared_dof.is_empty());
-    assert!(shared_dof::groups(&lone.nonlinear_supports).is_empty());
+    let groups = shared_dof::groups(&lone.nonlinear_supports);
+    assert!(groups.is_empty() && groups.capacity() == 0, "no group, no allocation");
+    // The no-group path borrows the supports: nothing new is cloned per pass.
+    assert!(matches!(super::lone_supports(&lone, &[]), std::borrow::Cow::Borrowed(_)));
 }
