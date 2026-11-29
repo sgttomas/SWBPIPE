@@ -761,8 +761,8 @@
         await scrollTo(headline, "center");
         await press(`results-headline-${which}-show`);
         await sleep(600);
-        const cell = which === "displacement" ? document.querySelector('.displacement-extremes tr[aria-current="true"]') : document.querySelector('.support-load-summary td[data-focused="true"]');
-        return cell ? cell.closest("tr").textContent.replace(/\s+/g, " ").trim().slice(0, 240) : "no chosen row shown";
+        const cell = document.querySelector(`${which === "displacement" ? ".displacement-extremes" : ".support-load-summary"} td[data-focused="true"]`);
+        return cell ? `cell: ${cell.textContent.replace(/\s+/g, " ").trim()}; row: ${cell.closest("tr").textContent.replace(/\s+/g, " ").trim().slice(0, 200)}` : "no chosen cell shown";
       });
     }
     await journey.step("back-to-both", "The Both view again", async () => {
