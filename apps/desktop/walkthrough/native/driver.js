@@ -836,7 +836,8 @@
     await journey.step("test-case-rows", "RS-HYD still chosen: the results table's first rows, each Case cell naming the hydrostatic test case", async () => {
       const row = document.querySelector('tr[data-testid^="result-row-"]');
       if (!row) throw new Error("the results table shows no row");
-      await scrollTo(row.closest("table") ?? row, "start");
+      // The first row centred, so the column headings above it (Case among them) are in the picture too.
+      await scrollTo(row, "center");
       const cells = [...document.querySelectorAll('[data-testid^="result-row-case-"]')].slice(0, 5).map((cell) => flat(cell));
       return `Case cells of the first ${cells.length} row(s): ${cells.join(" | ")}`;
     });
