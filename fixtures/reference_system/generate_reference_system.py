@@ -356,7 +356,8 @@ KEY_RESULTS = [
      "section bases", ["RS-SUS", "RS-OPE", "RS-EXP"], "verified_solve",
      "presence: identity; values: verified solve"),
     ("KR-06", "RS-EJ1 tie-rod forces, joint pressure force pAe and effective axial force",
-     ["RS-SUS", "RS-OPE", "RS-HYD"], "verified_solve", "verified solve"),
+     ["RS-SUS", "RS-OPE", "RS-HYD"], "verified_solve",
+     "pAe: identity with the entered inputs (§5.1, §8, §8.3); tie-rod forces and effective axial force: verified solve"),
     ("KR-07", "Hydrotest marked as a test case, with RS-VS1, RS-VS2 and RS-CE1 held", ["RS-HYD"], "identity",
      "identity (the published test-condition record)"),
     ("KR-08", "Frequencies up to 60 Hz, mass participation per direction", ["modal"], "verified_solve",
@@ -468,6 +469,14 @@ CHECKS = {
                  "records; RS-EXP publishes none today (the combination withholds intensified rows by name, "
                  "COMBINATION_INTENSIFIED_STRESS_UNAVAILABLE), and the same four if it ever publishes them; presence "
                  "and basis only, no value",
+    },
+    "KR-06": {
+        "kind": "identity", "test": "tests/test_reference_system_fixture.py", "basis_record": REFERENCES,
+        "check": "in RS-SUS, RS-OPE, RS-SAM, RS-OPE-REF and RS-HYD RS-EJ1's published connector_pressure_force_v1 "
+                 "pe_x equals the case's region pressure times the effective area 0.0490 m^2 (spec §5.1): 78 400 N at "
+                 "the operating 1600 kPa (§8) and 127 400 N at the test 2600 kPa (§8.3), the basis record's "
+                 "joint_pressure; the tie-rod forces and the effective axial force await a verified solve, so no value "
+                 "of them is recorded",
     },
     "KR-07": {
         "kind": "identity", "test": "tests/test_reference_system_fixture.py", "basis_record": REFERENCES,

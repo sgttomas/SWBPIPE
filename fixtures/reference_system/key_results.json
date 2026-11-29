@@ -78,10 +78,16 @@
         "RS-OPE",
         "RS-HYD"
       ],
+      "check": {
+        "basis_record": "validation/references/reference_system_arrangement/references.json",
+        "check": "in RS-SUS, RS-OPE, RS-SAM, RS-OPE-REF and RS-HYD RS-EJ1's published connector_pressure_force_v1 pe_x equals the case's region pressure times the effective area 0.0490 m^2 (spec §5.1): 78 400 N at the operating 1600 kPa (§8) and 127 400 N at the test 2600 kPa (§8.3), the basis record's joint_pressure; the tie-rod forces and the effective axial force await a verified solve, so no value of them is recorded",
+        "kind": "identity",
+        "test": "tests/test_reference_system_fixture.py"
+      },
       "description": "RS-EJ1 tie-rod forces, joint pressure force pAe and effective axial force",
       "expected": null,
       "id": "KR-06",
-      "spec_basis": "verified solve"
+      "spec_basis": "pAe: identity with the entered inputs (§5.1, §8, §8.3); tie-rod forces and effective axial force: verified solve"
     },
     {
       "basis": "identity",
