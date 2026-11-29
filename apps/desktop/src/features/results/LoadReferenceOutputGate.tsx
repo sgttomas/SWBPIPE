@@ -13,6 +13,11 @@ function outputGateRefusal(result: SessionResult | null | undefined, surface: st
   return decided === null ? null : decided.reason || OUTPUT_ROUTE_NOT_REGISTERED_REFUSAL;
 }
 
+/** Whether the output gate shows a refusal in place of `surface`'s controls for `result`. */
+export function outputGateRefuses(result: SessionResult | null | undefined, surface: string): boolean {
+  return outputGateRefusal(result, surface) !== null;
+}
+
 /** Output gate for one surface, named by its test-id prefix (`OUTPUT_SURFACES`): for a
  * gated route's result it shows the policy's refusal for this surface in place of the
  * surface's download or handoff controls; otherwise it renders them unchanged. Epoch 8

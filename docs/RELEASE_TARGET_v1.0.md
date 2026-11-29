@@ -265,8 +265,9 @@ alone justify relaxing it.
      support action with its entered load in cases that use that load.
    - For numerical comparisons, use independent references applicable to the
      fixture revision under test. The packages `reference_system`,
-     `reference_system_r1_ce`, `reference_system_pending_cases` and
-     `reference_system_generated_loads` state their respective bases and
+     `reference_system_r1_ce`, `reference_system_pending_cases`,
+     `reference_system_arrangement`, `reference_system_generated_loads` and
+     `reference_system_generated_loads_r2` state their respective bases and
      status. `reference_system_generated_loads` holds per-load and warning
      references for the wind and static seismic cases;
      `reference_system_pending_cases` remains the reference for EQ-6.

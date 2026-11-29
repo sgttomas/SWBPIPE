@@ -123,6 +123,9 @@ describe("C1 slice 4: a fresh solve's result is read natively and never taken", 
     expect(result.fact).toBe("This result is too large for rule checks: just over 64 MiB, and the most it can take is 64 MiB.");
     expect(result.reading).toBe("this result is too large for it (just over 64 MiB; the most it can take is 64 MiB)");
     expect(result.details).toBe("RESULT-DETAIL-WEBVIEW-LIMIT: result 67108865 bytes; limit 67108864 bytes.");
+    // What still works names only what no size refusal withholds: the rule check is itself refused
+    // for size here, and a run record over the limit disables Run Rule Check (review of #625).
+    for (const words of [record, result]) expect(words.stillWorks).not.toMatch(/rule check/i);
     const next = fullResultRefusalWords(new FullResultRefused("RESULT-DETAIL-WEBVIEW-LIMIT", Math.ceil(64.006 * MIB), 64 * MIB, ""), "rule checks");
     expect(next.fact).toBe("This result is too large for rule checks: 64.01 MiB, and the most it can take is 64 MiB.");
     expect(next.reading).toBe("this result is too large for it (64.01 MiB; the most it can take is 64 MiB)");

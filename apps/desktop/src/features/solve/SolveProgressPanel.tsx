@@ -84,6 +84,12 @@ function runView(solveJob: SolveJobAuditState, running: boolean, tracker: RunTra
  * and the terminal completion, failure or refusal with its existing fields. It
  * shows no percentage, time estimate or elapsed time: the job reports states
  * only (`percentages_synthesized=false`) and its events carry no timestamps.
+ * Once the job has ended, the card keeps the state, the stage, the job and the
+ * outcome in view (the counts, or the reason it did not complete), folds the
+ * events and the progress basis under a closed Details, and offers Close in its
+ * header. Escape closes it only with focus in the card; focus that was inside the
+ * card returns to where it was before it entered the card, or to a control that
+ * can take it. The job's identifier has a line of its own and wraps.
  */
 export function SolveProgressPanel({
   solveJob,
@@ -99,6 +105,9 @@ export function SolveProgressPanel({
   const [, rerender] = useReducer((count: number) => count + 1, 0);
   const tracker = useRef<RunTracker>({ wasRunning: false, idle: solveJob, startedFrom: null, runJobId: null, closed: false });
   const view = runView(solveJob, running, tracker.current);
+  // Where keyboard focus was before it entered the card, so that closing the card returns it there.
+  const focusBefore = useRef<HTMLElement | null>(null);
+  const sectionRef = useRef<HTMLElement>(null);
 
   if (view.kind === "hidden") return null;
 
@@ -124,90 +133,155 @@ export function SolveProgressPanel({
     stateRef.current?.focus();
   }
 
+  // Only focus that was inside the card moves as it closes (as the Key results panel does), so it is
+  // not lost with the card: it is offered in turn to where it was before it entered the card, the
+  // current stage's rail button and the toolbar's Run, and stays with the first that takes it. Whether
+  // an element can take focus is not predicted: each is asked, and the page's answer is read back.
   function close() {
+    const hadFocus = sectionRef.current?.contains(document.activeElement) ?? false;
+    const back = focusBefore.current;
     tracker.current.closed = true;
+    focusBefore.current = null;
+    if (hadFocus) {
+      const candidates = [
+        back,
+        document.querySelector<HTMLElement>('[data-testid^="rail-stage-"][aria-current="page"]'),
+        document.querySelector<HTMLElement>('[data-testid="toolbar-run"]')
+      ];
+      for (const candidate of candidates) {
+        if (!candidate?.isConnected || candidate === document.body || sectionRef.current?.contains(candidate)) continue;
+        candidate.focus();
+        if (document.activeElement === candidate) break;
+      }
+    }
     rerender();
   }
+
+  // Once the job has ended the card is out of the way: the state, the stage and the outcome
+  // (counts, or the reason it did not complete) stay in view, the events and the progress basis
+  // fold under Details, and Close sits in the header. While the job runs the card is as before.
+  const finished = !active;
+  const basisLine = (
+    <p className="solve-progress-basis" data-testid="solve-progress-basis">
+      {basis.percentages_synthesized || basis.backend_percent_stream_available
+        ? `Progress basis: ${basis.progress_basis}.`
+        : `The solve job reports its state and events, not a percentage, a time estimate or a start time, so none is shown (progress basis: ${basis.progress_basis}).`}
+    </p>
+  );
+  const eventList = (
+    <ol aria-label="Solve job events" className="solve-progress-events" data-testid="solve-progress-events">
+      {events.map((event, index) => (
+        <li data-event-id={event.event_id} data-state={event.state} key={`${event.event_id}-${index}`}>
+          <strong>{solveJobStateLabel(event.state)}</strong> <span>{event.message}</span>
+        </li>
+      ))}
+    </ol>
+  );
 
   return (
     <section
       aria-labelledby={titleId}
-      className={`solve-progress-panel ${state ?? "starting"}`}
+      className={`solve-progress-panel ${state ?? "starting"}${finished ? " finished" : ""}`}
       data-state={state ?? "starting"}
       data-testid="solve-progress-panel"
+      ref={sectionRef}
+      onFocus={(event) => {
+        const from = event.relatedTarget;
+        if (from instanceof HTMLElement && !event.currentTarget.contains(from)) focusBefore.current = from;
+      }}
+      // Escape closes an ended card only from within the card, and goes no further, so the workspace
+      // does not also act on it. An Escape pressed anywhere else is never the card's.
+      onKeyDown={(event) => {
+        if (!finished || event.key !== "Escape" || event.defaultPrevented) return;
+        event.preventDefault();
+        event.stopPropagation();
+        close();
+      }}
       role="region"
     >
       <header className="solve-progress-header">
         <h2 id={titleId}>Solve progress</h2>
-        {job ? <code data-testid="solve-progress-job">{job.job_id}</code> : null}
+        {finished ? (
+          <button
+            className="secondary-action solve-progress-close"
+            data-testid="solve-progress-close"
+            onClick={close}
+            title="Close (or Escape, with focus in this card)"
+            type="button"
+          >
+            <X size={14} aria-hidden="true" />
+            Close
+          </button>
+        ) : null}
       </header>
-      <p
-        aria-live="polite"
-        className="solve-progress-state"
-        data-testid="solve-progress-state"
-        ref={stateRef}
-        role="status"
-        tabIndex={-1}
-      >
-        <strong>{state ? solveJobStateLabel(state) : "Starting"}</strong>
-        {latest ? <span data-testid="solve-progress-stage">{latest.message}</span> : null}
-        {state === null ? <span data-testid="solve-progress-stage">The solve was requested; its job has not reported a state yet.</span> : null}
-      </p>
-      <p className="solve-progress-basis" data-testid="solve-progress-basis">
-        {basis.percentages_synthesized || basis.backend_percent_stream_available
-          ? `Progress basis: ${basis.progress_basis}.`
-          : `The solve job reports its state and events, not a percentage, a time estimate or a start time, so none is shown (progress basis: ${basis.progress_basis}).`}
-      </p>
-      {queueReason && (state === "queued" || state === "cancelling") ? (
-        <p className="memory-pool-message info" data-testid="solve-progress-queue-reason">
-          Waiting in the queue: {describeResourceRefusal(queueReason)} Code: <code>{resourceRefusalCode(queueReason)}</code>
+      {job ? <code className="solve-progress-job" data-testid="solve-progress-job">{job.job_id}</code> : null}
+      <div className="solve-progress-body">
+        <p
+          aria-live="polite"
+          className="solve-progress-state"
+          data-testid="solve-progress-state"
+          ref={stateRef}
+          role="status"
+          tabIndex={-1}
+        >
+          <strong>{state ? solveJobStateLabel(state) : "Starting"}</strong>
+          {latest ? <span data-testid="solve-progress-stage">{latest.message}</span> : null}
+          {state === null ? <span data-testid="solve-progress-stage">The solve was requested; its job has not reported a state yet.</span> : null}
         </p>
-      ) : null}
-      {active && resource?.route_pricing === "ordinary_worker_capped" ? (
-        <p className="solve-progress-line" data-testid="solve-progress-worker">
-          Worker memory: grant {resource.worker_grant_bytes === null ? "not yet held" : formatBytes(resource.worker_grant_bytes)}; peak grant{" "}
-          {resource.worker_peak_grant_bytes === null ? "none" : formatBytes(resource.worker_peak_grant_bytes)}; peak footprint{" "}
-          {resource.worker_peak_footprint_bytes === null ? "not measured" : formatBytes(resource.worker_peak_footprint_bytes)}; budget{" "}
-          {formatBytes(resource.invocation_budget_bytes)}
-        </p>
-      ) : null}
-      {job?.cancellation_requested ? (
-        <p className="solve-progress-line" data-testid="solve-progress-cancellation">
-          Cancellation requested: <code>{job.cancellation_status}</code>
-        </p>
-      ) : null}
-      {completed ? (
-        <p className="memory-pool-message info" data-testid="solve-progress-completed">
-          {completed.result_row_count} result {completed.result_row_count === 1 ? "row" : "rows"}; {completed.diagnostic_count}{" "}
-          {completed.diagnostic_count === 1 ? "diagnostic" : "diagnostics"}.
-        </p>
-      ) : null}
-      {state === "refused" && refusal ? (
-        <div className="memory-pool-message warning" data-testid="solve-progress-refusal">
-          <p>Refused by the native memory pool: {describeResourceRefusal(refusal)} No result was published.</p>
-          {refusalPoint ? <p data-testid="solve-progress-retry">{describeSolveRefusalRetry(refusal, refusalPoint)}</p> : null}
-          <p>
-            Refusal code: <code data-testid="solve-progress-refusal-code">{resourceRefusalCode(refusal)}</code>
+        {finished ? null : basisLine}
+        {queueReason && (state === "queued" || state === "cancelling") ? (
+          <p className="memory-pool-message info" data-testid="solve-progress-queue-reason">
+            Waiting in the queue: {describeResourceRefusal(queueReason)} Code: <code>{resourceRefusalCode(queueReason)}</code>
           </p>
-        </div>
-      ) : null}
-      {job && isResultTooLargeSolveJob(job) ? (
-        <p className="memory-pool-message warning" data-testid="solve-progress-result-too-large">{job.error_message}</p>
-      ) : null}
-      {state === "failed" ? (
-        <p className="memory-pool-message error" data-testid="solve-progress-failure">
-          {workerFailure ?? job?.error_message ?? "The solve failed."}
-        </p>
-      ) : null}
-      <ol aria-label="Solve job events" className="solve-progress-events" data-testid="solve-progress-events">
-        {events.map((event, index) => (
-          <li data-event-id={event.event_id} data-state={event.state} key={`${event.event_id}-${index}`}>
-            <strong>{solveJobStateLabel(event.state)}</strong> <span>{event.message}</span>
-          </li>
-        ))}
-      </ol>
-      <div className="solve-progress-actions">
-        {active ? (
+        ) : null}
+        {active && resource?.route_pricing === "ordinary_worker_capped" ? (
+          <p className="solve-progress-line" data-testid="solve-progress-worker">
+            Worker memory: grant {resource.worker_grant_bytes === null ? "not yet held" : formatBytes(resource.worker_grant_bytes)}; peak grant{" "}
+            {resource.worker_peak_grant_bytes === null ? "none" : formatBytes(resource.worker_peak_grant_bytes)}; peak footprint{" "}
+            {resource.worker_peak_footprint_bytes === null ? "not measured" : formatBytes(resource.worker_peak_footprint_bytes)}; budget{" "}
+            {formatBytes(resource.invocation_budget_bytes)}
+          </p>
+        ) : null}
+        {job?.cancellation_requested ? (
+          <p className="solve-progress-line" data-testid="solve-progress-cancellation">
+            Cancellation requested: <code>{job.cancellation_status}</code>
+          </p>
+        ) : null}
+        {completed ? (
+          <p className="memory-pool-message info" data-testid="solve-progress-completed">
+            {completed.result_row_count} result {completed.result_row_count === 1 ? "row" : "rows"}; {completed.diagnostic_count}{" "}
+            {completed.diagnostic_count === 1 ? "diagnostic" : "diagnostics"}.
+          </p>
+        ) : null}
+        {state === "refused" && refusal ? (
+          <div className="memory-pool-message warning" data-testid="solve-progress-refusal">
+            <p>Refused by the native memory pool: {describeResourceRefusal(refusal)} No result was published.</p>
+            {refusalPoint ? <p data-testid="solve-progress-retry">{describeSolveRefusalRetry(refusal, refusalPoint)}</p> : null}
+            <p>
+              Refusal code: <code data-testid="solve-progress-refusal-code">{resourceRefusalCode(refusal)}</code>
+            </p>
+          </div>
+        ) : null}
+        {job && isResultTooLargeSolveJob(job) ? (
+          <p className="memory-pool-message warning" data-testid="solve-progress-result-too-large">{job.error_message}</p>
+        ) : null}
+        {state === "failed" ? (
+          <p className="memory-pool-message error" data-testid="solve-progress-failure">
+            {workerFailure ?? job?.error_message ?? "The solve failed."}
+          </p>
+        ) : null}
+        {finished ? (
+          <details className="solve-progress-details" data-testid="solve-progress-details">
+            <summary>Details: {events.length} {events.length === 1 ? "event" : "events"} of this solve</summary>
+            {basisLine}
+            {eventList}
+          </details>
+        ) : (
+          eventList
+        )}
+      </div>
+      {active ? (
+        <div className="solve-progress-actions">
           <button
             aria-disabled={!canCancel}
             className="secondary-action"
@@ -219,13 +293,8 @@ export function SolveProgressPanel({
             <Square size={14} aria-hidden="true" />
             {state === "cancelling" ? "Cancelling" : "Cancel solve"}
           </button>
-        ) : (
-          <button className="secondary-action" data-testid="solve-progress-close" onClick={close} type="button">
-            <X size={14} aria-hidden="true" />
-            Close
-          </button>
-        )}
-      </div>
+        </div>
+      ) : null}
     </section>
   );
 }

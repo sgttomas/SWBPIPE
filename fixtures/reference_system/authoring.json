@@ -261,6 +261,15 @@
       "id": "section:RS-S170"
     },
     {
+      "collection": "condition_sets",
+      "fields": {
+        "conditions": "agent_authorable",
+        "label": "agent_authorable",
+        "provenance": "agent_authorable"
+      },
+      "id": "condition_set:RS-CS1"
+    },
+    {
       "collection": "nodes",
       "fields": {
         "label": "agent_authorable",
@@ -506,6 +515,7 @@
     {
       "collection": "pipe_segments",
       "fields": {
+        "condition_set_ref": "agent_authorable",
         "from": "agent_authorable",
         "label": "agent_authorable",
         "material": "agent_authorable",
@@ -527,6 +537,7 @@
     {
       "collection": "pipe_segments",
       "fields": {
+        "condition_set_ref": "agent_authorable",
         "from": "agent_authorable",
         "label": "agent_authorable",
         "material": "agent_authorable",
@@ -548,6 +559,7 @@
     {
       "collection": "pipe_segments",
       "fields": {
+        "condition_set_ref": "agent_authorable",
         "from": "agent_authorable",
         "label": "agent_authorable",
         "material": "agent_authorable",
@@ -569,6 +581,7 @@
     {
       "collection": "pipe_segments",
       "fields": {
+        "condition_set_ref": "agent_authorable",
         "from": "agent_authorable",
         "label": "agent_authorable",
         "material": "agent_authorable",
@@ -590,6 +603,7 @@
     {
       "collection": "pipe_segments",
       "fields": {
+        "condition_set_ref": "agent_authorable",
         "from": "agent_authorable",
         "label": "agent_authorable",
         "material": "agent_authorable",
@@ -611,6 +625,7 @@
     {
       "collection": "pipe_segments",
       "fields": {
+        "condition_set_ref": "agent_authorable",
         "from": "agent_authorable",
         "label": "agent_authorable",
         "material": "agent_authorable",
@@ -632,6 +647,7 @@
     {
       "collection": "pipe_segments",
       "fields": {
+        "condition_set_ref": "agent_authorable",
         "from": "agent_authorable",
         "label": "agent_authorable",
         "material": "agent_authorable",
@@ -653,6 +669,7 @@
     {
       "collection": "pipe_segments",
       "fields": {
+        "condition_set_ref": "agent_authorable",
         "from": "agent_authorable",
         "label": "agent_authorable",
         "material": "agent_authorable",
@@ -674,6 +691,7 @@
     {
       "collection": "pipe_segments",
       "fields": {
+        "condition_set_ref": "agent_authorable",
         "from": "agent_authorable",
         "label": "agent_authorable",
         "material": "agent_authorable",
@@ -695,6 +713,7 @@
     {
       "collection": "pipe_segments",
       "fields": {
+        "condition_set_ref": "agent_authorable",
         "from": "agent_authorable",
         "label": "agent_authorable",
         "material": "agent_authorable",
@@ -716,6 +735,7 @@
     {
       "collection": "pipe_segments",
       "fields": {
+        "condition_set_ref": "agent_authorable",
         "from": "agent_authorable",
         "label": "agent_authorable",
         "material": "agent_authorable",
@@ -737,6 +757,7 @@
     {
       "collection": "pipe_segments",
       "fields": {
+        "condition_set_ref": "agent_authorable",
         "from": "agent_authorable",
         "label": "agent_authorable",
         "material": "agent_authorable",
@@ -758,6 +779,7 @@
     {
       "collection": "pipe_segments",
       "fields": {
+        "condition_set_ref": "agent_authorable",
         "from": "agent_authorable",
         "label": "agent_authorable",
         "material": "agent_authorable",
@@ -779,6 +801,7 @@
     {
       "collection": "pipe_segments",
       "fields": {
+        "condition_set_ref": "agent_authorable",
         "from": "agent_authorable",
         "label": "agent_authorable",
         "material": "agent_authorable",
@@ -800,6 +823,7 @@
     {
       "collection": "pipe_segments",
       "fields": {
+        "condition_set_ref": "agent_authorable",
         "from": "agent_authorable",
         "label": "agent_authorable",
         "material": "agent_authorable",
@@ -821,6 +845,7 @@
     {
       "collection": "pipe_segments",
       "fields": {
+        "condition_set_ref": "agent_authorable",
         "from": "agent_authorable",
         "label": "agent_authorable",
         "material": "agent_authorable",
@@ -842,6 +867,7 @@
     {
       "collection": "pipe_segments",
       "fields": {
+        "condition_set_ref": "agent_authorable",
         "from": "agent_authorable",
         "label": "agent_authorable",
         "material": "agent_authorable",
@@ -863,6 +889,7 @@
     {
       "collection": "pipe_segments",
       "fields": {
+        "condition_set_ref": "agent_authorable",
         "from": "agent_authorable",
         "label": "agent_authorable",
         "material": "agent_authorable",
@@ -884,6 +911,7 @@
     {
       "collection": "pipe_segments",
       "fields": {
+        "condition_set_ref": "agent_authorable",
         "from": "agent_authorable",
         "label": "agent_authorable",
         "material": "agent_authorable",
@@ -905,6 +933,7 @@
     {
       "collection": "pipe_segments",
       "fields": {
+        "condition_set_ref": "agent_authorable",
         "from": "agent_authorable",
         "label": "agent_authorable",
         "material": "agent_authorable",
@@ -926,6 +955,7 @@
     {
       "collection": "pipe_segments",
       "fields": {
+        "condition_set_ref": "agent_authorable",
         "from": "agent_authorable",
         "label": "agent_authorable",
         "material": "agent_authorable",
@@ -947,6 +977,7 @@
     {
       "collection": "pipe_segments",
       "fields": {
+        "condition_set_ref": "agent_authorable",
         "from": "agent_authorable",
         "label": "agent_authorable",
         "material": "agent_authorable",
@@ -968,6 +999,7 @@
     {
       "collection": "pipe_segments",
       "fields": {
+        "condition_set_ref": "agent_authorable",
         "from": "agent_authorable",
         "label": "agent_authorable",
         "material": "agent_authorable",
@@ -989,6 +1021,7 @@
     {
       "collection": "pipe_segments",
       "fields": {
+        "condition_set_ref": "agent_authorable",
         "from": "agent_authorable",
         "label": "agent_authorable",
         "material": "agent_authorable",
@@ -1010,6 +1043,7 @@
     {
       "collection": "pipe_segments",
       "fields": {
+        "condition_set_ref": "agent_authorable",
         "from": "agent_authorable",
         "label": "agent_authorable",
         "material": "agent_authorable",
@@ -1031,6 +1065,7 @@
     {
       "collection": "pipe_segments",
       "fields": {
+        "condition_set_ref": "agent_authorable",
         "from": "agent_authorable",
         "label": "agent_authorable",
         "material": "agent_authorable",
@@ -1308,7 +1343,7 @@
         "provenance": "agent_authorable",
         "restraints": "agent_authorable"
       },
-      "id": "support:RS-LS1"
+      "id": "support:RS-FR1V"
     },
     {
       "collection": "supports",
@@ -1319,7 +1354,7 @@
         "provenance": "agent_authorable",
         "restraints": "agent_authorable"
       },
-      "id": "support:RS-V060"
+      "id": "support:RS-G3"
     },
     {
       "collection": "supports",
@@ -1345,6 +1380,21 @@
       "collection": "supports",
       "fields": {
         "family": "agent_authorable",
+        "label": "agent_authorable",
+        "node": "agent_authorable",
+        "nonlinear.behavior": "agent_authorable",
+        "nonlinear.contact_when": "agent_authorable",
+        "nonlinear.dof": "agent_authorable",
+        "nonlinear.initial_state": "agent_authorable",
+        "provenance": "agent_authorable",
+        "restraints": "agent_authorable"
+      },
+      "id": "support:RS-LO1"
+    },
+    {
+      "collection": "supports",
+      "fields": {
+        "family": "agent_authorable",
         "hanger.constant_load": "agent_authorable",
         "hanger.hanger_type": "agent_authorable",
         "hanger.source_reference": "agent_authorable",
@@ -1360,23 +1410,21 @@
       "collection": "supports",
       "fields": {
         "family": "agent_authorable",
+        "hanger.cold_load": "agent_authorable",
+        "hanger.hanger_type": "agent_authorable",
+        "hanger.hot_load": "agent_authorable",
+        "hanger.installed_load": "agent_authorable",
+        "hanger.mechanics_consumption": "agent_authorable",
+        "hanger.source_reference": "agent_authorable",
+        "hanger.stiffness.dof": "agent_authorable",
+        "hanger.stiffness.value": "agent_authorable",
+        "hanger.travel_range": "agent_authorable",
         "label": "agent_authorable",
         "node": "agent_authorable",
         "provenance": "agent_authorable",
         "restraints": "agent_authorable"
       },
-      "id": "support:RS-FR1V"
-    },
-    {
-      "collection": "supports",
-      "fields": {
-        "family": "agent_authorable",
-        "label": "agent_authorable",
-        "node": "agent_authorable",
-        "provenance": "agent_authorable",
-        "restraints": "agent_authorable"
-      },
-      "id": "support:RS-V140"
+      "id": "support:RS-VS2"
     },
     {
       "collection": "supports",
@@ -1399,17 +1447,6 @@
         "restraints": "agent_authorable"
       },
       "id": "support:RS-V200"
-    },
-    {
-      "collection": "supports",
-      "fields": {
-        "family": "agent_authorable",
-        "label": "agent_authorable",
-        "node": "agent_authorable",
-        "provenance": "agent_authorable",
-        "restraints": "agent_authorable"
-      },
-      "id": "support:RS-G3"
     },
     {
       "collection": "reference_configurations",
@@ -1472,6 +1509,21 @@
         "status": "agent_authorable"
       },
       "id": "load:RS-OPE-REF"
+    },
+    {
+      "collection": "load_cases",
+      "fields": {
+        "analysis_state": "agent_authorable",
+        "condition_use": "agent_authorable",
+        "kind": "agent_authorable",
+        "label": "agent_authorable",
+        "pressure_regions": "agent_authorable",
+        "primitive_loads": "agent_authorable",
+        "provenance": "agent_authorable",
+        "status": "agent_authorable",
+        "test_condition": "agent_authorable"
+      },
+      "id": "load:RS-HYD"
     },
     {
       "collection": "combinations",
@@ -1581,18 +1633,29 @@
     {
       "entities": [],
       "expected_until_then": "—",
-      "family": "Anchors, guides, line stop, vertical supports",
+      "family": "Anchors, guides, vertical supports",
+      "in_tranche_1": true,
+      "row_lane": "—",
+      "state": "in tranche 1"
+    },
+    {
+      "entities": [
+        "support:RS-VS1",
+        "support:RS-VS2"
+      ],
+      "expected_until_then": "solved as linear springs from zero load",
+      "family": "Variable springs RS-VS1 and RS-VS2 as user-stiffness springs",
       "in_tranche_1": true,
       "row_lane": "—",
       "state": "in tranche 1"
     },
     {
       "entities": [],
-      "expected_until_then": "—",
-      "family": "Variable spring as a user-stiffness spring",
-      "in_tranche_1": true,
-      "row_lane": "—",
-      "state": "in tranche 1"
+      "expected_until_then": "the entered loads are review metadata, not applied as preload; the springs carry almost nothing in the cases that do not hold them",
+      "family": "The variable springs' cold load (preload)",
+      "in_tranche_1": false,
+      "row_lane": "DEL-04-11 REQ-014",
+      "state": "pending: the preload law of DEL-04-11 REQ-014 (draft pull request 464)"
     },
     {
       "entities": [
@@ -1626,25 +1689,34 @@
     },
     {
       "entities": [
-        "support:RS-LO1",
+        "support:RS-LO1"
+      ],
+      "expected_until_then": "—",
+      "family": "Lift-off support RS-LO1",
+      "in_tranche_1": true,
+      "row_lane": "—",
+      "state": "in tranche 1"
+    },
+    {
+      "entities": [
         "support:RS-FR1",
         "support:RS-G1"
       ],
-      "expected_until_then": "admitted in the combined test overlay; solved and published unqualified: `NUMERICAL_INTEGRITY_RECOVERY_BASIS_UNQUALIFIED`, quality unresolved (core/product_physics/tests/rt_a3_s6_reference_system.rs; LIM-017)",
-      "family": "Lift-off, friction and gap (RS-LO1, RS-FR1, RS-G1)",
+      "expected_until_then": "absent",
+      "family": "Friction and gap (RS-FR1, RS-G1)",
       "in_tranche_1": false,
-      "row_lane": "RT-A3 increment 4; with the connector, increment 5",
-      "state": "pending"
+      "row_lane": "DEL-04-04 / LIM-019",
+      "state": "pending: the repair of the active-set iteration (LIM-019)"
     },
     {
       "entities": [
         "support:RS-FR1V"
       ],
-      "expected_until_then": "the intended one-way normal source solves in the combined test overlay and is not confirmed: without RS-G1 RS-SUS, RS-OPE and RS-SAM are each `NUMERICAL_INTEGRITY_SENSITIVE` (friction normal source is not a base restraint), with RS-G1 unqualified (core/product_physics/tests/rt_a3_s6_reference_system.rs)",
-      "family": "RS-FR1 with RS-FR1V: lift-off friction shoe pending RT-A3 S7",
+      "expected_until_then": "RS-FR1V solved as a linear vertical support; no one-way support and no friction",
+      "family": "RS-FR1 with RS-FR1V: a friction shoe on a one-way rest",
       "in_tranche_1": false,
-      "row_lane": "fixture adoption (DEL-09-01); the solve admits the one-way source (DEL-04-04 REQ-012)",
-      "state": "interim: RS-FR1V authored as a linear `vertical_support` UZ (Agent 0, 2026-10-31)"
+      "row_lane": "DEL-04-04 / LIM-019",
+      "state": "pending, with RS-FR1 (LIM-019); RS-FR1V is in tranche 1 as an interim linear `vertical_support` UZ"
     },
     {
       "entities": [],
@@ -1652,15 +1724,34 @@
       "family": "RS-SUS, RS-OPE and RS-OPE-REF (thermal; modulus by temperature, or the 20 °C modulus with its stated basis)",
       "in_tranche_1": true,
       "row_lane": "—",
-      "state": "in tranche 1 as linear cases (load/reference-state group)"
+      "state": "in tranche 1 (load/reference-state group); with RS-LO1 in the model each is a nonlinear solve with its own support status (§8)"
     },
     {
       "entities": [],
       "expected_until_then": "basis not recorded",
       "family": "RS-EXP",
       "in_tranche_1": true,
-      "row_lane": "RT-A5 slice 1b / load-cases lane (0.9.0)",
+      "row_lane": "LIM-038",
       "state": "in tranche 1 as a subtraction, RS-OPE-REF - RS-SUS; `difference_basis` pending; on the exact route the declared basis follows after v1.0 (LIM-038)"
+    },
+    {
+      "entities": [],
+      "expected_until_then": "—",
+      "family": "RS-SAM (`boundary_motion` on rigid anchor RS-C)",
+      "in_tranche_1": true,
+      "row_lane": "—",
+      "state": "in tranche 1, on the load/reference-state document beside the temperature state"
+    },
+    {
+      "entities": [
+        "load:RS-HYD",
+        "condition_set:RS-CS1"
+      ],
+      "expected_until_then": "—",
+      "family": "RS-HYD with the test condition set RS-CS1",
+      "in_tranche_1": true,
+      "row_lane": "—",
+      "state": "in tranche 1"
     },
     {
       "entities": [
@@ -1673,19 +1764,11 @@
         "combination:RS-dEQY",
         "combination:RS-dEQZ"
       ],
-      "expected_until_then": "`EXACT_EQUIVALENT_STATIC_LOAD_STATE_UNSUPPORTED`",
-      "family": "RS-WIN, RS-EQX, RS-EQY, RS-EQZ on the document that carries temperature",
+      "expected_until_then": "absent; the exact route solves them on this document, and with them the result is about 81 MiB against the desktop's 64 MiB",
+      "family": "RS-WIN, RS-EQX, RS-EQY, RS-EQZ and their difference combinations",
       "in_tranche_1": false,
-      "row_lane": "#1678 / load-cases lane",
-      "state": "pending"
-    },
-    {
-      "entities": [],
-      "expected_until_then": "—",
-      "family": "RS-SAM (`boundary_motion` on rigid anchor RS-C)",
-      "in_tranche_1": true,
-      "row_lane": "— (plain EX documents: RT-A3)",
-      "state": "in tranche 1, on the load/reference-state document beside the temperature state; it shares #1678's conflict with wind and seismic"
+      "row_lane": "LIM-010",
+      "state": "pending: the desktop's full-result limit (LIM-010)"
     },
     {
       "entities": [
@@ -1694,65 +1777,47 @@
         "combination:RS-OCC-SRSS",
         "combination:RS-OCC-ABS"
       ],
-      "expected_until_then": "not authorable at 0.8.0",
+      "expected_until_then": "absent",
       "family": "RS-EQ-SRSS, RS-EQ-ABS, RS-OCC-SRSS, RS-OCC-ABS",
       "in_tranche_1": false,
-      "row_lane": "RT-A4 / load-cases lane (0.9.0 S1, then its slice)",
-      "state": "pending"
-    },
-    {
-      "entities": [
-        "load:RS-HYD"
-      ],
-      "expected_until_then": "not authorable at 0.8.0",
-      "family": "RS-HYD",
-      "in_tranche_1": false,
-      "row_lane": "RT-A6 / load-cases lane (0.9.0, then its slice)",
-      "state": "pending"
+      "row_lane": "LIM-010",
+      "state": "pending, with the cases above (LIM-010)"
     },
     {
       "entities": [],
-      "expected_until_then": "authored per case at 0.8.0",
-      "family": "Operating condition set",
-      "in_tranche_1": false,
-      "row_lane": "RT-G5 / load-cases lane (0.9.0)",
-      "state": "pending"
-    },
-    {
-      "entities": [],
-      "expected_until_then": "no modal analysis",
+      "expected_until_then": "no modal request",
       "family": "Modal (RS-OPE linearization)",
       "in_tranche_1": false,
-      "row_lane": "RT-A7 / dynamics lane (DEL-04-09, M5 in scope)",
-      "state": "pending"
+      "row_lane": "after v1.0 (LIM-035)",
+      "state": "pending: after v1.0 (LIM-035)"
     },
     {
       "entities": [
         "spectrum:RS-SP1"
       ],
-      "expected_until_then": "no spectrum analysis; `spectra[]` not authorable at 0.8.0",
+      "expected_until_then": "no spectrum and no spectrum request",
       "family": "Response spectrum, RS-SP1",
       "in_tranche_1": false,
-      "row_lane": "RT-A8 / dynamics lane (DEL-04-10, proposed)",
-      "state": "pending"
+      "row_lane": "after v1.0 (LIM-035)",
+      "state": "pending: after v1.0 (LIM-035)"
     },
     {
       "entities": [],
-      "expected_until_then": "no sizing procedure",
+      "expected_until_then": "no sizing request",
       "family": "Hanger sizing and table",
       "in_tranche_1": false,
-      "row_lane": "RT-A11 / DEL-04-11",
-      "state": "pending"
+      "row_lane": "DEL-04-11",
+      "state": "pending: stated in §8.8, adopted with the last regeneration"
     },
     {
       "entities": [
         "support:RS-SN1"
       ],
-      "expected_until_then": "`SNUBBER_DYNAMIC_ONLY_UNSUPPORTED` on every static solve; not authorable at 0.8.0",
+      "expected_until_then": "`SNUBBER_DYNAMIC_ONLY_UNSUPPORTED` on every static solve",
       "family": "Snubber RS-SN1 (RS-110, UX, rigid)",
       "in_tranche_1": false,
-      "row_lane": "RT-A8 / dynamics lane (DEL-04-10 slice: static solves ignore a snubber)",
-      "state": "pending"
+      "row_lane": "after v1.0 (LIM-035)",
+      "state": "pending: after v1.0 (LIM-035)"
     }
   ],
   "pending_inputs": [],
@@ -1761,7 +1826,8 @@
       "load:RS-SUS",
       "load:RS-OPE",
       "load:RS-SAM",
-      "load:RS-OPE-REF"
+      "load:RS-OPE-REF",
+      "load:RS-HYD"
     ],
     "generator": "self-weight generator (self_weight.rs), captured in self_weight_capture.json",
     "gravity": {

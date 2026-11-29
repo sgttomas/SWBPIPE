@@ -193,10 +193,11 @@ checks of `validation/references/rt_g5_s2_conditions/` (restrained and free
 thermal expansion, cantilevers under added weight and wind from conditions)
 verify the connected resolution against hand formulas.
 
-## Hydrostatic Test Reference And Device Replacement (Design)
+## Hydrostatic Test Reference And Device Replacement
 
-The hydrotest contract in DEL-05-01 is a design, not
-current solver admission. Its reference is the authored model geometry: a held
+The hydrotest contract in DEL-05-01 is solved on the exact route: a load case
+declaring a hydrostatic test condition is admitted there and refused on the
+pressure-free route. Its reference is the authored model geometry: a held
 device has zero global displacement or rotation from that geometry, even when
 the node's plant coordinates are nonzero. No preceding solved state or spring
 load metadata supplies another datum. Holding replaces the device, suppressing
@@ -211,8 +212,8 @@ creation of another target case and inspection under a scratch case name; the
 name of that temporary target does not choose a fluid density. No-use inputs
 retain their section-density mechanics and dependency bytes. Test pressure is
 explicit user input. No code-derived test factor, acceptance tolerance or code
-compliance follows from a marked test result. The full saved/reopened workflow
-and shared hydrotest/static-seismic ledger remain implementation prerequisites.
+compliance follows from a marked test result. A held test case beside static
+seismic cases in one saved document is not yet shown (DEL-05-01).
 
 ## What The Global Model Does Not Decide
 
