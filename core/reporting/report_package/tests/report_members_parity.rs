@@ -1490,11 +1490,21 @@ fn by_handle_c_every_member_of_the_binding_is_classified() {
             "manifest" => assert_eq!(reads, pointer == "/solver_basis/settings", "{name}"),
             "record" if record_read_by_web_view.contains(&pointer) => assert!(reads, "{name}: classified as read by the web view's builder, which does not read it"),
             "record" => assert!(record_read_by_none.contains(&pointer) && !reads, "{name}: classified as read by none, which the web view's builder reads"),
-            other => panic!("{name}: an admitted change of the {other}"),
+            // A change of both the manifest and the record that the desktop admits and the
+            // native facts refuse on purpose: it is one of the named differences, with a
+            // native refusal (`by_handle_e`); which members the web view reads is not this
+            // class's question.
+            "both" => {
+                assert!(entry["code"].is_null(), "{name}: a both-sides change the desktop refuses");
+                let named = named_single_differences().into_iter().find(|(run, found, _, _)| (*run == "*" || *run == "plain") && *found == name);
+                assert!(named.is_some_and(|(_, _, code, _)| code.is_some()), "{name}: a both-sides change the desktop admits that is no named native refusal");
+            }
+            other => panic!("{name}: an admitted change of a kind no class names ({other})"),
         }
         checked += 1;
     }
-    assert_eq!(checked, 23);
+    // Every entry of the committed file that states web_view_reads.
+    assert_eq!(checked, 24);
     let mut seen = std::collections::BTreeSet::new();
     for run in recorded_runs() {
         let committed = facts_of(&run, &run.model, &run.source, &run.run_record, &run.input_manifest).unwrap();
@@ -1838,6 +1848,37 @@ fn code_of(outcome: &Result<impl Sized, String>) -> Option<String> {
     outcome.as_ref().err().map(|error| error.split(':').next().unwrap().trim().to_string())
 }
 
+const OWN_CHECKSUM: &str = "the record's own checksum is the caller's (verifyAnalysisRunRecord; analysis_run_v03_validate::verify_record)";
+const RECORD_CONTRACT: &str = "validateAnalysisRunV03's record contract check is the caller's (analysis_run_v03_validate::validate_v03)";
+const MODEL_PAYLOAD: &str = "the desktop throws an unnamed TypeError reading the payload's project id; the facts refuse the same manifest by name";
+
+/// The single changes of `desktop_refusals.json` the native facts answer otherwise than
+/// the desktop, on purpose: (run, "*" for every run; change; the native code, None for an
+/// admission; the reason).
+fn named_single_differences() -> Vec<(&'static str, &'static str, Option<&'static str>, &'static str)> {
+    vec![
+        ("*", "record /analysis_run/hashes/0/algorithm = \"invented-other-value\"", None, OWN_CHECKSUM),
+        ("*", "record /analysis_run/hashes/0/canonicalization = \"invented-other-value\"", None, OWN_CHECKSUM),
+        ("*", "record /analysis_run/hashes/0/payload_scope = \"invented-other-value\"", None, OWN_CHECKSUM),
+        ("*", "record /analysis_run/hashes/0/payload_ref = \"invented-other-value\"", Some("REPORT-USER-RELEASE-BASIS-INVALID"), "the record's own checksum is the caller's; the document base refuses the unreadable reference it would copy into the document"),
+        ("*", "record /run_contract_status = \"invented-other-value\"", None, RECORD_CONTRACT),
+        ("*", "manifest /model_basis/model_payload = \"invented-other-value\"", Some("INPUT-MANIFEST-HASH-MISMATCH"), MODEL_PAYLOAD),
+        ("*", "both sides solver build ref = \"\"", Some("CURRENT_SOLVER_BINDING_MISMATCH"), "stricter where both sides lack the member: the facts require the build reference as text, so the envelope never states a blank one"),
+        ("plain", "custody native_job_id = \" \"", Some("REPORT-EXACT-ADMISSION-BINDING-MISMATCH"), "the plain route's desktop builds no admission and reads no custody; the facts carry an admission on every route and check its custody's form"),
+    ]
+}
+
+/// The pairs of `desktop_refusals.json` the native facts answer otherwise than the desktop,
+/// each with its one exact native answer and its reason: (run; first change; second change;
+/// the native code; the reason).
+fn named_pair_differences() -> Vec<(&'static str, &'static str, &'static str, Option<&'static str>, &'static str)> {
+    vec![
+        ("*", "manifest /model_basis/model_payload = \"invented-other-value\"", "manifest /model_basis/model_ref = \"invented-other-value\"", Some("INPUT-MANIFEST-HASH-MISMATCH"), MODEL_PAYLOAD),
+        ("*", "record /analysis_run/hashes/0/algorithm = \"invented-other-value\"", "record /run_contract_status = \"invented-other-value\"", None, "both changes are the caller's checks (the record's own checksum and validateAnalysisRunV03's contract), neither of which the facts make"),
+        ("*", "record /run_contract_status = \"invented-other-value\"", "record /analysis_run/diagnostics/0/source_annotation/message = \"invented changed\"", Some("ANALYSIS_SOURCE_DIAGNOSTICS_MISMATCH"), "the desktop's contract check, first, is the caller's (validate_v03); the facts refuse the changed diagnostic, which comes next"),
+    ]
+}
+
 /// Item 3 of the second round: the desktop's own answers. For every entry of
 /// `desktop_refusals.json` (each named change of the session alone, and the pairs the
 /// desktop's own order gives), the native facts give the desktop's code, and the
@@ -1863,21 +1904,10 @@ fn by_handle_e_the_desktops_answers_are_the_facts() {
     }
     // The named differences: a change the desktop answers with a check that is the named
     // caller's here, or that the desktop does not name. Each: the native answer and why.
-    // Keyed by run ("*" for every run) and change.
-    const OWN_CHECKSUM: &str = "the record's own checksum is the caller's (verifyAnalysisRunRecord; analysis_run_v03_validate::verify_record)";
-    let differences: BTreeMap<(&str, &str), (Option<&str>, &str)> = BTreeMap::from([
-        (("*", "record /analysis_run/hashes/0/algorithm = \"invented-other-value\""), (None, OWN_CHECKSUM)),
-        (("*", "record /analysis_run/hashes/0/canonicalization = \"invented-other-value\""), (None, OWN_CHECKSUM)),
-        (("*", "record /analysis_run/hashes/0/payload_scope = \"invented-other-value\""), (None, OWN_CHECKSUM)),
-        (("*", "record /analysis_run/hashes/0/payload_ref = \"invented-other-value\""), (Some("REPORT-USER-RELEASE-BASIS-INVALID"), "the record's own checksum is the caller's; the document base refuses the unreadable reference it would copy into the document")),
-        (("*", "record /run_contract_status = \"invented-other-value\""), (None, "validateAnalysisRunV03's record contract check is the caller's (analysis_run_v03_validate::validate_v03)")),
-        (("*", "manifest /model_basis/model_payload = \"invented-other-value\""), (Some("INPUT-MANIFEST-HASH-MISMATCH"), "the desktop throws an unnamed TypeError reading the payload's project id; the facts refuse the same manifest by name")),
-        (("*", "both sides solver build ref = \"\""), (Some("CURRENT_SOLVER_BINDING_MISMATCH"), "stricter where both sides lack the member: the facts require the build reference as text, so the envelope never states a blank one")),
-        (("plain", "custody native_job_id = \" \""), (Some("REPORT-EXACT-ADMISSION-BINDING-MISMATCH"), "the plain route's desktop builds no admission and reads no custody; the facts carry an admission on every route and check its custody's form")),
-    ]);
-    fn difference<'d>(differences: &'d BTreeMap<(&str, &str), (Option<&str>, &str)>, run: &str, name: &str) -> Option<&'d (Option<&'d str>, &'d str)> {
-        differences.iter().find(|((found_run, found_name), _)| (*found_run == run || *found_run == "*") && *found_name == name).map(|(_, value)| value)
-    }
+    let singles_named = named_single_differences();
+    let pairs_named = named_pair_differences();
+    let single_difference = |run: &str, name: &str| singles_named.iter().find(|(found_run, found, _, _)| (*found_run == run || *found_run == "*") && *found == name);
+    let pair_difference = |run: &str, first: &str, second: &str| pairs_named.iter().find(|(found_run, a, b, _, _)| (*found_run == run || *found_run == "*") && *a == first && *b == second);
     let mut met = std::collections::BTreeSet::new();
     let base_codes = ["CURRENT_RUN_BINDING_MISMATCH", "ANALYSIS_SOURCE_DIAGNOSTICS_MISMATCH"];
     let mut singles: BTreeMap<(String, String), Option<String>> = BTreeMap::new();
@@ -1906,21 +1936,32 @@ fn by_handle_e_the_desktops_answers_are_the_facts() {
             };
             let native = code_of(&report_facts(&inputs));
             let what = format!("{run_name}: {names:?}");
-            // The expected native answer: the desktop's, or a named difference's.
-            let expected: Vec<Option<String>> = if names.len() == 1 {
-                if let Some((code, reason)) = difference(&differences, run_name, names[0]) {
-                    met.insert((run_name.to_string(), names[0].to_string()));
-                    eprintln!("named difference, {run_name}: {}: desktop {desktop:?}, native {code:?}: {reason}", names[0]);
-                }
-                vec![difference(&differences, run_name, names[0]).map_or(desktop.clone(), |(code, _)| code.map(str::to_string))]
-            } else if names.iter().any(|name| difference(&differences, run_name, name).is_some()) {
-                // A pair with a named difference: the native answer is either change's own.
-                names.iter().map(|name| singles[&(run_name.to_string(), name.to_string())].clone()).collect()
+            // The one expected native answer: the desktop's, unless the entry is itself a
+            // named difference, which has its own exact answer and reason.
+            let named = if names.len() == 1 {
+                single_difference(run_name, names[0]).map(|(_, _, code, reason)| (*code, *reason))
             } else {
-                vec![desktop.clone()]
+                pair_difference(run_name, names[0], names[1]).map(|(_, _, _, code, reason)| (*code, *reason))
             };
-            if !expected.contains(&native) {
+            let expected: Option<String> = match named {
+                Some((code, reason)) => {
+                    met.insert((run_name.to_string(), names.join(" + ")));
+                    eprintln!("named difference, {run_name}: {}: desktop {desktop:?}, native {code:?}: {reason}", names.join(" + "));
+                    code.map(str::to_string)
+                }
+                None => desktop.clone(),
+            };
+            if native != expected {
                 failures.push(format!("{what}: desktop {desktop:?}, native {native:?}, expected {expected:?}"));
+            }
+            // An admission is never the answer to a pair one of whose changes the facts
+            // refuse on their own.
+            if names.len() == 2 && expected.is_none() {
+                for name in &names {
+                    if let Some(Some(alone)) = singles.get(&(run_name.to_string(), name.to_string())) {
+                        failures.push(format!("{what}: expected an admission, but the facts refuse {name} alone ({alone})"));
+                    }
+                }
             }
             if names.len() == 1 {
                 singles.insert((run_name.to_string(), names[0].to_string()), native.clone());
@@ -1941,10 +1982,11 @@ fn by_handle_e_the_desktops_answers_are_the_facts() {
     }
     assert!(failures.is_empty(), "{} of the desktop's answers differ:\n{}", failures.len(), failures.join("\n"));
     // Every named difference is met by an entry, on each run it names.
-    for (run, name) in differences.keys() {
-        let runs_named: Vec<&String> = if *run == "*" { runs.keys().collect() } else { runs.keys().filter(|found| found.as_str() == *run).collect() };
+    let keys: Vec<(&str, String)> = singles_named.iter().map(|(run, name, _, _)| (*run, name.to_string())).chain(pairs_named.iter().map(|(run, a, b, _, _)| (*run, format!("{a} + {b}")))).collect();
+    for (run, key) in keys {
+        let runs_named: Vec<&String> = if run == "*" { runs.keys().collect() } else { runs.keys().filter(|found| found.as_str() == run).collect() };
         for found in runs_named {
-            assert!(met.contains(&(found.clone(), name.to_string())), "{found}: {name}: a named difference no entry meets");
+            assert!(met.contains(&(found.clone(), key.clone())), "{found}: {key}: a named difference no entry meets");
         }
     }
     eprintln!("desktop answers held: {} single, {} pair, {} by the base and stream", counted.0, counted.1, counted.2);

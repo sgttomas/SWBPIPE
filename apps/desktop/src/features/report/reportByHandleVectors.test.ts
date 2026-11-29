@@ -223,13 +223,21 @@ function membersOf(value: Json, prefix: string, skip: readonly string[] = []): s
 /** The changes tried on a session: the targeted faults first (so that each code's first change is
  * a targeted one), then every member of the record (top level, `analysis_run`, its
  * reproducibility, its two checksums, a row reference) and the manifest replaced in turn. */
+/** An aggregate numerical quality that contradicts the source's case (the reader refuses it,
+ * `NUMERICAL_AGGREGATE_CONTRADICTION`): `sensitive` over checks that passed, or `checks_passed`
+ * where the source's aggregate is already `sensitive`, so that the change is one on every run. */
+function aggregateContradiction(session: Session): Change {
+  const value = session.result.numerical_quality?.status === "sensitive" ? "checks_passed" : "sensitive";
+  return { name: `source numerical_quality.status = ${value}`, ops: [{ target: "source", pointer: "/numerical_quality/status", value }] };
+}
+
 function catalogue(session: Session): Change[] {
   const record = session.analysisRun, manifest = session.inputManifest.manifest;
   const r = (pointer: string, value: Json): Change => ({ name: `record ${pointer} = ${JSON.stringify(value)}`, ops: [{ target: "record", pointer, value }] });
   const m = (pointer: string, value: Json): Change => ({ name: `manifest ${pointer} = ${JSON.stringify(value)}`, ops: [{ target: "manifest", pointer, value }] });
   const otherMode = manifest.solver_basis.solver_mode === "sparse_interactive" ? "dense_scrutiny" : "sparse_interactive";
   const changes: Change[] = [
-    { name: "source numerical_quality.status = sensitive", ops: [{ target: "source", pointer: "/numerical_quality/status", value: "sensitive" }] },
+    aggregateContradiction(session),
     r("/analysis_run/diagnostics/0/source_annotation/message", "invented changed"),
     r("/analysis_run/load_basis_refs", []),
     r("/analysis_run/professional_boundary/human_review_required", false),
@@ -467,12 +475,12 @@ describe("report by handle vectors (DEL-08-01)", () => {
       ["record /analysis_run/diagnostics/0/source_annotation/message = \"invented changed\"", "record /analysis_run/professional_boundary/human_review_required = false"],
       ["record /analysis_run/diagnostics/0/source_annotation/message = \"invented changed\"", "record /analysis_run/run_id = \"run:other-invented-run\""],
     ];
-    const aggregateBlankMode: [string, string] = ["source numerical_quality.status = sensitive", "manifest /solver_basis/solver_mode = \"\""];
+    const aggregateBlankMode = (session: Session): [string, string] => [aggregateContradiction(session).name, "manifest /solver_basis/solver_mode = \"\""];
     const diagnosticBlankJob: [string, string] = ["record /analysis_run/diagnostics/0/source_annotation/message = \"invented changed\"", "custody native_job_id = \" \""];
-    const plainRefusals = await refusalEntries("plain", plain, false, [...reviewed, aggregateBlankMode]);
-    const exactRefusals = await refusalEntries("exact", exactSession, true, [...reviewed, aggregateBlankMode, diagnosticBlankJob]);
+    const plainRefusals = await refusalEntries("plain", plain, false, [...reviewed, aggregateBlankMode(plain)]);
+    const exactRefusals = await refusalEntries("exact", exactSession, true, [...reviewed, aggregateBlankMode(exactSession), diagnosticBlankJob]);
     // The pressure-free Timoshenko render request's session (above), which takes the admission.
-    const pfRefusals = await refusalEntries("pf_timoshenko", pfSession, true, [...reviewed, aggregateBlankMode, diagnosticBlankJob]);
+    const pfRefusals = await refusalEntries("pf_timoshenko", pfSession, true, [...reviewed, aggregateBlankMode(pfSession), diagnosticBlankJob]);
     const custody = (session: Session) => ({
       native_job_id: deliveredMechanicsResultJob(session.result),
       received_bytes_sha256: createHash("sha256").update(session.bytes).digest("hex"),

@@ -717,7 +717,10 @@ pub fn received_result_document_base(model: &Value, source: &Value, run_record: 
 /// [`received_result_document_base`] gives, so a run with an excluded
 /// rule-pack reference has its document too. For tests and small results;
 /// a host that holds a result of ordinary size takes the streamed form
-/// ([`streamed_result_document`]), which never holds the document.
+/// ([`streamed_result_document`]), which never holds the document. It reads
+/// the source's run id (for the received-carrier origin) before the base
+/// checks the report identity, so a source with no run id refuses under the
+/// basis name (`REPORT-USER-RELEASE-BASIS-INVALID`), not the route's.
 pub fn received_result_document(model: &Value, source: &Value, run_record: &Value, manifest_ref: &str, solver_basis: &Value) -> Result<Value, String> {
     let origin = current_received_origin(model, source, manifest_ref)?;
     let base = received_result_document_base(model, source, run_record, manifest_ref, solver_basis)?;
@@ -733,6 +736,11 @@ pub fn received_result_document(model: &Value, source: &Value, run_record: &Valu
 /// without the document ever being one value; its second emission writes
 /// the document's canonical bytes to a stage. It borrows `source`, refuses
 /// where and as `derive_document` refuses, and holds a few facts per row.
+///
+/// Like [`received_result_document`], it reads the source's run id (for the
+/// received-carrier origin) before the base checks the report identity, so a
+/// source with no run id refuses under the basis name
+/// (`REPORT-USER-RELEASE-BASIS-INVALID`), not the route's.
 pub fn streamed_result_document<'a>(
     model: &Value,
     source: &'a Value,
@@ -856,10 +864,14 @@ fn is_lower_hex_64(text: &str) -> bool {
 /// and [`result_coordinate_systems`] directly.
 ///
 /// What the caller must have established, because these facts do not:
-/// - that the run record is the one the session recorded, whole: its own
-///   checksum (`verifyAnalysisRunRecord`) and the rest of
-///   `validateAnalysisRunV03`, whose native forms are the desktop host's
+/// - that the run record is intact and well formed: its own checksum
+///   (`verifyAnalysisRunRecord`) and the rest of `validateAnalysisRunV03`,
+///   whose native forms are the desktop host's
 ///   `analysis_run_v03_validate::verify_record` and `validate_v03`;
+/// - that the run record is the session's own record, which those two
+///   validators do not establish: a record re-sealed with another run name
+///   passes both, and the report reads that name. The caller takes the record
+///   from the session's own custody, or checks it against a digest it trusts;
 /// - that the source is the bytes the custody's job delivered, the model the
 ///   text it was sent and the custody's solver mode the one the host's
 ///   registry captured (`hasNativeMechanicsInvocation`, the host's
