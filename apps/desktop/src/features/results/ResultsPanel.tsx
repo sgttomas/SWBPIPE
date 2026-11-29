@@ -1,4 +1,4 @@
-import { isNativeAnalysisRun, isNativeResult, nativeCustody, resultRowCount, resultUnits as resultUnitsOf, type SessionAnalysisRun, type SessionResult } from "../../services/nativeResult";
+import { isNativeAnalysisRun, isNativeResult, lookupNativeRows, nativeCustody, resultRowCount, resultUnits as resultUnitsOf, type SessionAnalysisRun, type SessionResult } from "../../services/nativeResult";
 import { pressureElongationLabel } from "./pressureElongationLabel";
 import { viewFingerprint, viewIdentityText } from "./viewIdentity";
 import { NativeResultsPanel } from "./NativeResultsPanel";
@@ -9,7 +9,7 @@ import { recordedTableLabel, type RecordedBinding } from "../../services/recorde
 import { KnownSemanticNotices } from "./KnownSemanticNotices";
 import { resultRowLabel } from "./knownSemanticLimitations";
 import { componentBodyNotice } from "./componentBody";
-import { hangerPreloadStanding } from "./hangerPreload";
+import { ResultQualifications } from "./ResultQualifications";
 import { retainedPrecisionStandingText } from "./retainedPrecisionStanding";
 import type { ReactNode } from "react";
 import { QuantityReadout, useDisplayQuantityResolver, type DisplaySourceQuantity } from "../display-units";
@@ -38,11 +38,14 @@ import {
   navigatorEntities,
   navigatorKeyStep,
   rowCaseKey,
+  rowCaseLabel,
   stepIndex,
   type NavigatorAxis,
   type NavigatorCase
 } from "./resultsNavigator";
 import { RotationGroupNote } from "./sectionRotationNote";
+import { sortResultRows, type ResultSortOrder } from "./resultSort";
+import { BreakableRef, ResultExactValueNote, ResultSortControl, ResultStandingDisclosure, ResultValueReadout, resultPageText, storedValueText } from "./resultTableParts";
 
 export const RESULT_PAGE_SIZE_OPTIONS = [50, 100, 200] as const;
 export const DEFAULT_RESULT_PAGE_SIZE = RESULT_PAGE_SIZE_OPTIONS[0];
@@ -126,9 +129,13 @@ function FullResultsPanel({
   exportAnalysisRun = null,
   recordedTableRead = null,
   runIdentityKey = null,
-  supportModel = null
+  supportModel = null,
+  headline = null
 }: {
   result: MechanicsResult | null;
+  /** The headline numbers (`ResultsHeadline`), shown under the numerical-health line, above the
+   * standing statement's disclosure; none for a historical run. */
+  headline?: ReactNode;
   /** a reopened run recorded before RT-A4 names the registry table it was
    * read under; the panel then classifies and states it as read under that table,
    * labelled as-recorded (historical evidence only, never a current standing). Absent
@@ -189,6 +196,9 @@ function FullResultsPanel({
     });
   }
   const [pageSize, setPageSize] = useState<number>(DEFAULT_RESULT_PAGE_SIZE);
+  // The table's order (`resultSort.ts`): a view of the admitted rows, never a filter; the CSV
+  // keeps publication order.
+  const [sortOrder, setSortOrder] = useState<ResultSortOrder>("publication");
   const [appliedRequest, setAppliedRequest] = useState<number | null>(null);
   // Held with the view it was asked for, as the page is: another run shows every kind.
   const [requestedKind, setKindFilter] = useState<{ viewKey: string | null; kind: string; withheld: Readonly<Record<string, string>> } | null>(null);
@@ -229,9 +239,10 @@ function FullResultsPanel({
     if (selectionOnlyWithoutEntity) return [];
     return navigatorRows.filter((item) => selectionFilterId === null || item.entity_ref === selectionFilterId);
   }, [navigatorRows, selectionFilterId, selectionOnlyWithoutEntity]);
+  const orderedResults = useMemo(() => sortResultRows(filteredResults, sortOrder), [filteredResults, sortOrder]);
   const page = useMemo(
-    () => paginateResults(filteredResults, pageIndex, pageSize),
-    [filteredResults, pageIndex, pageSize]
+    () => paginateResults(orderedResults, pageIndex, pageSize),
+    [orderedResults, pageIndex, pageSize]
   );
   const groups = result && labels ? groupResults(page.items, labels) : [];
   // Dispatch once per render; the row labels apply to preview-physics-2 and its successor only.
@@ -267,6 +278,7 @@ function FullResultsPanel({
       withheld: kindFilter?.withheld[item.id] ?? "",
       componentBody: item.component_body ? `reference section of component body ${item.component_body.component_ref}` : "",
       entity: item.entity_ref,
+      caseLabel: rowCaseLabel(item),
       location: item.metadata?.location ?? "summary",
       frame: frameLabel(resultFrame(item)),
       quantity,
@@ -287,9 +299,14 @@ function FullResultsPanel({
   useEffect(() => {
     setPageIndex((current) => Math.min(current, page.pageCount - 1));
   }, [page.pageCount]);
-  // A new selected entity starts its rows at page 1.
+  // A new selected entity starts its rows at page 1, unless a navigator step chose that entity and
+  // the page its row is on in the table's order (`follow`).
+  const stepPage = useRef<{ entity: string; page: number } | null>(null);
   useEffect(() => {
-    if (selectionFilterId !== null) setPageIndex(0);
+    if (selectionFilterId === null) return;
+    const pending = stepPage.current;
+    stepPage.current = null;
+    setPageIndex(pending && pending.entity === selectionFilterId ? pending.page : 0);
   }, [selectionFilterId]);
 
   function handleFilterChange(value: string) {
@@ -315,14 +332,19 @@ function FullResultsPanel({
   // The navigator's support or element: the one a step chose, else the session's. A newly
   // selected result row, or a new selection, made anywhere moves it; a new run clears it.
   const selectedRow = selectedResultId && result ? result.results.find((row) => row.id === selectedResultId) ?? null : null;
-  const [tracked, setTracked] = useState(() => ({ entity: selectedRow?.entity_ref ?? selectionEntityId, selection: selectionEntityId, resultId: selectedResultId, viewKey }));
+  // `fromSelection`: the entity is the model selection made elsewhere, not a step or a result row,
+  // so where it has no rows the stepper shows none chosen rather than that selection.
+  const [tracked, setTracked] = useState(() => ({ entity: selectedRow?.entity_ref ?? selectionEntityId, fromSelection: !selectedRow, selection: selectionEntityId, resultId: selectedResultId, viewKey }));
   let navEntity = tracked.entity;
+  let navFromSelection = tracked.fromSelection;
   if (tracked.selection !== selectionEntityId || tracked.resultId !== selectedResultId || tracked.viewKey !== viewKey) {
     let entity = tracked.viewKey !== viewKey ? null : tracked.entity;
-    if (tracked.resultId !== selectedResultId && selectedRow) entity = selectedRow.entity_ref;
-    else if (tracked.selection !== selectionEntityId) entity = selectionEntityId;
+    let fromSelection = tracked.viewKey !== viewKey ? false : tracked.fromSelection;
+    if (tracked.resultId !== selectedResultId && selectedRow) { entity = selectedRow.entity_ref; fromSelection = false; }
+    else if (tracked.selection !== selectionEntityId) { entity = selectionEntityId; fromSelection = true; }
     navEntity = entity;
-    setTracked({ entity, selection: selectionEntityId, resultId: selectedResultId, viewKey });
+    navFromSelection = fromSelection;
+    setTracked({ entity, fromSelection, selection: selectionEntityId, resultId: selectedResultId, viewKey });
   }
   const entities = useMemo(() => navigatorEntities(navigatorRows), [navigatorRows]);
   const currentRow = selectedRow && selectedRow.entity_ref === navEntity && navigatorRows.includes(selectedRow)
@@ -353,8 +375,14 @@ function FullResultsPanel({
       }
       return;
     }
-    setTracked((current) => ({ ...current, entity }));
-    setPageIndex(selectionOnly ? 0 : Math.floor(at / pageSize));
+    setTracked((current) => ({ ...current, entity, fromSelection: false }));
+    // The row's page in the table's order (publication order, or by value). With "Selected entity
+    // only" the table lists the entity's rows alone (the selection moves to it with the row).
+    const listed = selectionOnly ? rows.filter((row) => row.entity_ref === entity) : rows;
+    const position = sortOrder === "publication" ? listed.indexOf(rows[at]) : sortResultRows(listed, sortOrder).indexOf(rows[at]);
+    const page = Math.floor(position / pageSize);
+    if (selectionOnly) stepPage.current = { entity: entity!, page };
+    setPageIndex(page);
     setReveal({ rowId: rows[at].id, focus: focus !== null });
     onSelectResult(rows[at].id);
   }
@@ -417,7 +445,12 @@ function FullResultsPanel({
             <p className="numerical-health-header-line" data-testid="numerical-health-header-line"><NumericalHealthBadgeText badge={health.badge} text={health.headline} testId="numerical-health-header" />{health.outputSentence ? <>. <span data-testid="numerical-health-output-sentence">{health.outputSentence}</span></> : null}</p>
           ) : null}
           {health ? <NumericalHealthDetail health={health} resolveCauseLocation={resolveCauseLocation} onSelectCauseLocation={onSelectCauseLocation} onShowDiagnostic={onShowDiagnostic} /> : null}
-          <p className="result-standing" data-testid="numerical-result-standing">{recordedTableRead ? `${recordedTableLabel(recordedTableRead)}. ` : null}{route === "unsupported" ? "Unsupported numerical contract; historical values only. Needs recompute." : isRetainedRoute(route) ? retainedPrecisionStandingText(result) : route === "pressure_source" ? <StandingStatement lead={`${ordinarySolveLead(result, gatedState(health))} Producer recovery receipt: ${(result.source_block_recovery as {body:{status:string}}).body.status}.`} limitations={result.formulation_basis!.limitations} close="Current use is checked separately against the actual invocation and complete result evidence. Numerical checks do not establish engineering correctness." /> : <StandingStatement lead={numericalHealthLead(result, gatedState(health))} limitations={result.formulation_basis!.limitations} close="Numerical checks do not establish engineering correctness." />}{hangerPreloadStanding(result) ? ` ${hangerPreloadStanding(result)}` : null}</p>
+          {headline}
+          {/* REQ-006: what qualifies the listed numbers stays in view, with or without a headline. */}
+          <ResultQualifications result={result as never} />
+          <ResultStandingDisclosure fold={!recordedTableRead && route !== "unsupported" && !isRetainedRoute(route)} limitations={result.formulation_basis?.limitations?.length ?? null}>
+          <p className="result-standing" data-testid="numerical-result-standing">{recordedTableRead ? `${recordedTableLabel(recordedTableRead)}. ` : null}{route === "unsupported" ? "Unsupported numerical contract; historical values only. Needs recompute." : isRetainedRoute(route) ? retainedPrecisionStandingText(result) : route === "pressure_source" ? <StandingStatement lead={`${ordinarySolveLead(result, gatedState(health))} Producer recovery receipt: ${(result.source_block_recovery as {body:{status:string}}).body.status}.`} limitations={result.formulation_basis!.limitations} close="Current use is checked separately against the actual invocation and complete result evidence. Numerical checks do not establish engineering correctness." /> : <StandingStatement lead={numericalHealthLead(result, gatedState(health))} limitations={result.formulation_basis!.limitations} close="Numerical checks do not establish engineering correctness." />}</p>
+          </ResultStandingDisclosure>
           {/* REQ-023: where no indicator is shown, the line standing in its place carries the boundary sentence once. */}
           {!health && route !== "unsupported" && !isRetainedRoute(route) ? <p data-testid="numerical-health-boundary">{BOUNDARY_SENTENCE}</p> : null}
           <KnownSemanticNotices result={result} testIdPrefix="results" recordedTableRead={recordedTableRead} />
@@ -443,6 +476,8 @@ function FullResultsPanel({
             frameCounts={frameCounts}
             frameFilter={activeFrame}
             onFrameFilterChange={(value) => { setFrameFilter(value); setPageIndex(0); }}
+            sortOrder={sortOrder}
+            onSortOrderChange={(value) => { setSortOrder(value); setPageIndex(0); }}
           />
           {kindFilter ? (
             <p className="results-kind-filter" data-testid="results-kind-filter">
@@ -457,6 +492,7 @@ function FullResultsPanel({
             caseKey={activeCase}
             entities={entities}
             entity={navEntity}
+            entityFromSelection={navFromSelection}
             currentRowId={currentRow?.id ?? null}
             rowCount={filteredResults.length}
             selectionOnlyWithoutEntity={selectionOnlyWithoutEntity}
@@ -493,15 +529,17 @@ function FullResultsPanel({
                   <h3>{group.title}</h3>
                   <RotationGroupNote group={group.title} result={result} />
                   <CsvExportControl tableLabel={`${group.title} results`} testId={`result-group-${group.title.toLowerCase()}-export-csv`} build={() => exportGroup(group.title)} />
+                  <ResultExactValueNote />
                   <table data-csv-export={resultGroupCsvKind(group.title)}>
                     <thead>
                       <tr>
                         <th>ID</th>
                         <th>Entity</th>
+                        <th title="The load case or combination the row belongs to">Case</th>
                         <th>Location</th>
                         <th title="The coordinate frame the row's value is stated in, as the row states it">Frame</th>
-                        <th>Value</th>
-                        <th>Entered source</th>
+                        <th className="result-value-cell" title="Six significant digits, in the display units chosen; the exact stored value is in Entered source">Value</th>
+                        <th className="result-entered-col">Entered source</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -520,15 +558,16 @@ function FullResultsPanel({
                           }}
                           tabIndex={0}
                         >
-                          <td>{item.id}<small> {labels!.category(item)}</small>{labelSource && resultRowLabel(item, labelSource, recordedTableRead) ? <small data-testid={`result-row-label-${item.id}`}> {resultRowLabel(item, labelSource, recordedTableRead)}</small> : null}<RowHealthBadge health={health} item={item} />{kindFilter?.withheld[item.id] ? <small data-testid={`result-row-withheld-${item.id}`}> {kindFilter.withheld[item.id]}</small> : null}{item.component_body ? <small data-testid={`result-row-component-body-${item.id}`}> reference section of component body {item.component_body.component_ref}</small> : null}</td>
-                          <td>{item.entity_ref}</td>
+                          <td className="result-id-cell"><BreakableRef text={item.id} /><small> {labels!.category(item)}</small>{labelSource && resultRowLabel(item, labelSource, recordedTableRead) ? <small data-testid={`result-row-label-${item.id}`}> {resultRowLabel(item, labelSource, recordedTableRead)}</small> : null}<RowHealthBadge health={health} item={item} />{kindFilter?.withheld[item.id] ? <small data-testid={`result-row-withheld-${item.id}`}> {kindFilter.withheld[item.id]}</small> : null}{item.component_body ? <small data-testid={`result-row-component-body-${item.id}`}> reference section of component body {item.component_body.component_ref}</small> : null}</td>
+                          <td className="result-entity-cell"><BreakableRef text={item.entity_ref} /></td>
+                          <td className="result-case-cell" data-testid={`result-row-case-${item.id}`}><BreakableRef text={rowCaseLabel(item)} colons={false} /></td>
                           <td>{item.metadata?.location ?? "summary"}</td>
                           <td data-testid={`result-row-frame-${item.id}`}>{frameLabel(resultFrame(item))}</td>
-                          <td className="result-value-cell">
-                            <QuantityReadout quantity={{ value: item.value, unit: item.unit, dimension_id: labels!.dimension(item) ?? "unknown" }} />
+                          <td className="result-value-cell" data-testid={`result-row-value-${item.id}`}>
+                            <ResultValueReadout quantity={{ value: item.value, unit: item.unit, dimension_id: labels!.dimension(item) ?? "unknown" }} />
                           </td>
-                          <td className="dual-unit-cell" data-testid={`result-row-dual-${item.id}`}>
-                            <span>Entered: {item.value} {item.unit}</span>
+                          <td className="dual-unit-cell result-entered-col" data-testid={`result-row-dual-${item.id}`}>
+                            <span>Entered: <span className="result-entered-value">{storedValueText(item.value)} {item.unit}</span></span>
                           </td>
                         </tr>
                       ))}
@@ -572,7 +611,7 @@ export function SectionBasisHeadlines({ result }: { result: MechanicsResult }) {
                 {quantity === null
                   ? WITHHELD_SECTION_BASIS_HEADLINE
                   : quantity && typeof quantity.value === "number" && typeof quantity.unit === "string"
-                    ? <><QuantityReadout quantity={{ value: quantity.value, unit: quantity.unit, dimension_id: "stress" }} /> at {quantity.location_ref} ({quantity.result_ref})</>
+                    ? <SectionBasisValue result={result} quantity={quantity} basis={headline.basis} />
                     : "not readable"}
               </dd>
             </div>
@@ -581,6 +620,43 @@ export function SectionBasisHeadlines({ result }: { result: MechanicsResult }) {
       </dl>
       <small>Each section basis has its own maximum; no governing basis is chosen.</small>
     </section>
+  );
+}
+
+/** An entity reference as an engineer names it: "pipe:RS-P010" reads "pipe RS-P010". */
+export function placeName(ref: unknown): string {
+  if (typeof ref !== "string") return "an unstated place";
+  const at = ref.indexOf(":");
+  return at > 0 ? `${ref.slice(0, at).replace(/_/g, " ")} ${ref.slice(at + 1)}` : ref;
+}
+
+/** One section basis's stress headline: the value by the display rule, where it is, its case where
+ * the shown rows state it, and the result row it is read from last. */
+function SectionBasisValue({ result, quantity, basis }: { result: MechanicsResult; quantity: { value: number; unit: string; location_ref?: unknown; result_ref?: unknown }; basis: string }) {
+  // The row the headline is read from, for its case: found among the rows held here, or, for a
+  // native handle (which holds no rows here), by one bounded native lookup of its id.
+  const ref = typeof quantity.result_ref === "string" ? quantity.result_ref : null;
+  const native = isNativeResult(result);
+  const rows = !native && Array.isArray(result.results) ? result.results : null;
+  const held = rows && ref ? rows.find((item) => item.id === ref) ?? null : null;
+  const [looked, setLooked] = useState<{ of: unknown; ref: string; row: MechanicsResult["results"][number] | null } | null>(null);
+  useEffect(() => {
+    if (!native || !ref) return;
+    let live = true;
+    lookupNativeRows(result as never, { ids: [ref], match: "first" }).then(
+      (found) => { if (live) setLooked({ of: result, ref, row: found.ids[0]?.row ?? null }); },
+      () => { if (live) setLooked({ of: result, ref, row: null }); }
+    );
+    return () => { live = false; };
+  }, [native, result, ref]);
+  const row = native ? (looked && looked.of === result && looked.ref === ref ? looked.row : null) : held;
+  return (
+    <>
+      <ResultValueReadout quantity={{ value: quantity.value, unit: quantity.unit, dimension_id: "stress" }} />
+      {" at "}<span data-testid={`section-basis-headline-place-${basis}`}>{placeName(quantity.location_ref)}</span>
+      {row ? <>{", "}<span data-testid={`section-basis-headline-case-${basis}`}>{rowCaseLabel(row)}</span></> : null}
+      {" "}<small className="muted result-row-ref" data-testid={`section-basis-headline-row-${basis}`}>(row {String(quantity.result_ref)})</small>
+    </>
   );
 }
 
@@ -620,7 +696,9 @@ export function ResultControls({
   onSelectionOnlyChange,
   frameCounts,
   frameFilter,
-  onFrameFilterChange
+  onFrameFilterChange,
+  sortOrder = "publication",
+  onSortOrderChange
 }: {
   familyCounts: ResultFamilyCounts;
   familyFilter: ResultFamilyFilter;
@@ -641,6 +719,9 @@ export function ResultControls({
   frameCounts: ReadonlyMap<string, number>;
   frameFilter: string;
   onFrameFilterChange: (value: string) => void;
+  /** The table's order; with no handler, no order is offered. */
+  sortOrder?: ResultSortOrder;
+  onSortOrderChange?: (value: ResultSortOrder) => void;
 }) {
   const visibleFamilyOptions = RESULT_FAMILY_OPTIONS.filter(
     (option) => option.id === "all" || familyCounts[option.id as ResultFamily] > 0
@@ -734,6 +815,7 @@ export function ResultControls({
           Selected entity only{selectionOnly ? `: ${selectionEntityId ?? "none selected"}` : ""}
         </button>
       </div>
+      {onSortOrderChange ? <ResultSortControl order={sortOrder} onChange={onSortOrderChange} /> : null}
       {selectionOnly && !selectionEntityId ? (
         <p role="status" className="muted" data-testid="result-selection-only-empty">
           No model entity is selected, so no rows are shown. Select an entity, or turn off "Selected entity only" to remove the selection restriction; the other table filters still apply.
@@ -755,9 +837,7 @@ export function ResultControls({
             ))}
           </select>
         </label>
-        <span data-testid="result-page-summary">
-          Showing {page.start} to {page.end} of {filteredCount} matching results; page {page.pageIndex + 1} of {page.pageCount}
-        </span>
+        <span data-testid="result-page-summary">{resultPageText(page, filteredCount)}</span>
         <div className="result-page-actions">
           <button
             aria-label="Previous result page"
@@ -832,6 +912,11 @@ function ResultDetail({ interpretation, result, recordedTableRead, exportEndpoin
         <DetailLine label="Family" value={interpretation.family} />
         <DetailLine label="Entity ref" value={interpretation.entity_ref} testId="selected-result-entity-ref" />
         <DetailLine label="Value" value={<SemanticResultQuantity result={result} recordedTableRead={recordedTableRead} id={interpretation.result_id} fallback={interpretation.value_label} />} />
+        {(() => {
+          // The exact value as stored, in its stored unit, whatever the display units (a stored -0 stays -0).
+          const row = result?.results.find((item) => item.id === interpretation.result_id);
+          return row ? <DetailLine label="Stored value" value={`${storedValueText(row.value)} ${row.unit}`} testId="selected-result-stored-value" /> : null;
+        })()}
         <DetailLine label="Component" value={interpretation.component} testId="selected-result-component" />
         <DetailLine label="Coordinate system" value={interpretation.coordinate_system} testId="selected-result-coordinate-system" />
         <DetailLine label="Location" value={interpretation.location} testId="selected-result-location" />
@@ -966,7 +1051,7 @@ function navigatorCaseText(item: NavigatorCase | null, health: NumericalHealthVi
  * `results-navigator.md` §2 to §5). Each Previous and Next button is the visible route of its
  * key chord; at an end the button stays focusable, is marked unavailable and does nothing. */
 export function ResultsNavigator({
-  kinds, kind, cases, caseKey, entities, entity, currentRowId, rowCount, selectionOnlyWithoutEntity, health, endNotice, canStep, onStep, onChooseCase, entitiesReading = null, rowsReading = false, contractEvidence = null
+  kinds, kind, cases, caseKey, entities, entity, entityFromSelection = false, currentRowId, rowCount, selectionOnlyWithoutEntity, health, endNotice, canStep, onStep, onChooseCase, entitiesReading = null, rowsReading = false, contractEvidence = null
 }: {
   kinds: readonly ResultFamilyFilter[];
   kind: ResultFamilyFilter;
@@ -974,6 +1059,9 @@ export function ResultsNavigator({
   caseKey: string;
   entities: readonly string[];
   entity: string | null;
+  /** The entity is the model selection made elsewhere (not a step or a chosen result row): where it
+   * has no rows in this table the stepper shows none chosen and the status names the selection. */
+  entityFromSelection?: boolean;
   currentRowId: string | null;
   rowCount: number;
   selectionOnlyWithoutEntity: boolean;
@@ -994,12 +1082,14 @@ export function ResultsNavigator({
   const elongation = pressureElongationLabel(contractEvidence, chosenCase?.basis ?? null);
   const caseText = navigatorCaseText(chosenCase, health);
   const entityIndex = entity === null ? -1 : entities.indexOf(entity);
+  // A selection made elsewhere with no rows here is not this table's position: none is chosen.
+  const selectionWithoutRows = entity !== null && entityFromSelection && entitiesReading === null && entityIndex < 0;
   const positions: Readonly<Record<NavigatorAxis, string>> = {
     kind: `${kindLabel(kind)} (${kinds.indexOf(kind) + 1} of ${kinds.length})`,
     case: `${caseText} (${caseKey === ALL_CASES ? 1 : cases.indexOf(chosenCase!) + 2} of ${cases.length + 1})`,
     entity: entitiesReading !== null
       ? `${entity ?? "None chosen"}; ${entitiesReading}`
-      : entity === null
+      : entity === null || selectionWithoutRows
         ? `None chosen; ${entities.length} in this table`
         : entityIndex < 0 ? `${entity}: no rows in this table` : `${entity} (${entityIndex + 1} of ${entities.length})`
   };
@@ -1012,6 +1102,8 @@ export function ResultsNavigator({
       ? `No rows of ${kind === "all" ? "any kind" : kindLabel(kind)} are stated for ${caseKey === ALL_CASES ? "any case" : caseText} under the current filters.`
       : entity === null
         ? `${table}: ${rowCount} rows.`
+        : selectionWithoutRows
+          ? `${table}: ${rowCount} rows. The model selection ${entity} has no rows in this table.`
         : currentRowId
           ? `${table}: ${entity}, row ${currentRowId}.`
           : `${table}: ${entity} has no rows here.`;

@@ -43,6 +43,7 @@ function row(i: number, converted: boolean, mixed: boolean): ResultRowsCsvRow {
     withheld: i % 23 === 0 ? "withheld: a stated reason" : "",
     componentBody: "",
     entity: `node:${i % 7}`,
+    caseLabel: i % 3 === 0 ? "Load case L1" : "Combination C1",
     location: i % 2 ? "end_i" : "end_j",
     frame: "Global",
     quantity,
@@ -145,7 +146,7 @@ describe("a results group's CSV in parts", () => {
     // Every row was written, the last one last; a part is one page of rows, far below the whole text.
     expect(lines - headLines).toBe(total);
     const final = row(total - 1, false, false);
-    expect(last).toBe(`${final.id},${final.category},${final.label},${final.health},${final.withheld},,${final.entity},${final.location},${final.frame},${String(final.quantity.value)},entered,${String(final.quantity.value)}\r\n`);
+    expect(last).toBe(`${final.id},${final.category},${final.label},${final.health},${final.withheld},,${final.entity},${final.caseLabel},${final.location},${final.frame},${String(final.quantity.value)},entered,${String(final.quantity.value)}\r\n`);
     expect(maxPart).toBeLessThan(bytes / 200);
     expect(hash.digest("hex")).toMatch(/^[0-9a-f]{64}$/);
   }, 120_000);

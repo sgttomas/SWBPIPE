@@ -35,6 +35,12 @@ export function rowCaseKey(row: Pick<ResultRow, "basis_ref">): string {
   return row.basis_ref ? `${row.basis_ref.ref_type}:${row.basis_ref.ref_id}` : UNSTATED_CASE;
 }
 
+/** A row's case as the results tables and their CSV name it: "Load case RS-OPE", "Combination
+ * RS-EXP", or "No case stated". */
+export function rowCaseLabel(row: Pick<ResultRow, "basis_ref">): string {
+  return caseLabel(row.basis_ref ?? null);
+}
+
 function caseLabel(basis: ResultBasisRef | null): string {
   if (!basis) return "No case stated";
   if (basis.ref_type === "load_case") return `Load case ${basis.ref_id}`;

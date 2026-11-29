@@ -2741,7 +2741,8 @@ fieldset.viewport-intent-controls {
 .result-filter-row label span,
 .result-filter-row > span,
 .result-page-size span,
-.result-page-row > span {
+.result-page-row > span,
+.result-sort-row label span {
   color: #65716c;
   font-size: 11px;
   white-space: nowrap;
@@ -2772,6 +2773,29 @@ fieldset.viewport-intent-controls {
   color: #25312f;
   background: #ffffff;
   cursor: pointer;
+}
+
+/* "Selected entity only" is a labelled button, not an icon: it takes its text's width and wraps
+   to the next line as a whole rather than being clipped at the row's right edge. */
+.result-filter-row button[data-testid="result-selection-only"] {
+  flex: 0 0 auto;
+  width: auto;
+  margin-left: 0;
+  padding: 0 var(--space-5);
+  white-space: nowrap;
+}
+
+.result-sort-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4);
+}
+
+.result-sort-row label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
 }
 
 .result-page-actions {
@@ -4026,6 +4050,7 @@ body { min-width: 760px; min-height: 540px; }
 .app-shell .result-filter-row > span,
 .app-shell .result-page-size span,
 .app-shell .result-page-row > span,
+.app-shell .result-sort-row label span,
 .app-shell .result-detail-panel dt,
 .app-shell .diagnostic-detail-panel dt,
 .app-shell .gap-list small,
@@ -4161,9 +4186,23 @@ body { min-width: 760px; min-height: 540px; }
   min-width: 0;
 }
 .app-shell .results-panel .result-group { min-width: 0; overflow-x: auto; }
-.app-shell .results-panel .result-group td:nth-child(4) {
-  white-space: nowrap;
-  overflow-wrap: normal;
+/* A result row table breaks no cell inside a word, an identifier's part or a number: identifiers
+   wrap only between their colon-separated parts (BreakableRef), labels at spaces, numbers never.
+   The long row id gives way first (smaller, so the columns read first - Entity, Case, Value - keep
+   the room); a frame ("Solver iteration") wraps at its space, never inside a word. Where a narrow
+   dock still cannot hold the table, the group scrolls sideways. */
+.app-shell .results-panel .result-group :is(td, th) { overflow-wrap: normal; word-break: normal; padding-inline: var(--space-3); }
+.app-shell .results-panel .result-group .result-ref-part { white-space: nowrap; }
+.app-shell .results-panel .result-group td.result-id-cell { font-size: var(--type-size-caption); line-height: var(--type-lineHeight-caption); }
+.app-shell .results-panel .result-group td.result-case-cell { min-width: 6.5rem; }
+/* A results pane too narrow for every column (the Both view at 1280 by 800) leaves out the exact
+   entered value's column, and a line above the table says where the exact stored values are. */
+.app-shell .results-panel .result-group { container-type: inline-size; }
+.app-shell .results-panel .result-group .result-exact-note { display: none; margin: 0 0 var(--space-2); font-size: var(--type-size-caption); }
+@container (max-width: 47.5rem) {
+  .app-shell .results-panel .result-group .result-entered-col { display: none; }
+  /* Said in words where the column is left out, not only in a title. */
+  .app-shell .results-panel .result-group .result-exact-note { display: block; }
 }
 
 .app-shell .results-panel th { color: var(--ui-muted); }
@@ -4960,9 +4999,14 @@ body { min-width: 760px; min-height: 540px; }
 .app-shell .result-standing-close { margin-top: var(--space-2); }
 .app-shell .result-standing-limitation { display: list-item; list-style: disc outside; margin-inline-start: 1.25em; padding-block: 1px; color: var(--text-secondary); }
 
-/* A value stays on one line with its unit; ids may still wrap at their separators. */
-.app-shell .results-panel .result-value-cell { white-space: nowrap; overflow-wrap: normal; }
-.app-shell .results-panel .dual-unit-cell { overflow-wrap: break-word; }
+/* A value stays on one line with its unit, right aligned in tabular figures so magnitudes line up;
+   the exact entered value never breaks inside its number either. Ids may still wrap at their
+   separators. */
+.app-shell .results-panel .result-value-cell { white-space: nowrap; overflow-wrap: normal; text-align: right; font-variant-numeric: tabular-nums; }
+.app-shell .results-panel .dual-unit-cell { white-space: normal; overflow-wrap: normal; }
+.app-shell .results-panel .dual-unit-cell .result-entered-value { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.app-shell .result-standing-details > summary { cursor: pointer; font-weight: var(--type-weight-semibold); }
+.app-shell .result-row-ref { overflow-wrap: anywhere; }
 
 /* Form fields (DEL-07-06 Work `workspace-presentation.md`, section 2). The shared authoring fields
    (rich-authoring `formSupport.tsx`) lay out the same way in every form. A field is a grid whose
@@ -5149,4 +5193,77 @@ body { min-width: 760px; min-height: 540px; }
   overflow: hidden;
   opacity: 0;
   pointer-events: none;
+}
+
+/* PR 626: the two summaries a results headline leads to (support load summary, displacement
+   extremes). Each row's case (or node) keeps a readable width and stays in view at the left while
+   the value columns scroll sideways inside their own box, so a chosen value is read whole beside its
+   case; the row header reads as text, not as a column heading. */
+.app-shell .support-load-summary tbody th[scope="row"],
+.app-shell .displacement-extremes tbody th[scope="row"] {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  width: 10rem;
+  min-width: 10rem;
+  max-width: 10rem;
+  background: var(--ui-surface);
+  color: var(--ui-text);
+  font-size: var(--type-size-body);
+  line-height: var(--type-lineHeight-body);
+  font-weight: var(--type-weight-semibold);
+  letter-spacing: normal;
+  text-transform: none;
+  text-align: left;
+  vertical-align: top;
+  white-space: normal;
+  overflow-wrap: normal;
+  word-break: normal;
+}
+.app-shell .support-load-summary thead th:first-child,
+.app-shell .displacement-extremes thead tr:first-child th:first-child {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+}
+.app-shell .displacement-extremes td.displacement-extremes-supports { min-width: 10rem; }
+/* The summaries sit in the dock's grid (three to a row in the Table view): each keeps to its own
+   column and scrolls its table inside it, never spilling over its neighbour. */
+.app-shell :is(.support-load-summary, .displacement-extremes) { min-width: 0; }
+.app-shell .support-load-stepper { flex-wrap: wrap; }
+.app-shell .support-load-stepper select { flex: 1 1 10rem; width: 10rem; min-width: 0; max-width: 100%; }
+.app-shell :is(.support-load-table-scroll, .displacement-extremes-table-scroll) { max-width: 100%; scroll-padding-inline-start: calc(10rem + var(--space-4)); }
+/* The case named under a value wraps within a bounded width, so a value's cell stays narrow enough
+   to be brought into view whole, its number and unit with it. */
+.app-shell :is(.displacement-extremes, .support-load-summary) td small { display: block; min-width: 7rem; max-width: 10rem; margin-inline-start: auto; white-space: normal; }
+/* The column headings stay at the top of a table that scrolls in its own box, so a value brought into
+   view keeps its component and unit above it. */
+.app-shell :is(.support-load-table-scroll, .displacement-extremes-table-scroll) thead th { position: sticky; top: 0; z-index: 1; }
+/* Each summary's table scrolls down in its own box, short enough to be seen whole in the pane, so
+   its sticky headings stay with any cell inside it (a value Show brings into view included). */
+.app-shell :is(.support-load-table-scroll, .displacement-extremes-table-scroll) { max-height: min(420px, 45vh); }
+.app-shell .displacement-extremes-table-scroll thead tr + tr th { top: 2.2em; }
+.app-shell :is(.support-load-summary, .displacement-extremes) thead th:first-child { z-index: 3; }
+/* An identifier or name kept whole except at its spaces or the breaks it offers (BreakableRef). */
+.result-ref-part { white-space: nowrap; }
+/* A selected row reads plainly in every theme: the selection band with its own text colour (the
+   theme's pair, chosen for contrast), including its sticky header cell; the chosen value's cell is
+   outlined as well. */
+.app-shell .selected-result-row,
+.app-shell :is(.support-load-summary, .displacement-extremes) tbody .selected-result-row > th[scope="row"] {
+  color: var(--ui-selection-text);
+  background: var(--ui-selection);
+}
+.app-shell :is(.support-load-summary, .displacement-extremes) thead th { background: var(--surface-header); }
+.app-shell .selected-result-row { box-shadow: inset var(--border-width-selectionBar) 0 0 var(--ui-accent); }
+.app-shell .selected-result-row small,
+.app-shell .selected-result-row .displacement-extremes-node { color: var(--ui-selection-text); }
+.app-shell td[data-focused="true"] { outline: var(--border-width-focusRing) solid var(--ui-accent); outline-offset: calc(-1 * var(--border-width-focusRing)); font-weight: var(--type-weight-semibold); }
+/* A warning that qualifies values shown beside it (DEL-07-05 REQ-006). */
+.app-shell .results-headline-warning {
+  margin: var(--space-3) 0 0;
+  padding: var(--space-2) var(--space-4);
+  border-inline-start: var(--border-width-selectionBar) solid var(--ui-warning-border);
+  background: var(--ui-warning-surface);
+  color: var(--ui-warning-text);
 }

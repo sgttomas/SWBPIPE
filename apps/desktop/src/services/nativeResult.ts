@@ -47,6 +47,7 @@ import { ANALYSIS_RUN_PREVIEW_COMMAND, readAnalysisRunPreview, type AnalysisRunP
 import { PRESSURE_SOURCE_CONTRACT_ID, PRESSURE_CONTRACT_ID, PREVIEW_PHYSICS_CONTRACT_IDS, PREVIEW_PHYSICS_RETAINED_CONTRACT_ID, PHYSICS_RETAINED_CONTRACT_ID, type SourceContract } from "../features/results/numericalResultQuality";
 import type { ContractBinding, ReaderDispatch, ReaderName } from "../features/results/resultReader";
 import type { AnalysisRunEnvelope, MechanicsResult } from "../types";
+import type { ResultSortOrder } from "../features/results/resultSort";
 
 type Json = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -504,9 +505,9 @@ async function page<T>(jobId: string, read: () => Promise<T>): Promise<T> {
 }
 const detailInvoke = bytesInvoke as unknown as Parameters<typeof queryResultRows>[0];
 
-export function queryNativeRows(result: NativeResult, filter: DetailFilter, offset: number, limit: number): Promise<RowsPage> {
+export function queryNativeRows(result: NativeResult, filter: DetailFilter, offset: number, limit: number, sort: ResultSortOrder = "publication", locate: number | null = null): Promise<RowsPage> {
   const { jobId } = nativeCustody(result);
-  return page(jobId, () => queryResultRows(detailInvoke, jobId, filter, offset, limit));
+  return page(jobId, () => queryResultRows(detailInvoke, jobId, filter, offset, limit, sort, locate));
 }
 export function lookupNativeRows(result: NativeResult, request: LookupRequest): Promise<Lookup> {
   const { jobId } = nativeCustody(result);
