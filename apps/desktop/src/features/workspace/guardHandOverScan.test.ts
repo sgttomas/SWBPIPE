@@ -36,16 +36,21 @@ const isFunction = (node: ts.Node): node is ts.FunctionLikeDeclaration =>
   ts.isFunctionDeclaration(node) || ts.isFunctionExpression(node) || ts.isArrowFunction(node) || ts.isMethodDeclaration(node);
 
 /** The awaits a function makes itself (not those of functions nested in it). */
-function ownAwaits(fn: ts.FunctionLikeDeclaration): number[] {
-  const at: number[] = [];
+function ownAwaits(fn: ts.FunctionLikeDeclaration): ts.Node[] {
+  const at: ts.Node[] = [];
   const visit = (node: ts.Node) => {
     if (node !== fn && isFunction(node)) return;
-    if (ts.isAwaitExpression(node) || (ts.isForOfStatement(node) && node.awaitModifier)) at.push(node.getStart());
+    if (ts.isAwaitExpression(node) || (ts.isForOfStatement(node) && node.awaitModifier)) at.push(node);
     ts.forEachChild(node, visit);
   };
   if (fn.body) visit(fn.body);
   return at;
 }
+
+/** An await the queue call waits on before it runs: one earlier in the function, or one in the call's own
+ * arguments; not the await of the call's own result (`await onQueueBatch(batch)`). */
+const waitsBefore = (wait: ts.Node, call: ts.Node) =>
+  wait.getStart() < call.getEnd() && !(wait.getStart() <= call.getStart() && call.getEnd() <= wait.getEnd());
 
 function insideHandOver(node: ts.Node): boolean {
   for (let at: ts.Node | undefined = node.parent; at; at = at.parent) {
@@ -85,7 +90,7 @@ export function queuesAfterAwaitWithoutHandOver(file: string, text: string): Fin
       if (name && QUEUE_HANDLER.test(name) && !insideHandOver(node)) {
         let fn: ts.Node | undefined = node.parent;
         while (fn && !isFunction(fn)) fn = fn.parent;
-        if (fn && !handedOver.has(functionName(fn) ?? "") && ownAwaits(fn as ts.FunctionLikeDeclaration).some((at) => at < node.getStart())) {
+        if (fn && !handedOver.has(functionName(fn) ?? "") && ownAwaits(fn as ts.FunctionLikeDeclaration).some((wait) => waitsBefore(wait, node))) {
           findings.push({ file, line: source.getLineAndCharacterOfPosition(node.getStart()).line + 1, call: name });
         }
       }
@@ -118,8 +123,10 @@ describe("rule 2: every form that queues after an await declares its work in han
         async function taken() { await build(); onQueueBatch(batch); }
         async function namedAndCalled() { await handOver(twice); await twice(); }
         async function twice() { await build(); onQueueBatch(batch); }
+        async function awaitsItsOwnResult() { await onQueueBatch(batch); }
+        async function argumentAwaited() { onQueueBatch(await build()); }
       }`;
-    expect(queuesAfterAwaitWithoutHandOver("invented/Form.tsx", form).map(({ line, call }) => [line, call])).toEqual([[4, "onQueueBatch"], [5, "onQueueIntent"], [12, "onQueueBatch"]]);
+    expect(queuesAfterAwaitWithoutHandOver("invented/Form.tsx", form).map(({ line, call }) => [line, call])).toEqual([[4, "onQueueBatch"], [5, "onQueueIntent"], [12, "onQueueBatch"], [14, "onQueueBatch"]]);
   });
 
   it("no source under src queues a change after an await outside handOver", () => {
