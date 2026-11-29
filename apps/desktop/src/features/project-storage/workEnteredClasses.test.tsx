@@ -193,6 +193,23 @@ describe("10, rule 2: work being handed over to the queue makes the session busy
     await waitFor(() => expect(answer(again)).toEqual({ requestId: again, proceed: false }));
   }, 60_000);
 
+  it("rows Queue rows took, and the run sheet closed while the engine checks them: refused, they are not queued, and the review queue says why", async () => {
+    const held = deferred<Awaited<ReturnType<typeof batchService.validateOperationBatch>>>();
+    vi.spyOn(batchService, "validateOperationBatch").mockImplementationOnce(() => held.promise);
+    await renderSheet();
+    typeChain();
+    await waitFor(() => expect(screen.getByTestId("run-sheet-queue")).toBeEnabled());
+    fireEvent.click(screen.getByTestId("run-sheet-queue"));
+    await waitFor(() => expect(store.current().rows.some((row) => row.pending !== null && row.pending.registrationKey === null)).toBe(true));
+    fireEvent.click(screen.getByTestId("entity-grid-type-nodes"));
+    await waitFor(() => expect(screen.queryByTestId("run-sheet")).not.toBeInTheDocument());
+    expect(session.project.handOvers.active()).toBe(true);
+    await act(async () => { held.resolve({ validation: { batch_validation_status: "failed" }, diagnostics: [], operation_outcomes: [] } as never); });
+    await waitFor(() => expect(session.project.handOvers.active()).toBe(false));
+    expect(session.operations.queuedBatches).toHaveLength(0);
+    expect(session.operations.operationMessage).toBe("Not queued: the run sheet's rows: Queue refused by the engine. The model was not changed.");
+  }, 60_000);
+
   it("a batch whose registration is in flight (an agent's proposal while the model's hash is computed): the session is busy, and a save waits for it and writes it", async () => {
     await renderSheet();
     const real = hashService.computeModelHash;
