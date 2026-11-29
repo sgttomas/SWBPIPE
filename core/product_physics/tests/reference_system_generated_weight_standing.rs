@@ -17,9 +17,10 @@
 //! metres it was given a mass 10^6 times the one the load was formed from, and
 //! the fixture's cases were demoted to sensitive.
 //!
-//! The verdicts read are those of RS-SUS, RS-OPE and RS-SAM. The fixture's fourth
-//! case, RS-OPE-REF, is solved with them and its generated records are re-authored
-//! in the twin like theirs, but no verdict of it is stated here.
+//! The verdicts read are those of RS-SUS, RS-OPE and RS-SAM. The fixture's other
+//! cases, RS-OPE-REF and the hydrotest RS-HYD, are solved with them and their
+//! generated records are re-authored in the twin like theirs, but no verdict of
+//! either is stated here.
 use open_pipe_stress_product_physics::{run_linear_static_preview_value_with_mode, PreviewSolverMode};
 use open_pipe_stress_units::{canonical_unit, convert_for_dimension, unit_by_symbol, Dimension};
 use serde_json::{json, Value};
@@ -77,7 +78,7 @@ fn metre_twin(fixture: &Value) -> Value {
             rewritten += 1;
         }
     }
-    assert_eq!(rewritten, 84, "every generated line-load record of the fixture: 21 per case, four cases");
+    assert_eq!(rewritten, 105, "every generated line-load record of the fixture: 21 per case, five cases");
     model
 }
 
