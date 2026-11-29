@@ -461,6 +461,26 @@
    }
   },
   {
+   "id": "report_by_handle_desktop_refusals",
+   "paths": [
+    "fixtures/reports/invented/report_by_handle_vectors/desktop_refusals.json"
+   ],
+   "producer": {
+    "kind": "ts_test",
+    "path": "apps/desktop/src/features/report/reportByHandleVectors.test.ts",
+    "write": "its write mode (OPENPIPESTRESS_WRITE_REPORT_BY_HANDLE_VECTORS), carrying the exact run of the pressure replay pair whole",
+    "switch_plumbed": false,
+    "switch_route": "copies its model from a committed source: re-produce that source with the switch, then re-run this writer"
+   },
+   "pinned_by": [
+    "core/reporting/report_package/tests/report_members_parity.rs"
+   ],
+   "anchor": {
+    "kind": "excluded",
+    "reason": "the model is held inside a carried run's session and its input manifest, beside the desktop's refusal codes for changed sessions; the vector is compared for refusal codes and is not solved"
+   }
+  },
+  {
    "id": "report_standing_app_render_request",
    "paths": [
     "fixtures/reports/invented/report_standing_witnesses/pressure_3_coupled_friction_sensitive.app_render_request.json"
