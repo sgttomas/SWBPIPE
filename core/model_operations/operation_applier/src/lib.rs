@@ -5555,10 +5555,10 @@ fn resolve_create_support(
         );
         return None;
     }
-    // A variable spring hanger acts through its explicit stiffness DOF, not a rigid row,
-    // so an actually empty restraint list is its authored form (RS-VS1, SH-140).
-    let empty_admitted = raw_restraints.is_empty()
-        && variable_spring_hanger_admits_empty_restraints(&payload);
+    // A variable spring hanger acts through its explicit stiffness DOF and a nonlinear
+    // support through its own DOF, not a rigid row, so an actually empty restraint list is
+    // their authored form (RS-VS1, SH-140, RS-LO1).
+    let empty_admitted = raw_restraints.is_empty() && support_admits_empty_restraints(&payload);
     let restraints = normalize_restraint_tokens(
         raw_restraints
             .iter()
@@ -8333,10 +8333,9 @@ fn resolve_field(
             let current_display = current_tokens.join(", ");
             check_before(&current_display, before, target_ref, field_path, checker);
 
-            // The empty set only for the support's own variable spring hanger context, and
-            // only for an actually empty replacement.
-            let empty_admitted = after.is_empty()
-                && variable_spring_hanger_admits_empty_restraints(entity);
+            // The empty set only for the support's own variable spring hanger or nonlinear
+            // context, and only for an actually empty replacement.
+            let empty_admitted = after.is_empty() && support_admits_empty_restraints(entity);
             let tokens = normalize_restraint_tokens(
                 after.split(',').map(str::to_string).collect(),
                 empty_admitted,
@@ -10049,6 +10048,35 @@ fn variable_spring_hanger_admits_empty_restraints(support: &Value) -> bool {
                 .and_then(Value::as_str),
             Some("UX" | "UY" | "UZ")
         )
+}
+
+/// A support whose `nonlinear` member names its behaviour exactly (`one_way`, `gap`,
+/// `lift_off` or `friction`) and a DOF exactly from the vocabulary the solve admits for it
+/// (`UX`..`RZ` for one-way and lift-off; `UX`, `UY` or `UZ` for gap and friction, whose
+/// rotational forms the solve refuses) acts on that DOF through the active-set loop
+/// (`build_nonlinear_supports`); with no restraint and no stiffness it forms no linear row,
+/// so its empty restraint list is the authored form (the reference system's RS-LO1). Exact
+/// strings only, as for the hanger. The rest of the member is the rich validator's, and a
+/// linear restraint on the same DOF stays the solve's `SUPPORT_LINEAR_NONLINEAR_DOF_CONFLICT`.
+fn nonlinear_support_admits_empty_restraints(support: &Value) -> bool {
+    let Some(nonlinear) = support.get("nonlinear") else {
+        return false;
+    };
+    let dof = nonlinear.get("dof").and_then(Value::as_str);
+    match nonlinear.get("behavior").and_then(Value::as_str) {
+        Some("one_way" | "lift_off") => {
+            matches!(dof, Some("UX" | "UY" | "UZ" | "RX" | "RY" | "RZ"))
+        }
+        Some("gap" | "friction") => matches!(dof, Some("UX" | "UY" | "UZ")),
+        _ => false,
+    }
+}
+
+/// The supports whose actually empty restraint list is their authored form; every other
+/// support needs at least one restraint, on every route that writes the list.
+pub(crate) fn support_admits_empty_restraints(support: &Value) -> bool {
+    variable_spring_hanger_admits_empty_restraints(support)
+        || nonlinear_support_admits_empty_restraints(support)
 }
 
 /// `empty_admitted` is the caller's context-aware exception (an actually empty list on a
