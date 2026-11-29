@@ -737,5 +737,5 @@ Entries are added in the same PR that makes the refusal standing. A previously u
 - **What it means in practice for a user:** on the exact route a user cannot state a line's operating temperature and pressure once in a condition set and have each case use them, as the pressure-free route allows (user guide §6.1). A condition set on the exact route serves the hydrostatic test's contents.
 - **Why:** the exact route's resolution of condition use is not built; only the hydrostatic test's contents selection was brought into the exact solve.
 - **What the user does instead:** state each case's temperature in its element states and its pressure in its pressure regions, as the reference system does (`fixtures/reference_system/SPECIFICATION.md` §8).
-- **Basis:** DEL-05-01 [scope](../execution/PKG-05/DEL-05-01/ScopeOfWork.md), REQ-013 and REQ-014; `core/product_physics/src/operating_conditions.rs`. The refusal was standing before this entry; the entry is added by the pull request that corrects the reference system's support arrangement and adds its hydrotest.
+- **Basis:** DEL-05-01 [scope](../execution/PKG-05/DEL-05-01/ScopeOfWork.md), REQ-013 and REQ-014; `core/product_physics/src/operating_conditions.rs`. The refusal was standing before this entry; the entry is added by PR #627.
 - **Status:** not yet declared.
