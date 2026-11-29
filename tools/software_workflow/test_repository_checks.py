@@ -1,4 +1,5 @@
-"""The Repository checks list (tools/ci/repository_checks.py): its order, its base and its failure."""
+"""The safety scans of `harness` (tools/ci/repository_checks.py): their order per route, their base and their
+failure, and the repository regressions the nightly runs (DEL-10-04 REQ-012, REQ-013)."""
 import importlib.util
 import json
 import subprocess
@@ -29,134 +30,197 @@ def repo(tmp_path):
         (tmp_path / 'f.txt').write_text(text)
         git(tmp_path, 'add', 'f.txt')
         git(tmp_path, 'commit', '-qm', text.strip())
-    (tmp_path / checks.PLAN).write_text(json.dumps({'deselect': []}))
+    (tmp_path / 'ok.py').write_text('x = 1\n')
+    git(tmp_path, 'add', 'ok.py')
+    git(tmp_path, 'commit', '-qm', 'python')
     return tmp_path
 
 
 class Recorder:
     """A runner that records each command and fails the one whose step is named."""
 
-    def __init__(self, root, fail=None, deselect=()):
-        self.root, self.fail, self.deselect, self.commands = root, fail, list(deselect), []
+    def __init__(self, root, fail=None):
+        self.root, self.fail, self.commands = root, fail, []
 
     def __call__(self, command, cwd, stdout=None):
         assert Path(cwd) == self.root
         self.commands.append((command, stdout.name if stdout else None))
-        if command[1:3] == ['tools/software_workflow/hosted_ci.py', 'repository']:
-            (self.root / checks.PLAN).write_text(json.dumps({'deselect': self.deselect}))
         return SimpleNamespace(returncode=1 if self.fail and self.fail in command else 0)
 
 
-def expected(event, base, documents_base, head='HEAD', deselect=()):
-    return [
-        ([PY, 'tools/software_workflow/hosted_ci.py', 'repository', '--event', event, '--base', base, '--head', head,
-          '--output', 'repository-ci-plan.json'], None),
-        ([PY, '-m', 'pytest', '-q', '-n', 'auto', *[f'--deselect={t}' for t in deselect],
-          'tools/software_workflow', 'tools/deliverables', 'tools/validation', 'tests/test_ci_numerical.py',
-          'tests/test_ci_apt_sources.py', 'tests/test_release_members.py', 'tests/test_release_candidate_scan.py',
-          'tests/test_repository_history.py'], None),
-        # The routing invariants, as tests/test_ci_python.py keeps them (its EVERY_PULL_REQUEST).
-        ([PY, '-m', 'pytest', '-q', *checks.ROUTING_INVARIANT_TESTS], None),
+def expected(route, base):
+    every = [
         ([PY, '-m', 'tools.deliverables', '--project', '.', 'check'], 'deliverable-check.json'),
-        ([PY, 'tools/software_workflow/documentation_ci.py', 'documents', '--base', documents_base], None),
-        ([PY, 'tools/validation/validate_conflict_markers.py', '--base', documents_base, '--head', 'HEAD'], None),
-        ([PY, 'tools/validation/validate_run_record_leaks.py', '--base', documents_base, '--head', 'HEAD'], None),
+        ([PY, 'tools/software_workflow/documentation_ci.py', 'documents', '--base', base], None),
+        ([PY, 'tools/validation/validate_conflict_markers.py', '--base', base, '--head', 'HEAD'], None),
+        ([PY, 'tools/validation/validate_run_record_leaks.py', '--base', base, '--head', 'HEAD'], None),
+        ([PY, 'tools/validation/validate_private_terms.py', '--base', base, '--head', 'HEAD'], None),
     ]
+    return every
 
 
 def commands(recorder):
     return [(command, None if output is None else Path(output).name) for command, output in recorder.commands]
 
 
-def test_the_steps_run_in_the_job_s_order_with_its_names_and_output_files(repo, capsys, monkeypatch):
+@pytest.mark.parametrize('route', checks.ROUTES)
+def test_the_steps_run_in_the_route_s_order_with_their_names_and_output_files(repo, capsys, monkeypatch, route):
     monkeypatch.delenv('GITHUB_ACTIONS', raising=False)
     base = git(repo, 'rev-parse', 'HEAD^1')
-    plan = ['tests/test_ci_numerical.py::A::one', 'tests/test_ci_numerical.py::B::two']
-    recorder = Recorder(repo, deselect=plan)
-    assert checks.run(repo, 'pull_request', base, 'HEAD', PY, recorder) == 0
-    # The pytest step passes exactly the plan's omissions, written by the selection step before it.
-    assert commands(recorder) == expected('pull_request', base, base, deselect=plan)
+    recorder = Recorder(repo)
+    assert checks.run(repo, route, 'pull_request', base, PY, recorder) == 0
+    assert commands(recorder) == expected(route, base)
     shown = [line[3:] for line in capsys.readouterr().out.splitlines() if line.startswith('== ')]
-    assert shown == list(checks.STEP_NAMES)
+    names = list(checks.STEP_NAMES)
+    # The document route runs every scan, the boundary guard included (round-1 finding T1a); it changes no Python.
+    assert shown == (names if route == 'product' else names[:4])
     assert (repo / 'deliverable-check.json').exists()
+
+
+def test_every_safety_scan_of_the_scope_is_in_the_product_list():
+    """REQ-012's safety scans: credentials, private terms and host names, conflict markers, leaked run records, the
+    execution/ boundary guard and the deliverables check, with Python syntax on the product route."""
+    text = ' '.join(' '.join(map(str, command)) for _, build in checks.steps(ROOT, 'product', 'pull_request', 'HEAD^1')
+                    for command, _ in build() if not callable(command))
+    for scan in ('tools.deliverables --project . check', 'documentation_ci.py documents', 'validate_conflict_markers.py',
+                 'validate_run_record_leaks.py', 'validate_private_terms.py'):
+        assert scan in text, scan
+    assert [name for name, _ in checks.steps(ROOT, 'product', 'pull_request', 'HEAD^1')][-1] == 'Python syntax'
+    with pytest.raises(ValueError):
+        checks.steps(ROOT, 'other', 'pull_request', 'HEAD^1')
 
 
 def test_the_first_failing_step_ends_the_run_with_its_status(repo, capsys, monkeypatch):
     monkeypatch.delenv('GITHUB_ACTIONS', raising=False)  # the local form; the hosted form is the next test's
     base = git(repo, 'rev-parse', 'HEAD^1')
-    recorder = Recorder(repo, fail='tools.deliverables')
-    assert checks.run(repo, 'pull_request', base, 'HEAD', PY, recorder) == 1
-    assert commands(recorder) == expected('pull_request', base, base)[:4]
-    assert 'Repository checks failed at: Deliverable dependency structure' in capsys.readouterr().err
+    recorder = Recorder(repo, fail='tools/validation/validate_conflict_markers.py')
+    assert checks.run(repo, 'product', 'pull_request', base, PY, recorder) == 1
+    assert commands(recorder) == expected('product', base)[:3]
+    assert 'Safety scans failed at: Conflict markers, credentials and escaping links' in capsys.readouterr().err
 
 
 def test_hosted_logs_group_each_step_and_annotate_the_failure(repo, capsys, monkeypatch):
     monkeypatch.setenv('GITHUB_ACTIONS', 'true')
     base = git(repo, 'rev-parse', 'HEAD^1')
-    assert checks.run(repo, 'pull_request', base, 'HEAD', PY, Recorder(repo, fail='-n')) == 1
+    assert checks.run(repo, 'product', 'pull_request', base, PY, Recorder(repo, fail='tools.deliverables')) == 1
     out = capsys.readouterr().out
-    assert '::group::Select repository regressions' in out
-    assert '::error::Bounded shared-tool and routing regressions:' in out
-    assert '::group::Every maintained Python test follows the paths it reads' not in out
+    assert '::group::Deliverable dependency structure' in out
+    assert '::error::Deliverable dependency structure:' in out
+    assert '::group::Python syntax' not in out
 
 
-@pytest.mark.parametrize('event, base', [('pull_request', 'missing'), ('pull_request', SHA), ('workflow_dispatch', ''),
-                                         ('pull_request', '')])
-def test_a_base_that_names_no_commit_falls_back_to_the_head_s_parent(repo, event, base):
-    """As the job's shell: `git rev-parse --verify --quiet "${BASE}^{commit}"` failing gives HEAD^1, which is
-    workflow dispatch's case (it has no base), while the selection keeps the base as given."""
-    recorder = Recorder(repo)
-    assert checks.run(repo, event, base, 'HEAD', PY, recorder) == 0
-    assert commands(recorder) == expected(event, base, 'HEAD^1')
+def test_a_python_syntax_error_fails_the_product_route(repo, capsys):
+    (repo / 'broken.py').write_text('def f(:\n')
+    git(repo, 'add', 'broken.py')
+    git(repo, 'commit', '-qm', 'broken')
+    assert checks.python_syntax(repo) == 1
+    assert 'broken.py: SyntaxError' in capsys.readouterr().err
+    assert checks.run(repo, 'product', 'pull_request', 'HEAD^1', PY, Recorder(repo)) == 1
+    # Nothing compiled is written into the tree.
+    assert not list(repo.rglob('__pycache__'))
 
 
-def test_a_merge_queue_base_that_names_no_commit_fails_closed(repo, capsys, monkeypatch):
-    """A queue group can hold several pull requests, so HEAD^1 would omit earlier ones."""
+def test_python_syntax_leaves_out_the_declarative_specifications(repo):
+    (repo / 'execution').mkdir()
+    (repo / 'execution/not_code.py').write_text('def f(:\n')
+    git(repo, 'add', 'execution')
+    git(repo, 'commit', '-qm', 'spec')
+    assert checks.python_syntax(repo) == 0
+
+
+@pytest.mark.parametrize('event, base', [('pull_request', 'missing'), ('pull_request', SHA), ('pull_request', ''),
+                                         ('merge_group', SHA), ('merge_group', ''), ('push', '0' * 40), ('push', '')])
+def test_a_base_that_names_no_commit_fails_the_scans_rather_than_narrowing_them(repo, capsys, monkeypatch, event, base):
+    """Round-1 finding T1b: a pull request's, queue group's or push's base that names no commit fails the run at
+    the first range scan; it never becomes HEAD^1."""
     monkeypatch.delenv('GITHUB_ACTIONS', raising=False)
     recorder = Recorder(repo)
-    assert checks.run(repo, 'merge_group', SHA, 'HEAD', PY, recorder) == 1
-    assert commands(recorder) == expected('merge_group', SHA, 'unused')[:4]
-    assert f'Execution boundary and changed specification structure: merge_group base {SHA} is unavailable' in (
-        capsys.readouterr().err)
+    assert checks.run(repo, 'product', event, base, PY, recorder) == 1
+    assert commands(recorder) == expected('product', 'unused')[:1]
+    assert 'cannot be scanned' in capsys.readouterr().err
+    assert not any('HEAD^1' in command for command, _ in recorder.commands)
 
 
-def test_a_named_base_is_used_as_given(repo):
-    git(repo, 'branch', 'main-copy', 'HEAD^1')
+def test_a_pull_request_scans_its_complete_diff_from_the_merge_base(repo):
+    """A base that moved on after the branch forked: the scans start at the merge base, not at the base's tip or
+    the head's parent."""
+    fork = git(repo, 'rev-parse', 'HEAD~2')
+    git(repo, 'checkout', '-qb', 'base', fork)
+    (repo / 'g.txt').write_text('base moved\n')
+    git(repo, 'add', 'g.txt')
+    git(repo, 'commit', '-qm', 'base moved')
+    tip = git(repo, 'rev-parse', 'HEAD')
+    git(repo, 'checkout', '-q', '-')
+    for event in ('pull_request', 'merge_group'):
+        recorder = Recorder(repo)
+        assert checks.run(repo, 'product', event, tip, PY, recorder) == 0
+        assert commands(recorder) == expected('product', fork)
+    # A base with no common history fails.
+    git(repo, 'checkout', '-q', '--orphan', 'unrelated')
+    git(repo, 'commit', '-qm', 'unrelated', '--allow-empty')
+    unrelated = git(repo, 'rev-parse', 'HEAD')
+    git(repo, 'checkout', '-q', '-')
+    assert checks.run(repo, 'product', 'pull_request', unrelated, PY, Recorder(repo)) == 1
+
+
+def test_a_push_scans_from_the_commit_before_it(repo):
+    before = git(repo, 'rev-parse', 'HEAD~2')
     recorder = Recorder(repo)
-    assert checks.run(repo, 'merge_group', 'main-copy', 'HEAD', PY, recorder) == 0
-    assert commands(recorder) == expected('merge_group', 'main-copy', 'main-copy')
+    assert checks.run(repo, 'product', 'push', before, PY, recorder) == 0
+    assert commands(recorder) == expected('product', before)
+
+
+def test_a_dispatch_has_no_base_and_says_it_scans_the_last_commit(repo, capsys, monkeypatch):
+    monkeypatch.delenv('GITHUB_ACTIONS', raising=False)
+    recorder = Recorder(repo)
+    assert checks.run(repo, 'product', 'workflow_dispatch', '', PY, recorder) == 0
+    assert commands(recorder) == expected('product', 'HEAD^1')
+    assert 'no base; scanning HEAD^1..HEAD only' in capsys.readouterr().out
 
 
 def test_the_list_validates_and_never_refreshes(repo):
     recorder = Recorder(repo)
-    checks.run(repo, 'pull_request', 'HEAD^1', 'HEAD', PY, recorder)
+    checks.run(repo, 'product', 'pull_request', 'HEAD^1', PY, recorder)
     text = (ROOT / 'tools/ci/repository_checks.py').read_text()
     for command, _ in recorder.commands:
         assert not any(word in ' '.join(command) for word in ('refresh', 'regenerate', '--write', '--update'))
     assert 'refresh-audit' not in text and 'write_text' not in text
 
 
-def test_the_registry_names_the_documented_command_for_every_change():
-    """The local selection names the Repository checks for every change, whatever its route: the route also depends
-    on modes, additions, encodings and the reader audit, which paths cannot show (docs/CI_STRATEGY.md)."""
+def test_the_regressions_are_one_pytest_run_of_every_target(repo):
+    recorder = Recorder(repo)
+    assert checks.regressions(repo, PY, recorder) == 0
+    assert commands(recorder) == [([PY, '-m', 'pytest', '-q', '-n', 'auto', *checks.REGRESSION_TARGETS,
+                                    *checks.SELECTOR_TESTS], None)]
+
+
+def test_the_head_must_be_the_checked_out_commit(monkeypatch):
+    with pytest.raises(SystemExit):
+        checks.main(['--event', 'pull_request', '--base', 'HEAD^1', '--head', 'HEAD^1'])
+
+
+def test_the_registry_names_the_documented_commands():
+    """The local selection names the safety scans for every change, whatever its route, and the regressions for a
+    change to the tools they test."""
     import sys
     sys.path.insert(0, str(ROOT / 'tools/software_workflow'))
     from select_affected_checks import select_checks
     profile = json.loads((ROOT / 'software-workflow.json').read_text())
     assert profile['checks']['repository-checks'] == {
-        'cwd': '.', 'command': ['python3', 'tools/ci/repository_checks.py', '--event', 'pull_request',
-                                '--base', 'origin/main', '--head', 'HEAD']}
+        'cwd': '.', 'command': ['python3', 'tools/ci/repository_checks.py', '--route', 'product', '--event',
+                                'pull_request', '--base', 'origin/main', '--head', 'HEAD']}
+    assert profile['checks']['repository-regressions'] == {
+        'cwd': '.', 'command': ['python3', 'tools/ci/repository_checks.py', '--regressions']}
     assert 'repository-checks' in profile['always_checks']
-    # Selected with no path at all, so for every change, including the declarative records (whose paths the
-    # execution boundary keeps out of maintained code).
     assert select_checks(profile, [])['checks'] == ['repository-checks']
-    for paths in (['docs/CI_STRATEGY.md'], ['README.md'], ['AGENTS.md'],  # documentation route only when audited
-                  ['tools/ci/repository_checks.py'], ['core/units/adapter.py'], ['.gitignore'],
-                  ['.github/workflows/governance-harness.yml'], ['docs/CI_STRATEGY.md', 'tools/REGISTRY.md']):
+    for paths in (['docs/CI_STRATEGY.md'], ['README.md'], ['AGENTS.md'], ['core/units/adapter.py'], ['.gitignore']):
         assert 'repository-checks' in select_checks(profile, paths)['checks'], paths
+    for paths in (['tools/ci/repository_checks.py'], ['.github/workflows/governance-harness.yml'],
+                  ['tools/software_workflow/hosted_ci.py'], ['tests/test_ci_python.py']):
+        assert {'repository-checks', 'repository-regressions'} <= set(select_checks(profile, paths)['checks']), paths
 
 
-def test_a_local_run_leaves_its_output_files_ignored():
-    ignored = subprocess.run(['git', '-C', str(ROOT), 'check-ignore', '--no-index', checks.PLAN, checks.DELIVERABLE_CHECK],
+def test_a_local_run_leaves_its_output_file_ignored():
+    ignored = subprocess.run(['git', '-C', str(ROOT), 'check-ignore', '--no-index', checks.DELIVERABLE_CHECK],
                              capture_output=True, text=True)
-    assert ignored.returncode == 0 and ignored.stdout.split() == [checks.PLAN, checks.DELIVERABLE_CHECK]
+    assert ignored.returncode == 0 and ignored.stdout.split() == [checks.DELIVERABLE_CHECK]

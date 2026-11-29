@@ -68,14 +68,16 @@ code_paths:
 - tools/validation/diagnostic_codes.py
 - fixtures/diagnostics/exact_route_codes.json
 - tests/test_diagnostic_code_table.py
-# Hosted verification: workflows, check registry, routing, selectors, the document route and the
-# execution/ boundary guard.
+# Hosted verification: workflows, check registry, routing, selectors, the route rule, the safety
+# scans, the crate check, the main-branch watch and the execution/ boundary guard.
 - .github/workflows/**
 - software-workflow.json
 - tools/hosted-ci-routing.json
 - tools/ci/**
 - tools/software_workflow/**
 - tools/validation/execution_boundary.py
+- tools/validation/validate_conflict_markers.py
+- tools/validation/validate_run_record_leaks.py
 - tests/test_ci_*.py
 - apps/desktop/playwright.config.ts
 - apps/desktop/playwright.dist.config.ts
@@ -107,6 +109,8 @@ checks:
 - tools/software_workflow/test_repository_checks.py
 - tools/software_workflow/test_headless_readers_step.py
 - tools/software_workflow/test_documentation_ci.py
+- tools/software_workflow/test_nightly_report.py
+- tools/software_workflow/test_crate_check.py
 - tools/validation/test_execution_boundary.py
 - tests/test_diagnostic_code_table.py
 - tests/test_release_packaging_script.py

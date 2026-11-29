@@ -1,4 +1,9 @@
-"""Complete-diff and fail-closed boundaries of the prose verification route."""
+"""The route a change takes, and the document route's checks (DEL-10-04 REQ-012, REQ-013, AC-004, VER-002, VER-003).
+
+The expected routes are the scope's rule, written here for each invented change: a change confined to declarative
+specifications under execution/ or to Markdown under docs/ or at the repository root takes the document route,
+whether it edits, adds, renames or removes such files; every other change, and a diff that cannot be read, takes
+the product route. The route is decided from paths, both sides of each change, and never from what reads them."""
 import json
 import os
 from pathlib import Path
@@ -13,14 +18,6 @@ def git(root, *args):
     return subprocess.check_output(["git", "-C", str(root), *args], text=True).strip()
 
 
-def audit(root):
-    inventory = root / docs.INVENTORY
-    inventory.parent.mkdir(parents=True, exist_ok=True)
-    inventory.write_text(json.dumps({"schema": "swbpipe-documentation-inputs/v1",
-                                     "source_digest": docs.source_digest(root, None)}))
-    git(root, "add", docs.INVENTORY)
-
-
 # The real guard checks the real repository (tools/validation/test_execution_boundary.py); here record calls.
 GUARDED = []
 
@@ -30,32 +27,35 @@ def repo(tmp_path, monkeypatch):
     git(tmp_path, "init", "-q")
     git(tmp_path, "config", "user.email", "test@example.invalid")
     git(tmp_path, "config", "user.name", "Documentation CI fixture")
-    for path in ("README.md", "docs/note.md", "core/code.py",
-                 "execution/PKG-04/DEL-04-08/ScopeOfWork.md",
-                 "apps/desktop/src-tauri/resources/instructions.md",
-                 "docs/claims_registry.md", "docs/THIRD_PARTY_NOTICES.md",
-                 "execution/PKG-01/DEL-01-01/deliverable.yaml", "execution/_Coordination/data.json",
-                 "execution/_Coordination/rows.csv"):
+    files = {path: "before\n" for path in (
+        "README.md", "AGENTS.md", "docs/note.md", "docs/sub/deep.md", "docs/THIRD_PARTY_NOTICES.md",
+        "tools/x/README.md", "validation/hand_calcs/notes.md", "apps/desktop/SMOKE.md", "core/crate/README.md",
+        ".github/ISSUE_TEMPLATE/README.md", "core/code.py", "execution/PKG-04/DEL-04-08/ScopeOfWork.md")}
+    files.update({
+        "execution/PKG-01/DEL-01-01/deliverable.yaml": "id: x\n", "execution/_Coordination/data.json": "{}\n",
+        "execution/_Coordination/rows.csv": "a\n"})
+    for path, text in files.items():
         file = tmp_path / path
         file.parent.mkdir(parents=True, exist_ok=True)
-        file.write_text({".json": "{}\n", ".csv": "a\n"}.get(file.suffix, "before\n"))
+        file.write_text(text)
     git(tmp_path, "add", ".")
-    audit(tmp_path)
     git(tmp_path, "commit", "-qm", "base")
     del GUARDED[:]
     monkeypatch.setattr(docs, "boundary_check", GUARDED.append)
     return tmp_path, git(tmp_path, "rev-parse", "HEAD")
 
 
-def commit(root, refresh=True):
+def commit(root):
     git(root, "add", "-A")
-    if refresh:
-        audit(root)
     git(root, "commit", "-qm", "candidate")
     return git(root, "rev-parse", "HEAD")
 
 
-def test_pricing_prose_and_multiple_commits_use_the_complete_diff(repo):
+def route(root, base, event="pull_request"):
+    return docs.plan(root, event, base, commit(root))
+
+
+def test_markdown_and_specifications_over_several_commits_take_the_document_route(repo):
     root, base = repo
     (root / "docs/note.md").write_text("first\n")
     commit(root)
@@ -71,26 +71,114 @@ def test_pricing_prose_and_multiple_commits_use_the_complete_diff(repo):
             docs.verify(root, wrong)
 
 
-@pytest.mark.parametrize("path", ["core/code.py", "apps/desktop/src-tauri/resources/instructions.md",
-                                 "docs/claims_registry.md", "docs/THIRD_PARTY_NOTICES.md"])
-def test_code_mixed_changes_and_runtime_documents_keep_product_checks(repo, path):
+@pytest.mark.parametrize("path, mode", [
+    ("README.md", "documentation"), ("AGENTS.md", "documentation"), ("docs/note.md", "documentation"),
+    ("docs/sub/deep.md", "documentation"),
+    # The named exception: a notice the application bundles is a build input (round-3 finding T2/T8).
+    ("docs/THIRD_PARTY_NOTICES.md", "product"),
+    # Markdown anywhere else takes the product route, whatever reads it or does not.
+    ("tools/x/README.md", "product"), ("validation/hand_calcs/notes.md", "product"), ("apps/desktop/SMOKE.md", "product"),
+    ("core/crate/README.md", "product"), (".github/ISSUE_TEMPLATE/README.md", "product"),
+    # Only Markdown: other kinds under docs/ or at the root are product changes.
+    ("docs/data.json", "product"), ("docs/note.txt", "product"), ("notes.txt", "product"), ("core/code.py", "product"),
+])
+def test_an_edit_takes_the_route_its_path_gives(repo, path, mode):
+    root, base = repo
+    (root / path).parent.mkdir(parents=True, exist_ok=True)
+    (root / path).write_text("edited\n")
+    selected = route(root, base)
+    assert selected["mode"] == mode, selected["reason"]
+
+
+@pytest.mark.parametrize("old, new, mode", [
+    ("docs/note.md", "docs/renamed.md", "documentation"),
+    ("docs/note.md", "README2.md", "documentation"),
+    ("execution/_Coordination/data.json", "execution/_Coordination/renamed.json", "documentation"),
+    # A rename across the boundary is a deletion on one side and an addition on the other, and both count.
+    ("tools/x/README.md", "docs/moved.md", "product"),
+    ("docs/note.md", "tools/x/moved.md", "product"),
+    ("docs/note.md", "execution/_Coordination/moved.md", "documentation"),
+    ("execution/_Coordination/data.json", "docs/data.json", "product"),
+    ("docs/note.md", "docs/note.txt", "product"),
+])
+def test_a_rename_is_routed_by_both_of_its_paths(repo, old, new, mode):
+    root, base = repo
+    (root / new).parent.mkdir(parents=True, exist_ok=True)
+    (root / old).rename(root / new)
+    selected = route(root, base)
+    assert selected["mode"] == mode, selected["reason"]
+    assert {old, new} <= set(selected["paths"])
+
+
+@pytest.mark.parametrize("path, mode", [
+    ("docs/note.md", "documentation"), ("README.md", "documentation"),
+    ("execution/_Coordination/rows.csv", "documentation"),
+    ("tools/x/README.md", "product"), ("core/code.py", "product"),
+])
+def test_a_deletion_is_routed_by_its_path(repo, path, mode):
+    root, base = repo
+    (root / path).unlink()
+    assert route(root, base)["mode"] == mode
+
+
+def test_a_deletion_checks_the_side_that_exists(repo):
+    """Round-2 finding: a deletion under execution/ skipped the suffix and encoding checks. The deleted side is
+    checked: a runnable kind or a binary file removed from there is not a document change."""
+    root, _ = repo
+    records = root / "execution/_Coordination"
+    (records / "derive.py").write_text("print(1)\n")
+    (records / "blob.json").write_bytes(b"\x00\xff")
+    (root / "docs/binary.md").write_bytes(b"\x00\xff")
+    base = commit(root)
+    for gone in ("execution/_Coordination/derive.py", "execution/_Coordination/blob.json", "docs/binary.md"):
+        git(root, "checkout", "-q", base)
+        (root / gone).unlink()
+        selected = route(root, base)
+        assert selected["mode"] == "product", (gone, selected["reason"])
+
+
+def test_the_build_checkout_leaves_out_exactly_the_document_route_files(tmp_path):
+    """The build jobs' checkout patterns (documentation_ci.BUILD_SPARSE_CHECKOUT, which the workflow's build jobs
+    carry: test_hosted_ci_workflows.py) and the route rule cannot drift apart. Git itself applies the patterns to an
+    invented tree, and the files it leaves out are compared with those the rule calls document files."""
+    paths = ["README.md", "AGENTS.md", "notes.txt", "docs/note.md", "docs/sub/deep.md", "docs/data.json", "docs/x.txt",
+             *docs.BUILD_INPUT_DOCUMENTS,
+             "docs/third-party/LICENSE.txt", "tools/README.md", "apps/desktop/README.md", "core/crate/README.md",
+             "core/crate/src/lib.rs", "validation/docs/note.md", "execution/PKG-01/ScopeOfWork.md",
+             "execution/PKG-01/deliverable.yaml", ".github/workflows/x.yml", "src/README.md", "Cargo.toml"]
+    origin = tmp_path / "origin"
+    for path in paths:
+        (origin / path).parent.mkdir(parents=True, exist_ok=True)
+        (origin / path).write_text("x\n")
+    git(origin, "init", "-q")
+    git(origin, "-c", "user.email=t@example.invalid", "-c", "user.name=T", "add", ".")
+    git(origin, "-c", "user.email=t@example.invalid", "-c", "user.name=T", "commit", "-qm", "tree")
+    clone = tmp_path / "clone"
+    subprocess.run(["git", "clone", "-q", "--no-checkout", str(origin), str(clone)], check=True)
+    git(clone, "-c", "core.ignorecase=false", "sparse-checkout", "set", "--no-cone", *docs.BUILD_SPARSE_CHECKOUT)
+    git(clone, "-c", "core.ignorecase=false", "checkout", "-q")
+    absent = {path for path in paths if not (clone / path).exists()}
+    assert absent == {path for path in paths if docs.declarative(path) or docs.document_markdown(path)}
+    # The named exceptions are kept in the build checkout and take the product route.
+    assert docs.BUILD_INPUT_DOCUMENTS == ("docs/THIRD_PARTY_NOTICES.md",)
+    for path in docs.BUILD_INPUT_DOCUMENTS:
+        assert (clone / path).exists() and not docs.document_markdown(path)
+
+
+@pytest.mark.parametrize("path", ["core/code.py", "docs/data.json", "docs/note.txt", ".github/workflows/x.yml"])
+def test_code_mixed_changes_and_other_kinds_keep_product_checks(repo, path):
     root, base = repo
     (root / "README.md").write_text("updated prose\n")
+    (root / path).parent.mkdir(parents=True, exist_ok=True)
     (root / path).write_text("changed input\n")
-    assert docs.plan(root, "pull_request", base, commit(root))["mode"] == "product"
+    assert route(root, base)["mode"] == "product"
 
 
-@pytest.mark.parametrize("change", ["add", "delete", "rename", "symlink", "executable", "binary", "empty"])
-def test_structural_and_unreadable_changes_do_not_claim_prose_only(repo, change):
+@pytest.mark.parametrize("change", ["symlink", "executable", "binary", "empty"])
+def test_structural_and_unreadable_changes_do_not_claim_the_document_route(repo, change):
     root, base = repo
     path = root / "docs/note.md"
-    if change == "add":
-        (root / "docs/new.md").write_text("new\n")
-    elif change == "delete":
-        path.unlink()
-    elif change == "rename":
-        path.rename(root / "docs/renamed.md")
-    elif change == "symlink":
+    if change == "symlink":
         path.unlink()
         path.symlink_to("../README.md")
     elif change == "executable":
@@ -153,58 +241,28 @@ def test_failed_document_consumer_cannot_pass(monkeypatch, repo):
         docs.verify(root, docs.plan(root, "pull_request", base, head))
 
 
-@pytest.mark.parametrize("change", ["new-reader", "changed-reader", "config", "new-markdown", "missing-audit", "invalid-audit"])
-def test_future_or_unaudited_readers_cannot_silently_enter_documentation_route(repo, change):
-    root, _ = repo
-    if change == "new-reader":
-        (root / "core/reader.py").write_text("from pathlib import Path\nprint(Path('docs/note.md').read_text())\n")
-    elif change == "changed-reader":
-        (root / "core/code.py").write_text("from pathlib import Path\nprint(Path('docs/note.md').read_text())\n")
-    elif change == "config":
-        (root / "core/readers.json").write_text('{"input": "docs/note.md"}')
-    elif change == "new-markdown":
-        (root / "docs/new-input.md").write_text("a new input to an existing directory scan\n")
-    elif change == "missing-audit":
-        (root / docs.INVENTORY).unlink()
-    else:
-        (root / docs.INVENTORY).write_text("invalid")
-    # This source change is already on the PR base. Checking only the PR diff
-    # would miss that its new reader was never included in the content audit.
-    base = commit(root, refresh=False)
-    (root / "docs/note.md").write_text("subsequent prose change\n")
-    selected = docs.plan(root, "pull_request", base, commit(root, refresh=False))
-    assert selected["mode"] == "product"
-    assert "audit" in selected["reason"]
-
-
-def test_inventory_is_bound_to_the_committed_source_not_worktree_edits(repo):
-    root, base = repo
-    (root / "docs/note.md").write_text("prose\n")
-    head = commit(root)
-    (root / "core/code.py").write_text("unrelated local work\n")
-    assert docs.plan(root, "pull_request", base, head)["mode"] == "documentation"
-
-
-@pytest.mark.parametrize("mode", ["documentation", "product"])
-def test_aggregate_requires_classification_and_exact_selected_job_states(mode):
-    expected = "skipped" if mode == "documentation" else "success"
-    results = {"changes": {"result": "success", "outputs": {"mode": mode}},
-               "repository-checks": {"result": expected}, "piping": {"result": expected}}
-    assert docs.require_results(results)
-    for name in results:
-        for state in ("success", "failure", "cancelled", "skipped", None):
-            changed = json.loads(json.dumps(results))
-            changed[name]["result"] = state
-            assert docs.require_results(changed) == (state == results[name]["result"])
-        changed = dict(results)
-        del changed[name]
-        assert not docs.require_results(changed)
-    for output in ({}, {"mode": "invalid"}):
-        assert not docs.require_results({**results, "changes": {"result": "success", "outputs": output}})
+def test_aggregate_requires_classification_and_exact_route_job_states():
+    """REQ-012: each job of the route ran and passed; on the document route every product job was skipped."""
+    for mode, expected in (("documentation", "skipped"), ("product", "success")):
+        results = {"changes": {"result": "success", "outputs": {"mode": mode}},
+                   **{name: {"result": expected} for name in docs.PRODUCT_JOBS}}
+        assert docs.require_results(results)
+        for name in results:
+            for state in ("success", "failure", "cancelled", "skipped", None):
+                changed = json.loads(json.dumps(results))
+                changed[name]["result"] = state
+                assert docs.require_results(changed) == (state == results[name]["result"]), (mode, name, state)
+            changed = dict(results)
+            del changed[name]
+            assert not docs.require_results(changed)
+        for output in ({}, {"mode": "invalid"}, None):
+            assert not docs.require_results({**results, "changes": {"result": "success", "outputs": output}})
+    for unreadable in (None, [], "x"):
+        assert not docs.require_results(unreadable)
 
 
 @pytest.mark.parametrize("change", ["yaml", "json", "csv", "add", "delete", "rename", "mixed-kinds"])
-def test_declarative_specification_changes_are_documents_without_an_audit_refresh(repo, change):
+def test_declarative_specification_changes_are_documents(repo, change):
     root, base = repo
     work = root / "execution/PKG-01/DEL-01-01"
     records = root / "execution/_Coordination"
@@ -225,13 +283,13 @@ def test_declarative_specification_changes_are_documents_without_an_audit_refres
         (work / "deliverable.yaml").write_text("id: DEL-01-01\n")
         (records / "notes.txt").write_text("notes\n")
         (records / "hashes.sha256").write_text("0" * 64 + "  x\n")
-    head = commit(root, refresh=False)
-    assert docs.source_digest(root, head) == docs.source_digest(root, base)
+    head = commit(root)
     selected = docs.plan(root, "pull_request", base, head)
     assert selected["mode"] == "documentation", selected["reason"]
     del GUARDED[:]
     docs.verify(root, selected)
-    assert GUARDED == [root]
+    # The guard is the safety scans' (test_the_guard_runs_on_every_document_route_change), not verify's.
+    assert GUARDED == []
 
 
 @pytest.mark.parametrize("change", ["python", "script", "executable", "symlink", "binary", "code-and-spec", "unknown"])
@@ -255,7 +313,7 @@ def test_runnable_or_mixed_execution_changes_keep_product_checks(repo, change):
     else:
         (root / "unknown.cfg").write_text("x\n")
         (records / "data.json").write_text('{"b": 2}\n')
-    assert docs.plan(root, "pull_request", base, commit(root, refresh=False))["mode"] == "product"
+    assert docs.plan(root, "pull_request", base, commit(root))["mode"] == "product"
 
 
 @pytest.mark.parametrize("path,text", [("execution/_Coordination/data.json", '{"a": 1, "a": 2}'), ("execution/_Coordination/data.json", "{"),
@@ -263,7 +321,7 @@ def test_runnable_or_mixed_execution_changes_keep_product_checks(repo, change):
 def test_invalid_declarative_specifications_fail_document_checks(repo, path, text):
     root, base = repo
     (root / path).write_text(text)
-    selected = docs.plan(root, "pull_request", base, commit(root, refresh=False))
+    selected = docs.plan(root, "pull_request", base, commit(root))
     assert selected["mode"] == "documentation"
     with pytest.raises(ValueError, match="Invalid declarative specification"):
         docs.verify(root, selected)
@@ -273,7 +331,7 @@ def test_boundary_failure_and_selected_consumers_fail_the_document_route(repo, m
     root, base = repo
     (root / "execution/_Fixture").mkdir(parents=True)
     (root / "execution/_Fixture/note.md").write_text("note\n")
-    selected = docs.plan(root, "pull_request", base, commit(root, refresh=False))
+    selected = docs.plan(root, "pull_request", base, commit(root))
     assert selected["mode"] == "documentation"
     monkeypatch.setitem(docs.DOCUMENT_TESTS, "execution/_Fixture/", ["-c", "raise SystemExit(1)"])
     with pytest.raises(subprocess.CalledProcessError):
@@ -284,7 +342,17 @@ def test_boundary_failure_and_selected_consumers_fail_the_document_route(repo, m
         raise subprocess.CalledProcessError(1, "execution_boundary")
     monkeypatch.setattr(docs, "boundary_check", fail)
     with pytest.raises(subprocess.CalledProcessError):
-        docs.verify(root, selected)
+        docs.document_checks(root, selected["paths"], consumers=False, guard=True)
+
+
+@pytest.mark.parametrize("paths", [["README.md"], ["docs/note.md", "AGENTS.md"], ["execution/_Coordination/data.json"], []])
+def test_the_guard_runs_on_every_document_route_change(repo, paths):
+    """Round-1 finding T1a: the safety scans' structure-and-boundary step runs the guard whatever the diff holds,
+    a README-only change included, and the document route runs that step (test_repository_checks.py)."""
+    root, _ = repo
+    del GUARDED[:]
+    docs.document_checks(root, paths, consumers=False, guard=True)
+    assert GUARDED == [root]
 
 
 def test_the_real_guard_rejects_a_runnable_specification(tmp_path):
