@@ -7545,7 +7545,7 @@ describe("SWBPIPE desktop preview", () => {
     expect(renderedReportButton()).toBeDisabled();
     const referenceReportView = render(<ReportPanel model={basis.model} knowledge={await loadDesignKnowledge()} result={basis.result} analysisRun={basis.analysisRun} comparison={buildPreviewComparison(basis)} editorIntents={[]} projectOperation="historical_reference_inspection" projectSummary={savedStoragePacket.project_summary} proposal={proposal} selectedReviewTarget={target} storageCapability={await getLocalStorageCapability()} />);
     const referenceReport = within(referenceReportView.container).getByLabelText("Report packet");
-    expect(within(referenceReport).getByTestId("report-redaction-blocked")).toHaveTextContent("Raw report DOM suppressed by redaction controls");
+    expect(within(referenceReport).getByTestId("report-redaction-blocked")).toHaveTextContent("The packet's details are not listed here");
     expect(within(referenceReport).getByTestId("report-export-link")).toBeInTheDocument();
     referenceReportView.unmount();
 
@@ -8615,7 +8615,7 @@ describe("SWBPIPE desktop preview", () => {
         }),
       ]),
     );
-    expect(screen.getByTestId("report-redaction-blocked")).toHaveTextContent("Raw report DOM suppressed by redaction controls");
+    expect(screen.getByTestId("report-redaction-blocked")).toHaveTextContent("The packet's details are not listed here");
     const native = buildNativePackageReview({ ...basis, editorIntents: [], modelHash: await computeModelHash(model), projectSummary: null, proposal: null, selectedReviewTarget: null, storageCapability: null });
     expect(native.manifest.package_members).toHaveLength(10);
     expect(native.validation_report.model_hash_status).toBe("computed_local_preview_sha256");
@@ -8989,7 +8989,7 @@ describe("SWBPIPE desktop preview", () => {
     const reportView = render(<ReportPanel model={model} knowledge={knowledge} result={source} analysisRun={null} comparison={null} editorIntents={[]} projectOperation="reference_inspection" projectSummary={null} proposal={preservedProposal} selectedReviewTarget={target} storageCapability={null} />);
     const report = within(reportView.container).getByLabelText("Report packet");
     expect(within(report).getByTestId("report-redaction-blocked")).toHaveTextContent(
-      "Raw report DOM suppressed by redaction controls",
+      "The packet's details are not listed here",
     );
     expect(within(report).queryByTestId("report-selected-review-target")).not.toBeInTheDocument();
     expect(within(report).getByTestId("report-export-link")).toBeInTheDocument();

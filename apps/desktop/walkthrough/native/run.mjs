@@ -13,11 +13,11 @@
 //
 // Journeys (--journey a,b; without it, the first three), each one launch in its own new throwaway home:
 //
-//   solve-and-results  20  The bundled demonstration model: Run, the progress, the Results stage and each of its
+//   solve-and-results  20  The bundled demonstration model: Run, the progress (its Details opened, then Escape), the Results stage and each of its
 //                          panels, the filter to a support's rows, a row chosen and its place in the viewport, Key
 //                          results and each of its views, the Evidence tab, the Analyze page, the Issues drawer.
 //   report             21  Solved, then the Review stage, the Report tab, "Load for…" where offered, the composer,
-//                          Render (local private), the preview, Open in a window (what its protocol served the
+//                          Render with its defaults (working, its outcome, the Report packet), Render (local private), the preview, Open in a window (what its protocol served the
 //                          window recorded; fails unless it opened and was served the render; then closed), Save Shareable Report Package… to its release dialog
 //                          and its Cancel, Save Report Package… answered by the queued chooser, the outcome list.
 //                          Print is not pressed.
@@ -26,7 +26,8 @@
 //                          Document… of the reference system fixture, Run, the Results stage as first shown, its
 //                          health line, headline values and standing, the largest displacement and support force
 //                          chosen, one load case's Reaction rows ordered by value (first and last page), their CSV
-//                          export, Report.
+//                          export, Report, Render with its defaults (working, its outcome, the Report packet), Render
+//                          (local private) and its preview.
 //   prepared-project   24  A model document placed in the throwaway home before launch (the journey's `place`),
 //                          opened by File > Open Model Document…: the start other journeys build on.
 //   refused-stored-run 25  A local project store placed before launch, its saved run's record binding the result
@@ -130,8 +131,8 @@ export const JOURNEYS = Object.freeze({
     use_case: "DEL-07-06 AC-007 Review and export results, in part: the Exports page as a person meets it; nothing is exported"
   },
   "reference-system": {
-    number: 23, title: "Reference system (launched app): opened as a model document, solved, its largest values found and chosen, a case's reactions sorted by value and exported, and Report",
-    use_case: "DEL-07-06 AC-007 Review and export results, in part: on the solved reference system, the largest displacement and support force are read from the stage's headline and chosen (their node and support selected, their summary rows brought into view, in the Both view and again in the Table view), one load case's Reaction rows are ordered by value and read on their first and last pages, and that table is exported to CSV; the case is chosen and the sort set by the driver; the terminal loads are read only as the support force headline and the sorted reactions show them, and the 3D view is pictured only with --show-window",
+    number: 23, title: "Reference system (launched app): opened as a model document, solved, its largest values found and chosen, a case's reactions sorted by value and exported, and the report rendered",
+    use_case: "DEL-07-06 AC-007 Review and export results, in part: on the solved reference system, the largest displacement and support force are read from the stage's headline and chosen (their node and support selected, their summary rows brought into view, in the Both view and again in the Table view), one load case's Reaction rows are ordered by value and read on their first and last pages, and that table is exported to CSV; the case is chosen and the sort set by the driver; the terminal loads are read only as the support force headline and the sorted reactions show them, and the 3D view is pictured only with --show-window; then the Report tab, Render report with its defaults (while it works, its outcome and the Report packet column) and Render (local private) with its preview",
     place: [{ key: "model", at: "chooser/models/reference_system.json", from: "fixtures/reference_system/reference_system.json" }],
     open: { by: "model-document", file: "model" },
     timeouts: { solve: 45 * 60 * 1000 }, launch_ms: 75 * 60 * 1000

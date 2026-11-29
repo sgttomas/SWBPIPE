@@ -437,6 +437,24 @@
     await journey.step("first-open", "The application as first opened, with its demonstration model");
     await journey.step("run", "Run pressed on the demonstration model", pressRun);
     await journey.step("solve-progress", "The solve's progress, once it ended", awaitSolve);
+    await journey.step("solve-progress-details", "The ended solve's Details opened", async () => {
+      const details = byTestId("solve-progress-details");
+      if (!visible(details)) return "no Details on the card";
+      details.open = true;
+      await sleep(300);
+      return `${details.querySelectorAll("li").length} event(s)`;
+    });
+    await journey.step("solve-progress-escape", "Escape pressed on the ended solve card's Close, then where focus went", async () => {
+      if (!visible(byTestId("solve-progress-panel"))) return "the card is not open";
+      const close = byTestId("solve-progress-close");
+      if (!visible(close)) return "the card shows no Close";
+      close.focus();
+      close.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+      await sleep(300);
+      const focused = document.activeElement;
+      const where = focused === document.body || !focused ? "the page's body" : focused.getAttribute("data-testid") || focused.getAttribute("aria-label") || focused.tagName;
+      return `${visible(byTestId("solve-progress-panel")) ? "the card stayed open" : "the card closed"}; focus on ${where}`;
+    });
     await journey.step("results-stage", "The Results stage as first shown", async () => {
       await openStage("results");
       await waitFor("the results table's rows", () => document.querySelector('[data-testid^="result-row-"]'), T.step);
@@ -525,6 +543,33 @@
     return `${status} ${served.window_label} ${served.kind}: wrapper ${served.wrapper_served ? "served" : "not served"}, document served (${served.document_byte_count} B, SHA-256 ${served.document_sha256_hex}, the render's); closed ${closed.join(", ")}`;
   }
 
+  // Render report with its defaults (the local-private box clear), as a person first presses it: one picture while it
+  // works, one when it has settled, and one of the Report packet column beside it.
+  async function renderDefault(journey) {
+    await journey.step("render-default-working", "Render report pressed with its defaults: the window while it works", async () => {
+      const intent = await control("rendered-report-local-private-intent", { timeoutMs: T.step });
+      if (intent.checked) { intent.click(); await waitFor("the local-private intent cleared", () => !byTestId("rendered-report-local-private-intent")?.checked, T.ui); }
+      const render = await control("rendered-report-render", { timeoutMs: T.step });
+      await scrollTo(render, "center");
+      render.click();
+      await sleep(400);
+      return text("rendered-report-render") ?? "";
+    });
+    await journey.step("render-default", "Render report with its defaults: what the window says", async () => {
+      await waitFor("the render settled", () => !/Rendering/.test(byTestId("rendered-report-render")?.textContent ?? "")
+        && (byTestId("rendered-report-hash") || byTestId("rendered-report-error") || byTestId("rendered-report-route") || byTestId("rendered-report-redaction-summary")), T.save);
+      const said = byTestId("rendered-report-withheld") ?? byTestId("rendered-report-redaction-summary") ?? byTestId("rendered-report-hash");
+      if (said) await scrollTo(said, "center");
+      return said?.textContent?.replace(/\s+/g, " ").trim().slice(0, 400) ?? "";
+    });
+    await journey.step("report-packet", "The Report packet column beside it", async () => {
+      const packet = byTestId("report-panel");
+      if (!visible(packet)) return "not on screen";
+      await scrollTo(packet, "start");
+      return text("report-redaction-blocked") ?? "";
+    });
+  }
+
   // B. The report, from the Review stage to a saved package.
   async function report(journey, plan) {
     await journey.step("run", "Run pressed on the demonstration model", pressRun);
@@ -547,6 +592,7 @@
       const composer = await control("report-composer", { timeoutMs: T.step });
       await scrollTo(composer, "start");
     });
+    await renderDefault(journey);
     await journey.step("render", "Render, local private", async () => {
       const intent = await control("rendered-report-local-private-intent", { timeoutMs: T.step });
       if (!intent.checked) { intent.click(); await waitFor("the local-private intent ticked", () => byTestId("rendered-report-local-private-intent")?.checked, T.ui); }
@@ -822,6 +868,23 @@
       return text("report-package-source-unavailable") ?? text("rendered-report-precondition") ?? "";
     });
     await journey.scrolled("report", "The Report tab", 2);
+    await renderDefault(journey);
+    await journey.step("render-private", "Render, local private", async () => {
+      const intent = await control("rendered-report-local-private-intent", { timeoutMs: T.step });
+      if (!intent.checked) { intent.click(); await waitFor("the local-private intent ticked", () => byTestId("rendered-report-local-private-intent")?.checked, T.ui); }
+      const render = await control("rendered-report-render", { timeoutMs: T.step });
+      await scrollTo(render, "center");
+      render.click();
+      await waitFor("the render's outcome", () => byTestId("rendered-report-hash") || byTestId("rendered-report-error") || byTestId("rendered-report-route"), T.save);
+      await waitFor("the render settled", () => !/Rendering/.test(byTestId("rendered-report-render")?.textContent ?? ""), T.save);
+      const error = text("rendered-report-error");
+      if (error) throw new Error(`the render was refused: ${error}`);
+      return text("rendered-report-hash") ?? "";
+    });
+    await journey.step("preview", "The rendered report's preview", async () => {
+      const preview = await control("rendered-report-preview", { timeoutMs: T.ui });
+      await scrollTo(preview, "start");
+    });
   }
 
   const JOURNEYS = { "solve-and-results": solveAndResults, report, exports: exportsPage, "reference-system": referenceSystem, "prepared-project": preparedProject, "refused-stored-run": refusedStoredRun };

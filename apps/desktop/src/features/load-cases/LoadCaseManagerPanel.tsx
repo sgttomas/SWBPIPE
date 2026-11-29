@@ -1176,7 +1176,7 @@ export function LoadCaseManagerPanel({
             <Plus size={14} aria-hidden="true" />
             New combination
           </button>
-          <div className="loads-menu" onKeyDown={(event) => { if (event.key === "Escape" && templatesMenuOpen) { setTemplatesMenuOpen(false); templatesButtonRef.current?.focus(); } }}>
+          <div className="loads-menu" onKeyDown={(event) => { if (event.key === "Escape" && templatesMenuOpen) { event.preventDefault(); setTemplatesMenuOpen(false); templatesButtonRef.current?.focus(); } }}>
             <button
               ref={templatesButtonRef}
               type="button"

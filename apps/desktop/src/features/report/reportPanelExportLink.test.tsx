@@ -66,7 +66,7 @@ describe("Report Packet Local JSON link bytes", () => {
     expect(screen.queryByTestId("report-export-link")).toBeNull();
     expect(screen.queryByTestId("report-packet-body")).toBeNull();
     expect(downloadableLinks()).toHaveLength(0);
-    expect(screen.getByTestId("report-redaction-blocked")).toHaveTextContent("Report exposure blocked by redaction controls");
+    expect(screen.getByTestId("report-redaction-blocked")).toHaveTextContent("The report packet is not shown: the export check stopped it");
   });
 });
 
