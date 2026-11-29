@@ -2324,7 +2324,7 @@
   },
   "metadata_policy": "preserve_source_producer_numerical_quality_formulation_basis_contract_evidence",
   "reserved_inactive_successors": [],
-  "inherited_semantic_contract_sha256": "7306c0197bc8f72026763599751051e79e4337a9ad0c3285f54391c52eb5d3ed",
+  "inherited_semantic_contract_sha256": "61aad9fd1404f33391c2b5c3adaa8ba38c47f971a86dc820de9dbc523ef1c117",
   "formulation_profile_id": "exact_straight_retained_w1a_v2",
   "contract_evidence_policy": "closed_finite_case_member_material_geometry_region_result_and_extrema_binding_v1",
   "supported_profile_limitations": [

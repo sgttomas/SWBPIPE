@@ -1437,11 +1437,11 @@
       },
       {
         "code": "CONSTANT_EFFORT_COMBINATION_OPERAND_MIXED",
-        "condition": "the model has a consuming constant-effort support and some operand's \u03ba is undefined"
+        "condition": "the model has a fixed-load support (a consuming constant-effort support, or a variable spring hanger that applies its cold load in a solved case) and some operand's \u03ba is undefined"
       },
       {
         "code": "CONSTANT_EFFORT_COMBINATION_REQUIRES_SOLVE",
-        "condition": "the model has a consuming constant-effort support and the combination's own \u03ba is undefined or |\u03ba - 1| > 64*epsilon, compared exactly and not scaled by sum(|factors|); over load cases \u03ba is the exact sum of the binary64 factors, and a non-finite factor leaves it undefined"
+        "condition": "the model has a fixed-load support (a consuming constant-effort support, or a variable spring hanger that applies its cold load in a solved case) and the combination's own \u03ba is undefined or |\u03ba - 1| > 64*epsilon, compared exactly and not scaled by sum(|factors|); over load cases \u03ba is the exact sum of the binary64 factors, and a non-finite factor leaves it undefined"
       },
       {
         "code": "COMBINATION_MODULUS_BASIS_MIXED",
@@ -1451,7 +1451,7 @@
     "unsigned_gates": [
       {
         "code": "CONSTANT_EFFORT_UNSIGNED_COMBINATION_OPERAND",
-        "condition": "the model has a consuming constant-effort support and some operand's \u03ba is undefined or not exactly 0"
+        "condition": "the model has a fixed-load support (a consuming constant-effort support, or a variable spring hanger that applies its cold load in a solved case) and some operand's \u03ba is undefined or not exactly 0"
       },
       {
         "code": "COMBINATION_MODULUS_BASIS_MIXED",

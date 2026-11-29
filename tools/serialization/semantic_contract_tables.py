@@ -52,7 +52,9 @@ derived from it is regenerated here, never edited by hand:
           constant effort's applied-load row with its own kind and component, on pressure-2,
           preview-physics-2 and pressure-source-1 (last; the other commands keep it there and carry it
           to the inheriting tables), numbered after each table's highest id, and the kind in the
-          combination policies' linear state kinds. Idempotent; `--check` reports a difference.
+          combination policies' linear state kinds; the fixed-load gate conditions and pressure-2's
+          limitations restated for a variable spring's applied cold load beside constant effort.
+          Idempotent; `--check` reports a difference.
   apply-branch  the RT-A3 increment 1 branch-connection intensified signatures on pressure-2
           (after the W-7 rows; apply-u4b and apply-w7 keep them there and derive carries them
           to physics-retained-1), their basis vocabulary, and pressure-2's result-schema
@@ -783,10 +785,50 @@ def spring_tables(files: dict) -> None:
         policy = table.get("combination_policy")
         if policy is not None:
             extend(policy["linear_state_kinds"], SPRING_KINDS)
+        fixed_load_texts(name, table)
         files[TABLE % name] = table_text(table)
 
 
 SPRING_PATHS = [TABLE % n for n in SPRING_TABLES + ("preview_physics_retained_1",)]
+
+# The applied cold load is a fixed load beside a consuming constant-effort support's force
+# (DEL-05-02's fixed-load count κ), and the producer's fixed-load gates fire for either under
+# the constant-effort codes, whose names are kept. Each gate condition and limitation that named
+# only the constant-effort support is restated for both sources, exactly once (idempotent: the
+# new words do not contain the old ones). preview-physics-timoshenko-1 takes them from
+# preview-physics-2 by `derive`.
+FIXED_LOAD_GATE_OLD = "the model has a consuming constant-effort support"
+FIXED_LOAD_GATE_NEW = ("the model has a fixed-load support (a consuming constant-effort support, or a variable spring "
+                       "hanger that applies its cold load in a solved case)")
+FIXED_LOAD_GATE_DETAIL_OLD = (FIXED_LOAD_GATE_OLD
+                              + " (exactly one translational restraint DOF and a finite positive constant load)")
+FIXED_LOAD_GATE_DETAIL_NEW = ("the model has a fixed-load support (a consuming constant-effort support, with exactly one "
+                              "translational restraint DOF and a finite positive constant load, or a variable spring hanger "
+                              "that applies its cold load in a solved case)")
+PRESSURE_LIM_COMBINATION_OLD = "or a consuming constant-effort support with factors whose exact sum"
+PRESSURE_LIM_COMBINATION_NEW = ("or a fixed-load support (a consuming constant-effort support, or a variable spring hanger "
+                                "that applies its cold load) with factors whose exact sum")
+PRESSURE_LIM_FAMILIES_AFTER = "a record that is not consumed applies nothing and warns (SUPPORT_CONSTANT_EFFORT_NOT_CONSUMED)."
+PRESSURE_LIM_SPRING = (" Variable spring hangers are admitted as a spring of the entered rate on their translational "
+                       "stiffness DOF plus the entered cold load as a constant nodal force along that DOF's positive "
+                       "global axis, in every solved case and state that does not hold them (DEL-04-11 REQ-014); a "
+                       "hanger record that carries a direction is refused by name.")
+
+
+def fixed_load_texts(name: str, table: dict) -> None:
+    policy = table.get("combination_policy")
+    if policy is not None:
+        for gates in ("mechanics_gates", "unsigned_gates"):
+            for gate in policy.get(gates, []):
+                text = gate["condition"].replace(FIXED_LOAD_GATE_DETAIL_OLD, FIXED_LOAD_GATE_DETAIL_NEW)
+                gate["condition"] = text.replace(FIXED_LOAD_GATE_OLD, FIXED_LOAD_GATE_NEW)
+    if name == "pressure_3":
+        limitations = table["supported_profile_limitations"]
+        for i, text in enumerate(limitations):
+            text = text.replace(PRESSURE_LIM_COMBINATION_OLD, PRESSURE_LIM_COMBINATION_NEW)
+            if PRESSURE_LIM_FAMILIES_AFTER in text and PRESSURE_LIM_SPRING not in text:
+                text = text.replace(PRESSURE_LIM_FAMILIES_AFTER, PRESSURE_LIM_FAMILIES_AFTER + PRESSURE_LIM_SPRING)
+            limitations[i] = text
 
 
 def apply_spring(check: bool) -> int:
