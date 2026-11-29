@@ -48,7 +48,7 @@ It serves SOW-036 under OBJ-006 (`execution/_Decomposition/SOFTWARE_DECOMP.md`, 
 - the shell that mounts the panels and carries focus between them: DEL-07-11;
 - how a finding's class and fields are shown: DEL-07-04;
 - the interaction-performance limits of the workspace: DEL-07-01/REQ-012;
-- the definition of the authoring time, its threshold and its measurement: DEL-07-02/REQ-019. The timed entry is one of the use cases here as work that completes in the desktop and as work the interface review scores before a person is asked to perform it, not for its timing;
+- the definition of the authoring time, its 30-minute aim and its measurement: DEL-07-02/REQ-019. The timed entry is one of the use cases here as work that completes in the desktop and as work the interface review scores before a person is asked to perform it, not for its timing;
 - the capability each use case exercises, and whether its numbers are correct: the deliverable that owns the capability. A use case that cannot complete because a capability is absent or refuses is that deliverable's shortfall, shown here;
 - the wording of statuses and notices: DEL-01-04.
 

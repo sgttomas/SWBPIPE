@@ -223,9 +223,11 @@ The validation lane proposes the set; this section records the method only:
 
 ## Exit criteria
 
-Thresholds marked *(provisional)* are Agent 0's targets. Agent 0 sets them from
-intended use and representative examination; a revision explains why the
-target remains adequate. A failure alone does not justify relaxing one.
+Criteria 7 and 9 are met by a measurement, not by a threshold. The 30-minute
+aim in criterion 7 and the comparison times in criterion 9 are Agent 0's
+values, set from intended use and representative examination; a revision
+explains why the value remains adequate. A failure alone does not justify
+relaxing one.
 
 1. **One model, every required analysis.** An invented reference system solves on
    EX in the desktop with no admitted family refused. It contains:
@@ -305,8 +307,11 @@ target remains adequate. A failure alone does not justify relaxing one.
 7. **Authoring time.** After the interface gate of criterion 8 is passed, a
    person enters the reference system from blank by run sheet and solves it,
    once, and the time is reported to the owner before the verdict. Thirty
-   minutes is the aim the interface work serves. It is not a threshold: the
-   criterion is met by the measurement. Agent 0 set this on 28 November 2026;
+   minutes is the aim the interface work serves. It is not a threshold.
+   Criterion 7 is met when the owner receives the entry time, solve waiting
+   time and total for the unassisted entry and completed static solve defined
+   by DEL-07-02 AC-010 and VER-007, before giving the criterion 8 verdict.
+   Agent 0 set this on 28 November 2026;
    the run sheet's own estimate for the fixture as it stood was about 76
    minutes, and a number no one has timed is a poor gate.
 
@@ -326,15 +331,20 @@ target remains adequate. A failure alone does not justify relaxing one.
      ready. The criterion is met on yes.
 
    *Owning deliverables:* DEL-07-06.
-9. **Performance.** The DEL-04-05 harness measures, on the 16 GiB base
-   machine, how the time from run request to first paint grows with the size
-   of the rack model, for linear static and for nonlinear operating. v1.0
-   states what was measured, and the release limitations give it: the time at
-   each size measured; the largest size measured to complete within the
-   per-invocation memory budget; and the largest measured to complete in
-   ≤ 10 s linear static and ≤ 60 s nonlinear operating *(provisional)*, or
-   that none did. No size is required, and no solver work is undertaken for
-   v1.0 to raise one; the two times are the aim of later releases. The owner,
+9. **Performance.** On the 16 GiB base machine, DEL-04-05 measures the time
+   from desktop run request to verified first paint at a series of rack sizes
+   for each exact-route profile, linear static and nonlinear operating. The
+   release limitations identify the racks and their omissions, give the
+   whole-clock time at each completed size, and identify any refused or
+   stopped runs. For each profile they state the largest measured size that
+   completed within the 12 GiB per-invocation budget, or that none did. Among
+   those completed
+   runs they also state the largest measured size within the comparison time,
+   or that none reached it. The comparison times are 10 s for linear static
+   and 60 s for nonlinear operating. They are aims for later releases.
+   Criterion 9 is met when the measured series for both profiles is reported.
+   No particular node count is required. Solver refactoring to increase the
+   measured sizes is deferred beyond v1.0. The owner,
    28 November 2026: "I
    think we can scale back what we're solving in v1.0 to something less
    ambitious because initial use and testing won't probably go so large.
