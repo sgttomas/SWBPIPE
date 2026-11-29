@@ -952,6 +952,8 @@
     await journey.step("first-open", "The application as first opened, with its demonstration model");
     if (plan.open) await openPrepared(journey, plan, "the model to save", { seenOnly: true });
     let runAt = 0;
+    // The saved project's name, read from the toolbar once it is saved: whichever stage shows, the toolbar names it.
+    let savedName = null;
     await journey.step("run", "Run pressed", async () => { runAt = Date.now(); return pressRun(); });
     await journey.step("solved", "The solve, once it ended", async () => `${await awaitSolve()} (${Math.round((Date.now() - runAt) / 100) / 10} s after Run)`);
     await journey.step("saved", "File > Save as New Local Project: the solved model saved as a local project, and the Project page's line about it", async () => {
@@ -961,6 +963,7 @@
       await menu("file.new-local");
       await waitFor("the save's outcome", () => { const now = projectMessage(); return now && now !== before ? now : null; }, T.save);
       const took = Math.round((Date.now() - started) / 100) / 10;
+      savedName = text("toolbar-project-name");
       // The save's sentence is the Project page's: shown there so that the picture holds what the note says.
       await showSection("project");
       return `the Project page says: ${shownText("local-project-message") ?? "(not shown)"} (${took} s after the command); the toolbar: ${toolbarSays()}`;
@@ -1137,7 +1140,7 @@
       await press(`project-saved-open-${saved}`);
       const prompt = await waitFor("the prompt about the drafted row", prompted, T.ui).catch(() => null);
       if (prompt) await press("unsaved-changes-discard", { root: prompt });
-      await waitFor("the saved project", savedRow, T.step);
+      await waitFor("the saved project named in the toolbar", () => text("toolbar-project-name") === savedName && !byTestId("toolbar-opening-status"), T.step);
       await sleep(1500);
       return `the toolbar: ${toolbarSays()}`;
     });
