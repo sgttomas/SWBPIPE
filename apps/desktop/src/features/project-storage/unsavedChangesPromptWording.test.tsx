@@ -23,7 +23,7 @@ function stake(kinds: readonly string[]): { edited: boolean; unapplied: Unapplie
 }
 
 describe("the unsaved-changes prompt's words, in every combination", () => {
-  const combinations = Array.from({ length: 2 ** KINDS.length - 1 }, (_, mask) => KINDS.filter((_, bit) => ((mask + 1) >> bit) & 1));
+  const combinations: string[][] = Array.from({ length: 2 ** KINDS.length - 1 }, (_, mask) => KINDS.filter((_, bit) => ((mask + 1) >> bit) & 1));
   it.each(combinations.map((kinds) => [kinds.join(" + "), kinds] as const))("%s", (_label, kinds) => {
     const { edited, unapplied } = stake(kinds);
     const view = render(<UnsavedChangesPrompt prompt={{ action: "Quitting SWBPIPE", verb: "quit", consequence: "Quitting SWBPIPE closes the working model.", edited, unapplied, opener: null, choose: vi.fn() }} />);
