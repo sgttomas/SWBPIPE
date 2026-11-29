@@ -1059,13 +1059,18 @@ def overlay_supports(source: str) -> dict[str, dict]:
         records[key] = record
     return records
 INTERIM_CLAUSE = re.compile(r"; in the fixture an interim linear `(\w+)` ([UR][XYZ](?:, [UR][XYZ])*) \(§10\)$")
-QUANTITY = r"([\d.]+) (kN/m|N/m|kN|N|mm|m)"
+# A quantity the Data column states: a number and its complete unit token, up to a space, `;`, `,` or a parenthesis.
+# The unit is compared as written (after the kN to N scale): `40 kN/mm` is not `40 kN/m`, and a unit outside SCALE
+# is reported as unrecognised, never matched by a prefix.
+QUANTITY = r"([\d.]+ [^\s;,()]+)"
 SCALE = {"kN": ("N", 1000), "kN/m": ("N/m", 1000), "N": ("N", 1), "N/m": ("N/m", 1), "mm": ("mm", 1), "m": ("m", 1)}
 HANGER_FAMILIES = ("variable_spring_hanger", "constant_effort_support")
 
 
 def stated_quantity(text: str) -> tuple[float, str]:
-    value, unit = re.fullmatch(QUANTITY, text.strip()).groups()
+    value, unit = text.strip().split(" ")
+    if unit not in SCALE:
+        return float(Decimal(value)), f"unrecognised unit {unit!r}"
     target, factor = SCALE[unit]
     return float(Decimal(value) * factor), target
 
@@ -1101,17 +1106,17 @@ def stated_support(row: dict[str, str], conventions: dict) -> dict:
         out["direction"] = conventions["direction"]
     rest = ";".join(clauses[1:])
     if family == "variable_spring_hanger":
-        stiffness = re.search(r"hanger stiffness (U[XYZ]) ([\d.]+ (?:kN/m|N/m))", rest)
-        installed = _search(r"installed and cold load ([\d.]+ kN)", rest, stated_quantity)
+        stiffness = re.search(r"hanger stiffness (U[XYZ]) " + QUANTITY, rest)
+        installed = _search(r"installed and cold load " + QUANTITY, rest, stated_quantity)
         out["hanger"] = {
             "stiffness": (stiffness.group(1), stated_quantity(stiffness.group(2))) if stiffness else None,
             "installed_load": installed, "cold_load": installed,
-            "hot_load": _search(r"hot load ([\d.]+ kN)", rest, stated_quantity),
-            "travel_range": _search(r"travel range ([\d.]+ mm)", rest, stated_quantity),
+            "hot_load": _search(r"hot load " + QUANTITY, rest, stated_quantity),
+            "travel_range": _search(r"travel range " + QUANTITY, rest, stated_quantity),
             "mechanics_consumption": _search(r"`mechanics_consumption` `(\w+)`", rest)}
     if family == "constant_effort_support":
-        out["hanger"] = {"constant_load": _search(r"`constant_load` ([\d.]+ kN)", rest, stated_quantity),
-                         "travel_range": _search(r"travel range ([\d.]+ mm)", rest, stated_quantity)}
+        out["hanger"] = {"constant_load": _search(r"`constant_load` " + QUANTITY, rest, stated_quantity),
+                         "travel_range": _search(r"travel range " + QUANTITY, rest, stated_quantity)}
     if family in HANGER_FAMILIES:
         out["hanger"] |= {"hanger_type": family if conventions["hanger_type_is_family"] else None,
                           "source_reference": conventions["source_reference"]}
@@ -1122,12 +1127,13 @@ def stated_support(row: dict[str, str], conventions: dict) -> dict:
             sense = re.search(r"(?<![\w-])" + phrase + r" (positive|negative) (reaction|displacement)", rest)
             if sense:
                 nonlinear[key] = f"{sense.group(1)}_{sense.group(2)}"
-        gap = _search(r"gap ([\d.]+ mm)", rest, stated_quantity)
+        gap = _search(r"gap " + QUANTITY, rest, stated_quantity)
         if gap:
             nonlinear["gap"] = gap
-        mu = _search(r"μ ([\d.]+)", rest, float)
-        if mu is not None:
-            nonlinear["friction_coefficient"] = (mu, "none")
+        mu = re.search(r"μ ([\d.]+)(?: ([^\s;,()]+))?", rest)  # dimensionless: any unit token is unrecognised
+        if mu:
+            nonlinear["friction_coefficient"] = (float(mu.group(1)), f"unrecognised unit {mu.group(2)!r}"
+                                                 if mu.group(2) else "none")
         source = re.search(r"normal reaction from (RS-[\w]+) (U[XYZ])", rest)
         if source:
             nonlinear["normal_reaction_source"] = {"support_ref": f"support:{source.group(1)}", "dof": source.group(2)}
@@ -1988,6 +1994,23 @@ def test_a_changed_support_against_section_6_is_caught():
             "active on positive", "inactive on positive")), "RS-FR1V: states the intended form"),
         "the snubber on UY in the table": (in_table("| `snubber` | UX, rigid |", "| `snubber` | UY, rigid |"),
                                            "RS-SN1: states", "§10's ledger names"),
+        "RS-VS1's rate in kN/mm in the table": (in_table("hanger stiffness UZ 40 kN/m; installed and cold load 7.2 kN",
+                                                         "hanger stiffness UZ 40 kN/mm; installed and cold load 7.2 kN"),
+                                                "RS-VS1: states", "unrecognised unit 'kN/mm'"),
+        "RS-VS1's rate in N/m in the table": (in_table("hanger stiffness UZ 40 kN/m; installed and cold load 7.2 kN",
+                                                       "hanger stiffness UZ 40 N/m; installed and cold load 7.2 kN"),
+                                              "RS-VS1: states"),
+        "RS-VS2's cold load in N in the table": (in_table("installed and cold load 7.4 kN", "installed and cold load 7.4 N"),
+                                                 "RS-VS2: states"),
+        "RS-CE1's constant load in N in the table": (in_table("`constant_load` 9.3 kN", "`constant_load` 9.3 N"),
+                                                     "RS-CE1: states"),
+        "RS-VS1's travel range in m in the table": (in_table("hot load 7.1 kN, travel range 50 mm",
+                                                             "hot load 7.1 kN, travel range 50 m"), "RS-VS1: states"),
+        "RS-G1's gap in m in the table": (in_table("closes on positive displacement, gap 5 mm",
+                                                   "closes on positive displacement, gap 5 m"),
+                                          "RS-G1: states", "the S6 overlay enters"),
+        "RS-FR1's μ with a unit in the table": (in_table("μ 0.30 (invented)", "μ 0.30 kN (invented)"),
+                                                "RS-FR1: states", "unrecognised unit 'kN'"),
         "a hanger load record with an extra key in the fixture": (fixture_change(setter(
             ["support:RS-VS1", "hanger", "hot_load", "basis"], "x")), "RS-VS1: states"),
         "the no-direction sentence dropped from §6": (in_table(
