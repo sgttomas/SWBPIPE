@@ -134,6 +134,8 @@ code_paths:
 - apps/desktop/src/test-support/resultSummaryCases.ts
 - apps/desktop/src/test-support/resultDetailCases.ts
 - apps/desktop/src/test-support/resultDetailEmulation.ts
+# The order by value the rows query and the whole-value tables are both held to (DEL-07-05 REQ-010).
+- fixtures/results/result_sort_cases.json
 - apps/desktop/src/test-support/analysisRunV03Cases.ts
 - apps/desktop/src/test-support/historicalReopenCases.ts
 - apps/desktop/src/test-support/analysis-run-v03/analysis_run_v03_cases.json
@@ -172,6 +174,7 @@ checks:
 - apps/desktop/src/features/results/resultSummaryParity.test.ts
 - apps/desktop/src-tauri/src/result_detail_tests.rs
 - apps/desktop/src/features/results/resultDetailParity.test.ts
+- apps/desktop/src/services/resultDetailSort.test.ts
 - apps/desktop/src-tauri/src/analysis_run_v03_build_tests.rs
 - apps/desktop/src/services/analysisRunV03Parity.test.ts
 - apps/desktop/src-tauri/src/native_replay_tests.rs

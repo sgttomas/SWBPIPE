@@ -726,7 +726,8 @@
       return ["displacement", "support-force", "support-moment"].map((item) => text(`results-headline-${item}`)).join(" | ");
     });
     await journey.step("standing", "The result's standing, its disclosure opened", async () => {
-      const details = await control("result-standing-details", { timeoutMs: T.ui });
+      // The disclosure is opened by its summary, as a person opens it.
+      const details = await waitFor("the standing's disclosure", () => { const item = byTestId("result-standing-details"); return visible(item) ? item : null; }, T.ui);
       const summary = details.querySelector(":scope > summary");
       if (!details.open) { acting(summary, "result-standing-details summary").click(); await settle(); }
       const standing = await control("numerical-result-standing", { timeoutMs: T.ui });
