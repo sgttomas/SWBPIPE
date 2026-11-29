@@ -1835,23 +1835,23 @@ fieldset.viewport-intent-controls {
    (DEL-08-01); the rendered report's preview at a size a page can be read at. */
 .report-check {
   display: grid;
-  gap: 6px;
-  margin-bottom: 9px;
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
   min-width: 0;
 }
 .report-check p { margin: 0; overflow-wrap: anywhere; }
 .report-check-withheld {
   display: grid;
-  gap: 6px;
+  gap: var(--space-3);
   padding: var(--space-3) var(--space-4);
   color: var(--ui-warning-text);
   border: var(--border-width-hairline) solid var(--ui-warning-border);
   border-radius: var(--radius-control);
   background: var(--ui-warning-surface);
 }
-.report-check-details > summary { color: var(--ui-muted); cursor: pointer; font-size: 11px; }
-.report-check-details[open] > summary { margin-bottom: 6px; }
-.report-check-details > p, .report-check-details .report-list span { color: var(--ui-muted); font-size: 11px; overflow-wrap: anywhere; }
+.report-check-details > summary { color: var(--ui-muted); cursor: pointer; font-size: var(--type-size-caption); }
+.report-check-details[open] > summary { margin-bottom: var(--space-3); }
+.report-check-details > p, .report-check-details .report-list span { color: var(--ui-muted); font-size: var(--type-size-caption); overflow-wrap: anywhere; }
 /* The package row: its tick box and its two buttons wrap as a row, so no button is squeezed to a
    column three lines tall. */
 .report-actions[data-testid="report-package-controls"] { display: flex; flex-wrap: wrap; }
@@ -1869,17 +1869,16 @@ fieldset.viewport-intent-controls {
 }
 .workspace-dock-section[data-testid="workspace-section-report"] > [data-testid="report-comparison-package-notice"] { order: -2; }
 .workspace-dock-section[data-testid="workspace-section-report"] > [data-testid="report-package-source-unavailable"] { order: -1; }
-.report-check-working { margin: 0 0 9px; color: var(--ui-info-text); }
-.report-check-reasons { display: grid; gap: 4px; margin: 6px 0 0; padding-inline-start: 18px; color: var(--ui-muted); font-size: 11px; overflow-wrap: anywhere; }
+.report-check-working { margin: 0 0 var(--space-4); color: var(--ui-info-text); }
+.report-check-reasons { display: grid; gap: var(--space-2); margin: var(--space-3) 0 0; padding-inline-start: var(--space-6); color: var(--ui-muted); font-size: var(--type-size-caption); overflow-wrap: anywhere; }
 .rendered-report-preview {
   display: block;
   box-sizing: border-box;
   width: 100%;
   height: max(32rem, calc(100vh - 10rem));
-  margin-top: 9px;
-  border: 1px solid var(--ui-border, #888);
-  border-radius: 4px;
-  background: #ffffff;
+  margin-top: var(--space-4);
+  border: var(--border-width-hairline) solid var(--ui-border);
+  border-radius: var(--radius-control);
 }
 
 .controlled-export-control {
@@ -4759,7 +4758,7 @@ body { min-width: 760px; min-height: 540px; }
 .solve-progress-header { display: flex; flex: none; align-items: center; gap: var(--space-3); }
 .solve-progress-header h2 { flex: none; margin: 0; font-size: var(--type-size-caption); }
 .solve-progress-job { flex: none; color: var(--ui-muted); overflow-wrap: anywhere; }
-.solve-progress-header .solve-progress-close { flex: none; width: auto; min-height: 28px; margin: 0 0 0 auto; padding: 0 var(--space-3); }
+.solve-progress-header .solve-progress-close { flex: none; width: auto; min-height: var(--layout-control); margin: 0 0 0 auto; padding: 0 var(--space-3); }
 .solve-progress-body { display: grid; flex: 1 1 auto; gap: var(--space-3); min-height: 0; overflow: auto; }
 .solve-progress-state { display: grid; gap: var(--space-1); margin: 0; overflow-wrap: anywhere; }
 .solve-progress-basis, .solve-progress-line { margin: 0; color: var(--ui-muted); overflow-wrap: anywhere; }
