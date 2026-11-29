@@ -15,6 +15,7 @@ import { displayQuantityParts } from "../report/reportQuantityDisplay";
 import { buildDisplacementExtremes } from "./displacementExtremes";
 import type { ResultOverlayStanding } from "./numericalHealth";
 import { pressureElongationLabel } from "./pressureElongationLabel";
+import { testCaseMarkFor, TEST_CASE_LABEL } from "./hydrostaticTestMark";
 import { HEADLINE_BASIS_TEXT, LEFT_OUT_NAMED, largestDisplacement, largestSupportLoad, type Headline, type HeadlineLeftOut } from "./resultsHeadlineValues";
 import { storedValueText } from "./resultTableParts";
 import { buildSupportLoadSummaries, type SupportLoadSummaries } from "./supportLoadSummary";
@@ -85,8 +86,10 @@ function LeftOutAll({ leftOut, testId }: { leftOut: HeadlineLeftOut; testId: str
   );
 }
 
-function HeadlineLine({ label, headline, testId, row, elongation, onChoose }: {
+function HeadlineLine({ label, headline, testId, row, elongation, testCase = false, onChoose }: {
   label: string; headline: Headline; testId: string; row: Row | null; elongation: string | null;
+  /** The value's case is one the result marks as a hydrostatic test case (DEL-05-01 REQ-014). */
+  testCase?: boolean;
   onChoose?: (headline: Extract<Headline, { state: "available" }>) => void;
 }) {
   if (headline.state === "unavailable") {
@@ -117,6 +120,7 @@ function HeadlineLine({ label, headline, testId, row, elongation, onChoose }: {
         {value.place.detail ? <small className="muted"> ({value.place.detail})</small> : null}
         {", "}
         <span data-testid={`${testId}-case`}>{value.caseLabel}</span>
+        {testCase ? <strong className="results-test-case-mark" data-testid={`${testId}-test-case`}> ({TEST_CASE_LABEL})</strong> : null}
         {elongation ? <small className="muted" data-testid={`${testId}-elongation`}> ({elongation})</small> : null}
         {sign ? <small className="muted" data-testid={`${testId}-sign`}> Sign, as its row states it: {sign}.</small> : null}
         {onChoose ? (
@@ -158,6 +162,7 @@ export function ResultsHeadline({ model, result, standing, onSelectNode, onSelec
   const rowOf = (headline: Headline) => (headline.state === "available" ? rows.get(headline.value.resultId) ?? null : null);
   const evidence = (result as MechanicsResult | null)?.contract_evidence ?? null;
   const elongationOf = (headline: Headline) => (headline.state === "available" ? pressureElongationLabel(evidence, caseBasis(headline.value.caseKey)) : null);
+  const testCaseOf = (headline: Headline) => headline.state === "available" && testCaseMarkFor(evidence, caseBasis(headline.value.caseKey)) !== null;
   if (!result) return null;
   // After the selection, the summary shows the chosen value's own cell, marked only while it holds
   // that row; that cell is brought into view, across and down, once the panel has rendered it (a
@@ -190,9 +195,9 @@ export function ResultsHeadline({ model, result, standing, onSelectNode, onSelec
     <section className="result-detail-panel results-headline" aria-label="Largest values" data-testid="results-headline">
       <h3>Largest values</h3>
       <dl>
-        <HeadlineLine label="Displacement, largest global component" headline={displacement} testId="results-headline-displacement" row={rowOf(displacement)} elongation={elongationOf(displacement)} onChoose={chooseNode} />
-        <HeadlineLine label="Support force, largest global component" headline={force} testId="results-headline-support-force" row={rowOf(force)} elongation={elongationOf(force)} onChoose={chooseSupport} />
-        <HeadlineLine label="Support moment, largest global component" headline={moment} testId="results-headline-support-moment" row={rowOf(moment)} elongation={elongationOf(moment)} onChoose={chooseSupport} />
+        <HeadlineLine label="Displacement, largest global component" headline={displacement} testId="results-headline-displacement" row={rowOf(displacement)} elongation={elongationOf(displacement)} testCase={testCaseOf(displacement)} onChoose={chooseNode} />
+        <HeadlineLine label="Support force, largest global component" headline={force} testId="results-headline-support-force" row={rowOf(force)} elongation={elongationOf(force)} testCase={testCaseOf(force)} onChoose={chooseSupport} />
+        <HeadlineLine label="Support moment, largest global component" headline={moment} testId="results-headline-support-moment" row={rowOf(moment)} elongation={elongationOf(moment)} testCase={testCaseOf(moment)} onChoose={chooseSupport} />
       </dl>
       <small className="muted" data-testid="results-headline-basis">{HEADLINE_BASIS_TEXT}</small>
     </section>

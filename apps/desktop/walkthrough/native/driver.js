@@ -815,6 +815,22 @@
       const both = byTestId("view-switch-both");
       if (both && both.getAttribute("aria-pressed") !== "true") await press("view-switch-both");
     });
+    // DEL-05-01 REQ-014 (KR-07): the hydrostatic test case RS-HYD as the Results stage names it.
+    await journey.step("test-case-selector", "The case selector, where RS-HYD is named as the hydrostatic test case", async () => {
+      const select = await control("results-navigator-case-select");
+      await scrollTo(select, "start");
+      return `${[...select.options].map((item) => item.textContent).join(" | ").slice(0, 400)}; ${text("results-navigator-case-test") ?? "no test-case note"}`;
+    });
+    await journey.step("test-case", "RS-HYD chosen: its test condition stated under the selector, and the Case column", async () => {
+      const select = await control("results-navigator-case-select");
+      const option = [...select.options].find((item) => /\bRS-HYD\b/.test(item.textContent));
+      if (!option) throw new Error("the case list offers no RS-HYD");
+      const prior = rowIds().join();
+      setValue(select, option.value);
+      await rowsSettled(`the rows of ${option.textContent}`, prior);
+      await scrollTo(select, "start");
+      return `${option.textContent}: ${text("results-navigator-case-test") ?? "no test-case note"}; first row: ${firstRowText()}`;
+    });
     await journey.step("reaction-table", "The results table: the Reaction rows of one load case", async () => {
       const before = rowIds().join();
       await press("result-family-reaction");

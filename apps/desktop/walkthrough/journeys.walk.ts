@@ -803,3 +803,73 @@ test("11 inspector actions: creation forms, the bend at a corner, settings, the 
   });
   journey.finish();
 });
+
+// The reference system (fixtures/reference_system, SPECIFICATION.md §8.3) with RS-HYD as an ordinary
+// case: its test mark and its contents use removed, everything else as committed.
+const REFERENCE = JSON.parse(readFileSync(path.resolve(import.meta.dirname, "../../../fixtures/reference_system/reference_system.json"), "utf8")) as {
+  load_cases: Array<Record<string, unknown> & { id: string }>;
+};
+function referenceWithoutTestMark(): unknown {
+  const model = structuredClone(REFERENCE);
+  const hyd = model.load_cases.find((item) => item.id === "load:RS-HYD")!;
+  delete hyd.test_condition;
+  delete hyd.condition_use;
+  return model;
+}
+
+test("12 hydrotest: a load case set up as a hydrostatic test through the forms (DEL-07-06 AC-007, every required analysis)", async ({ page }) => {
+  const journey = new Journey(page, 12, "hydrotest", "Hydrotest: the reference system's RS-HYD, an ordinary case at the test pressure, marked as a hydrostatic test with its supports held and its test contents chosen, to the model checks for it");
+  await openModel(page, referenceWithoutTestMark());
+  const loads = page.getByTestId("load-case-manager");
+  const chooseHyd = async () => {
+    await page.getByTestId("rail-stage-loads").click();
+    await loads.getByTestId("load-manager-case-load:RS-HYD").click();
+  };
+  const openSection = async (id: string) => {
+    const details = loads.getByTestId(`load-case-section-${id}`);
+    if (!(await details.evaluate((element) => (element as HTMLDetailsElement).open))) await details.locator(":scope > summary").click();
+    await details.scrollIntoViewIfNeeded();
+  };
+  await journey.step("hyd-case", "RS-HYD chosen in the Loads stage: an ordinary case, its five regions at the 2600 kPa test pressure", async () => {
+    await chooseHyd();
+    await loads.getByTestId("load-manager-selected-case").scrollIntoViewIfNeeded();
+  });
+  await journey.step("conditions-before", "Conditions of RS-HYD while it is not a test case", async () => { await openSection("conditions"); });
+  await journey.step("hydrostatic-test", "The Hydrostatic test section: nothing is chosen", async () => { await openSection("hydrostatic-test"); });
+  await journey.step("mark-test", "Hydrostatic test case ticked, and Springs and constant-effort supports held chosen", async () => {
+    await loads.getByTestId("load-hydrostatic-test-mark").check();
+    await loads.getByTestId("load-hydrostatic-test-held-springs_and_constant_effort").check();
+    await loads.getByTestId("load-hydrostatic-test-queue").scrollIntoViewIfNeeded();
+  });
+  await journey.step("queued-test", "Check and queue test condition: the engine's outcome in place", async () => {
+    await loads.getByTestId("load-hydrostatic-test-queue").click();
+    await expect(loads.getByTestId("load-hydrostatic-test-notice")).toBeVisible({ timeout: 60000 });
+    await loads.getByTestId("load-hydrostatic-test-notice").scrollIntoViewIfNeeded();
+  });
+  await journey.step("applied-test", "Applied in Review changes, then RS-HYD chosen again", async () => {
+    await applyFirstQueued(page);
+    await chooseHyd();
+    await openSection("hydrostatic-test");
+  });
+  await journey.step("needs-contents", "What the test case still needs, from the model checks: the test contents", async () => {
+    await expect(loads.getByTestId("load-hydrostatic-test-need-LOAD_CASE_TEST_CONTENTS_UNSELECTED")).toBeVisible({ timeout: 120000 });
+    await loads.getByTestId("load-hydrostatic-test-needs").scrollIntoViewIfNeeded();
+  });
+  await journey.step("conditions-test-case", "Conditions of the test case: the test contents offered, and what is not available and why", async () => { await openSection("conditions"); });
+  await journey.step("queued-contents", "RS-HYD-TEST chosen as the test contents, checked and queued", async () => {
+    await loads.getByTestId("load-condition-use-contents").selectOption("RS-HYD-TEST");
+    await loads.getByTestId("load-condition-use-queue").click();
+    await expect(loads.getByTestId("load-condition-use-notice")).toBeVisible({ timeout: 60000 });
+    await loads.getByTestId("load-condition-use-notice").scrollIntoViewIfNeeded();
+  });
+  await journey.step("applied-contents", "Applied in Review changes, then RS-HYD chosen again", async () => {
+    await applyFirstQueued(page);
+    await chooseHyd();
+    await openSection("hydrostatic-test");
+  });
+  await journey.step("needs-none", "The model checks report nothing further for the test case", async () => {
+    await expect(loads.getByTestId("load-hydrostatic-test-needs-none")).toBeVisible({ timeout: 120000 });
+    await loads.getByTestId("load-hydrostatic-test-needs").scrollIntoViewIfNeeded();
+  });
+  journey.finish();
+});

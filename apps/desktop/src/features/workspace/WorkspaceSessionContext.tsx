@@ -57,3 +57,10 @@ export function useSessionChrome(): WorkspaceSession["chrome"] {
 export function useSessionHistory(): WorkspaceSession["project"]["history"] {
   return useWorkspaceSessionContext().project.history;
 }
+
+/** The session's latest model-check run and its Run control, or null outside a session (a
+ * panel rendered on its own). A reader shows the run's own findings; it runs nothing itself. */
+export function useOptionalModelChecks(): Pick<WorkspaceSession["chrome"], "modelCheckRun" | "modelCheckBusy" | "handleRunModelChecks"> | null {
+  const chrome = useContext(WorkspaceSessionContext)?.chrome;
+  return chrome ? { modelCheckRun: chrome.modelCheckRun, modelCheckBusy: chrome.modelCheckBusy, handleRunModelChecks: chrome.handleRunModelChecks } : null;
+}

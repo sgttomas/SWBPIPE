@@ -2,6 +2,7 @@ import type { OperationBatch } from "../../services/operationBatchService";
 import { PressureAuthoringPanel, PressureRegionsEditor, type QueueBatchResult } from "../pressure-authoring/PressureAuthoringPanel";
 import { LoadReferenceStateInputs } from "./LoadReferenceStateInputs";
 import { ConditionUseControl, describeUse } from "../condition-sets/ConditionUseControl";
+import { HydrostaticTestControl, describeTestCondition } from "./HydrostaticTestControl";
 import { isPressureFree } from "../condition-sets/conditionSetIntents";
 import {
   OPERATING_DIFFERENCE_BASIS,
@@ -1133,6 +1134,15 @@ export function LoadCaseManagerPanel({
       openRequest: pressureOpen?.id === selectedLoadCase.id ? pressureOpen.request : undefined,
       render: () => (
         <PressureRegionsEditor model={model} selection={selection} queuedIntents={queuedIntents} operationBusy={operationBusy} preparationEpoch={preparationEpoch} getPreparationEpoch={getPreparationEpoch} onQueueIntent={onQueueIntent} loadCase={selectedLoadCase} />
+      )
+    },
+    {
+      id: "hydrostatic-test",
+      title: "Hydrostatic test",
+      summary: describeTestCondition(selectedLoadCase.test_condition),
+      hasContent: selectedLoadCase.test_condition !== undefined,
+      render: () => (
+        <HydrostaticTestControl model={model} queuedIntents={queuedIntents} operationBusy={operationBusy} preparationEpoch={preparationEpoch} getPreparationEpoch={getPreparationEpoch} onQueueIntent={onQueueIntent} loadCase={selectedLoadCase} />
       )
     },
     {

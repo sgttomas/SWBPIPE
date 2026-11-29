@@ -4,7 +4,11 @@
 //   and the `added_weight: true` and `wind_exposure: true` marks. An unticked mark and an
 //   unchosen key are absent ("not used"); `false` is never written. Pressure and contents
 //   are shown refused by name and offer no input.
-// - Documents with `pressure_contract`: the control is refused by name and offers no input.
+// - Documents with `pressure_contract` (DEL-05-01 REQ-014), by case: a case marked as a
+//   hydrostatic test chooses its test contents, `contents_density` from a condition key whose
+//   condition states one, which is the only use the exact route admits; every other member is
+//   said to be unavailable and why. A case that is not a test case takes nothing from the sets,
+//   and the control says so in words, with the engine's code behind Details.
 // The whole ConditionUse object is written with `set_load_case_condition_use`, or removed
 // with `clear_load_case_condition_use`, after the operation engine has checked it. The
 // per-pipe resolution shown is the engine's own (`previewOperatingConditions`); the desktop
@@ -16,13 +20,18 @@ import { disabledBy, stableJson, useReseed } from "../model-data/modelDataIntent
 import { NOT_USED_BY_SOLVE, conditionKeys, conditionUseIntent, isPressureFree } from "./conditionSetIntents";
 import { EngineFeedback, useEngineCheckedQueue, type EngineCheckedQueueProps } from "./engineCheckedQueue";
 import { loadRowDirection } from "../load-cases/primitiveLoadVocabulary";
+import { contentsConditionKeys } from "../load-cases/hydrostaticTest";
 
 type LoadCase = PreviewModel["load_cases"][number];
 
 export const REFUSED_EXACT = {
   code: "LOAD_CASE_CONDITION_USE_EXACT_UNSUPPORTED",
-  text: "Condition use is refused on a document with a pressure contract until the exact route resolves it; no input is offered."
+  text: "On a document with a pressure contract the exact route takes from the condition sets only a hydrostatic test case's contents density, stated alone; every other condition use is refused."
 } as const;
+/** On a document set up for internal pressure, what a case that is not a test case takes from the sets. */
+export const EXACT_NOT_A_TEST_TEXT = "This document is set up for internal pressure, so this case takes nothing from the condition sets: its pressure comes from its pressure regions and its temperature from its reference state. Only a case marked as a hydrostatic test takes its test contents density from a condition; mark the case in Hydrostatic test first.";
+/** On such a document, the members even a test case cannot take. */
+export const EXACT_OTHER_MEMBERS_TEXT = "Temperature, pressure, added weight and wind exposure from conditions are not available on a document set up for internal pressure: each case states its temperature in its reference state and its pressure in its pressure regions.";
 export const REFUSED_PRESSURE = {
   code: "LOAD_CASE_CONDITION_PRESSURE_WITHOUT_PRESSURE_CONTRACT",
   text: "Pressure from conditions is refused: a pressure-free document has no pressure carrier."
@@ -61,6 +70,62 @@ function refusedUseMembers(stored: ConditionUse | undefined): Array<[string, unk
   return Object.entries(record).filter(([key, value]) => key === "temperature" ? typeof value !== "string" : (key === "added_weight" || key === "wind_exposure") && value !== true);
 }
 
+/** The exact route's Conditions, by case: a test case chooses its contents; any other case is told
+ * in words why it takes nothing from the sets. The draft keeps every other stored member as stored
+ * (the engine judges it), as the pressure-free form does. */
+function ExactConditionUse(props: EngineCheckedQueueProps & { loadCase: LoadCase; queue: ReturnType<typeof useEngineCheckedQueue> }) {
+  const { model, loadCase, queue } = props;
+  const stored = loadCase.condition_use;
+  const storedKey = typeof stored?.contents_density === "string" ? stored.contents_density : "";
+  const [key, setKey] = useState(storedKey);
+  useReseed([loadCase.id, stored ?? null], () => setKey(storedKey));
+  if (loadCase.test_condition === undefined) {
+    return (
+      <div data-testid="load-condition-use-refused-exact">
+        <p role="note">{EXACT_NOT_A_TEST_TEXT}</p>
+        <details><summary>Details</summary><p>{REFUSED_EXACT.code}: {REFUSED_EXACT.text}</p></details>
+      </div>
+    );
+  }
+  const offered = contentsConditionKeys(model);
+  const densityOf = (wanted: string) => {
+    for (const set of model.condition_sets ?? []) for (const condition of set.conditions ?? []) {
+      if (condition.key === wanted && condition.contents_density) return `${condition.contents_density.value} ${condition.contents_density.unit}`;
+    }
+    return null;
+  };
+  const next: ConditionUse = (() => {
+    const use: Record<string, unknown> = stored ? JSON.parse(JSON.stringify(stored)) : {};
+    if (key) use.contents_density = key; else delete use.contents_density;
+    return use as ConditionUse;
+  })();
+  const unchanged = stored !== undefined && stableJson(next) === stableJson(stored);
+  return (
+    <div data-testid="load-condition-use-test-contents">
+      <label>Test contents density from condition
+        <select aria-label="Test contents density condition key" data-testid="load-condition-use-contents" value={key} onChange={(event) => setKey(event.target.value)}>
+          <option value="">not chosen</option>
+          {key && !offered.some((item) => item.key === key) ? <option value={key}>{key} (no condition with this key states a contents density)</option> : null}
+          {offered.map((item) => <option key={item.key} value={item.key}>{`${item.key}: ${densityOf(item.key)} (${item.sets.join(", ")})`}</option>)}
+        </select>
+      </label>
+      <p className="muted" data-testid="load-condition-use-contents-note">
+        The contents density of the chosen condition, from each pipe's own condition set, replaces the pipes' own contents in this case's generated weight, once. It implies no hydrostatic pressure head.
+      </p>
+      {offered.length === 0 ? <p data-testid="load-condition-use-no-contents">No condition in the condition sets states a contents density yet. Add one in Condition sets (for example the test contents), and name its set on the pipes.</p> : null}
+      <div data-testid="load-condition-use-refused-exact-members">
+        <p className="muted">{EXACT_OTHER_MEMBERS_TEXT}</p>
+        <details><summary>Details</summary><p>{REFUSED_EXACT.code}: {REFUSED_EXACT.text}</p></details>
+      </div>
+      <button type="button" data-testid="load-condition-use-queue"
+        {...disabledBy(queue.busy, [!key && stored === undefined, "Choose the condition whose contents density the test uses."], [!key && stored !== undefined, "To stop using the test contents, clear the use."], [unchanged, "The stored use is already this."])}
+        onClick={() => void queue.submit((canonicalize) => conditionUseIntent(canonicalize, loadCase, next))}>
+        Check and queue test contents
+      </button>
+    </div>
+  );
+}
+
 export function ConditionUseControl(props: EngineCheckedQueueProps & { loadCase: LoadCase | null }) {
   const { model, loadCase } = props;
   const stored = loadCase?.condition_use;
@@ -81,7 +146,7 @@ export function ConditionUseControl(props: EngineCheckedQueueProps & { loadCase:
         {stored ? `Stored use: ${describeUse(stored)}.` : "This case uses no conditions."}
       </p>
       {!pressureFree ? (
-        <p role="note" data-testid="load-condition-use-refused-exact"><strong>Refused: {REFUSED_EXACT.code}</strong> — {REFUSED_EXACT.text}</p>
+        <ExactConditionUse {...props} loadCase={loadCase} queue={queue} />
       ) : (
         <>
           <label>Temperature from condition key
@@ -117,7 +182,7 @@ export function ConditionUseControl(props: EngineCheckedQueueProps & { loadCase:
       {retained.length ? (
         <p data-testid="load-condition-use-retained">
           <strong>Retained as authored</strong> (not edited here, or stored as a value the engine refuses): {retained.map(([key, value]) => `${key}: ${JSON.stringify(value)}`).join("; ")}.
-          {pressureFree ? " It is written back with the use, and the engine judges it by name." : ""}
+          {pressureFree ? " It is written back with the use, and the engine judges it by name." : " It is written back with a changed use, and the engine refuses it by name; to remove it, clear the use."}
         </p>
       ) : null}
       <button type="button" data-testid="load-condition-use-clear" {...disabledBy(queue.busy, [stored === undefined, "This case uses no conditions."])}
