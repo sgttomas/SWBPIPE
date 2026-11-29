@@ -33,12 +33,12 @@
         "RS-OPE"
       ],
       "check": {
-        "basis_record": "validation/references/reference_system_r1_ce/references.json",
-        "check": "in RS-SUS, RS-OPE, RS-SAM and RS-OPE-REF RS-CE1's constant_effort_support_applied_load row and its published support_reaction_component_v2 Fz each equal its entered constant_load, 9000 N, and its Fx, Fy, Mx, My and Mz are zero (DEC-049); the basis record names the first three, and RS-OPE-REF's are compared with the entered load alone; RS-VS1's load awaits a verified solve, so no value of it is recorded",
+        "basis_record": "validation/references/reference_system_arrangement/references.json",
+        "check": "in RS-SUS, RS-OPE, RS-SAM and RS-OPE-REF RS-CE1's constant_effort_support_applied_load row and its published support_reaction_component_v2 Fz each equal its entered constant_load, 9300 N, and its Fx, Fy, Mx, My and Mz are zero (DEC-049); RS-HYD holds it; the loads of RS-VS1 and RS-VS2 await a verified solve, so no value of them is recorded",
         "kind": "identity",
         "test": "tests/test_reference_system_fixture.py"
       },
-      "description": "Spring RS-VS1 and constant-effort RS-CE1 loads",
+      "description": "Spring RS-VS1 and RS-VS2 and constant-effort RS-CE1 loads",
       "expected": null,
       "id": "KR-03",
       "spec_basis": "verified solve"
@@ -88,10 +88,16 @@
       "cases": [
         "RS-HYD"
       ],
-      "description": "Hydrotest marked as a test case, with RS-VS1 and RS-CE1 held",
+      "check": {
+        "basis_record": "validation/references/reference_system_arrangement/references.json",
+        "check": "RS-HYD's published contract_evidence.exact_cases test_condition names the hydrostatic test with held_supports springs_and_constant_effort and held_support_refs RS-VS1, RS-VS2 and RS-CE1, the basis record's held_supports; no other case publishes a test condition",
+        "kind": "identity",
+        "test": "tests/test_reference_system_fixture.py"
+      },
+      "description": "Hydrotest marked as a test case, with RS-VS1, RS-VS2 and RS-CE1 held",
       "expected": null,
       "id": "KR-07",
-      "spec_basis": "identity (published flags)"
+      "spec_basis": "identity (the published test-condition record)"
     },
     {
       "basis": "verified_solve",
@@ -132,23 +138,33 @@
         "RS-SAM",
         "RS-HYD"
       ],
-      "description": "The sum of vertical reactions over all supports, the spring and the constant-effort support included, equals the total weight, in RS-SUS, RS-OPE, RS-OPE-REF and RS-SAM, and in RS-HYD (with the test contents) when it lands",
+      "description": "The sum of vertical reactions over all supports, the springs and the constant-effort support included, equals the total weight, in RS-SUS, RS-OPE, RS-OPE-REF and RS-SAM, and in RS-HYD with the test contents",
       "expected": {
-        "basis_record": "validation/references/reference_system_r1_ce/references.json",
-        "case_binding": {
-          "RS-OPE-REF": "validation/references/reference_system_ope_ref/references.json"
-        },
-        "cases": [
-          "RS-SUS",
-          "RS-OPE",
-          "RS-OPE-REF",
-          "RS-SAM"
+        "basis_record": "validation/references/reference_system_arrangement/references.json",
+        "by_contents": [
+          {
+            "cases": [
+              "RS-SUS",
+              "RS-OPE",
+              "RS-OPE-REF",
+              "RS-SAM"
+            ],
+            "exact": "(3600) + (66155686593423/5000000000)*pi + (124534361799687/800000000000)*pi^2",
+            "key_values": "operating",
+            "value": 46703.2249056486
+          },
+          {
+            "cases": [
+              "RS-HYD"
+            ],
+            "exact": "(3600) + (1433812448397/100000000)*pi + (1349997364443/8000000000)*pi^2",
+            "key_values": "RS-HYD",
+            "value": 50310.039036291804
+          }
         ],
-        "check": "the sum of the global Z support action components over every support, RS-VS1 and RS-CE1 included, equals W_total",
-        "exact": "(3600) + (66155686593423/5000000000)*pi + (124534361799687/800000000000)*pi^2",
+        "check": "the sum of the global Z support action components over every support, RS-VS1, RS-VS2 and RS-CE1 included, equals W_total",
         "key": "W_total_N",
-        "unit": "N",
-        "value": 46703.2249056486
+        "unit": "N"
       },
       "id": "EQ-1",
       "spec_basis": "closed form: the total weight recomputed independently from the inputs (§4, §5) on EX's stated mass bases"
@@ -162,26 +178,39 @@
         "RS-SAM",
         "RS-HYD"
       ],
-      "description": "In RS-SUS, RS-OPE, RS-OPE-REF and RS-SAM, and in RS-HYD when it lands, the horizontal reaction resultant is zero, and the reaction moment resultant about the origin equals minus the moment of the weight",
+      "description": "In RS-SUS, RS-OPE, RS-OPE-REF, RS-SAM and RS-HYD, the horizontal reaction resultant is zero, and the reaction moment resultant about the origin equals minus the moment of the weight",
       "expected": {
-        "basis_record": "validation/references/reference_system_r1_ce/references.json",
-        "case_binding": {
-          "RS-OPE-REF": "validation/references/reference_system_ope_ref/references.json"
-        },
-        "cases": [
-          "RS-SUS",
-          "RS-OPE",
-          "RS-OPE-REF",
-          "RS-SAM"
+        "basis_record": "validation/references/reference_system_arrangement/references.json",
+        "by_contents": [
+          {
+            "cases": [
+              "RS-SUS",
+              "RS-OPE",
+              "RS-OPE-REF",
+              "RS-SAM"
+            ],
+            "key_values": "operating",
+            "value": [
+              -442344.66809078795,
+              249877.7487664089,
+              0.0
+            ]
+          },
+          {
+            "cases": [
+              "RS-HYD"
+            ],
+            "key_values": "RS-HYD",
+            "value": [
+              -478061.3694480114,
+              270365.44863737526,
+              0.0
+            ]
+          }
         ],
         "check": "the horizontal (X, Y) reaction resultant is zero, and the reaction moment resultant about the origin (sum of r x F + M over every support) equals minus the weight's moment about the origin",
         "key": "weight_moment_about_origin_N_m",
-        "unit": "N*m",
-        "value": [
-          -442344.66809078795,
-          249877.7487664089,
-          0.0
-        ]
+        "unit": "N*m"
       },
       "id": "EQ-2",
       "spec_basis": "closed form from the inputs"
