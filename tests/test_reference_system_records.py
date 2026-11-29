@@ -27,6 +27,7 @@ import json
 from pathlib import Path
 import posixpath
 import re
+from decimal import Decimal
 
 import pytest
 
@@ -1016,18 +1017,122 @@ def spec_table_problems(spec: str, model: dict) -> list[str]:
         stated = number(found.group(1)) if found else None
         if stated is None or any(not same(stated, h) for h in held):
             problems.append(f"specification, {label}: states {stated}, the fixture holds {sorted(set(held))}")
-    supports = by_id(model, "supports")
-    for row in table(spec, "Support"):
-        support = supports.get(f"support:{row['Support']}")
-        if support is None or f"support:{row['Support']}" in LEDGER_IDS:
-            continue  # pending, or an interim record the ledger states
-        data = row["Data"]
-        restraints = ALL_SIX if data.startswith("all six DOF") else [] if data.startswith("no restraint") else \
-            re.findall(r"\b[UR][XYZ]\b", data.split(";")[0])
-        stated = (f"node:{row['Node']}", row["Family"].strip("`"), sorted(restraints))
-        held = (support["node"], support["family"], sorted(support["restraints"]))
-        if stated != held:
-            problems.append(f"specification §6, {row['Support']}: states {stated}, the fixture holds {held}")
+    return problems + support_table_problems(spec, model)
+
+
+# Spec §6's one documented interim form (§10): RS-FR1V is in the fixture as a linear vertical support where the table
+# states its intended `one_way` form. This record, exactly, is the only difference the comparison admits.
+INTERIM_SUPPORTS = {"support:RS-FR1V": {"node": "node:RS-060", "family": "vertical_support", "restraints": ["UZ"]}}
+QUANTITY = r"([\d.]+) (kN/m|N/m|kN|N|mm|m)"
+SCALE = {"kN": ("N", 1000), "kN/m": ("N/m", 1000), "N": ("N", 1), "N/m": ("N/m", 1), "mm": ("mm", 1), "m": ("m", 1)}
+
+
+def stated_quantity(text: str) -> tuple[float, str]:
+    value, unit = re.fullmatch(QUANTITY, text.strip()).groups()
+    target, factor = SCALE[unit]
+    return float(Decimal(value) * factor), target
+
+
+def stated_support(row: dict[str, str]) -> dict:
+    """What §6's row states of a support, in the fixture record's terms: node, family and restraints, and for a hanger,
+    a constant-effort support or a nonlinear support its data. Only the row's own statement is read: for RS-FR1V, the
+    intended form before the interim clause."""
+    family, data = row["Family"].strip("`"), row["Data"].split("; in the fixture")[0]
+    out: dict = {"node": f"node:{row['Node']}", "family": family}
+    if data.startswith("all six DOF"):
+        out["restraints"] = list(ALL_SIX)
+    elif family in ("variable_spring_hanger", "nonlinear") or data.startswith("no restraint"):
+        out["restraints"] = []
+    else:
+        out["restraints"] = re.findall(r"\b[UR][XYZ]\b", data.split(";")[0])
+    if family == "variable_spring_hanger":
+        stiffness = re.search(r"hanger stiffness (U[XYZ]) ([\d.]+ (?:kN/m|N/m))", data)
+        installed = re.search(r"installed and cold load ([\d.]+ kN)", data).group(1)
+        out["hanger"] = {
+            "stiffness": (stiffness.group(1), stated_quantity(stiffness.group(2))),
+            "installed_load": stated_quantity(installed), "cold_load": stated_quantity(installed),
+            "hot_load": stated_quantity(re.search(r"hot load ([\d.]+ kN)", data).group(1)),
+            "travel_range": stated_quantity(re.search(r"travel range ([\d.]+ mm)", data).group(1)),
+            "mechanics_consumption": re.search(r"`mechanics_consumption` `(\w+)`", data).group(1)}
+    if family == "constant_effort_support":
+        out["hanger"] = {"constant_load": stated_quantity(re.search(r"`constant_load` ([\d.]+ kN)", data).group(1)),
+                         "travel_range": stated_quantity(re.search(r"travel range ([\d.]+ mm)", data).group(1))}
+    if family == "nonlinear":
+        behavior = re.match(r"`(\w+)`", data).group(1)
+        state = re.search(r"initial[ _]state`? `?(\w+)", data)
+        nonlinear = {"behavior": behavior, "dof": re.search(r"\b(U[XYZ])\b", data).group(1),
+                     "initial_state": state.group(1) if state else None}
+        for phrase, key in (("active on", "active_when"), ("contact on", "contact_when"), ("closes on", "closes_when")):
+            sense = re.search(phrase + r" (positive|negative) (reaction|displacement)", data)
+            if sense:
+                nonlinear[key] = f"{sense.group(1)}_{sense.group(2)}"
+        gap = re.search(r"gap ([\d.]+ mm)", data)
+        if gap:
+            nonlinear["gap"] = stated_quantity(gap.group(1))
+        mu = re.search(r"μ ([\d.]+)", data)
+        if mu:
+            nonlinear["friction_coefficient"] = (float(mu.group(1)), "none")
+        source = re.search(r"normal reaction from (RS-[\w]+) (U[XYZ])", data)
+        if source:
+            nonlinear["normal_reaction_source"] = {"support_ref": f"support:{source.group(1)}", "dof": source.group(2)}
+        out["nonlinear"] = nonlinear
+    return out
+
+
+def held_support(record: dict) -> dict:
+    """The same terms read from a fixture support record."""
+    q = lambda quantity: stated_quantity(f"{quantity['value']} {quantity['unit']}")
+    out: dict = {"node": record["node"], "family": record["family"], "restraints": list(record.get("restraints", []))}
+    hanger = record.get("hanger")
+    if record["family"] == "variable_spring_hanger" and hanger:
+        out["hanger"] = {"stiffness": (hanger["stiffness"]["dof"], q(hanger["stiffness"]["value"])),
+                         **{key: q(hanger[key]) for key in ("installed_load", "cold_load", "hot_load", "travel_range")},
+                         "mechanics_consumption": hanger.get("mechanics_consumption")}
+    if record["family"] == "constant_effort_support" and hanger:
+        out["hanger"] = {"constant_load": q(hanger["constant_load"]), "travel_range": q(hanger["travel_range"])}
+    if record["family"] == "nonlinear":
+        n = dict(record["nonlinear"])
+        n.setdefault("initial_state", None)
+        for key in ("gap", "friction_coefficient"):
+            if key in n:
+                n[key] = (float(n[key]["value"]), n[key]["unit"]) if key == "friction_coefficient" else q(n[key])
+        out["nonlinear"] = n
+    return out
+
+
+def support_table_problems(spec: str, model: dict) -> list[str]:
+    """Every support the fixture holds against §6's row: node, family, restraints and data. RS-FR1V's documented interim
+    form is the one admitted difference, asserted exactly. Every pending support is in the table and not the fixture."""
+    problems = []
+    rows = {f"support:{row['Support']}": row for row in table(spec, "Support")}
+    held = by_id(model, "supports")
+    pending = {entity for row in spec_ledger(spec).values() if not row["in_tranche_1"] for entity in row["entities"]
+               if entity.startswith("support:") and tag(entity) not in {subject for subject, _ in INTERIM.values()}}
+    for identity in sorted(set(held) - set(rows)):
+        problems.append(f"specification §6: the fixture holds {identity}, which the table does not state")
+    for identity in sorted(set(rows) - set(held)):
+        if identity not in pending:
+            problems.append(f"specification §6, {tag(identity)}: stated, not in the fixture and not pending in §10")
+    for identity in sorted(pending):
+        if identity in held:
+            problems.append(f"specification §6, {tag(identity)}: pending in §10, but the fixture holds it")
+        if identity not in rows:
+            problems.append(f"specification §6, {tag(identity)}: pending in §10, but the table does not state it")
+    for identity, record in sorted(held.items()):
+        if identity not in rows:
+            continue
+        found = held_support(record)
+        if identity in INTERIM_SUPPORTS:
+            interim = INTERIM_SUPPORTS[identity]
+            if {k: found[k] for k in ("node", "family", "restraints")} != interim or set(record) - {
+                    "id", "label", "node", "family", "restraints", "provenance"}:
+                problems.append(f"specification §6, {tag(identity)}: the fixture's interim form is not {interim}: {found}")
+            if f"in the fixture an interim linear `{interim['family']}` {interim['restraints'][0]}" not in rows[identity]["Data"]:
+                problems.append(f"specification §6, {tag(identity)}: the table no longer states the interim form")
+            continue
+        stated = stated_support(rows[identity])
+        if stated != found:
+            problems.append(f"specification §6, {tag(identity)}: states {stated}, the fixture holds {found}")
     return problems
 
 
@@ -1540,3 +1645,49 @@ def test_a_wrong_number_row_or_specification_value_is_caught():
         changed = SPEC.replace(old, new, 1)
         assert changed != SPEC, old
         assert reports(spec_table_problems(changed, MODEL), fragment), old
+
+
+def test_a_changed_support_against_section_6_is_caught():
+    """Each support's node, sense and data against §6's table, by a change to the fixture or to the table; RS-FR1V's
+    interim form is the one admitted difference, and a pending support in the fixture is reported."""
+    assert support_table_problems(SPEC, MODEL) == []
+    held = {s["id"]: s for s in MODEL["supports"]}
+    assert {tag(i) for i in held} == {row["Support"] for row in table(SPEC, "Support")} - {"RS-FR1", "RS-G1", "RS-SN1"}
+
+    def fixture_change(change):
+        model = copy.deepcopy(MODEL)
+        supports = by_id(model, "supports")
+        change(supports)
+        model["supports"] = list(supports.values())
+        return support_table_problems(SPEC, model)
+
+    def setter(path, value):
+        def change(supports):
+            record = supports[path[0]]
+            for key in path[1:-1]:
+                record = record[key]
+            record[path[-1]] = value
+        return change
+
+    controls = {
+        "RS-LO1 moved to RS-110": (fixture_change(setter(["support:RS-LO1", "node"], "node:RS-110")), "RS-LO1: states"),
+        "RS-LO1's contact sense flipped": (fixture_change(setter(["support:RS-LO1", "nonlinear", "contact_when"],
+                                                                 "negative_reaction")), "RS-LO1: states"),
+        "RS-VS1's rate at 400 kN/m in the table": (support_table_problems(SPEC.replace(
+            "| RS-VS1 | RS-080 | `variable_spring_hanger` | no restraint; hanger stiffness UZ 40 kN/m",
+            "| RS-VS1 | RS-080 | `variable_spring_hanger` | no restraint; hanger stiffness UZ 400 kN/m", 1), MODEL),
+            "RS-VS1: states"),
+        "RS-CE1's load at 9.0 kN in the fixture": (fixture_change(setter(
+            ["support:RS-CE1", "hanger", "constant_load", "value"], 9000.0)), "RS-CE1: states"),
+        "RS-CE1 at RS-100 in the table": (support_table_problems(SPEC.replace(
+            "| RS-CE1 | RS-120 |", "| RS-CE1 | RS-100 |", 1), MODEL), "RS-CE1: states"),
+        "RS-VS2's hot load in the fixture": (fixture_change(setter(["support:RS-VS2", "hanger", "hot_load", "value"],
+                                                                   7400.0)), "RS-VS2: states"),
+        "RS-FR1V not interim": (fixture_change(setter(["support:RS-FR1V", "restraints"], ["UX"])),
+                                "RS-FR1V: the fixture's interim form"),
+        "a pending support in the fixture": (fixture_change(lambda supports: supports.__setitem__(
+            "support:RS-G1", {"id": "support:RS-G1", "node": "node:RS-120", "family": "nonlinear", "restraints": [],
+                              "nonlinear": {"behavior": "gap"}})), "RS-G1: pending in §10, but the fixture holds it"),
+    }
+    for name, (problems, fragment) in controls.items():
+        assert reports(problems, fragment), (name, problems)
