@@ -20,6 +20,8 @@ import { useModelledVisibility } from "../../test-support/modelledVisibility";
 import { deferred, installWorkLossHost, storedEnvelope, verifiedSaveReply, type WorkLossHost } from "../../test-support/workLossHost";
 import { focusReturn } from "./UnsavedChangesPrompt";
 import { HAND_OVER_BUSY, HAND_OVER_TITLE } from "./unsavedChangesGuard";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 
 // DEL-07-11 REQ-006, AC-006, VER-006: the guard by two rules, attacked directly, and the losses the
 // reviews of PR 631's last rounds reproduced.
@@ -670,5 +672,19 @@ describe("Reproductions of PR 631's third and fourth rounds", () => {
     const edited = screen.getByTestId("project-edited");
     expect(screen.getByTestId("toolbar-project-name").contains(edited)).toBe(false);
     expect(edited).toHaveTextContent("Edited");
+  }, 30_000);
+
+  it("rule 1: the toolbar's queue note reads whole (\"1 queued change not in the model\"); the name and the save's status give way first", async () => {
+    await renderSheet();
+    queueChange(1);
+    const note = await screen.findByTestId("toolbar-save-not-kept");
+    expect(note.querySelector('[aria-hidden="true"]')).toHaveTextContent(/^1 queued change not in the model$/);
+    expect(note).toHaveClass("shell-at-stake");
+    // jsdom lays nothing out; the launched journeys' seenText marks any text cut by an ellipsis.
+    const stylesheet = readFileSync(resolve(process.cwd(), "src/styles.css"), "utf8");
+    const rule = (selector: string) => stylesheet.match(new RegExp(`${selector.replace(/[.>]/g, (c) => `\\${c}`)} \\{([^}]*)\\}`))?.[1] ?? "";
+    expect(rule(".app-shell .shell-toolbar-identity > .shell-at-stake")).toMatch(/flex: 0 0 auto;.*max-width: none;/);
+    expect(rule(".app-shell .shell-toolbar-identity > .shell-project-name")).toMatch(/flex-shrink: 1;/);
+    expect(rule(".app-shell .shell-toolbar-identity > .shell-autosave-status")).toMatch(/flex-shrink: 1;/);
   }, 30_000);
 });

@@ -543,7 +543,8 @@ describe("3: Save as a new project keeps the queue live", () => {
     const [entry] = session.operations.queuedBatches;
     expect(entry.retired).toBeFalsy();
     expect(entry.basisModel.project.id).toBe(session.model.model!.project.id);
-    expect(note()).toBe("1 queued change not in the model (1 the reopen will refuse)");
+    expect(note()).toBe("1 queued change not in the model");
+    expect(screen.getByTestId("toolbar-save-not-kept")).toHaveAttribute("title", expect.stringContaining("1 queued change cannot be queued again after reopening"));
     menu("file.open-local");
     expect(await screen.findByTestId("unsaved-changes-enter-again")).toHaveTextContent("the reopen will say: “This stored record writes a value only you enter");
     fireEvent.click(screen.getByTestId("unsaved-changes-cancel"));

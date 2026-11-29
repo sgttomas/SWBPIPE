@@ -189,7 +189,7 @@ function AtStakeNote() {
   const note = atStakeNote();
   if (!note) return null;
   return (
-    <p className="shell-autosave-status shell-project-status" data-testid="toolbar-save-not-kept" role="status" title={note.full}>
+    <p className="shell-autosave-status shell-project-status shell-at-stake" data-testid="toolbar-save-not-kept" role="status" title={note.full}>
       <span aria-hidden="true">{note.short}</span>
       <span className="visually-hidden">{note.full}</span>
     </p>

@@ -614,7 +614,7 @@ describe("4: what a save says, and where", () => {
     expect(projectMessage()).toContain("1 queued change saved only as a record the reopen will refuse to queue again; it will say: “This stored record writes a value only you enter (a flexibility factor k, a SIF or another component modifier), and its author cannot be verified after reopening. Enter the value again in the component inspector.”");
     expect(projectMessage()).not.toContain("to queue again after reopening, not as part of the model");
     expect(screen.getByTestId("toolbar-save-not-kept")).toHaveAttribute("title", "1 queued change cannot be queued again after reopening; the reopen will say: “This stored record writes a value only you enter (a flexibility factor k, a SIF or another component modifier), and its author cannot be verified after reopening. Enter the value again in the component inspector.” A save keeps only its record. Cancel to go back and apply it.");
-    expect(screen.getByTestId("toolbar-save-not-kept").querySelector('[aria-hidden="true"]')).toHaveTextContent("1 queued change not in the model (1 the reopen will refuse)");
+    expect(screen.getByTestId("toolbar-save-not-kept").querySelector('[aria-hidden="true"]')).toHaveTextContent(/^1 queued change not in the model$/);
     id = closeRequest("quit");
     expect(await screen.findByTestId("unsaved-changes-enter-again")).toBeInTheDocument();
     // Rule 1: still queued, so still asked about, and a save is still offered (it writes the record again).

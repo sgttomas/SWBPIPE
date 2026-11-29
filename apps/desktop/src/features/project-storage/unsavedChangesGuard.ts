@@ -140,7 +140,8 @@ export function atStakeSentences(work: UnappliedWork): string[] {
 export function atStakeShort(work: UnappliedWork): string {
   const parts: string[] = [];
   const queued = work.queuedChanges + work.enterAgainChanges;
-  if (queued > 0) parts.push(`${plural(queued, "queued change")} not in the model${work.enterAgainChanges > 0 ? ` (${work.enterAgainChanges} the reopen will refuse)` : ""}`);
+  // Rule 1's words, whole: what the reopen will refuse is said in the note's full text, the prompt and the save.
+  if (queued > 0) parts.push(`${plural(queued, "queued change")} not in the model`);
   if (work.runSheetRows > 0) parts.push(`${plural(work.runSheetRows, "drafted row")} not queued`);
   if (work.runSheetEditedRows > 0) parts.push(`${plural(work.runSheetEditedRows, "applied-row edit")} not applied`);
   return parts.join(" · ");
