@@ -9,6 +9,13 @@ repair's review, run on the runner, not an ordinary suite member). The corpus is
 every committed model with a nonlinear support (the admissibility sweep's scan:
 `supports` with a `nonlinear` record beside `nodes` and `load_cases`), solved as
 committed. A model with a shared pair is reported separately and not compared.
+
+Two models of the pressure-free route's runtime test are added as that test builds
+them from the frozen records (`core/product_physics/tests/fixtures/preview_physics/
+references.stdout.txt`, revision 2): REF-M05-SPRING-GAP, a spring and a gap on one
+DOF, which publishes both devices; and REF-ATTR, a rigid guide and a one-way support
+on one DOF, which is refused before solving (`SUPPORT_LINEAR_NONLINEAR_DOF_CONFLICT`).
+Neither is a shared nonlinear pair, and each must solve or refuse as on the base.
 """
 
 from __future__ import annotations
@@ -52,6 +59,42 @@ def _models():
                 stack.extend(node.values())
             elif isinstance(node, list):
                 stack.extend(node)
+
+
+M05 = REPO / "core/product_physics/tests/fixtures/preview_physics/references.stdout.txt"
+
+
+def _m05_models():
+    """The two pairs as `preview_physics_runtime.rs` builds them (`cantilever`)."""
+    frozen = json.loads(M05.read_text())["revision_2"]
+    def cantilever(extra, loads):
+        prov = "t0r"
+        return {
+            "schema_version": "0.9.0", "document_kind": "openpipestress.product_preview.model",
+            "project": {"id": "project:t0r", "units": {"length": "m", "force": "N", "angle": "rad", "pressure": "Pa", "stress": "Pa", "temperature": "degC"}},
+            "analysis_status": {"mechanics": "ready_for_preview_diagnostics", "rule_check": "not_performed_user_rule_inputs_missing", "professional_acceptance": "not_provided"},
+            "nodes": [{"id": "node:a", "position": {"x": 0.0, "y": 0.0, "z": 0.0}, "provenance": prov},
+                      {"id": "node:b", "position": {"x": 1.0, "y": 0.0, "z": 0.0}, "provenance": prov}],
+            "pipe_segments": [{"id": "pipe:a-b", "from": "node:a", "to": "node:b",
+                               "section": {"outside_diameter": {"value": 0.12, "unit": "m"}, "wall_thickness": {"value": 0.01, "unit": "m"}},
+                               "material": "material:m", "y_reference": {"x": 0.0, "y": 1.0, "z": 0.0}, "provenance": prov}],
+            "supports": [{"id": "support:a", "node": "node:a", "family": "anchor", "restraints": ["UX", "UY", "UZ", "RX", "RY", "RZ"], "provenance": prov}] + extra,
+            "components": [],
+            "materials": [{"id": "material:m", "elastic_modulus": {"value": 200e9, "unit": "Pa"}, "shear_modulus": {"value": 76.923076923e9, "unit": "Pa"},
+                           "thermal_expansion_coefficient": {"value": 1.2e-5, "unit": "1/degC"},
+                           "temperature_points": [{"id": "point:hot", "temperature": {"value": 300.0, "unit": "degC"}, "elastic_modulus": {"value": 180e9, "unit": "Pa"}, "shear_modulus": {"value": 69.2e9, "unit": "Pa"}}],
+                           "provenance": "t0r_invented_test_values"}],
+            "load_cases": [{"id": loads[0], "primitive_loads": [{"id": "f", "category": "concentrated_force", "target": {"type": "node", "node": "node:b"},
+                                                                 "direction": "global_y", "magnitude": {"value": loads[1], "unit": "N"}, "dimension": "force", "provenance": prov}],
+                            "provenance": prov}],
+            "combinations": [],
+        }
+    gap = dict(frozen["REF-M05-SPRING-GAP"]["gap_support_json"], id="support:gap", node="node:b", provenance="t0r")
+    spring = {"id": "support:k", "node": "node:b", "family": "spring", "restraints": [], "stiffness": {"dof": "UY", "value": {"value": 1e6, "unit": "N/m"}}, "provenance": "t0r"}
+    yield "REF-M05-SPRING-GAP", cantilever([spring, gap], ("case:s", 350.0))
+    one_way = dict(frozen["REF-ATTR"]["one_way_support_json"], id="support:oneway", node="node:b", provenance="t0r")
+    guide = {"id": "support:guide", "node": "node:b", "family": "anchor", "restraints": ["UY"], "provenance": "t0r"}
+    yield "REF-ATTR", cantilever([guide, one_way], ("case:attr", -1000.0))
 
 
 def _shared(model) -> bool:
@@ -108,7 +151,7 @@ def _content(raw: bytes):
 @pytest.mark.skipif(not (BASE and HEAD), reason="needs SHARED_DOF_BASE_RUNNER and SHARED_DOF_HEAD_RUNNER")
 def test_a_model_without_a_shared_pair_solves_identically_to_the_base():
     compared, shared, differing = 0, [], []
-    for rel, model in _models():
+    for rel, model in [*_models(), *_m05_models()]:
         if _shared(model):
             shared.append(rel)
             continue
