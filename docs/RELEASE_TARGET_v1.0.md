@@ -55,7 +55,7 @@ results with".
   seismic, with the others exit criterion 1 lists as standard.
 - **One route.** EX is extended and PF gets no pressure. Nothing necessary is
   omitted by this provided EX admits every family PF has. Pressure on PF is
-  revisited only if EX fails the performance targets (exit criterion 9).
+  revisited only if what exit criterion 9 measures on EX shows the need.
 - **Seismic.** Static seismic is v1.0's seismic analysis: three-axis static
   seismic with SRSS and absolute-sum combination, and seismic anchor movement
   (exit criterion 1). Modal analysis and response-spectrum analysis, with
