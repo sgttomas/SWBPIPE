@@ -5,8 +5,7 @@ blank project and solve it (release target exit criterion 7). It enters the fixt
 committed, [`reference_system.json`](reference_system.json) (model document 0.9.0), whose
 system is stated in [`SPECIFICATION.md`](SPECIFICATION.md). Where the fixture and the
 specification differ, the fixture is what this sheet enters; §5 lists the families the
-specification holds and the fixture does not yet. Two members of the fixture the desktop
-cannot enter today, RS-HYD's test condition and contents selection, are differences (§4).
+specification holds and the fixture does not yet.
 
 Every value is the fixture's own invented data. Every duration is an estimate, not a
 measurement; the measured time comes from a person's timed entry (DEL-07-02, DEL-07-06). No
@@ -518,8 +517,12 @@ state**, Apply, per case.
 - **RS-HYD.** **Copy analysis state from case** RS-SUS, **Replace this draft's analysis state
   with the copy**: RS-SUS's element and support states are RS-HYD's (spec §8.3), and the
   copied RS-SUS load sources name primitives RS-HYD does not hold. Factor 1, **Add every
-  primitive of this case**. The test condition and the contents selection are not entered
-  (§4).
+  primitive of this case**. Then **Hydrostatic test**: tick **Hydrostatic test case**, choose
+  **Springs and constant-effort supports held**, **Check and queue test condition**, and apply
+  it. Then **Conditions**: **Test contents density from condition** `RS-HYD-TEST`, **Check and
+  queue test contents**, and apply it. The test comes first: the engine admits the contents use
+  only on a test case. **What this test case still needs** then reads "The model checks report
+  nothing further for this case."
 
 ### Step combinations
 
@@ -552,10 +555,7 @@ no maintained test solves the model entered through the desktop.
 ## 4. Differences from the fixture
 
 The steps give the fixture's identities, numbers, units, provenance and sources, with these
-differences. Two of them leave fixture content out of the entered model, because the desktop
-cannot enter it today: RS-HYD's `test_condition` and `condition_use`, without which the
-entered RS-HYD is not the fixture's hydrotest (it solves with the operating contents and with
-no support held). The others are neither in criterion 6's identity set nor a numerical value:
+differences. None of them is in criterion 6's identity set or a numerical value:
 
 - **Project.** The project's id, name and description are the blank's
   (`project:blank-local-…`, `Blank Local Load/reference Model …`), not `project:RS` and the
@@ -581,16 +581,6 @@ no support held). The others are neither in criterion 6's identity set nor a num
   reference reads `none`; the fixture's reads `none (authored directly in the connector basis)`.
 - **Combination terms.** Each subtraction combination carries `terms: []`, which the fixture
   omits; an empty list means no terms.
-- **Test condition.** The desktop offers no input for a load case's test condition, so the
-  entered RS-HYD carries none. The fixture's RS-HYD carries
-  `{"held_supports": "springs_and_constant_effort", "kind": "hydrostatic"}`: it holds RS-VS1,
-  RS-VS2 and RS-CE1 (specification §8.3).
-- **Condition use.** On a document with a pressure contract the load manager's Conditions
-  control is refused by name (`LOAD_CASE_CONDITION_USE_EXACT_UNSUPPORTED`) and offers no input,
-  so the entered RS-HYD carries no condition use. The fixture's RS-HYD carries
-  `{"contents_density": "RS-HYD-TEST"}`, the test contents. With neither member, the entered
-  RS-HYD solves as an ordinary case at the test pressure with the sections' contents, its
-  springs and constant-effort support acting; it is not the fixture's hydrotest.
 - **Self-weight hash.** Each self-weight primitive's provenance records the hash of the model
   it was generated from, which is not the fixture generator's capture model.
 - **Order.** Records are created in step order, so collections and per-member lists are in a

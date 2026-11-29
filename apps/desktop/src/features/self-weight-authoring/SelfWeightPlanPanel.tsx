@@ -33,6 +33,12 @@ export function selfWeightPlanBatch(plan: SelfWeightOperationPlan, sourceHash: s
     })
   };
 }
+/** What to do when the plan is asked for weight in a case that already exists: the plan makes a new
+ * case with its own generated weight and adds weight to no existing case. */
+export function existingCaseWords(caseId: string): string {
+  return `${caseId} is already a load case, and the self-weight plan makes a new case: it does not add weight to an existing one. To give a case its own generated weight, start it here under a new case ID, then give that case its other loads, pressure regions, states and, for a hydrostatic test, its test mark and test contents.`;
+}
+
 export function SelfWeightPlanPanel(props: WorkflowProps & { selectedPipeRefs?: readonly string[] }) {
   const [input, setInput] = useState({ mode: "create" as "create" | "refresh", preserveModified: false,
     caseId: "", label: "", value: "", unit: "", axis: "", provenance: "", pipes: [] as string[] });
@@ -68,8 +74,14 @@ export function SelfWeightPlanPanel(props: WorkflowProps & { selectedPipeRefs?: 
         gravity: { value: Number(input.value), unit: input.unit, axis: input.axis },
         provenance: input.provenance, source_model_hash: hash.value
       });
-      if (result.status !== "ready" || !result.plan)
-        throw new Error(result.diagnostics.map(d => `${d.code}: ${d.message} ${d.remediation}`).join("\n") || "The generator did not return a plan.");
+      if (result.status !== "ready" || !result.plan) {
+        const engine = result.diagnostics.map(d => `${d.code}: ${d.message} ${d.remediation}`).join("\n") || "The generator did not return a plan.";
+        // The generator makes a new case and adds weight to no existing one: when it refuses an ID
+        // that is already a load case, say first what to do instead, then its own words.
+        const existing = input.mode === "create" && props.model.load_cases.some(loadCase => loadCase.id === input.caseId.trim()) &&
+          result.diagnostics.some(d => d.code === "SELF_WEIGHT_INPUT_INVALID" && d.affected_objects.includes("case_id"));
+        throw new Error(existing ? `${existingCaseWords(input.caseId.trim())}\n${engine}` : engine);
+      }
       if (result.source_model_hash !== hash.value || result.plan.source_model_hash !== hash.value)
         throw new Error("The generated plan has a different source model hash.");
       return result.plan;

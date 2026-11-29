@@ -48,7 +48,7 @@ This deliverable keeps the primitive-load and self-weight generation mathematics
 - concentrated and distributed loads as user loads: DEL-05-05. Combinations of cases, including what an occasional or a test case means inside one: DEL-05-02;
 - modal and response-spectrum analysis: DEL-04-09, DEL-04-10. Time-history and other dynamic loading are outside the product;
 - the model-document members for loads, conditions and the test condition: DEL-02-01. Units and their conversion: DEL-02-02;
-- showing a test case's mark in a report: DEL-08-01. Showing it in the results viewer is required, and no deliverable currently commits to providing it; REQ-014 gives the result record the mark the viewer would show.
+- showing a test case's mark in a report: DEL-08-01. Showing it in the results viewer: DEL-07-05 (DEL-07-05/REQ-025), from the mark REQ-014 gives the result record.
 
 Wind coefficients, exposure rules, seismic response parameters, code load cases and the mapping of an occasional event to a rule are the user's or the user's rule pack's.
 

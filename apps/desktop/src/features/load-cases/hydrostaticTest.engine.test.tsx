@@ -144,6 +144,26 @@ describe("setting up the reference system's hydrostatic test case through the fo
     expect(group?.todo).toContain("Reference state");
   }, 120000);
 
+  it("says, for a test case with no generated weight of its own, to start it from the self-weight plan", async () => {
+    // RS-HYD as the fixture holds it, less its own generated weight and the load sources that list it:
+    // a case made with New case is in this state, and the self-weight plan refuses its existing ID.
+    const model = structuredClone(FIXTURE);
+    const hyd = caseOf(model, HYD);
+    const generated = (hyd.primitive_loads ?? []).map((load) => String(load.id)).filter((id) => id.startsWith("load:self-weight:"));
+    expect(generated.length).toBeGreaterThan(0);
+    hyd.primitive_loads = (hyd.primitive_loads ?? []).filter((load) => !generated.includes(String(load.id)));
+    const state = hyd.analysis_state as { load_sources: Array<{ source_ref: string }> };
+    state.load_sources = state.load_sources.filter((source) => !generated.includes(source.source_ref));
+    const run = await runModelChecks(model);
+    expect(run.solve.kind).toBe("checked");
+    checks.value = { modelCheckRun: run, modelCheckBusy: false, handleRunModelChecks: async () => undefined };
+    render(<TestCaseNeeds model={model} caseId={HYD} />);
+    const need = screen.getByTestId("load-hydrostatic-test-need-LOAD_CASE_TEST_SELF_WEIGHT_MISSING");
+    expect(need).toHaveTextContent("The case has no generated weight of its own for the test contents to enter.");
+    expect(need).toHaveTextContent("The self-weight plan cannot add weight to a case that already exists. Start the test case from Plan self-weight loads (Model stage, Self weight) under a new case ID");
+    expect(need.querySelector("details")).toHaveTextContent("LOAD_CASE_TEST_SELF_WEIGHT_MISSING");
+  }, 120000);
+
   it("asks the model checks to run when they have not run on the model as it stands", () => {
     const model = withoutTestMark();
     const run = vi.fn(async () => undefined);

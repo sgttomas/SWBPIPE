@@ -66,6 +66,10 @@ export type CaseNeed = Readonly<{
   findings: readonly Diagnostic[];
 }>;
 
+/** Where a test case has no generated weight of its own. The self-weight plan makes a new case and
+ * adds weight to no existing case, so the way to a test case's own weight is to start the case there. */
+export const NEW_WEIGHT_CASE = "The self-weight plan cannot add weight to a case that already exists. Start the test case from Plan self-weight loads (Model stage, Self weight) under a new case ID; give that case its pressure regions, the test mark and the test contents; then delete this case.";
+
 const others = (finding: Diagnostic, caseId: string) =>
   (finding.affected_refs ?? []).filter((ref) => ref !== caseId && ref !== "contents_density" && ref !== "pressure_regions");
 
@@ -88,11 +92,11 @@ function wordsFor(code: string, id: string, named: readonly string[]): { group: 
     case "LOAD_CASE_TEST_CONTENTS_UNSELECTED":
       return { group: code, what: "The test contents are not chosen.", todo: "In Conditions, choose the condition whose contents density the test uses." };
     case "LOAD_CASE_TEST_SELF_WEIGHT_MISSING":
-      return { group: code, what: "The case has no generated weight for the test contents to enter.", todo: "Generate this case's own self-weight (Plan self-weight loads); the test contents replace the pipes' own contents in it." };
+      return { group: code, what: "The case has no generated weight of its own for the test contents to enter.", todo: NEW_WEIGHT_CASE };
     case "LOAD_CASE_TEST_CONTENTS_SELF_WEIGHT_INVALID":
       if (id.includes(":test:contents-unlisted:")) return { group: `${code}:unlisted`, what: `The case's generated weight is not among its load sources (${list}), so the case would apply none of it.`, todo: "In Reference state, add each of these weight loads to the case's load sources at factor 1." };
       if (/:test:contents:[^:]+:mass$/.test(id)) return { group: `${code}:mass`, what: `The weight with the test contents cannot be formed for ${list}.`, todo: "Read Details for what the self-weight calculation lacks, and supply it on the pipe or its section." };
-      return { group: `${code}:load`, what: `Weight load ${list} cannot take the test contents: it is a manual or older weight, or it was generated for another case.`, todo: "Generate this case's self-weight again, so that the test contents enter its own generated weight once." };
+      return { group: `${code}:load`, what: `Weight load ${list} cannot take the test contents: it is a manual or older weight, or it was generated for another case.`, todo: `Remove that load from the case. If that leaves the case without generated weight of its own: ${NEW_WEIGHT_CASE}` };
     case "LOAD_CASE_TEST_HELD_SUPPORT_DUPLICATE":
       return { group: code, what: `Supports ${list} would be held on the same degree of freedom of one node, so the split of the reaction between them is not determined.`, todo: "Keep one support on that degree of freedom, or choose No supports held." };
     case "LOAD_CASE_TEST_HELD_SUPPORT_RESTRAINED":
