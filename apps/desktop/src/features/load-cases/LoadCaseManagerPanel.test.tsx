@@ -733,9 +733,12 @@ describe("LoadCaseManagerPanel layout", () => {
     expect(byId("load-manager-selected-case")).toHaveAttribute("data-entity-id", model.load_cases[0].id);
     // The selected case's sections, in order; a disclosure states what the case has and is open when it has content.
     const sections = within(byId("load-manager-selected-case")).getAllByTestId(/^load-case-section-/).map((section) => section.dataset.testid);
-    expect(sections).toEqual(["load-case-section-case", "load-case-section-loads", "load-case-section-pressure", "load-case-section-conditions", "load-case-section-reference-state"]);
+    expect(sections).toEqual(["load-case-section-case", "load-case-section-loads", "load-case-section-pressure", "load-case-section-hydrostatic-test", "load-case-section-conditions", "load-case-section-reference-state"]);
     expect(byId("load-case-section-pressure")).toHaveTextContent("Pressure: none (declared empty)");
     expect(byId("load-case-section-pressure")).not.toHaveAttribute("open");
+    // DEL-05-01 REQ-014: a case that is not a test is closed and says so.
+    expect(byId("load-case-section-hydrostatic-test")).toHaveTextContent("Hydrostatic test: not a test case");
+    expect(byId("load-case-section-hydrostatic-test")).not.toHaveAttribute("open");
     expect(byId("load-case-section-conditions")).toHaveTextContent("Conditions: temperature T1");
     expect(byId("load-case-section-conditions")).toHaveAttribute("open");
     // Identifier, status and provenance are in a closed "More" inside their form.
