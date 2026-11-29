@@ -18,9 +18,8 @@ request, when the product's behaviour has settled; what it established in
 detail stays in the pull request and the tests that established it.
 Declaring a refusal acceptable is a limitation
 decision: it does not demonstrate the refused capability, and it does not
-make an unmet criterion met." This is the single list. Each entry is drafted by the
-lane that owns the refusal and names the deliverable that
-governs it. Agent 0 declares whether the refusal is acceptable, under the
+make an unmet criterion met." This is the single list. The lane responsible for the governing
+deliverable drafts the entry and names that deliverable. Agent 0 declares whether the refusal is acceptable, under the
 grant in `AGENTS.md` ("Posture for this phase"), and the entry's status
 records the declaration. Acceptance, issuance and release remain the owner's
 acts (F-PIP-3, release target "Reserved to the owner"). The release notes'
@@ -43,10 +42,10 @@ that says what a user meets, and these lines and no others:
 
 - **Kind:** present only where the entry is not a refusal: `unmet target`, or
   one of the kinds described below.
-- **Affects:** the exit criteria by number, or none and why for an omission
-  outside the exit criteria; the requirement by its identifier where one
-  exists, with the deliverable that governs it; and any conflicting PRD
-  section that `AGENTS.md` requires to be named.
+- **Affects:** the governing deliverable; the affected exit criteria by
+  number, or none and why; the affected requirement, by its identifier where
+  one exists; for an omission, why no release-target requirement is affected;
+  and any conflicting PRD section that `AGENTS.md` requires to be named.
 - **What a user meets:** at most three sentences in the user's terms, naming
   in backticks any refusal, warning or diagnostic code the product emits, or
   the recorded field that bears on it.
@@ -100,7 +99,7 @@ In the longer form each entry is one subsection:
   or a known product defect later repaired, by a landed change is marked
   `withdrawn` with the PR; the entry is kept, not deleted.
 
-Entries are added in the same PR that makes the refusal standing. A previously unlisted standing refusal is added when identified; the entry distinguishes the refusal's existing standing from the PR that records it, in Basis in the longer form and in Status in the short form. An unmet-target entry is added in the PR that records the unmet target. An applicability limitation is added when identified; the entry distinguishes the method's existing standing from the PR that records it in the same way. The PR names the entry, and the entry names the PR.
+A new refusal is listed in the same PR that makes it standing. A previously unlisted standing refusal is added when identified; the entry distinguishes the refusal's existing standing from the PR that records it, in Basis in the longer form and in Status in the short form. An unmet-target entry is added in the PR that records the unmet target. An applicability limitation is added when identified; the entry distinguishes the method's existing standing from the PR that records it in the same way. The PR names the entry, and the entry names the PR.
 
 ## Entries
 
