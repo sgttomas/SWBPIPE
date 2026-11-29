@@ -19,6 +19,8 @@ use serde_json::{json, Value};
 mod current_model;
 #[path = "common/condition_twin.rs"]
 mod twin;
+#[path = "common/iteration_cap_chain.rs"]
+mod iteration_cap_chain;
 
 const MODES: [PreviewSolverMode; 2] = [PreviewSolverMode::SparseInteractive, PreviewSolverMode::DenseScrutiny];
 const REFERENCES: &str = include_str!("../../../validation/references/op1b_difference_basis/references.json");
@@ -484,11 +486,13 @@ fn v5_the_member_on_the_exact_route_is_refused_by_name() {
 }
 
 /// A non-converged or blocked operand case blocks the whole document (c4, unchanged):
-/// two gaps closing on one DOF are refused before any combination is formed.
+/// both operand cases fail by non-convergence at the product's cap
+/// (`iteration_cap_chain`) before any combination is formed. They used to fail on two
+/// gaps sharing a DOF, which now solve (DEL-04-04 REQ-014).
 #[test]
 fn v5_a_blocked_operand_blocks_the_document() {
     let mut wire = v1(2f64.powi(-12), 1536.0);
-    wire["model"]["supports"].as_array_mut().unwrap().push(gap("support:gap-2", 2f64.powi(-12)));
+    iteration_cap_chain::add_cap_chain(&mut wire, "material:m", &["case:S", "case:O"]);
     for mode in MODES {
         let v = run(&wire, mode);
         assert_ne!(v["status"]["mechanics"], "MECHANICS_SOLVED", "{:#}", v["diagnostics"]);

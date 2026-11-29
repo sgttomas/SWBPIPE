@@ -15,6 +15,9 @@ use open_pipe_stress_product_physics::{
 use serde_json::{json, Value};
 use std::collections::HashSet;
 
+#[path = "common/iteration_cap_chain.rs"]
+mod iteration_cap_chain;
+
 const PREVIEW: &str = "openpipestress.result_semantics/0.3.0/preview-physics-2";
 const MODES: [PreviewSolverMode; 2] = [PreviewSolverMode::SparseInteractive, PreviewSolverMode::DenseScrutiny];
 const SQRT1_2: f64 = std::f64::consts::FRAC_1_SQRT_2;
@@ -1310,16 +1313,16 @@ fn joint_element_without_moment_coupling_is_refused() {
 }
 
 /// R1 SF-1: a case that blocks after earlier cases pushed row-naming
-/// diagnostics must still give a blocked envelope that satisfies S1 §9.
+/// diagnostics must still give a blocked envelope that satisfies S1 §9. The later
+/// case fails by non-convergence at the product's cap (`iteration_cap_chain`); it
+/// used to fail on two gaps sharing a DOF, which now solve (DEL-04-04 REQ-014).
 #[test]
 fn blocked_envelope_after_a_later_case_fails_keeps_its_reason_and_no_dangling_refs() {
-    let gap = |id: &str, g: f64| json!({"id":id,"node":"node:c","family":"nonlinear","restraints":[],"provenance":"t0r",
-        "nonlinear":{"behavior":"gap","dof":"UZ","initial_state":"inactive","closes_when":"negative_displacement","gap":{"value":g,"unit":"m"}}});
     let mut wire = l_model(sif(Some(1.08)), json!([
         case("case:small", json!([force("s", "node:c", "global_z", -1.0)])),
         case("case:large", json!([force("l", "node:c", "global_z", -50000.0)])),
     ]), json!([]));
-    wire["model"]["supports"].as_array_mut().unwrap().extend([gap("support:g1", 0.0001), gap("support:g2", 0.0002)]);
+    iteration_cap_chain::add_cap_chain(&mut wire, "material:m", &["case:large"]);
     for mode in MODES {
         let v = solve(&wire, mode);
         assert_eq!(v["status"]["mechanics"], "MODEL_INCOMPLETE");
