@@ -667,13 +667,15 @@ fn two_frictionless_shoes_on_one_dof_both_slide_with_no_force() {
 /// The lane's check of pull request 629's second rule: a steep pipe whose friction
 /// support sticks on a one-way normal source that pulls. A rule that judges the
 /// normal source on the sliding iterate refuses this model, because that iterate
-/// shows the source bearing although it lifts. Condensed to the tip, the sliding
-/// iterate's normal is N = N0/(1 + mu·s·c), with N0 the stick iterate's (pulling)
-/// normal, c = kxy/kxx and s the sliding direction the stick reaction gives
-/// (s = −sign T); the sign flips when 1 + mu·s·c < 0, not merely when mu|c| > 1.
-/// Here, with the tip's rotations held, c = −5(ka − kb)/(ka + 25kb) ≈ −4.910
-/// (ka = EA/L, kb = 12EI/L³ for this section), the stick reaction gives s = +1,
-/// and at mu = 0.5 the denominator is 1 − 2.455 ≈ −1.455.
+/// shows the source bearing although it lifts. Condensed to the tip, with the
+/// normal axis taken positive in the direction the source bears, the sliding
+/// iterate's normal is N = N0/(1 + mu·s·c), with N0 = c·Fx − Fy the source
+/// reaction with the shoe tangentially free, c = kxy/kxx and s the sliding
+/// direction the stick reaction gives (s = −sign T); the sign flips when
+/// 1 + mu·s·c < 0, not merely when mu|c| > 1. Here, with the tip's rotations held,
+/// c = −5(ka − kb)/(ka + 25kb) ≈ −4.910 (ka = EA/L, kb = 12EI/L³ for this section),
+/// so N0 ≈ −541.008 N (the stick reaction is −50 N); the stick reaction gives
+/// s = +1, and at mu = 0.5 the denominator is 1 − 2.455 ≈ −1.455, so N ≈ +371.8 N.
 ///
 /// One member A(0,0,0)→S(1,−5,0) (OD 0.12 m, wall 0.01 m, E = 200 GPa), the tip
 /// held out of plane, a one-way support on its UY seeded active and bearing on a
