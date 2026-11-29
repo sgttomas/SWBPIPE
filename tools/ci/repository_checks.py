@@ -9,18 +9,21 @@ Before a push, from a clean checkout at the repository root:
 
 The steps run in order and the first failing step ends the run with its exit status. Each step validates; none
 refreshes or rewrites an inventory, digest or declaration. The deliverables check writes
-`deliverable-check.json` at the repository root. The document route runs the same scans less the structure and
-boundary step and the Python syntax step: its own verification (`documentation_ci.py verify`) parses the changed
-specifications and runs the boundary guard, and it changes no Python.
+`deliverable-check.json` at the repository root. The document route runs every scan but the Python syntax step,
+since it changes no Python; its boundary guard runs whatever the change holds.
 
-The private-term step screens what the change adds for junit host names always, and for the owner's private terms
-when they are configured (`PRIVATE_TERMS` or a terms file, `tools/validation/validate_private_terms.py`). Hosted
-jobs are given no terms, so there it is the host-name rule alone; the owner's full scan with terms is the release
-candidate's (`docs/BUILD_AND_RELEASE.md`).
+The private-term step (`tools/validation/validate_private_terms.py`) applies, on every run, the rule that needs no
+private list: no junit `<testsuite>`/`<testsuites>` `hostname` attribute with a real value in what the change adds.
+Its term rules (the owner's machine names, matched in plain, split and escaped forms in file contents, paths and
+commit metadata) apply only where a term list is given: `PRIVATE_TERMS`, `--terms-file` or `--from-host`, as on an
+agent's or the owner's own machine. No hosted workflow is given a term list, so a hosted run applies the junit
+rule alone. The full list is applied by the owner's release-candidate scan, with `--require-terms`
+(`docs/BUILD_AND_RELEASE.md`).
 
-Base for the diff steps: the workflow gives the pull request's or merge-queue group's base, and for a push the
-commit before it; workflow dispatch gives none. A base that does not name a commit fails the run for a merge-queue
-group, whose group can hold several pull requests, and is otherwise replaced by `HEAD^1`.
+Base for the diff steps. A pull request and a merge-queue group give their base: it must name a commit, and the
+scans cover the complete diff from its merge base with the checked-out head; a base that names no commit, or one
+with no merge base, fails the run. A push gives the commit before it, which must name a commit. Workflow dispatch
+gives none: its scans cover `HEAD^1..HEAD`, and the run says so. No range is narrowed silently.
 
 Repository regressions (`--regressions`): the tests of the shared tools, the routing and the CI itself
 (`REGRESSION_TARGETS`). They are not a pull request's: the nightly full suite of `main` runs them
@@ -51,7 +54,8 @@ STEP_NAMES = ("Deliverable dependency structure",
               "Conflict markers, credentials and escaping links",
               "Private terms and junit host names",
               "Python syntax")
-DOCUMENT_ROUTE_STEPS = frozenset((STEP_NAMES[0], STEP_NAMES[2], STEP_NAMES[3]))
+DOCUMENT_ROUTE_STEPS = frozenset(STEP_NAMES[:4])
+CANDIDATE_EVENTS = frozenset({"pull_request", "merge_group"})
 
 
 class StepFailed(Exception):
@@ -67,12 +71,21 @@ def is_commit(root: Path, ref: str) -> bool:
 
 
 def diff_base(root: Path, event: str, base: str, step: str) -> str:
-    """The diff steps' base: the given one if it names a commit, else HEAD^1, except that a merge-queue group
-    fails closed."""
-    if is_commit(root, base):
-        return base
-    if event == "merge_group":
-        raise StepFailed(step, 1, f"merge_group base {base} is unavailable")
+    """The diff steps' base. A pull request's or queue group's is the verified merge base of its base and the
+    head; a push's is the commit before it; either fails the step when it cannot be established. A dispatch,
+    which has no base, takes `HEAD^1` and says so."""
+    if event in CANDIDATE_EVENTS or event == "push":
+        if not base or not is_commit(root, base):
+            raise StepFailed(step, 1, f"{event} base {base or '(none)'} is unavailable; the complete diff cannot be scanned")
+        if event == "push":
+            return base
+        merged = subprocess.run(["git", "merge-base", base, "HEAD"], cwd=root, capture_output=True, text=True)
+        if merged.returncode or not merged.stdout.strip():
+            raise StepFailed(step, 1, f"{event} base {base} has no merge base with HEAD; the complete diff cannot be scanned")
+        return merged.stdout.strip()
+    print(f"::notice::{step}: {event or 'this'} run has no base; scanning HEAD^1..HEAD only"
+          if os.environ.get("GITHUB_ACTIONS") == "true" else
+          f"{step}: {event or 'this'} run has no base; scanning HEAD^1..HEAD only", flush=True)
     return "HEAD^1"
 
 

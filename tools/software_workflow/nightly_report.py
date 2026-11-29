@@ -1,18 +1,20 @@
 #!/usr/bin/env python3
-"""Report a run of main that did not pass as a GitHub issue labelled `nightly` (DEL-10-04 REQ-019).
+"""The verdict of a full run of main, and the report of a run of main that did not pass (DEL-10-04 REQ-019).
 
-Two runs report through it: the full run (nightly-full-ci.yml, `--run-kind full`,
-the default), whose last job runs this on every run, and `harness` on a push to
-main (governance-harness.yml, `--run-kind harness`). A run that passed, or a
-scheduled full run that skipped an unchanged main, reports nothing. Any other
-outcome on main (a failed, cancelled or timed-out job, or results that cannot
-be read) opens an issue naming the commit, the merged pull request, the jobs
-that did not succeed and the run, or adds a comment to the open issue for the
-same commit. The decision to report uses the workflow's job results alone;
-lookups that only add detail fail soft.
+`verdict`: the last job of nightly-full-ci.yml, with read permission only. It reads the run's job results and fails
+unless the change check, the full suite and each job beside it (`SIBLINGS`, by name) succeeded, or all of them
+were skipped for an unchanged main. Its failure makes the run fail.
 
-Every value comes from the environment or the API and is
-placed in the issue by this script, never in a shell command.
+`observe`: the one job of main-watch.yml, which GitHub starts on `workflow_run` when a run of `harness`
+(governance-harness.yml) or of the full run completes. It runs the default branch's code, never the reported
+run's, and is the only holder of `issues: write`. It reports a run of `main` started by a push, the schedule or a
+dispatch whose conclusion is anything but success, including one cancelled before it started. The issue names
+the commit, the merged pull request, the jobs that did not succeed and the run; a later failure of the same
+commit adds a comment to that commit's open issue. The commit, run and attempt come from the event; the
+decision uses the run's conclusion alone, and lookups that only add detail fail soft.
+
+Every value comes from the environment or the API and is placed in the issue by this script, never in a shell
+command.
 """
 from __future__ import annotations
 
@@ -28,7 +30,6 @@ import time
 import urllib.request
 
 LABEL = "nightly"
-MAIN_REF = "refs/heads/main"
 SHA = re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")
 REPOSITORY = re.compile(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")
 PASSED = frozenset({"success", "skipped", "neutral"})
@@ -37,37 +38,35 @@ PASSED = frozenset({"success", "skipped", "neutral"})
 # cannot tell the two apart.
 TIMEOUT_ANNOTATION = "exceeded the maximum execution time"
 TRIGGERS = {"schedule": "scheduled nightly run", "workflow_dispatch": "manual dispatch", "push": "push to main"}
-RUN_KINDS = {"full": "Full run of main", "harness": "harness on main"}
+REPORTED_EVENTS = frozenset(TRIGGERS)
+# The reported workflows by their `name:`, which main-watch.yml's `workflow_run.workflows` lists.
+RUN_KINDS = {"nightly-full-ci": "Full run of main", "governance-harness": "harness on main"}
+# The jobs of nightly-full-ci.yml beside the change check and the full suite; each is required by name.
+SIBLINGS = ("repository-regressions", "windows-core", "windows-arena-probe", "windows-runner-startup-probe",
+            "windows-read-script", "windows-worker-fixture")
 MAX_JOB_PAGES = 5
 RETRY_DELAYS = (2, 5)  # seconds between attempts to read the open issues
 
 
-def outcome(needs, kind: str = "full") -> tuple[bool, str]:
-    """(failed, summary) from the workflow's `needs` results. Only a run whose
-    jobs ran and succeeded, or a scheduled skip of an unchanged main, passes."""
-    if kind == "harness":
-        try:
-            result = needs["harness"]["result"]
-        except (KeyError, TypeError):
-            return True, "the job results could not be read"
-        if result == "success":
-            return False, "harness passed"
-        return True, f"harness ended as {text(result)}"
+def outcome(needs) -> tuple[bool, str]:
+    """(failed, summary) from the full run's `needs` results. Only a run whose change check succeeded and whose
+    suite and every sibling succeeded, or a scheduled skip of an unchanged main with all of them skipped, passes.
+    A missing or unreadable result fails."""
     try:
         gate, suite = needs["changed"], needs["full-suite"]
         gate_result, suite_result = gate["result"], suite["result"]
         run = (gate.get("outputs") or {}).get("run")
-        others = {name: job["result"] for name, job in needs.items() if name not in ("changed", "full-suite")}
+        others = {name: needs[name]["result"] for name in SIBLINGS}
     except (KeyError, TypeError, AttributeError):
         return True, "the job results could not be read"
-    # The Windows workflows and the repository regressions run beside the suite and skip with it.
     if gate_result == "success" and run == "true" and suite_result == "success" and all(
             result == "success" for result in others.values()):
         return False, "the full suite passed"
     if gate_result == "success" and run == "false" and suite_result == "skipped" and all(
             result == "skipped" for result in others.values()):
         return False, "main is unchanged since the last successful full run; the suite was skipped"
-    failing = ", ".join(f"{name} as {text(result)}" for name, result in sorted(others.items()) if result != "success")
+    wanted = "skipped" if run == "false" else "success"
+    failing = ", ".join(f"{name} as {text(result)}" for name, result in others.items() if result != wanted)
     return True, (f"the change check ended as {text(gate_result)} and the full suite as {text(suite_result)}"
                   + (f"; beside it, {failing}" if failing else ""))
 
@@ -161,11 +160,11 @@ def merged_pull_request(pulls, sha: str) -> int | None:
 
 
 def render(sha: str, event: str, pull: int | None, summary: str, run_url: str,
-           lines: list[str], kinds: Counter, notes: list[str], kind: str = "full") -> tuple[str, str]:
+           lines: list[str], kinds: Counter, notes: list[str], kind: str = "nightly-full-ci") -> tuple[str, str]:
     title = f"{RUN_KINDS[kind]} did not pass at {sha[:12]}" + (f" (merge of #{pull})" if pull else "")
     merged = f"#{pull}" if pull else "none found for this commit"
     counts = ", ".join(f"{count} {kind}" for kind, count in sorted(kinds.items()))
-    what = "A full run of `main`" if kind == "full" else "The `harness` run on a push to `main`"
+    what = "A full run of `main`" if kind == "nightly-full-ci" else "A `harness` run of `main`"
     body = [marker(sha), "", f"{what} did not pass: {summary}.", "",
             f"- Commit: {sha}", f"- Merged pull request: {merged}",
             f"- Trigger: {TRIGGERS.get(event, 'unrecognised event')}", f"- Run: {run_url}", ""]
@@ -219,27 +218,34 @@ def open_issues(repository: str) -> list:
     raise AssertionError("unreachable")
 
 
-def main(argv: list[str] = ()) -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--run-kind", choices=sorted(RUN_KINDS), default="full")
-    kind = parser.parse_args(list(argv)).run_kind
+def should_report(branch: str, event: str, conclusion: str, workflow: str) -> bool:
+    """A run of main, started by a push, the schedule or a dispatch, of a reported workflow, that did not succeed."""
+    return branch == "main" and event in REPORTED_EVENTS and workflow in RUN_KINDS and conclusion != "success"
+
+
+def verdict() -> int:
     try:
         needs = json.loads(os.environ.get("RESULTS", ""))
     except ValueError:
         needs = None
-    failed, summary = outcome(needs, kind)
-    if not failed:
-        print(f"Nothing to report: {summary}.")
+    failed, summary = outcome(needs)
+    print(("The full run did not pass: " if failed else "The full run passed: ") + summary + ".")
+    return 1 if failed else 0
+
+
+def observe() -> int:
+    branch, event = os.environ.get("RUN_HEAD_BRANCH", ""), os.environ.get("RUN_EVENT", "")
+    conclusion, workflow = os.environ.get("RUN_CONCLUSION", "") or "unknown", os.environ.get("RUN_WORKFLOW", "")
+    if not should_report(branch, event, conclusion, workflow):
+        print(f"Nothing to report: {workflow or 'a run'} on {branch or '?'} ({event or '?'}) concluded {conclusion}.")
         return 0
-    if os.environ.get("GITHUB_REF") != MAIN_REF:
-        print(f"Not a run of main; no issue for: {summary}.")
-        return 0
-    sha, repository = os.environ["GITHUB_SHA"], os.environ["GITHUB_REPOSITORY"]
+    sha, repository = os.environ["RUN_HEAD_SHA"], os.environ["GITHUB_REPOSITORY"]
     if not SHA.fullmatch(sha) or not REPOSITORY.fullmatch(repository):
         raise ValueError("Unexpected commit or repository identity")
-    run_id, attempt = int(os.environ["GITHUB_RUN_ID"]), int(os.environ.get("GITHUB_RUN_ATTEMPT") or "1")
+    run_id, attempt = int(os.environ["RUN_ID"]), int(os.environ.get("RUN_ATTEMPT") or "1")
     server = os.environ.get("GITHUB_SERVER_URL", "https://github.com")
     run_url = f"{server}/{repository}/actions/runs/{run_id}/attempts/{attempt}"
+    summary = f"the run concluded {text(conclusion)}"
     notes, lines, kinds = [], [], Counter()
     try:
         lines, kinds = job_lines(
@@ -248,6 +254,8 @@ def main(argv: list[str] = ()) -> int:
             f"{server}/{repository}/")
     except Exception as exc:  # the issue is still filed, with the run link
         notes.append(f"The job list could not be read ({type(exc).__name__}); see the run.")
+    if not lines and conclusion == "cancelled":
+        notes.append("No job ran: the run was cancelled before it started.")
     pull = None
     try:
         pull = merged_pull_request(api("GET", f"/repos/{repository}/commits/{sha}/pulls?per_page=100"), sha)
@@ -259,7 +267,7 @@ def main(argv: list[str] = ()) -> int:
         issues = []
         notes.append(f"Open `{LABEL}` issues could not be listed ({type(exc).__name__}); this may repeat one.")
     action, number = decide(True, sha, issues)
-    title, body = render(sha, os.environ.get("GITHUB_EVENT_NAME", ""), pull, summary, run_url, lines, kinds, notes, kind)
+    title, body = render(sha, event, pull, summary, run_url, lines, kinds, notes, workflow)
     if action == "comment":
         api("POST", f"/repos/{repository}/issues/{number}/comments", {"body": body})
         print(f"Commented on open {LABEL} issue #{number} for {sha}.")
@@ -269,6 +277,12 @@ def main(argv: list[str] = ()) -> int:
         raise RuntimeError(f"The issue was created without the {LABEL} label")
     print(f"Opened {LABEL} issue #{created.get('number')} for {sha}.")
     return 0
+
+
+def main(argv: list[str] = ()) -> int:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("command", choices=("verdict", "observe"))
+    return verdict() if parser.parse_args(list(argv)).command == "verdict" else observe()
 
 
 if __name__ == "__main__":

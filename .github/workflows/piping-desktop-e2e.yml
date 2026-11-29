@@ -15,9 +15,8 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: piping-desktop-e2e-${{ github.event.pull_request.number || github.event.merge_group.head_ref || github.ref }}
-  # Do not queue stale candidates ahead of the current PR head. Merge-queue
-  # groups each have their own group and are never cancelled here.
+  # A run of the full suite has a group of its own (the caller's run id), so no waiting run of main is replaced.
+  group: piping-desktop-e2e-${{ github.event.pull_request.number || github.event.merge_group.head_ref || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 env:
   CI: "true"

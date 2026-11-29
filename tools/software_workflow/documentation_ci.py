@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import fnmatch
 import functools
 import io
 import json
@@ -35,19 +36,30 @@ BOUNDARY = "tools/validation/execution_boundary.py"
 # Declarative specifications: never a product input (the boundary guard and product checkouts).
 DECLARATIVE_ROOT = "execution/"
 DECLARATIVE_SUFFIXES = (".md", ".yaml", ".yml", ".json", ".csv", ".txt", ".sha256", ".patch")
-# Markdown the build reads wherever it lies: the desktop build tree (`npm run build:desktop` compiles
-# apps/desktop, and Vite may bundle any file there), and the notices and licences the application
-# bundles (tools/agent_supplier_bundle.py). Cargo package directories are added from the tree.
+# Markdown the build reads wherever it lies. The rule is deliberately over-inclusive where the
+# alternative would be a guess: all of `apps/` (the desktop build tree, where Vite may bundle any file
+# and build scripts read whole directories; a README there takes the product route too), every Cargo
+# package directory (a crate's compile may read any file in it), and the notices and licences the
+# application bundles (tools/agent_supplier_bundle.py).
 BUILD_TREES = ("apps/",)
 BUNDLED_DOCUMENTS = ("docs/third-party/", "docs/THIRD_PARTY_NOTICES.md")
 RUST_INCLUDE = re.compile(r"\binclude(?:_str|_bytes)?\s*!\s*\(")
-# A desktop source line that loads a Markdown file: an import, a dynamic import or a glob.
-DESKTOP_MARKDOWN_IMPORT = re.compile(r"""(?:\bfrom|\bimport)\s*\(?\s*['"`]([^'"`]+?\.md)(?:\?[A-Za-z]+)?['"`]""")
-DESKTOP_GLOB = re.compile(r"import\.meta\.glob\s*\(")
+# Desktop build sources: a static import of a Markdown file (`import x from "../a.md?raw"`), and the
+# two ways Vite reads files a source does not name one by one: `import.meta.glob(...)`, and a
+# dynamic `import()` of a template literal, which Vite expands to a glob.
+DESKTOP_MARKDOWN_IMPORT = re.compile(r"""(?:\bfrom|\bimport)\s*\(?\s*['"`]([^'"`$]+?\.md)(?:\?[A-Za-z]+)?['"`]""")
+DESKTOP_GLOB = re.compile(r"\bimport\s*\.\s*meta\s*\.\s*glob(?:Eager)?\s*(?:<[^()]*>)?\s*\(")
+DESKTOP_DYNAMIC_IMPORT = re.compile(r"(?<![\w.$])import\s*\(")
+KEYWORDS_BEFORE_EXPRESSION = frozenset({"await", "return", "yield", "void", "typeof", "case", "in", "of", "else", "do",
+                                        "throw", "new", "delete"})
+JS_STRING = re.compile(r"'(?:\\.|[^'\\\n])*'|\"(?:\\.|[^\"\\\n])*\"|`(?:\\.|[^`\\])*`")
+JS_COMMENT = re.compile(r"/\*[\s\S]*?\*/|//[^\n]*")
+VITE_IGNORE = re.compile(r"/\*\s*@vite-ignore\s*\*/")
 DESKTOP_SOURCE_SUFFIXES = (".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".mts", ".cts")
 # What `npm run build:desktop` compiles or runs: the application source, its build configuration and
 # build scripts. Tests and test support are not built (`DESKTOP_TEST_SOURCE`).
 DESKTOP_BUILD_SOURCES = ("apps/desktop/src/", "apps/desktop/scripts/", "apps/desktop/vite.config.", "apps/desktop/tsconfig")
+DESKTOP_ROOT = "apps/desktop"
 # Content checks are selected at their actual document-reading boundary. They
 # need no Rust session authorities; pytest runs without the product conftest.
 # Keys are exact paths or, ending in "/", directory prefixes.
@@ -80,24 +92,97 @@ def _closing(syntax: str, start: int) -> int:
         depth += {"(": 1, ")": -1}.get(syntax[index], 0)
         if depth == 0:
             return index
-    raise ValueError("Unclosed include macro")
+    raise ValueError("Unclosed call")
+
+
+def _js_blank(text: str) -> str:
+    """Source with comments and string contents blanked, offsets kept, so syntax is found outside them."""
+    def blank(match):
+        return "".join(ch if ch == "\n" else " " for ch in match.group())
+    out, index = [], 0
+    pattern = re.compile(JS_COMMENT.pattern + "|" + JS_STRING.pattern)
+    for match in pattern.finditer(text):
+        out.append(text[index:match.start()])
+        token = match.group()
+        out.append(blank(match) if token.startswith("/") else token[0] + blank(match)[1:-1] + token[-1])
+        index = match.end()
+    out.append(text[index:])
+    return "".join(out)
+
+
+def _js_literal(token: str) -> str | None:
+    """The value of a JS string literal token without substitutions, or None."""
+    if not JS_STRING.fullmatch(token) or (token[0] == "`" and "${" in token):
+        return None
+    return re.sub(r"\\(.)", r"\1", token[1:-1])
+
+
+def _resolve(source: str, specifier: str) -> str:
+    """A Vite specifier as a project path: `/` is the desktop root, anything else relative to the source."""
+    base = DESKTOP_ROOT if specifier.startswith("/") else posixpath.dirname(source)
+    return posixpath.normpath(posixpath.join(base, specifier.lstrip("/")))
+
+
+def desktop_reads(path: str, text: str) -> tuple[set[str], set[str]]:
+    """(Markdown files named, glob patterns read) by one desktop build source.
+
+    A glob or a template-literal dynamic import whose patterns are not literal, and a dynamic import of
+    an expression that Vite would try to analyse (one without `/* @vite-ignore */`), cannot be placed
+    and raise: the change then takes the product route. An ignored dynamic import is resolved at run
+    time, not by the build.
+    """
+    named = {_resolve(path, match.group(1)) for match in DESKTOP_MARKDOWN_IMPORT.finditer(text)}
+    syntax = _js_blank(text)
+    patterns = set()
+    for match in DESKTOP_GLOB.finditer(syntax):
+        close = _closing(syntax, match.end())
+        argument = text[match.end():close]
+        first = re.match(r"\s*(\[[^\]]*\]|'(?:\\.|[^'\\])*'|\"(?:\\.|[^\"\\])*\"|`[^`]*`)\s*(?:,|$)", argument, re.S)
+        if not first:
+            raise ValueError(f"Unresolved import.meta.glob in {path}")
+        tokens = JS_STRING.findall(first.group(1))
+        values = [_js_literal(token) for token in tokens]
+        if not tokens or None in values or (first.group(1).startswith("[") and
+                                            JS_STRING.sub("", first.group(1)[1:-1]).replace(",", "").strip()):
+            raise ValueError(f"Unresolved import.meta.glob in {path}")
+        patterns.update(_resolve(path, value) for value in values if not value.startswith("!"))
+    for match in DESKTOP_DYNAMIC_IMPORT.finditer(syntax):
+        before = re.search(r"([A-Za-z_$][\w$]*)\s*$", syntax[:match.start()])
+        if before and before.group(1) not in KEYWORDS_BEFORE_EXPRESSION:
+            continue  # `word import (` is JSX or prose text, not a call; anything else is treated as a call
+        close = _closing(syntax, match.end())
+        argument = text[match.end():close]
+        if VITE_IGNORE.search(argument):
+            continue
+        bare = JS_COMMENT.sub("", argument).strip().rstrip(",").strip()
+        if _js_literal(bare) is not None:
+            continue  # a literal module; a Markdown one is in `named`
+        if JS_STRING.fullmatch(bare) and bare.startswith("`"):
+            # Each substitution may be any text; a trailing query (`?raw`) is not part of the path.
+            pattern = re.sub(r"\?[^/]*$", "", re.sub(r"\$\{[^}]*\}", "*", bare[1:-1]))
+            patterns.add(_resolve(path, pattern))
+            continue
+        raise ValueError(f"Unresolved dynamic import in {path}")
+    return named, patterns
 
 
 @functools.lru_cache(maxsize=None)
-def markdown_build_inputs(root: Path, head: str) -> tuple[frozenset[str], tuple[str, ...]]:
-    """(Markdown files a Rust include macro or a desktop import names, Cargo package directories).
+def markdown_build_inputs(root: Path, head: str) -> tuple[frozenset[str], tuple[str, ...], frozenset[str]]:
+    """(Markdown files a Rust include macro or a desktop import names, Cargo package directories,
+    glob patterns the desktop build reads).
 
-    Reads the checked-out tree, which must be `head`. Rust include macros take literal tokens only: a plain literal, which
-    is relative to the including file, or `concat!` of literals, relative to the package directory
-    when it starts with `env!("CARGO_MANIFEST_DIR")`. Any other argument, a desktop import glob, or a
-    file that cannot be read means the build's Markdown inputs cannot be established, and raises.
+    Reads the checked-out tree, which must be `head`. Rust include macros take literal tokens only: a
+    plain literal, which is relative to the including file, or `concat!` of literals, relative to the
+    package directory when it starts with `env!("CARGO_MANIFEST_DIR")`. Any other include argument, a
+    desktop read that `desktop_reads` cannot place, or a file that cannot be read means the build's
+    Markdown inputs cannot be established, and raises.
     """
     if git(root, "rev-parse", "HEAD").strip() != head:
         raise ValueError("Build inputs are read from the checked-out candidate")
     rust = numerical_module(ROOT)  # this tool's own Rust lexer
     tracked = _tracked(root)
     crates = tuple(sorted({posixpath.dirname(path) for path in tracked if PurePosixPath(path).name == "Cargo.toml"}))
-    named = set()
+    named, patterns = set(), set()
     for path in tracked:
         if path.endswith(".rs"):
             text = (root / path).read_text(encoding="utf-8")
@@ -130,21 +215,21 @@ def markdown_build_inputs(root: Path, head: str) -> tuple[frozenset[str], tuple[
                     named.add(posixpath.normpath(target))
         elif (path.startswith(DESKTOP_BUILD_SOURCES) and path.endswith(DESKTOP_SOURCE_SUFFIXES)
               and not DESKTOP_TEST_SOURCE.search(path)):
-            text = (root / path).read_text(encoding="utf-8")
-            if DESKTOP_GLOB.search(text) and ".md" in text:
-                raise ValueError(f"Unresolved Markdown glob in {path}")
-            for match in DESKTOP_MARKDOWN_IMPORT.finditer(text):
-                named.add(posixpath.normpath(posixpath.join(posixpath.dirname(path), match.group(1))))
-    return frozenset(named), crates
+            found, globs = desktop_reads(path, (root / path).read_text(encoding="utf-8"))
+            named |= found
+            patterns |= globs
+    return frozenset(named), crates, frozenset(patterns)
 
 
 def markdown_build_input(root: Path, head: str, path: str) -> bool:
     """Whether the build reads this Markdown path at `head`; raises when that cannot be established."""
-    named, crates = markdown_build_inputs(root, head)
+    named, crates, patterns = markdown_build_inputs(root, head)
     return (path.startswith(BUILD_TREES)
             or any(path == document or (document.endswith("/") and path.startswith(document)) for document in BUNDLED_DOCUMENTS)
             or any(crate == "" or path.startswith(crate + "/") for crate in crates)
-            or path in named)
+            or path in named
+            # `*` here also crosses `/`, so each pattern covers at least what Vite would match.
+            or any(fnmatch.fnmatchcase(path, pattern) for pattern in patterns))
 
 
 def changes(root: Path, merge_base: str, head: str) -> dict[str, tuple[str, str, str]]:
@@ -251,14 +336,15 @@ def boundary_check(root: Path) -> None:
     subprocess.run([sys.executable, str(ROOT / BOUNDARY), "--root", str(root)], cwd=root, check=True)
 
 
-def document_checks(root: Path, paths: list[str], *, consumers: bool, boundary: bool = False) -> None:
-    """Structure and boundary checks for changed specifications, then their content consumers.
-    The boundary guard runs for any execution/ change, and always when `boundary` is set."""
+def document_checks(root: Path, paths: list[str], *, consumers: bool, guard: bool) -> None:
+    """Parse the changed specifications, run the boundary guard when `guard`, then the content checks the
+    changed documents feed when `consumers`. The safety scans (tools/ci/repository_checks.py, both routes)
+    call this with the guard on, whatever the diff holds; `verify` leaves it to them."""
     problems = structure_problems(root, paths)
     if problems:
         raise ValueError("Invalid declarative specification:\n" + "\n".join(problems))
     env = {**os.environ, "PYTHONPATH": str(root)}
-    if boundary or any(declarative(path) for path in paths):
+    if guard:
         boundary_check(root)
     if consumers:
         commands = []
@@ -293,7 +379,7 @@ def verify(root: Path, selected: dict) -> None:
     expected = plan(root, "pull_request", selected.get("base", ""), "HEAD")
     if expected != selected or selected["mode"] != "documentation":
         raise ValueError("Documentation plan differs from the checked-out complete diff")
-    document_checks(root, selected["paths"], consumers=True)
+    document_checks(root, selected["paths"], consumers=True, guard=False)
 
 
 def main() -> int:
@@ -307,7 +393,7 @@ def main() -> int:
     commands.add_parser("aggregate")
     check = commands.add_parser("verify")
     check.add_argument("--plan", required=True)
-    documents = commands.add_parser("documents", help="Product route: structure and boundary checks of the complete diff's specifications")
+    documents = commands.add_parser("documents", help="Both routes: the boundary guard, and the structure of the complete diff's specifications")
     documents.add_argument("--base", required=True)
     args = parser.parse_args()
     if args.command == "aggregate":
@@ -320,7 +406,7 @@ def main() -> int:
         return 0
     if args.command == "documents":
         previous = git(ROOT, "merge-base", args.base, "HEAD").strip()
-        document_checks(ROOT, sorted(changes(ROOT, previous, "HEAD")), consumers=False, boundary=True)
+        document_checks(ROOT, sorted(changes(ROOT, previous, "HEAD")), consumers=False, guard=True)
         return 0
     if git(ROOT, "rev-parse", "HEAD").strip() != git(ROOT, "rev-parse", args.head).strip():
         raise ValueError("Classification must use the checked-out candidate")

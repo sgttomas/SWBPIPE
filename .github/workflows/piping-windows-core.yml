@@ -10,10 +10,6 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
-concurrency:
-  group: piping-windows-core-${{ github.ref }}
-  cancel-in-progress: false
-
 jobs:
   core:
     name: Windows x64 core (MSVC)

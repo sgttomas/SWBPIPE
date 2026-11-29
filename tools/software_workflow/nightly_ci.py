@@ -14,6 +14,7 @@ toward running.
 from __future__ import annotations
 
 import argparse
+from datetime import datetime
 import json
 import os
 import re
@@ -24,38 +25,62 @@ BRANCH = "main"
 SHA = re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")
 
 
+def finished_at(run: dict) -> datetime:
+    """When a run last finished; a run without a readable time raises, so the suite runs."""
+    value = run.get("updated_at")
+    if not isinstance(value, str):
+        raise ValueError("Run without a finish time in workflow run listing")
+    try:
+        moment = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        raise ValueError("Malformed run time in workflow run listing") from None
+    if moment.tzinfo is None:
+        raise ValueError("Run time without a zone in workflow run listing")
+    return moment
+
+
 def last_successful_sha(history: dict, branch: str = BRANCH) -> str | None:
     """Head SHA of the most recently finished run on `branch` if it succeeded, else None.
 
     Runs are ordered by when they last finished, because GitHub lists them by
     creation and a re-run keeps its place. A scheduled run that succeeded on a
     later attempt is passed over, because it may have reused an earlier skip.
+    Where the most recent verdict cannot be established (a finished run on the
+    branch has no readable time, or two finished runs that do not agree tie for
+    the latest time) there is no verdict to skip on, and None is returned or an
+    error raised, so the suite runs.
     """
     if not isinstance(history, dict):
         raise ValueError("Malformed workflow run history")
     runs = history.get("workflow_runs")
     if not isinstance(runs, list):
         raise ValueError("Malformed workflow run listing")
+    finished = []
     for run in runs:
         if not isinstance(run, dict):
             raise ValueError("Malformed workflow run entry")
-        if not isinstance(run.get("updated_at", ""), str):
-            raise ValueError("Malformed run time in workflow run listing")
-    for run in sorted(runs, key=lambda entry: entry.get("updated_at", ""), reverse=True):
         if run.get("head_branch") != branch or run.get("conclusion") is None:
             continue
-        if run.get("conclusion") != "success":
-            return None
         attempt = run.get("run_attempt", 1)
-        if not isinstance(attempt, int):
+        if not isinstance(attempt, int) or isinstance(attempt, bool):
             raise ValueError("Malformed run attempt in workflow run listing")
-        if run.get("event") == "schedule" and attempt != 1:
-            continue
-        sha = run.get("head_sha")
-        if not isinstance(sha, str) or not SHA.fullmatch(sha):
-            raise ValueError("Malformed head SHA in workflow run listing")
-        return sha
-    return None
+        finished.append((finished_at(run), run))
+    candidates = [run for _, run in sorted(finished, key=lambda entry: entry[0], reverse=True)
+                  if not (run.get("event") == "schedule" and run.get("conclusion") == "success"
+                          and run.get("run_attempt", 1) != 1)]
+    if not candidates:
+        return None
+    latest = finished_at(candidates[0])
+    tied = [run for run in candidates if finished_at(run) == latest]
+    if len({(run.get("conclusion"), run.get("head_sha")) for run in tied}) != 1:
+        return None  # runs that disagree finished at the same recorded time: no latest verdict
+    run = candidates[0]
+    if run.get("conclusion") != "success":
+        return None
+    sha = run.get("head_sha")
+    if not isinstance(sha, str) or not SHA.fullmatch(sha):
+        raise ValueError("Malformed head SHA in workflow run listing")
+    return sha
 
 
 def decide(event: str, sha: str, last_success: str | None, lookup_error: str | None = None) -> tuple[bool, str]:

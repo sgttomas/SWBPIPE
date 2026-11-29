@@ -2,7 +2,7 @@ name: governance-harness
 # `harness`, the one required result on a pull request (DEL-10-04 REQ-012, REQ-013, REQ-019; docs/CI_STRATEGY.md).
 # It runs the safety scans on every change and, on the product route, builds and type-checks the desktop and
 # compile-checks the Rust. It runs no product test suite: the full suite runs on main (nightly-full-ci.yml). It also
-# runs on every push to main, where a run that does not pass opens or updates a `nightly` issue.
+# runs on every push to main; main-watch.yml reports a run of main that does not pass through a `nightly` issue.
 on:
   pull_request:
   # The merge queue's temporary merge commit is verified exactly as a pull request with that base and head.
@@ -14,8 +14,9 @@ on:
 permissions:
   contents: read
 concurrency:
-  # Pull requests cancel their own stale runs. Each push to main has its own group, so none is dropped.
-  group: governance-harness-${{ github.event.pull_request.number || github.event.merge_group.head_ref || (github.event_name == 'push' && github.sha) || github.ref }}
+  # Pull requests cancel their own stale runs. Every other run has a group of its own (its run id), so no waiting run
+  # of main is ever replaced: GitHub keeps one waiting run per group and cancels it when another arrives.
+  group: governance-harness-${{ github.event.pull_request.number || github.event.merge_group.head_ref || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 env:
   HEAD_SHA: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha || github.sha }}
@@ -181,32 +182,3 @@ jobs:
         env:
           RESULTS: ${{ toJSON(needs) }}
         run: python3 tools/software_workflow/documentation_ci.py aggregate
-
-  report:
-    # A run on a push to main that does not pass opens or updates a `nightly` issue (REQ-019).
-    name: Report a failing main
-    needs: [harness]
-    if: always() && github.event_name == 'push' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      contents: read
-      actions: read
-      checks: read
-      pull-requests: read
-      issues: write
-    concurrency:
-      # Two failed runs of one commit report in turn, so the second finds the first's issue.
-      group: nightly-report-${{ github.sha }}
-      cancel-in-progress: false
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ github.sha }}
-          fetch-depth: 1
-          sparse-checkout: tools/software_workflow
-      - name: Open or update the nightly issue when harness on main did not pass
-        env:
-          GH_TOKEN: ${{ github.token }}
-          RESULTS: ${{ toJSON(needs) }}
-        run: python3 tools/software_workflow/nightly_report.py --run-kind harness

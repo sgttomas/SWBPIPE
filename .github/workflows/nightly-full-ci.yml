@@ -2,17 +2,16 @@ name: nightly-full-ci
 # The full suite of main (DEL-10-04 REQ-002, REQ-017, REQ-019; docs/CI_STRATEGY.md, "Nightly full run"): every
 # night, skipped only when the most recently finished full run passed at main's current head, and by dispatch. It is
 # not a pull request's check: `harness` is. It carries the product suites, the repository regressions and the Windows
-# workflows; a run of any of them that does not pass opens or updates the `nightly` issue for the commit.
+# workflows. Its last job gives the run's verdict, so a run of any of them that does not pass fails the run, and
+# main-watch.yml reports it through the `nightly` issue for the commit. No job here can write an issue.
 on:
   schedule:
     - cron: '0 9 * * *'
   workflow_dispatch:
 permissions:
   contents: read
-concurrency:
-  # Runs of main go one at a time, so a skip is always decided from a finished run.
-  group: nightly-full-ci-${{ github.ref }}
-  cancel-in-progress: false
+# No concurrency group: GitHub keeps one waiting run per group and cancels it when another arrives, which would lose
+# a verdict. The skip is decided from finished runs only (nightly_ci.py), so overlapping runs cannot mislead it.
 jobs:
   changed:
     name: Full run change check
@@ -92,35 +91,23 @@ jobs:
     needs: changed
     if: needs.changed.outputs.run == 'true'
     uses: ./.github/workflows/piping-windows-worker-fixture.yml
-  report:
-    # Always runs, and decides in Python from the job results: a timed-out job
-    # can be reported as cancelled while the run itself is not, so neither
-    # failure() nor cancelled() is a complete condition.
-    name: Full run report
+  verdict:
+    # Always runs, and decides in Python from the job results: a timed-out job can be reported as cancelled while
+    # the run itself is not, so neither failure() nor cancelled() is a complete condition. Each job is required by
+    # name (nightly_report.SIBLINGS); its failure fails the run, which main-watch.yml reports.
+    name: Full run verdict
     needs: [changed, full-suite, repository-regressions, windows-core, windows-arena-probe, windows-runner-startup-probe,
             windows-read-script, windows-worker-fixture]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    permissions:
-      contents: read
-      actions: read
-      checks: read
-      pull-requests: read
-      issues: write
-    concurrency:
-      # Two failed runs of one commit, of this workflow or of harness on main, report in turn, so the second finds
-      # the first's issue (governance-harness.yml shares the group).
-      group: nightly-report-${{ github.sha }}
-      cancel-in-progress: false
     steps:
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.sha }}
           fetch-depth: 1
           sparse-checkout: tools/software_workflow
-      - name: Open or update the nightly issue when the full run of main did not pass
+      - name: Require every job of the full run to have passed, or all to have skipped an unchanged main
         env:
-          GH_TOKEN: ${{ github.token }}
           RESULTS: ${{ toJSON(needs) }}
-        run: python3 tools/software_workflow/nightly_report.py
+        run: python3 tools/software_workflow/nightly_report.py verdict

@@ -139,10 +139,16 @@ def test_renaming_or_removing_a_markdown_build_input_takes_the_product_route(rep
 @pytest.mark.parametrize("source", [
     ("core/crate/src/more.rs", "pub const X: &str = include_str!(path!());\n"),
     ("core/crate/src/more.rs", "pub const X: &str = include_str!(concat!(\"a\", stringify!(b)));\n"),
-    ("apps/desktop/src/glob.ts", "export const all = import.meta.glob('../../../docs/*.md');\n"),
+    # Round-1 finding T2a: readers whose files cannot be resolved to a fixed set, whether or not ".md" appears.
+    ("apps/desktop/src/glob.ts", "const dir = '../../../docs';\nexport const all = import.meta.glob(dir);\n"),
+    ("apps/desktop/src/glob.ts", "export const all = import.meta.glob([PATTERN], { query: '?raw' });\n"),
+    ("apps/desktop/src/glob.ts", "export const all = import.meta.glob(`../../../${area}/**`);\n"),
+    ("apps/desktop/src/load.ts", "export const load = (name: string) => import(name);\n"),
+    ("apps/desktop/src/load.ts", "export const load = (name: string) => import(base + name + '?raw');\n"),
 ])
-def test_a_markdown_change_takes_the_product_route_when_the_build_s_markdown_cannot_be_placed(repo, source):
-    """An include the rule cannot resolve, or a desktop glob over Markdown, leaves no Markdown change placeable."""
+def test_a_markdown_change_takes_the_product_route_when_a_build_reader_cannot_be_placed(repo, source):
+    """An include the rule cannot resolve, or a desktop build read whose files it cannot resolve to a fixed set,
+    leaves no Markdown change placeable: uncertainty takes the product route."""
     root, base = repo
     path, text = source
     (root / path).write_text(text)
@@ -151,6 +157,62 @@ def test_a_markdown_change_takes_the_product_route_when_the_build_s_markdown_can
     selected = route(root, base)
     assert selected["mode"] == "product"
     assert "cannot be established" in selected["reason"]
+
+
+@pytest.mark.parametrize("reader", [
+    "export const all = import.meta.glob('../../../docs/**', { query: '?raw', import: 'default' });\n",
+    "export const all = import.meta.glob(['../../../docs/*', '!../../../docs/x.txt'], { eager: true });\n",
+    "export const all = import.meta.glob('/../../docs/*');\n",
+    "export const load = (name: string) => import(`../../../docs/${name}?raw`);\n",
+])
+def test_markdown_in_the_reach_of_a_literal_glob_or_template_import_takes_the_product_route(repo, reader):
+    """A Vite glob, or a template-literal dynamic import that Vite expands to one, reads every file it matches,
+    though no ".md" appears in the source."""
+    root, base = repo
+    (root / "apps/desktop/src/reader.ts").write_text(reader)
+    base = commit(root)
+    (root / "docs/note.md").write_text("edited prose\n")
+    selected = route(root, base)
+    assert selected["mode"] == "product" and "Markdown that the build reads" in selected["reason"], selected
+    # Markdown outside the reader's reach keeps the document route.
+    (root / "tools/x/README.md").write_text("elsewhere\n")
+    head = commit(root)
+    assert docs.plan(root, "pull_request", git(root, "rev-parse", "HEAD~1"), head)["mode"] == "documentation"
+
+
+def test_ignored_dynamic_imports_and_the_word_import_in_text_are_not_build_reads(repo):
+    root, base = repo
+    (root / "apps/desktop/src/runtime.ts").write_text(
+        "export const load = (u: string) => import(/* @vite-ignore */ u);\n"
+        "export const Note = () => <p>an accepted private import (DEC-036)</p>;\n")
+    base = commit(root)
+    (root / "docs/note.md").write_text("edited prose\n")
+    assert route(root, base)["mode"] == "documentation"
+
+
+@pytest.mark.parametrize("change", ["new-reader", "changed-reader", "glob-reader", "template-reader", "markdown-in-reach"])
+def test_future_or_changed_build_readers_cannot_silently_enter_the_document_route(repo, change):
+    """The protection of the removed reader audit (origin/main test_documentation_ci.py:157), against the build
+    rule: a build reader already on the pull request's base, which a diff of the documents alone never shows, still
+    sends the Markdown it reads to the product route."""
+    root, _ = repo
+    target = "docs/note.md"
+    if change == "new-reader":
+        (root / "core/crate/src/reads.rs").write_text('pub const NOTE: &str = include_str!("../../../docs/note.md");\n')
+    elif change == "changed-reader":
+        (root / f"{CRATE}/src/lib.rs").write_text(LIB + 'pub const NOTE: &str = include_str!("../../../docs/note.md");\n')
+    elif change == "glob-reader":
+        (root / "apps/desktop/src/all.ts").write_text("export default import.meta.glob('../../../docs/*', { query: '?raw' });\n")
+    elif change == "template-reader":
+        (root / "apps/desktop/src/one.ts").write_text("export const one = (n: string) => import(`../../../docs/${n}`);\n")
+    else:
+        target = "docs/new-input.md"  # a new file entering an existing reader's reach
+        (root / "apps/desktop/src/all.ts").write_text("export default import.meta.glob('../../../docs/*.md');\n")
+    # The reader is already on the base; checking only the pull request's diff would miss it.
+    base = commit(root)
+    (root / target).write_text("subsequent prose change\n")
+    selected = route(root, base)
+    assert selected["mode"] == "product" and "Markdown that the build reads" in selected["reason"], selected
 
 
 def test_desktop_tests_are_not_build_sources(repo):
@@ -294,7 +356,8 @@ def test_declarative_specification_changes_are_documents(repo, change):
     assert selected["mode"] == "documentation", selected["reason"]
     del GUARDED[:]
     docs.verify(root, selected)
-    assert GUARDED == [root]
+    # The guard is the safety scans' (test_the_guard_runs_on_every_document_route_change), not verify's.
+    assert GUARDED == []
 
 
 @pytest.mark.parametrize("change", ["python", "script", "executable", "symlink", "binary", "code-and-spec", "unknown"])
@@ -347,7 +410,17 @@ def test_boundary_failure_and_selected_consumers_fail_the_document_route(repo, m
         raise subprocess.CalledProcessError(1, "execution_boundary")
     monkeypatch.setattr(docs, "boundary_check", fail)
     with pytest.raises(subprocess.CalledProcessError):
-        docs.verify(root, selected)
+        docs.document_checks(root, selected["paths"], consumers=False, guard=True)
+
+
+@pytest.mark.parametrize("paths", [["README.md"], ["docs/note.md", "AGENTS.md"], ["execution/_Coordination/data.json"], []])
+def test_the_guard_runs_on_every_document_route_change(repo, paths):
+    """Round-1 finding T1a: the safety scans' structure-and-boundary step runs the guard whatever the diff holds,
+    a README-only change included, and the document route runs that step (test_repository_checks.py)."""
+    root, _ = repo
+    del GUARDED[:]
+    docs.document_checks(root, paths, consumers=False, guard=True)
+    assert GUARDED == [root]
 
 
 def test_the_real_guard_rejects_a_runnable_specification(tmp_path):

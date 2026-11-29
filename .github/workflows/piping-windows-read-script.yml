@@ -15,10 +15,6 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
-concurrency:
-  group: piping-windows-read-script-${{ github.ref }}
-  cancel-in-progress: false
-
 jobs:
   read-script:
     name: Windows read script (${{ matrix.arch }})

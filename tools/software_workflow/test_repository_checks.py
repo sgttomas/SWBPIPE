@@ -56,7 +56,7 @@ def expected(route, base):
         ([PY, 'tools/validation/validate_run_record_leaks.py', '--base', base, '--head', 'HEAD'], None),
         ([PY, 'tools/validation/validate_private_terms.py', '--base', base, '--head', 'HEAD'], None),
     ]
-    return every if route == 'product' else [every[0], *every[2:]]
+    return every
 
 
 def commands(recorder):
@@ -72,8 +72,8 @@ def test_the_steps_run_in_the_route_s_order_with_their_names_and_output_files(re
     assert commands(recorder) == expected(route, base)
     shown = [line[3:] for line in capsys.readouterr().out.splitlines() if line.startswith('== ')]
     names = list(checks.STEP_NAMES)
-    # The document route's own verification parses the specifications and runs the guard, and it changes no Python.
-    assert shown == (names if route == 'product' else [names[0], names[2], names[3]])
+    # The document route runs every scan, the boundary guard included (round-1 finding T1a); it changes no Python.
+    assert shown == (names if route == 'product' else names[:4])
     assert (repo / 'deliverable-check.json').exists()
 
 
@@ -128,31 +128,54 @@ def test_python_syntax_leaves_out_the_declarative_specifications(repo):
     assert checks.python_syntax(repo) == 0
 
 
-@pytest.mark.parametrize('event, base', [('pull_request', 'missing'), ('pull_request', SHA), ('workflow_dispatch', ''),
-                                         ('pull_request', ''), ('push', '0' * 40)])
-def test_a_base_that_names_no_commit_falls_back_to_the_head_s_parent(repo, event, base):
-    """As the job's shell: a base that names no commit gives HEAD^1, which is workflow dispatch's case (it has no
-    base) and a push's whose `before` is all zeros."""
-    recorder = Recorder(repo)
-    assert checks.run(repo, 'product', event, base, PY, recorder) == 0
-    assert commands(recorder) == expected('product', 'HEAD^1')
-
-
-def test_a_merge_queue_base_that_names_no_commit_fails_closed(repo, capsys, monkeypatch):
-    """A queue group can hold several pull requests, so HEAD^1 would omit earlier ones."""
+@pytest.mark.parametrize('event, base', [('pull_request', 'missing'), ('pull_request', SHA), ('pull_request', ''),
+                                         ('merge_group', SHA), ('merge_group', ''), ('push', '0' * 40), ('push', '')])
+def test_a_base_that_names_no_commit_fails_the_scans_rather_than_narrowing_them(repo, capsys, monkeypatch, event, base):
+    """Round-1 finding T1b: a pull request's, queue group's or push's base that names no commit fails the run at
+    the first range scan; it never becomes HEAD^1."""
     monkeypatch.delenv('GITHUB_ACTIONS', raising=False)
     recorder = Recorder(repo)
-    assert checks.run(repo, 'product', 'merge_group', SHA, PY, recorder) == 1
+    assert checks.run(repo, 'product', event, base, PY, recorder) == 1
     assert commands(recorder) == expected('product', 'unused')[:1]
-    assert f'Execution boundary and changed specification structure: merge_group base {SHA} is unavailable' in (
-        capsys.readouterr().err)
+    assert 'cannot be scanned' in capsys.readouterr().err
+    assert not any('HEAD^1' in command for command, _ in recorder.commands)
 
 
-def test_a_named_base_is_used_as_given(repo):
-    git(repo, 'branch', 'main-copy', 'HEAD^1')
+def test_a_pull_request_scans_its_complete_diff_from_the_merge_base(repo):
+    """A base that moved on after the branch forked: the scans start at the merge base, not at the base's tip or
+    the head's parent."""
+    fork = git(repo, 'rev-parse', 'HEAD~2')
+    git(repo, 'checkout', '-qb', 'base', fork)
+    (repo / 'g.txt').write_text('base moved\n')
+    git(repo, 'add', 'g.txt')
+    git(repo, 'commit', '-qm', 'base moved')
+    tip = git(repo, 'rev-parse', 'HEAD')
+    git(repo, 'checkout', '-q', '-')
+    for event in ('pull_request', 'merge_group'):
+        recorder = Recorder(repo)
+        assert checks.run(repo, 'product', event, tip, PY, recorder) == 0
+        assert commands(recorder) == expected('product', fork)
+    # A base with no common history fails.
+    git(repo, 'checkout', '-q', '--orphan', 'unrelated')
+    git(repo, 'commit', '-qm', 'unrelated', '--allow-empty')
+    unrelated = git(repo, 'rev-parse', 'HEAD')
+    git(repo, 'checkout', '-q', '-')
+    assert checks.run(repo, 'product', 'pull_request', unrelated, PY, Recorder(repo)) == 1
+
+
+def test_a_push_scans_from_the_commit_before_it(repo):
+    before = git(repo, 'rev-parse', 'HEAD~2')
     recorder = Recorder(repo)
-    assert checks.run(repo, 'product', 'merge_group', 'main-copy', PY, recorder) == 0
-    assert commands(recorder) == expected('product', 'main-copy')
+    assert checks.run(repo, 'product', 'push', before, PY, recorder) == 0
+    assert commands(recorder) == expected('product', before)
+
+
+def test_a_dispatch_has_no_base_and_says_it_scans_the_last_commit(repo, capsys, monkeypatch):
+    monkeypatch.delenv('GITHUB_ACTIONS', raising=False)
+    recorder = Recorder(repo)
+    assert checks.run(repo, 'product', 'workflow_dispatch', '', PY, recorder) == 0
+    assert commands(recorder) == expected('product', 'HEAD^1')
+    assert 'no base; scanning HEAD^1..HEAD only' in capsys.readouterr().out
 
 
 def test_the_list_validates_and_never_refreshes(repo):

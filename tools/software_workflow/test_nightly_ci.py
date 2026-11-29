@@ -12,9 +12,15 @@ ROOT = Path(__file__).resolve().parents[2]
 A, B = "a" * 40, "b" * 40
 
 
+def at(index):
+    """A finish time for the index-th listed run, newest first, as GitHub lists them."""
+    return f"2026-11-{20 - index:02d}T09:40:00Z"
+
+
 def history(*runs):
     return {"total_count": len(runs), "workflow_runs": [
-        {"head_sha": sha, "head_branch": branch, "conclusion": conclusion} for sha, branch, conclusion in runs]}
+        {"head_sha": sha, "head_branch": branch, "conclusion": conclusion, "updated_at": at(index)}
+        for index, (sha, branch, conclusion) in enumerate(runs)]}
 
 
 def test_last_successful_sha_is_the_newest_success_on_main():
@@ -42,8 +48,8 @@ def test_the_newest_finished_run_decides_whatever_started_it():
     """Runs of main share one concurrency group, so a run that skipped carries
     the verdict of the finished run it was decided from."""
     def runs(*entries):
-        return {"workflow_runs": [{"head_sha": sha, "head_branch": "main", "conclusion": conclusion, "event": event}
-                                  for sha, conclusion, event in entries]}
+        return {"workflow_runs": [{"head_sha": sha, "head_branch": "main", "conclusion": conclusion, "event": event,
+                                   "updated_at": at(index)} for index, (sha, conclusion, event) in enumerate(entries)]}
     def skips(history):
         return not nightly_ci.decide("schedule", A, nightly_ci.last_successful_sha(history))[0]
     assert skips(runs((A, "success", "schedule")))
@@ -75,10 +81,10 @@ def test_the_newest_finished_run_decides_whatever_started_it():
     repaired_skip["workflow_runs"][1]["conclusion"] = "success"
     assert not skips(repaired_skip)
     assert skips({"workflow_runs": [{"head_sha": A, "head_branch": "main", "conclusion": "success",
-                                     "event": "workflow_dispatch", "run_attempt": 2}]})
+                                     "event": "workflow_dispatch", "run_attempt": 2, "updated_at": at(0)}]})
     with pytest.raises(ValueError):
         nightly_ci.last_successful_sha({"workflow_runs": [{"head_sha": A, "head_branch": "main", "conclusion": "success",
-                                                           "event": "schedule", "run_attempt": "2"}]})
+                                                           "event": "schedule", "run_attempt": "2", "updated_at": at(0)}]})
 
 
 def test_dispatch_always_runs_and_other_events_are_refused():
@@ -178,3 +184,25 @@ def test_an_incomplete_or_endless_history_raises_so_the_suite_runs(monkeypatch):
     read, _ = _pages(runs, 2)
     with pytest.raises(ValueError):
         nightly_ci.fetch_history("https://api.invalid", "o/r", "w.yml", "t", read=read)
+
+
+def test_a_latest_verdict_that_cannot_be_established_runs_the_suite():
+    """DEL-10-04 REQ-019 (round-1 finding T5a): a pass and a failure of the same head that tie at the API's
+    precision, and a finished run with no readable time, never let a scheduled run skip."""
+    def entry(conclusion, updated_at, sha=A, event="schedule"):
+        return {"head_sha": sha, "head_branch": "main", "conclusion": conclusion, "event": event, "updated_at": updated_at}
+    tie = "2026-11-20T09:40:00Z"
+    for order in ((entry("success", tie), entry("failure", tie)), (entry("failure", tie), entry("success", tie))):
+        assert nightly_ci.last_successful_sha({"workflow_runs": list(order)}) is None
+    # Two passes of one head at one time agree, and that verdict stands.
+    assert nightly_ci.last_successful_sha({"workflow_runs": [entry("success", tie), entry("success", tie, event="workflow_dispatch")]}) == A
+    # Passes of different heads at one time do not agree on the head.
+    assert nightly_ci.last_successful_sha({"workflow_runs": [entry("success", tie), entry("success", tie, sha=B)]}) is None
+    for missing in (None, "", "yesterday", "2026-11-20T09:40:00"):
+        listing = {"workflow_runs": [entry("success", "2026-11-21T09:40:00Z"), entry("failure", missing)]}
+        if missing is None:
+            del listing["workflow_runs"][1]["updated_at"]
+        with pytest.raises(ValueError):
+            nightly_ci.last_successful_sha(listing)
+    # Through the decision: an unreadable history runs.
+    assert nightly_ci.decide("schedule", A, None)[0] is True
