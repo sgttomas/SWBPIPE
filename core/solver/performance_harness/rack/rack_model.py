@@ -225,7 +225,7 @@ LEDGER = [
      "target_form": "srss and absolute_sum over dEQX, dEQY, dEQZ; mechanics combinations with combination operands",
      "interim_form": "omitted",
      "refusal_code": "none: the exact route admits them at main 1f4d322fe (a 50-node probe, 2026-11-14); omitted by the rack, not refused",
-     "waits_for": "Agent 0's decision on criterion 9's linear workload, made with criterion 9's values",
+     "waits_for": "Agent 0's decision on including these combinations when the base-machine series is arranged",
      "profiles": ["linear-ex"]},
     {"family": "EXP difference_basis",
      "target_form": "result_state_subtraction OPE - SUS with its difference_basis recorded",

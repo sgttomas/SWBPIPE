@@ -223,11 +223,11 @@ The validation lane proposes the set; this section records the method only:
 
 ## Exit criteria
 
-Criteria 7 and 9 are met by a measurement, not by a threshold. The 30-minute
-aim in criterion 7 and the comparison times in criterion 9 are Agent 0's
-values, set from intended use and representative examination; a revision
-explains why the value remains adequate. A failure alone does not justify
-relaxing one.
+Criteria 7 and 9 are met by a reported measurement, not by a threshold. The
+30-minute aim in criterion 7 and the comparison times in criterion 9 are
+Agent 0's values, set from intended use and representative examination; a
+revision explains why the value remains adequate. Exceeding one does not
+alone justify relaxing it.
 
 1. **One model, every required analysis.** An invented reference system solves on
    EX in the desktop with no admitted family refused. It contains:
@@ -338,8 +338,7 @@ relaxing one.
    whole-clock time at each completed size, and identify any refused or
    stopped runs. For each profile they state the largest measured size that
    completed within the 12 GiB per-invocation budget, or that none did. Among
-   those completed
-   runs they also state the largest measured size within the comparison time,
+   those completed runs they also state the largest measured size within the comparison time,
    or that none reached it. The comparison times are 10 s for linear static
    and 60 s for nonlinear operating. They are aims for later releases.
    Criterion 9 is met when the measured series for both profiles is reported.
