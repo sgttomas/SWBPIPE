@@ -258,28 +258,31 @@ for RS-R1. RS-R1's `eccentric_offset` is entered in mm, in global axes, as its r
 
 ## 6. Supports
 
-All supports are axis-aligned and carry no authored direction.
+All supports are axis-aligned and carry no authored direction. A nonlinear support and a variable
+spring hold no linear restraint: each acts on the one degree of freedom its data name.
 
 | Support | Node | Family | Data | Why here |
 |---|---|---|---|---|
 | RS-A | RS-010 | `anchor` | all six DOF | Nozzle A |
 | RS-B | RS-210 | `anchor` | all six DOF | Nozzle B |
 | RS-C | RS-230 | `anchor` | all six DOF | Nozzle C; seismic anchor movement point |
-| RS-FR1V | RS-060 | `nonlinear` | `one_way`, UZ, initial state active, active on positive reaction (a resting support); in the fixture an interim linear `vertical_support` UZ (§10) | The first rest after nozzle A. It carries the valve run, stays loaded when hot, and is the normal-force source for RS-FR1 |
-| RS-FR1 | RS-060 | `nonlinear` | `friction`, UX (axial), μ 0.30 (invented), `initial_state` `sticking`, normal reaction from RS-FR1V UZ | Friction at a rest that stays loaded when hot resists the first run's thermal growth, and that resistance shows at nozzle A |
+| RS-FR1V | RS-060 | `nonlinear` | no restraint; `one_way`, UZ, initial state active, active on positive reaction (a resting support); in the fixture an interim linear `vertical_support` UZ (§10) | The first rest after nozzle A. It carries the valve run, stays loaded when hot, and is the normal-force source for RS-FR1 |
+| RS-FR1 | RS-060 | `nonlinear` | no restraint; `friction`, UX (axial), μ 0.30 (invented), `initial_state` `sticking`, normal reaction from RS-FR1V UZ | Friction at a rest that stays loaded when hot resists the first run's thermal growth, and that resistance shows at nozzle A |
 | RS-G3 | RS-060 | `guide` | UY | Takes the header's lateral thrust off nozzle A: the header grows about 67 mm toward the riser, and the riser carries that movement into the first run as sideways bending |
 | RS-VS1 | RS-080 | `variable_spring_hanger` | no restraint; hanger stiffness UZ 40 kN/m; installed and cold load 7.2 kN, hot load 7.1 kN, travel range 50 mm (all invented); `mechanics_consumption` `linear_spring_primitive_user_stiffness` | The riser grows upward, which rules out a rigid support; the spring carries the riser |
-| RS-LO1 | RS-100 | `nonlinear` | `lift_off`, UZ, initial state active, contact on positive reaction | A rack rest 3 m from the riser top. The riser's growth can lift the pipe off it when hot; whether it lifts is a solve result, not claimed |
+| RS-LO1 | RS-100 | `nonlinear` | no restraint; `lift_off`, UZ, initial state active, contact on positive reaction | A rack rest 3 m from the riser top. The riser's growth can lift the pipe off it when hot; whether it lifts is a solve result, not claimed |
 | RS-SN1 | RS-110 | `snubber` | UX, rigid | Dynamic-only lateral restraint on the rack, where no lateral restraint exists |
-| RS-CE1 | RS-120 | `constant_effort_support` | UZ; `constant_load` 9.3 kN (invented input); travel range 50 mm (invented) | Mid-rack between the riser and the tee, where the riser's and the branch's growth together give the header its largest vertical travel |
-| RS-G1 | RS-120 | `nonlinear` | `gap`, UX, initial state inactive, closes on positive displacement, gap 5 mm | A one-sided lateral stop, 5 mm clear on the +X side. It limits sway under wind and X seismic and leaves the header free to move axially. It acts on one side only, because two gap records on one degree of freedom are not usable today |
+| RS-CE1 | RS-120 | `constant_effort_support` | UZ; `constant_load` 9.3 kN (invented input); travel range 50 mm (invented) | Mid-rack between the riser and the tee, where both the riser's and the branch's growth lift the header. A rigid rest here would shed load as the header rises; a constant force carries the header through its travel |
+| RS-G1 | RS-120 | `nonlinear` | no restraint; `gap`, UX, initial state inactive, closes on positive displacement, gap 5 mm | A one-sided lateral stop, 5 mm clear on the +X side. It limits sway under wind and X seismic and leaves the header free to move axially. It acts on one side only, because two gap records on one degree of freedom are not usable today |
 | RS-VS2 | RS-140 | `variable_spring_hanger` | no restraint; hanger stiffness UZ 40 kN/m; installed and cold load 7.4 kN, hot load 7.0 kN, travel range 50 mm (all invented); `mechanics_consumption` `linear_spring_primitive_user_stiffness` | The branch is a rigid strut from nozzle C to the header, and its growth lifts the tee. A rigid rest here would either lift off and hand its load to nozzle C or hold the header down; the spring carries the header as it rises |
 | RS-G2 | RS-170 | `guide` | UX, UZ | Guides the reduced run ahead of EJ1 |
 | RS-V200 | RS-200 | `vertical_support` | UZ | Carries the run beyond EJ1. The tied joint beside nozzle B isolates the nozzle from lateral movement and carries its own pressure thrust |
 
-The system has no axial line stop. Every terminal run ends at a nozzle anchor and the tied
-expansion joint is axially stiff, so an axial stop anywhere would hold a straight run at
-both ends and lock its thermal growth.
+The system has no axial line stop. The first run, the header and the branch's horizontal leg
+each end at a nozzle anchor, and the header's tied expansion joint is axially stiff, so an
+axial stop on any of them would hold a straight run at both ends and lock its thermal growth.
+On the two vertical legs an axial restraint is a vertical support, and the riser carries a
+spring there because it must grow.
 
 The support labels are: `Anchor A (nozzle A)`, `Anchor B (nozzle B)`, `Anchor C (nozzle C)`,
 `RS-FR1V interim linear vertical support (one_way target pending)`, `Guide G3`,
@@ -291,6 +294,8 @@ restraint, in every case that does not hold it (§8.3). Support creation require
 constant-effort support's hanger to carry a hanger type, a source reference and a positive
 travel range or movement limit, so RS-CE1 carries an invented travel range of 50 mm: review
 metadata, which the solve compares with the computed movement and does not otherwise consume.
+Each hanger's `hanger_type` is its support's family, and, as §2 states, its `source_reference`
+cites `invented user value, DEL-09-01`.
 A `variable_spring_hanger` must carry entered installed, cold and hot loads and a travel range
 or movement limit (`SPRING_HANGER_LOAD_MISSING`, `SPRING_HANGER_TRAVEL_MISSING`). The
 intended system applies each spring's cold load as its preload; until the preload law of
@@ -298,8 +303,9 @@ DEL-04-11 REQ-014 lands, the solve consumes only the stiffness, each entered loa
 `SPRING_HANGER_LOAD_NOT_APPLIED_AS_PRELOAD`, and each spring acts as a linear spring from zero
 load (§10).
 
-The entered loads and rates of RS-VS1, RS-VS2 and RS-CE1 are entered inputs, taken from a
-sizing run of the product on this arrangement (§8.8) and rounded to 0.1 kN. Each
+The entered loads and rates of RS-VS1, RS-VS2 and RS-CE1 are entered inputs. The loads are
+taken from a sizing run of the product on this arrangement (§8.8) and rounded to 0.1 kN; each
+spring's rate is the stiffness of the record the sizing selects (RSV-05B, 40 kN/m). Each
 selects a record of the committed invented catalogue: RSV-05B for each spring and RSC-06 for
 RS-CE1. Hanger sizing reports its own sized loads and travel as results and never
 overwrites these entries.
@@ -344,6 +350,10 @@ one condition set, `condition_set:RS-CS1`, the test condition set, which every m
 operating contents are the sections' `contents_density` (§4.2), and no case carries
 condition `added_weight`. Component weights are rigid-component `weight` at a centre of
 gravity, not added weight.
+
+Pressure elongation is included in every pressurised case: `model_settings.pressure_elongation`
+names `load:RS-SUS`, `load:RS-OPE`, `load:RS-SAM`, `load:RS-OPE-REF` and `load:RS-HYD` as its
+operating load cases, and the fixture is generated with `--pressure-elongation all`.
 
 With nonlinear supports in the model, every static case is a nonlinear solve with its own
 support status. Occasional effects are therefore cases that include the sustained loads,
@@ -552,7 +562,7 @@ RS-CE1 (§6).
 | KR-03 | Spring RS-VS1 and RS-VS2 and constant-effort RS-CE1 loads | RS-SUS, RS-OPE | verified solve |
 | KR-04 | Nonlinear support status: RS-LO1 in contact or lifted, RS-G1 open or closed, RS-FR1 sticking or sliding, with RS-FR1's force | RS-OPE, RS-SUS | verified solve; status must match exactly |
 | KR-05 | Tee intensified stress rows at the header (RS-P120) and branch (RS-P210) ends at RS-130, on both section bases | RS-SUS, RS-OPE, RS-EXP | presence: identity; values: verified solve |
-| KR-06 | RS-EJ1 tie-rod forces, joint pressure force pAe and effective axial force | RS-SUS, RS-OPE, RS-HYD | verified solve |
+| KR-06 | RS-EJ1 tie-rod forces, joint pressure force pAe and effective axial force | RS-SUS, RS-OPE, RS-HYD | pAe: identity with the entered inputs (§5.1, §8, §8.3); tie-rod forces and effective axial force: verified solve |
 | KR-07 | Hydrotest marked as a test case, with RS-VS1, RS-VS2 and RS-CE1 held | RS-HYD | identity (the published test-condition record) |
 | KR-08 | Frequencies up to 60 Hz, mass participation per direction | modal | verified solve |
 | KR-09 | Spectrum reactions at A, B, C and displacements, per direction and combined | spectrum | verified solve |
@@ -648,10 +658,10 @@ and the sizing request.
 | RS-HYD with the test condition set RS-CS1 | in tranche 1 | `load:RS-HYD`, `condition_set:RS-CS1` | solved, with RS-VS1, RS-VS2 and RS-CE1 held |
 | RS-WIN, RS-EQX, RS-EQY, RS-EQZ and their difference combinations | pending: the desktop's full-result limit (LIM-010) | `load:RS-WIN`, `load:RS-EQX`, `load:RS-EQY`, `load:RS-EQZ`, `combination:RS-dWIN`, `combination:RS-dEQX`, `combination:RS-dEQY`, `combination:RS-dEQZ` | absent; the exact route solves them on this document (§8.7), and with them the result is about 81 MiB against the desktop's 64 MiB |
 | RS-EQ-SRSS, RS-EQ-ABS, RS-OCC-SRSS, RS-OCC-ABS | pending, with the cases above (LIM-010) | `combination:RS-EQ-SRSS`, `combination:RS-EQ-ABS`, `combination:RS-OCC-SRSS`, `combination:RS-OCC-ABS` | absent |
-| Modal (RS-OPE linearization) | pending | — | absent: no modal request |
-| Response spectrum, RS-SP1 | pending | `spectrum:RS-SP1` | absent: no spectrum and no spectrum request |
+| Modal (RS-OPE linearization) | pending: after v1.0 (LIM-035) | — | absent: no modal request |
+| Response spectrum, RS-SP1 | pending: after v1.0 (LIM-035) | `spectrum:RS-SP1` | absent: no spectrum and no spectrum request |
 | Hanger sizing and table | pending: stated in §8.8, adopted with the last regeneration | — | absent: no sizing request |
-| Snubber RS-SN1 (RS-110, UX, rigid) | pending | `support:RS-SN1` | absent; on any static solve it would be refused (§6) |
+| Snubber RS-SN1 (RS-110, UX, rigid) | pending: after v1.0 (LIM-035) | `support:RS-SN1` | absent; on any static solve it would be refused (§6) |
 
 [`core/product_physics/tests/rt_a3_reducer_2b_reference_system.rs`](../../core/product_physics/tests/rt_a3_reducer_2b_reference_system.rs)
 examines the fixture's own RS-R1 and RS-CE1 on the connecting path. With the pending
@@ -715,7 +725,8 @@ Under criterion 7 a person enters the system from blank by run sheet and solves 
 after the interface gate, and the time is reported; thirty minutes is its aim, not a
 threshold. The run sheet enters nodes, members, realized bends, the valve and
 flanges and seven of the eleven supports through the desktop's run sheet, and everything else
-through the desktop's forms and load manager. [`RUN_SHEET.md`](RUN_SHEET.md) gives the
+the desktop can enter today through its forms and load manager; the run sheet's §4 lists what
+it cannot yet enter. [`RUN_SHEET.md`](RUN_SHEET.md) gives the
 steps for the fixture as it is, their entry counts and an estimate of the time, and lists
 every difference between the model it yields and the fixture. When a pending row of §10 is
 authored, the run sheet gains the steps that enter it.

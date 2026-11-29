@@ -1789,7 +1789,7 @@
       "family": "Modal (RS-OPE linearization)",
       "in_tranche_1": false,
       "row_lane": "after v1.0 (LIM-035)",
-      "state": "pending"
+      "state": "pending: after v1.0 (LIM-035)"
     },
     {
       "entities": [
@@ -1799,7 +1799,7 @@
       "family": "Response spectrum, RS-SP1",
       "in_tranche_1": false,
       "row_lane": "after v1.0 (LIM-035)",
-      "state": "pending"
+      "state": "pending: after v1.0 (LIM-035)"
     },
     {
       "entities": [],
@@ -1817,7 +1817,7 @@
       "family": "Snubber RS-SN1 (RS-110, UX, rigid)",
       "in_tranche_1": false,
       "row_lane": "after v1.0 (LIM-035)",
-      "state": "pending"
+      "state": "pending: after v1.0 (LIM-035)"
     }
   ],
   "pending_inputs": [],

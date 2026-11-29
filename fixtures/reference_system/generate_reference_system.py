@@ -11,7 +11,7 @@ generator writes three files beside itself:
   authored diagnostic;
 - `authoring.json`: the authoring marks, the bend corners and the pending ledger (RT-E1's input);
 - `key_results.json`: the named results and equilibrium references of §9, each expected value naming its
-  frozen record under `validation/references/reference_system/` (EXPECTED).
+  frozen record under `validation/references/` (EXPECTED).
 
 W (spec §8.1) is the product's own self-weight generator's output
 (`core/product_physics/src/self_weight.rs` through `core/loads/self_weight_wasm`), captured in
@@ -315,11 +315,11 @@ LEDGER = [
      "absent; the exact route solves them on this document, and with them the result is about 81 MiB against the "
      "desktop's 64 MiB"),
     ("RS-EQ-SRSS, RS-EQ-ABS, RS-OCC-SRSS, RS-OCC-ABS", "pending, with the cases above (LIM-010)", "LIM-010", "absent"),
-    ("Modal (RS-OPE linearization)", "pending", "after v1.0 (LIM-035)", "no modal request"),
-    ("Response spectrum, RS-SP1", "pending", "after v1.0 (LIM-035)", "no spectrum and no spectrum request"),
+    ("Modal (RS-OPE linearization)", "pending: after v1.0 (LIM-035)", "after v1.0 (LIM-035)", "no modal request"),
+    ("Response spectrum, RS-SP1", "pending: after v1.0 (LIM-035)", "after v1.0 (LIM-035)", "no spectrum and no spectrum request"),
     ("Hanger sizing and table", "pending: stated in §8.8, adopted with the last regeneration", "DEL-04-11",
      "no sizing request"),
-    ("Snubber RS-SN1 (RS-110, UX, rigid)", "pending", "after v1.0 (LIM-035)",
+    ("Snubber RS-SN1 (RS-110, UX, rigid)", "pending: after v1.0 (LIM-035)", "after v1.0 (LIM-035)",
      "`SNUBBER_DYNAMIC_ONLY_UNSUPPORTED` on every static solve"),
 ]
 # The model entities each tranche-1 row covers, and the entities a pending row will add (ids of spec §2-§8).
@@ -356,7 +356,8 @@ KEY_RESULTS = [
      "section bases", ["RS-SUS", "RS-OPE", "RS-EXP"], "verified_solve",
      "presence: identity; values: verified solve"),
     ("KR-06", "RS-EJ1 tie-rod forces, joint pressure force pAe and effective axial force",
-     ["RS-SUS", "RS-OPE", "RS-HYD"], "verified_solve", "verified solve"),
+     ["RS-SUS", "RS-OPE", "RS-HYD"], "verified_solve",
+     "pAe: identity with the entered inputs (§5.1, §8, §8.3); tie-rod forces and effective axial force: verified solve"),
     ("KR-07", "Hydrotest marked as a test case, with RS-VS1, RS-VS2 and RS-CE1 held", ["RS-HYD"], "identity",
      "identity (the published test-condition record)"),
     ("KR-08", "Frequencies up to 60 Hz, mass participation per direction", ["modal"], "verified_solve",
@@ -468,6 +469,14 @@ CHECKS = {
                  "records; RS-EXP publishes none today (the combination withholds intensified rows by name, "
                  "COMBINATION_INTENSIFIED_STRESS_UNAVAILABLE), and the same four if it ever publishes them; presence "
                  "and basis only, no value",
+    },
+    "KR-06": {
+        "kind": "identity", "test": "tests/test_reference_system_fixture.py", "basis_record": REFERENCES,
+        "check": "in RS-SUS, RS-OPE, RS-SAM, RS-OPE-REF and RS-HYD RS-EJ1's published connector_pressure_force_v1 "
+                 "pe_x equals the case's region pressure times the effective area 0.0490 m^2 (spec §5.1): 78 400 N at "
+                 "the operating 1600 kPa (§8) and 127 400 N at the test 2600 kPa (§8.3), the basis record's "
+                 "joint_pressure; the tie-rod forces and the effective axial force await a verified solve, so no value "
+                 "of them is recorded",
     },
     "KR-07": {
         "kind": "identity", "test": "tests/test_reference_system_fixture.py", "basis_record": REFERENCES,

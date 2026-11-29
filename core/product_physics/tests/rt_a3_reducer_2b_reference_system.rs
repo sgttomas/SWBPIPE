@@ -1229,7 +1229,7 @@ const R1_RECORDS: [(&str, &str, &str); 10] = [
     ("load:RS-HYD", "moment", "load:self-weight:11:load:RS-HYD:component:15:component:RS-R1:moment:x"),
 ];
 
-/// Each of RS-R1's eight records is fresh in the committed fixture, and is
+/// Each of RS-R1's ten records is fresh in the committed fixture, and is
 /// stale, with an in-place refresh and a blocking SELF_WEIGHT_INPUTS_STALE, after
 /// the smallest change of the one input its value is formed from: the force
 /// after the entered weight (300 to 301 N, F_z = -W), the moment after the

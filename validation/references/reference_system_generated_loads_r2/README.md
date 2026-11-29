@@ -34,7 +34,7 @@ sibling files. Both use 9.80665 m/s² for seismic gravity. The pending-cases pac
 `python3 -I generators/rsgl_reference.py` rebuilds `references.json` and `SHA256SUMS` in memory from this package's
 files alone and compares them byte for byte with the committed files. `--write` rewrites both.
 The maintained tests
-([`tests/test_reference_system_generated_loads_references.py`](../../../tests/test_reference_system_generated_loads_references.py))
+([`tests/test_reference_system_generated_loads_r2_references.py`](../../../tests/test_reference_system_generated_loads_r2_references.py))
 check byte reproduction with package-only inputs, manifest membership and hashes, static imports and selected call
 and path literals, eight specification excerpts and the sibling constants. They check
 recorded load counts, component encodings against stored values, warning record consistency and resultant floors.

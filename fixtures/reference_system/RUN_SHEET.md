@@ -551,8 +551,11 @@ no maintained test solves the model entered through the desktop.
 
 ## 4. Differences from the fixture
 
-The steps give the fixture's identities, numbers, units, provenance and sources. These
-differences remain; none is in criterion 6's identity set or a numerical value:
+The steps give the fixture's identities, numbers, units, provenance and sources, with these
+differences. Two of them leave fixture content out of the entered model, because the desktop
+cannot enter it today: RS-HYD's `test_condition` and `condition_use`, without which the
+entered RS-HYD is not the fixture's hydrotest (it solves with the operating contents and with
+no support held). The others are neither in criterion 6's identity set nor a numerical value:
 
 - **Project.** The project's id, name and description are the blank's
   (`project:blank-local-…`, `Blank Local Load/reference Model …`), not `project:RS` and the

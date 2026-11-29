@@ -12,6 +12,9 @@ difference between the model it yields and the fixture. These checks fail when:
   or a self-weight primitive's identity does not follow the rule the specification states;
 - a provenance, source or reference text the run sheet has the person enter is not the value of
   the field it is written to, and the run sheet does not list that field's value as a difference;
+- a support the fixture holds is not its §6 row, whole (RS-FR1V's stated interim form the one
+  admitted difference), a pending support's row is not the record the S6 overlay test or the §10
+  ledger enters for it, or a region of any case is not §7's at §8's pressure;
 - either record cites a path or a file name that does not exist, or a path under `execution/`,
   which the product test job does not check out (cite a deliverable by its id instead).
 
@@ -27,6 +30,8 @@ import json
 from pathlib import Path
 import posixpath
 import re
+from decimal import Decimal
+from fractions import Fraction
 
 import pytest
 
@@ -1016,19 +1021,373 @@ def spec_table_problems(spec: str, model: dict) -> list[str]:
         stated = number(found.group(1)) if found else None
         if stated is None or any(not same(stated, h) for h in held):
             problems.append(f"specification, {label}: states {stated}, the fixture holds {sorted(set(held))}")
-    supports = by_id(model, "supports")
-    for row in table(spec, "Support"):
-        support = supports.get(f"support:{row['Support']}")
-        if support is None or f"support:{row['Support']}" in LEDGER_IDS:
-            continue  # pending, or an interim record the ledger states
-        data = row["Data"]
-        restraints = ALL_SIX if data.startswith("all six DOF") else [] if data.startswith("no restraint") else \
-            re.findall(r"\b[UR][XYZ]\b", data.split(";")[0])
-        stated = (f"node:{row['Node']}", row["Family"].strip("`"), sorted(restraints))
-        held = (support["node"], support["family"], sorted(support["restraints"]))
-        if stated != held:
-            problems.append(f"specification §6, {row['Support']}: states {stated}, the fixture holds {held}")
+    # §8: pressure elongation in every pressurised case, the list the fixture's model setting names.
+    stated = re.search(r"`model_settings\.pressure_elongation`\s+names (.*?) as its\s+operating load cases", spec, re.S)
+    named = re.findall(r"`(load:[\w-]+)`", stated.group(1)) if stated else None
+    setting = model.get("model_settings", {}).get("pressure_elongation", {}).get("operating_load_cases")
+    pressurised = [c["id"] for c in _cases(model) if any(float(r["pressure"]["value"]) for r in c.get("pressure_regions", []))]
+    if named != setting or setting != pressurised:
+        problems.append(f"specification §8, pressure elongation: states {named}, the fixture's setting names {setting}, "
+                        f"its pressurised cases are {pressurised}")
+    return problems + support_table_problems(spec, model)
+
+
+# Spec §6's one documented interim form (§10): RS-FR1V's row states its intended `one_way` form and, after "in the
+# fixture", the interim linear form the fixture holds. The fixture is compared with the interim form its row states, at
+# the row's node; the row's intended form is read like any nonlinear row's.
+INTERIM_IDS = {f"support:{subject}" for subject, _ in INTERIM.values()}
+# The rows the fixture does not hold are bound to the records that do enter them: the S6 overlay test enters spec §6's
+# RS-FR1 and RS-G1 and RS-FR1V's intended form (`supports` in this file), and §10's ledger names the snubber's node, DOF
+# and data.
+S6_OVERLAY = ROOT / "core" / "product_physics" / "tests" / "rt_a3_s6_reference_system.rs"
+STATED_TERMS = ("node", "family", "restraints", "nonlinear")
+
+
+def overlay_supports(source: str) -> dict[str, dict]:
+    """The support records `supports` in the S6 overlay test enters, read from its source: its json! literals with the
+    file's string constants, q(value, unit) and the fixture's provenance p substituted."""
+    body = re.search(r"\nfn supports\(.*?\n}\n", source, re.S)
+    assert body, "the S6 overlay test has no `fn supports`"
+    constants = dict(re.findall(r'const (\w+): &str = "([^"]+)";', source))
+    records = {}
+    for literal in re.findall(r"json!\((\{.*?\})\)\)", body.group(0), re.S):
+        literal = re.sub(r'q\(([\d.]+), "(\w+)"\)', r'{"value": \1, "unit": "\2"}', literal)
+        literal = re.sub(r"(?<=[:\[,]) ?\b([A-Z][A-Z0-9]*|p)\b(?=[,}\]])",
+                         lambda m: " " + json.dumps(constants.get(m.group(1), "provenance")), literal)
+        record = json.loads(literal)
+        key = record["id"] if not record.get("label", "").endswith("(intended)") else record["id"] + " (intended)"
+        records[key] = record
+    return records
+INTERIM_CLAUSE = re.compile(r"; in the fixture an interim linear `(\w+)` ([UR][XYZ](?:, [UR][XYZ])*) \(§10\)$")
+# A quantity the Data column states: everything from its label to the field's delimiter (the end of the cell, `;`,
+# `,`, or a space before a parenthesis). That text must be exactly a number, one space and one unit token; any other
+# text, a compound unit written with spaces (`7.1 kN / m`, `7.1 kN m`) or two spaces included, is reported as unparsed.
+# The unit is compared as written (after the kN to N scale): `40 kN/mm` is not `40 kN/m`, and a unit outside SCALE is
+# reported as unrecognised, never matched by a prefix.
+QUANTITY = r"(.*?)(?=$|;|,| \()"
+SCALE = {"kN": ("N", 1000), "kN/m": ("N/m", 1000), "N": ("N", 1), "N/m": ("N/m", 1), "mm": ("mm", 1), "m": ("m", 1)}
+HANGER_FAMILIES = ("variable_spring_hanger", "constant_effort_support")
+
+
+def stated_quantity(text: str) -> tuple[float | None, str]:
+    found = re.fullmatch(r"(\d+(?:\.\d+)?) ([^\s;,()]+)", text)
+    if not found:
+        return None, f"unparsed quantity {text!r}"
+    value, unit = found.groups()
+    if unit not in SCALE:
+        return float(Decimal(value)), f"unrecognised unit {unit!r}"
+    target, factor = SCALE[unit]
+    return float(Decimal(value) * factor), target
+
+
+def stated_restraints(clause: str) -> list[str] | None:
+    """The restraint set the Data column's first clause states: `all six DOF`, `no restraint` or a list of DOFs. None
+    when the clause states none of these."""
+    clause = clause.strip()
+    if clause == "all six DOF":
+        return list(ALL_SIX)
+    if clause == "no restraint":
+        return []
+    if re.fullmatch(r"[UR][XYZ](?:, [UR][XYZ])*", clause):
+        return clause.split(", ")
+    return None
+
+
+def _search(pattern: str, text: str, convert=lambda found: found):
+    found = re.search(pattern, text)
+    return convert(found.group(1)) if found else None
+
+
+def stated_support(row: dict[str, str], conventions: dict) -> dict:
+    """The fixture record a §6 row states, in held_support's terms: id, node, family, restraints read from the Data
+    column, the label and provenance the conventions give, and for a hanger or a nonlinear support its data. RS-FR1V's
+    row is read up to its interim clause: its intended form."""
+    family, data = row["Family"].strip("`"), INTERIM_CLAUSE.sub("", row["Data"])
+    clauses = data.split(";")
+    out: dict = {"id": f"support:{row['Support']}", "node": f"node:{row['Node']}", "family": family,
+                 "restraints": stated_restraints(clauses[0]), "label": conventions["labels"].get(row["Support"]),
+                 "provenance": conventions["provenance"]}
+    if conventions["direction"]:
+        out["direction"] = conventions["direction"]
+    rest = ";".join(clauses[1:])
+    if family == "variable_spring_hanger":
+        stiffness = re.search(r"hanger stiffness (U[XYZ]) " + QUANTITY, rest)
+        installed = _search(r"installed and cold load " + QUANTITY, rest, stated_quantity)
+        out["hanger"] = {
+            "stiffness": (stiffness.group(1), stated_quantity(stiffness.group(2))) if stiffness else None,
+            "installed_load": installed, "cold_load": installed,
+            "hot_load": _search(r"hot load " + QUANTITY, rest, stated_quantity),
+            "travel_range": _search(r"travel range " + QUANTITY, rest, stated_quantity),
+            "mechanics_consumption": _search(r"`mechanics_consumption` `(\w+)`", rest)}
+    if family == "constant_effort_support":
+        out["hanger"] = {"constant_load": _search(r"`constant_load` " + QUANTITY, rest, stated_quantity),
+                         "travel_range": _search(r"travel range " + QUANTITY, rest, stated_quantity)}
+    if family in HANGER_FAMILIES:
+        out["hanger"] |= {"hanger_type": family if conventions["hanger_type_is_family"] else None,
+                          "source_reference": conventions["source_reference"]}
+    if family == "nonlinear":
+        nonlinear = {"behavior": _search(r"`(\w+)`", rest), "dof": _search(r"\b(U[XYZ])\b", rest),
+                     "initial_state": _search(r"initial[ _]state`? `?(\w+)", rest)}
+        for phrase, key in (("active on", "active_when"), ("contact on", "contact_when"), ("closes on", "closes_when")):
+            sense = re.search(r"(?<![\w-])" + phrase + r" (positive|negative) (reaction|displacement)", rest)
+            if sense:
+                nonlinear[key] = f"{sense.group(1)}_{sense.group(2)}"
+        gap = _search(r"gap " + QUANTITY, rest, stated_quantity)
+        if gap:
+            nonlinear["gap"] = gap
+        mu = re.search(r"μ " + QUANTITY, rest)  # dimensionless: the text must be the number alone
+        if mu:
+            plain = re.fullmatch(r"\d+(?:\.\d+)?", mu.group(1))
+            nonlinear["friction_coefficient"] = ((float(mu.group(1)), "none") if plain else
+                                                 (None, f"unparsed coefficient {mu.group(1)!r}"))
+        source = re.search(r"normal reaction from (RS-[\w]+) (U[XYZ])", rest)
+        if source:
+            nonlinear["normal_reaction_source"] = {"support_ref": f"support:{source.group(1)}", "dof": source.group(2)}
+        out["nonlinear"] = nonlinear
+    return out
+
+
+def held_support(record: dict) -> dict:
+    """A fixture support record, whole, with its quantities in stated_support's terms: every key it holds is kept, so
+    a key §6 does not state, or one missing, shows as a difference."""
+    def q(quantity):  # a quantity record with any other key stays a record, and differs
+        if not (isinstance(quantity, dict) and set(quantity) == {"unit", "value"}
+                and quantity["unit"] in {*SCALE, "none"}):
+            return quantity
+        if quantity["unit"] == "none":
+            return float(quantity["value"]), "none"
+        target, factor = SCALE[quantity["unit"]]
+        return float(Decimal(str(quantity["value"])) * factor), target
+
+    out = copy.deepcopy(record)
+    hanger = out.get("hanger")
+    if isinstance(hanger, dict):
+        for key in ("installed_load", "cold_load", "hot_load", "travel_range", "constant_load"):
+            if key in hanger:
+                hanger[key] = q(hanger[key])
+        stiffness = hanger.get("stiffness")
+        if isinstance(stiffness, dict) and set(stiffness) == {"dof", "value"}:
+            hanger["stiffness"] = (stiffness["dof"], q(stiffness["value"]))
+    nonlinear = out.get("nonlinear")
+    if isinstance(nonlinear, dict):
+        nonlinear.setdefault("initial_state", None)
+        for key in ("gap", "friction_coefficient"):
+            if key in nonlinear:
+                nonlinear[key] = q(nonlinear[key])
+    return out
+
+
+def support_conventions(spec: str) -> tuple[dict, list[str]]:
+    """What the specification states for every support beside its row: the labels (§6, in the table's order of the
+    supports the fixture holds), the record provenance (§2), the hangers' type and source reference (§6), and that no
+    support carries an authored direction (§6)."""
+    problems = []
+    section = level2_section(spec, "Supports")
+    listed = re.search(r"The support labels are: (.*?)\.\n", section, re.S)
+    labels = re.findall(r"`([^`]+)`", listed.group(1)) if listed else []
+    provenance = _search(r"Every authored record carries the provenance\s+`([^`]+)`", spec)
+    source = _search(r"`source_reference`\s+cites\s+`([^`]+)`", section)
+    hanger_type = re.search(r"hanger's `hanger_type` is its support's family", section) is not None
+    no_direction = "All supports are axis-aligned and carry no authored direction." in section
+    for missing, what in ((labels, "the support labels"), (provenance, "the record provenance (§2)"),
+                          (source, "the hangers' source reference"), (hanger_type, "the hangers' type"),
+                          (no_direction, "that no support carries an authored direction")):
+        if not missing:
+            problems.append(f"specification §6: no longer states {what}")
+    return {"labels": labels, "provenance": provenance, "source_reference": source, "hanger_type_is_family": hanger_type,
+            "direction": None if no_direction else "unstated"}, problems
+
+
+def support_table_problems(spec: str, model: dict, overlay_source: str | None = None) -> list[str]:
+    """Every support the fixture holds against §6's row, whole: id, node, family, restraints read from the Data column,
+    label, provenance, and a hanger's or nonlinear support's data; no other key. RS-FR1V's interim form is the one
+    admitted difference: the fixture holds the interim form its row states, and the row's intended form is §10's.
+    Every pending support is in the table and not the fixture, and its row is the record the S6 overlay test enters
+    (RS-FR1, RS-G1 and RS-FR1V's intended form) or the one §10's ledger names (the snubber). Each support's node is the
+    one §3.1's roles name it at, and a support listed twice in the table is an error."""
+    problems = []
+    listed = table(spec, "Support")
+    names_listed = [row["Support"] for row in listed]
+    twice = sorted({name for name in names_listed if names_listed.count(name) > 1})
+    if twice:
+        return [f"specification §6: {name} is listed {names_listed.count(name)} times" for name in twice]
+    rows = {f"support:{row['Support']}": row for row in listed}
+    held = by_id(model, "supports")
+    pending = {entity for row in spec_ledger(spec).values() if not row["in_tranche_1"] for entity in row["entities"]
+               if entity.startswith("support:") and tag(entity) not in {subject for subject, _ in INTERIM.values()}}
+    conventions, convention_problems = support_conventions(spec)
+    problems += convention_problems
+    in_fixture = [row["Support"] for row in listed if f"support:{row['Support']}" not in pending]
+    if len(conventions["labels"]) != len(in_fixture):
+        problems.append(f"specification §6: {len(conventions['labels'])} support labels for {len(in_fixture)} supports")
+    conventions["labels"] = dict(zip(in_fixture, conventions["labels"]))
+    roles = {row["Node"]: row["Role"] for row in table(spec, "Node")}
+    for name, row in ((r["Support"], r) for r in listed):
+        at = [node for node, role in roles.items() if names(role, name.removeprefix("RS-"))]
+        if at != [row["Node"]]:
+            problems.append(f"specification §6, {name}: at {row['Node']}, but §3.1's roles name it at {at}")
+    for identity in sorted(set(held) - set(rows)):
+        problems.append(f"specification §6: the fixture holds {identity}, which the table does not state")
+    for identity in sorted(set(rows) - set(held)):
+        if identity not in pending:
+            problems.append(f"specification §6, {tag(identity)}: stated, not in the fixture and not pending in §10")
+    for identity in sorted(pending):
+        if identity in held:
+            problems.append(f"specification §6, {tag(identity)}: pending in §10, but the fixture holds it")
+        if identity not in rows:
+            problems.append(f"specification §6, {tag(identity)}: pending in §10, but the table does not state it")
+    for identity, row in rows.items():
+        interim = INTERIM_CLAUSE.search(row["Data"])
+        if (interim is not None) != (identity in INTERIM_IDS):
+            problems.append(f"specification §6, {tag(identity)}: an interim clause where §10 documents "
+                            f"{sorted(INTERIM_IDS)}" if interim else
+                            f"specification §6, {tag(identity)}: the table no longer states the interim form")
+    overlay_source = S6_OVERLAY.read_text(encoding="utf-8") if overlay_source is None else overlay_source
+    overlay = {key: held_support(record) for key, record in overlay_supports(overlay_source).items()}
+    named = {}
+    for family in spec_ledger(spec):
+        found = re.fullmatch(r"(\w+) (RS-\w+) \((RS-\d+), ([UR][XYZ]), (\w+)\)", family)
+        if found:
+            named[f"support:{found.group(2)}"] = {"node": found.group(3), "family": f"`{found.group(1).lower()}`",
+                                                  "data": f"{found.group(4)}, {found.group(5)}"}
+    for identity in sorted(set(rows) - set(held)):
+        row, terms = rows[identity], lambda record: {k: record[k] for k in STATED_TERMS if k in record}
+        if identity in overlay:
+            stated = terms(stated_support(row, conventions))
+            if stated != terms(overlay[identity]):
+                problems.append(f"specification §6, {tag(identity)}: states {stated}, the S6 overlay enters "
+                                f"{terms(overlay[identity])}")
+        elif identity in named:
+            stated = {"node": row["Node"], "family": row["Family"], "data": row["Data"]}
+            if stated != named[identity]:
+                problems.append(f"specification §6, {tag(identity)}: states {stated}, §10's ledger names {named[identity]}")
+        else:
+            problems.append(f"specification §6, {tag(identity)}: not in the fixture, and no record binds its row")
+    for identity, record in sorted(held.items()):
+        if identity not in rows:
+            continue
+        stated, found = stated_support(rows[identity], conventions), held_support(record)
+        interim = INTERIM_CLAUSE.search(rows[identity]["Data"])
+        if identity in INTERIM_IDS:
+            intended = {k: stated[k] for k in STATED_TERMS if k in stated}
+            entered = overlay.get(f"{identity} (intended)", {})
+            if intended != {k: entered[k] for k in STATED_TERMS if k in entered}:
+                problems.append(f"specification §6, {tag(identity)}: states the intended form {intended}, the S6 "
+                                f"overlay enters {entered}")
+            if interim is None:
+                continue
+            stated = {k: v for k, v in stated.items() if k != "nonlinear"}
+            stated |= {"family": interim.group(1), "restraints": interim.group(2).split(", ")}
+        if stated != found:
+            problems.append(f"specification §6, {tag(identity)}: states {stated}, the fixture holds {found}")
     return problems
+
+
+ARRANGEMENT = ROOT / "validation" / "references" / "reference_system_arrangement" / "references.json"
+
+
+def spec_regions(spec: str) -> tuple[dict, dict, list[str]]:
+    """§7's regions (members in §3.2's order, connectors, terminals in order), its terminal transfer and pressure basis,
+    and each case's region pressure from §8's operating and test pressures and §8.1's case contents."""
+    problems = []
+    section = level2_section(spec, "Pressure regions")
+    order = [row["Member"] for row in table(spec, "Member")]
+    regions = {}
+    for row in table(section, "Region"):
+        if row["Region"] in regions:
+            problems.append(f"specification §7: {row['Region']} is listed twice")
+        members_text, _, connector_text = row["Members"].partition(";")
+        run = re.match(r"(RS-P\d+) … (RS-P\d+) \((\d+) members", members_text)
+        if run:
+            first, last, count = run.groups()
+            members = order[order.index(first):order.index(last) + 1]
+            if len(members) != int(count):
+                problems.append(f"specification §7, {row['Region']}: {first} … {last} is {len(members)} members, not {count}")
+        else:
+            members = re.findall(r"RS-P\d+", members_text)
+        regions[row["Region"]] = {"members": [f"pipe:{m}" for m in members],
+                                  "connectors": re.findall(r"`(component:[\w-]+)`", connector_text),
+                                  "terminals": [f"node:{t}" for t in re.findall(r"RS-\d+", row["Terminals, in order"])]}
+    conventions = {"transfer": _search(r"Every terminal is `(\w+)`", section),
+                   "basis": _search(r"basis `(\w+)`", section)}
+    stated = level2_section(spec, "Load cases")
+    operating = _search(r"Operating pressure (\d+) kPa", stated, float)
+    test = _search(r"test pressure (\d+) kPa", stated, float)
+    pressures = {}
+    for row in table(stated, "Case"):
+        content = row["Content"]
+        if "test pressure" in content:
+            pressures[f"load:{row['Case']}"] = test
+        elif re.search(r"(?<![\w-])P(?![\w-])", content):
+            pressures[f"load:{row['Case']}"] = operating
+    return regions, {"conventions": conventions, "pressures": pressures}, problems
+
+
+def region_problems(spec: str, model: dict, arrangement: dict) -> list[str]:
+    """§7 and §8 against the fixture's regions in every case (ids, members, connectors, terminals in order, transfer,
+    basis, pressure) and against reference_system_arrangement's transcription of them."""
+    regions, stated, problems = spec_regions(spec)
+    conventions, pressures = stated["conventions"], stated["pressures"]
+    for case in _cases(model):
+        if case["id"] not in pressures:
+            problems.append(f"specification §8.1: {case['id']} carries no pressure, the fixture gives it regions")
+            continue
+        held = case.get("pressure_regions") or []
+        name = tag(case["id"])
+        if [r["id"] for r in held] != [f"region:{name}-{rg}" for rg in regions]:
+            problems.append(f"specification §7, {case['id']}: regions {[r['id'] for r in held]}")
+        for region in held:
+            rg = region["id"].removeprefix(f"region:{name}-")
+            want = regions.get(rg, {})
+            found = {"members": region.get("member_pipe_ids", []), "connectors": region.get("member_connector_ids", []),
+                     "terminals": [t["node_ref"] for t in region.get("terminals", [])]}
+            transfers = {t.get("closure_transfer") for t in region.get("terminals", [])}
+            pressure = region.get("pressure", {})
+            if found != want or transfers != {conventions["transfer"]} \
+                    or region.get("pressure_basis") != conventions["basis"] \
+                    or (float(pressure.get("value", "nan")), pressure.get("unit")) != (pressures[case["id"]], "kPa"):
+                problems.append(f"specification §7, {region['id']}: states {want}, {conventions}, "
+                                f"{pressures[case['id']]} kPa; the fixture holds {found}, {transfers}, "
+                                f"{region.get('pressure_basis')}, {pressure}")
+    evidence = arrangement["pressure_evidence"]
+    if evidence["regions"] != regions:
+        problems.append(f"reference_system_arrangement: its regions {evidence['regions']} are not §7's {regions}")
+    transcribed = {case: float(Fraction(v["pressure_Pa"])) / 1000 for case, v in evidence["cases"].items()}
+    if transcribed != {case: pressures[case] for case in transcribed} or set(transcribed) != {c["id"] for c in _cases(model)}:
+        problems.append(f"reference_system_arrangement: its case pressures {transcribed} are not §8's {pressures}")
+    return problems
+
+
+def test_the_fixture_s_and_the_references_regions_are_section_7_s():
+    arrangement = json.loads(ARRANGEMENT.read_text(encoding="utf-8"))
+    assert region_problems(SPEC, MODEL, arrangement) == []
+    rg1 = next(line for line in SPEC.splitlines() if line.startswith("| RG-1 |"))
+
+    def fixture_change(change):
+        model = copy.deepcopy(MODEL)
+        change(model)
+        return region_problems(SPEC, model, arrangement)
+
+    hyd_rg1 = lambda m: _case(m, "load:RS-HYD")["pressure_regions"][0]
+    controls = {
+        "RS-HYD's RG-1 starting at RS-060": (fixture_change(lambda m: (
+            hyd_rg1(m).__setitem__("member_pipe_ids", hyd_rg1(m)["member_pipe_ids"][5:]),
+            hyd_rg1(m)["terminals"][0].__setitem__("node_ref", "node:RS-060"))), "region:RS-HYD-RG-1: states"),
+        "a terminal separately supported": (fixture_change(lambda m: hyd_rg1(m)["terminals"][1].__setitem__(
+            "closure_transfer", "separately_supported_or_compensated")), "region:RS-HYD-RG-1: states"),
+        "RS-HYD's RG-4 at the operating pressure": (fixture_change(lambda m: _case(m, "load:RS-HYD")["pressure_regions"][4][
+            "pressure"].__setitem__("value", 1600)), "region:RS-HYD-RG-4: states"),
+        "RS-EJ1 out of RG-4": (fixture_change(lambda m: _case(m, "load:RS-SUS")["pressure_regions"][4].pop(
+            "member_connector_ids")), "region:RS-SUS-RG-4: states"),
+        "a region dropped from RS-SAM": (fixture_change(lambda m: _case(m, "load:RS-SAM")["pressure_regions"].pop()),
+                                         "load:RS-SAM: regions"),
+        "RG-1 from RS-P060 in §7": (region_problems(SPEC.replace(rg1, rg1.replace("RS-P010 … RS-P120 (14", "RS-P060 … RS-P120 (14")),
+                                                    MODEL, arrangement), "RS-P060 … RS-P120 is 9 members, not 14"),
+        "the package's RG-2 short of RS-P230": (region_problems(SPEC, MODEL, json.loads(json.dumps(arrangement).replace(
+            '"pipe:RS-P225", "pipe:RS-P230"]', '"pipe:RS-P225"]', 1))), "reference_system_arrangement: its regions"),
+    }
+    for name, (problems, fragment) in controls.items():
+        assert reports(problems, fragment), (name, problems)
 
 
 def test_the_specification_s_tables_are_the_fixture_s():
@@ -1535,8 +1894,143 @@ def test_a_wrong_number_row_or_specification_value_is_caught():
         "effective area 0.0490 m²": ("effective area 0.0500 m²", "specification, effective area: states 0.05"),
         "Operating pressure 1600 kPa": ("Operating pressure 1500 kPa", "specification, Operating pressure: states 1500.0"),
         "test pressure 2600 kPa": ("test pressure 2500 kPa", "specification, test pressure: states 2500.0"),
+        "`load:RS-OPE-REF` and `load:RS-HYD` as its": ("`load:RS-OPE-REF` as its",
+                                                       "specification §8, pressure elongation: states"),
     }
     for old, (new, fragment) in spec.items():
         changed = SPEC.replace(old, new, 1)
         assert changed != SPEC, old
         assert reports(spec_table_problems(changed, MODEL), fragment), old
+
+
+def test_a_changed_support_against_section_6_is_caught():
+    """Each support's node, sense and data against §6's table, by a change to the fixture or to the table; RS-FR1V's
+    interim form is the one admitted difference, and a pending support in the fixture is reported."""
+    assert support_table_problems(SPEC, MODEL) == []
+    held = {s["id"]: s for s in MODEL["supports"]}
+    assert {tag(i) for i in held} == {row["Support"] for row in table(SPEC, "Support")} - {"RS-FR1", "RS-G1", "RS-SN1"}
+
+    def fixture_change(change):
+        model = copy.deepcopy(MODEL)
+        supports = by_id(model, "supports")
+        change(supports)
+        model["supports"] = list(supports.values())
+        return support_table_problems(SPEC, model)
+
+    def setter(path, value):
+        def change(supports):
+            record = supports[path[0]]
+            for key in path[1:-1]:
+                record = record[key]
+            record[path[-1]] = value
+        return change
+
+    controls = {
+        "RS-LO1 moved to RS-110": (fixture_change(setter(["support:RS-LO1", "node"], "node:RS-110")), "RS-LO1: states"),
+        "RS-LO1's contact sense flipped": (fixture_change(setter(["support:RS-LO1", "nonlinear", "contact_when"],
+                                                                 "negative_reaction")), "RS-LO1: states"),
+        "RS-VS1's rate at 400 kN/m in the table": (support_table_problems(SPEC.replace(
+            "| RS-VS1 | RS-080 | `variable_spring_hanger` | no restraint; hanger stiffness UZ 40 kN/m",
+            "| RS-VS1 | RS-080 | `variable_spring_hanger` | no restraint; hanger stiffness UZ 400 kN/m", 1), MODEL),
+            "RS-VS1: states"),
+        "RS-CE1's load at 9.0 kN in the fixture": (fixture_change(setter(
+            ["support:RS-CE1", "hanger", "constant_load", "value"], 9000.0)), "RS-CE1: states"),
+        "RS-CE1 at RS-100 in the table": (support_table_problems(SPEC.replace(
+            "| RS-CE1 | RS-120 |", "| RS-CE1 | RS-100 |", 1), MODEL), "RS-CE1: states"),
+        "RS-VS2's hot load in the fixture": (fixture_change(setter(["support:RS-VS2", "hanger", "hot_load", "value"],
+                                                                   7400.0)), "RS-VS2: states"),
+        "RS-FR1V not interim": (fixture_change(setter(["support:RS-FR1V", "restraints"], ["UX"])), "RS-FR1V: states"),
+        "a pending support in the fixture": (fixture_change(lambda supports: supports.__setitem__(
+            "support:RS-G1", {"id": "support:RS-G1", "node": "node:RS-120", "family": "nonlinear", "restraints": [],
+                              "nonlinear": {"behavior": "gap"}})), "RS-G1: pending in §10, but the fixture holds it"),
+    }
+    fr1v = next(line for line in SPEC.splitlines() if line.startswith("| RS-FR1V |"))
+    g3 = next(line for line in SPEC.splitlines() if line.startswith("| RS-G3 |"))
+    lo1 = next(line for line in SPEC.splitlines() if line.startswith("| RS-LO1 |"))
+    in_table = lambda old, new: support_table_problems(SPEC.replace(old, new, 1), MODEL)
+    controls |= {
+        # Round 2: the interim row is read from the table, restraints from the Data column, a duplicate row is an
+        # error, and a key §6 does not state (an authored direction) is reported.
+        "RS-FR1V's row at RS-100 in the table": (in_table(fr1v, fr1v.replace("| RS-060 |", "| RS-100 |")), "RS-FR1V: states"),
+        "RS-FR1V's intended form a lift-off in the table": (in_table(fr1v, fr1v.replace("`one_way`", "`lift_off`")),
+                                                           "RS-FR1V: states the intended form"),
+        "RS-FR1V's interim family a guide in the table": (in_table(fr1v, fr1v.replace(
+            "interim linear `vertical_support`", "interim linear `guide`")), "RS-FR1V: states"),
+        "RS-FR1V's interim clause dropped from the table": (in_table(fr1v, fr1v.replace(
+            "; in the fixture an interim linear `vertical_support` UZ (§10)", "")),
+            "RS-FR1V: the table no longer states the interim form"),
+        "a spring with a UX restraint in the table": (in_table(
+            "| `variable_spring_hanger` | no restraint; hanger stiffness UZ 40 kN/m; installed and cold load 7.2 kN",
+            "| `variable_spring_hanger` | UX restraint; hanger stiffness UZ 40 kN/m; installed and cold load 7.2 kN"),
+            "RS-VS1: states"),
+        "a spring with a UZ restraint in the table": (in_table(
+            "| `variable_spring_hanger` | no restraint; hanger stiffness UZ 40 kN/m; installed and cold load 7.4 kN",
+            "| `variable_spring_hanger` | UZ; hanger stiffness UZ 40 kN/m; installed and cold load 7.4 kN"),
+            "RS-VS2: states"),
+        "RS-LO1 restrained on UZ in the table": (in_table(lo1, lo1.replace("no restraint; `lift_off`", "UZ; `lift_off`")),
+                                                 "RS-LO1: states"),
+        "a second, conflicting RS-G3 row before the real one": (in_table(g3, g3.replace("| UY |", "| UX |") + "\n" + g3),
+                                                                "RS-G3 is listed 2 times"),
+        "an authored direction on a fixture support": (fixture_change(setter(["support:RS-G2", "direction"],
+                                                                             {"x": 1.0, "y": 0.0, "z": 0.0})),
+                                                       "RS-G2: states"),
+        "RS-LO1 at RS-110 in both the table and the fixture": (support_table_problems(SPEC.replace(
+            "| RS-LO1 | RS-100 |", "| RS-LO1 | RS-110 |", 1), copy.deepcopy(MODEL) | {"supports": [
+                s | {"node": "node:RS-110"} if s["id"] == "support:RS-LO1" else s for s in MODEL["supports"]]}),
+            "RS-LO1: at RS-110, but §3.1's roles name it at ['RS-100']"),
+        "two support labels swapped in the fixture": (fixture_change(lambda supports: (
+            supports["support:RS-G2"].__setitem__("label", "Vertical support V200"),
+            supports["support:RS-V200"].__setitem__("label", "Guide G2"))), "RS-G2: states"),
+        "a hanger's type changed in the fixture": (fixture_change(setter(["support:RS-CE1", "hanger", "hanger_type"],
+                                                                         "variable_spring_hanger")), "RS-CE1: states"),
+        "a hanger's source reference changed in the fixture": (fixture_change(setter(
+            ["support:RS-VS1", "hanger", "source_reference"], "catalogue")), "RS-VS1: states"),
+        "a support's provenance changed in the fixture": (fixture_change(setter(["support:RS-A", "provenance"], "x")),
+                                                          "RS-A: states"),
+        "RS-G1's gap at 6 mm in the table": (in_table("closes on positive displacement, gap 5 mm",
+                                                      "closes on positive displacement, gap 6 mm"),
+                                             "RS-G1: states", "the S6 overlay enters"),
+        "RS-FR1's μ at 0.25 in the table": (in_table("μ 0.30 (invented)", "μ 0.25 (invented)"), "RS-FR1: states"),
+        "RS-FR1's μ at 0.25 in the S6 overlay": (support_table_problems(SPEC, MODEL, S6_OVERLAY.read_text(
+            encoding="utf-8").replace('q(0.30, "none")', 'q(0.25, "none")', 1)), "RS-FR1: states"),
+        "RS-FR1V's intended form active on negative reaction in the S6 overlay": (support_table_problems(
+            SPEC, MODEL, S6_OVERLAY.read_text(encoding="utf-8").replace(
+                '"active_when": "positive_reaction"', '"active_when": "negative_reaction"', 1)),
+            "RS-FR1V: states the intended form"),
+        "RS-FR1V's intended form inactive on positive reaction in the table": (in_table(fr1v, fr1v.replace(
+            "active on positive", "inactive on positive")), "RS-FR1V: states the intended form"),
+        "the snubber on UY in the table": (in_table("| `snubber` | UX, rigid |", "| `snubber` | UY, rigid |"),
+                                           "RS-SN1: states", "§10's ledger names"),
+        "RS-VS1's rate in kN/mm in the table": (in_table("hanger stiffness UZ 40 kN/m; installed and cold load 7.2 kN",
+                                                         "hanger stiffness UZ 40 kN/mm; installed and cold load 7.2 kN"),
+                                                "RS-VS1: states", "unrecognised unit 'kN/mm'"),
+        "RS-VS1's rate in N/m in the table": (in_table("hanger stiffness UZ 40 kN/m; installed and cold load 7.2 kN",
+                                                       "hanger stiffness UZ 40 N/m; installed and cold load 7.2 kN"),
+                                              "RS-VS1: states"),
+        "RS-VS2's cold load in N in the table": (in_table("installed and cold load 7.4 kN", "installed and cold load 7.4 N"),
+                                                 "RS-VS2: states"),
+        "RS-CE1's constant load in N in the table": (in_table("`constant_load` 9.3 kN", "`constant_load` 9.3 N"),
+                                                     "RS-CE1: states"),
+        "RS-VS1's travel range in m in the table": (in_table("hot load 7.1 kN, travel range 50 mm",
+                                                             "hot load 7.1 kN, travel range 50 m"), "RS-VS1: states"),
+        "RS-G1's gap in m in the table": (in_table("closes on positive displacement, gap 5 mm",
+                                                   "closes on positive displacement, gap 5 m"),
+                                          "RS-G1: states", "the S6 overlay enters"),
+        "RS-FR1's μ with a unit in the table": (in_table("μ 0.30 (invented)", "μ 0.30 kN (invented)"),
+                                                "RS-FR1: states", "unparsed coefficient '0.30 kN'"),
+        "RS-FR1's μ with two spaces and a unit in the table": (in_table("μ 0.30 (invented)", "μ 0.30  kN (invented)"),
+                                                               "RS-FR1: states", "unparsed coefficient"),
+        "RS-VS1's hot load as `7.1 kN / m` in the table": (in_table("hot load 7.1 kN, travel", "hot load 7.1 kN / m, travel"),
+                                                           "RS-VS1: states", "unparsed quantity '7.1 kN / m'"),
+        "RS-VS1's hot load as `7.1 kN m` in the table": (in_table("hot load 7.1 kN, travel", "hot load 7.1 kN m, travel"),
+                                                         "RS-VS1: states", "unparsed quantity '7.1 kN m'"),
+        "RS-VS1's hot load with two spaces in the table": (in_table("hot load 7.1 kN, travel", "hot load 7.1  kN, travel"),
+                                                           "RS-VS1: states", "unparsed quantity"),
+        "a hanger load record with an extra key in the fixture": (fixture_change(setter(
+            ["support:RS-VS1", "hanger", "hot_load", "basis"], "x")), "RS-VS1: states"),
+        "the no-direction sentence dropped from §6": (in_table(
+            "All supports are axis-aligned and carry no authored direction.", "All supports are axis-aligned."),
+            "no longer states that no support carries an authored direction"),
+    }
+    for name, (problems, *fragments) in controls.items():
+        assert reports(problems, *fragments), (name, problems)

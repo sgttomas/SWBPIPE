@@ -11,9 +11,11 @@ only."""
 
 from __future__ import annotations
 
+import copy
 from fractions import Fraction
 import importlib.util
 import json
+import math
 import os
 from pathlib import Path
 import re
@@ -352,8 +354,14 @@ def summarise(output):
                    if code.get("code") == "COMBINATION_INTENSIFIED_STRESS_UNAVAILABLE"}
     states = {state["load_case_id"]: state.get("members") or []
               for state in envelope["contract_evidence"].get("load_reference_states", [])}
+    applied = {state["load_case_id"]: [(c["source_id"], c.get("applied_magnitude")) for c in state.get("contributions", [])
+                                       if c.get("owner_kind") == "stored_primitive"]
+               for state in envelope["contract_evidence"].get("load_reference_states", [])}
+    contents = {case["load_case_id"]: (case.get("test_condition") or {}).get("contents_resolution")
+                for case in envelope["contract_evidence"].get("exact_cases", [])}
     return {"rows": rows, "withheld": withheld, "status": envelope["status"]["mechanics"], "intensified": intensified,
-            "intensified_unavailable": unavailable, "member_states": states}
+            "intensified_unavailable": unavailable, "member_states": states, "applied": applied,
+            "contents_resolution": contents}
 
 
 @pytest.fixture(scope="module", params=SOLVER_MODES)
@@ -444,7 +452,8 @@ def test_rs_ce1_applies_and_publishes_its_entered_constant_load_in_every_case(mo
     """KR-03's identity for RS-CE1 (DEC-049): in every case that does not hold it, its applied-load row and its published
     support action Fz are its entered constant_load, and its other five components are zero; the supports other than
     RS-CE1 carry W less it. All four are compared with reference_system_arrangement. RS-HYD holds it (spec §8.3): no
-    applied-load row, and its reaction is a held restraint's, on UZ only."""
+    applied-load row, and its reaction is a held restraint's, on UZ only. A hold is bilateral, so the reaction's sign is
+    not asserted."""
     mode, summary = mode_rows
     refs = json.loads(REFERENCES.read_text(encoding="utf-8"))
     ce = refs["constant_effort"]
@@ -460,7 +469,7 @@ def test_rs_ce1_applies_and_publishes_its_entered_constant_load_in_every_case(mo
         action = supports(rows)[ce["support"]]
         if case in ce["held_in"]:
             assert applied == [], (mode, case, applied)
-            assert action["Fz"] > 0.0 and all(action[c] == 0.0 for c in ("Fx", "Fy", "Mx", "My", "Mz")), (mode, action)
+            assert all(action[c] == 0.0 for c in ("Fx", "Fy", "Mx", "My", "Mz")), (mode, action)
             continue
         assert [row["value"] for row in applied] == [float(ce["applied_load_N"])], (mode, case, applied)
         expected = dict(zip(FORCES + MOMENTS, [float(v) for v in ce["support_action_on_pipe_N"]]
@@ -490,6 +499,326 @@ def test_kr07_rs_hyd_publishes_its_test_condition_with_the_held_supports(solved)
     authored = next(c for c in MODEL["load_cases"] if c["id"] == TEST_CASE)
     assert authored["test_condition"] == {"kind": "hydrostatic", "held_supports": "springs_and_constant_effort"}
     assert authored["condition_use"] == {"contents_density": GENERATOR.TEST_CONDITION_KEY}
+
+
+def test_kr07_rs_hyd_holds_its_springs_and_constant_effort_at_zero_displacement(mode_rows):
+    """KR-07 (spec §8.3): RS-HYD replaces each held support on the degree of freedom it acts on, UZ, by a rigid restraint
+    at zero displacement from the authored geometry. The published UZ translation at each held support's node is
+    therefore exactly zero: a restrained degree of freedom is not solved for but takes its prescribed value, so no
+    solve error enters it and the comparison is exact. The other cases, which do not hold them, are not asserted."""
+    mode, summary = mode_rows
+    held = json.loads(REFERENCES.read_text(encoding="utf-8"))["held_supports"][TEST_CASE]["held_support_refs"]
+    nodes = {s["id"]: s["node"] for s in MODEL["supports"]}
+    translations = {row["key"][2]: row["value"] for row in summary["rows"][TEST_CASE]
+                    if row["key"][:2] == ("global_nodal_displacement_z", "mm")}
+    assert sorted(held) == ["support:RS-CE1", "support:RS-VS1", "support:RS-VS2"]
+    for support in held:
+        assert translations[nodes[support]] == 0.0, (mode, support, nodes[support], translations[nodes[support]])
+
+
+def test_kr06_the_joint_pressure_force_is_the_case_pressure_times_the_effective_area(mode_rows):
+    """KR-06's pAe, an identity with the entered inputs (spec §5.1, §8, §8.3): in every case RS-EJ1's published
+    connector_pressure_force_v1 (component pe_x, positive along the connector axes) equals the case's region pressure
+    times the effective area, as reference_system_arrangement derives it: 78 400 N at the operating 1600 kPa and
+    127 400 N at RS-HYD's test 2600 kPa. The criterion is the fixture's 1e-9 relative (DEC-024/DEC-026)."""
+    mode, summary = mode_rows
+    joint = json.loads(REFERENCES.read_text(encoding="utf-8"))["joint_pressure"]
+    assert sorted(joint["cases"]) == sorted(c["id"] for c in MODEL["load_cases"])
+    for case, expected in joint["cases"].items():
+        rows = [row for row in summary["rows"][case] if row["key"][0] == "connector_pressure_force_v1"
+                and row["key"][2] == joint["component"] and row["key"][4] == "pe_x"]
+        assert len(rows) == 1, (mode, case, rows)
+        value, want = rows[0]["value"], float(Fraction(expected["joint_pressure_force_N"]))
+        assert abs(value - want) <= RELATIVE * want, (mode, case, value, want)
+    wrong = float(Fraction(joint["negative_controls"]["HYD_at_the_operating_pressure"]["joint_pressure_force_N"]))
+    assert abs(wrong - float(Fraction(joint["cases"][TEST_CASE]["joint_pressure_force_N"]))) > 1e3 * RELATIVE * wrong
+
+
+PRESSURE_ROW_KINDS = {"pipe_lame_radial_stress_v2", "pipe_lame_hoop_stress_v2", "pipe_toroidal_radial_surface_stress_v1",
+                      "pipe_toroidal_membrane_hoop_stress_v1"}
+PRESSURE_LOCATIONS = ("end_i", "quarter_1", "midspan", "quarter_3", "end_j")
+
+
+def pressure_evidence_misses(case_rows, evidence, case):
+    """What the case's published pressure rows miss of spec §7 and §8: every member in a region publishes its bore
+    radial stress -p and its outer radial stress 0 at every location on both section bases, on the row its kind
+    publishes, exactly once; no member outside the regions publishes any pressure row."""
+    pressure = float(Fraction(evidence["cases"][case]["pressure_Pa"]))
+    bore = float(Fraction(evidence["cases"][case]["bore_radial_stress_Pa"]))
+    arcs = set(evidence["published_as"]["arc"]["members"])
+    members = [m for region in evidence["regions"].values() for m in region["members"]]
+    published = {}
+    for row in case_rows:
+        kind, unit, entity, location, component, _, section = row["key"]
+        if kind in PRESSURE_ROW_KINDS:
+            published.setdefault(entity, []).append((kind, unit, location, component, section, row["value"]))
+    misses = [f"{case}: {entity} publishes pressure rows outside every region" for entity in sorted(published)
+              if entity not in members]
+    for member in members:
+        shape = evidence["published_as"]["arc" if member in arcs else "straight"]
+        rows = [r for r in published.get(member, []) if r[0] == shape["kind"]]
+        for location in PRESSURE_LOCATIONS:
+            for section in SECTION_BASES:
+                for surface, want in (("bore", bore), ("outer", 0.0)):
+                    found = [r for r in rows if r[1:5] == ("Pa", location, shape[surface], section)]
+                    if len(found) != 1:
+                        misses.append(f"{case}: {member} {location} {section} {shape[surface]}: {len(found)} rows")
+                    elif abs(found[0][5] - want) > RELATIVE * (abs(want) or pressure):
+                        misses.append(f"{case}: {member} {location} {section} {shape[surface]}: {found[0][5]!r}, "
+                                      f"expected {want!r}")
+    return misses
+
+
+def test_every_member_in_a_region_carries_its_case_pressure_and_none_outside(mode_rows):
+    """Spec §7, §8, §8.3, an identity with the entered inputs: in every case each member §7 puts in a region publishes
+    its bore radial stress as minus the case's pressure and its outer radial stress as zero (the traction boundary
+    conditions of an internal differential with zero external pressure), the straight members, component-mapped ones
+    included, on the Lame row and the realized arcs on the toroidal row; RS-P180 publishes none. The regions and the
+    pressures are reference_system_arrangement's, transcribed from the specification, not the fixture's. KR-06's joint
+    force sees only RG-4; this sees every member. The check is shown to catch RG-1 starting at RS-060 (its first five
+    members unpressurised) on the solved rows themselves."""
+    mode, summary = mode_rows
+    evidence = json.loads(REFERENCES.read_text(encoding="utf-8"))["pressure_evidence"]
+    assert sorted(evidence["cases"]) == sorted(c["id"] for c in MODEL["load_cases"])
+    assert evidence["outside_regions"] == ["pipe:RS-P180"]
+    for case in evidence["cases"]:
+        misses = pressure_evidence_misses(summary["rows"][case], evidence, case)
+        assert misses == [], (mode, len(misses), misses[:3])
+    control = evidence["negative_controls"]["RG-1_from_RS-060"]["members_without_pressure"]
+    truncated = [row for row in summary["rows"][TEST_CASE] if row["key"][2] not in control]
+    misses = pressure_evidence_misses(truncated, evidence, TEST_CASE)
+    assert {m.split()[1] for m in misses} == set(control) and len(misses) == len(control) * 20, (mode, misses[:3])
+
+
+def self_weight_expectations(case):
+    """{self-weight primitive id: expected magnitude} for `case`, from reference_system_arrangement's per-member weights
+    (spec §4.2, §5, §8.1): each weighted member's line load in N/m, with the sections' contents as authored in every
+    case, and each rigid-family component's force (N) and its one moment (N*m) about its node."""
+    weights = json.loads(REFERENCES.read_text(encoding="utf-8"))["self_weight_per_member"]
+    expected = {}
+    for pipe, entry in weights["members"].items():
+        expected[f"load:self-weight:{len(case)}:{case}:{len(pipe)}:{pipe}"] = entry["operating_N_per_m"]["value"]
+    for component, entry in weights["components"].items():
+        prefix = f"load:self-weight:{len(case)}:{case}:component:{len(component)}:{component}"
+        expected[f"{prefix}:force:z"] = float(Fraction(entry["force_global_z_N"]))
+        for axis, value in zip("xyz", entry["moment_about_node_N_m"]):
+            if Fraction(value):
+                expected[f"{prefix}:moment:{axis}"] = float(Fraction(value))
+    return expected
+
+
+def weight_misses(pairs, expected, label):
+    """Each expected self-weight load against what was found, at the fixture's 1e-9 criterion. `pairs` is every load
+    found, as (id, magnitude), with nothing filtered out: W is the whole of every case's primitive loads (spec §8.1),
+    so a load that is not an expected self-weight load, whatever its id, and a load found twice are both reported. A
+    compensating pair of other loads, or a contribution counted twice, would otherwise leave a wrong weight unseen."""
+    pairs = list(pairs)
+    found = dict(pairs)
+    misses = [f"{label}: {key} has {found.get(key)!r}, expected {want!r}" for key, want in expected.items()
+              if key not in found or abs(found[key] - want) > RELATIVE * abs(want)]
+    misses += [f"{label}: {key} is not expected" for key in found if key not in expected]
+    seen = [key for key, _ in pairs]
+    misses += [f"{label}: {key} is found {seen.count(key)} times" for key in found if seen.count(key) > 1]
+    return misses
+
+
+def test_the_fixture_s_self_weight_is_the_independent_weight_member_by_member():
+    """Spec §8.1: the fixture's captured self-weight primitives, in every case, are reference_system_arrangement's
+    per-member weights: each weighted member's line load with the sections' contents (RS-HYD's too, as authored: the
+    solve takes its test contents), and each rigid-family component's force and moment. EQ-1 and EQ-2 balance the
+    totals only; this sees each member. RS-HYD with RS-P070 at the sections' contents and RS-P080 at twice the test
+    increment (the package's negative control) moves neither W nor the weight moment, and is caught by the solve check."""
+    for case in (c["id"] for c in MODEL["load_cases"]):
+        found = [(p["id"], p["magnitude"]["value"])
+                 for p in next(c for c in MODEL["load_cases"] if c["id"] == case)["primitive_loads"]]
+        assert weight_misses(found, self_weight_expectations(case), case) == []
+    expected = self_weight_expectations("load:RS-SUS")
+
+    def control(change):
+        sus = copy.deepcopy(next(c for c in MODEL["load_cases"] if c["id"] == "load:RS-SUS"))
+        change(sus["primitive_loads"])
+        return weight_misses([(p["id"], p["magnitude"]["value"]) for p in sus["primitive_loads"]], expected, "control")
+
+    def heavier(loads):
+        next(p for p in loads if p["id"].endswith(":pipe:RS-P070"))["magnitude"]["value"] *= 1.0 + 1e-6
+
+    def compensating_pair(loads):
+        # A reviewer's wrong state: two loads of another id that cancel one member's weight and double its collinear
+        # neighbour's, leaving W and its moment unchanged.
+        for pipe, sign in (("RS-P070", -1.0), ("RS-P080", 1.0)):
+            line = copy.deepcopy(next(p for p in loads if p["id"].endswith(f":pipe:{pipe}")))
+            line["id"] = f"load:extra:{pipe}"
+            line["magnitude"]["value"] *= sign
+            loads.append(line)
+
+    def twice(loads):
+        loads.append(copy.deepcopy(next(p for p in loads if p["id"].endswith(":pipe:RS-P070"))))
+
+    assert len(control(heavier)) == 1
+    assert len(control(compensating_pair)) == 2
+    assert len(control(twice)) == 1
+
+
+def test_the_solve_records_the_independent_weight_member_by_member(mode_rows):
+    """What the solve records in every case (contract_evidence.load_reference_states[case].contributions) is the
+    per-member weight of reference_system_arrangement in that case's contents: the sections' contents in RS-SUS,
+    RS-OPE, RS-SAM and RS-OPE-REF, the test contents in RS-HYD; the components' forces and moments as captured. RS-HYD's
+    published contents_resolution names every weighted member once, the test condition RS-HYD-TEST at 1000 kg/m^3, the
+    section's mass per length with the test contents and the applied load, each at the fixture's 1e-9 criterion. A
+    member given another contents is caught here even where the total and its moment balance (the package's negative
+    control RS-HYD_P070_operating_P080_doubled). It establishes what the solve records of each load, not that the solve
+    applied it: test_each_member_s_published_end_forces_balance_its_independent_weight checks the published result."""
+    mode, summary = mode_rows
+    refs = json.loads(REFERENCES.read_text(encoding="utf-8"))
+    weights = refs["self_weight_per_member"]
+    misses = []
+    for case in EQ_CASES:
+        expected = self_weight_expectations(case)
+        if case == TEST_CASE:
+            for pipe, entry in weights["members"].items():
+                expected[f"load:self-weight:{len(case)}:{case}:{len(pipe)}:{pipe}"] = entry["test_N_per_m"]["value"]
+        misses += weight_misses(summary["applied"][case], expected, f"{mode} {case} applied")
+        resolution = summary["contents_resolution"].get(case)
+        if case != TEST_CASE:
+            assert resolution is None, (mode, case)
+            continue
+        mass = {s["section"]: s["test_contents_mass_per_length_kg_m"]["total"]["value"] for s in refs["sections"]}
+        assert sorted(r["pipe_id"] for r in resolution) == sorted(weights["members"]), (mode, resolution)
+        for record in resolution:
+            entry = weights["members"][record["pipe_id"]]
+            if (record["condition_key"], record["condition_set_ref"], record["contents_density"]) != (
+                    GENERATOR.TEST_CONDITION_KEY, "condition_set:RS-CS1", {"unit": "kg/m^3", "value": 1000.0}):
+                misses.append(f"{mode} {record['pipe_id']}: contents resolution {record}")
+            for key, want in (("applied_n_per_m", entry["test_N_per_m"]["value"]),
+                              ("mass_kg_per_m", mass[entry["section"]])):
+                if abs(record[key] - want) > RELATIVE * abs(want):
+                    misses.append(f"{mode} {record['pipe_id']}: {key} {record[key]!r}, expected {want!r}")
+    assert misses == [], misses[:5]
+
+
+def arrangement_inputs():
+    """reference_system_arrangement's generator, as a module: its transcription of the specification's nodes, members,
+    sections and arcs (§3.1, §3.2, §4.2, §5), read here for geometry only. It reads no fixture and no product output."""
+    path = ROOT / "validation" / "references" / "reference_system_arrangement" / "generators" / "rs_arrangement_reference.py"
+    spec = importlib.util.spec_from_file_location("rs_arrangement_reference", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+END_FORCE, END_MOMENT = "element_global_end_force_v1", "element_global_end_moment_v1"
+
+
+def end_actions(case_rows):
+    """{(member, end): {component: value}} of the published global end actions on each element at its node (forces in N,
+    moments in N*m): the wall's action, pressure thrust included in the axial force."""
+    found = {}
+    for row in case_rows:
+        kind, _, entity, location, component, frame, _ = row["key"]
+        if kind in (END_FORCE, END_MOMENT):
+            assert frame == "global", row["id"]
+            found.setdefault((entity, location), {})[component] = row["value"]
+    return found
+
+
+def end_balance_misses(case_rows, case, inputs, refs):
+    """Each member's and each component node's equilibrium between its published end actions and its independent load.
+
+    For a weighted member, its two end forces sum to its weight, read from reference_system_arrangement (in RS-HYD with
+    the test contents), along +Z, plus, on a realized arc, the turn of its pressure thrust: p * A * (t_out - t_in), A the
+    pressure bore's area (OD - 2 (t - mill - corrosion), §4.2) and t_in, t_out the arc's tangents (§3.1 corners). A
+    straight member's thrust is axial at both ends and cancels. At each rigid-family component's node, the end forces
+    and moments of the members that end there sum to the component's weight and its moment about the node, plus the
+    end-cap force p * A * (outward axis) of each pressure region that has a terminal there (§7: every terminal transfers
+    to the wall)."""
+    ends = end_actions(case_rows)
+    weights = refs["self_weight_per_member"]
+    pressure = float(Fraction(refs["pressure_evidence"]["cases"][case]["pressure_Pa"]))
+    stored = {m["member"]: m for m in refs["members_with_test_contents" if case == TEST_CASE else "members"]}
+    point = lambda node: tuple(float(v) for v in inputs.NODES[node])
+    unit = lambda a, b: tuple((b[i] - a[i]) / math.dist(a, b) for i in range(3))
+
+    def area(section):
+        od, wall, mill, corrosion = (float(v) / 1000 for v in inputs.SECTIONS[section][:4])
+        return math.pi * (od - 2 * (wall - mill - corrosion)) ** 2 / 4
+
+    misses = []
+    for pipe in weights["members"]:
+        tag = pipe.removeprefix("pipe:")
+        _, start, end, section = inputs.MEMBER[tag]
+        expected = [0.0, 0.0, float(stored[tag]["weight_N"]["value"])]
+        if tag in inputs.ARCS:
+            corner = tuple(float(v) for v in inputs.ARCS[tag][1])
+            t_in, t_out = unit(point(start), corner), unit(corner, point(end))
+            expected = [expected[i] + pressure * area(section) * (t_out[i] - t_in[i]) for i in range(3)]
+        if (pipe, "end_i") not in ends or (pipe, "end_j") not in ends:
+            misses.append(f"{case} {pipe}: no end actions")
+            continue
+        found = [ends[pipe, "end_i"][c] + ends[pipe, "end_j"][c] for c in FORCES]
+        scale = max(abs(v) for v in [*ends[pipe, "end_i"].values(), *ends[pipe, "end_j"].values(), *expected])
+        for axis, have, want in zip(FORCES, found, expected):
+            if abs(have - want) > RELATIVE * scale:
+                misses.append(f"{case} {pipe} sum {axis}: {have!r}, expected {want!r}")
+    for component, entry in weights["components"].items():
+        node = entry["node"].removeprefix("node:")
+        incident = [(f"pipe:{m[0]}", "end_i" if m[1] == node else "end_j") for m in inputs.MEMBERS if node in m[1:3]]
+        forces = [float(Fraction(entry["force_global_z_N"])) if axis == "Fz" else 0.0 for axis in FORCES]
+        for region in refs["pressure_evidence"]["regions"].values():
+            if f"node:{node}" not in region["terminals"]:
+                continue
+            tag = next(m for m in inputs.MEMBERS if f"pipe:{m[0]}" in region["members"] and node in m[1:3])
+            other = tag[2] if tag[1] == node else tag[1]
+            outward = unit(point(other), point(node))
+            forces = [forces[i] + pressure * area(tag[3]) * outward[i] for i in range(3)]
+        moments = [float(Fraction(v)) for v in entry["moment_about_node_N_m"]]
+        for names, expected in ((FORCES, forces), (MOMENTS, moments)):
+            found = [sum(ends.get(key, {}).get(c, 0.0) for key in incident) for c in names]
+            scale = max([abs(ends.get(key, {}).get(c, 0.0)) for key in incident for c in names] + [abs(v) for v in expected])
+            for axis, have, want in zip(names, found, expected):
+                if abs(have - want) > RELATIVE * scale:
+                    misses.append(f"{case} {component} at node:{node} sum {axis}: {have!r}, expected {want!r}")
+    return misses
+
+
+def test_each_member_s_published_end_forces_balance_its_independent_weight(mode_rows):
+    """What the solve published, member by member: in every case and both modes each weighted member's two global end
+    forces balance its independent weight (reference_system_arrangement, the test contents in RS-HYD), with an arc's
+    pressure-thrust turn, and at each rigid-family component's node the incident end forces and moments balance the
+    component's weight and moment and the end caps of the regions that end there (end_balance_misses).
+
+    This establishes that each member's published end actions are in equilibrium with the weight it should carry, so a
+    solve that applied a member's load wrongly after recording it, or left a member unloaded while its collinear
+    neighbour carried double (totals unchanged), is caught. It does not establish how the load is distributed along a
+    member, the end moments of a weighted member, or anything about the member's stiffness: equilibrium is an identity
+    between published rows and the independent weight, true of any load distribution with the right resultant.
+
+    The criterion is the fixture's 1e-9, relative to the largest term of each sum (the end actions, the weight, the
+    pressure terms): the rows are binary64 values whose sum is exact to about 1e-16 of that scale, so 1e-9 leaves seven
+    orders of margin over rounding and is far below any member weight (the smallest, a 0.25 m-radius arc, is about
+    190 N; the largest published end force is about 1.4e5 N and the largest pressure term about 1.35e5 N, so the bound
+    is under 2e-4 N)."""
+    mode, summary = mode_rows
+    refs = json.loads(REFERENCES.read_text(encoding="utf-8"))
+    inputs = arrangement_inputs()
+    misses = [m for case in EQ_CASES for m in end_balance_misses(summary["rows"][case], case, inputs, refs)]
+    assert misses == [], (mode, len(misses), misses[:5])
+
+    def altered(case, changes):
+        rows = copy.deepcopy(summary["rows"][case])
+        for row in rows:
+            kind, _, entity, location, component, _, _ = row["key"]
+            row["value"] += changes.get((kind, entity, location, component), 0.0)
+        return end_balance_misses(rows, case, inputs, refs)
+
+    # The reader's state: RS-P070 carries nothing and RS-P080 double, the shift made at their shared node RS-080, so the
+    # reactions, W and its moment do not move.
+    w070 = next(m for m in refs["members_with_test_contents"] if m["member"] == "RS-P070")["weight_N"]["value"]
+    shifted = altered(TEST_CASE, {(END_FORCE, "pipe:RS-P070", "end_j", "Fz"): -w070,
+                                  (END_FORCE, "pipe:RS-P080", "end_i", "Fz"): w070})
+    assert {m.split(" sum ")[0] for m in shifted} == {f"{TEST_CASE} pipe:RS-P070", f"{TEST_CASE} pipe:RS-P080"}, shifted
+    # A component left out: the incident end forces at RS-R1's node RS-160 no longer carry its 300 N.
+    dropped = altered("load:RS-SUS", {(END_FORCE, "pipe:RS-P150", "end_j", "Fz"): 300.0})
+    assert dropped and all("component:RS-R1 at node:RS-160 sum Fz" in m for m in dropped), dropped
 
 
 def test_rs_lo1_publishes_its_state_in_every_case(mode_rows):
