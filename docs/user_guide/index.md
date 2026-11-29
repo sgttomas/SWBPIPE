@@ -427,17 +427,21 @@ wind-exposure use without `equivalent_static.wind`
 existing `EQUIVALENT_STATIC_INPUT_MISSING` names the empty exposure. A set and
 its values are checked whether or not a case uses them.
 
-**Not yet available.** `contents_density` uses are refused
-(`LOAD_CASE_CONDITION_CONTENTS_UNSUPPORTED`) until their consumer is designed;
-a `pressure` use on a pressure-free document is refused
-(`LOAD_CASE_CONDITION_PRESSURE_WITHOUT_PRESSURE_CONTRACT`); every use on a
-document with a pressure contract is refused
+**Not yet available.** On a pressure-free document `contents_density` uses are
+refused (`LOAD_CASE_CONDITION_CONTENTS_UNSUPPORTED`), and so is a `pressure` use
+(`LOAD_CASE_CONDITION_PRESSURE_WITHOUT_PRESSURE_CONTRACT`). On a document with a
+pressure contract the only use admitted is a hydrostatic test case's
+`contents_density`, which enters that case's generated self-weight in place of
+the sections' contents; every other use is refused
 (`LOAD_CASE_CONDITION_USE_EXACT_UNSUPPORTED`) until the exact route's resolution
-(S4). A hydrostatic `test_condition` and a skewed support `direction` keep their
-own refusals. The retained Direct and headless routes and the independent
+(S4). A hydrostatic `test_condition` is admitted on a document with a pressure
+contract and refused on a pressure-free one
+(`LOAD_CASE_TEST_CONDITION_PRESSURE_FREE`); a skewed support `direction` keeps
+its own refusal. The retained Direct and headless routes and the independent
 source readers still decline condition sets, references and uses by name; the
-ordinary solve publishes. `design`, `peak`, `snow_ice`, `wave` and
-`contents_density` are carried but not used by the solve in 0.9.0.
+ordinary solve publishes. `design`, `peak`, `snow_ice` and `wave` are
+carried but not used by the solve in 0.9.0, nor is `contents_density` except in
+a hydrostatic test case.
 
 **Editing through the operations (S3a).** The engine's structured operations
 author condition sets, pipe assignments and case uses, one record or one member
