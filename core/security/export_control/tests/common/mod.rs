@@ -1,0 +1,104 @@
+//! Shared by the tests: the settings, the reading of the TypeScript's vectors and the digest of a
+//! decision list. Invented data only.
+#![allow(dead_code)]
+
+use open_pipe_stress_export_control::vocab::utf16_cmp;
+use open_pipe_stress_export_control::{Content, ControlledExport, DecisionRecord, ExportContext, Records, RouteRequest, Tally};
+use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
+
+pub const PARITY_VECTORS: &str = include_str!("../../../../../fixtures/redaction_export_controls/native_parity_vectors.json");
+pub const MEMBER_VECTORS: &str = include_str!("../../../../../fixtures/redaction_export_controls/native_member_count_vectors.json");
+pub const CORPUS: &str = include_str!("../../../../../fixtures/redaction_export_controls/cases.json");
+
+pub fn parse(text: &str) -> Value {
+    serde_json::from_str(text).expect("committed JSON")
+}
+
+pub fn context(name: &str) -> ExportContext {
+    ExportContext::from_name(name).unwrap_or_else(|| panic!("context {name}"))
+}
+
+/// A vectors file's `[context, intent]` settings.
+pub fn settings(vectors: &Value) -> Vec<(ExportContext, bool)> {
+    vectors["settings"]
+        .as_array()
+        .expect("settings")
+        .iter()
+        .map(|setting| (context(setting[0].as_str().unwrap()), setting[1].as_bool().unwrap()))
+        .collect()
+}
+
+pub fn request(route_id: &str, context: ExportContext, intent: bool, lossless: bool) -> RouteRequest<'_> {
+    RouteRequest { route_id, export_context: context, explicit_local_private_intent: intent, require_lossless_materialization: lossless }
+}
+
+/// A decision list's digest: its lines sorted by JavaScript's string order, joined by newlines.
+pub fn digest(records: &[DecisionRecord]) -> String {
+    let mut lines: Vec<String> = records.iter().map(DecisionRecord::digest_line).collect();
+    lines.sort_by(|a, b| utf16_cmp(a, b));
+    format!("{:x}", Sha256::digest(lines.join("\n").as_bytes()))
+}
+
+pub fn sorted_lines(records: &[DecisionRecord]) -> Vec<String> {
+    let mut lines: Vec<String> = records.iter().map(DecisionRecord::digest_line).collect();
+    lines.sort_by(|a, b| utf16_cmp(a, b));
+    lines
+}
+
+/// The count of each action and reason, as the vectors write it.
+pub fn tally_rows(tally: &Tally) -> Value {
+    let mut rows: Vec<Value> = tally.entries().into_iter().map(|(action, reason, count)| json!([action.as_str(), reason.as_str(), count])).collect();
+    rows.sort_by_key(|row| row.to_string());
+    Value::Array(rows)
+}
+
+pub fn vector_tally(rows: &Value) -> Value {
+    let mut rows = rows.as_array().expect("tally").clone();
+    rows.sort_by_key(|row| row.to_string());
+    Value::Array(rows)
+}
+
+pub fn summary_value(controlled: &ControlledExport) -> Value {
+    serde_json::to_value(controlled.summary).unwrap()
+}
+
+/// `null`, `input` (the controlled copy equals the input) or `other`, as the vectors write it.
+pub fn payload_kind(controlled: &ControlledExport, input: &Value) -> &'static str {
+    match &controlled.payload {
+        None => "null",
+        Some(Value::Null) if !input.is_null() => "null",
+        Some(payload) if payload == input => "input",
+        Some(_) => "other",
+    }
+}
+
+/// Compares a whole controlled export (made with `Records::All` and a payload) with a vector
+/// written by `outcome` in the vitest; returns the differences.
+pub fn outcome_differences(controlled: &ControlledExport, input: &Value, vector: &Value) -> Vec<String> {
+    let mut found = Vec::new();
+    let mut check = |name: &str, ours: Value, theirs: &Value| {
+        if &ours != theirs {
+            found.push(format!("{name}: ours {ours}, theirs {theirs}"));
+        }
+    };
+    check("summary", summary_value(controlled), &vector["summary"]);
+    check("blocked", json!(controlled.blocked), &vector["blocked"]);
+    check("materialization_withheld", json!(controlled.materialization_withheld), &vector["materialization_withheld"]);
+    check("local_first", serde_json::to_value(&controlled.local_first).unwrap(), &vector["local_first"]);
+    check("tally", tally_rows(&controlled.tally), &vector_tally(&vector["tally"]));
+    check("decisions_sha256", json!(digest(&controlled.records)), &vector["decisions_sha256"]);
+    check("payload", json!(payload_kind(controlled, input)), &vector["payload"]);
+    found
+}
+
+/// The whole control of a decoded value, every record kept and the payload built.
+pub fn control_all(input: &Value, route_id: &str, context: ExportContext, intent: bool, lossless: bool) -> ControlledExport {
+    open_pipe_stress_export_control::control_route(Content::Value(input), &request(route_id, context, intent, lossless), Records::All, true)
+        .expect("a decoded value is decided")
+}
+
+/// The JSON pointer of `segments` (each a member name).
+pub fn at<'a>(value: &'a Value, segments: &[Value]) -> &'a Value {
+    segments.iter().fold(value, |node, key| &node[key.as_str().expect("a member name")])
+}
