@@ -124,11 +124,11 @@
 
   // C1 native custody (C2ResultGate.tsx): for a native result, a panel that reads the full result
   // rows sits behind a gate. Since 5629867e5 a gate on a shown page reads the full copy by itself
-  // ("Reading the full result for …" until it lands); since 8f2b8c42e the Solve section's rule
-  // checks read it only when the person clicks "Load for rule checks". So the driver, as a person,
-  // clicks that button when the section offers it, then waits for the panel. A gate that refused or
-  // failed ends the wait at once with its own text. Only the gate for `feature` in this section is
-  // touched: other pages hold gates of their own, and one page can hold several.
+  // ("Reading the full result for …" until it lands); a gate that offers its read on request is
+  // opened by the driver as a person would, by clicking its "Load for …" button, before it waits
+  // for the panel. A gate that refused or failed ends the wait at once with its own text. Only the
+  // gate for `feature` in this section is touched: other pages hold gates of their own, and one
+  // page can hold several.
   function c2Gate(section, feature) {
     const root = byTestId(`workspace-section-${section}`);
     const all = (id) => [...(root?.querySelectorAll(`[data-testid="${CSS.escape(id)}"]`) ?? [])];
@@ -136,8 +136,11 @@
     return {
       root,
       load: all("c2-result-load").find((button) => said(button) === `Load for ${feature}`) ?? null,
-      // The gate's own wording (C2ResultGate.tsx; describeFullResultRefused in nativeResult.ts).
-      stopped: all("c2-result-refused").find((element) => said(element).includes(`so ${feature} cannot read it`))
+      // The gate's own wording (C2ResultGate.tsx; fullResultRefusalWords in nativeResult.ts).
+      stopped: all("c2-result-refused").find((element) => {
+        const text = said(element);
+        return text.includes(`too large for ${feature}:`) || text.includes(`too large for ${feature}.`);
+      })
         ?? all("c2-result-failed").find((element) => said(element).startsWith(`${feature} could not read`) || said(element).startsWith(`${feature} has no route`))
         ?? null,
       reading: all("c2-result-loading").some((element) => said(element).includes(`for ${feature}`)),
@@ -864,11 +867,20 @@
     return observation;
   }
 
-  // The Solve section's rule checks, as a person runs them since 8f2b8c42e: Load for rule checks
-  // (the gate, for this result), Load demo rule pack, Run checks. The panel is mounted afresh for
-  // each new result, so both the demo's and the exact route's runs pass through the gate.
+  // The Solve section's rule checks, as a person runs them: Load demo rule pack, Run checks. The run
+  // reads the result native custody holds, by its handle, so no full copy is loaded for it: the
+  // panel is shown at once. A full-copy gate for rule checks appearing in the section ends the
+  // wait at once, with what it showed; `full_copy_offered` records that none did.
   async function runRuleChecks(label) {
-    const gate = await openC2Gate("solve", "rule checks", "rule-check-run-panel");
+    await showSection("solve");
+    await waitFor(`${label}: rule-check run panel`, () => {
+      const shown = c2Gate("solve", "rule checks");
+      if (shown.load || shown.reading || shown.offered || shown.stopped) {
+        throw new Error(`${label}: a full-copy gate for rule checks appeared (${JSON.stringify({ load: Boolean(shown.load), reading: shown.reading, offered: shown.offered, stopped: shown.stopped?.textContent?.trim() ?? null })})`);
+      }
+      return byTestId("rule-check-run-panel");
+    }, 120000);
+    const gate = { full_copy_offered: false };
     click("rule-check-load-demo");
     const run = await waitFor(`${label}: rule-check run enabled`, () => {
       const status = text("rule-check-run-status") ?? "";
@@ -1015,8 +1027,35 @@
       click("queue-create-primitive-intent");
       await applyQueued("tip force");
     });
+    // The new document states Timoshenko: solved as authored, then set to shear deformation not included
+    // through Model settings as a person chooses it, so the solve and the save below are Euler-Bernoulli's.
+    report.blank.solve_as_authored = await step("solve, as authored", () => solveCurrent("blank/as-authored", report.blank.project_id, blank.probe));
+    report.blank.shear_not_included = await step("shear deformation: not included", () => chooseShear("blank/not-included", report.blank.project_id, "euler_bernoulli"));
     report.blank.solve = await step("solve", () => solveCurrent("blank", report.blank.project_id, blank.probe));
     report.blank.save = await step("save in place", () => saveInPlace("blank/save"));
+  }
+
+  // Model settings' "Shear deformation in straight members": select the project, read the effective line, press
+  // the choice `value`, apply it, and read the line again. Returns what was pressed and what the control said.
+  async function chooseShear(label, projectId, value) {
+    const before = await shearEffective(label, projectId);
+    const choice = await waitFor(`${label}: choice`, () => { const radio = byTestId(`model-settings-shear-model-${value}`); return radio && !radio.disabled ? radio : null; }, 15000);
+    const pressed = choice.parentElement?.textContent ?? null;
+    choice.click();
+    await waitFor(`${label}: queued`, () => /queued for Review\/Apply/.test(text("model-settings-shear-model-notice") ?? "") ? true : null, 15000);
+    const applied = await applyQueued(label);
+    await shearEffective(label, projectId);
+    // The line once it shows the change; if it never does, what it shows (the check judges it).
+    const after = await waitFor(`${label}: effective line changed`, () => { const now = byTestId("model-settings-shear-model-effective")?.textContent; return now && now !== before ? now : null; }, 15000)
+      .catch(() => byTestId("model-settings-shear-model-effective")?.textContent ?? null);
+    return { pressed, before, after, applied };
+  }
+
+  // The project's Model settings effective line for shear deformation, as the control shows it.
+  async function shearEffective(label, projectId) {
+    await ensureInspector();
+    typedTreeRow("project", projectId)?.click();
+    return (await waitFor(`${label}: shear control`, () => byTestId("model-settings-shear-model-effective"), 15000)).textContent;
   }
 
   async function phaseOpenSolveSave(plan, report) {
@@ -1061,6 +1100,19 @@
       report.opened.push({ case: "blank", message: await openProjectById(plan.blank.project_id, previousId) });
       report.blank = { solve: await solveCurrent("blank/reopened", plan.blank.project_id, plan.blank.probe) };
       previousId = reopened = plan.blank.project_id;
+      // Then the authored default survives a save and a reopen: shear deformation set back to included
+      // through Model settings, solved, saved in place, and the project reopened from the store (another
+      // stored project opened first, as the model tree requires) and solved again.
+      const other = plan.documents.find((doc) => doc.project_id !== plan.blank.project_id)?.project_id;
+      if (!other) throw new Error("blank/included: no other stored project to open before reopening the blank project");
+      const included = report.blank.included = {};
+      included.shear = await chooseShear("blank/included", plan.blank.project_id, "timoshenko_annulus_energy_v1");
+      included.solve = await solveCurrent("blank/included", plan.blank.project_id, plan.blank.probe);
+      included.save = await saveInPlace("blank/included/save");
+      report.opened.push({ case: "blank/included/other", message: await openProjectById(other, plan.blank.project_id) });
+      report.opened.push({ case: "blank/included", message: await openProjectById(plan.blank.project_id, other) });
+      included.reopened_effective = await shearEffective("blank/included/reopened", plan.blank.project_id);
+      included.solve_reopened = await solveCurrent("blank/included/reopened", plan.blank.project_id, plan.blank.probe);
     }
     // W-6b: last, so nothing the earlier checks observe changes.
     if (plan.handoff) await handoffRoundTrip(plan, report, previousId, reopened);

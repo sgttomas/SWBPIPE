@@ -9,6 +9,8 @@
 //!   from bounded anonymous stdin, so fixture credentials need no script file;
 //! - `SWBPIPE_NATIVE_SMOKE_PLAN`: JSON handed to the driver;
 //! - `SWBPIPE_NATIVE_SMOKE_REPORT`: where `native_smoke_finish` writes the report;
+//!   each report print recorded in place of its dialog is also appended, as it
+//!   is recorded, to `<that path>.prints.jsonl` ([`record_report_print`]);
 //! - `SWBPIPE_NATIVE_SMOKE_PROVIDER_KEY=stdin` (macOS, with the driver on stdin):
 //!   stdin's first line is an agent provider key and the rest is the driver.
 //!   The key is held only in this process's memory until the embedded agent's
@@ -17,21 +19,35 @@
 //!   webview or read from or saved to the Keychain (RT-E1 D4,
 //!   DEL-16-06).
 //!
-//! The harness substitutes exactly three things for a person at the machine: it
+//! The harness substitutes exactly five things for a person at the machine: it
 //! names the file the next model-document chooser returns (`native_smoke_choose`;
 //! the Open Model Document…, Save Model Document…, Save Handoff…, Save Report
 //! Package…, Save canonical HTML…, Export MBF's save and Import MBF's open choosers) instead of showing the chooser, it delivers native menu commands through the same
-//! dispatch a menu click uses (`native_smoke_menu`), and in place of the report
+//! dispatch a menu click uses (`native_smoke_menu`), it asks for a quit or a close of the main window by the route
+//! a person's takes (`native_smoke_request_close`; the request meets the unsaved-changes guard as a person's does,
+//! and where the web view acknowledges it and a prompt is needed, the prompt is answered in the page), and in place
+//! of the report
 //! print's system dialog it records which print document reached the native
 //! print (`record_report_print`, read by `native_smoke_take_report_prints`; the
 //! driver then asks for the open print window to be closed with
 //! `native_smoke_close_report_print`, which confirms that the window its own close
 //! selected left the window registry, not that it was the recorded print's), so no
-//! page reaches a printer or a print queue. Everything else, from the
+//! page reaches a printer or a print queue. A report view window
+//! (`report_view`) is opened and served as in the product, and the harness
+//! records what its protocol served each window (`record_report_view`, read by
+//! `native_smoke_take_report_views`); in place of a person's close of a view
+//! window, it asks, through each window's own API, for the destruction of
+//! every open view window and confirms, within two seconds of the request,
+//! that no view window remains in the window registry or in any state of its
+//! record, being built or already closing included, and fails otherwise
+//! (`native_smoke_close_report_views`). Everything else, from the
 //! open checks to solve, persistence and export, runs on the product's code.
 //! The evidence journeys (`native-smoke/evidence-journeys.mjs`) also write
 //! checkpoints of their report, and a read-only copy of the store, while the app
-//! runs (`native_smoke_checkpoint`); they change nothing the app does.
+//! runs (`native_smoke_checkpoint`); they change nothing the app does. The native
+//! walkthrough also reads back the menu the app built (`native_smoke_menu_items`)
+//! and, when its run asks, brings the window to the front with the window's own
+//! API so the 3D view draws (`native_smoke_show_window`).
 
 use serde::Serialize;
 use serde_json::Value;
@@ -505,6 +521,9 @@ pub fn native_smoke_clear_choices(app: AppHandle) -> Result<usize, String> {
 /// ended.
 #[derive(Clone, Debug, Serialize)]
 pub struct ReportPrintObservation {
+    /// When the print was recorded in place of its dialog, in milliseconds since the Unix epoch: the instant of the
+    /// substitution, whatever reads the record later.
+    pub recorded_at_ms: u64,
     pub print_sha256_hex: String,
     pub canonical_sha256_hex: String,
     pub print_html: String,
@@ -515,9 +534,41 @@ pub struct ReportPrintObservation {
 
 static REPORT_PRINTS: Mutex<Vec<ReportPrintObservation>> = Mutex::new(Vec::new());
 
-/// Records a report print in place of presenting its dialog.
+/// The run's print log, beside the report the runner names: `<SWBPIPE_NATIVE_SMOKE_REPORT>.prints.jsonl`.
+fn print_log_path() -> Option<PathBuf> {
+    let mut path = std::env::var_os("SWBPIPE_NATIVE_SMOKE_REPORT")?;
+    path.push(".prints.jsonl");
+    Some(PathBuf::from(path))
+}
+
+/// Appends one line for `observation` to the print log at `path` and syncs it before returning, so that a print is
+/// on disk the moment it is substituted, whether or not anything takes the in-memory record and however soon the
+/// application quits. The line carries the time, the hashes, the window and whether the document was served; never the
+/// print document itself.
+fn append_print_log(path: &Path, observation: &ReportPrintObservation) -> io::Result<()> {
+    use std::io::Write;
+    let line = serde_json::json!({
+        "recorded_at_ms": observation.recorded_at_ms,
+        "print_sha256_hex": observation.print_sha256_hex,
+        "canonical_sha256_hex": observation.canonical_sha256_hex,
+        "served_to_print_window": observation.served_to_print_window,
+        "window_label": observation.window_label,
+        "dialog_presented": observation.dialog_presented,
+    });
+    let mut file = fs::OpenOptions::new().create(true).append(true).open(path)?;
+    file.write_all(format!("{line}\n").as_bytes())?;
+    file.sync_data()
+}
+
+fn now_ms() -> u64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|elapsed| u64::try_from(elapsed.as_millis()).unwrap_or(u64::MAX)).unwrap_or(0)
+}
+
+/// Records a report print in place of presenting its dialog: in memory, for `native_smoke_take_report_prints`, and
+/// appended at once to the run's print log (`print_log_path`).
 pub fn record_report_print(print_sha256_hex: &str, canonical_sha256_hex: &str, print_html: &[u8], served: bool, window_label: &str) {
     let observation = ReportPrintObservation {
+        recorded_at_ms: now_ms(),
         print_sha256_hex: print_sha256_hex.to_string(),
         canonical_sha256_hex: canonical_sha256_hex.to_string(),
         // The print view is derived from a `String`, so these bytes are UTF-8.
@@ -527,7 +578,52 @@ pub fn record_report_print(print_sha256_hex: &str, canonical_sha256_hex: &str, p
         dialog_presented: false,
     };
     eprintln!("[native-smoke] report print reached the native print; print document sha256 {print_sha256_hex}; no dialog presented");
+    if let Some(path) = print_log_path() {
+        if let Err(error) = append_print_log(&path, &observation) {
+            eprintln!("[native-smoke] the report print could not be appended to the run's print log: {error}");
+        }
+    }
     REPORT_PRINTS.lock().unwrap_or_else(std::sync::PoisonError::into_inner).push(observation);
+}
+
+#[cfg(test)]
+mod print_log_tests {
+    use super::{append_print_log, now_ms, ReportPrintObservation};
+
+    fn observation(at: u64, sha: &str) -> ReportPrintObservation {
+        ReportPrintObservation {
+            recorded_at_ms: at,
+            print_sha256_hex: sha.to_string(),
+            canonical_sha256_hex: "c".repeat(64),
+            print_html: "<html>the print document</html>".to_string(),
+            served_to_print_window: true,
+            window_label: "report-print-1".to_string(),
+            dialog_presented: false,
+        }
+    }
+
+    #[test]
+    fn each_print_is_appended_at_once_with_its_time_and_never_its_document() {
+        let dir = std::env::temp_dir().join(format!("swbpipe-print-log-{}-{}", std::process::id(), now_ms()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let log = dir.join("report.json.prints.jsonl");
+        let before = now_ms();
+        append_print_log(&log, &observation(before, &"a".repeat(64))).unwrap();
+        // Readable as soon as the call returns, before anything takes the in-memory record.
+        assert_eq!(std::fs::read_to_string(&log).unwrap().lines().count(), 1);
+        append_print_log(&log, &observation(before + 5, &"b".repeat(64))).unwrap();
+        let text = std::fs::read_to_string(&log).unwrap();
+        let lines: Vec<serde_json::Value> = text.lines().map(|line| serde_json::from_str(line).unwrap()).collect();
+        assert_eq!(lines.len(), 2);
+        assert_eq!(lines[0]["recorded_at_ms"], serde_json::json!(before));
+        assert_eq!(lines[1]["recorded_at_ms"], serde_json::json!(before + 5));
+        assert_eq!(lines[1]["print_sha256_hex"], serde_json::json!("b".repeat(64)));
+        assert_eq!(lines[0]["dialog_presented"], serde_json::json!(false));
+        assert!(!text.contains("the print document"), "the print document itself is never written to the log");
+        assert!(lines[0].get("print_html").is_none());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
 }
 
 /// The report prints recorded since the last call, oldest first.
@@ -547,9 +643,9 @@ pub async fn native_smoke_close_report_print(app: AppHandle) -> Result<bool, Str
     confirm_closed(selected, |label| app.get_webview_window(label).is_some(), std::time::Duration::from_secs(2)).await
 }
 
-/// `false` when no print window was selected; `true` once the selected label
-/// is no longer `registered`; an error when it remains registered at the
-/// deadline.
+/// `false` when no window was selected; `true` once the selected label (a
+/// print window's or a report view window's) is no longer `registered`; an
+/// error when it remains registered at the deadline.
 async fn confirm_closed(selected: Option<String>, registered: impl Fn(&str) -> bool, within: std::time::Duration) -> Result<bool, String> {
     let Some(label) = selected else {
         return Ok(false);
@@ -560,15 +656,314 @@ async fn confirm_closed(selected: Option<String>, registered: impl Fn(&str) -> b
             return Ok(true);
         }
         if std::time::Instant::now() >= deadline {
-            return Err(format!("The print window {label} remains registered after its close request."));
+            return Err(format!("The window {label} remains registered after its close request."));
         }
         tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+}
+
+/// What one report view window (`report_view`) was served, recorded at its
+/// protocol: the identity it shows (its kind and SHA-256), its window label,
+/// whether its wrapper and its document were served, and the served
+/// document's SHA-256 and byte count. It substitutes nothing: the window
+/// opens and is served as in the product. The record shows what the protocol
+/// answered that window, not what WebKit drew.
+#[derive(Clone, Debug, Serialize)]
+pub struct ReportViewObservation {
+    pub window_label: String,
+    pub kind: String,
+    pub identity_sha256_hex: String,
+    pub wrapper_served: bool,
+    pub document_served: bool,
+    pub document_sha256_hex: Option<String>,
+    pub document_byte_count: Option<usize>,
+}
+
+static REPORT_VIEWS: Mutex<Vec<ReportViewObservation>> = Mutex::new(Vec::new());
+
+/// Records one served part of a view window: its wrapper, or its document
+/// (`body`, as served).
+pub fn record_report_view(window_label: &str, kind: &str, identity_sha256_hex: &str, document: bool, body: &[u8]) {
+    let mut views = REPORT_VIEWS.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let at = match views.iter().position(|view| view.window_label == window_label) {
+        Some(at) => at,
+        None => {
+            views.push(ReportViewObservation {
+                window_label: window_label.to_string(),
+                kind: kind.to_string(),
+                identity_sha256_hex: identity_sha256_hex.to_string(),
+                wrapper_served: false,
+                document_served: false,
+                document_sha256_hex: None,
+                document_byte_count: None,
+            });
+            views.len() - 1
+        }
+    };
+    let view = &mut views[at];
+    if document {
+        view.document_served = true;
+        view.document_sha256_hex = Some(crate::rendered_report_routes::sha256_hex(body));
+        view.document_byte_count = Some(body.len());
+    } else {
+        view.wrapper_served = true;
+    }
+}
+
+/// The view windows' records since the last call, by window, oldest first.
+#[tauri::command]
+pub fn native_smoke_take_report_views() -> Vec<ReportViewObservation> {
+    std::mem::take(&mut *REPORT_VIEWS.lock().unwrap_or_else(std::sync::PoisonError::into_inner))
+}
+
+/// Asks every report view window to close (`report_view::close_all`) and,
+/// within two seconds of the request, confirms that no view window remains in
+/// any state: none in Tauri's window registry and no view record, one being
+/// built or already closing included; fails otherwise. Returns the labels
+/// present at the request and those the close took. A close request alone is
+/// not evidence that a window closed.
+#[tauri::command]
+pub async fn native_smoke_close_report_views(app: AppHandle) -> Result<Vec<String>, String> {
+    let remaining = || views_remaining(app.webview_windows().into_keys(), crate::report_view::recorded_labels());
+    close_until_none_remain(crate::report_view::close_all, remaining, std::time::Duration::from_secs(2)).await
+}
+
+/// Every view window still there, sorted: each view label among `registered`
+/// (Tauri's window registry) and each of `recorded` (the view records, in any
+/// state).
+fn views_remaining(registered: impl IntoIterator<Item = String>, recorded: Vec<String>) -> Vec<String> {
+    let mut labels: Vec<String> = registered.into_iter().filter(|label| crate::report_view::is_view_label(label)).collect();
+    for label in recorded {
+        if !labels.contains(&label) {
+            labels.push(label);
+        }
+    }
+    labels.sort();
+    labels
+}
+
+/// `close`, then a wait under one deadline, `within` from the request, until
+/// `remaining` (every view window still registered or recorded) is found empty
+/// by a check observed at or before the deadline: the labels present at the
+/// request and those `close` took. Otherwise an error: naming the windows that
+/// remain, or, where none remained but the check came after the deadline,
+/// saying so.
+async fn close_until_none_remain(close: impl FnOnce() -> Vec<String>, remaining: impl Fn() -> Vec<String>, within: std::time::Duration) -> Result<Vec<String>, String> {
+    let deadline = std::time::Instant::now() + within;
+    let mut labels = remaining();
+    for label in close() {
+        if !labels.contains(&label) {
+            labels.push(label);
+        }
+    }
+    labels.sort();
+    loop {
+        let left = remaining();
+        let observed = std::time::Instant::now();
+        if left.is_empty() && observed <= deadline {
+            return Ok(labels);
+        }
+        if observed >= deadline {
+            return Err(if left.is_empty() {
+                "No report view window remained, but not within the close's deadline.".to_string()
+            } else {
+                format!("The report view window(s) {} remain after the close request.", left.join(", "))
+            });
+        }
+        tokio::time::sleep((deadline - observed).min(std::time::Duration::from_millis(10))).await;
     }
 }
 
 #[tauri::command]
 pub fn native_smoke_menu(app: AppHandle, command_id: String) {
     crate::dispatch_native_menu_command(&app, &command_id);
+}
+
+/// A quit or a close of the main window, delivered by the route a person's takes.
+///
+/// - `"quit"` calls `request_quit`, the function the SWBPIPE › Quit SWBPIPE menu click calls, and then returns
+///   `Ok(())`; it has no error of its own. Where the main web view is missing or the close request cannot be
+///   dispatched to it, `request_close`'s own fallback applies, as it does for the menu click: the request proceeds
+///   without a prompt.
+/// - `"window"` asks the main window to close, so its close-requested handler runs. Only this arm returns
+///   `NATIVE-WINDOW-UNAVAILABLE`, when there is no main window.
+/// - Any other kind returns `NATIVE-CLOSE-KIND-UNKNOWN`.
+///
+/// Either request meets the unsaved-changes guard (`close_guard.rs`). The prompt is shown and answered in the page
+/// only where the web view acknowledges the request and its state needs a prompt; an attempt the web view does not
+/// acknowledge in time proceeds without one. This command answers no prompt, abandons no request and exits nothing
+/// of its own. Where the app then exits, the caller may never see the reply.
+#[tauri::command]
+pub fn native_smoke_request_close(app: AppHandle, kind: String) -> Result<(), String> {
+    match kind.as_str() {
+        "quit" => {
+            crate::request_quit(&app);
+            Ok(())
+        }
+        "window" => {
+            let window = app.get_webview_window("main").ok_or_else(|| "NATIVE-WINDOW-UNAVAILABLE: main webview is not installed".to_string())?;
+            window.close().map_err(|error| error.to_string())
+        }
+        other => Err(format!("NATIVE-CLOSE-KIND-UNKNOWN: {other:?}; the kind is \"quit\" or \"window\"")),
+    }
+}
+
+/// One entry of the menu the app built, as [`native_smoke_menu_items`] returns it. A separator carries nothing; an
+/// item its label as the menu shows it (mnemonics stripped), its command identifier where it has one (the id a click
+/// dispatches; a system item such as Copy or About has none), whether it is enabled where the menu API reports it
+/// (it does not for a system item), and, for a check item, whether it is ticked.
+#[derive(Serialize, Debug, PartialEq)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum BuiltMenuEntry {
+    Separator,
+    Item {
+        label: String,
+        command_id: Option<String>,
+        enabled: Option<bool>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        checked: Option<bool>,
+        system: bool,
+    },
+    Submenu {
+        label: String,
+        enabled: bool,
+        items: Vec<BuiltMenuEntry>,
+    },
+}
+
+/// What one node of a built menu says of itself, read through the menu API. A system item (muda's predefined item)
+/// whose label is empty is a separator: every other system item has a label.
+enum MenuNode<N> {
+    Submenu { label: String, enabled: bool, children: Vec<N> },
+    Command { id: String, label: String, enabled: bool, checked: Option<bool> },
+    System { label: String },
+}
+
+trait ReadMenuNode: Sized {
+    fn read(&self) -> Result<MenuNode<Self>, String>;
+}
+
+impl<R: Runtime> ReadMenuNode for tauri::menu::MenuItemKind<R> {
+    fn read(&self) -> Result<MenuNode<Self>, String> {
+        use tauri::menu::MenuItemKind;
+        let failed = |error: tauri::Error| error.to_string();
+        Ok(match self {
+            MenuItemKind::Submenu(menu) => MenuNode::Submenu { label: menu.text().map_err(failed)?, enabled: menu.is_enabled().map_err(failed)?, children: menu.items().map_err(failed)? },
+            MenuItemKind::MenuItem(item) => MenuNode::Command { id: item.id().0.clone(), label: item.text().map_err(failed)?, enabled: item.is_enabled().map_err(failed)?, checked: None },
+            MenuItemKind::Check(item) => MenuNode::Command { id: item.id().0.clone(), label: item.text().map_err(failed)?, enabled: item.is_enabled().map_err(failed)?, checked: Some(item.is_checked().map_err(failed)?) },
+            MenuItemKind::Icon(item) => MenuNode::Command { id: item.id().0.clone(), label: item.text().map_err(failed)?, enabled: item.is_enabled().map_err(failed)?, checked: None },
+            MenuItemKind::Predefined(item) => MenuNode::System { label: item.text().map_err(failed)? },
+        })
+    }
+}
+
+/// The entries of `nodes`, in their order, each submenu with its own entries.
+fn describe_menu<N: ReadMenuNode>(nodes: &[N]) -> Result<Vec<BuiltMenuEntry>, String> {
+    nodes
+        .iter()
+        .map(|node| {
+            Ok(match node.read()? {
+                MenuNode::Submenu { label, enabled, children } => BuiltMenuEntry::Submenu { label, enabled, items: describe_menu(&children)? },
+                MenuNode::Command { id, label, enabled, checked } => BuiltMenuEntry::Item { label, command_id: Some(id), enabled: Some(enabled), checked, system: false },
+                MenuNode::System { label } if label.is_empty() => BuiltMenuEntry::Separator,
+                MenuNode::System { label } => BuiltMenuEntry::Item { label, command_id: None, enabled: None, checked: None, system: true },
+            })
+        })
+        .collect()
+}
+
+/// The application menu as the app built and installed it (`app.menu()`, the menu `build_app_menu` returned and the
+/// app has since updated), read item by item through the menu API: each top-level menu, its items in order with their
+/// labels, command identifiers, enabled and ticked state, and its separators. It reads the built menu, never a list
+/// of its own, so it cannot drift from what the menu bar holds; it says nothing of how the system draws or places it.
+#[tauri::command]
+pub fn native_smoke_menu_items(app: AppHandle) -> Result<Vec<BuiltMenuEntry>, String> {
+    let menu = app.menu().ok_or_else(|| "NATIVE-MENU-UNAVAILABLE: application menu is not installed".to_string())?;
+    describe_menu(&menu.items().map_err(|error| error.to_string())?)
+}
+
+/// Shows the main window and brings it to the front for the run, with the window's own API (no system automation,
+/// nothing captured): unminimized, shown, kept above other windows and given focus, so that its web view reports its
+/// page visible and the 3D view draws. Returns what the window then reports. The window closes with the app.
+#[tauri::command]
+pub fn native_smoke_show_window(app: AppHandle) -> Result<Value, String> {
+    let window = app.get_webview_window("main").ok_or_else(|| "NATIVE-WINDOW-UNAVAILABLE: main webview is not installed".to_string())?;
+    let failed = |error: tauri::Error| error.to_string();
+    window.unminimize().map_err(failed)?;
+    window.show().map_err(failed)?;
+    window.set_always_on_top(true).map_err(failed)?;
+    window.set_focus().map_err(failed)?;
+    Ok(serde_json::json!({
+        "visible": window.is_visible().map_err(failed)?,
+        "focused": window.is_focused().map_err(failed)?,
+        "minimized": window.is_minimized().map_err(failed)?,
+        "always_on_top": true,
+    }))
+}
+
+#[cfg(test)]
+mod built_menu_tests {
+    use super::{describe_menu, BuiltMenuEntry, MenuNode, ReadMenuNode};
+
+    /// A menu node as the menu API would report it.
+    #[derive(Clone)]
+    enum Fake {
+        Submenu(&'static str, bool, Vec<Fake>),
+        Command(&'static str, &'static str, bool, Option<bool>),
+        System(&'static str),
+    }
+
+    impl ReadMenuNode for Fake {
+        fn read(&self) -> Result<MenuNode<Self>, String> {
+            Ok(match self.clone() {
+                Fake::Submenu(label, enabled, children) => MenuNode::Submenu { label: label.into(), enabled, children },
+                Fake::Command(id, label, enabled, checked) => MenuNode::Command { id: id.into(), label: label.into(), enabled, checked },
+                Fake::System(label) => MenuNode::System { label: label.into() },
+            })
+        }
+    }
+
+    #[test]
+    fn the_built_menu_is_described_in_order_with_separators_ids_and_state() {
+        let menu = [
+            Fake::Submenu("SWBPIPE", true, vec![Fake::System("About SWBPIPE"), Fake::System(""), Fake::Command("app.quit", "Quit SWBPIPE", true, None)]),
+            Fake::Submenu("View", true, vec![
+                Fake::Command("view.view.both", "Both View", true, Some(true)),
+                Fake::Command("view.stage.results", "Results Stage", false, Some(false)),
+                Fake::Submenu("Nested", false, vec![Fake::Command("x.y", "Inner", true, None)]),
+            ]),
+        ];
+        let described = describe_menu(&menu).unwrap();
+        let item = |label: &str, id: &str, enabled: bool, checked: Option<bool>| BuiltMenuEntry::Item { label: label.into(), command_id: Some(id.into()), enabled: Some(enabled), checked, system: false };
+        assert_eq!(described, vec![
+            BuiltMenuEntry::Submenu { label: "SWBPIPE".into(), enabled: true, items: vec![
+                BuiltMenuEntry::Item { label: "About SWBPIPE".into(), command_id: None, enabled: None, checked: None, system: true },
+                BuiltMenuEntry::Separator,
+                item("Quit SWBPIPE", "app.quit", true, None),
+            ] },
+            BuiltMenuEntry::Submenu { label: "View".into(), enabled: true, items: vec![
+                item("Both View", "view.view.both", true, Some(true)),
+                item("Results Stage", "view.stage.results", false, Some(false)),
+                BuiltMenuEntry::Submenu { label: "Nested".into(), enabled: false, items: vec![item("Inner", "x.y", true, None)] },
+            ] },
+        ]);
+        // The form the walkthrough reads: a tagged kind, no checked member on a plain item.
+        let json = serde_json::to_value(&described[0]).unwrap();
+        assert_eq!(json["kind"], "submenu");
+        assert_eq!(json["items"][1], serde_json::json!({ "kind": "separator" }));
+        assert_eq!(json["items"][2], serde_json::json!({ "kind": "item", "label": "Quit SWBPIPE", "command_id": "app.quit", "enabled": true, "system": false }));
+    }
+
+    #[test]
+    fn a_failed_read_is_an_error_not_a_shorter_menu() {
+        struct Broken;
+        impl ReadMenuNode for Broken {
+            fn read(&self) -> Result<MenuNode<Self>, String> {
+                Err("menu read failed".into())
+            }
+        }
+        assert_eq!(describe_menu(&[Broken]).unwrap_err(), "menu read failed");
+    }
 }
 
 #[tauri::command]
@@ -1193,7 +1588,7 @@ mod reader_probe_tests {
             memory_pool::{test_host::ScriptedHost, MemoryPool},
             solve_jobs::SolveJobRegistry,
         };
-        let registry = SolveJobRegistry::new(MemoryPool::new(ScriptedHost::normal()));
+        let registry = SolveJobRegistry::new(MemoryPool::new(ScriptedHost::normal())).expect("the registry is constructed");
         let raw = br#"{"jobId":"not-a-held-job"}"#.to_vec();
         let lease = registry
             .acquire_interactive_ingress_capped(
@@ -1343,6 +1738,79 @@ mod reader_phase_tests {
 }
 
 #[cfg(test)]
+mod report_view_close_tests {
+    use super::{close_until_none_remain, views_remaining};
+    use std::cell::RefCell;
+    use std::time::{Duration, Instant};
+
+    /// A registry of view windows, each gone at its own time after the request
+    /// (`None`: it never goes): an open window the close takes, one still being
+    /// built (the close only marks it; its opening destroys it later) and one
+    /// already closing (the close skips it).
+    struct Views {
+        start: Instant,
+        windows: Vec<(&'static str, Option<Duration>)>,
+    }
+
+    impl Views {
+        fn remaining(&self) -> Vec<String> {
+            let now = self.start.elapsed();
+            self.windows.iter().filter(|(_, gone)| gone.is_none_or(|at| now < at)).map(|(label, _)| label.to_string()).collect()
+        }
+    }
+
+    fn run(windows: Vec<(&'static str, Option<Duration>)>, close_takes: Duration, within: Duration) -> (Result<Vec<String>, String>, RefCell<u32>) {
+        let views = Views { start: Instant::now(), windows };
+        let closes = RefCell::new(0);
+        let close = || {
+            *closes.borrow_mut() += 1;
+            std::thread::sleep(close_takes);
+            // close_where_in returns only the open window's label.
+            vec!["report-view-1".to_string()]
+        };
+        let result = tauri::async_runtime::block_on(close_until_none_remain(close, || views.remaining(), within));
+        (result, closes)
+    }
+
+    /// What the command waits for: a view window in the registry only (its record gone first)
+    /// and one in the records only (not yet, or no longer, registered) both remain; other
+    /// windows do not count.
+    #[test]
+    fn the_registry_and_the_records_each_hold_a_view_window_open() {
+        let registered = ["main".to_string(), "report-view-1".to_string(), "report-print-1".to_string()];
+        let recorded = vec!["report-view-2".to_string()];
+        assert_eq!(views_remaining(registered.clone(), recorded), vec!["report-view-1".to_string(), "report-view-2".to_string()]);
+        assert_eq!(views_remaining(registered, Vec::new()), vec!["report-view-1".to_string()]);
+        assert_eq!(views_remaining(["main".to_string()], vec!["report-view-2".to_string(), "report-view-2".to_string()]), vec!["report-view-2".to_string()]);
+        assert!(views_remaining(["main".to_string(), "report-print-1".to_string()], Vec::new()).is_empty());
+    }
+
+    #[test]
+    fn the_close_succeeds_only_once_no_view_window_remains_in_any_state() {
+        let ms = Duration::from_millis;
+        // Open, being built and closing: all gone within the deadline, so the close succeeds,
+        // naming every window present at the request.
+        let (result, closes) = run(vec![("report-view-1", Some(ms(5))), ("report-view-2", Some(ms(40))), ("report-view-3", Some(ms(60)))], ms(0), ms(500));
+        assert_eq!(result, Ok(vec!["report-view-1".to_string(), "report-view-2".to_string(), "report-view-3".to_string()]));
+        assert_eq!(*closes.borrow(), 1);
+        // The window being built never goes: the close fails, naming it, though the open one went.
+        let (result, _) = run(vec![("report-view-1", Some(ms(5))), ("report-view-2", None)], ms(0), ms(60));
+        assert_eq!(result, Err("The report view window(s) report-view-2 remain after the close request.".to_string()));
+        // The window already closing never goes: the close fails, naming it.
+        let (result, _) = run(vec![("report-view-1", Some(ms(5))), ("report-view-3", None)], ms(0), ms(60));
+        assert_eq!(result, Err("The report view window(s) report-view-3 remain after the close request.".to_string()));
+        // One deadline from the request: a window gone after it, counted from the request, fails
+        // even though it goes soon after the close returns.
+        let (result, _) = run(vec![("report-view-2", Some(ms(150)))], ms(80), ms(100));
+        assert_eq!(result, Err("The report view window(s) report-view-2 remain after the close request.".to_string()));
+        // A close that itself runs past the deadline: the window is gone when it is first checked,
+        // but that check is after the deadline, so the close fails.
+        let (result, _) = run(vec![("report-view-1", Some(ms(110)))], ms(120), ms(100));
+        assert_eq!(result, Err("No report view window remained, but not within the close's deadline.".to_string()));
+    }
+}
+
+#[cfg(test)]
 mod report_print_close_tests {
     use super::confirm_closed;
     use std::cell::RefCell;
@@ -1364,6 +1832,6 @@ mod report_print_close_tests {
         // The selected window does not leave the registry: an error, never success, even though
         // another window is gone.
         let lingering = tauri::async_runtime::block_on(confirm_closed(Some("report-print-2".to_string()), registered, Duration::from_millis(30)));
-        assert_eq!(lingering, Err("The print window report-print-2 remains registered after its close request.".to_string()));
+        assert_eq!(lingering, Err("The window report-print-2 remains registered after its close request.".to_string()));
     }
 }

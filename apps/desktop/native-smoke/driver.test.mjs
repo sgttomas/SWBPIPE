@@ -373,17 +373,29 @@ test("a gate that reads the full copy by itself is waited for without a click", 
 });
 
 test("a matching gate that refused ends the wait at once with its own text; another feature's failure does not end it", { timeout: 5000 }, async () => {
-  const refused = "RESULT-DETAIL-WEBVIEW-LIMIT: This result is 80 MiB, above the 64 MiB the webview can hold whole, so rule checks cannot read it until its native path lands.";
+  const refused = "This result is too large for rule checks: 80 MiB, and the most it can take is 64 MiB. The results can still be read: the summary, the tables and the model view. To use rule checks for this model, solve fewer load cases at a time: remove the cases and combinations this review does not need, or solve them in groups, each in its own copy of the model (File > Save Model Document…), or split the model into parts.";
   const w = gatedWindow();
   const solve = w.section("solve");
   w.explicitGate(solve, "rule checks", () => w.place(solve, w.element("c2-result-refused", { textContent: refused })));
   const started = Date.now();
   await assert.rejects(w.hooks.openC2Gate("solve", "rule checks", "rule-check-run-panel", 3000), (error) => {
-    assert.match(error.message, /^rule checks: RESULT-DETAIL-WEBVIEW-LIMIT: /);
+    assert.match(error.message, /^rule checks: This result is too large for rule checks: /);
     assert.match(error.message, /clicked=true$/);
     return true;
   });
   assert.ok(Date.now() - started < 1000);
+  const unknownSize = "This result is too large for rule checks. The results can still be read: the summary, the tables and the model view.";
+  const u = gatedWindow();
+  const uSolve = u.section("solve");
+  u.place(uSolve, u.element("c2-result-refused", { textContent: "This result is too large for the report. The results can still be read: the summary, the tables and the model view." }));
+  u.explicitGate(uSolve, "rule checks", () => u.place(uSolve, u.element("c2-result-refused", { textContent: unknownSize })));
+  const uStarted = Date.now();
+  await assert.rejects(u.hooks.openC2Gate("solve", "rule checks", "rule-check-run-panel", 3000), (error) => {
+    assert.match(error.message, /^rule checks: This result is too large for rule checks\. /);
+    assert.match(error.message, /clicked=true$/);
+    return true;
+  });
+  assert.ok(Date.now() - uStarted < 1000);
   const v = gatedWindow();
   const report = v.section("report");
   v.place(report, v.element("c2-result-failed", { textContent: "the report could not read the full result: boom" }));
@@ -394,7 +406,7 @@ test("a matching gate that refused ends the wait at once with its own text; anot
   });
 });
 
-test("rule checks: through the gate, the demo pack is loaded, the run made and its outcome read", { timeout: 8000 }, async () => {
+test("rule checks: with no full-copy gate, the demo pack is loaded, the run made and its outcome read", { timeout: 8000 }, async () => {
   const w = gatedWindow({ onMenu: (commandId) => {
     for (const [name, root] of w.sections) root.offsetParent = commandId === `view.section.${name}` ? {} : null;
   } });
@@ -402,12 +414,11 @@ test("rule checks: through the gate, the demo pack is loaded, the run made and i
   const results = w.section("results", false);
   const status = w.element("rule-check-run-status");
   const run = w.element("rule-check-run", { disabled: true });
-  w.explicitGate(solve, "rule checks", () => {
-    w.place(solve, w.element("rule-check-run-panel"));
-    w.place(solve, status);
-    w.place(solve, run);
-    w.place(solve, w.element("rule-check-load-demo", { click: () => setTimeout(() => { status.textContent = "Loaded the bundled invented demonstration rule pack."; run.disabled = false; }, 100) }));
-  });
+  // The panel is shown with no full-copy gate: the run reads the held result by its handle.
+  w.place(solve, w.element("rule-check-run-panel"));
+  w.place(solve, status);
+  w.place(solve, run);
+  w.place(solve, w.element("rule-check-load-demo", { click: () => setTimeout(() => { status.textContent = "Loaded the bundled invented demonstration rule pack."; run.disabled = false; }, 100) }));
   run.click = () => setTimeout(() => {
     w.place(solve, w.element("rule-check-aggregate-status", { textContent: "Aggregate statusINCOMPLETE — 0 check(s) failed; 1 check(s) blocked (RULE_INPUTS_INCOMPLETE)" }));
     w.place(solve, w.element("rule-check-outcomes", { textContent: "demo_training_check: RULE_INPUTS_INCOMPLETE inputs: demo_actual_quantity=MISSING, demo_limit_quantity=MISSING" }));
@@ -419,12 +430,29 @@ test("rule checks: through the gate, the demo pack is loaded, the run made and i
   w.place(results, w.element("stress-ratio-group", { value: "rule:demo_training_check", querySelectorAll: (selector) => (selector.includes("rule:") ? [{}] : []) }));
   w.place(results, w.element("stress-ratio-mode", { getAttribute: (name) => (name === "data-mode" ? "ratio" : null) }));
   const observation = await w.hooks.runRuleChecks("demo/rule-checks");
-  assert.equal(observation.gate.loaded_on_request, true);
+  assert.equal(observation.gate.full_copy_offered, false);
   assert.match(observation.aggregate, /RULE_INPUTS_INCOMPLETE/);
   assert.match(observation.outcomes, /demo_actual_quantity=MISSING, demo_limit_quantity=MISSING/);
   assert.equal(observation.stress_ratio.rule_groups, 1);
   assert.equal(observation.stress_ratio.pinned_incomplete, 1);
   assert.deepEqual(w.sent, ["view.section.results"]);
+});
+
+// A regressed rule check that offers a full-copy gate again fails the step at once, with what the
+// gate showed, rather than after the panel's timeout.
+test("rule checks: a full-copy gate for rule checks ends the step at once", { timeout: 5000 }, async () => {
+  for (const shown of ["explicit", "reading"]) {
+    const w = gatedWindow();
+    const solve = w.section("solve");
+    if (shown === "explicit") w.explicitGate(solve, "rule checks", () => w.place(solve, w.element("rule-check-run-panel")));
+    else w.place(solve, w.element("c2-result-loading", { textContent: "Reading the full result for rule checks…" }));
+    const started = Date.now();
+    await assert.rejects(w.hooks.runRuleChecks("demo/rule-checks"), (error) => {
+      assert.match(error.message, /^demo\/rule-checks: a full-copy gate for rule checks appeared /, shown);
+      return true;
+    });
+    assert.ok(Date.now() - started < 1000, shown);
+  }
 });
 
 // A gate that failed, in each of the product's two failure forms for its feature (C2ResultGate.tsx:68,

@@ -626,8 +626,23 @@ const ENTRY_RULES: [(&str, &str, Entry); 6] = [
 /// `activate_report_source`: `observe_report_source` (the previous digest
 /// `88f99c22…4ca92df` reproduced first; the macro's only change is that line;
 /// no `mod`, no `$parameter ::`, no scanned name).
+/// DEL-08-01 REQ-023's saved-package entries add four ordinary handler
+/// entries after `analysis_runs::admit_analysis_run_comparison`
+/// (`saved_package_entries::list_saved_package_entries`,
+/// `check_saved_package_entry`, `remove_saved_package_entry` and
+/// `keep_held_saved_package_entries`; the previous digest `659a5501…a8939a8`
+/// reproduced first; no `mod`, no `$parameter ::`, no scanned name).
+/// The report view window adds one ordinary handler entry after
+/// `print_rendered_report`: `open_rendered_report_view` (the previous digest
+/// `4511e433…ee63b14` reproduced first; the macro's only change is that line;
+/// no `mod`, no `$parameter ::`, no scanned name).
+/// Rule checks on the natively held result (#489) add one ordinary handler
+/// entry after `run_rule_checks`:
+/// `preview_rule_solver_rows` (the previous digest `8abc6274…988bafdb`
+/// reproduced first; the macro's only change is that line; no `mod`, no
+/// `$parameter ::`, no scanned name).
 const MACRO_DEFINITIONS: [(&str, &str, &str); 3] = [
-    ("src-tauri/src/lib.rs", "app_invoke_handler", "659a550154e0e1d1681efaa0a68b58223dd01c96539ac05555bf5a763a8939a8"),
+    ("src-tauri/src/lib.rs", "app_invoke_handler", "717241b3864df88e9d347f8cd769c8925cf0fe7d017e1fd0fd56a72d09ba446d"),
     ("headless/src/reader_binding.rs", "base", "d80e766036e0f651522ebfe11ebc6ba1fc32ec2b9c2b3702e0b978eb86558cb2"),
     ("headless/src/reader_binding.rs", "transport", "057aa56311a7531f094632a3fe9f2d781b9364ab4865add6c7d257403732169a"),
 ];
@@ -1002,6 +1017,7 @@ pub(crate) const TARGETS: [(&str, &[(&str, &str, &str)]); 5] = [
             ("test", "reader", "report_package/tests/reader.rs"),
             ("test", "reader_allocation", "report_package/tests/reader_allocation.rs"),
             ("test", "report_diagnostics_parity", "report_package/tests/report_diagnostics_parity.rs"),
+            ("test", "report_members_parity", "report_package/tests/report_members_parity.rs"),
             ("test", "report_rows_parity", "report_package/tests/report_rows_parity.rs"),
             ("test", "schema_eval", "report_package/tests/schema_eval.rs"),
             ("test", "user_release_derivation", "report_package/tests/user_release_derivation.rs"),

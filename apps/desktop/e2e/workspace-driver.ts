@@ -24,13 +24,22 @@ type WorkspaceSectionId =
   | "exports"
   | "evidence";
 
+/** The sections whose route is a rail stage and its tab (the View menu does not list them). */
+const STAGE_ROUTES: Partial<Record<WorkspaceSectionId, { stage: "model" | "loads"; tab: string }>> = {
+  operations: { stage: "model", tab: "workspace-review" },
+  loads: { stage: "loads", tab: "stage-tab-load-cases" }
+};
+
 export async function openWorkspaceSection(page: Page, sectionId: WorkspaceSectionId): Promise<Locator> {
   const section = page.getByTestId(`workspace-section-${sectionId}`);
   if (!await section.isVisible()) {
-    // Review changes is a tab of the Model stage's strip; from another stage it is summoned by the
-    // section command, as every other section is.
-    if (sectionId === "operations" && await page.getByTestId("workspace-review").isVisible()) {
-      await page.getByTestId("workspace-review").click();
+    // Review changes and Load Cases are reached as a person reaches them, by the rail and the
+    // stage tab; the View menu lists only the sections the rail does not reach in every state.
+    const route = STAGE_ROUTES[sectionId];
+    if (route) {
+      await page.getByTestId(`rail-stage-${route.stage}`).click();
+      const tab = page.getByTestId(route.tab);
+      if (await tab.getAttribute("aria-pressed") !== "true") await tab.click();
     } else {
       await page.getByTestId("menu-view").click();
       await page.getByTestId(`menu-item-view.section.${sectionId}`).click();
@@ -239,24 +248,33 @@ function escapeRegExp(value: string): string {
 
 export type ProjectCommand = "new-local" | "new-blank" | "open-local" | "list-local" | "save-local";
 
-const PROJECT_BUTTON_NAMES: Record<ProjectCommand, string> = {
-  "new-local": "Create local",
-  "new-blank": "New blank",
-  "open-local": "Open local",
-  "list-local": "List local",
-  "save-local": "Save local"
-};
+const PROJECT_BUTTON_NAMES = {
+  "new-blank": "New",
+  "save-local": "Save"
+} as const satisfies Partial<Record<ProjectCommand, string>>;
 
 /**
- * The five project buttons live in the Project page's header. This opens that
- * page when it is not the open page and returns the button, found by its role
- * and its unchanged accessible name.
+ * New and Save are buttons in the Project page's header (with Open…, which opens a
+ * model file); the other project commands are the File menu's (`projectCommand`). This
+ * opens that page when it is not the open page and returns the button, found by its
+ * role and accessible name.
  */
-export async function projectButton(page: Page, command: ProjectCommand): Promise<Locator> {
-  const button = page.getByRole("button", { name: PROJECT_BUTTON_NAMES[command], exact: true });
+export async function projectButton(page: Page, command: keyof typeof PROJECT_BUTTON_NAMES): Promise<Locator> {
+  const button = page.getByLabel("Local project controls").getByRole("button", { name: PROJECT_BUTTON_NAMES[command], exact: true });
   if (!await button.isVisible()) await openWorkspaceSection(page, "project");
   await expect(button).toBeVisible();
   return button;
+}
+
+/**
+ * The Project page's storage record (the storage audit and validation preflight panels)
+ * is behind one closed disclosure. This opens the page and the disclosure.
+ */
+export async function openStorageRecord(page: Page): Promise<Locator> {
+  await openWorkspaceSection(page, "project");
+  const record = page.getByTestId("project-storage-record");
+  if (!await record.evaluate((element) => (element as HTMLDetailsElement).open)) await record.locator(":scope > summary").click();
+  return record;
 }
 
 /**
@@ -277,8 +295,8 @@ export async function projectCommand(page: Page, command: ProjectCommand, keyboa
 }
 
 /**
- * W-17: "New blank", "Blank load/reference model" and the File-menu command open
- * the units dialog first. Create accepts its selection (SI unless changed).
+ * W-17: New on the Project page and the File-menu command open the "New blank
+ * project" dialog first (its starting model and units). Create accepts its selection (SI unless changed).
  * `keyboard` focuses Create and presses Enter, for tests that hold a pointer.
  */
 export async function confirmProjectUnits(page: Page, keyboard = false): Promise<void> {
@@ -367,4 +385,51 @@ export async function selectCompactOption(control: Locator, value: string): Prom
   await option.click();
   await expect(control).toHaveAttribute("aria-expanded", "false");
   await expect(control).toHaveAttribute("data-value", value);
+}
+
+/**
+ * A control of the 3D view's bar or its More menu. The bar moves its lowest-priority groups into
+ * More while it is too narrow, and More always holds Fit Visible and the Fit that the canvas's Fit
+ * is not; this opens More, as a person would, when the control is not in the bar.
+ */
+/**
+ * The view's control, from its bar or, when the bar has no room for it, from the More row, which is
+ * opened for it. With `keyboard`, More is opened by focusing it and pressing Enter, so that a mouse
+ * button held down (and the canvas's pointer capture) is left undisturbed.
+ */
+export async function viewportControl(page: Page, control: Locator, options: { keyboard?: boolean } = {}): Promise<Locator> {
+  if (await control.isVisible()) return control;
+  const menu = page.getByTestId("viewport-more-menu");
+  if (!await menu.isVisible()) {
+    const more = page.getByTestId("viewport-more");
+    if (options.keyboard) {
+      await more.focus();
+      await page.keyboard.press("Enter");
+    } else {
+      await more.click();
+    }
+  }
+  await expect(menu).toBeVisible();
+  await expect(control).toBeVisible();
+  return control;
+}
+
+/**
+ * That the 3D view offers no such control, in its bar or in its More row: a closed More renders
+ * nothing, so More is opened for the check (programmatically, so that nothing over the view stops
+ * it and no focus moves) and closed again.
+ */
+export async function expectNotOfferedByView(page: Page, control: Locator): Promise<void> {
+  const more = page.getByTestId("viewport-more");
+  const menu = page.getByTestId("viewport-more-menu");
+  const opened = await more.count() > 0 && await menu.count() === 0;
+  if (opened) {
+    await more.evaluate((button) => (button as HTMLButtonElement).click());
+    await expect(menu).toHaveCount(1);
+  }
+  await expect(control).toHaveCount(0);
+  if (opened) {
+    await more.evaluate((button) => (button as HTMLButtonElement).click());
+    await expect(menu).toHaveCount(0);
+  }
 }

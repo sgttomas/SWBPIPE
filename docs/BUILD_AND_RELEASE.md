@@ -297,13 +297,20 @@ notarization and the remaining release gates still apply.
 
 ## 7. Hosted verification
 
-This repository's `.github/workflows/governance-harness.yml` calls selected product
-workflows and produces the single required `harness` result. Piping selection
-is defined by `tools/hosted-ci-routing.json` and the numerical/Python selectors.
-Changed numerical crates and consumers get focused oracles; selected Python
-contracts, desktop checks and a core browser journey cover their changed inputs.
-Broad matrices are manual. Exact successful-result reuse is permitted only when
-inputs and environment match; a reused pass identifies its original run.
+`.github/workflows/governance-harness.yml` produces the single required
+`harness` result on a pull request. It runs the safety scans on every change
+and, on the product route, type-checks and builds the desktop, compile-checks
+the desktop host, and compile-checks every other crate of the repository with
+its own lock, all its targets and each required-feature set. Those build jobs
+check out the tree without `execution/` and without the Markdown under `docs/`
+and at the root, which the document route takes. It runs no product test
+suite. It also runs on every push to `main`. The product's suites (Cargo tests,
+Vitest, Playwright, the Python contract and validation tests and the numerical
+oracles), the repository regressions and the Windows workflows run as the full
+suite of `main` (`nightly-full-ci.yml`) every night and by dispatch.
+`main-watch.yml` reconciles the `nightly` issues with the runs of `main`: each
+run of `harness` or of the full suite on `main` that does not pass is reported
+once, to its commit's issue.
 
 See [CI_STRATEGY.md](CI_STRATEGY.md). Release publication and actual product
 acceptance remain separate owner decisions.
@@ -423,6 +430,8 @@ Release labels describe software maturity and validation evidence.
 - TBD: coverage, performance, tolerance, and permitted-variance thresholds.
 - Decided by DEC-027: sole human maintainer and release authority, quorum one.
   Artifact retention remains a separate delivery matter.
-- Decided: desktop project container is the multi-member archive per the
-  PKG-17 contracts (`DEC-028`, 2026-06-11), named `.opsproj` /
-  "OpenPipeStress Project Package" by the `DEC-057` naming rider.
+- Decided: the desktop's portable project package is to be the multi-member
+  archive per the PKG-17 contracts (`DEC-028`, 2026-06-11), named `.opsproj` /
+  "OpenPipeStress Project Package" by the `DEC-057` naming rider; it is not
+  provided in v1.0 (`docs/RELEASE_LIMITATIONS_v1.0.md`, LIM-045), and the
+  `.opsproj` file v1.0 writes is a report package, not a project.

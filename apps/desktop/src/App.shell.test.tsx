@@ -289,8 +289,7 @@ describe("the status chip policy through the product (§5.4)", () => {
     setTauriRuntime(true);
     act(() => nativeMenuCommand("analyze.rule-checks"));
     const solvePage = screen.getByTestId("workspace-section-solve");
-    // Rule checks read full rows (C2): their copy loads on request, never at the solve's first paint.
-    fireEvent.click(within(solvePage).getByTestId("c2-result-load"));
+    // Rule checks read the held result by its handle: no full copy is loaded for them.
     fireEvent.click(await within(solvePage).findByTestId("rule-check-load-demo"));
     await within(solvePage).findByTestId("rule-check-binding-plan");
     fireEvent.click(within(solvePage).getByTestId("rule-check-run"));
@@ -413,12 +412,12 @@ describe("views, stages and mounted panels", () => {
     expect(surfaces).toHaveAttribute("data-view", "both");
   });
 
-  it("keeps the five project controls findable by role and name while the Project page is closed, and opens them on it", async () => {
+  it("keeps the Project page's buttons findable by role and name while the page is closed, and opens them on it", async () => {
     await renderShell();
-    const names = [/^Create local$/, /^New blank$/, /^Open local$/, /^List local$/, /^Save local$/];
+    const names = [/^New$/, /^Open…$/, /^Save$/];
     expect(screen.getByTestId("workspace-dock")).toHaveClass("collapsed");
     for (const name of names) expect(screen.getByRole("button", { name })).toBeInTheDocument();
-    expect(screen.getByTestId("open-local-project")).toHaveAccessibleName("Open local");
+    expect(screen.getByTestId("project-save")).toHaveAccessibleName("Save");
     act(() => nativeMenuCommand("view.section.project"));
     const controls = screen.getByLabelText("Local project controls");
     expect(controls).not.toHaveClass("inactive");
@@ -470,16 +469,50 @@ describe("the toolbar band", () => {
     expect(toggle).toHaveAttribute("aria-expanded", "true");
     expect(reason()).toBe("The inspector is always docked in Model view");
     expect(screen.queryByTestId("inspector-close")).not.toBeInTheDocument();
+  });
 
-    for (const testId of ["toggle-agent", "agent-strip-open"]) {
-      const control = screen.getByTestId(testId);
-      expect(control).toHaveAttribute("aria-disabled", "true");
-      expect(control).not.toBeDisabled();
-      control.focus();
-      expect(control).toHaveFocus();
-      expect(document.getElementById(control.getAttribute("aria-describedby")!)).toHaveTextContent("Agent: not available yet");
-      expect(control).toHaveAttribute("title", "Agent: not available yet");
+  it("opens the embedded agent on Review changes' Agent tab from the agent strip, its one Agent control, pressed while it is shown", async () => {
+    await renderShell();
+    // The toolbar has no Agent button: the strip's control is the one.
+    expect(screen.queryByTestId("toggle-agent")).not.toBeInTheDocument();
+    expect(within(screen.getByTestId("workspace-toolbar")).queryByRole("button", { name: "Agent" })).not.toBeInTheDocument();
+    const agent = screen.getByTestId("agent-strip-open");
+    expect(agent).not.toBeDisabled();
+    expect(agent).not.toHaveAttribute("aria-disabled");
+    expect(agent).not.toHaveAttribute("aria-describedby");
+    expect(agent).toHaveAttribute("title", "Agent");
+    expect(agent).toHaveAttribute("aria-pressed", "false");
+    fireEvent.click(rail("loads"));
+    fireEvent.click(agent);
+    expect(rail("model")).toHaveAttribute("aria-current", "page");
+    expect(screen.getByTestId("workspace-section-operations")).not.toHaveClass("inactive");
+    expect(screen.getByTestId("operation-tab-agent")).toHaveAttribute("aria-pressed", "true");
+    expect(agent).toHaveAttribute("aria-pressed", "true");
+    // Another tab of Review changes, or another stage, is not the agent: the button is released.
+    fireEvent.click(screen.getByTestId("operation-tab-review"));
+    expect(agent).toHaveAttribute("aria-pressed", "false");
+    fireEvent.click(agent);
+    expect(agent).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(rail("loads"));
+    expect(agent).toHaveAttribute("aria-pressed", "false");
+  });
+
+  it("lists in the View menu only the sections the rail and the stage tabs do not reach in every state", async () => {
+    await renderShell();
+    fireEvent.click(screen.getByTestId("menu-view"));
+    for (const id of ["view.tree", "view.section.operations", "view.section.loads"]) {
+      expect(screen.queryByTestId(`menu-item-${id}`)).not.toBeInTheDocument();
     }
+    for (const id of ["libraries", "rule-packs", "solve", "results", "report", "project", "exports", "evidence"]) {
+      expect(screen.getByTestId(`menu-item-view.section.${id}`)).toBeInTheDocument();
+    }
+    expect(screen.getByTestId("menu-item-view.close-panels")).toHaveTextContent("Close Page");
+    // The removed items' commands are still accepted from a native menu event.
+    fireEvent.click(screen.getByTestId("menu-view"));
+    act(() => nativeMenuCommand("view.section.loads"));
+    expect(rail("loads")).toHaveAttribute("aria-current", "page");
+    act(() => nativeMenuCommand("view.section.operations"));
+    expect(screen.getByTestId("workspace-section-operations")).not.toHaveClass("inactive");
   });
 
   it("carries the pending-change count on the Model stage's Review changes tab and names the stage on the rail", async () => {
@@ -807,7 +840,7 @@ describe("New Blank starts a fresh shell context", () => {
     await waitFor(() => expect(completeCreate).toBeDefined());
     act(() => nativeMenuCommand("file.open-local"));
     expect(invokeMock.mock.calls.some(([command]) => command === "open_local_project")).toBe(false);
-    expect(screen.getByTestId("open-local-project")).toBeDisabled();
+    expect(screen.getByTestId("project-save")).toBeDisabled();
     expect(workspace).toHaveAttribute("data-stage", "loads");
     expect(workspace).toHaveAttribute("data-view", "table");
     expect(rail("loads")).toHaveAttribute("aria-current", "page");
@@ -833,7 +866,7 @@ describe("New Blank starts a fresh shell context", () => {
     expect(workspace).toHaveAttribute("data-stage", "model");
     expect(workspace).toHaveAttribute("data-view", "both");
     expect(rail("model")).toHaveAttribute("aria-current", "page");
-    expect(screen.getByTestId("open-local-project")).toBeEnabled();
+    expect(screen.getByTestId("project-save")).toBeEnabled();
   });
 
 });

@@ -132,6 +132,26 @@ pub(crate) mod gate {
         }
     }
 }
+/// DEL-04-07's pool contract for [`run`]: the live bytes when it releases its
+/// leases, marked on the thread that ran it (`ingress::counting::phase_mark`), so
+/// that a test measuring `run` reads what was allocated after the release.
+pub(crate) mod released {
+    use std::cell::Cell;
+    std::thread_local! {
+        static AT: Cell<Option<i64>> = const { Cell::new(None) };
+    }
+    pub(crate) fn mark() {
+        let (live, _) = crate::ingress::counting::phase_mark();
+        AT.with(|at| at.set(Some(live)));
+    }
+    /// The live bytes at the release and the peak live bytes since it, read on
+    /// the same thread after `run` returned (inside the same measure).
+    pub(crate) fn since() -> Option<(i64, i64)> {
+        let at = AT.with(|at| at.take())?;
+        let (_, peak) = crate::ingress::counting::phase_mark();
+        Some((at, peak))
+    }
+}
 fn invalid_message(error: CommandError<String>) -> String {
     match error {
         CommandError::Ingress(SolveJobError::InvalidRequest { message }) => message,
@@ -614,7 +634,7 @@ fn the_parse_lease_is_capped_at_the_12_gib_default() {
     use crate::memory_pool::DEFAULT_INVOCATION_BUDGET_BYTES;
     assert_eq!(DEFAULT_INVOCATION_BUDGET_BYTES, 12 * GIB);
     let host = ScriptedHost::with(Some(256 * GIB), Some(1024 * GIB), PressureLevel::Normal);
-    let registry = SolveJobRegistry::new(MemoryPool::with_timing(host, Duration::from_millis(5), Duration::from_millis(40), Duration::from_millis(5)));
+    let registry = SolveJobRegistry::new(MemoryPool::with_timing(host, Duration::from_millis(5), Duration::from_millis(40), Duration::from_millis(5))).expect("the registry is constructed");
     let cap = |registry: &SolveJobRegistry, bytes: u64| match registry.acquire_result_parse(bytes) {
         Ok(lease) => Ok(lease.bytes()),
         Err(SolveJobError::ResourceUnavailable { refusal, .. }) => Err(refusal),
@@ -684,7 +704,7 @@ fn diagnostics_are_admitted_before_they_allocate() {
 fn the_args_lease_is_capped_at_the_12_gib_default() {
     use crate::memory_pool::test_host::GIB;
     let host = ScriptedHost::with(Some(256 * GIB), Some(1024 * GIB), PressureLevel::Normal);
-    let registry = SolveJobRegistry::new(MemoryPool::with_timing(host, Duration::from_millis(5), Duration::from_millis(40), Duration::from_millis(5)));
+    let registry = SolveJobRegistry::new(MemoryPool::with_timing(host, Duration::from_millis(5), Duration::from_millis(40), Duration::from_millis(5))).expect("the registry is constructed");
     let admitted = |bytes: u64| match registry.acquire_interactive_ingress_capped(bytes) {
         Ok(lease) => Ok(lease.bytes()),
         Err(SolveJobError::ResourceUnavailable { refusal, .. }) => Err(refusal),

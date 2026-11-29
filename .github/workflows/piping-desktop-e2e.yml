@@ -1,4 +1,7 @@
 name: Piping Desktop E2E
+# The product suites of the full run of main (DEL-10-04 REQ-002): called by nightly-full-ci.yml, and dispatchable. No
+# pull request runs it. With no candidate diff every selection is full; the candidate-only steps (result reuse, the
+# registered-build call) do not start.
 
 on:
   workflow_call:
@@ -12,9 +15,8 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: piping-desktop-e2e-${{ github.event.pull_request.number || github.event.merge_group.head_ref || github.ref }}
-  # Do not queue stale candidates ahead of the current PR head. Merge-queue
-  # groups each have their own group and are never cancelled here.
+  # A run of the full suite has a group of its own (the caller's run id), so no waiting run of main is replaced.
+  group: piping-desktop-e2e-${{ github.event.pull_request.number || github.event.merge_group.head_ref || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 env:
   CI: "true"
@@ -583,7 +585,7 @@ jobs:
 
   desktop-e2e:
     name: Desktop E2E (source mode)
-    needs: [selection, product, desktop, desktop-rust, numerical, python-product, retained-registration]
+    needs: [selection, product, desktop, desktop-rust, numerical, python-product, retained-registration, browser-matrix]
     if: always()
     runs-on: ubuntu-latest
     steps:
@@ -623,6 +625,13 @@ jobs:
         run: |
           echo "retained-registration: required=$REGISTRATION result=$RESULT"
           if [ "$REGISTRATION" = true ]; then test "$RESULT" = success; else test "$REGISTRATION" = false && test "$RESULT" = skipped; fi
+      - name: Require the broad browser matrix on a full run
+        env:
+          EVENT: ${{ github.event_name }}
+          RESULT: ${{ needs.browser-matrix.result }}
+        run: |
+          echo "browser-matrix: event=$EVENT result=$RESULT"
+          if [ "$EVENT" = schedule ] || [ "$EVENT" = workflow_dispatch ]; then test "$RESULT" = success; else test "$RESULT" = skipped; fi
       - name: Download successful Python shard markers
         if: needs.selection.outputs.python_mode == 'full'
         uses: actions/download-artifact@v4

@@ -7,6 +7,7 @@ import {
   confirmProjectUnits,
   ensureInspectorExpanded,
   expectTreeEntity,
+  openStorageRecord,
   openWorkspaceSection,
   selectCompactOption,
   selectTreeEntity,
@@ -22,7 +23,7 @@ import {
 const P = "invented_wp3_ui_acceptance_input";
 
 async function modelHash(page: Page): Promise<string> {
-  await openWorkspaceSection(page, "project");
+  await openStorageRecord(page);
   const intent = page.getByTestId("project-validation-export-link-local-private-intent");
   if (!await intent.isChecked()) await intent.check();
   const link = page.getByTestId("project-validation-export-link");
@@ -74,7 +75,8 @@ test("blank load/reference model: author support motion, a thermal state and a m
   await expect(page.getByTestId("load-state-inputs")).toHaveCount(0);
 
   await openWorkspaceSection(page, "project");
-  await page.getByRole("button", { name: "Blank load/reference model", exact: true }).click();
+  await page.getByTestId("project-new").click();
+  await page.getByTestId("project-units-dialog").getByTestId("project-units-kind-load-state").check();
   await confirmProjectUnits(page);
   await expect(page.getByTestId("local-project-message")).toContainText("Created blank local load/reference-state model 0.9.0 document");
 
@@ -216,17 +218,28 @@ test("blank load/reference model: author support motion, a thermal state and a m
   // Solve is withheld, naming the findings, while a solve-blocking finding stands
   // (DEL-07-07 REQ-008). This exact-profile model has no explicit corrosion allowance
   // on its member and no pressure-region declaration on its case, so the model checks
-  // name both and no job starts.
+  // name both and no job starts. The desktop runs the model checks by itself after
+  // each applied edit (DEL-04-06 REQ-013), so Solve is already withheld, naming the
+  // findings, before anyone presses it.
   await openWorkspaceSection(page, "solve");
   const run = page.getByTestId("run-mechanics-preview");
-  await run.click();
-  await expect(run).toHaveAttribute("aria-disabled", "true");
-  await expect(run).toHaveText("Run mechanics preview (withheld)");
   const withheld = page.getByTestId("solve-withheld-notice");
-  await expect(withheld.getByTestId("solve-withheld-summary")).toContainText("2 solve-blocking findings stand for this model.");
-  await expect(withheld.getByTestId("model-check-EXACT_PRESSURE_CORROSION_ALLOWANCE_REQUIRED")).toBeVisible();
-  await expect(withheld.getByTestId("model-check-EXACT_PRESSURE_REGIONS_REQUIRED")).toBeVisible();
-  await expect(page.getByTestId("solve-job-summary")).toContainText("state=not_started");
+  const expectWithheld = async () => {
+    await expect(run).toHaveAttribute("aria-disabled", "true");
+    await expect(run).toHaveText("Run mechanics preview (withheld)");
+    await expect(withheld.getByTestId("solve-withheld-summary")).toContainText("2 solve-blocking findings stand for this model.");
+    await expect(withheld.getByTestId("model-check-EXACT_PRESSURE_CORROSION_ALLOWANCE_REQUIRED")).toBeVisible();
+    await expect(withheld.getByTestId("model-check-EXACT_PRESSURE_REGIONS_REQUIRED")).toBeVisible();
+    await expect(page.getByTestId("solve-job-summary")).toContainText("state=not_started");
+  };
+  await expectWithheld();
+  // The withheld control stays operable (aria-disabled, not disabled), so a person can
+  // still press it. Playwright's click refuses an aria-disabled element, so it is
+  // pressed from the keyboard. The request is withheld again and no job starts.
+  await run.focus();
+  await expect(run).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expectWithheld();
   // The withheld Solve opens the Issues drawer with its Model checks; close it before
   // authoring, since it lies over the workspace.
   const issues = page.getByTestId("issues-home");
@@ -252,7 +265,11 @@ test("blank load/reference model: author support motion, a thermal state and a m
   await ensureInspectorExpanded(page);
   const propertiesTab = page.getByTestId("property-inspector").getByRole("tab", { name: "Properties", exact: true });
   if (await propertiesTab.getAttribute("aria-selected") !== "true") await propertiesTab.click();
+  // The material's constitutive inputs sit in its closed "Temperature-dependent
+  // properties" line, which opens in place (the inspector at rest, PR 556).
+  await openLoadsDisclosure(page.getByTestId("property-inspector"), "inspector-temperature-details");
   const constitutive = page.getByRole("region", { name: "Exact material constitutive inputs", exact: true });
+  await expect(constitutive).toBeVisible();
   await constitutive.getByLabel("Constitutive basis", { exact: true }).selectOption("homogeneous_isotropic_E_nu_v1");
   await constitutive.getByLabel("Elastic modulus E value", { exact: true }).fill("200000000000");
   await constitutive.getByLabel("Elastic modulus E unit", { exact: true }).fill("Pa");
@@ -264,11 +281,11 @@ test("blank load/reference model: author support motion, a thermal state and a m
   const loadsPage = await openWorkspaceSection(page, "loads");
   await openLoadsDisclosure(loadsPage, "load-case-section-pressure");
   const regions = loadsPage.getByRole("region", { name: "Case pressure regions", exact: true });
-  await expect(regions).toContainText("No pressure-region declaration has been applied.");
-  await regions.getByRole("button", { name: "Queue explicit empty pressure regions", exact: true }).click();
+  await expect(regions).toContainText("This case has not been given pressure regions.");
+  await regions.getByRole("button", { name: "Queue no pressure regions for this case", exact: true }).click();
   await applyQueued(page);
   await openWorkspaceSection(page, "loads");
-  await expect(regions).toContainText("0 applied regions.");
+  await expect(regions).toContainText("This case has no pressure regions.");
   const solvableHash = await modelHash(page);
   expect(solvableHash).not.toBe(afterHash);
 

@@ -1,7 +1,8 @@
 name: retained-registration-rust
 # The registered build's Rust tests (docs/CI_STRATEGY.md, "Retained registration drift check"), called by the
-# dispatched drift check and by the product workflow for a pull request that changes the pricing tool or the
-# registration. The core/product_physics tests that branch on the registered build (retained_facade_tests::registered())
+# dispatched drift check (retained-drift-check.yml), which is how a pull request that changes the pricing tool or the
+# registration runs it on its reviewed head. The product workflow's call of it is for a candidate diff and so never
+# starts now that no pull request runs that workflow. The core/product_physics tests that branch on the registered build (retained_facade_tests::registered())
 # run with OPS_RETAINED_DRIFT_CHECK set, which requires the registered identity (aarch64-apple-darwin, Rust 1.97.1,
 # debug, no RUSTFLAGS) and its reviewed inputs and reader layouts. Elsewhere those tests assert the Stale branch.
 # --no-fail-fast runs every test binary, so the red or green covers both.

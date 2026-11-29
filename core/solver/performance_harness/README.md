@@ -196,7 +196,9 @@ memory bound.
     `sample` stack snapshot every 2 s, and whenever the footprint has grown by 512 MiB. Each
     snapshot records the top call paths, reduced to product frames. Its timings are not
     measurements. A run id starting `model-checks-` (subset `model-checks`; `criterion` includes
-    the 2,000-node ones) runs the driver's `--model-checks` invocation;
+    the 2,000-node ones) runs the driver's `--model-checks` invocation. The legacy `criterion`
+    subset selects only the 2,000-node rows; criterion 9 uses the desktop whole clock over the
+    base-machine size series selected for each profile;
   - `--packet` writes the compact packet.
 
   Each record names the footprint readings its classification compared with the budget

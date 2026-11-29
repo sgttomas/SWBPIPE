@@ -4,25 +4,17 @@ name: Piping Windows read script
 # by digest through `cmd /c` and Windows PowerShell 5.1, against named jobs the test creates and closes, with three
 # controls that must fail. ARM64 (windows-11-arm, the deployed guest's architecture) and x64 (windows-2025).
 #
-# Supplemental evidence that reports beside the required `harness` check: `harness` does not wait on these jobs, and
-# the repository's required-check setting is unchanged. It shows the script's own behaviour on the runner only; it
+# Supplemental evidence, separate from the required `harness` check; the repository's required-check setting is
+# unchanged. It shows the script's own behaviour on the runner only; it
 # does not establish any guest's deployed bytes, transport, identity, permissions, namespace visibility or job state.
+# Not a pull-request check (DEL-10-04 REQ-017): the scheduled full run of main calls this workflow
+# (nightly-full-ci.yml) and reports its failure through the `nightly` issue, and it can be dispatched on a named
+# head, which is how a Windows change gets hosted Windows evidence before it merges. It is separate from `harness`.
 on:
-  pull_request:
-    paths:
-      - core/handoff/caepipe_external/guest/Read-SwbpipeGuest.ps1
-      - core/handoff/caepipe_external/harness.py
-      - tests/test_caepipe_read_script_windows.py
-      - .github/workflows/piping-windows-read-script.yml
-      - .gitattributes
+  workflow_call:
   workflow_dispatch:
-
 permissions:
   contents: read
-concurrency:
-  group: piping-windows-read-script-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
-
 jobs:
   read-script:
     name: Windows read script (${{ matrix.arch }})
@@ -45,7 +37,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          ref: ${{ github.sha }}
           persist-credentials: false
           # Historical execution records are not inputs and include paths beyond Windows MAX_PATH.
           sparse-checkout: |
@@ -54,7 +46,7 @@ jobs:
           sparse-checkout-cone-mode: false
       - name: Verify candidate and native architecture
         env:
-          EXPECTED_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+          EXPECTED_HEAD: ${{ github.sha }}
           EXPECTED_ARCH: ${{ matrix.arch }}
         run: |
           if (-not $IsWindows -or (git rev-parse HEAD) -ne $env:EXPECTED_HEAD) { throw 'wrong checkout candidate' }

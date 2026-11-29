@@ -19,67 +19,134 @@ def test_changes_to_hosted_workflows_select_their_structural_tests():
         assert "software_workflow" in selection["checks"]
 
 
-def test_every_pr_reaches_single_required_aggregate_and_reusable_products():
-    root = workflow('governance-harness.yml')
-    # The defaults, and ready_for_review, which runs the product jobs once a draft is marked ready.
-    assert root['on']['pull_request'] == {'types': ['opened', 'synchronize', 'reopened', 'ready_for_review']}
-    # The merge queue runs the same aggregate on its temporary merge commit.
-    assert root['on']['merge_group'] == {'types': ['checks_requested']}
-    assert set(root['on']) == {'pull_request', 'merge_group', 'workflow_dispatch'}
-    assert 'schedule' not in root['on']
-    assert 'push' not in root['on']  # no duplicate post-merge product run
-    jobs = root['jobs']
-    assert jobs['harness']['if'] == 'always()'
-    assert set(jobs['harness']['needs']) == {'changes', 'repository-checks', 'piping'}
-    for name in ('repository-checks', 'piping'):
-        assert jobs[name]['needs'] == 'changes'
-    assert jobs['repository-checks']['if'] == "needs.changes.outputs.mode == 'product'"
-    assert jobs['piping']['if'] == ("needs.changes.outputs.mode == 'product' && "
-                                    "!(github.event_name == 'pull_request' && github.event.pull_request.draft)")
-    for job, name in [('piping', 'piping-desktop-e2e.yml')]:
-        config = workflow(name)
-        assert 'workflow_call' in config['on']
-        assert 'workflow_dispatch' in config['on']
-        assert 'pull_request' not in config['on']
-        assert 'merge_group' not in config['on']  # reached only through the caller
-        assert 'schedule' not in config['on']
-        assert jobs[job]['uses'] == f'./.github/workflows/{name}'
-        assert 'if' not in config['jobs']['selection']
-
 
 HEAD_REF = '${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha || github.sha }}'
-BASE_REF = '${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}'
+BASE_REF = '${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}'
+PRODUCT_JOBS = ('safety', 'desktop-build', 'desktop-rust', 'crate-check')
+WINDOWS = ('piping-windows-core.yml', 'piping-windows-arena-probe.yml', 'piping-windows-runner-startup-probe.yml',
+           'piping-windows-read-script.yml', 'piping-windows-worker-fixture.yml')
+# What runs a product test suite (DEL-10-04 REQ-002): none may appear in a step of `harness`.
+PRODUCT_TEST_COMMANDS = ('cargo test', 'npm test', 'vitest', 'playwright', 'test:e2e', '-m pytest', 'numerical_ci.py',
+                         'python_ci.py', 'node --test')
 
 
-def test_merge_group_candidate_is_checked_out_and_selected_as_a_pull_request():
-    """Every checkout and selection names the queue's merge commit and base
-    where it names a pull request's head and base."""
-    for name in ('governance-harness.yml', 'piping-desktop-e2e.yml'):
-        text = (ROOT / '.github/workflows' / name).read_text()
-        for pr_only in ('${{ github.event.pull_request.head.sha || github.sha }}',
-                        'BASE: ${{ github.event.pull_request.base.sha }}\n',
-                        '${{ github.event.pull_request.base.sha || github.event.before }}'):
-            assert pr_only not in text, (name, pr_only)
-        selections = 0
-        for job in workflow(name)['jobs'].values():
-            for step in job.get('steps', []):
-                if str(step.get('uses', '')).startswith('actions/checkout@'):
-                    assert step['with']['ref'] == HEAD_REF, (name, step)
-                if '--event "$EVENT"' in step.get('run', ''):
-                    selections += 1
-                    assert step['env'] == {'EVENT': '${{ github.event_name }}', 'BASE': BASE_REF, 'HEAD': HEAD_REF}
-        assert selections == {'governance-harness.yml': 2, 'piping-desktop-e2e.yml': 1}[name]
-    # The repository checks take one base. `github.event.before`, which their documents and conflict steps
-    # once also named, is unreachable on these three events: a pull request and a queue group always carry a
-    # base, and workflow dispatch has no `before`. Its HEAD^1 fallback is the script's (test_repository_checks.py).
-    assert 'github.event.before' not in (ROOT / '.github/workflows/governance-harness.yml').read_text()
+def runs(config):
+    return [step.get('run', '') for job in config['jobs'].values() for step in job.get('steps', [])]
 
 
-def test_merge_group_runs_neither_cancel_nor_are_cancelled():
-    for name, prefix in [('governance-harness.yml', 'governance-harness'), ('piping-desktop-e2e.yml', 'piping-desktop-e2e')]:
-        concurrency = workflow(name)['concurrency']
-        assert concurrency['group'] == prefix + '-${{ github.event.pull_request.number || github.event.merge_group.head_ref || github.ref }}'
-        assert concurrency['cancel-in-progress'] == "${{ github.event_name == 'pull_request' }}"
+def test_harness_starts_on_pull_requests_queues_pushes_to_main_and_dispatch():
+    """DEL-10-04 REQ-012, REQ-019 (VER-002, VER-013): what `harness` starts on."""
+    root = workflow('governance-harness.yml')
+    assert set(root['on']) == {'pull_request', 'merge_group', 'push', 'workflow_dispatch'}
+    # Every pull-request activity GitHub starts by default; a draft runs the same lean check.
+    assert root['on']['pull_request'] == ''
+    assert root['on']['merge_group'] == {'types': ['checks_requested']}
+    assert root['on']['push'] == {'branches': ['main']}
+    assert 'schedule' not in root['on']
+    assert root['env'] == {'HEAD_SHA': HEAD_REF, 'BASE_SHA': BASE_REF}
+
+
+def test_harness_runs_no_product_test_suite_and_calls_no_workflow():
+    """REQ-012: the safety scans, the desktop build and type-check and the compile checks; no product suite."""
+    root = workflow('governance-harness.yml')
+    jobs = root['jobs']
+    assert set(jobs) == {'changes', *PRODUCT_JOBS, 'harness'}
+    assert not [name for name, job in jobs.items() if 'uses' in job]
+    for run in runs(root):
+        for command in PRODUCT_TEST_COMMANDS:
+            assert command not in run, (command, run)
+    by_name = {job: {s.get('name'): s for s in jobs[job]['steps']} for job in jobs}
+    assert by_name['safety']['Safety scans']['run'] == (
+        'python3 tools/ci/repository_checks.py --route product --event "$EVENT" --base "$BASE_SHA" --head "$HEAD_SHA"')
+    assert by_name['changes']['Safety scans']['run'] == (
+        'python3 tools/ci/repository_checks.py --route documentation --event "$EVENT" --base "$BASE_SHA" --head "$HEAD_SHA"')
+    assert by_name['changes']['Safety scans']['if'] == "steps.classify.outputs.mode == 'documentation'"
+    assert by_name['changes']['Parsers, boundary guard and the checks the changed documents feed']['run'] == (
+        'python3 tools/software_workflow/documentation_ci.py verify --plan documentation-ci-plan.json')
+    build = jobs['desktop-build']
+    assert build['runs-on'] == 'ubuntu-24.04'
+    assert {'uses': './.github/actions/setup-piping-e2e', 'with': {'build-only': 'true'}} in build['steps']
+    assert by_name['desktop-build']['Type-check and build the desktop (tsc -b, vite build)']['run'] == 'npm run build:desktop'
+    assert json.loads((ROOT / 'apps/desktop/package.json').read_text())['scripts']['build'] == 'tsc -b && vite build'
+    assert jobs['desktop-rust']['runs-on'] == 'macos-26'
+    assert by_name['desktop-rust']['Compile-check the desktop host and its tests']['run'] == (
+        'cargo check --locked --tests --manifest-path apps/desktop/src-tauri/Cargo.toml')
+    assert by_name['crate-check']['Compile-check every crate']['run'] == 'python3 tools/ci/crate_check.py --run'
+
+
+def test_every_checkout_is_the_candidate_and_build_jobs_leave_out_execution():
+    """REQ-013: the build jobs check out the tree without `execution/` and without document-route Markdown; the scans
+    that read them have the whole tree."""
+    import sys
+    sys.path.insert(0, str(ROOT / 'tools/software_workflow'))
+    from documentation_ci import BUILD_SPARSE_CHECKOUT
+    jobs = workflow('governance-harness.yml')['jobs']
+    for name, job in jobs.items():
+        [checkout] = [s for s in job['steps'] if str(s.get('uses', '')).startswith('actions/checkout@')]
+        expected = '${{ github.sha }}' if name == 'report' else '${{ env.HEAD_SHA }}'
+        assert checkout['with']['ref'] == expected, name
+        sparse = checkout['with'].get('sparse-checkout', '').split()
+        if name in ('desktop-build', 'desktop-rust', 'crate-check'):
+            # Exactly the patterns the route rule is tested against (test_documentation_ci.py), so a build that reads
+            # execution/ or document-route Markdown fails in the pull request that adds the reader.
+            assert sparse == list(BUILD_SPARSE_CHECKOUT), name
+            assert checkout['with']['sparse-checkout-cone-mode'] == 'false', name
+        elif name in ('changes', 'safety'):
+            assert sparse == [], name
+
+
+def expression(text, context):
+    """A job or step `if` as GitHub evaluates it, for context names, quoted strings, `==`, `!`, `&&`, `||` and
+    parentheses. A missing property is null; `&&` and `||` return an operand; null, '' and false are false."""
+    import re
+    assert re.fullmatch(r"[A-Za-z_.'=&|()!/ -]*", text), text
+    names = re.sub(r"(?<!')\b((?:github|needs|steps)(?:\.[\w-]+)+)", lambda name: f"lookup({name.group(1)!r})", text)
+    names = re.sub(r"!(?!=)", " not ", names).replace('&&', ' and ').replace('||', ' or ')
+    names = names.replace('always()', 'True')
+    return eval(names, {'__builtins__': {}}, {'lookup': context.get})
+
+
+def test_the_route_s_jobs_and_harness_result_for_invented_outcomes():
+    """VER-002: through the workflow's own conditions and its aggregate step, every event x route x job outcome.
+    `harness` is green only when every job of the route ran and passed; a failed, cancelled, skipped or missing job,
+    or a route job that ran on the document route, fails it. The expected verdicts are REQ-012's, written here."""
+    import os
+    import subprocess
+    import sys
+    sys.path.insert(0, str(ROOT / 'tools/software_workflow'))
+    import documentation_ci
+    assert documentation_ci.PRODUCT_JOBS == PRODUCT_JOBS
+    jobs = workflow('governance-harness.yml')['jobs']
+    harness = jobs['harness']
+    assert harness['if'] == 'always()' and set(harness['needs']) == {'changes', *PRODUCT_JOBS}
+    [aggregate] = [s for s in harness['steps'] if 'run' in s]
+    assert aggregate['run'] == 'python3 tools/software_workflow/documentation_ci.py aggregate'
+    assert aggregate['env'] == {'RESULTS': '${{ toJSON(needs) }}'} and 'if' not in aggregate
+
+    def green(results):
+        return subprocess.run(['bash', '-c', aggregate['run']], cwd=ROOT, capture_output=True,
+                              env={**os.environ, 'RESULTS': json.dumps(results)}).returncode == 0
+    for event in ('pull_request', 'merge_group', 'push', 'workflow_dispatch'):
+        for mode in ('documentation', 'product'):
+            context = {'github.event_name': event, 'needs.changes.outputs.mode': mode}
+            ran = {name: bool(expression(jobs[name]['if'], context)) for name in PRODUCT_JOBS}
+            assert all(ran.values()) == (mode == 'product') and any(ran.values()) == (mode == 'product')
+            base = {'changes': {'result': 'success', 'outputs': {'mode': mode}},
+                    **{name: {'result': 'success' if ran[name] else 'skipped'} for name in PRODUCT_JOBS}}
+            assert green(base), (event, mode)
+            for name in PRODUCT_JOBS:
+                for outcome in ('failure', 'cancelled', 'skipped', 'success'):
+                    if outcome == base[name]['result']:
+                        continue
+                    assert not green({**base, name: {'result': outcome}}), (event, mode, name, outcome)
+                missing = dict(base)
+                del missing[name]
+                assert not green(missing)
+            for outcome in ('failure', 'cancelled', 'skipped'):
+                assert not green({**base, 'changes': {**base['changes'], 'result': outcome}})
+            for outputs in ({}, {'mode': 'invalid'}, None):
+                assert not green({**base, 'changes': {'result': 'success', 'outputs': outputs}})
+    assert not green([]) and not green({})
 
 
 def concurrency_group(expression, github):
@@ -97,231 +164,188 @@ def concurrency_group(expression, github):
     return re.sub(r"\$\{\{(.*?)\}\}", value, expression)
 
 
-def test_full_runs_of_main_share_one_group_and_candidate_groups_are_unchanged():
-    """Runs of main go one at a time, so a scheduled skip is only ever decided
-    from a finished run (nightly_ci.py relies on this)."""
-    a = 'a' * 40
-    main = {'ref': 'refs/heads/main'}
-    pull = {'event_name': 'pull_request', 'ref': 'refs/pull/7/merge', 'sha': a, 'event.pull_request.number': 7}
-    queue = {'event_name': 'merge_group', 'ref': 'refs/heads/gh-readonly-queue/main/pr-7-x', 'sha': a,
-             'event.merge_group.head_ref': 'refs/heads/gh-readonly-queue/main/pr-7-x'}
-    product = workflow('piping-desktop-e2e.yml')['concurrency']['group']
-    nightly = workflow('nightly-full-ci.yml')['concurrency']
-    assert nightly['cancel-in-progress'] == 'false'
-    report = workflow('nightly-full-ci.yml')['jobs']['report']['concurrency']
-    assert report['cancel-in-progress'] == 'false'
-    groups = set()
-    for event in ('schedule', 'workflow_dispatch'):
-        scheduled = {**main, 'event_name': event, 'sha': a}
-        groups.add(concurrency_group(product, scheduled))
-        assert concurrency_group(product, scheduled) == 'piping-desktop-e2e-refs/heads/main'
-        assert concurrency_group(nightly['group'], scheduled) == 'nightly-full-ci-refs/heads/main'
-    # A pull request and a merge-queue group keep the groups they had, in both candidate workflows,
-    # and a pull-request run is still the only kind that cancels its predecessor.
+def test_pull_requests_cancel_stale_runs_and_no_waiting_run_of_main_is_replaced():
+    """GitHub keeps one waiting run per concurrency group and cancels it when another arrives (round-1 finding T4).
+    A pull request's newer head may replace its older run; every other run of `harness` and of the product suites
+    has a group of its own, and the full run has none, so no verdict on main is lost that way."""
+    a, b = 'a' * 40, 'b' * 40
     harness = workflow('governance-harness.yml')['concurrency']
-    assert concurrency_group(product, pull) == 'piping-desktop-e2e-7'
+    pull = {'event_name': 'pull_request', 'ref': 'refs/pull/7/merge', 'sha': a, 'event.pull_request.number': 7, 'run_id': 1}
+    queue = {'event_name': 'merge_group', 'ref': 'refs/heads/gh-readonly-queue/main/pr-7-x', 'sha': a, 'run_id': 2,
+             'event.merge_group.head_ref': 'refs/heads/gh-readonly-queue/main/pr-7-x'}
     assert concurrency_group(harness['group'], pull) == 'governance-harness-7'
-    assert concurrency_group(product, queue) == 'piping-desktop-e2e-refs/heads/gh-readonly-queue/main/pr-7-x'
     assert concurrency_group(harness['group'], queue) == 'governance-harness-refs/heads/gh-readonly-queue/main/pr-7-x'
-    assert not {concurrency_group(product, pull), concurrency_group(product, queue)} & groups
-    cancel = workflow('piping-desktop-e2e.yml')['concurrency']['cancel-in-progress']
-    assert [concurrency_group(cancel, {'event_name': event}) for event in ('pull_request', 'merge_group', 'schedule')] == [
-        'True', 'False', 'False']
+    product = workflow('piping-desktop-e2e.yml')['concurrency']['group']
+    for group, prefix in ((harness['group'], 'governance-harness'), (product, 'piping-desktop-e2e')):
+        # Two pushes of one commit, two dispatches and a schedule of main: a group each.
+        runs = [{'event_name': event, 'ref': 'refs/heads/main', 'sha': sha, 'run_id': run_id}
+                for run_id, (event, sha) in enumerate((('push', a), ('push', a), ('push', b), ('workflow_dispatch', a),
+                                                       ('workflow_dispatch', a), ('schedule', a)), start=10)]
+        groups = [concurrency_group(group, run) for run in runs]
+        assert groups == [f'{prefix}-{run_id}' for run_id in range(10, 16)]
+    assert [concurrency_group(harness['cancel-in-progress'], {'event_name': event})
+            for event in ('pull_request', 'merge_group', 'push', 'workflow_dispatch')] == ['True', 'False', 'False', 'False']
+    assert 'concurrency' not in workflow('nightly-full-ci.yml')
+    for name in WINDOWS:
+        assert 'concurrency' not in workflow(name), name
 
 
-def test_merge_group_runs_exactly_the_pull_request_jobs():
-    # The broad browser matrix is a dispatch-only run; a queued candidate runs what its pull request ran.
-    matrix = workflow('piping-desktop-e2e.yml')['jobs']['browser-matrix']
-    assert matrix['if'] == "github.event_name != 'pull_request' && github.event_name != 'merge_group' && needs.selection.outputs.mode == 'full'"
+def bound_annular_paths():
+    registry = json.loads((ROOT / 'software-workflow.json').read_text())
+    [rule] = [rule for rule in registry['path_rules'] if rule['checks'] == ['annular-bend-reference']]
+    return [path for path in rule['paths'] if path != 'software-workflow.json'] + ['software-workflow.json']
 
 
-def test_full_runs_of_main_reuse_the_product_workflow_and_are_advisory():
+def test_no_other_workflow_running_product_tests_starts_on_a_pull_request():
+    """REQ-012, AC-002, VER-002: `harness` and the annular-bend reference check are the only workflows a pull request
+    starts, and the reference check starts on its bound paths alone."""
+    starters = {}
+    for path in sorted((ROOT / '.github/workflows').glob('*.yml')):
+        triggers = workflow(path.name)['on']
+        triggers = {triggers: ''} if isinstance(triggers, str) else triggers
+        assert 'pull_request_target' not in triggers, path.name
+        if 'pull_request' in triggers or 'merge_group' in triggers:
+            starters[path.name] = triggers
+    assert set(starters) == {'governance-harness.yml', 'annular-bend-reference.yml'}
+    annular = starters['annular-bend-reference.yml']
+    assert set(annular) == {'pull_request', 'workflow_dispatch'}
+    assert annular['pull_request'] == {'paths': bound_annular_paths()}
+
+
+def test_the_windows_workflows_leave_pull_requests_and_run_with_the_nightly():
+    """REQ-017, AC-014, VER-013: each Windows workflow is callable and dispatchable only; the scheduled full run
+    starts each, and its report reads each result."""
+    nightly = workflow('nightly-full-ci.yml')['jobs']
+    called = {job['uses'].rsplit('/', 1)[1]: name for name, job in nightly.items() if 'uses' in job}
+    for name in WINDOWS:
+        config = workflow(name)
+        assert set(config['on']) == {'workflow_call', 'workflow_dispatch'}, name
+        assert config['on']['workflow_call'] == '' and config['on']['workflow_dispatch'] == ''
+        assert 'harness' not in name and 'pull_request' not in (ROOT / '.github/workflows' / name).read_text()
+        job = called[name]
+        # Every night, whatever ran before: no job is conditional.
+        assert 'needs' not in nightly[job] and 'if' not in nightly[job]
+        assert job in nightly['verdict']['needs']
+    assert 'harness' not in ''.join(called.values())
+
+
+def test_full_runs_of_main_reuse_the_product_workflow_and_carry_the_regressions():
     nightly = workflow('nightly-full-ci.yml')
     # Nightly and by hand; never on a candidate and never on a push to main.
     assert nightly['on'] == {'schedule': [{'cron': '0 9 * * *'}], 'workflow_dispatch': ''}
     assert nightly['permissions'] == {'contents': 'read'}
     jobs = nightly['jobs']
-    assert set(jobs) == {'changed', 'full-suite', 'report'}
+    windows = {f"windows-{name[len('piping-windows-'):-4]}" for name in WINDOWS}
+    assert set(jobs) == {'full-suite', 'repository-regressions', 'verdict', *windows}
     # Neither the job ids nor the check names can be taken for the required `harness` context.
     for job_id, job in jobs.items():
-        assert 'harness' not in job_id.lower() and 'harness' not in job['name'].lower()
-        assert '${{' not in job['name']
-    assert jobs['changed']['permissions'] == {'contents': 'read', 'actions': 'read'}
-    [gate] = [s for s in jobs['changed']['steps'] if s.get('id') == 'decide']
-    assert gate['env'] == {'GH_TOKEN': '${{ github.token }}', 'EVENT': '${{ github.event_name }}', 'SHA': '${{ github.sha }}'}
-    assert gate['run'] == ('python3 tools/software_workflow/nightly_ci.py --event "$EVENT" --sha "$SHA" '
-                           '--workflow nightly-full-ci.yml')
-    assert jobs['changed']['outputs']['run'] == '${{ steps.decide.outputs.run }}'
+        assert 'harness' not in job_id.lower() and 'harness' not in job.get('name', '').lower()
+        assert '${{' not in job.get('name', '')
+    # Every night, whatever ran before (round-2 decision): no change check, no skip, no condition but the verdict's.
+    assert not (ROOT / 'tools/software_workflow/nightly_ci.py').exists()
+    for job_id, job in jobs.items():
+        assert 'if' not in job or job_id == 'verdict', job_id
+        assert 'needs' not in job or job_id == 'verdict', job_id
     full = jobs['full-suite']
-    assert full['needs'] == 'changed'
-    assert full['if'] == "needs.changed.outputs.run == 'true'"
-    # Reuse, not copies: the product workflow with full selection, keeping the routing suite in its Python shards.
+    # Reuse, not copies: the product workflow with full selection; the regressions job runs the routing suite.
     assert full['uses'] == './.github/workflows/piping-desktop-e2e.yml'
-    assert full['with'] == {'repository-checks-run': 'false'}
+    assert full['with'] == {'repository-checks-run': 'true'}
     assert 'steps' not in full and 'permissions' not in full and 'secrets' not in full
-    # The required harness gains no trigger and calls no nightly work.
-    harness = workflow('governance-harness.yml')
-    assert set(harness['on']) == {'pull_request', 'merge_group', 'workflow_dispatch'}
-    assert 'nightly' not in (ROOT / '.github/workflows/governance-harness.yml').read_text()
-    assert [name for name in harness['jobs'] if 'uses' in harness['jobs'][name]] == ['piping']
-    # The broad matrix runs on the full run's events and not on candidates.
-    matrix = workflow('piping-desktop-e2e.yml')['jobs']['browser-matrix']['if']
+    regressions = jobs['repository-regressions']
+    assert [s['run'] for s in regressions['steps'] if 'run' in s][-1] == 'python3 tools/ci/repository_checks.py --regressions'
+    # The nightly's checkouts are whole: its tests read documents.
+    for job in jobs.values():
+        for step in job.get('steps', []):
+            if str(step.get('uses', '')).startswith('actions/checkout@'):
+                assert 'sparse-checkout-cone-mode' not in step['with']
+    # The broad matrix runs on the full run's events, and the product workflow's aggregate requires its success
+    # there (round-3 finding T5): a skipped matrix cannot leave the full suite green.
+    import os
+    import subprocess
+    product_jobs = workflow('piping-desktop-e2e.yml')['jobs']
+    matrix = product_jobs['browser-matrix']['if']
+    aggregate = product_jobs['desktop-e2e']
+    assert 'browser-matrix' in aggregate['needs'] and aggregate['if'] == 'always()'
+    [gate] = [s for s in aggregate['steps'] if s.get('name') == 'Require the broad browser matrix on a full run']
+    assert gate['env'] == {'EVENT': '${{ github.event_name }}', 'RESULT': '${{ needs.browser-matrix.result }}'}
     for event in ('schedule', 'workflow_dispatch'):
-        assert f"'{event}'" not in matrix
-    # The product workflow selects from the caller's event.
-    [select] = [s for s in workflow('piping-desktop-e2e.yml')['jobs']['selection']['steps'] if s.get('id') == 'plan']
+        assert expression(matrix, {'github.event_name': event, 'needs.selection.outputs.mode': 'full'})
+        for result in ('success', 'failure', 'cancelled', 'skipped', ''):
+            passed = subprocess.run(['bash', '-e', '-c', gate['run']], capture_output=True,
+                                    env={**os.environ, 'EVENT': event, 'RESULT': result}).returncode == 0
+            assert passed == (result == 'success'), (event, result)
+    # The product workflow selects from the caller's event; it starts on nothing else.
+    product = workflow('piping-desktop-e2e.yml')
+    assert set(product['on']) == {'workflow_call', 'workflow_dispatch'}
+    [select] = [s for s in product['jobs']['selection']['steps'] if s.get('id') == 'plan']
     assert select['env']['EVENT'] == '${{ github.event_name }}' and '--event "$EVENT"' in select['run']
 
 
-def test_only_the_report_job_may_write_issues_and_it_interpolates_nothing_into_its_command():
-    text = (ROOT / '.github/workflows/nightly-full-ci.yml').read_text()
-    nightly = workflow('nightly-full-ci.yml')
-    report = nightly['jobs']['report']
-    # It runs whatever became of the run, and decides from the job results in Python: a job stopped
-    # by its time limit is reported as cancelled while the run is not, which failure() and cancelled() both miss.
-    assert report['if'] == 'always()'
-    assert set(report['needs']) == {'changed', 'full-suite'}
+def test_the_full_run_s_verdict_is_a_read_only_job_that_fails_the_run():
+    nightly = workflow('nightly-full-ci.yml')['jobs']
+    verdict = nightly['verdict']
+    # It runs whatever became of the run, and decides in Python from the job results: a job stopped by its time
+    # limit is reported as cancelled while the run is not, which failure() and cancelled() both miss.
+    assert verdict['if'] == 'always()'
+    assert set(verdict['needs']) == set(nightly) - {'verdict'}
+    assert 'permissions' not in verdict
+    [step] = [s for s in verdict['steps'] if 'run' in s]
+    assert step == {'name': step['name'], 'env': {'RESULTS': '${{ toJSON(needs) }}'},
+                    'run': 'python3 tools/software_workflow/nightly_report.py verdict'}
+
+
+def test_main_watch_reconciles_from_the_default_branch_and_is_the_only_writer():
+    """Round-1 findings T4 and T6, round-2 decision: the report is made by an observer that GitHub runs from the
+    default branch's file and code. It reconciles every run of main from the history, so whichever of its runs
+    survives the single concurrency group reports everything, and the hourly schedule reports a run whose own
+    event never came (test_nightly_report.py). No other workflow can write an issue."""
+    watch = workflow('main-watch.yml')
+    names = {workflow(name)['name'] for name in ('governance-harness.yml', 'nightly-full-ci.yml')}
+    assert watch['on']['workflow_run'] == {'workflows': sorted(names), 'types': ['completed']}
+    # Round-3 finding T6: no trigger that can run a ref other than the default branch (`workflow_dispatch`,
+    # `push`, `pull_request` and their kin run the selected or pushed ref); `workflow_run` and `schedule` run the
+    # default branch only.
+    assert set(watch['on']) == {'workflow_run', 'schedule'}
+    assert watch['on']['schedule'] == [{'cron': '23 * * * *'}]
+    assert set(watch['on']['workflow_run']['workflows']) == set(REPORT_KINDS)
+    assert watch['permissions'] == {'contents': 'read'}
+    assert watch['concurrency'] == {'group': 'main-watch', 'cancel-in-progress': 'false'}
+    [(job_id, report)] = watch['jobs'].items()
+    assert 'concurrency' not in report
     assert report['permissions'] == {'contents': 'read', 'actions': 'read', 'checks': 'read', 'pull-requests': 'read',
                                      'issues': 'write'}
-    for name in ('nightly-full-ci.yml', 'governance-harness.yml', 'piping-desktop-e2e.yml'):
-        config = workflow(name)
-        holders = [config.get('permissions', {})] + [job.get('permissions', {}) for job_id, job in config['jobs'].items()
-                                                     if (name, job_id) != ('nightly-full-ci.yml', 'report')]
-        assert all(set(held.values()) <= {'read'} for held in holders), name
-    assert text.count('write') == 1 and 'secrets.' not in text and 'write-all' not in text
+    [checkout] = [s for s in report['steps'] if str(s.get('uses', '')).startswith('actions/checkout@')]
+    assert checkout['with']['ref'] == '${{ github.sha }}'  # the default branch's last commit
     [step] = [s for s in report['steps'] if 'run' in s]
-    assert step['env'] == {'GH_TOKEN': '${{ github.token }}', 'RESULTS': '${{ toJSON(needs) }}'}
-    assert step['run'] == 'python3 tools/software_workflow/nightly_report.py'
-    # No expression reaches a shell, and no event text (a title, branch or message) is named anywhere in the workflow.
-    for job in nightly['jobs'].values():
-        for entry in job.get('steps', []):
-            assert '${{' not in entry.get('run', '')
-            if str(entry.get('uses', '')).startswith('actions/checkout@'):
-                assert entry['with']['ref'] == '${{ github.sha }}'
-    assert 'github.event.' not in text and 'github.head_ref' not in text and 'github.ref_name' not in text
-
-
-def test_single_required_result_fails_for_any_unsuccessful_child(tmp_path):
-    import os
-    import subprocess
-    step = workflow('governance-harness.yml')['jobs']['harness']['steps'][-1]
-    for state in ['success', 'failure', 'cancelled', 'skipped']:
-        results = {name: {'result': 'success'} for name in ['repository-checks', 'piping']}
-        results['changes'] = {'result': 'success', 'outputs': {'mode': 'product'}}
-        results['piping']['result'] = state
-        process = subprocess.run(['bash', '-c', step['run']], env={**os.environ, 'RESULTS': json.dumps(results)}, capture_output=True)
-        assert (process.returncode == 0) == (state == 'success')
-
-
-DRAFT_MESSAGE = 'Draft pull request: the product jobs did not run. Mark it ready for review to run them.'
-
-
-def expression(text, context):
-    """A job or step `if` as GitHub evaluates it, for context names, quoted strings, `==`, `!`, `&&`, `||` and
-    parentheses. A missing property is null; `&&` and `||` return an operand; null, '' and false are false."""
-    import re
-    assert re.fullmatch(r"[A-Za-z_.'=&|()! -]*", text), text
-    names = re.sub(r"(?<!')\b((?:github|needs)(?:\.[\w-]+)+)", lambda name: f"lookup({name.group(1)!r})", text)
-    names = re.sub(r"!(?!=)", " not ", names).replace('&&', ' and ').replace('||', ' or ')
-    return eval(names, {'__builtins__': {}}, {'lookup': context.get})
-
-
-def test_a_draft_fails_harness_and_a_green_harness_means_the_product_jobs_ran(tmp_path):
-    """Every (event) x (draft or ready) x (documentation or product) combination, through the workflow's own
-    conditions, the draft step and the aggregate. GitHub counts a skipped required check as passing, so harness
-    always runs, and it fails a draft product pull request rather than skip it."""
-    import os
-    import subprocess
+    assert step == {'name': step['name'], 'env': {'GH_TOKEN': '${{ github.token }}'},
+                    'run': 'python3 tools/software_workflow/nightly_report.py reconcile'}
+    text = (ROOT / '.github/workflows/main-watch.yml').read_text()
+    assert 'head_sha' not in text and 'secrets.' not in text and 'write-all' not in text
+    for event, branch, starts in (('workflow_run', 'main', True), ('workflow_run', 'feature', False),
+                                  ('schedule', None, True), ('workflow_dispatch', None, True)):
+        assert bool(expression(report['if'], {'github.event_name': event,
+                                              'github.event.workflow_run.head_branch': branch})) == starts
     import sys
     sys.path.insert(0, str(ROOT / 'tools/software_workflow'))
-    import documentation_ci
-    jobs = workflow('governance-harness.yml')['jobs']
-    harness = jobs['harness']
-    assert harness['if'] == 'always()'
-    assert set(harness['needs']) == {'changes', 'repository-checks', 'piping'}
-    steps = harness['steps']
-    assert [s.get('name') for s in steps[1:]] == ['A draft pull request has not run the product jobs',
-                                                   'Require every selected verification to succeed']
-    draft_step, aggregate = steps[1], steps[2]
-    assert draft_step['if'] == ("github.event_name == 'pull_request' && github.event.pull_request.draft && "
-                                "needs.changes.outputs.mode == 'product'")
-    assert draft_step['run'] == f'echo "::error::{DRAFT_MESSAGE}"\nexit 1\n'
-    process = subprocess.run(['bash', '-e', '-c', draft_step['run']], capture_output=True, text=True)
-    assert process.returncode == 1 and process.stdout == f'::error::{DRAFT_MESSAGE}\n'
-    # The aggregate demands success of both repository-checks and piping in product mode.
-    assert aggregate['run'] == 'python3 tools/software_workflow/documentation_ci.py aggregate'
-    assert aggregate['env'] == {'RESULTS': '${{ toJSON(needs) }}'} and 'if' not in aggregate
-    seen = set()
-    for event in ('pull_request', 'merge_group', 'workflow_dispatch'):
-        for draft in ((True, False) if event == 'pull_request' else (None,)):
-            for mode in ('documentation', 'product'):
-                context = {'github.event_name': event, 'github.event.pull_request.draft': draft,
-                           'needs.changes.outputs.mode': mode}
-                ran = {name: bool(expression(jobs[name]['if'], context)) for name in ('repository-checks', 'piping')}
-                draft_product = event == 'pull_request' and draft is True and mode == 'product'
-                assert ran['repository-checks'] == (mode == 'product')
-                assert ran['piping'] == (mode == 'product' and not draft_product)
-                assert bool(expression(draft_step['if'], context)) == draft_product
-                for outcome in ('success', 'failure', 'cancelled'):
-                    results = {'changes': {'result': 'success', 'outputs': {'mode': mode}},
-                               **{name: {'result': outcome if ran[name] else 'skipped'} for name in ran}}
-                    green = not draft_product and documentation_ci.require_results(results)
-                    passed = subprocess.run(['bash', '-c', aggregate['run']], cwd=ROOT, capture_output=True,
-                                            env={**os.environ, 'RESULTS': json.dumps(results)}).returncode == 0
-                    assert passed == documentation_ci.require_results(results)
-                    # Green only when every job the mode selects ran and succeeded: never for a draft product
-                    # pull request, and never with a skipped piping in product mode.
-                    # (The documentation mode runs neither job, so their outcome cannot arise there.)
-                    assert green == (not draft_product and (mode == 'documentation' or outcome == 'success')), (
-                        event, draft, mode, outcome)
-                    # A classification that did not succeed is never green.
-                    assert not documentation_ci.require_results({**results, 'changes': {**results['changes'],
-                                                                                        'result': outcome}}) or (
-                        outcome == 'success')
-                    if green and mode == 'product':
-                        assert results['piping']['result'] == results['repository-checks']['result'] == 'success'
-                    seen.add((event, draft, mode))
-                # Even without the draft step, a skipped piping in product mode never aggregates green.
-                if draft_product:
-                    assert not documentation_ci.require_results(
-                        {'changes': {'result': 'success', 'outputs': {'mode': 'product'}},
-                         'repository-checks': {'result': 'success'}, 'piping': {'result': 'skipped'}})
-    assert len(seen) == 8
+    import nightly_report
+    assert set(nightly_report.WATCHED.values()) == names
+    assert {f'{name}.yml' for name in names} == set(nightly_report.WATCHED)
+    # Nothing else holds a write permission.
+    for path in sorted((ROOT / '.github/workflows').glob('*.yml')):
+        if path.name == 'main-watch.yml':
+            continue
+        config = workflow(path.name)
+        holders = [config.get('permissions', {})] + [job.get('permissions', {}) for job in config['jobs'].values()]
+        assert all(set(held.values()) <= {'read'} for held in holders if isinstance(held, dict)), path.name
+        assert 'issues: write' not in path.read_text(), path.name
+    # No expression reaches a shell in the full run, harness or the observer.
+    for name in ('nightly-full-ci.yml', 'governance-harness.yml', 'main-watch.yml'):
+        for job in workflow(name)['jobs'].values():
+            for entry in job.get('steps', []):
+                assert '${{' not in entry.get('run', ''), name
 
 
-def test_marking_a_draft_ready_gives_one_full_run_on_its_head():
-    """ready_for_review is a pull_request event in the pull request's group, so it cancels an unfinished draft
-    run of the same pull request and is itself the full run on that head."""
-    root = workflow('governance-harness.yml')
-    pull = {'event_name': 'pull_request', 'ref': 'refs/pull/7/merge', 'event.pull_request.number': 7}
-    group = root['concurrency']['group']
-    assert concurrency_group(group, pull) == 'governance-harness-7'
-    assert concurrency_group(root['concurrency']['cancel-in-progress'], pull) == 'True'
-    ready = {'github.event_name': 'pull_request', 'github.event.pull_request.draft': False,
-             'needs.changes.outputs.mode': 'product'}
-    assert expression(root['jobs']['piping']['if'], ready)
-    assert 'ready_for_review' in root['on']['pull_request']['types']
-
-
-def test_the_repository_checks_job_calls_the_one_script_and_holds_no_copy_of_its_list():
-    job = workflow('governance-harness.yml')['jobs']['repository-checks']
-    steps = job['steps']
-    assert [s.get('uses') for s in steps[:3]] == ['actions/checkout@v4', 'actions/setup-python@v5',
-                                                   'dtolnay/rust-toolchain@stable']
-    assert steps[3] == {'name': 'Install check dependencies',
-                        'run': 'python3 -m pip install pytest pytest-xdist pyyaml jsonschema'}
-    assert len(steps) == 5
-    script = steps[4]
-    assert script['env'] == {'EVENT': '${{ github.event_name }}', 'BASE': BASE_REF, 'HEAD': HEAD_REF}
-    assert script['run'] == 'python3 tools/ci/repository_checks.py --event "$EVENT" --base "$BASE" --head "$HEAD"'
-    assert 'if' not in script
-    text = (ROOT / '.github/workflows/governance-harness.yml').read_text()
-    for command in ('hosted_ci.py repository', 'pytest -q', 'tools.deliverables --project . check > ',
-                    'documentation_ci.py documents', 'validate_conflict_markers.py', 'validate_run_record_leaks.py',
-                    'test_ci_python.py::'):
-        assert command not in ''.join(s.get('run', '') for s in steps), command
-    # The documentation route keeps its own short list in the classification job.
-    assert text.count('validate_conflict_markers.py') == 1
+REPORT_KINDS = ('governance-harness', 'nightly-full-ci')
 
 
 def test_detached_and_retired_products_have_no_workflows():
@@ -346,9 +370,10 @@ def test_python_gate_and_result_are_independent_of_cargo():
     assert aggregate['env']['PYTHON_MODE'] == '${{ needs.selection.outputs.python_mode }}'
     assert 'aggregate --suite piping-python --mode "$PYTHON_MODE"' in aggregate['run']
     # The sharded desktop job joins the aggregate (desktop suite sharding, 2026-10-22).
-    # The registered build's Rust tests join it for a registration-path candidate (docs/CI_STRATEGY.md).
+    # The registered build's Rust tests join it for a registration-path candidate (docs/CI_STRATEGY.md), and the
+    # broad browser matrix on a full run.
     assert set(jobs['desktop-e2e']['needs']) == {'selection', 'product', 'desktop', 'desktop-rust', 'numerical', 'python-product',
-                                                 'retained-registration'}
+                                                 'retained-registration', 'browser-matrix'}
 
 
 def test_selected_desktop_rust_tests_run_on_macos_and_gate_the_aggregate(tmp_path):
@@ -500,10 +525,10 @@ def test_selected_browser_specs_drive_the_product_job_and_key_its_reuse(tmp_path
         assert subprocess.run(command + missing, env=env, capture_output=True).returncode != 0
 
 
-def test_only_the_harness_lets_the_product_job_skip_the_repository_routing_suite():
-    harness = workflow('governance-harness.yml')['jobs']
-    assert harness['piping']['with']['repository-checks-run'] == 'true'
-    assert 'tools/ci/repository_checks.py' in harness['repository-checks']['steps'][-1]['run']
+def test_only_the_nightly_lets_the_product_job_skip_the_repository_routing_suite():
+    jobs = workflow('nightly-full-ci.yml')['jobs']
+    assert jobs['full-suite']['with']['repository-checks-run'] == 'true'
+    assert 'tools/ci/repository_checks.py --regressions' in jobs['repository-regressions']['steps'][-1]['run']
     assert 'tests/test_ci_numerical.py' in REPOSITORY_CHECKS.REGRESSION_TARGETS
     product = workflow('piping-desktop-e2e.yml')
     assert product['on']['workflow_call']['inputs']['repository-checks-run']['default'] == 'false'
@@ -539,7 +564,8 @@ def test_exact_wasm_cache_wiring_and_main_build_only_warmer():
     warmer = workflow('shared-build-cache.yml')['jobs']['piping-desktop-wasm']
     assert "github.ref == 'refs/heads/main'" in warmer['if']
     # The key includes the runner image: the warmer must share every consumer's.
-    consumers = {job['runs-on'] for job in workflow('piping-desktop-e2e.yml')['jobs'].values()
+    consumers = {job['runs-on'] for name in ('piping-desktop-e2e.yml', 'governance-harness.yml')
+                 for job in workflow(name)['jobs'].values()
                  if any(step.get('uses') == './.github/actions/setup-piping-e2e' for step in job.get('steps', []))}
     assert consumers and consumers == {warmer['runs-on']}
     assert warmer['steps'][-1] == {'uses': './.github/actions/setup-piping-e2e', 'with': {'build-only': 'true'}}
@@ -556,15 +582,14 @@ def _repository_checks():
 REPOSITORY_CHECKS = _repository_checks()
 
 
-def test_repository_regressions_follow_their_own_plan_and_keep_every_target():
-    # The selection step precedes the regressions, which are unconditional and keep every target;
-    # test_repository_checks.py runs the steps and passes the plan's omissions.
-    names = list(REPOSITORY_CHECKS.STEP_NAMES)
-    assert names.index('Select repository regressions') < names.index('Bounded shared-tool and routing regressions')
+def test_repository_regressions_keep_every_target():
+    # The nightly's regressions job (test_full_runs_of_main_reuse_the_product_workflow_and_carry_the_regressions);
+    # test_repository_checks.py runs the list.
     assert REPOSITORY_CHECKS.REGRESSION_TARGETS == (
         'tools/software_workflow', 'tools/deliverables', 'tools/validation', 'tests/test_ci_numerical.py',
         'tests/test_ci_apt_sources.py', 'tests/test_release_members.py', 'tests/test_release_candidate_scan.py',
         'tests/test_repository_history.py')
+    assert REPOSITORY_CHECKS.SELECTOR_TESTS == ('tests/test_ci_python.py',)
 
 
 def test_numerical_matrix_keeps_all_shards_and_gates_selected_coverage():
@@ -654,15 +679,6 @@ def test_python_matrix_requires_all_successful_shards(tmp_path):
         path.write_text(f'{shard}\n')
 
 
-def test_merge_group_missing_base_fails_closed():
-    """A queue group can hold several PRs; a missing base must not fall back to HEAD^1. The repository checks'
-    fallback is the script's (test_repository_checks.py); the documentation route takes its base from the plan."""
-    import inspect
-    source = inspect.getsource(REPOSITORY_CHECKS.diff_base)
-    assert source.index('if event == "merge_group"') < source.index('return "HEAD^1"')
-    assert 'HEAD^1' not in (ROOT / ".github/workflows/governance-harness.yml").read_text()
-
-
 def test_the_retained_drift_check_runs_by_dispatch_as_a_plain_red_or_green_run():
     """docs/CI_STRATEGY.md, "Retained registration drift check": its own workflow, by dispatch on any ref, with no
     schedule until the solver freeze's registration and no candidate event; it reads only and reports nothing."""
@@ -676,7 +692,7 @@ def test_the_retained_drift_check_runs_by_dispatch_as_a_plain_red_or_green_run()
     assert '--drift-check' in run['run'] and '--shard-count 4' in run['run']
     assert jobs['python']['strategy']['matrix']['shard'] == ['1', '2', '3', '4']
     assert 'permissions' not in jobs['python']
-    # The Rust part is the same called job a registration-path pull request runs.
+    # The Rust part is the called registered-build job.
     assert jobs['rust'] == {'uses': './.github/workflows/retained-registration-rust.yml'}
     assert 'write' not in text and 'secrets.' not in text and 'issues' not in text
     for job in jobs.values():
@@ -687,9 +703,9 @@ def test_the_retained_drift_check_runs_by_dispatch_as_a_plain_red_or_green_run()
 
 
 def test_a_registration_path_candidate_runs_the_registered_build_rust_tests():
-    """A pull request or queue group that changes the pricing tool or the registration runs the registered build's
-    Rust tests with the drift check's switch, through the called job the drift check uses; the aggregate requires its
-    success when selected and its skip otherwise."""
+    """The registered build's Rust tests with the drift check's switch, the called job the dispatched drift check uses.
+    The product workflow keeps its call for a candidate diff, which no pull request now gives it: the aggregate
+    requires its success when selected and its skip otherwise."""
     rust = workflow('retained-registration-rust.yml')
     assert set(rust['on']) == {'workflow_call'} and rust['permissions'] == {'contents': 'read'}
     [job] = rust['jobs'].values()

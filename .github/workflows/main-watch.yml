@@ -1,0 +1,47 @@
+name: main-watch
+# The watch on main (DEL-10-04 REQ-019, AC-017; docs/CI_STRATEGY.md, "Reporting a run of main that did not pass").
+# It reconciles: each run lists the completed runs of `harness` (governance-harness.yml) and of the full run
+# (nightly-full-ci.yml) on main over a bounded window, and reports every attempt that did not succeed and that no
+# `nightly` issue records yet (tools/software_workflow/nightly_report.py reconcile). Reporting is idempotent, so it
+# does not matter which run of this workflow does it, or whether GitHub delivered the event of the run reported.
+# A `workflow_run` or scheduled workflow runs the file and code of the default branch, so no reported run's code
+# holds `issues: write`. It cannot run from a pull request: it takes effect once it is on main.
+on:
+  workflow_run:
+    workflows: [governance-harness, nightly-full-ci]
+    types: [completed]
+  # The backstop for a run whose `workflow_run` event never arrives (one cancelled before it started may have
+  # none): within the hour, at a cost of under a runner-minute an hour.
+  schedule:
+    - cron: '23 * * * *'
+permissions:
+  contents: read
+concurrency:
+  # One reconciliation at a time, so two never report the same attempt. A waiting one that GitHub replaces loses
+  # nothing: the one that runs reports everything outstanding.
+  group: main-watch
+  cancel-in-progress: false
+jobs:
+  reconcile:
+    name: Report every run of main that did not pass
+    # A pull request's run, or any other branch's, wakes nothing.
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.head_branch == 'main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+      checks: read
+      pull-requests: read
+      issues: write
+    steps:
+      # The default branch's own copy of the reporter, never a reported run's head.
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 1
+          sparse-checkout: tools/software_workflow
+      - name: Reconcile the nightly issues with the runs of main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tools/software_workflow/nightly_report.py reconcile

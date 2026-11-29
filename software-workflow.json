@@ -181,11 +181,30 @@
         "apps/desktop/scripts/worktreeBuildLock.test.mjs"
       ]
     },
+    "annular-bend-reference": {
+      "cwd": "validation/references/annular_bend_elasticity",
+      "command": [
+        "python3",
+        "-I",
+        "-B",
+        "generators/annular_reference.py"
+      ]
+    },
+    "repository-regressions": {
+      "cwd": ".",
+      "command": [
+        "python3",
+        "tools/ci/repository_checks.py",
+        "--regressions"
+      ]
+    },
     "repository-checks": {
       "cwd": ".",
       "command": [
         "python3",
         "tools/ci/repository_checks.py",
+        "--route",
+        "product",
         "--event",
         "pull_request",
         "--base",
@@ -199,6 +218,21 @@
     "repository-checks"
   ],
   "path_rules": [
+    {
+      "paths": [
+        ".github/**",
+        "tools/ci/**",
+        "tools/software_workflow/**",
+        "tools/deliverables/**",
+        "tools/validation/**",
+        "tools/hosted-ci-routing.json",
+        "tests/test_ci_*.py",
+        "software-workflow.json"
+      ],
+      "checks": [
+        "repository-regressions"
+      ]
+    },
     {
       "paths": [
         "tools/agent_journey_fixture.py",
@@ -461,6 +495,18 @@
       ],
       "checks": [
         "desktop-native-smoke-node-tests"
+      ]
+    },
+    {
+      "paths": [
+        "validation/references/annular_bend_elasticity/**",
+        "validation/caepipe_benchmark/models/cpb-g[234]-*.json",
+        "docs/RELEASE_LIMITATIONS_v1.0.md",
+        ".github/workflows/annular-bend-reference.yml",
+        "software-workflow.json"
+      ],
+      "checks": [
+        "annular-bend-reference"
       ]
     }
   ]

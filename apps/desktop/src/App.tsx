@@ -1,6 +1,6 @@
 import { C2ResultGate } from "./features/results/C2ResultGate";
-import type { SessionAnalysisRun, SessionResult } from "./services/nativeResult";
-import { reportPackageUnavailableReason } from "./features/report/reportPackageRequest";
+import type { SessionResult } from "./services/nativeResult";
+import { reportPackageSourceUnavailableReason } from "./features/report/reportPackageRequest";
 import { CompactSelectScope } from "./features/workspace/CompactSelect";
 import { HangerSelectionPanel } from "./features/hanger-selection";
 import { HangerSizingForm } from "./features/hanger-sizing";
@@ -20,17 +20,11 @@ import {
   Bot,
   ClipboardCheck,
   Crosshair,
-  Database,
-  FileWarning,
   FilePlus,
   FolderOpen,
   HardDrive,
-  List,
-  LockKeyhole,
   Play,
   Save,
-  ShieldCheck,
-  Sparkles,
   X
 } from "lucide-react";
 import { AgentStrip } from "./features/workspace/shell/AgentStrip";
@@ -49,17 +43,14 @@ import {
   viewForStage,
   viewSwitchItems
 } from "./features/workspace/shellLayout";
-import type { ShellStage, ShellView, TableDrawerState } from "./features/workspace/shellLayout";
+import type { ShellStage, ShellView } from "./features/workspace/shellLayout";
 import { DormantSection } from "./features/workspace/dormantSection";
+import { PartErrorBoundary } from "./features/workspace/shell/PartErrorBoundary";
 import { BOTH_SPLIT_PCT_BOUNDS, TABLE_DRAWER_PX_BOUNDS } from "./features/workspace/uiPreferences";
 import type { UiDensityPreference, UiThemePreference } from "./features/workspace/uiPreferences";
 import type React from "react";
 import { Fragment, useMemo, useState } from "react";
-import { AccessibilityBaselinePanel } from "./features/accessibility-baseline/AccessibilityBaselinePanel";
-import { AdapterFrameworkPanel } from "./features/adapter-framework/AdapterFrameworkPanel";
 import { AgentProposalPanel } from "./features/agent-proposals/AgentProposalPanel";
-import { BuildReadinessPanel } from "./features/build-readiness/BuildReadinessPanel";
-import { CaepipeExternalHarnessPanel } from "./features/caepipe-external/CaepipeExternalHarnessPanel";
 import { CaepipeMbfExportPanel } from "./features/caepipe-mbf/CaepipeMbfExportPanel";
 import { ComparisonPanel } from "./features/comparison/ComparisonPanel";
 import { ComparisonPackageNotice } from "./features/comparison/ComparisonPackageNotice";
@@ -69,13 +60,8 @@ import type { ModelCheckRun } from "./features/diagnostics/modelChecks";
 import { DesignWorkspacePanel } from "./features/design-workspace/DesignWorkspacePanel";
 import { DiffPreviewPanel } from "./features/diff-preview/DiffPreviewPanel";
 import { EditorContractPanel } from "./features/editor-contract/EditorContractPanel";
-import { ExportAdapterSdkPanel } from "./features/export-adapter-sdk/ExportAdapterSdkPanel";
-import { ExportReviewPanel } from "./features/export-review/ExportReviewPanel";
-import { ExternalProverBoundaryPanel } from "./features/external-prover/ExternalProverBoundaryPanel";
-import { RedactionExportControlsPanel } from "./features/redaction-controls/RedactionExportControlsPanel";
-import { HandoffPanel } from "./features/handoff/HandoffPanel";
-import { HeadlessRunnerPanel } from "./features/headless-runner/HeadlessRunnerPanel";
 import { KnowledgePanel } from "./features/knowledge/KnowledgePanel";
+import { designKnowledgeDiagnostics } from "./services/designKnowledge";
 import { LibraryManagerPanel } from "./features/library/LibraryManagerPanel";
 import { LoadCaseManagerPanel } from "./features/load-cases/LoadCaseManagerPanel";
 import { LocalFeaHandoffPanel } from "./features/local-fea-handoff/LocalFeaHandoffPanel";
@@ -88,6 +74,7 @@ import {
   type WorkspaceSectionId
 } from "./features/workspace/workspaceSections";
 import {
+  VIEW_MENU_SECTIONS,
   type MenuCommandId,
   type MenuId,
   type MenuItemSpec
@@ -95,15 +82,15 @@ import {
 import { useWorkspaceSession } from "./features/workspace/workspaceSession";
 import { WorkspaceSessionProvider } from "./features/workspace/WorkspaceSessionContext";
 import { ModelTree } from "./features/model-tree/ModelTree";
-import { NativePackagePanel } from "./features/native-package/NativePackagePanel";
 import { OperationApplyPanel } from "./features/operations/OperationApplyPanel";
 import { OperationLedgerPanel } from "./features/operations/OperationLedgerPanel";
 import { PcfExportPanel } from "./features/pcf-export/PcfExportPanel";
 import { ProjectStorageAuditPanel } from "./features/project-storage/ProjectStorageAuditPanel";
 import { ReplaceProjectPrompt } from "./features/project-storage/ReplaceProjectPrompt";
-import { HistoryPanel } from "./features/history/HistoryPanel";
+import { ProjectPage } from "./features/project-storage/ProjectPage";
 import { QuitWhileBusyPrompt, UnsavedChangesPrompt } from "./features/project-storage/UnsavedChangesPrompt";
-import { AUTOSAVE_DESKTOP_ONLY, AutosaveRecoveryPrompt } from "./features/autosave";
+import { AutosaveRecoveryPrompt } from "./features/autosave";
+import { formatAutosaveTime } from "./features/autosave/autosaveRecovery";
 import { ProjectUnitsDialog } from "./features/project-units/ProjectUnitsDialog";
 import { ModelDocumentSaveDialog } from "./features/model-file/ModelDocumentSaveDialog";
 import { HandoffSaveDialog } from "./features/handoff/HandoffSaveDialog";
@@ -114,9 +101,8 @@ import { ProjectValidationPanel } from "./features/project-validation/ProjectVal
 import { ToolkitPalette, type PaletteShellCommand } from "./features/toolkit/ToolkitPalette";
 import { toolkitCapabilities } from "./features/toolkit/capabilityCatalog";
 import { PropertyInspector } from "./features/model-tree/PropertyInspector";
-import { ReportLintPanel } from "./features/report-lint/ReportLintPanel";
 import { ReportPanel } from "./features/report/ReportPanel";
-import { RenderedReportPanel } from "./features/report/RenderedReportPanel";
+import { RenderedReportPanel, ReportPackageSaveStatus } from "./features/report/RenderedReportPanel";
 import { ReportOutputStatus } from "./features/report/ReportOutputStatus";
 import { ResultExportPanel } from "./features/result-export/ResultExportPanel";
 import { ResultsPanel } from "./features/results/ResultsPanel";
@@ -132,19 +118,17 @@ import { ReviewGeometryPanel } from "./features/review-geometry/ReviewGeometryPa
 import { RuleCheckPanel } from "./features/rule-check/RuleCheckPanel";
 import { RuleCheckRunPanel } from "./features/rule-check/RuleCheckRunPanel";
 import { RulePackManagerPanel } from "./features/rule-packs/RulePackManagerPanel";
+import { useReturnCount } from "./features/rule-packs/useReturnCount";
 import { LinesSection } from "./features/model-data/LinesSection";
 import { AssumptionsPanel } from "./features/model-data/AssumptionsPanel";
 import { ConstraintsPanel } from "./features/model-data/ConstraintsPanel";
 import { RunAuditPanel } from "./features/run-audit/RunAuditPanel";
-import { SecretPrivateLibraryPanel } from "./features/secret-private-library/SecretPrivateLibraryPanel";
-import { SecurityThreatModelPanel } from "./features/security-threat-model/SecurityThreatModelPanel";
 import { HistoricalRunPanel } from "./features/results/HistoricalRunContext";
 import { SolvePanel } from "./features/solve/SolvePanel";
 import { solveWithheldReason } from "./features/workspace/solveGates";
 import { SolveProgressPanel } from "./features/solve/SolveProgressPanel";
 import { StressNeutralExportPanel } from "./features/stress-neutral/StressNeutralExportPanel";
 import { TelemetryBoundaryPanel } from "./features/telemetry/TelemetryBoundaryPanel";
-import { ValidationEvidencePanel } from "./features/validation-evidence/ValidationEvidencePanel";
 import {
   PipeViewport,
   type CreationTool
@@ -160,7 +144,6 @@ import type {
   EditorOperationIntent,
   EntityRef,
   LocalProjectSummary,
-  LocalStorageCapability,
   MechanicsResult,
   ModelHashEvidence,
   OperationOutcome,
@@ -184,7 +167,8 @@ export function App() {
 }
 
 function AppSession() {
-  const session = useWorkspaceSession();
+  // DEL-16-03, Commit: the editors' binder stays here, out of the context; this slice binds no editor to it.
+  const { editorBinding, ...session } = useWorkspaceSession();
   // DEL-08-01 REQ-022: the report source sequence and the report output outcomes, owned by
   // the session; the outcomes are shown outside the dormant Report section.
   const reportOutput = {
@@ -255,7 +239,6 @@ function AppSession() {
     handleInspectBundledReference,
     handleCancelRun,
     handleRuleCheckAggregate,
-    handleProposal,
     handleSelectResult,
     handleSelectDiagnostic,
     handleSaveReportPackage,
@@ -265,8 +248,12 @@ function AppSession() {
   // Save Report Package… (DEL-08-01 Design `report-package-current-results.md` §2.1):
   // enablement is synchronous, the output policy's route gate plus the presence
   // checks below. The builder's own refusals (admission, rule-check binding, rule
-  // packs) are shown in the report panel's status line after an attempt.
-  const reportPackageUnavailable = reportPackageUnavailableReason(currentSolvedResult);
+  // packs) are shown in the report panel's status line after an attempt. Its source is
+  // the rendered report's (DEL-08-01 REQ-024, "Package and user release"): Current, or an
+  // exact-route result the rendered report takes whatever its numerical standing. A
+  // pressure-free Timoshenko result the rendered report takes that is not Current is not
+  // offered a package (LIM-016), and the panel says why.
+  const reportPackageUnavailable = reportPackageSourceUnavailableReason(renderableSolvedResult, currentSolvedResult);
   // The viewport's result overlays read the same standing and numerical health view as the results panel.
   const viewportResultStanding = useMemo(() => ({ eligible: numericallyEligible, health: numericalHealth }), [numericallyEligible, numericalHealth]);
   const {
@@ -311,21 +298,21 @@ function AppSession() {
   const {
     storageCapability,
     projectSummary,
+    storedRunNotOpened,
     projectIndex,
     modelHashIntegrity,
     projectEnvelopeHash,
     projectEnvelopeHashIntegrity,
     modelDocumentVersion,
     projectMessage,
+    projectMessageDetails,
     projectOperation,
     projectBusy,
-    handleCreateProject,
     requestBlankProject,
     blankProjectUnitsRequest,
     handleOpenProject,
     handleOpenModelDocument,
     handleSaveProject,
-    handleListProjects,
     replaceProjectPrompt,
     modelDocumentSaveRequest,
     handoffSaveRequest,
@@ -351,9 +338,9 @@ function AppSession() {
     inspectorToggleRef,
     operationTab, setOperationTab,
     reviewDetailsOpen, setReviewDetailsOpen,
-    auditDrawerOpen, setAuditDrawerOpen,
     issuesDrawerOpen, setIssuesDrawerOpen,
     modelCheckRun,
+    modelCheckFocusRequest,
     modelCheckBusy,
     handleRunModelChecks,
     stageSurface,
@@ -371,6 +358,8 @@ function AppSession() {
     exposeViewportForNarrowInteraction,
     toggleWorkspaceRail
   } = session.chrome;
+  // Each return to the Rules page reaches the retained, sleeping page as a new count, and it reads its list again.
+  const rulePacksVisit = useReturnCount(activeSection === "rule-packs");
   // "Show solver diagnostic" (DEL-07-05 numerical health §3): the Issues drawer's
   // Diagnostics panel opens filtered to exactly that diagnostic, once.
   const { filterRequest: diagnosticFilterRequest, requestDiagnosticFilter } = useDiagnosticFilterRequest({ issuesDrawerOpen, result, analysisRun });
@@ -448,7 +437,6 @@ function AppSession() {
       {showInAppMenuBar ? (
         <MenuBar
           activeSection={activeSection}
-          auditOpen={auditDrawerOpen}
           canRedo={redoStack.length > 0 && !operationBusy}
           canUndo={undoStack.length > 0 && !operationBusy}
           inspectorCollapsed={inspectorCollapsed}
@@ -456,7 +444,7 @@ function AppSession() {
           openMenu={openMenu}
           projectBusy={projectBusy}
           modelDocumentSaveReady={model !== null && !projectBusy}
-          reportPackageReady={!reportPackageUnavailable && Boolean(currentSolvedResult && analysisRun && inputManifest) && !running && !reportPackageBusy}
+          reportPackageReady={!reportPackageUnavailable && Boolean(renderableSolvedResult && analysisRun && inputManifest) && !running && !reportPackageBusy}
           running={running}
           solveWithheld={solveGate.kind === "withheld" ? solveWithheldReason(solveGate) : null}
           treeCollapsed={treeCollapsed}
@@ -464,7 +452,6 @@ function AppSession() {
           stage={shell.stage}
           stageViewMemory={stageViewMemory}
           pageOpen={shell.page !== null}
-          tableDrawer={tableDrawer}
           run={runPresenceFromCells({ result, historicalRun, solveJob, hasQualifiedCurrentResult: currentSolvedResult !== null, numericalHealthHold })}
           theme={uiPreferences.theme}
           density={uiPreferences.density}
@@ -474,7 +461,7 @@ function AppSession() {
         />
       ) : null}
 
-      <ShellToolbar issueCount={issueCount}>
+      <ShellToolbar>
           <ToolkitPalette
             context={{ selection, selectionCardinality: orderedSelection.orderedKeys.length, canUndo: undoStack.length > 0, canRedo: redoStack.length > 0, busy: operationRequest.current.busy || operationBusy, windConfigured: Boolean(selection.type === "load" && model.load_cases.find((load) => load.id === selection.id)?.equivalent_static?.wind) }}
             onChoose={handleToolkitCommand}
@@ -489,7 +476,8 @@ function AppSession() {
             })}
           />
       </ShellToolbar>
-      <ReportOutputStatus outcomes={reportOutput.outcomes} entries={reportOutput.entries} currentSequence={reportOutput.sequence} />
+      <ReportOutputStatus outcomes={reportOutput.outcomes} entries={reportOutput.entries} currentSequence={reportOutput.sequence}
+        currentProjectId={model?.project.id ?? null} />
 
       <div className="shell-body">
         <StageRail issueCount={issueCount} />
@@ -521,7 +509,9 @@ function AppSession() {
               onToggle={() => toggleWorkspaceRail("tree")}
             />
             <div className="shell-table-body" id="shell-table-body">
+            <PartErrorBoundary subject="The table drawer" resetKey={projectSessionGeneration}>
             <div className={shell.tab === "model-tree" ? "shell-tree-host" : "shell-tree-host inactive"} data-testid="shell-tree-host">
+            <PartErrorBoundary subject="The model tree" resetKey={projectSessionGeneration}>
             <ModelTree
               boundedGrid
               compactGrid={tableDrawer.collapsible}
@@ -562,6 +552,7 @@ function AppSession() {
                 />
               }
             />
+            </PartErrorBoundary>
             </div>
           <div className={shell.tab === "model-tree" ? "workspace-dock-body shell-stage-sections inactive" : "workspace-dock-body shell-stage-sections"}>
             <section
@@ -571,7 +562,7 @@ function AppSession() {
               tabIndex={-1}
             >
               {activeSection === "operations" || activatedExpensiveSections.has("operations") ? (
-              <DormantSection active={activeSection === "operations"} guardGeneration={requestEpoch} sessionGeneration={projectSessionGeneration}>
+              <DormantSection page="operations" active={activeSection === "operations"} guardGeneration={requestEpoch} sessionGeneration={projectSessionGeneration}>
               <nav className="operation-tabs" aria-label="Editing and review tools">
                 {[["review", "Review changes"], ["bulk", "Bulk change"], ["geometry", "Geometry"], ["supports", "Supports"], ["weight", "Self weight"], ["agent", "Agent"], ["records", "Model records"], ["details", "Details"]].map(([id, label]) => (
                   <button type="button" key={id} aria-pressed={operationTab === id} data-testid={`operation-tab-${id}`} onClick={() => setOperationTab(id)}>{label}</button>
@@ -628,10 +619,10 @@ function AppSession() {
               />
               </div>
               <div className="operation-tool-page" hidden={operationTab !== "agent"}>
+              <PartErrorBoundary subject="The Agent tab" resetKey={projectSessionGeneration}>
             <EmbeddedAgentPanel session={session.agent} active={activeSection === "operations" && operationTab === "agent"} onReview={() => {setActiveSection("operations");setOperationTab("review");}} />
             <AgentWorkbenchPanel
               appliedOperationCount={appliedOperations.length}
-              mechanicsReady={Boolean(result)}
               model={model}
               proposal={proposal}
               queuedIntentCount={editorIntents.length}
@@ -640,7 +631,6 @@ function AppSession() {
               selectedReviewTarget={selectedReviewTarget}
               statusText={r3ExitJourneyStatus({ result, ruleCheckAggregate, projectSummary })}
               reviewActive={activeSection === "operations" && operationTab === "review"}
-              onGenerateProposal={handleProposal}
               onOpenOperations={() => { setActiveSection("operations"); setOperationTab("review"); }}
               onOpenResults={() => setActiveSection("results")}
               onRunMechanics={handleRun}
@@ -658,6 +648,7 @@ function AppSession() {
                 }}
                 loadOperationExamples={() => operationExamples(model)}
               />
+              </PartErrorBoundary>
               </div>
               <div className="operation-tool-page" hidden={operationTab !== "geometry"}>
               <GeometryToolsPanel
@@ -750,9 +741,7 @@ function AppSession() {
                   />
                   <AgentProposalPanel
                     proposal={proposal}
-                    mechanicsReady={Boolean(result)}
                     selectedReviewTarget={selectedReviewTarget}
-                    onLoad={handleProposal}
                   />
                 </div>
               </section>
@@ -766,13 +755,14 @@ function AppSession() {
               data-testid="workspace-section-loads"
             >
               {activeSection === "loads" || activatedExpensiveSections.has("loads") ? (
-              <DormantSection active={activeSection === "loads"} guardGeneration={requestEpoch} sessionGeneration={projectSessionGeneration}>
+              <DormantSection page="loads" active={activeSection === "loads"} guardGeneration={requestEpoch} sessionGeneration={projectSessionGeneration}>
               <LoadCaseManagerPanel
                 model={model}
                 queuedIntents={editorIntents}
                 operationBusy={operationBusy}
                 getPreparationEpoch={getPreparationEpoch}
                 onQueueIntent={handleQueueEditorIntent}
+                onQueueBatch={handleQueueOperationBatch}
                 onSelect={handleSelectEntity}
                 selection={selection}
               />
@@ -785,7 +775,7 @@ function AppSession() {
               data-testid="workspace-section-results"
             >
               {activeSection === "results" || activatedExpensiveSections.has("results") ? (
-              <DormantSection active={activeSection === "results"} sessionGeneration={projectSessionGeneration}>
+              <DormantSection page="results" active={activeSection === "results"} sessionGeneration={projectSessionGeneration}>
               <Fragment key={`results:${dormantOutputBasis}`}>
               <div className="results-actions" role="group" aria-label="Results actions">
                 <button type="button" onClick={() => void handleInspectBundledReference()}>
@@ -795,7 +785,7 @@ function AppSession() {
                   Key results
                 </button>
               </div>
-              {historicalRun ? <HistoricalRunPanel key={historicalRun.runId} context={historicalRun} /> : <ResultsPanel
+              {historicalRun ? <HistoricalRunPanel key={historicalRun.viewKey} context={historicalRun} /> : <ResultsPanel
                 result={result}
                 model={model}
                 exportAnalysisRun={currentSolvedResult !== null && result === currentSolvedResult ? analysisRun : null}
@@ -831,7 +821,6 @@ function AppSession() {
                 <StressRatioTablePanel
                   model={model}
                   result={result}
-                  fullResult={session.results.fullResult}
                   analysisRun={currentSolvedResult !== null && result === currentSolvedResult ? analysisRun : null}
                   standing={viewportResultStanding}
                   ruleCheckRun={currentSolvedResult !== null && result === currentSolvedResult ? ruleCheckReportRun : null}
@@ -891,7 +880,7 @@ function AppSession() {
 
             <section
               className={dockSectionClass("evidence", activeSection)}
-              aria-label="Audit and boundaries section"
+              aria-label="Evidence section"
               data-testid="workspace-section-evidence"
             >
               {visibleSolveProof ? (
@@ -903,14 +892,11 @@ function AppSession() {
                 />
               ) : null}
               {activeSection === "evidence" || activatedExpensiveSections.has("evidence") ? (
-              <DormantSection active={activeSection === "evidence"} sessionGeneration={projectSessionGeneration}>
+              <DormantSection page="evidence" active={activeSection === "evidence"} sessionGeneration={projectSessionGeneration}>
+              {/* The run's identity and hashes, and telemetry's state and reason. The review-packet
+                  panels this page held are not mounted in v1.0 (docs/RELEASE_LIMITATIONS_v1.0.md, LIM-039). */}
               <RunAuditPanel model={model} result={result} analysisRun={analysisRun} />
-              <ValidationEvidencePanel model={model} />
-              <BuildReadinessPanel model={model} />
               <TelemetryBoundaryPanel model={model} storageCapability={storageCapability} />
-              <SecretPrivateLibraryPanel model={model} storageCapability={storageCapability} />
-              <SecurityThreatModelPanel model={model} storageCapability={storageCapability} />
-              <AccessibilityBaselinePanel model={model} />
               </DormantSection>) : null}
             </section>
 
@@ -920,12 +906,14 @@ function AppSession() {
               data-testid="workspace-section-report"
             >
               {activeSection === "report" || activatedExpensiveSections.has("report") ? (
-              <DormantSection active={activeSection === "report"} sessionGeneration={projectSessionGeneration}>
+              <DormantSection page="report" active={activeSection === "report"} sessionGeneration={projectSessionGeneration}>
               <Fragment key={`report:${dormantOutputBasis}`}>
               <ComparisonPackageNotice packaged={packagedWithinRun} dropped={droppedWithinRunBases} testId="report-comparison-package-notice" />
-              {/* DEL-08-01 REQ-017, REQ-024: the rendered report's own source (a readable exact-route
-                  result whatever its standing); its package save stays on currentSolvedResult. */}
-              <C2ResultGate result={renderableSolvedResult} analysisRun={analysisRun} feature="the rendered report">
+              {/* DEL-08-01 REQ-017, REQ-024: the rendered report's own source (a readable exact-route or
+                  pressure-free Timoshenko result whatever its standing), which its package save and user
+                  release also take on the exact route. */}
+              <C2ResultGate result={renderableSolvedResult} analysisRun={analysisRun} feature="the rendered report"
+                withheld={reportPackageRoute ? <ReportPackageSaveStatus route={reportPackageRoute} /> : null}>
                 {(full) => (
                   <RenderedReportPanel
                     model={model}
@@ -942,7 +930,7 @@ function AppSession() {
                     packageRedaction={reportPackageRedaction}
                     packageRoute={reportPackageRoute}
                     onPackagePrivateIntentChange={setReportPackagePrivateIntent}
-                    packageNeedsCurrent={currentSolvedResult === null}
+                    restoredRun={historicalRun?.designation === "historical_saved_run" && !running}
                     onSaveReportPackage={reportPackageUnavailable ? undefined : () => void handleSaveReportPackage()}
                     onSaveShareableReportPackage={reportPackageUnavailable ? undefined : () => void requestSaveShareableReportPackage()}
                     reportSource={reportOutput.source}
@@ -972,11 +960,11 @@ function AppSession() {
                   />
                 )}
               </C2ResultGate>
-              <ReportLintPanel model={model} result={currentSolvedResult} analysisRun={analysisRun} />
               </Fragment>
               </DormantSection>) : null}
             </section>
           </div>
+            </PartErrorBoundary>
             </div>
           </div>
           <button
@@ -994,8 +982,8 @@ function AppSession() {
             type="button"
           />
           <div className="workspace-pane workspace-pane-viewport">
+            <PartErrorBoundary subject="The 3D view" resetKey={projectSessionGeneration}>
             <PipeViewport
-              fullResult={session.results.fullResult}
               authoringPanelContainer={routingPanelContainer}
               presentationBottomInsetPx={treeCollapsed && (stageView === "model" || (stageView === "both" && narrowWindow)) ? 28 : 0}
               viewCommandRef={viewportViewCommandRef}
@@ -1035,6 +1023,7 @@ function AppSession() {
               theme={resolvedTheme}
               treePublication={treePublication}
             />
+            </PartErrorBoundary>
           </div>
           <button
             aria-label="Resize table drawer"
@@ -1062,10 +1051,14 @@ function AppSession() {
               ><X size={14} aria-hidden="true" /></button>
             ) : null}
             <div id="shell-routing-panel" className="shell-routing-panel" ref={setRoutingPanelContainer} />
+            <PartErrorBoundary subject="The inspector" resetKey={projectSessionGeneration}>
             <PropertyInspector
               getPreparationEpoch={getPreparationEpoch}
               model={model}
               onSelectReference={(entity) => { handleSelectEntity(entity); }}
+              onChangeSelected={openBulkChange}
+              armedCreationTool={armedCreationTool}
+              onArmCreationTool={handleArmCreationTool}
               onQueueIntent={handleQueueEditorIntent}
               onQueueBatch={handleQueueOperationBatch}
               onValidateIntent={handleValidateIntent}
@@ -1078,6 +1071,7 @@ function AppSession() {
               selectionState={orderedSelection}
               taskRequest={propertyTaskRequest}
             />
+            </PartErrorBoundary>
           </div>
         </section>
 
@@ -1090,37 +1084,20 @@ function AppSession() {
           <header className="workspace-dock-header" data-testid="workspace-dock-header">
             <h2>{shell.page ? WORKSPACE_SECTIONS.find((candidate) => candidate.id === shell.page)?.label ?? shell.page : ""}</h2>
             <div className={shell.page === "project" ? "titlebar-actions shell-project-controls" : "titlebar-actions shell-project-controls inactive"} aria-label="Local project controls">
-          <button type="button" onClick={handleCreateProject} disabled={projectBusy}>
-            <Database size={15} aria-hidden="true" />
-            Create local
-          </button>
-          <button type="button" onClick={() => requestBlankProject("local")} disabled={projectBusy}>
+          {/* New, Open… and Save: the File menu keeps the complete list (Save as New Local Project,
+              Open Local Project…, List Local Projects); the saved projects are listed on the page.
+              New's dialog offers the starting model, the ordinary blank or the one set up for internal pressure. */}
+          <button type="button" data-testid="project-new" onClick={() => requestBlankProject()} disabled={projectBusy}>
             <FilePlus size={15} aria-hidden="true" />
-            New blank
-          </button>
-          <button type="button" data-testid="new-blank-040" onClick={() => requestBlankProject("load_state")} disabled={projectBusy}>
-            <FilePlus size={15} aria-hidden="true" />
-            Blank load/reference model
+            New
           </button>
           <button data-testid="open-model-document" type="button" onClick={() => void handleOpenModelDocument()} disabled={projectBusy}>
             <FolderOpen size={15} aria-hidden="true" />
-            Open model file
+            Open…
           </button>
-          <button data-testid="project-recover-autosave" type="button" onClick={() => void autosave.recoverAutosave()} disabled={projectBusy || !autosave.settings} title={autosave.settings ? "Offer each autosave not shown to be saved" : AUTOSAVE_DESKTOP_ONLY}>
-            <FolderOpen size={15} aria-hidden="true" />
-            Recover autosave…
-          </button>
-          <button data-testid="open-local-project" type="button" onClick={() => handleOpenProject()} disabled={projectBusy}>
-            <FolderOpen size={15} aria-hidden="true" />
-            Open local
-          </button>
-          <button type="button" onClick={handleListProjects} disabled={projectBusy}>
-            <List size={15} aria-hidden="true" />
-            List local
-          </button>
-          <button type="button" onClick={handleSaveProject} disabled={projectBusy}>
+          <button type="button" data-testid="project-save" onClick={handleSaveProject} disabled={projectBusy}>
             <Save size={15} aria-hidden="true" />
-            Save local
+            Save
           </button>
             </div>
             {shell.page ? (
@@ -1132,9 +1109,10 @@ function AppSession() {
           <div className={shell.page === "project" ? "shell-project-strip" : "shell-project-strip inactive"}>
       <details className="project-strip" aria-label="Project summary">
         <summary><span data-testid="local-project-message" role="status">{projectMessage}</span><span className="project-details-label">Details</span></summary>
+        {projectMessageDetails ? <p data-testid="local-project-message-details">{projectMessageDetails}</p> : null}
         <span data-testid="local-project-review-context">{projectReviewContext(editorIntents, proposal, appliedOperations.length)}</span>
         {projectIndex && projectIndex.length > 0 ? (
-          <div className="project-index-picker" data-testid="project-index-picker" aria-label="Open listed project by id">
+          <div className="project-index-picker" data-testid="project-index-picker" aria-label="Open a listed project">
             {projectIndex.map((entry) => (
               <button
                 key={entry.project_id}
@@ -1144,7 +1122,7 @@ function AppSession() {
                 disabled={projectBusy}
               >
                 <FolderOpen size={15} aria-hidden="true" />
-                {entry.project_name} ({entry.project_id})
+                {entry.project_name} · saved {formatAutosaveTime(entry.updated_at_unix * 1000)}
               </button>
             ))}
           </div>
@@ -1159,7 +1137,7 @@ function AppSession() {
               tabIndex={-1}
             >
               {activeSection === "libraries" || activatedExpensiveSections.has("libraries") ? (
-              <DormantSection active={activeSection === "libraries"} sessionGeneration={projectSessionGeneration}>
+              <DormantSection page="libraries" active={activeSection === "libraries"} sessionGeneration={projectSessionGeneration}>
               <LibraryManagerPanel model={model} onR3JourneyEvent={recordR3JourneyEvent}
                 selection={selection} onQueueBatch={handleQueueOperationBatch} operationBusy={operationBusy} />
               </DormantSection>) : null}
@@ -1171,9 +1149,10 @@ function AppSession() {
               data-testid="workspace-section-rule-packs"
             >
               {activeSection === "rule-packs" || activatedExpensiveSections.has("rule-packs") ? (
-              <DormantSection active={activeSection === "rule-packs"} sessionGeneration={projectSessionGeneration}>
+              <DormantSection page="rule-packs" active={activeSection === "rule-packs"} sessionGeneration={projectSessionGeneration}>
               <RulePackManagerPanel model={model} result={currentSolvedResult} onR3JourneyEvent={recordR3JourneyEvent}
-                queuedIntents={editorIntents} onQueueIntent={handleQueueEditorIntent} operationBusy={operationBusy} />
+                queuedIntents={editorIntents} onQueueIntent={handleQueueEditorIntent} operationBusy={operationBusy}
+                visit={rulePacksVisit} />
               </DormantSection>) : null}
             </section>
 
@@ -1183,7 +1162,7 @@ function AppSession() {
               data-testid="workspace-section-solve"
             >
               {activeSection === "solve" || activatedExpensiveSections.has("solve") ? (
-              <DormantSection active={activeSection === "solve"} sessionGeneration={projectSessionGeneration}>
+              <DormantSection page="solve" active={activeSection === "solve"} sessionGeneration={projectSessionGeneration}>
               <SolvePanel
                 analysisRun={analysisRun}
                 inputManifest={inputManifest?.manifest ?? null}
@@ -1203,28 +1182,22 @@ function AppSession() {
               <button type="button" onClick={() => void handleInspectBundledReference()}>
                 Inspect bundled reference
               </button>
-              {/* The Solve section is open when a solve lands: its rule checks read full rows (C2), so
-                  they load them only when the person asks, never at a solve's first paint. */}
-              <C2ResultGate result={currentSolvedResult} analysisRun={null} feature="rule checks" explicit>
-                {(full) => (
-                  <>
-                    <RuleCheckPanel model={model} result={full.result} />
-                    <RuleCheckRunPanel
-                      basis={ruleCheckRunBasis}
-                      model={model}
-                      result={full.result}
-                      onAggregateChange={(aggregate, run) => void handleRuleCheckAggregate(aggregate, {
-                        projectSessionGeneration,
-                        modelRevision: uiModelRevision,
-                        result: currentSolvedResult,
-                        inputManifest
-                      }, run ?? null)}
-                      onR3JourneyEvent={recordR3JourneyEvent}
-                    />
-                  </>
-                )}
-              </C2ResultGate>
-              <KnowledgePanel knowledge={knowledge} result={currentSolvedResult} />
+              {/* Rule checks run on the result native custody holds: the run and the selector
+                  preview send its handle, so no full copy enters the webview for them. */}
+              <RuleCheckPanel model={model} result={currentSolvedResult} />
+              <RuleCheckRunPanel
+                basis={ruleCheckRunBasis}
+                model={model}
+                result={currentSolvedResult}
+                onAggregateChange={(aggregate, run) => void handleRuleCheckAggregate(aggregate, {
+                  projectSessionGeneration,
+                  modelRevision: uiModelRevision,
+                  result: currentSolvedResult,
+                  inputManifest
+                }, run ?? null)}
+                onR3JourneyEvent={recordR3JourneyEvent}
+              />
+              <KnowledgePanel knowledge={knowledge} model={model} result={currentSolvedResult} />
               </DormantSection>) : null}
             </section>
 
@@ -1234,33 +1207,36 @@ function AppSession() {
               data-testid="workspace-section-project"
             >
               {activeSection === "project" || activatedExpensiveSections.has("project") ? (
-              <DormantSection active={activeSection === "project"} sessionGeneration={projectSessionGeneration}>
-              <ProjectStorageAuditPanel
-                model={model}
-                storageCapability={storageCapability}
-                projectSummary={projectSummary}
-                projectIndex={projectIndex}
-                projectMessage={projectMessage}
-                projectOperation={projectOperation}
-                editorIntents={editorIntents}
-                proposal={proposal}
-                modelHashIntegrity={modelHashIntegrity}
-                projectEnvelopeHashIntegrity={projectEnvelopeHashIntegrity}
-              />
-              <HistoryPanel />
-              <ProjectValidationPanel
-                model={model}
-                storageCapability={storageCapability}
-                projectSummary={projectSummary}
-                projectOperation={projectOperation}
-                editorIntents={editorIntents}
-                proposal={proposal}
-                modelHash={modelHash}
-                modelHashIntegrity={modelHashIntegrity}
-                projectEnvelopeHash={projectEnvelopeHash}
-                projectEnvelopeHashIntegrity={projectEnvelopeHashIntegrity}
-                modelDocumentVersion={modelDocumentVersion}
-              />
+              <DormantSection page="project" active={activeSection === "project"} sessionGeneration={projectSessionGeneration}>
+              <ProjectPage storageRecord={<>
+                  <ProjectStorageAuditPanel
+                    model={model}
+                    storageCapability={storageCapability}
+                    projectSummary={projectSummary}
+                    projectIndex={projectIndex}
+                    projectMessage={projectMessage}
+                    projectMessageDetails={projectMessageDetails}
+                    projectOperation={projectOperation}
+                    editorIntents={editorIntents}
+                    proposal={proposal}
+                    modelHashIntegrity={modelHashIntegrity}
+                    projectEnvelopeHashIntegrity={projectEnvelopeHashIntegrity}
+                    storedRunNotOpened={storedRunNotOpened}
+                  />
+                  <ProjectValidationPanel
+                    model={model}
+                    storageCapability={storageCapability}
+                    projectSummary={projectSummary}
+                    projectOperation={projectOperation}
+                    editorIntents={editorIntents}
+                    proposal={proposal}
+                    modelHash={modelHash}
+                    modelHashIntegrity={modelHashIntegrity}
+                    projectEnvelopeHash={projectEnvelopeHash}
+                    projectEnvelopeHashIntegrity={projectEnvelopeHashIntegrity}
+                    modelDocumentVersion={modelDocumentVersion}
+                  />
+              </>} />
               </DormantSection>) : null}
             </section>
 
@@ -1270,81 +1246,38 @@ function AppSession() {
               data-testid="workspace-section-exports"
             >
               {activeSection === "exports" || activatedExpensiveSections.has("exports") ? (
-              <DormantSection active={activeSection === "exports"} sessionGeneration={projectSessionGeneration}>
+              <DormantSection page="exports" active={activeSection === "exports"} sessionGeneration={projectSessionGeneration}>
               <Fragment key={`exports:${dormantOutputBasis}`}>
-              <C2ResultGate result={currentSolvedResult} analysisRun={analysisRun} feature="the result JSON export">
-                {(full) => (
-                  <ResultExportPanel model={model} result={full.result} analysisRun={full.analysisRun} inputManifest={inputManifest} />
-                )}
-              </C2ResultGate>
-              <C2ResultGate result={currentSolvedResult} analysisRun={analysisRun} feature="the stress-neutral export">
-                {(full) => (
-                  <StressNeutralExportPanel model={model} result={full.result} analysisRun={full.analysisRun} />
-                )}
-              </C2ResultGate>
-              <PcfExportPanel model={model} result={currentSolvedResult} analysisRun={analysisRun} />
-              <CaepipeMbfExportPanel model={model} onExportMbf={() => { void requestExportMbf(); }} />
-              <CaepipeExternalHarnessPanel model={model} result={currentSolvedResult} analysisRun={analysisRun} />
-              <ExportAdapterSdkPanel model={model} result={currentSolvedResult} analysisRun={analysisRun} />
-              <AdapterFrameworkPanel model={model} result={currentSolvedResult} analysisRun={analysisRun} />
-              <C2ResultGate result={currentSolvedResult} analysisRun={analysisRun} feature="the local FEA handoff">
-                {(full) => (
-                  <LocalFeaHandoffPanel model={model} result={full.result} analysisRun={full.analysisRun} />
-                )}
-              </C2ResultGate>
-              <ExternalProverBoundaryPanel model={model} result={currentSolvedResult} analysisRun={analysisRun} />
-              <ReviewGeometryPanel model={model} result={currentSolvedResult} analysisRun={analysisRun} />
-              <C2ResultGate result={currentSolvedResult} analysisRun={analysisRun} feature="the headless runner package">
-                {(full) => (
-                  <HeadlessRunnerPanel model={model} result={full.result} analysisRun={full.analysisRun} solveJob={solveJob} />
-                )}
-              </C2ResultGate>
-              <C2ResultGate result={currentSolvedResult} analysisRun={analysisRun} feature="the native package">
-                {(full) => (
-                  <NativePackagePanel
-                    model={model}
-                    modelHash={modelHash}
-                    result={full.result}
-                    analysisRun={full.analysisRun}
-                    editorIntents={editorIntents}
-                    projectSummary={projectSummary}
-                    proposal={proposal}
-                    selectedReviewTarget={selectedReviewTarget}
-                    storageCapability={storageCapability}
-                  />
-                )}
-              </C2ResultGate>
-              <ComparisonPackageNotice packaged={packagedWithinRun} dropped={droppedWithinRunBases} testId="handoff-comparison-package-notice" />
-              <C2ResultGate result={currentSolvedResult} analysisRun={analysisRun} feature="the handoff package">
-                {(full) => (
-                  <HandoffPanel
-                    model={model}
-                    knowledge={knowledge}
-                    result={full.result}
-                    analysisRun={full.analysisRun}
-                    comparison={comparison}
-                    comparisonUnavailable={comparisonUnavailable}
-                    editorIntents={editorIntents}
-                    proposal={proposal}
-                    selectedReviewTarget={selectedReviewTarget}
-                  />
-                )}
-              </C2ResultGate>
-              <ExportReviewPanel
-                model={model}
-                knowledge={knowledge}
-                result={currentSolvedResult}
-                analysisRun={analysisRun}
-                comparison={comparison}
-                comparisonUnavailable={comparisonUnavailable}
-                editorIntents={editorIntents}
-                projectOperation={projectOperation}
-                projectSummary={projectSummary}
-                proposal={proposal}
-                selectedReviewTarget={selectedReviewTarget}
-                storageCapability={storageCapability}
-              />
-              <RedactionExportControlsPanel model={model} />
+              {/* The exports a person takes, one row each: its name, its link and its refusal line.
+                  The review-packet panels this page held are not mounted in v1.0
+                  (DEL-07-12's inventory; docs/RELEASE_LIMITATIONS_v1.0.md, LIM-039). A handoff
+                  package is saved by File › Save Handoff…. */}
+              <ul className="export-list" aria-label="Exports" data-testid="export-list">
+                <li>
+                  <C2ResultGate result={currentSolvedResult} analysisRun={analysisRun} feature="the result JSON export">
+                    {(full) => (
+                      <ResultExportPanel model={model} result={full.result} analysisRun={full.analysisRun} inputManifest={inputManifest} />
+                    )}
+                  </C2ResultGate>
+                </li>
+                <li>
+                  <C2ResultGate result={currentSolvedResult} analysisRun={analysisRun} feature="the stress-neutral export">
+                    {(full) => (
+                      <StressNeutralExportPanel model={model} result={full.result} analysisRun={full.analysisRun} />
+                    )}
+                  </C2ResultGate>
+                </li>
+                <li><PcfExportPanel model={model} result={currentSolvedResult} analysisRun={analysisRun} /></li>
+                <li><CaepipeMbfExportPanel model={model} onExportMbf={() => { void requestExportMbf(); }} /></li>
+                <li><ReviewGeometryPanel model={model} result={currentSolvedResult} analysisRun={analysisRun} /></li>
+                <li>
+                  <C2ResultGate result={currentSolvedResult} analysisRun={analysisRun} feature="the local FEA handoff">
+                    {(full) => (
+                      <LocalFeaHandoffPanel model={model} result={full.result} analysisRun={full.analysisRun} />
+                    )}
+                  </C2ResultGate>
+                </li>
+              </ul>
               </Fragment>
               </DormantSection>) : null}
             </section>
@@ -1354,10 +1287,12 @@ function AppSession() {
         <AgentStrip />
       </div>
 
+      <PartErrorBoundary subject="The Solve progress panel" className="solve-progress-panel" resetKey={projectSessionGeneration}>
       <SolveProgressPanel solveJob={solveJob} running={running} onCancel={handleCancelRun} />
+      </PartErrorBoundary>
       {keyResults.open ? (
+        <PartErrorBoundary subject="The Key results panel" className="key-results-panel" resetKey={projectSessionGeneration}>
         <KeyResultsPanel
-          fullResult={session.results.fullResult}
           model={model}
           result={result}
           standing={viewportResultStanding}
@@ -1369,20 +1304,12 @@ function AppSession() {
           panelRef={keyResults.panelRef}
           {...keyResults.actions}
         />
+        </PartErrorBoundary>
       ) : null}
       <ShellStatusBar issueCount={issueCount} />
 
-      {auditDrawerOpen ? (
-        <AuditBoundaryDrawer
-          model={model}
-          result={result}
-          analysisRun={analysisRun}
-          storageCapability={storageCapability}
-          onClose={() => setAuditDrawerOpen(false)}
-        />
-      ) : null}
-
       {issuesDrawerOpen ? (
+        <PartErrorBoundary subject="The Issues drawer" className="workspace-drawer issues-drawer" back="close-issues" resetKey={projectSessionGeneration}>
         <IssuesHome
           model={model}
           knowledge={knowledge}
@@ -1393,10 +1320,12 @@ function AppSession() {
           onClose={() => setIssuesDrawerOpen(false)}
           onSelectDiagnostic={handleSelectDiagnostic}
           modelCheckRun={modelCheckRun}
+          modelCheckFocusRequest={modelCheckFocusRequest}
           modelCheckBusy={modelCheckBusy}
           onRunModelChecks={() => { void handleRunModelChecks(); }}
           onSelectEntity={(entity) => { handleSelectEntity(entity); }}
         />
+        </PartErrorBoundary>
       ) : null}
       <ReplaceProjectPrompt prompt={replaceProjectPrompt} />
       <UnsavedChangesPrompt prompt={unsavedChangesPrompt} />
@@ -1455,7 +1384,6 @@ function dockSectionClass(sectionId: WorkspaceSectionId, activeSection: Workspac
 
 function MenuBar({
   activeSection,
-  auditOpen,
   canRedo,
   canUndo,
   inspectorCollapsed,
@@ -1471,7 +1399,6 @@ function MenuBar({
   stage,
   stageViewMemory,
   pageOpen,
-  tableDrawer,
   run,
   theme,
   density,
@@ -1482,13 +1409,11 @@ function MenuBar({
   stage: ShellStage;
   stageViewMemory: Parameters<typeof viewSwitchItems>[1];
   pageOpen: boolean;
-  tableDrawer: TableDrawerState;
   run: Parameters<typeof railStageStates>[0];
   theme: UiThemePreference;
   density: UiDensityPreference;
   keyResultsOpen?: boolean;
   activeSection: WorkspaceSectionId | null;
-  auditOpen: boolean;
   canRedo: boolean;
   canUndo: boolean;
   inspectorCollapsed: boolean;
@@ -1564,17 +1489,10 @@ function MenuBar({
           reason: state.reason
         })),
         { kind: "separator" },
-        {
-          kind: "command",
-          id: "view.tree",
-          label: "Table Drawer",
-          active: tableDrawer.expanded,
-          disabled: !tableDrawer.collapsible,
-          reason: tableDrawer.reason
-        },
         { kind: "command", id: "view.inspector", label: "Inspector", active: inspector.latched, disabled: !inspector.enabled, reason: inspector.reason },
         { kind: "separator" },
-        ...WORKSPACE_SECTIONS.map(
+        // The sections the rail and the stage tabs do not reach in every state (VIEW_MENU_SECTIONS).
+        ...WORKSPACE_SECTIONS.filter((section) => VIEW_MENU_SECTIONS.has(section.id)).map(
           (section): MenuItemSpec => ({
             kind: "command",
             id: `view.section.${section.id}`,
@@ -1584,7 +1502,6 @@ function MenuBar({
         ),
         { kind: "separator" },
         { kind: "command", id: "view.issues", label: "Issues", active: issuesOpen },
-        { kind: "command", id: "view.audit", label: "Audit & Boundaries", active: auditOpen },
         { kind: "command", id: "view.key-results", label: "Key Results", active: keyResultsOpen },
         { kind: "separator" },
         ...(["light", "dark", "system"] as const).map((value): MenuItemSpec => ({
@@ -1676,7 +1593,6 @@ function MenuBar({
 
 function AgentWorkbenchPanel({
   appliedOperationCount,
-  mechanicsReady,
   model,
   proposal,
   queuedIntentCount,
@@ -1685,13 +1601,11 @@ function AgentWorkbenchPanel({
   selectedReviewTarget,
   statusText,
   reviewActive,
-  onGenerateProposal,
   onOpenOperations,
   onOpenResults,
   onRunMechanics
 }: {
   appliedOperationCount: number;
-  mechanicsReady: boolean;
   model: PreviewModel;
   proposal: AgentProposal | null;
   queuedIntentCount: number;
@@ -1700,7 +1614,6 @@ function AgentWorkbenchPanel({
   selectedReviewTarget: SelectedReviewTarget | null;
   statusText: string;
   reviewActive: boolean;
-  onGenerateProposal: () => void;
   onOpenOperations: () => void;
   onOpenResults: () => void;
   onRunMechanics: () => void;
@@ -1733,16 +1646,6 @@ function AgentWorkbenchPanel({
         <button type="button" data-testid="agent-run-mechanics" onClick={onRunMechanics} disabled={running}>
           <Play size={15} aria-hidden="true" />
           Run
-        </button>
-        <button
-          type="button"
-          data-testid="agent-generate-proposal"
-          onClick={onGenerateProposal}
-          disabled={!mechanicsReady}
-          title={mechanicsReady ? undefined : "Run mechanics before generating a review proposal."}
-        >
-          <Sparkles size={15} aria-hidden="true" />
-          Propose
         </button>
         <button type="button" data-testid="agent-open-operations" aria-pressed={reviewActive} onClick={onOpenOperations}>
           <ClipboardCheck size={15} aria-hidden="true" />
@@ -1782,67 +1685,6 @@ function AgentFocusFact({ label, value, testId }: { label: string; value: string
   );
 }
 
-function AuditBoundaryDrawer({
-  model,
-  result,
-  analysisRun,
-  storageCapability,
-  onClose
-}: {
-  model: PreviewModel;
-  result: SessionResult | null;
-  analysisRun: SessionAnalysisRun | null;
-  storageCapability: LocalStorageCapability | null;
-  onClose: () => void;
-}) {
-  return (
-    <aside className="workspace-drawer audit-drawer" aria-label="Audit and boundaries drawer" data-testid="audit-boundary-drawer">
-      <div className="drawer-header">
-        <div>
-          <span>Audit & boundaries</span>
-          <h2>Local preview evidence</h2>
-        </div>
-        <button type="button" onClick={onClose}>
-          Close
-        </button>
-      </div>
-      <section className="boundary-grid" aria-label="Preview boundary details">
-        <BoundaryItem icon={<Database size={15} aria-hidden="true" />} label="Public data" value={boundaryValue(model, "public_examples_policy")} />
-        <BoundaryItem
-          icon={<ShieldCheck size={15} aria-hidden="true" />}
-          label="Protected content"
-          value={boundaryValue(model, "protected_source_policy")}
-        />
-        <BoundaryItem icon={<LockKeyhole size={15} aria-hidden="true" />} label="Private data" value={boundaryValue(model, "private_data_policy")} />
-        <BoundaryItem
-          icon={<FileWarning size={15} aria-hidden="true" />}
-          label="Professional boundary"
-          value={boundaryValue(model, "professional_boundary")}
-        />
-      </section>
-      <section className="storage-capability" data-testid="local-project-status">
-        <strong>{storageCapability ? storageBadgeLabel(storageCapability) : "Storage check pending"}</strong>
-        <span>
-          {storageCapability
-            ? `${storageCapability.engine} local store; network=${String(storageCapability.network_required)}; daemon=${String(
-                storageCapability.daemon_required
-              )}; telemetry=${String(storageCapability.telemetry_enabled)}; FTS5=${String(storageCapability.fts5_available)}.`
-            : "Checking local storage."}
-        </span>
-      </section>
-      <div className="drawer-panel-grid">
-        <RunAuditPanel model={model} result={result} analysisRun={analysisRun} />
-        <ValidationEvidencePanel model={model} />
-        <BuildReadinessPanel model={model} />
-        <TelemetryBoundaryPanel model={model} storageCapability={storageCapability} />
-        <SecretPrivateLibraryPanel model={model} storageCapability={storageCapability} />
-        <SecurityThreatModelPanel model={model} storageCapability={storageCapability} />
-        <AccessibilityBaselinePanel model={model} />
-      </div>
-    </aside>
-  );
-}
-
 function IssuesHome({
   model,
   knowledge,
@@ -1853,6 +1695,7 @@ function IssuesHome({
   onClose,
   onSelectDiagnostic,
   modelCheckRun = null,
+  modelCheckFocusRequest = null,
   modelCheckBusy = false,
   onRunModelChecks = () => {},
   onSelectEntity = () => {}
@@ -1867,6 +1710,8 @@ function IssuesHome({
   onSelectDiagnostic: (diagnosticId: string) => void;
   /** B11: the session's last on-demand model-check run and its command. */
   modelCheckRun?: ModelCheckRun | null;
+  /** A withheld Solve's request for focus on the checks' outcome. */
+  modelCheckFocusRequest?: object | null;
   modelCheckBusy?: boolean;
   onRunModelChecks?: () => void;
   onSelectEntity?: (entity: EntityRef) => void;
@@ -1883,7 +1728,7 @@ function IssuesHome({
           Close
         </button>
       </div>
-      <ModelChecksPanel model={model} run={modelCheckRun} busy={modelCheckBusy} onRun={onRunModelChecks} onSelectEntity={onSelectEntity} />
+      <ModelChecksPanel model={model} run={modelCheckRun} focusRequest={modelCheckFocusRequest} busy={modelCheckBusy} onRun={onRunModelChecks} onSelectEntity={onSelectEntity} />
       {operationDiagnostics.length > 0 ? (
         <section className="panel issues-operation-list" aria-label="Operation diagnostics">
           <div className="panel-title">Operation diagnostics</div>
@@ -1922,7 +1767,7 @@ function StatusPill({ label, value, testId, summaryText }: {
   );
 }
 
-function issueCountFor(
+export function issueCountFor(
   model: PreviewModel,
   knowledge: DesignKnowledge | null,
   result: SessionResult | null,
@@ -1934,7 +1779,7 @@ function issueCountFor(
   );
   return (
     model.diagnostics.length +
-    (knowledge?.diagnostics.length ?? 0) +
+    designKnowledgeDiagnostics(knowledge, model).length +
     (result?.diagnostics.length ?? 0) +
     operationDiagnosticCount +
     countMissingDataBlockers({ model, result })
@@ -1974,25 +1819,8 @@ function r3ExitJourneyStatus({
   return `Packaged A12/R3 human pass not recorded; ${solveStatus}; R3 exit review not started.`;
 }
 
-function BoundaryItem({ icon, label, value }: { icon: React.ReactNode; label: string; value: string }) {
-  return (
-    <span className="boundary-item">
-      {icon}
-      <strong>{label}</strong>
-      {/* title carries the full value when the strip ellipsizes at narrow widths */}
-      <code title={value}>{value}</code>
-    </span>
-  );
-}
-
 function boundaryValue(model: PreviewModel, key: string): string {
   return model.data_boundary[key] ?? "TBD";
-}
-
-function storageBadgeLabel(storageCapability: LocalStorageCapability): string {
-  if (storageCapability.fts5_available) return "SQLite + FTS5";
-  if (storageCapability.engine.toLowerCase().includes("browser")) return "Local preview store";
-  return "Local store";
 }
 
 function projectReviewContext(

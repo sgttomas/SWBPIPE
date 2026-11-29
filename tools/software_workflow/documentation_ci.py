@@ -1,20 +1,21 @@
 #!/usr/bin/env python3
-"""Bounded verification for documents; code and runtime documents keep product CI.
+"""The route of a change and the document route's checks (DEL-10-04 REQ-012, REQ-013).
 
-Two document kinds take this route. `execution/` holds declarative specifications only
-(tools/validation/execution_boundary.py enforces it, and product jobs check out the tree without
-it), so any regular-file change there of a declarative kind, including additions, deletions and
-renames, is a document change verified by structure, parity, boundary, conflict and credential
-checks. Human prose outside it (docs/, README.md, AGENTS.md) is a document only for in-place
-Markdown edits under a current reader audit. This is a separate input contract, not a change to
-Python's conservative source analysis: runtime resources, fixtures, licences and document-content
-consumers outside execution/ are not plain prose merely because their names end in .md.
+The route is decided from paths alone. A change confined to declarative specifications under
+`execution/`, to document-route Markdown (Markdown under `docs/` or at the repository root), or to
+both, takes the document route, whether it edits, adds, renames or removes such files. Every other
+change takes the product route, including Markdown anywhere else, which is over-inclusive on purpose.
+
+Neither kind is a build input, by construction rather than by inference: every job of `harness`
+that builds or compiles checks out the tree without `execution/` and without document-route
+Markdown (`BUILD_SPARSE_CHECKOUT`, which the workflow's build jobs carry verbatim). A build that
+came to read such a file fails in the pull request that adds the reader, which changes code and so
+takes the product route.
 """
 from __future__ import annotations
 
 import argparse
 import csv
-import hashlib
 import io
 import json
 import os
@@ -25,20 +26,20 @@ import sys
 from hosted_ci import CANDIDATE_EVENTS, RAW_DIFF_HEADER, git, text_at
 
 ROOT = Path(__file__).resolve().parents[2]
-INVENTORY = "tools/software_workflow/documentation-inputs.json"
 BOUNDARY = "tools/validation/execution_boundary.py"
 # Declarative specifications: never a product input (the boundary guard and product checkouts).
 DECLARATIVE_ROOT = "execution/"
 DECLARATIVE_SUFFIXES = (".md", ".yaml", ".yml", ".json", ".csv", ".txt", ".sha256", ".patch")
-# Human prose outside execution/: reader-sensitive, admitted under the reader audit.
-# Keep source-bound resources and verification inputs on their owning route.
-# In particular, embedded-agent assets under apps/ are never human docs here.
-DOCUMENT_ROOTS = ("docs/",)
-ROOT_DOCUMENTS = {"README.md", "AGENTS.md"}
-PRODUCT_DOCUMENTS = (
-    "docs/third-party/", "docs/THIRD_PARTY_NOTICES.md",
-    "docs/claims_registry.md",  # Vitest reads the claims as a contract input
-)
+# Document-route Markdown, and the checkout of every build job that leaves it and `execution/` out
+# (non-cone sparse-checkout patterns, in gitignore syntax). tests/test_hosted_ci_workflows.py holds the
+# workflow's build jobs to these patterns, and test_documentation_ci.py holds the patterns to the rule.
+DOCUMENT_ROOT = "docs/"
+# Named exceptions: Markdown under docs/ that a build reads. It takes the product route, and the build
+# checkout keeps it. docs/THIRD_PARTY_NOTICES.md ships in the application bundle
+# (tools/agent_supplier_bundle.py, run by tools/release/build_signed_app.py).
+BUILD_INPUT_DOCUMENTS = ("docs/THIRD_PARTY_NOTICES.md",)
+BUILD_SPARSE_CHECKOUT = ("/*", "!/execution/", "!/docs/**/*.md", "!/*.md",
+                         *(f"/{path}" for path in BUILD_INPUT_DOCUMENTS))
 # Content checks are selected at their actual document-reading boundary. They
 # need no Rust session authorities; pytest runs without the product conftest.
 # Keys are exact paths or, ending in "/", directory prefixes.
@@ -55,49 +56,15 @@ def declarative(path: str) -> bool:
     return path.startswith(DECLARATIVE_ROOT)
 
 
-def source_digest(root: Path, ref: str | None) -> str:
-    """Bind the reader audit to all non-Markdown bytes and every tracked path/mode outside execution/.
-
-    Read object identities, not file contents or protected evidence. A new,
-    removed or changed reader/config/fixture invalidates the audit. Markdown
-    existence/mode also matters: a new file can enter an existing dynamic scan.
-    Only in-place Markdown content may vary without refreshing the audit.
-    Declarative execution/ records are outside the audit: no product reader
-    may read them (the boundary guard), so their bytes and paths cannot stale it.
-    """
-    args = ["ls-tree", "-rz", ref] if ref else ["ls-files", "--stage", "-z"]
-    raw = subprocess.check_output(["git", "-C", str(root), *args])
-    records = []
-    for entry in filter(None, raw.split(b"\0")):
-        info, path = entry.split(b"\t", 1)
-        mode, oid, kind = info.split() if not ref else (info.split()[0], info.split()[2], info.split()[1])
-        if path.decode() == INVENTORY or path.startswith(DECLARATIVE_ROOT.encode()):
-            continue
-        if not ref and kind != b"0":
-            raise ValueError("Unmerged index cannot establish a documentation-input audit")
-        records.append(mode + b" " + (b"markdown" if path.endswith(b".md") else oid) + b"\t" + path + b"\0")
-    return hashlib.sha256(b"".join(sorted(records))).hexdigest()
-
-
-def audited_sources(root: Path, ref: str) -> bool:
-    try:
-        inventory = json.loads(git(root, "show", f"{ref}:{INVENTORY}"))
-        return (inventory.get("schema") == "swbpipe-documentation-inputs/v1"
-                and inventory.get("source_digest") == source_digest(root, ref))
-    except (subprocess.CalledProcessError, UnicodeError, ValueError, AttributeError):
-        return False
-
-
 def safe_path(path: str) -> bool:
     pure = PurePosixPath(path)
     return not pure.is_absolute() and ".." not in pure.parts and "\\" not in path
 
 
-def prose_path(path: str) -> bool:
-    """Only documentation localities, never arbitrary Markdown source/assets."""
-    return (path.endswith(".md") and safe_path(path)
-            and (path in ROOT_DOCUMENTS or path.startswith(DOCUMENT_ROOTS))
-            and not any(path == p or path.startswith(p) for p in PRODUCT_DOCUMENTS))
+def document_markdown(path: str) -> bool:
+    """Markdown under `docs/` or at the repository root: the only Markdown the document route takes."""
+    return (path.endswith(".md") and (path.startswith(DOCUMENT_ROOT) or "/" not in path)
+            and path not in BUILD_INPUT_DOCUMENTS)
 
 
 def changes(root: Path, merge_base: str, head: str) -> dict[str, tuple[str, str, str]]:
@@ -118,26 +85,31 @@ def changes(root: Path, merge_base: str, head: str) -> dict[str, tuple[str, str,
     return found
 
 
-def declarative_change(root: Path, head: str, path: str, entry: tuple[str, str, str]) -> str | None:
-    """Why a change under execution/ is not a declarative document change, or None."""
+def document_change(root: Path, base: str, head: str, path: str, entry: tuple[str, str, str]) -> str | None:
+    """Why a changed path is not a document change, or None. A rename is a deletion and an addition
+    (`--no-renames`), so both paths are checked. Each side that exists must be a regular,
+    non-executable UTF-8 file of a document kind."""
     old_mode, new_mode, status = entry
     if not safe_path(path):
         return "unsafe path"
     if any(mode not in {"000000", "100644"} for mode in (old_mode, new_mode)) or status not in "ADM":
         return "not a regular non-executable file before and after"
-    if new_mode != "000000":
+    if declarative(path):
         if not PurePosixPath(path).name.endswith(DECLARATIVE_SUFFIXES):
             return "not a declarative specification file kind"
-        if not text_at(root, head, path):
+    elif not document_markdown(path):
+        return "neither a declarative specification nor Markdown under docs/ or at the root"
+    for mode, ref in ((old_mode, base), (new_mode, head)):
+        if mode != "000000" and not text_at(root, ref, path):
             return "not UTF-8 text"
     return None
 
 
 def plan(root: Path, event: str, base: str, head: str) -> dict:
     resolved = git(root, "rev-parse", "--verify", head + "^{commit}").strip()
-    result = {"schema": "swbpipe-documentation-ci/v1", "head": resolved,
+    result = {"schema": "swbpipe-documentation-ci/v2", "head": resolved,
               "base": None, "paths": [], "mode": "product",
-              "reason": "Non-PR or unavailable complete diff uses product verification"}
+              "reason": "No pull-request diff (push, dispatch or an unavailable diff) takes the product route"}
     if event not in CANDIDATE_EVENTS or not base:
         return result
     try:
@@ -146,29 +118,18 @@ def plan(root: Path, event: str, base: str, head: str) -> dict:
         paths = sorted(changed)
         result.update(base=previous, paths=paths)
         if not paths:
+            result["reason"] = "Empty diff takes the product route"
             return result
-        prose = False
         for path in paths:
-            if declarative(path):
-                problem = declarative_change(root, resolved, path, changed[path])
-                if problem:
-                    result["reason"] = f"{path}: {problem}"
-                    return result
-                continue
-            old_mode, new_mode, status = changed[path]
-            if not prose_path(path) or status != "M" or old_mode != new_mode or new_mode != "100644":
-                result["reason"] = f"{path}: not a declarative specification or an in-place human-document edit"
+            problem = document_change(root, previous, resolved, path, changed[path])
+            if problem:
+                result["reason"] = f"{path}: {problem}"
                 return result
-            if not text_at(root, previous, path) or not text_at(root, resolved, path):
-                result["reason"] = f"{path}: not UTF-8 Markdown text"
-                return result
-            prose = True
-        if prose and not audited_sources(root, resolved):
-            result["reason"] = "Document-reader audit is absent or stale; product verification required"
-            return result
-    except (subprocess.CalledProcessError, UnicodeError, ValueError):
+    except (subprocess.CalledProcessError, UnicodeError, ValueError, OSError) as error:
+        result["reason"] = f"Route cannot be established ({type(error).__name__}: {error}); product route"
         return result
-    result.update(mode="documentation", reason="Complete diff changes declarative specifications or human prose only")
+    result.update(mode="documentation",
+                  reason="Complete diff changes declarative specifications or Markdown under docs/ or at the root only")
     return result
 
 
@@ -207,14 +168,15 @@ def boundary_check(root: Path) -> None:
     subprocess.run([sys.executable, str(ROOT / BOUNDARY), "--root", str(root)], cwd=root, check=True)
 
 
-def document_checks(root: Path, paths: list[str], *, consumers: bool, boundary: bool = False) -> None:
-    """Structure and boundary checks for changed specifications, then their content consumers.
-    The boundary guard runs for any execution/ change, and always when `boundary` is set."""
+def document_checks(root: Path, paths: list[str], *, consumers: bool, guard: bool) -> None:
+    """Parse the changed specifications, run the boundary guard when `guard`, then the content checks the
+    changed documents feed when `consumers`. The safety scans (tools/ci/repository_checks.py, both routes)
+    call this with the guard on, whatever the diff holds; `verify` leaves it to them."""
     problems = structure_problems(root, paths)
     if problems:
         raise ValueError("Invalid declarative specification:\n" + "\n".join(problems))
     env = {**os.environ, "PYTHONPATH": str(root)}
-    if boundary or any(declarative(path) for path in paths):
+    if guard:
         boundary_check(root)
     if consumers:
         commands = []
@@ -225,16 +187,23 @@ def document_checks(root: Path, paths: list[str], *, consumers: bool, boundary: 
             subprocess.run([sys.executable, *command], cwd=root, check=True, env=env)
 
 
+# The jobs of `harness` on the product route (.github/workflows/governance-harness.yml). Each must
+# succeed there, and each must be skipped on the document route.
+PRODUCT_JOBS = ("safety", "desktop-build", "desktop-rust", "crate-check")
+
+
 def require_results(results: dict) -> bool:
-    """Missing, cancelled or skipped selected work never supplies a green gate."""
-    classification = results.get("changes", {})
-    if classification.get("result") != "success":
+    """`harness`: every job of the route ran and passed. A failed, cancelled, skipped-when-selected or
+    missing job, or an unreadable route, never supplies a green result."""
+    if not isinstance(results, dict):
         return False
-    mode = classification.get("outputs", {}).get("mode")
+    classification = results.get("changes", {})
+    if not isinstance(classification, dict) or classification.get("result") != "success":
+        return False
+    mode = (classification.get("outputs") or {}).get("mode")
     expected = {"documentation": "skipped", "product": "success"}.get(mode)
     return expected is not None and all(
-        results.get(name, {}).get("result") == expected
-        for name in ("repository-checks", "piping"))
+        isinstance(results.get(name), dict) and results[name].get("result") == expected for name in PRODUCT_JOBS)
 
 
 def verify(root: Path, selected: dict) -> None:
@@ -242,7 +211,7 @@ def verify(root: Path, selected: dict) -> None:
     expected = plan(root, "pull_request", selected.get("base", ""), "HEAD")
     if expected != selected or selected["mode"] != "documentation":
         raise ValueError("Documentation plan differs from the checked-out complete diff")
-    document_checks(root, selected["paths"], consumers=True)
+    document_checks(root, selected["paths"], consumers=True, guard=False)
 
 
 def main() -> int:
@@ -254,16 +223,11 @@ def main() -> int:
     select.add_argument("--head", required=True)
     select.add_argument("--output", required=True)
     commands.add_parser("aggregate")
-    commands.add_parser("refresh-audit", help="After reviewing document-content readers, bind the inventory to staged source inputs")
     check = commands.add_parser("verify")
     check.add_argument("--plan", required=True)
-    documents = commands.add_parser("documents", help="Product route: structure and boundary checks of the complete diff's specifications")
+    documents = commands.add_parser("documents", help="Both routes: the boundary guard, and the structure of the complete diff's specifications")
     documents.add_argument("--base", required=True)
     args = parser.parse_args()
-    if args.command == "refresh-audit":
-        inventory = {"schema": "swbpipe-documentation-inputs/v1", "source_digest": source_digest(ROOT, None)}
-        (ROOT / INVENTORY).write_text(json.dumps(inventory, indent=2) + "\n")
-        return 0
     if args.command == "aggregate":
         if not require_results(json.loads(os.environ["RESULTS"])):
             print("Selected verification did not succeed.", file=sys.stderr)
@@ -273,9 +237,8 @@ def main() -> int:
         verify(ROOT, json.loads(Path(args.plan).read_text()))
         return 0
     if args.command == "documents":
-        # The repository-checks pytest step runs the tools/validation consumers themselves.
         previous = git(ROOT, "merge-base", args.base, "HEAD").strip()
-        document_checks(ROOT, sorted(changes(ROOT, previous, "HEAD")), consumers=False, boundary=True)
+        document_checks(ROOT, sorted(changes(ROOT, previous, "HEAD")), consumers=False, guard=True)
         return 0
     if git(ROOT, "rev-parse", "HEAD").strip() != git(ROOT, "rev-parse", args.head).strip():
         raise ValueError("Classification must use the checked-out candidate")

@@ -1,22 +1,9 @@
 name: Piping Windows PARTIAL startup diagnostics
+# Not a pull-request check (DEL-10-04 REQ-017): the scheduled full run of main calls this workflow
+# (nightly-full-ci.yml) and reports its failure through the `nightly` issue, and it can be dispatched on a named
+# head, which is how a Windows change gets hosted Windows evidence before it merges. It is separate from `harness`.
 on:
-  pull_request:
-    paths:
-      - 'core/**'
-      - 'validation/benchmarks/**'
-      - 'fixtures/**'
-      - 'validation/platform/windows_runner_startup_probe/**'
-      - 'tools/release/**'
-      - 'provenance/**'
-      - '.github/workflows/piping-windows-runner-startup-probe.yml'
-      - '.cargo/**'
-      - 'Cargo.*'
-      - 'rust-toolchain*'
-      - '.gitattributes'
-      - '.cargo/**'
-      - 'Cargo.*'
-      - 'rust-toolchain*'
-      - '.gitattributes'
+  workflow_call:
   workflow_dispatch:
 permissions:
   contents: read
@@ -28,7 +15,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          ref: ${{ github.sha }}
           persist-credentials: false
           # Product source, all actual dependencies/fixtures/locks are included.
           # Historical execution long paths are excluded without host Git changes.
@@ -44,7 +31,7 @@ jobs:
         timeout-minutes: 45
         shell: pwsh
         env:
-          EXPECTED_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+          EXPECTED_HEAD: ${{ github.sha }}
         run: ./validation/platform/windows_runner_startup_probe/run.ps1
   export-boundary:
     name: Full committed export boundary and autocrlf fixtures
@@ -53,7 +40,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          ref: ${{ github.sha }}
           persist-credentials: false
           sparse-checkout: |
             /*
@@ -67,7 +54,7 @@ jobs:
         timeout-minutes: 20
         shell: pwsh
         env:
-          EXPECTED_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+          EXPECTED_HEAD: ${{ github.sha }}
           PYTHONDONTWRITEBYTECODE: '1'
         run: |
           $ErrorActionPreference = 'Stop'

@@ -30,18 +30,26 @@ import type { CurrentSessionInputManifestEvidence } from "../../services/inputMa
 import {
   controlRenderedReportHtml,
   isNativeRenderedReportRuntime,
+  OPEN_REPORT_VIEW_LABEL,
+  openRenderedReportView,
   printOutcomeText,
   printRenderedReport,
   renderedReportRouteOpen,
+  REPORT_VIEW_OPENING,
+  REPORT_VIEW_STALE,
+  REPORT_VIEW_STALE_CODE,
+  reportViewSourceRefusalText,
   retireRenderedReport,
   saveOutcomeText,
-  saveRenderedReportHtml
+  saveRenderedReportHtml,
+  viewOutcomeText
 } from "../../services/renderedReportRoutes";
 import type { ReportRenderRequest, ReportSourceMark, ReportSourceSequence } from "../workspace/reportSourceSequence";
 import { currentLibraryRefFindings, NO_LIBRARY_REF_FINDINGS, type LibraryRefFindingsState } from "../library/libraryRefFindings";
 import {
   notSentSettlement,
   printSettlement,
+  reportOutputBasisOf,
   saveSettlement,
   type ReportOutputBasis,
   type ReportOutputOutcomes
@@ -91,6 +99,13 @@ import {
 // request: on unmount the panel retires the render it holds and every request it sent whose
 // answer is outstanding, and it retires at once a request whose answer arrives after the
 // panel has discarded it or whose outcome is not known. It never retires globally.
+//
+// Open in a window (DEL-08-01 REQ-022; `report_view.rs`): the shown render opens in a native
+// window that is served the desktop's held document, never this web view's copy. The window's
+// life is the desktop's: it closes when the desktop retires the render it shows (a registered
+// source change, another render's entry, a new workspace incarnation, or this panel's retirement
+// of its requests on unmount), and the panel sends nothing else about it. Nothing leaves through
+// the window, so it writes no entry in the session's output outcomes.
 
 /** Whether a saved package records the user's per-report user release. Only a saved outcome
  * wrote a package, so no other outcome shows a user release, whatever its members say. The
@@ -125,6 +140,54 @@ function receiptOutcomeLine(receipt: ReportPackageSaveReceipt): string {
 const LOCAL_PRIVATE_REPORT_WARNING =
   "Local private report: this rendering contains private project values for your own local review. It is not for sharing or publication.";
 
+/** The outcome of a report-package save (receipt, cancellation, refusal). The panel shows it; where
+ * the rendered report's gate withholds the panel, the gate shows it in the panel's place, so a save
+ * started from the File menu still says what happened. Every outcome a save reached is also kept
+ * in the session's report output strip (`ReportOutputStatus`), which is mounted before the outcome
+ * exists and announces it (issue 508), so here it is shown and not announced again. A request that
+ * did not proceed has no strip entry, so its reason is announced here. */
+export function ReportPackageSaveStatus({ route }: { route: ReportPackageSaveRoute | null }) {
+  return (
+    <>
+      {route?.route === "unavailable_browser" ? (
+        <p data-testid="report-package-save-status">{route.diagnostic}</p>
+      ) : null}
+      {route?.route === "redaction_blocked" ? (
+        <p data-testid="report-package-save-status">{route.diagnostic}</p>
+      ) : null}
+      {route?.route === "not_requested" ? (
+        <p role="status" data-testid="report-package-save-status">{route.diagnostic}</p>
+      ) : null}
+      {route?.route === "tauri_report_package_save" ? (
+        <div className="report-list" data-testid="report-package-save-status">
+          {cancelledStatement(route.receipt) ? (
+            <span data-testid="report-package-save-cancelled">{cancelledStatement(route.receipt)}</span>
+          ) : null}
+          <span>{receiptOutcomeLine(route.receipt)}</span>
+          <span>
+            bytes={route.receipt.byte_count}; container_sha256={route.receipt.container_sha256_hex}; package_identity=
+            {route.receipt.package_identity_sha256_hex}
+          </span>
+          <span>
+            replacement={String(route.receipt.replaced_existing)}; durability={route.receipt.durability}; redaction_route=
+            {route.receipt.redaction_route_id}
+          </span>
+          <span>
+            path_containment={route.receipt.path_containment}; limitation={route.receipt.limitation}
+          </span>
+          {recordsUserRelease(route.receipt) ? (
+            <span data-testid="report-package-user-release-status">user_release_recorded=true</span>
+          ) : null}
+        </div>
+      ) : null}
+    </>
+  );
+}
+
+/** A run restored from the saved project is not reported or packaged without solving again. */
+const RESTORED_RUN_RENDER = "This run was restored from the saved project and cannot be rendered. Solve the model again to render its report.";
+const RESTORED_RUN_PACKAGE = "This run was restored from the saved project and cannot be packaged. Solve the model again to save a report package.";
+
 export function RenderedReportPanel({
   model,
   result,
@@ -136,7 +199,7 @@ export function RenderedReportPanel({
   packageBusy = false,
   packageRedaction = null,
   packageRoute = null,
-  packageNeedsCurrent = false,
+  restoredRun = false,
   numericalHealth = null,
   reportComposition: sessionComposition,
   onReportCompositionChange,
@@ -173,21 +236,21 @@ export function RenderedReportPanel({
   /** The package control, of which the panel reads the summary and the blocked flag. */
   packageRedaction?: ControlledRouteEvidence | null;
   packageRoute?: ReportPackageSaveRoute | null;
-  /** DEL-08-01 REQ-024: the panel's result is shown for its rendered report only (a solved
-   * exact-route result that is not numerically eligible). The report package takes only a
-   * Current result, so its save buttons stay disabled for it, as the File menu's are. */
-  packageNeedsCurrent?: boolean;
+  /** The shown run was restored from the saved project and no solve is running: rendering and the
+   * package saves stay disabled, and say so instead of "Solve first". */
+  restoredRun?: boolean;
   onPackagePrivateIntentChange?: (value: boolean) => void;
   onSaveReportPackage?: () => void;
   /** W-18b (DEL-08-01 Design `report-user-release.md` §2.2): opens the user-release dialog. */
   onSaveShareableReportPackage?: () => void;
 }) {
   const [panelComposition, setPanelComposition] = useState<ReportComposition | null>(null);
-  const packageSaveTitle = !result || !analysisRun
-    ? "Solve first: report-package save needs the current mechanics result and analysis-run record."
-    : packageNeedsCurrent
-      ? "Not available for this result: report-package save needs a numerically eligible result. The rendered report states this result's numerical standing."
-      : undefined;
+  const unsolved = !result || !analysisRun;
+  const packageSaveTitle = unsolved
+    ? restoredRun
+      ? RESTORED_RUN_PACKAGE
+      : "No current result. Solve the model first."
+    : undefined;
   const reportComposition = sessionComposition === undefined ? panelComposition : sessionComposition;
   const changeComposition = onReportCompositionChange ?? setPanelComposition;
   const [localPrivateIntent, setLocalPrivateIntent] = useState(false);
@@ -220,8 +283,8 @@ export function RenderedReportPanel({
   const heldRequest = useRef<ReportRenderRequest | null>(null);
   const outstandingRequests = useRef(new Set<ReportRenderRequest>());
   const routeInFlight = useRef(false);
-  const [routeBusy, setRouteBusy] = useState<"save" | "print" | null>(null);
-  const [routeStatus, setRouteStatus] = useState<{ generation: number; save?: string; print?: string } | null>(null);
+  const [routeBusy, setRouteBusy] = useState<"save" | "print" | "view" | null>(null);
+  const [routeStatus, setRouteStatus] = useState<{ generation: number; save?: string; print?: string; view?: string } | null>(null);
   // The native side retires a held render when its source advances (a registered
   // source change) or another render request enters; here, on unmount, the panel
   // retires the exact requests it holds or has outstanding.
@@ -425,17 +488,14 @@ export function RenderedReportPanel({
 
   async function onNativeRoute(kind: "save" | "print") {
     const open = kind === "save" ? routeOpen : printOpen;
-    if (routeInFlight.current || !open || routeControl === null || routeHtml === null || routeContext === null || renderState === null) return;
+    if (routeInFlight.current || !open || routeControl === null || routeHtml === null || outcome === null || routeContext === null || renderState === null) return;
     routeInFlight.current = true;
     const generation = renderGeneration.current;
     const stillCurrent = () => renderGeneration.current === generation;
     const renderedFor = renderState.source;
     const viewSequence = reportSourceSequence;
-    const basis: ReportOutputBasis = {
-      sequence: renderedFor.sequence,
-      model: model.project.name ?? model.project.id,
-      run: analysisRun?.analysis_run.run_id ?? result?.run_id ?? null
-    };
+    const basis: ReportOutputBasis = reportOutputBasisOf(renderedFor.sequence, model.project, projectSummary?.project_name,
+      analysisRun?.analysis_run.run_id ?? result?.run_id ?? null);
     // The session's outcome entry: started now, settled on every return or rejection,
     // whether or not this panel is still mounted.
     const operation = reportOutputs?.begin(kind, basis) ?? null;
@@ -464,6 +524,9 @@ export function RenderedReportPanel({
         return;
       }
       const request = {
+        // The render is named by its hash; the desktop holds its document.
+        // The HTML stays here: the service checks the controlled export against it.
+        sha256Hex: outcome.sha256_hex,
         html: routeHtml,
         context: routeContext,
         explicitLocalPrivateIntent: routeContext === "local_private" && localPrivateIntent,
@@ -483,6 +546,36 @@ export function RenderedReportPanel({
       // Not reached by the route services, which return every outcome; settled anyway.
       settle({ state: "unknown", code: null, detail: error instanceof Error ? error.message : String(error), basename: null });
       throw error;
+    } finally {
+      routeInFlight.current = false;
+      setRouteBusy(null);
+    }
+  }
+
+  /** Open in a window: names the shown render by its hash and source; writes no output outcome. */
+  async function onOpenView() {
+    if (routeInFlight.current || !nativeRoutes || outcome === null || outcome.export_blocked || previewHtml === null || renderState === null) return;
+    routeInFlight.current = true;
+    const generation = renderGeneration.current;
+    const stillCurrent = () => renderGeneration.current === generation;
+    const renderedFor = renderState.source;
+    const viewSequence = reportSourceSequence;
+    const sha256Hex = outcome.sha256_hex;
+    const show = (text: string) => {
+      if (stillCurrent()) setRouteStatus((previous) => ({ ...(previous?.generation === generation ? previous : {}), generation, view: text }));
+    };
+    setRouteBusy("view");
+    show(REPORT_VIEW_OPENING);
+    try {
+      let source: ReportSourceMark;
+      try {
+        if (viewSequence !== renderedFor.sequence) throw new Error(`${REPORT_VIEW_STALE_CODE}: ${REPORT_VIEW_STALE}`);
+        source = reportSource ? await reportSource.registeredFor(viewSequence) : renderedFor;
+      } catch (error) {
+        show(reportViewSourceRefusalText(error instanceof Error ? error.message : String(error)));
+        return;
+      }
+      show(viewOutcomeText(await openRenderedReportView({ sha256Hex, source }, stillCurrent)));
     } finally {
       routeInFlight.current = false;
       setRouteBusy(null);
@@ -512,7 +605,9 @@ export function RenderedReportPanel({
               ? undefined
               : rendering
                 ? "A report render is already in progress."
-                : "Disabled: rendering needs a completed mechanics preview and its analysis-run record in this session. Open the Solve section and run the mechanics preview first."
+                : unsolved && restoredRun
+                  ? RESTORED_RUN_RENDER
+                  : "Disabled: rendering needs a completed mechanics preview and its analysis-run record in this session. Open the Solve section and run the mechanics preview first."
           }
           onClick={() => void onRender()}
         >
@@ -528,9 +623,9 @@ export function RenderedReportPanel({
           />
           Include known private values in this local rendered report (your own review; not for sharing)
         </label>
-        {!result || !analysisRun ? (
+        {unsolved ? (
           <span data-testid="rendered-report-precondition">
-            Solve first: rendering needs a mechanics result and analysis-run record.
+            {restoredRun ? RESTORED_RUN_RENDER : "Solve first: rendering needs a mechanics result and analysis-run record."}
           </span>
         ) : null}
       </div>
@@ -549,7 +644,7 @@ export function RenderedReportPanel({
           <button
             type="button"
             data-testid="report-package-save"
-            disabled={!result || !analysisRun || packageBusy || packageNeedsCurrent}
+            disabled={!result || !analysisRun || packageBusy}
             title={packageSaveTitle}
             onClick={onSaveReportPackage}
           >
@@ -559,7 +654,7 @@ export function RenderedReportPanel({
             <button
               type="button"
               data-testid="report-package-user-release"
-              disabled={!result || !analysisRun || packageBusy || packageNeedsCurrent}
+              disabled={!result || !analysisRun || packageBusy}
               title={packageSaveTitle}
               onClick={onSaveShareableReportPackage}
             >
@@ -575,37 +670,7 @@ export function RenderedReportPanel({
           {String(packageRedaction.blocked)}
         </p>
       ) : null}
-      {packageRoute?.route === "unavailable_browser" ? (
-        <p data-testid="report-package-save-status">{packageRoute.diagnostic}</p>
-      ) : null}
-      {packageRoute?.route === "redaction_blocked" ? (
-        <p data-testid="report-package-save-status">{packageRoute.diagnostic}</p>
-      ) : null}
-      {packageRoute?.route === "not_requested" ? (
-        <p role="status" data-testid="report-package-save-status">{packageRoute.diagnostic}</p>
-      ) : null}
-      {packageRoute?.route === "tauri_report_package_save" ? (
-        <div className="report-list" data-testid="report-package-save-status">
-          {cancelledStatement(packageRoute.receipt) ? (
-            <span data-testid="report-package-save-cancelled">{cancelledStatement(packageRoute.receipt)}</span>
-          ) : null}
-          <span>{receiptOutcomeLine(packageRoute.receipt)}</span>
-          <span>
-            bytes={packageRoute.receipt.byte_count}; container_sha256={packageRoute.receipt.container_sha256_hex}; package_identity=
-            {packageRoute.receipt.package_identity_sha256_hex}
-          </span>
-          <span>
-            replacement={String(packageRoute.receipt.replaced_existing)}; durability={packageRoute.receipt.durability}; redaction_route=
-            {packageRoute.receipt.redaction_route_id}
-          </span>
-          <span>
-            path_containment={packageRoute.receipt.path_containment}; limitation={packageRoute.receipt.limitation}
-          </span>
-          {recordsUserRelease(packageRoute.receipt) ? (
-            <span data-testid="report-package-user-release-status">user_release_recorded=true</span>
-          ) : null}
-        </div>
-      ) : null}
+      <ReportPackageSaveStatus route={packageRoute} />
       {unitBasisText ? (
         <div className="report-list">
           <span data-testid="rendered-report-unit-basis">{unitBasisText}</span>
@@ -705,8 +770,18 @@ export function RenderedReportPanel({
                 <Printer size={14} aria-hidden="true" />
                 Print / PDF (derived view)
               </button>
+              {nativeRoutes ? (
+                <button
+                  type="button"
+                  data-testid="rendered-report-open-window"
+                  disabled={routeBusy !== null}
+                  onClick={() => void onOpenView()}
+                >
+                  {OPEN_REPORT_VIEW_LABEL}
+                </button>
+              ) : null}
               <p data-testid="rendered-report-list-notice">
-                HTML saves and printed reports are not listed in the project. Save a report package to keep it in the project’s report list.
+                The project does not keep or list saved or printed reports. An HTML save and a saved report package are each a file you keep.
               </p>
             </div>
           ) : (
@@ -718,6 +793,7 @@ export function RenderedReportPanel({
             <div className="report-list">
               <span role="status" data-testid="rendered-report-save-status">{shownRouteStatus?.save ?? ""}</span>
               <span role="status" data-testid="rendered-report-print-status">{shownRouteStatus?.print ?? ""}</span>
+              <span role="status" data-testid="rendered-report-view-status">{shownRouteStatus?.view ?? ""}</span>
             </div>
           ) : null}
           {previewHtml !== null ? (
