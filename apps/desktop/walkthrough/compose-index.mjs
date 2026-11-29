@@ -295,6 +295,7 @@ export function composeIndex(out, { size = null } = {}) {
       ...(journey.window_shown ? { window_shown: journey.window_shown } : {}),
       ...(journey.built_placements ? { built_placements: journey.built_placements } : {}),
       ...(journey.stored_runs ? { stored_runs: journey.stored_runs } : {}),
+      ...(journey.stored_records ? { stored_records: journey.stored_records } : {}),
       screens: journey.screens.filter((screen) => screen.file && !screen.failed).length,
       stopped_at: journey.screens.find((screen) => screen.failed)?.step ?? null,
       not_reached: journey.screens.filter((screen) => screen.not_reached).map((screen) => screen.step),
@@ -378,7 +379,12 @@ function renderHtml(index) {
     const stored = journey.stored_runs
       ? `<p class="surface">Stored runs: ${journey.stored_runs.error ? `not read (${escapeHtml(journey.stored_runs.error)})` : `${journey.stored_runs.unchanged ? "unchanged" : "not shown unchanged"} at ${escapeHtml(Object.keys(journey.stored_runs.at).join(", "))}: ${escapeHtml(journey.stored_runs.what)}`}.</p>`
       : "";
-    return `<section id="j${journey.number}"><h2>${journey.number}. ${escapeHtml(journey.title)}</h2>${facts}${builds}${stored}${surface}${agent}${stopped}${stops}${unexplained}<ol class="screens">${screens.map(renderScreen).join("")}</ol></section>`;
+    // Each store copy's records, project by project (run.mjs storedRecordEvidence).
+    const recordsAt = (rows) => Array.isArray(rows) ? rows.map((row) => `${row.project_id} ${row.records}`).join(", ") : rows?.missing ?? "";
+    const records = journey.stored_records
+      ? `<p class="surface">Stored records: ${journey.stored_records.error ? `not read (${escapeHtml(journey.stored_records.error)})` : `${Object.entries(journey.stored_records.at).map(([name, rows]) => `${escapeHtml(name)}: ${escapeHtml(recordsAt(rows))}`).join("; ")} (${escapeHtml(journey.stored_records.what)})`}.</p>`
+      : "";
+    return `<section id="j${journey.number}"><h2>${journey.number}. ${escapeHtml(journey.title)}</h2>${facts}${builds}${stored}${records}${surface}${agent}${stopped}${stops}${unexplained}<ol class="screens">${screens.map(renderScreen).join("")}</ol></section>`;
   }).join("");
   const rows = index.screens.filter((screen) => screen.words_on_screen !== undefined).map((screen) =>
     `<tr><td><a href="#s${screen.number}">${screen.number}</a></td><td>${escapeHtml(screen.journey)}</td><td>${escapeHtml(screen.step)}</td><td>${[screen.redrawn ? "redrawn" : "", screen.capture === "the actual window" ? "attended capture; counts the application's own" : "", screen.substitutions?.length ? "substituted" : "", screen.window_shown ? "window shown" : ""].filter(Boolean).join(", ")}</td><td class="n">${screen.words_on_screen}</td><td class="n">${screen.words_in_page}</td><td class="n">${screen.buttons_on_screen}</td><td class="n">${screen.inputs_on_screen}</td><td class="n">${screen.longest_scroll_screens}</td></tr>`).join("");

@@ -1439,18 +1439,20 @@ test("placement sqlite3-from-sql: /usr/bin/sqlite3 builds the store at its desti
   assert.throws(() => placeFiles(placements, { built: [] }), /exists/);
 });
 
-test("the index carries a journey's built placements and stored runs, and a journey without them has neither", (t) => {
+test("the index carries a journey's built placements, stored runs and stored records, and a journey without them has none", (t) => {
   const out = scratch(t);
   const screens = [{ number: 2501, journey: "x", step: "opened", note: "n" }];
-  writePart(out, { number: 25, name: "x", title: "X", use_case: "u", revision: null, build: null, screens, launch: null, built_placements: [{ key: "store", sql_sha256: "a", sha256: "b", bytes: 1, build: "sqlite3-from-sql", from: "s.sql" }], stored_runs: { what: "w", placed: [], at: { o: [] }, unchanged: true } });
+  writePart(out, { number: 25, name: "x", title: "X", use_case: "u", revision: null, build: null, screens, launch: null, built_placements: [{ key: "store", sql_sha256: "a", sha256: "b", bytes: 1, build: "sqlite3-from-sql", from: "s.sql" }], stored_runs: { what: "w", placed: [], at: { o: [] }, unchanged: true }, stored_records: { what: "r", at: { o: [{ project_id: "p", records: 1 }] } } });
   writePart(out, { number: 24, name: "y", title: "Y", use_case: "u", revision: null, build: null, screens: [{ number: 2401, journey: "y", step: "opened", note: "n" }], launch: null });
   composeIndex(out);
   const index = JSON.parse(readFileSync(path.join(out, "INDEX.json"), "utf8"));
   const [y, x] = index.journeys;
   assert.equal(x.built_placements[0].sha256, "b");
   assert.equal(x.stored_runs.unchanged, true);
-  assert.ok(!("built_placements" in y) && !("stored_runs" in y));
-  assert.deepEqual(Object.keys(x).filter((key) => !["built_placements", "stored_runs"].includes(key)), Object.keys(y));
+  assert.deepEqual(x.stored_records.at.o, [{ project_id: "p", records: 1 }]);
+  assert.ok(!("built_placements" in y) && !("stored_runs" in y) && !("stored_records" in y));
+  assert.deepEqual(Object.keys(x).filter((key) => !["built_placements", "stored_runs", "stored_records"].includes(key)), Object.keys(y));
+  assert.match(readFileSync(path.join(out, "index.html"), "utf8"), /Stored records: o: p 1 \(r\)\./);
 });
 
 test("placement sqlite3-from-sql: a WAL left with content, or any other file beside the store, refuses and places nothing", (t) => {

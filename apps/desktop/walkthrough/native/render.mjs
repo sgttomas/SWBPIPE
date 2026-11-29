@@ -238,9 +238,10 @@ function restoreDrawnState() {
 /**
  * Writes the journey's part file in the browser walkthrough's form, with its surface, the launch's reading of the
  * menu the app built (`native_menu`), whether its window was shown (`window_shown`, run.mjs windowShownRecord), and,
- * where the journey has them, the stores it built at placement and its stored-run evidence.
+ * where the journey has them, the stores it built at placement, its stored-run evidence and the records counted in its
+ * store copies (`stored_records`).
  */
-export function writePart(out, { number, name, title, use_case, revision, build, screens, launch, native_menu = null, window_shown = null, built_placements, stored_runs }) {
+export function writePart(out, { number, name, title, use_case, revision, build, screens, launch, native_menu = null, window_shown = null, built_placements, stored_runs, stored_records }) {
   const windows = [...new Set(screens.map((screen) => screen.window).filter(Boolean))];
   const part = {
     number, name, title, use_case, revision, build, surface: NATIVE_SURFACE, picture_basis: PICTURE_BASIS,
@@ -249,7 +250,7 @@ export function writePart(out, { number, name, title, use_case, revision, build,
     ...(native_menu ? { native_menu } : {}),
     ...(window_shown ? { window_shown } : {}),
     launch,
-    ...(built_placements ? { built_placements } : {}), ...(stored_runs ? { stored_runs } : {}), screens
+    ...(built_placements ? { built_placements } : {}), ...(stored_runs ? { stored_runs } : {}), ...(stored_records ? { stored_records } : {}), screens
   };
   const file = path.join(out, `part-${String(number).padStart(2, "0")}-${name}.json`);
   writeFileSync(file, `${JSON.stringify(part, null, 2)}\n`);
