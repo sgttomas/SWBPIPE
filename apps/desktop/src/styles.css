@@ -4741,7 +4741,7 @@ body { min-width: 760px; min-height: 540px; }
 .solve-progress-header { display: flex; flex: none; align-items: center; gap: var(--space-3); }
 .solve-progress-header h2 { flex: none; margin: 0; font-size: var(--type-size-caption); }
 .solve-progress-header code { flex: 1 1 auto; min-width: 0; overflow: hidden; color: var(--ui-muted); text-overflow: ellipsis; white-space: nowrap; }
-.solve-progress-header .solve-progress-close { flex: none; margin-inline-start: auto; }
+.solve-progress-header .solve-progress-close { flex: none; width: auto; min-height: 28px; margin: 0 0 0 auto; padding: 0 var(--space-3); }
 .solve-progress-body { display: grid; flex: 1 1 auto; gap: var(--space-3); min-height: 0; overflow: auto; }
 .solve-progress-state { display: grid; gap: var(--space-1); margin: 0; overflow-wrap: anywhere; }
 .solve-progress-basis, .solve-progress-line { margin: 0; color: var(--ui-muted); overflow-wrap: anywhere; }
