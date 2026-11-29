@@ -303,8 +303,9 @@ DEL-04-11 REQ-014 lands, the solve consumes only the stiffness, each entered loa
 `SPRING_HANGER_LOAD_NOT_APPLIED_AS_PRELOAD`, and each spring acts as a linear spring from zero
 load (§10).
 
-The entered loads and rates of RS-VS1, RS-VS2 and RS-CE1 are entered inputs, taken from a
-sizing run of the product on this arrangement (§8.8) and rounded to 0.1 kN. Each
+The entered loads and rates of RS-VS1, RS-VS2 and RS-CE1 are entered inputs. The loads are
+taken from a sizing run of the product on this arrangement (§8.8) and rounded to 0.1 kN; each
+spring's rate is the stiffness of the record the sizing selects (RSV-05B, 40 kN/m). Each
 selects a record of the committed invented catalogue: RSV-05B for each spring and RSC-06 for
 RS-CE1. Hanger sizing reports its own sized loads and travel as results and never
 overwrites these entries.
@@ -724,7 +725,8 @@ Under criterion 7 a person enters the system from blank by run sheet and solves 
 after the interface gate, and the time is reported; thirty minutes is its aim, not a
 threshold. The run sheet enters nodes, members, realized bends, the valve and
 flanges and seven of the eleven supports through the desktop's run sheet, and everything else
-through the desktop's forms and load manager. [`RUN_SHEET.md`](RUN_SHEET.md) gives the
+the desktop can enter today through its forms and load manager; the run sheet's §4 lists what
+it cannot yet enter. [`RUN_SHEET.md`](RUN_SHEET.md) gives the
 steps for the fixture as it is, their entry counts and an estimate of the time, and lists
 every difference between the model it yields and the fixture. When a pending row of §10 is
 authored, the run sheet gains the steps that enter it.
