@@ -16,11 +16,23 @@
 //! number the checked canonical form does not admit are each written out in
 //! some form by the builder and refused here. One difference is not a
 //! refusal: given a run record entry with no row digest the builder writes
-//! `TBD`, and the producer writes the row's digest. Two things the builder
-//! writes are not produced here at all: the generic route's numerical-health
-//! lines, which it appends to `result_rows` ([`place_members`]), and the
-//! result document of a run with an excluded rule-pack reference
-//! ([`result_document`]).
+//! `TBD`, and the producer writes the row's digest. The generic route's
+//! numerical-health lines, which the builder appends to `result_rows`, are
+//! not produced here: [`place_row_members`] keeps the caller's after the
+//! source rows. [`result_document`] refuses a run with an excluded rule-pack
+//! reference; [`received_result_document_base`] gives that run's document
+//! base, with the exclusion diagnostics the builder adds.
+//!
+//! A report by handle (the host holds the result; the web view builds the
+//! input without its row-scale members) uses three functions here:
+//! [`report_facts`], the small members derived from every row, which the web
+//! view inserts; [`place_row_members`], which places the row-scale members
+//! into the input the web view sends and seals its sections; and
+//! [`streamed_result_document`], the result document streamed from the held
+//! source, whose derivative hash the facts carry. Parity for these is in
+//! `tests/report_members_parity.rs` too, with the vectors the desktop's
+//! builder writes in `fixtures/reports/invented/report_by_handle_vectors/`
+//! (`apps/desktop/src/features/report/reportByHandleVectors.test.ts`).
 //!
 //! The rows and the Diagnostics are the projections the request checks
 //! already apply ([`crate::bindings::expected_report_result_rows`],
@@ -282,4 +294,615 @@ pub fn derivative_sha256(document: &Value) -> Result<&str, String> {
         .pointer("/result_envelope/reproducibility/derivative_hash/value")
         .and_then(Value::as_str)
         .ok_or_else(|| mismatch("the result document states no derivative hash"))
+}
+
+// ---------------------------------------------------------------------------
+// Report by handle: the members a host that holds the result places itself,
+// the document base of a run with an excluded rule-pack reference, the
+// streamed result document, and the facts the web view inserts.
+// ---------------------------------------------------------------------------
+
+/// The route a report of `source` takes, by the source's semantic contract:
+/// an exact route (pressure-2, pressure-source-1), the pressure-free
+/// Timoshenko route, or the plain (Euler-Bernoulli) pressure-free route,
+/// which is every other identity.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ReportRoute {
+    Exact,
+    PfTimoshenko,
+    PressureFree,
+}
+
+impl ReportRoute {
+    /// The route of `source` (`isExactReportSource`, `isPfTimoshenkoReportSource`).
+    pub fn of(source: &Value) -> ReportRoute {
+        match source.pointer("/producer/semantic_contract_id").and_then(Value::as_str) {
+            Some(id) if crate::exact_sections::is_exact_identity(id) => ReportRoute::Exact,
+            Some(id) if crate::pf_timoshenko::is_pf_timoshenko_identity(id) => ReportRoute::PfTimoshenko,
+            _ => ReportRoute::PressureFree,
+        }
+    }
+
+    /// The route's name in [`report_facts`]' `route`.
+    pub fn name(self) -> &'static str {
+        match self {
+            ReportRoute::Exact => "exact",
+            ReportRoute::PfTimoshenko => "pf_timoshenko",
+            ReportRoute::PressureFree => "pressure_free",
+        }
+    }
+}
+
+/// The prefix of a numerical-health line's `row_id` (`renderableReportInput.ts`).
+pub const NUMERICAL_HEALTH_ROW_PREFIX: &str = "numerical-health:";
+
+/// `NUMERICAL_HEALTH_STATE_TEXT` (`apps/desktop/src/features/results/numericalHealthText.ts`),
+/// in its order: the words of each state a numerical-health line can state.
+const NUMERICAL_HEALTH_STATE_TEXTS: [&str; 5] = ["solver checks found no problem", "sensitive", "quality unresolved", "solve failed", "not assessed"];
+
+/// Whether `row` is a numerical-health line exactly as the desktop's builder
+/// writes one after the source rows on the plain pressure-free route
+/// (`renderableReportInput.ts`, `result_rows`): an object of exactly the five
+/// members `row_id`, `label`, `case_ref`, `quantity_display` and
+/// `source_ref`, each text, where `row_id` is `numerical-health:<case>` for a
+/// non-empty `<case>`, `case_ref` is `load_case:<case>` for the same case,
+/// `label` is `reportLineText(state)` for one of the five states
+/// (`Numerical health of the ordinary solve: <state words>.`),
+/// `quantity_display` is empty and `source_ref` is not (the case's integrity
+/// diagnostic id, or `numerical_quality`). It carries none of the four bound
+/// members (`kind`, `entity_ref`, `value_text`, `unit`), so the renderer and
+/// its composer read it as a disclosure line, never as a result value.
+pub fn is_numerical_health_row(row: &Value) -> bool {
+    let Some(object) = row.as_object() else { return false };
+    let member = |key: &str| object.get(key).and_then(Value::as_str);
+    let (Some(row_id), Some(label), Some(case_ref), Some(quantity), Some(source_ref)) =
+        (member("row_id"), member("label"), member("case_ref"), member("quantity_display"), member("source_ref"))
+    else {
+        return false;
+    };
+    let Some(case) = row_id.strip_prefix(NUMERICAL_HEALTH_ROW_PREFIX).filter(|case| !case.is_empty()) else { return false };
+    object.len() == 5
+        && case_ref.strip_prefix("load_case:") == Some(case)
+        && quantity.is_empty()
+        && !source_ref.is_empty()
+        && label
+            .strip_prefix("Numerical health of the ordinary solve: ")
+            .and_then(|rest| rest.strip_suffix('.'))
+            .is_some_and(|words| NUMERICAL_HEALTH_STATE_TEXTS.contains(&words))
+}
+
+/// Writes the row-scale members into a report input the web view built
+/// without them and seals its sections: the input of a report by handle,
+/// whose host holds the result. It writes `result_rows` (the source rows'
+/// projection, [`result_rows`], followed by the caller's numerical-health
+/// lines), `calculation_report.result_export_refs` ([`result_export_refs`]),
+/// the result's Diagnostics entries before the entries
+/// `report_sections.diagnostics` already holds (the session's), and then
+/// the checksum of the completed sections ([`seal_report_sections`]).
+///
+/// It differs from [`place_members`] in what the caller sends:
+///
+/// - The unit display summary and the result coordinate systems are the
+///   caller's, inserted from [`report_facts`]; each must equal what the
+///   source gives ([`unit_display_summary`], [`result_coordinate_systems`]),
+///   or the input refuses ([`BINDING_MISMATCH`]).
+/// - `result_rows` may be absent, null or an empty list. On the plain
+///   pressure-free route ([`ReportRoute::PressureFree`]) it may instead hold
+///   numerical-health lines only ([`is_numerical_health_row`]), which are
+///   kept, in their order, after the source rows, as the desktop's builder
+///   appends them. Any other row, and on the exact and pressure-free
+///   Timoshenko routes any row at all, refuses ([`MEMBERS_NOT_PLACED`]),
+///   naming its index and no value.
+/// - `calculation_report.result_export_refs` must be absent or null, and a
+///   caller's Diagnostics entry that copies one of the result's refuses, as
+///   in [`place_members`].
+/// - The sections' checksum entry must be the builder's
+///   ([`seal_report_sections`]' four conditions); the value it states, a
+///   placeholder, is replaced.
+///
+/// Every refusal is decided before anything is written, so a refused input
+/// is unchanged. What the result's Diagnostics entries add to the sections
+/// is checked before it is written, so the seal cannot refuse afterwards.
+pub fn place_row_members(report: &mut Value, model: &Value, source: &Value) -> Result<(), String> {
+    let route = ReportRoute::of(source);
+    let provenance = session_provenance(model)?;
+    let mut rows = result_rows(source)?;
+    let refs = result_export_refs(source, &provenance)?;
+    let mut diagnostics = result_diagnostics(source, &provenance)?;
+    if !report.is_object() {
+        return Err(not_placed("the report input is not an object"));
+    }
+    let health = match report.get("result_rows") {
+        None | Some(Value::Null) => &[][..],
+        Some(Value::Array(caller)) => caller.as_slice(),
+        Some(_) => return Err(not_placed("the report input's result_rows is not a list")),
+    };
+    if let Some(index) = health.iter().position(|row| route != ReportRoute::PressureFree || !is_numerical_health_row(row)) {
+        return Err(not_placed(match route {
+            ReportRoute::PressureFree => format!("result_rows entry {index} is not a numerical-health line"),
+            other => format!("result_rows entry {index} is sent on the {} route, which takes no row from its caller", other.name()),
+        }));
+    }
+    let report_object = report.pointer("/calculation_report").and_then(Value::as_object).ok_or_else(|| not_placed("the report input has no /calculation_report object"))?;
+    if report_object.get("result_export_refs").is_some_and(|value| !value.is_null()) {
+        return Err(not_placed("the report input already carries calculation_report.result_export_refs"));
+    }
+    let summary = report.pointer("/calculation_report/model_input_summary/unit_display_summary");
+    if summary != Some(&unit_display_summary(model, source)?) {
+        return Err(mismatch("calculation_report.model_input_summary.unit_display_summary is not the source's"));
+    }
+    if report.pointer("/report_context/result_coordinate_systems") != Some(&json!(result_coordinate_systems(source)?)) {
+        return Err(mismatch("report_context.result_coordinate_systems is not the source's"));
+    }
+    let session = report
+        .pointer("/report_sections/diagnostics")
+        .and_then(Value::as_array)
+        .ok_or_else(|| not_placed("the report input has no report_sections.diagnostics list"))?;
+    let of_the_result: std::collections::HashSet<(&str, &str)> = diagnostics.iter().filter_map(copy_key).collect();
+    if let Some(index) = session.iter().position(|entry| copy_key(entry).is_some_and(|key| of_the_result.contains(&key))) {
+        return Err(not_placed(format_args!("report_sections.diagnostics entry {index} copies a result diagnostic's code and affected object")));
+    }
+    drop(of_the_result);
+    check_sections_reference(report)?;
+    // The seal digests the sections: everything in them but the result's
+    // entries is the caller's, and those are derived from the guarded source.
+    open_pipe_stress_result_export::derivative::guard_json(&report["report_sections"]).map_err(|detail| format!("{SOURCE_INVALID}: {detail}"))?;
+    // Nothing below refuses: every place and form was checked above.
+    rows.extend(health.iter().cloned());
+    report["result_rows"] = Value::Array(rows);
+    report["calculation_report"]["result_export_refs"] = Value::Array(refs);
+    if let Some(session) = report.pointer_mut("/report_sections/diagnostics").and_then(Value::as_array_mut) {
+        diagnostics.append(session);
+        *session = diagnostics;
+    }
+    seal_report_sections(report)
+}
+
+/// [`seal_report_sections`]' four conditions on the sections' reference,
+/// checked without writing.
+fn check_sections_reference(report: &Value) -> Result<(), String> {
+    let id = report
+        .pointer("/report_sections/report_section_id")
+        .and_then(Value::as_str)
+        .ok_or_else(|| not_placed("the report input has no report_sections object with a report_section_id"))?;
+    let named = reference("report_sections", id);
+    let entry = report.pointer(SECTION_REFS).and_then(Value::as_array).filter(|refs| refs.len() == 1).map(|refs| &refs[0]);
+    let stated = entry.and_then(|entry| entry.get("checksum")).filter(|stated| stated.is_object());
+    let is_the_builders = entry.is_some_and(|entry| entry["ref"] == named)
+        && stated.is_some_and(|stated| stated["algorithm"] == "sha256" && stated["canonicalization"] == "rfc8785_jcs" && stated["payload_ref"] == named);
+    if is_the_builders {
+        Ok(())
+    } else {
+        Err(not_placed("the report input's calculation_report.report_section_refs is not one SHA-256 RFC 8785 reference to its report_sections"))
+    }
+}
+
+// --- A run record's rule-pack reference diagnostics (`rulePackRefDiagnostics.ts`) ---
+
+/// The model references a pack the local store does not hold for the project.
+const RULE_PACK_REF_UNRESOLVED: &str = "MODEL-RULE-PACK-REF-UNRESOLVED";
+/// The stored pack's checksum is not the one the model reference names.
+const RULE_PACK_REF_CHECKSUM_MISMATCH: &str = "MODEL-RULE-PACK-REF-CHECKSUM-MISMATCH";
+/// The `source` of a run record's rule-pack reference diagnostic.
+const RULE_PACK_REF_DIAGNOSTIC_SOURCE: &str = "desktop/solve-rule-pack-resolution";
+/// `recordRulePackRefAnnotations`' refusal of appended diagnostics that are
+/// not exactly rule-pack reference diagnostics.
+pub const RUN_DIAGNOSTICS_MISMATCH: &str = "ANALYSIS_SOURCE_DIAGNOSTICS_MISMATCH";
+const EXCLUSION_REMEDIATION: &str =
+    "Review the excluded rule-pack reference before relying on this exported result envelope; it is not among this run's rule-pack references.";
+
+/// `rulePackIdentity`: `<rule_pack_id>@<version>`, each component with `%`
+/// as `%25`, then `@` as `%40`.
+fn rule_pack_identity(rule_pack_id: &str, version: &str) -> String {
+    let component = |text: &str| text.replace('%', "%25").replace('@', "%40");
+    format!("{}@{}", component(rule_pack_id), component(version))
+}
+
+/// `parseRulePackIdentity(identity) !== null`: two components around one
+/// `@`, each `%` in them starting `%25` or `%40`, and the decoded pair
+/// encoding back to `identity`.
+fn rule_pack_identity_parses(identity: &str) -> bool {
+    let parts: Vec<&str> = identity.split('@').collect();
+    let decode = |component: &str| -> Option<String> {
+        let mut decoded = String::with_capacity(component.len());
+        let mut rest = component;
+        while let Some(at) = rest.find('%') {
+            decoded.push_str(&rest[..at]);
+            let escape = &rest[at..];
+            if escape.starts_with("%40") {
+                decoded.push('@');
+            } else if escape.starts_with("%25") {
+                decoded.push('%');
+            } else {
+                return None;
+            }
+            rest = &escape[3..];
+        }
+        decoded.push_str(rest);
+        Some(decoded)
+    };
+    match parts.as_slice() {
+        [id, version] => match (decode(id), decode(version)) {
+            (Some(id), Some(version)) => rule_pack_identity(&id, &version) == identity,
+            _ => false,
+        },
+        _ => false,
+    }
+}
+
+/// `rulePackRefDiagnostic(code, identity)`: the diagnostic its code and
+/// identity determine, the identity shown to at most 160 code points.
+fn rule_pack_ref_diagnostic(code: &str, identity: &str) -> Value {
+    let shown: String = if identity.chars().count() > 160 {
+        identity.chars().take(160).chain(std::iter::once('\u{2026}')).collect()
+    } else {
+        identity.to_string()
+    };
+    let reason = if code == RULE_PACK_REF_CHECKSUM_MISMATCH {
+        "the stored pack's checksum was not the reference's at solve time"
+    } else {
+        "the local rule-pack store held no such pack for this project at solve time"
+    };
+    json!({
+        "id": format!("diagnostic:rule-pack-ref:{identity}"),
+        "code": code,
+        "severity": "warning",
+        "message": format!("Rule pack {shown} is referenced by the model, but {reason}; it is not among this run's rule-pack references."),
+        "source": RULE_PACK_REF_DIAGNOSTIC_SOURCE,
+        "affected_refs": [identity]
+    })
+}
+
+/// `recordRulePackRefAnnotations(recorded, n)` on the diagnostics a run
+/// record appends after its producer's: each exactly
+/// `{source_annotation: rulePackRefDiagnostic(code, identity)}` for one of
+/// the two codes and an identity that parses, no identity twice. Returns the
+/// annotations in the record's order; anything else refuses
+/// ([`RUN_DIAGNOSTICS_MISMATCH`]).
+fn record_rule_pack_ref_annotations(appended: &[Value]) -> Result<Vec<&Value>, String> {
+    let refused = || format!("{RUN_DIAGNOSTICS_MISMATCH}: the run record's diagnostics after the producer's are not exactly its rule-pack reference diagnostics");
+    let mut seen: Vec<&str> = Vec::new();
+    let mut annotations = Vec::with_capacity(appended.len());
+    for item in appended {
+        let annotation = item.as_object().filter(|object| object.len() == 1).and_then(|object| object.get("source_annotation")).filter(|a| a.is_object());
+        let Some(annotation) = annotation else { return Err(refused()) };
+        let code = annotation["code"].as_str().filter(|code| [RULE_PACK_REF_UNRESOLVED, RULE_PACK_REF_CHECKSUM_MISMATCH].contains(code));
+        let identity = match annotation["affected_refs"].as_array().map(Vec::as_slice) {
+            Some([Value::String(identity)]) if !identity.is_empty() => Some(identity.as_str()),
+            _ => None,
+        };
+        let (Some(code), Some(identity)) = (code, identity) else { return Err(refused()) };
+        if !rule_pack_identity_parses(identity) || seen.contains(&identity) || *annotation != rule_pack_ref_diagnostic(code, identity) {
+            return Err(refused());
+        }
+        seen.push(identity);
+        annotations.push(annotation);
+    }
+    Ok(annotations)
+}
+
+/// `carriesRulePackRefDiagnostic(item, annotation)`: `item` has the
+/// annotation's code and names its reference, by the annotation's id or the
+/// identity, as its `id`, among its `affected_refs`, or as its
+/// `affected_object`'s `ref_id` or `ref`.
+fn carries_rule_pack_ref_diagnostic(item: &Value, annotation: &Value) -> bool {
+    let Some(object) = item.as_object() else { return false };
+    if object.get("code") != Some(&annotation["code"]) {
+        return false;
+    }
+    let names = [&annotation["id"], &annotation["affected_refs"][0]];
+    let affected = object.get("affected_object").filter(|value| value.is_object() || value.is_array());
+    let refs = object.get("affected_refs").and_then(Value::as_array).map(Vec::as_slice).unwrap_or(&[]);
+    object
+        .get("id")
+        .into_iter()
+        .chain(refs)
+        .chain(affected.and_then(|value| value.get("ref_id")))
+        .chain(affected.and_then(|value| value.get("ref")))
+        .any(|name| name.is_string() && names.contains(&name))
+}
+
+/// The result export document's base for a received result
+/// (`currentResultDocumentBase`, `resultExportAdapter.ts`), for every run the
+/// desktop's assembly accepts: the base
+/// [`current_result_document_base`] builds, whose diagnostics are the
+/// source's, followed by one document diagnostic for each rule-pack
+/// reference the run record excludes (`documentDiagnostics`): each of the
+/// record's rule-pack reference diagnostics after its producer's that no
+/// source diagnostic and no document diagnostic already carries, in the
+/// record's order, with the class Rust's rules give it, the desktop's
+/// solve-time resolution as its source, the excluded reference as its
+/// affected object and the derivative's provenance.
+///
+/// A run record with no such diagnostic gives exactly
+/// [`current_result_document_base`]'s base. One with fewer diagnostics than
+/// the source refuses (`REPORT-USER-RELEASE-BASIS-INVALID`; the desktop's
+/// assembly takes none of the record's then, which no record it builds
+/// does); one whose appended diagnostics are not exactly rule-pack reference
+/// diagnostics refuses as the desktop refuses it
+/// ([`RUN_DIAGNOSTICS_MISMATCH`]). Of the run record it reads the
+/// `analysis_run` header, not its `result_refs`.
+pub fn received_result_document_base(model: &Value, source: &Value, run_record: &Value, manifest_ref: &str, solver_basis: &Value) -> Result<Value, String> {
+    let invalid = |detail: &str| format!("{}: {detail}", crate::user_release::BASIS_INVALID);
+    let run = run_record.get("analysis_run").ok_or_else(|| invalid("the run record has no analysis_run"))?;
+    let produced = source["diagnostics"].as_array().ok_or_else(|| invalid("/diagnostics is not a list"))?;
+    let recorded = run["diagnostics"].as_array().ok_or_else(|| invalid("/diagnostics is not a list"))?;
+    if recorded.len() < produced.len() {
+        return Err(invalid("the run record carries fewer diagnostics than the source"));
+    }
+    let annotations = record_rule_pack_ref_annotations(&recorded[produced.len()..])?;
+    // The header the base reads, with only the producer's diagnostics: the
+    // base then counts them as the source's.
+    let header = json!({"analysis_run": {
+        "run_id": run["run_id"],
+        "diagnostics": &recorded[..produced.len()],
+        "load_basis_refs": run["load_basis_refs"],
+        "hashes": run["hashes"],
+        "analysis_status": run["analysis_status"],
+        "professional_boundary": run["professional_boundary"]
+    }});
+    let mut base = current_result_document_base(model, source, &header, manifest_ref, solver_basis)?;
+    drop(header);
+    let carried = base["result_envelope"]["diagnostics"].as_array().cloned().unwrap_or_default();
+    let added: Vec<Value> = annotations
+        .into_iter()
+        .filter(|annotation| !produced.iter().chain(&carried).any(|item| carries_rule_pack_ref_diagnostic(item, annotation)))
+        .map(|annotation| {
+            let code = annotation["code"].as_str().unwrap_or_default();
+            json!({
+                "code": code,
+                "class": crate::user_release::diagnostic_class(code, "warning"),
+                "severity": "warning",
+                "source": reference("desktop_component", RULE_PACK_REF_DIAGNOSTIC_SOURCE),
+                "affected_object": reference("rule_pack_ref", annotation["affected_refs"][0].as_str().unwrap_or_default()),
+                "message": annotation["message"],
+                "remediation": EXCLUSION_REMEDIATION,
+                "provenance": crate::user_release::derivative_provenance()
+            })
+        })
+        .collect();
+    if let Some(diagnostics) = base.pointer_mut("/result_envelope/diagnostics").and_then(Value::as_array_mut) {
+        diagnostics.extend(added);
+    }
+    Ok(base)
+}
+
+/// The result export document the desktop's assembly builds for a received
+/// result (`buildCurrentResultExport`), as one value, for every run it
+/// accepts: [`result_document`] with the base
+/// [`received_result_document_base`] gives, so a run with an excluded
+/// rule-pack reference has its document too. For tests and small results;
+/// a host that holds a result of ordinary size takes the streamed form
+/// ([`streamed_result_document`]), which never holds the document.
+pub fn received_result_document(model: &Value, source: &Value, run_record: &Value, manifest_ref: &str, solver_basis: &Value) -> Result<Value, String> {
+    let origin = current_received_origin(model, source, manifest_ref)?;
+    let base = received_result_document_base(model, source, run_record, manifest_ref, solver_basis)?;
+    derive_document(base, model, source, origin, None)
+}
+
+/// The same document, streamed: the
+/// [`open_pipe_stress_result_document_stream::DocumentSource`] of the base
+/// [`received_result_document_base`] gives and the received-carrier origin.
+/// Its construction makes the first emission, so
+/// [`DocumentSource::derivative_sha256`](open_pipe_stress_result_document_stream::DocumentSource::derivative_sha256)
+/// is the derivative hash [`received_result_document`]'s document states,
+/// without the document ever being one value; its second emission writes
+/// the document's canonical bytes to a stage. It borrows `source`, refuses
+/// where and as `derive_document` refuses, and holds a few facts per row.
+pub fn streamed_result_document<'a>(
+    model: &Value,
+    source: &'a Value,
+    run_record: &Value,
+    manifest_ref: &str,
+    solver_basis: &Value,
+) -> Result<open_pipe_stress_result_document_stream::DocumentSource<'a>, String> {
+    let origin = current_received_origin(model, source, manifest_ref)?;
+    let base = received_result_document_base(model, source, run_record, manifest_ref, solver_basis)?;
+    open_pipe_stress_result_document_stream::DocumentSource::new(base, model, source, origin, None)
+}
+
+// --- The facts ---
+
+/// What the host's custody of a delivered result states, which an
+/// admission binds and the shared producer cannot see: the id of the job
+/// that delivered it and the SHA-256 (lowercase hexadecimal) of the bytes it
+/// delivered.
+#[derive(Clone, Copy, Debug)]
+pub struct Custody<'a> {
+    pub native_job_id: &'a str,
+    pub received_bytes_sha256: &'a str,
+}
+
+/// What [`report_facts`] derives from: the model, the delivered source
+/// result, the session's run record for it, the session's input manifest
+/// (the manifest document itself, `CurrentSessionInputManifestEvidence.manifest`),
+/// the custody facts, and the reader's standing of the source
+/// (`reader_verdict::standing`) where the host already holds it; `None`
+/// derives it here with the manifest's solver mode.
+#[derive(Clone, Copy, Debug)]
+pub struct FactsInputs<'a> {
+    pub model: &'a Value,
+    pub source: &'a Value,
+    pub run_record: &'a Value,
+    pub input_manifest: &'a Value,
+    pub custody: Custody<'a>,
+    pub standing: Option<&'a Value>,
+}
+
+/// The technical-preview limitation's effect, which the exact and
+/// pressure-free Timoshenko limitation entries share (`renderableReportInput.ts`).
+fn technical_preview_effect() -> Value {
+    json!({"mechanics_solve_qualified": true, "user_rule_check_qualified": false, "report_completeness": "qualified", "human_review_required": true})
+}
+
+fn is_lower_hex_64(text: &str) -> bool {
+    text.len() == 64 && text.bytes().all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+}
+
+/// The facts of a report by handle: the small members derived from every
+/// row of the held result, which the web view inserts into the input it
+/// builds without the row-scale members (so that its own export control
+/// still reads them), and what a package by handle states of the result
+/// document. One JSON object, every member always present:
+///
+/// ```text
+/// {
+///   "route": "exact" | "pf_timoshenko" | "pressure_free",       // ReportRoute::name
+///   "unit_display_summary": {...},        // the whole member calculation_report.model_input_summary
+///                                         // .unit_display_summary: storage_convention, model_units,
+///                                         // result_units, quantity_display_policy, conversion_performed
+///   "result_coordinate_systems": ["..."], // the member report_context.result_coordinate_systems
+///   "admission": {                        // ExactAdmissionBinding, every route: the ten fields
+///     "semantic_contract_id", "run_ref", "result_envelope_id",
+///     "received_result_sha256", "model_sha256", "input_manifest_ref", "input_manifest_sha256",
+///     "derivative_sha256",                // from the streamed producer, never an in-memory document
+///     "native_job_id", "received_bytes_sha256"
+///   },
+///   "exact_route": {...} | null,          // exact route: the member exact_route
+///                                         // {semantic_contract_id, admission, load_reference_states, headlines}
+///   "exact_limitations": [{...}],         // exact route: the exact entries of report_sections.limitations,
+///                                         // in order, each whole (with effect and provenance), to follow the
+///                                         // technical-preview entry; [] on the other routes
+///   "pf_timoshenko": {...} | null,        // pressure-free Timoshenko route: the member pf_timoshenko
+///                                         // {semantic_contract_id, admission} a rendered report carries
+///   "pf_timoshenko_limitation": {...} | null, // pressure-free Timoshenko route: its limitation entry, whole
+///   "numerical_standing": {...} | null,   // exact and pressure-free Timoshenko routes: the member numerical_standing
+///   "envelope": {                         // the result document's envelope, for a package's audit manifest
+///     "solver_version": {...}, "unit_system_ref": {...}, "load_basis_refs": [...],
+///     "model_hash": {...}                 // result_envelope.reproducibility.model_hash
+///   }
+/// }
+/// ```
+///
+/// Each member equals, in canonical form, the member of that name the
+/// desktop's builder writes for the same session (`renderableReportInput.ts`,
+/// `exactReportAdmission.ts`, `resultExportAdapter.ts`), on the routes where
+/// it writes one; which members a given report carries stays the web view's
+/// decision, as today. The admission's input-manifest reference and hash
+/// are the manifest's (`inputManifestRef(model_ref, sha256)`), and the run
+/// record must name that manifest by its one reference and hash, and the
+/// manifest's model payload must be `model` (both refuse,
+/// [`BINDING_MISMATCH`], otherwise). Custody facts are checked for form
+/// only: the job id not blank, the bytes' hash lowercase hexadecimal.
+///
+/// Nothing here decides what may leave or counts anything: that is the
+/// export control's.
+pub fn report_facts(inputs: &FactsInputs<'_>) -> Result<Value, String> {
+    let FactsInputs { model, source, run_record, input_manifest, custody, standing } = *inputs;
+    let route = ReportRoute::of(source);
+    let text = |value: &Value, what: &str| value.as_str().filter(|text| !js_trim(text).is_empty()).map(str::to_string).ok_or_else(|| mismatch(what));
+    let model_ref = text(&input_manifest["model_basis"]["model_ref"], "the input manifest's model_basis.model_ref")?;
+    let model_sha256 = digest(model).map_err(|detail| format!("{SOURCE_INVALID}: {detail}"))?;
+    if digest(&input_manifest["model_basis"]["model_payload"]).ok().as_deref() != Some(model_sha256.as_str()) || model["project"]["id"] != model_ref.as_str() {
+        return Err(mismatch("the input manifest's model payload is not the model"));
+    }
+    let input_manifest_sha256 = digest(input_manifest).map_err(|detail| format!("{SOURCE_INVALID}: {detail}"))?;
+    let manifest_ref = crate::user_release::input_manifest_ref(&model_ref, &input_manifest_sha256);
+    let reproducibility = &run_record["analysis_run"]["reproducibility"];
+    let (refs, hashes) = (reproducibility["input_manifest_refs"].as_array(), reproducibility["input_manifest_hashes"].as_array());
+    let names_manifest = matches!((refs.map(Vec::as_slice), hashes.map(Vec::as_slice)), (Some([r]), Some([h])) if r["ref"] == manifest_ref.as_str() && h["value"] == input_manifest_sha256.as_str());
+    if !names_manifest {
+        return Err(mismatch("the run record does not name the input manifest"));
+    }
+    let solver_basis = &input_manifest["solver_basis"];
+    let run = text(&source["run_id"], "the source's run_id")?;
+    let identity = text(&source["producer"]["semantic_contract_id"], "the source's semantic_contract_id")?;
+    if js_trim(custody.native_job_id).is_empty() {
+        return Err(mismatch("admission.native_job_id"));
+    }
+    if !is_lower_hex_64(custody.received_bytes_sha256) {
+        return Err(mismatch("admission.received_bytes_sha256"));
+    }
+
+    // The envelope's members a package states: the base's, and the model hash
+    // the document computes.
+    let origin = current_received_origin(model, source, &manifest_ref)?;
+    let base = received_result_document_base(model, source, run_record, &manifest_ref, solver_basis)?;
+    let envelope = json!({
+        "solver_version": base["result_envelope"]["solver_version"],
+        "unit_system_ref": base["result_envelope"]["unit_system_ref"],
+        "load_basis_refs": base["result_envelope"]["load_basis_refs"],
+        "model_hash": open_pipe_stress_result_export::derivative::checksum(model, "model_payload", reference("model_payload", &run_ref_model(source)?))?
+    });
+    // The streamed producer's first emission ([`streamed_result_document`]).
+    let derivative_sha256 = open_pipe_stress_result_document_stream::DocumentSource::new(base, model, source, origin, None)?.derivative_sha256().to_string();
+    let admission = json!({
+        "semantic_contract_id": identity,
+        "run_ref": run,
+        "result_envelope_id": format!("result-envelope:{run}"),
+        "received_result_sha256": digest(source).map_err(|detail| format!("{SOURCE_INVALID}: {detail}"))?,
+        "model_sha256": model_sha256,
+        "input_manifest_ref": manifest_ref,
+        "input_manifest_sha256": input_manifest_sha256,
+        "derivative_sha256": derivative_sha256,
+        "native_job_id": custody.native_job_id,
+        "received_bytes_sha256": custody.received_bytes_sha256
+    });
+
+    let provenance = session_provenance(model)?;
+    let whole = |entry: Value| {
+        let mut entry = entry;
+        entry["effect"] = technical_preview_effect();
+        entry["provenance"] = provenance.clone();
+        entry
+    };
+    let (mut exact_route, mut exact_limitations, mut pf_section, mut pf_limitation) = (Value::Null, Vec::new(), Value::Null, Value::Null);
+    match route {
+        ReportRoute::Exact => {
+            let core = crate::exact_sections::expected_exact_route_core(source)?;
+            exact_route = json!({
+                "semantic_contract_id": core.semantic_contract_id,
+                "admission": admission,
+                "load_reference_states": core.load_reference_states,
+                "headlines": serde_json::to_value(&core.headlines).map_err(|_| mismatch("the exact headlines"))?
+            });
+            for entry in crate::exact_sections::expected_exact_limitations(source, &core.run_ref)? {
+                exact_limitations.push(whole(json!({
+                    "limitation_id": entry.limitation_id,
+                    "source": entry.source,
+                    "affected_scope": entry.affected_scope,
+                    "statement": entry.statement
+                })));
+            }
+        }
+        ReportRoute::PfTimoshenko => {
+            pf_section = json!({"semantic_contract_id": identity, "admission": admission});
+            pf_limitation = whole(crate::pf_timoshenko::expected_limitation(source, &run)?);
+        }
+        ReportRoute::PressureFree => {}
+    }
+    let numerical_standing = match route {
+        ReportRoute::PressureFree => Value::Null,
+        _ => {
+            let derived;
+            let standing = match standing {
+                Some(standing) => standing,
+                None => {
+                    let mode = text(&solver_basis["solver_mode"], "the input manifest's solver mode")?;
+                    let invocation = json!({"request": {"model": model, "materials": []}, "solver_mode": mode});
+                    derived = open_pipe_stress_result_export::reader_verdict::standing(source, Some(model), Some(&invocation));
+                    &derived
+                }
+            };
+            open_pipe_stress_report_standing::report_standing::historical_standing_record(source, model, standing)
+                .map_err(|refusal| mismatch(format_args!("numerical_standing: {refusal}")))?
+        }
+    };
+    Ok(json!({
+        "route": route.name(),
+        "unit_display_summary": unit_display_summary(model, source)?,
+        "result_coordinate_systems": result_coordinate_systems(source)?,
+        "admission": admission,
+        "exact_route": exact_route,
+        "exact_limitations": exact_limitations,
+        "pf_timoshenko": pf_section,
+        "pf_timoshenko_limitation": pf_limitation,
+        "numerical_standing": numerical_standing,
+        "envelope": envelope
+    }))
+}
+
+/// The source's `model_ref`, which the document's model hash names.
+fn run_ref_model(source: &Value) -> Result<String, String> {
+    source["model_ref"].as_str().map(str::to_string).ok_or_else(|| mismatch("the source names no model"))
 }
