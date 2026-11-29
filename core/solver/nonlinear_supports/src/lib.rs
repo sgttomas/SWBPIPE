@@ -454,8 +454,24 @@ pub fn evaluate_active_set_iteration_with_resolved_friction_states(
     input: &ActiveSetIterationInput,
     resolved_friction_states: &[SupportStateRecord],
 ) -> Result<ActiveSetIteration, NonlinearSupportError> {
+    evaluate_active_set_iteration_with_overrides(input, resolved_friction_states, &[])
+}
+
+/// As [`evaluate_active_set_iteration_with_resolved_friction_states`], and each
+/// support named in `deferred` keeps its prior state for this iteration
+/// instead of the state classified from its trial: the assembled loop defers
+/// a one-way or lift-off support whose reaction was computed under a stick
+/// assumption the same iteration abandons, so that it is judged in the next
+/// iteration on the reaction it then has. A deferred support must have a prior
+/// state and must not also be resolved as a friction support.
+pub fn evaluate_active_set_iteration_with_overrides(
+    input: &ActiveSetIterationInput,
+    resolved_friction_states: &[SupportStateRecord],
+    deferred: &[String],
+) -> Result<ActiveSetIteration, NonlinearSupportError> {
     validate_nonnegative_finite("tolerance", input.tolerance)?;
     validate_resolved_friction_states(&input.supports, resolved_friction_states)?;
+    validate_deferred_supports(input, resolved_friction_states, deferred)?;
 
     let mut states = Vec::with_capacity(input.supports.len());
     let mut changed_supports = Vec::new();
@@ -479,6 +495,10 @@ pub fn evaluate_active_set_iteration_with_resolved_friction_states(
             .iter()
             .find(|resolved| resolved.support_id == support.support_id)
             .map_or(classified_state, |resolved| resolved.state);
+        let state = match prior_state {
+            Some(prior) if deferred.iter().any(|id| *id == support.support_id) => prior,
+            _ => state,
+        };
         let changed = prior_state.is_none_or(|prior| prior != state);
 
         if changed {
@@ -554,6 +574,25 @@ fn validate_resolved_friction_states(
         {
             return Err(NonlinearSupportError::MissingFrictionData {
                 support_id: resolved.support_id.clone(),
+            });
+        }
+    }
+    Ok(())
+}
+
+fn validate_deferred_supports(
+    input: &ActiveSetIterationInput,
+    resolved_friction_states: &[SupportStateRecord],
+    deferred: &[String],
+) -> Result<(), NonlinearSupportError> {
+    let mut seen = HashSet::new();
+    for id in deferred {
+        let known = input.supports.iter().any(|support| support.support_id == *id);
+        let has_prior = input.prior_states.iter().any(|prior| prior.support_id == *id);
+        let resolved = resolved_friction_states.iter().any(|record| record.support_id == *id);
+        if !seen.insert(id.as_str()) || !known || !has_prior || resolved {
+            return Err(NonlinearSupportError::MissingTrialState {
+                support_id: id.clone(),
             });
         }
     }
