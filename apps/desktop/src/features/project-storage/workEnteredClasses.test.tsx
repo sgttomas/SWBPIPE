@@ -183,7 +183,7 @@ describe("10, rule 2: work being handed over to the queue makes the session busy
     await waitFor(() => expect(session.operations.queuedBatches).toHaveLength(1));
     await waitFor(() => expect(answer(id)).toEqual({ requestId: id, proceed: false }));
     expect(screen.queryByTestId("quit-while-busy-prompt")).not.toBeInTheDocument();
-    expect(projectMessage()).toContain("the change was added to the review queue");
+    expect(projectMessage()).toBe("Not quit: the change is no longer being added to the review queue; nothing was closed. Quit again to be asked about what is at stake.");
     const members = session.operations.queuedBatches[0].batch.operations.length;
     expect(note()).toBe(`${members} queued change${members === 1 ? "" : "s"} not in the model`);
     const again = closeRequest("quit");

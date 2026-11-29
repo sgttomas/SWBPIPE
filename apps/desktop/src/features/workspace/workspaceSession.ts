@@ -5927,7 +5927,8 @@ export function useWorkspaceSession() {
         }
       } else if (handOvers.current.active()) {
         // Rule 2: a change still being added to the review queue makes the session busy. The question
-        // closes as Keep waiting once the hand-over ends; asking again then asks about what is queued.
+        // closes as Keep waiting once the hand-over ends, whether the queue took the change or it was
+        // refused or failed, so the message says only that it ended; asking again asks about what is at stake.
         void handOvers.current.idle().then(() => { if (nativeCloseFlow.current === requestId) dismissQuitWhileBusy(); });
         proceed = (await confirmQuitWhileBusy(handOverQuitRequest(verb))) === "quit";
         if (proceed && dialogOpen()) {
@@ -5936,7 +5937,7 @@ export function useWorkspaceSession() {
         } else if (!proceed) {
           setProjectMessage(handOvers.current.active()
             ? `${refused}: a change is still being added to the review queue; nothing was closed.`
-            : `${refused}: the change was added to the review queue; nothing was closed. ${kind === "quit" ? "Quit" : "Close the window"} again to be asked about it.`);
+            : `${refused}: the change is no longer being added to the review queue; nothing was closed. ${kind === "quit" ? "Quit" : "Close the window"} again to be asked about what is at stake.`);
           setProjectOperation(kind === "quit" ? "quit_kept_waiting" : "close_kept_waiting");
         }
       } else {

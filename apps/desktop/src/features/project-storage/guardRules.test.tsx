@@ -168,7 +168,7 @@ function holdNextHash() {
     basis = model;
     return held.promise;
   });
-  return { release: async () => { held.resolve(await real(basis!)); } };
+  return { release: async () => { held.resolve(await real(basis!)); }, fail: () => { held.reject(new Error("invented hash failure")); } };
 }
 
 // The routes that replace the working model or close the window, as in the VER-006 matrix. An autosave is
@@ -493,6 +493,24 @@ describe("Reproductions of PR 631's third and fourth rounds", () => {
     await act(async () => { await held.release(); await registered; await saving; });
     await waitFor(() => expect(answer(id)).toEqual({ requestId: id, proceed: false }));
     expect(host.saves.at(-1)).toHaveLength(1);
+  }, 30_000);
+
+  it("E8: Quit while a batch registers, and the registration fails: the busy question closes, the message claims nothing was queued, and the next Quit asks about nothing that went away", async () => {
+    await renderSheet();
+    native(true);
+    const held = holdNextHash();
+    let registered: Promise<boolean> = Promise.resolve(false);
+    act(() => { registered = session.operations.handleQueueOperationBatch(agentBatch("failing", 86)); });
+    const id = closeRequest("quit");
+    expect(await screen.findByTestId("quit-while-busy-prompt")).toHaveAccessibleName(HAND_OVER_TITLE);
+    await act(async () => { held.fail(); await registered.catch(() => false); });
+    await waitFor(() => expect(answer(id)).toEqual({ requestId: id, proceed: false }));
+    expect(screen.queryByTestId("quit-while-busy-prompt")).not.toBeInTheDocument();
+    expect(session.operations.queuedBatches).toHaveLength(0);
+    expect(projectMessage()).toBe("Not quit: the change is no longer being added to the review queue; nothing was closed. Quit again to be asked about what is at stake.");
+    const again = closeRequest("quit");
+    await waitFor(() => expect(answer(again)).toEqual({ requestId: again, proceed: true }));
+    expect(screen.queryByTestId("unsaved-changes-prompt")).not.toBeInTheDocument();
   }, 30_000);
 
   it("E5 / E23: Quit while the engine validates a proposal the scripted provider submitted gets the busy question, and the proposal is kept", async () => {
