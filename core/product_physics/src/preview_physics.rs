@@ -723,15 +723,14 @@ pub(crate) fn render(
     // `SUPPORT_ACTION_ATTRIBUTION_WITHHELD` is not emitted; the record's reason
     // stays in the schema and the readers for stored documents.
     for support in &model.supports {
-        match withheld_once.get(&support.id).copied() {
-            Some(WITHHELD_CONSTANT_EFFORT) => diagnostics.push(diag(
+        if withheld_once.get(&support.id).copied() == Some(WITHHELD_CONSTANT_EFFORT) {
+            diagnostics.push(diag(
                 &format!("diagnostic:preview-physics:constant-effort-not-consumed:{}", identity(&[&support.id])),
                 WITHHELD_CONSTANT_EFFORT,
                 "info",
                 format!("constant-effort support {} is not consumed by the solve, so no signed support action is published for it", support.id),
                 vec![support.id.clone()],
-            )),
-            _ => {}
+            ));
         }
     }
     if !incomplete_pipes.is_empty() {
