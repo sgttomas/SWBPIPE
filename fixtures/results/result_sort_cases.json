@@ -1,0 +1,29 @@
+{
+  "description": "Invented rows for the results tables' order by value (apps/desktop/src/features/results/resultSort.ts). The expected orders are worked by hand from the rule: rows with a finite number and a stated unit (a non-empty one) are kept apart by unit, units in the order first published; within a unit by |value|; equal magnitudes in publication order in both directions; rows without a number or a stated unit last, in publication order (an empty unit is no stated unit). Checked by resultSort.test.ts (whole-value rows) and result_detail_tests.rs (the native query, paged).",
+  "results": [
+    { "id": "row-a", "kind": "k", "entity_ref": "support:S1", "value": 5, "unit": "N" },
+    { "id": "row-b", "kind": "k", "entity_ref": "support:S1", "value": "not a number", "unit": "N" },
+    { "id": "row-c", "kind": "k", "entity_ref": "support:S1", "value": -12.5, "unit": "N*m" },
+    { "id": "row-d", "kind": "k", "entity_ref": "support:S2", "value": -5, "unit": "N" },
+    { "id": "row-e", "kind": "k", "entity_ref": "support:S2", "value": 0, "unit": "N" },
+    { "id": "row-f", "kind": "k", "entity_ref": "support:S2", "value": -0.0, "unit": "N" },
+    { "id": "row-g", "kind": "k", "entity_ref": "support:S3", "value": 7.25, "unit": "N*m" },
+    { "id": "row-h", "kind": "k", "entity_ref": "support:S3", "value": 12.5, "unit": "N*m" },
+    { "id": "row-i", "kind": "k", "entity_ref": "support:S3", "value": 1e-300, "unit": "N" },
+    { "id": "row-j", "kind": "k", "entity_ref": "support:S4", "value": 100 },
+    { "id": "row-k", "kind": "k", "entity_ref": "support:S4", "value": 3, "unit": "N" },
+    { "id": "row-l", "kind": "k", "entity_ref": "support:S5", "value": 80, "unit": "" },
+    { "id": "row-m", "kind": "k", "entity_ref": "support:S5", "value": 2, "unit": "N" },
+    { "id": "row-n", "kind": "k", "entity_ref": "support:S5", "value": 4 },
+    { "id": "row-o", "kind": "k", "entity_ref": "support:S5", "value": 200, "unit": "" }
+  ],
+  "cases": [
+    { "name": "largest first", "order": "magnitude_descending", "filter": {}, "page_size": 4, "expected": [0, 3, 10, 12, 8, 4, 5, 2, 7, 6, 1, 9, 11, 13, 14] },
+    { "name": "smallest first", "order": "magnitude_ascending", "filter": {}, "page_size": 4, "expected": [4, 5, 8, 12, 10, 0, 3, 6, 2, 7, 1, 9, 11, 13, 14] },
+    { "name": "publication order", "order": "publication", "filter": {}, "page_size": 4, "expected": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14] },
+    { "name": "largest first under a text filter", "order": "magnitude_descending", "filter": { "text": "N*m" }, "page_size": 2, "expected": [2, 7, 6] },
+    { "name": "smallest first of one entity", "order": "magnitude_ascending", "filter": { "entities": ["support:S2"] }, "page_size": 1, "expected": [4, 5, 3] },
+    { "name": "an empty unit is no stated unit, largest first (PR 626 review: 80 \"\", 2 N, no unit, 200 \"\")", "order": "magnitude_descending", "filter": { "entities": ["support:S5"] }, "page_size": 2, "expected": [12, 11, 13, 14] },
+    { "name": "an empty unit is no stated unit, smallest first", "order": "magnitude_ascending", "filter": { "entities": ["support:S5"] }, "page_size": 3, "expected": [12, 11, 13, 14] }
+  ]
+}

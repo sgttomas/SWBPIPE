@@ -576,6 +576,10 @@
   }
 
   async function observeReportOutputs(plan) {
+    // The standing statement is in a closed disclosure under the headline values: opened by its
+    // summary, as a person opens it, so that the sentences it holds are on screen to be read.
+    const standingDetails = byTestId("result-standing-details");
+    if (standingDetails && !standingDetails.open) { standingDetails.querySelector(":scope > summary")?.click(); await waitFor("the standing opened", () => byTestId("result-standing-details")?.open, T.ui); }
     const met = { standing: text("numerical-result-standing"), health: text("numerical-health-header-line"), recompute_sentences_results: recomputeSentences() };
     await showSection("report");
     met.recompute_sentences_report = recomputeSentences();

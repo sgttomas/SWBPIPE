@@ -130,11 +130,11 @@ COVERED = [
     (family.SESSION, "readNativeRunPreview(nativeCustody(output).jobId, {", "readNativeRunPreview(nativeCustody(output).jobId, { ", {GATES}),
     (family.PANEL, "const [pageSize, setPageSize] = useState<number>(DEFAULT_RESULT_PAGE_SIZE);",
      "const [pageSize, setPageSize] = useState<number>(DEFAULT_RESULT_PAGE_SIZE * 2);", {PAGE}),
-    (family.NATIVE_RESULT, "  return page(jobId, () => queryResultRows(detailInvoke, jobId, filter, offset, limit));",
-     "  return page(jobId, () => queryResultRows(detailInvoke, jobId, filter, offset, limit + 1));", {PAGE}),
+    (family.NATIVE_RESULT, "  return page(jobId, () => queryResultRows(detailInvoke, jobId, filter, offset, limit, sort, locate));",
+     "  return page(jobId, () => queryResultRows(detailInvoke, jobId, filter, offset, limit + 1, sort, locate));", {PAGE}),
     ("features/results/ResultsPanel.tsx", 'export const ALL_FRAMES = "all";', 'export const ALL_FRAMES = "any";', {PAGE}),
     ("features/results/resultsNavigator.ts", 'export const ALL_CASES = "all";', 'export const ALL_CASES = "any";', {PAGE}),
-    (family.PANEL, "  recordedTableRead = null\n", "  recordedTableRead = undefined\n", {TABLE}),
+    (family.PANEL, "  recordedTableRead = null,\n", "  recordedTableRead = undefined,\n", {TABLE}),
     ("features/results/resultReader.ts", "return (a ?? null) === null ? (b ?? null) === null :", "return (a ?? null) === null ? true :", {TABLE}),
     (family.NATIVE_RESULT, "  return page(jobId, () => readResultRowSemantics(detailInvoke, jobId, ordinals));",
      "  return page(jobId, () => readResultRowSemantics(detailInvoke, jobId, [...ordinals]));", {TABLE}),
@@ -143,6 +143,9 @@ COVERED = [
     # kind would filter the judge's first page while the panel's stays unfiltered.
     ("services/resultDetail.ts", "    ...(state.kind ? { kinds: [state.kind] } : {}),",
      '    ...(state.kind !== undefined ? (state.kind ? { kinds: [state.kind] } : {}) : { kinds: ["force"] }),', {PAGE}),
+    # queryResultRows: the panel passes its order ("publication" at first) and no located row, the judge neither;
+    # an order sent even in publication order would make the panel's first request differ from the judge's.
+    ("services/resultDetail.ts", '...(sort === "publication" ? {} : { sort })', "...{ sort }", {PAGE}),
     # The web's ingress maps a rejection with nativeInvokeError (and resends a headroom refusal).
     ("services/nativeIngress.ts", "      const read = nativeInvokeError(error);", "      const read = nativeInvokeError(error ?? null);",
      {READERS, ORDER}),
