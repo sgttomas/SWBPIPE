@@ -1396,11 +1396,11 @@ fn group_advance(
         let law = shared_dof::Law { supports: &input.nonlinear_supports, ground_motion: &input.ground_motion, members: &group.members, capacity: &evaluation.capacity };
         let (u, total) = (displacements[group.dof], solved.reactions[group.dof]);
         let accepted = shared_dof::accepts(&law, group.piece, u, total);
-        let (mut piece, mut entry) = if accepted { (group.piece, group.entry) } else { shared_dof::next_piece(&law, group.piece, group.entry, u, total) };
+        let (piece, entry) = if accepted { (group.piece, group.entry) } else { shared_dof::next_piece(&law, group.piece, group.entry, u, total) };
+        // The separation test's "absent" transition: back to the start every pass.
         #[cfg(test)]
-        if !accepted && shared_dof::hooks::wrong() == shared_dof::hooks::Wrong::Absent {
-            (piece, entry) = (group.start, None);
-        }
+        let (piece, entry) = if !accepted && shared_dof::hooks::wrong() == shared_dof::hooks::Wrong::Absent { (group.start, None) } else { (piece, entry) };
+        let mut entry = entry;
         if piece != group.piece {
             entry = shared_dof::narrowed_entry(entry, outside_changed);
         }
