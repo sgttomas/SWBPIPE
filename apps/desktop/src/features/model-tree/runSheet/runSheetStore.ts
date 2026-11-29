@@ -27,6 +27,9 @@ export type RunSheetStore = Readonly<{
   update: (change: (state: RunSheetState) => RunSheetState) => void;
   /** The cell whose editor is open, with its text as typed (set by the sheet while it edits). */
   editing: MutableRefObject<RunSheetCellEdit | null>;
+  /** Sets the open editor and tells subscribers (the toolbar's note of what is at stake). */
+  setEditing: (next: RunSheetCellEdit | null) => void;
+  subscribe: (listener: () => void) => () => void;
   /** The entered work no save keeps, read from the latest state and the open editor. */
   work: () => RunSheetWork;
 }>;
@@ -35,6 +38,7 @@ export function useRunSheetStore(events: SessionEventChannel, modelIndex: ModelI
   const [state, setState] = useState<RunSheetState>(() => initialRunSheetState(projectId));
   const latest = useRef(state);
   const editing = useRef<RunSheetCellEdit | null>(null);
+  const listeners = useRef(new Set<() => void>());
   // The work at stake, recomputed only when the sheet's state or its open editor changes.
   const workMemo = useRef<{ state: RunSheetState; editing: RunSheetCellEdit | null; lookup: RecordLookup; work: RunSheetWork } | null>(null);
   const publish = (next: RunSheetState) => {
@@ -54,6 +58,14 @@ export function useRunSheetStore(events: SessionEventChannel, modelIndex: ModelI
   const statuses = useMemo(() => reconcileRunSheet(state, lookup), [state, lookup]);
   return {
     editing,
+    setEditing: (next) => {
+      editing.current = next;
+      for (const listener of [...listeners.current]) listener();
+    },
+    subscribe: (listener) => {
+      listeners.current.add(listener);
+      return () => { listeners.current.delete(listener); };
+    },
     work: () => {
       const memo = workMemo.current;
       if (memo && memo.state === latest.current && memo.editing === editing.current && memo.lookup === lookup) return memo.work;

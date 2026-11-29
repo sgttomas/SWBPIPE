@@ -25,6 +25,7 @@ import {
 import { DisabledReason } from "./DisabledReason";
 import { solveWithheldReason } from "../solveGates";
 import { AutosaveSettingsControl, AutosaveStatus } from "../../autosave";
+import { useEffect, useReducer } from "react";
 
 const VIEW_ICONS: Record<ShellView, typeof Table2> = { table: Table2, model: Box, both: Columns2 };
 
@@ -38,7 +39,7 @@ const VIEW_ICONS: Record<ShellView, typeof Table2> = { table: Table2, model: Box
  */
 export function ShellToolbar({ children }: { children: ReactNode }) {
   const { model } = useSessionModel();
-  const { projectSummary, modelEdited, autosave, saveStatusNote, openingStatus } = useSessionProject();
+  const { projectSummary, modelEdited, autosave, openingStatus } = useSessionProject();
   const { undoStack, redoStack, operationBusy, historyFailure, handleUndoSessionModelEdit, handleRedoSessionModelEdit } = useSessionOperations();
   const { running, solveGate, handleRun, handleCancelRun } = useSessionResults();
   // A withheld Solve stays in the tab order with its reason; pressing it names the findings in Model checks.
@@ -75,12 +76,7 @@ export function ShellToolbar({ children }: { children: ReactNode }) {
         {/* Said where the person is, on every stage: an open while it reads, and what the last
             save did not keep, for as long as that is true. */}
         {openingStatus ? <p className="shell-autosave-status shell-project-status" data-testid="toolbar-opening-status" role="status" title={openingStatus}>{openingStatus}</p> : null}
-        {saveStatusNote ? (
-          <p className="shell-autosave-status shell-project-status" data-testid="toolbar-save-not-kept" role="status" title={saveStatusNote.full}>
-            <span aria-hidden="true">{saveStatusNote.short}</span>
-            <span className="visually-hidden">{saveStatusNote.full}</span>
-          </p>
-        ) : null}
+        <AtStakeNote />
       </div>
       <div className="shell-toolbar-group" role="group" aria-label="Editing tools">
         <button type="button" className="shell-icon-button" data-testid="workspace-undo" aria-label="Undo model edit" disabled={!canUndo} onClick={handleUndoSessionModelEdit} title={canUndo ? "Undo (⌘Z)" : "Nothing to undo"}><Undo2 size={16} aria-hidden="true" /></button>
@@ -178,5 +174,22 @@ export function ShellToolbar({ children }: { children: ReactNode }) {
       </details>
       <div className="shell-toolbar-palette">{children}</div>
     </header>
+  );
+}
+
+/** What a quit or a replacing command would ask about now, in one short line ("Not saved: 1 queued
+ * change"), with the full sentences as its title and accessible text (DEL-07-11 REQ-006). It renders
+ * with the session, and again whenever the run sheet's open editor changes. */
+function AtStakeNote() {
+  const { atStakeNote, subscribeEnteredWork } = useSessionProject();
+  const [, rerender] = useReducer((value: number) => value + 1, 0);
+  useEffect(() => subscribeEnteredWork(rerender), [subscribeEnteredWork]);
+  const note = atStakeNote();
+  if (!note) return null;
+  return (
+    <p className="shell-autosave-status shell-project-status" data-testid="toolbar-save-not-kept" role="status" title={note.full}>
+      <span aria-hidden="true">{note.short}</span>
+      <span className="visually-hidden">{note.full}</span>
+    </p>
   );
 }

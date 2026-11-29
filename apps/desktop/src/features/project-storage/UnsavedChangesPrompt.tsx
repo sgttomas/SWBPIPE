@@ -1,10 +1,43 @@
 import { useLayoutEffect, useRef } from "react";
 import { createPortal } from "react-dom";
-import { draftedRowsSentence, editedRowsSentence, enterAgainSentence, hasUnappliedWork, queuedChangesSentence, saveKeepsSomething, type QuitWhileBusyPromptState, type UnsavedChangesPromptState } from "./unsavedChangesGuard";
+import { draftedRowsSentence, editedRowsSentence, hasUnappliedWork, queuedChangesSentence, refusedSentence, saveKeepsSomething, type QuitWhileBusyPromptState, type UnsavedChangesPromptState } from "./unsavedChangesGuard";
 
 /** A modal dialog is open: a closed prompt's deferred focus return must not take focus from it. */
 function anotherModalOpen(): boolean {
   return document.querySelector('[aria-modal="true"]') !== null;
+}
+
+const focusable = (element: Element | null): element is HTMLElement =>
+  element instanceof HTMLElement && element.isConnected && !element.closest("[inert], [hidden]") && element.getClientRects().length > 0;
+
+/** Where focus goes when a prompt closes, read when it opens: the opener; else what replaced it
+ * (a run sheet cell editor's own cell, which the editor leaves when it commits on losing focus, or the
+ * nearest named part around it); else the workspace's main region. Never the document's body. */
+export function focusReturn(opener: HTMLElement | null): () => void {
+  const anchors: string[] = [];
+  const cell = opener?.closest("[data-cell]")?.getAttribute("data-cell");
+  if (cell) anchors.push(`[data-cell="${CSS.escape(cell)}"]`);
+  for (let node = opener?.parentElement ?? null; node && anchors.length < 8; node = node.parentElement) {
+    const id = node.getAttribute("data-testid");
+    if (id) anchors.push(`[data-testid="${CSS.escape(id)}"]`);
+  }
+  return () => {
+    if (anotherModalOpen()) return;
+    if (focusable(opener)) { opener.focus(); return; }
+    for (const selector of anchors) {
+      const found = document.querySelector(selector);
+      if (focusable(found)) {
+        if (found.tabIndex < 0 && !found.hasAttribute("tabindex")) found.setAttribute("tabindex", "-1");
+        found.focus();
+        if (document.activeElement === found) return;
+      }
+    }
+    const main = document.querySelector<HTMLElement>("main, [role='main']");
+    if (main) {
+      if (!main.hasAttribute("tabindex")) main.setAttribute("tabindex", "-1");
+      main.focus();
+    }
+  };
 }
 
 /** Asks before a command replaces a working model that has unsaved edits
@@ -20,15 +53,19 @@ function anotherModalOpen(): boolean {
 export function UnsavedChangesPrompt({ prompt }: { prompt: UnsavedChangesPromptState | null }) {
   const dialog = useRef<HTMLElement>(null);
   const cancel = useRef<HTMLButtonElement>(null);
+  // The prompt's text follows the work at stake on every render; focus and the key hold are set once
+  // per prompt (its `choose` is the same for as long as it is open).
+  const choose = prompt?.choose ?? null;
+  const opener = prompt?.opener ?? null;
   useLayoutEffect(() => {
-    if (!prompt) return;
-    const opener = prompt.opener;
+    if (!choose) return;
+    const returnFocus = focusReturn(opener);
     cancel.current?.focus();
     const hold = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         event.preventDefault();
         event.stopImmediatePropagation();
-        prompt.choose("cancel");
+        choose("cancel");
         return;
       }
       if (event.key === "Tab") {
@@ -49,24 +86,23 @@ export function UnsavedChangesPrompt({ prompt }: { prompt: UnsavedChangesPromptS
     window.addEventListener("keydown", hold, true);
     return () => {
       window.removeEventListener("keydown", hold, true);
-      // Focus returns to where it was when the prompt opened, once the
-      // workspace is no longer inert, unless another modal has opened since
+      // Focus returns once the workspace is no longer inert, unless another modal has opened since
       // and holds focus (a quit's Keep waiting, a replace prompt).
-      if (opener?.isConnected) requestAnimationFrame(() => { if (!anotherModalOpen()) opener.focus(); });
+      requestAnimationFrame(returnFocus);
     };
-  }, [prompt]);
+  }, [choose, opener]);
   if (!prompt) return null;
   const unapplied = hasUnappliedWork(prompt.unapplied);
   const work = prompt.unapplied;
   const queued = queuedChangesSentence(work.queuedChanges);
-  const enterAgain = enterAgainSentence(work.enterAgainChanges);
+  const refused = work.refused.map(refusedSentence);
   const rows = draftedRowsSentence(work.runSheetRows);
   const editedRows = editedRowsSentence(work.runSheetEditedRows);
   // A save writes the model's edits and the queued changes' records; nothing but queueing keeps a
-  // drafted row, and a record that cannot be queued again keeps no value to queue.
+  // drafted row, and a record the reopen will refuse keeps no change to queue.
   const offerSave = saveKeepsSomething(prompt.edited, work) || !unapplied;
   // What a save does not keep is said in its paragraphs, which describe the Save button.
-  const notKeptIds = [enterAgain ? "unsaved-changes-enter-again" : null, rows ? "unsaved-changes-rows" : null, editedRows ? "unsaved-changes-edited-rows" : null].filter(Boolean).join(" ");
+  const notKeptIds = [...refused.map((_, index) => `unsaved-changes-refused-${index}`), rows ? "unsaved-changes-rows" : null, editedRows ? "unsaved-changes-edited-rows" : null].filter(Boolean).join(" ");
   const one = work.runSheetRows + work.runSheetEditedRows + work.queuedChanges + work.enterAgainChanges === 1;
   const effect = prompt.consequence ?? `${prompt.action} replaces the working model.`;
   return createPortal(
@@ -86,7 +122,7 @@ export function UnsavedChangesPrompt({ prompt }: { prompt: UnsavedChangesPromptS
         <div id="unsaved-changes-detail" data-testid="unsaved-changes-detail">
           <p>{effect}{prompt.edited || !unapplied ? " Its edits since the last save are not saved and would be lost." : ""}</p>
           {queued ? <p data-testid="unsaved-changes-queued">{queued}</p> : null}
-          {enterAgain ? <p id="unsaved-changes-enter-again" data-testid="unsaved-changes-enter-again">{enterAgain}</p> : null}
+          {refused.map((sentence, index) => <p key={sentence} id={`unsaved-changes-refused-${index}`} data-testid="unsaved-changes-enter-again">{sentence}</p>)}
           {rows ? <p id="unsaved-changes-rows" data-testid="unsaved-changes-rows">{rows}</p> : null}
           {editedRows ? <p id="unsaved-changes-edited-rows" data-testid="unsaved-changes-edited-rows">{editedRows}</p> : null}
         </div>
@@ -117,7 +153,7 @@ export function QuitWhileBusyPrompt({ prompt }: { prompt: QuitWhileBusyPromptSta
   const dialog = useRef<HTMLElement>(null);
   useLayoutEffect(() => {
     if (!prompt) return;
-    const opener = prompt.opener;
+    const returnFocus = focusReturn(prompt.opener);
     wait.current?.focus();
     const hold = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
@@ -144,7 +180,7 @@ export function QuitWhileBusyPrompt({ prompt }: { prompt: QuitWhileBusyPromptSta
     window.addEventListener("keydown", hold, true);
     return () => {
       window.removeEventListener("keydown", hold, true);
-      if (opener?.isConnected) requestAnimationFrame(() => { if (!anotherModalOpen()) opener.focus(); });
+      requestAnimationFrame(returnFocus);
     };
   }, [prompt]);
   if (!prompt) return null;

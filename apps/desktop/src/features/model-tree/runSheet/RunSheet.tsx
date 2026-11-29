@@ -80,7 +80,7 @@ export function RunSheet({ host, model, operationBusy = false, viewCommand, onSe
   // asks about a value typed and not yet committed (`unsavedChangesGuard.ts`).
   const setEditing = (next: Editing | null) => {
     editingRef.current = next;
-    store.editing.current = next ? { ...next, committed: typedText(viewRow(next.rowKey), next.column) } : null;
+    store.setEditing(next ? { ...next, committed: typedText(viewRow(next.rowKey), next.column) } : null);
     setEditingState(next);
   };
   useEffect(() => () => { store.editing.current = null; }, [store.editing]);

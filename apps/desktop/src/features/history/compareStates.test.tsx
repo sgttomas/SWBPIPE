@@ -207,7 +207,7 @@ describe("Open State and project.units", () => {
     const text = await canonicalJsonString(changed);
     const open = sessionHistory({
       captureProjectBinding: () => ({ base: null, summary: null, envelopeHash: null }),
-      confirmReplacingEdits: async () => ({ outcome: "proceed" as const, stake: { model: null, edited: false, queued: new Set(), sheet: new Set<string>() } }),
+      confirmReplacingEdits: async () => ({ outcome: "proceed" as const, stake: { model: null, edited: false, queued: [], sheet: new Set<string>() } }),
       adoptStateSnapshot: vi.fn(async () => ""),
       ...extra
     } as Partial<ModelStateHistoryDeps>);
@@ -410,7 +410,7 @@ describe("the session's Compare… flow", () => {
     const exactText = (await canonicalJsonString(base)).replace('"x":9007199254740992', '"x":9007199254740993');
     const open = sessionHistory({
       captureProjectBinding: () => ({ base: null, summary: null, envelopeHash: null }),
-      confirmReplacingEdits: async () => ({ outcome: "proceed" as const, stake: { model: null, edited: false, queued: new Set(), sheet: new Set<string>() } }),
+      confirmReplacingEdits: async () => ({ outcome: "proceed" as const, stake: { model: null, edited: false, queued: [], sheet: new Set<string>() } }),
       adoptStateSnapshot: vi.fn(async () => "")
     } as Partial<ModelStateHistoryDeps>);
     await nativeStore({ reads: { [SECOND.state_id]: { text: exactText, model_hash: sha(exactText) } } });

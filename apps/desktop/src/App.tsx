@@ -304,6 +304,7 @@ function AppSession() {
   // The unsaved-changes guard asks before a quit, a close or a replacing open discards the sheet's
   // entered work (drafted rows, a cell being typed, an edit to an applied row); read when it asks.
   session.project.runSheetWorkRef.current = runSheetStore.work;
+  session.project.runSheetSubscribeRef.current = runSheetStore.subscribe;
   const {
     storageCapability,
     projectSummary,

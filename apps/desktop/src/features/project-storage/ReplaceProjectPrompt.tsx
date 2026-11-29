@@ -70,11 +70,16 @@ export function ReplaceProjectPrompt({ prompt }: { prompt: ReplaceProjectPromptS
           {savedStatesSentence(prompt.existing)}
           {prompt.note ? <> {prompt.note}</> : null}
         </p>
+        {prompt.saveAsNewWithdraws?.length ? (
+          <p id="replace-project-save-as-new-withdraws" data-testid="replace-project-save-as-new-withdraws">
+            Save as a new project withdraws queued batch{prompt.saveAsNewWithdraws.length === 1 ? "" : "es"} {prompt.saveAsNewWithdraws.join(", ")}: {prompt.saveAsNewWithdraws.length === 1 ? "it was" : "they were"} prepared on this project&apos;s model, and you would prepare {prompt.saveAsNewWithdraws.length === 1 ? "it" : "them"} again.
+          </p>
+        ) : null}
         <div className="report-actions">
           <button type="button" ref={cancel} data-testid="replace-project-cancel" onClick={() => prompt.choose("cancel")}>
             Cancel
           </button>
-          <button type="button" data-testid="replace-project-save-as-new" onClick={() => prompt.choose("save-as-new")}>
+          <button type="button" data-testid="replace-project-save-as-new" aria-describedby={prompt.saveAsNewWithdraws?.length ? "replace-project-save-as-new-withdraws" : undefined} onClick={() => prompt.choose("save-as-new")}>
             Save as a new project
           </button>
           <button type="button" data-testid="replace-project-replace" onClick={() => prompt.choose("replace")}>
