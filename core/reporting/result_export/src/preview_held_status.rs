@@ -183,6 +183,12 @@ fn classify_ordinary(entry: &Value, behavior: &str, held: &str) -> Result<(&'sta
             if normal <= 0.0 {
                 return Ok(("inactive", true, zero_limit, normal));
             }
+            // A support held released carried no tangential restraint, so its
+            // reaction cannot tell stick from slip: it classifies on its
+            // displacement from its ground (DEL-04-04, friction law).
+            if held == "inactive" {
+                return Ok((if delta != 0.0 { "sliding" } else { "sticking" }, true, zero_limit, normal));
+            }
             if held != "sliding" {
                 let state = if r.abs() <= mu * normal.abs() { "sticking" } else { "sliding" };
                 return Ok((state, true, zero_limit, normal));

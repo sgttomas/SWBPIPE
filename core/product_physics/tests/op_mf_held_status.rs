@@ -4,7 +4,10 @@
 //! solver modes.
 //!
 //! Expectations are independent: `validation/references/op_mf_held_status/` (exact
-//! rationals, written as binary64 hex; H-1 to H-18), and records written here from §7.3,
+//! rationals, written as binary64 hex; H-1 to H-18), whose classified state and `released`
+//! are read from its successor `validation/references/op_mf_held_status_released_friction/`
+//! (the current friction law for a released friction support; only H-16b's label moves),
+//! and records written here from §7.3,
 //! §7.5 and §7.6's text. Criterion for solved values (DEC-024/DEC-026): |obs − exp| ≤
 //! 1e-9 |exp|, a zero expectation 1e-9 times the case's scale. Classifications, outcomes,
 //! codes and texts are compared exactly.
@@ -13,6 +16,7 @@ use serde_json::{json, Value};
 
 const MODES: [PreviewSolverMode; 2] = [PreviewSolverMode::SparseInteractive, PreviewSolverMode::DenseScrutiny];
 const REFERENCES: &str = include_str!("../../../validation/references/op_mf_held_status/references.json");
+const RELEASED_FRICTION: &str = include_str!("../../../validation/references/op_mf_held_status_released_friction/references.json");
 const L: f64 = 4.0;
 const OD: f64 = 0.12;
 const WALL: f64 = 0.01;
@@ -37,9 +41,18 @@ fn hex(text: &str) -> f64 {
     let e: i32 = exponent.parse::<i32>().unwrap() - 4 * fraction.len() as i32;
     sign * m * 2f64.powi(e)
 }
+/// The frozen case, with its held classified state and `released` taken from the successor.
 fn reference(name: &str) -> Value {
     let all: Value = serde_json::from_str(REFERENCES).unwrap();
-    all["cases"][name].clone()
+    let successor: Value = serde_json::from_str(RELEASED_FRICTION).unwrap();
+    let mut case = all["cases"][name].clone();
+    let labels = &successor["cases"][name];
+    let held = &mut case["target_held"];
+    assert_eq!(labels["frozen"]["classified_state"], held["classified_state"], "{name}: the successor binds the frozen label");
+    assert_eq!(labels["frozen"]["released"], held["released"], "{name}: the successor binds the frozen release");
+    held["classified_state"] = labels["successor"]["classified_state"].clone();
+    held["released"] = labels["successor"]["released"].clone();
+    case
 }
 fn bits(v: &Value) -> f64 {
     f64::from_bits(u64::from_str_radix(v.as_str().unwrap(), 16).unwrap())

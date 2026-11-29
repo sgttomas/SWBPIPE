@@ -153,6 +153,10 @@ def _classify_ordinary(entry: Mapping, behavior: str, held: str) -> tuple[str, b
     zero_limit = mu * abs(normal) == 0.0
     if normal <= 0.0:
         return "inactive", True, zero_limit, normal
+    # A support held released carried no tangential restraint, so its reaction cannot tell stick
+    # from slip: it classifies on its displacement from its ground (DEL-04-04, friction law).
+    if held == "inactive":
+        return ("sliding" if delta != 0.0 else "sticking"), True, zero_limit, normal
     if held != "sliding":
         return ("sticking" if abs(r) <= mu * abs(normal) else "sliding"), True, zero_limit, normal
     sense = inputs.get("slip_sense")

@@ -216,6 +216,10 @@ PACKAGES: dict[str, Package] = {
         members=Membership("README file table: `SHA256SUMS` | Hashes of the generator and `references.json` (the "
                            "generator rebuilds references.json only)",
                            unlisted={"README.md": "outside the README's stated set"})),
+    "op_mf_held_status_released_friction": _plain(
+        "released_friction_reference.py", deliverables="DEL-05-02, DEL-04-04",
+        members=_generated("generators/released_friction_reference.py",
+                           "its file table: SHA256SUMS hashes every other file of the package")),
     "reference_system": Package(
         "DEL-09-01", _generated("generators/rs_reference.py"), sums=(Sums("SHA256SUMS"),),
         checks=(Check(("generators/rs_reference.py",),
