@@ -197,18 +197,25 @@ CARRIER_WRITERS.update({
     "fixtures/reports/invented/user_release_runner_refusal_request.json": USER_RELEASE_WRITERS,
     "fixtures/reports/invented/user_release_exact/": USER_RELEASE_WRITERS,
 })
-# The report-by-handle vectors carry whole AnalysisRun records, each sealed by its
-# analysis_run_record checksum: the sessions its own builders make, the standing witnesses'
-# records and the exact run of the pressure replay pair. A text edit of a digest leaves those
-# seals stale, so all five files are rewritten in one run of their test, after the writers of the
-# committed inputs it reads: the native mechanics replay pairs (preview and pressure profile), the
-# report standing witnesses with their package records (the test checks each rebuilt run record
-# against the witness's committed run_record_sha256 before it writes) and the pressure-free
-# Timoshenko render request with the raw result it names.
+# The report-by-handle vectors carry AnalysisRun records, each sealed by its analysis_run_record
+# checksum: the sessions its own builders make, the exact run of the pressure replay pair, and the
+# standing witnesses' and the pressure-free Timoshenko request's records (whole but for their
+# row-scale result_refs). A text edit of a digest leaves those seals stale, so all five files are
+# rewritten in one run of their test, after the writers of the committed inputs it reads, in this
+# order: the native mechanics replay pairs (preview and pressure profile); the standing
+# witnesses' raw results, then their package records (the test checks each rebuilt run record
+# against the witness's committed run_record_sha256 before it writes); the pressure-free
+# Timoshenko raw result, then the render request that names it.
 REPORT_BY_HANDLE_WRITERS = (
-    "after the writers of the native mechanics replay pairs, of fixtures/reports/invented/report_standing_witnesses/ "
-    "(raw results, then each witness's package record) and of "
-    "fixtures/reports/invented/pf_timoshenko_not_eligible/sensitive_torsion.app_render_request.json: "
+    "after the writers of the native mechanics replay pairs; then "
+    "OPENPIPESTRESS_WRITE_REPORT_STANDING_WITNESSES=1 cargo test (core/product_physics) --test report_standing_witnesses "
+    "(the witnesses' raw results), then "
+    "OPENPIPESTRESS_WRITE_REPORT_STANDING_RENDER_INPUTS=<abs fixtures/reports/invented/report_standing_witnesses> "
+    "vitest run (apps/desktop) src/features/report/reportStandingWitness.test.tsx (their package records); then "
+    "PF_TIMOSHENKO_WRITE_ENVELOPES=1 cargo test (core/product_physics) --test pf_timoshenko_envelopes "
+    "(fixtures/results/preview_physics_timoshenko_sensitive_torsion_sparse.json), then "
+    "OPENPIPESTRESS_WRITE_PF_TIMOSHENKO_APP_RENDER_REQUEST=<abs fixtures/reports/invented/pf_timoshenko_not_eligible> "
+    "vitest run (apps/desktop) src/features/report/timoshenkoReportAnyStanding.app.test.tsx (the render request); then "
     "OPENPIPESTRESS_WRITE_REPORT_BY_HANDLE_VECTORS=<abs fixtures/reports/invented/report_by_handle_vectors> "
     "vitest run (apps/desktop) src/features/report/reportByHandleVectors.test.ts; "
     "cargo test (core/reporting/report_package) --test report_members_parity reads them"
