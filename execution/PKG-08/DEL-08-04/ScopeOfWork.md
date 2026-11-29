@@ -110,7 +110,7 @@ Choices that define the product:
 - **AX-001** — *What left is what was solved.* Better is fewer differences between a result as the solve published it and the result a consumer reads from an export. Compactness, convenience of a target format and display rounding are never allowed to alter, drop or relabel a value, unit, diagnostic or status on the way out.
 - **AX-002** — *Units are data.* Better is fewer exported numbers whose unit a reader must infer; the target is none. A number is never written without its unit to make a file simpler, and a missing unit is a diagnostic, not a guess.
 - **AX-003** — *Comparable tomorrow.* Better is a larger share of two exports of equivalent results that compare field for field by stable identifier. Human-readable labels may be added beside identifiers; they never replace them.
-- **AX-004** — *File and screen agree.* Better is less distance between a CSV number and the number the table shows, down to display rounding only. That agreement is never gained by a second conversion path for the file.
+- **AX-004** — *File and screen agree.* Better is less distance between a CSV number and the number the table shows, down to display rounding and the display rule's exact pascal-to-megapascal step only, with each side stating its unit. That agreement is never gained by a second conversion path for the file.
 
 ## Output and Evaluation Matrix
 
