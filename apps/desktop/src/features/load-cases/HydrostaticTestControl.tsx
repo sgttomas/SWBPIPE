@@ -5,7 +5,7 @@
 // Nothing is chosen on the person's behalf: an unmarked case stays unmarked and no held choice
 // is preselected. Under the form, the model checks' own findings for this case say what the test
 // case still needs before it can be solved (`hydrostaticTest.ts`), in an engineer's words.
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { PreviewModel, TestCondition } from "../../types";
 import { disabledBy, stableJson, useReseed } from "../model-data/modelDataIntents";
 import { isPressureFree } from "../condition-sets/conditionSetIntents";
@@ -40,11 +40,17 @@ export function HydrostaticTestControl(props: EngineCheckedQueueProps & { loadCa
   const stored = loadCase?.test_condition;
   const [draft, setDraft] = useState<Draft>(() => draftOf(stored));
   const queue = useEngineCheckedQueue(props);
-  // A changed stored record (an apply, an undo, another case) starts the form again: the draft
-  // from the record, and no outcome of a check made against the record before.
-  useReseed([loadCase?.id ?? "", stored ?? null], () => { setDraft(draftOf(stored)); queue.reset(); });
+  // A changed stored record starts the draft again from the record.
+  useReseed([loadCase?.id ?? "", stored ?? null], () => setDraft(draftOf(stored)));
+  // An engine outcome is shown only while the model it judged is the stored model: any change to
+  // the model (an apply, an undo, a redo, a project opened) or another case drops it. The engine
+  // judges the edit against the whole document, so a change elsewhere can change its outcome.
+  const caseId = loadCase?.id ?? "";
+  useEffect(() => { queue.reset(); }, [model, caseId]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!loadCase) return null;
   const pressureFree = isPressureFree(model);
+  // On a document without a pressure contract a stored test can only be cleared, which the engine admits.
+  const pressureFreeClear = pressureFree && stored !== undefined;
   const next: TestCondition | null = draft.test && draft.held ? { kind: "hydrostatic", held_supports: draft.held } : null;
   const clearing = !draft.test && stored !== undefined;
   const unchanged = draft.test ? stored !== undefined && next !== null && stableJson(next) === stableJson(stored) : stored === undefined;
@@ -82,18 +88,25 @@ export function HydrostaticTestControl(props: EngineCheckedQueueProps & { loadCa
                 ))}
               </fieldset>
               <p className="muted" data-testid="load-hydrostatic-test-scope">
-                The case's own pressure regions carry the test pressure, and its test contents are chosen in Conditions. A test case is solved and reported on its own; no combination includes it. Its results are the mechanics of the case under the test condition.
+                The case's own pressure regions carry the test pressure, and its test contents are chosen in Conditions. A test case is solved and reported on its own; a combination that includes it is withheld. Its results are the mechanics of the case under the test condition.
               </p>
             </>
           )}
-          <button type="button" data-testid="load-hydrostatic-test-queue"
-            {...disabledBy(queue.busy,
-              [!draft.test && stored === undefined, "Tick Hydrostatic test case to mark this case as a test."],
-              [draft.test && !draft.held, "Choose which supports are held during the test."],
-              [unchanged, draft.test ? "The case is already marked this way." : "The case is not marked as a test."])}
-            onClick={() => void queue.submit((canonicalize) => testConditionIntent(canonicalize, loadCase, clearing ? null : next))}>
-            {clearing || pressureFree ? "Check and queue clearing the test" : "Check and queue test condition"}
-          </button>
+          {pressureFreeClear ? (
+            <button type="button" data-testid="load-hydrostatic-test-queue" {...disabledBy(queue.busy)}
+              onClick={() => void queue.submit((canonicalize) => testConditionIntent(canonicalize, loadCase, null))}>
+              Check and queue clearing the test
+            </button>
+          ) : (
+            <button type="button" data-testid="load-hydrostatic-test-queue"
+              {...disabledBy(queue.busy,
+                [!draft.test && stored === undefined, "Tick Hydrostatic test case to mark this case as a test."],
+                [draft.test && !draft.held, "Choose which supports are held during the test."],
+                [unchanged, draft.test ? "The case is already marked this way." : "The case is not marked as a test."])}
+              onClick={() => void queue.submit((canonicalize) => testConditionIntent(canonicalize, loadCase, clearing ? null : next))}>
+              {clearing ? "Check and queue clearing the test" : "Check and queue test condition"}
+            </button>
+          )}
         </>
       )}
       <EngineFeedback error={queue.error} notice={queue.notice} diagnostics={queue.diagnostics} testId="load-hydrostatic-test" />
@@ -135,12 +148,17 @@ export function TestCaseNeeds({ model, caseId }: { model: PreviewModel; caseId: 
     );
   }
   const { needs, other } = caseNeeds(run.findings.map((finding) => finding.diagnostic), caseId);
-  const notShown = run.notShownBlockingByGroup.solve;
+  // The report is bounded: a finding past its bound is counted, not listed, and which case it names
+  // is not known. "Nothing further" is said only of a report that lists every finding it has.
+  const omitted = run.notShown.solve + run.notShown.slots + run.notShown.library;
+  const complete = omitted === 0 && run.libraryNotCompleted === undefined;
   return (
     <section aria-label="What this test case still needs" data-testid="load-hydrostatic-test-needs">
       {heading}
       {needs.length === 0 && other.length === 0 ? (
-        <p data-testid="load-hydrostatic-test-needs-none">The model checks report nothing further for this case.</p>
+        complete
+          ? <p data-testid="load-hydrostatic-test-needs-none">The model checks report nothing further for this case.</p>
+          : <p data-testid="load-hydrostatic-test-needs-none-listed">No finding the model checks listed names this case.</p>
       ) : null}
       {needs.length ? (
         <ul data-testid="load-hydrostatic-test-needs-list">
@@ -166,7 +184,15 @@ export function TestCaseNeeds({ model, caseId }: { model: PreviewModel; caseId: 
           </ul>
         </>
       ) : null}
-      {notShown > 0 ? <p className="muted" data-testid="load-hydrostatic-test-needs-not-shown">{notShown} blocking findings were past the report's bound and are not listed; the Model checks list counts them.</p> : null}
+      {omitted > 0 ? (
+        <p data-testid="load-hydrostatic-test-needs-not-shown">
+          The report did not list {omitted} {omitted === 1 ? "finding" : "findings"} ({run.notShownBlocking} of them blocking), past its bound, so whether {omitted === 1 ? "it names" : "any of them names"} this case is not known. The Model checks list (Issues) counts {omitted === 1 ? "it" : "them"} but cannot show {omitted === 1 ? "it" : "them"}.
+        </p>
+      ) : null}
+      {run.libraryNotCompleted !== undefined ? (
+        <p data-testid="load-hydrostatic-test-needs-library-incomplete">The library-reference findings were not collected ({run.libraryNotCompleted}), so they are not read here.</p>
+      ) : null}
+      <p className="muted" data-testid="load-hydrostatic-test-needs-scope">This reads the findings the model checks listed, of all three kinds: the solve's input, restraint and topology checks, the model-data slot checks and the library references.</p>
     </section>
   );
 }

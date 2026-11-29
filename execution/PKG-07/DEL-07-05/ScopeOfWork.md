@@ -116,7 +116,7 @@ It serves SOW-023 under OBJ-006 and OBJ-007 (`execution/_Decomposition/SOFTWARE_
 - **VER-007** — Executable check (observes the indicator for supplied verdicts): renders each verdict kind for a load case and a combination, reads the state, headline, sentence and badge text, and scans every indicator text for the excluded words.
 - **VER-008** — Executable check (observes view models and stored bytes): reads each table's view model for identifiers, units, conversions and absent-value text, then exercises every control and compares the model document and the result with their bytes before.
 - **VER-009** — Executable check (observes the results surfaces against a fixture's published result and rule-check run): reads where each finding, identity, ratio and unavailable marking is shown and compares them with the fixture's.
-- **VER-010** — Executable check (observes the navigator and the mark the panel reads against the committed hydrostatic test result): reads the case list, the chosen case's statement and the case column's name, and compares them with the result record's `test_condition`.
+- **VER-010** — Executable check (observes the navigator and the results table against the committed hydrostatic test result): reads the case list and the chosen case's statement, and the rendered Case cell of each shown row, in the web view's panel with that result and in the native panel with the recorded replay result carrying its mark, and compares them with the result record's `test_condition`, member by member where a member is absent or not of the engine's form.
 
 ## Governing Values and Decisions — Axiology
 

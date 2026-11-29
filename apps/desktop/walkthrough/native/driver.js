@@ -818,7 +818,8 @@
     // DEL-05-01 REQ-014 (KR-07): the hydrostatic test case RS-HYD as the Results stage names it.
     await journey.step("test-case-selector", "The case selector, where RS-HYD is named as the hydrostatic test case", async () => {
       const select = await control("results-navigator-case-select");
-      await scrollTo(select, "start");
+      // Centred, so that the selector and the note under it are in the picture, clear of the panel's top edge.
+      await scrollTo(select, "center");
       return `${[...select.options].map((item) => item.textContent).join(" | ").slice(0, 400)}; ${text("results-navigator-case-test") ?? "no test-case note"}`;
     });
     await journey.step("test-case", "RS-HYD chosen: its test condition stated under the selector, and the Case column", async () => {
@@ -828,7 +829,7 @@
       const prior = rowIds().join();
       setValue(select, option.value);
       await rowsSettled(`the rows of ${option.textContent}`, prior);
-      await scrollTo(select, "start");
+      await scrollTo(select, "center");
       return `${option.textContent}: ${text("results-navigator-case-test") ?? "no test-case note"}; first row: ${firstRowText()}`;
     });
     await journey.step("reaction-table", "The results table: the Reaction rows of one load case", async () => {

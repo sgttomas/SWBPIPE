@@ -24,7 +24,7 @@ export const HELD_SUPPORTS_TEXT: Readonly<Record<HeldSupportsChoice, string>> = 
 /** What each held choice does in the solve, as the engine's own statement of the test says it. */
 export const HELD_SUPPORTS_EXPLANATION: Readonly<Record<HeldSupportsChoice, string>> = Object.freeze({
   springs_and_constant_effort:
-    "Each spring, variable spring and constant-effort support is held: on the degree of freedom it acts on it becomes a rigid restraint at zero displacement from the drawn geometry, with neither its stiffness nor its force acting. Its reaction is reported under its own name.",
+    "Each spring, variable spring and constant-effort support is held: on the degree of freedom it acts on it becomes a rigid restraint at zero displacement from the entered geometry, with neither its stiffness nor its force acting. Its reaction is reported under its own name.",
   none: "Every support acts as it does in any other case."
 });
 
@@ -70,9 +70,6 @@ export type CaseNeed = Readonly<{
  * adds weight to no existing case, so the way to a test case's own weight is to start the case there. */
 export const NEW_WEIGHT_CASE = "The self-weight plan cannot add weight to a case that already exists. Start the test case from Plan self-weight loads (Model stage, Self weight) under a new case ID; give that case its pressure regions, the test mark and the test contents; then delete this case.";
 
-const others = (finding: Diagnostic, caseId: string) =>
-  (finding.affected_refs ?? []).filter((ref) => ref !== caseId && ref !== "contents_density" && ref !== "pressure_regions");
-
 /** Short names for a list of references: the first few and how many more. */
 export function namedList(refs: readonly string[], shown = 6): string {
   const unique = [...new Set(refs)];
@@ -80,77 +77,121 @@ export function namedList(refs: readonly string[], shown = 6): string {
   return unique.length > shown ? `${head.join(", ")} and ${unique.length - shown} more` : head.join(", ");
 }
 
-/** One group of findings: its words by code (and, for the self-weight code, by the identity
- * the engine gave the finding). */
-function wordsFor(code: string, id: string, named: readonly string[]): { group: string; what: string; todo: string } {
-  const list = namedList(named);
+/** One finding's words: the group it joins and what it says, reading its references in the roles the
+ * engine gives them (`core/product_physics/src/hydrostatic.rs`): for a case's finding the case first,
+ * then, by code, pipes, supports, a node, loads, a condition set and key; for a combination's, the
+ * combination first. A finding of a code this form does not know is said to exist, with its words
+ * left to Details. */
+type Words = { group: string; what: (all: Roles[]) => string; todo: string };
+type Roles = { refs: string[] };
+
+const at = (finding: Diagnostic) => finding.affected_refs ?? [];
+const pipesOf = (all: Roles[]) => all.map((item) => item.refs[1]).filter(Boolean);
+const loadsOf = (all: Roles[]) => all.map((item) => item.refs[item.refs.length - 1]).filter(Boolean);
+
+function wordsFor(finding: Diagnostic): Words {
+  const code = finding.code;
+  const id = finding.id ?? "";
+  const refs = at(finding);
   switch (code) {
     case "LOAD_CASE_TEST_CONDITION_PRESSURE_FREE":
-      return { group: code, what: "This document is not set up for internal pressure, so a hydrostatic test case cannot be solved on it.", todo: "Clear the test from this case, or work on a document set up for internal pressure." };
+      return { group: code, what: () => "This document is not set up for internal pressure, so a hydrostatic test case cannot be solved on it.", todo: "Clear the test from this case, or work on a document set up for internal pressure." };
     case "LOAD_CASE_TEST_PRESSURE_REGION_REQUIRED":
-      return { group: code, what: "The test pressure is not stated: this case has no pressure region.", todo: "In Pressure, add the case's pressure regions at the test pressure (a region at zero counts)." };
+      return { group: code, what: () => "The test pressure is not stated: this case's pressure regions are an empty list.", todo: "In Pressure, add the case's pressure regions at the test pressure (a region at zero counts)." };
     case "LOAD_CASE_TEST_CONTENTS_UNSELECTED":
-      return { group: code, what: "The test contents are not chosen.", todo: "In Conditions, choose the condition whose contents density the test uses." };
+      return { group: code, what: () => "The test contents are not chosen.", todo: "In Conditions, choose the condition whose contents density the test uses." };
     case "LOAD_CASE_TEST_SELF_WEIGHT_MISSING":
-      return { group: code, what: "The case has no generated weight of its own for the test contents to enter.", todo: NEW_WEIGHT_CASE };
+      return { group: code, what: () => "The case has no generated weight of its own for the test contents to enter.", todo: NEW_WEIGHT_CASE };
     case "LOAD_CASE_TEST_CONTENTS_SELF_WEIGHT_INVALID":
-      if (id.includes(":test:contents-unlisted:")) return { group: `${code}:unlisted`, what: `The case's generated weight is not among its load sources (${list}), so the case would apply none of it.`, todo: "In Reference state, add each of these weight loads to the case's load sources at factor 1." };
-      if (/:test:contents:[^:]+:mass$/.test(id)) return { group: `${code}:mass`, what: `The weight with the test contents cannot be formed for ${list}.`, todo: "Read Details for what the self-weight calculation lacks, and supply it on the pipe or its section." };
-      return { group: `${code}:load`, what: `Weight load ${list} cannot take the test contents: it is a manual or older weight, or it was generated for another case.`, todo: `Remove that load from the case. If that leaves the case without generated weight of its own: ${NEW_WEIGHT_CASE}` };
+      // References: [case, load] for an unlisted or unusable load; [case, pipe, load] where the weight cannot be formed.
+      if (id.includes(":test:contents-unlisted:")) return { group: `${code}:unlisted`, what: (all) => `The case's generated weight loads ${namedList(loadsOf(all))} are not among its load sources, so the case would apply none of that weight.`, todo: "In Reference state, add each of these weight loads to the case's load sources at factor 1." };
+      if (/:test:contents:[^:]+:mass$/.test(id)) return { group: `${code}:mass`, what: (all) => `The weight with the test contents cannot be formed for pipes ${namedList(pipesOf(all))}.`, todo: "Read Details for what the self-weight calculation lacks, and supply it on the pipe or its section." };
+      return { group: `${code}:load`, what: (all) => `Weight loads ${namedList(loadsOf(all))} cannot take the test contents: each is a manual or older weight, or was generated for another case or target.`, todo: `Remove those loads from the case. If that leaves the case without generated weight of its own: ${NEW_WEIGHT_CASE}` };
     case "LOAD_CASE_TEST_HELD_SUPPORT_DUPLICATE":
-      return { group: code, what: `Supports ${list} would be held on the same degree of freedom of one node, so the split of the reaction between them is not determined.`, todo: "Keep one support on that degree of freedom, or choose No supports held." };
+      // References: [case, the supports…, the node]. One finding per node.
+      return { group: `${code}:${id}`, what: () => `Held supports ${namedList(refs.slice(1, -1))} act on one degree of freedom at node ${namedList(refs.slice(-1))}, so the split of the reaction between them is not determined.`, todo: "Keep one support on that degree of freedom, or choose No supports held." };
     case "LOAD_CASE_TEST_HELD_SUPPORT_RESTRAINED":
-      return { group: code, what: `A held support acts where another support already restrains (${list}).`, todo: "Remove the overlapping restraint, or choose No supports held." };
+      // References: [case, the held support, the support that already restrains].
+      return { group: `${code}:${id}`, what: () => `Held support ${namedList(refs.slice(1, 2))} acts on a degree of freedom that support ${namedList(refs.slice(2, 3))} already restrains.`, todo: "Remove the overlapping restraint, or choose No supports held." };
     case "LOAD_CASE_TEST_HELD_SUPPORT_UNFORMED":
-      return { group: code, what: `A support to be held cannot be made rigid (${list}).`, todo: "Read Details for the reason; correct the support, or choose No supports held." };
+      // References: [case, the support] or [case, the support, the node it names].
+      return { group: `${code}:${id}`, what: () => `Support ${namedList(refs.slice(1, 2))} cannot be made a rigid restraint for the test.`, todo: "Read Details for the reason; correct the support, or choose No supports held." };
     case "LOAD_CASE_TEST_HELD_SUPPORT_MOTION":
-      return { group: code, what: `A movement is prescribed at a held support (${list}); a held support stays at zero displacement.`, todo: "Remove the movement from this case, or choose No supports held." };
+      // References: [case, the support, the load] or [case, the support].
+      return { group: `${code}:${id}`, what: () => `A movement is prescribed at held support ${namedList(refs.slice(1, 2))}${refs.length > 2 ? ` (load ${namedList(refs.slice(2, 3))})` : ""}; a held support stays at zero displacement.`, todo: "Remove the movement from this case, or choose No supports held." };
     case "OPERATING_CONDITION_SET_MISSING":
-      return { group: code, what: `Pipes name no condition set (${list}); the test contents are taken from each pipe's condition set.`, todo: "Name the condition set on each of these pipes (Model, run sheet, condition-set column, or the pipe's properties)." };
+      // References: [case, pipe, "contents_density"].
+      return { group: code, what: (all) => `Pipes ${namedList(pipesOf(all))} name no condition set; the test contents are taken from each pipe's own condition set.`, todo: "Name the condition set on each of these pipes (the pipe's Condition set field)." };
     case "OPERATING_CONDITION_KEY_MISSING":
-      return { group: code, what: `The chosen condition is not in the condition set of some pipes (${list}).`, todo: "Add the condition to that set, or name a set that has it on these pipes." };
+      // References: [case, pipe, set, key, "contents_density"]. One group per set and key.
+      return { group: `${code}:${refs[2]}:${refs[3]}`, what: (all) => `Condition set ${namedList(refs.slice(2, 3))} has no condition ${refs[3] ?? ""}, which pipes ${namedList(pipesOf(all))} take their test contents from.`, todo: "Add the condition to that set, or name a set that has it on these pipes." };
     case "OPERATING_CONDITION_VALUE_MISSING":
-      return { group: code, what: `The chosen condition states no contents density (${list}).`, todo: "Enter the test contents density on that condition (Condition sets)." };
+      return { group: `${code}:${refs[2]}:${refs[3]}`, what: (all) => `Condition ${refs[3] ?? ""} of set ${namedList(refs.slice(2, 3))} states no contents density (pipes ${namedList(pipesOf(all))}).`, todo: "Enter the test contents density on that condition (Condition sets)." };
     case "LOAD_CASE_CONDITION_USE_EXACT_UNSUPPORTED":
-      return { group: code, what: "The case takes values from the condition sets that a document set up for internal pressure does not take.", todo: "In Conditions, clear the condition use; only a hydrostatic test case's contents density is taken from a condition." };
+      return { group: code, what: () => "The case takes values from the condition sets that a document set up for internal pressure does not take.", todo: "In Conditions, clear the condition use; only a hydrostatic test case's contents density is taken from a condition, stated alone." };
     case "COMBINATION_HYDROSTATIC_TEST_WITHHELD":
-      return { group: code, what: `A combination includes this test case (${list}); a test case is solved and reported on its own, and no combination includes it.`, todo: "Remove this case from that combination." };
+      // References: [the combination, the test cases it reaches…].
+      return { group: code, what: (all) => `Combinations ${namedList(all.map((item) => item.refs[0]))} have this test case among their operands and are withheld; a combination that includes a test case is not defined.`, todo: "Report the test case on its own; remove it from those combinations if they are wanted." };
     default:
-      return { group: `${code}:other`, what: "The model checks state a finding for this case.", todo: "Read Details for the finding as the checks state it." };
+      return { group: `${code}:other`, what: () => "The model checks state a finding for this case that this form does not explain.", todo: "Read Details for the finding as the checks state it." };
   }
 }
 
 /** The model checks' findings for `caseId` that concern its test, in groups, each in words. A
  * finding of another code that names the case is listed under `other`, with the checks' message. */
 export function caseNeeds(findings: readonly Diagnostic[], caseId: string): { needs: CaseNeed[]; other: Diagnostic[] } {
-  const groups = new Map<string, { what: string; todo: string; named: string[]; findings: Diagnostic[]; code: string; id: string }>();
+  const groups = new Map<string, { words: Words; roles: Roles[]; findings: Diagnostic[] }>();
   const other: Diagnostic[] = [];
   for (const finding of findings) {
-    if (!(finding.affected_refs ?? []).includes(caseId)) continue;
+    if (!at(finding).includes(caseId)) continue;
     if (!TEST_CODE.test(finding.code)) { other.push(finding); continue; }
-    const named = others(finding, caseId);
-    const { group } = wordsFor(finding.code, finding.id ?? "", named);
-    const entry = groups.get(group) ?? { what: "", todo: "", named: [], findings: [], code: finding.code, id: finding.id ?? "" };
-    entry.named.push(...named);
+    const words = wordsFor(finding);
+    const entry = groups.get(words.group) ?? { words, roles: [], findings: [] };
+    entry.roles.push({ refs: at(finding) });
     entry.findings.push(finding);
-    groups.set(group, entry);
+    groups.set(words.group, entry);
   }
-  const needs = [...groups.entries()].map(([key, entry]) => {
-    const words = wordsFor(entry.code, entry.id, entry.named);
-    return Object.freeze({ key, what: words.what, todo: words.todo, named: [...new Set(entry.named)], findings: entry.findings });
-  });
+  const needs = [...groups.entries()].map(([key, entry]) => Object.freeze({
+    key,
+    what: entry.words.what(entry.roles),
+    todo: entry.words.todo,
+    named: [...new Set(entry.roles.flatMap((item) => item.refs.filter((ref) => ref !== caseId && ref !== "contents_density" && ref !== "pressure_regions")))],
+    findings: entry.findings
+  }));
   return { needs, other };
 }
 
-/** The condition keys whose condition states a contents density, with the sets that have each,
- * in first-appearance order. A key named in a set without a density is not offered for it. */
-export function contentsConditionKeys(model: PreviewModel): Array<{ key: string; sets: string[] }> {
-  const found: Array<{ key: string; sets: string[] }> = [];
+/** One condition set's statement of a key's contents density, as the set holds it. */
+export type SetDensity = Readonly<{ set: string; density: string | null; pipes: number }>;
+
+const quantityText = (value: unknown): string | null => {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const { value: number, unit } = value as { value?: unknown; unit?: unknown };
+  return typeof number === "number" && Number.isFinite(number) && typeof unit === "string" && unit ? `${number} ${unit}` : null;
+};
+
+/** The condition keys whose condition states a contents density, each with every condition set
+ * that holds the key with a density: that set's own density, as the set states it, and how many
+ * pipes name the set. The engine takes each weighted pipe's contents from that pipe's own set, so
+ * no density is joined to another set's name. First-appearance order. */
+export function contentsConditionKeys(model: PreviewModel): Array<{ key: string; sets: SetDensity[] }> {
+  const found: Array<{ key: string; sets: SetDensity[] }> = [];
   for (const set of model.condition_sets ?? []) for (const condition of set.conditions ?? []) {
     if (typeof condition.key !== "string" || !condition.key || condition.contents_density === undefined || condition.contents_density === null) continue;
-    const entry = found.find((item) => item.key === condition.key);
-    if (entry) { if (!entry.sets.includes(set.id)) entry.sets.push(set.id); }
-    else found.push({ key: condition.key, sets: [set.id] });
+    const pipes = model.pipe_segments.filter((pipe) => pipe.condition_set_ref === set.id).length;
+    const entry = found.find((item) => item.key === condition.key) ?? (found.push({ key: condition.key, sets: [] }), found[found.length - 1]);
+    if (!entry.sets.some((item) => item.set === set.id)) entry.sets.push({ set: set.id, density: quantityText(condition.contents_density), pipes });
   }
   return found;
+}
+
+/** An option's words: the key, then each set's own density. Where the sets state different
+ * densities the option says that each pipe takes its own set's; a set no pipe names is said so. */
+export function contentsOptionText(item: { key: string; sets: readonly SetDensity[] }): string {
+  const named = (entry: SetDensity) => `${entry.set}${entry.pipes === 0 ? " (named by no pipe)" : ""}`;
+  const shown = (entry: SetDensity) => entry.density ?? "a density not stated as a quantity";
+  const densities = new Set(item.sets.map(shown));
+  if (item.sets.length === 1) return `${item.key}: ${shown(item.sets[0])} (${named(item.sets[0])})`;
+  if (densities.size === 1) return `${item.key}: ${shown(item.sets[0])} in each of ${item.sets.map(named).join(", ")}`;
+  return `${item.key}: differs by condition set, each pipe takes its own set's: ${item.sets.map((entry) => `${shown(entry)} in ${named(entry)}`).join("; ")}`;
 }

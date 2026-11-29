@@ -21,8 +21,8 @@ describe("the result's test-case mark", () => {
     const marks = testCaseMarks(EVIDENCE);
     expect([...marks.keys()]).toEqual(["HT-4S-TEST"]);
     const mark = marks.get("HT-4S-TEST")!;
-    expect(mark).toMatchObject({ heldSupports: "springs_and_constant_effort", heldSupportRefs: ["support:b", "support:c", "support:d"], contentsCondition: "HYDRO" });
-    expect(mark.contents).toEqual([{ conditionSet: "cs:test", key: "HYDRO", density: "1015 kg/m^3", pipes: 4 }]);
+    expect(mark).toMatchObject({ heldSupports: "springs_and_constant_effort", heldSupportRefs: { stated: true, value: ["support:b", "support:c", "support:d"] }, contentsCondition: { stated: true, value: "HYDRO" } });
+    expect(mark.contents).toEqual({ stated: true, value: { groups: [{ conditionSet: "cs:test", key: "HYDRO", density: "1015 kg/m^3", pipes: ["pipe:a-b", "pipe:b-c", "pipe:c-d", "pipe:d-e"] }], pipes: 4, unreadable: 0 } });
     expect(testCaseMarkText(mark)).toBe(
       "Held during the test: b, c, d (springs and constant-effort supports), each a rigid restraint at zero displacement on the degree of freedom it acts on, with neither its stiffness nor its force acting. Test contents: condition HYDRO of test, 1015 kg/m^3, in the case's own generated weight (4 pipes)."
     );
@@ -35,7 +35,7 @@ describe("the result's test-case mark", () => {
     expect(testCaseMarks(null).size).toBe(0);
     expect(testCaseMarks({ exact_cases: [{ load_case_id: "A" }, { load_case_id: "B", test_condition: { kind: "pneumatic", held_supports: "none" } }] }).size).toBe(0);
     const none = testCaseMarks({ exact_cases: [{ load_case_id: "C", test_condition: { kind: "hydrostatic", held_supports: "none", held_support_refs: [], contents_condition: null, contents_resolution: [] } }] }).get("C")!;
-    expect(testCaseMarkText(none)).toBe("No supports held: every support acts as in any other case. The result states no test contents.");
+    expect(testCaseMarkText(none)).toBe("No supports held: every support acts as in any other case. The result record states no test contents.");
   });
 });
 
@@ -66,5 +66,64 @@ describe("the results navigator", () => {
     view.rerender(navigator("load_case:OTHER"));
     expect(screen.queryByTestId("results-navigator-case-test")).toBeNull();
     fireEvent.change(screen.getByTestId("results-navigator-case-select"), { target: { value: ALL_CASES } });
+  });
+});
+
+// Item 3 of the first review of pull request 639: the reader states only what the record states,
+// member by member in the engine's form (`core/product_physics/src/hydrostatic.rs` `mark`). The first
+// nine are the reviewer's probes (mark-probe.log); the rest follow from the engine's form.
+describe("the mark read member by member", () => {
+  const base = () => JSON.parse(JSON.stringify(EVIDENCE));
+  const markOf = (evidence: unknown) => testCaseMarks(evidence).get("HT-4S-TEST") ?? null;
+  const textOf = (evidence: unknown) => { const mark = markOf(evidence); return mark ? testCaseMarkText(mark) : "unmarked"; };
+  const edit = (change: (mark: any) => void) => { const evidence = base(); change(evidence.exact_cases[0].test_condition); return evidence; }; // eslint-disable-line @typescript-eslint/no-explicit-any
+  const HELD = "Held during the test: b, c, d (springs and constant-effort supports), each a rigid restraint at zero displacement on the degree of freedom it acts on, with neither its stiffness nor its force acting.";
+  const CONTENTS = "Test contents: condition HYDRO of test, 1015 kg/m^3, in the case's own generated weight (4 pipes).";
+
+  it("reads the unchanged record as it stands", () => expect(textOf(base())).toBe(`${HELD} ${CONTENTS}`));
+  it("marks nothing where the mark is absent, of another kind or with an unknown held choice, or on a combination", () => {
+    expect(textOf(edit((mark) => { for (const key of Object.keys(mark)) delete mark[key]; }))).toBe("unmarked");
+    const absent = base(); delete absent.exact_cases[0].test_condition;
+    expect(textOf(absent)).toBe("unmarked");
+    expect(textOf(edit((mark) => { mark.kind = "pneumatic"; }))).toBe("unmarked");
+    expect(textOf(edit((mark) => { mark.held_supports = "all"; }))).toBe("unmarked");
+    expect(testCaseMarkFor(base(), { ref_type: "combination", ref_id: "HT-4S-TEST" })).toBeNull();
+  });
+  it("says the held supports are not stated where their list is absent or not a list of ids, never that the model has none", () => {
+    for (const change of [(mark: any) => { delete mark.held_support_refs; }, (mark: any) => { mark.held_support_refs = "support:b"; }, (mark: any) => { mark.held_support_refs = ["support:b", 7]; }]) { // eslint-disable-line @typescript-eslint/no-explicit-any
+      const text = textOf(edit(change));
+      expect(text).toBe(`Springs and constant-effort supports are to be held; which supports were held is not stated in the result record. ${CONTENTS}`);
+      expect(text).not.toContain("has none");
+    }
+  });
+  it("says the record lists no support held only where it writes an empty list", () => {
+    expect(textOf(edit((mark) => { mark.held_support_refs = []; }))).toBe(`Springs and constant-effort supports are to be held; the result record lists no support held. ${CONTENTS}`);
+  });
+  it("says none held only where the record says none, in the engine's form", () => {
+    expect(textOf(edit((mark) => { mark.held_supports = "none"; mark.held_support_refs = []; }))).toBe(`No supports held: every support acts as in any other case. ${CONTENTS}`);
+    expect(textOf(edit((mark) => { mark.held_supports = "none"; }))).toBe(`The result record states that no support is held, yet lists b, c, d as held; the record does not state its held supports consistently. ${CONTENTS}`);
+    expect(textOf(edit((mark) => { mark.held_supports = "none"; delete mark.held_support_refs; }))).toBe(`The result record states that no support is held; its list of held supports is not stated in the result record. ${CONTENTS}`);
+  });
+  it("never gives a density the record does not state", () => {
+    for (const density of [{}, { value: 1015 }, { unit: "kg/m^3" }, { value: "1015", unit: "kg/m^3" }, null]) {
+      const text = textOf(edit((mark) => { mark.contents_resolution[0].contents_density = density; }));
+      expect(text).not.toContain("undefined");
+      expect(text).toBe(`${HELD} Test contents: condition HYDRO of test, 1015 kg/m^3, in the case's own generated weight (3 pipes). One further entry of the record is not in the form the engine writes, and its contents are not stated here.`);
+    }
+  });
+  it("says which pipes took the contents is not stated where the resolution is absent, or every entry is unreadable", () => {
+    expect(textOf(edit((mark) => { delete mark.contents_resolution; }))).toBe(`${HELD} Test contents: condition HYDRO; which pipes took them and at what density is not stated in the result record.`);
+    expect(textOf(edit((mark) => { mark.contents_resolution = [{}]; }))).toBe(`${HELD} Test contents: condition HYDRO; the record's per-pipe entry is not in the form the engine writes, so which pipes took them and at what density is not stated here.`);
+    expect(textOf(edit((mark) => { delete mark.contents_resolution; delete mark.contents_condition; }))).toBe(`${HELD} The test contents are not stated in the result record.`);
+  });
+  it("counts distinct pipes, so a repeated entry counts once", () => {
+    expect(textOf(edit((mark) => { mark.contents_resolution.push(mark.contents_resolution[0]); }))).toBe(`${HELD} ${CONTENTS}`);
+  });
+  it("keeps each set's own density apart where the pipes took different ones", () => {
+    const text = textOf(edit((mark) => { mark.contents_resolution[3] = { ...mark.contents_resolution[3], condition_set_ref: "cs:other", contents_density: { value: 1000, unit: "kg/m^3" } }; }));
+    expect(text).toBe(`${HELD} Test contents: condition HYDRO of test, 1015 kg/m^3; condition HYDRO of other, 1000 kg/m^3, in the case's own generated weight (4 pipes).`);
+  });
+  it("says the record lists no pipe where it writes an empty resolution beside its condition", () => {
+    expect(textOf(edit((mark) => { mark.contents_resolution = []; }))).toBe(`${HELD} Test contents: condition HYDRO; the result record lists no pipe that took them.`);
   });
 });

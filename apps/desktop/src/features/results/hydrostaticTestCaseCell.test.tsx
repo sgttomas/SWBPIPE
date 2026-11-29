@@ -1,0 +1,103 @@
+/** DEL-07-05 REQ-025, VER-010: the results table's rendered Case cell names a case its result marks
+ * as a hydrostatic test, in the web view's panel and in the native panel.
+ * - Web view: the committed four-span result (`fixtures/results/hydrostatic_test_journey-sparse_interactive.raw.json`,
+ *   invented), mounted in ResultsPanel; every shown row of its test case reads "Load case HT-4S-TEST
+ *   (hydrostatic test case)", and with the mark removed from the record, "Load case HT-4S-TEST".
+ * - Native: native replies are recorded only for the replay fixtures' bytes, not for the four-span
+ *   result's, so the native panel is mounted on the recorded exact-route replay fixture, whose
+ *   envelope's first exact case is given the four-span result's own mark. Its rows' Case cells for
+ *   that case carry the mark, and those of its other cases do not.
+ * Unit transport replay of committed producer bytes; NOT native UI qualification. */
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const invokeMock = vi.hoisted(() => vi.fn());
+vi.mock("@tauri-apps/api/core", async () => ({ invoke: (await import("../../test/nativeIngress")).ingressDecodingInvoke(invokeMock) }));
+
+import { awaitPreviewMechanicsJob, readNativeFreshResult, resetSessionResultCustodyForTests, startPreviewMechanicsJob } from "../../services/previewService";
+import { createNativeResult, nativeCustody, resetNativeResultsForTests } from "../../services/nativeResult";
+import { createSolveJobTransport, nativeMechanicsReplayPair, REPLAY_COMMANDS } from "../../test/nativeMechanicsReplay";
+import { rememberReceivedText } from "./resultReader";
+import { ResultsPanel } from "./ResultsPanel";
+import type { MechanicsResult } from "../../types";
+
+type Json = any; // eslint-disable-line @typescript-eslint/no-explicit-any
+const root = resolve(__dirname, "../../../../../");
+const RAW = readFileSync(resolve(root, "fixtures/results/hydrostatic_test_journey-sparse_interactive.raw.json"), "utf8");
+const MARK = JSON.parse(RAW).contract_evidence.exact_cases.find((item: Json) => item.load_case_id === "HT-4S-TEST").test_condition;
+const MARKED = "Load case HT-4S-TEST (hydrostatic test case)";
+
+const caseCells = () => [...document.querySelectorAll<HTMLElement>("[data-testid^='result-row-case-']")];
+
+beforeEach(() => {
+  resetSessionResultCustodyForTests();
+  resetNativeResultsForTests();
+});
+afterEach(() => {
+  cleanup();
+  invokeMock.mockReset();
+  delete (window as Json).__TAURI_INTERNALS__;
+});
+
+function mountFull(text: string) {
+  const full = JSON.parse(text) as MechanicsResult;
+  rememberReceivedText(full, text);
+  render(<ResultsPanel result={full} knowledge={null} analysisRun={null} selectedResultId={null} onSelectResult={() => {}} />);
+  return full;
+}
+
+describe("the web view's results table", () => {
+  it("names every shown row of the test case as a hydrostatic test case in its Case cell", () => {
+    const full = mountFull(RAW);
+    const byId = new Map(full.results.map((row) => [row.id, row] as const));
+    const cells = caseCells();
+    expect(cells.length).toBeGreaterThan(0);
+    for (const cell of cells) {
+      const row = byId.get(cell.dataset.testid!.slice("result-row-case-".length))!;
+      expect(cell.textContent).toBe(row.basis_ref?.ref_id === "HT-4S-TEST" ? MARKED : "No case stated");
+    }
+    expect(cells.some((cell) => cell.textContent === MARKED)).toBe(true);
+  });
+
+  it("does not name it so where the record carries no mark", () => {
+    const unmarked = JSON.parse(RAW);
+    for (const item of unmarked.contract_evidence.exact_cases) delete item.test_condition;
+    mountFull(JSON.stringify(unmarked));
+    const cells = caseCells().filter((cell) => cell.textContent!.startsWith("Load case HT-4S-TEST"));
+    expect(cells.length).toBeGreaterThan(0);
+    for (const cell of cells) expect(cell.textContent).toBe("Load case HT-4S-TEST");
+  });
+});
+
+describe("the native results table", () => {
+  it("names the marked case's rows as a hydrostatic test case in their Case cells, and no other case's", async () => {
+    const pair = nativeMechanicsReplayPair("sparse_interactive", { profile: "pressure" });
+    const transport = createSolveJobTransport(() => pair.bytes, { jobIdPrefix: "hydrostatic-case-cell" });
+    invokeMock.mockImplementation(async (command: string, args?: unknown, options?: unknown) => {
+      if (REPLAY_COMMANDS.includes(command)) return transport.invoke(command, args, options);
+      throw new Error(`UNEXPECTED_COMMAND: ${command}`);
+    });
+    (window as Json).__TAURI_INTERNALS__ = {};
+    const started = await startPreviewMechanicsJob(pair.model, "sparse_interactive", { custody: "native" });
+    if (started.mode !== "backend_job") throw new Error("not a backend job");
+    const terminal = await awaitPreviewMechanicsJob(started.job_id);
+    const reading = await readNativeFreshResult(started.job_id, terminal.result_bytes ?? 0, { standingModel: pair.model, summaryModel: pair.model });
+    const custody = nativeCustody(reading.result);
+    const envelope = custody.summary.header.envelope as Json;
+    const exact = envelope.contract_evidence.exact_cases as Json[];
+    expect(exact.length).toBeGreaterThan(0);
+    const marked = exact[0].load_case_id as string;
+    const contract_evidence = { ...envelope.contract_evidence, exact_cases: exact.map((item, index) => (index === 0 ? { ...item, test_condition: MARK } : item)) };
+    const result = createNativeResult({ ...custody, summary: { ...custody.summary, header: { ...custody.summary.header, envelope: { ...envelope, contract_evidence } } } } as Json);
+    render(<ResultsPanel result={result as never} knowledge={null} analysisRun={null} selectedResultId={null} onSelectResult={() => {}} model={pair.model} />);
+    await waitFor(() => expect(caseCells().length).toBeGreaterThan(0));
+    const cells = caseCells();
+    const ofMarked = cells.filter((cell) => cell.textContent!.startsWith(`Load case ${marked}`));
+    expect(ofMarked.length).toBeGreaterThan(0);
+    for (const cell of ofMarked) expect(cell.textContent).toBe(`Load case ${marked} (hydrostatic test case)`);
+    for (const cell of cells.filter((item) => !item.textContent!.startsWith(`Load case ${marked}`))) expect(cell.textContent).not.toContain("hydrostatic test case");
+    expect(screen.getByTestId("results-navigator-case-select")).toBeInTheDocument();
+  });
+});

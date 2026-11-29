@@ -11,21 +11,43 @@ import type { ResultBasisRef } from "../../types";
 
 export const TEST_CASE_LABEL = "hydrostatic test case";
 
+/** What the record states of one member: its value in the engine's form, or that it is not stated
+ * (absent, or not of the form the engine writes). A member not stated is never given a value. */
+export type Stated<T> = Readonly<{ stated: true; value: T }> | Readonly<{ stated: false }>;
+
 export type TestCaseMark = Readonly<{
   caseId: string;
   heldSupports: "springs_and_constant_effort" | "none";
-  /** The supports held, as the record lists them (sorted by the producer); empty when none is held. */
-  heldSupportRefs: readonly string[];
-  /** The condition key the contents came from, or null when the record states none. */
-  contentsCondition: string | null;
-  /** Each distinct (condition set, key, density) the pipes' weight took, with how many pipes. */
-  contents: ReadonlyArray<Readonly<{ conditionSet: string; key: string; density: string; pipes: number }>>;
+  /** `held_support_refs`: the supports held, as the record lists them (the engine writes an array of
+   * support ids, empty when it holds none). */
+  heldSupportRefs: Stated<readonly string[]>;
+  /** `contents_condition`: the condition key the contents came from, or null where the engine states none. */
+  contentsCondition: Stated<string | null>;
+  /** `contents_resolution`: each distinct (condition set, key, density) the pipes' weight took, with
+   * the distinct pipes that took it, from the entries in the engine's form; and how many entries were not. */
+  contents: Stated<Readonly<{ groups: ReadonlyArray<Readonly<{ conditionSet: string; key: string; density: string; pipes: readonly string[] }>>; pipes: number; unreadable: number }>>;
 }>;
 
 type Json = Record<string, unknown>;
 const isObject = (value: unknown): value is Json => Boolean(value) && typeof value === "object" && !Array.isArray(value);
+const notStated = Object.freeze({ stated: false as const });
+const stated = <T,>(value: T) => Object.freeze({ stated: true as const, value });
+const nonEmpty = (value: unknown): value is string => typeof value === "string" && value.length > 0;
+/** A quantity in the engine's form: a finite number and a non-empty unit. */
+function densityText(value: unknown): string | null {
+  return isObject(value) && typeof value.value === "number" && Number.isFinite(value.value) && nonEmpty(value.unit) ? `${value.value} ${value.unit}` : null;
+}
 
-/** Every test-case mark the result's contract evidence states, by load case id. */
+/** One contents entry in the engine's form (`hydrostatic.rs` `contents_record`): its pipe, set, key and density. */
+function entryOf(item: unknown): { pipe: string; conditionSet: string; key: string; density: string } | null {
+  if (!isObject(item) || !nonEmpty(item.pipe_id) || !nonEmpty(item.condition_set_ref) || !nonEmpty(item.condition_key)) return null;
+  const density = densityText(item.contents_density);
+  return density === null ? null : { pipe: item.pipe_id, conditionSet: item.condition_set_ref, key: item.condition_key, density };
+}
+
+/** Every test-case mark the result's contract evidence states, by load case id. The mark is read in
+ * the engine's own form (`core/product_physics/src/hydrostatic.rs` `mark`): `kind` `hydrostatic` and a
+ * held choice make the case a test case; each other member is read as stated or not stated. */
 export function testCaseMarks(contractEvidence: unknown): ReadonlyMap<string, TestCaseMark> {
   const marks = new Map<string, TestCaseMark>();
   const cases = isObject(contractEvidence) ? contractEvidence.exact_cases : undefined;
@@ -34,25 +56,31 @@ export function testCaseMarks(contractEvidence: unknown): ReadonlyMap<string, Te
     if (!isObject(record) || typeof record.load_case_id !== "string" || !isObject(record.test_condition)) continue;
     const mark = record.test_condition;
     if (mark.kind !== "hydrostatic" || (mark.held_supports !== "springs_and_constant_effort" && mark.held_supports !== "none")) continue;
-    const refs = Array.isArray(mark.held_support_refs) ? mark.held_support_refs.filter((ref): ref is string => typeof ref === "string") : [];
-    const grouped = new Map<string, { conditionSet: string; key: string; density: string; pipes: number }>();
-    for (const item of Array.isArray(mark.contents_resolution) ? mark.contents_resolution : []) {
-      if (!isObject(item) || !isObject(item.contents_density)) continue;
-      const density = `${item.contents_density.value} ${item.contents_density.unit}`;
-      const conditionSet = typeof item.condition_set_ref === "string" ? item.condition_set_ref : "";
-      const key = typeof item.condition_key === "string" ? item.condition_key : "";
-      const group = `${conditionSet}\u0000${key}\u0000${density}`;
-      const entry = grouped.get(group) ?? { conditionSet, key, density, pipes: 0 };
-      entry.pipes += 1;
-      grouped.set(group, entry);
+    const refs = mark.held_support_refs;
+    const heldSupportRefs: Stated<readonly string[]> = Array.isArray(refs) && refs.every(nonEmpty) ? stated(Object.freeze([...refs])) : notStated;
+    const condition = mark.contents_condition;
+    const contentsCondition: Stated<string | null> = condition === null || nonEmpty(condition) ? stated(condition) : notStated;
+    let contents: TestCaseMark["contents"] = notStated;
+    if (Array.isArray(mark.contents_resolution)) {
+      const grouped = new Map<string, { conditionSet: string; key: string; density: string; pipes: Set<string> }>();
+      const pipes = new Set<string>();
+      let unreadable = 0;
+      for (const item of mark.contents_resolution) {
+        const entry = entryOf(item);
+        if (!entry) { unreadable += 1; continue; }
+        const group = `${entry.conditionSet}\u0000${entry.key}\u0000${entry.density}`;
+        const found = grouped.get(group) ?? { conditionSet: entry.conditionSet, key: entry.key, density: entry.density, pipes: new Set<string>() };
+        found.pipes.add(entry.pipe);
+        pipes.add(entry.pipe);
+        grouped.set(group, found);
+      }
+      contents = stated(Object.freeze({
+        groups: Object.freeze([...grouped.values()].map((group) => Object.freeze({ ...group, pipes: Object.freeze([...group.pipes]) }))),
+        pipes: pipes.size,
+        unreadable
+      }));
     }
-    marks.set(record.load_case_id, Object.freeze({
-      caseId: record.load_case_id,
-      heldSupports: mark.held_supports,
-      heldSupportRefs: Object.freeze(refs),
-      contentsCondition: typeof mark.contents_condition === "string" ? mark.contents_condition : null,
-      contents: Object.freeze([...grouped.values()].map((entry) => Object.freeze(entry)))
-    }));
+    marks.set(record.load_case_id, Object.freeze({ caseId: record.load_case_id, heldSupports: mark.held_supports, heldSupportRefs, contentsCondition, contents }));
   }
   return marks;
 }
@@ -64,18 +92,40 @@ export function testCaseMarkFor(contractEvidence: unknown, basis: ResultBasisRef
 }
 
 const short = (ref: string) => ref.replace(/^[A-Za-z_]+:/, "") || ref;
+const NOT_STATED = "is not stated in the result record";
 
-/** The mark's content in words: the held supports and which, and the contents condition used. */
+function heldText(mark: TestCaseMark): string {
+  const refs = mark.heldSupportRefs;
+  if (mark.heldSupports === "none") {
+    if (!refs.stated) return `The result record states that no support is held; its list of held supports ${NOT_STATED}.`;
+    return refs.value.length === 0
+      ? "No supports held: every support acts as in any other case."
+      : `The result record states that no support is held, yet lists ${refs.value.map(short).join(", ")} as held; the record does not state its held supports consistently.`;
+  }
+  if (!refs.stated) return `Springs and constant-effort supports are to be held; which supports were held ${NOT_STATED}.`;
+  return refs.value.length === 0
+    ? "Springs and constant-effort supports are to be held; the result record lists no support held."
+    : `Held during the test: ${refs.value.map(short).join(", ")} (springs and constant-effort supports), each a rigid restraint at zero displacement on the degree of freedom it acts on, with neither its stiffness nor its force acting.`;
+}
+
+function contentsText(mark: TestCaseMark): string {
+  const condition = mark.contentsCondition.stated && mark.contentsCondition.value !== null ? `condition ${mark.contentsCondition.value}` : null;
+  if (!mark.contents.stated) {
+    return condition ? `Test contents: ${condition}; which pipes took them and at what density ${NOT_STATED}.` : `The test contents are not stated in the result record.`;
+  }
+  const { groups, pipes, unreadable } = mark.contents.value;
+  const further = unreadable ? ` ${unreadable === 1 ? "One further entry" : `${unreadable} further entries`} of the record ${unreadable === 1 ? "is" : "are"} not in the form the engine writes, and ${unreadable === 1 ? "its" : "their"} contents are not stated here.` : "";
+  if (groups.length) {
+    return `Test contents: ${groups.map((group) => `condition ${group.key} of ${short(group.conditionSet)}, ${group.density}`).join("; ")}, in the case's own generated weight (${pipes} ${pipes === 1 ? "pipe" : "pipes"}).${further}`;
+  }
+  if (unreadable) return `Test contents: ${condition ?? "the condition is not stated in the result record"}; the record's per-pipe ${unreadable === 1 ? "entry is" : "entries are"} not in the form the engine writes, so which pipes took them and at what density is not stated here.`;
+  return condition ? `Test contents: ${condition}; the result record lists no pipe that took them.` : "The result record states no test contents.";
+}
+
+/** The mark's content in words: the held supports and which, and the test contents, saying only what
+ * the record states; a member it does not state is said not to be stated. */
 export function testCaseMarkText(mark: TestCaseMark): string {
-  const held = mark.heldSupports === "none"
-    ? "No supports held: every support acts as in any other case."
-    : mark.heldSupportRefs.length
-      ? `Held during the test: ${mark.heldSupportRefs.map(short).join(", ")} (springs and constant-effort supports), each a rigid restraint at zero displacement on the degree of freedom it acts on, with neither its stiffness nor its force acting.`
-      : "Springs and constant-effort supports held; the model has none to hold.";
-  const contents = mark.contents.length
-    ? `Test contents: ${mark.contents.map((item) => `condition ${item.key} of ${short(item.conditionSet)}, ${item.density}`).join("; ")}, in the case's own generated weight (${mark.contents.reduce((sum, item) => sum + item.pipes, 0)} pipes).`
-    : mark.contentsCondition ? `Test contents: condition ${mark.contentsCondition}.` : "The result states no test contents.";
-  return `${held} ${contents}`;
+  return `${heldText(mark)} ${contentsText(mark)}`;
 }
 
 /** A case's name with its mark where the result marks it as a test case: "Load case RS-HYD
