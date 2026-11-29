@@ -25,7 +25,8 @@
 //   reference-system   23  Named alone (its solve is long, as evidence-journeys.mjs keeps it apart): File > Open Model
 //                          Document… of the reference system fixture, Run, the Results stage as first shown, its
 //                          health line, headline values and standing, the largest displacement and support force
-//                          chosen, one load case's Reaction rows ordered by value (first and last page), their CSV
+//                          chosen, the hydrostatic test case RS-HYD in the case selector, chosen, and its rows'
+//                          Case cells, one load case's Reaction rows ordered by value (first and last page), their CSV
 //                          export, Report, Render with its defaults (working, its outcome, the Report packet), Render
 //                          (local private) and its preview.
 //   prepared-project   24  A model document placed in the throwaway home before launch (the journey's `place`),

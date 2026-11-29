@@ -816,7 +816,8 @@
       if (both && both.getAttribute("aria-pressed") !== "true") await press("view-switch-both");
     });
     // DEL-05-01 REQ-014 (KR-07): the hydrostatic test case RS-HYD as the Results stage names it.
-    await journey.step("test-case-selector", "The case selector, where RS-HYD is named as the hydrostatic test case", async () => {
+    // The select is closed in the picture: the case list is read from the page's text, the note under it is seen.
+    await journey.step("test-case-selector", "The case selector with every case shown, and the note under it naming RS-HYD as the hydrostatic test case; the selector's option list is read from the page's text", async () => {
       const select = await control("results-navigator-case-select");
       // Centred, so that the selector and the note under it are in the picture, clear of the panel's top edge.
       await scrollTo(select, "center");
@@ -831,6 +832,13 @@
       await rowsSettled(`the rows of ${option.textContent}`, prior);
       await scrollTo(select, "center");
       return `${option.textContent}: ${text("results-navigator-case-test") ?? "no test-case note"}; first row: ${firstRowText()}`;
+    });
+    await journey.step("test-case-rows", "RS-HYD still chosen: the results table's first rows, each Case cell naming the hydrostatic test case", async () => {
+      const row = document.querySelector('tr[data-testid^="result-row-"]');
+      if (!row) throw new Error("the results table shows no row");
+      await scrollTo(row.closest("table") ?? row, "start");
+      const cells = [...document.querySelectorAll('[data-testid^="result-row-case-"]')].slice(0, 5).map((cell) => flat(cell));
+      return `Case cells of the first ${cells.length} row(s): ${cells.join(" | ")}`;
     });
     await journey.step("reaction-table", "The results table: the Reaction rows of one load case", async () => {
       const before = rowIds().join();
