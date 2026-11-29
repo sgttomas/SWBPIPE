@@ -669,6 +669,22 @@ Use the status vocabulary exactly:
 | `HUMAN_REVIEW_REQUIRED` | Professional use still requires competent human review. |
 | `HUMAN_APPROVED_FOR_PROJECT` | Reserved for an external human acceptance record bound to the exact reviewed hashes and scope. It is not emitted by the solver or rule-pack evaluator. |
 
+**Nonlinear supports that share a direction.** Two or more nonlinear supports
+may act at one node in one direction, as a shoe with friction beside a guide, or
+the two gaps of a two-sided clearance. Each is solved and published on its own
+force: a sliding friction support carries its coefficient times its normal against
+its slip, the support that holds the pipe there carries the rest, and an open or
+released support carries zero. A friction support's starting state is where the
+solve begins looking: where the supports at a point have one admissible state,
+every start gives the same result; where they hold the pipe together at one
+position (a stop of zero clearance beside friction, or two friction supports both
+holding), the result is the same from every start too, but statics does not decide
+how they share the load, and the solve says so in the warning
+`NONLINEAR_SUPPORT_SHARES_NOT_DETERMINED`, with the range each share can take and
+the convention used for the published rows. At such a node the product has not
+confirmed the support states, so the case's numerical standing is short of checks
+passed.
+
 Solver diagnostics should distinguish singular or invalid topology/restraints,
 numeric invalidity, conditioning, nonconvergence, unsupported solver settings,
 and unresolved `TBD` decisions. Production sparse solver selection, release

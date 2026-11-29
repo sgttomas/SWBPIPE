@@ -10,7 +10,10 @@ needs:
   condition: >-
     The linear support model defines a rigid restraint on a named degree of freedom of a support
     record, and a movement imposed at a nonlinear support's own degree of freedom moves that
-    support's ground (DEL-04-03/REQ-013, DEL-04-03/AC-002).
+    support's ground (DEL-04-03/REQ-013, DEL-04-03/AC-002). Where two nonlinear supports share a
+    node and degree of freedom, a movement of either one's ground there is refused, so a group of
+    supports sharing a degree of freedom always has its stops at their entered clearances and its
+    law is never inconsistent (REQ-014).
   gating: true
 - from: DEL-04-07
   when: Examining the classifier in the assembled iteration (AC-003, AC-004, AC-009, AC-010)
@@ -47,5 +50,13 @@ code_paths:
 # Nonlinear supports sharing a node and degree of freedom, each judged on its own force (LIM-048),
 # frozen before the repair it judges.
 - validation/references/shared_dof_supports/**
+# The group law, its path clauses and their pins (REQ-014, REQ-015); the product's publication on
+# both routes over the frozen package and the maintained family (AC-011); and the comparison that a
+# model with no shared pair solves as before (VER-007). The loop that calls the law is DEL-04-07's.
+- core/solver/nonlinear_integration/src/shared_dof.rs
+- core/solver/nonlinear_integration/src/shared_dof_tests.rs
+- core/product_physics/tests/shared_dof_supports_references.rs
+- core/product_physics/tests/shared_dof_supports_family.rs
+- tests/test_shared_dof_lone_regression.py
 checks:
 - core/solver/nonlinear_supports/src/lib.rs
