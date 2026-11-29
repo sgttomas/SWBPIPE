@@ -422,10 +422,12 @@ mod b7b_current_table_tests {
         let source = pressure_source_contract();
         // T4-U5b's tie-rod force (107), then T4-U4b's 22 per-basis signatures (129), then
         // W-7's six global end-action signatures (135), then RT-A3's two branch
-        // intensified signatures (137).
-        assert_eq!(ordinary["rows"].as_array().unwrap().len(), 137);
-        // T4-U4b §4.3: + six straight derived signatures over two kinds.
-        assert_eq!(source["rows"].as_array().unwrap().len(), 94);
+        // intensified signatures (137), then DEL-04-11 REQ-014's variable spring hanger
+        // applied load (138).
+        assert_eq!(ordinary["rows"].as_array().unwrap().len(), 138);
+        // T4-U4b §4.3: + six straight derived signatures over two kinds; DEL-04-11 REQ-014: + the
+        // variable spring hanger's applied load.
+        assert_eq!(source["rows"].as_array().unwrap().len(), 95);
         assert_eq!(source["source_kind_count"], 54);
         assert!(ordinary.get("inherited_semantic_contract_sha256").is_none());
         assert!(source.get("inherited_semantic_contracts").is_none());
