@@ -25,9 +25,11 @@ The first job, `Route and document checks`, chooses the route from the complete
 diff (`tools/software_workflow/documentation_ci.py plan`):
 
 - **The document route.** A change confined to declarative specifications under
-  `execution/`, to Markdown that is not a build input, or to both, whether it
-  edits, adds, renames or removes them. Every changed file is a regular,
-  non-executable UTF-8 file before and after (or absent on one side). The same
+  `execution/`, to document-route Markdown (Markdown under `docs/` or at the
+  repository root), or to both, whether it edits, adds, renames or removes
+  them. The route is decided from paths alone: both paths of a rename count
+  (`--no-renames` gives a deletion and an addition), and every side that exists
+  is a regular, non-executable UTF-8 file of a document kind. The same
   job then parses each changed JSON, YAML and CSV specification, runs the
   checks the changed documents feed (`DOCUMENT_TESTS`: the content checks of
   the security policies, the plugin boundary and the local FEA handoff
@@ -35,10 +37,11 @@ diff (`tools/software_workflow/documentation_ci.py plan`):
   boundary guard (`tools/validation/execution_boundary.py`) among them, whatever
   the change holds. No product job runs. An invalid specification fails here;
   it does not acquire product coverage.
-- **The product route.** Every other change, and any change whose diff cannot
-  be read, whose candidate is not the checked-out commit, or that includes a
-  file the rule cannot place. A push to `main` and a dispatch have no
-  pull-request diff and take it too. Four jobs run in parallel after the first:
+- **The product route.** Every other change, Markdown anywhere else included
+  (`apps/`, `core/`, `validation/`, `fixtures/`, `tools/`, `.github/` and the
+  rest), which is over-inclusive on purpose, and any change whose diff cannot be
+  read. A push to `main` and a dispatch have no pull-request diff and take it
+  too. Four jobs run in parallel after the first:
   - `Safety scans and Python syntax` (ubuntu, the whole tree): the safety scans
     below, then a compile of every tracked Python file outside `execution/`,
     which writes no bytecode.
@@ -48,61 +51,27 @@ diff (`tools/software_workflow/documentation_ci.py plan`):
     then `npm run build:desktop`, which is `tsc -b && vite build`.
   - `Desktop host compile check` (`macos-26`, the product platform):
     `cargo check --locked --tests` of `apps/desktop/src-tauri`.
-  - `Headless runner and touched crates compile check` (ubuntu):
-    `tools/ci/crate_check.py`. It treats `core/runner/headless`, on every
-    product-route change, and every other manifest the change touches as a root
-    of its own: `cargo check --locked --all-targets` with that manifest's own
-    lock file, then once more with each `required-features` set its targets
-    declare (`checked-cli` of `canonical_json`, `cli` of `units`). A crate the
-    desktop host or the headless runner also compiles is a root too when it is
-    touched, because their builds use their own locks and compile its library
-    only. A manifest is touched by a changed path in its directory or in the
-    directory of a crate it compiles, by a file its compile reads through a
-    literal `include*!` or `#[path]`, or by Cargo configuration in a directory
-    above it, and also when its inputs cannot be established. A pull request's
-    changes are its complete diff from the merge base; a push's are the diff
-    from the commit before it. Every manifest but the desktop host's is a root
-    when there is no such diff (a dispatch), when the diff cannot be read, and
-    when the change touches the job's own definition. The checks share one
-    target directory.
+  - `Every crate compile check` (ubuntu): `tools/ci/crate_check.py`. Every
+    Cargo manifest git tracks outside `execution/`, but the desktop host's, is a
+    root on every product-route run: `cargo check --locked --all-targets`
+    against its own lock file, then once more with each `required-features` set
+    its targets declare (`checked-cli` of `canonical_json`, `cli` of `units`).
+    Nothing is selected from the diff, so no change escapes the check by reaching
+    a crate in a way a selector did not foresee. The checks share one target
+    directory; 56 roots, 58 commands.
 
-  The build jobs check out the tree without `execution/`, so a product read that
-  escaped the guard fails there rather than passing on absent data.
-
-**Which Markdown is a build input** (`documentation_ci.markdown_build_input`,
-read from the checked-out candidate):
-
-- all Markdown under `apps/`, and in any Cargo package directory. This is
-  deliberately over-inclusive where the alternative would be a guess: Vite may
-  bundle any file of the desktop tree and its build scripts read whole
-  directories, so even `apps/desktop/walkthrough/README.md` takes the product
-  route;
-- the notices and licences the application bundles (`docs/third-party/`,
-  `docs/THIRD_PARTY_NOTICES.md`);
-- any Markdown file that a Rust include macro names, by a literal relative to
-  the including file or by `concat!` of literals from
-  `env!("CARGO_MANIFEST_DIR")`;
-- anything the desktop build's own sources (`apps/desktop/src/`, its scripts,
-  Vite and TypeScript configuration; tests are not build sources) read: a static
-  import of a Markdown file, every file a literal `import.meta.glob` pattern
-  matches (with or without a query such as `?raw`, and whether or not `.md`
-  appears in the source), and every file a template-literal dynamic `import()`
-  can match, since Vite expands one to a glob. A `*` in such a pattern is taken
-  to cross directories, so the reach is a superset of Vite's.
-
-Comments and string contents are not reads, and neither is a dynamic import
-marked `/* @vite-ignore */`, which is resolved at run time. A reader the rule
-cannot resolve to a fixed set of files (an include argument of another form, a
-glob whose pattern is not a literal, a dynamic import of an expression Vite
-would analyse) means the build's Markdown inputs cannot be established, and
-every Markdown change takes the product route. A reader already on a pull
-request's base counts as much as one the pull request adds. Today the named
-include targets are five README files; the globs and template imports match
-none, and no reader is unplaced. A file only a test reads, such as
-`docs/claims_registry.md`, is not a build input: the tests run on `main`. The
-rule replaces the earlier document-reader audit
-(`documentation-inputs.json`), which tracked test readers and no longer decides
-a route.
+  The three build jobs check out the tree without `execution/` and without
+  document-route Markdown (`documentation_ci.BUILD_SPARSE_CHECKOUT`:
+  `/*`, `!/execution/`, `!/docs/**/*.md`, `!/*.md`). So neither kind can be a
+  build input, by construction: a build that came to read such a file fails in
+  the pull request that adds the reader, which changes code and so takes the
+  product route. `test_documentation_ci.py` has Git apply the patterns to an
+  invented tree and compares what they leave out with what the route rule
+  calls document files; `test_hosted_ci_workflows.py` holds each build job to
+  the patterns. A file found to need such a read is not re-included silently:
+  Agent 0 decides whether it moves or is named as an exception. Nothing else
+  infers what the build reads. The nightly full suite keeps a whole checkout,
+  since its tests read documents.
 
 **The safety scans** (`tools/ci/repository_checks.py`), one list that the hosted
 jobs and an agent's local run share:
@@ -151,10 +120,11 @@ job, or an unreadable route, fails it. `harness` reuses no earlier result.
 
 **Concurrency.** GitHub keeps at most one waiting run per concurrency group
 and cancels it when another arrives. A pull request's newer head cancels its
-older run. Every other run of `harness` and of the product workflow has a group
-of its own (its run id), and the full run and the Windows workflows have none,
-so no waiting run of `main` is replaced and its verdict lost. A run of `main`
-that is cancelled all the same is reported (below).
+older run (its group is its number), and a merge-queue group's runs share its
+head ref. Every run of `harness` and of the product workflow that is neither
+has a group of its own (its run id), and the full run and the Windows workflows
+have none, so no waiting run of `main` is replaced and its verdict lost. A run
+of `main` that is cancelled all the same is reported (below).
 
 **Times.** A document-route run targets less than two minutes from the run
 event to the `harness` result, queueing and setup included. A product-route
@@ -164,9 +134,13 @@ main-scoped `piping-desktop-rust` cache that `shared-build-cache.yml` warms
 with `cargo test --no-run`, which does not serve `cargo check` (the job
 recompiles its dependencies with it restored); the crate-check job restores
 and, on pushes to `main`, saves its own `crate-check-v1` cache. The desktop
-build's setup action saves the exact WebAssembly outputs it built, on a pull
-request too, under that pull request's own cache scope, so a re-run of a pull
-request restores them; no other build cache is saved from a pull request.
+build's setup action (`.github/actions/setup-piping-e2e`) caches the npm
+packages (through `setup-node`), the `wasm-bindgen` CLI, the Cargo registry
+with the WebAssembly target, and the exact WebAssembly outputs it built. Each
+of these is saved from a pull request too, into that pull request's own cache
+scope, so a re-run of a pull request restores them; the WebAssembly outputs'
+key hashes `tools/software_workflow/` and `tools/ci/`, so a change there misses
+main's copy.
 
 ## Other workflows and pull requests
 
@@ -710,7 +684,8 @@ drifted is cited as retained-route evidence.
 `main` does not require an up-to-date branch, so two pull requests that each
 pass alone can break it together, and no pull request runs the product's tests.
 `nightly-full-ci.yml` is the full suite of `main` (DEL-10-04 REQ-002). It runs
-at 09:00 UTC on a schedule (`0 9 * * *`) and by manual `workflow_dispatch`. Its
+every night at 09:00 UTC (`0 9 * * *`), whatever ran before, and by manual
+`workflow_dispatch`. Its
 jobs:
 
 - `Full suite of main`: the product workflow, `piping-desktop-e2e.yml`. Its
@@ -725,54 +700,66 @@ jobs:
 - `Repository regressions`: the tool, routing and CI self-tests (above);
 - the five Windows workflows (above);
 - `Full run verdict`, which always runs last with read permission only and
-  fails the run unless the change check, the suite and each job beside it,
-  required by name (`nightly_report.SIBLINGS`), succeeded, or all of them were
-  skipped for an unchanged `main`. A missing result is not a pass.
+  fails the run unless every job of the run, required by name
+  (`nightly_report.FULL_RUN_JOBS`: the suite, the regressions and the five
+  Windows workflows), succeeded. A skipped or missing result is not a pass.
 
 The run does not reuse or record verified results.
 
-A scheduled run skips every job and succeeds only when the most recently
-finished run of this workflow on `main` succeeded at `main`'s current head
-(`tools/software_workflow/nightly_ci.py`). It reads every page of the run
-history, because GitHub lists runs by creation and the most recently finished
-run may be an old one that was re-run; an incomplete or overlong history fails
-toward running. Where the latest verdict cannot be established it also runs: a
-finished run with no readable finish time, or finished runs that disagree (a
-pass and a failure, or passes of different heads) tied at the latest recorded
-time. The night after a failed, cancelled or timed-out run of an unchanged head
-therefore runs again, whatever passed before it. The workflow has no
-concurrency group, so no waiting run is replaced; the skip is decided from
-finished runs only, so an overlapping run cannot mislead it. A scheduled run
-that succeeded on a later attempt is not evidence, because re-running its
-failed jobs keeps the earlier decision to skip. If the history cannot be read,
-it runs. A manual dispatch always runs.
+Every scheduled run runs every job, whatever ran before; a dispatch does the
+same. With no skip, the verdict never has to tell a skipped suite from a passed
+one: a skipped job is not a pass. The workflow has no concurrency group, so no
+waiting run is replaced.
 
 What the nightly does not carry runs for the release candidate or when an
 identified need calls for it: pricing and the retained registration drift
 check, the native smoke and the release-candidate sweep.
 
-The run adds no GitHub required check. Its check names (`Full run change
-check`, `Full suite of main / …`, `Repository regressions`, the Windows jobs,
+The run adds no GitHub required check. Its check names (`Full suite of
+main / …`, `Repository regressions`, the Windows jobs,
 `Full run verdict`) cannot be taken for the required `harness` context.
 
 ## Reporting a run of `main` that did not pass
 
 The report is made outside the workflows it reports on, by
-`.github/workflows/main-watch.yml`. GitHub starts it on `workflow_run` when a
-run of `governance-harness` or `nightly-full-ci` completes, whatever its
-conclusion. A `workflow_run` workflow runs the file and code of the default
-branch, so the reported run's code never holds `issues: write`: the observer
-checks out the default branch and takes the commit, run id and attempt from the
-event. Its one job (`tools/software_workflow/nightly_report.py observe`) acts
-only when the run's head branch is `main` and its event is a push, the schedule
-or a dispatch, and its conclusion is anything but success: a failed, cancelled
-or timed-out run, including one cancelled before it started, whose own jobs
-never ran. A full run's conclusion carries its verdict job's; `harness`'s
-carries the `harness` job's. It then opens a GitHub issue labelled `nightly`.
-Nothing outside the repository is needed to open it. A pull request cannot
-exercise the observer: it takes effect once it is on `main`, and its decision
-logic is tested with invented events (`test_nightly_report.py`,
-`test_hosted_ci_workflows.py`). The issue names:
+`.github/workflows/main-watch.yml`, which reconciles rather than reacts. It
+runs when a run of `governance-harness` or `nightly-full-ci` completes (a
+`workflow_run` event, from a run of `main`), every hour at minute 23, and by
+dispatch. A `workflow_run` or scheduled workflow runs the file and code of the
+default branch, so no reported run's code holds `issues: write`, which this
+job alone has.
+
+Each run (`tools/software_workflow/nightly_report.py reconcile`) does not report
+the run that woke it. It lists every completed run of the two watched
+workflows on `main` created within the window, with the earlier attempts of any
+run that was re-run, and reports each attempt that was started by a push, the
+schedule or a dispatch, belongs to this repository, and concluded anything but
+success, unless a `nightly` issue or one of its comments already carries that
+attempt's marker (`<!-- nightly-run <run id>/<attempt> -->`). So reporting is
+idempotent: it does not matter which run of the observer does it, how often it
+runs, or whether GitHub delivered the event of the run reported. A run cancelled
+before it started, which may raise no `workflow_run` event of its own, is
+reported by the next hourly run at the latest. The observer has one
+concurrency group without cancelling the running one: a waiting run that
+GitHub replaces loses nothing, because the run that goes ahead reports
+everything outstanding.
+
+- **The window** starts 30 days ago, since GitHub lets a run be re-run up to 30
+  days after it began, or when `main-watch.yml` was created, whichever is later:
+  runs that finished before the observer existed were reported, or not, by what
+  came before it.
+- **Where a report goes.** A failure goes to its commit's open `nightly` issue
+  as a comment, or opens one. Where every issue of that commit is closed, an
+  attempt that finished before the latest closure is left alone, since that
+  matter was closed, and one that finished after it opens a new issue. A closed
+  issue is never reopened.
+- **What fails the observer.** A history or issue list it cannot read in full
+  fails it, with no write, rather than risk a repeat; the next run retries.
+- **Testing.** A pull request cannot exercise the observer: it takes effect once
+  it is on `main`. Its logic is tested with invented histories
+  (`test_nightly_report.py`).
+
+The issue names:
 
 - the commit;
 - the merged pull request, when the commit is a PR merge;
@@ -783,15 +770,9 @@ A job that a test failed in is named with its failed step. A job stopped by
 its time limit is named as timed out, and a cancelled job as cancelled, each
 with "no step failed", so triage can tell a stopped run from a broken test.
 GitHub gives a timed-out job the conclusion `cancelled`; the report reads the
-job's annotation to tell the two apart, and says so when it cannot.
-
-One commit has at most one open issue: a later failed run of the same commit
-(a rerun, the next nightly run, or `harness` and the full run of one commit)
-adds a comment to it; the observer's reports of one commit share a
-concurrency group and go in turn, so the second finds the first's issue. A
-failure at another commit opens its own issue. A run of another branch, and a
-pull request's run, report nothing. `issues: write` is granted to the observer's
-job alone, and it uses no secret other than `GITHUB_TOKEN`.
+job's annotation to tell the two apart, and says so when it cannot. Where the
+run's jobs could be listed and none ran, the report says so; where they could
+not be listed, it says that instead.
 
 A failing `main` comes first
 ([AGENTS.md, Standing Git grant](../AGENTS.md#standing-git-grant)): before

@@ -1,9 +1,9 @@
 """The route a change takes, and the document route's checks (DEL-10-04 REQ-012, REQ-013, AC-004, VER-002, VER-003).
 
 The expected routes are the scope's rule, written here for each invented change: a change confined to declarative
-specifications under execution/ or to Markdown that is not a build input takes the document route, whether it edits,
-adds, renames or removes such files; every other change, a diff that cannot be read and a file the rule cannot place
-take the product route."""
+specifications under execution/ or to Markdown under docs/ or at the repository root takes the document route,
+whether it edits, adds, renames or removes such files; every other change, and a diff that cannot be read, takes
+the product route. The route is decided from paths, both sides of each change, and never from what reads them."""
 import json
 import os
 from pathlib import Path
@@ -20,16 +20,6 @@ def git(root, *args):
 
 # The real guard checks the real repository (tools/validation/test_execution_boundary.py); here record calls.
 GUARDED = []
-CRATE = 'core/crate'
-LIB = """//! A crate whose compile reads Markdown.
-pub const README: &str = include_str!("../README.md");
-pub const NOTES: &str = include_str!(
-    "../../../validation/hand_calcs/notes.md"
-);
-pub const MANUAL: &str = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs/manual.md"));
-// include_str!("../../../docs/comment-only.md") is a comment, not a read.
-pub const TEXT: &str = "include_str!(\"../../../docs/string-only.md\")";
-"""
 
 
 @pytest.fixture
@@ -38,16 +28,12 @@ def repo(tmp_path, monkeypatch):
     git(tmp_path, "config", "user.email", "test@example.invalid")
     git(tmp_path, "config", "user.name", "Documentation CI fixture")
     files = {path: "before\n" for path in (
-        "README.md", "AGENTS.md", "docs/note.md", "docs/manual.md", "docs/claims_registry.md", "docs/comment-only.md",
-        "docs/string-only.md", "docs/THIRD_PARTY_NOTICES.md", "docs/third-party/licence.md", "tools/x/README.md",
-        "validation/hand_calcs/notes.md", "apps/desktop/src/design/TOKENS.md", "apps/desktop/SMOKE.md",
-        "core/code.py", "execution/PKG-04/DEL-04-08/ScopeOfWork.md", f"{CRATE}/README.md")}
+        "README.md", "AGENTS.md", "docs/note.md", "docs/sub/deep.md", "docs/THIRD_PARTY_NOTICES.md",
+        "tools/x/README.md", "validation/hand_calcs/notes.md", "apps/desktop/SMOKE.md", "core/crate/README.md",
+        ".github/ISSUE_TEMPLATE/README.md", "core/code.py", "execution/PKG-04/DEL-04-08/ScopeOfWork.md")}
     files.update({
         "execution/PKG-01/DEL-01-01/deliverable.yaml": "id: x\n", "execution/_Coordination/data.json": "{}\n",
-        "execution/_Coordination/rows.csv": "a\n", f"{CRATE}/Cargo.toml": "[package]\nname = 'crate'\n",
-        f"{CRATE}/src/lib.rs": LIB,
-        "apps/desktop/src/view.ts": "import guide from '../../../docs/guide.md?raw';\nexport default guide;\n",
-        "docs/guide.md": "imported\n"})
+        "execution/_Coordination/rows.csv": "a\n"})
     for path, text in files.items():
         file = tmp_path / path
         file.parent.mkdir(parents=True, exist_ok=True)
@@ -85,142 +71,91 @@ def test_markdown_and_specifications_over_several_commits_take_the_document_rout
             docs.verify(root, wrong)
 
 
-@pytest.mark.parametrize("path", ["README.md", "AGENTS.md", "docs/note.md", "tools/x/README.md",
-                                  # Read by tests only, not by the build: the tests run on main.
-                                  "docs/claims_registry.md",
-                                  # Named only in a comment or inside a string, which compile nothing.
-                                  "docs/comment-only.md", "docs/string-only.md"])
-def test_markdown_that_is_not_a_build_input_takes_the_document_route(repo, path):
-    root, base = repo
-    (root / path).write_text("edited prose\n")
-    selected = route(root, base)
-    assert selected["mode"] == "documentation", selected["reason"]
-
-
-@pytest.mark.parametrize("change", ["add", "delete", "rename", "rename-into-docs"])
-def test_adding_renaming_or_removing_markdown_that_is_not_a_build_input_is_a_document_change(repo, change):
-    root, base = repo
-    if change == "add":
-        (root / "docs/new.md").write_text("new\n")
-    elif change == "delete":
-        (root / "docs/note.md").unlink()
-    elif change == "rename":
-        (root / "docs/note.md").rename(root / "docs/renamed.md")
-    else:
-        (root / "tools/x/README.md").rename(root / "docs/moved.md")
-    selected = route(root, base)
-    assert selected["mode"] == "documentation", selected["reason"]
-
-
-@pytest.mark.parametrize("path, why", [
-    (f"{CRATE}/README.md", "in a Cargo package directory"),
-    ("validation/hand_calcs/notes.md", "named by a literal include_str! outside the package"),
-    ("docs/manual.md", "named by concat!(env!(\"CARGO_MANIFEST_DIR\"), ...)"),
-    ("docs/guide.md", "imported by desktop source"),
-    ("apps/desktop/SMOKE.md", "in the desktop build tree"),
-    ("apps/desktop/src/design/TOKENS.md", "in the desktop build tree"),
-    ("docs/THIRD_PARTY_NOTICES.md", "a notice the application bundles"),
-    ("docs/third-party/licence.md", "a licence the application bundles"),
+@pytest.mark.parametrize("path, mode", [
+    ("README.md", "documentation"), ("AGENTS.md", "documentation"), ("docs/note.md", "documentation"),
+    ("docs/sub/deep.md", "documentation"), ("docs/THIRD_PARTY_NOTICES.md", "documentation"),
+    # Markdown anywhere else takes the product route, whatever reads it or does not.
+    ("tools/x/README.md", "product"), ("validation/hand_calcs/notes.md", "product"), ("apps/desktop/SMOKE.md", "product"),
+    ("core/crate/README.md", "product"), (".github/ISSUE_TEMPLATE/README.md", "product"),
+    # Only Markdown: other kinds under docs/ or at the root are product changes.
+    ("docs/data.json", "product"), ("docs/note.txt", "product"), ("notes.txt", "product"), ("core/code.py", "product"),
 ])
-def test_markdown_the_build_reads_takes_the_product_route(repo, path, why):
+def test_an_edit_takes_the_route_its_path_gives(repo, path, mode):
     root, base = repo
-    (root / path).write_text("changed input\n")
+    (root / path).parent.mkdir(parents=True, exist_ok=True)
+    (root / path).write_text("edited\n")
     selected = route(root, base)
-    assert selected["mode"] == "product", why
-    assert "Markdown that the build reads" in selected["reason"]
+    assert selected["mode"] == mode, selected["reason"]
 
 
-def test_renaming_or_removing_a_markdown_build_input_takes_the_product_route(repo):
-    root, base = repo
-    (root / "validation/hand_calcs/notes.md").rename(root / "docs/notes.md")
-    assert route(root, base)["mode"] == "product"
-
-
-@pytest.mark.parametrize("source", [
-    ("core/crate/src/more.rs", "pub const X: &str = include_str!(path!());\n"),
-    ("core/crate/src/more.rs", "pub const X: &str = include_str!(concat!(\"a\", stringify!(b)));\n"),
-    # Round-1 finding T2a: readers whose files cannot be resolved to a fixed set, whether or not ".md" appears.
-    ("apps/desktop/src/glob.ts", "const dir = '../../../docs';\nexport const all = import.meta.glob(dir);\n"),
-    ("apps/desktop/src/glob.ts", "export const all = import.meta.glob([PATTERN], { query: '?raw' });\n"),
-    ("apps/desktop/src/glob.ts", "export const all = import.meta.glob(`../../../${area}/**`);\n"),
-    ("apps/desktop/src/load.ts", "export const load = (name: string) => import(name);\n"),
-    ("apps/desktop/src/load.ts", "export const load = (name: string) => import(base + name + '?raw');\n"),
+@pytest.mark.parametrize("old, new, mode", [
+    ("docs/note.md", "docs/renamed.md", "documentation"),
+    ("docs/note.md", "README2.md", "documentation"),
+    ("execution/_Coordination/data.json", "execution/_Coordination/renamed.json", "documentation"),
+    # A rename across the boundary is a deletion on one side and an addition on the other, and both count.
+    ("tools/x/README.md", "docs/moved.md", "product"),
+    ("docs/note.md", "tools/x/moved.md", "product"),
+    ("docs/note.md", "execution/_Coordination/moved.md", "documentation"),
+    ("execution/_Coordination/data.json", "docs/data.json", "product"),
+    ("docs/note.md", "docs/note.txt", "product"),
 ])
-def test_a_markdown_change_takes_the_product_route_when_a_build_reader_cannot_be_placed(repo, source):
-    """An include the rule cannot resolve, or a desktop build read whose files it cannot resolve to a fixed set,
-    leaves no Markdown change placeable: uncertainty takes the product route."""
+def test_a_rename_is_routed_by_both_of_its_paths(repo, old, new, mode):
     root, base = repo
-    path, text = source
-    (root / path).write_text(text)
-    base = commit(root)
-    (root / "docs/note.md").write_text("edited prose\n")
+    (root / new).parent.mkdir(parents=True, exist_ok=True)
+    (root / old).rename(root / new)
     selected = route(root, base)
-    assert selected["mode"] == "product"
-    assert "cannot be established" in selected["reason"]
+    assert selected["mode"] == mode, selected["reason"]
+    assert {old, new} <= set(selected["paths"])
 
 
-@pytest.mark.parametrize("reader", [
-    "export const all = import.meta.glob('../../../docs/**', { query: '?raw', import: 'default' });\n",
-    "export const all = import.meta.glob(['../../../docs/*', '!../../../docs/x.txt'], { eager: true });\n",
-    "export const all = import.meta.glob('/../../docs/*');\n",
-    "export const load = (name: string) => import(`../../../docs/${name}?raw`);\n",
+@pytest.mark.parametrize("path, mode", [
+    ("docs/note.md", "documentation"), ("README.md", "documentation"),
+    ("execution/_Coordination/rows.csv", "documentation"),
+    ("tools/x/README.md", "product"), ("core/code.py", "product"),
 ])
-def test_markdown_in_the_reach_of_a_literal_glob_or_template_import_takes_the_product_route(repo, reader):
-    """A Vite glob, or a template-literal dynamic import that Vite expands to one, reads every file it matches,
-    though no ".md" appears in the source."""
+def test_a_deletion_is_routed_by_its_path(repo, path, mode):
     root, base = repo
-    (root / "apps/desktop/src/reader.ts").write_text(reader)
-    base = commit(root)
-    (root / "docs/note.md").write_text("edited prose\n")
-    selected = route(root, base)
-    assert selected["mode"] == "product" and "Markdown that the build reads" in selected["reason"], selected
-    # Markdown outside the reader's reach keeps the document route.
-    (root / "tools/x/README.md").write_text("elsewhere\n")
-    head = commit(root)
-    assert docs.plan(root, "pull_request", git(root, "rev-parse", "HEAD~1"), head)["mode"] == "documentation"
+    (root / path).unlink()
+    assert route(root, base)["mode"] == mode
 
 
-def test_ignored_dynamic_imports_and_the_word_import_in_text_are_not_build_reads(repo):
-    root, base = repo
-    (root / "apps/desktop/src/runtime.ts").write_text(
-        "export const load = (u: string) => import(/* @vite-ignore */ u);\n"
-        "export const Note = () => <p>an accepted private import (DEC-036)</p>;\n")
-    base = commit(root)
-    (root / "docs/note.md").write_text("edited prose\n")
-    assert route(root, base)["mode"] == "documentation"
-
-
-@pytest.mark.parametrize("change", ["new-reader", "changed-reader", "glob-reader", "template-reader", "markdown-in-reach"])
-def test_future_or_changed_build_readers_cannot_silently_enter_the_document_route(repo, change):
-    """The protection of the removed reader audit (origin/main test_documentation_ci.py:157), against the build
-    rule: a build reader already on the pull request's base, which a diff of the documents alone never shows, still
-    sends the Markdown it reads to the product route."""
+def test_a_deletion_checks_the_side_that_exists(repo):
+    """Round-2 finding: a deletion under execution/ skipped the suffix and encoding checks. The deleted side is
+    checked: a runnable kind or a binary file removed from there is not a document change."""
     root, _ = repo
-    target = "docs/note.md"
-    if change == "new-reader":
-        (root / "core/crate/src/reads.rs").write_text('pub const NOTE: &str = include_str!("../../../docs/note.md");\n')
-    elif change == "changed-reader":
-        (root / f"{CRATE}/src/lib.rs").write_text(LIB + 'pub const NOTE: &str = include_str!("../../../docs/note.md");\n')
-    elif change == "glob-reader":
-        (root / "apps/desktop/src/all.ts").write_text("export default import.meta.glob('../../../docs/*', { query: '?raw' });\n")
-    elif change == "template-reader":
-        (root / "apps/desktop/src/one.ts").write_text("export const one = (n: string) => import(`../../../docs/${n}`);\n")
-    else:
-        target = "docs/new-input.md"  # a new file entering an existing reader's reach
-        (root / "apps/desktop/src/all.ts").write_text("export default import.meta.glob('../../../docs/*.md');\n")
-    # The reader is already on the base; checking only the pull request's diff would miss it.
+    records = root / "execution/_Coordination"
+    (records / "derive.py").write_text("print(1)\n")
+    (records / "blob.json").write_bytes(b"\x00\xff")
+    (root / "docs/binary.md").write_bytes(b"\x00\xff")
     base = commit(root)
-    (root / target).write_text("subsequent prose change\n")
-    selected = route(root, base)
-    assert selected["mode"] == "product" and "Markdown that the build reads" in selected["reason"], selected
+    for gone in ("execution/_Coordination/derive.py", "execution/_Coordination/blob.json", "docs/binary.md"):
+        git(root, "checkout", "-q", base)
+        (root / gone).unlink()
+        selected = route(root, base)
+        assert selected["mode"] == "product", (gone, selected["reason"])
 
 
-def test_desktop_tests_are_not_build_sources(repo):
-    root, base = repo
-    (root / "apps/desktop/src/view.test.ts").write_text("export const all = import.meta.glob('../../../docs/*.md');\n")
-    base = commit(root)
-    (root / "docs/note.md").write_text("edited prose\n")
-    assert route(root, base)["mode"] == "documentation"
+def test_the_build_checkout_leaves_out_exactly_the_document_route_files(tmp_path):
+    """The build jobs' checkout patterns (documentation_ci.BUILD_SPARSE_CHECKOUT, which the workflow's build jobs
+    carry: test_hosted_ci_workflows.py) and the route rule cannot drift apart. Git itself applies the patterns to an
+    invented tree, and the files it leaves out are compared with those the rule calls document files."""
+    paths = ["README.md", "AGENTS.md", "notes.txt", "docs/note.md", "docs/sub/deep.md", "docs/data.json", "docs/x.txt",
+             "docs/third-party/LICENSE.txt", "tools/README.md", "apps/desktop/README.md", "core/crate/README.md",
+             "core/crate/src/lib.rs", "validation/docs/note.md", "execution/PKG-01/ScopeOfWork.md",
+             "execution/PKG-01/deliverable.yaml", ".github/workflows/x.yml", "src/README.md", "Cargo.toml"]
+    origin = tmp_path / "origin"
+    for path in paths:
+        (origin / path).parent.mkdir(parents=True, exist_ok=True)
+        (origin / path).write_text("x\n")
+    git(origin, "init", "-q")
+    git(origin, "-c", "user.email=t@example.invalid", "-c", "user.name=T", "add", ".")
+    git(origin, "-c", "user.email=t@example.invalid", "-c", "user.name=T", "commit", "-qm", "tree")
+    clone = tmp_path / "clone"
+    subprocess.run(["git", "clone", "-q", "--no-checkout", str(origin), str(clone)], check=True)
+    git(clone, "-c", "core.ignorecase=false", "sparse-checkout", "set", "--no-cone", *docs.BUILD_SPARSE_CHECKOUT)
+    git(clone, "-c", "core.ignorecase=false", "checkout", "-q")
+    absent = {path for path in paths if not (clone / path).exists()}
+    assert absent == {path for path in paths if docs.declarative(path) or docs.document_markdown(path)}
 
 
 @pytest.mark.parametrize("path", ["core/code.py", "docs/data.json", "docs/note.txt", ".github/workflows/x.yml"])
@@ -245,16 +180,6 @@ def test_structural_and_unreadable_changes_do_not_claim_the_document_route(repo,
         path.write_bytes(b"bad\x00\xff")
     head = base if change == "empty" else commit(root)
     assert docs.plan(root, "pull_request", base, head)["mode"] == "product"
-
-
-def test_a_candidate_that_is_not_checked_out_takes_the_product_route(repo):
-    """Build inputs are read from the checked-out tree, so classifying another commit cannot place them."""
-    root, base = repo
-    (root / "docs/note.md").write_text("edited\n")
-    head = commit(root)
-    git(root, "checkout", "-q", base)
-    selected = docs.plan(root, "pull_request", base, head)
-    assert selected["mode"] == "product" and "cannot be established" in selected["reason"]
 
 
 def test_missing_diff_or_dispatch_keeps_product_verification(repo):

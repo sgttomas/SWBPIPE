@@ -1,32 +1,33 @@
 #!/usr/bin/env python3
-"""The verdict of a full run of main, and the report of a run of main that did not pass (DEL-10-04 REQ-019).
+"""The verdict of a full run of main, and the reconciled report of every run of main that did not pass
+(DEL-10-04 REQ-019, AC-017).
 
-`verdict`: the last job of nightly-full-ci.yml, with read permission only. It reads the run's job results and fails
-unless the change check, the full suite and each job beside it (`SIBLINGS`, by name) succeeded, or all of them
-were skipped for an unchanged main. Its failure makes the run fail.
+`verdict`: the last job of nightly-full-ci.yml, with read permission only. It fails the run unless every job of the
+full run (`FULL_RUN_JOBS`, by name) succeeded. A skipped or missing job is not a pass.
 
-`observe`: the one job of main-watch.yml, which GitHub starts on `workflow_run` when a run of `harness`
-(governance-harness.yml) or of the full run completes. It runs the default branch's code, never the reported
-run's, and is the only holder of `issues: write`. It reports a run of `main` started by a push, the schedule or a
-dispatch whose conclusion is anything but success, including one cancelled before it started. The issue names
-the commit, the merged pull request, the jobs that did not succeed and the run; a later failure of the same
-commit adds a comment to that commit's open issue. The commit, run and attempt come from the event; the
-decision uses the run's conclusion alone, and lookups that only add detail fail soft.
+`reconcile`: the one job of main-watch.yml, the only holder of `issues: write`, which runs the default branch's
+code. It does not report the run that woke it. It lists every completed attempt of the watched workflows' runs on
+main, started by a push, the schedule or a dispatch, over a bounded window (`window_start`), and reports each one
+whose conclusion is not success and that no `nightly` issue or comment yet records (`run_marker`). So it is
+idempotent, and a run whose own event was lost, or a waiting run GitHub replaced, is reported by the next
+reconciliation. A failure goes to its commit's open issue as a comment, or opens one. Where every issue of that
+commit is closed, an attempt that finished before the latest closure is left alone (the matter was closed), and one
+that finished after it opens a new issue.
 
-Every value comes from the environment or the API and is placed in the issue by this script, never in a shell
-command.
+Every value comes from the API and is placed in the issue by this script, never in a shell command.
 """
 from __future__ import annotations
 
 import argparse
 from collections import Counter
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from itertools import count
 import json
 import os
 import re
 import sys
 import time
+import urllib.parse
 import urllib.request
 
 LABEL = "nightly"
@@ -39,53 +40,38 @@ PASSED = frozenset({"success", "skipped", "neutral"})
 TIMEOUT_ANNOTATION = "exceeded the maximum execution time"
 TRIGGERS = {"schedule": "scheduled nightly run", "workflow_dispatch": "manual dispatch", "push": "push to main"}
 REPORTED_EVENTS = frozenset(TRIGGERS)
-# The reported workflows by their `name:`, which main-watch.yml's `workflow_run.workflows` lists.
+# The watched workflows: file name, and the `name:` that main-watch.yml's `workflow_run.workflows` lists.
+WATCHED = {"governance-harness.yml": "governance-harness", "nightly-full-ci.yml": "nightly-full-ci"}
 RUN_KINDS = {"nightly-full-ci": "Full run of main", "governance-harness": "harness on main"}
-# The jobs of nightly-full-ci.yml beside the change check and the full suite; each is required by name.
-SIBLINGS = ("repository-regressions", "windows-core", "windows-arena-probe", "windows-runner-startup-probe",
-            "windows-read-script", "windows-worker-fixture")
+OBSERVER = "main-watch.yml"
+# Every job of nightly-full-ci.yml the verdict requires to have succeeded.
+FULL_RUN_JOBS = ("full-suite", "repository-regressions", "windows-core", "windows-arena-probe",
+                 "windows-runner-startup-probe", "windows-read-script", "windows-worker-fixture")
+# GitHub lets a run be re-run up to 30 days after it began, so an attempt can complete that long after its run
+# was created; the window covers that.
+WINDOW = timedelta(days=30)
+MAX_PAGES = 50
 MAX_JOB_PAGES = 5
-RETRY_DELAYS = (2, 5)  # seconds between attempts to read the open issues
+RETRY_DELAYS = (2, 5)  # seconds between attempts at a read
+RUN_MARKER = re.compile(r"<!-- nightly-run (\d+)/(\d+) -->")
 
 
 def outcome(needs) -> tuple[bool, str]:
-    """(failed, summary) from the full run's `needs` results. Only a run whose change check succeeded and whose
-    suite and every sibling succeeded, or a scheduled skip of an unchanged main with all of them skipped, passes.
-    A missing or unreadable result fails."""
+    """(failed, summary) from the full run's `needs` results: every job of FULL_RUN_JOBS must have succeeded."""
     try:
-        gate, suite = needs["changed"], needs["full-suite"]
-        gate_result, suite_result = gate["result"], suite["result"]
-        run = (gate.get("outputs") or {}).get("run")
-        others = {name: needs[name]["result"] for name in SIBLINGS}
+        results = {name: needs[name]["result"] for name in FULL_RUN_JOBS}
     except (KeyError, TypeError, AttributeError):
         return True, "the job results could not be read"
-    if gate_result == "success" and run == "true" and suite_result == "success" and all(
-            result == "success" for result in others.values()):
-        return False, "the full suite passed"
-    if gate_result == "success" and run == "false" and suite_result == "skipped" and all(
-            result == "skipped" for result in others.values()):
-        return False, "main is unchanged since the last successful full run; the suite was skipped"
-    wanted = "skipped" if run == "false" else "success"
-    failing = ", ".join(f"{name} as {text(result)}" for name, result in others.items() if result != wanted)
-    return True, (f"the change check ended as {text(gate_result)} and the full suite as {text(suite_result)}"
-                  + (f"; beside it, {failing}" if failing else ""))
+    failing = ", ".join(f"{name} as {text(result)}" for name, result in results.items() if result != "success")
+    return (True, f"not every job succeeded: {failing}") if failing else (False, "every job of the full run succeeded")
 
 
 def marker(sha: str) -> str:
     return f"<!-- nightly-full-run {sha} -->"
 
 
-def decide(failed: bool, sha: str, issues) -> tuple[str, int | None]:
-    """("none" | "open" | "comment", issue number): a failure comments on the
-    oldest open `nightly` issue for the same commit, and otherwise opens one."""
-    if not failed:
-        return "none", None
-    numbers = [issue["number"] for issue in issues if isinstance(issue, dict)
-               and "pull_request" not in issue and issue.get("state") == "open"
-               and isinstance(issue.get("number"), int) and not isinstance(issue["number"], bool)
-               and isinstance(issue.get("body"), str) and marker(sha) in issue["body"]
-               and LABEL in label_names(issue)] if isinstance(issues, list) else []
-    return ("comment", min(numbers)) if numbers else ("open", None)
+def run_marker(run_id: int, attempt: int) -> str:
+    return f"<!-- nightly-run {run_id}/{attempt} -->"
 
 
 def label_names(issue: dict) -> set[str]:
@@ -160,12 +146,12 @@ def merged_pull_request(pulls, sha: str) -> int | None:
 
 
 def render(sha: str, event: str, pull: int | None, summary: str, run_url: str,
-           lines: list[str], kinds: Counter, notes: list[str], kind: str = "nightly-full-ci") -> tuple[str, str]:
+           lines: list[str], kinds: Counter, notes: list[str], kind: str, run_id: int, attempt: int) -> tuple[str, str]:
     title = f"{RUN_KINDS[kind]} did not pass at {sha[:12]}" + (f" (merge of #{pull})" if pull else "")
     merged = f"#{pull}" if pull else "none found for this commit"
     counts = ", ".join(f"{count} {kind}" for kind, count in sorted(kinds.items()))
     what = "A full run of `main`" if kind == "nightly-full-ci" else "A `harness` run of `main`"
-    body = [marker(sha), "", f"{what} did not pass: {summary}.", "",
+    body = [marker(sha), run_marker(run_id, attempt), "", f"{what} did not pass: {summary}.", "",
             f"- Commit: {sha}", f"- Merged pull request: {merged}",
             f"- Trigger: {TRIGGERS.get(event, 'unrecognised event')}", f"- Run: {run_url}", ""]
     if lines:
@@ -198,29 +184,173 @@ def run_jobs(repository: str, run_id: int, attempt: int) -> list:
     return jobs
 
 
-def open_issues(repository: str) -> list:
-    """Every open issue with the label; a read that keeps failing raises."""
-    issues = []
-    for page in count(1):
-        for delay in (*RETRY_DELAYS, None):
-            try:
-                batch = api("GET", f"/repos/{repository}/issues?state=open&labels={LABEL}&per_page=100&page={page}")
-                if not isinstance(batch, list):
-                    raise ValueError("Malformed issue listing")
-                break
-            except Exception:
-                if delay is None:
-                    raise
-                time.sleep(delay)
-        issues += batch
-        if len(batch) < 100:
-            return issues
+def read(path: str):
+    """A GET that is retried, and raises when it keeps failing."""
+    for delay in (*RETRY_DELAYS, None):
+        try:
+            return api("GET", path)
+        except Exception:
+            if delay is None:
+                raise
+            time.sleep(delay)
     raise AssertionError("unreachable")
 
 
-def should_report(branch: str, event: str, conclusion: str, workflow: str) -> bool:
-    """A run of main, started by a push, the schedule or a dispatch, of a reported workflow, that did not succeed."""
-    return branch == "main" and event in REPORTED_EVENTS and workflow in RUN_KINDS and conclusion != "success"
+def moment(value) -> datetime:
+    if not isinstance(value, str):
+        raise ValueError("A time is missing")
+    when = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    if when.tzinfo is None:
+        raise ValueError("A time has no zone")
+    return when
+
+
+def window_start(repository: str, now: datetime) -> datetime:
+    """The later of WINDOW ago and the observer's own creation: runs that finished before the observer existed
+    were reported, or not, by what came before it."""
+    created = moment(read(f"/repos/{repository}/actions/workflows/{OBSERVER}")["created_at"])
+    return max(now - WINDOW, created)
+
+
+def watched_attempts(repository: str, since: datetime) -> list[dict]:
+    """Every completed attempt of the watched workflows' runs on main created since `since`, earlier attempts of
+    re-run runs included. A listing that does not add up to its total raises."""
+    attempts = []
+    stamp = since.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    for workflow in WATCHED:
+        runs, total = [], None
+        for page in range(1, MAX_PAGES + 1):
+            query = urllib.parse.urlencode({"branch": "main", "status": "completed", "exclude_pull_requests": "true",
+                                            "created": f">={stamp}", "per_page": "100", "page": str(page)})
+            listing = read(f"/repos/{repository}/actions/workflows/{workflow}/runs?{query}")
+            batch, total = listing["workflow_runs"], listing["total_count"]
+            if not isinstance(batch, list) or not isinstance(total, int):
+                raise ValueError("Malformed workflow run listing")
+            runs += batch
+            if len(runs) >= total or len(batch) < 100:
+                break
+        else:
+            raise ValueError("Workflow run history is longer than the pages read")
+        if len(runs) != total:
+            raise ValueError("Workflow run listing is incomplete")
+        for run in runs:
+            latest = run.get("run_attempt", 1)
+            if not isinstance(latest, int) or isinstance(latest, bool) or latest < 1:
+                raise ValueError("Malformed run attempt")
+            attempts.append(run)
+            for number in range(1, latest):
+                attempts.append(read(f"/repos/{repository}/actions/runs/{int(run['id'])}/attempts/{number}"))
+    return attempts
+
+
+def reportable(attempt: dict, repository: str) -> bool:
+    """A completed attempt of a run of main, of this repository, started by a push, the schedule or a dispatch, of a
+    watched workflow, that did not succeed."""
+    head = attempt.get("head_repository")
+    return (attempt.get("head_branch") == "main" and attempt.get("event") in REPORTED_EVENTS
+            and attempt.get("name") in RUN_KINDS and attempt.get("status") == "completed"
+            and attempt.get("conclusion") not in (None, "success")
+            and (not isinstance(head, dict) or head.get("full_name") == repository))
+
+
+def nightly_issues(repository: str, since: datetime) -> list[dict]:
+    """Every `nightly` issue, open or closed, updated since `since`, with the run markers its body and comments
+    carry (`reported`). A read that keeps failing raises: without the markers a report could repeat."""
+    stamp = since.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    issues = []
+    for page in count(1):
+        batch = read(f"/repos/{repository}/issues?state=all&labels={LABEL}&since={stamp}&per_page=100&page={page}")
+        if not isinstance(batch, list):
+            raise ValueError("Malformed issue listing")
+        issues += [issue for issue in batch if isinstance(issue, dict) and "pull_request" not in issue
+                   and LABEL in label_names(issue) and isinstance(issue.get("number"), int)
+                   and not isinstance(issue["number"], bool)]
+        if len(batch) < 100 or page >= MAX_PAGES:
+            break
+    for issue in issues:
+        texts = [issue.get("body") or ""]
+        for page in count(1):
+            batch = read(f"/repos/{repository}/issues/{issue['number']}/comments?per_page=100&page={page}")
+            if not isinstance(batch, list):
+                raise ValueError("Malformed comment listing")
+            texts += [comment.get("body") or "" for comment in batch if isinstance(comment, dict)]
+            if len(batch) < 100 or page >= MAX_PAGES:
+                break
+        issue["reported"] = {(int(run), int(number)) for body in texts for run, number in RUN_MARKER.findall(body)}
+    return issues
+
+
+def place(attempt: dict, issues: list[dict]) -> tuple[str, int | None]:
+    """("comment", n) on the commit's oldest open issue; ("open", None) when it has none and no closed one, or the
+    attempt finished after its latest closure; ("closed", n) when it finished before that closure."""
+    sha = attempt["head_sha"]
+    mine = [issue for issue in issues if marker(sha) in (issue.get("body") or "")]
+    open_ones = [issue["number"] for issue in mine if issue.get("state") == "open"]
+    if open_ones:
+        return "comment", min(open_ones)
+    closed = [issue for issue in mine if issue.get("state") == "closed" and issue.get("closed_at")]
+    if closed:
+        latest = max(closed, key=lambda issue: moment(issue["closed_at"]))
+        if moment(attempt["updated_at"]) <= moment(latest["closed_at"]):
+            return "closed", latest["number"]
+    return "open", None
+
+
+def report_attempt(repository: str, attempt: dict, server: str) -> tuple[str, str, str]:
+    """(title, body, sha) of the report of one attempt."""
+    sha, run_id, number = attempt["head_sha"], int(attempt["id"]), int(attempt.get("run_attempt", 1))
+    if not isinstance(sha, str) or not SHA.fullmatch(sha):
+        raise ValueError("Unexpected commit identity")
+    run_url = f"{server}/{repository}/actions/runs/{run_id}/attempts/{number}"
+    conclusion = attempt.get("conclusion")
+    notes, lines, kinds = [], [], Counter()
+    try:
+        jobs = run_jobs(repository, run_id, number)
+    except Exception as exc:  # the issue is still filed, with the run link
+        notes.append(f"The job list could not be read ({type(exc).__name__}); see the run.")
+    else:
+        lines, kinds = job_lines(
+            jobs, lambda job: api("GET", f"/repos/{repository}/check-runs/{int(job['id'])}/annotations?per_page=50"),
+            f"{server}/{repository}/")
+        if not any(isinstance(job, dict) and job.get("status") == "completed" and job.get("conclusion") != "skipped"
+                   for job in jobs):
+            notes.append("No job ran: the run ended before any job started.")
+    pull = None
+    try:
+        pull = merged_pull_request(api("GET", f"/repos/{repository}/commits/{sha}/pulls?per_page=100"), sha)
+    except Exception:
+        pass
+    title, body = render(sha, attempt.get("event", ""), pull, f"the run concluded {text(conclusion)}", run_url,
+                         lines, kinds, notes, attempt["name"], run_id, number)
+    return title, body, sha
+
+
+def reconcile(repository: str, now: datetime, server: str = "https://github.com") -> dict:
+    """Report every reportable attempt not yet recorded. Returns what was done, for the log and the tests."""
+    since = window_start(repository, now)
+    issues = nightly_issues(repository, since)
+    reported = set().union(*(issue["reported"] for issue in issues)) if issues else set()
+    done = {"commented": [], "opened": [], "left_closed": []}
+    pending = [attempt for attempt in watched_attempts(repository, since) if reportable(attempt, repository)
+               and (int(attempt["id"]), int(attempt.get("run_attempt", 1))) not in reported]
+    for attempt in sorted(pending, key=lambda entry: (moment(entry["updated_at"]), entry["id"], entry.get("run_attempt", 1))):
+        key = (int(attempt["id"]), int(attempt.get("run_attempt", 1)))
+        action, number = place(attempt, issues)
+        if action == "closed":
+            done["left_closed"].append((key, number))
+            continue
+        title, body, sha = report_attempt(repository, attempt, server)
+        if action == "comment":
+            api("POST", f"/repos/{repository}/issues/{number}/comments", {"body": body})
+            done["commented"].append((key, number))
+        else:
+            created = api("POST", f"/repos/{repository}/issues", {"title": title, "body": body, "labels": [LABEL]})
+            if not isinstance(created, dict) or LABEL not in label_names(created):
+                raise RuntimeError(f"The issue was created without the {LABEL} label")
+            issues.append({**created, "state": "open", "body": body, "reported": {key}})
+            done["opened"].append((key, created.get("number")))
+        reported.add(key)
+    return done
 
 
 def verdict() -> int:
@@ -233,56 +363,17 @@ def verdict() -> int:
     return 1 if failed else 0
 
 
-def observe() -> int:
-    branch, event = os.environ.get("RUN_HEAD_BRANCH", ""), os.environ.get("RUN_EVENT", "")
-    conclusion, workflow = os.environ.get("RUN_CONCLUSION", "") or "unknown", os.environ.get("RUN_WORKFLOW", "")
-    if not should_report(branch, event, conclusion, workflow):
-        print(f"Nothing to report: {workflow or 'a run'} on {branch or '?'} ({event or '?'}) concluded {conclusion}.")
-        return 0
-    sha, repository = os.environ["RUN_HEAD_SHA"], os.environ["GITHUB_REPOSITORY"]
-    if not SHA.fullmatch(sha) or not REPOSITORY.fullmatch(repository):
-        raise ValueError("Unexpected commit or repository identity")
-    run_id, attempt = int(os.environ["RUN_ID"]), int(os.environ.get("RUN_ATTEMPT") or "1")
-    server = os.environ.get("GITHUB_SERVER_URL", "https://github.com")
-    run_url = f"{server}/{repository}/actions/runs/{run_id}/attempts/{attempt}"
-    summary = f"the run concluded {text(conclusion)}"
-    notes, lines, kinds = [], [], Counter()
-    try:
-        lines, kinds = job_lines(
-            run_jobs(repository, run_id, attempt),
-            lambda job: api("GET", f"/repos/{repository}/check-runs/{int(job['id'])}/annotations?per_page=50"),
-            f"{server}/{repository}/")
-    except Exception as exc:  # the issue is still filed, with the run link
-        notes.append(f"The job list could not be read ({type(exc).__name__}); see the run.")
-    if not lines and conclusion == "cancelled":
-        notes.append("No job ran: the run was cancelled before it started.")
-    pull = None
-    try:
-        pull = merged_pull_request(api("GET", f"/repos/{repository}/commits/{sha}/pulls?per_page=100"), sha)
-    except Exception:
-        pass
-    try:
-        issues = open_issues(repository)
-    except Exception as exc:  # after the retries, a possible duplicate is better than an unreported failure
-        issues = []
-        notes.append(f"Open `{LABEL}` issues could not be listed ({type(exc).__name__}); this may repeat one.")
-    action, number = decide(True, sha, issues)
-    title, body = render(sha, event, pull, summary, run_url, lines, kinds, notes, workflow)
-    if action == "comment":
-        api("POST", f"/repos/{repository}/issues/{number}/comments", {"body": body})
-        print(f"Commented on open {LABEL} issue #{number} for {sha}.")
-        return 0
-    created = api("POST", f"/repos/{repository}/issues", {"title": title, "body": body, "labels": [LABEL]})
-    if not isinstance(created, dict) or LABEL not in label_names(created):
-        raise RuntimeError(f"The issue was created without the {LABEL} label")
-    print(f"Opened {LABEL} issue #{created.get('number')} for {sha}.")
-    return 0
-
-
 def main(argv: list[str] = ()) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("command", choices=("verdict", "observe"))
-    return verdict() if parser.parse_args(list(argv)).command == "verdict" else observe()
+    parser.add_argument("command", choices=("verdict", "reconcile"))
+    if parser.parse_args(list(argv)).command == "verdict":
+        return verdict()
+    repository = os.environ["GITHUB_REPOSITORY"]
+    if not REPOSITORY.fullmatch(repository):
+        raise ValueError("Unexpected repository identity")
+    done = reconcile(repository, datetime.now(timezone.utc), os.environ.get("GITHUB_SERVER_URL", "https://github.com"))
+    print(json.dumps(done))
+    return 0
 
 
 if __name__ == "__main__":

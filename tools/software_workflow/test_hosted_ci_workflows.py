@@ -71,12 +71,15 @@ def test_harness_runs_no_product_test_suite_and_calls_no_workflow():
     assert jobs['desktop-rust']['runs-on'] == 'macos-26'
     assert by_name['desktop-rust']['Compile-check the desktop host and its tests']['run'] == (
         'cargo check --locked --tests --manifest-path apps/desktop/src-tauri/Cargo.toml')
-    assert by_name['crate-check']['Compile-check the headless runner and every other crate the change touches']['run'] == (
-        'python3 tools/ci/crate_check.py --event "$EVENT" --base "$BASE_SHA" --head "$HEAD_SHA" --run')
+    assert by_name['crate-check']['Compile-check every crate']['run'] == 'python3 tools/ci/crate_check.py --run'
 
 
 def test_every_checkout_is_the_candidate_and_build_jobs_leave_out_execution():
-    """REQ-013: product jobs check out the tree without `execution/`; the scans that read it have the whole tree."""
+    """REQ-013: the build jobs check out the tree without `execution/` and without document-route Markdown; the scans
+    that read them have the whole tree."""
+    import sys
+    sys.path.insert(0, str(ROOT / 'tools/software_workflow'))
+    from documentation_ci import BUILD_SPARSE_CHECKOUT
     jobs = workflow('governance-harness.yml')['jobs']
     for name, job in jobs.items():
         [checkout] = [s for s in job['steps'] if str(s.get('uses', '')).startswith('actions/checkout@')]
@@ -84,7 +87,10 @@ def test_every_checkout_is_the_candidate_and_build_jobs_leave_out_execution():
         assert checkout['with']['ref'] == expected, name
         sparse = checkout['with'].get('sparse-checkout', '').split()
         if name in ('desktop-build', 'desktop-rust', 'crate-check'):
-            assert sparse == ['/*', '!/execution/'] and checkout['with']['sparse-checkout-cone-mode'] == 'false', name
+            # Exactly the patterns the route rule is tested against (test_documentation_ci.py), so a build that reads
+            # execution/ or document-route Markdown fails in the pull request that adds the reader.
+            assert sparse == list(BUILD_SPARSE_CHECKOUT), name
+            assert checkout['with']['sparse-checkout-cone-mode'] == 'false', name
         elif name in ('changes', 'safety'):
             assert sparse == [], name
 
@@ -217,7 +223,8 @@ def test_the_windows_workflows_leave_pull_requests_and_run_with_the_nightly():
         assert config['on']['workflow_call'] == '' and config['on']['workflow_dispatch'] == ''
         assert 'harness' not in name and 'pull_request' not in (ROOT / '.github/workflows' / name).read_text()
         job = called[name]
-        assert nightly[job]['needs'] == 'changed' and nightly[job]['if'] == "needs.changed.outputs.run == 'true'"
+        # Every night, whatever ran before: no job is conditional.
+        assert 'needs' not in nightly[job] and 'if' not in nightly[job]
         assert job in nightly['verdict']['needs']
     assert 'harness' not in ''.join(called.values())
 
@@ -229,27 +236,28 @@ def test_full_runs_of_main_reuse_the_product_workflow_and_carry_the_regressions(
     assert nightly['permissions'] == {'contents': 'read'}
     jobs = nightly['jobs']
     windows = {f"windows-{name[len('piping-windows-'):-4]}" for name in WINDOWS}
-    assert set(jobs) == {'changed', 'full-suite', 'repository-regressions', 'verdict', *windows}
+    assert set(jobs) == {'full-suite', 'repository-regressions', 'verdict', *windows}
     # Neither the job ids nor the check names can be taken for the required `harness` context.
     for job_id, job in jobs.items():
         assert 'harness' not in job_id.lower() and 'harness' not in job.get('name', '').lower()
         assert '${{' not in job.get('name', '')
-    assert jobs['changed']['permissions'] == {'contents': 'read', 'actions': 'read'}
-    [gate] = [s for s in jobs['changed']['steps'] if s.get('id') == 'decide']
-    assert gate['env'] == {'GH_TOKEN': '${{ github.token }}', 'EVENT': '${{ github.event_name }}', 'SHA': '${{ github.sha }}'}
-    assert gate['run'] == ('python3 tools/software_workflow/nightly_ci.py --event "$EVENT" --sha "$SHA" '
-                           '--workflow nightly-full-ci.yml')
-    assert jobs['changed']['outputs']['run'] == '${{ steps.decide.outputs.run }}'
+    # Every night, whatever ran before (round-2 decision): no change check, no skip, no condition but the verdict's.
+    assert not (ROOT / 'tools/software_workflow/nightly_ci.py').exists()
+    for job_id, job in jobs.items():
+        assert 'if' not in job or job_id == 'verdict', job_id
+        assert 'needs' not in job or job_id == 'verdict', job_id
     full = jobs['full-suite']
-    assert full['needs'] == 'changed'
-    assert full['if'] == "needs.changed.outputs.run == 'true'"
     # Reuse, not copies: the product workflow with full selection; the regressions job runs the routing suite.
     assert full['uses'] == './.github/workflows/piping-desktop-e2e.yml'
     assert full['with'] == {'repository-checks-run': 'true'}
     assert 'steps' not in full and 'permissions' not in full and 'secrets' not in full
     regressions = jobs['repository-regressions']
-    assert regressions['needs'] == 'changed' and regressions['if'] == "needs.changed.outputs.run == 'true'"
     assert [s['run'] for s in regressions['steps'] if 'run' in s][-1] == 'python3 tools/ci/repository_checks.py --regressions'
+    # The nightly's checkouts are whole: its tests read documents.
+    for job in jobs.values():
+        for step in job.get('steps', []):
+            if str(step.get('uses', '')).startswith('actions/checkout@'):
+                assert 'sparse-checkout-cone-mode' not in step['with']
     # The broad matrix runs on the full run's events and not on candidates.
     matrix = workflow('piping-desktop-e2e.yml')['jobs']['browser-matrix']['if']
     for event in ('schedule', 'workflow_dispatch'):
@@ -274,45 +282,39 @@ def test_the_full_run_s_verdict_is_a_read_only_job_that_fails_the_run():
                     'run': 'python3 tools/software_workflow/nightly_report.py verdict'}
 
 
-def test_main_watch_reports_from_the_default_branch_and_is_the_only_writer():
-    """Round-1 findings T4 and T6: the report is made by a `workflow_run` observer, which GitHub runs from the
-    default branch's file and code; it takes the commit, run and attempt from the event and never checks out the
-    reported run's head. No other workflow can write an issue."""
+def test_main_watch_reconciles_from_the_default_branch_and_is_the_only_writer():
+    """Round-1 findings T4 and T6, round-2 decision: the report is made by an observer that GitHub runs from the
+    default branch's file and code. It reconciles every run of main from the history, so whichever of its runs
+    survives the single concurrency group reports everything, and the hourly schedule reports a run whose own
+    event never came (test_nightly_report.py). No other workflow can write an issue."""
     watch = workflow('main-watch.yml')
     names = {workflow(name)['name'] for name in ('governance-harness.yml', 'nightly-full-ci.yml')}
-    assert watch['on'] == {'workflow_run': {'workflows': sorted(names), 'types': ['completed']}}
+    assert watch['on']['workflow_run'] == {'workflows': sorted(names), 'types': ['completed']}
+    assert set(watch['on']) == {'workflow_run', 'schedule', 'workflow_dispatch'}
+    assert watch['on']['schedule'] == [{'cron': '23 * * * *'}]
     assert set(watch['on']['workflow_run']['workflows']) == set(REPORT_KINDS)
     assert watch['permissions'] == {'contents': 'read'}
+    assert watch['concurrency'] == {'group': 'main-watch', 'cancel-in-progress': 'false'}
     [(job_id, report)] = watch['jobs'].items()
+    assert 'concurrency' not in report
     assert report['permissions'] == {'contents': 'read', 'actions': 'read', 'checks': 'read', 'pull-requests': 'read',
                                      'issues': 'write'}
-    assert report['concurrency'] == {'group': 'nightly-report-${{ github.event.workflow_run.head_sha }}',
-                                     'cancel-in-progress': 'false'}
     [checkout] = [s for s in report['steps'] if str(s.get('uses', '')).startswith('actions/checkout@')]
-    assert checkout['with']['ref'] == '${{ github.sha }}'  # the default branch's last commit, for workflow_run
+    assert checkout['with']['ref'] == '${{ github.sha }}'  # the default branch's last commit
     [step] = [s for s in report['steps'] if 'run' in s]
-    assert step['run'] == 'python3 tools/software_workflow/nightly_report.py observe'
-    event = 'github.event.workflow_run.'
-    assert step['env'] == {'GH_TOKEN': '${{ github.token }}', 'RUN_ID': f'${{{{ {event}id }}}}',
-                           'RUN_ATTEMPT': f'${{{{ {event}run_attempt }}}}', 'RUN_HEAD_SHA': f'${{{{ {event}head_sha }}}}',
-                           'RUN_HEAD_BRANCH': f'${{{{ {event}head_branch }}}}', 'RUN_EVENT': f'${{{{ {event}event }}}}',
-                           'RUN_CONCLUSION': f'${{{{ {event}conclusion }}}}', 'RUN_WORKFLOW': f'${{{{ {event}name }}}}'}
+    assert step == {'name': step['name'], 'env': {'GH_TOKEN': '${{ github.token }}'},
+                    'run': 'python3 tools/software_workflow/nightly_report.py reconcile'}
     text = (ROOT / '.github/workflows/main-watch.yml').read_text()
-    assert 'head_sha' not in str(checkout) and 'secrets.' not in text and 'write-all' not in text
-    # Its condition, evaluated for invented completed runs, agrees with the reporter's own rule.
+    assert 'head_sha' not in text and 'secrets.' not in text and 'write-all' not in text
+    for event, branch, starts in (('workflow_run', 'main', True), ('workflow_run', 'feature', False),
+                                  ('schedule', None, True), ('workflow_dispatch', None, True)):
+        assert bool(expression(report['if'], {'github.event_name': event,
+                                              'github.event.workflow_run.head_branch': branch})) == starts
     import sys
     sys.path.insert(0, str(ROOT / 'tools/software_workflow'))
     import nightly_report
-    for branch in ('main', 'feature'):
-        for kind in ('push', 'schedule', 'workflow_dispatch', 'pull_request', 'pull_request_target', 'merge_group'):
-            for conclusion in ('success', 'failure', 'cancelled', 'timed_out', 'startup_failure', 'action_required', None):
-                context = {f'{event}head_branch': branch, f'{event}event': kind, f'{event}conclusion': conclusion}
-                starts = bool(expression(' '.join(report['if'].split()), {f'github.event.workflow_run.{k[len(event):]}': v
-                                                                          for k, v in context.items()}))
-                assert starts == (branch == 'main' and kind in ('push', 'schedule', 'workflow_dispatch')
-                                  and conclusion != 'success'), (branch, kind, conclusion)
-                for name in names:
-                    assert nightly_report.should_report(branch, kind, conclusion or 'unknown', name) == starts
+    assert set(nightly_report.WATCHED.values()) == names
+    assert {f'{name}.yml' for name in names} == set(nightly_report.WATCHED)
     # Nothing else holds a write permission.
     for path in sorted((ROOT / '.github/workflows').glob('*.yml')):
         if path.name == 'main-watch.yml':
@@ -321,7 +323,7 @@ def test_main_watch_reports_from_the_default_branch_and_is_the_only_writer():
         holders = [config.get('permissions', {})] + [job.get('permissions', {}) for job in config['jobs'].values()]
         assert all(set(held.values()) <= {'read'} for held in holders if isinstance(held, dict)), path.name
         assert 'issues: write' not in path.read_text(), path.name
-    # No expression reaches a shell in the full run or harness.
+    # No expression reaches a shell in the full run, harness or the observer.
     for name in ('nightly-full-ci.yml', 'governance-harness.yml', 'main-watch.yml'):
         for job in workflow(name)['jobs'].values():
             for entry in job.get('steps', []):

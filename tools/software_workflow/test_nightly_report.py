@@ -1,8 +1,12 @@
-"""A run of main that did not pass (the full run, or `harness`) yields one open `nightly` issue for its commit; a
-pass yields none (DEL-10-04 REQ-019, AC-017, VER-013). The expected verdicts and issues are written from REQ-019
-for invented job results and `workflow_run` events; main-watch.yml acts on real ones only once it is on main."""
+"""The verdict of a full run of main, and the reconciled reporting of every run of main that did not pass, through
+one open `nightly` issue per commit (DEL-10-04 REQ-019, AC-017, VER-013). The expected verdicts and issues are
+written from REQ-019 for invented job results and invented GitHub histories; main-watch.yml acts on real ones only
+once it is on main."""
+from datetime import datetime, timedelta, timezone
 import json
 from pathlib import Path
+import re
+from urllib.parse import parse_qs, urlsplit
 
 import pytest
 
@@ -11,20 +15,14 @@ import nightly_report
 A, B = "a" * 40, "b" * 40
 ROOT = Path(__file__).resolve().parents[2]
 REPO = "o/r"
+NOW = datetime(2026, 12, 1, 12, 0, tzinfo=timezone.utc)
 TIMED_OUT = [{"annotation_level": "failure", "message": "The job has exceeded the maximum execution time of 1h30m0s"}]
 CANCELLED = [{"annotation_level": "failure", "message": "The operation was canceled."}]
 
 
-def needs(gate="success", run="true", suite="success", siblings=None):
-    """The full run's job results; the jobs beside the suite succeed with it, or skip with it."""
-    sibling = siblings or ("skipped" if suite == "skipped" and run == "false" else "success")
-    return {"changed": {"result": gate, "outputs": {"run": run}}, "full-suite": {"result": suite, "outputs": {}},
-            **{name: {"result": sibling} for name in nightly_report.SIBLINGS}}
-
-
-def issue(number, sha, **changes):
-    return {"number": number, "state": "open", "labels": [{"name": "nightly"}],
-            "body": f"{nightly_report.marker(sha)}\n\ntext", **changes}
+def needs(**results):
+    """The full run's job results: every job succeeded, unless named otherwise."""
+    return {name: {"result": results.get(name.replace("-", "_"), "success")} for name in nightly_report.FULL_RUN_JOBS}
 
 
 def job(name, conclusion, steps=(), job_id=1, status="completed", took=10):
@@ -34,27 +32,255 @@ def job(name, conclusion, steps=(), job_id=1, status="completed", took=10):
             "steps": [{"name": step, "conclusion": result} for step, result in steps]}
 
 
-def test_only_a_suite_that_ran_and_passed_or_a_scheduled_skip_is_a_pass():
-    assert nightly_report.outcome(needs())[0] is False
-    assert nightly_report.outcome(needs(run="false", suite="skipped"))[0] is False
-    for failing in (needs(suite="failure"), needs(suite="cancelled"), needs(suite="timed_out"),
-                    # Selected coverage that never ran is not a pass.
-                    needs(suite="skipped"), needs(run="false", suite="success"), needs(run=""),
-                    needs(gate="failure", run="", suite="skipped"), needs(gate="cancelled", run="", suite="skipped"),
-                    # Unreadable results report rather than stay silent.
-                    None, [], "x", {}, {"changed": {"result": "success"}}, {"changed": None, "full-suite": None}):
-        assert nightly_report.outcome(failing)[0] is True, failing
+def test_every_job_of_the_full_run_is_required_to_have_succeeded():
+    """Round-2 decision: no skip, so a skipped job is not a pass; each job is required by name (finding T5b)."""
+    assert nightly_report.outcome(needs()) == (False, "every job of the full run succeeded")
+    for name in nightly_report.FULL_RUN_JOBS:
+        for result in ("failure", "cancelled", "skipped", "timed_out", None):
+            failed, summary = nightly_report.outcome(needs(**{name.replace("-", "_"): result}))
+            assert failed and name in summary, (name, result)
+        missing = needs()
+        del missing[name]
+        assert nightly_report.outcome(missing) == (True, "the job results could not be read")
+    for unreadable in (None, [], "x", {}):
+        assert nightly_report.outcome(unreadable)[0] is True
+    text = (ROOT / ".github/workflows/nightly-full-ci.yml").read_text()
+    jobs = {line[2:-1] for line in text[text.index("\njobs:\n"):].splitlines() if re.fullmatch(r"  [a-z-]+:", line)}
+    assert jobs == {*nightly_report.FULL_RUN_JOBS, "verdict"}
 
 
-def test_a_failure_opens_one_issue_per_commit_and_comments_on_it_afterwards():
-    assert nightly_report.decide(False, A, [issue(3, A)]) == ("none", None)
-    assert nightly_report.decide(True, A, []) == ("open", None)
-    assert nightly_report.decide(True, A, [issue(3, A)]) == ("comment", 3)
-    assert nightly_report.decide(True, A, [issue(9, A), issue(4, A), issue(2, B)]) == ("comment", 4)
-    # Another commit's issue, a closed or unlabelled one, a pull request or a malformed listing is not this commit's open issue.
-    for other in ([issue(3, B)], [issue(3, A, state="closed")], [issue(3, A, labels=[])], [issue(3, A, pull_request={})],
-                  [issue(True, A)], [issue("3", A)], [issue(3, A, body=None)], ["x", None], None, {"message": "Not Found"}):
-        assert nightly_report.decide(True, A, other) == ("open", None), other
+def test_the_verdict_step_fails_the_run_unless_it_passed(monkeypatch):
+    for results, code in ((needs(), 0), (needs(full_suite="failure"), 1), (needs(full_suite="skipped"), 1),
+                          (needs(windows_core="cancelled"), 1), ("not json", 1), ({}, 1)):
+        monkeypatch.setenv("RESULTS", results if isinstance(results, str) else json.dumps(results))
+        assert nightly_report.main(["verdict"]) == code, results
+
+
+def at(hours):
+    """A time `hours` before NOW."""
+    return (NOW - timedelta(hours=hours)).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def run(run_id, conclusion="failure", sha=A, workflow="governance-harness", event="push", branch="main", attempt=1,
+        finished=5, repository=REPO):
+    return {"id": run_id, "run_attempt": attempt, "name": workflow, "head_sha": sha, "head_branch": branch,
+            "event": event, "status": "completed", "conclusion": conclusion, "created_at": at(finished + 1),
+            "updated_at": at(finished), "head_repository": {"full_name": repository}}
+
+
+class History:
+    """An invented GitHub: the watched workflows' runs (with earlier attempts of re-runs), the `nightly` issues with
+    their comments, and the writes made. Unknown paths fail the test."""
+
+    def __init__(self, runs=(), attempts=None, issues=(), comments=None, jobs=None, observer_created=at(24 * 60),
+                 fail=()):
+        self.runs, self.attempts = list(runs), dict(attempts or {})
+        self.issues, self.comments = [dict(entry) for entry in issues], {k: list(v) for k, v in (comments or {}).items()}
+        self.jobs, self.observer_created, self.fail = jobs or {}, observer_created, set(fail)
+        self.writes, self.reads = [], []
+
+    def __call__(self, method, path, payload=None):
+        for name in self.fail:
+            if name in path:
+                raise OSError("unavailable")
+        if method == "POST":
+            self.writes.append((path, payload))
+            if path.endswith("/issues"):
+                created = {"number": 100 + len(self.writes), "state": "open", "body": payload["body"],
+                           "labels": [{"name": name} for name in payload["labels"]]}
+                self.issues.append(created)
+                return created
+            number = int(path.split("/issues/")[1].split("/")[0])
+            self.comments.setdefault(number, []).append({"body": payload["body"]})
+            return {"id": 1}
+        self.reads.append(path)
+        url = urlsplit(path)
+        query = {key: values[0] for key, values in parse_qs(url.query).items()}
+        if url.path == f"/repos/{REPO}/actions/workflows/main-watch.yml":
+            return {"created_at": self.observer_created}
+        if re.fullmatch(rf"/repos/{REPO}/actions/workflows/[\w.-]+\.yml/runs", url.path):
+            name = nightly_report.WATCHED[url.path.split("/")[-2]]
+            assert query["branch"] == "main" and query["status"] == "completed" and query["created"].startswith(">=")
+            since = query["created"][2:]
+            listed = [entry for entry in self.runs if entry["name"] == name and entry["head_branch"] == "main"
+                      and entry["created_at"] >= since]
+            page = int(query["page"])
+            return {"total_count": len(listed), "workflow_runs": listed[(page - 1) * 100:page * 100]}
+        match = re.fullmatch(rf"/repos/{REPO}/actions/runs/(\d+)/attempts/(\d+)", url.path)
+        if match:
+            return self.attempts[(int(match.group(1)), int(match.group(2)))]
+        match = re.fullmatch(rf"/repos/{REPO}/actions/runs/(\d+)/attempts/(\d+)/jobs", url.path)
+        if match:
+            return {"jobs": self.jobs.get((int(match.group(1)), int(match.group(2))), [])}
+        if url.path == f"/repos/{REPO}/issues":
+            assert query["state"] == "all" and query["labels"] == "nightly"
+            return [entry for entry in self.issues if entry.get("updated_at", at(0)) >= query["since"]][
+                (int(query["page"]) - 1) * 100:int(query["page"]) * 100]
+        match = re.fullmatch(rf"/repos/{REPO}/issues/(\d+)/comments", url.path)
+        if match:
+            return self.comments.get(int(match.group(1)), [])[(int(query["page"]) - 1) * 100:int(query["page"]) * 100]
+        if url.path.endswith("/annotations"):
+            return TIMED_OUT
+        if url.path.endswith("/pulls"):
+            return []
+        raise AssertionError(path)
+
+
+def reconcile(monkeypatch, history):
+    monkeypatch.setattr(nightly_report, "api", history)
+    monkeypatch.setattr(nightly_report, "RETRY_DELAYS", (0, 0))
+    return nightly_report.reconcile(REPO, NOW)
+
+
+def commit_issue(number, sha, state="open", closed=None, runs=()):
+    body = "\n".join([nightly_report.marker(sha), *(nightly_report.run_marker(*key) for key in runs), "", "text"])
+    return {"number": number, "state": state, "labels": [{"name": "nightly"}], "body": body, "closed_at": closed,
+            "updated_at": closed or at(1)}
+
+
+def test_three_failures_at_one_commit_are_all_reported_to_its_one_issue(monkeypatch):
+    history = History(runs=[run(1, finished=9), run(2, "cancelled", workflow="nightly-full-ci", event="schedule", finished=8),
+                            run(3, "timed_out", event="workflow_dispatch", finished=7)])
+    done = reconcile(monkeypatch, history)
+    assert [path for path, _ in history.writes] == ["/repos/o/r/issues", "/repos/o/r/issues/101/comments",
+                                                    "/repos/o/r/issues/101/comments"]
+    bodies = [payload["body"] for _, payload in history.writes]
+    for key, body in zip(((1, 1), (2, 1), (3, 1)), bodies):
+        assert nightly_report.run_marker(*key) in body and f"- Commit: {A}" in body
+    assert history.writes[0][1]["labels"] == ["nightly"] and history.writes[0][1]["title"].startswith("harness on main")
+    assert done == {"opened": [((1, 1), 101)], "commented": [((2, 1), 101), ((3, 1), 101)], "left_closed": []}
+
+
+def test_a_re_run_of_the_observer_writes_nothing_new(monkeypatch):
+    history = History(runs=[run(1), run(2, sha=B)])
+    reconcile(monkeypatch, history)
+    first = len(history.writes)
+    assert first == 2
+    reconcile(monkeypatch, history)
+    assert len(history.writes) == first
+
+
+def test_a_run_whose_event_never_arrived_is_reported_by_the_scheduled_reconciliation(monkeypatch):
+    """Whatever woke the observer, it reports from the history: a run cancelled before it started, with no job and
+    no `workflow_run` event of its own, is in the listing and is reported."""
+    history = History(runs=[run(5, "cancelled")], jobs={(5, 1): []})
+    reconcile(monkeypatch, history)
+    [(path, payload)] = history.writes
+    assert "the run concluded `cancelled`" in payload["body"]
+    assert "No job ran: the run ended before any job started." in payload["body"]
+
+
+def test_a_failed_job_lookup_says_so_and_does_not_claim_no_job_ran(monkeypatch):
+    """Round-2 finding: the reporter said "No job ran" when the jobs lookup had failed."""
+    history = History(runs=[run(6, "cancelled")], fail={"/jobs"})
+    reconcile(monkeypatch, history)
+    [(_, payload)] = history.writes
+    assert "The job list could not be read (OSError)" in payload["body"]
+    assert "No job ran" not in payload["body"]
+
+
+def test_every_attempt_of_a_re_run_run_is_reported_once(monkeypatch):
+    """A run that failed and was re-run and passed: its failed first attempt is still reported."""
+    history = History(runs=[run(7, "success", attempt=2, finished=2)], attempts={(7, 1): run(7, "failure", finished=4)})
+    reconcile(monkeypatch, history)
+    [(_, payload)] = history.writes
+    assert nightly_report.run_marker(7, 1) in payload["body"]
+    assert "/attempts/1" in payload["body"]
+
+
+@pytest.mark.parametrize("entry", [
+    run(10, "success"),
+    run(11, branch="feature"),
+    run(12, event="pull_request"),
+    run(13, repository="someone/fork"),
+    run(14, workflow="other"),
+    {**run(15), "status": "in_progress", "conclusion": None},
+])
+def test_a_successful_branch_fork_or_unfinished_run_produces_no_write(monkeypatch, entry):
+    history = History(runs=[entry])
+    reconcile(monkeypatch, history)
+    assert history.writes == []
+
+
+def test_a_closed_issue_is_not_disturbed_by_older_runs_and_a_later_failure_opens_a_new_one(monkeypatch):
+    """Agent 0 closed the matter of commit A: an attempt that finished before the closure is left alone, though no
+    marker records it; one that finished after it is a new matter."""
+    closed = commit_issue(50, A, state="closed", closed=at(6), runs=[(20, 1)])
+    history = History(runs=[run(20, finished=10), run(21, finished=8), run(22, finished=3)], issues=[closed])
+    done = reconcile(monkeypatch, history)
+    assert done["left_closed"] == [((21, 1), 50)]
+    [(path, payload)] = history.writes
+    assert path == "/repos/o/r/issues" and nightly_report.run_marker(22, 1) in payload["body"]
+    assert history.issues[0]["state"] == "closed"  # never reopened
+
+
+def test_a_report_recorded_in_a_comment_is_not_repeated_and_an_open_issue_takes_new_failures(monkeypatch):
+    issue = commit_issue(60, A)
+    history = History(runs=[run(30, finished=5), run(31, finished=2)], issues=[issue],
+                      comments={60: [{"body": f"earlier\n{nightly_report.run_marker(30, 1)}"}]})
+    reconcile(monkeypatch, history)
+    assert [path for path, _ in history.writes] == ["/repos/o/r/issues/60/comments"]
+    assert nightly_report.run_marker(31, 1) in history.writes[0][1]["body"]
+
+
+def test_the_window_starts_no_earlier_than_the_observer_itself(monkeypatch):
+    """Runs that finished before main-watch.yml existed were reported, or not, by what came before it."""
+    history = History(runs=[run(40, finished=72), run(41, finished=10)], observer_created=at(48))
+    reconcile(monkeypatch, history)
+    assert [nightly_report.run_marker(41, 1) in payload["body"] for _, payload in history.writes] == [True]
+    window = History(observer_created=at(24 * 90))
+    monkeypatch.setattr(nightly_report, "api", window)
+    assert nightly_report.window_start(REPO, NOW) == NOW - nightly_report.WINDOW
+
+
+def test_an_unreadable_history_or_issue_list_fails_rather_than_risking_a_repeat(monkeypatch):
+    for broken in ("/issues?", "/comments", "/runs?", "main-watch.yml"):
+        history = History(runs=[run(1)], issues=[commit_issue(9, B)], fail={broken})
+        with pytest.raises(Exception):
+            reconcile(monkeypatch, history)
+        assert history.writes == []
+    # A listing that does not add up to its total fails too.
+    history = History(runs=[run(1)])
+    original = history.__call__
+
+    def short(method, path, payload=None):
+        answer = original(method, path, payload)
+        if "/runs?" in path:
+            return {**answer, "total_count": answer["total_count"] + 1}
+        return answer
+    monkeypatch.setattr(nightly_report, "api", short)
+    with pytest.raises(ValueError):
+        nightly_report.reconcile(REPO, NOW)
+
+
+def test_a_dropped_label_or_a_failed_write_fails_the_job(monkeypatch):
+    class Unlabelled(History):
+        def __call__(self, method, path, payload=None):
+            created = super().__call__(method, path, payload)
+            return {**created, "labels": []} if method == "POST" and path.endswith("/issues") else created
+    with pytest.raises(RuntimeError):
+        reconcile(monkeypatch, Unlabelled(runs=[run(1)]))
+
+    class Refused(History):
+        def __call__(self, method, path, payload=None):
+            if method == "POST":
+                raise OSError("403")
+            return super().__call__(method, path, payload)
+    with pytest.raises(OSError):
+        reconcile(monkeypatch, Refused(runs=[run(1)]))
+
+
+def test_the_issue_names_the_commit_the_failing_job_and_the_run(monkeypatch):
+    jobs = [job("Route and document checks", "success"),
+            job("Desktop type-check and build", "failure", [("Type-check and build the desktop (tsc -b, vite build)", "failure")], job_id=2)]
+    history = History(runs=[run(8)], jobs={(8, 1): jobs})
+    reconcile(monkeypatch, history)
+    [(_, payload)] = history.writes
+    body = payload["body"]
+    assert payload["title"] == f"harness on main did not pass at {A[:12]}"
+    assert f"- Commit: {A}\n" in body and "- Trigger: push to main\n" in body
+    assert "- Run: https://github.com/o/r/actions/runs/8/attempts/1\n" in body
+    assert "- `Desktop type-check and build` failed in step `Type-check and build the desktop (tsc -b, vite build)`" in body
 
 
 def test_a_stopped_job_is_named_as_timed_out_or_cancelled_and_not_as_a_failed_test():
@@ -97,238 +323,3 @@ def test_the_merged_pull_request_is_the_one_whose_merge_commit_is_the_head():
         assert nightly_report.merged_pull_request(none, A) is None
 
 
-class Api:
-    """The API as the report uses it, recording every write."""
-
-    def __init__(self, issues=(), jobs=(), pulls=(), fail=(), flaky=0):
-        self.issues, self.jobs, self.pulls, self.fail = list(issues), list(jobs), list(pulls), set(fail)
-        self.flaky = flaky
-        self.calls, self.writes = [], []
-
-    def __call__(self, method, path, payload=None):
-        self.calls.append((method, path))
-        for name in self.fail:
-            if name in path and method == "GET":
-                raise OSError("unavailable")
-        if method == "POST":
-            self.writes.append((path, payload))
-            if path.endswith("/issues"):
-                created = {"number": 50 + len(self.writes), "state": "open", "body": payload["body"],
-                           "labels": [{"name": name} for name in payload["labels"]]}
-                self.issues.append(created)
-                return created
-            return {"id": 1}
-        if "/jobs?" in path:
-            return {"jobs": self.jobs}
-        if "/annotations" in path:
-            return TIMED_OUT
-        if path.endswith("/pulls?per_page=100"):
-            return self.pulls
-        if "/issues?" in path:
-            assert "state=open" in path and "labels=nightly" in path
-            if self.flaky:
-                self.flaky -= 1
-                raise OSError("unavailable")
-            page = int(path.rsplit("page=", 1)[1])
-            return [entry for entry in self.issues if entry["state"] == "open"][(page - 1) * 100:page * 100]
-        raise AssertionError(path)
-
-
-def report(monkeypatch, tmp_path, api, results=None, event="schedule", branch="main", sha=A, attempt="1",
-           workflow="nightly-full-ci", conclusion=None):
-    """main-watch.yml's step for an invented completed run. `results` stands for the run's job results: the
-    run's conclusion is what the full run's verdict job (or `harness`) gives them, unless `conclusion` says."""
-    if conclusion is None:
-        conclusion = "success" if not nightly_report.outcome(results)[0] else (
-            "cancelled" if isinstance(results, dict) and "cancelled" in json.dumps(results) else "failure")
-    for name, value in {"RUN_HEAD_BRANCH": branch, "RUN_HEAD_SHA": sha, "GITHUB_REPOSITORY": REPO, "RUN_ID": "7",
-                        "RUN_ATTEMPT": attempt, "RUN_EVENT": event, "RUN_CONCLUSION": conclusion,
-                        "RUN_WORKFLOW": workflow, "GH_TOKEN": "t", "GITHUB_SERVER_URL": "https://github.com"}.items():
-        monkeypatch.setenv(name, value)
-    monkeypatch.setattr(nightly_report, "api", api)
-    assert nightly_report.main(["observe"]) == 0
-    return api
-
-
-def test_a_passing_or_skipped_run_reports_nothing_and_calls_nothing(monkeypatch, tmp_path):
-    for results in (needs(), needs(run="false", suite="skipped")):
-        for event in ("schedule", "workflow_dispatch"):
-            api = report(monkeypatch, tmp_path, Api(issues=[issue(3, A)]), results, event=event)
-            assert api.calls == []
-
-
-@pytest.mark.parametrize("event", ["schedule", "workflow_dispatch"])
-@pytest.mark.parametrize("suite", ["failure", "cancelled", "timed_out", "skipped"])
-def test_a_failed_cancelled_or_timed_out_run_opens_one_issue_then_comments(monkeypatch, tmp_path, event, suite):
-    jobs = [job("Full run change check", "success"),
-            job("Full suite of main / Desktop Rust (src-tauri)", "cancelled", job_id=2, took=59),
-            job("Full suite of main / Python product contracts (2/4)", "failure", [("Selected tests", "failure")], job_id=3),
-            job("Full run report", None, status="in_progress", job_id=4)]
-    api = Api(jobs=jobs, pulls=[{"number": 220, "merge_commit_sha": A, "merged_at": "t"}])
-    report(monkeypatch, tmp_path, api, needs(suite=suite), event=event)
-    [(path, payload)] = api.writes
-    assert path == "/repos/o/r/issues" and payload["labels"] == ["nightly"]
-    assert payload["title"] == f"Full run of main did not pass at {A[:12]} (merge of #220)"
-    body = payload["body"]
-    assert f"- Commit: {A}\n" in body and "- Merged pull request: #220\n" in body
-    assert "- Run: https://github.com/o/r/actions/runs/7/attempts/1\n" in body
-    assert "Jobs that did not succeed (1 failed, 1 timed out):" in body
-    assert "- `Full suite of main / Desktop Rust (src-tauri)` timed out after 59.5 min: the job reached its time limit; no step failed" in body
-    assert "- `Full suite of main / Python product contracts (2/4)` failed in step `Selected tests` after 10.5 min" in body
-    assert "Full run report" not in body and "Full run change check" not in body
-    # A rerun and another trigger's run of the same commit comment on that issue; another commit opens its own.
-    report(monkeypatch, tmp_path, api, needs(suite="cancelled"), event="schedule", attempt="2")
-    assert [path for path, _ in api.writes] == ["/repos/o/r/issues", "/repos/o/r/issues/51/comments"]
-    assert "/attempts/2" in api.writes[1][1]["body"]
-    report(monkeypatch, tmp_path, api, needs(suite="failure"), sha=B)
-    assert [path for path, _ in api.writes][2:] == ["/repos/o/r/issues"]
-    assert "none found for this commit" in api.writes[2][1]["body"]
-    # Once the issue is closed, a new failure of that commit opens a new one.
-    api.issues[0]["state"] = "closed"
-    report(monkeypatch, tmp_path, api, needs(suite="failure"))
-    assert [path for path, _ in api.writes][3:] == ["/repos/o/r/issues"]
-
-
-def open_for(sha, number):
-    return {"number": number, "state": "open", "body": nightly_report.marker(sha), "labels": [{"name": "nightly"}]}
-
-
-def test_the_open_issue_for_a_commit_is_found_on_a_later_page_and_after_a_failed_read(monkeypatch, tmp_path):
-    monkeypatch.setattr(nightly_report, "RETRY_DELAYS", (0, 0))
-    others = [open_for(format(n, "040x"), n) for n in range(1, 101)]
-    api = report(monkeypatch, tmp_path, Api(issues=[*others, open_for(A, 200)]), needs(suite="failure"))
-    [(path, _)] = api.writes
-    assert path == "/repos/o/r/issues/200/comments"
-    many = [open_for(format(n, "040x"), n) for n in range(1, 1001)]
-    api = report(monkeypatch, tmp_path, Api(issues=[open_for(A, 2000), *many]), needs(suite="failure"))
-    [(path, _)] = api.writes
-    assert path == "/repos/o/r/issues/2000/comments"
-    api = report(monkeypatch, tmp_path, Api(issues=[open_for(A, 200)], flaky=2), needs(suite="failure"))
-    [(path, _)] = api.writes
-    assert path == "/repos/o/r/issues/200/comments"
-
-
-def test_unreadable_results_and_failed_lookups_still_open_the_issue(monkeypatch, tmp_path):
-    monkeypatch.setattr(nightly_report, "RETRY_DELAYS", (0, 0))
-    api = report(monkeypatch, tmp_path, Api(fail={"/jobs?", "/pulls?", "/issues?"}), "not json")
-    [(path, payload)] = api.writes
-    assert path == "/repos/o/r/issues"
-    body = payload["body"]
-    assert "the run concluded `failure`" in body and "The job list could not be read (OSError)" in body
-    assert "Open `nightly` issues could not be listed (OSError)" in body
-    assert "- Merged pull request: none found for this commit\n" in body
-    # An unread annotation says so and does not call the job a failed test.
-    api = report(monkeypatch, tmp_path, Api(jobs=[job("j", "cancelled")], fail={"/annotations"}), needs(suite="cancelled"))
-    assert "- `j` was cancelled or timed out after 10.5 min (GitHub's reason could not be read); no step failed" in api.writes[0][1]["body"]
-
-
-def test_a_failure_off_main_opens_nothing_and_a_dropped_label_or_failed_write_fails_the_job(monkeypatch, tmp_path):
-    api = report(monkeypatch, tmp_path, Api(), needs(suite="failure"), event="workflow_dispatch", branch="feature")
-    assert api.calls == []
-
-    class Unlabelled(Api):
-        def __call__(self, method, path, payload=None):
-            created = super().__call__(method, path, payload)
-            return {**created, "labels": []} if method == "POST" else created
-    with pytest.raises(RuntimeError):
-        report(monkeypatch, tmp_path, Unlabelled(), needs(suite="failure"))
-
-    def refused(method, path, payload=None):
-        if method == "POST":
-            raise OSError("403")
-        return {"jobs": []} if "/jobs?" in path else []
-    with pytest.raises(OSError):
-        report(monkeypatch, tmp_path, refused, needs(suite="failure"))
-
-
-def test_each_job_beside_the_suite_is_required_by_name():
-    """Round-1 finding T5b: an absent Windows or regressions result is not a pass."""
-    assert nightly_report.outcome(needs()) == (False, "the full suite passed")
-    assert nightly_report.outcome(needs(run="false", suite="skipped"))[0] is False
-    for name in nightly_report.SIBLINGS:
-        for results in (needs(), needs(run="false", suite="skipped")):
-            missing = json.loads(json.dumps(results))
-            del missing[name]
-            assert nightly_report.outcome(missing) == (True, "the job results could not be read"), name
-            for result in ("failure", "cancelled", "skipped", "success", None):
-                changed = json.loads(json.dumps(results))
-                changed[name]["result"] = result
-                expected = result == results[name]["result"]
-                assert nightly_report.outcome(changed)[0] is not expected, (name, result)
-                if not expected and result is not None:
-                    assert name in nightly_report.outcome(changed)[1]
-    workflow = (ROOT / ".github/workflows/nightly-full-ci.yml").read_text()
-    for name in nightly_report.SIBLINGS:
-        assert f"\n  {name}:\n" in workflow, name
-
-
-def test_the_verdict_step_fails_the_run_unless_it_passed(monkeypatch, capsys):
-    for results, code in ((needs(), 0), (needs(run="false", suite="skipped"), 0), (needs(suite="failure"), 1),
-                          (needs(siblings="cancelled"), 1), ("not json", 1), ({}, 1)):
-        monkeypatch.setenv("RESULTS", results if isinstance(results, str) else json.dumps(results))
-        assert nightly_report.main(["verdict"]) == code, results
-
-
-@pytest.mark.parametrize("branch, event, workflow, conclusion, reported", [
-    ("main", "push", "governance-harness", "failure", True),
-    ("main", "push", "governance-harness", "cancelled", True),
-    ("main", "push", "governance-harness", "timed_out", True),
-    ("main", "push", "governance-harness", "success", False),
-    ("main", "schedule", "nightly-full-ci", "failure", True),
-    ("main", "workflow_dispatch", "nightly-full-ci", "startup_failure", True),
-    ("main", "workflow_dispatch", "governance-harness", "", True),
-    # A pull request's run, a run of another branch, a pull request from a branch named main, and an unknown
-    # workflow are not runs of main to report.
-    ("main", "pull_request", "governance-harness", "failure", False),
-    ("feature", "push", "governance-harness", "failure", False),
-    ("feature", "workflow_dispatch", "nightly-full-ci", "failure", False),
-    ("main", "pull_request_target", "governance-harness", "failure", False),
-    ("main", "push", "other", "failure", False),
-])
-def test_the_observer_reports_a_run_of_main_that_did_not_succeed(monkeypatch, tmp_path, branch, event, workflow,
-                                                                 conclusion, reported):
-    api = report(monkeypatch, tmp_path, Api(jobs=[job("j", "failure")]), event=event, branch=branch,
-                 workflow=workflow, conclusion=conclusion)
-    assert bool(api.writes) == reported, (branch, event, workflow, conclusion)
-    if reported:
-        [(path, payload)] = api.writes
-        assert payload["title"].startswith(nightly_report.RUN_KINDS[workflow])
-
-
-def test_a_run_cancelled_before_it_started_opens_the_commit_s_issue(monkeypatch, tmp_path):
-    """AC-017: a run GitHub replaced while it waited never runs a job of its own; the observer still reports it."""
-    api = report(monkeypatch, tmp_path, Api(jobs=[]), event="push", workflow="governance-harness", conclusion="cancelled")
-    [(path, payload)] = api.writes
-    assert path == "/repos/o/r/issues"
-    assert "the run concluded `cancelled`" in payload["body"]
-    assert "No job ran: the run was cancelled before it started." in payload["body"]
-    assert f"- Commit: {A}\n" in payload["body"] and "- Run: https://github.com/o/r/actions/runs/7/attempts/1\n" in payload["body"]
-
-
-@pytest.mark.parametrize("result", ["failure", "cancelled"])
-def test_a_failing_harness_push_opens_the_commit_s_issue_and_the_full_run_adds_to_it(monkeypatch, tmp_path, result):
-    jobs = [job("Route and document checks", "success"),
-            job("Desktop type-check and build", "failure", [("Type-check and build the desktop (tsc -b, vite build)", "failure")], job_id=2),
-            job("harness", "failure", [("Require every job of the route to have run and passed", "failure")], job_id=3)]
-    api = Api(jobs=jobs, pulls=[{"number": 616, "merge_commit_sha": A, "merged_at": "t"}])
-    report(monkeypatch, tmp_path, api, event="push", workflow="governance-harness", conclusion=result)
-    [(path, payload)] = api.writes
-    assert path == "/repos/o/r/issues" and payload["labels"] == ["nightly"]
-    assert payload["title"] == f"harness on main did not pass at {A[:12]} (merge of #616)"
-    assert f"- Commit: {A}\n" in payload["body"] and "- Trigger: push to main\n" in payload["body"]
-    assert "- `Desktop type-check and build` failed in step `Type-check and build the desktop (tsc -b, vite build)`" in payload["body"]
-    # The full run of the same commit then adds to that issue rather than opening another.
-    report(monkeypatch, tmp_path, api, needs(suite="failure"))
-    assert [path for path, _ in api.writes] == ["/repos/o/r/issues", "/repos/o/r/issues/51/comments"]
-    # A passing harness push opens nothing.
-    calls = len(api.calls)
-    report(monkeypatch, tmp_path, api, event="push", workflow="governance-harness", conclusion="success")
-    assert len(api.calls) == calls
-
-
-def test_the_event_s_identities_are_validated_before_any_write(monkeypatch, tmp_path):
-    for sha in ("HEAD", "a" * 39, "a" * 40 + "; rm"):
-        with pytest.raises(ValueError):
-            report(monkeypatch, tmp_path, Api(), event="push", workflow="governance-harness", conclusion="failure", sha=sha)
-    with pytest.raises(ValueError):
-        report(monkeypatch, tmp_path, Api(), event="push", workflow="governance-harness", conclusion="failure", attempt="x")

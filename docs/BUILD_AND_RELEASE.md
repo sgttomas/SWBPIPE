@@ -299,15 +299,18 @@ notarization and the remaining release gates still apply.
 
 `.github/workflows/governance-harness.yml` produces the single required
 `harness` result on a pull request. It runs the safety scans on every change
-and, on the product route, type-checks and builds the desktop and
-compile-checks the desktop host, the headless runner and the other crates the
-change touches. It runs no product test suite. It also runs on every push to
-`main`. The product's suites (Cargo tests, Vitest, Playwright, the Python
-contract and validation tests and the numerical oracles), the repository
-regressions and the Windows workflows run as the full suite of `main`
-(`nightly-full-ci.yml`), nightly and by dispatch. A run of `harness` on `main`
-or of the full suite that does not pass opens or updates an issue labelled
-`nightly`.
+and, on the product route, type-checks and builds the desktop, compile-checks
+the desktop host, and compile-checks every other crate of the repository with
+its own lock, all its targets and each required-feature set. Those build jobs
+check out the tree without `execution/` and without the Markdown under `docs/`
+and at the root, which the document route takes. It runs no product test
+suite. It also runs on every push to `main`. The product's suites (Cargo tests,
+Vitest, Playwright, the Python contract and validation tests and the numerical
+oracles), the repository regressions and the Windows workflows run as the full
+suite of `main` (`nightly-full-ci.yml`) every night and by dispatch.
+`main-watch.yml` reconciles the `nightly` issues with the runs of `main`: each
+run of `harness` or of the full suite on `main` that does not pass is reported
+once, to its commit's issue.
 
 See [CI_STRATEGY.md](CI_STRATEGY.md). Release publication and actual product
 acceptance remain separate owner decisions.

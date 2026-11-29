@@ -109,7 +109,6 @@ checks:
 - tools/software_workflow/test_repository_checks.py
 - tools/software_workflow/test_headless_readers_step.py
 - tools/software_workflow/test_documentation_ci.py
-- tools/software_workflow/test_nightly_ci.py
 - tools/software_workflow/test_nightly_report.py
 - tools/software_workflow/test_crate_check.py
 - tools/validation/test_execution_boundary.py

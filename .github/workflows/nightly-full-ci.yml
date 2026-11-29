@@ -1,6 +1,6 @@
 name: nightly-full-ci
 # The full suite of main (DEL-10-04 REQ-002, REQ-017, REQ-019; docs/CI_STRATEGY.md, "Nightly full run"): every
-# night, skipped only when the most recently finished full run passed at main's current head, and by dispatch. It is
+# night, whatever ran before, and by dispatch. It is
 # not a pull request's check: `harness` is. It carries the product suites, the repository regressions and the Windows
 # workflows. Its last job gives the run's verdict, so a run of any of them that does not pass fails the run, and
 # main-watch.yml reports it through the `nightly` issue for the commit. No job here can write an issue.
@@ -11,38 +11,13 @@ on:
 permissions:
   contents: read
 # No concurrency group: GitHub keeps one waiting run per group and cancels it when another arrives, which would lose
-# a verdict. The skip is decided from finished runs only (nightly_ci.py), so overlapping runs cannot mislead it.
+# a verdict.
 jobs:
-  changed:
-    name: Full run change check
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      contents: read
-      actions: read
-    outputs:
-      run: ${{ steps.decide.outputs.run }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ github.sha }}
-          fetch-depth: 1
-          sparse-checkout: tools/software_workflow
-      # The history is this workflow's own. A manual dispatch always runs.
-      - name: Skip a scheduled run when main is unchanged since the last successful full run
-        id: decide
-        env:
-          GH_TOKEN: ${{ github.token }}
-          EVENT: ${{ github.event_name }}
-          SHA: ${{ github.sha }}
-        run: python3 tools/software_workflow/nightly_ci.py --event "$EVENT" --sha "$SHA" --workflow nightly-full-ci.yml
   full-suite:
     # The product workflow with no candidate base selects full coverage
     # (hosted_ci.FULL_COVERAGE_EVENTS): the broad browser matrix, desktop
     # behaviour and Rust, numerical Cargo oracles and all Python shards.
     name: Full suite of main
-    needs: changed
-    if: needs.changed.outputs.run == 'true'
     uses: ./.github/workflows/piping-desktop-e2e.yml
     with:
       # The repository-regressions job below runs tests/test_ci_numerical.py.
@@ -50,8 +25,6 @@ jobs:
   repository-regressions:
     # The shared-tool, routing and CI self-tests (tools/ci/repository_checks.py --regressions), which no pull request runs.
     name: Repository regressions
-    needs: changed
-    if: needs.changed.outputs.run == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -72,31 +45,22 @@ jobs:
         run: python3 tools/ci/repository_checks.py --regressions
   # The Windows workflows (REQ-017): separate from `harness`, never on a pull request, each also dispatchable.
   windows-core:
-    needs: changed
-    if: needs.changed.outputs.run == 'true'
     uses: ./.github/workflows/piping-windows-core.yml
   windows-arena-probe:
-    needs: changed
-    if: needs.changed.outputs.run == 'true'
     uses: ./.github/workflows/piping-windows-arena-probe.yml
   windows-runner-startup-probe:
-    needs: changed
-    if: needs.changed.outputs.run == 'true'
     uses: ./.github/workflows/piping-windows-runner-startup-probe.yml
   windows-read-script:
-    needs: changed
-    if: needs.changed.outputs.run == 'true'
     uses: ./.github/workflows/piping-windows-read-script.yml
   windows-worker-fixture:
-    needs: changed
-    if: needs.changed.outputs.run == 'true'
     uses: ./.github/workflows/piping-windows-worker-fixture.yml
   verdict:
     # Always runs, and decides in Python from the job results: a timed-out job can be reported as cancelled while
     # the run itself is not, so neither failure() nor cancelled() is a complete condition. Each job is required by
-    # name (nightly_report.SIBLINGS); its failure fails the run, which main-watch.yml reports.
+    # name to have succeeded (nightly_report.FULL_RUN_JOBS); a skipped job is not a pass. Its failure fails the run,
+    # which main-watch.yml reports.
     name: Full run verdict
-    needs: [changed, full-suite, repository-regressions, windows-core, windows-arena-probe, windows-runner-startup-probe,
+    needs: [full-suite, repository-regressions, windows-core, windows-arena-probe, windows-runner-startup-probe,
             windows-read-script, windows-worker-fixture]
     if: always()
     runs-on: ubuntu-latest
@@ -107,7 +71,7 @@ jobs:
           ref: ${{ github.sha }}
           fetch-depth: 1
           sparse-checkout: tools/software_workflow
-      - name: Require every job of the full run to have passed, or all to have skipped an unchanged main
+      - name: Require every job of the full run to have passed
         env:
           RESULTS: ${{ toJSON(needs) }}
         run: python3 tools/software_workflow/nightly_report.py verdict

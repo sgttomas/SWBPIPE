@@ -1,52 +1,48 @@
 name: main-watch
 # The watch on main (DEL-10-04 REQ-019, AC-017; docs/CI_STRATEGY.md, "Reporting a run of main that did not pass").
-# GitHub starts this workflow when a run of `harness` (governance-harness.yml) or of the full run
-# (nightly-full-ci.yml) completes, whatever its conclusion. A `workflow_run` workflow runs the file and code of the
-# default branch, so the reported run's code never holds `issues: write`; this job checks out the default branch and
-# takes the commit, run and attempt from the event. It reports a run of main started by a push, the schedule or a
-# dispatch that concluded anything but success, a run cancelled before it started included, through the `nightly`
-# issue of that commit. It cannot run from a pull request: it takes effect once it is on main.
+# It reconciles: each run lists the completed runs of `harness` (governance-harness.yml) and of the full run
+# (nightly-full-ci.yml) on main over a bounded window, and reports every attempt that did not succeed and that no
+# `nightly` issue records yet (tools/software_workflow/nightly_report.py reconcile). Reporting is idempotent, so it
+# does not matter which run of this workflow does it, or whether GitHub delivered the event of the run reported.
+# A `workflow_run` or scheduled workflow runs the file and code of the default branch, so no reported run's code
+# holds `issues: write`. It cannot run from a pull request: it takes effect once it is on main.
 on:
   workflow_run:
     workflows: [governance-harness, nightly-full-ci]
     types: [completed]
+  # The backstop for a run whose `workflow_run` event never arrives (one cancelled before it started may have
+  # none): within the hour, at a cost of under a runner-minute an hour.
+  schedule:
+    - cron: '23 * * * *'
+  workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  # One reconciliation at a time, so two never report the same attempt. A waiting one that GitHub replaces loses
+  # nothing: the one that runs reports everything outstanding.
+  group: main-watch
+  cancel-in-progress: false
 jobs:
-  report:
-    name: Report a run of main that did not pass
-    if: >-
-      github.event.workflow_run.head_branch == 'main' &&
-      (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'schedule' ||
-      github.event.workflow_run.event == 'workflow_dispatch') &&
-      github.event.workflow_run.conclusion != 'success'
+  reconcile:
+    name: Report every run of main that did not pass
+    # A pull request's run, or any other branch's, wakes nothing.
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.head_branch == 'main'
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     permissions:
       contents: read
       actions: read
       checks: read
       pull-requests: read
       issues: write
-    concurrency:
-      # Reports of one commit go in turn, so the second finds the first's issue; none is cancelled.
-      group: nightly-report-${{ github.event.workflow_run.head_sha }}
-      cancel-in-progress: false
     steps:
-      # The default branch's own copy of the reporter, never the reported run's head.
+      # The default branch's own copy of the reporter, never a reported run's head.
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.sha }}
           fetch-depth: 1
           sparse-checkout: tools/software_workflow
-      - name: Open or update the nightly issue for the commit
+      - name: Reconcile the nightly issues with the runs of main
         env:
           GH_TOKEN: ${{ github.token }}
-          RUN_ID: ${{ github.event.workflow_run.id }}
-          RUN_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
-          RUN_HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
-          RUN_HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
-          RUN_EVENT: ${{ github.event.workflow_run.event }}
-          RUN_CONCLUSION: ${{ github.event.workflow_run.conclusion }}
-          RUN_WORKFLOW: ${{ github.event.workflow_run.name }}
-        run: python3 tools/software_workflow/nightly_report.py observe
+        run: python3 tools/software_workflow/nightly_report.py reconcile
