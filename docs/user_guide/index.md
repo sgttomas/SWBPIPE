@@ -449,10 +449,10 @@ author condition sets, pipe assignments and case uses, one record or one member
 at a time, alone or in an atomic batch (all applied, or nothing). The desktop reaches
 them through the model tree's condition sets, the pipe's condition-set field and
 the load manager's Conditions control. On a document with a pressure contract
-the Conditions control is refused by name and offers no input, and the desktop
-has no test-condition input, so a hydrostatic test case's declaration and its
-contents selection are reached only through the operation seam (see the
-hydrostatic test workflow below).
+the Conditions control offers a case marked as a hydrostatic test its test
+contents and says, case by case, why every other use is not available; the case
+editor's Hydrostatic test section declares the test and its held supports (see
+the hydrostatic test workflow below).
 
 - `create_condition_set`, `update_condition_set` and `delete_condition_set` write
   one whole set as you entered it. A set's shape, units, temperature range,
@@ -520,7 +520,7 @@ drag, snap, view primitives, diagnostics, and command intents. Durable edits
 should pass through application-service command boundaries rather than bypass
 schema, unit, provenance, privacy, diagnostic, report, or human-review controls.
 
-#### Hydrostatic test workflow: runnable through the operations, no desktop input yet
+#### Hydrostatic test workflow
 
 A load case's hydrostatic `test_condition` solves on EX; a pressure-free
 document refuses it (`LOAD_CASE_TEST_CONDITION_PRESSURE_FREE`). The workflow is
@@ -537,10 +537,20 @@ selected contents density replaces the sections' contents in the case's
 generated self-weight, once, and implies no hydrostatic pressure head; ordinary
 and test contents share one resolver, and generated weight must preserve its
 selected source when a new case is created or inspection uses a scratch case.
-The desktop does not yet offer the declaration or the contents selection: it has
-no test-condition input, and its Conditions control is refused on a document
-with a pressure contract. They are made through the operation seam or in the
-model document.
+In the desktop the test case is set up in the Loads stage. The case's own
+weight comes from Plan self-weight loads, which creates a case for the weight
+and generates into no existing case, so the test case starts there. Then, with
+the case chosen: in Pressure, its regions at the test pressure; in Hydrostatic
+test, tick Hydrostatic test case and choose the supports held during the test;
+in Conditions, choose the test contents from a condition that states a contents
+density; on a load and reference-state document, list each generated weight
+load among the case's load sources in Reference state. Each change is checked
+by the operation engine, queued, reviewed and applied, and Undo restores the
+document before it. Under the Hydrostatic test section, "What this test case
+still needs" lists the model checks' findings for the case in words. After a
+solve, the Results stage names the case as a hydrostatic test case in the case
+selector, the Case column and the headline values, and states under the case
+selector the supports held and the contents condition used.
 
 A held spring or constant-effort device is replaced at zero displacement from
 the authored installed geometry; both its stiffness and force/preload law are

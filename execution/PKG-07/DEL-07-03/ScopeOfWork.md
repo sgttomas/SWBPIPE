@@ -29,7 +29,7 @@ It serves SOW-021 and SOW-077 under OBJ-006 (`execution/_Decomposition/SOFTWARE_
 - *Hanger selection.* The user's manual choice of a record from an imported hanger library for a support. It sizes nothing; sizing is DEL-04-11's.
 - *Rule-pack manager.* The list of the project's local rule packs, with create, open, save and delete, the editors that compose a pack's declarations, check definitions and expressions, its validation findings and its checksum.
 - *Rule-pack reference.* A rule pack as a model or a run names it: identity, version, checksum, source notice, redistribution status and required inputs.
-- *Load manager.* The editor of load cases and combinations: a case's kind, primitive loads, wind exposure, analysis and reference states and pressure regions; a combination's basis and operands.
+- *Load manager.* The editor of load cases and combinations: a case's kind, primitive loads, wind exposure, analysis and reference states, pressure regions and hydrostatic test condition; a combination's basis and operands.
 - *Combination operand.* A term of a combination: a load case or another combination, with a factor. The bases are mechanics, result-state subtraction, range envelope, absolute sum and square root of the sum of squares.
 - *Condition use.* A load case's selection of operating-condition keys and set-level uses, which the engine resolves pipe by pipe.
 - *Self-weight plan.* The engine's generated set of operations that add self-weight loads to a case for selected pipes under a gravity the user enters. The editor shows the plan and queues it; it computes no weight.

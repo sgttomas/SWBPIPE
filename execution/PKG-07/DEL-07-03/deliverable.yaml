@@ -90,7 +90,10 @@ needs:
     The load engine resolves a case's condition use into ordinary loads before validation and
     returns that resolution as a preview, generates a self-weight plan only from the selected pipes,
     their sections and densities and an entered gravity, and reports a load that lacks a required
-    value as a finding.
+    value as a finding. A case's hydrostatic test condition, with its held choice, is set and
+    cleared by its own operations; on a document with a pressure contract the only condition use
+    admitted is a test case's contents density, stated alone; and the solve's model checks name
+    each thing a test case still lacks as a finding that names the case.
   gating: true
 - from: DEL-05-02
   when: Building the combination editor
@@ -122,7 +125,9 @@ needs:
 - from: DEL-07-11
   condition: >-
     The workspace shell mounts the editors, holds the session's pending changes and history, and
-    announces queue, apply, undo and redo so that a draft surface can follow them.
+    announces queue, apply, undo and redo so that a draft surface can follow them. It holds the
+    session's latest model-check run with the model it read, so that an editor can show that run's
+    findings for the record it edits.
   gating: true
 code_paths:
 # The load manager. LoadCaseManagerPanel.tsx and primitiveLoadVocabulary.ts are also listed by the
