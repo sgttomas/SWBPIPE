@@ -8667,22 +8667,69 @@ fn append_nonlinear_residual_observation_results(
 }
 
 /// A share range's bound for a row basis or a message: "inf", "-inf" or the value in N.
+/// A share bound or force as the row's basis and the warning state it: `inf`
+/// and `-inf` for an unbounded side; plain decimals where they are short
+/// (1e-5 <= |v| < 1e16, or zero), else Rust's shortest round-trip scientific
+/// form, so that no value takes more than 25 characters.
 fn range_bound(value: f64) -> String {
     if value == f64::INFINITY {
         "inf".to_string()
     } else if value == f64::NEG_INFINITY {
         "-inf".to_string()
-    } else {
+    } else if value == 0.0 || (1e-5..1e16).contains(&value.abs()) {
         format!("{value}")
+    } else {
+        format!("{value:e}")
     }
+}
+
+/// The most supports the shares warning names with their ranges, those that
+/// bear first; every holder is in its references and every range on its row.
+const SHARES_MESSAGE_SUPPORTS: usize = 3;
+/// The most characters of an identity the warning quotes; a longer one is cut
+/// and ends in "..." (the whole identity is in the references).
+const SHARES_MESSAGE_ID_CHARS: usize = 24;
+
+fn shares_message_id(id: &str) -> String {
+    if id.chars().count() <= SHARES_MESSAGE_ID_CHARS {
+        id.to_string()
+    } else {
+        format!("{}...", id.chars().take(SHARES_MESSAGE_ID_CHARS - 3).collect::<String>())
+    }
+}
+
+/// The shares warning's text, bounded by construction below the report's 1000
+/// characters (`shares_message_tests`): the case, node and direction, the number
+/// of holders, the total, at most [`SHARES_MESSAGE_SUPPORTS`] holders with their
+/// published share and range (those that bear first, then in the model's order),
+/// how many more there are, and the convention.
+fn shares_message(load_case_id: &str, node: &str, dof: &str, unit: &str, total: f64, holders: &[(&str, f64, (f64, f64))]) -> String {
+    let mut ordered: Vec<&(&str, f64, (f64, f64))> = holders.iter().filter(|(_, own, _)| *own != 0.0).collect();
+    ordered.extend(holders.iter().filter(|(_, own, _)| *own == 0.0));
+    let listed = ordered
+        .iter()
+        .take(SHARES_MESSAGE_SUPPORTS)
+        .map(|(id, own, (lo, hi))| format!("support {} carries {} {unit}, range {} to {}", shares_message_id(id), range_bound(*own), range_bound(*lo), range_bound(*hi)))
+        .collect::<Vec<_>>()
+        .join("; ");
+    let more = match holders.len().saturating_sub(SHARES_MESSAGE_SUPPORTS) {
+        0 => String::new(),
+        1 => " 1 more support holds there.".to_string(),
+        n => format!(" {n} more supports hold there."),
+    };
+    format!(
+        "Load case {}: {} supports hold node {} direction {dof} at one position; statics without loading history does not determine how they share the total reaction {} {unit}. {listed}.{more} Convention: a stop bearing in its direction carries the whole, a friction support beside it none; friction supports holding together share by capacity; of two stops of one direction, the first in model order. Each support's range is on its reaction row for this case, node and direction.",
+        shares_message_id(load_case_id),
+        holders.len(),
+        shares_message_id(node),
+        range_bound(total),
+    )
 }
 
 /// DEL-04-04: one warning per case and DOF where two or more nonlinear supports
 /// hold the DOF at one position and statics without loading history does not
-/// determine their shares. It gives the total, each holder's published share and
-/// the range its share can take (a message over 1000 characters keeps the
-/// ranges of the supports that bear and the total; every range is on its row's
-/// basis), and names no combination.
+/// determine their shares ([`shares_message`]). Its references are every holder,
+/// the node and the case, never a combination.
 fn shares_not_determined_diag(
     load_case_id: &str,
     model: &PreviewModel,
@@ -8692,26 +8739,13 @@ fn shares_not_determined_diag(
     let dof = ["UX", "UY", "UZ", "RX", "RY", "RZ"][group.global_dof % DOF_PER_NODE];
     let node = model.nodes.get(node_index).map_or_else(|| node_index.to_string(), |node| node.id.clone());
     let unit = if group.global_dof % DOF_PER_NODE < 3 { "N" } else { "N*m" };
-    let holders: Vec<&open_pipe_stress_nonlinear_integration::SharedDofShare> =
-        group.shares.iter().filter(|share| share.share_range.is_some()).collect();
-    let describe = |share: &open_pipe_stress_nonlinear_integration::SharedDofShare| {
-        let (lo, hi) = share.share_range.expect("a holder's range");
-        format!("{} publishes {} {unit}, and its share can be anywhere from {} to {} {unit}", share.support_id, share.own_force, range_bound(lo), range_bound(hi))
-    };
-    let head = format!(
-        "Load case {load_case_id}: supports {} hold node {node} {dof} together at one position; statics without loading history does not determine their shares of the total reaction {} {unit} there. ",
-        holders.iter().map(|share| share.support_id.as_str()).collect::<Vec<_>>().join(", "),
-        group.total_reaction
-    );
-    let tail = " Published by the stated convention: a stop bearing in its sense carries the whole and a friction support beside it none (no slip has occurred); friction supports holding together share in proportion to their capacities; of two stops of one sense, the first in the model's order.";
-    let full = format!("{head}{}.{tail}", holders.iter().map(|share| describe(share)).collect::<Vec<_>>().join("; "));
-    let message = if full.chars().count() <= 1000 {
-        full
-    } else {
-        let bearing: Vec<String> = holders.iter().filter(|share| share.own_force != 0.0).map(|share| describe(share)).collect();
-        format!("{head}{}; the other supports' ranges are on their reaction rows (share_range_n).{tail}", bearing.join("; "))
-    };
-    let mut refs: Vec<String> = holders.iter().map(|share| share.support_id.clone()).collect();
+    let holders: Vec<(&str, f64, (f64, f64))> = group
+        .shares
+        .iter()
+        .filter_map(|share| share.share_range.map(|range| (share.support_id.as_str(), share.own_force, range)))
+        .collect();
+    let message = shares_message(load_case_id, &node, dof, unit, group.total_reaction, &holders);
+    let mut refs: Vec<String> = holders.iter().map(|(id, _, _)| id.to_string()).collect();
     refs.push(node.clone());
     refs.push(load_case_id.to_string());
     diag(
@@ -8724,6 +8758,46 @@ fn shares_not_determined_diag(
         message,
         refs,
     )
+}
+
+#[cfg(test)]
+mod shares_message_tests {
+    use super::*;
+
+    /// The bound by construction: the longest message for the most supports it
+    /// lists and more, with identities longer than any it quotes, values in their
+    /// longest form and the rotational unit, stays below 1000 characters.
+    #[test]
+    fn the_shares_warning_is_below_1000_characters_for_any_input() {
+        let long = "\u{10FFFF}".repeat(4096);
+        let widest = [-1.2345678901234567e-308, -0.000012345678901234567, -9999999999999998.0, f64::NEG_INFINITY, -2.2250738585072014e-308];
+        let longest = widest.iter().map(|v| range_bound(*v)).max_by_key(|t| t.chars().count()).unwrap();
+        assert!(widest.iter().all(|v| range_bound(*v).chars().count() <= 25), "{longest}");
+        let value = widest.iter().copied().max_by_key(|v| range_bound(*v).chars().count()).unwrap();
+        for count in 2..=8 {
+            let ids: Vec<String> = (0..count).map(|i| format!("{long}{i}")).collect();
+            let holders: Vec<(&str, f64, (f64, f64))> = ids.iter().map(|id| (id.as_str(), value, (value, value))).collect();
+            let message = shares_message(&long, &long, "RZ", "N*m", value, &holders);
+            assert!(message.chars().count() < 1000, "{} characters for {count}: {message}", message.chars().count());
+        }
+        // The two counts at their widest (usize::MAX, 20 digits) fit too.
+        let ids: Vec<String> = (0..4).map(|i| format!("{long}{i}")).collect();
+        let holders: Vec<(&str, f64, (f64, f64))> = ids.iter().map(|id| (id.as_str(), value, (value, value))).collect();
+        let message = shares_message(&long, &long, "RZ", "N*m", value, &holders)
+            .replace(" 1 more support holds", &format!(" {} more supports hold", usize::MAX))
+            .replacen(": 4 supports", &format!(": {} supports", usize::MAX), 1);
+        assert!(message.chars().count() < 1000, "{} characters: {message}", message.chars().count());
+    }
+
+    /// Those that bear are listed first; the others follow in the model's order.
+    #[test]
+    fn the_supports_that_bear_are_listed_first() {
+        let holders = [("support:f1", 0.0, (0.0, 3000.0)), ("support:f2", 0.0, (0.0, 3000.0)), ("support:f3", 0.0, (0.0, 3000.0)), ("support:stop", -500.0, (-500.0, 0.0))];
+        let message = shares_message("case:1", "node:b", "UY", "N", -500.0, &holders);
+        assert!(message.contains("4 supports hold node node:b direction UY at one position"), "{message}");
+        assert!(message.find("support:stop").unwrap() < message.find("support:f1").unwrap(), "{message}");
+        assert!(!message.contains("support:f3") && message.contains(" 1 more support holds there."), "{message}");
+    }
 }
 
 /// DEL-04-04: the warning of [`shares_not_determined_diag`].
