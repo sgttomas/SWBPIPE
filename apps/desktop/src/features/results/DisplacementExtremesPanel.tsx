@@ -19,7 +19,8 @@ import type { AnalysisRunEnvelope, MechanicsResult, PreviewModel } from "../../t
 import { displayQuantityParts } from "../report/reportQuantityDisplay";
 import { CsvExportControl } from "../result-export/CsvExportControl";
 import { CSV_SOFTWARE_VERSION, CSV_UNIT_BASIS_DISPLAY_RULE, csvResultProvenance, csvUnitBasis } from "../result-export/csvProvenance";
-import { DISPLACEMENT_EXTREMES_CSV_KIND, DISPLACEMENT_NO_EXTREME, DISPLACEMENT_NO_SUPPORT, displacementExtremesCsv } from "./displacementExtremesCsv";
+import { DISPLACEMENT_EXTREMES_CSV_KIND, DISPLACEMENT_NO_EXTREME, DISPLACEMENT_NO_SUPPORT, displacementExtremesCsv, displacementShowsChecksPassed } from "./displacementExtremesCsv";
+import { ChecksPassedValue, SummaryStandingNote } from "./SummaryStandingNote";
 import type { ResultOverlayStanding } from "./numericalHealth";
 import { SUPPORT_LOAD_DERIVED_TEXT, SUPPORT_LOAD_ENVELOPE_TEXT } from "./SupportLoadSummaryPanel";
 import {
@@ -39,7 +40,7 @@ import { BreakableRef } from "./resultTableParts";
 
 export const DISPLACEMENT_EXTREMES_TITLE = "Displacement Extremes";
 export const DISPLACEMENT_EXTREMES_PAGE = 50;
-export const DISPLACEMENT_EXTREMES_NO_CASE = "No admitted case is chosen; no extreme is formed.";
+export const DISPLACEMENT_EXTREMES_NO_CASE = "No solved case is chosen; no extreme is formed.";
 export const DISPLACEMENT_EXTREMES_BOUNDARY_TEXT =
   "Emitted global translations and rotations of the chosen solved cases. Maximum and minimum are arithmetic over those values; they check no clearance or travel, and the product supplies no limit.";
 
@@ -78,10 +79,9 @@ function Dash({ label }: { label: string }) {
 }
 
 function exclusionText(view: DisplacementExtremesView, total: number, derived = 0): string {
-  const { withheld, envelope, notChosen } = view.exclusions;
+  const { envelope, notChosen } = view.exclusions;
   // RT-A4: absolute sums, SRSS and solved states plus derived bounds (`derived`) are counted apart.
   const parts = [
-    withheld > 0 ? `${withheld} withheld by numerical standing (${view.exclusions.withheldRows} rows)` : null,
     envelope - derived > 0 ? `${envelope - derived} range envelope${envelope - derived === 1 ? "" : "s"}` : null,
     derived > 0 ? `${derived} unsigned or bounded combination${derived === 1 ? "" : "s"}` : null,
     notChosen > 0 ? `${notChosen} not chosen` : null
@@ -118,7 +118,7 @@ type PagingState = Readonly<{
  *   the first page.
  * - A selection that changes, or any selection while the derivation is unavailable, is pending.
  * - A pending selection moves to its node's page once its row can be shown: a result is available,
- *   at least one admitted case is chosen and the filter lists the node. It is then taken up, and
+ *   at least one solved case is chosen and the filter lists the node. It is then taken up, and
  *   paging is the user's until the next change above. */
 function nextPaging(state: PagingState, input: {
   filter: string; sort: DisplacementSort; caseKeys: readonly string[]; selectedNodeId: string | null;
@@ -205,6 +205,7 @@ export function DisplacementExtremesPanel({
       ) : (
         <>
           {health ? <p data-testid={tid("standing")}>{health.headline}{health.outputSentence ? `. ${health.outputSentence}` : ""}</p> : null}
+          {view.standingLine ? <p role="note" data-testid={tid("standing-line")}>{view.standingLine}</p> : null}
           <div className="displacement-extremes-controls">
             <label>
               Nodes{" "}
@@ -223,11 +224,10 @@ export function DisplacementExtremesPanel({
           <fieldset className="displacement-extremes-cases" data-testid={tid("cases")}>
             <legend>Cases</legend>
             {data.cases.map((item) => {
-              const reason = item.standing === "withheld" ? item.withheldReason
-                : item.envelope ? (item.note ? `${item.note[0].toUpperCase()}${item.note.slice(1)}: not one solved state` : DISPLACEMENT_ENVELOPE_REASON) : null;
+              const reason = item.envelope ? (item.note ? `${item.note[0].toUpperCase()}${item.note.slice(1)}: not one solved state` : DISPLACEMENT_ENVELOPE_REASON) : null;
               const reasonId = tid(`case-reason-${item.key}`);
               return (
-                <label key={item.key} data-standing={item.standing}>
+                <label key={item.key} data-standing={item.standing.basis} data-checks-passed={item.standing.checksPassed ? "true" : "false"}>
                   <input
                     type="checkbox"
                     data-testid={tid(`case-${item.key}`)}
@@ -245,17 +245,18 @@ export function DisplacementExtremesPanel({
                       });
                     }}
                   />
-                  {item.label}
-                  {reason ? <small id={reasonId} data-testid={reasonId}> {reason}{item.standing === "withheld" ? ` (${item.rowCount} rows)` : ""}</small> : null}
+                  {item.label}{" "}
+                  <SummaryStandingNote standing={item.standing} testId={tid(`case-standing-${item.key}`)} />
+                  {reason ? <small id={reasonId} data-testid={reasonId}> {reason}</small> : null}
                 </label>
               );
             })}
             <button type="button" data-testid={tid("cases-all")} disabled={unchosen.size === 0} onClick={() => setUnchosen(new Set())}>All cases</button>
           </fieldset>
           {focusNote ? <p role="status" data-testid={tid("focus-note")}>{focusNote}</p> : null}
-          <p data-testid={tid("exclusions")}>{exclusionText(view, data.cases.length, data.cases.filter((item) => item.standing === "admitted" && item.envelope && item.note !== undefined).length)}</p>
-          {data.cases.some((item) => item.envelope && item.note === undefined && item.standing === "admitted") ? <small data-testid={tid("envelope-note")}>{SUPPORT_LOAD_ENVELOPE_TEXT}</small> : null}
-          {data.cases.some((item) => item.note !== undefined && item.standing === "admitted") ? <small data-testid={tid("derived-note")}>{SUPPORT_LOAD_DERIVED_TEXT}</small> : null}
+          <p data-testid={tid("exclusions")}>{exclusionText(view, data.cases.length, data.cases.filter((item) => item.envelope && item.note !== undefined).length)}</p>
+          {data.cases.some((item) => item.envelope && item.note === undefined) ? <small data-testid={tid("envelope-note")}>{SUPPORT_LOAD_ENVELOPE_TEXT}</small> : null}
+          {data.cases.some((item) => item.note !== undefined) ? <small data-testid={tid("derived-note")}>{SUPPORT_LOAD_DERIVED_TEXT}</small> : null}
           {unused ? <small data-testid={tid("unused")}>{unused}</small> : null}
           {view.sort.note ? <p data-testid={tid("sort-note")}>{view.sort.note}</p> : null}
           {view.chosenCases.length === 0 ? (
@@ -351,8 +352,13 @@ function ExtremesTable({ view, rows, selectedNodeId, onSelectNode, focus, tid }:
                     const focused = focus !== null && focus.nodeId === row.nodeId && focus.column === item.id && focus.which === which && value?.resultId === focus.resultId;
                     return (
                       <td key={`${item.id}-${which}`} data-testid={tid(`cell-${row.nodeId}-${item.id}-${which}`)} data-focused={focused ? "true" : undefined}>
-                        {value ? <><ValueText value={value} shareUnit={shareUnit} /><br /><small>{value.caseLabel}</small></>
-                          : extreme.note ? <small>{extreme.note}</small> : <Dash label={DISPLACEMENT_NO_EXTREME} />}
+                        {value ? (
+                          <>
+                            <ValueText value={value} shareUnit={shareUnit} /><br /><small>{value.caseLabel}</small>
+                            <br /><SummaryStandingNote standing={value.standing} testId={tid(`cell-${row.nodeId}-${item.id}-${which}-standing`)} />
+                            {displacementShowsChecksPassed(extreme, which) ? <><br /><ChecksPassedValue value={extreme.checksPassed![which]} which={which} testId={tid(`cell-${row.nodeId}-${item.id}-${which}-checks-passed`)} /></> : null}
+                          </>
+                        ) : extreme.note ? <small>{extreme.note}</small> : <Dash label={DISPLACEMENT_NO_EXTREME} />}
                       </td>
                     );
                   });

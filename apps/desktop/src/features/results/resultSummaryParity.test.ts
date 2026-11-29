@@ -23,7 +23,7 @@ import { buildReactionOverlay } from "../viewport/reactionOverlay";
 import { buildDeformationOverlay, buildRotationOverlay } from "../viewport/deformationOverlay";
 import { componentBodies } from "./componentBody";
 import { buildDisplacementExtremes } from "./displacementExtremes";
-import { buildKeyResults, keyResultsWithRuleCheckRun, withheldSupportStateRows } from "./keyResults";
+import { buildKeyResults, keyResultsWithRuleCheckRun, supportStateRowStandings } from "./keyResults";
 import { numericalHealthView, parseNumericalHealth, type ResultOverlayStanding } from "./numericalHealth";
 import { countResultFamilies, countResultFrames } from "./ResultsPanel";
 import { navigatorCases } from "./resultsNavigator";
@@ -104,7 +104,8 @@ function standingOf(testCase: SummaryCase, sourceText: string, engine: Json): { 
   if (testCase.standing === null) return { health: null, standing: null };
   const health = "health" in testCase.standing ? testCase.standing.health : JSON.parse(engine.numericalHealthJson(sourceText, JSON.stringify(testCase.standing.findings)));
   const eligible = testCase.standing.eligible;
-  return { health, standing: { eligible, health: numericalHealthView(parseNumericalHealth(health), { eligible, verdictHold: false }) } };
+  const findings = testCase.standing.findings ?? [];
+  return { health, standing: { eligible, health: numericalHealthView(parseNumericalHealth(health), { eligible, verdictHold: false, findings }) } };
 }
 
 /** The summary cases whose rule-check run offered a rule-ratio colour (checked below to be some). */
@@ -219,7 +220,7 @@ describe("C1 slice 2: S is the TypeScript builders' output", () => {
     const keyResults: Json = { ...buildKeyResults({ model, result: source, standing }) };
     delete keyResults.standingText;
     expect(tables.key_results, "key results").toEqual(keyResults);
-    expect(tables.withheld_support_state_rows, "withheld support-state rows").toEqual(withheldSupportStateRows(source, standing));
+    expect(tables.support_state_row_standings, "support-state row standings").toEqual(supportStateRowStandings(source, standing));
     expect(tables.colour_quantities, "colour quantities").toEqual(availableResultColourQuantities(model, source).map((quantity) => quantity.id));
 
     // The overlays, on the rows the display planes give back.

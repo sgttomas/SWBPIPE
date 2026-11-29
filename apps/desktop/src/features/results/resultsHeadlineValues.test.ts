@@ -3,7 +3,8 @@ import { overlayModel, overlayResult, row } from "../../test-support/resultOverl
 import type { MechanicsResult, PreviewModel } from "../../types";
 import { buildDisplacementExtremes } from "./displacementExtremes";
 import { numericalHealthView, parseNumericalHealth, type ResultOverlayStanding } from "./numericalHealth";
-import { largestDisplacement, largestSupportLoad } from "./resultsHeadlineValues";
+import { headlineStandingLine, largestDisplacement, largestSupportLoad } from "./resultsHeadlineValues";
+import { SUMMARY_STANDING_UNAVAILABLE, summarySomeCasesNotPassedText } from "./summaryStanding";
 import { buildSupportLoadSummaries } from "./supportLoadSummary";
 
 // The headline numbers, over invented rows whose answers are worked by hand below.
@@ -41,9 +42,11 @@ function reactions(support: string, basis: Row["basis_ref"], f: [number, number,
     row(`r:${support}:${component}:${basis!.ref_id}`, "support_reaction_component_v2", support, index < 3 ? f[index] : m[index - 3], index < 3 ? "N" : "N*m", { basis_ref: basis, metadata: meta(component) }));
 }
 
-/** Node A: ux 7 mm in L-1, tying node C's uz -7 mm, node A first in model order, so A's ux. Node D's
- * -50 mm is in L-2, which is sensitive and so withheld. Forces: S-A Fy -250 N in L-1 beats S-C's
- * -249 N; S-C's -9 000 N is L-2's. Moments: S-A My -6 N*m ties S-C Mz -6, S-A first. */
+/** Node A: ux 7 mm in L-1, tying node C's uz -7 mm, node A first in model order, so A's ux among the
+ * L-1 values. Node D's -50 mm is in L-2. Forces: S-A Fy -250 N in L-1 beats S-C's -249 N; S-C's
+ * -9 000 N is L-2's. Moments: S-A My -6 N*m ties S-C Mz -6, S-A first; L-2's moments are 0. Where L-2
+ * is sensitive, the largest values are L-2's with that standing, and beside each the largest among
+ * the L-1 values (the checks-passed case), 7 mm and -250 N (REQ-019). */
 function rows(): Row[] {
   return [
     ...u("node:A", L1, [7, -2, 0.5]),
@@ -63,25 +66,37 @@ function headlines(input: Row[], standingInput: ResultOverlayStanding | null) {
 }
 
 describe("the headline numbers", () => {
-  it("are the largest magnitudes of the admitted global components, first in order on a tie, with place and case", () => {
+  it("are the largest magnitudes of every solved case's global components with their standing, and beside a sensitive one the largest among the checks-passed cases", () => {
     const { displacement, force, moment } = headlines(rows(), standing("sensitive"));
-    expect(displacement).toMatchObject({ state: "available", value: { value: 7, unit: "mm", component: "ux", dimension: "displacement", caseKey: "load_case:load:L-1", place: { kind: "node", id: "node:A" }, resultId: "u:node:A:x:load:L-1" } });
-    expect(force).toMatchObject({ state: "available", value: { value: -250, unit: "N", component: "Fy", dimension: "force", caseKey: "load_case:load:L-1", place: { kind: "support", id: "support:S-A", nodeId: "node:A" } } });
-    expect(moment).toMatchObject({ state: "available", value: { value: -6, unit: "N*m", component: "My", place: { id: "support:S-A" } } });
+    expect(displacement).toMatchObject({ state: "available", value: { value: -50, unit: "mm", component: "uz", dimension: "displacement", caseKey: "load_case:load:L-2", place: { kind: "node", id: "node:D" }, standing: { state: "sensitive", checksPassed: false } } });
+    expect(displacement).toMatchObject({ checksPassed: { value: { value: 7, unit: "mm", component: "ux", caseKey: "load_case:load:L-1", place: { kind: "node", id: "node:A" }, resultId: "u:node:A:x:load:L-1", standing: { checksPassed: true } } } });
+    expect(force).toMatchObject({ state: "available", value: { value: -9000, component: "Fz", caseKey: "load_case:load:L-2", place: { id: "support:S-C" }, standing: { state: "sensitive" } } });
+    expect(force).toMatchObject({ checksPassed: { value: { value: -250, unit: "N", component: "Fy", dimension: "force", caseKey: "load_case:load:L-1", place: { kind: "support", id: "support:S-A", nodeId: "node:A" } } } });
+    // The moment's own case is checks passed: no second value.
+    expect(moment).toMatchObject({ state: "available", value: { value: -6, unit: "N*m", component: "My", place: { id: "support:S-A" }, standing: { checksPassed: true } }, checksPassed: null });
   });
 
-  it("take the admitted case once its standing admits it", () => {
+  it("give no second value where the governing case is checks passed", () => {
     const { displacement, force } = headlines(rows(), standing("checks_passed"));
-    expect(displacement).toMatchObject({ state: "available", value: { value: -50, place: { id: "node:D" }, caseKey: "load_case:load:L-2" } });
-    expect(force).toMatchObject({ state: "available", value: { value: -9000, component: "Fz", place: { id: "support:S-C" } } });
+    expect(displacement).toMatchObject({ state: "available", value: { value: -50, place: { id: "node:D" }, caseKey: "load_case:load:L-2" }, checksPassed: null });
+    expect(force).toMatchObject({ state: "available", value: { value: -9000, component: "Fz", place: { id: "support:S-C" } }, checksPassed: null });
   });
 
-  it("say why in words where nothing is admitted", () => {
+  it("show the values with the standing unavailable where there is no health view, and one line says so", () => {
+    const result = overlayResult(rows());
+    const extremes = buildDisplacementExtremes({ model: model(), result, standing: null });
+    const supports = buildSupportLoadSummaries({ model: model(), result, standing: null });
     const { displacement, force, moment } = headlines(rows(), null);
-    for (const headline of [displacement, force, moment]) {
-      expect(headline.state).toBe("unavailable");
-      expect(headline.state === "unavailable" && headline.reason).toMatch(/^No solved case is admitted: Withheld: numerical health is not available/);
-    }
+    for (const headline of [displacement, force, moment]) expect(headline).toMatchObject({ state: "available", value: { standing: { basis: "unavailable" } }, checksPassed: null });
+    expect(displacement).toMatchObject({ value: { value: -50 } });
+    expect(headlineStandingLine(extremes, supports)).toBe(SUMMARY_STANDING_UNAVAILABLE);
+  });
+
+  it("state one line over the cases the headline values are taken from", () => {
+    const result = overlayResult(rows());
+    const of = (input: ResultOverlayStanding) => headlineStandingLine(buildDisplacementExtremes({ model: model(), result, standing: input }), buildSupportLoadSummaries({ model: model(), result, standing: input }));
+    expect(of(standing("sensitive"))).toBe(summarySomeCasesNotPassedText(1, 2));
+    expect(of(standing("checks_passed"))).toBeNull();
   });
 
   it("compare values only within one unit", () => {
@@ -142,13 +157,13 @@ describe("the headline numbers", () => {
     expect(displacement.state === "unavailable" && displacement.reason).toBe("No largest is formed: Not compared, at 2 nodes: ux at node node:A; ux at node node:B, whose translations are stored in different units across cases (m, mm), so no extreme is formed there; each is listed with its note in the Displacement Extremes table.");
   });
 
-  it("say, for support loads as for displacements, that the only admitted cases are range envelopes", () => {
+  it("say, for support loads as for displacements, that the only cases are range envelopes", () => {
     const ENV = { ref_type: "combination", ref_id: "combination:ENV" } as const;
     const envelope = reactions("support:S-A", ENV, [999, 0, 0], [0, 0, 0]).map((item) => ({ ...item, metadata: { ...item.metadata!, basis: "explicit_user_range_envelope", sign_convention: "max mode-selected" } }));
     const theModel = { ...model(), combinations: [{ id: "combination:ENV", label: "Range", basis: "range_envelope", terms: [], provenance: "invented" }] } as unknown as PreviewModel;
     const summaries = buildSupportLoadSummaries({ model: theModel, result: overlayResult(envelope), standing: standing("checks_passed", ["combination:ENV"]) });
     const force = largestSupportLoad(summaries, "force");
-    expect(force.state === "unavailable" && force.reason).toBe("No solved case is admitted: the remaining cases are range envelopes or unsigned combinations, which are not one solved state.");
+    expect(force.state === "unavailable" && force.reason).toBe("No solved case: the cases are range envelopes or unsigned combinations, which are not one solved state.");
   });
 
   // Second-round review item D: the places left out are named, the first three by label with the

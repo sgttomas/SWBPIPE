@@ -81,7 +81,7 @@ const RESULT_UNIT_DISPLAY_ORDER = ["MPa", "N", "N*m", "mm", "rad"];
  * named by `viewKey`, the view's `resultViewIdentity(result, runIdentityKey)` as the panel showing
  * it computes it (issue 588: distinct runs share a run id, so `runId` is descriptive only and never
  * admits a request). */
-export type ResultsViewRequest = Readonly<{ serial: number; runId: string; viewKey: string; kind: string; withheld: Readonly<Record<string, string>> }>;
+export type ResultsViewRequest = Readonly<{ serial: number; runId: string; viewKey: string; kind: string; standings: Readonly<Record<string, string>> }>;
 
 const resultContentKeys = new WeakMap<object, string>();
 let unreadableResults = 0;
@@ -155,7 +155,7 @@ function FullResultsPanel({
    * table shows only the rows stated for it. */
   selectedEntity?: EntityRef | null;
   /** A6: once per `serial`, for the result it names (`viewKey`), shows only the
-   * rows of exactly `kind`, marks the rows it lists as withheld, and returns every other filter to its
+   * rows of exactly `kind`, marks the rows it lists with their standing, and returns every other filter to its
    * default. A request for another run is ignored. The user clears the kind filter. */
   viewRequest?: ResultsViewRequest | null;
   /** RT-R6: the model the result is shown with, for the CSV preamble's model hash. */
@@ -201,7 +201,7 @@ function FullResultsPanel({
   const [sortOrder, setSortOrder] = useState<ResultSortOrder>("publication");
   const [appliedRequest, setAppliedRequest] = useState<number | null>(null);
   // Held with the view it was asked for, as the page is: another run shows every kind.
-  const [requestedKind, setKindFilter] = useState<{ viewKey: string | null; kind: string; withheld: Readonly<Record<string, string>> } | null>(null);
+  const [requestedKind, setKindFilter] = useState<{ viewKey: string | null; kind: string; standings: Readonly<Record<string, string>> } | null>(null);
   const kindFilter = requestedKind && requestedKind.viewKey === viewKey ? requestedKind : null;
   // One reading of the source's row semantics per result, for every row.
   const labels = useMemo(() => (result ? semanticLabels(result, recordedTableRead) : null), [result, recordedTableRead]);
@@ -221,7 +221,7 @@ function FullResultsPanel({
   // made for another run or stored identity, seen or unseen, is ignored.
   if (viewRequest && viewRequest.serial !== appliedRequest && viewRequest.viewKey === viewKey) {
     setAppliedRequest(viewRequest.serial);
-    setKindFilter({ viewKey, kind: viewRequest.kind, withheld: viewRequest.withheld });
+    setKindFilter({ viewKey, kind: viewRequest.kind, standings: viewRequest.standings });
     setFilterText("");
     setFamilyFilter("all");
     setCaseFilter(ALL_CASES);
@@ -275,7 +275,7 @@ function FullResultsPanel({
       category: labels!.category(item),
       label: (labelSource && resultRowLabel(item, labelSource, recordedTableRead)) || "",
       health: state ? NUMERICAL_HEALTH_STATE_TEXT[state] : "",
-      withheld: kindFilter?.withheld[item.id] ?? "",
+      standing: kindFilter?.standings[item.id] ?? "",
       componentBody: item.component_body ? `reference section of component body ${item.component_body.component_ref}` : "",
       entity: item.entity_ref,
       caseLabel: rowCaseLabel(item),
@@ -558,7 +558,7 @@ function FullResultsPanel({
                           }}
                           tabIndex={0}
                         >
-                          <td className="result-id-cell"><BreakableRef text={item.id} /><small> {labels!.category(item)}</small>{labelSource && resultRowLabel(item, labelSource, recordedTableRead) ? <small data-testid={`result-row-label-${item.id}`}> {resultRowLabel(item, labelSource, recordedTableRead)}</small> : null}<RowHealthBadge health={health} item={item} />{kindFilter?.withheld[item.id] ? <small data-testid={`result-row-withheld-${item.id}`}> {kindFilter.withheld[item.id]}</small> : null}{item.component_body ? <small data-testid={`result-row-component-body-${item.id}`}> reference section of component body {item.component_body.component_ref}</small> : null}</td>
+                          <td className="result-id-cell"><BreakableRef text={item.id} /><small> {labels!.category(item)}</small>{labelSource && resultRowLabel(item, labelSource, recordedTableRead) ? <small data-testid={`result-row-label-${item.id}`}> {resultRowLabel(item, labelSource, recordedTableRead)}</small> : null}<RowHealthBadge health={health} item={item} />{kindFilter?.standings[item.id] ? <small data-testid={`result-row-standing-${item.id}`}> {kindFilter.standings[item.id]}</small> : null}{item.component_body ? <small data-testid={`result-row-component-body-${item.id}`}> reference section of component body {item.component_body.component_ref}</small> : null}</td>
                           <td className="result-entity-cell"><BreakableRef text={item.entity_ref} /></td>
                           <td className="result-case-cell" data-testid={`result-row-case-${item.id}`}><BreakableRef text={rowCaseLabel(item)} colons={false} /></td>
                           <td>{item.metadata?.location ?? "summary"}</td>
@@ -1315,7 +1315,7 @@ export function standaloneNumericalHealth(result: MechanicsResult, recordedTable
     const reading = reportStanding(result, supportModel);
     return reading.readability.readable && reading.readability.solved ? reading.numerical_standing : null;
   });
-  return numericalHealthView(readNumericalHealth(result, findings), { eligible, verdictHold: false, supportStates, recoveredCases: recoveredCaseIds(result), documentStatus: result.numerical_quality?.status });
+  return numericalHealthView(readNumericalHealth(result, findings), { eligible, verdictHold: false, supportStates, recoveredCases: recoveredCaseIds(result), documentStatus: result.numerical_quality?.status, findings: findings ?? [] });
 }
 /** The indicator only where its route agrees with the result's route; otherwise none
  * (today's text). */

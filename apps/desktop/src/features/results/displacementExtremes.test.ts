@@ -5,7 +5,7 @@ import { healthStanding, overlayModel, overlayResult, row } from "../../test-sup
 import { loadBundledMechanicsReference } from "../../services/previewService";
 import type { MechanicsResult, PreviewModel } from "../../types";
 import { numericalHealthView, parseNumericalHealth, type ResultOverlayStanding } from "./numericalHealth";
-import { SUPPORT_LOAD_WITHHELD_NO_HEALTH, SUPPORT_LOAD_WITHHELD_NOT_ELIGIBLE, supportLoadWithheldStateText } from "./supportLoadSummary";
+import { SUMMARY_NO_CASE_PASSED, SUMMARY_RESULT_ELIGIBLE, SUMMARY_STANDING_UNAVAILABLE, summarySomeCasesNotPassedText } from "./summaryStanding";
 import {
   DISPLACEMENT_COMPONENTS,
   DISPLACEMENT_NO_CASES,
@@ -67,7 +67,7 @@ function movements(node: string, basis: Row["basis_ref"], u: [number | null, num
   return [...one("displacement", "mm", u), ...one("rotation", "rad", r)];
 }
 
-function standingWith(cases: Record<string, "checks_passed" | "sensitive">, combinations: Record<string, "checks_passed" | "sensitive" | null>, eligible = true): ResultOverlayStanding {
+function standingWith(cases: Record<string, "checks_passed" | "sensitive" | "quality_unresolved">, combinations: Record<string, "checks_passed" | "sensitive" | "quality_unresolved" | null>, eligible = true): ResultOverlayStanding {
   const parsed = parseNumericalHealth({
     route: "generic",
     verdict_only: false,
@@ -112,7 +112,7 @@ describe("displacement extremes: cases and values", () => {
   it("lists the cases with movement rows in the viewport's order, with the model's labels and standing", () => {
     const data = build([...ROWS, row("stress", "element_local_axial_normal_stress", "pipe:P-1", 1, "MPa", { basis_ref: { ref_type: "load_case", ref_id: "load:L-9" } })]);
     expect(data.cases.map((item) => item.label)).toEqual(["Invented one (load:L-1)", "Invented two (load:L-2)", "Sum (combination:C-1)"]);
-    expect(data.cases.every((item) => item.standing === "admitted" && item.choosable)).toBe(true);
+    expect(data.cases.every((item) => item.standing.checksPassed && item.choosable)).toBe(true);
     expect(data.cases.map((item) => item.rowCount)).toEqual([6 + 3 + 3, 6 + 3 + 3, 6]);
     expect(data.nodes.map((item) => item.nodeId)).toEqual(["node:A", "node:B", "node:C", "node:D"]);
     expect(data.nodes[0].label).toBe("Alpha");
@@ -122,7 +122,7 @@ describe("displacement extremes: cases and values", () => {
   it("takes signed maximum and minimum per component with the governing case and row id", () => {
     const shown = view(build(ROWS));
     const a = nodeRow(shown, "node:A");
-    expect(a.extremes.ux.max).toEqual({ value: 0.5, unit: "mm", resultId: "displacement:node:A:x:load_case:load:L-1", caseKey: "load_case:load:L-1", caseLabel: "Invented one (load:L-1)" });
+    expect(a.extremes.ux.max).toEqual({ value: 0.5, unit: "mm", resultId: "displacement:node:A:x:load_case:load:L-1", caseKey: "load_case:load:L-1", caseLabel: "Invented one (load:L-1)", standing: shown.chosenCases[0].standing });
     expect(a.extremes.ux.min).toMatchObject({ value: -1, caseKey: "load_case:load:L-2" });
     expect(a.extremes.uz.max).toMatchObject({ value: 2, caseKey: "combination:combination:C-1", caseLabel: "Sum (combination:C-1)" });
     expect(a.extremes.rz.min).toMatchObject({ value: -0.002, unit: "rad" });
@@ -130,7 +130,7 @@ describe("displacement extremes: cases and values", () => {
     const d = nodeRow(shown, "node:D");
     expect(d.extremes.uy.max).toMatchObject({ value: -9 });
     expect(d.extremes.uy.min).toMatchObject({ value: -9 });
-    expect(d.extremes.rx).toEqual({ max: null, min: null, note: null });
+    expect(d.extremes.rx).toEqual({ max: null, min: null, note: null, checksPassed: { max: null, min: null } });
     expect(shown.units).toEqual({ ux: "mm", uy: "mm", uz: "mm", rx: "rad", ry: "rad", rz: "rad" });
     expect(Object.keys(a.extremes)).toEqual(DISPLACEMENT_COMPONENTS.map((item) => item.id));
   });
@@ -148,7 +148,7 @@ describe("displacement extremes: cases and values", () => {
   it("forms no extreme across different units, says so, and leaves the header unit unstated", () => {
     const shown = view(build([...movements("node:A", L1, [1, 1, 1]), row("m", "global_nodal_displacement_x", "node:A", 0.002, "m", { basis_ref: L2 })]));
     const a = nodeRow(shown, "node:A");
-    expect(a.extremes.ux).toEqual({ max: null, min: null, note: extremeUnitsDifferNote(["m", "mm"]) });
+    expect(a.extremes.ux).toEqual({ max: null, min: null, note: extremeUnitsDifferNote(["m", "mm"]), checksPassed: null });
     expect(a.extremes.uy.max).toMatchObject({ value: 1 });
     expect(shown.units.uy).toBe("mm");
     const mixed = view(build([...movements("node:A", L1, [1, 1, 1]), ...movements("node:B", L1, [null, null, null]), row("m", "global_nodal_displacement_x", "node:B", 2, "m")]));
@@ -172,40 +172,54 @@ describe("displacement extremes: cases and values", () => {
 });
 
 describe("displacement extremes: standing, envelopes and case choice", () => {
-  it("withholds a case the standing does not admit: no values kept, a reason, counted", () => {
-    const data = build(ROWS, standingWith({ "load:L-1": "checks_passed", "load:L-2": "sensitive" }, { "combination:C-1": "sensitive" }));
-    const [, second, third] = data.cases;
-    expect(second).toMatchObject({ standing: "withheld", withheldReason: supportLoadWithheldStateText("sensitive"), choosable: false, rowCount: 12 });
-    expect(third).toMatchObject({ standing: "withheld", choosable: false });
-    expect(data.nodes[0].values.ux[1]).toBeUndefined();
-    expect(data.nodes[0].values.ux[2]).toBeUndefined();
+  it("keeps every case's values with its standing, and gives the checks-passed extreme beside a governing one that is not (REQ-019)", () => {
+    const data = build(ROWS, standingWith({ "load:L-1": "checks_passed", "load:L-2": "sensitive" }, { "combination:C-1": "sensitive" }, false));
+    const [first, second, third] = data.cases;
+    expect(first.standing).toMatchObject({ state: "checks_passed", checksPassed: true });
+    expect(second).toMatchObject({ standing: { basis: "case_health", state: "sensitive", checksPassed: false, text: "Numerical health: sensitive", short: "sensitive" }, choosable: true, rowCount: 12 });
+    expect(third).toMatchObject({ standing: { state: "sensitive" }, choosable: true });
+    expect(data.nodes[0].values.ux[1]).toMatchObject({ value: -1 });
     const shown = view(data);
-    expect(shown.chosenCases.map((item) => item.key)).toEqual(["load_case:load:L-1"]);
-    expect(shown.exclusions).toEqual({ withheld: 2, withheldRows: 18, envelope: 0, notChosen: 0 });
-    expect(nodeRow(shown, "node:A").extremes.ux.min).toMatchObject({ value: 0.5, caseKey: "load_case:load:L-1" });
-    expect(nodeRow(shown, "node:D").extremes.uy.max).toBeNull();
+    expect(shown.chosenCases.map((item) => item.key)).toEqual(["load_case:load:L-1", "load_case:load:L-2", "combination:combination:C-1"]);
+    expect(shown.exclusions).toEqual({ envelope: 0, notChosen: 0 });
+    expect(shown.standingLine).toBe(summarySomeCasesNotPassedText(2, 3));
+    const a = nodeRow(shown, "node:A").extremes;
+    // ux: min -1 under L-2 (sensitive); beside it the smallest over L-1 alone, 0.5. The max is L-1's own.
+    expect(a.ux.min).toMatchObject({ value: -1, caseKey: "load_case:load:L-2", standing: { state: "sensitive" } });
+    expect(a.ux.checksPassed).toMatchObject({ max: { value: 0.5, caseKey: "load_case:load:L-1" }, min: { value: 0.5, caseKey: "load_case:load:L-1" } });
+    expect(a.ux.max?.standing.checksPassed).toBe(true);
+    // node:D has rows of L-2 only: no value among the checks-passed cases.
+    expect(nodeRow(shown, "node:D").extremes.uy).toMatchObject({ max: { value: -9 }, checksPassed: { max: null, min: null } });
   });
 
-  it("withholds every case when the result is not eligible, has no health view or no standing", () => {
-    const ineligible = build(ROWS, healthStanding({ eligible: false }));
-    expect(ineligible.cases.every((item) => item.standing === "withheld" && item.withheldReason === SUPPORT_LOAD_WITHHELD_NOT_ELIGIBLE)).toBe(true);
-    expect(view(ineligible).chosenCases).toEqual([]);
-    expect(view(ineligible).rows.every((item) => DISPLACEMENT_COMPONENTS.every((c) => item.extremes[c.id].max === null))).toBe(true);
-    const noHealth = build(ROWS, { eligible: true, health: null });
-    expect(noHealth.cases.every((item) => item.withheldReason === SUPPORT_LOAD_WITHHELD_NO_HEALTH)).toBe(true);
-    expect(build(ROWS, null).cases.every((item) => item.standing === "withheld")).toBe(true);
+  it("where no case is checks passed, keeps every value with its standing and one line says so", () => {
+    const data = build(ROWS, standingWith({ "load:L-1": "quality_unresolved", "load:L-2": "quality_unresolved" }, { "combination:C-1": "quality_unresolved" }, false));
+    const shown = view(data);
+    expect(shown.chosenCases).toHaveLength(3);
+    expect(shown.standingLine).toBe(SUMMARY_NO_CASE_PASSED);
+    expect(nodeRow(shown, "node:A").extremes.uz).toMatchObject({ max: { value: 2, standing: { state: "quality_unresolved" } }, checksPassed: null });
   });
 
-  it("admits the pressure-source route at eligible standing (no row badges there)", () => {
+  it("with no health view or no standing, keeps the values with the standing unavailable (historical)", () => {
+    for (const standing of [{ eligible: true, health: null }, null] as const) {
+      const shown = view(build(ROWS, standing));
+      expect(shown.chosenCases.every((item) => item.standing.basis === "unavailable")).toBe(true);
+      expect(shown.standingLine).toBe(SUMMARY_STANDING_UNAVAILABLE);
+      expect(nodeRow(shown, "node:B").extremes.ux).toMatchObject({ max: { value: 3, standing: { text: SUMMARY_STANDING_UNAVAILABLE } }, checksPassed: null });
+    }
+  });
+
+  it("states the result's standing on the pressure-source route (no row badges there)", () => {
     const data = build(ROWS, healthStanding({ eligible: true, route: "pressure_source", states: { "load:L-1": "sensitive", "load:L-2": "sensitive" } }));
-    expect(data.cases.map((item) => item.standing)).toEqual(["admitted", "admitted", "admitted"]);
+    expect(data.cases.map((item) => item.standing.text)).toEqual([SUMMARY_RESULT_ELIGIBLE, SUMMARY_RESULT_ELIGIBLE, SUMMARY_RESULT_ELIGIBLE]);
+    expect(view(data).standingLine).toBeNull();
   });
 
   it("lists a range envelope, never lets it be chosen and keeps it out of the extremes", () => {
     const envelope = movements("node:A", ENV, [999, -999, 999]).map((item) => ({ ...item, metadata: { ...item.metadata!, basis: "explicit_user_range_envelope" } }));
     const data = build([...ROWS, ...envelope]);
     const env = data.cases.find((item) => item.envelope)!;
-    expect(env).toMatchObject({ label: "Range (combination:ENV)", standing: "admitted", choosable: false });
+    expect(env).toMatchObject({ label: "Range (combination:ENV)", standing: { state: "not_assessed" }, choosable: false });
     const shown = view(data, { caseKeys: data.cases.map((item) => item.key) });
     expect(shown.chosenCases.some((item) => item.envelope)).toBe(false);
     expect(nodeRow(shown, "node:A").extremes.ux.max?.value).toBe(0.5);

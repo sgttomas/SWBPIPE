@@ -125,7 +125,7 @@ describe("support load summary CSV (support-loads, support-loads-all)", () => {
       for (const column of SUPPORT_LOAD_COLUMNS) {
         const value = caseRow.values[column.id];
         const got = numericField(csv, csv.rows[index], column.label);
-        if (value && caseRow.standing === "admitted" && !(column.of === "support" && caseRow.reactionAbsence)) {
+        if (value && !(column.of === "support" && caseRow.reactionAbsence)) {
           expectExactDisplayField(got, value.value, value.unit);
           expect(textField(csv, csv.rows[index], `${column.label} result id`)).toBe(value.resultId);
           checked += 1;

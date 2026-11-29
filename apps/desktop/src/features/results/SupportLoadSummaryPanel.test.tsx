@@ -1,12 +1,13 @@
 // A2, the per-support load summary panel:
-// the table, the display rule, withheld rows, stepping by button, key and focus, and the
+// the table, the display rule, each value's standing (REQ-019), stepping by button, key and focus, and the
 // unavailable state. Invented data only (`resultOverlayFixtures`).
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { healthStanding, overlayModel, overlayResult, reaction, row } from "../../test-support/resultOverlayFixtures";
 import type { MechanicsResult } from "../../types";
 import { SUPPORT_LOAD_ALLOWABLES_TEXT, SupportLoadSummaryPanel } from "./SupportLoadSummaryPanel";
-import { SUPPORT_LOAD_NO_RESULT, SUPPORT_LOAD_WITHHELD_NOT_ELIGIBLE, supportLoadWithheldStateText } from "./supportLoadSummary";
+import { SUPPORT_LOAD_NO_RESULT } from "./supportLoadSummary";
+import { SUMMARY_NO_CASE_PASSED, SUMMARY_STANDING_UNAVAILABLE, checksPassedValueName, summarySomeCasesNotPassedText } from "./summaryStanding";
 
 afterEach(cleanup);
 
@@ -25,6 +26,9 @@ function rows(): Row[] {
 }
 
 const PASSING = healthStanding({ eligible: true });
+/** A standing note's text in a cell: its short form, then its whole statement for a screen reader. */
+const note = (short: string, text: string) => `${short}${text}`;
+const PASSED_NOTE = note("solver checks found no problem", "Numerical health: solver checks found no problem");
 
 function renderPanel(props: Partial<Parameters<typeof SupportLoadSummaryPanel>[0]> = {}) {
   return render(<SupportLoadSummaryPanel model={overlayModel()} result={overlayResult(rows())} standing={PASSING} {...props} />);
@@ -44,9 +48,11 @@ describe("SupportLoadSummaryPanel", () => {
     expect(screen.getByTestId("support-load-cell-load_case:load:L-1-ux").textContent).toBe("1.23457");
     expect(screen.getByTestId("support-load-cell-load_case:load:L-2-Fx").textContent).toBe("-0.5");
     expect(screen.getByTestId("support-load-cell-load_case:load:L-2-ux").textContent).toBe("—not emitted");
-    expect(screen.getByTestId("support-load-extreme-max-Fx").textContent).toBe("1234.57Invented one (load:L-1)");
-    expect(screen.getByTestId("support-load-extreme-min-Fx").textContent).toBe("-0.5Invented two (load:L-2)");
+    expect(screen.getByTestId("support-load-extreme-max-Fx").textContent).toBe(`1234.57Invented one (load:L-1)${PASSED_NOTE}`);
+    expect(screen.getByTestId("support-load-extreme-min-Fx").textContent).toBe(`-0.5Invented two (load:L-2)${PASSED_NOTE}`);
     expect(screen.getByTestId("support-load-extremes-note").textContent).toBe("Maximum and minimum over 2 of 2 rows.");
+    expect(screen.getByTestId("support-load-row-standing-load_case:load:L-1").textContent).toBe(PASSED_NOTE);
+    expect(screen.queryByTestId("support-load-standing-line")).toBeNull();
     expect(screen.getByTestId("support-load-context").textContent).toContain("Frame: global. Sign convention: support-on-pipe");
     expect(screen.getByTestId("support-load-allowables").textContent).toBe(SUPPORT_LOAD_ALLOWABLES_TEXT);
   });
@@ -81,7 +87,7 @@ describe("SupportLoadSummaryPanel", () => {
     expect(title(cell("L-1", "ux"))).toBe("1.23457 mm (uA)");
     expect(title("support-load-extreme-max-Fx")).toBe("1234.57 N (r:Fx:1)");
     expect(title("support-load-extreme-min-Fx")).toBe("-0.5 N (r:Fx:2)");
-    expect(screen.getByTestId("support-load-extreme-max-Fy").textContent).toBe("123.457Invented one (load:L-1)");
+    expect(screen.getByTestId("support-load-extreme-max-Fy").textContent).toBe(`123.457Invented one (load:L-1)${PASSED_NOTE}`);
     expect(title("support-load-extreme-max-Fy")).toBe("123.457 MPa (r:Fy:1)");
     expect(title("support-load-extreme-min-Fy")).toBe("2.5 MPa (r:Fy:2)");
     expect(title("support-load-extreme-max-ux")).toBe("1.23457 mm (uA)");
@@ -91,19 +97,37 @@ describe("SupportLoadSummaryPanel", () => {
     for (const raw of ["1234.5678", "123456789", "2500000", "98765.4321", "1.23456789"]) expect(markup).not.toContain(raw);
   });
 
-  it("shows a withheld case's reason and none of its values", () => {
-    renderPanel({ standing: healthStanding({ eligible: true, states: { "load:L-1": "checks_passed", "load:L-2": "sensitive" } }) });
-    expect(screen.getByTestId("support-load-withheld-load_case:load:L-2").textContent).toBe(supportLoadWithheldStateText("sensitive"));
-    expect(screen.queryByTestId("support-load-cell-load_case:load:L-2-Fx")).toBeNull();
-    expect(screen.getByTestId("support-load-extreme-min-Fx").textContent).toBe("1234.57Invented one (load:L-1)");
-    expect(screen.getByTestId("support-load-extremes-note").textContent).toBe("Maximum and minimum over 1 of 2 rows; not included: 1 withheld by numerical standing.");
+  it("shows a sensitive case's values with its standing, and the checks-passed value beside a governing value of it (REQ-019)", () => {
+    renderPanel({ standing: healthStanding({ eligible: false, states: { "load:L-1": "checks_passed", "load:L-2": "sensitive" } }) });
+    expect(screen.getByTestId("support-load-row-standing-load_case:load:L-2").textContent).toBe(note("sensitive", "Numerical health: sensitive"));
+    expect(screen.getByTestId("support-load-cell-load_case:load:L-2-Fx").textContent).toBe("-0.5");
+    expect(screen.getByTestId("support-load-row-load_case:load:L-2").getAttribute("data-checks-passed")).toBe("false");
+    // The minimum is L-2's (sensitive): beside it, the smallest over L-1, the only checks-passed case.
+    expect(screen.getByTestId("support-load-extreme-min-Fx-standing").textContent).toBe(note("sensitive", "Numerical health: sensitive"));
+    expect(screen.getByTestId("support-load-extreme-min-Fx-checks-passed").textContent).toBe(`${checksPassedValueName("min")}: 1234.57 N, Invented one (load:L-1)`);
+    // The maximum is L-1's own: no second value.
+    expect(screen.queryByTestId("support-load-extreme-max-Fx-checks-passed")).toBeNull();
+    expect(screen.getByTestId("support-load-extremes-note").textContent).toBe("Maximum and minimum over 2 of 2 rows.");
+    expect(screen.getByTestId("support-load-standing-line").textContent).toBe(summarySomeCasesNotPassedText(1, 2));
+    // The health's own sentence above the table: the panel carries each case's standing, as it says.
+    expect(screen.getByTestId("support-load-standing").textContent).toContain("carry each case's standing");
+    expect(document.body.textContent).not.toContain("Withheld");
   });
 
-  it("withholds everything at ineligible standing and repeats the health header", () => {
-    renderPanel({ standing: healthStanding({ eligible: false }) });
-    expect(screen.getByTestId("support-load-withheld-load_case:load:L-1").textContent).toBe(SUPPORT_LOAD_WITHHELD_NOT_ELIGIBLE);
+  it("where no case is checks passed, shows every value with its standing and one line that says so", () => {
+    renderPanel({ standing: healthStanding({ eligible: false, states: { "load:L-1": "quality_unresolved", "load:L-2": "quality_unresolved" } }) });
+    expect(screen.getByTestId("support-load-cell-load_case:load:L-1-Fx").textContent).toBe("1234.57");
+    expect(screen.getByTestId("support-load-extreme-max-Fx").textContent).toBe(`1234.57Invented one (load:L-1)${note("quality unresolved", "Numerical health: quality unresolved")}`);
+    expect(screen.queryByTestId("support-load-extreme-max-Fx-checks-passed")).toBeNull();
+    expect(screen.getByTestId("support-load-standing-line").textContent).toBe(SUMMARY_NO_CASE_PASSED);
     expect(screen.getByTestId("support-load-standing").textContent).toContain("Numerical health");
-    expect(screen.getByTestId("support-load-extreme-max-Fx").textContent).toBe("—none");
+  });
+
+  it("with no health view, shows the values with the standing unavailable", () => {
+    renderPanel({ standing: { eligible: false, health: null } });
+    expect(screen.getByTestId("support-load-cell-load_case:load:L-1-Fx").textContent).toBe("1234.57");
+    expect(screen.getByTestId("support-load-extreme-max-Fx-standing").textContent).toBe(note("standing unavailable; historical", SUMMARY_STANDING_UNAVAILABLE));
+    expect(screen.getByTestId("support-load-standing-line").textContent).toBe(SUMMARY_STANDING_UNAVAILABLE);
   });
 
   it("steps through the supports by button and by Alt+Arrow, and states the position", () => {

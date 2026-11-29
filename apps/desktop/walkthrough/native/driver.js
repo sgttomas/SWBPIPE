@@ -771,6 +771,28 @@
       await scrollTo(headline, "center");
       return ["displacement", "support-force", "support-moment"].map((item) => text(`results-headline-${item}`)).join(" | ");
     });
+    // DEL-07-05 REQ-019: each summary's values with the standing that applies to them, and its line.
+    await journey.step("support-load-summary", "The support load summary: each case's values with its numerical standing, and its line", async () => {
+      await closeOverlays();
+      const panel = await control("support-load-summary", { timeoutMs: T.ui });
+      await scrollTo(panel, "start");
+      return [text("support-load-standing-line") ?? "no standing line", text("support-load-position") ?? ""].join(" | ");
+    });
+    await journey.step("support-load-extremes", "The support load summary's maximum and minimum, each with its case's standing", async () => {
+      const extremes = byTestId("support-load-extreme-max");
+      if (extremes) await scrollTo(extremes, "center");
+      return ["Fx", "Fy", "Fz"].map((column) => text(`support-load-extreme-max-${column}`) ?? "none").join(" | ");
+    });
+    await journey.step("displacement-extremes", "The displacement extremes: each extreme with its case's standing, and its line", async () => {
+      const panel = await control("displacement-extremes-panel", { timeoutMs: T.ui });
+      await scrollTo(panel, "start");
+      return text("displacement-extremes-standing-line") ?? text("displacement-extremes-no-case") ?? "no standing line";
+    });
+    await journey.step("displacement-extremes-table", "The displacement extremes table", async () => {
+      const table = byTestId("displacement-extremes-table");
+      if (table) await scrollTo(table, "start");
+      return text("displacement-extremes-exclusions") ?? "no table";
+    });
     await journey.step("standing", "The result's standing, its disclosure opened", async () => {
       // The disclosure, where the route folds its standing, is opened by its summary, as a person opens it.
       const details = byTestId("result-standing-details");

@@ -421,7 +421,7 @@ describe("the native panel's view identity", () => {
 
   it("resets the kind filter on a direct swap to run B, even with run A's request still given", async () => {
     const { a, b, full } = await twoRuns();
-    const request = { serial: 1, runId: a.run_id, viewKey: resultViewIdentity(a)!, kind: full.results[0].kind, withheld: {} };
+    const request = { serial: 1, runId: a.run_id, viewKey: resultViewIdentity(a)!, kind: full.results[0].kind, standings: {} };
     const { rerender } = render(<View result={a} request={request} />);
     expect(screen.getByTestId("results-kind-filter")).toBeInTheDocument();
     rerender(<View result={a} request={request} />);
@@ -435,7 +435,7 @@ describe("the native panel's view identity", () => {
 
   it("never applies a request made for run A to a newly shown run B that has seen no request", async () => {
     const { a, b, full } = await twoRuns();
-    const forA = { serial: 1, runId: a.run_id, viewKey: resultViewIdentity(a)!, kind: full.results[0].kind, withheld: {} };
+    const forA = { serial: 1, runId: a.run_id, viewKey: resultViewIdentity(a)!, kind: full.results[0].kind, standings: {} };
     render(<View result={b} request={forA} />);
     await waitFor(() => expect(summary()).toBe(`Rows 1–50 of ${full.results.length}; page 1 of ${Math.ceil(full.results.length / 50)}`));
     expect(screen.queryByTestId("results-kind-filter")).toBeNull();

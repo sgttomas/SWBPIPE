@@ -3,8 +3,10 @@
  * the stored unit (as the summary it leads to states it), its component, where it is and in which
  * case, with what that value's own row states of itself (its sign convention) and the case's own
  * statement of pressure elongation. Choosing one selects its node or support and has the
- * displacement extremes or support load summary show that very value (`HeadlineFocus`). Where
- * nothing is admitted the line says why. A view only. */
+ * displacement extremes or support load summary show that very value (`HeadlineFocus`). Each value
+ * states its case's numerical standing and, where that case is not one whose solver checks found no
+ * problem and some case is, the largest among those cases' values (REQ-019). Where nothing can be
+ * compared the line says why. A view only. */
 
 import { useEffect, useMemo, useState } from "react";
 import { canSurfaceRevealNow } from "../workspace/surfaceReveal";
@@ -15,7 +17,8 @@ import { displayQuantityParts } from "../report/reportQuantityDisplay";
 import { buildDisplacementExtremes } from "./displacementExtremes";
 import type { ResultOverlayStanding } from "./numericalHealth";
 import { pressureElongationLabel } from "./pressureElongationLabel";
-import { HEADLINE_BASIS_TEXT, LEFT_OUT_NAMED, largestDisplacement, largestSupportLoad, type Headline, type HeadlineLeftOut } from "./resultsHeadlineValues";
+import { HEADLINE_BASIS_TEXT, LEFT_OUT_NAMED, headlineStandingLine, largestDisplacement, largestSupportLoad, type Headline, type HeadlineLeftOut } from "./resultsHeadlineValues";
+import { ChecksPassedValue, SummaryStandingNote } from "./SummaryStandingNote";
 import { storedValueText } from "./resultTableParts";
 import { buildSupportLoadSummaries, type SupportLoadSummaries } from "./supportLoadSummary";
 
@@ -97,7 +100,7 @@ function HeadlineLine({ label, headline, testId, row, elongation, onChoose }: {
       </div>
     );
   }
-  const { value, leftOut } = headline;
+  const { value, leftOut, checksPassed } = headline;
   const place = value.place.kind === "node" ? `node ${value.place.label}` : `support ${value.place.label}`;
   // In the stored unit by the display rule: the number the summary's cell states.
   const parts = displayQuantityParts(value.value, value.unit);
@@ -118,6 +121,7 @@ function HeadlineLine({ label, headline, testId, row, elongation, onChoose }: {
         {", "}
         <span data-testid={`${testId}-case`}>{value.caseLabel}</span>
         {elongation ? <small className="muted" data-testid={`${testId}-elongation`}> ({elongation})</small> : null}
+        {" "}<SummaryStandingNote standing={value.standing} testId={`${testId}-standing`} />
         {sign ? <small className="muted" data-testid={`${testId}-sign`}> Sign, as its row states it: {sign}.</small> : null}
         {onChoose ? (
           <>
@@ -126,6 +130,14 @@ function HeadlineLine({ label, headline, testId, row, elongation, onChoose }: {
               title={`Select ${place} in the model and show this value in its summary`}>
               Show {value.place.kind}
             </button>
+          </>
+        ) : null}
+        {checksPassed ? (
+          <>
+            <br />
+            <ChecksPassedValue
+              value={checksPassed.value ? { ...checksPassed.value, caseLabel: `${checksPassed.value.component} at ${checksPassed.value.place.kind} ${checksPassed.value.place.label}, ${checksPassed.value.caseLabel}` } : null}
+              which="largest" testId={`${testId}-checks-passed`} />
           </>
         ) : null}
         {leftOut ? (
@@ -152,6 +164,7 @@ export function ResultsHeadline({ model, result, standing, onSelectNode, onSelec
   const displacement = useMemo(() => largestDisplacement(extremes), [extremes]);
   const force = useMemo(() => largestSupportLoad(supports, "force"), [supports]);
   const moment = useMemo(() => largestSupportLoad(supports, "moment"), [supports]);
+  const standingLine = useMemo(() => headlineStandingLine(extremes, supports), [extremes, supports]);
   // What each value's own row states of itself is read from that row, and no other.
   const ids = [displacement, force, moment].flatMap((item) => (item.state === "available" ? [item.value.resultId] : []));
   const rows = useRowsById(result, ids);
@@ -189,6 +202,7 @@ export function ResultsHeadline({ model, result, standing, onSelectNode, onSelec
   return (
     <section className="result-detail-panel results-headline" aria-label="Largest values" data-testid="results-headline">
       <h3>Largest values</h3>
+      {standingLine ? <p role="note" data-testid="results-headline-standing-line">{standingLine}</p> : null}
       <dl>
         <HeadlineLine label="Displacement, largest global component" headline={displacement} testId="results-headline-displacement" row={rowOf(displacement)} elongation={elongationOf(displacement)} onChoose={chooseNode} />
         <HeadlineLine label="Support force, largest global component" headline={force} testId="results-headline-support-force" row={rowOf(force)} elongation={elongationOf(force)} onChoose={chooseSupport} />

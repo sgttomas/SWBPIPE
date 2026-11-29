@@ -10,10 +10,13 @@
  *
  * Pure post-processing of emitted rows: nothing here forms a new engineering quantity. A
  * resultant is the emitted magnitude row or is absent; it is never computed from components.
- * Extremes are arithmetic over the listed values, not a qualification or a limit. A row the
- * numerical standing withholds (the viewport overlays' rule, `overlayMayShowRow`) carries no
- * values and says why; it and every row that is not one solved state stay out of the extremes,
- * and the summary counts them. Stored values and units are kept unchanged for an export (D2).
+ * Extremes are arithmetic over the listed values, not a qualification or a limit. Every case the
+ * result states rows for is listed with its values, as the row tables list them, and with the
+ * numerical standing that applies to it (REQ-019, `summaryStanding.ts`); each extreme states its
+ * case's standing and, where some case of the support is one whose solver checks found no problem,
+ * the extremes over those cases alone (`checksPassed`), which the panel gives beside a governing
+ * value whose case is not such a case. A row that is not one solved state stays out of the extremes,
+ * and the summary counts it. Stored values and units are kept unchanged for an export (D2).
  *
  * R-6/R-7 S-K1: a skewed support also emits one
  * `support_reaction_along_direction_v1` row per solved state, its reaction along its stored
@@ -23,7 +26,7 @@
  * global components. It is listed beside them, per case, as `along`: the emitted value and unit
  * only, never formed here from the components, with that row's own sign convention and its
  * derivation note (`derivedRowNote`, the table's rule), so an absolute sum, SRSS or selected
- * envelope value is never described as a signed physical action. A withheld case lists none. The
+ * envelope value is never described as a signed physical action. The
  * producer emits at most one per support and state; if more than one is indexed, none is listed
  * (never the first) and `alongDetail` states why. */
 
@@ -36,8 +39,9 @@ import {
   withheldSupportAttributions
 } from "../viewport/reactionOverlay";
 import { basisKey, derivedRowNote, type DerivedRowNote } from "../viewport/resultColourOverlay";
-import { overlayMayShowRow, rowHealthState, type ResultOverlayStanding } from "./numericalHealth";
+import { rowHealthState, type ResultOverlayStanding } from "./numericalHealth";
 import { NUMERICAL_HEALTH_STATE_TEXT } from "./numericalHealthText";
+import { summaryStanding, summaryStandingLine, type SummaryStanding } from "./summaryStanding";
 
 type ResultRow = MechanicsResult["results"][number];
 type Support = PreviewModel["supports"][number];
@@ -135,17 +139,15 @@ export type SupportReactionAbsence =
 
 export type SupportLoadRow = Readonly<{
   case: SupportLoadCase;
-  /** `withheld`: the numerical standing withholds the case; no values are given. */
-  standing: "admitted" | "withheld";
-  /** The reason text, for a withheld row. */
-  withheldReason: string | null;
+  /** The numerical standing that applies to the case's values (REQ-019). */
+  standing: SummaryStanding;
   /** Null when reaction values are listed. */
   reactionAbsence: SupportReactionAbsence | null;
   /** The producer's reason code (`attribution_withheld`) or the stated frame (`frame_not_global`). */
   reactionAbsenceDetail: string | null;
   values: Readonly<Partial<Record<SupportLoadColumnId, SupportLoadValue>>>;
   /** S-K1: the emitted along-direction reaction of a skewed support for the case; null when none
-   * is emitted or the case is withheld. Never a column and never in the extremes. */
+   * is emitted. Never a column and never in the extremes. */
   along: SupportAlongValue | null;
   /** Why `along` is null although along rows were emitted (`SUPPORT_ALONG_MULTIPLE`); else null. */
   alongDetail: string | null;
@@ -153,17 +155,22 @@ export type SupportLoadRow = Readonly<{
   inExtremes: boolean;
 }>;
 
-export type SupportLoadExtremeValue = Readonly<SupportLoadValue & { caseKey: string; caseLabel: string }>;
+export type SupportLoadExtremeValue = Readonly<SupportLoadValue & { caseKey: string; caseLabel: string; standing: SummaryStanding }>;
+/** The maximum and minimum over the rows whose solver checks found no problem. */
+export type SupportLoadChecksPassed = Readonly<{ max: SupportLoadExtremeValue | null; min: SupportLoadExtremeValue | null }>;
 export type SupportLoadExtreme = Readonly<{
   column: SupportLoadColumnId;
   max: SupportLoadExtremeValue | null;
   min: SupportLoadExtremeValue | null;
   /** Why no extreme is formed although values exist (the units differ). */
   note: string | null;
+  /** The extremes over the rows in the extremes whose standing is one whose solver checks found no
+   * problem, where at least one such row exists and the extremes are formed; else null. */
+  checksPassed: SupportLoadChecksPassed | null;
 }>;
 
 /** Rows listed but not in the extremes, by reason. */
-export type SupportLoadExclusions = Readonly<{ withheld: number; envelope: number; empty: number }>;
+export type SupportLoadExclusions = Readonly<{ envelope: number; empty: number }>;
 
 export type SupportLoadSummary = Readonly<{
   supportId: string;
@@ -191,6 +198,9 @@ export type SupportLoadSummaries = Readonly<{
   reason: string | null;
   frame: typeof SUPPORT_LOAD_FRAME;
   cases: readonly SupportLoadCase[];
+  /** The line above the table: null where every case is one whose solver checks found no problem
+   * (`summaryStandingLine`). */
+  standingLine: string | null;
   supports: readonly SupportLoadSummary[];
 }>;
 
@@ -244,8 +254,9 @@ export function supportLoadCases(model: PreviewModel, result: MechanicsResult): 
   return [...cases.filter((item) => item.basis.ref_type === "load_case"), ...cases.filter((item) => item.basis.ref_type === "combination")];
 }
 
-/** Why the numerical standing withholds a case's rows (the texts above). A3's stress and ratio
- * table states its withheld cases with the same texts. */
+/** Why the viewport overlays' rule (`overlayMayShowRow`) withholds a case's rows (the texts above).
+ * A3's stress and ratio table states its withheld cases with them; the summaries here withhold no
+ * case. */
 export function caseWithheldReason(standing: ResultOverlayStanding | null | undefined, basis: ResultBasisRef | null): string {
   if (!standing?.health) return SUPPORT_LOAD_WITHHELD_NO_HEALTH;
   if (!standing.eligible) return SUPPORT_LOAD_WITHHELD_NOT_ELIGIBLE;
@@ -253,22 +264,30 @@ export function caseWithheldReason(standing: ResultOverlayStanding | null | unde
   return state ? supportLoadWithheldStateText(state) : SUPPORT_LOAD_WITHHELD_NO_STATE;
 }
 
+/** The first largest and smallest of `values`, in order (strict comparisons: a tie keeps the first,
+ * and 0 ties -0). */
+export function maxMinOf<T extends { value: number }>(values: readonly T[]): { max: T | null; min: T | null } {
+  let max: T | null = null;
+  let min: T | null = null;
+  for (const value of values) {
+    if (max === null || value.value > max.value) max = value;
+    if (min === null || value.value < min.value) min = value;
+  }
+  return { max, min };
+}
+
 function extremesOf(rows: readonly SupportLoadRow[]): SupportLoadExtreme[] {
+  const anyPassed = rows.some((row) => row.inExtremes && row.standing.checksPassed);
   return SUPPORT_LOAD_COLUMNS.map((item) => {
     const values = rows.flatMap((row) => {
       const value = row.inExtremes ? row.values[item.id] : undefined;
-      return value ? [{ ...value, caseKey: row.case.key, caseLabel: row.case.label }] : [];
+      return value ? [Object.freeze({ ...value, caseKey: row.case.key, caseLabel: row.case.label, standing: row.standing })] : [];
     });
     const units = [...new Set(values.map((value) => value.unit))].sort();
-    if (units.length > 1) return Object.freeze({ column: item.id, max: null, min: null, note: `Units differ (${units.join(", ")}); no extreme is formed` });
-    let max: SupportLoadExtremeValue | null = null;
-    let min: SupportLoadExtremeValue | null = null;
-    // Strict comparisons: a tie keeps the first row in row order (and 0 ties -0).
-    for (const value of values) {
-      if (max === null || value.value > max.value) max = Object.freeze(value);
-      if (min === null || value.value < min.value) min = Object.freeze(value);
-    }
-    return Object.freeze({ column: item.id, max, min, note: null });
+    if (units.length > 1) return Object.freeze({ column: item.id, max: null, min: null, note: `Units differ (${units.join(", ")}); no extreme is formed`, checksPassed: null });
+    const { max, min } = maxMinOf(values);
+    const checksPassed = anyPassed ? Object.freeze(maxMinOf(values.filter((value) => value.standing.checksPassed))) : null;
+    return Object.freeze({ column: item.id, max, min, note: null, checksPassed });
   });
 }
 
@@ -316,7 +335,7 @@ function summaryOf(
   model: PreviewModel,
   index: RowIndex,
   cases: readonly SupportLoadCase[],
-  standing: ResultOverlayStanding | null | undefined
+  caseStandings: ReadonlyMap<string, SummaryStanding>
 ): SupportLoadSummary {
   let signConvention: string | null = null;
   const rows = cases.map((item): SupportLoadRow => {
@@ -324,12 +343,6 @@ function summaryOf(
     const caseRows = [...reactionRows, ...(index.movements.get(support.node)?.get(item.key) ?? [])];
     const attributionReason = index.attributions.get(item.key)?.get(support.id);
     const withheldAttribution = attributionReason === undefined ? null : { reason: attributionReason };
-    if (!overlayMayShowRow(standing, { basis_ref: item.basis })) {
-      return Object.freeze({
-        case: item, standing: "withheld", withheldReason: caseWithheldReason(standing, item.basis),
-        reactionAbsence: null, reactionAbsenceDetail: null, values: Object.freeze({}), along: null, alongDetail: null, inExtremes: false
-      });
-    }
     const values: Partial<Record<SupportLoadColumnId, SupportLoadValue>> = {};
     const otherFrame = reactionRows.find((row) => row.metadata?.coordinate_system !== SUPPORT_LOAD_FRAME);
     for (const row of caseRows) {
@@ -357,7 +370,7 @@ function summaryOf(
     const alongRows = index.along.get(support.id)?.get(item.key) ?? [];
     const alongRow = alongRows.length === 1 ? alongRows[0] : null;
     return Object.freeze({
-      case: item, standing: "admitted", withheldReason: null, reactionAbsence, reactionAbsenceDetail,
+      case: item, standing: caseStandings.get(item.key)!, reactionAbsence, reactionAbsenceDetail,
       values: frozen,
       along: alongRow ? Object.freeze({
         value: alongRow.value, unit: alongRow.unit, resultId: alongRow.id,
@@ -369,9 +382,8 @@ function summaryOf(
   });
   const boundary = support.boundary_association;
   const exclusions = Object.freeze({
-    withheld: rows.filter((row) => row.standing === "withheld").length,
-    envelope: rows.filter((row) => row.standing === "admitted" && row.case.envelope).length,
-    empty: rows.filter((row) => row.standing === "admitted" && !row.case.envelope && !row.inExtremes).length
+    envelope: rows.filter((row) => row.case.envelope).length,
+    empty: rows.filter((row) => !row.case.envelope && !row.inExtremes).length
   });
   return Object.freeze({
     supportId: support.id,
@@ -391,7 +403,7 @@ function summaryOf(
 }
 
 function unavailable(reason: string, cases: readonly SupportLoadCase[] = []): SupportLoadSummaries {
-  return Object.freeze({ state: "unavailable", reason, frame: SUPPORT_LOAD_FRAME, cases, supports: Object.freeze([]) });
+  return Object.freeze({ state: "unavailable", reason, frame: SUPPORT_LOAD_FRAME, cases, standingLine: null, supports: Object.freeze([]) });
 }
 
 /**
@@ -410,11 +422,13 @@ export function buildSupportLoadSummaries(input: {
   const cases = supportLoadCases(model, result);
   if (cases.length === 0) return unavailable(SUPPORT_LOAD_NO_CASES);
   const index = rowIndex(result, cases);
+  const caseStandings = new Map(cases.map((item) => [item.key, summaryStanding(standing, item.basis)] as const));
   return Object.freeze({
     state: "available",
     reason: null,
     frame: SUPPORT_LOAD_FRAME,
     cases: Object.freeze(cases),
-    supports: Object.freeze(model.supports.map((support) => summaryOf(support, model, index, cases, standing)))
+    standingLine: summaryStandingLine([...caseStandings.values()]),
+    supports: Object.freeze(model.supports.map((support) => summaryOf(support, model, index, cases, caseStandings)))
   });
 }
