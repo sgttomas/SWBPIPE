@@ -37,27 +37,44 @@ The list also records known product defects: demonstrated failures to meet state
 
 ## Entry form
 
-An entry numbered LIM-050 or later is short. It is one subsection, `### LIM-nnn`
-with a title that says what a user meets, and these lines and no others:
+Numbers `LIM-nnn` are assigned in order and never reused. An entry numbered
+LIM-050 or later is short. It is one subsection, `### LIM-nnn` with a title
+that says what a user meets, and these lines and no others:
 
-- **Kind:** as below, present only where the entry is not a refusal.
-- **Affects:** the exit criteria by number, and the requirement by its
-  identifier with the deliverable that governs it.
+- **Kind:** present only where the entry is not a refusal: `unmet target`, or
+  one of the kinds described below.
+- **Affects:** the exit criteria by number, or none and why for an omission
+  outside the exit criteria; the requirement by its identifier where one
+  exists, with the deliverable that governs it; and any conflicting PRD
+  section that `AGENTS.md` requires to be named.
 - **What a user meets:** at most three sentences in the user's terms, naming
-  the refusal or warning code the product emits, if any.
+  in backticks any refusal, warning or diagnostic code the product emits, or
+  the recorded field that bears on it.
 - **Why:** one sentence.
-- **Instead:** one sentence, or that there is no alternative in v1.0.
-- **Status:** as below.
+- **Instead:** one sentence giving the supported alternative or containment,
+  or that there is none in v1.0.
+- **Status:** as below, and naming the PR that records the entry; where the
+  refusal or method was standing before that PR, it says so.
 
-A short entry carries no worked example, no table of values and no account
-of how the matter was found: those stay in the pull request that records the
-entry and in the tests that pin the behaviour. A number appears only where
-the user needs it to act.
+The paragraphs above say what an entry of each kind states, in the longer
+form's field names. In the short form, "What a user meets" carries what they
+ask of "What is refused" and "Code", "Affects" carries what they ask of "Exit
+criteria" and "Requirement affected", and "Status" carries what the rule on
+adding entries, below, asks of "Basis".
+
+A short entry carries no worked example, no account of how the matter was
+found and no table of values: those stay in the pull request that records the
+entry and in the tests that pin the behaviour. It gives the numbers a user
+needs to act. One entry is excepted: the entry that states exit criterion 9's
+measured series (DEL-04-05 AX-003) keeps the whole series and its outcomes
+for both rack profiles, as a table where it needs one.
 
 Entries LIM-001 to LIM-049 keep the longer form that follows until they are
 cut to the short form, once, before the request for the verdict (exit
 criterion 3). An entry in the longer form is not extended except to keep it
-true.
+true. Where a maintained check reads an entry's exact words or values, as the
+annular-bend reference check reads LIM-021's, the cut keeps them or changes
+the check in the same pull request.
 
 In the longer form each entry is one subsection:
 
@@ -83,7 +100,7 @@ In the longer form each entry is one subsection:
   or a known product defect later repaired, by a landed change is marked
   `withdrawn` with the PR; the entry is kept, not deleted.
 
-Entries are added in the same PR that makes the refusal standing. A previously unlisted standing refusal is added when identified; its Basis distinguishes the refusal's existing standing from the PR that records the entry. An unmet-target entry is added in the PR that records the unmet target. An applicability limitation is added when identified; its Basis distinguishes the method's existing standing from the PR that records the entry. The PR names the entry, and the entry names the PR.
+Entries are added in the same PR that makes the refusal standing. A previously unlisted standing refusal is added when identified; the entry distinguishes the refusal's existing standing from the PR that records it, in Basis in the longer form and in Status in the short form. An unmet-target entry is added in the PR that records the unmet target. An applicability limitation is added when identified; the entry distinguishes the method's existing standing from the PR that records it in the same way. The PR names the entry, and the entry names the PR.
 
 ## Entries
 
