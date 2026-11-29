@@ -1064,7 +1064,8 @@ function TestCaseNote({ chosen, marks }: { chosen: NavigatorCase | null; marks: 
     );
   }
   if (chosen) return null;
-  const ids = [...marks.keys()].map((id) => id.replace(/^[A-Za-z_]+:/, "") || id);
+  // Ids as the record gives them: stripping a prefix can make distinct cases look alike.
+  const ids = [...marks.keys()];
   return (
     <p className="muted" data-testid="results-navigator-case-test">
       {ids.length === 1 ? `${ids[0]} is a hydrostatic test case` : `${ids.join(", ")} are hydrostatic test cases`}; choose {ids.length === 1 ? "it" : "one"} to read its test condition.

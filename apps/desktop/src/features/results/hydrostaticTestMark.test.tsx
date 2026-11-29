@@ -147,3 +147,22 @@ describe("the mark's ids", () => {
     expect(text).toContain("over its 4 pipes");
   });
 });
+
+// The note under the case selector names each test case by its id as the record gives it, as the
+// selector beside it does.
+describe("the note naming the test cases with every case shown", () => {
+  const mark = EVIDENCE.exact_cases.find((item: { load_case_id: string }) => item.load_case_id === "HT-4S-TEST").test_condition;
+  const noteFor = (ids: string[]) => {
+    const evidence = { ...EVIDENCE, exact_cases: ids.map((id) => ({ load_case_id: id, test_condition: mark })) };
+    const cases: NavigatorCase[] = ids.map((id) => ({ key: `load_case:${id}`, label: `Load case ${id}`, basis: { ref_type: "load_case", ref_id: id }, envelope: false }));
+    render(<ResultsNavigator kinds={["all"]} kind="all" cases={cases} caseKey={ALL_CASES} entities={[]} entity={null} currentRowId={null} rowCount={0}
+      selectionOnlyWithoutEntity={false} health={null} endNotice={null} canStep={() => false} onStep={() => undefined} onChooseCase={() => undefined} contractEvidence={evidence} />);
+    const text = screen.getByTestId("results-navigator-case-test").textContent;
+    cleanup();
+    return text;
+  };
+  it("keeps two cases whose ids differ only in their prefix apart, each as the record gives it", () => {
+    expect(noteFor(["load:RS-HYD", "case:RS-HYD"])).toBe("load:RS-HYD, case:RS-HYD are hydrostatic test cases; choose one to read its test condition.");
+    expect(noteFor(["load:RS-HYD"])).toBe("load:RS-HYD is a hydrostatic test case; choose it to read its test condition.");
+  });
+});
