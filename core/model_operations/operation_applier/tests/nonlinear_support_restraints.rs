@@ -4,14 +4,29 @@
 //! applier admits an actually empty list on create, on a direct restraint replacement and on
 //! a configuration replacement only when the support's `nonlinear` member names its
 //! behaviour exactly and a DOF exactly from the vocabulary the solve admits for it: `UX`..`RZ`
-//! for one-way and lift-off, `UX`, `UY` or `UZ` for gap and friction. Every other empty list
-//! keeps `OP-RESTRAINT-SET-EMPTY`, on all three routes, so a support is never left with nothing.
+//! for one-way and lift-off, `UX`, `UY` or `UZ` for gap and friction. Every other empty list is
+//! refused on all three routes and nothing is written, so a support is never left with nothing.
+//!
+//! Which code answers depends on the route. Create and the restraint replacement judge the
+//! list before the rest of the record, so an empty list outside the admission is refused as
+//! `OP-RESTRAINT-SET-EMPTY` whatever else is wrong. The configuration replacement validates the
+//! whole replacement first (`rich_authoring::validate_support_configuration`), so a `nonlinear`
+//! member that is malformed as a payload (null, no DOF, a DOF or behaviour outside the
+//! model's vocabulary) is refused there as `OP-RICH-PAYLOAD-INVALID`, which names what is
+//! wrong with the member; a well-formed member outside the exact admission (an alias, a lower
+//! case DOF, a rotational gap or friction) reaches the empty-list rule and is refused as
+//! `OP-RESTRAINT-SET-EMPTY`. The table in `every_other_empty_list_keeps_its_refusal` asserts
+//! each case's code on each route.
+//!
 //! A linear restraint on the nonlinear DOF is not the applier's to refuse: the solve's checks
 //! refuse it as `SUPPORT_LINEAR_NONLINEAR_DOF_CONFLICT`, and that is asserted here unchanged.
+//! The embedded agent's propose-operations description states the same admission; a test here
+//! reads the rule it states against the engine's answers.
 use open_pipe_stress_operation_applier::{apply_operation, canonical_json, model_checks, sha256_hex, validate_model_document, validate_operation, OperationOutcome};
 use serde_json::{json, Value};
 
 const REFERENCE_SYSTEM: &str = include_str!("../../../../fixtures/reference_system/reference_system.json");
+const CATALOG: &str = include_str!("../../../../apps/desktop/src-tauri/resources/agent-capability-catalog.json");
 
 fn q(value: f64, unit: &str) -> Value {
     json!({"value": value, "unit": unit})
@@ -215,31 +230,48 @@ fn every_other_empty_list_keeps_its_refusal() {
         }
         n
     };
-    // No DOF, a DOF not exactly canonical, an unknown DOF or behaviour, a behaviour alias
-    // the solve reads but the exact rule does not, and a null member: refused by the
-    // empty-list code itself, on create and on a direct replacement.
-    for nonlinear in [
-        variant("dof", None),
-        variant("dof", Some(json!("uz"))),
-        variant("dof", Some(json!(" UZ"))),
-        variant("dof", Some(json!("UQ"))),
-        variant("dof", Some(Value::Null)),
-        variant("behavior", Some(json!("lift-off"))),
-        variant("behavior", Some(json!("bounce"))),
-        variant("behavior", None),
-        Value::Null,
-    ] {
-        refused(&base(), &create(&support(nonlinear.clone(), json!([]))), "OP-RESTRAINT-SET-EMPTY");
-        if nonlinear.is_null() {
-            continue;
+    const EMPTY: &str = "OP-RESTRAINT-SET-EMPTY";
+    const PAYLOAD: &str = "OP-RICH-PAYLOAD-INVALID";
+    // (case, nonlinear member, family, code on create, on the restraint replacement, on the
+    // configuration replacement). Malformed members are a malformed payload on the
+    // configuration route; well-formed members outside the exact admission reach the
+    // empty-list rule there too. Every case is refused and writes nothing on every route.
+    let cases: Vec<(&str, Value, &str, &str, &str, &str)> = vec![
+        ("null member", Value::Null, "nonlinear", EMPTY, EMPTY, PAYLOAD),
+        ("no DOF", variant("dof", None), "nonlinear", EMPTY, EMPTY, PAYLOAD),
+        ("null DOF", variant("dof", Some(Value::Null)), "nonlinear", EMPTY, EMPTY, PAYLOAD),
+        ("DOF TZ", variant("dof", Some(json!("TZ"))), "nonlinear", EMPTY, EMPTY, PAYLOAD),
+        ("DOF UQ", variant("dof", Some(json!("UQ"))), "nonlinear", EMPTY, EMPTY, PAYLOAD),
+        ("padded DOF", variant("dof", Some(json!(" UZ"))), "nonlinear", EMPTY, EMPTY, PAYLOAD),
+        ("unknown behaviour", variant("behavior", Some(json!("bounce"))), "nonlinear", EMPTY, EMPTY, PAYLOAD),
+        ("no behaviour", variant("behavior", None), "nonlinear", EMPTY, EMPTY, PAYLOAD),
+        ("lower-case DOF", variant("dof", Some(json!("uz"))), "nonlinear", EMPTY, EMPTY, EMPTY),
+        ("behaviour alias", variant("behavior", Some(json!("lift-off"))), "nonlinear", EMPTY, EMPTY, EMPTY),
+        ("rotational gap", json!({"behavior":"gap","dof":"RX","initial_state":"inactive","closes_when":"positive_displacement","gap":q(5.0,"mm")}), "nonlinear", EMPTY, EMPTY, EMPTY),
+        ("rotational friction", json!({"behavior":"friction","dof":"RY","initial_state":"sticking","friction_coefficient":q(0.3,"none"),"normal_reaction":q(1200.0,"N")}), "nonlinear", EMPTY, EMPTY, EMPTY),
+        // A snubber is not a family the support configuration admits; its own document rule
+        // answers on the restraint replacement.
+        ("snubber with a valid member", lift_off.clone(), "snubber", PAYLOAD, "SNUBBER_MEMBER_CONFLICT", PAYLOAD),
+    ];
+    let valid = support(lift_off.clone(), json!(["UY"]));
+    for (name, nonlinear, family, on_create, on_restraints, on_configuration) in cases {
+        let mut empty = support(nonlinear, json!([]));
+        empty["family"] = json!(family);
+        let mut with_uy = empty.clone();
+        with_uy["restraints"] = json!(["UY"]);
+        for (route, model, intent, code) in [
+            ("create", base(), create(&empty), on_create),
+            ("restraint replacement", with(&with_uy), set_restraints("support:nl", "UY", ""), on_restraints),
+            ("configuration replacement", with(&valid), configure(&valid, &empty), on_configuration),
+        ] {
+            let outcome = apply_operation(&model, &intent, Some(&claim(&model)));
+            assert!(outcome.applied_model.is_none(), "{name}, {route}: no model is written");
+            assert!(blocking(&outcome).iter().any(|c| c == code), "{name}, {route}: {code} not in {:?}", blocking(&outcome));
+            refused(&model, &intent, code);
         }
-        let model = with(&support(nonlinear.clone(), json!(["UY"])));
-        let outcome = apply_operation(&model, &set_restraints("support:nl", "UY", ""), Some(&claim(&model)));
-        assert!(outcome.applied_model.is_none(), "{nonlinear}");
-        assert!(blocking(&outcome).iter().any(|c| c == "OP-RESTRAINT-SET-EMPTY"), "{nonlinear}: {:?}", outcome.diagnostics);
     }
     // A list of blank tokens is not an actually empty list.
-    refused(&base(), &create(&support(lift_off.clone(), json!([" "]))), "OP-RESTRAINT-SET-EMPTY");
+    refused(&base(), &create(&support(lift_off.clone(), json!([" "]))), EMPTY);
     refused(&with(&support(lift_off, json!(["UY"]))), &set_restraints("support:nl", "UY", " "), "OP-RESTRAINT-SET-EMPTY");
 
     // An ordinary support keeps its refusal on all three routes.
@@ -295,4 +327,65 @@ fn the_reference_systems_rs_lo1_is_authored_as_stored() {
     let entered = list.remove(at);
     list.insert(index, entered);
     assert_eq!(canonical_json(&placed), canonical_json(&model));
+}
+
+/// The propose-operations description the embedded agent reads states the empty-list rule. Its
+/// stated rule, read from the text, and the engine's answer agree for every family, behaviour
+/// and DOF, so the two cannot part.
+#[test]
+fn the_agents_description_states_the_engines_rule() {
+    let catalog: Value = serde_json::from_str(CATALOG).unwrap();
+    let description = catalog["tools"].as_array().unwrap().iter()
+        .find(|tool| tool["name"] == "swbpipe_propose_operations").unwrap()["description"].as_str().unwrap();
+    let start = description.find("create/Support/create_support/supports").expect("the create_support entry");
+    let clause = &description[start..];
+    let clause = &clause[clause.find("restraints (").unwrap() + "restraints (".len()..];
+    let clause = &clause[..clause.find("), family").expect("the restraints clause ends before family")];
+    // The vocabulary the clause names, as the clause spells it.
+    let dofs = |words: &str| -> Vec<&'static str> {
+        match words {
+            "UX..RZ" => vec!["UX", "UY", "UZ", "RX", "RY", "RZ"],
+            "UX|UY|UZ" => vec!["UX", "UY", "UZ"],
+            other => panic!("unread DOF set {other}"),
+        }
+    };
+    assert!(clause.starts_with("at least one of UX..RZ, or [] only for "), "{clause}");
+    let rest = &clause["at least one of UX..RZ, or [] only for ".len()..];
+    let hanger_lead = "a variable_spring_hanger whose hanger stiffness dof is ";
+    assert!(rest.starts_with(hanger_lead), "{rest}");
+    let rest = &rest[hanger_lead.len()..];
+    let (hanger_dofs, rest) = rest.split_once(", or for a nonlinear support whose behavior is ").expect("the nonlinear part");
+    let mut stated: Vec<(String, Vec<&str>)> = vec![("variable_spring_hanger".into(), dofs(hanger_dofs))];
+    for part in rest.split(", or ") {
+        let (behaviours, set) = part.split_once(" with dof one of ").unwrap_or_else(|| panic!("unread part {part}"));
+        for behaviour in behaviours.split(" or ") {
+            stated.push((behaviour.to_string(), dofs(set)));
+        }
+    }
+    let named: Vec<&str> = stated.iter().map(|(b, _)| b.as_str()).collect();
+    assert_eq!(named, ["variable_spring_hanger", "one_way", "lift_off", "gap", "friction"], "{clause}");
+
+    let record = |behaviour: &str, dof: &str| -> Value {
+        let stiffness_unit = if dof.starts_with('U') { "N/m" } else { "N*m/rad" };
+        match behaviour {
+            "variable_spring_hanger" => json!({"id":"support:nl","label":"Hanger","node":"node:n","family":"variable_spring_hanger","restraints":[],"provenance":"user",
+                "hanger":{"hanger_type":"variable_spring_hanger","source_reference":"user","stiffness":{"dof":dof,"value":q(42000.0,stiffness_unit)},
+                    "installed_load":q(460.0,"N"),"cold_load":q(430.0,"N"),"hot_load":q(390.0,"N"),"travel_range":q(0.045,"m")}}),
+            "one_way" => support(json!({"behavior":"one_way","dof":dof,"initial_state":"active","active_when":"positive_reaction"}), json!([])),
+            "lift_off" => support(json!({"behavior":"lift_off","dof":dof,"initial_state":"active","contact_when":"positive_reaction"}), json!([])),
+            "gap" => support(json!({"behavior":"gap","dof":dof,"initial_state":"inactive","closes_when":"positive_displacement","gap":q(5.0,"mm")}), json!([])),
+            "friction" => support(json!({"behavior":"friction","dof":dof,"initial_state":"sticking","friction_coefficient":q(0.3,"none"),"normal_reaction":q(1200.0,"N")}), json!([])),
+            other => panic!("{other}"),
+        }
+    };
+    for (behaviour, admitted) in &stated {
+        for dof in ["UX", "UY", "UZ", "RX", "RY", "RZ"] {
+            let claim_admits = admitted.contains(&dof);
+            let outcome = apply_operation(&base(), &create(&record(behaviour, dof)), Some(&claim(&base())));
+            assert_eq!(outcome.applied_model.is_some(), claim_admits, "{behaviour} {dof}: the description says {claim_admits}; the engine {:?}", blocking(&outcome));
+            if !claim_admits {
+                assert!(blocking(&outcome).iter().any(|c| c == "OP-RESTRAINT-SET-EMPTY"), "{behaviour} {dof}: {:?}", blocking(&outcome));
+            }
+        }
+    }
 }
