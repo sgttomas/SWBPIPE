@@ -5128,8 +5128,9 @@ body { min-width: 760px; min-height: 540px; }
   position: sticky;
   left: 0;
   z-index: 1;
-  min-width: 11rem;
-  max-width: 18rem;
+  width: 10rem;
+  min-width: 10rem;
+  max-width: 10rem;
   background: var(--ui-surface);
   color: var(--ui-text);
   font-size: var(--type-size-body);
@@ -5150,6 +5151,15 @@ body { min-width: 760px; min-height: 540px; }
   z-index: 2;
 }
 .app-shell .displacement-extremes td.displacement-extremes-supports { min-width: 10rem; }
+/* The summaries sit in the dock's grid (three to a row in the Table view): each keeps to its own
+   column and scrolls its table inside it, never spilling over its neighbour. */
+.app-shell :is(.support-load-summary, .displacement-extremes) { min-width: 0; }
+.app-shell .support-load-stepper { flex-wrap: wrap; }
+.app-shell .support-load-stepper select { flex: 1 1 10rem; width: 10rem; min-width: 0; max-width: 100%; }
+.app-shell :is(.support-load-table-scroll, .displacement-extremes-table-scroll) { max-width: 100%; scroll-padding-inline-start: calc(10rem + var(--space-4)); }
+/* The case named under a value wraps within a bounded width, so a value's cell stays narrow enough
+   to be brought into view whole, its number and unit with it. */
+.app-shell :is(.displacement-extremes, .support-load-summary) td small { display: block; min-width: 7rem; max-width: 10rem; margin-inline-start: auto; white-space: normal; }
 /* The column headings stay at the top of a table that scrolls in its own box, so a value brought into
    view keeps its component and unit above it. */
 .app-shell :is(.support-load-table-scroll, .displacement-extremes-table-scroll) thead th { position: sticky; top: 0; z-index: 1; }

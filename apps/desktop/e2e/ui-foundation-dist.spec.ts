@@ -1145,6 +1145,10 @@ for (const theme of APPEARANCE_THEMES) {
     await expect(selectionReadout).toContainText(`Selected support: ${inspectorTarget}`);
     const currentSelection = (await selectionReadout.textContent()) ?? "";
     await inspectBundledReference(page);
+    // PR 626: a results pane narrower than 47.5rem (here, the Both view beside the open inspector)
+    // leaves out the Entered source column; the Table view shows it, and its contrast is read there.
+    const initialView = (await page.locator('[data-testid^="view-switch-"][aria-pressed="true"]').first().getAttribute("data-testid"))!;
+    await page.getByTestId("view-switch-table").click();
     const results = page.getByTestId("results-panel");
     const row = results.locator("tbody tr").first();
     const entered = row.locator(".dual-unit-cell > span");
@@ -1171,6 +1175,7 @@ for (const theme of APPEARANCE_THEMES) {
     await activateWithKeyboard(page, row);
     await expect(row).toHaveAttribute("aria-selected", "true");
     await expect(entered).toHaveText(originalEnteredText);
+    await page.getByTestId(initialView).click();
     // Reference row selection belongs to the reference panel; reopen the current inspector
     // and retain its different support target and required-field contrast check.
     await ensureRail(page, "inspector", true);
@@ -1180,9 +1185,12 @@ for (const theme of APPEARANCE_THEMES) {
     witnesses.push(...await expectResolvedContrast([
       { name: "Unchanged current inspector required-field text after reference selection", locator: requiredFlag, minimum: 4.5 },
     ]));
+    // The selected row's entered value, read where it is shown (the Table view), then back.
+    await page.getByTestId("view-switch-table").click();
     witnesses.push(...await expectResolvedContrast([
       { name: "Selected Results entered source value", locator: entered, minimum: 4.5 },
     ]));
+    await page.getByTestId(initialView).click();
     await testInfo.attach(`resolved-results-contrast-${theme}`, {
       body: JSON.stringify({ witnesses, originalEnteredText }, null, 2), contentType: "application/json",
     });

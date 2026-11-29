@@ -91,7 +91,8 @@ export function ResultsHeadline({ model, result, standing, onSelectNode, onSelec
   // The chosen value's own cell is brought into view, across and down, in the summary that lists it.
   const reveal = (selector: string) => window.setTimeout(() => {
     const target = document.querySelector(selector);
-    if (canSurfaceRevealNow(target)) target.scrollIntoView?.({ block: "center", inline: "center" });
+    // Nearest across: clear of the summary's sticky case or node column (its scroll padding).
+    if (canSurfaceRevealNow(target)) target.scrollIntoView?.({ block: "center", inline: "nearest" });
   }, 50);
   const chooseNode = onSelectNode ? (headline: Extract<Headline, { state: "available" }>) => {
     const { place, columnId, which } = headline.value;

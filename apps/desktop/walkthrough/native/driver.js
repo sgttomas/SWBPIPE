@@ -761,7 +761,7 @@
         await scrollTo(headline, "center");
         await press(`results-headline-${which}-show`);
         await sleep(600);
-        const cell = document.querySelector('td[data-focused="true"]') ?? document.querySelector('.displacement-extremes tr[aria-current="true"]');
+        const cell = which === "displacement" ? document.querySelector('.displacement-extremes tr[aria-current="true"]') : document.querySelector('.support-load-summary td[data-focused="true"]');
         return cell ? cell.closest("tr").textContent.replace(/\s+/g, " ").trim().slice(0, 240) : "no chosen row shown";
       });
     }
