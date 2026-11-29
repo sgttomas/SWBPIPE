@@ -1,10 +1,13 @@
 // §8.30 correction 3 (RT-S3): the solver's SPRING_HANGER_LOAD_NOT_APPLIED_AS_PRELOAD warnings
 // reach every surface where results are read: the Diagnostics panel, the results standing line
-// and the report's diagnostics. The source is the bundled demo's regenerated result, whose
-// variable spring hanger support:SH-140 enters installed, cold and hot loads.
+// and the report's diagnostics. DEL-04-11 REQ-014 retired the warning, since the solve now applies
+// the cold load, so the current demo carries none; a result stored before the law still carries
+// it and is still read. The source is that stored demo result (main's verbatim pre-RT-A4 copy),
+// whose variable spring hanger support:SH-140 enters installed, cold and hot loads.
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
-import demoJson from "../../../../../fixtures/product_preview/invented_demo_result_preview_physics_1_sparse.json";
+import demoJson from "../../../../../fixtures/persistence/recorded_pre_rt_a4_pf/preview_physics_2/invented_demo_result_preview_physics_1_sparse.json";
+import currentDemoJson from "../../../../../fixtures/product_preview/invented_demo_result_preview_physics_1_sparse.json";
 import { DiagnosticsPanel } from "../diagnostics/DiagnosticsPanel";
 import { diagnosticsForSections } from "../report/renderableReportInput";
 import type { MechanicsResult, PreviewModel } from "../../types";
@@ -36,6 +39,12 @@ describe("hanger loads not applied as preload", () => {
     const standing = screen.getByTestId("numerical-result-standing").textContent ?? "";
     expect(standing.startsWith(`Numerical health: ${numericalQualityStatusText(result.numerical_quality!.status)}. `)).toBe(true);
     expect(standing.endsWith(` Numerical checks do not establish engineering correctness. ${SENTENCE}`)).toBe(true);
+  });
+
+  it("is not in the current demo result, whose solve applies the cold load (DEL-04-11 REQ-014)", () => {
+    const current = structuredClone(currentDemoJson) as unknown as MechanicsResult;
+    expect(current.diagnostics.filter((item) => item.code === HANGER_LOAD_NOT_APPLIED_AS_PRELOAD)).toEqual([]);
+    expect(hangerPreloadStanding(current)).toBeNull();
   });
 
   it("leaves a result without the warning unchanged", () => {

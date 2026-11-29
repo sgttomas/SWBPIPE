@@ -132,8 +132,8 @@
         "travel_range": { "value": 0.045, "unit": "m" },
         "manufacturer_reference": "invented_user_entered_variable_hanger_reference_no_catalog",
         "source_reference": "invented_user_entered_spring_hanger_values_no_catalog",
-        "load_side_review_reference": "invented_review_only_hot_cold_load_metadata",
-        "mechanics_consumption": "linear_spring_primitive_user_stiffness"
+        "load_side_review_reference": "invented_hot_load_review_cold_load_applied_in_solve",
+        "mechanics_consumption": "spring_rate_and_cold_load_applied_in_solve"
       },
       "provenance": "invented_example_user_entered_variable_spring_hanger_no_catalog"
     },

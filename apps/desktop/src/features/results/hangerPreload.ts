@@ -2,7 +2,9 @@ import type { MechanicsResult } from "../../types";
 
 /** §8.30 correction 3 (RT-S3): the solver's warning that a variable spring hanger's entered
  * installed, cold or hot load is not applied as preload (`core/product_physics/src/validation.rs`,
- * one warning per support and field, `affected_refs` = [support, field]). */
+ * one warning per support and field, `affected_refs` = [support, field]). DEL-04-11 REQ-014 retired
+ * it: the solve applies the cold load and emits none. A result stored before then still carries it,
+ * and these surfaces still name it. */
 export const HANGER_LOAD_NOT_APPLIED_AS_PRELOAD = "SPRING_HANGER_LOAD_NOT_APPLIED_AS_PRELOAD";
 
 const FIELD_NAMES: Readonly<Record<string, string>> = {

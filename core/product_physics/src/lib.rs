@@ -21284,9 +21284,11 @@ mod tests {
             "variable_spring_hanger_stiffness"
         );
         assert_eq!(variable_metadata.coordinate_system, "support_local_preview");
+        // DEL-04-11 REQ-014 (decision 7): the author's member under the author's key, and what the
+        // solve consumed under the product's.
         assert!(variable_metadata
             .basis
-            .contains("mechanics_consumption=linear_spring_primitive_user_stiffness"));
+            .contains("authored_mechanics_consumption=spring_rate_and_cold_load_applied_in_solve;mechanics_consumption=assembled_solve_spring_rate;"));
         assert!(variable_metadata.basis.contains("dec_ref=DEC-049"));
         assert!(variable_metadata
             .sign_convention
