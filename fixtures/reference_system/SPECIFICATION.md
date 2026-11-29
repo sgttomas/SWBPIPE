@@ -298,8 +298,8 @@ DEL-04-11 REQ-014 lands, the solve consumes only the stiffness, each entered loa
 `SPRING_HANGER_LOAD_NOT_APPLIED_AS_PRELOAD`, and each spring acts as a linear spring from zero
 load (§10).
 
-The entered loads and rates of RS-VS1, RS-VS2 and RS-CE1 are the person's entries, taken
-from a sizing run of the product on this arrangement (§8.8) and rounded to 0.1 kN. Each
+The entered loads and rates of RS-VS1, RS-VS2 and RS-CE1 are entered inputs, taken from a
+sizing run of the product on this arrangement (§8.8) and rounded to 0.1 kN. Each
 selects a record of the committed invented catalogue: RSV-05B for each spring and RSC-06 for
 RS-CE1. Hanger sizing reports its own sized loads and travel as results and never
 overwrites these entries.
