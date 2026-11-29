@@ -16,6 +16,9 @@ open_pipe_stress_audit_manifest = { path = "../audit_manifest" }
 open_pipe_stress_result_export = { path = "../result_export" }
 # DEL-08-01 REQ-024: the standing record a user release states.
 open_pipe_stress_report_standing = { path = "../report_standing" }
+# DEL-08-01, report by handle: the result export document streamed from the held source,
+# whose first emission gives the derivative hash without the document in memory.
+open_pipe_stress_result_document_stream = { path = "../result_document_stream" }
 open_pipe_stress_canonical_json = { path = "../../serialization/canonical_json" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
