@@ -183,7 +183,7 @@
    },
    "pinned_by": [
     "tests/test_reference_system_fixture.py",
-    "tools/validation/test_reference_system_ledger.py",
+    "tests/test_reference_system_records.py",
     "core/product_physics/tests/rt_a3_s6_reference_system.rs",
     "core/product_physics/tests/rt_a3_reducer_2b_reference_system.rs"
    ],

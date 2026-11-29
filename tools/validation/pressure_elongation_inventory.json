@@ -74,7 +74,7 @@
   "reference_system": {
    "files": 1,
    "documents": 1,
-   "pressurised_load_cases": 4
+   "pressurised_load_cases": 5
   },
   "caepipe_benchmark": {
    "files": 22,
@@ -1575,7 +1575,7 @@
    },
    "pinned_by": [
     "tests/test_reference_system_fixture.py",
-    "tools/validation/test_reference_system_ledger.py",
+    "tests/test_reference_system_records.py",
     "core/product_physics/tests/rt_a3_s6_reference_system.rs",
     "core/product_physics/tests/rt_a3_reducer_2b_reference_system.rs"
    ],
@@ -1590,7 +1590,8 @@
       "load:RS-SUS",
       "load:RS-OPE",
       "load:RS-SAM",
-      "load:RS-OPE-REF"
+      "load:RS-OPE-REF",
+      "load:RS-HYD"
      ]
     }
    ]
