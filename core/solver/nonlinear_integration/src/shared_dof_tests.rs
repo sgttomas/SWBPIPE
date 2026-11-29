@@ -360,7 +360,7 @@ fn no_return_is_needed_where_sliding_has_no_equilibrium() {
 
 /// Clause 2's narrowing: on the riser, a pass that moved the group off gap- also
 /// released the lift-off; read as evidence about the free piece, the no-return
-/// entry sends the group the wrong way and the iteration cycles (742 of the riser
+/// entry sends the group the wrong way and the iteration cycles (530 of the riser
 /// family's starts with the narrowing removed).
 #[test]
 fn the_no_return_entry_is_narrowed_to_passes_that_changed_nothing_else() {
