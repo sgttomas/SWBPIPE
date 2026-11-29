@@ -35,6 +35,7 @@ import { RunSheet, RUN_SHEET_TIMING } from "../model-tree/runSheet/RunSheet";
 import { BEND_LABELS } from "../model-tree/runSheet/runSheetBatch";
 import { useRunSheetStore } from "../model-tree/runSheet/runSheetStore";
 import { LoadCaseManagerPanel } from "../load-cases/LoadCaseManagerPanel";
+import { ConditionSetsSection } from "../condition-sets/ConditionSetsSection";
 import { SelfWeightPlanPanel } from "../self-weight-authoring/SelfWeightPlanPanel";
 import { BatchReviewPanel } from "../toolkit/BatchReviewPanel";
 import { toolkitCapabilities } from "../toolkit/capabilityCatalog";
@@ -58,12 +59,18 @@ type AnyRecord = Record<string, unknown>;
 const clone = <T,>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
 
 /**
- * Steps the desktop cannot enter as the fixture records them. Empty: every step is entered, and
- * the comparison excludes no record. The list is asserted empty, so a step that stops entering
- * fails the comparison rather than being left out of it. (RS-VS1 was the last: #130 admits
- * its `restraints: []` for a variable spring hanger whose hanger stiffness DOF is UX/UY/UZ.)
+ * Steps the desktop cannot enter as the fixture records them. The comparison excludes exactly
+ * these records, and the support states that name them, from the fixture side; the list is
+ * asserted, so a step that stops entering fails the comparison rather than being left out of it.
+ * (RS-VS1 was the earlier one: #130 admits its `restraints: []` for a variable spring hanger whose
+ * hanger stiffness DOF is UX/UY/UZ.) RS-LO1, a nonlinear support whose one DOF is its nonlinear
+ * DOF, has the same `restraints: []`, which the operation engine refuses on creation; the step
+ * attempts it and asserts the refusal (run sheet §4).
  */
-const BLOCKED: ReadonlyArray<{ step: string; missing: string; evidence: string; records: readonly string[] }> = [];
+const BLOCKED: ReadonlyArray<{ step: string; missing: string; evidence: string; records: readonly string[] }> = [
+  { step: "lo1", missing: "a nonlinear support created with `restraints: []` (OP-RESTRAINT-SET-EMPTY)",
+    evidence: "step lo1 queues the fixture's record from the support form and the engine refuses it", records: ["support:RS-LO1"] },
+];
 
 /** The run sheet's §4 differences, each allowed by member path (and checked to be the stated value). */
 const ALLOWED_DIFFERENCES = [
@@ -80,6 +87,8 @@ const ALLOWED_DIFFERENCES = [
   "array order: load_cases[].analysis_state.element_states, by pipe_ref (model pipe order)",
   "array order: load_cases[].analysis_state.support_states, by support_ref (model support order)",
   "array order: load_cases[].pressure_regions[].member_pipe_ids, as a set (model pipe order)",
+  "load_cases[RS-HYD].test_condition (no desktop input for a test condition)",
+  "load_cases[RS-HYD].condition_use (the Conditions control is refused on a document with a pressure contract)",
 ] as const;
 
 /**
@@ -103,7 +112,7 @@ const rowLabel = (index: number): Cells => {
 // The comparison
 // ---------------------------------------------------------------------------------------------
 
-const COLLECTIONS = ["materials", "sections", "nodes", "pipe_segments", "components", "supports", "load_cases", "combinations", "reference_configurations"] as const;
+const COLLECTIONS = ["materials", "sections", "condition_sets", "nodes", "pipe_segments", "components", "supports", "load_cases", "combinations", "reference_configurations"] as const;
 const BEND_NODES = ["node:RS-070", "node:RS-075", "node:RS-090", "node:RS-095", "node:RS-220", "node:RS-225"];
 const BEND_ARCS = ["pipe:RS-P065", "pipe:RS-P085", "pipe:RS-P225"];
 const BENDS = ["component:RS-B1", "component:RS-B2", "component:RS-B3"];
@@ -159,6 +168,15 @@ function allowDifferences(entered: Record<string, Record<string, AnyRecord>>, fi
     expect(combination.terms, `${id}.terms`).toEqual([]);
     delete combination.terms;
   }
+  // RS-HYD's test condition and contents selection, which the desktop cannot enter (run sheet §4): absent on the
+  // entered side, the fixture's on the fixture's.
+  const hydrotest = entered.load_cases["load:RS-HYD"];
+  if (hydrotest) {
+    for (const member of ["test_condition", "condition_use"]) {
+      expect(hydrotest[member], `load:RS-HYD.${member}`).toBeUndefined();
+      hydrotest[member] = fixture.load_cases["load:RS-HYD"][member];
+    }
+  }
   // Entered side: each primitive names exactly the hash of the model it was generated from,
   // captured in the journey before Generate. Fixture side: the generator's own capture model,
   // which this test cannot reproduce, so only its form is checked.
@@ -181,13 +199,21 @@ function compareWithFixture(model: PreviewModel, where: string): number {
   // and the two are equal. The record comparison below compares the whole lists as well.
   const vs1States = (document: PreviewModel, caseId: string) => ((document.load_cases.find((item) => item.id === caseId)?.analysis_state as AnyRecord | undefined)?.support_states as AnyRecord[] | undefined)?.filter((entry) => entry.support_ref === "support:RS-VS1");
   const statedCases = reference.load_cases.filter((item) => (item.analysis_state as AnyRecord | undefined)?.support_states).map((item) => item.id);
-  expect(statedCases, "fixture: cases with support states").toEqual(["load:RS-SUS", "load:RS-OPE", "load:RS-SAM", "load:RS-OPE-REF"]);
+  expect(statedCases, "fixture: cases with support states").toEqual(["load:RS-SUS", "load:RS-OPE", "load:RS-SAM", "load:RS-OPE-REF", "load:RS-HYD"]);
   for (const caseId of statedCases) {
     expect(vs1States(reference, caseId), `fixture: ${caseId} RS-VS1 support states`).toHaveLength(1);
     expect(vs1States(model, caseId), `${where}: ${caseId} RS-VS1 support states`).toEqual(vs1States(reference, caseId));
   }
   const entered = keyed(model);
   const fixture = keyed(reference);
+  for (const blocked of BLOCKED.flatMap((item) => item.records)) {
+    expect(entered.supports[blocked], `${where}: ${blocked} is blocked`).toBeUndefined();
+    delete fixture.supports[blocked];
+    for (const loadCase of Object.values(fixture.load_cases)) {
+      const state = loadCase.analysis_state as AnyRecord | undefined;
+      if (state?.support_states) state.support_states = (state.support_states as AnyRecord[]).filter((entry) => entry.support_ref !== blocked);
+    }
+  }
   allowDifferences(entered, fixture);
   let compared = 0;
   for (const collection of COLLECTIONS) {
@@ -240,6 +266,9 @@ describe("the reference system entered from blank through the desktop's authorin
             <PropertyInspector getPreparationEpoch={ops.getPreparationEpoch} model={model} onQueueIntent={ops.handleQueueEditorIntent} onValidateIntent={ops.handleValidateIntent}
               onApplyIntent={ops.handleApplyIntent} operationBusy={ops.operationBusy} operationOutcomes={ops.operationOutcomes} projectSessionGeneration={session.model.projectSessionGeneration}
               queuedIntents={ops.editorIntents} selection={selection} selectionState={session.selection.orderedSelection} taskRequest={session.chrome.propertyTaskRequest} />
+          </div>
+          <div data-testid="journey-conditions">
+            <ConditionSetsSection model={model} queuedIntents={ops.editorIntents} onQueueIntent={ops.handleQueueEditorIntent} operationBusy={ops.operationBusy} />
           </div>
           <div data-testid="journey-loads">
             <LoadCaseManagerPanel model={model} queuedIntents={ops.editorIntents} operationBusy={ops.operationBusy} getPreparationEpoch={ops.getPreparationEpoch}
@@ -436,6 +465,26 @@ describe("the reference system entered from blank through the desktop's authorin
     }
     expect(model().sections).toEqual(reference.sections);
 
+    // Step conditions: the test condition set (typed UI): the model tree's Condition sets, New condition set, one condition.
+    const conditions = () => within(screen.getByTestId("journey-conditions"));
+    for (const summary of ["Condition sets (0)", "New condition set"]) {
+      const details = conditions().getByText(summary, { selector: "summary" }).parentElement as HTMLDetailsElement;
+      if (!details.open) fireEvent.click(details.querySelector(":scope > summary")!);
+      expect(details.open, summary).toBe(true);
+    }
+    const created = () => within(conditions().getByTestId("condition-set-create-form"));
+    change(created(), "Condition set id", "condition_set:RS-CS1");
+    change(created(), "Condition set label", "RS-CS1 test conditions");
+    change(created(), "Condition set provenance", P);
+    click(created(), "Add condition");
+    change(created(), "Condition 1 key", "RS-HYD-TEST");
+    change(created(), "Condition 1 label", "Hydrotest: test pressure and test contents");
+    change(created(), "Condition 1 pressure value", "2600"); change(created(), "Condition 1 pressure unit", "kPa");
+    change(created(), "Condition 1 contents density value", "1000"); change(created(), "Condition 1 contents density unit", "kg/m^3");
+    click(created(), "Check and queue new condition set");
+    await applyQueuedIntent("step conditions");
+    expect(model().condition_sets).toEqual(reference.condition_sets);
+
     // Step rows: the run sheet (Model tree Grid › Run sheet): header, 26 rows with their labels,
     // bends with SIFs, valve and flanges; Queue rows, Validate batch, Apply entire batch.
     // Typed UI: the bend rows and the valve/flange rows (with Component details) and their labels.
@@ -455,9 +504,9 @@ describe("the reference system entered from blank through the desktop's authorin
     current.sheet = false; current.rerender();
     expect(model().nodes).toHaveLength(27);
     expect(model().pipe_segments).toHaveLength(26);
-    expect(model().supports).toHaveLength(10);
+    expect(model().supports).toHaveLength(7);
     // Undo/Redo, geometry and support families: the run sheet's batch, which creates the nodes,
-    // pipes and bends and ten of the twelve supports (RS-VS1 and RS-CE1 are the support form's).
+    // pipes and bends and seven of the eleven supports (RS-VS1, RS-VS2, RS-LO1 and RS-CE1 are the support form's).
     expect(beforeSheet.supports).toEqual([]);
     await undoRedo("geometry and supports: the run sheet's batch (§3.4)", beforeSheet);
     // Step rs050: RS-050 correction (typed UI): Start task from current selection, X position 1.3, Add, Apply.
@@ -566,54 +615,87 @@ describe("the reference system entered from blank through the desktop's authorin
     await propertyEdit({ type: "component", id: "component:RS-R1" }, /^Eccentric offset/, "0 0 25", "step reducer: eccentric offset", "mm");
     expect(model().components.find((item) => item.id === "component:RS-R1")).toEqual(fixtureR1);
 
-    // Step spring: Variable spring RS-VS1 (typed UI): select RS-080, New support configuration, with hanger data.
-    select({ type: "node", id: "node:RS-080" });
+    // Step spring: Variable springs RS-VS1 and RS-VS2 (typed UI): select the node, New support configuration, with hanger data.
     const beforeSpring = model();
-    openSupportLine();
-    const form = within(screen.getByRole("region", { name: "Support configuration" }));
-    change(form, "Support ID", "support:RS-VS1");
-    change(form, "Support label", "Variable spring VS1 (user stiffness)");
-    expect(screen.getByTestId("support-node-picker").querySelector(".virtual-target-picker-current")).toHaveTextContent("node:RS-080");
-    chooseCompactOption(form.getByRole("combobox", { name: "Support family" }), "variable_spring_hanger");
-    change(form, "Support provenance", P);
-    fireEvent.click(form.getByRole("checkbox", { name: "Include hanger data" }));
-    chooseCompactOption(form.getByRole("combobox", { name: "Hanger type" }), "variable_spring_hanger");
-    click(form, "Add hanger stiffness");
-    chooseCompactOption(form.getByRole("combobox", { name: "Hanger stiffness DOF" }), "UZ");
-    change(form, "Hanger stiffness quantity value", "180000"); change(form, "Hanger stiffness quantity unit", "N/m");
-    for (const [key, value, unit] of [["installed load", "8000", "N"], ["cold load", "8000", "N"], ["hot load", "7400", "N"], ["travel range", "50", "mm"]]) {
-      change(form, `Hanger ${key} value`, value); change(form, `Hanger ${key} unit`, unit);
+    for (const [id, node, label, installed, cold, hot] of [
+      ["support:RS-VS1", "node:RS-080", "Variable spring VS1 (user stiffness)", "7200", "7200", "7100"],
+      ["support:RS-VS2", "node:RS-140", "Variable spring VS2 (user stiffness)", "7400", "7400", "7000"]] as const) {
+      select({ type: "node", id: node });
+      openSupportLine();
+      const form = within(screen.getByRole("region", { name: "Support configuration" }));
+      change(form, "Support ID", id);
+      change(form, "Support label", label);
+      expect(screen.getByTestId("support-node-picker").querySelector(".virtual-target-picker-current")).toHaveTextContent(node);
+      chooseCompactOption(form.getByRole("combobox", { name: "Support family" }), "variable_spring_hanger");
+      change(form, "Support provenance", P);
+      fireEvent.click(form.getByRole("checkbox", { name: "Include hanger data" }));
+      chooseCompactOption(form.getByRole("combobox", { name: "Hanger type" }), "variable_spring_hanger");
+      click(form, "Add hanger stiffness");
+      chooseCompactOption(form.getByRole("combobox", { name: "Hanger stiffness DOF" }), "UZ");
+      change(form, "Hanger stiffness quantity value", "40000"); change(form, "Hanger stiffness quantity unit", "N/m");
+      for (const [key, value, unit] of [["installed load", installed, "N"], ["cold load", cold, "N"], ["hot load", hot, "N"], ["travel range", "50", "mm"]]) {
+        change(form, `Hanger ${key} value`, value); change(form, `Hanger ${key} unit`, unit);
+      }
+      change(form, "Hanger source reference", S5);
+      change(form, "Hanger mechanics consumption", "linear_spring_primitive_user_stiffness");
+      click(form, "Queue support creation");
+      // The form sends the record as typed: exactly the fixture's spring, `restraints: []` (no
+      // Restrain box) and hanger stiffness DOF "UZ", nothing added, normalized or defaulted.
+      await waitFor(() => expect(ops().editorIntents, `step spring ${id}: queued (${alerts()})`).toHaveLength(1), { timeout: 20_000 });
+      const springIntent = ops().editorIntents[0];
+      expect([springIntent.operation_kind, springIntent.change.change_kind, springIntent.target]).toEqual(["create", "create_support", { object_type: "Support", ref: id }]);
+      const springPayload = JSON.parse(springIntent.change.after) as AnyRecord;
+      expect(springPayload).toEqual(reference.supports.find((item) => item.id === id));
+      expect(springPayload.restraints).toEqual([]);
+      expect((springPayload.hanger as AnyRecord).stiffness).toEqual({ dof: "UZ", value: { value: 40000, unit: "N/m" } });
+      await applyQueuedIntent(`step spring ${id}`);
+      expect(model().supports.find((item) => item.id === id)).toEqual(springPayload);
+      // Undo/Redo, support family: the first variable spring's creation.
+      if (id === "support:RS-VS1") await undoRedo("support: the variable spring RS-VS1 (§3.7)", beforeSpring);
     }
-    change(form, "Hanger source reference", S5);
-    change(form, "Hanger mechanics consumption", "linear_spring_primitive_user_stiffness");
-    click(form, "Queue support creation");
-    // The form sends the record as typed: exactly the fixture's RS-VS1, `restraints: []` (no
-    // Restrain box) and hanger stiffness DOF "UZ", nothing added, normalized or defaulted.
-    await waitFor(() => expect(ops().editorIntents, `step spring: queued (${alerts()})`).toHaveLength(1), { timeout: 20_000 });
-    const springIntent = ops().editorIntents[0];
-    expect([springIntent.operation_kind, springIntent.change.change_kind, springIntent.target]).toEqual(["create", "create_support", { object_type: "Support", ref: "support:RS-VS1" }]);
-    const springPayload = JSON.parse(springIntent.change.after) as AnyRecord;
-    expect(springPayload).toEqual(reference.supports.find((item) => item.id === "support:RS-VS1"));
-    expect(springPayload.restraints).toEqual([]);
-    expect((springPayload.hanger as AnyRecord).stiffness).toEqual({ dof: "UZ", value: { value: 180000, unit: "N/m" } });
-    await applyQueuedIntent("step spring");
-    expect(model().supports.find((item) => item.id === "support:RS-VS1")).toEqual(springPayload);
-    // Undo/Redo, support family: the variable spring's creation.
-    await undoRedo("support: the variable spring RS-VS1 (§3.7)", beforeSpring);
 
-    // Step ce: Constant-effort support RS-CE1 (typed UI): select RS-100, New support configuration, UZ, with hanger data.
+    // Step lo1: Lift-off support RS-LO1 (typed UI): select RS-100, New support configuration, nonlinear lift_off on UZ.
     select({ type: "node", id: "node:RS-100" });
+    openSupportLine();
+    const lo1 = within(screen.getByRole("region", { name: "Support configuration" }));
+    change(lo1, "Support ID", "support:RS-LO1");
+    change(lo1, "Support label", "Lift-off support LO1");
+    expect(screen.getByTestId("support-node-picker").querySelector(".virtual-target-picker-current")).toHaveTextContent("node:RS-100");
+    chooseCompactOption(lo1.getByRole("combobox", { name: "Support family" }), "nonlinear");
+    change(lo1, "Support provenance", P);
+    fireEvent.click(lo1.getByRole("checkbox", { name: "Include nonlinear behavior" }));
+    chooseCompactOption(lo1.getByRole("combobox", { name: "Nonlinear behavior" }), "lift_off");
+    chooseCompactOption(lo1.getByRole("combobox", { name: "Nonlinear DOF" }), "UZ");
+    chooseCompactOption(lo1.getByRole("combobox", { name: "Initial state" }), "active");
+    chooseCompactOption(lo1.getByRole("combobox", { name: "contact when" }), "positive_reaction");
+    click(lo1, "Queue support creation");
+    await waitFor(() => expect(ops().editorIntents, `step lo1: queued (${alerts()})`).toHaveLength(1), { timeout: 20_000 });
+    const lo1Payload = JSON.parse(ops().editorIntents[0].change.after) as AnyRecord;
+    expect(lo1Payload).toEqual(reference.supports.find((item) => item.id === "support:RS-LO1"));
+    // The form sends the fixture's record; the engine refuses its empty restraint set (BLOCKED). The
+    // refused change is cleared, and the document holds no RS-LO1.
+    const beforeLo1 = model();
+    const applyLo1 = screen.getByTestId("operation-apply-panel").querySelector<HTMLButtonElement>('[data-testid^="apply-intent-"]')!;
+    await waitFor(() => expect(applyLo1).toBeEnabled());
+    await act(async () => { fireEvent.click(applyLo1); });
+    await waitFor(() => expect(diagnostics(), "step lo1: refused").toContain("OP-RESTRAINT-SET-EMPTY"), { timeout: 20_000 });
+    act(() => { ops().handleClearReviewQueue(); });
+    await waitFor(() => expect(ops().editorIntents).toHaveLength(0));
+    expect(model()).toEqual(beforeLo1);
+
+    // Step ce: Constant-effort support RS-CE1 (typed UI): select RS-120, New support configuration, UZ, with hanger data.
+    select({ type: "node", id: "node:RS-120" });
     openSupportLine();
     const ce = within(screen.getByRole("region", { name: "Support configuration" }));
     change(ce, "Support ID", "support:RS-CE1");
     change(ce, "Support label", "Constant-effort support CE1");
-    expect(screen.getByTestId("support-node-picker").querySelector(".virtual-target-picker-current")).toHaveTextContent("node:RS-100");
+    expect(screen.getByTestId("support-node-picker").querySelector(".virtual-target-picker-current")).toHaveTextContent("node:RS-120");
     chooseCompactOption(ce.getByRole("combobox", { name: "Support family" }), "constant_effort_support");
     fireEvent.click(ce.getByRole("checkbox", { name: "Restrain UZ" }));
     change(ce, "Support provenance", P);
     fireEvent.click(ce.getByRole("checkbox", { name: "Include hanger data" }));
     chooseCompactOption(ce.getByRole("combobox", { name: "Hanger type" }), "constant_effort_support");
-    for (const [key, value, unit] of [["constant load", "9000", "N"], ["travel range", "50", "mm"]]) {
+    for (const [key, value, unit] of [["constant load", "9300", "N"], ["travel range", "50", "mm"]]) {
       change(ce, `Hanger ${key} value`, value); change(ce, `Hanger ${key} unit`, unit);
     }
     change(ce, "Hanger source reference", S5);
@@ -650,11 +732,11 @@ describe("the reference system entered from blank through the desktop's authorin
     // Undo/Redo, load/reference state family: the reference configuration.
     await undoRedo("load/reference state: RS-INSTALLED (§3.8)", beforeReference);
 
-    // Step weight: Self-weight, which creates the four cases (typed UI): every pipe except RS-P180.
+    // Step weight: Self-weight, which creates the five cases (typed UI): every pipe except RS-P180.
     const selfWeight = within(screen.getByTestId("journey-self-weight"));
     const weighted = model().pipe_segments.map((pipe) => pipe.id).filter((id) => id !== "pipe:RS-P180");
     expect(weighted).toHaveLength(25);
-    for (const [id, label] of [["load:RS-SUS", "RS-SUS sustained: W + P (operating pressure)"], ["load:RS-OPE", "RS-OPE operating: W + P + T (210 degC, modulus at 210 degC)"], ["load:RS-SAM", "RS-SAM seismic anchor movement: W + P + anchor RS-C moved UX +15 mm, UY -10 mm"], ["load:RS-OPE-REF", "RS-OPE-REF operating thermal state on the 20 degC modulus: W + P + T (210 degC, modulus at 20 degC)"]]) {
+    for (const [id, label] of [["load:RS-SUS", "RS-SUS sustained: W + P (operating pressure)"], ["load:RS-OPE", "RS-OPE operating: W + P + T (210 degC, modulus at 210 degC)"], ["load:RS-SAM", "RS-SAM seismic anchor movement: W + P + anchor RS-C moved UX +15 mm, UY -10 mm"], ["load:RS-OPE-REF", "RS-OPE-REF operating thermal state on the 20 degC modulus: W + P + T (210 degC, modulus at 20 degC)"], ["load:RS-HYD", "RS-HYD hydrotest: W with test contents + test pressure 2600 kPa"]]) {
       change(selfWeight, "Self-weight action", "create");
       change(selfWeight, "Self-weight case ID", id);
       change(selfWeight, "Self-weight case label", label);
@@ -662,7 +744,7 @@ describe("the reference system entered from blank through the desktop's authorin
       change(selfWeight, "Gravity unit", "m/s^2");
       change(selfWeight, "Gravity direction", "global_z");
       change(selfWeight, "Self-weight provenance", `${P}; W of ${token(id)}: self-weight of every member except RS-P180, component weights at their centres of gravity (spec §8.1)`);
-      // The panel keeps its pipe choice after a plan is queued: the 25 are picked for RS-SUS and kept for the next three cases.
+      // The panel keeps its pipe choice after a plan is queued: the 25 are picked for RS-SUS and kept for the next four cases.
       if (id === "load:RS-SUS") for (const pipe of weighted) chooseVirtualMultiTarget("self-weight-pipes", pipe);
       expect(screen.getByTestId("self-weight-pipes").querySelector(".virtual-target-picker-current")).toHaveTextContent("25 selected");
       // The generating model's hash, captured as the panel captures it: each primitive's
@@ -674,7 +756,8 @@ describe("the reference system entered from blank through the desktop's authorin
       await applyQueuedBatch(`step weight ${id}`);
     }
 
-    // Step regions: Pressure regions (typed UI for RS-SUS; "Copy pressure regions from another case" for RS-OPE, RS-SAM and RS-OPE-REF).
+    // Step regions: Pressure regions (typed UI for RS-SUS; "Copy pressure regions from another case" for RS-OPE, RS-SAM,
+    // RS-OPE-REF and RS-HYD, RS-HYD's set to the test pressure before they are queued).
     const terminals = { "RG-1": ["node:RS-010", "node:RS-130"], "RG-2": ["node:RS-130", "node:RS-230"], "RG-3": ["node:RS-130", "node:RS-150"], "RG-R": ["node:RS-150", "node:RS-160"], "RG-4": ["node:RS-160", "node:RS-210"] } as const;
     const fixtureRegions = reference.load_cases.find((item) => item.id === "load:RS-SUS")!.pressure_regions!;
     let regions = page.openCasePressureRegions("load:RS-SUS");
@@ -696,19 +779,20 @@ describe("the reference system entered from blank through the desktop's authorin
     }
     click(regions(), "Queue pressure regions");
     await applyQueuedIntent("step regions: RS-SUS");
-    for (const caseId of ["load:RS-OPE", "load:RS-SAM", "load:RS-OPE-REF"]) {
+    for (const caseId of ["load:RS-OPE", "load:RS-SAM", "load:RS-OPE-REF", "load:RS-HYD"]) {
       regions = page.openCasePressureRegions(caseId);
       change(regions(), "Copy pressure regions from case", "load:RS-SUS");
       click(regions(), "Replace this draft's pressure regions with the copy");
+      if (caseId === "load:RS-HYD") for (let region = 1; region <= 5; region++) change(regions(), `Region ${region} pressure value`, "2600");
       click(regions(), "Queue pressure regions");
       await applyQueuedIntent(`step regions: ${caseId}`);
     }
 
-    // Step elongation: Pressure elongation (typed UI): switched on, the four cases ticked (none is
+    // Step elongation: Pressure elongation (typed UI): switched on, the five cases ticked (none is
     // ticked when the switch comes on, since no case's kind is operating).
     const elongation = openPressureElongation(() => screen.getByTestId("journey-inspector"), select, model().project.id);
     fireEvent.click(elongation().getByTestId("model-settings-pressure-elongation-switch"));
-    for (const caseId of ["load:RS-SUS", "load:RS-OPE", "load:RS-SAM", "load:RS-OPE-REF"]) {
+    for (const caseId of ["load:RS-SUS", "load:RS-OPE", "load:RS-SAM", "load:RS-OPE-REF", "load:RS-HYD"]) {
       const box = elongation().getByTestId(`model-settings-pressure-elongation-case-${caseId}`);
       expect(box, `step elongation: ${caseId} before the tick`).not.toBeChecked();
       fireEvent.click(box);
@@ -821,6 +905,16 @@ describe("the reference system entered from blank through the desktop's authorin
     click(state(), "Add every primitive of this case");
     click(state(), "Queue analysis state");
     await applyQueuedIntent("step states: RS-OPE-REF");
+    // RS-HYD: copied from RS-SUS, whose element and support states are its own (spec §8.3); its own primitives. Its
+    // test condition and contents selection are not entered (run sheet §4).
+    state = page.openCaseAnalysisState("load:RS-HYD");
+    change(state(), "Copy analysis state from case", "load:RS-SUS");
+    click(state(), "Replace this draft's analysis state with the copy");
+    expect(state().getByText(/29 load sources name primitives this case does not hold/)).toBeTruthy();
+    change(state(), "Factor for every primitive (dimensionless)", "1");
+    click(state(), "Add every primitive of this case");
+    click(state(), "Queue analysis state");
+    await applyQueuedIntent("step states: RS-HYD");
 
     // Step combinations: Combinations (typed UI): Create combination, result_state_subtraction.
     const combinationForm = page.openCreateCombination(model().project.id);
@@ -841,18 +935,20 @@ describe("the reference system entered from blank through the desktop's authorin
     await undoRedo("combination: RS-dSAM (§3.12)", beforeCombination);
 
     // The comparison, by record keyed by id, with the run sheet's §4 differences allowed by member path.
-    expect(BLOCKED).toEqual([]);
-    expect(ALLOWED_DIFFERENCES).toHaveLength(15);
+    expect(BLOCKED.map((item) => [item.step, item.records])).toEqual([["lo1", ["support:RS-LO1"]]]);
+    expect(ALLOWED_DIFFERENCES).toHaveLength(17);
     expect(DOCUMENT_DIFFERENCES_NOT_IN_3_14).toEqual(["analysis_status", "data_boundary", "diagnostics"]);
-    // 34 queue/apply cycles: the run sheet's §6 count of 34 cycles. The Undo/Redo labels below keep their earlier section numbers, which the expected list asserts.
-    expect(cycles).toHaveLength(34);
+    // 39 queue/apply cycles: the run sheet's §6 count of 40 cycles less step lo1's, which the engine refuses (BLOCKED).
+    // The Undo/Redo labels below keep their earlier section numbers, which the expected list asserts.
+    expect(cycles).toHaveLength(39);
     expect(undoRedone).toEqual([
       "geometry and supports: the run sheet's batch (§3.4)", "component: the tee RS-T1 (§3.6)",
       "support: the variable spring RS-VS1 (§3.7)", "load/reference state: RS-INSTALLED (§3.8)", "combination: RS-dSAM (§3.12)",
     ]);
     const compared = compareWithFixture(model(), "entered");
-    // materials, sections, nodes, pipes, components, supports, cases, combinations, reference configurations: 85 of 85.
-    expect(compared).toBe(1 + 3 + 27 + 26 + 9 + 12 + 4 + 2 + 1);
+    // materials, sections, condition sets, nodes, pipes, components, supports (RS-LO1 blocked), cases, combinations,
+    // reference configurations: 85 of the fixture's 86.
+    expect(compared).toBe(1 + 3 + 1 + 27 + 26 + 9 + 10 + 5 + 2 + 1);
     expect(compared).toBe(85);
 
     // Browser save and reopen through the session (`handleSaveProject`, `handleOpenProject`), compared again.

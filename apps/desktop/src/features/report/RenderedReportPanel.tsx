@@ -20,6 +20,7 @@ import {
   type SessionRuleCheckRun
 } from "./renderableReportInput";
 import { controlLocalPrivateRenderedHtml } from "./reportRedactionProjector";
+import { checkReasonLines, checkReasonsOf, NO_CHECK_REASONS, packageCheckWords, RENDERING_WORDS, renderWithheldWords, unitBasisWords, type CheckReasons } from "./reportCheckWords";
 import { provenanceReasonEntity } from "./provenanceReasonEntities";
 import { assembleRenderedReport } from "./renderedReportAssembly";
 import type { NumericalHealthView } from "../results/numericalHealth";
@@ -273,6 +274,8 @@ export function RenderedReportPanel({
   const [redactionState, setRedactionState] = useState<{
     context: ReportExportContext;
     controlled: ControlledRouteEvidenceWithPayload;
+    /** The reason codes of the decisions that did not pass a value whole, read once here. */
+    reasons: CheckReasons;
   } | null>(null);
   const renderGeneration = useRef(0);
   const nativeRoutes = isNativeRenderedReportRuntime();
@@ -381,6 +384,18 @@ export function RenderedReportPanel({
     setRenderError(null);
     setRendering(false);
   }
+  // What the export check decided about the shown render, in words (it decides nothing here).
+  // The next steps it names are the ones this page offers now, from the facts that show or enable
+  // those controls below (the renderer, the Render report button, the shareable save).
+  const withheld = redaction && redactionState
+    ? renderWithheldWords(redaction, redactionState.context, {
+        renderer: nativeRoutes,
+        localPrivateRender: !unsolved,
+        // Exactly what draws the button (inside the package controls, drawn with `onSaveReportPackage`)
+        // and enables it (its `disabled`: no result, no run, or a package save under way).
+        shareablePackage: Boolean(onSaveReportPackage && onSaveShareableReportPackage) && !unsolved && !packageBusy
+      }, redactionState.reasons ?? NO_CHECK_REASONS)
+    : null;
   const unitBasis = result ? buildUnitDisplaySummary(model, result) : null;
   const unitBasisText = unitBasis
     ? [
@@ -425,7 +440,7 @@ export function RenderedReportPanel({
       });
       if (!isCurrent()) return;
       const { controlled, exactSubmission } = assembly;
-      setRedactionState({ context, controlled: controlledRouteEvidence(controlled, "payload") });
+      setRedactionState({ context, controlled: controlledRouteEvidence(controlled, "payload"), reasons: checkReasonsOf(controlled) });
       if (controlled.blocked || controlled.payload === null) return;
       if (!isCurrent()) return;
       // An exact source: the admission's live re-check, immediately before IPC (and
@@ -664,31 +679,61 @@ export function RenderedReportPanel({
         </div>
       ) : null}
       {packageRedaction ? (
-        <p data-testid="report-package-redaction-summary">
-          route={packageRedaction.summary.route_id}; decisions={packageRedaction.summary.decision_count}; findings=
-          {packageRedaction.summary.finding_count}; blocking={packageRedaction.summary.blocking_count}; blocked=
-          {String(packageRedaction.blocked)}
-        </p>
+        <div className="report-check" data-testid="report-package-check">
+          <p data-testid="report-package-check-words">{packageCheckWords(packageRedaction)}</p>
+          <details className="report-check-details">
+            <summary>Details of the package's export check</summary>
+            <p data-testid="report-package-redaction-summary">
+              route={packageRedaction.summary.route_id}; decisions={packageRedaction.summary.decision_count}; findings=
+              {packageRedaction.summary.finding_count}; blocking={packageRedaction.summary.blocking_count}; blocked=
+              {String(packageRedaction.blocked)}
+            </p>
+          </details>
+        </div>
       ) : null}
       <ReportPackageSaveStatus route={packageRoute} />
-      {unitBasisText ? (
-        <div className="report-list">
-          <span data-testid="rendered-report-unit-basis">{unitBasisText}</span>
+      {unitBasis && unitBasisText ? (
+        <div className="report-check">
+          <p data-testid="rendered-report-unit-words">{unitBasisWords(unitBasis)}</p>
+          <details className="report-check-details">
+            <summary>Details of the unit basis</summary>
+            <div className="report-list">
+              <span data-testid="rendered-report-unit-basis">{unitBasisText}</span>
+            </div>
+          </details>
         </div>
+      ) : null}
+      {rendering ? (
+        <p role="status" className="report-check-working" data-testid="rendered-report-rendering">{RENDERING_WORDS}</p>
       ) : null}
       {renderError ? (
         <p data-testid="rendered-report-error">Render failed: {renderError}</p>
       ) : null}
-      {redaction ? (
-        <p data-testid="rendered-report-redaction-summary">
-          route={redaction.summary.route_id}; context={redactionState?.context}; explicit_intent=
-          {String(redaction.summary.local_first?.explicit_local_private_intent === true)}; decisions=
-          {redaction.summary.decision_count}; findings={redaction.summary.finding_count}; warnings=
-          {redaction.summary.warning_count}; blocking={redaction.summary.blocking_count}; blocked=
-          {String(redaction.blocked)}
-        </p>
+      {redaction && redactionState ? (
+        <div className="report-check" data-testid="rendered-report-check">
+          {withheld ? (
+            <div className="report-check-withheld" role="status" data-testid="rendered-report-withheld">
+              {withheld.lines.map((line) => <p key={line}>{line}</p>)}
+            </div>
+          ) : null}
+          <details className="report-check-details">
+            <summary>Details of the export check</summary>
+            <p data-testid="rendered-report-redaction-summary">
+              route={redaction.summary.route_id}; context={redactionState?.context}; explicit_intent=
+              {String(redaction.summary.local_first?.explicit_local_private_intent === true)}; decisions=
+              {redaction.summary.decision_count}; findings={redaction.summary.finding_count}; warnings=
+              {redaction.summary.warning_count}; blocking={redaction.summary.blocking_count}; blocked=
+              {String(redaction.blocked)}
+            </p>
+            {redaction.blocked && checkReasonLines(redactionState.reasons).length > 0 ? (
+              <ul className="report-check-reasons" data-testid="rendered-report-check-reasons">
+                {checkReasonLines(redactionState.reasons).map((line) => <li key={line}>{line}</li>)}
+              </ul>
+            ) : null}
+          </details>
+        </div>
       ) : null}
-      {redaction && redactionState?.context === "local_private" && !redaction.blocked ? (
+      {redaction && redactionState?.context === "local_private" && !redaction.blocked && outcome !== null && !outcome.export_blocked ? (
         <p role="note" data-testid="rendered-report-local-private-warning">
           {LOCAL_PRIVATE_REPORT_WARNING}
         </p>
@@ -802,7 +847,7 @@ export function RenderedReportPanel({
               data-testid="rendered-report-preview"
               sandbox=""
               srcDoc={previewHtml}
-              style={{ width: "100%", height: "20rem", border: "1px solid #888" }}
+              className="rendered-report-preview"
             />
           ) : null}
           {!nativeRoutes && printRequest !== null && printHtml !== null ? (

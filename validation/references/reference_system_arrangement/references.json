@@ -1,0 +1,1205 @@
+{
+ "document": "swbpipe.reference_system_arrangement_references",
+ "status": "candidate frozen references; derived and cross-checked by the author TASK before the fixture was solved against them, not yet independently refuted",
+ "specification": "DEL-09-01 (EQ-1, EQ-2, EQ-5; KR-03's RS-CE1 identity; KR-07's held supports; KR-06's joint pressure force; the pressure of §7's regions; each member's self-weight) on the fixture with RS-CE1 at RS-120 and the hydrotest RS-HYD",
+ "inputs": "the specification's statements (§3.1, §3.2, §4.2, §5, §5.1, §6, §7, §8, §8.3), transcribed in the generator; no fixture model file and no product output is read",
+ "controls_read": ["validation/references/reference_system_r1_ce/references.json", "validation/references/reference_system_pending_cases/references.json"],
+ "units": {
+  "force": "N",
+  "moment": "N*m",
+  "length": "m",
+  "mass_per_length": "kg/m"
+ },
+ "gravity": {
+  "value": "196133/20000",
+  "unit": "m/s^2",
+  "direction": "-Z"
+ },
+ "cases": {
+  "operating_contents": ["load:RS-SUS", "load:RS-OPE", "load:RS-SAM", "load:RS-OPE-REF"],
+  "test_contents": ["load:RS-HYD"]
+ },
+ "checks": {
+  "EQ-1": "in RS-SUS, RS-OPE, RS-SAM and RS-OPE-REF the sum of the global Z support action components over every support, RS-VS1, RS-VS2 and RS-CE1 included, equals key_values.operating.W_total_N; in RS-HYD it equals key_values.RS-HYD.W_total_N",
+  "EQ-2": "in the same cases, the horizontal (X, Y) resultant is zero and the support action moment resultant about the origin (sum of r x F + M) equals that case's reaction_moment_about_origin",
+  "EQ-5": "the RS-dSAM support action resultant force and its moment about the origin are zero; RS-CE1's constant force is the same in RS-SAM and RS-SUS",
+  "KR-03 (RS-CE1)": "in RS-SUS, RS-OPE, RS-SAM and RS-OPE-REF, RS-CE1's applied-load row and its published support action Fz equal its entered constant_load, 9300 N, with Fx, Fy, Mx, My and Mz zero",
+  "KR-07": "RS-HYD is a hydrostatic test case that holds the springs and the constant-effort support: RS-VS1, RS-VS2 and RS-CE1 (held_supports), each held at zero displacement on UZ",
+  "KR-06 (pAe)": "in every case RS-EJ1's published joint pressure force equals joint_pressure.cases[case], the case's region pressure times the effective area 0.0490 m^2",
+  "Self-weight per member": "each weighted member's self-weight line load equals self_weight_per_member.members[member] on two bases: as the fixture captures it, in every case RS-HYD's included, operating_N_per_m (the sections' contents); as the solve records it (its load contributions, and RS-HYD's contents_resolution), operating_N_per_m in RS-SUS, RS-OPE, RS-SAM and RS-OPE-REF and test_N_per_m in RS-HYD, which the solve substitutes for the captured value; each weighted member's published end forces balance its weight on that second basis, and each rigid-family component's weight force and moment equal self_weight_per_member.components[component]",
+  "Pressure regions (\u00a77)": "in every case each member in pressure_evidence.regions publishes its bore radial stress as pressure_evidence.cases[case].bore_radial_stress_Pa and its outer radial stress as zero, at every published location and on both section bases, on the row pressure_evidence.published_as names for its kind; RS-P180 publishes no pressure row"
+ },
+ "criterion": "|observed - expected| <= 1e-9 * |expected|; an exactly zero expectation uses 1e-9 * zero_scale of its family (largest nonzero magnitude of that family in the case); the RS-CE1 and KR-07 identities are exact",
+ "crosscheck": [
+  {"check": "RS-S270: mass per length over pi in a second factored form, both contents", "agrees": true},
+  {"check": "RS-S270: the test contents change the contents constituent only, by 1000/820", "agrees": true},
+  {"check": "RS-S220: mass per length over pi in a second factored form, both contents", "agrees": true},
+  {"check": "RS-S220: the test contents change the contents constituent only, by 1000/820", "agrees": true},
+  {"check": "RS-S170: mass per length over pi in a second factored form, both contents", "agrees": true},
+  {"check": "RS-S170: the test contents change the contents constituent only, by 1000/820", "agrees": true},
+  {"check": "RS-B1 (RS-P065): tangent nodes R from the specified corner on perpendicular legs, the arc centre R from both", "agrees": true},
+  {"check": "RS-B2 (RS-P085): tangent nodes R from the specified corner on perpendicular legs, the arc centre R from both", "agrees": true},
+  {"check": "RS-B3 (RS-P225): tangent nodes R from the specified corner on perpendicular legs, the arc centre R from both", "agrees": true},
+  {"check": "the operating weight carries no sqrt(257) term: RS-P150 carries no distributed weight", "agrees": true},
+  {"check": "operating W again as per-section length sums times weight per length, plus component weights", "agrees": true},
+  {"check": "RS-HYD W again as per-section length sums times weight per length, plus component weights", "agrees": true},
+  {"check": "RS-HYD W equals the operating W plus the contents increment (1000 - 820) kg/m^3 over the weighted members; the components' weights are unchanged", "agrees": true},
+  {"check": "validation/references/reference_system_r1_ce/references.json's bytes match its own SHA256SUMS", "agrees": true},
+  {"check": "operating W recomputed here equals validation/references/reference_system_r1_ce/references.json W_total_N exactly", "agrees": true},
+  {"check": "operating first moment recomputed here equals validation/references/reference_system_r1_ce/references.json exactly", "agrees": true},
+  {"check": "operating weight moment about the origin equals validation/references/reference_system_r1_ce/references.json exactly", "agrees": true},
+  {"check": "validation/references/reference_system_pending_cases/references.json's bytes match its own SHA256SUMS", "agrees": true},
+  {"check": "RS-HYD W recomputed here equals validation/references/reference_system_pending_cases/references.json full-system RS-HYD W_total exactly", "agrees": true},
+  {"check": "RS-HYD weight moment about the origin equals validation/references/reference_system_pending_cases/references.json full-system value exactly", "agrees": true},
+  {"check": "operating W equals validation/references/reference_system_pending_cases/references.json's RS-SUS full-system context W_total exactly", "agrees": true},
+  {"check": "RS-CE1's moment about the origin: r x F = (102300, -55800, 0) N*m for 9300 N +Z at (6, 11, 7) m", "agrees": true},
+  {"check": "negative control R1_added_and_RS-P150_kept differs from its case's W by more than 1e-6 relative", "agrees": true},
+  {"check": "negative control R1_omitted differs from its case's W by more than 1e-6 relative", "agrees": true},
+  {"check": "negative control CE1_counted_twice differs from its case's W by more than 1e-6 relative", "agrees": true},
+  {"check": "negative control CE1_omitted_from_the_sum differs from its case's W by more than 1e-6 relative", "agrees": true},
+  {"check": "negative control HYD_with_operating_contents differs from its case's W by more than 1e-6 relative", "agrees": true},
+  {"check": "negative control HYD_test_contents_added_beside_operating differs from its case's W by more than 1e-6 relative", "agrees": true},
+  {"check": "negative control HYD_CE1_force_kept_although_held differs from its case's W by more than 1e-6 relative", "agrees": true},
+  {"check": "negative control HYD_R1_omitted differs from its case's W by more than 1e-6 relative", "agrees": true},
+  {"check": "RS-CE1's moment about the origin differs from its earlier record's (RS-100, 9000 N) in X and Y", "agrees": true},
+  {"check": "RS-EJ1's pAe is 78400 N at 1600 kPa and 127400 N at 2600 kPa over 0.0490 m^2", "agrees": true},
+  {"check": "negative control HYD_at_the_operating_pressure differs from RS-HYD's pAe", "agrees": true},
+  {"check": "§7's regions are disjoint and, with the replaced span RS-P180, hold every member of §3.2 once", "agrees": true},
+  {"check": "RG-1 holds 14 members, the arcs RS-P065 and RS-P085 and the flange and valve members among them", "agrees": true},
+  {"check": "each region's members (RG-4's with RS-EJ1 in RS-P180's place) form one run between its two terminals", "agrees": true},
+  {"check": "negative control RG-1_from_RS-060 leaves five members of RG-1 without pressure", "agrees": true},
+  {"check": "RS-P010: weight per length times length is the member's weight, both contents (operating)", "agrees": true},
+  {"check": "RS-P010: weight per length times length is the member's weight, both contents (test)", "agrees": true},
+  {"check": "RS-P050: weight per length times length is the member's weight, both contents (operating)", "agrees": true},
+  {"check": "RS-P050: weight per length times length is the member's weight, both contents (test)", "agrees": true},
+  {"check": "RS-P060: weight per length times length is the member's weight, both contents (operating)", "agrees": true},
+  {"check": "RS-P060: weight per length times length is the member's weight, both contents (test)", "agrees": true},
+  {"check": "RS-P065: weight per length times length is the member's weight, both contents (operating)", "agrees": true},
+  {"check": "RS-P065: weight per length times length is the member's weight, both contents (test)", "agrees": true},
+  {"check": "RS-P070: weight per length times length is the member's weight, both contents (operating)", "agrees": true},
+  {"check": "RS-P070: weight per length times length is the member's weight, both contents (test)", "agrees": true},
+  {"check": "RS-P080: weight per length times length is the member's weight, both contents (operating)", "agrees": true},
+  {"check": "RS-P080: weight per length times length is the member's weight, both contents (test)", "agrees": true},
+  {"check": "RS-P085: weight per length times length is the member's weight, both contents (operating)", "agrees": true},
+  {"check": "RS-P085: weight per length times length is the member's weight, both contents (test)", "agrees": true},
+  {"check": "RS-P090: weight per length times length is the member's weight, both contents (operating)", "agrees": true},
+  {"check": "RS-P090: weight per length times length is the member's weight, both contents (test)", "agrees": true},
+  {"check": "RS-P100: weight per length times length is the member's weight, both contents (operating)", "agrees": true},
+  {"check": "RS-P100: weight per length times length is the member's weight, both contents (test)", "agrees": true},
+  {"check": "RS-P110: weight per length times length is the member's weight, both contents (operating)", "agrees": true},
+  {"check": "RS-P110: weight per length times length is the member's weight, both contents (test)", "agrees": true},
+  {"check": "RS-P120: weight per length times length is the member's weight, both contents (operating)", "agrees": true},
+  {"check": "RS-P120: weight per length times length is the member's weight, both contents (test)", "agrees": true},
+  {"check": "RS-P130: weight per length times length is the member's weight, both contents (operating)", "agrees": true},
+  {"check": "RS-P130: weight per length times length is the member's weight, both contents (test)", "agrees": true},
+  {"check": "RS-P140: weight per length times length is the member's weight, both contents (operating)", "agrees": true},
+  {"check": "RS-P140: weight per length times length is the member's weight, both contents (test)", "agrees": true},
+  {"check": "RS-P160: weight per length times length is the member's weight, both contents (operating)", "agrees": true},
+  {"check": "RS-P160: weight per length times length is the member's weight, both contents (test)", "agrees": true},
+  {"check": "RS-P170: weight per length times length is the member's weight, both contents (operating)", "agrees": true},
+  {"check": "RS-P170: weight per length times length is the member's weight, both contents (test)", "agrees": true},
+  {"check": "RS-P190: weight per length times length is the member's weight, both contents (operating)", "agrees": true},
+  {"check": "RS-P190: weight per length times length is the member's weight, both contents (test)", "agrees": true},
+  {"check": "RS-P200: weight per length times length is the member's weight, both contents (operating)", "agrees": true},
+  {"check": "RS-P200: weight per length times length is the member's weight, both contents (test)", "agrees": true},
+  {"check": "RS-P210: weight per length times length is the member's weight, both contents (operating)", "agrees": true},
+  {"check": "RS-P210: weight per length times length is the member's weight, both contents (test)", "agrees": true},
+  {"check": "RS-P220: weight per length times length is the member's weight, both contents (operating)", "agrees": true},
+  {"check": "RS-P220: weight per length times length is the member's weight, both contents (test)", "agrees": true},
+  {"check": "RS-P225: weight per length times length is the member's weight, both contents (operating)", "agrees": true},
+  {"check": "RS-P225: weight per length times length is the member's weight, both contents (test)", "agrees": true},
+  {"check": "RS-P230: weight per length times length is the member's weight, both contents (operating)", "agrees": true},
+  {"check": "RS-P230: weight per length times length is the member's weight, both contents (test)", "agrees": true},
+  {"check": "negative control RS-HYD_P070_operating_P080_doubled moves neither W nor the weight moment: two equal-length vertical S270 members on one line of action", "agrees": true},
+  {"check": "each rigid-family component's centre of gravity is off its node in exactly one horizontal axis, so its weight wrench has one nonzero moment component", "agrees": true}
+ ],
+ "key_values": {
+  "operating": {
+   "W_total_N": {"exact": "(3600) + (66155686593423/5000000000)*pi + (124534361799687/800000000000)*pi^2", "decimal": "4.670322490564860095471265355254888995203e+4", "value": 46703.2249056486},
+   "weight_resultant_N": [
+    {"exact": "0", "decimal": "0", "value": 0.0},
+    {"exact": "0", "decimal": "0", "value": 0.0},
+    {"exact": "(-3600) + (-66155686593423/5000000000)*pi + (-124534361799687/800000000000)*pi^2", "decimal": "-4.670322490564860095471265355254888995203e+4", "value": -46703.2249056486}
+   ],
+   "weight_first_moment_N_m": [
+    {"exact": "(4605) + (240668557483367167/3200000000000)*pi + (2917059564163647/3200000000000)*pi^2", "decimal": "2.498777487664089019349981475078363474243e+5", "value": 249877.7487664089},
+    {"exact": "(6060) + (689381386488375721/5000000000000)*pi + (253997473516297/800000000000)*pi^2", "decimal": "4.423446680907879514438097775553619846411e+5", "value": 442344.66809078795},
+    {"exact": "(24705/4) + (1192422469821139207/16000000000000)*pi + (1884196126085903/3200000000000)*pi^2", "decimal": "2.461191889411345380296485437021716426115e+5", "value": 246119.18894113455}
+   ],
+   "weight_moment_about_origin_N_m": [
+    {"exact": "(-6060) + (-689381386488375721/5000000000000)*pi + (-253997473516297/800000000000)*pi^2", "decimal": "-4.423446680907879514438097775553619846411e+5", "value": -442344.66809078795},
+    {"exact": "(4605) + (240668557483367167/3200000000000)*pi + (2917059564163647/3200000000000)*pi^2", "decimal": "2.498777487664089019349981475078363474243e+5", "value": 249877.7487664089},
+    {"exact": "0", "decimal": "0", "value": 0.0}
+   ],
+   "reaction_moment_about_origin_N_m": [
+    {"exact": "(6060) + (689381386488375721/5000000000000)*pi + (253997473516297/800000000000)*pi^2", "decimal": "4.423446680907879514438097775553619846411e+5", "value": 442344.66809078795},
+    {"exact": "(-4605) + (-240668557483367167/3200000000000)*pi + (-2917059564163647/3200000000000)*pi^2", "decimal": "-2.498777487664089019349981475078363474243e+5", "value": -249877.7487664089},
+    {"exact": "0", "decimal": "0", "value": 0.0}
+   ]
+  },
+  "RS-HYD": {
+   "W_total_N": {"exact": "(3600) + (1433812448397/100000000)*pi + (1349997364443/8000000000)*pi^2", "decimal": "5.031003903629180559698616249978883320177e+4", "value": 50310.039036291804},
+   "weight_resultant_N": [
+    {"exact": "0", "decimal": "0", "value": 0.0},
+    {"exact": "0", "decimal": "0", "value": 0.0},
+    {"exact": "(-3600) + (-1433812448397/100000000)*pi + (-1349997364443/8000000000)*pi^2", "decimal": "-5.031003903629180559698616249978883320177e+4", "value": -50310.039036291804}
+   ],
+   "weight_first_moment_N_m": [
+    {"exact": "(4605) + (2607679524516451/32000000000)*pi + (158095252138047/160000000000)*pi^2", "decimal": "2.703654486373752403654945436038623028211e+5", "value": 270365.44863737526},
+    {"exact": "(6060) + (7458544225740013/50000000000)*pi + (13646806457417/40000000000)*pi^2", "decimal": "4.780613694480113831925296418707518840223e+5", "value": 478061.3694480114},
+    {"exact": "(24705/4) + (12922499293129531/160000000000)*pi + (20436746160131/32000000000)*pi^2", "decimal": "2.662121365284056594549761625205844547192e+5", "value": 266212.13652840565}
+   ],
+   "weight_moment_about_origin_N_m": [
+    {"exact": "(-6060) + (-7458544225740013/50000000000)*pi + (-13646806457417/40000000000)*pi^2", "decimal": "-4.780613694480113831925296418707518840223e+5", "value": -478061.3694480114},
+    {"exact": "(4605) + (2607679524516451/32000000000)*pi + (158095252138047/160000000000)*pi^2", "decimal": "2.703654486373752403654945436038623028211e+5", "value": 270365.44863737526},
+    {"exact": "0", "decimal": "0", "value": 0.0}
+   ],
+   "reaction_moment_about_origin_N_m": [
+    {"exact": "(6060) + (7458544225740013/50000000000)*pi + (13646806457417/40000000000)*pi^2", "decimal": "4.780613694480113831925296418707518840223e+5", "value": 478061.3694480114},
+    {"exact": "(-4605) + (-2607679524516451/32000000000)*pi + (-158095252138047/160000000000)*pi^2", "decimal": "-2.703654486373752403654945436038623028211e+5", "value": -270365.44863737526},
+    {"exact": "0", "decimal": "0", "value": 0.0}
+   ]
+  }
+ },
+ "bindings": {
+  "validation/references/reference_system_r1_ce/references.json": {
+   "sha256": "b6ddbde9f2b34a60c488a71c636290a16dce6980753b0fcb9d7ae3679824bd9e",
+   "binds": "the operating W_total, first moment and weight moment, exactly"
+  },
+  "validation/references/reference_system_pending_cases/references.json": {
+   "sha256": "dee54d065250de0b6948934cbec2d01e29f80766fe814716e8e4f7bd44df92bd",
+   "binds": "RS-HYD's W_total and weight moment, the full system's (key_values.full.RS-HYD), exactly; and the RS-SUS full-system context W_total"
+  }
+ },
+ "constant_effort": {
+  "support": "support:RS-CE1",
+  "node": "node:RS-120",
+  "dof": "UZ",
+  "constant_load_N": "9300",
+  "cases": ["load:RS-SUS", "load:RS-OPE", "load:RS-SAM", "load:RS-OPE-REF"],
+  "held_in": ["load:RS-HYD"],
+  "applied_load_N": "9300",
+  "support_action_on_pipe_N": ["0", "0", "9300"],
+  "support_action_moment_about_node_N_m": ["0", "0", "0"],
+  "support_action_moment_about_origin_N_m": ["102300", "-55800", "0"],
+  "other_supports_sum_Fz_N": {"exact": "(-5700) + (66155686593423/5000000000)*pi + (124534361799687/800000000000)*pi^2", "decimal": "3.740322490564860095471265355254888995203e+4", "value": 37403.2249056486},
+  "other_supports_reaction_moment_about_origin_N_m": [
+   {"exact": "(-96240) + (689381386488375721/5000000000000)*pi + (253997473516297/800000000000)*pi^2", "decimal": "3.400446680907879514438097775553619846411e+5", "value": 340044.66809078795},
+   {"exact": "(51195) + (-240668557483367167/3200000000000)*pi + (-2917059564163647/3200000000000)*pi^2", "decimal": "-1.940777487664089019349981475078363474243e+5", "value": -194077.7487664089},
+   {"exact": "0", "decimal": "0", "value": 0.0}
+  ],
+  "rule": "RS-CE1 is consumed (DEC-049): in every case that does not hold it, its applied-load row and its published support action Fz each state the entered 9300 N and its other five components are zero; in EQ-1 and EQ-2 it is one support among all, counted once; it adds no weight, so the vertical sum over every support is W. RS-HYD holds it (spec §8.3): no constant force acts, and its reaction is one support's among all"
+ },
+ "held_supports": {
+  "load:RS-HYD": {
+   "kind": "hydrostatic",
+   "held_supports": "springs_and_constant_effort",
+   "held_support_refs": ["support:RS-VS1", "support:RS-VS2", "support:RS-CE1"]
+  }
+ },
+ "joint_pressure": {
+  "component": "component:RS-EJ1",
+  "published_as": "connector_pressure_force_v1, component pe_x",
+  "rule": "the joint pressure force pAe: the case's region pressure (internal differential, zero external) times the effective area of spec §5.1; exact, an input identity",
+  "cases": {
+   "load:RS-SUS": {
+    "pressure_Pa": "1600000",
+    "effective_area_m2": "49/1000",
+    "joint_pressure_force_N": "78400"
+   },
+   "load:RS-OPE": {
+    "pressure_Pa": "1600000",
+    "effective_area_m2": "49/1000",
+    "joint_pressure_force_N": "78400"
+   },
+   "load:RS-SAM": {
+    "pressure_Pa": "1600000",
+    "effective_area_m2": "49/1000",
+    "joint_pressure_force_N": "78400"
+   },
+   "load:RS-OPE-REF": {
+    "pressure_Pa": "1600000",
+    "effective_area_m2": "49/1000",
+    "joint_pressure_force_N": "78400"
+   },
+   "load:RS-HYD": {
+    "pressure_Pa": "2600000",
+    "effective_area_m2": "49/1000",
+    "joint_pressure_force_N": "127400"
+   }
+  },
+  "negative_controls": {
+   "HYD_at_the_operating_pressure": {
+    "what": "RS-HYD's regions at the operating pressure 1600 kPa in place of the test pressure",
+    "case": "load:RS-HYD",
+    "joint_pressure_force_N": "78400"
+   }
+  }
+ },
+ "pressure_evidence": {
+  "regions": {
+   "RG-1": {
+    "members": ["pipe:RS-P010", "pipe:RS-P020", "pipe:RS-P030", "pipe:RS-P040", "pipe:RS-P050", "pipe:RS-P060", "pipe:RS-P065", "pipe:RS-P070", "pipe:RS-P080", "pipe:RS-P085", "pipe:RS-P090", "pipe:RS-P100", "pipe:RS-P110", "pipe:RS-P120"],
+    "connectors": [],
+    "terminals": ["node:RS-010", "node:RS-130"]
+   },
+   "RG-2": {
+    "members": ["pipe:RS-P210", "pipe:RS-P220", "pipe:RS-P225", "pipe:RS-P230"],
+    "connectors": [],
+    "terminals": ["node:RS-130", "node:RS-230"]
+   },
+   "RG-3": {
+    "members": ["pipe:RS-P130", "pipe:RS-P140"],
+    "connectors": [],
+    "terminals": ["node:RS-130", "node:RS-150"]
+   },
+   "RG-R": {
+    "members": ["pipe:RS-P150"],
+    "connectors": [],
+    "terminals": ["node:RS-150", "node:RS-160"]
+   },
+   "RG-4": {
+    "members": ["pipe:RS-P160", "pipe:RS-P170", "pipe:RS-P190", "pipe:RS-P200"],
+    "connectors": ["component:RS-EJ1"],
+    "terminals": ["node:RS-160", "node:RS-210"]
+   }
+  },
+  "outside_regions": ["pipe:RS-P180"],
+  "published_as": {
+   "straight": {
+    "kind": "pipe_lame_radial_stress_v2",
+    "bore": "lame_inner_radial_stress",
+    "outer": "lame_outer_radial_stress"
+   },
+   "arc": {
+    "kind": "pipe_toroidal_radial_surface_stress_v1",
+    "bore": "toroidal_inner_radial_stress",
+    "outer": "toroidal_outer_radial_stress",
+    "members": ["pipe:RS-P065", "pipe:RS-P085", "pipe:RS-P225"]
+   }
+  },
+  "cases": {
+   "load:RS-SUS": {
+    "pressure_Pa": "1600000",
+    "bore_radial_stress_Pa": "-1600000",
+    "outer_radial_stress_Pa": "0"
+   },
+   "load:RS-OPE": {
+    "pressure_Pa": "1600000",
+    "bore_radial_stress_Pa": "-1600000",
+    "outer_radial_stress_Pa": "0"
+   },
+   "load:RS-SAM": {
+    "pressure_Pa": "1600000",
+    "bore_radial_stress_Pa": "-1600000",
+    "outer_radial_stress_Pa": "0"
+   },
+   "load:RS-OPE-REF": {
+    "pressure_Pa": "1600000",
+    "bore_radial_stress_Pa": "-1600000",
+    "outer_radial_stress_Pa": "0"
+   },
+   "load:RS-HYD": {
+    "pressure_Pa": "2600000",
+    "bore_radial_stress_Pa": "-2600000",
+    "outer_radial_stress_Pa": "0"
+   }
+  },
+  "rule": "in every case each member that §7 puts in a region publishes its radial stress at the bore as minus the case's region pressure and at the outer surface as zero (internal differential, zero external pressure: the traction boundary conditions, exact, an input identity); a straight member, the component-mapped ones included, publishes it as the Lame row, a realized arc as the toroidal row; a member outside the regions publishes no pressure row",
+  "negative_controls": {
+   "RG-1_from_RS-060": {
+    "what": "RG-1 starting at RS-060, so that its first five members are in no region",
+    "members_without_pressure": ["pipe:RS-P010", "pipe:RS-P020", "pipe:RS-P030", "pipe:RS-P040", "pipe:RS-P050"]
+   }
+  }
+ },
+ "self_weight_per_member": {
+  "members": {
+   "pipe:RS-P010": {
+    "kind": "straight",
+    "section": "section:RS-S270",
+    "operating_N_per_m": {"exact": "(-1363190839087/4000000000)*pi", "decimal": "-1.070647581379156291859682478889208520639e+3", "value": -1070.6475813791562},
+    "test_N_per_m": {"exact": "(-73989016787/200000000)*pi", "decimal": "-1.162216757921855438662358076789308070059e+3", "value": -1162.2167579218553}
+   },
+   "pipe:RS-P050": {
+    "kind": "straight",
+    "section": "section:RS-S270",
+    "operating_N_per_m": {"exact": "(-1363190839087/4000000000)*pi", "decimal": "-1.070647581379156291859682478889208520639e+3", "value": -1070.6475813791562},
+    "test_N_per_m": {"exact": "(-73989016787/200000000)*pi", "decimal": "-1.162216757921855438662358076789308070059e+3", "value": -1162.2167579218553}
+   },
+   "pipe:RS-P060": {
+    "kind": "straight",
+    "section": "section:RS-S270",
+    "operating_N_per_m": {"exact": "(-1363190839087/4000000000)*pi", "decimal": "-1.070647581379156291859682478889208520639e+3", "value": -1070.6475813791562},
+    "test_N_per_m": {"exact": "(-73989016787/200000000)*pi", "decimal": "-1.162216757921855438662358076789308070059e+3", "value": -1162.2167579218553}
+   },
+   "pipe:RS-P065": {
+    "kind": "arc",
+    "section": "section:RS-S270",
+    "operating_N_per_m": {"exact": "(-1363190839087/4000000000)*pi", "decimal": "-1.070647581379156291859682478889208520639e+3", "value": -1070.6475813791562},
+    "test_N_per_m": {"exact": "(-73989016787/200000000)*pi", "decimal": "-1.162216757921855438662358076789308070059e+3", "value": -1162.2167579218553}
+   },
+   "pipe:RS-P070": {
+    "kind": "straight",
+    "section": "section:RS-S270",
+    "operating_N_per_m": {"exact": "(-1363190839087/4000000000)*pi", "decimal": "-1.070647581379156291859682478889208520639e+3", "value": -1070.6475813791562},
+    "test_N_per_m": {"exact": "(-73989016787/200000000)*pi", "decimal": "-1.162216757921855438662358076789308070059e+3", "value": -1162.2167579218553}
+   },
+   "pipe:RS-P080": {
+    "kind": "straight",
+    "section": "section:RS-S270",
+    "operating_N_per_m": {"exact": "(-1363190839087/4000000000)*pi", "decimal": "-1.070647581379156291859682478889208520639e+3", "value": -1070.6475813791562},
+    "test_N_per_m": {"exact": "(-73989016787/200000000)*pi", "decimal": "-1.162216757921855438662358076789308070059e+3", "value": -1162.2167579218553}
+   },
+   "pipe:RS-P085": {
+    "kind": "arc",
+    "section": "section:RS-S270",
+    "operating_N_per_m": {"exact": "(-1363190839087/4000000000)*pi", "decimal": "-1.070647581379156291859682478889208520639e+3", "value": -1070.6475813791562},
+    "test_N_per_m": {"exact": "(-73989016787/200000000)*pi", "decimal": "-1.162216757921855438662358076789308070059e+3", "value": -1162.2167579218553}
+   },
+   "pipe:RS-P090": {
+    "kind": "straight",
+    "section": "section:RS-S270",
+    "operating_N_per_m": {"exact": "(-1363190839087/4000000000)*pi", "decimal": "-1.070647581379156291859682478889208520639e+3", "value": -1070.6475813791562},
+    "test_N_per_m": {"exact": "(-73989016787/200000000)*pi", "decimal": "-1.162216757921855438662358076789308070059e+3", "value": -1162.2167579218553}
+   },
+   "pipe:RS-P100": {
+    "kind": "straight",
+    "section": "section:RS-S270",
+    "operating_N_per_m": {"exact": "(-1363190839087/4000000000)*pi", "decimal": "-1.070647581379156291859682478889208520639e+3", "value": -1070.6475813791562},
+    "test_N_per_m": {"exact": "(-73989016787/200000000)*pi", "decimal": "-1.162216757921855438662358076789308070059e+3", "value": -1162.2167579218553}
+   },
+   "pipe:RS-P110": {
+    "kind": "straight",
+    "section": "section:RS-S270",
+    "operating_N_per_m": {"exact": "(-1363190839087/4000000000)*pi", "decimal": "-1.070647581379156291859682478889208520639e+3", "value": -1070.6475813791562},
+    "test_N_per_m": {"exact": "(-73989016787/200000000)*pi", "decimal": "-1.162216757921855438662358076789308070059e+3", "value": -1162.2167579218553}
+   },
+   "pipe:RS-P120": {
+    "kind": "straight",
+    "section": "section:RS-S270",
+    "operating_N_per_m": {"exact": "(-1363190839087/4000000000)*pi", "decimal": "-1.070647581379156291859682478889208520639e+3", "value": -1070.6475813791562},
+    "test_N_per_m": {"exact": "(-73989016787/200000000)*pi", "decimal": "-1.162216757921855438662358076789308070059e+3", "value": -1162.2167579218553}
+   },
+   "pipe:RS-P130": {
+    "kind": "straight",
+    "section": "section:RS-S270",
+    "operating_N_per_m": {"exact": "(-1363190839087/4000000000)*pi", "decimal": "-1.070647581379156291859682478889208520639e+3", "value": -1070.6475813791562},
+    "test_N_per_m": {"exact": "(-73989016787/200000000)*pi", "decimal": "-1.162216757921855438662358076789308070059e+3", "value": -1162.2167579218553}
+   },
+   "pipe:RS-P140": {
+    "kind": "straight",
+    "section": "section:RS-S270",
+    "operating_N_per_m": {"exact": "(-1363190839087/4000000000)*pi", "decimal": "-1.070647581379156291859682478889208520639e+3", "value": -1070.6475813791562},
+    "test_N_per_m": {"exact": "(-73989016787/200000000)*pi", "decimal": "-1.162216757921855438662358076789308070059e+3", "value": -1162.2167579218553}
+   },
+   "pipe:RS-P160": {
+    "kind": "straight",
+    "section": "section:RS-S220",
+    "operating_N_per_m": {"exact": "(-1507960921313/6250000000)*pi", "decimal": "-7.579838323675867309832488998373636077828e+2", "value": -757.9838323675867},
+    "test_N_per_m": {"exact": "(-32564158123/125000000)*pi", "decimal": "-8.184265594364255247693901164933874098066e+2", "value": -818.4265594364256}
+   },
+   "pipe:RS-P170": {
+    "kind": "straight",
+    "section": "section:RS-S220",
+    "operating_N_per_m": {"exact": "(-1507960921313/6250000000)*pi", "decimal": "-7.579838323675867309832488998373636077828e+2", "value": -757.9838323675867},
+    "test_N_per_m": {"exact": "(-32564158123/125000000)*pi", "decimal": "-8.184265594364255247693901164933874098066e+2", "value": -818.4265594364256}
+   },
+   "pipe:RS-P190": {
+    "kind": "straight",
+    "section": "section:RS-S220",
+    "operating_N_per_m": {"exact": "(-1507960921313/6250000000)*pi", "decimal": "-7.579838323675867309832488998373636077828e+2", "value": -757.9838323675867},
+    "test_N_per_m": {"exact": "(-32564158123/125000000)*pi", "decimal": "-8.184265594364255247693901164933874098066e+2", "value": -818.4265594364256}
+   },
+   "pipe:RS-P200": {
+    "kind": "straight",
+    "section": "section:RS-S220",
+    "operating_N_per_m": {"exact": "(-1507960921313/6250000000)*pi", "decimal": "-7.579838323675867309832488998373636077828e+2", "value": -757.9838323675867},
+    "test_N_per_m": {"exact": "(-32564158123/125000000)*pi", "decimal": "-8.184265594364255247693901164933874098066e+2", "value": -818.4265594364256}
+   },
+   "pipe:RS-P210": {
+    "kind": "straight",
+    "section": "section:RS-S170",
+    "operating_N_per_m": {"exact": "(-15479094672727/100000000000)*pi", "decimal": "-4.862901010806004805022850834952014872123e+2", "value": -486.2901010806005},
+    "test_N_per_m": {"exact": "(-166173095851/1000000000)*pi", "decimal": "-5.220481771497741510503245388125357634993e+2", "value": -522.0481771497741}
+   },
+   "pipe:RS-P220": {
+    "kind": "straight",
+    "section": "section:RS-S170",
+    "operating_N_per_m": {"exact": "(-15479094672727/100000000000)*pi", "decimal": "-4.862901010806004805022850834952014872123e+2", "value": -486.2901010806005},
+    "test_N_per_m": {"exact": "(-166173095851/1000000000)*pi", "decimal": "-5.220481771497741510503245388125357634993e+2", "value": -522.0481771497741}
+   },
+   "pipe:RS-P225": {
+    "kind": "arc",
+    "section": "section:RS-S170",
+    "operating_N_per_m": {"exact": "(-15479094672727/100000000000)*pi", "decimal": "-4.862901010806004805022850834952014872123e+2", "value": -486.2901010806005},
+    "test_N_per_m": {"exact": "(-166173095851/1000000000)*pi", "decimal": "-5.220481771497741510503245388125357634993e+2", "value": -522.0481771497741}
+   },
+   "pipe:RS-P230": {
+    "kind": "straight",
+    "section": "section:RS-S170",
+    "operating_N_per_m": {"exact": "(-15479094672727/100000000000)*pi", "decimal": "-4.862901010806004805022850834952014872123e+2", "value": -486.2901010806005},
+    "test_N_per_m": {"exact": "(-166173095851/1000000000)*pi", "decimal": "-5.220481771497741510503245388125357634993e+2", "value": -522.0481771497741}
+   }
+  },
+  "components": {
+   "component:RS-F1": {
+    "node": "node:RS-030",
+    "force_global_z_N": "-350",
+    "moment_about_node_N_m": ["0", "-105/4", "0"]
+   },
+   "component:RS-V1": {
+    "node": "node:RS-040",
+    "force_global_z_N": "-2600",
+    "moment_about_node_N_m": ["0", "-780", "0"]
+   },
+   "component:RS-F2": {
+    "node": "node:RS-050",
+    "force_global_z_N": "-350",
+    "moment_about_node_N_m": ["0", "-105/4", "0"]
+   },
+   "component:RS-R1": {
+    "node": "node:RS-160",
+    "force_global_z_N": "-300",
+    "moment_about_node_N_m": ["60", "0", "0"]
+   }
+  },
+  "cases": {
+   "operating_N_per_m": ["load:RS-SUS", "load:RS-OPE", "load:RS-SAM", "load:RS-OPE-REF"],
+   "test_N_per_m": ["load:RS-HYD"]
+  },
+  "rule": "in every case each weighted member carries one generated line load along global Z, the section's mass per length (metal, contents over the reduced bore, insulation) times gravity, -9.80665 m/s^2; the fixture captures it with the sections' 820 kg/m^3 in every case, RS-HYD's included, and the solve substitutes the test contents, 1000 kg/m^3, in RS-HYD; each rigid-family component carries its entered weight along -Z at its node and the moment of that weight at its centre of gravity about the node; RS-P180 carries none",
+  "negative_controls": {
+   "RS-HYD_P070_operating_P080_doubled": {
+    "what": "in RS-HYD, RS-P070 with the sections' contents and RS-P080 with twice the test contents' increment: W and the weight moment do not move, each member's weight does",
+    "case": "load:RS-HYD",
+    "members_N_per_m": {
+     "pipe:RS-P070": {"exact": "(-1363190839087/4000000000)*pi", "decimal": "-1.070647581379156291859682478889208520639e+3", "value": -1070.6475813791562},
+     "pipe:RS-P080": {"exact": "(-1596369832393/4000000000)*pi", "decimal": "-1.253785934464554585465033674689407619480e+3", "value": -1253.7859344645547}
+    }
+   }
+  }
+ },
+ "self_weight_inventory": {
+  "per_case": {
+   "line_loads": 21,
+   "component_forces": 4,
+   "component_moments": 4,
+   "total": 29
+  },
+  "cases": ["load:RS-SUS", "load:RS-OPE", "load:RS-SAM", "load:RS-OPE-REF", "load:RS-HYD"],
+  "weighted_members": ["pipe:RS-P010", "pipe:RS-P050", "pipe:RS-P060", "pipe:RS-P065", "pipe:RS-P070", "pipe:RS-P080", "pipe:RS-P085", "pipe:RS-P090", "pipe:RS-P100", "pipe:RS-P110", "pipe:RS-P120", "pipe:RS-P130", "pipe:RS-P140", "pipe:RS-P160", "pipe:RS-P170", "pipe:RS-P190", "pipe:RS-P200", "pipe:RS-P210", "pipe:RS-P220", "pipe:RS-P225", "pipe:RS-P230"],
+  "rule": "one line load per weighted member; per rigid-family component one force along -Z and one moment (the one nonzero component of r x F, r the entered CoG vector from its node); RS-HYD's generated weight has the same shape, its contents taken by the solve from the test condition"
+ },
+ "negative_controls": {
+  "R1_added_and_RS-P150_kept": {
+   "what": "RS-R1's 300 N added without removing RS-P150's distributed weight (double-counted body weight), operating contents",
+   "W_N": {"exact": "(3600) + (66155686593423/5000000000)*pi + (1363190839087/160000000000)*pi*sqrt(257) + (124534361799687/800000000000)*pi^2", "decimal": "4.713231956637544055553984151979027826881e+4", "value": 47132.31956637544}
+  },
+  "R1_omitted": {
+   "what": "RS-P150 a plain member with its distributed weight and no RS-R1, operating contents",
+   "W_N": {"exact": "(3300) + (66155686593423/5000000000)*pi + (1363190839087/160000000000)*pi*sqrt(257) + (124534361799687/800000000000)*pi^2", "decimal": "4.683231956637544055553984151979027826881e+4", "value": 46832.31956637544}
+  },
+  "CE1_counted_twice": {
+   "what": "RS-CE1's 9300 N counted both as its support action and again as an applied load in the vertical sum",
+   "sum_Fz_N": {"exact": "(12900) + (66155686593423/5000000000)*pi + (124534361799687/800000000000)*pi^2", "decimal": "5.600322490564860095471265355254888995203e+4", "value": 56003.2249056486}
+  },
+  "CE1_omitted_from_the_sum": {
+   "what": "the vertical sum over every support but RS-CE1 taken as EQ-1's",
+   "sum_Fz_N": {"exact": "(-5700) + (66155686593423/5000000000)*pi + (124534361799687/800000000000)*pi^2", "decimal": "3.740322490564860095471265355254888995203e+4", "value": 37403.2249056486}
+  },
+  "HYD_with_operating_contents": {
+   "what": "RS-HYD weighed with the sections' contents in place of the test contents",
+   "case": "load:RS-HYD",
+   "W_N": {"exact": "(3600) + (66155686593423/5000000000)*pi + (124534361799687/800000000000)*pi^2", "decimal": "4.670322490564860095471265355254888995203e+4", "value": 46703.2249056486}
+  },
+  "HYD_test_contents_added_beside_operating": {
+   "what": "RS-HYD's test contents added beside the sections' contents rather than in place of them",
+   "case": "load:RS-HYD",
+   "W_N": {"exact": "(3600) + (96905330073573/5000000000)*pi + (182675332047537/800000000000)*pi^2", "decimal": "6.674108118699973785623214770388190800615e+4", "value": 66741.08118699974}
+  },
+  "HYD_CE1_force_kept_although_held": {
+   "what": "RS-CE1's 9300 N counted as an applied load in RS-HYD, where it is held",
+   "case": "load:RS-HYD",
+   "sum_Fz_N": {"exact": "(12900) + (1433812448397/100000000)*pi + (1349997364443/8000000000)*pi^2", "decimal": "5.961003903629180559698616249978883320177e+4", "value": 59610.039036291804}
+  },
+  "HYD_R1_omitted": {
+   "what": "RS-HYD with RS-P150 a plain member and no RS-R1",
+   "case": "load:RS-HYD",
+   "W_N": {"exact": "(3300) + (1433812448397/100000000)*pi + (73989016787/8000000000)*pi*sqrt(257) + (1349997364443/8000000000)*pi^2", "decimal": "5.047583283632927785316373185741059549922e+4", "value": 50475.832836329275}
+  }
+ },
+ "moment_controls": {
+  "CE1_at_its_earlier_node_and_load": {
+   "what": "RS-CE1 at RS-100 with 9000 N, as reference_system_r1_ce records it: its moment about the origin",
+   "moment_about_origin_N_m": ["27000", "-54000", "0"]
+  }
+ },
+ "sections": [
+  {
+   "section": "section:RS-S270",
+   "mass_per_length_kg_m": {
+    "metal": {"exact": "(368793/20000)*pi", "decimal": "5.792986897476703088961768206248988535859e+1", "value": 57.92986897476703},
+    "contents": {"exact": "(2708009/200000)*pi", "decimal": "4.253730590127521198947992222855671662966e+1", "value": 42.53730590127521},
+    "insulation": {"exact": "(693/250)*pi", "decimal": "8.708494835750906857018447458450781994995e+0", "value": 8.708494835750907},
+    "total": {"exact": "(6950339/200000)*pi", "decimal": "1.091756697117931497361160517494973839832e+2", "value": 109.17566971179315}
+   },
+   "test_contents_mass_per_length_kg_m": {
+    "contents": {"exact": "(66049/4000)*pi", "decimal": "5.187476329423806340180478320555697149958e+1", "value": 51.874763294238065},
+    "total": {"exact": "(377239/10000)*pi", "decimal": "1.185131271047560011484409127264976388532e+2", "value": 118.513127104756}
+   },
+   "weight_per_length_N_m": {"exact": "(1363190839087/4000000000)*pi", "decimal": "1.070647581379156291859682478889208520639e+3", "value": 1070.6475813791562},
+   "test_weight_per_length_N_m": {"exact": "(73989016787/200000000)*pi", "decimal": "1.162216757921855438662358076789308070059e+3", "value": 1162.2167579218553}
+  },
+  {
+   "section": "section:RS-S220",
+   "mass_per_length_kg_m": {
+    "metal": {"exact": "(8321/625)*pi", "decimal": "4.182590795283307125959624894762998959905e+1", "value": 41.82590795283307},
+    "contents": {"exact": "(2792961/312500)*pi", "decimal": "2.807790642996096804188756136450465169584e+1", "value": 28.07790642996097},
+    "insulation": {"exact": "(294/125)*pi", "decimal": "7.389025921243193696864137237473390783632e+0", "value": 7.389025921243194},
+    "total": {"exact": "(7688461/312500)*pi", "decimal": "7.729284030403723299834794754960803207852e+1", "value": 77.29284030403723}
+   },
+   "test_contents_mass_per_length_kg_m": {
+    "contents": {"exact": "(68121/6250)*pi", "decimal": "3.424134930483044883157019678598128255590e+1", "value": 34.24134930483045},
+    "total": {"exact": "(166031/6250)*pi", "decimal": "8.345628317890671378803058297108466293858e+1", "value": 83.45628317890672}
+   },
+   "weight_per_length_N_m": {"exact": "(1507960921313/6250000000)*pi", "decimal": "7.579838323675867309832488998373636077828e+2", "value": 757.9838323675867},
+   "test_weight_per_length_N_m": {"exact": "(32564158123/125000000)*pi", "decimal": "8.184265594364255247693901164933874098066e+2", "value": 818.4265594364256}
+  },
+  {
+   "section": "section:RS-S170",
+   "mass_per_length_kg_m": {
+    "metal": {"exact": "(179137/20000)*pi", "decimal": "2.813877415930573956792412738752701540832e+1", "value": 28.13877415930574},
+    "contents": {"exact": "(26437169/5000000)*pi", "decimal": "1.661096318242236410405884066209839839710e+1", "value": 16.610963182422363},
+    "insulation": {"exact": "(77/50)*pi", "decimal": "4.838052686528281587232470810250434441664e+0", "value": 4.838052686528282},
+    "total": {"exact": "(78921419/5000000)*pi", "decimal": "4.958779002825638525921543885987584824709e+1", "value": 49.587790028256386}
+   },
+   "test_contents_mass_per_length_kg_m": {
+    "contents": {"exact": "(644809/100000)*pi", "decimal": "2.025727217368580988299858617329072975256e+1", "value": 20.25727217368581},
+    "total": {"exact": "(847247/50000)*pi", "decimal": "5.323409901951983103815518437106817960255e+1", "value": 53.23409901951983}
+   },
+   "weight_per_length_N_m": {"exact": "(15479094672727/100000000000)*pi", "decimal": "4.862901010806004805022850834952014872123e+2", "value": 486.2901010806005},
+   "test_weight_per_length_N_m": {"exact": "(166173095851/1000000000)*pi", "decimal": "5.220481771497741510503245388125357634993e+2", "value": 522.0481771497741}
+  }
+ ],
+ "members": [
+  {
+   "member": "RS-P010",
+   "section": "section:RS-S270",
+   "kind": "straight",
+   "length_m": "2/5",
+   "weight_N": {"exact": "(1363190839087/10000000000)*pi", "decimal": "4.282590325516625167438729915556834082557e+2", "value": 428.25903255166253},
+   "first_moment_N_m": [
+    {"exact": "(1363190839087/50000000000)*pi", "decimal": "8.565180651033250334877459831113668165114e+1", "value": 85.6518065103325},
+    {"exact": "0", "decimal": "0", "value": 0.0},
+    {"exact": "(1363190839087/10000000000)*pi", "decimal": "4.282590325516625167438729915556834082557e+2", "value": 428.25903255166253}
+   ]
+  },
+  {
+   "member": "RS-P020",
+   "carries": "no distributed weight",
+   "by": "component:RS-F1",
+   "reason": "rigid-family component weight replaces the member's distributed weight"
+  },
+  {
+   "member": "RS-P030",
+   "carries": "no distributed weight",
+   "by": "component:RS-V1",
+   "reason": "rigid-family component weight replaces the member's distributed weight"
+  },
+  {
+   "member": "RS-P040",
+   "carries": "no distributed weight",
+   "by": "component:RS-F2",
+   "reason": "rigid-family component weight replaces the member's distributed weight"
+  },
+  {
+   "member": "RS-P050",
+   "section": "section:RS-S270",
+   "kind": "straight",
+   "length_m": "11/5",
+   "weight_N": {"exact": "(14995099229957/20000000000)*pi", "decimal": "2.355424679034143842091301453556258745406e+3", "value": 2355.424679034144},
+   "first_moment_N_m": [
+    {"exact": "(44985297689871/25000000000)*pi", "decimal": "5.653019229681945221019123488535020988975e+3", "value": 5653.019229681945},
+    {"exact": "0", "decimal": "0", "value": 0.0},
+    {"exact": "(14995099229957/20000000000)*pi", "decimal": "2.355424679034143842091301453556258745406e+3", "value": 2355.424679034144}
+   ]
+  },
+  {
+   "member": "RS-P060",
+   "section": "section:RS-S270",
+   "kind": "straight",
+   "length_m": "21/10",
+   "weight_N": {"exact": "(28627007620827/40000000000)*pi", "decimal": "2.248359920896228212905333205667337893342e+3", "value": 2248.3599208962282},
+   "first_moment_N_m": [
+    {"exact": "(2605057693495257/800000000000)*pi", "decimal": "1.023003764007783836871926608578638741471e+4", "value": 10230.037640077839},
+    {"exact": "0", "decimal": "0", "value": 0.0},
+    {"exact": "(28627007620827/40000000000)*pi", "decimal": "2.248359920896228212905333205667337893342e+3", "value": 2248.3599208962282}
+   ]
+  },
+  {
+   "member": "RS-P065",
+   "section": "section:RS-S270",
+   "kind": "arc",
+   "length_m": "(2/5)*pi/2",
+   "weight_N": {"exact": "(1363190839087/20000000000)*pi^2", "decimal": "6.727077152488875436237822594048860039614e+2", "value": 672.7077152488876},
+   "first_moment_N_m": [
+    {"exact": "(1363190839087/25000000000)*pi + (9542335873609/25000000000)*pi^2", "decimal": "3.938466818414435250990729849289634985486e+3", "value": 3938.4668184144352},
+    {"exact": "0", "decimal": "0", "value": 0.0},
+    {"exact": "(-1363190839087/25000000000)*pi + (9542335873609/100000000000)*pi^2", "decimal": "7.704871883277775543757459665445670422437e+2", "value": 770.4871883277775}
+   ]
+  },
+  {
+   "member": "RS-P070",
+   "section": "section:RS-S270",
+   "kind": "straight",
+   "length_m": "13/5",
+   "weight_N": {"exact": "(17721480908131/20000000000)*pi", "decimal": "2.783683711585806358835174445111942153662e+3", "value": 2783.6837115858066},
+   "first_moment_N_m": [
+    {"exact": "(53164442724393/10000000000)*pi", "decimal": "1.670210226951483815301104667067165292197e+4", "value": 16702.10226951484},
+    {"exact": "0", "decimal": "0", "value": 0.0},
+    {"exact": "(478479984519537/200000000000)*pi", "decimal": "7.515946021281677168854971001802243814887e+3", "value": 7515.9460212816775}
+   ]
+  },
+  {
+   "member": "RS-P080",
+   "section": "section:RS-S270",
+   "kind": "straight",
+   "length_m": "13/5",
+   "weight_N": {"exact": "(17721480908131/20000000000)*pi", "decimal": "2.783683711585806358835174445111942153662e+3", "value": 2783.6837115858066},
+   "first_moment_N_m": [
+    {"exact": "(53164442724393/10000000000)*pi", "decimal": "1.670210226951483815301104667067165292197e+4", "value": 16702.10226951484},
+    {"exact": "0", "decimal": "0", "value": 0.0},
+    {"exact": "(939238488130943/200000000000)*pi", "decimal": "1.475352367140477370182642455909329341441e+4", "value": 14753.523671404773}
+   ]
+  },
+  {
+   "member": "RS-P085",
+   "section": "section:RS-S270",
+   "kind": "arc",
+   "length_m": "(2/5)*pi/2",
+   "weight_N": {"exact": "(1363190839087/20000000000)*pi^2", "decimal": "6.727077152488875436237822594048860039614e+2", "value": 672.7077152488876},
+   "first_moment_N_m": [
+    {"exact": "(4089572517261/10000000000)*pi^2", "decimal": "4.036246291493325261742693556429316023768e+3", "value": 4036.2462914933253},
+    {"exact": "(-1363190839087/25000000000)*pi + (1363190839087/50000000000)*pi^2", "decimal": "9.777947307889001075196370713968103828229e+1", "value": 97.77947307889},
+    {"exact": "(1363190839087/25000000000)*pi + (44985297689871/100000000000)*pi^2", "decimal": "4.611174533663322794614512108694520989448e+3", "value": 4611.174533663323}
+   ]
+  },
+  {
+   "member": "RS-P090",
+   "section": "section:RS-S270",
+   "kind": "straight",
+   "length_m": "13/5",
+   "weight_N": {"exact": "(17721480908131/20000000000)*pi", "decimal": "2.783683711585806358835174445111942153662e+3", "value": 2783.6837115858066},
+   "first_moment_N_m": [
+    {"exact": "(53164442724393/10000000000)*pi", "decimal": "1.670210226951483815301104667067165292197e+4", "value": 16702.10226951484},
+    {"exact": "(301265175438227/200000000000)*pi", "decimal": "4.732262309695870810019796556690301661225e+3", "value": 4732.2623096958705},
+    {"exact": "(124050366356917/20000000000)*pi", "decimal": "1.948578598110064451184622111578359507563e+4", "value": 19485.785981100646}
+   ]
+  },
+  {
+   "member": "RS-P100",
+   "section": "section:RS-S270",
+   "kind": "straight",
+   "length_m": "4",
+   "weight_N": {"exact": "(1363190839087/1000000000)*pi", "decimal": "4.282590325516625167438729915556834082557e+3", "value": 4282.590325516625},
+   "first_moment_N_m": [
+    {"exact": "(4089572517261/500000000)*pi", "decimal": "2.569554195309975100463237949334100449534e+4", "value": 25695.54195309975},
+    {"exact": "(1363190839087/200000000)*pi", "decimal": "2.141295162758312583719364957778417041278e+4", "value": 21412.951627583127},
+    {"exact": "(9542335873609/1000000000)*pi", "decimal": "2.997813227861637617207110940889783857790e+4", "value": 29978.132278616376}
+   ]
+  },
+  {
+   "member": "RS-P110",
+   "section": "section:RS-S270",
+   "kind": "straight",
+   "length_m": "4",
+   "weight_N": {"exact": "(1363190839087/1000000000)*pi", "decimal": "4.282590325516625167438729915556834082557e+3", "value": 4282.590325516625},
+   "first_moment_N_m": [
+    {"exact": "(4089572517261/500000000)*pi", "decimal": "2.569554195309975100463237949334100449534e+4", "value": 25695.54195309975},
+    {"exact": "(12268717551783/1000000000)*pi", "decimal": "3.854331292964962650694856924001150674301e+4", "value": 38543.312929649626},
+    {"exact": "(9542335873609/1000000000)*pi", "decimal": "2.997813227861637617207110940889783857790e+4", "value": 29978.132278616376}
+   ]
+  },
+  {
+   "member": "RS-P120",
+   "section": "section:RS-S270",
+   "kind": "straight",
+   "length_m": "4",
+   "weight_N": {"exact": "(1363190839087/1000000000)*pi", "decimal": "4.282590325516625167438729915556834082557e+3", "value": 4282.590325516625},
+   "first_moment_N_m": [
+    {"exact": "(4089572517261/500000000)*pi", "decimal": "2.569554195309975100463237949334100449534e+4", "value": 25695.54195309975},
+    {"exact": "(17721480908131/1000000000)*pi", "decimal": "5.567367423171612717670348890223884307324e+4", "value": 55673.674231716126},
+    {"exact": "(9542335873609/1000000000)*pi", "decimal": "2.997813227861637617207110940889783857790e+4", "value": 29978.132278616376}
+   ]
+  },
+  {
+   "member": "RS-P130",
+   "section": "section:RS-S270",
+   "kind": "straight",
+   "length_m": "3",
+   "weight_N": {"exact": "(4089572517261/4000000000)*pi", "decimal": "3.211942744137468875579047436667625561918e+3", "value": 3211.9427441374687},
+   "first_moment_N_m": [
+    {"exact": "(12268717551783/2000000000)*pi", "decimal": "1.927165646482481325347428462000575337151e+4", "value": 19271.656464824813},
+    {"exact": "(134955893069613/8000000000)*pi", "decimal": "5.299705527826823644705428270501582177164e+4", "value": 52997.055278268235},
+    {"exact": "(28627007620827/4000000000)*pi", "decimal": "2.248359920896228212905333205667337893342e+4", "value": 22483.59920896228}
+   ]
+  },
+  {
+   "member": "RS-P140",
+   "section": "section:RS-S270",
+   "kind": "straight",
+   "length_m": "2",
+   "weight_N": {"exact": "(1363190839087/2000000000)*pi", "decimal": "2.141295162758312583719364957778417041278e+3", "value": 2141.2951627583125},
+   "first_moment_N_m": [
+    {"exact": "(4089572517261/1000000000)*pi", "decimal": "1.284777097654987550231618974667050224767e+4", "value": 12847.770976549875},
+    {"exact": "(25900625942653/2000000000)*pi", "decimal": "4.068460809240793909066793419778992378429e+4", "value": 40684.608092407936},
+    {"exact": "(9542335873609/2000000000)*pi", "decimal": "1.498906613930818808603555470444891928895e+4", "value": 14989.066139308188}
+   ]
+  },
+  {
+   "member": "RS-P150",
+   "carries": "no distributed weight",
+   "by": "component:RS-R1",
+   "reason": "rigid-family component weight replaces the member's distributed weight"
+  },
+  {
+   "member": "RS-P160",
+   "section": "section:RS-S220",
+   "kind": "straight",
+   "length_m": "13/5",
+   "weight_N": {"exact": "(19603491977069/31250000000)*pi", "decimal": "1.970757964155725500556447139577145380235e+3", "value": 1970.7579641557254},
+   "first_moment_N_m": [
+    {"exact": "(58810475931207/15625000000)*pi", "decimal": "1.182454778493435300333868283746287228141e+4", "value": 11824.547784934353},
+    {"exact": "(4253957759023973/312500000000)*pi", "decimal": "4.276544782217924336207490292882405475111e+4", "value": 42765.447822179245},
+    {"exact": "(5469374261602251/1250000000000)*pi", "decimal": "1.374603679998618536638121879855058902714e+4", "value": 13746.036799986185}
+   ]
+  },
+  {
+   "member": "RS-P170",
+   "section": "section:RS-S220",
+   "kind": "straight",
+   "length_m": "2",
+   "weight_N": {"exact": "(1507960921313/3125000000)*pi", "decimal": "1.515967664735173461966497799674727215566e+3", "value": 1515.9676647351735},
+   "first_moment_N_m": [
+    {"exact": "(4523882763939/1562500000)*pi", "decimal": "9.095805988411040771798986798048363293394e+3", "value": 9095.80598841104},
+    {"exact": "(4523882763939/390625000)*pi", "decimal": "3.638322395364416308719594719219345317358e+4", "value": 36383.22395364416},
+    {"exact": "(420721097046327/125000000000)*pi", "decimal": "1.057387446152783489721632215273122232857e+4", "value": 10573.874461527836}
+   ]
+  },
+  {
+   "member": "RS-P180",
+   "carries": "no distributed weight",
+   "reason": "replaced span of RS-EJ1 (spec §5.1)"
+  },
+  {
+   "member": "RS-P190",
+   "section": "section:RS-S220",
+   "kind": "straight",
+   "length_m": "12/5",
+   "weight_N": {"exact": "(4523882763939/7812500000)*pi", "decimal": "1.819161197682208154359797359609672658679e+3", "value": 1819.1611976822082},
+   "first_moment_N_m": [
+    {"exact": "(13571648291817/3906250000)*pi", "decimal": "1.091496718609324892615878415765803595207e+4", "value": 10914.967186093249},
+    {"exact": "(303100145183913/19531250000)*pi", "decimal": "4.875352009788317853684256923753922725259e+4", "value": 48753.52009788318},
+    {"exact": "(1262163291138981/312500000000)*pi", "decimal": "1.268864935383340187665958658327746679428e+4", "value": 12688.649353833402}
+   ]
+  },
+  {
+   "member": "RS-P200",
+   "section": "section:RS-S220",
+   "kind": "straight",
+   "length_m": "2",
+   "weight_N": {"exact": "(1507960921313/3125000000)*pi", "decimal": "1.515967664735173461966497799674727215566e+3", "value": 1515.9676647351735},
+   "first_moment_N_m": [
+    {"exact": "(4523882763939/1562500000)*pi", "decimal": "9.095805988411040771798986798048363293394e+3", "value": 9095.80598841104},
+    {"exact": "(43730866718077/3125000000)*pi", "decimal": "4.396306227732003039702843619056708925140e+4", "value": 43963.06227732003},
+    {"exact": "(420721097046327/125000000000)*pi", "decimal": "1.057387446152783489721632215273122232857e+4", "value": 10573.874461527836}
+   ]
+  },
+  {
+   "member": "RS-P210",
+   "section": "section:RS-S170",
+   "kind": "straight",
+   "length_m": "5/2",
+   "weight_N": {"exact": "(15479094672727/40000000000)*pi", "decimal": "1.215725252701501201255712708738003718031e+3", "value": 1215.7252527015012},
+   "first_moment_N_m": [
+    {"exact": "(46437284018181/20000000000)*pi", "decimal": "7.294351516209007207534276252428022308184e+3", "value": 7294.351516209007},
+    {"exact": "(46437284018181/8000000000)*pi", "decimal": "1.823587879052251801883569063107005577046e+4", "value": 18235.878790522518},
+    {"exact": "(356019177472721/160000000000)*pi", "decimal": "6.990420203033631907220348075243521378677e+3", "value": 6990.420203033632}
+   ]
+  },
+  {
+   "member": "RS-P220",
+   "section": "section:RS-S170",
+   "kind": "straight",
+   "length_m": "9/4",
+   "weight_N": {"exact": "(139311852054543/400000000000)*pi", "decimal": "1.094152727431351081130141437864203346228e+3", "value": 1094.152727431351},
+   "first_moment_N_m": [
+    {"exact": "(417935556163629/200000000000)*pi", "decimal": "6.564916364588106486780848627185220077366e+3", "value": 6564.916364588106},
+    {"exact": "(417935556163629/80000000000)*pi", "decimal": "1.641229091147026621695212156796305019341e+4", "value": 16412.290911470267},
+    {"exact": "(3761420005472661/3200000000000)*pi", "decimal": "3.692765455080809898814227352791686293518e+3", "value": 3692.7654550808097}
+   ]
+  },
+  {
+   "member": "RS-P225",
+   "section": "section:RS-S170",
+   "kind": "arc",
+   "length_m": "(1/4)*pi/2",
+   "weight_N": {"exact": "(15479094672727/800000000000)*pi^2", "decimal": "1.909656761335315554903627652523844483193e+2", "value": 190.96567613353156},
+   "first_moment_N_m": [
+    {"exact": "(-15479094672727/1600000000000)*pi + (15479094672727/128000000000)*pi^2", "decimal": "1.163142344517034691783374465108952709045e+3", "value": 1163.1423445170346},
+    {"exact": "(46437284018181/160000000000)*pi^2", "decimal": "2.864485142002973332355441478785766724789e+3", "value": 2864.485142002973},
+    {"exact": "(-15479094672727/1600000000000)*pi + (139311852054543/3200000000000)*pi^2", "decimal": "3.992796399829084698219234040994149157676e+2", "value": 399.27963998290846}
+   ]
+  },
+  {
+   "member": "RS-P230",
+   "section": "section:RS-S170",
+   "kind": "straight",
+   "length_m": "7/4",
+   "weight_N": {"exact": "(108353662709089/400000000000)*pi", "decimal": "8.510076768910508408789988961166026026215e+2", "value": 851.0076768910509},
+   "first_moment_N_m": [
+    {"exact": "(6176158774418073/3200000000000)*pi", "decimal": "6.063429697848737241262867134830793543678e+3", "value": 6063.429697848737},
+    {"exact": "(325060988127267/80000000000)*pi", "decimal": "1.276511515336576261318498344174903903932e+4", "value": 12765.115153365763},
+    {"exact": "(108353662709089/200000000000)*pi", "decimal": "1.702015353782101681757997792233205205243e+3", "value": 1702.0153537821018}
+   ]
+  }
+ ],
+ "members_with_test_contents": [
+  {
+   "member": "RS-P010",
+   "section": "section:RS-S270",
+   "kind": "straight",
+   "length_m": "2/5",
+   "weight_N": {"exact": "(73989016787/500000000)*pi", "decimal": "4.648867031687421754649432307157232280238e+2", "value": 464.8867031687422},
+   "first_moment_N_m": [
+    {"exact": "(73989016787/2500000000)*pi", "decimal": "9.297734063374843509298864614314464560475e+1", "value": 92.97734063374844},
+    {"exact": "0", "decimal": "0", "value": 0.0},
+    {"exact": "(73989016787/500000000)*pi", "decimal": "4.648867031687421754649432307157232280238e+2", "value": 464.8867031687422}
+   ]
+  },
+  {
+   "member": "RS-P020",
+   "carries": "no distributed weight",
+   "by": "component:RS-F1",
+   "reason": "rigid-family component weight replaces the member's distributed weight"
+  },
+  {
+   "member": "RS-P030",
+   "carries": "no distributed weight",
+   "by": "component:RS-V1",
+   "reason": "rigid-family component weight replaces the member's distributed weight"
+  },
+  {
+   "member": "RS-P040",
+   "carries": "no distributed weight",
+   "by": "component:RS-F2",
+   "reason": "rigid-family component weight replaces the member's distributed weight"
+  },
+  {
+   "member": "RS-P050",
+   "section": "section:RS-S270",
+   "kind": "straight",
+   "length_m": "11/5",
+   "weight_N": {"exact": "(813879184657/1000000000)*pi", "decimal": "2.556876867428081965057187768936477754131e+3", "value": 2556.876867428082},
+   "first_moment_N_m": [
+    {"exact": "(2441637553971/1250000000)*pi", "decimal": "6.136504481827396716137250645447546609914e+3", "value": 6136.504481827396},
+    {"exact": "0", "decimal": "0", "value": 0.0},
+    {"exact": "(813879184657/1000000000)*pi", "decimal": "2.556876867428081965057187768936477754131e+3", "value": 2556.876867428082}
+   ]
+  },
+  {
+   "member": "RS-P060",
+   "section": "section:RS-S270",
+   "kind": "straight",
+   "length_m": "21/10",
+   "weight_N": {"exact": "(1553769352527/2000000000)*pi", "decimal": "2.440655191635896421190951961257546947125e+3", "value": 2440.6551916358962},
+   "first_moment_N_m": [
+    {"exact": "(141393011079957/40000000000)*pi", "decimal": "1.110498112194332871641883142372183860942e+4", "value": 11104.981121943329},
+    {"exact": "0", "decimal": "0", "value": 0.0},
+    {"exact": "(1553769352527/2000000000)*pi", "decimal": "2.440655191635896421190951961257546947125e+3", "value": 2440.6551916358962}
+   ]
+  },
+  {
+   "member": "RS-P065",
+   "section": "section:RS-S270",
+   "kind": "arc",
+   "length_m": "(2/5)*pi/2",
+   "weight_N": {"exact": "(73989016787/1000000000)*pi^2", "decimal": "7.302423257132496359360082889644369612717e+2", "value": 730.2423257132497},
+   "first_moment_N_m": [
+    {"exact": "(73989016787/1250000000)*pi + (517923117509/1250000000)*pi^2", "decimal": "4.275311705261694831427623710487136274331e+3", "value": 4275.311705261694},
+    {"exact": "0", "decimal": "0", "value": 0.0},
+    {"exact": "(-73989016787/1250000000)*pi + (517923117509/5000000000)*pi^2", "decimal": "8.363845747310526201244343122639224545708e+2", "value": 836.3845747310526}
+   ]
+  },
+  {
+   "member": "RS-P070",
+   "section": "section:RS-S270",
+   "kind": "straight",
+   "length_m": "13/5",
+   "weight_N": {"exact": "(961857218231/1000000000)*pi", "decimal": "3.021763570596824140522130999652200982154e+3", "value": 3021.763570596824},
+   "first_moment_N_m": [
+    {"exact": "(2885571654693/500000000)*pi", "decimal": "1.813058142358094484313278599791320589293e+4", "value": 18130.581423580945},
+    {"exact": "0", "decimal": "0", "value": 0.0},
+    {"exact": "(25970144892237/10000000000)*pi", "decimal": "8.158761640611425179409753699060942651817e+3", "value": 8158.761640611425}
+   ]
+  },
+  {
+   "member": "RS-P080",
+   "section": "section:RS-S270",
+   "kind": "straight",
+   "length_m": "13/5",
+   "weight_N": {"exact": "(961857218231/1000000000)*pi", "decimal": "3.021763570596824140522130999652200982154e+3", "value": 3021.763570596824},
+   "first_moment_N_m": [
+    {"exact": "(2885571654693/500000000)*pi", "decimal": "1.813058142358094484313278599791320589293e+4", "value": 18130.581423580945},
+    {"exact": "0", "decimal": "0", "value": 0.0},
+    {"exact": "(50978432566243/10000000000)*pi", "decimal": "1.601534692416316794476729429815666520542e+4", "value": 16015.346924163168}
+   ]
+  },
+  {
+   "member": "RS-P085",
+   "section": "section:RS-S270",
+   "kind": "arc",
+   "length_m": "(2/5)*pi/2",
+   "weight_N": {"exact": "(73989016787/1000000000)*pi^2", "decimal": "7.302423257132496359360082889644369612717e+2", "value": 730.2423257132497},
+   "first_moment_N_m": [
+    {"exact": "(221967050361/500000000)*pi^2", "decimal": "4.381453954279497815616049733786621767630e+3", "value": 4381.453954279498},
+    {"exact": "(-73989016787/1250000000)*pi + (73989016787/2500000000)*pi^2", "decimal": "1.061422490178029841884260232994854932992e+2", "value": 106.14224901780298},
+    {"exact": "(73989016787/1250000000)*pi + (2441637553971/5000000000)*pi^2", "decimal": "5.005554030974944467363631999451573235603e+3", "value": 5005.554030974945}
+   ]
+  },
+  {
+   "member": "RS-P090",
+   "section": "section:RS-S270",
+   "kind": "straight",
+   "length_m": "13/5",
+   "weight_N": {"exact": "(961857218231/1000000000)*pi", "decimal": "3.021763570596824140522130999652200982154e+3", "value": 3021.763570596824},
+   "first_moment_N_m": [
+    {"exact": "(2885571654693/500000000)*pi", "decimal": "1.813058142358094484313278599791320589293e+4", "value": 18130.581423580945},
+    {"exact": "(16351572709927/10000000000)*pi", "decimal": "5.136998070014601038887622699408741669663e+3", "value": 5136.998070014601},
+    {"exact": "(6733000527617/1000000000)*pi", "decimal": "2.115234499417776898365491699756540687508e+4", "value": 21152.34499417777}
+   ]
+  },
+  {
+   "member": "RS-P100",
+   "section": "section:RS-S270",
+   "kind": "straight",
+   "length_m": "4",
+   "weight_N": {"exact": "(73989016787/50000000)*pi", "decimal": "4.648867031687421754649432307157232280238e+3", "value": 4648.867031687421},
+   "first_moment_N_m": [
+    {"exact": "(221967050361/25000000)*pi", "decimal": "2.789320219012453052789659384294339368143e+4", "value": 27893.20219012453},
+    {"exact": "(73989016787/10000000)*pi", "decimal": "2.324433515843710877324716153578616140119e+4", "value": 23244.33515843711},
+    {"exact": "(517923117509/50000000)*pi", "decimal": "3.254206922181195228254602615010062596166e+4", "value": 32542.06922181195}
+   ]
+  },
+  {
+   "member": "RS-P110",
+   "section": "section:RS-S270",
+   "kind": "straight",
+   "length_m": "4",
+   "weight_N": {"exact": "(73989016787/50000000)*pi", "decimal": "4.648867031687421754649432307157232280238e+3", "value": 4648.867031687421},
+   "first_moment_N_m": [
+    {"exact": "(221967050361/25000000)*pi", "decimal": "2.789320219012453052789659384294339368143e+4", "value": 27893.20219012453},
+    {"exact": "(665901151083/50000000)*pi", "decimal": "4.183980328518679579184489076441509052214e+4", "value": 41839.8032851868},
+    {"exact": "(517923117509/50000000)*pi", "decimal": "3.254206922181195228254602615010062596166e+4", "value": 32542.06922181195}
+   ]
+  },
+  {
+   "member": "RS-P120",
+   "section": "section:RS-S270",
+   "kind": "straight",
+   "length_m": "4",
+   "weight_N": {"exact": "(73989016787/50000000)*pi", "decimal": "4.648867031687421754649432307157232280238e+3", "value": 4648.867031687421},
+   "first_moment_N_m": [
+    {"exact": "(221967050361/25000000)*pi", "decimal": "2.789320219012453052789659384294339368143e+4", "value": 27893.20219012453},
+    {"exact": "(961857218231/50000000)*pi", "decimal": "6.043527141193648281044261999304401964309e+4", "value": 60435.27141193648},
+    {"exact": "(517923117509/50000000)*pi", "decimal": "3.254206922181195228254602615010062596166e+4", "value": 32542.06922181195}
+   ]
+  },
+  {
+   "member": "RS-P130",
+   "section": "section:RS-S270",
+   "kind": "straight",
+   "length_m": "3",
+   "weight_N": {"exact": "(221967050361/200000000)*pi", "decimal": "3.486650273765566315987074230367924210178e+3", "value": 3486.6502737655665},
+   "first_moment_N_m": [
+    {"exact": "(665901151083/100000000)*pi", "decimal": "2.091990164259339789592244538220754526107e+4", "value": 20919.9016425934},
+    {"exact": "(7324912661913/400000000)*pi", "decimal": "5.752972951713184421378672480107074946794e+4", "value": 57529.72951713185},
+    {"exact": "(1553769352527/200000000)*pi", "decimal": "2.440655191635896421190951961257546947125e+4", "value": 24406.551916358963}
+   ]
+  },
+  {
+   "member": "RS-P140",
+   "section": "section:RS-S270",
+   "kind": "straight",
+   "length_m": "2",
+   "weight_N": {"exact": "(73989016787/100000000)*pi", "decimal": "2.324433515843710877324716153578616140119e+3", "value": 2324.4335158437107},
+   "first_moment_N_m": [
+    {"exact": "(221967050361/50000000)*pi", "decimal": "1.394660109506226526394829692147169684071e+4", "value": 13946.601095062266},
+    {"exact": "(1405791318953/100000000)*pi", "decimal": "4.416423680103050666916960691799370666226e+4", "value": 44164.23680103051},
+    {"exact": "(517923117509/100000000)*pi", "decimal": "1.627103461090597614127301307505031298083e+4", "value": 16271.034610905976}
+   ]
+  },
+  {
+   "member": "RS-P150",
+   "carries": "no distributed weight",
+   "by": "component:RS-R1",
+   "reason": "rigid-family component weight replaces the member's distributed weight"
+  },
+  {
+   "member": "RS-P160",
+   "section": "section:RS-S220",
+   "kind": "straight",
+   "length_m": "13/5",
+   "weight_N": {"exact": "(423334055599/625000000)*pi", "decimal": "2.127909054534706364400414302882807265497e+3", "value": 2127.9090545347062},
+   "first_moment_N_m": [
+    {"exact": "(1270002166797/312500000)*pi", "decimal": "1.276745432720823818640248581729684359298e+4", "value": 12767.454327208237},
+    {"exact": "(91863490064983/6250000000)*pi", "decimal": "4.617562648340312810748899037255691766129e+4", "value": 46175.62648340313},
+    {"exact": "(118110201512121/25000000000)*pi", "decimal": "1.484216565537957689169288976260758067684e+4", "value": 14842.165655379576}
+   ]
+  },
+  {
+   "member": "RS-P170",
+   "section": "section:RS-S220",
+   "kind": "straight",
+   "length_m": "2",
+   "weight_N": {"exact": "(32564158123/62500000)*pi", "decimal": "1.636853118872851049538780232986774819613e+3", "value": 1636.8531188728512},
+   "first_moment_N_m": [
+    {"exact": "(97692474369/31250000)*pi", "decimal": "9.821118713237106297232681397920648917680e+3", "value": 9821.118713237107},
+    {"exact": "(97692474369/7812500)*pi", "decimal": "3.928447485294842518893072559168259567072e+4", "value": 39284.47485294843},
+    {"exact": "(9085400116317/2500000000)*pi", "decimal": "1.141705050413813607053299212508275436680e+4", "value": 11417.050504138137}
+   ]
+  },
+  {
+   "member": "RS-P180",
+   "carries": "no distributed weight",
+   "reason": "replaced span of RS-EJ1 (spec §5.1)"
+  },
+  {
+   "member": "RS-P190",
+   "section": "section:RS-S220",
+   "kind": "straight",
+   "length_m": "12/5",
+   "weight_N": {"exact": "(97692474369/156250000)*pi", "decimal": "1.964223742647421259446536279584129783536e+3", "value": 1964.2237426474212},
+   "first_moment_N_m": [
+    {"exact": "(293077423107/78125000)*pi", "decimal": "1.178534245588452755667921767750477870122e+4", "value": 11785.342455884527},
+    {"exact": "(6545395782723/390625000)*pi", "decimal": "5.264119630295088975316717229285467819876e+4", "value": 52641.19630295089},
+    {"exact": "(27256200348951/6250000000)*pi", "decimal": "1.370046060496576328463959055009930524016e+4", "value": 13700.460604965763}
+   ]
+  },
+  {
+   "member": "RS-P200",
+   "section": "section:RS-S220",
+   "kind": "straight",
+   "length_m": "2",
+   "weight_N": {"exact": "(32564158123/62500000)*pi", "decimal": "1.636853118872851049538780232986774819613e+3", "value": 1636.8531188728512},
+   "first_moment_N_m": [
+    {"exact": "(97692474369/31250000)*pi", "decimal": "9.821118713237106297232681397920648917680e+3", "value": 9821.118713237107},
+    {"exact": "(944360585567/62500000)*pi", "decimal": "4.746874044731268043662462675661646976879e+4", "value": 47468.74044731268},
+    {"exact": "(9085400116317/2500000000)*pi", "decimal": "1.141705050413813607053299212508275436680e+4", "value": 11417.050504138137}
+   ]
+  },
+  {
+   "member": "RS-P210",
+   "section": "section:RS-S170",
+   "kind": "straight",
+   "length_m": "5/2",
+   "weight_N": {"exact": "(166173095851/400000000)*pi", "decimal": "1.305120442874435377625811347031339408748e+3", "value": 1305.1204428744354},
+   "first_moment_N_m": [
+    {"exact": "(498519287553/200000000)*pi", "decimal": "7.830722657246612265754868082188036452490e+3", "value": 7830.7226572466125},
+    {"exact": "(498519287553/80000000)*pi", "decimal": "1.957680664311653066438717020547009113122e+4", "value": 19576.80664311653},
+    {"exact": "(3821981204573/1600000000)*pi", "decimal": "7.504442546528003421348415245430201600303e+3", "value": 7504.442546528004}
+   ]
+  },
+  {
+   "member": "RS-P220",
+   "section": "section:RS-S170",
+   "kind": "straight",
+   "length_m": "9/4",
+   "weight_N": {"exact": "(1495557862659/4000000000)*pi", "decimal": "1.174608398586991839863230212328205467873e+3", "value": 1174.6083985869918},
+   "first_moment_N_m": [
+    {"exact": "(4486673587977/2000000000)*pi", "decimal": "7.047650391521951039179381273969232807241e+3", "value": 7047.650391521951},
+    {"exact": "(4486673587977/800000000)*pi", "decimal": "1.761912597880487759794845318492308201810e+4", "value": 17619.125978804877},
+    {"exact": "(40380062291793/32000000000)*pi", "decimal": "3.964303345231097459538401966607693454073e+3", "value": 3964.3033452310974}
+   ]
+  },
+  {
+   "member": "RS-P225",
+   "section": "section:RS-S170",
+   "kind": "arc",
+   "length_m": "(1/4)*pi/2",
+   "weight_N": {"exact": "(166173095851/8000000000)*pi^2", "decimal": "2.050078397692091798229621058534020614672e+2", "value": 205.00783976920917},
+   "first_moment_N_m": [
+    {"exact": "(-166173095851/16000000000)*pi + (166173095851/1280000000)*pi^2", "decimal": "1.248670987485696489452867877907979398951e+3", "value": 1248.6709874856965},
+    {"exact": "(498519287553/1600000000)*pi^2", "decimal": "3.075117596538137697344431587801030922008e+3", "value": 3075.1175965381376},
+    {"exact": "(-166173095851/16000000000)*pi + (1495557862659/32000000000)*pi^2", "decimal": "4.286396284088597701610194544943711530824e+2", "value": 428.6396284088598}
+   ]
+  },
+  {
+   "member": "RS-P230",
+   "section": "section:RS-S170",
+   "kind": "straight",
+   "length_m": "7/4",
+   "weight_N": {"exact": "(1163211670957/4000000000)*pi", "decimal": "9.135843100121047643380679429219375861238e+2", "value": 913.5843100121048},
+   "first_moment_N_m": [
+    {"exact": "(66303065244549/32000000000)*pi", "decimal": "6.509288208836246445908734093318805301132e+3", "value": 6509.288208836247},
+    {"exact": "(3489635012871/800000000)*pi", "decimal": "1.370376465018157146507101914382906379186e+4", "value": 13703.76465018157},
+    {"exact": "(1163211670957/2000000000)*pi", "decimal": "1.827168620024209528676135885843875172248e+3", "value": 1827.1686200242095}
+   ]
+  }
+ ],
+ "components": [
+  {
+   "component": "component:RS-F1",
+   "node": "node:RS-030",
+   "replaces_member": "pipe:RS-P020",
+   "weight_N": {"exact": "(350)", "decimal": "3.500000000000000000000000000000000000000e+2", "value": 350.0},
+   "position_m": ["19/40", "0", "1"],
+   "center_of_gravity_from_node_m": ["-3/40", "0", "0"],
+   "first_moment_N_m": [
+    {"exact": "(665/4)", "decimal": "1.662500000000000000000000000000000000000e+2", "value": 166.25},
+    {"exact": "0", "decimal": "0", "value": 0.0},
+    {"exact": "(350)", "decimal": "3.500000000000000000000000000000000000000e+2", "value": 350.0}
+   ]
+  },
+  {
+   "component": "component:RS-V1",
+   "node": "node:RS-040",
+   "replaces_member": "pipe:RS-P030",
+   "weight_N": {"exact": "(2600)", "decimal": "2.600000000000000000000000000000000000000e+3", "value": 2600.0},
+   "position_m": ["17/20", "0", "13/10"],
+   "center_of_gravity_from_node_m": ["-3/10", "0", "3/10"],
+   "first_moment_N_m": [
+    {"exact": "(2210)", "decimal": "2.210000000000000000000000000000000000000e+3", "value": 2210.0},
+    {"exact": "0", "decimal": "0", "value": 0.0},
+    {"exact": "(3380)", "decimal": "3.380000000000000000000000000000000000000e+3", "value": 3380.0}
+   ]
+  },
+  {
+   "component": "component:RS-F2",
+   "node": "node:RS-050",
+   "replaces_member": "pipe:RS-P040",
+   "weight_N": {"exact": "(350)", "decimal": "3.500000000000000000000000000000000000000e+2", "value": 350.0},
+   "position_m": ["49/40", "0", "1"],
+   "center_of_gravity_from_node_m": ["-3/40", "0", "0"],
+   "first_moment_N_m": [
+    {"exact": "(1715/4)", "decimal": "4.287500000000000000000000000000000000000e+2", "value": 428.75},
+    {"exact": "0", "decimal": "0", "value": 0.0},
+    {"exact": "(350)", "decimal": "3.500000000000000000000000000000000000000e+2", "value": 350.0}
+   ]
+  },
+  {
+   "component": "component:RS-R1",
+   "node": "node:RS-160",
+   "replaces_member": "pipe:RS-P150",
+   "weight_N": {"exact": "(300)", "decimal": "3.000000000000000000000000000000000000000e+2", "value": 300.0},
+   "position_m": ["6", "101/5", "559/80"],
+   "center_of_gravity_from_node_m": ["0", "-1/5", "1/80"],
+   "first_moment_N_m": [
+    {"exact": "(1800)", "decimal": "1.800000000000000000000000000000000000000e+3", "value": 1800.0},
+    {"exact": "(6060)", "decimal": "6.060000000000000000000000000000000000000e+3", "value": 6060.0},
+    {"exact": "(8385/4)", "decimal": "2.096250000000000000000000000000000000000e+3", "value": 2096.25}
+   ]
+  }
+ ]
+}

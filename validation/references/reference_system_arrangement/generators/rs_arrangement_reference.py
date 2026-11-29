@@ -1,0 +1,860 @@
+#!/usr/bin/env python3
+"""Reference system, the arrangement with RS-CE1 at RS-120 and the hydrotest RS-HYD: EQ-1, EQ-2, EQ-5 and RS-CE1's
+action (DEL-09-01).
+
+Standard-library Python 3 only. This generator imports, reads and runs no product code and reads no fixture model
+file and no product output. Its inputs are the reference-system specification's own statements
+(`fixtures/reference_system/SPECIFICATION.md` §3.1, §3.2, §4.2, §5, §5.1, §6, §7, §8 and §8.3), transcribed below. It reads two
+other files, both frozen independent references, only to compare quantities it recomputes here with the same
+quantities recorded there (bindings; nothing is taken from them), each after checking its bytes against its own
+package's SHA256SUMS:
+
+  ../reference_system_r1_ce/references.json          W_total, first moment and weight moment with RS-R1 in place,
+                                                      the operating contents (RS-SUS, RS-OPE, RS-SAM there)
+  ../reference_system_pending_cases/references.json  the full system's RS-HYD W_total and weight moment, the test
+                                                      contents
+
+What it derives, every value an exact sum of q * pi^k * sqrt(n) terms with q rational:
+
+  total weight     W = sum over weighted members of mu * g * length, plus each rigid-family component's weight;
+                   mu with the sections' contents (820 kg/m^3) in RS-SUS, RS-OPE, RS-SAM and RS-OPE-REF, and with the
+                   test contents (1000 kg/m^3) in place of them in RS-HYD (spec §8.3), entering once
+  first moment     S = sum of W_i * r_i (members at their centroids; components at node + centre of gravity)
+  weight moment    sum of r x (0, 0, -W_i) = (-S_y, S_x, 0); EQ-2's reaction moment resultant is its negative
+  RS-CE1           at RS-120, its 9300 N constant force acts on the pipe along +Z in every case that does not hold it
+                   (spec §6; DEC-049): one support action, counted once among all supports in EQ-1 and EQ-2; it adds
+                   no weight, so the vertical reaction sum is still W and the other supports carry W - 9300 N. RS-HYD
+                   holds RS-VS1, RS-VS2 and RS-CE1 (spec §8.3): no constant force acts there, and RS-CE1's reaction is
+                   one support's among all
+  EQ-5             no load differs between RS-SAM and RS-SUS, RS-CE1's force included: RS-dSAM is self-equilibrated
+  joint pressure   RS-EJ1's joint pressure force pAe (spec §5.1, effective area 0.0490 m^2) in each case, with the
+                   case's region pressure: the operating pressure 1600 kPa (spec §8) in RS-SUS, RS-OPE, RS-SAM and
+                   RS-OPE-REF, the test pressure 2600 kPa (spec §8.3) in RS-HYD
+  member weight    each weighted member's generated line load along Z, -(mass per length) * g, with the sections'
+                   contents and with the test contents, and each rigid-family component's force and moment
+  region pressure  §7's five regions, their members (RS-P180 in none) and terminals; in each case every member in a
+                   region has the bore radial stress -p and the outer radial stress 0 (the traction boundary
+                   conditions of an internal differential with zero external pressure)
+
+Mass bases (EX's stated ones; the frozen tranche-1 package's README, "Mass bases"):
+
+  pipe metal       rho_m * pi * (R^2 - (R - t)^2)                  nominal wall
+  contents         rho_c * pi * (R - ((t - c_m) - c_a))^2          reduced (pressure) bore
+  insulation       rho_i * pi * ((R + t_i)^2 - R^2)                OD to OD + 2 t_i
+  realized arc     length R * pi/2; first moment R * [(pi/2) C + e1 + e2], C the arc centre, e1, e2 the
+                   radius vectors to its tangent nodes
+  replaced span    RS-P180 carries no weight (spec §5.1)
+
+pi is bounded by Machin's formula in integer arithmetic and sqrt(n) by the integer square root, each to 100
+decimal places; a printed decimal (40 significant digits) and a binary64 value are emitted only when both ends of
+the bounding interval give the same one.
+
+Modes:
+  python3 -I rs_arrangement_reference.py           check: rebuild every output in memory and compare byte for byte
+                                                    with the committed files, SHA256SUMS included
+  python3 -I rs_arrangement_reference.py --write   write references.json and SHA256SUMS (intentional changes only)
+"""
+import argparse
+import hashlib
+import json
+import re
+import sys
+from decimal import Decimal, getcontext
+from fractions import Fraction as F
+from math import isqrt
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+OUT = HERE.parent
+REFS = OUT.parent
+R1CE_DIR = REFS / "reference_system_r1_ce"
+R1CE_REL = "validation/references/reference_system_r1_ce/references.json"
+PENDING_DIR = REFS / "reference_system_pending_cases"
+PENDING_REL = "validation/references/reference_system_pending_cases/references.json"
+WRITTEN = ("references.json", "SHA256SUMS")
+
+# ============================================================================ controlled evaluation of pi and sqrt
+DIGITS = 100
+_GUARD = 10
+_SCALE = 10 ** (DIGITS + _GUARD)
+
+
+def _arctan_inv(x):
+    """(floor-truncated sum, number of terms) of the series for arctan(1/x) * _SCALE."""
+    total, n, sign, power = 0, 1, 1, _SCALE // x
+    terms = 0
+    x2 = x * x
+    while power:
+        total += sign * (power // n)
+        terms += 1
+        power //= x2
+        n += 2
+        sign = -sign
+    return total, terms
+
+
+def _pi_bounds():
+    a5, n5 = _arctan_inv(5)
+    a239, n239 = _arctan_inv(239)
+    scaled = 16 * a5 - 4 * a239
+    # Each term carries two floor truncations (power, then the division) of less than 1 each, and the first
+    # omitted term is below 1: per series an error below 2 * terms + 1 units, times its multiplier.
+    err = 16 * (2 * n5 + 1) + 4 * (2 * n239 + 1)
+    return F(scaled - err, _SCALE), F(scaled + err, _SCALE)
+
+
+PI_LO, PI_HI = _pi_bounds()
+assert PI_LO < F(314159265358979323847, 10 ** 20) and PI_HI > F(314159265358979323846, 10 ** 20)
+assert PI_HI - PI_LO < F(1, 10 ** DIGITS)
+
+
+def sqrt_bounds(n):
+    s = isqrt(n * 10 ** (2 * DIGITS))
+    assert s * s <= n * 10 ** (2 * DIGITS) < (s + 1) ** 2
+    return F(s, 10 ** DIGITS), F(s + 1, 10 ** DIGITS)
+
+
+def squarefree(q):
+    """sqrt(q) = c * sqrt(n), c rational, n a squarefree positive integer (q a positive rational)."""
+    num, den = q.numerator * q.denominator, q.denominator
+    c, n, p = 1, num, 2
+    while p * p <= n:
+        while n % (p * p) == 0:
+            n //= p * p
+            c *= p
+        p += 1
+    return F(c, den), n
+
+
+class X:
+    """An exact sum of q * pi^k * sqrt(n), keyed by (k, n)."""
+
+    def __init__(self, terms=None):
+        self.t = {key: F(q) for key, q in (terms or {}).items() if q != 0}
+
+    @staticmethod
+    def q(value, k=0, n=1):
+        return X({(k, n): F(value)})
+
+    def __add__(self, other):
+        terms = dict(self.t)
+        for key, value in other.t.items():
+            terms[key] = terms.get(key, F(0)) + value
+        return X(terms)
+
+    def __neg__(self):
+        return X({key: -v for key, v in self.t.items()})
+
+    def __sub__(self, other):
+        return self + (-other)
+
+    def __mul__(self, other):
+        """Products whose sqrt factors combine to one squarefree factor (here at most one is not 1)."""
+        terms = {}
+        for (k1, n1), a in self.t.items():
+            for (k2, n2), b in other.t.items():
+                assert n1 == 1 or n2 == 1, "a product of two surds does not arise here"
+                key = (k1 + k2, n1 * n2)
+                terms[key] = terms.get(key, F(0)) + a * b
+        return X(terms)
+
+    def scale(self, value):
+        return X({key: F(value) * v for key, v in self.t.items()})
+
+    def __eq__(self, other):
+        return self.t == other.t
+
+    def text(self):
+        if not self.t:
+            return "0"
+        parts = []
+        for (k, n), value in sorted(self.t.items()):
+            factor = (f"*pi^{k}" if k > 1 else "*pi" if k == 1 else "") + (f"*sqrt({n})" if n != 1 else "")
+            parts.append(f"({value}){factor}")
+        return " + ".join(parts)
+
+    def interval(self):
+        lo = hi = F(0)
+        for (k, n), value in self.t.items():
+            slo, shi = sqrt_bounds(n) if n != 1 else (F(1), F(1))
+            a, b = value * PI_LO ** k * slo, value * PI_HI ** k * shi
+            lo, hi = lo + min(a, b), hi + max(a, b)
+        return lo, hi
+
+    def record(self):
+        if not self.t:
+            return {"exact": "0", "decimal": "0", "value": 0.0}
+        lo, hi = self.interval()
+        getcontext().prec = 60
+        dlo = format(Decimal(lo.numerator) / Decimal(lo.denominator), ".39e")
+        dhi = format(Decimal(hi.numerator) / Decimal(hi.denominator), ".39e")
+        if dlo != dhi or float(lo) != float(hi):
+            raise SystemExit(f"the bounds of {self.text()} do not decide its printed values")
+        return {"exact": self.text(), "decimal": dlo, "value": float(lo)}
+
+
+TERM = re.compile(r"\((-?\d+(?:/\d+)?)\)(?:\*pi(?:\^(\d+))?)?(?:\*sqrt\((\d+)\))?")
+
+
+def parse_exact(text):
+    """The X a frozen record's `exact` text states (the format both frozen packages print)."""
+    if text == "0":
+        return X()
+    out = X()
+    for part in text.split(" + "):
+        m = TERM.fullmatch(part)
+        assert m, part
+        k = 0 if "*pi" not in part else int(m.group(2) or 1)
+        out = out + X.q(F(m.group(1)), k, int(m.group(3) or 1))
+    return out
+
+
+def vrec(vector):
+    return [x.record() for x in vector]
+
+
+
+# ============================================================================ the specification's statements
+G = F("9.80665")  # m/s^2, spec §2: gravity entered on each weight case as global_z -9.80665
+NODES = {  # §3.1, m
+    "RS-010": ("0", "0", "1.000"), "RS-020": ("0.400", "0", "1.000"), "RS-030": ("0.550", "0", "1.000"),
+    "RS-040": ("1.150", "0", "1.000"), "RS-050": ("1.300", "0", "1.000"), "RS-060": ("3.500", "0", "1.000"),
+    "RS-070": ("5.600", "0", "1.000"), "RS-075": ("6.000", "0", "1.400"), "RS-080": ("6.000", "0", "4.000"),
+    "RS-090": ("6.000", "0", "6.600"), "RS-095": ("6.000", "0.400", "7.000"), "RS-100": ("6.000", "3.000", "7.000"),
+    "RS-110": ("6.000", "7.000", "7.000"), "RS-120": ("6.000", "11.000", "7.000"),
+    "RS-130": ("6.000", "15.000", "7.000"), "RS-140": ("6.000", "18.000", "7.000"),
+    "RS-150": ("6.000", "20.000", "7.000"), "RS-160": ("6.000", "20.400", "6.975"),
+    "RS-170": ("6.000", "23.000", "6.975"), "RS-180": ("6.000", "25.000", "6.975"),
+    "RS-190": ("6.000", "25.600", "6.975"), "RS-200": ("6.000", "28.000", "6.975"),
+    "RS-210": ("6.000", "30.000", "6.975"), "RS-215": ("6.000", "15.000", "4.500"),
+    "RS-220": ("6.000", "15.000", "2.250"), "RS-225": ("6.250", "15.000", "2.000"),
+    "RS-230": ("8.000", "15.000", "2.000"),
+}
+MEMBERS = [  # §3.2: member, from, to, section
+    ("RS-P010", "RS-010", "RS-020", "S270"), ("RS-P020", "RS-020", "RS-030", "S270"),
+    ("RS-P030", "RS-030", "RS-040", "S270"), ("RS-P040", "RS-040", "RS-050", "S270"),
+    ("RS-P050", "RS-050", "RS-060", "S270"), ("RS-P060", "RS-060", "RS-070", "S270"),
+    ("RS-P065", "RS-070", "RS-075", "S270"), ("RS-P070", "RS-075", "RS-080", "S270"),
+    ("RS-P080", "RS-080", "RS-090", "S270"), ("RS-P085", "RS-090", "RS-095", "S270"),
+    ("RS-P090", "RS-095", "RS-100", "S270"), ("RS-P100", "RS-100", "RS-110", "S270"),
+    ("RS-P110", "RS-110", "RS-120", "S270"), ("RS-P120", "RS-120", "RS-130", "S270"),
+    ("RS-P130", "RS-130", "RS-140", "S270"), ("RS-P140", "RS-140", "RS-150", "S270"),
+    ("RS-P150", "RS-150", "RS-160", "S270"), ("RS-P160", "RS-160", "RS-170", "S220"),
+    ("RS-P170", "RS-170", "RS-180", "S220"), ("RS-P180", "RS-180", "RS-190", "S220"),
+    ("RS-P190", "RS-190", "RS-200", "S220"), ("RS-P200", "RS-200", "RS-210", "S220"),
+    ("RS-P210", "RS-130", "RS-215", "S170"), ("RS-P220", "RS-215", "RS-220", "S170"),
+    ("RS-P225", "RS-220", "RS-225", "S170"), ("RS-P230", "RS-225", "RS-230", "S170"),
+]
+# §4.2: OD, wall, mill tolerance, corrosion allowance, insulation thickness (mm); insulation, contents (kg/m^3)
+SECTIONS = {
+    "S270": ("270", "9.0", "1.0", "1.5", "60", "140", "820"),
+    "S220": ("220", "8.0", "0.9", "1.5", "60", "140", "820"),
+    "S170": ("170", "7.0", "0.8", "1.5", "50", "140", "820"),
+}
+RHO_M = F(7850)  # §4.1, §4.2
+TEST_CONTENTS = F(1000)  # §4.2, §8: the condition RS-HYD-TEST's contents_density, which RS-HYD selects (§8.3)
+ARCS = {"RS-P065": ("RS-B1", ("6", "0", "1"), "0.400"), "RS-P085": ("RS-B2", ("6", "0", "7"), "0.400"),
+        "RS-P225": ("RS-B3", ("6", "15", "2"), "0.250")}  # §3.1 corners, §5 radii, 90 degrees
+# §5 rigid family: component, mapped member, node, weight (N), CoG offset from the body midpoint (m, global)
+RIGID = {
+    "RS-F1": ("RS-P020", "RS-030", "350", ("0", "0", "0")),
+    "RS-V1": ("RS-P030", "RS-040", "2600", ("0", "0", "0.30")),
+    "RS-F2": ("RS-P040", "RS-050", "350", ("0", "0", "0")),
+    "RS-R1": ("RS-P150", "RS-160", "300", ("0", "0", "0")),
+}
+REPLACED_SPAN = "RS-P180"  # §5.1
+# §6 RS-CE1: node, its one translational restraint, the entered constant load (N), acting along +UZ.
+CE1 = {"support": "support:RS-CE1", "node": "RS-120", "dof": "UZ", "constant_load_N": F(9300),
+       "direction": (F(0), F(0), F(1))}
+# §6, as reference_system_r1_ce records it (a negative control): RS-CE1 at RS-100 with 9000 N.
+CE1_EARLIER = {"node": "RS-100", "constant_load_N": F(9000)}
+# §8.1, §8.3: the cases the fixture holds, by contents; RS-HYD holds the springs and the constant-effort support.
+OPERATING_CASES = ("load:RS-SUS", "load:RS-OPE", "load:RS-SAM", "load:RS-OPE-REF")
+TEST_CASE = "load:RS-HYD"
+HELD = {"load:RS-HYD": {"kind": "hydrostatic", "held_supports": "springs_and_constant_effort",
+                        "held_support_refs": ["support:RS-VS1", "support:RS-VS2", "support:RS-CE1"]}}
+COMPONENTS = ("RS-F1", "RS-V1", "RS-F2", "RS-R1")
+# §5.1 RS-EJ1's effective area (m^2); §8 the operating pressure and §8.3 the test pressure (kPa), each case's regions'.
+JOINT_EFFECTIVE_AREA_M2 = F("0.0490")
+OPERATING_PRESSURE_KPA = F(1600)
+TEST_PRESSURE_KPA = F(2600)
+
+
+def member_run(first, last):
+    """The members of §3.2 from `first` to `last`, in its order."""
+    order = [m[0] for m in MEMBERS]
+    return order[order.index(first):order.index(last) + 1]
+
+
+# §7: the five regions every pressurised case carries (its members, connectors and terminals, in order). RG-1 is
+# "RS-P010 … RS-P120 (14 members)", the run of §3.2 between them. RS-P180, the replaced span (§5.1), is in none; RS-EJ1
+# spans RS-180 to RS-190 in its place (§5.1).
+REGIONS = {
+    "RG-1": (member_run("RS-P010", "RS-P120"), [], ("RS-010", "RS-130")),
+    "RG-2": (["RS-P210", "RS-P220", "RS-P225", "RS-P230"], [], ("RS-130", "RS-230")),
+    "RG-3": (["RS-P130", "RS-P140"], [], ("RS-130", "RS-150")),
+    "RG-R": (["RS-P150"], [], ("RS-150", "RS-160")),
+    "RG-4": (["RS-P160", "RS-P170", "RS-P190", "RS-P200"], ["RS-EJ1"], ("RS-160", "RS-210")),
+}
+CONNECTOR_ENDS = {"RS-EJ1": ("RS-180", "RS-190")}
+
+CROSS = []
+
+
+def cross_check(label, agrees):
+    CROSS.append({"check": label, "agrees": bool(agrees)})
+
+
+# ============================================================================ geometry and mass
+def P(node):
+    return tuple(F(v) for v in NODES[node])
+
+
+def vsub(a, b):
+    return tuple(x - y for x, y in zip(a, b))
+
+
+def vadd(a, b):
+    return tuple(x + y for x, y in zip(a, b))
+
+
+def vmul(q, a):
+    return tuple(q * x for x in a)
+
+
+def dot(a, b):
+    return sum(x * y for x, y in zip(a, b))
+
+
+def cross(a, b):
+    return (a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0])
+
+
+MEMBER = {m[0]: m for m in MEMBERS}
+
+
+def section_mass(sid, contents=None):
+    """Mass per length over pi (kg/m) by constituent, its total and a second factored form; `contents` replaces the
+    section's contents density (the test contents)."""
+    od, wall, mill, ca, ti, rho_i, rho_c = (F(v) for v in SECTIONS[sid])
+    rho_c = rho_c if contents is None else contents
+    d, t, cm, ca, ti = od / 1000, wall / 1000, mill / 1000, ca / 1000, ti / 1000
+    r = d / 2
+    parts = {"metal": RHO_M * (r * r - (r - t) ** 2), "contents": rho_c * (r - ((t - cm) - ca)) ** 2,
+             "insulation": rho_i * ((r + ti) ** 2 - r * r)}
+    alt = RHO_M * t * (d - t) + rho_c * (d / 2 - t + cm + ca) ** 2 + rho_i * ti * (d + ti)
+    return parts, sum(parts.values()), alt
+
+
+def member_weight(pid, contents=None):
+    """(weight, first moment vector, length text, kind) of a weighted member, as X values."""
+    _, a_id, b_id, sid = MEMBER[pid]
+    a, b = P(a_id), P(b_id)
+    q = section_mass(sid, contents)[1] * G  # N/m over pi
+    if pid in ARCS:
+        _, corner, radius = ARCS[pid]
+        c, R = tuple(F(v) for v in corner), F(radius)
+        centre = vsub(vadd(a, b), c)
+        e1, e2 = vsub(a, centre), vsub(b, centre)
+        weight = X.q(q * R / 2, 2)  # q * pi times R * pi / 2
+        moment = [X.q(q * R * centre[i] / 2, 2) + X.q(q * R * (e1[i] + e2[i]), 1) for i in range(3)]
+        return weight, moment, f"({R})*pi/2", "arc"
+    l2 = dot(vsub(b, a), vsub(b, a))
+    c, n = squarefree(l2)
+    weight = X.q(q * c, 1, n)
+    mid = vmul(F(1, 2), vadd(a, b))
+    return weight, [weight.scale(mid[i]) for i in range(3)], str(c) if n == 1 else f"({c})*sqrt({n})", "straight"
+
+
+def component_position(cid):
+    pipe, node, _, offset = RIGID[cid]
+    _, a, b, _ = MEMBER[pipe]
+    midpoint = vmul(F(1, 2), vadd(P(a), P(b)))
+    return vadd(midpoint, tuple(F(v) for v in offset)), node
+
+
+def system_weight(contents=None):
+    """(W, S, member rows, component rows) with the sections' contents, or `contents` in their place."""
+    mapped = {RIGID[c][0]: c for c in COMPONENTS}
+    total, first, members, comps = X(), [X(), X(), X()], [], []
+    for pid, *_ in MEMBERS:
+        if pid == REPLACED_SPAN:
+            members.append({"member": pid, "carries": "no distributed weight",
+                            "reason": "replaced span of RS-EJ1 (spec §5.1)"})
+            continue
+        if pid in mapped:
+            members.append({"member": pid, "carries": "no distributed weight", "by": f"component:{mapped[pid]}",
+                            "reason": "rigid-family component weight replaces the member's distributed weight"})
+            continue
+        weight, moment, length_text, kind = member_weight(pid, contents)
+        total = total + weight
+        first = [first[i] + moment[i] for i in range(3)]
+        members.append({"member": pid, "section": f"section:RS-{MEMBER[pid][3]}", "kind": kind,
+                        "length_m": length_text, "weight_N": weight.record(), "first_moment_N_m": vrec(moment)})
+    for cid in COMPONENTS:
+        position, node = component_position(cid)
+        w = F(RIGID[cid][2])
+        weight = X.q(w)
+        total = total + weight
+        moment = [X.q(w * position[i]) for i in range(3)]
+        first = [first[i] + moment[i] for i in range(3)]
+        cog = vsub(position, P(node))
+        comps.append({"component": f"component:{cid}", "node": f"node:{node}",
+                      "replaces_member": f"pipe:{RIGID[cid][0]}", "weight_N": weight.record(),
+                      "position_m": [str(v) for v in position],
+                      "center_of_gravity_from_node_m": [str(v) for v in cog],
+                      "first_moment_N_m": vrec(moment)})
+    return total, first, members, comps
+
+
+def weight_moment(first):
+    """sum of r x (0, 0, -W_i) = (-S_y, S_x, 0)."""
+    return [-first[1], first[0], X()]
+
+
+def key_values(w, first):
+    m_w = weight_moment(first)
+    return {"W_total_N": w.record(), "weight_resultant_N": vrec([X(), X(), -w]),
+            "weight_first_moment_N_m": vrec(first), "weight_moment_about_origin_N_m": vrec(m_w),
+            "reaction_moment_about_origin_N_m": vrec([-x for x in m_w])}
+
+
+def bound(directory, rel):
+    """A frozen package's references.json, after checking its bytes against that package's SHA256SUMS."""
+    raw = (directory / "references.json").read_bytes()
+    sums = dict(reversed(line.split("  ", 1)) for line in (directory / "SHA256SUMS").read_text().splitlines() if line)
+    digest = hashlib.sha256(raw).hexdigest()
+    cross_check(f"{rel}'s bytes match its own SHA256SUMS", sums.get("references.json") == digest)
+    return json.loads(raw.decode("utf-8")), digest
+
+
+# ============================================================================ the derivation
+def build():
+    CROSS.clear()
+    # Sections, with the sections' contents and with the test contents.
+    section_rows = []
+    for sid in SECTIONS:
+        parts, total, alt = section_mass(sid)
+        tparts, ttotal, talt = section_mass(sid, TEST_CONTENTS)
+        cross_check(f"RS-{sid}: mass per length over pi in a second factored form, both contents", total == alt
+                    and ttotal == talt)
+        cross_check(f"RS-{sid}: the test contents change the contents constituent only, by 1000/820",
+                    tparts["metal"] == parts["metal"] and tparts["insulation"] == parts["insulation"]
+                    and tparts["contents"] * F(SECTIONS[sid][6]) == parts["contents"] * TEST_CONTENTS)
+        section_rows.append({"section": f"section:RS-{sid}",
+                             "mass_per_length_kg_m": {**{k: X.q(v, 1).record() for k, v in parts.items()},
+                                                      "total": X.q(total, 1).record()},
+                             "test_contents_mass_per_length_kg_m": {"contents": X.q(tparts["contents"], 1).record(),
+                                                                    "total": X.q(ttotal, 1).record()},
+                             "weight_per_length_N_m": X.q(total * G, 1).record(),
+                             "test_weight_per_length_N_m": X.q(ttotal * G, 1).record()})
+
+    # The realized bends (§3.1 corners, §5 radii): 90-degree arcs between their tangent nodes.
+    for pid, (bend, corner, radius) in ARCS.items():
+        a, b = P(MEMBER[pid][1]), P(MEMBER[pid][2])
+        c, R = tuple(F(v) for v in corner), F(radius)
+        centre = vsub(vadd(a, b), c)
+        e1, e2 = vsub(a, centre), vsub(b, centre)
+        ok = (dot(vsub(a, c), vsub(a, c)) == R * R and dot(vsub(b, c), vsub(b, c)) == R * R
+              and dot(vsub(a, c), vsub(b, c)) == 0 and dot(e1, e1) == R * R and dot(e2, e2) == R * R
+              and dot(e1, e2) == 0)
+        cross_check(f"{bend} ({pid}): tangent nodes R from the specified corner on perpendicular legs, the arc "
+                    "centre R from both", ok)
+
+    # The two weights.
+    w_op, s_op, members, comps = system_weight()
+    w_hyd, s_hyd, members_hyd, _ = system_weight(TEST_CONTENTS)
+    cross_check("the operating weight carries no sqrt(257) term: RS-P150 carries no distributed weight",
+                all(n == 1 for (_, n) in w_op.t) and all(n == 1 for (_, n) in w_hyd.t))
+    # A second route for each total: per-section length sums times weight per length, plus component weights.
+    weighted = {m["member"] for m in members if "weight_N" in m}
+    for label, contents, total in (("operating", None, w_op), ("RS-HYD", TEST_CONTENTS, w_hyd)):
+        alt = X()
+        for sid in SECTIONS:
+            lengths = X()
+            for pid, a_id, b_id, s in MEMBERS:
+                if s == sid and pid in weighted:
+                    if pid in ARCS:
+                        lengths = lengths + X.q(F(ARCS[pid][2]) / 2, 1)  # R * pi / 2
+                    else:
+                        d = vsub(P(b_id), P(a_id))
+                        c, n = squarefree(dot(d, d))
+                        lengths = lengths + X.q(c, 0, n)
+            alt = alt + lengths * X.q(section_mass(sid, contents)[1] * G, 1)
+        alt = alt + X.q(sum(F(RIGID[c][2]) for c in COMPONENTS))
+        cross_check(f"{label} W again as per-section length sums times weight per length, plus component weights",
+                    alt == total)
+    # RS-HYD's weight exceeds the operating weight by the test contents' increment only: the components are unchanged.
+    increment = X()
+    for row in members:
+        if "weight_N" in row:
+            w_test, _, _, _ = member_weight(row["member"], TEST_CONTENTS)
+            w_now, _, _, _ = member_weight(row["member"])
+            increment = increment + (w_test - w_now)
+    cross_check("RS-HYD W equals the operating W plus the contents increment (1000 - 820) kg/m^3 over the weighted "
+                "members; the components' weights are unchanged", w_hyd == w_op + increment)
+
+    # Bindings to the frozen packages, exactly.
+    r1ce, r1ce_sha = bound(R1CE_DIR, R1CE_REL)
+    rk = r1ce["key_values"]
+    cross_check(f"operating W recomputed here equals {R1CE_REL} W_total_N exactly",
+                parse_exact(rk["W_total_N"]["exact"]) == w_op and rk["W_total_N"]["value"] == w_op.record()["value"])
+    cross_check(f"operating first moment recomputed here equals {R1CE_REL} exactly",
+                all(parse_exact(rk["weight_first_moment_N_m"][i]["exact"]) == s_op[i] for i in range(3)))
+    cross_check(f"operating weight moment about the origin equals {R1CE_REL} exactly",
+                all(parse_exact(rk["weight_moment_about_origin_N_m"][i]["exact"]) == x
+                    for i, x in enumerate(weight_moment(s_op))))
+    pending, pending_sha = bound(PENDING_DIR, PENDING_REL)
+    ph = pending["key_values"]["full"]["RS-HYD"]
+    cross_check(f"RS-HYD W recomputed here equals {PENDING_REL} full-system RS-HYD W_total exactly",
+                parse_exact(ph["W_total_N"]["exact"]) == w_hyd and ph["W_total_N"]["value"] == w_hyd.record()["value"])
+    cross_check(f"RS-HYD weight moment about the origin equals {PENDING_REL} full-system value exactly",
+                all(parse_exact(ph["weight_moment_about_origin_N_m"][i]["exact"]) == x
+                    for i, x in enumerate(weight_moment(s_hyd))))
+    pc = pending["context"]
+    cross_check(f"operating W equals {PENDING_REL}'s RS-SUS full-system context W_total exactly",
+                parse_exact(pc["RS-SUS_full_W_total_N"]["exact"]) == w_op)
+
+    # RS-CE1's action and the support bookkeeping.
+    ce_force = vmul(CE1["constant_load_N"], CE1["direction"])
+    ce_moment = cross(P(CE1["node"]), ce_force)
+    cross_check("RS-CE1's moment about the origin: r x F = (102300, -55800, 0) N*m for 9300 N +Z at (6, 11, 7) m",
+                ce_moment == (F(102300), F(-55800), F(0)))
+    m_op = weight_moment(s_op)
+    others_moment = [-m_op[i] - X.q(ce_moment[i]) for i in range(3)]
+    earlier_force = (F(0), F(0), CE1_EARLIER["constant_load_N"])
+    earlier_moment = cross(P(CE1_EARLIER["node"]), earlier_force)
+
+    # Negative controls: the bookkeeping errors in the threat model, each a definite value a correct solve misses.
+    p150_w, _, _, _ = member_weight("RS-P150")
+    p150_hyd, _, _, _ = member_weight("RS-P150", TEST_CONTENTS)
+    negative = {
+        "R1_added_and_RS-P150_kept": {"what": "RS-R1's 300 N added without removing RS-P150's distributed weight "
+                                              "(double-counted body weight), operating contents",
+                                      "W_N": (w_op + p150_w).record()},
+        "R1_omitted": {"what": "RS-P150 a plain member with its distributed weight and no RS-R1, operating contents",
+                       "W_N": (w_op + p150_w - X.q(300)).record()},
+        "CE1_counted_twice": {"what": "RS-CE1's 9300 N counted both as its support action and again as an applied "
+                                      "load in the vertical sum", "sum_Fz_N": (w_op + X.q(9300)).record()},
+        "CE1_omitted_from_the_sum": {"what": "the vertical sum over every support but RS-CE1 taken as EQ-1's",
+                                     "sum_Fz_N": (w_op - X.q(9300)).record()},
+        "HYD_with_operating_contents": {"what": "RS-HYD weighed with the sections' contents in place of the test "
+                                                "contents", "case": TEST_CASE, "W_N": w_op.record()},
+        "HYD_test_contents_added_beside_operating": {"what": "RS-HYD's test contents added beside the sections' "
+                                                             "contents rather than in place of them",
+                                                     "case": TEST_CASE,
+                                                     "W_N": (w_hyd + (w_op - system_weight(F(0))[0])).record()},
+        "HYD_CE1_force_kept_although_held": {"what": "RS-CE1's 9300 N counted as an applied load in RS-HYD, where it "
+                                                     "is held", "case": TEST_CASE,
+                                             "sum_Fz_N": (w_hyd + X.q(9300)).record()},
+        "HYD_R1_omitted": {"what": "RS-HYD with RS-P150 a plain member and no RS-R1", "case": TEST_CASE,
+                           "W_N": (w_hyd + p150_hyd - X.q(300)).record()},
+    }
+    for label, value in negative.items():
+        v = value.get("W_N") or value["sum_Fz_N"]
+        target = w_hyd if value.get("case") == TEST_CASE else w_op
+        cross_check(f"negative control {label} differs from its case's W by more than 1e-6 relative",
+                    abs(v["value"] - target.record()["value"]) > 1e-6 * target.record()["value"])
+    moment_controls = {
+        "CE1_at_its_earlier_node_and_load": {
+            "what": "RS-CE1 at RS-100 with 9000 N, as reference_system_r1_ce records it: its moment about the origin",
+            "moment_about_origin_N_m": [str(v) for v in earlier_moment]},
+    }
+    cross_check("RS-CE1's moment about the origin differs from its earlier record's (RS-100, 9000 N) in X and Y",
+                ce_moment[0] != earlier_moment[0] and ce_moment[1] != earlier_moment[1])
+
+    # RS-EJ1's joint pressure force pAe in each case, from the case's region pressure (Pa) and the effective area.
+    pressures = {**{case: OPERATING_PRESSURE_KPA for case in OPERATING_CASES}, TEST_CASE: TEST_PRESSURE_KPA}
+    joint = {case: {"pressure_Pa": str(kpa * 1000), "effective_area_m2": str(JOINT_EFFECTIVE_AREA_M2),
+                    "joint_pressure_force_N": str(kpa * 1000 * JOINT_EFFECTIVE_AREA_M2)} for case, kpa in pressures.items()}
+    cross_check("RS-EJ1's pAe is 78400 N at 1600 kPa and 127400 N at 2600 kPa over 0.0490 m^2",
+                F(joint["load:RS-SUS"]["joint_pressure_force_N"]) == 78400
+                and F(joint[TEST_CASE]["joint_pressure_force_N"]) == 127400)
+    joint_negative = {"HYD_at_the_operating_pressure": {
+        "what": "RS-HYD's regions at the operating pressure 1600 kPa in place of the test pressure", "case": TEST_CASE,
+        "joint_pressure_force_N": str(OPERATING_PRESSURE_KPA * 1000 * JOINT_EFFECTIVE_AREA_M2)}}
+    cross_check("negative control HYD_at_the_operating_pressure differs from RS-HYD's pAe",
+                F(joint_negative["HYD_at_the_operating_pressure"]["joint_pressure_force_N"])
+                != F(joint[TEST_CASE]["joint_pressure_force_N"]))
+
+    # Each case's pressure on every member §7 puts in a region: the bore radial stress is minus the internal pressure,
+    # the outer surface's is zero (internal differential, zero external pressure). RS-P180 is in no region.
+    in_regions = [p for members_of, _, _ in REGIONS.values() for p in members_of]
+    cross_check("§7's regions are disjoint and, with the replaced span RS-P180, hold every member of §3.2 once",
+                len(in_regions) == len(set(in_regions))
+                and sorted(in_regions + [REPLACED_SPAN]) == sorted(m[0] for m in MEMBERS))
+    cross_check("RG-1 holds 14 members, the arcs RS-P065 and RS-P085 and the flange and valve members among them",
+                len(REGIONS["RG-1"][0]) == 14
+                and {"RS-P020", "RS-P030", "RS-P040", "RS-P065", "RS-P085"} <= set(REGIONS["RG-1"][0]))
+
+    def chain(members_of, connectors, terminals):
+        edges = [MEMBER[p][1:3] for p in members_of] + [CONNECTOR_ENDS[c] for c in connectors]
+        degree = {}
+        for a, b in edges:
+            degree[a] = degree.get(a, 0) + 1
+            degree[b] = degree.get(b, 0) + 1
+        ends = sorted(n for n, d in degree.items() if d == 1)
+        return ends == sorted(terminals) and all(d in (1, 2) for d in degree.values()) and len(degree) == len(edges) + 1
+
+    cross_check("each region's members (RG-4's with RS-EJ1 in RS-P180's place) form one run between its two terminals",
+                all(chain(*region) for region in REGIONS.values()))
+    region_records = {rg: {"members": [f"pipe:{p}" for p in members_of],
+                           "connectors": [f"component:{c}" for c in connectors],
+                           "terminals": [f"node:{n}" for n in terminals]}
+                      for rg, (members_of, connectors, terminals) in REGIONS.items()}
+    arcs_in_regions = sorted(f"pipe:{p}" for p in in_regions if p in ARCS)
+    evidence_cases = {case: {"pressure_Pa": str(kpa * 1000), "bore_radial_stress_Pa": str(-kpa * 1000),
+                             "outer_radial_stress_Pa": "0"} for case, kpa in pressures.items()}
+    truncated = member_run("RS-P010", "RS-P050")
+    pressure_evidence = {
+        "regions": region_records,
+        "outside_regions": [f"pipe:{REPLACED_SPAN}"],
+        "published_as": {
+            "straight": {"kind": "pipe_lame_radial_stress_v2", "bore": "lame_inner_radial_stress",
+                         "outer": "lame_outer_radial_stress"},
+            "arc": {"kind": "pipe_toroidal_radial_surface_stress_v1", "bore": "toroidal_inner_radial_stress",
+                    "outer": "toroidal_outer_radial_stress", "members": arcs_in_regions},
+        },
+        "cases": evidence_cases,
+        "rule": "in every case each member that §7 puts in a region publishes its radial stress at the bore as minus "
+                "the case's region pressure and at the outer surface as zero (internal differential, zero external "
+                "pressure: the traction boundary conditions, exact, an input identity); a straight member, the "
+                "component-mapped ones included, publishes it as the Lame row, a realized arc as the toroidal row; a "
+                "member outside the regions publishes no pressure row",
+        "negative_controls": {"RG-1_from_RS-060": {
+            "what": "RG-1 starting at RS-060, so that its first five members are in no region",
+            "members_without_pressure": [f"pipe:{p}" for p in truncated]}},
+    }
+    cross_check("negative control RG-1_from_RS-060 leaves five members of RG-1 without pressure",
+                len(truncated) == 5 and set(truncated) < set(REGIONS["RG-1"][0]))
+
+    # Each weighted member's generated self-weight per length along global Z (gravity -Z), with the sections' contents
+    # and with the test contents, and each rigid-family component's weight force and its moment about its node.
+    def applied(pid, contents=None):
+        return X.q(-section_mass(MEMBER[pid][3], contents)[1] * G, 1)
+
+    per_member = {f"pipe:{m['member']}": {"kind": m["kind"], "section": m["section"],
+                                          "operating_N_per_m": applied(m["member"]).record(),
+                                          "test_N_per_m": applied(m["member"], TEST_CONTENTS).record()}
+                  for m in members if "weight_N" in m}
+    for m in members:
+        if "weight_N" in m:
+            cross_check_label = f"{m['member']}: weight per length times length is the member's weight, both contents"
+            for contents, rows in ((None, members), (TEST_CONTENTS, members_hyd)):
+                row = next(r for r in rows if r["member"] == m["member"])
+                weight = parse_exact(row["weight_N"]["exact"])
+                per_length = applied(m["member"], contents)
+                if m["kind"] == "arc":
+                    _, _, radius = ARCS[m["member"]]
+                    agrees = per_length * X.q(-F(radius) / 2, 1) == weight
+                else:
+                    a, b = P(MEMBER[m["member"]][1]), P(MEMBER[m["member"]][2])
+                    c, n = squarefree(dot(vsub(b, a), vsub(b, a)))
+                    agrees = per_length * X.q(-c, 0, n) == weight
+                cross_check(cross_check_label + (" (test)" if contents else " (operating)"), agrees)
+    component_loads = {}
+    for comp in comps:
+        weight = F(comp["weight_N"]["exact"].strip("()"))
+        cog = [F(v) for v in comp["center_of_gravity_from_node_m"]]
+        moment = (-cog[1] * weight, cog[0] * weight, F(0))  # cog x (0, 0, -W)
+        component_loads[comp["component"]] = {"node": comp["node"], "force_global_z_N": str(-weight),
+                                              "moment_about_node_N_m": [str(v) for v in moment]}
+    increment = TEST_CONTENTS - F(SECTIONS["S270"][6])
+    swapped = {"pipe:RS-P070": applied("RS-P070", F(SECTIONS["S270"][6])).record(),
+               "pipe:RS-P080": applied("RS-P080", TEST_CONTENTS + increment).record()}
+    cross_check("negative control RS-HYD_P070_operating_P080_doubled moves neither W nor the weight moment: two "
+                "equal-length vertical S270 members on one line of action",
+                MEMBER["RS-P070"][3] == MEMBER["RS-P080"][3] == "S270"
+                and P("RS-075")[:2] == P("RS-080")[:2] == P("RS-090")[:2]
+                and dot(vsub(P("RS-080"), P("RS-075")), vsub(P("RS-080"), P("RS-075")))
+                == dot(vsub(P("RS-090"), P("RS-080")), vsub(P("RS-090"), P("RS-080"))))
+    self_weight = {
+        "members": per_member,
+        "components": component_loads,
+        "cases": {"operating_N_per_m": list(OPERATING_CASES), "test_N_per_m": [TEST_CASE]},
+        "rule": "in every case each weighted member carries one generated line load along global Z, the section's mass "
+                "per length (metal, contents over the reduced bore, insulation) times gravity, -9.80665 m/s^2; the "
+                "fixture captures it with the sections' 820 kg/m^3 in every case, RS-HYD's included, and the solve "
+                "substitutes the test contents, 1000 kg/m^3, in RS-HYD; each rigid-family "
+                "component carries its entered weight along -Z at its node and the moment of that weight at its "
+                "centre of gravity about the node; RS-P180 carries none",
+        "negative_controls": {"RS-HYD_P070_operating_P080_doubled": {
+            "what": "in RS-HYD, RS-P070 with the sections' contents and RS-P080 with twice the test contents' "
+                    "increment: W and the weight moment do not move, each member's weight does",
+            "case": TEST_CASE, "members_N_per_m": swapped}},
+    }
+
+    weighted_lines = sorted(m["member"] for m in members if "weight_N" in m)
+    inventory = {
+        "per_case": {"line_loads": len(weighted_lines), "component_forces": len(COMPONENTS),
+                     "component_moments": 4, "total": len(weighted_lines) + len(COMPONENTS) + 4},
+        "cases": [*OPERATING_CASES, TEST_CASE],
+        "weighted_members": [f"pipe:{m}" for m in weighted_lines],
+        "rule": "one line load per weighted member; per rigid-family component one force along -Z and one moment (the "
+                "one nonzero component of r x F, r the entered CoG vector from its node); RS-HYD's generated weight "
+                "has the same shape, its contents taken by the solve from the test condition",
+    }
+    cross_check("each rigid-family component's centre of gravity is off its node in exactly one horizontal axis, so "
+                "its weight wrench has one nonzero moment component",
+                all(sum(1 for v in c["center_of_gravity_from_node_m"][:2] if F(v) != 0) == 1 for c in comps))
+    ce = {
+        "support": CE1["support"], "node": f"node:{CE1['node']}", "dof": CE1["dof"],
+        "constant_load_N": str(CE1["constant_load_N"]),
+        "cases": list(OPERATING_CASES),
+        "held_in": [TEST_CASE],
+        "applied_load_N": str(CE1["constant_load_N"]),
+        "support_action_on_pipe_N": [str(v) for v in ce_force],
+        "support_action_moment_about_node_N_m": ["0", "0", "0"],
+        "support_action_moment_about_origin_N_m": [str(v) for v in ce_moment],
+        "other_supports_sum_Fz_N": (w_op - X.q(CE1["constant_load_N"])).record(),
+        "other_supports_reaction_moment_about_origin_N_m": vrec(others_moment),
+        "rule": "RS-CE1 is consumed (DEC-049): in every case that does not hold it, its applied-load row and its "
+                "published support action Fz each state the entered 9300 N and its other five components are zero; in "
+                "EQ-1 and EQ-2 it is one support among all, counted once; it adds no weight, so the vertical sum over "
+                "every support is W. RS-HYD holds it (spec §8.3): no constant force acts, and its reaction is one "
+                "support's among all",
+    }
+    return {"operating": key_values(w_op, s_op), "test": key_values(w_hyd, s_hyd), "ce": ce,
+            "joint": {"component": "component:RS-EJ1", "published_as": "connector_pressure_force_v1, component pe_x",
+                      "rule": "the joint pressure force pAe: the case's region pressure (internal differential, zero "
+                              "external) times the effective area of spec §5.1; exact, an input identity",
+                      "cases": joint, "negative_controls": joint_negative},
+            "pressure_evidence": pressure_evidence,
+            "self_weight": self_weight,
+            "inventory": inventory, "negative": negative, "moment_controls": moment_controls,
+            "sections": section_rows, "members": members, "members_test": members_hyd, "components": comps,
+            "bindings": {R1CE_REL: {"sha256": r1ce_sha, "binds": "the operating W_total, first moment and weight "
+                                                                 "moment, exactly"},
+                         PENDING_REL: {"sha256": pending_sha, "binds": "RS-HYD's W_total and weight moment, the full "
+                                                                       "system's (key_values.full.RS-HYD), exactly; "
+                                                                       "and the RS-SUS full-system context W_total"}}}
+
+
+def document(result):
+    return {
+        "document": "swbpipe.reference_system_arrangement_references",
+        "status": "candidate frozen references; derived and cross-checked by the author TASK before the fixture was "
+                  "solved against them, not yet independently refuted",
+        "specification": "DEL-09-01 (EQ-1, EQ-2, EQ-5; KR-03's RS-CE1 identity; KR-07's held supports; KR-06's joint "
+                         "pressure force; the pressure of §7's regions; each member's self-weight) on the fixture with RS-CE1 at RS-120 and the hydrotest RS-HYD",
+        "inputs": "the specification's statements (§3.1, §3.2, §4.2, §5, §5.1, §6, §7, §8, §8.3), transcribed in the generator; no "
+                  "fixture model file and no product output is read",
+        "controls_read": [R1CE_REL, PENDING_REL],
+        "units": {"force": "N", "moment": "N*m", "length": "m", "mass_per_length": "kg/m"},
+        "gravity": {"value": str(G), "unit": "m/s^2", "direction": "-Z"},
+        "cases": {"operating_contents": list(OPERATING_CASES), "test_contents": [TEST_CASE]},
+        "checks": {
+            "EQ-1": "in RS-SUS, RS-OPE, RS-SAM and RS-OPE-REF the sum of the global Z support action components over "
+                    "every support, RS-VS1, RS-VS2 and RS-CE1 included, equals key_values.operating.W_total_N; in "
+                    "RS-HYD it equals key_values.RS-HYD.W_total_N",
+            "EQ-2": "in the same cases, the horizontal (X, Y) resultant is zero and the support action moment "
+                    "resultant about the origin (sum of r x F + M) equals that case's reaction_moment_about_origin",
+            "EQ-5": "the RS-dSAM support action resultant force and its moment about the origin are zero; RS-CE1's "
+                    "constant force is the same in RS-SAM and RS-SUS",
+            "KR-03 (RS-CE1)": "in RS-SUS, RS-OPE, RS-SAM and RS-OPE-REF, RS-CE1's applied-load row and its published "
+                              "support action Fz equal its entered constant_load, 9300 N, with Fx, Fy, Mx, My and Mz "
+                              "zero",
+            "KR-07": "RS-HYD is a hydrostatic test case that holds the springs and the constant-effort support: "
+                     "RS-VS1, RS-VS2 and RS-CE1 (held_supports), each held at zero displacement on UZ",
+            "KR-06 (pAe)": "in every case RS-EJ1's published joint pressure force equals joint_pressure.cases[case], "
+                           "the case's region pressure times the effective area 0.0490 m^2",
+            "Self-weight per member": "each weighted member's self-weight line load equals "
+                                      "self_weight_per_member.members[member] on two bases: as the fixture captures it, "
+                                      "in every case RS-HYD's included, operating_N_per_m (the sections' contents); as "
+                                      "the solve records it (its load contributions, and RS-HYD's contents_resolution), "
+                                      "operating_N_per_m in RS-SUS, RS-OPE, RS-SAM and RS-OPE-REF and test_N_per_m in "
+                                      "RS-HYD, which the solve substitutes for the captured value; each weighted "
+                                      "member's published end forces balance its weight on that second basis, and each "
+                                      "rigid-family component's weight force and moment equal "
+                                      "self_weight_per_member.components[component]",
+            "Pressure regions (§7)": "in every case each member in pressure_evidence.regions publishes its bore radial "
+                                     "stress as pressure_evidence.cases[case].bore_radial_stress_Pa and its outer "
+                                     "radial stress as zero, at every published location and on both section bases, "
+                                     "on the row pressure_evidence.published_as names for its kind; RS-P180 publishes "
+                                     "no pressure row",
+        },
+        "criterion": "|observed - expected| <= 1e-9 * |expected|; an exactly zero expectation uses 1e-9 * zero_scale "
+                     "of its family (largest nonzero magnitude of that family in the case); the RS-CE1 and KR-07 "
+                     "identities are exact",
+        "crosscheck": list(CROSS),
+        "key_values": {"operating": result["operating"], "RS-HYD": result["test"]},
+        "bindings": result["bindings"],
+        "constant_effort": result["ce"],
+        "held_supports": HELD,
+        "joint_pressure": result["joint"],
+        "pressure_evidence": result["pressure_evidence"],
+        "self_weight_per_member": result["self_weight"],
+        "self_weight_inventory": result["inventory"],
+        "negative_controls": result["negative"],
+        "moment_controls": result["moment_controls"],
+        "sections": result["sections"],
+        "members": result["members"],
+        "members_with_test_contents": result["members_test"],
+        "components": result["components"],
+    }
+
+
+def dumps(obj):
+    def inline(o):
+        return json.dumps(o, ensure_ascii=False, separators=(", ", ": "))
+
+    def emit(o, level):
+        pad = " " * level
+        if isinstance(o, dict) and ("exact" in o or "check" in o):
+            return inline(o)
+        if isinstance(o, dict):
+            items = [f'{pad} {json.dumps(k)}: {emit(v, level + 1)}' for k, v in o.items()]
+            return "{\n" + ",\n".join(items) + "\n" + pad + "}" if items else "{}"
+        if isinstance(o, list) and o and all(isinstance(x, dict) for x in o):
+            items = [f"{pad} {emit(v, level + 1)}" for v in o]
+            return "[\n" + ",\n".join(items) + "\n" + pad + "]"
+        return inline(o)
+    return emit(obj, 0) + "\n"
+
+
+def package_files():
+    """Every committed file of the package but the two this generator writes."""
+    return {str(p.relative_to(OUT)): p.read_bytes() for p in sorted(OUT.rglob("*"))
+            if p.is_file() and "__pycache__" not in p.parts and str(p.relative_to(OUT)) not in WRITTEN}
+
+
+def build_files():
+    result = build()
+    text = dumps(document(result))
+    assert json.loads(text) == json.loads(json.dumps(document(result)))
+    files = {"references.json": text.encode(), **package_files()}
+    lines = [f"{hashlib.sha256(data).hexdigest()}  {path}" for path, data in sorted(files.items())]
+    files["SHA256SUMS"] = ("\n".join(lines) + "\n").encode()
+    return files, result
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--write", action="store_true")
+    args = parser.parse_args()
+    files, result = build_files()
+    bad = [c for c in CROSS if not c["agrees"]]
+    print(f"cross-checks: {len(CROSS)} recorded, {len(bad)} disagreeing")
+    for c in bad:
+        print("  DISAGREES:", c["check"])
+    for label, key in (("operating", result["operating"]), ("RS-HYD", result["test"])):
+        print(f"{label}: W_total {key['W_total_N']['value']!r} N; reaction moment about origin",
+              [v["value"] for v in key["reaction_moment_about_origin_N_m"]], "N*m")
+    if args.write:
+        if bad:
+            print("not written: a cross-check disagrees")
+            return 1
+        for path in WRITTEN:
+            (OUT / path).write_bytes(files[path])
+        print(f"wrote {', '.join(WRITTEN)}")
+        return 0
+    failures = [p for p, d in files.items() if not (OUT / p).is_file() or (OUT / p).read_bytes() != d]
+    if failures or bad:
+        print("MISMATCH: " + ", ".join(failures))
+        return 1
+    print(f"verified {len(files)} files byte for byte (SHA256SUMS included)")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

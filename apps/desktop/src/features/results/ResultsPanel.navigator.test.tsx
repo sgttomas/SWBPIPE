@@ -202,6 +202,16 @@ describe("the results navigator", () => {
     expect(onSelect).toHaveBeenLastCalledWith(rowsOf(result, "reaction", SUPPORT, null)[0].id);
   });
 
+  it("shows none chosen, not a selection made elsewhere, where that selection has no rows in the table", () => {
+    const result = fixture();
+    const { rerender } = render(<ResultsPanel result={result} knowledge={null} analysisRun={null} selectedResultId={null} onSelectResult={() => {}} selectedEntity={{ type: "node", id: "node:no-such-rows" }} />);
+    expect(position("entity")).toMatch(/^None chosen; \d+ in this table$/);
+    expect(screen.getByTestId("results-navigator-status")).toHaveTextContent("The model selection node:no-such-rows has no rows in this table.");
+    // A selection that has rows is the stepper's position, as before.
+    rerender(<ResultsPanel result={result} knowledge={null} analysisRun={null} selectedResultId={null} onSelectResult={() => {}} selectedEntity={{ type: "support", id: SUPPORT }} />);
+    expect(position("entity")).toMatch(new RegExp(`^${SUPPORT} \\(\\d+ of \\d+\\)$`, "u"));
+  });
+
   it("keeps a support or element that has no rows in the next table, and says so", () => {
     const onSelect = vi.fn();
     render(<Harness result={fixture()} onSelect={onSelect} />);

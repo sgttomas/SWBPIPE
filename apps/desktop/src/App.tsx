@@ -106,9 +106,10 @@ import { RenderedReportPanel, ReportPackageSaveStatus } from "./features/report/
 import { ReportOutputStatus } from "./features/report/ReportOutputStatus";
 import { ResultExportPanel } from "./features/result-export/ResultExportPanel";
 import { ResultsPanel } from "./features/results/ResultsPanel";
-import { SupportLoadSummaryPanel } from "./features/results/SupportLoadSummaryPanel";
+import { SupportLoadSummaryPanel, type SupportFocusCell } from "./features/results/SupportLoadSummaryPanel";
 import { StressRatioTablePanel } from "./features/results/StressRatioTablePanel";
-import { DisplacementExtremesPanel } from "./features/results/DisplacementExtremesPanel";
+import { DisplacementExtremesPanel, type DisplacementFocusCell } from "./features/results/DisplacementExtremesPanel";
+import { ResultsHeadline } from "./features/results/ResultsHeadline";
 import { WeightSummaryPanel } from "./features/results/WeightSummaryPanel";
 import { KeyResultsPanel } from "./features/results/KeyResultsPanel";
 import { useKeyResultsSession } from "./features/results/useKeyResultsSession";
@@ -179,6 +180,11 @@ function AppSession() {
     entries: session.results.reportOutputEntries
   };
   const [routingPanelContainer, setRoutingPanelContainer] = useState<HTMLDivElement | null>(null);
+  // The headline's chosen support value: its support, case row and column, marked in the summary.
+  // The value a results headline's Show leads to, in the summary that lists it (a new object each
+  // time), with the result that supplied it: it is given to the summaries only while that result is shown.
+  const [supportFocusCell, setSupportFocusCell] = useState<{ of: unknown; cell: SupportFocusCell } | null>(null);
+  const [nodeFocusCell, setNodeFocusCell] = useState<{ of: unknown; cell: DisplacementFocusCell } | null>(null);
   const {
     model,
     knowledge,
@@ -799,6 +805,16 @@ function AppSession() {
                 selectedEntity={selection}
                 viewRequest={keyResults.resultsRequest}
                 numericalHealth={numericalHealth}
+                headline={
+                  // The numbers the stage opens on, from the summary panels' own derivations.
+                  <ResultsHeadline
+                    model={model}
+                    result={result}
+                    standing={viewportResultStanding}
+                    onSelectNode={(nodeId, focus) => { setNodeFocusCell({ of: result, cell: { nodeId, ...focus } }); const entity = resolveEntitySelection(model, nodeId); if (entity) handleSelectEntity(entity); }}
+                    onSelectSupport={(supportId, focus) => { setSupportFocusCell({ of: result, cell: { supportId, caseKey: focus.caseKey, column: focus.column, resultId: focus.resultId } }); const entity = resolveEntitySelection(model, supportId); if (entity) handleSelectEntity(entity); }}
+                  />
+                }
                 resolveCauseLocation={(location) => resolveLocatedCauseSelection(model, location)}
                 onSelectCauseLocation={(entity) => handleSelectEntity(entity)}
                 onShowDiagnostic={(diagnosticId) => {
@@ -816,6 +832,7 @@ function AppSession() {
                   standing={viewportResultStanding}
                   focusSupportId={selection.type === "support" ? selection.id : null}
                   focusRequest={keyResults.supportRequest}
+                  focusCell={supportFocusCell && supportFocusCell.of === result ? supportFocusCell.cell : null}
                 />
               )}
               {historicalRun ? null : (
@@ -845,6 +862,7 @@ function AppSession() {
                   analysisRun={currentSolvedResult !== null && result === currentSolvedResult ? analysisRun : null}
                   standing={viewportResultStanding}
                   selectedNodeId={selection.type === "node" ? selection.id : null}
+                  focusCell={nodeFocusCell && nodeFocusCell.of === result ? nodeFocusCell.cell : null}
                   onSelectNode={(nodeId) => {
                     const entity = resolveEntitySelection(model, nodeId);
                     if (entity) handleSelectEntity(entity);
