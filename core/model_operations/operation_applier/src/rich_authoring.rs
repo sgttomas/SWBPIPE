@@ -241,6 +241,18 @@ pub(crate) fn resolve(
                 }
             }
             validate_support_configuration(model, &prospective)?;
+            // The same empty-list rule as create_support and the direct restraint
+            // replacement: only a support that admits it may be left with no restraint, so
+            // removing the nonlinear member or hanger of such a support takes a restraint.
+            if !no_op
+                && prospective["restraints"].as_array().is_some_and(Vec::is_empty)
+                && !crate::support_admits_empty_restraints(&prospective)
+            {
+                return Err(RichError {
+                    code: "OP-RESTRAINT-SET-EMPTY",
+                    message: "Replacement configuration leaves the support with no restraint, nonlinear DOF or variable spring hanger DOF; removing a support entirely is a delete operation.".into(),
+                });
+            }
             let prospective_id = prospective["id"].clone();
             let mut candidate = model.clone();
             let supports = candidate["supports"]
