@@ -77,12 +77,16 @@ export type SupportLoadSummaryPanelProps = Readonly<{
   /** A request count: each new value shows `focusSupportId` again, even when it is unchanged and
    * the user has stepped to another support (A6's "Show support load summary"). */
   focusRequest?: number;
-  /** The value the results headline chose (its support, case row and column): that row is marked
-   * as selected and that cell states its unit, while the panel shows that support. */
-  focusCell?: Readonly<{ supportId: string; caseKey: string; column: string }> | null;
+  /** The value the results headline chose (its support, case row, column and row id). Each new
+   * value (a new object) shows that support, even when the user has chosen another, and says so
+   * when it changed the user's choice. That row is marked as selected, and that cell is marked and
+   * states its unit only while it holds that very row (`resultId`). */
+  focusCell?: SupportFocusCell | null;
   /** A prefix for the panel's test ids, so two embeddings stay distinct. */
   testIdPrefix?: string;
 }>;
+
+export type SupportFocusCell = Readonly<{ supportId: string; caseKey: string; column: string; resultId?: string }>;
 
 const REACTION_COLUMN_COUNT = SUPPORT_LOAD_COLUMNS.filter((item) => item.of === "support").length;
 
@@ -142,11 +146,35 @@ export function SupportLoadSummaryPanel({ model, result, analysisRun = null, sta
       setChosenId(focusSupportId);
     }
   }, [focusKey, focusSupportId, supports]);
+  // A headline's Show (each new request) shows its support; where that replaces a support the user
+  // chose, the panel says so.
+  const userChose = useRef(false);
+  const [focusNote, setFocusNote] = useState<string | null>(null);
+  // Each Show hands a new focus value (a new object), so a repeated Show is applied again.
+  const appliedCell = useRef<SupportFocusCell | null>(null);
+  useEffect(() => {
+    if (focusCell === appliedCell.current) return;
+    if (!focusCell) { appliedCell.current = null; return; }
+    if (!supports.some((item) => item.supportId === focusCell.supportId)) return;
+    appliedCell.current = focusCell;
+    const shown = supports[Math.max(0, supports.findIndex((item) => item.supportId === chosenId))];
+    const replaced = userChose.current && shown && shown.supportId !== focusCell.supportId ? shown : null;
+    const target = supports.find((item) => item.supportId === focusCell.supportId)!;
+    setFocusNote(replaced ? `Showing ${supportName(target)}, the headline's value, in place of ${supportName(replaced)}, which you had chosen.` : null);
+    userChose.current = false;
+    setChosenId(focusCell.supportId);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focusCell, supports]);
   const index = Math.max(0, supports.findIndex((item) => item.supportId === chosenId));
   const summary = supports[index] ?? null;
+  const choose = (supportId: string) => {
+    userChose.current = true;
+    setFocusNote(null);
+    setChosenId(supportId);
+  };
   const step = (delta: number) => {
     const next = supports[index + delta];
-    if (next) setChosenId(next.supportId);
+    if (next) choose(next.supportId);
   };
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
     if (!event.altKey || (event.key !== "ArrowLeft" && event.key !== "ArrowRight")) return;
@@ -172,7 +200,7 @@ export function SupportLoadSummaryPanel({ model, result, analysisRun = null, sta
             <button type="button" aria-label="Previous support" aria-keyshortcuts="Alt+ArrowLeft" data-testid={tid("previous")} disabled={index === 0} onClick={() => step(-1)}>
               <ChevronLeft size={14} aria-hidden="true" />
             </button>
-            <select aria-label="Support" data-testid={tid("select")} value={summary.supportId} onChange={(event) => setChosenId(event.target.value)}>
+            <select aria-label="Support" data-testid={tid("select")} value={summary.supportId} onChange={(event) => choose(event.target.value)}>
               {supports.map((item) => <option key={item.supportId} value={item.supportId}>{item.label === item.supportId ? item.supportId : `${item.label} (${item.supportId})`}</option>)}
             </select>
             <button type="button" aria-label="Next support" aria-keyshortcuts="Alt+ArrowRight" data-testid={tid("next")} disabled={index >= supports.length - 1} onClick={() => step(1)}>
@@ -180,6 +208,7 @@ export function SupportLoadSummaryPanel({ model, result, analysisRun = null, sta
             </button>
             <span aria-live="polite" data-testid={tid("position")}>Support {index + 1} of {supports.length}</span>
           </div>
+          {focusNote ? <p role="status" data-testid={tid("focus-note")}>{focusNote}</p> : null}
           <p data-testid={tid("context")}>
             Node {summary.nodeId}. Frame: global. Sign convention: {summary.signConvention ?? "no reaction rows listed"}.
             {equipmentText(summary) ? <> <span data-testid={tid("equipment")}>{equipmentText(summary)}.</span></> : null}
@@ -212,7 +241,7 @@ export function SupportLoadSummaryPanel({ model, result, analysisRun = null, sta
   );
 }
 
-function SupportLoadTable({ summary, tid, focus }: { summary: SupportLoadSummary; tid: (suffix: string) => string; focus: Readonly<{ caseKey: string; column: string }> | null }) {
+function SupportLoadTable({ summary, tid, focus }: { summary: SupportLoadSummary; tid: (suffix: string) => string; focus: SupportFocusCell | null }) {
   const listed = summary.rows.filter((row) => row.standing === "admitted");
   const units = new Map(SUPPORT_LOAD_COLUMNS.map((item) => [item.id, columnUnit(listed, item)] as const));
   const header = (item: SupportLoadColumn) => {
@@ -232,7 +261,7 @@ function SupportLoadTable({ summary, tid, focus }: { summary: SupportLoadSummary
         <tbody>
           {summary.rows.map((row) => (
             <tr key={row.case.key} data-testid={tid(`row-${row.case.key}`)} data-standing={row.standing}
-              aria-current={focus?.caseKey === row.case.key ? "true" : undefined} className={focus?.caseKey === row.case.key ? "selected-result-row" : undefined}>
+              aria-current={rowFocused(focus, row) ? "true" : undefined} className={rowFocused(focus, row) ? "selected-result-row" : undefined}>
               <th scope="row"><BreakableRef text={row.case.label} colons={false} />{row.case.envelope ? <small> {row.case.note ?? "range envelope"}</small> : null}</th>
               {row.standing === "withheld" ? (
                 <td colSpan={SUPPORT_LOAD_COLUMNS.length} data-testid={tid(`withheld-${row.case.key}`)}>{row.withheldReason}</td>
@@ -243,9 +272,9 @@ function SupportLoadTable({ summary, tid, focus }: { summary: SupportLoadSummary
                       {supportLoadAbsenceText(row)}
                     </td>
                   ) : (
-                    SUPPORT_LOAD_COLUMNS.filter((item) => item.of === "support").map((item) => <ValueCell key={item.id} row={row} item={item} shareUnit={units.get(item.id) !== null} tid={tid} focused={focus?.caseKey === row.case.key && focus.column === item.id} />)
+                    SUPPORT_LOAD_COLUMNS.filter((item) => item.of === "support").map((item) => <ValueCell key={item.id} row={row} item={item} shareUnit={units.get(item.id) !== null} tid={tid} focused={isFocused(focus, row, item)} />)
                   )}
-                  {SUPPORT_LOAD_COLUMNS.filter((item) => item.of === "node").map((item) => <ValueCell key={item.id} row={row} item={item} shareUnit={units.get(item.id) !== null} tid={tid} focused={focus?.caseKey === row.case.key && focus.column === item.id} />)}
+                  {SUPPORT_LOAD_COLUMNS.filter((item) => item.of === "node").map((item) => <ValueCell key={item.id} row={row} item={item} shareUnit={units.get(item.id) !== null} tid={tid} focused={isFocused(focus, row, item)} />)}
                 </>
               )}
             </tr>
@@ -299,6 +328,20 @@ function ValueCell({ row, item, shareUnit, tid, focused = false }: { row: Suppor
   const value = row.values[item.id];
   // The chosen value states its unit in its own cell, readable without the column's heading.
   return <td data-testid={tid(`cell-${row.case.key}-${item.id}`)} data-focused={focused ? "true" : undefined}>{value ? <ValueText value={value} shareUnit={shareUnit && !focused} /> : <Dash label={SUPPORT_LOAD_NOT_EMITTED} />}</td>;
+}
+
+/** The focused cell is the headline's value: its case row and column, holding its very row. */
+function isFocused(focus: SupportFocusCell | null, row: SupportLoadRow, item: SupportLoadColumn): boolean {
+  if (!focus || focus.caseKey !== row.case.key || focus.column !== item.id) return false;
+  return focus.resultId === undefined || row.values[item.id]?.resultId === focus.resultId;
+}
+
+function rowFocused(focus: SupportFocusCell | null, row: SupportLoadRow): boolean {
+  return focus !== null && SUPPORT_LOAD_COLUMNS.some((item) => isFocused(focus, row, item));
+}
+
+function supportName(item: SupportLoadSummary): string {
+  return item.label === item.supportId ? item.supportId : `${item.label} (${item.supportId})`;
 }
 
 /** An empty cell: a dash on screen, a word for a screen reader. */

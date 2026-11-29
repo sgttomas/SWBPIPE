@@ -26,14 +26,14 @@ import { displayConversionBasis, ENDPOINT_PAIR_CSV_KIND, endpointPairCsv, result
 import { resultGroupCsvStream } from "./resultGroupCsvStream";
 import { canSurfaceRevealNow } from "../workspace/surfaceReveal";
 import { useDisplayQuantityResolver, type DisplaySourceQuantity } from "../display-units";
-import { hangerPreloadStanding } from "./hangerPreload";
+import { ResultQualifications } from "./ResultQualifications";
 import { knownSemanticNotices, PREVIEW_ALONG_DIRECTION_KIND, resultRowLabel } from "./knownSemanticLimitations";
 import { BOUNDARY_SENTENCE, NUMERICAL_HEALTH_STATE_TEXT } from "./numericalHealthText";
 import { nativeSupportStates, numericalHealthLead, ordinarySolveLead, recoveredCaseIds } from "./integrityStatus";
 import { gatedState, numericalHealthView, parseNumericalHealth, rowHealthState, type NumericalHealthLocation, type NumericalHealthView } from "./numericalHealth";
 import { ALL_CASES, isNavigatorExcludedTarget, navigatorKeyStep, rowCaseLabel, stepIndex, type NavigatorAxis, type NavigatorCase } from "./resultsNavigator";
 import type { ResultSortOrder } from "./resultSort";
-import { BreakableRef, ResultStandingDisclosure, ResultValueReadout, storedValueText } from "./resultTableParts";
+import { BreakableRef, ResultExactValueNote, ResultStandingDisclosure, ResultValueReadout, storedValueText } from "./resultTableParts";
 import { mechanicsGaps } from "./resultInterpretation";
 import type { ResultsViewRequest } from "./ResultsPanel";
 import {
@@ -123,6 +123,23 @@ type PageState =
   | { status: "reading" }
   | { status: "ready"; key: string; total: number; offset: number; rows: readonly DetailRow[]; labels: RowLabels }
   | { status: "refused"; key: string; text: string };
+
+/** One page of `limit` rows from `offset`, whole. A native page stops early (`truncated`) rather
+ * than pass the response's byte limit; the panel never shows such a page as if it were full, so it
+ * asks again from the row after the last one returned until the page holds `limit` rows or the
+ * rows end. Each answer holds at least one row (a row alone past the limit is refused by name),
+ * so the reading always advances. Pages stay fixed at `limit` rows, and "Rows a–b of n; page i of
+ * k" stays true. */
+export async function readWholePage(result: NativeResult, filter: DetailFilter, offset: number, limit: number, sort: ResultSortOrder): Promise<{ total: number; offset: number; rows: readonly DetailRow[] }> {
+  const first = await queryNativeRows(result, filter, offset, limit, sort);
+  let rows: readonly DetailRow[] = first.rows;
+  let read = first;
+  while (read.truncated && read.rows.length > 0 && rows.length < limit && offset + rows.length < read.total) {
+    read = await queryNativeRows(result, filter, offset + rows.length, limit - rows.length, sort);
+    rows = [...rows, ...read.rows];
+  }
+  return { total: first.total, offset: first.offset, rows };
+}
 
 export function NativeResultsPanel({
   result,
@@ -221,12 +238,12 @@ export function NativeResultsPanel({
     if (selectionOnlyWithoutEntity) return;
     let live = true;
     (async () => {
-      let read = await queryNativeRows(result, filter, pageIndex * pageSize, pageSize, sortOrder);
+      let read = await readWholePage(result, filter, pageIndex * pageSize, pageSize, sortOrder);
       // The native query returns an empty page past the end; the panel shows the last page, as
       // `paginateResults` clamps a page index from the row count.
       if (read.rows.length === 0 && read.total > 0) {
         const last = Math.max(0, Math.ceil(read.total / pageSize) - 1);
-        read = await queryNativeRows(result, filter, last * pageSize, pageSize, sortOrder);
+        read = await readWholePage(result, filter, last * pageSize, pageSize, sortOrder);
         if (live) setPageIndex(last);
       }
       const outcomes = read.rows.length ? await semanticsOf(read.rows.map((entry) => entry.ordinal)) : [];
@@ -538,8 +555,10 @@ export function NativeResultsPanel({
       ) : null}
       {health ? <NumericalHealthDetail health={health} resolveCauseLocation={resolveCauseLocation} onSelectCauseLocation={onSelectCauseLocation} onShowDiagnostic={onShowDiagnostic} /> : null}
       {headline}
+      {/* REQ-006: what qualifies the listed numbers stays in view, with or without a headline. */}
+      <ResultQualifications result={result as never} />
       <ResultStandingDisclosure fold={!recordedTableRead && route !== "unsupported" && !isRetainedRoute(route)} limitations={result.formulation_basis?.limitations?.length ?? null}>
-        <p className="result-standing" data-testid="numerical-result-standing">{standingLine}{hangerPreloadStanding(result) ? ` ${hangerPreloadStanding(result)}` : null}</p>
+        <p className="result-standing" data-testid="numerical-result-standing">{standingLine}</p>
       </ResultStandingDisclosure>
       {/* REQ-023: where no indicator is shown, the line standing in its place carries the boundary sentence once. */}
       {!health && route !== "unsupported" && !isRetainedRoute(route) ? <p data-testid="numerical-health-boundary">{BOUNDARY_SENTENCE}</p> : null}
@@ -621,8 +640,9 @@ export function NativeResultsPanel({
             <h3>{group.title}</h3>
             <RotationGroupNote group={group.title} result={result} />
             <CsvExportControl tableLabel={`${group.title} results`} testId={`result-group-${group.title.toLowerCase()}-export-csv`} stream={() => exportGroup(group.title)} />
+            <ResultExactValueNote />
             <table data-csv-export={resultGroupCsvKind(group.title)}>
-              <thead><tr><th>ID</th><th>Entity</th><th title="The load case or combination the row belongs to">Case</th><th>Location</th><th title="The coordinate frame the row's value is stated in, as the row states it">Frame</th><th className="result-value-cell" title="Six significant digits, in the display units chosen; the exact stored value is in Entered source, and in each value's own title where a narrow pane leaves that column out">Value</th><th className="result-entered-col">Entered source</th></tr></thead>
+              <thead><tr><th>ID</th><th>Entity</th><th title="The load case or combination the row belongs to">Case</th><th>Location</th><th title="The coordinate frame the row's value is stated in, as the row states it">Frame</th><th className="result-value-cell" title="Six significant digits, in the display units chosen; the exact stored value is in Entered source">Value</th><th className="result-entered-col">Entered source</th></tr></thead>
               <tbody>
                 {group.items.map((item) => (
                   <tr key={item.id} aria-selected={item.id === selectedResultId} className={item.id === selectedResultId ? "selected-result-row" : ""} data-testid={`result-row-${item.id}`}
@@ -759,7 +779,7 @@ function NativeResultDetail({ result, semanticsOf, selectedResultId, selected, a
   const hashes = analysisRun ? 1 : 0;
   return (
     <section className="result-detail" aria-label="Selected result" data-testid="result-detail">
-      <p data-testid="result-detail-id"><strong>{row.id}</strong> {row.kind} at {row.entity_ref} ({row.metadata?.location ?? "summary"}): {row.value} {row.unit}</p>
+      <p data-testid="result-detail-id"><strong>{row.id}</strong> {row.kind} at {row.entity_ref} ({row.metadata?.location ?? "summary"}): <span data-testid="result-detail-stored-value">stored value {storedValueText(row.value)} {row.unit}</span></p>
       <p data-testid="result-detail-frame">Frame: {row.metadata?.coordinate_system ?? "result_envelope"}; component {row.metadata?.component ?? row.kind}; sign convention {row.metadata?.sign_convention ?? "not specified in result metadata"}; result value checksums in the run record: {hashes}.</p>
       {row.source_result_refs?.length ? <p data-testid="result-detail-sources">Source results: {row.source_result_refs.join(", ")}</p> : null}
       {read.error ? <p role="status" data-testid="endpoint-pair-refused">{read.error}</p> : null}
@@ -767,7 +787,7 @@ function NativeResultDetail({ result, semanticsOf, selectedResultId, selected, a
         <section className="endpoint-pair" aria-label="Endpoint pair results" data-testid="endpoint-pair-table">
           <CsvExportControl tableLabel="Endpoint pair results" testId="endpoint-pair-export-csv" build={() => exportEndpointPair(read.pair)} />
           <table data-csv-export={ENDPOINT_PAIR_CSV_KIND}>
-            <tbody>{read.pair.map(({ row: item }) => <tr key={item.id}><td>{item.metadata?.location}</td><td>{item.id}</td><td>{item.value} {item.unit}</td></tr>)}</tbody>
+            <tbody>{read.pair.map(({ row: item }) => <tr key={item.id}><td>{item.metadata?.location}</td><td>{item.id}</td><td>{storedValueText(item.value)} {item.unit}</td></tr>)}</tbody>
           </table>
         </section>
       ) : null}

@@ -55,9 +55,16 @@ export type DisplacementExtremesPanelProps = Readonly<{
   selectedNodeId?: string | null;
   /** Selects a node through the session's selection. */
   onSelectNode?: (nodeId: string) => void;
+  /** The value the results headline chose (its node, case, column, extreme and row id). Each new
+   * value (a new object) shows that node's page and, where the user's choices would hide that
+   * value, chooses its case again and lists every node, saying so. That cell is marked, outlined
+   * and states its unit only while it holds that very row. */
+  focusCell?: DisplacementFocusCell | null;
   /** A prefix for the panel's test ids, so two embeddings stay distinct. */
   testIdPrefix?: string;
 }>;
+
+export type DisplacementFocusCell = Readonly<{ nodeId: string; caseKey: string; column: string; which: "max" | "min"; resultId: string }>;
 
 /** A value under the display rule; its title carries the same number and unit, the case and the row id. */
 function ValueText({ value, shareUnit }: { value: DisplacementExtremeValue; shareUnit: boolean }) {
@@ -132,7 +139,7 @@ function nextPaging(state: PagingState, input: {
 }
 
 export function DisplacementExtremesPanel({
-  model, result, analysisRun = null, standing, selectedNodeId = null, onSelectNode, testIdPrefix = "displacement-extremes"
+  model, result, analysisRun = null, standing, selectedNodeId = null, onSelectNode, focusCell = null, testIdPrefix = "displacement-extremes"
 }: DisplacementExtremesPanelProps) {
   // C1: a native result's extremes are S's table (the builder's output over the full rows).
   const summary = boundSummary(result, model);
@@ -144,13 +151,42 @@ export function DisplacementExtremesPanel({
   const [sort, setSort] = useState<DisplacementSort>("model");
   const caseKeys = useMemo(() => data.cases.filter((item) => item.choosable && !unchosen.has(item.key)).map((item) => item.key), [data, unchosen]);
   const view = useMemo(() => displacementExtremesView(data, { caseKeys, filter, sort }), [data, caseKeys, filter, sort]);
+  const [paging, setPaging] = useState<PagingState>(() => ({ page: 0, filter, sort, caseKeys, seen: UNSEEN, pending: null }));
+  // A headline's Show (each new focus value): the user's case and node choices that would hide its
+  // value give way, and the panel says which. State adjusted during render, as the paging below.
+  const [appliedFocus, setAppliedFocus] = useState<DisplacementFocusCell | null>(null);
+  const [focusNote, setFocusNote] = useState<string | null>(null);
+  let pagingNow = paging;
+  let choicesChanged = false;
+  if (focusCell !== appliedFocus && data.state === "available") {
+    setAppliedFocus(focusCell);
+    const changed: string[] = [];
+    if (focusCell) {
+      const theCase = data.cases.find((item) => item.key === focusCell.caseKey);
+      if (theCase && unchosen.has(theCase.key)) {
+        const next = new Set(unchosen);
+        next.delete(theCase.key);
+        setUnchosen(next);
+        changed.push(`chose ${theCase.label} again`);
+      }
+      if (!view.rows.some((row) => row.nodeId === focusCell.nodeId) && filter !== FILTER_ALL) {
+        const all = data.filters.find((item) => item.id === FILTER_ALL);
+        setFilter(FILTER_ALL);
+        changed.push(`listed ${all ? all.label.toLowerCase() : "all nodes"}`);
+      }
+      pagingNow = { ...paging, pending: focusCell.nodeId };
+    }
+    choicesChanged = changed.length > 0;
+    setFocusNote(changed.length > 0 ? `To show the headline's value, this table ${changed.join(" and ")}.` : null);
+  }
   // Paging and the selection's page are state adjusted during render, not effects: under React's
   // development effect replay (StrictMode mount, Activity re-show) an effect would run again
   // without its state being reset, and a remount starts from fresh state that re-derives the same
   // result. `nextPaging` is a pure function of the stored state and this render's inputs, and the
   // state is set only when it differs, so a repeated render settles at once (no loop).
-  const [paging, setPaging] = useState<PagingState>(() => ({ page: 0, filter, sort, caseKeys, seen: UNSEEN, pending: null }));
-  const next = nextPaging(paging, { filter, sort, caseKeys, selectedNodeId, data, view });
+  // Where Show changed a case or node choice, its node's page is found under the new choices, in
+  // the render that follows.
+  const next = choicesChanged ? pagingNow : nextPaging(pagingNow, { filter, sort, caseKeys, selectedNodeId, data, view });
   if (next !== paging) setPaging(next);
   const setPage = (page: number) => setPaging((current) => ({ ...current, page }));
   const pageCount = Math.max(1, Math.ceil(view.rows.length / DISPLACEMENT_EXTREMES_PAGE));
@@ -172,7 +208,7 @@ export function DisplacementExtremesPanel({
           <div className="displacement-extremes-controls">
             <label>
               Nodes{" "}
-              <select data-testid={tid("filter")} value={view.filter.id} onChange={(event) => setFilter(event.target.value)}>
+              <select data-testid={tid("filter")} value={view.filter.id} onChange={(event) => { setFocusNote(null); setFilter(event.target.value); }}>
                 {data.filters.map((item) => <option key={item.id} value={item.id}>{item.label} ({item.nodeCount})</option>)}
               </select>
             </label>
@@ -198,12 +234,16 @@ export function DisplacementExtremesPanel({
                     checked={item.choosable && !unchosen.has(item.key)}
                     disabled={!item.choosable}
                     aria-describedby={reason ? reasonId : undefined}
-                    onChange={(event) => setUnchosen((current) => {
-                      const next = new Set(current);
-                      if (event.target.checked) next.delete(item.key);
-                      else next.add(item.key);
-                      return next;
-                    })}
+                    onChange={(event) => {
+                      setFocusNote(null);
+                      const checked = event.target.checked;
+                      setUnchosen((current) => {
+                        const next = new Set(current);
+                        if (checked) next.delete(item.key);
+                        else next.add(item.key);
+                        return next;
+                      });
+                    }}
                   />
                   {item.label}
                   {reason ? <small id={reasonId} data-testid={reasonId}> {reason}{item.standing === "withheld" ? ` (${item.rowCount} rows)` : ""}</small> : null}
@@ -212,6 +252,7 @@ export function DisplacementExtremesPanel({
             })}
             <button type="button" data-testid={tid("cases-all")} disabled={unchosen.size === 0} onClick={() => setUnchosen(new Set())}>All cases</button>
           </fieldset>
+          {focusNote ? <p role="status" data-testid={tid("focus-note")}>{focusNote}</p> : null}
           <p data-testid={tid("exclusions")}>{exclusionText(view, data.cases.length, data.cases.filter((item) => item.standing === "admitted" && item.envelope && item.note !== undefined).length)}</p>
           {data.cases.some((item) => item.envelope && item.note === undefined && item.standing === "admitted") ? <small data-testid={tid("envelope-note")}>{SUPPORT_LOAD_ENVELOPE_TEXT}</small> : null}
           {data.cases.some((item) => item.note !== undefined && item.standing === "admitted") ? <small data-testid={tid("derived-note")}>{SUPPORT_LOAD_DERIVED_TEXT}</small> : null}
@@ -231,7 +272,7 @@ export function DisplacementExtremesPanel({
                   unitBasis: csvUnitBasis(model, CSV_UNIT_BASIS_DISPLAY_RULE)
                 })}
               />
-              <ExtremesTable view={view} rows={rows} selectedNodeId={selectedNodeId} onSelectNode={onSelectNode} tid={tid} />
+              <ExtremesTable view={view} rows={rows} selectedNodeId={selectedNodeId} onSelectNode={onSelectNode} focus={focusCell} tid={tid} />
               <div className="displacement-extremes-pager" role="group" aria-label="Pages">
                 <button type="button" aria-label="Previous page" data-testid={tid("page-previous")} disabled={shownPage === 0} onClick={() => setPage(shownPage - 1)}>
                   <ChevronLeft size={14} aria-hidden="true" />
@@ -252,11 +293,12 @@ export function DisplacementExtremesPanel({
   );
 }
 
-function ExtremesTable({ view, rows, selectedNodeId, onSelectNode, tid }: {
+function ExtremesTable({ view, rows, selectedNodeId, onSelectNode, focus, tid }: {
   view: DisplacementExtremesView;
   rows: readonly DisplacementNodeExtremes[];
   selectedNodeId: string | null;
   onSelectNode?: (nodeId: string) => void;
+  focus: DisplacementFocusCell | null;
   tid: (suffix: string) => string;
 }) {
   const header = (id: (typeof DISPLACEMENT_COMPONENTS)[number]["id"], label: string) => {
@@ -305,8 +347,10 @@ function ExtremesTable({ view, rows, selectedNodeId, onSelectNode, tid }: {
                   const shareUnit = view.units[item.id] !== null && !selected;
                   return (["max", "min"] as const).map((which) => {
                     const value = extreme[which];
+                    // The headline's value, only while this cell holds its very row.
+                    const focused = focus !== null && focus.nodeId === row.nodeId && focus.column === item.id && focus.which === which && value?.resultId === focus.resultId;
                     return (
-                      <td key={`${item.id}-${which}`} data-testid={tid(`cell-${row.nodeId}-${item.id}-${which}`)}>
+                      <td key={`${item.id}-${which}`} data-testid={tid(`cell-${row.nodeId}-${item.id}-${which}`)} data-focused={focused ? "true" : undefined}>
                         {value ? <><ValueText value={value} shareUnit={shareUnit} /><br /><small>{value.caseLabel}</small></>
                           : extreme.note ? <small>{extreme.note}</small> : <Dash label={DISPLACEMENT_NO_EXTREME} />}
                       </td>

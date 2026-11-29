@@ -34,19 +34,28 @@ export type HeadlineValue = Readonly<{
   component: string;
   columnId: string;
   which: "max" | "min";
-  /** The sign convention the support's reaction rows state (first listed row), or null: a
-   * displacement states none here. */
-  signConvention: string | null;
+  /** The id of the row the value is: what that row states of itself (its sign convention, and for
+   * a combination that it is a difference or sum of solved states) is read from that row alone. */
   resultId: string;
   caseKey: string;
   caseLabel: string;
   place: HeadlinePlace;
 }>;
 
+/** A node or support left out, by its label, with the components left out there. */
+export type HeadlineLeftOutPlace = Readonly<{ id: string; label: string; components: readonly string[] }>;
+
 /** Nodes or supports whose admitted values of a compared component are stored in different units
  * across cases: their extremes derivation forms no extreme for it (its "Units differ" note), so they
- * are left out of the comparison, and the headline says how many and why. */
-export type HeadlineLeftOut = Readonly<{ count: number; kind: "node" | "support"; components: readonly string[]; units: readonly string[]; text: string }>;
+ * are left out of the comparison, and the headline counts and names them and says why. `units`
+ * lists the stated units, with `NO_STATED_UNIT` for a value whose unit is empty. `places` is every
+ * place left out, in the derivation's order; `text` names the first `LEFT_OUT_NAMED` of them. */
+export type HeadlineLeftOut = Readonly<{ count: number; kind: "node" | "support"; components: readonly string[]; units: readonly string[]; places: readonly HeadlineLeftOutPlace[]; text: string }>;
+
+/** How a value with an empty unit is named among the units that differ. */
+export const NO_STATED_UNIT = "no stated unit";
+/** The places a left-out line names before "and k more" (the line stays within one or two lines). */
+export const LEFT_OUT_NAMED = 3;
 
 export type Headline = Readonly<
   | { state: "available"; value: HeadlineValue; leftOut: HeadlineLeftOut | null }
@@ -58,15 +67,16 @@ export const HEADLINE_BASIS_TEXT =
 
 const TRANSLATIONS: readonly DisplacementComponentId[] = ["ux", "uy", "uz"];
 
-type Candidate = { value: number; unit: string; resultId: string; caseKey: string; caseLabel: string; component: string; columnId: string; which: "max" | "min"; signConvention: string | null; place: HeadlinePlace };
-/** The candidates, and each place left out because a compared component's units differ across cases. */
-type Collected = { candidates: Candidate[]; leftOut: Map<string, { units: Set<string>; components: Set<string> }> };
+type Candidate = { value: number; unit: string; resultId: string; caseKey: string; caseLabel: string; component: string; columnId: string; which: "max" | "min"; place: HeadlinePlace };
+/** The candidates, and each place left out because a compared component's units differ across
+ * cases (in the derivation's order: a Map keeps insertion order). */
+type Collected = { candidates: Candidate[]; leftOut: Map<string, { label: string; units: Set<string>; components: string[] }> };
 
-function leaveOut(collected: Collected, placeId: string, component: string, note: string) {
-  const entry = collected.leftOut.get(placeId) ?? { units: new Set<string>(), components: new Set<string>() };
+function leaveOut(collected: Collected, place: HeadlinePlace, component: string, note: string) {
+  const entry = collected.leftOut.get(place.id) ?? { label: place.label, units: new Set<string>(), components: [] };
   noteUnits(note).forEach((unit) => entry.units.add(unit));
-  entry.components.add(component);
-  collected.leftOut.set(placeId, entry);
+  if (!entry.components.includes(component)) entry.components.push(component);
+  collected.leftOut.set(place.id, entry);
 }
 
 function unitsDifferText(what: string, units: readonly string[]): string {
@@ -75,21 +85,36 @@ function unitsDifferText(what: string, units: readonly string[]): string {
 
 const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? "" : "s"}`;
 
-/** The units a derivation's "Units differ (a, b); ..." note names. */
+/** The units a derivation's "Units differ (a, b); ..." note names; an empty unit (a value that
+ * states none) is named `NO_STATED_UNIT`, never dropped. */
 function noteUnits(note: string): string[] {
   const match = /\(([^)]*)\)/.exec(note);
-  return match ? match[1].split(",").map((unit) => unit.trim()).filter(Boolean) : [];
+  return match ? match[1].split(",").map((unit) => unit.trim() || NO_STATED_UNIT) : [];
 }
+
+const SUMMARY_TABLE: Readonly<Record<"node" | "support", string>> = {
+  node: "each is listed with its note in the Displacement Extremes table",
+  support: "each is listed with its note under Maximum and Minimum in that support's Support Load Summary"
+};
 
 function leftOutOf(collected: Collected, kind: "node" | "support", what: string): HeadlineLeftOut | null {
   if (collected.leftOut.size === 0) return null;
-  const entries = [...collected.leftOut.values()];
-  const units = [...new Set(entries.flatMap((entry) => [...entry.units]))].sort();
-  const components = [...new Set(entries.flatMap((entry) => [...entry.components]))].sort();
-  const count = collected.leftOut.size;
+  const entries = [...collected.leftOut.entries()];
+  const stated = [...new Set(entries.flatMap(([, entry]) => [...entry.units]))].filter((unit) => unit !== NO_STATED_UNIT).sort();
+  const unstated = entries.some(([, entry]) => entry.units.has(NO_STATED_UNIT));
+  const units = unstated ? [...stated, NO_STATED_UNIT] : stated;
+  const components = [...new Set(entries.flatMap(([, entry]) => entry.components))].sort();
+  const places = entries.map(([id, entry]) => Object.freeze({ id, label: entry.label, components: Object.freeze([...entry.components]) }));
+  const count = places.length;
+  const named = places.slice(0, LEFT_OUT_NAMED).map((place) => `${place.components.join(", ")} at ${kind} ${place.label}`);
+  const more = count - named.length;
+  const list = more > 0 ? `${named.join("; ")}; and ${more} more ${kind}${more === 1 ? "" : "s"}` : named.join("; ");
+  const why = unstated
+    ? `whose ${what} are stored with a unit in some cases and none in others (${units.join(", ")}): a value with no stated unit is not comparable with one that has a unit`
+    : `whose ${what} are stored in different units across cases (${units.join(", ")})`;
   return Object.freeze({
-    count, kind, components: Object.freeze(components), units: Object.freeze(units),
-    text: `Not compared: ${components.join(", ")} of ${plural(count, kind)}, whose ${what} are stored in different units across cases (${units.join(", ")}), so no extreme is formed there; the tables list each.`
+    count, kind, components: Object.freeze(components), units: Object.freeze(units), places: Object.freeze(places),
+    text: `Not compared, at ${plural(count, kind)}: ${list}, ${why}, so no extreme is formed there; ${SUMMARY_TABLE[kind]}.`
   });
 }
 
@@ -136,10 +161,10 @@ export function largestDisplacement(data: DisplacementExtremes): Headline {
     const place: HeadlinePlace = Object.freeze({ kind: "node", id: row.nodeId, label: row.label, nodeId: row.nodeId, detail: supports || null });
     for (const component of TRANSLATIONS) {
       const extreme = row.extremes[component];
-      if (extreme.note) leaveOut(collected, row.nodeId, labels.get(component) ?? component, extreme.note);
+      if (extreme.note) leaveOut(collected, place, labels.get(component) ?? component, extreme.note);
       for (const which of ["max", "min"] as const) {
         const value = extreme[which];
-        if (value) collected.candidates.push({ value: value.value, unit: value.unit, resultId: value.resultId, caseKey: value.caseKey, caseLabel: value.caseLabel, component: labels.get(component) ?? component, columnId: component, which, signConvention: null, place });
+        if (value) collected.candidates.push({ value: value.value, unit: value.unit, resultId: value.resultId, caseKey: value.caseKey, caseLabel: value.caseLabel, component: labels.get(component) ?? component, columnId: component, which, place });
       }
     }
   }
@@ -162,10 +187,10 @@ export function largestSupportLoad(summaries: SupportLoadSummaries, group: "forc
     const place: HeadlinePlace = Object.freeze({ kind: "support", id: summary.supportId, label: summary.label, nodeId: summary.nodeId, detail: summary.equipment ? summary.equipment.equipmentReference : null });
     for (const column of columns) {
       const extreme = summary.extremes.find((item) => item.column === column);
-      if (extreme?.note) leaveOut(collected, summary.supportId, labels.get(column) ?? column, extreme.note);
+      if (extreme?.note) leaveOut(collected, place, labels.get(column) ?? column, extreme.note);
       for (const which of ["max", "min"] as const) {
         const value = extreme?.[which] ?? null;
-        if (value) collected.candidates.push({ value: value.value, unit: value.unit, resultId: value.resultId, caseKey: value.caseKey, caseLabel: value.caseLabel, component: labels.get(column) ?? column, columnId: column, which, signConvention: summary.signConvention, place });
+        if (value) collected.candidates.push({ value: value.value, unit: value.unit, resultId: value.resultId, caseKey: value.caseKey, caseLabel: value.caseLabel, component: labels.get(column) ?? column, columnId: column, which, place });
       }
     }
   }

@@ -91,3 +91,10 @@ export function BreakableRef({ text, colons = true }: { text: string; colons?: b
     </>
   );
 }
+
+/** Where a narrow results pane leaves out the Entered source column, the line that says where the
+ * exact stored values are (shown only then, by the stylesheet's container query). */
+export const RESULT_EXACT_VALUE_NOTE = "Exact stored values are shown in the Entered source column of the Table view, and in the detail of a selected row.";
+export function ResultExactValueNote() {
+  return <p className="result-exact-note muted" data-testid="result-exact-note">{RESULT_EXACT_VALUE_NOTE}</p>;
+}

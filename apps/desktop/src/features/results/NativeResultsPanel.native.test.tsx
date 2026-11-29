@@ -442,3 +442,48 @@ describe("the native panel's view identity", () => {
     await act(async () => { await disposeDeliveredMechanicsResult(a); await disposeDeliveredMechanicsResult(b); });
   }, 120_000);
 });
+
+// PR 626 second-round review item C: a native page that stops early (`truncated`, under the
+// response's byte limit) is completed before it is shown, from the row after the last returned, so
+// no row is skipped and "Rows a–b of n; page i of k" stays true. The page shape is the reviewer's:
+// 61 rows, at most 20 returned per answer, pages of 50. Item F/I: the selected row's detail states
+// the stored value and unit as stored, a stored -0 as -0.
+describe("a truncated native page", () => {
+  it("is completed before it is shown, under the publication order and a value order alike", async () => {
+    const { result, full } = await nativeResult("fixture");
+    const template = full.results.find((item) => item.kind.startsWith("global_nodal_displacement"))!;
+    const data = Array.from({ length: 61 }, (_, ordinal) => { const item = { ...template, id: `size:${ordinal}`, value: 61 - ordinal }; return { row: item, ordinal, text: JSON.stringify(item) }; });
+    const calls: [string, number, number][] = [];
+    vi.spyOn(nativeServices, "queryNativeRows").mockImplementation(async (_result, _filter, offset, limit, sort = "publication") => {
+      const rows = data.slice(offset, offset + Math.min(limit, 20));
+      calls.push([sort, offset, limit]);
+      return { total: data.length, offset, truncated: offset + rows.length < data.length && rows.length < limit, rows };
+    });
+    vi.spyOn(nativeServices, "readNativeRowSemantics").mockImplementation(async (_result, ordinals) => ordinals.map(() => ({ ok: true, signature: { category: "physical_quantity", family: "displacement", derivative_target_dimension: "displacement" }, complete_metadata: true, canonical_metadata: {} }) as never));
+    render(<ResultsPanel result={result} selectedResultId={null} onSelectResult={() => {}} knowledge={null} analysisRun={null} />);
+    await waitFor(() => expect(screen.getByTestId("result-row-size:49")).toBeInTheDocument());
+    expect(screen.getByTestId("result-page-summary").textContent).toBe("Rows 1–50 of 61; page 1 of 2");
+    for (let ordinal = 0; ordinal < 50; ordinal += 1) expect(screen.getByTestId(`result-row-size:${ordinal}`)).toBeInTheDocument();
+    expect(calls).toEqual([["publication", 0, 50], ["publication", 20, 30], ["publication", 40, 10]]);
+    fireEvent.change(screen.getByTestId("result-sort"), { target: { value: "magnitude_descending" } });
+    await waitFor(() => expect(calls.at(-1)).toEqual(["magnitude_descending", 40, 10]));
+    await waitFor(() => expect(screen.getByTestId("result-row-size:49")).toBeInTheDocument());
+    fireEvent.click(screen.getByTestId("next-result-page"));
+    await waitFor(() => expect(screen.getByTestId("result-row-size:50")).toBeInTheDocument());
+    expect(screen.getByTestId("result-page-summary").textContent).toBe("Rows 51–61 of 61; page 2 of 2");
+    expect(calls.at(-1)).toEqual(["magnitude_descending", 50, 50]);
+  });
+
+  it("states a selected row's stored value as stored in its detail, a stored -0 as -0", async () => {
+    const { result, full } = await nativeResult("fixture");
+    const template = full.results.find((item) => item.kind.startsWith("global_nodal_displacement"))!;
+    const zero = { ...template, id: "zero:row", value: -0 };
+    const entry = { row: zero, ordinal: 0, text: JSON.stringify(zero).replace('"value":0', '"value":-0') };
+    vi.spyOn(nativeServices, "queryNativeRows").mockImplementation(async (_result, _filter, offset) => ({ total: 1, offset, truncated: false, rows: offset === 0 ? [entry] : [] }));
+    vi.spyOn(nativeServices, "lookupNativeRows").mockImplementation(async (_result, request) => ({ rowCount: 1, kinds: [], ordinals: (request.ordinals ?? []).map(() => entry), ids: (request.ids ?? []).map((id) => (id === zero.id ? entry : null)) }) as never);
+    vi.spyOn(nativeServices, "readNativeRowSemantics").mockImplementation(async (_result, ordinals) => ordinals.map(() => ({ ok: true, signature: { category: "physical_quantity", family: "displacement", derivative_target_dimension: "displacement" }, complete_metadata: true, canonical_metadata: {} }) as never));
+    render(<ResultsPanel result={result} selectedResultId={zero.id} onSelectResult={() => {}} knowledge={null} analysisRun={null} />);
+    await waitFor(() => expect(screen.getByTestId("result-detail-stored-value")).toBeInTheDocument());
+    expect(screen.getByTestId("result-detail-stored-value").textContent).toBe(`stored value -0 ${zero.unit}`);
+  });
+});

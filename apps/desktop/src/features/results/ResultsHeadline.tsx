@@ -1,20 +1,27 @@
 /** The numbers the Results stage opens on (`resultsHeadlineValues.ts`): the largest displacement and the
- * largest support force and moment, each with its value and unit by the report's display rule,
- * its component, where it is and in which case. Choosing one selects its node or support, so the
- * viewport locates it, the displacement extremes or support load summary shows its rows, and the
- * results table can follow it. Where nothing is admitted the line says why. A view only. */
+ * largest support force and moment, each with its value and unit by the report's display rule in
+ * the stored unit (as the summary it leads to states it), its component, where it is and in which
+ * case, with what that value's own row states of itself (its sign convention) and the case's own
+ * statement of pressure elongation. Choosing one selects its node or support and has the
+ * displacement extremes or support load summary show that very value (`HeadlineFocus`). Where
+ * nothing is admitted the line says why. A view only. */
 
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { canSurfaceRevealNow } from "../workspace/surfaceReveal";
-import { boundSummary, isNativeResult, type SessionResult } from "../../services/nativeResult";
+import { boundSummary, isNativeResult, lookupNativeRows, type SessionResult } from "../../services/nativeResult";
 import { displacementExtremesFromSummary } from "../../services/resultSummary";
-import type { MechanicsResult, PreviewModel } from "../../types";
+import type { MechanicsResult, PreviewModel, ResultBasisRef } from "../../types";
+import { displayQuantityParts } from "../report/reportQuantityDisplay";
 import { buildDisplacementExtremes } from "./displacementExtremes";
 import type { ResultOverlayStanding } from "./numericalHealth";
-import { hangerPreloadStanding } from "./hangerPreload";
-import { HEADLINE_BASIS_TEXT, largestDisplacement, largestSupportLoad, type Headline } from "./resultsHeadlineValues";
-import { ResultValueReadout } from "./resultTableParts";
+import { pressureElongationLabel } from "./pressureElongationLabel";
+import { HEADLINE_BASIS_TEXT, LEFT_OUT_NAMED, largestDisplacement, largestSupportLoad, type Headline } from "./resultsHeadlineValues";
+import { storedValueText } from "./resultTableParts";
 import { buildSupportLoadSummaries, type SupportLoadSummaries } from "./supportLoadSummary";
+
+/** The value a headline's Show leads to: its case row, its column, which extreme it is, and its
+ * row id. The summary that lists it shows that cell, and marks it only while it holds that row. */
+export type HeadlineFocus = Readonly<{ caseKey: string; column: string; which: "max" | "min"; resultId: string }>;
 
 export type ResultsHeadlineProps = Readonly<{
   model: PreviewModel;
@@ -22,13 +29,55 @@ export type ResultsHeadlineProps = Readonly<{
   /** The reader's numerical standing and the session's numerical health view (the overlays' and
    * the summary panels' input). */
   standing: ResultOverlayStanding | null | undefined;
-  onSelectNode?: (nodeId: string) => void;
-  /** Selects a support; `focus` names the case row and column of the value chosen, which the
-   * support load summary marks. */
-  onSelectSupport?: (supportId: string, focus: Readonly<{ caseKey: string; column: string }>) => void;
+  onSelectNode?: (nodeId: string, focus: HeadlineFocus) => void;
+  onSelectSupport?: (supportId: string, focus: HeadlineFocus) => void;
 }>;
 
-function HeadlineLine({ label, headline, testId, onChoose }: { label: string; headline: Headline; testId: string; onChoose?: (headline: Extract<Headline, { state: "available" }>) => void }) {
+type Row = MechanicsResult["results"][number];
+
+/** The rows of `ids`, read from the rows held here or, for a native handle, by one bounded native
+ * lookup; a row not found (or not yet read) is absent. */
+function useRowsById(result: SessionResult | null, ids: readonly string[]): ReadonlyMap<string, Row> {
+  const key = ids.join("\u0000");
+  const native = Boolean(result && isNativeResult(result));
+  const held = useMemo(() => {
+    const found = new Map<string, Row>();
+    if (!result || native || !Array.isArray((result as MechanicsResult).results)) return found;
+    const wanted = new Set(ids);
+    for (const row of (result as MechanicsResult).results) if (wanted.has(row.id) && !found.has(row.id)) found.set(row.id, row);
+    return found;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [result, native, key]);
+  const [looked, setLooked] = useState<{ of: unknown; key: string; rows: ReadonlyMap<string, Row> } | null>(null);
+  useEffect(() => {
+    if (!result || !native || ids.length === 0) return;
+    let live = true;
+    lookupNativeRows(result as never, { ids: [...ids], match: "first" }).then(
+      (found) => {
+        if (!live) return;
+        const rows = new Map<string, Row>();
+        found.ids.forEach((entry, index) => { if (entry?.row) rows.set(ids[index], entry.row as Row); });
+        setLooked({ of: result, key, rows });
+      },
+      () => { if (live) setLooked({ of: result, key, rows: new Map() }); }
+    );
+    return () => { live = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [result, native, key]);
+  if (!native) return held;
+  return looked && looked.of === result && looked.key === key ? looked.rows : new Map();
+}
+
+/** The basis a summary's case key names (`load_case:<id>`, `combination:<id>`). */
+function caseBasis(caseKey: string): ResultBasisRef | null {
+  const at = caseKey.indexOf(":");
+  return at > 0 ? { ref_type: caseKey.slice(0, at), ref_id: caseKey.slice(at + 1) } as ResultBasisRef : null;
+}
+
+function HeadlineLine({ label, headline, testId, row, elongation, onChoose }: {
+  label: string; headline: Headline; testId: string; row: Row | null; elongation: string | null;
+  onChoose?: (headline: Extract<Headline, { state: "available" }>) => void;
+}) {
   if (headline.state === "unavailable") {
     return (
       <div className="results-headline-item" data-testid={testId} data-state="unavailable">
@@ -37,14 +86,19 @@ function HeadlineLine({ label, headline, testId, onChoose }: { label: string; he
       </div>
     );
   }
-  const { value } = headline;
+  const { value, leftOut } = headline;
   const place = value.place.kind === "node" ? `node ${value.place.label}` : `support ${value.place.label}`;
+  // In the stored unit by the display rule: the number the summary's cell states.
+  const parts = displayQuantityParts(value.value, value.unit);
+  const sign = typeof row?.metadata?.sign_convention === "string" && row.metadata.sign_convention ? row.metadata.sign_convention : null;
   return (
     <div className="results-headline-item" data-testid={testId} data-state="available">
       <dt>{label}</dt>
       <dd>
         <strong className="results-headline-value" data-testid={`${testId}-value`}>
-          <ResultValueReadout quantity={{ value: value.value, unit: value.unit, dimension_id: value.dimension }} />
+          <span className="result-value" title={`Stored value: ${storedValueText(value.value)} ${value.unit} (${value.resultId})`}>
+            <span className="result-value-number">{parts.number}</span> {parts.unit}
+          </span>
         </strong>{" "}
         <span data-testid={`${testId}-component`}>{value.component}</span>
         {" at "}
@@ -52,17 +106,28 @@ function HeadlineLine({ label, headline, testId, onChoose }: { label: string; he
         {value.place.detail ? <small className="muted"> ({value.place.detail})</small> : null}
         {", "}
         <span data-testid={`${testId}-case`}>{value.caseLabel}</span>
-        {value.signConvention ? <small className="muted" data-testid={`${testId}-sign`}> Sign, as the rows state it: {value.signConvention}.</small> : null}
+        {elongation ? <small className="muted" data-testid={`${testId}-elongation`}> ({elongation})</small> : null}
+        {sign ? <small className="muted" data-testid={`${testId}-sign`}> Sign, as its row states it: {sign}.</small> : null}
         {onChoose ? (
           <>
             {" "}
             <button type="button" className="link-button" data-testid={`${testId}-show`} onClick={() => onChoose(headline)}
-              title={`Select ${place} in the model and show its rows`}>
+              title={`Select ${place} in the model and show this value in its summary`}>
               Show {value.place.kind}
             </button>
           </>
         ) : null}
-        {headline.leftOut ? <small className="muted results-headline-left-out" data-testid={`${testId}-left-out`}> {headline.leftOut.text}</small> : null}
+        {leftOut ? (
+          <small className="muted results-headline-left-out" data-testid={`${testId}-left-out`}>
+            {" "}{leftOut.text}
+            {leftOut.count > LEFT_OUT_NAMED ? (
+              <details className="results-headline-left-out-all" data-testid={`${testId}-left-out-all`}>
+                <summary>All {leftOut.count} {leftOut.kind}s left out</summary>
+                <ul>{leftOut.places.map((item) => <li key={item.id}>{item.components.join(", ")} at {leftOut.kind} {item.label}</li>)}</ul>
+              </details>
+            ) : null}
+          </small>
+        ) : null}
       </dd>
     </div>
   );
@@ -81,38 +146,48 @@ export function ResultsHeadline({ model, result, standing, onSelectNode, onSelec
   const displacement = useMemo(() => largestDisplacement(extremes), [extremes]);
   const force = useMemo(() => largestSupportLoad(supports, "force"), [supports]);
   const moment = useMemo(() => largestSupportLoad(supports, "moment"), [supports]);
-  // The solver's warning that a hanger's entered loads are not applied as preload qualifies the
-  // support values shown here, so it is shown with them (DEL-07-05 REQ-006).
-  const preload = useMemo(() => (result ? hangerPreloadStanding(result as MechanicsResult) : null), [result]);
+  // What each value's own row states of itself is read from that row, and no other.
+  const ids = [displacement, force, moment].flatMap((item) => (item.state === "available" ? [item.value.resultId] : []));
+  const rows = useRowsById(result, ids);
+  const rowOf = (headline: Headline) => (headline.state === "available" ? rows.get(headline.value.resultId) ?? null : null);
+  const evidence = (result as MechanicsResult | null)?.contract_evidence ?? null;
+  const elongationOf = (headline: Headline) => (headline.state === "available" ? pressureElongationLabel(evidence, caseBasis(headline.value.caseKey)) : null);
   if (!result) return null;
-  // After the selection, the panel that lists the chosen node's or support's rows is brought into
-  // view once the panels have rendered it (a task later, not an animation frame, so that a window
-  // not in front still scrolls).
-  // The chosen value's own cell is brought into view, across and down, in the summary that lists it.
+  // After the selection, the summary shows the chosen value's own cell, marked only while it holds
+  // that row; that cell is brought into view, across and down, once the panel has rendered it (a
+  // task later, not an animation frame, so that a window not in front still scrolls). An unmarked
+  // cell is never brought into view.
   const reveal = (selector: string) => window.setTimeout(() => {
-    const target = document.querySelector(selector);
-    // Nearest across: clear of the summary's sticky case or node column (its scroll padding).
-    if (canSurfaceRevealNow(target)) target.scrollIntoView?.({ block: "center", inline: "nearest" });
+    const target = document.querySelector(`${selector}[data-focused="true"]`);
+    if (!canSurfaceRevealNow(target)) return;
+    // Centred down its table's own box and nearest across, clear of the sticky case or node column
+    // (its scroll padding); then that box is brought whole into view, so the sticky column headings
+    // above the cell are seen with it.
+    target.scrollIntoView?.({ block: "center", inline: "nearest" });
+    target.closest(".support-load-table-scroll, .displacement-extremes-table-scroll")?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
   }, 50);
+  const focusOf = (headline: Extract<Headline, { state: "available" }>): HeadlineFocus => {
+    const { caseKey, columnId, which, resultId } = headline.value;
+    return { caseKey, column: columnId, which, resultId };
+  };
   const chooseNode = onSelectNode ? (headline: Extract<Headline, { state: "available" }>) => {
     const { place, columnId, which } = headline.value;
-    onSelectNode(place.id);
+    onSelectNode(place.id, focusOf(headline));
     reveal(`[data-testid="${CSS.escape(`displacement-extremes-cell-${place.id}-${columnId}-${which}`)}"]`);
   } : undefined;
   const chooseSupport = onSelectSupport ? (headline: Extract<Headline, { state: "available" }>) => {
     const { place, caseKey, columnId } = headline.value;
-    onSelectSupport(place.id, { caseKey, column: columnId });
+    onSelectSupport(place.id, focusOf(headline));
     reveal(`[data-testid="${CSS.escape(`support-load-cell-${caseKey}-${columnId}`)}"]`);
   } : undefined;
   return (
     <section className="result-detail-panel results-headline" aria-label="Largest values" data-testid="results-headline">
       <h3>Largest values</h3>
       <dl>
-        <HeadlineLine label="Displacement, largest global component" headline={displacement} testId="results-headline-displacement" onChoose={chooseNode} />
-        <HeadlineLine label="Support force, largest global component" headline={force} testId="results-headline-support-force" onChoose={chooseSupport} />
-        <HeadlineLine label="Support moment, largest global component" headline={moment} testId="results-headline-support-moment" onChoose={chooseSupport} />
+        <HeadlineLine label="Displacement, largest global component" headline={displacement} testId="results-headline-displacement" row={rowOf(displacement)} elongation={elongationOf(displacement)} onChoose={chooseNode} />
+        <HeadlineLine label="Support force, largest global component" headline={force} testId="results-headline-support-force" row={rowOf(force)} elongation={elongationOf(force)} onChoose={chooseSupport} />
+        <HeadlineLine label="Support moment, largest global component" headline={moment} testId="results-headline-support-moment" row={rowOf(moment)} elongation={elongationOf(moment)} onChoose={chooseSupport} />
       </dl>
-      {preload ? <p className="results-headline-warning" role="note" data-testid="results-headline-hanger-preload">{preload}</p> : null}
       <small className="muted" data-testid="results-headline-basis">{HEADLINE_BASIS_TEXT}</small>
     </section>
   );

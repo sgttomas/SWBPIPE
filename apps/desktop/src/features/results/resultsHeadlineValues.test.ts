@@ -102,15 +102,15 @@ describe("the headline numbers", () => {
   it("count and name a node left out because its units differ, beside the value they show", () => {
     const mixed = [...u("node:A", L1, [10, 0, 0]), ...u("node:A", L2, [0.5, 0, 0], "m").filter((item) => item.kind.endsWith("_x")), ...u("node:B", L1, [5, 0, 0])];
     const { displacement } = headlines(mixed, standing("checks_passed"));
-    expect(displacement).toMatchObject({ state: "available", value: { value: 5, place: { id: "node:B" } }, leftOut: { count: 1, kind: "node", components: ["ux"], units: ["m", "mm"] } });
-    expect(displacement.state === "available" && displacement.leftOut!.text).toBe("Not compared: ux of 1 node, whose translations are stored in different units across cases (m, mm), so no extreme is formed there; the tables list each.");
+    expect(displacement).toMatchObject({ state: "available", value: { value: 5, place: { id: "node:B" } }, leftOut: { count: 1, kind: "node", components: ["ux"], units: ["m", "mm"], places: [{ id: "node:A", label: "node:A", components: ["ux"] }] } });
+    expect(displacement.state === "available" && displacement.leftOut!.text).toBe("Not compared, at 1 node: ux at node node:A, whose translations are stored in different units across cases (m, mm), so no extreme is formed there; each is listed with its note in the Displacement Extremes table.");
   });
 
   it("say that units differ, not that nothing was admitted, where every node was left out", () => {
     const mixed = [...u("node:A", L1, [300, 0, 0]), ...u("node:A", L2, [2, 0, 0], "m")].filter((item) => item.kind.endsWith("_x"));
     const { displacement } = headlines(mixed, standing("checks_passed"));
     expect(displacement.state).toBe("unavailable");
-    expect(displacement.state === "unavailable" && displacement.reason).toBe("No largest is formed: Not compared: ux of 1 node, whose translations are stored in different units across cases (m, mm), so no extreme is formed there; the tables list each.");
+    expect(displacement.state === "unavailable" && displacement.reason).toBe("No largest is formed: Not compared, at 1 node: ux at node node:A, whose translations are stored in different units across cases (m, mm), so no extreme is formed there; each is listed with its note in the Displacement Extremes table.");
   });
 
   it("name a component left out on the node whose other component it shows", () => {
@@ -126,20 +126,20 @@ describe("the headline numbers", () => {
 
   it("count and name a support left out because its units differ, beside the value they show", () => {
     const { force } = headlines([fx("support:S-A", L1, 200, "N"), fx("support:S-A", L2, 50, "kN"), fx("support:S-C", L1, 100, "N")], standing("checks_passed"));
-    expect(force).toMatchObject({ state: "available", value: { value: 100, unit: "N", component: "Fx", place: { id: "support:S-C" } }, leftOut: { count: 1, kind: "support", components: ["Fx"], units: ["N", "kN"] } });
-    expect(force.state === "available" && force.leftOut!.text).toBe("Not compared: Fx of 1 support, whose support forces are stored in different units across cases (N, kN), so no extreme is formed there; the tables list each.");
+    expect(force).toMatchObject({ state: "available", value: { value: 100, unit: "N", component: "Fx", place: { id: "support:S-C" } }, leftOut: { count: 1, kind: "support", components: ["Fx"], units: ["N", "kN"], places: [{ id: "support:S-A", label: "Anchor A", components: ["Fx"] }] } });
+    expect(force.state === "available" && force.leftOut!.text).toBe("Not compared, at 1 support: Fx at support Anchor A, whose support forces are stored in different units across cases (N, kN), so no extreme is formed there; each is listed with its note under Maximum and Minimum in that support's Support Load Summary.");
   });
 
   it("say that units differ, not that nothing was admitted, where every support was left out", () => {
     const { force } = headlines([fx("support:S-A", L1, 200, "N"), fx("support:S-A", L2, 50, "kN"), fx("support:S-C", L1, 100, "N"), fx("support:S-C", L2, 1, "kN")], standing("checks_passed"));
     expect(force.state).toBe("unavailable");
-    expect(force.state === "unavailable" && force.reason).toBe("No largest is formed: Not compared: Fx of 2 supports, whose support forces are stored in different units across cases (N, kN), so no extreme is formed there; the tables list each.");
+    expect(force.state === "unavailable" && force.reason).toBe("No largest is formed: Not compared, at 2 supports: Fx at support Anchor A; Fx at support Guide C, whose support forces are stored in different units across cases (N, kN), so no extreme is formed there; each is listed with its note under Maximum and Minimum in that support's Support Load Summary.");
   });
 
   it("say that units differ where every one of several nodes was left out", () => {
     const mixed = [...u("node:A", L1, [10, 0, 0]), ...u("node:A", L2, [0.5, 0, 0], "m"), ...u("node:B", L1, [5, 0, 0]), ...u("node:B", L2, [0.2, 0, 0], "m")].filter((item) => item.kind.endsWith("_x"));
     const { displacement } = headlines(mixed, standing("checks_passed"));
-    expect(displacement.state === "unavailable" && displacement.reason).toBe("No largest is formed: Not compared: ux of 2 nodes, whose translations are stored in different units across cases (m, mm), so no extreme is formed there; the tables list each.");
+    expect(displacement.state === "unavailable" && displacement.reason).toBe("No largest is formed: Not compared, at 2 nodes: ux at node node:A; ux at node node:B, whose translations are stored in different units across cases (m, mm), so no extreme is formed there; each is listed with its note in the Displacement Extremes table.");
   });
 
   it("say, for support loads as for displacements, that the only admitted cases are range envelopes", () => {
@@ -149,5 +149,28 @@ describe("the headline numbers", () => {
     const summaries = buildSupportLoadSummaries({ model: theModel, result: overlayResult(envelope), standing: standing("checks_passed", ["combination:ENV"]) });
     const force = largestSupportLoad(summaries, "force");
     expect(force.state === "unavailable" && force.reason).toBe("No solved case is admitted: the remaining cases are range envelopes or unsigned combinations, which are not one solved state.");
+  });
+
+  // Second-round review item D: the places left out are named, the first three by label with the
+  // components left out there, then "and k more"; every one is in `places`, in model order.
+  it("name the first three places left out and count the rest, keeping every one listed", () => {
+    const ids = ["A", "B", "C", "D", "E"];
+    const theModel = { ...model(), nodes: ids.map((id, index) => ({ id: `node:${id}`, label: `N-${id}`, position: { x: index, y: 0, z: 0 } })) } as unknown as PreviewModel;
+    // Each node's ux is in mm in L-1 and in m in L-2; node B's uy too.
+    const mixed = ids.flatMap((id) => [...u(`node:${id}`, L1, [1, 2, 0]), ...u(`node:${id}`, L2, [0.002, 0.001, 0], "m")])
+      .filter((item) => item.kind.endsWith("_x") || (item.entity_ref === "node:B" && item.kind.endsWith("_y")));
+    const headline = largestDisplacement(buildDisplacementExtremes({ model: theModel, result: overlayResult(mixed), standing: standing("checks_passed") }));
+    expect(headline.state === "unavailable" && headline.reason).toBe("No largest is formed: Not compared, at 5 nodes: ux at node N-A; ux, uy at node N-B; ux at node N-C; and 2 more nodes, whose translations are stored in different units across cases (m, mm), so no extreme is formed there; each is listed with its note in the Displacement Extremes table.");
+    const kept = largestDisplacement(buildDisplacementExtremes({ model: theModel, result: overlayResult([...mixed, ...u("node:E", L1, [0, 0, 4]).filter((item) => item.kind.endsWith("_z"))]), standing: standing("checks_passed") }));
+    expect(kept).toMatchObject({ state: "available", value: { value: 4, component: "uz", place: { id: "node:E" } } });
+    expect(kept.state === "available" && kept.leftOut!.places.map((place) => [place.label, place.components.join(" ")])).toEqual([["N-A", "ux"], ["N-B", "ux uy"], ["N-C", "ux"], ["N-D", "ux"], ["N-E", "ux"]]);
+  });
+
+  // Second-round review item J: a value with no stated unit is named as such, never dropped.
+  it("say that a value with no stated unit is not comparable with one that has a unit", () => {
+    const mixed = [...u("node:A", L1, [10, 0, 0]), ...u("node:A", L2, [3, 0, 0], ""), ...u("node:B", L1, [5, 0, 0])].filter((item) => item.kind.endsWith("_x"));
+    const { displacement } = headlines(mixed, standing("checks_passed"));
+    expect(displacement).toMatchObject({ state: "available", value: { value: 5, place: { id: "node:B" } }, leftOut: { count: 1, units: ["mm", "no stated unit"] } });
+    expect(displacement.state === "available" && displacement.leftOut!.text).toBe("Not compared, at 1 node: ux at node node:A, whose translations are stored with a unit in some cases and none in others (mm, no stated unit): a value with no stated unit is not comparable with one that has a unit, so no extreme is formed there; each is listed with its note in the Displacement Extremes table.");
   });
 });

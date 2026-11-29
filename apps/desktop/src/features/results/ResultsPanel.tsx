@@ -9,7 +9,7 @@ import { recordedTableLabel, type RecordedBinding } from "../../services/recorde
 import { KnownSemanticNotices } from "./KnownSemanticNotices";
 import { resultRowLabel } from "./knownSemanticLimitations";
 import { componentBodyNotice } from "./componentBody";
-import { hangerPreloadStanding } from "./hangerPreload";
+import { ResultQualifications } from "./ResultQualifications";
 import { retainedPrecisionStandingText } from "./retainedPrecisionStanding";
 import type { ReactNode } from "react";
 import { QuantityReadout, useDisplayQuantityResolver, type DisplaySourceQuantity } from "../display-units";
@@ -45,7 +45,7 @@ import {
 } from "./resultsNavigator";
 import { RotationGroupNote } from "./sectionRotationNote";
 import { sortResultRows, type ResultSortOrder } from "./resultSort";
-import { BreakableRef, ResultSortControl, ResultStandingDisclosure, ResultValueReadout, resultPageText, storedValueText } from "./resultTableParts";
+import { BreakableRef, ResultExactValueNote, ResultSortControl, ResultStandingDisclosure, ResultValueReadout, resultPageText, storedValueText } from "./resultTableParts";
 
 export const RESULT_PAGE_SIZE_OPTIONS = [50, 100, 200] as const;
 export const DEFAULT_RESULT_PAGE_SIZE = RESULT_PAGE_SIZE_OPTIONS[0];
@@ -446,8 +446,10 @@ function FullResultsPanel({
           ) : null}
           {health ? <NumericalHealthDetail health={health} resolveCauseLocation={resolveCauseLocation} onSelectCauseLocation={onSelectCauseLocation} onShowDiagnostic={onShowDiagnostic} /> : null}
           {headline}
+          {/* REQ-006: what qualifies the listed numbers stays in view, with or without a headline. */}
+          <ResultQualifications result={result as never} />
           <ResultStandingDisclosure fold={!recordedTableRead && route !== "unsupported" && !isRetainedRoute(route)} limitations={result.formulation_basis?.limitations?.length ?? null}>
-          <p className="result-standing" data-testid="numerical-result-standing">{recordedTableRead ? `${recordedTableLabel(recordedTableRead)}. ` : null}{route === "unsupported" ? "Unsupported numerical contract; historical values only. Needs recompute." : isRetainedRoute(route) ? retainedPrecisionStandingText(result) : route === "pressure_source" ? <StandingStatement lead={`${ordinarySolveLead(result, gatedState(health))} Producer recovery receipt: ${(result.source_block_recovery as {body:{status:string}}).body.status}.`} limitations={result.formulation_basis!.limitations} close="Current use is checked separately against the actual invocation and complete result evidence. Numerical checks do not establish engineering correctness." /> : <StandingStatement lead={numericalHealthLead(result, gatedState(health))} limitations={result.formulation_basis!.limitations} close="Numerical checks do not establish engineering correctness." />}{hangerPreloadStanding(result) ? ` ${hangerPreloadStanding(result)}` : null}</p>
+          <p className="result-standing" data-testid="numerical-result-standing">{recordedTableRead ? `${recordedTableLabel(recordedTableRead)}. ` : null}{route === "unsupported" ? "Unsupported numerical contract; historical values only. Needs recompute." : isRetainedRoute(route) ? retainedPrecisionStandingText(result) : route === "pressure_source" ? <StandingStatement lead={`${ordinarySolveLead(result, gatedState(health))} Producer recovery receipt: ${(result.source_block_recovery as {body:{status:string}}).body.status}.`} limitations={result.formulation_basis!.limitations} close="Current use is checked separately against the actual invocation and complete result evidence. Numerical checks do not establish engineering correctness." /> : <StandingStatement lead={numericalHealthLead(result, gatedState(health))} limitations={result.formulation_basis!.limitations} close="Numerical checks do not establish engineering correctness." />}</p>
           </ResultStandingDisclosure>
           {/* REQ-023: where no indicator is shown, the line standing in its place carries the boundary sentence once. */}
           {!health && route !== "unsupported" && !isRetainedRoute(route) ? <p data-testid="numerical-health-boundary">{BOUNDARY_SENTENCE}</p> : null}
@@ -527,6 +529,7 @@ function FullResultsPanel({
                   <h3>{group.title}</h3>
                   <RotationGroupNote group={group.title} result={result} />
                   <CsvExportControl tableLabel={`${group.title} results`} testId={`result-group-${group.title.toLowerCase()}-export-csv`} build={() => exportGroup(group.title)} />
+                  <ResultExactValueNote />
                   <table data-csv-export={resultGroupCsvKind(group.title)}>
                     <thead>
                       <tr>
@@ -535,7 +538,7 @@ function FullResultsPanel({
                         <th title="The load case or combination the row belongs to">Case</th>
                         <th>Location</th>
                         <th title="The coordinate frame the row's value is stated in, as the row states it">Frame</th>
-                        <th className="result-value-cell" title="Six significant digits, in the display units chosen; the exact stored value is in Entered source, and in each value's own title where a narrow pane leaves that column out">Value</th>
+                        <th className="result-value-cell" title="Six significant digits, in the display units chosen; the exact stored value is in Entered source">Value</th>
                         <th className="result-entered-col">Entered source</th>
                       </tr>
                     </thead>
@@ -909,6 +912,11 @@ function ResultDetail({ interpretation, result, recordedTableRead, exportEndpoin
         <DetailLine label="Family" value={interpretation.family} />
         <DetailLine label="Entity ref" value={interpretation.entity_ref} testId="selected-result-entity-ref" />
         <DetailLine label="Value" value={<SemanticResultQuantity result={result} recordedTableRead={recordedTableRead} id={interpretation.result_id} fallback={interpretation.value_label} />} />
+        {(() => {
+          // The exact value as stored, in its stored unit, whatever the display units (a stored -0 stays -0).
+          const row = result?.results.find((item) => item.id === interpretation.result_id);
+          return row ? <DetailLine label="Stored value" value={`${storedValueText(row.value)} ${row.unit}`} testId="selected-result-stored-value" /> : null;
+        })()}
         <DetailLine label="Component" value={interpretation.component} testId="selected-result-component" />
         <DetailLine label="Coordinate system" value={interpretation.coordinate_system} testId="selected-result-coordinate-system" />
         <DetailLine label="Location" value={interpretation.location} testId="selected-result-location" />

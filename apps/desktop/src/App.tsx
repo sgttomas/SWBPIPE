@@ -106,9 +106,9 @@ import { RenderedReportPanel, ReportPackageSaveStatus } from "./features/report/
 import { ReportOutputStatus } from "./features/report/ReportOutputStatus";
 import { ResultExportPanel } from "./features/result-export/ResultExportPanel";
 import { ResultsPanel } from "./features/results/ResultsPanel";
-import { SupportLoadSummaryPanel } from "./features/results/SupportLoadSummaryPanel";
+import { SupportLoadSummaryPanel, type SupportFocusCell } from "./features/results/SupportLoadSummaryPanel";
 import { StressRatioTablePanel } from "./features/results/StressRatioTablePanel";
-import { DisplacementExtremesPanel } from "./features/results/DisplacementExtremesPanel";
+import { DisplacementExtremesPanel, type DisplacementFocusCell } from "./features/results/DisplacementExtremesPanel";
 import { ResultsHeadline } from "./features/results/ResultsHeadline";
 import { WeightSummaryPanel } from "./features/results/WeightSummaryPanel";
 import { KeyResultsPanel } from "./features/results/KeyResultsPanel";
@@ -180,7 +180,9 @@ function AppSession() {
   };
   const [routingPanelContainer, setRoutingPanelContainer] = useState<HTMLDivElement | null>(null);
   // The headline's chosen support value: its support, case row and column, marked in the summary.
-  const [supportFocusCell, setSupportFocusCell] = useState<{ supportId: string; caseKey: string; column: string } | null>(null);
+  // The value a results headline's Show leads to, in the summary that lists it (a new object each time).
+  const [supportFocusCell, setSupportFocusCell] = useState<SupportFocusCell | null>(null);
+  const [nodeFocusCell, setNodeFocusCell] = useState<DisplacementFocusCell | null>(null);
   const {
     model,
     knowledge,
@@ -805,8 +807,8 @@ function AppSession() {
                     model={model}
                     result={result}
                     standing={viewportResultStanding}
-                    onSelectNode={(nodeId) => { const entity = resolveEntitySelection(model, nodeId); if (entity) handleSelectEntity(entity); }}
-                    onSelectSupport={(supportId, focus) => { setSupportFocusCell({ supportId, ...focus }); const entity = resolveEntitySelection(model, supportId); if (entity) handleSelectEntity(entity); }}
+                    onSelectNode={(nodeId, focus) => { setNodeFocusCell({ nodeId, ...focus }); const entity = resolveEntitySelection(model, nodeId); if (entity) handleSelectEntity(entity); }}
+                    onSelectSupport={(supportId, focus) => { setSupportFocusCell({ supportId, caseKey: focus.caseKey, column: focus.column, resultId: focus.resultId }); const entity = resolveEntitySelection(model, supportId); if (entity) handleSelectEntity(entity); }}
                   />
                 }
                 resolveCauseLocation={(location) => resolveLocatedCauseSelection(model, location)}
@@ -856,6 +858,7 @@ function AppSession() {
                   analysisRun={currentSolvedResult !== null && result === currentSolvedResult ? analysisRun : null}
                   standing={viewportResultStanding}
                   selectedNodeId={selection.type === "node" ? selection.id : null}
+                  focusCell={nodeFocusCell}
                   onSelectNode={(nodeId) => {
                     const entity = resolveEntitySelection(model, nodeId);
                     if (entity) handleSelectEntity(entity);

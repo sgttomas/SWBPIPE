@@ -1,13 +1,21 @@
 // PR 626 review findings 6, 7, 8 and 9: what the Results stage's first screen and the summaries a
 // headline leads to state beside their numbers.
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
+import type { DisplayQuantityRequest, DisplayQuantityResult } from "../../services/displayQuantityService";
+import { DisplayUnitsProvider } from "../display-units";
 import { overlayModel, overlayResult, row } from "../../test-support/resultOverlayFixtures";
 import type { MechanicsResult, PreviewModel } from "../../types";
 import { HANGER_LOAD_NOT_APPLIED_AS_PRELOAD } from "./hangerPreload";
 import { numericalHealthView, parseNumericalHealth, type ResultOverlayStanding } from "./numericalHealth";
 import { ResultsHeadline } from "./ResultsHeadline";
-import { ResultsPanel } from "./ResultsPanel";
+import { ResultsPanel, standaloneNumericalHealth } from "./ResultsPanel";
+import { rememberReceivedText } from "./resultReader";
+import { ResultValueReadout } from "./resultTableParts";
+import { largestSupportLoad } from "./resultsHeadlineValues";
+import { buildSupportLoadSummaries } from "./supportLoadSummary";
 import { SupportLoadSummaryPanel } from "./SupportLoadSummaryPanel";
 
 type Row = MechanicsResult["results"][number];
@@ -28,21 +36,73 @@ const preload = (field: string) => ({ diagnostic_id: `d:${field}`, code: HANGER_
 const result = { ...overlayResult(reactions), diagnostics: [preload("hanger.installed_load"), preload("hanger.cold_load")] } as unknown as MechanicsResult;
 
 describe("the first screen's support values", () => {
-  it("are labelled as global components, carry the rows' own sign convention, and show the hanger preload warning with them", () => {
+  it("are labelled as global components and carry their own row's sign convention", () => {
     render(<ResultsHeadline model={model()} result={result} standing={standing} />);
     expect(screen.getByTestId("results-headline-support-force").querySelector("dt")!.textContent).toBe("Support force, largest global component");
     expect(screen.getByTestId("results-headline-displacement").querySelector("dt")!.textContent).toBe("Displacement, largest global component");
-    expect(screen.getByTestId("results-headline-support-force-sign").textContent).toBe(` Sign, as the rows state it: ${SIGN}.`);
-    expect(screen.getByTestId("results-headline-hanger-preload").textContent).toBe(
-      "Spring hanger loads are not applied as preload: support:SH-1 (installed and cold load); results treat each hanger as a linear spring from zero load.");
+    expect(screen.getByTestId("results-headline-support-force-sign").textContent).toBe(` Sign, as its row states it: ${SIGN}.`);
     expect(screen.getByTestId("results-headline-basis").textContent).toContain("not the resultant");
+  });
+
+  // Second-round review item A: the convention shown is the winning row's own, never another row's
+  // at the same support. The row shapes are the reference fixture's: an operating case's reactions,
+  // and a result-state subtraction (operating minus sustained) whose row says it is a difference of
+  // solved states, not an equilibrium state. Values are invented.
+  it("state the winning row's own words where it is a combination, not the support's first convention", () => {
+    const OPE = { ref_type: "load_case", ref_id: "load:L-OPE" } as const;
+    const EXP = { ref_type: "combination", ref_id: "combination:L-EXP" } as const;
+    const DIFFERENCE = "positive value follows explicit user result-state subtraction (minuend minus subtrahend) of matching source result sign conventions; a signed difference of solved states, not an equilibrium state";
+    const moment = (basis: typeof OPE | typeof EXP, value: number, sign: string, extra: Record<string, unknown> = {}) => row(`r:SH-1:Mz:${basis.ref_id}`, "support_reaction_component_v2", "support:SH-1", value, "N*m",
+      { basis_ref: basis, metadata: { component: "Mz", coordinate_system: "global", location: "node", basis: "invented", sign_convention: sign, ...extra } });
+    const theModel = { ...model(), combinations: [{ id: "combination:L-EXP", label: "Expansion", basis: "result_state_subtraction", terms: [], provenance: "invented" }] } as unknown as PreviewModel;
+    const health = (() => {
+      const parsed = parseNumericalHealth({ route: "generic", verdict_only: false, cases: [{ case_id: "load:L-OPE", state: "checks_passed", code: null, integrity_diagnostic_id: null, rcond: null, digits: null, conditioning_sensitive: false, causes: [] }],
+        combinations: [{ combination_id: "combination:L-EXP", state: "checks_passed", cases: ["load:L-OPE"], withheld: false }] });
+      return { eligible: true, health: numericalHealthView(parsed, { eligible: true, verdictHold: false }) } as ResultOverlayStanding;
+    })();
+    const rows = [moment(OPE, 10, SIGN), moment(EXP, -29, DIFFERENCE, { basis: "explicit_user_result_state_subtraction" })];
+    render(<ResultsHeadline model={theModel} result={overlayResult(rows)} standing={health} />);
+    expect(screen.getByTestId("results-headline-support-moment-case").textContent).toContain("L-EXP");
+    expect(screen.getByTestId("results-headline-support-moment-sign").textContent).toBe(` Sign, as its row states it: ${DIFFERENCE}.`);
+  });
+
+  it("state the convention of the committed C_SIGNED fixture's winning rows, each its own", () => {
+    const { request, envelope } = JSON.parse(readFileSync(resolve(__dirname, "../../../../../fixtures/results/skew_along_direction_combinations_preview.json"), "utf8"));
+    rememberReceivedText(envelope, JSON.stringify(envelope));
+    const health = standaloneNumericalHealth(envelope, null, request.model);
+    const fixtureStanding = { eligible: true, health } as ResultOverlayStanding;
+    render(<ResultsHeadline model={request.model} result={envelope} standing={fixtureStanding} />);
+    const summaries = buildSupportLoadSummaries({ model: request.model, result: envelope, standing: fixtureStanding });
+    for (const [group, testId] of [["force", "results-headline-support-force"], ["moment", "results-headline-support-moment"]] as const) {
+      const headline = largestSupportLoad(summaries, group);
+      expect(headline.state).toBe("available");
+      if (headline.state !== "available") continue;
+      const winner = (envelope as MechanicsResult).results.find((item) => item.id === headline.value.resultId)!;
+      expect(winner.basis_ref?.ref_id).toBe("C_SIGNED");
+      expect(screen.getByTestId(`${testId}-sign`).textContent).toBe(` Sign, as its row states it: ${winner.metadata!.sign_convention}.`);
+    }
+  });
+
+  // The headline states the number the summary's cell it leads to states: the stored unit by the
+  // display rule, whatever the session's display units.
+  it("state the value in the stored unit under SI display units, as the summary's cell does", async () => {
+    const converter = async (requests: DisplayQuantityRequest[]): Promise<DisplayQuantityResult[]> =>
+      requests.map((request) => ({ id: request.id, status: "converted", value: Number(request.value) * 1000, unit: request.to_unit }));
+    render(<DisplayUnitsProvider initialPreference="SI" converter={converter}>
+      <ResultsHeadline model={model()} result={result} standing={standing} />
+      <SupportLoadSummaryPanel model={model()} result={result} standing={standing} focusSupportId="support:SH-1" focusCell={{ supportId: "support:SH-1", caseKey: "load_case:load:L-1", column: "Fz" }} />
+      <span data-testid="converted-probe"><ResultValueReadout quantity={{ value: 1, unit: "N", dimension_id: "force" }} /></span>
+    </DisplayUnitsProvider>);
+    // Once the session's converter has answered (the probe converted), the headline still states the stored unit.
+    await waitFor(() => expect(screen.getByTestId("converted-probe").textContent).toContain("1000"));
+    expect(screen.getByTestId("results-headline-support-force-value").textContent).toBe("-661.6 N");
+    expect(screen.getByTestId("support-load-cell-load_case:load:L-1-Fz").textContent).toBe("-661.6 N");
   });
 
   it("state no sign convention the rows do not state", () => {
     const unsigned = overlayResult(reactions.map((item) => ({ ...item, metadata: { ...item.metadata!, sign_convention: undefined } })) as unknown as Row[]);
     render(<ResultsHeadline model={model()} result={unsigned} standing={standing} />);
     expect(screen.queryByTestId("results-headline-support-force-sign")).toBeNull();
-    expect(screen.queryByTestId("results-headline-hanger-preload")).toBeNull();
   });
 });
 
