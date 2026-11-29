@@ -91,7 +91,7 @@ export function PropertyInspector({
   onQueueIntent: (intent: EditorOperationIntent) => void;
   /** Queues a batch for batch review; the support configuration form queues a hanger's removal of a stored direction
    * with its configuration as one batch. */
-  onQueueBatch?: (batch: OperationBatch) => void | Promise<void>;
+  onQueueBatch?: (batch: OperationBatch) => void | Promise<unknown>;
   onValidateIntent?: (intent: EditorOperationIntent) => void;
   onApplyIntent?: (intent: EditorOperationIntent) => Promise<boolean>;
   /** Selects a resolved node or material reference through the host's ordinary selection route. Without it, references are text. */

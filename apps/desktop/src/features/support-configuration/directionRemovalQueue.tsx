@@ -27,7 +27,7 @@ export const DIRECTION_REMOVAL_QUEUED_TEXT = "One batch of two changes was queue
 export const DIRECTION_REMOVAL_NO_BATCH_TEXT = "This support's stored direction and its new hanger configuration must be queued together as one batch, and batches cannot be queued from here; nothing was queued.";
 
 /** A form that can queue a batch. */
-export type BatchFormProps = RichFormProps & { onQueueBatch?: (batch: OperationBatch) => void | Promise<void> };
+export type BatchFormProps = RichFormProps & { onQueueBatch?: (batch: OperationBatch) => void | Promise<unknown> };
 
 export type DirectionRemovalRequest = {
   supportId: string;
