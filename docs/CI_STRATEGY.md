@@ -51,7 +51,8 @@ diff (`tools/software_workflow/documentation_ci.py plan`):
     then `npm run build:desktop`, which is `tsc -b && vite build`.
   - `Desktop host compile check` (`macos-26`, the product platform):
     `cargo check --locked --tests` of `apps/desktop/src-tauri`.
-  - `Every crate compile check` (ubuntu): `tools/ci/crate_check.py`. Every
+  - `Every crate compile check` (`macos-26`, the macOS release baseline, so
+    macOS-only code is compiled too): `tools/ci/crate_check.py`. Every
     Cargo manifest git tracks outside `execution/`, but the desktop host's, is a
     root on every product-route run: `cargo check --locked --all-targets`
     against its own lock file, then once more with each `required-features` set
@@ -62,7 +63,13 @@ diff (`tools/software_workflow/documentation_ci.py plan`):
 
   The three build jobs check out the tree without `execution/` and without
   document-route Markdown (`documentation_ci.BUILD_SPARSE_CHECKOUT`:
-  `/*`, `!/execution/`, `!/docs/**/*.md`, `!/*.md`). So neither kind can be a
+  `/*`, `!/execution/`, `!/docs/**/*.md`, `!/*.md`,
+  `/docs/THIRD_PARTY_NOTICES.md`). The one named exception
+  (`documentation_ci.BUILD_INPUT_DOCUMENTS`) is `docs/THIRD_PARTY_NOTICES.md`,
+  which the application bundle ships (`tools/agent_supplier_bundle.py`): it
+  takes the product route and the build checkout keeps it. No `harness` job
+  validates the supplier inputs themselves, since the bundling step needs the
+  supplier binary. So neither kind can be a
   build input, by construction: a build that came to read such a file fails in
   the pull request that adds the reader, which changes code and so takes the
   product route. `test_documentation_ci.py` has Git apply the patterns to an
@@ -70,8 +77,9 @@ diff (`tools/software_workflow/documentation_ci.py plan`):
   calls document files; `test_hosted_ci_workflows.py` holds each build job to
   the patterns. A file found to need such a read is not re-included silently:
   Agent 0 decides whether it moves or is named as an exception. Nothing else
-  infers what the build reads. The nightly full suite keeps a whole checkout,
-  since its tests read documents.
+  infers what the build reads. The nightly's own jobs check out the whole tree,
+  since its tests read documents; the product workflow it calls checks out
+  without `execution/`, as before.
 
 **The safety scans** (`tools/ci/repository_checks.py`), one list that the hosted
 jobs and an agent's local run share:
@@ -704,6 +712,8 @@ jobs:
   (`nightly_report.FULL_RUN_JOBS`: the suite, the regressions and the five
   Windows workflows), succeeded. A skipped or missing result is not a pass.
 
+The product workflow's aggregate requires the broad browser matrix to have
+succeeded on these events, so a skipped matrix cannot leave the suite green.
 The run does not reuse or record verified results.
 
 Every scheduled run runs every job, whatever ran before; a dispatch does the
@@ -724,9 +734,10 @@ main / …`, `Repository regressions`, the Windows jobs,
 The report is made outside the workflows it reports on, by
 `.github/workflows/main-watch.yml`, which reconciles rather than reacts. It
 runs when a run of `governance-harness` or `nightly-full-ci` completes (a
-`workflow_run` event, from a run of `main`), every hour at minute 23, and by
-dispatch. A `workflow_run` or scheduled workflow runs the file and code of the
-default branch, so no reported run's code holds `issues: write`, which this
+`workflow_run` event, from a run of `main`) and every hour at minute 23. It
+has no other trigger: a `workflow_run` or scheduled workflow runs the file and
+code of the default branch, while a dispatch could run another ref with this
+job's permission. So no reported run's code holds `issues: write`, which this
 job alone has.
 
 Each run (`tools/software_workflow/nightly_report.py reconcile`) does not report

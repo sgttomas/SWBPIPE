@@ -15,6 +15,7 @@ import nightly_report
 A, B = "a" * 40, "b" * 40
 ROOT = Path(__file__).resolve().parents[2]
 REPO = "o/r"
+BOT = {"login": "github-actions[bot]"}
 NOW = datetime(2026, 12, 1, 12, 0, tzinfo=timezone.utc)
 TIMED_OUT = [{"annotation_level": "failure", "message": "The job has exceeded the maximum execution time of 1h30m0s"}]
 CANCELLED = [{"annotation_level": "failure", "message": "The operation was canceled."}]
@@ -87,11 +88,11 @@ class History:
             self.writes.append((path, payload))
             if path.endswith("/issues"):
                 created = {"number": 100 + len(self.writes), "state": "open", "body": payload["body"],
-                           "labels": [{"name": name} for name in payload["labels"]]}
+                           "labels": [{"name": name} for name in payload["labels"]], "user": BOT}
                 self.issues.append(created)
                 return created
             number = int(path.split("/issues/")[1].split("/")[0])
-            self.comments.setdefault(number, []).append({"body": payload["body"]})
+            self.comments.setdefault(number, []).append({"body": payload["body"], "user": BOT})
             return {"id": 1}
         self.reads.append(path)
         url = urlsplit(path)
@@ -132,10 +133,15 @@ def reconcile(monkeypatch, history):
     return nightly_report.reconcile(REPO, NOW)
 
 
-def commit_issue(number, sha, state="open", closed=None, runs=()):
-    body = "\n".join([nightly_report.marker(sha), *(nightly_report.run_marker(*key) for key in runs), "", "text"])
+def commit_issue(number, sha, state="open", closed=None, runs=(), user=BOT):
+    """An issue for commit `sha`, written as the reporter writes one: the commit marker, then the run marker."""
+    body = "\n".join([nightly_report.marker(sha), *(nightly_report.run_marker(*key) for key in runs[:1]), "", "text"])
     return {"number": number, "state": state, "labels": [{"name": "nightly"}], "body": body, "closed_at": closed,
-            "updated_at": closed or at(1)}
+            "updated_at": closed or at(1), "user": user}
+
+
+def comment(sha, key, user=BOT):
+    return {"body": f"{nightly_report.marker(sha)}\n{nightly_report.run_marker(*key)}\n\ntext", "user": user}
 
 
 def test_three_failures_at_one_commit_are_all_reported_to_its_one_issue(monkeypatch):
@@ -216,8 +222,7 @@ def test_a_closed_issue_is_not_disturbed_by_older_runs_and_a_later_failure_opens
 
 def test_a_report_recorded_in_a_comment_is_not_repeated_and_an_open_issue_takes_new_failures(monkeypatch):
     issue = commit_issue(60, A)
-    history = History(runs=[run(30, finished=5), run(31, finished=2)], issues=[issue],
-                      comments={60: [{"body": f"earlier\n{nightly_report.run_marker(30, 1)}"}]})
+    history = History(runs=[run(30, finished=5), run(31, finished=2)], issues=[issue], comments={60: [comment(A, (30, 1))]})
     reconcile(monkeypatch, history)
     assert [path for path, _ in history.writes] == ["/repos/o/r/issues/60/comments"]
     assert nightly_report.run_marker(31, 1) in history.writes[0][1]["body"]
@@ -323,3 +328,34 @@ def test_the_merged_pull_request_is_the_one_whose_merge_commit_is_the_head():
         assert nightly_report.merged_pull_request(none, A) is None
 
 
+
+
+@pytest.mark.parametrize("writing", [
+    # Round-3 finding T4: a marker counts only where the reporter wrote it, in place, in its commit's issue.
+    {"body": f"See {nightly_report.run_marker(30, 1)} above.", "user": {"login": "someone"}},
+    comment(A, (30, 1), user={"login": "someone"}),
+    {"body": f"text\n{nightly_report.marker(A)}\n{nightly_report.run_marker(30, 1)}", "user": BOT},
+    {"body": f"{nightly_report.marker(A)}\nprose {nightly_report.run_marker(30, 1)}", "user": BOT},
+    comment(B, (30, 1)),
+    {"body": None, "user": BOT},
+])
+def test_a_marker_anywhere_but_the_reporter_s_own_record_leaves_the_failure_outstanding(monkeypatch, writing):
+    history = History(runs=[run(30, finished=5)], issues=[commit_issue(60, A)], comments={60: [writing]})
+    reconcile(monkeypatch, history)
+    [(path, payload)] = history.writes
+    assert path == "/repos/o/r/issues/60/comments" and nightly_report.run_marker(30, 1) in payload["body"]
+
+
+def test_a_marker_in_another_commit_s_issue_or_an_issue_by_someone_else_does_not_count(monkeypatch):
+    # The reporter's own record of commit A's run, but in commit B's issue.
+    history = History(runs=[run(30, finished=5)], issues=[commit_issue(61, B)], comments={61: [comment(A, (30, 1))]})
+    reconcile(monkeypatch, history)
+    assert [path for path, _ in history.writes] == ["/repos/o/r/issues"]
+    # An issue body with the markers in place, written by someone else.
+    history = History(runs=[run(30, finished=5)], issues=[commit_issue(62, A, runs=[(30, 1)], user={"login": "someone"})])
+    reconcile(monkeypatch, history)
+    assert [path for path, _ in history.writes] == ["/repos/o/r/issues/62/comments"]
+    # The reporter's own record in place counts, in the issue body as in a comment.
+    history = History(runs=[run(30, finished=5)], issues=[commit_issue(63, A, runs=[(30, 1)])])
+    reconcile(monkeypatch, history)
+    assert history.writes == []

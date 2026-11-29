@@ -258,10 +258,22 @@ def test_full_runs_of_main_reuse_the_product_workflow_and_carry_the_regressions(
         for step in job.get('steps', []):
             if str(step.get('uses', '')).startswith('actions/checkout@'):
                 assert 'sparse-checkout-cone-mode' not in step['with']
-    # The broad matrix runs on the full run's events and not on candidates.
-    matrix = workflow('piping-desktop-e2e.yml')['jobs']['browser-matrix']['if']
+    # The broad matrix runs on the full run's events, and the product workflow's aggregate requires its success
+    # there (round-3 finding T5): a skipped matrix cannot leave the full suite green.
+    import os
+    import subprocess
+    product_jobs = workflow('piping-desktop-e2e.yml')['jobs']
+    matrix = product_jobs['browser-matrix']['if']
+    aggregate = product_jobs['desktop-e2e']
+    assert 'browser-matrix' in aggregate['needs'] and aggregate['if'] == 'always()'
+    [gate] = [s for s in aggregate['steps'] if s.get('name') == 'Require the broad browser matrix on a full run']
+    assert gate['env'] == {'EVENT': '${{ github.event_name }}', 'RESULT': '${{ needs.browser-matrix.result }}'}
     for event in ('schedule', 'workflow_dispatch'):
-        assert f"'{event}'" not in matrix
+        assert expression(matrix, {'github.event_name': event, 'needs.selection.outputs.mode': 'full'})
+        for result in ('success', 'failure', 'cancelled', 'skipped', ''):
+            passed = subprocess.run(['bash', '-e', '-c', gate['run']], capture_output=True,
+                                    env={**os.environ, 'EVENT': event, 'RESULT': result}).returncode == 0
+            assert passed == (result == 'success'), (event, result)
     # The product workflow selects from the caller's event; it starts on nothing else.
     product = workflow('piping-desktop-e2e.yml')
     assert set(product['on']) == {'workflow_call', 'workflow_dispatch'}
@@ -290,7 +302,10 @@ def test_main_watch_reconciles_from_the_default_branch_and_is_the_only_writer():
     watch = workflow('main-watch.yml')
     names = {workflow(name)['name'] for name in ('governance-harness.yml', 'nightly-full-ci.yml')}
     assert watch['on']['workflow_run'] == {'workflows': sorted(names), 'types': ['completed']}
-    assert set(watch['on']) == {'workflow_run', 'schedule', 'workflow_dispatch'}
+    # Round-3 finding T6: no trigger that can run a ref other than the default branch (`workflow_dispatch`,
+    # `push`, `pull_request` and their kin run the selected or pushed ref); `workflow_run` and `schedule` run the
+    # default branch only.
+    assert set(watch['on']) == {'workflow_run', 'schedule'}
     assert watch['on']['schedule'] == [{'cron': '23 * * * *'}]
     assert set(watch['on']['workflow_run']['workflows']) == set(REPORT_KINDS)
     assert watch['permissions'] == {'contents': 'read'}
@@ -355,9 +370,10 @@ def test_python_gate_and_result_are_independent_of_cargo():
     assert aggregate['env']['PYTHON_MODE'] == '${{ needs.selection.outputs.python_mode }}'
     assert 'aggregate --suite piping-python --mode "$PYTHON_MODE"' in aggregate['run']
     # The sharded desktop job joins the aggregate (desktop suite sharding, 2026-10-22).
-    # The registered build's Rust tests join it for a registration-path candidate (docs/CI_STRATEGY.md).
+    # The registered build's Rust tests join it for a registration-path candidate (docs/CI_STRATEGY.md), and the
+    # broad browser matrix on a full run.
     assert set(jobs['desktop-e2e']['needs']) == {'selection', 'product', 'desktop', 'desktop-rust', 'numerical', 'python-product',
-                                                 'retained-registration'}
+                                                 'retained-registration', 'browser-matrix'}
 
 
 def test_selected_desktop_rust_tests_run_on_macos_and_gate_the_aggregate(tmp_path):

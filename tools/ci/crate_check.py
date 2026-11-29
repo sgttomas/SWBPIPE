@@ -5,7 +5,7 @@ Every Cargo manifest git tracks outside `execution/` is a root of its own, on ev
 `cargo check --locked --all-targets` against its own lock file, then once more for each set of
 `required-features` its targets declare. Nothing is selected from the diff, so no change can escape the check by
 reaching a crate in a way a selector did not foresee. The desktop host is the exception: the `desktop-rust` job
-checks it on macOS (`cargo check --locked --tests`), since its platform crates do not build on this job's Linux.
+checks it (`cargo check --locked --tests`).
 
     python3 tools/ci/crate_check.py [--run]
 

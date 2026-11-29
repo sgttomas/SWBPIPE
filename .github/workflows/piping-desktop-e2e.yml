@@ -585,7 +585,7 @@ jobs:
 
   desktop-e2e:
     name: Desktop E2E (source mode)
-    needs: [selection, product, desktop, desktop-rust, numerical, python-product, retained-registration]
+    needs: [selection, product, desktop, desktop-rust, numerical, python-product, retained-registration, browser-matrix]
     if: always()
     runs-on: ubuntu-latest
     steps:
@@ -625,6 +625,13 @@ jobs:
         run: |
           echo "retained-registration: required=$REGISTRATION result=$RESULT"
           if [ "$REGISTRATION" = true ]; then test "$RESULT" = success; else test "$REGISTRATION" = false && test "$RESULT" = skipped; fi
+      - name: Require the broad browser matrix on a full run
+        env:
+          EVENT: ${{ github.event_name }}
+          RESULT: ${{ needs.browser-matrix.result }}
+        run: |
+          echo "browser-matrix: event=$EVENT result=$RESULT"
+          if [ "$EVENT" = schedule ] || [ "$EVENT" = workflow_dispatch ]; then test "$RESULT" = success; else test "$RESULT" = skipped; fi
       - name: Download successful Python shard markers
         if: needs.selection.outputs.python_mode == 'full'
         uses: actions/download-artifact@v4

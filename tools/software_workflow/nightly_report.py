@@ -54,6 +54,9 @@ MAX_PAGES = 50
 MAX_JOB_PAGES = 5
 RETRY_DELAYS = (2, 5)  # seconds between attempts at a read
 RUN_MARKER = re.compile(r"<!-- nightly-run (\d+)/(\d+) -->")
+COMMIT_MARKER = re.compile(r"<!-- nightly-full-run ([0-9a-f]{40}|[0-9a-f]{64}) -->")
+# The identity of the workflow's GITHUB_TOKEN, which writes every report.
+REPORTER = "github-actions[bot]"
 
 
 def outcome(needs) -> tuple[bool, str]:
@@ -268,16 +271,32 @@ def nightly_issues(repository: str, since: datetime) -> list[dict]:
         if len(batch) < 100 or page >= MAX_PAGES:
             break
     for issue in issues:
-        texts = [issue.get("body") or ""]
+        writings = [issue]
         for page in count(1):
             batch = read(f"/repos/{repository}/issues/{issue['number']}/comments?per_page=100&page={page}")
             if not isinstance(batch, list):
                 raise ValueError("Malformed comment listing")
-            texts += [comment.get("body") or "" for comment in batch if isinstance(comment, dict)]
+            writings += [comment for comment in batch if isinstance(comment, dict)]
             if len(batch) < 100 or page >= MAX_PAGES:
                 break
-        issue["reported"] = {(int(run), int(number)) for body in texts for run, number in RUN_MARKER.findall(body)}
+        first = (issue.get("body") or "").split("\n")[0]
+        commit = COMMIT_MARKER.fullmatch(first)
+        # Only a record of this issue's own commit counts.
+        issue["reported"] = {key for writing in writings for key in [recorded(writing)]
+                             if key and commit and key[0] == commit.group(1)}
     return issues
+
+
+def recorded(writing: dict) -> tuple[str, int, int] | None:
+    """(commit, run, attempt) that an issue or comment records, only where the reporter wrote it: by the
+    workflow's own identity, with the commit marker on its first line and the run marker on its second, as
+    `render` writes them. A marker anywhere else, or by anyone else, records nothing."""
+    if ((writing.get("user") or {}).get("login") != REPORTER) or not isinstance(writing.get("body"), str):
+        return None
+    lines = writing["body"].split("\n")
+    commit = COMMIT_MARKER.fullmatch(lines[0]) if lines else None
+    run = RUN_MARKER.fullmatch(lines[1]) if len(lines) > 1 else None
+    return (commit.group(1), int(run.group(1)), int(run.group(2))) if commit and run else None
 
 
 def place(attempt: dict, issues: list[dict]) -> tuple[str, int | None]:
@@ -329,10 +348,11 @@ def reconcile(repository: str, now: datetime, server: str = "https://github.com"
     """Report every reportable attempt not yet recorded. Returns what was done, for the log and the tests."""
     since = window_start(repository, now)
     issues = nightly_issues(repository, since)
+    # An attempt counts as reported only where its commit's record says so (`recorded`).
     reported = set().union(*(issue["reported"] for issue in issues)) if issues else set()
     done = {"commented": [], "opened": [], "left_closed": []}
     pending = [attempt for attempt in watched_attempts(repository, since) if reportable(attempt, repository)
-               and (int(attempt["id"]), int(attempt.get("run_attempt", 1))) not in reported]
+               and (attempt["head_sha"], int(attempt["id"]), int(attempt.get("run_attempt", 1))) not in reported]
     for attempt in sorted(pending, key=lambda entry: (moment(entry["updated_at"]), entry["id"], entry.get("run_attempt", 1))):
         key = (int(attempt["id"]), int(attempt.get("run_attempt", 1)))
         action, number = place(attempt, issues)
@@ -347,9 +367,9 @@ def reconcile(repository: str, now: datetime, server: str = "https://github.com"
             created = api("POST", f"/repos/{repository}/issues", {"title": title, "body": body, "labels": [LABEL]})
             if not isinstance(created, dict) or LABEL not in label_names(created):
                 raise RuntimeError(f"The issue was created without the {LABEL} label")
-            issues.append({**created, "state": "open", "body": body, "reported": {key}})
+            issues.append({**created, "state": "open", "body": body, "reported": {(sha, *key)}})
             done["opened"].append((key, created.get("number")))
-        reported.add(key)
+        reported.add((sha, *key))
     return done
 
 

@@ -34,7 +34,12 @@ DECLARATIVE_SUFFIXES = (".md", ".yaml", ".yml", ".json", ".csv", ".txt", ".sha25
 # (non-cone sparse-checkout patterns, in gitignore syntax). tests/test_hosted_ci_workflows.py holds the
 # workflow's build jobs to these patterns, and test_documentation_ci.py holds the patterns to the rule.
 DOCUMENT_ROOT = "docs/"
-BUILD_SPARSE_CHECKOUT = ("/*", "!/execution/", "!/docs/**/*.md", "!/*.md")
+# Named exceptions: Markdown under docs/ that a build reads. It takes the product route, and the build
+# checkout keeps it. docs/THIRD_PARTY_NOTICES.md ships in the application bundle
+# (tools/agent_supplier_bundle.py, run by tools/release/build_signed_app.py).
+BUILD_INPUT_DOCUMENTS = ("docs/THIRD_PARTY_NOTICES.md",)
+BUILD_SPARSE_CHECKOUT = ("/*", "!/execution/", "!/docs/**/*.md", "!/*.md",
+                         *(f"/{path}" for path in BUILD_INPUT_DOCUMENTS))
 # Content checks are selected at their actual document-reading boundary. They
 # need no Rust session authorities; pytest runs without the product conftest.
 # Keys are exact paths or, ending in "/", directory prefixes.
@@ -58,7 +63,8 @@ def safe_path(path: str) -> bool:
 
 def document_markdown(path: str) -> bool:
     """Markdown under `docs/` or at the repository root: the only Markdown the document route takes."""
-    return path.endswith(".md") and (path.startswith(DOCUMENT_ROOT) or "/" not in path)
+    return (path.endswith(".md") and (path.startswith(DOCUMENT_ROOT) or "/" not in path)
+            and path not in BUILD_INPUT_DOCUMENTS)
 
 
 def changes(root: Path, merge_base: str, head: str) -> dict[str, tuple[str, str, str]]:

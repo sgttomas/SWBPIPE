@@ -73,7 +73,9 @@ def test_markdown_and_specifications_over_several_commits_take_the_document_rout
 
 @pytest.mark.parametrize("path, mode", [
     ("README.md", "documentation"), ("AGENTS.md", "documentation"), ("docs/note.md", "documentation"),
-    ("docs/sub/deep.md", "documentation"), ("docs/THIRD_PARTY_NOTICES.md", "documentation"),
+    ("docs/sub/deep.md", "documentation"),
+    # The named exception: a notice the application bundles is a build input (round-3 finding T2/T8).
+    ("docs/THIRD_PARTY_NOTICES.md", "product"),
     # Markdown anywhere else takes the product route, whatever reads it or does not.
     ("tools/x/README.md", "product"), ("validation/hand_calcs/notes.md", "product"), ("apps/desktop/SMOKE.md", "product"),
     ("core/crate/README.md", "product"), (".github/ISSUE_TEMPLATE/README.md", "product"),
@@ -140,6 +142,7 @@ def test_the_build_checkout_leaves_out_exactly_the_document_route_files(tmp_path
     carry: test_hosted_ci_workflows.py) and the route rule cannot drift apart. Git itself applies the patterns to an
     invented tree, and the files it leaves out are compared with those the rule calls document files."""
     paths = ["README.md", "AGENTS.md", "notes.txt", "docs/note.md", "docs/sub/deep.md", "docs/data.json", "docs/x.txt",
+             *docs.BUILD_INPUT_DOCUMENTS,
              "docs/third-party/LICENSE.txt", "tools/README.md", "apps/desktop/README.md", "core/crate/README.md",
              "core/crate/src/lib.rs", "validation/docs/note.md", "execution/PKG-01/ScopeOfWork.md",
              "execution/PKG-01/deliverable.yaml", ".github/workflows/x.yml", "src/README.md", "Cargo.toml"]
@@ -156,6 +159,10 @@ def test_the_build_checkout_leaves_out_exactly_the_document_route_files(tmp_path
     git(clone, "-c", "core.ignorecase=false", "checkout", "-q")
     absent = {path for path in paths if not (clone / path).exists()}
     assert absent == {path for path in paths if docs.declarative(path) or docs.document_markdown(path)}
+    # The named exceptions are kept in the build checkout and take the product route.
+    assert docs.BUILD_INPUT_DOCUMENTS == ("docs/THIRD_PARTY_NOTICES.md",)
+    for path in docs.BUILD_INPUT_DOCUMENTS:
+        assert (clone / path).exists() and not docs.document_markdown(path)
 
 
 @pytest.mark.parametrize("path", ["core/code.py", "docs/data.json", "docs/note.txt", ".github/workflows/x.yml"])

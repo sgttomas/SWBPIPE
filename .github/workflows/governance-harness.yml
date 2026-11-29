@@ -90,6 +90,7 @@ jobs:
             !/execution/
             !/docs/**/*.md
             !/*.md
+            /docs/THIRD_PARTY_NOTICES.md
           sparse-checkout-cone-mode: false
       # Node, the pinned Rust toolchain, the locked npm and Cargo dependencies and the WebAssembly engines; no browser.
       - uses: ./.github/actions/setup-piping-e2e
@@ -119,6 +120,7 @@ jobs:
             !/execution/
             !/docs/**/*.md
             !/*.md
+            /docs/THIRD_PARTY_NOTICES.md
           sparse-checkout-cone-mode: false
       - uses: dtolnay/rust-toolchain@1.97.1
       # The main-scoped dependency cache shared-build-cache.yml writes (docs/CI_STRATEGY.md, "Build caches").
@@ -133,7 +135,8 @@ jobs:
     name: Every crate compile check
     needs: changes
     if: needs.changes.outputs.mode == 'product'
-    runs-on: ubuntu-latest
+    # The macOS release baseline, the image of the desktop host job: macOS-only code is compiled too.
+    runs-on: macos-26
     timeout-minutes: 45
     env:
       CARGO_INCREMENTAL: '0'
@@ -150,6 +153,7 @@ jobs:
             !/execution/
             !/docs/**/*.md
             !/*.md
+            /docs/THIRD_PARTY_NOTICES.md
           sparse-checkout-cone-mode: false
       - uses: dtolnay/rust-toolchain@1.97.1
       - name: Restore the crate-check build dependencies
