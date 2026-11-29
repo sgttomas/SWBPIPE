@@ -258,21 +258,22 @@ for RS-R1. RS-R1's `eccentric_offset` is entered in mm, in global axes, as its r
 
 ## 6. Supports
 
-All supports are axis-aligned and carry no authored direction.
+All supports are axis-aligned and carry no authored direction. A nonlinear support and a variable
+spring hold no linear restraint: each acts on the one degree of freedom its data name.
 
 | Support | Node | Family | Data | Why here |
 |---|---|---|---|---|
 | RS-A | RS-010 | `anchor` | all six DOF | Nozzle A |
 | RS-B | RS-210 | `anchor` | all six DOF | Nozzle B |
 | RS-C | RS-230 | `anchor` | all six DOF | Nozzle C; seismic anchor movement point |
-| RS-FR1V | RS-060 | `nonlinear` | `one_way`, UZ, initial state active, active on positive reaction (a resting support); in the fixture an interim linear `vertical_support` UZ (§10) | The first rest after nozzle A. It carries the valve run, stays loaded when hot, and is the normal-force source for RS-FR1 |
-| RS-FR1 | RS-060 | `nonlinear` | `friction`, UX (axial), μ 0.30 (invented), `initial_state` `sticking`, normal reaction from RS-FR1V UZ | Friction at a rest that stays loaded when hot resists the first run's thermal growth, and that resistance shows at nozzle A |
+| RS-FR1V | RS-060 | `nonlinear` | no restraint; `one_way`, UZ, initial state active, active on positive reaction (a resting support); in the fixture an interim linear `vertical_support` UZ (§10) | The first rest after nozzle A. It carries the valve run, stays loaded when hot, and is the normal-force source for RS-FR1 |
+| RS-FR1 | RS-060 | `nonlinear` | no restraint; `friction`, UX (axial), μ 0.30 (invented), `initial_state` `sticking`, normal reaction from RS-FR1V UZ | Friction at a rest that stays loaded when hot resists the first run's thermal growth, and that resistance shows at nozzle A |
 | RS-G3 | RS-060 | `guide` | UY | Takes the header's lateral thrust off nozzle A: the header grows about 67 mm toward the riser, and the riser carries that movement into the first run as sideways bending |
 | RS-VS1 | RS-080 | `variable_spring_hanger` | no restraint; hanger stiffness UZ 40 kN/m; installed and cold load 7.2 kN, hot load 7.1 kN, travel range 50 mm (all invented); `mechanics_consumption` `linear_spring_primitive_user_stiffness` | The riser grows upward, which rules out a rigid support; the spring carries the riser |
-| RS-LO1 | RS-100 | `nonlinear` | `lift_off`, UZ, initial state active, contact on positive reaction | A rack rest 3 m from the riser top. The riser's growth can lift the pipe off it when hot; whether it lifts is a solve result, not claimed |
+| RS-LO1 | RS-100 | `nonlinear` | no restraint; `lift_off`, UZ, initial state active, contact on positive reaction | A rack rest 3 m from the riser top. The riser's growth can lift the pipe off it when hot; whether it lifts is a solve result, not claimed |
 | RS-SN1 | RS-110 | `snubber` | UX, rigid | Dynamic-only lateral restraint on the rack, where no lateral restraint exists |
 | RS-CE1 | RS-120 | `constant_effort_support` | UZ; `constant_load` 9.3 kN (invented input); travel range 50 mm (invented) | Mid-rack between the riser and the tee, where both the riser's and the branch's growth lift the header. A rigid rest here would unload when hot; a constant force carries the header through its travel |
-| RS-G1 | RS-120 | `nonlinear` | `gap`, UX, initial state inactive, closes on positive displacement, gap 5 mm | A one-sided lateral stop, 5 mm clear on the +X side. It limits sway under wind and X seismic and leaves the header free to move axially. It acts on one side only, because two gap records on one degree of freedom are not usable today |
+| RS-G1 | RS-120 | `nonlinear` | no restraint; `gap`, UX, initial state inactive, closes on positive displacement, gap 5 mm | A one-sided lateral stop, 5 mm clear on the +X side. It limits sway under wind and X seismic and leaves the header free to move axially. It acts on one side only, because two gap records on one degree of freedom are not usable today |
 | RS-VS2 | RS-140 | `variable_spring_hanger` | no restraint; hanger stiffness UZ 40 kN/m; installed and cold load 7.4 kN, hot load 7.0 kN, travel range 50 mm (all invented); `mechanics_consumption` `linear_spring_primitive_user_stiffness` | The branch is a rigid strut from nozzle C to the header, and its growth lifts the tee. A rigid rest here would either lift off and hand its load to nozzle C or hold the header down; the spring carries the header as it rises |
 | RS-G2 | RS-170 | `guide` | UX, UZ | Guides the reduced run ahead of EJ1 |
 | RS-V200 | RS-200 | `vertical_support` | UZ | Carries the run beyond EJ1. The tied joint beside nozzle B isolates the nozzle from lateral movement and carries its own pressure thrust |
@@ -293,6 +294,8 @@ restraint, in every case that does not hold it (§8.3). Support creation require
 constant-effort support's hanger to carry a hanger type, a source reference and a positive
 travel range or movement limit, so RS-CE1 carries an invented travel range of 50 mm: review
 metadata, which the solve compares with the computed movement and does not otherwise consume.
+Each hanger's `hanger_type` is its support's family, and, as §2 states, its `source_reference`
+cites `invented user value, DEL-09-01`.
 A `variable_spring_hanger` must carry entered installed, cold and hot loads and a travel range
 or movement limit (`SPRING_HANGER_LOAD_MISSING`, `SPRING_HANGER_TRAVEL_MISSING`). The
 intended system applies each spring's cold load as its preload; until the preload law of
