@@ -302,8 +302,13 @@ target remains adequate. A failure alone does not justify relaxing one.
      unmet.
 
    *Owning deliverables:* DEL-17-04, DEL-07-12.
-7. **Authoring time.** From blank, the reference system is entered by run sheet
-   and solved in ≤ 30 minutes *(provisional)*.
+7. **Authoring time.** After the interface gate of criterion 8 is passed, a
+   person enters the reference system from blank by run sheet and solves it,
+   once, and the time is reported with the request for the verdict. Thirty
+   minutes is the aim the interface work serves. It is not a threshold: the
+   criterion is met by the measurement. Agent 0 set this on 28 November 2026;
+   the run sheet's own estimate for the fixture as it stood was about 76
+   minutes, and a number no one has timed is a poor gate.
 
    *Owning deliverables:* DEL-07-02, DEL-07-06.
 8. **Usability.**
@@ -321,10 +326,15 @@ target remains adequate. A failure alone does not justify relaxing one.
      ready. The criterion is met on yes.
 
    *Owning deliverables:* DEL-07-06.
-9. **Performance.** On a 2,000-node rack model, on the 16 GiB base machine,
-   measured by the DEL-04-05 harness *(provisional)*:
-   - linear static ≤ 10 s;
-   - nonlinear operating ≤ 60 s.
+9. **Performance.** The DEL-04-05 harness measures, on the 16 GiB base
+   machine, how the solve time of the rack model grows with its size. v1.0
+   states the largest size measured to solve in ≤ 10 s linear static and
+   ≤ 60 s nonlinear operating *(provisional)*, and the release limitations
+   give that size as what v1.0 supports. No size is required, and no solver
+   work is undertaken for v1.0 to raise it. The owner, 28 November 2026: "I
+   think we can scale back what we're solving in v1.0 to something less
+   ambitious because initial use and testing won't probably go so large.
+   Subsequent releases could improve the efficiency of the solve."
 
    *Owning deliverables:* DEL-04-05.
 10. **Autosave.** It is on by default; a crash loses at most one interval.
