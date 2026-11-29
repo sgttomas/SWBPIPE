@@ -166,10 +166,9 @@ whoever integrates the affected work. Whoever owns a result owns its repair.
 **An independent review** is made by an agent that did not write the work and
 examines the artifacts and what governs them directly, not the author's
 account. It says what it read and what it did not. It is the oversight of a
-pull request: every PR that changes product code, reference data, a schema, a
-workflow or commitment text has one, and no agent approves its own work. The
-number of reviewers follows the owner's steering for the session and is one
-where the owner has not said. Each review is a fresh
+pull request: no agent approves its own work, and every PR is reviewed before
+it merges, as deeply as what it changes calls for. The owner's steering for
+the session says how many reviewers a review has. Each review is a fresh
 reviewer: a view of the work as it stands at that moment. One reading is
 enough when it answers the question. When a matter takes more rounds, give
 the next reviewer the earlier findings and what was done about them. Aim to
@@ -299,17 +298,20 @@ a wrong output or block the goal.
 Never rewrite fidelity copies, frozen snapshots or accepted evidence. How the work went (approval quotes, review rounds, retries, run IDs, check results) belongs in the PR description, which states what changed, why, what was checked and what remains open. Cite SHAs or hashes only where they pin something a result relies on. State a fact once and link to it.
 
 Use focused checks for ordinary changes. A change to numerical meaning,
-reference data, a stored format, permissions or export controls, or a
-destructive operation requires a targeted regression check and independent
-scrutiny, under the [proportionate-review delegation](#standing-delegation-to-help_human).
+reference data, persistence, permissions or export controls, or a destructive
+operation requires a targeted regression check and independent scrutiny, under
+the [proportionate-review delegation](#standing-delegation-to-help_human).
 Its reviewer runs the decisive comparison itself, at the reviewed commit, and
-does not rely on the author's record of it. A stored format here is a schema,
-a serialization, the project store, backup and autosave recovery, or MBF.
-Permissions and export controls are redaction, release admission, the command
-boundaries of the web view and of the embedded agent, the keychain and the
-release of a report package; report layout, wording and styling are not among
-them. An expected value is never changed to make a comparison pass, and a
-change to reference data is read by a reviewer who did not make it.
+does not rely on the author's record of it. What decides is the effect of the
+change, not the file it is in. Persistence includes a stored format, such as a
+schema, a serialization, the project store, backup and autosave recovery or
+MBF, and the behaviour of a durable write. Permissions and export controls
+include redaction, release admission, the command boundaries of the web view
+and of the embedded agent, an adapter's grant, the keychain and the release of
+a report package. A change to report layout, wording or styling that alters
+none of these is not such a change. An expected value is never changed to make
+a comparison pass, and a change to reference data is read by a reviewer who
+did not make it.
 Never change a result merely to silence a failure. Reuse applicable evidence;
 state unavailable checks and unresolved inputs explicitly.
 
@@ -333,17 +335,24 @@ merges:
   type-checks the product. It runs no test suite. DEL-10-04
   (`execution/PKG-10/DEL-10-04/ScopeOfWork.md`) defines it.
 - **Evidence by use.** The author uses the product in the way the change
-  bears on, and records in the PR the head commit, the commands, and the
-  outputs or captured screens. A numerical change is shown by running the
-  product on the reference models against the reference data. An interface
-  change is shown by captured screens, attached to the PR or kept in scratch
-  until it merges. Tests are written with the code and run where they help;
-  no suite has to be run for a PR to merge.
+  bears on, at the head commit, and records in the PR that commit, the
+  commands and what they showed, in a form that is safe to publish. A
+  numerical change is shown by running the product on the reference models
+  against the reference data, and an interface change by captured screens
+  attached to the PR. Evidence that the data boundary keeps private
+  (`docs/IP_AND_DATA_BOUNDARY.md`) is not put in the PR: the PR says that it
+  exists, and the author keeps it where the reviewer can read it until the PR
+  has merged. A change to governing text or records has no product use to
+  show; its PR names what was changed and its review. A Windows change
+  dispatches the hosted Windows workflows on its head. Tests may be written
+  with the code and run where they help; no suite has to be run for a PR to
+  merge.
 - **Independent review** of the change and of that evidence, as
   [How agents are organised](#how-agents-are-organised) provides.
 
 After a merge, `harness` runs again on `main`. The full suite runs on `main`
-every night, and when Agent 0 dispatches it after a batch of merges. A failure
+every night, unless `main` is unchanged since a full run that passed, and when
+Agent 0 dispatches it after a batch of merges. A failure
 of either opens an issue labelled `nightly`. What the nightly does not carry,
 such as pricing, the native smoke and the release-candidate sweep, runs for the
 release candidate or when an identified need calls for it.
@@ -365,8 +374,8 @@ Agent 0 coordinates the needed local jobs across all lanes within the wrapper's
 shared slot allowance, because direct jobs are invisible to the slot locks.
 Direct jobs finish before an AC-004 exclusive window begins, and nothing here
 bypasses the AC-004 supervisor's own refusal. Where that coordination cannot be
-kept, dispatch the hosted full suite. Broad selections run there, not on the
-host. Return to the wrapper when the guard is back.
+kept, dispatch the hosted full suite. Return to the wrapper when the guard is
+back.
 
 Pytest builds the Cargo binaries it needs unless prebuilt ones are supplied as
 `tests/conftest.py` describes (`core/serialization/canonical_json/README.md` for
@@ -431,30 +440,38 @@ duty. Agent 0 may arm GitHub auto-merge instead of merging by hand. It arms
 only after the review is done and the last push is made, against the reviewed
 head, and it disarms before any further push to the branch.
 
-**A failing `main` comes first.** An open issue labelled `nightly` means the
-build or the full suite failed on `main`. Agent 0 has it repaired, or reverts
-the change that caused it, before merging anything else; the PR that repairs it
-may merge. A failure that is not a fault in `main`, such as a runner outage, is
-closed with its reason.
+**A failing `main` comes first.** Before merging or arming, Agent 0 reads the
+open issues labelled `nightly` and the latest runs of `main`; the absence of an
+issue does not show that `main` passed. An open `nightly` issue means the build
+or the full suite failed on `main`. Agent 0 has it repaired, or reverts the
+change that caused it, before merging or arming anything else, and disarms
+every PR already armed; the PR that repairs it may merge. A failure that is not
+a fault in `main`, such as a runner outage, is closed with its reason. Agent 0
+acts on a failed run it sees itself and does not wait for the issue.
 
 **Conflicts and overlap.** `main` does not require an up-to-date branch. Agent 0
 decides the order in which PRs land. When a PR conflicts with `main`, Agent 0
-assigns the repair, to the PR's author where it is still at work, and the
-review covers what the repair changed. A PR that Git merges cleanly is not
-updated or run again because another PR changed the same file or deliverable.
-There is one exception. Where a change merged to `main` since the PR's base
-touched the same numerical, storage or permission module, the PR takes `main`,
-and the decisive comparison of its review is run again on the new head before
-it merges. Generated files are regenerated with their generators, never merged
-by hand.
+assigns the repair, usually to the PR's author, and the review covers what the
+repair changed. A PR that Git merges cleanly is not updated or run again
+because another PR changed the same file or deliverable, with two exceptions.
+Where a change merged to `main` since the PR's base touched the same numerical,
+storage or permission module, the PR takes `main`, and its independent reviewer
+runs the decisive comparison again on the new head before it merges. Open PRs
+that overlap in this way merge in turn: the later one stays unarmed until the
+earlier has landed and that comparison has been repeated. The Windows rule
+under [Build and verification](#build-and-verification) also stands. Generated
+files are regenerated with their generators, never merged by hand; Agent 0
+reads the resulting diff before merging, and a difference that requires
+independent review receives it.
 
 Agents working under that Agent 0's assignment report a PR ready to merge and
 wait for that Agent 0 to merge it. A Type 1 the owner started directly reports
 its PR ready to this project's Agent 0; where the owner works with it alone and
 no Agent 0 holds the project, it holds that perspective and merges under this
 grant. Explicit holds and reserved decisions apply: a PR under a hold or
-awaiting a reserved owner choice does not merge, and no PR built on it merges
-before it has. Pricing and independent numerical scrutiny bind to the exact
+awaiting a reserved owner choice, including the source revision or branch on
+which its re-verification runs, does not merge or take `main` under the rule
+above, and no PR built on it merges before it has. Pricing and independent numerical scrutiny bind to the exact
 source they examined. This grant excludes protection bypasses, history
 rewrites, force pushes, permission changes and releases. Use
 [Git conventions](#git-conventions) below.
