@@ -11821,6 +11821,10 @@ describe("Tier3 adversarial batch publication", () => {
     expect(saved!.editor_intents).toEqual([intent, null]);
     await waitFor(() => expect(screen.getByTestId("project-save")).toBeEnabled());
     act(() => nativeMenuCommand("file.open-local"));
+    // The saved null member cannot be queued again after reopening (requeue refuses it, below), so the save kept only
+    // its record and it stays at stake: the open asks first (DEL-07-11 REQ-006), and Discard goes ahead.
+    expect(await screen.findByTestId("unsaved-changes-enter-again")).toHaveTextContent("1 queued change cannot be queued again after reopening");
+    fireEvent.click(screen.getByTestId("unsaved-changes-discard"));
     await waitFor(() => expect(screen.getByTestId("retained-context-summary")).toHaveTextContent("2 retained operation records"));
     expect(screen.getByTestId("batch-review-summary")).toHaveTextContent("0 queued batches; 0 batches applied");
     expect(reviewControl("undo-session-model-edit")).toBeDisabled();

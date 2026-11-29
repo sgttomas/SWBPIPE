@@ -205,7 +205,12 @@ describe("VER-006: every replacing command and window close, in every state with
     const expected = await prepare();
     native(true);
     await act(async () => { await session.project.history.refreshStates(); });
-    const sheetRows = () => JSON.stringify(store.current().rows);
+    // The sheet's entered values, a cell's open editor counted with its row: the editor commits what it holds when
+    // it loses focus, which keeps the value (no loss), so typed text moving into the row is the same work.
+    const sheetRows = () => {
+      const editing = (store as { editing?: { current: { rowKey: string; column: string; text: string } | null } }).editing?.current ?? null;
+      return JSON.stringify(store.current().rows.map((row) => ({ key: row.key, values: { ...row.restored, ...row.edits, ...(editing?.rowKey === row.key ? { [editing.column]: editing.text } : {}) } })));
+    };
     const before = { edited: session.project.modelEdited, rows: sheetRows(), queued: session.operations.editorIntents.length, project: session.model.model!.project.id };
     for (const entry of ENTRY_POINTS) {
       const id = await entry.start();

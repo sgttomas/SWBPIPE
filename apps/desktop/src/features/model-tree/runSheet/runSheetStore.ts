@@ -35,6 +35,8 @@ export function useRunSheetStore(events: SessionEventChannel, modelIndex: ModelI
   const [state, setState] = useState<RunSheetState>(() => initialRunSheetState(projectId));
   const latest = useRef(state);
   const editing = useRef<RunSheetCellEdit | null>(null);
+  // The work at stake, recomputed only when the sheet's state or its open editor changes.
+  const workMemo = useRef<{ state: RunSheetState; editing: RunSheetCellEdit | null; lookup: RecordLookup; work: RunSheetWork } | null>(null);
   const publish = (next: RunSheetState) => {
     latest.current = next;
     setState(next);
@@ -52,7 +54,13 @@ export function useRunSheetStore(events: SessionEventChannel, modelIndex: ModelI
   const statuses = useMemo(() => reconcileRunSheet(state, lookup), [state, lookup]);
   return {
     editing,
-    work: () => runSheetWork(latest.current, latest.current === state ? statuses : reconcileRunSheet(latest.current, lookup), editing.current),
+    work: () => {
+      const memo = workMemo.current;
+      if (memo && memo.state === latest.current && memo.editing === editing.current && memo.lookup === lookup) return memo.work;
+      const work = runSheetWork(latest.current, latest.current === state ? statuses : reconcileRunSheet(latest.current, lookup), editing.current);
+      workMemo.current = { state: latest.current, editing: editing.current, lookup, work };
+      return work;
+    },
     state,
     current: () => latest.current,
     statuses,

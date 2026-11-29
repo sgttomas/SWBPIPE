@@ -630,10 +630,24 @@ export function useWorkspaceSession() {
   const queueRecordsRef = useRef<readonly object[]>([]);
   const writtenQueueRecords = useRef(new WeakSet<object>());
   const queuesAgainCache = useRef(new WeakMap<object, boolean>());
+  // A queued member that is not an object (a malformed import's `null`) is tracked by its place in
+  // its batch: one key object per place, which stands for the value it holds.
+  const memberSlots = useRef(new WeakMap<object, Array<{ value: unknown }>>());
+  const slotValues = useRef(new WeakMap<object, unknown>());
+  function memberKey(container: object, index: number, member: unknown): object {
+    if (member !== null && typeof member === "object") return member;
+    let slots = memberSlots.current.get(container);
+    if (!slots) { slots = []; memberSlots.current.set(container, slots); }
+    if (!slots[index] || slots[index].value !== member) {
+      slots[index] = { value: member };
+      slotValues.current.set(slots[index], member);
+    }
+    return slots[index];
+  }
   function queuesAgain(record: object): boolean {
     let known = queuesAgainCache.current.get(record);
     if (known === undefined) {
-      known = queuesAgainAfterReopen(record);
+      known = queuesAgainAfterReopen(slotValues.current.has(record) ? slotValues.current.get(record) : record);
       queuesAgainCache.current.set(record, known);
     }
     return known;
@@ -669,7 +683,10 @@ export function useWorkspaceSession() {
   }
   /** What a write carried of the queue, taken from the value it wrote (`combinedContext`'s source). */
   function carriedQueueRecords(intents: readonly EditorOperationIntent[], batches: readonly QueuedBatch[]): object[] {
-    return [...intents, ...batches.filter((entry) => !entry.retired).flatMap((entry) => entry.batch.operations)] as object[];
+    return [
+      ...intents.map((intent, index) => memberKey(intents, index, intent)),
+      ...batches.filter((entry) => !entry.retired).flatMap((entry) => (entry.batch.operations as unknown[]).map((operation, index) => memberKey(entry, index, operation)))
+    ];
   }
   /** A verified write that stored exactly the records it carried marks them written, at the point it
    * is known to have landed; the counts are for the save's sentence. */
@@ -6136,8 +6153,7 @@ export function useWorkspaceSession() {
   });
   // What the last landed save of this project session did not keep, said beside the save's status
   // in the toolbar on every stage, for as long as it is true; and an open's own status while it runs.
-  const unappliedNow = unappliedWork();
-  const saveStatusNote = lastSaveGeneration === projectSessionGeneration ? notInSaveSentence(unappliedNow) || null : null;
+  const saveStatusNote = lastSaveGeneration === projectSessionGeneration ? notInSaveSentence(unappliedWork()) || null : null;
   const openingStatus = projectOperation === "opening" ? projectMessage : null;
 
   // D5 slice 2: the autosave timer, its settings and status line, and the
