@@ -13,8 +13,8 @@
  *   of the two exclusions. Each with its report input and its document's summary.
  * - `witness_run_records.json`: for each standing witness (`reportStandingWitness.test.tsx`) and
  *   the pressure-free Timoshenko render request (`pf_timoshenko_not_eligible/`,
- *   `timoshenkoReportAnyStanding.app.test.tsx`), the members of its run record the result
- *   document's base reads. A standing witness's record built here is shown to be the witness's by
+ *   `timoshenkoReportAnyStanding.app.test.tsx`), its run record, whole but for the row-scale
+ *   `result_refs`, whose count is given. A standing witness's record built here is shown to be the witness's by
  *   its committed canonical SHA-256 (`<name>.package.json`, `run_record_sha256`); the Timoshenko
  *   request commits no record hash, so its record is shown to be the request's by the derivative
  *   hash its admission binds, which the record's run hashes enter.
@@ -209,25 +209,19 @@ describe("report by handle vectors (DEL-08-01)", () => {
     expect((await documentSummary(pfSession)).derivative_sha256).toBe(pf.input.pf_timoshenko.admission.derivative_sha256);
     sessions.push([pf.shape, pfSession, null]);
     for (const [shape, session, runRecordSha256] of sessions) {
-      const run = session.analysisRun.analysis_run;
+      // The whole record but its row-scale `result_refs` (about 1.5 KB a row), with their count.
+      const { result_refs: resultRefs, ...run } = session.analysisRun.analysis_run;
       witnesses.push({
         shape,
         run_record_sha256: runRecordSha256,
-        analysis_run: {
-          run_id: run.run_id,
-          diagnostics: run.diagnostics,
-          load_basis_refs: run.load_basis_refs,
-          hashes: run.hashes,
-          analysis_status: run.analysis_status,
-          professional_boundary: run.professional_boundary,
-          reproducibility: { input_manifest_refs: run.reproducibility.input_manifest_refs, input_manifest_hashes: run.reproducibility.input_manifest_hashes }
-        }
+        result_refs_count: resultRefs.length,
+        run_record_without_result_refs: { ...session.analysisRun, analysis_run: run }
       });
     }
     files.push(["witness_run_records.json", {
       schema_version: "1.0.0",
       generator: GENERATOR,
-      description: "DEL-08-01 report by handle: for each report standing witness and the pressure-free Timoshenko render request, the members of the run record the desktop builds for it that the result document's base reads (and the input manifest it names): a standing witness's after the whole record's canonical SHA-256 was checked against its committed run_record_sha256 (run_record_sha256 here), the Timoshenko request's after its document's derivative hash was checked against the one its admission binds (run_record_sha256 null). Unit transport replay of committed producer bytes; job ids invented.",
+      description: "DEL-08-01 report by handle: for each report standing witness and the pressure-free Timoshenko render request, the run record the desktop builds for it, whole but for its result_refs (whose count is given): a standing witness's after the whole record's canonical SHA-256 was checked against its committed run_record_sha256 (run_record_sha256 here), the Timoshenko request's after its document's derivative hash was checked against the one its admission binds (run_record_sha256 null). Unit transport replay of committed producer bytes; job ids invented.",
       name: "witness_run_records",
       witnesses
     }]);

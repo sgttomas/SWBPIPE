@@ -898,10 +898,25 @@ struct Run {
     document_sha256: Option<String>,
 }
 
-/// The run record header the document base reads, restated from a committed
-/// document's own members (the requests carry the document, not the record):
-/// the run, the source's diagnostics, the load bases, the run hashes, the
-/// statuses and the boundary, with the input manifest it names.
+/// The result references a run record states for `source`'s rows: each
+/// row's reference and its one row checksum, as the record builder writes
+/// them (`buildAnalysisRunPreview`), without the members no check reads.
+fn result_refs_from_rows(source: &Value) -> Vec<Value> {
+    source["results"].as_array().unwrap().iter().map(|row| json!({
+        "result_ref": {"object_type": "Result", "ref": row["id"]},
+        "hash_refs": [{"algorithm": "sha256", "canonicalization": "openpipestress_jcs_ijson_v1", "payload_ref": {"object_type": "Result", "ref": row["id"]}, "payload_scope": "result_row", "value": digest(row).unwrap()}]
+    })).collect()
+}
+
+/// A run record restated from a committed document's own members, for the
+/// six witness requests, which carry the document and not the record: the
+/// run, the source's diagnostics, the load bases, the run hashes, the
+/// statuses and the boundary, with the record's version, model state, solver
+/// and semantic contract, the row references from the source rows and the
+/// input manifest it names. Every member the session checks read is made
+/// here to agree, so these six runs do not exercise the binding of the run
+/// record to the source and manifest; the runs that carry the record the
+/// desktop built do (`by_handle_c_the_facts_refuse_*`).
 fn run_record_from_document(document: &Value, source: &Value, manifest: &Value) -> Value {
     let e = &document["result_envelope"];
     let sha = digest(manifest).unwrap();
@@ -910,17 +925,39 @@ fn run_record_from_document(document: &Value, source: &Value, manifest: &Value) 
         let kind = reference["ref_type"].as_str().unwrap();
         json!({"object_type": if load_case && kind == "load_case" { "LoadCase" } else { kind }, "ref": reference["ref_id"]})
     };
-    json!({"analysis_run": {
+    let (route, _) = open_pipe_stress_result_export::reader_verdict::route(source).unwrap();
+    let solver = &manifest["solver_basis"];
+    json!({"schema_version": "0.3.0", "deliverable_id": "DEL-14-02", "analysis_run": {
         "run_id": e["run_ref"]["ref_id"],
+        "model_state_ref": {"object_type": "ModelState", "ref": format!("state:{}:preview", source["model_ref"].as_str().unwrap())},
+        "solver_version": {"solver_name": solver["solver_name"], "solver_version": solver["solver_version"], "build_ref": {"object_type": "ExternalReference", "ref": solver["solver_build_ref"]}},
         "diagnostics": source["diagnostics"].as_array().unwrap().iter().map(|d| json!({"source_annotation": d})).collect::<Vec<_>>(),
         "load_basis_refs": e["load_basis_refs"].as_array().unwrap().iter().map(|r| object(r, true)).collect::<Vec<_>>(),
-        "hashes": e["reproducibility"]["run_hashes"].as_array().unwrap().iter().map(|h| json!({
-            "algorithm": h["algorithm"], "canonicalization": h["canonicalization"], "payload_ref": object(&h["payload_ref"], false), "value": h["value"]
-        })).collect::<Vec<_>>(),
+        "hashes": e["reproducibility"]["run_hashes"].as_array().unwrap().iter().map(|h| {
+            let scope = if h["payload_ref"]["ref_type"] == "AnalysisRun" { "analysis_run_record" } else { "received_result" };
+            json!({"algorithm": h["algorithm"], "canonicalization": h["canonicalization"], "payload_ref": object(&h["payload_ref"], false), "payload_scope": scope, "value": h["value"]})
+        }).collect::<Vec<_>>(),
+        "result_refs": result_refs_from_rows(source),
         "analysis_status": e["analysis_status"],
         "professional_boundary": e["professional_boundary"],
-        "reproducibility": {"input_manifest_refs": [{"object_type": "InputManifest", "ref": manifest_ref}], "input_manifest_hashes": [{"value": sha}]}
+        "reproducibility": {
+            "semantic_contract": open_pipe_stress_result_export::reader_verdict::binding_of(route, source),
+            "input_manifest_refs": [{"object_type": "InputManifest", "ref": manifest_ref}],
+            "input_manifest_hashes": [{"algorithm": "sha256", "canonicalization": "rfc8785_jcs", "payload_ref": {"object_type": "InputManifest", "ref": manifest_ref}, "payload_scope": "input_manifest", "value": sha}]
+        }
     }})
+}
+
+/// A witness's run record from the vector: the record the desktop built,
+/// whole but for its row-scale `result_refs`, which are restated from the
+/// source rows (so the witnesses do not exercise the row binding; the runs
+/// with the whole record do).
+fn witness_run_record(entry: &Value, source: &Value) -> Value {
+    let mut record = entry["run_record_without_result_refs"].clone();
+    let refs = result_refs_from_rows(source);
+    assert_eq!(refs.len() as u64, entry["result_refs_count"].as_u64().unwrap());
+    record["analysis_run"]["result_refs"] = Value::Array(refs);
+    record
 }
 
 fn envelope_of(document: &Value) -> Value {
@@ -1011,11 +1048,12 @@ fn runs() -> Vec<Run> {
         // the members the document base reads.
         assert_eq!(entry["run_record_sha256"], package["run_record_sha256"], "{name}");
         let report = render["input"].clone();
+        let source = parse(raw);
         runs.push(Run {
             name: name.into(),
             model: parse(render["exact_intake_text"].as_str().unwrap()),
-            source: parse(raw),
-            run_record: json!({"analysis_run": entry["analysis_run"]}),
+            run_record: witness_run_record(entry, &source),
+            source,
             input_manifest: package["input_manifest"]["manifest"].clone(),
             custody: custody_of(&report).unwrap(),
             document: None,
@@ -1031,11 +1069,12 @@ fn runs() -> Vec<Run> {
     let entry = records["witnesses"].as_array().unwrap().iter().find(|entry| entry["shape"] == pf["shape"]).unwrap();
     assert!(entry["run_record_sha256"].is_null());
     let built = pf_built();
+    let pf_record = witness_run_record(entry, &built.source);
     runs.push(Run {
         name: built.name,
         model: built.model,
         source: built.source,
-        run_record: json!({"analysis_run": entry["analysis_run"]}),
+        run_record: pf_record,
         input_manifest: parse(pf["input_manifest_text"].as_str().unwrap()),
         custody: custody_of(&built.report).unwrap(),
         document: None,
@@ -1158,13 +1197,19 @@ fn by_handle_d_a_run_with_an_excluded_rule_pack_reference_has_its_document() {
     assert!(received_result_document_base(&run.model, &run.source, &record, &manifest_ref, &run.input_manifest["solver_basis"])
         .unwrap_err()
         .starts_with("ANALYSIS_SOURCE_DIAGNOSTICS_MISMATCH: "));
-    // Fewer diagnostics than the source refuses.
-    let mut record = run.run_record.clone();
-    record["analysis_run"]["diagnostics"] = json!([]);
-    if produced > 0 {
+    // The rule_pack_exclusion vector's source has diagnostics of its own: a record with
+    // fewer, or whose first entries are not the source's, refuses.
+    assert!(produced > 0);
+    for edit in [
+        Box::new(|record: &mut Value| record["analysis_run"]["diagnostics"] = json!([])) as Box<dyn Fn(&mut Value)>,
+        Box::new(|record: &mut Value| record["analysis_run"]["diagnostics"][0]["source_annotation"]["message"] = json!("invented other message")),
+        Box::new(|record: &mut Value| record["analysis_run"]["diagnostics"][0] = record["analysis_run"]["diagnostics"][0]["source_annotation"].clone()),
+    ] {
+        let mut record = run.run_record.clone();
+        edit(&mut record);
         assert_eq!(
             received_result_document_base(&run.model, &run.source, &record, &manifest_ref, &run.input_manifest["solver_basis"]).unwrap_err(),
-            "REPORT-USER-RELEASE-BASIS-INVALID: the run record carries fewer diagnostics than the source"
+            "ANALYSIS_SOURCE_DIAGNOSTICS_MISMATCH: the run record's diagnostics do not begin with the source's"
         );
     }
 }
@@ -1184,7 +1229,7 @@ fn by_handle_c_the_facts_are_the_desktop_builders_members() {
     let mut counted = std::collections::BTreeMap::new();
     for run in runs() {
         let custody = Custody { native_job_id: &run.custody.0, received_bytes_sha256: &run.custody.1 };
-        let inputs = FactsInputs { model: &run.model, source: &run.source, run_record: &run.run_record, input_manifest: &run.input_manifest, custody, standing: None };
+        let inputs = FactsInputs { model: &run.model, source: &run.source, run_record: &run.run_record, input_manifest: &run.input_manifest, custody };
         let facts = report_facts(&inputs).unwrap_or_else(|error| panic!("{}: {error}", run.name));
         let report = &run.report;
         let name = &run.name;
@@ -1227,26 +1272,395 @@ fn by_handle_c_the_facts_are_the_desktop_builders_members() {
     assert_eq!(counted, [("exact", 10), ("pf_timoshenko", 1), ("pressure_free", 7)].into_iter().collect());
 }
 
-/// A standing the host already holds is the one the facts state; the facts
-/// refuse a manifest the run record does not name, a model the manifest does
-/// not carry, and custody facts of the wrong form.
-#[test]
-fn by_handle_c_the_facts_refuse_an_unbound_manifest_or_custody() {
-    let run = runs().into_iter().find(|run| run.name == "user_release_exact/pressure_2_straight").unwrap();
+
+/// The runs whose run record is the one the desktop built, whole (the two exact
+/// user-release fixtures, the four pressure-free user-release vectors and the
+/// three by-handle vectors with a run): the binding of record, manifest and
+/// source is exercised on these.
+fn recorded_runs() -> Vec<Run> {
+    let runs: Vec<Run> = runs()
+        .into_iter()
+        .filter(|run| run.name.starts_with("user_release_exact/") || run.name.starts_with("vector ") || run.name.starts_with("by-handle vector "))
+        .collect();
+    assert_eq!(runs.len(), 9);
+    runs
+}
+
+fn facts_of(run: &Run, model: &Value, source: &Value, record: &Value, manifest: &Value) -> Result<Value, String> {
     let custody = Custody { native_job_id: &run.custody.0, received_bytes_sha256: &run.custody.1 };
-    let base = FactsInputs { model: &run.model, source: &run.source, run_record: &run.run_record, input_manifest: &run.input_manifest, custody, standing: None };
-    let derived = report_facts(&base).unwrap();
+    report_facts(&FactsInputs { model, source, run_record: record, input_manifest: manifest, custody })
+}
+
+/// The run record names `manifest` by its reference and checksum, as the
+/// record builder writes them.
+fn rebind_manifest(record: &mut Value, manifest: &Value) {
+    let sha = digest(manifest).unwrap();
+    let manifest_ref = input_manifest_ref(manifest["model_basis"]["model_ref"].as_str().unwrap(), &sha);
+    let reproducibility = &mut record["analysis_run"]["reproducibility"];
+    reproducibility["input_manifest_refs"][0]["ref"] = json!(manifest_ref);
+    reproducibility["input_manifest_hashes"][0]["value"] = json!(sha);
+    reproducibility["input_manifest_hashes"][0]["payload_ref"]["ref"] = json!(manifest_ref);
+}
+
+#[track_caller]
+fn assert_refused(outcome: Result<Value, String>, name: &str, what: &str) {
+    match outcome {
+        Ok(_) => panic!("{what}: accepted, where the desktop refuses with {name}"),
+        Err(error) => assert!(error.starts_with(&format!("{name}: ")), "{what}: {error} (expected {name})"),
+    }
+}
+
+/// Item 1 of the first review: a run record of another run of the same model
+/// and manifest is refused by the facts and by the document base, as the
+/// desktop's Current builder refuses it.
+#[test]
+fn by_handle_c_the_facts_refuse_another_runs_record() {
+    for run in recorded_runs() {
+        let mut record = run.run_record.clone();
+        record["analysis_run"]["run_id"] = json!("run:other-invented-run");
+        assert_refused(facts_of(&run, &run.model, &run.source, &record, &run.input_manifest), "CURRENT_RUN_BINDING_MISMATCH", &run.name);
+        let manifest_ref = manifest_ref_of(&run);
+        let base = received_result_document_base(&run.model, &run.source, &record, &manifest_ref, &run.input_manifest["solver_basis"]);
+        assert_eq!(base.unwrap_err(), "CURRENT_RUN_BINDING_MISMATCH: the run record's run_id is not the source's", "{}", run.name);
+        assert!(streamed_result_document(&run.model, &run.source, &record, &manifest_ref, &run.input_manifest["solver_basis"]).is_err(), "{}", run.name);
+    }
+}
+
+/// Item 2 of the first review: the record names the manifest by the whole of
+/// the desktop's check, member for member (`buildCurrentResultExport`).
+#[test]
+fn by_handle_c_the_facts_refuse_a_record_that_does_not_name_the_manifest() {
+    for run in recorded_runs() {
+        let edits: [(&str, Value); 10] = [
+            ("/input_manifest_hashes/0/payload_ref/ref", json!("input-manifest:invented-other")),
+            ("/input_manifest_hashes/0/payload_ref/object_type", json!("InventedOther")),
+            ("/input_manifest_hashes/0/algorithm", json!("sha512")),
+            ("/input_manifest_hashes/0/canonicalization", json!("openpipestress_jcs_ijson_v1")),
+            ("/input_manifest_hashes/0/payload_scope", json!("analysis_run_record")),
+            ("/input_manifest_hashes/0/value", json!("0".repeat(64))),
+            ("/input_manifest_refs/0/object_type", json!("InventedOther")),
+            ("/input_manifest_refs/0/ref", json!("input-manifest:invented-other")),
+            ("/input_manifest_refs", json!([])),
+            ("/input_manifest_hashes", json!([])),
+        ];
+        for (pointer, value) in edits {
+            let mut record = run.run_record.clone();
+            *record["analysis_run"]["reproducibility"].pointer_mut(pointer).unwrap() = value;
+            assert_refused(facts_of(&run, &run.model, &run.source, &record, &run.input_manifest), "CURRENT_MANIFEST_BINDING_MISMATCH", &format!("{}: {pointer}", run.name));
+        }
+        // A second reference or checksum beside the right one.
+        for key in ["input_manifest_refs", "input_manifest_hashes"] {
+            let mut record = run.run_record.clone();
+            let list = record["analysis_run"]["reproducibility"][key].as_array_mut().unwrap();
+            list.push(list[0].clone());
+            assert_refused(facts_of(&run, &run.model, &run.source, &record, &run.input_manifest), "CURRENT_MANIFEST_BINDING_MISMATCH", &format!("{}: two {key}", run.name));
+        }
+    }
+}
+
+/// Item 4: a result the reader does not read as solved has no facts, whether
+/// the reading fails on the source (an aggregate numerical quality that
+/// contradicts its case) or on the invocation the manifest's solver mode makes
+/// (pressure-source-1 read under another mode): the desktop's Current builder
+/// refuses both, before any standing record is made.
+#[test]
+fn by_handle_c_an_unreadable_result_has_no_facts() {
+    let run = recorded_runs().into_iter().find(|run| run.name == "user_release_exact/pressure_2_straight").unwrap();
+    let mut source = run.source.clone();
+    assert_eq!(source["numerical_quality"]["status"], "checks_passed");
+    source["numerical_quality"]["status"] = json!("sensitive");
     let invocation = json!({"request": {"model": run.model, "materials": []}, "solver_mode": run.input_manifest["solver_basis"]["solver_mode"]});
-    let standing = open_pipe_stress_result_export::reader_verdict::standing(&run.source, Some(&run.model), Some(&invocation));
-    assert_eq!(report_facts(&FactsInputs { standing: Some(&standing), ..base }).unwrap(), derived);
+    let standing = open_pipe_stress_result_export::reader_verdict::standing(&source, Some(&run.model), Some(&invocation));
+    let readability = open_pipe_stress_report_standing::reader_readability::readability(&source, &standing);
+    assert_eq!(readability["unreadable"], json!(["NUMERICAL_AGGREGATE_CONTRADICTION"]));
+    assert_refused(facts_of(&run, &run.model, &source, &run.run_record, &run.input_manifest), "CURRENT_RESULT_NOT_READABLE", "aggregate contradiction");
+
+    let run = recorded_runs().into_iter().find(|run| run.name == "user_release_exact/pressure_source_1").unwrap();
     let mut manifest = run.input_manifest.clone();
-    manifest["external_assets"] = json!(["invented"]);
-    assert_eq!(report_facts(&FactsInputs { input_manifest: &manifest, ..base }).unwrap_err(), "REPORT-PACKAGE-BINDING-MISMATCH: the run record does not name the input manifest");
+    assert_eq!(manifest["solver_basis"]["solver_mode"], "sparse_interactive");
+    manifest["solver_basis"]["solver_mode"] = json!("dense_scrutiny");
+    let mut record = run.run_record.clone();
+    rebind_manifest(&mut record, &manifest);
+    let invocation = json!({"request": {"model": run.model, "materials": []}, "solver_mode": "dense_scrutiny"});
+    let standing = open_pipe_stress_result_export::reader_verdict::standing(&run.source, Some(&run.model), Some(&invocation));
+    let readability = open_pipe_stress_report_standing::reader_readability::readability(&run.source, &standing);
+    assert_eq!(readability["readable"], false);
+    assert_refused(facts_of(&run, &run.model, &run.source, &record, &manifest), "CURRENT_RESULT_NOT_READABLE", "another solver mode");
+}
+
+/// One member at a time over the run record's and the manifest's members:
+/// each change either refuses by the desktop's name, or is one the desktop's
+/// Current builder does not refuse and the facts do not read, or is the
+/// record's own checksum, which the caller verifies (`report_facts`' "What the
+/// caller must have established"). A member not classified here fails, so a
+/// member the record or manifest gains is classified when it is added.
+#[test]
+fn by_handle_c_every_member_of_the_binding_is_classified() {
+    use std::collections::BTreeMap;
+    // The record's members (the top level, `analysis_run` and its reproducibility).
+    let record_refusals: BTreeMap<&str, &str> = [
+        ("/schema_version", "CURRENT_ANALYSIS_VERSION_UNSUPPORTED"),
+        ("/deliverable_id", "CURRENT_MODEL_STATE_BINDING_MISMATCH"),
+        ("/analysis_run/model_state_ref", "CURRENT_MODEL_STATE_BINDING_MISMATCH"),
+        ("/analysis_run/solver_version", "CURRENT_SOLVER_BINDING_MISMATCH"),
+        ("/analysis_run/run_id", "CURRENT_RUN_BINDING_MISMATCH"),
+        ("/analysis_run/analysis_status", "CURRENT_RUN_BINDING_MISMATCH"),
+        ("/analysis_run/hashes", "CURRENT_HASH_INVENTORY_MISMATCH"),
+        ("/analysis_run/result_refs", "CURRENT_RESULT_BINDING_MISMATCH"),
+        ("/analysis_run/load_basis_refs", "ANALYSIS_SOURCE_LOAD_BASIS_MISMATCH"),
+        ("/analysis_run/professional_boundary", "CURRENT_BOUNDARY_MISMATCH"),
+        ("/analysis_run/diagnostics", "ANALYSIS_SOURCE_DIAGNOSTICS_MISMATCH"),
+        ("/analysis_run/reproducibility/semantic_contract", "CURRENT_SEMANTIC_CONTRACT_MISMATCH"),
+        ("/analysis_run/reproducibility/input_manifest_refs", "CURRENT_MANIFEST_BINDING_MISMATCH"),
+        ("/analysis_run/reproducibility/input_manifest_hashes", "CURRENT_MANIFEST_BINDING_MISMATCH"),
+    ]
+    .into_iter()
+    .collect();
+    // Members the Current builder reads only through the record's own checksum and
+    // `validateAnalysisRunV03`, which the caller runs: the facts neither read nor refuse them.
+    let record_unread = [
+        "/package_id", "/scope_item", "/objectives", "/run_contract_status",
+        "/analysis_run/run_name", "/analysis_run/run_kind", "/analysis_run/created_at", "/analysis_run/settings_ref",
+        "/analysis_run/unit_system_ref", "/analysis_run/rule_pack_refs", "/analysis_run/library_refs",
+        "/analysis_run/immutability_policy", "/analysis_run/provenance", "/analysis_run/contract_evidence", "/analysis_run/source_block_recovery",
+        "/analysis_run/reproducibility/determinism_notes", "/analysis_run/reproducibility/unresolved_tbd",
+    ];
+    let mut seen = std::collections::BTreeSet::new();
+    for run in recorded_runs() {
+        let committed = facts_of(&run, &run.model, &run.source, &run.run_record, &run.input_manifest).unwrap();
+        let mut pointers = Vec::new();
+        for (prefix, value) in [("", &run.run_record), ("/analysis_run", &run.run_record["analysis_run"]), ("/analysis_run/reproducibility", &run.run_record["analysis_run"]["reproducibility"])] {
+            for key in value.as_object().unwrap().keys() {
+                let pointer = format!("{prefix}/{key}");
+                if pointer != "/analysis_run" && pointer != "/analysis_run/reproducibility" {
+                    pointers.push(pointer);
+                }
+            }
+        }
+        for pointer in pointers {
+            let mut record = run.run_record.clone();
+            *record.pointer_mut(&pointer).unwrap() = json!("invented-other-value");
+            let outcome = facts_of(&run, &run.model, &run.source, &record, &run.input_manifest);
+            let what = format!("{}: {pointer}", run.name);
+            if let Some(name) = record_refusals.get(pointer.as_str()) {
+                assert_refused(outcome, name, &what);
+            } else if record_unread.contains(&pointer.as_str()) {
+                assert_eq!(outcome.unwrap_or_else(|error| panic!("{what}: {error}")), committed, "{what}");
+            } else {
+                panic!("{what}: a member of the run record no class names");
+            }
+            seen.insert(pointer);
+        }
+        // Each of the two checksums, member for member: the received result's binds the
+        // source; the record's own is verified by the caller and enters the document.
+        let hashes = run.run_record["analysis_run"]["hashes"].as_array().unwrap();
+        for (index, hash) in hashes.iter().enumerate() {
+            for key in hash.as_object().unwrap().keys() {
+                let mut record = run.run_record.clone();
+                record["analysis_run"]["hashes"][index][key] = if key == "value" { json!("0".repeat(64)) } else { json!("invented-other-value") };
+                let outcome = facts_of(&run, &run.model, &run.source, &record, &run.input_manifest);
+                let what = format!("{}: hashes/{index}/{key}", run.name);
+                // The record's own checksum is verified by the caller (`verifyAnalysisRunRecord`);
+                // the document carries its algorithm, canonicalization, reference and value.
+                match (hash["payload_scope"].as_str().unwrap(), key.as_str()) {
+                    ("received_result", _) => assert_refused(outcome, "CURRENT_RESULT_BINDING_MISMATCH", &what),
+                    ("analysis_run_record", "algorithm" | "canonicalization" | "value") => {
+                        let facts = outcome.unwrap_or_else(|error| panic!("{what}: {error}"));
+                        assert_ne!(facts["admission"]["derivative_sha256"], committed["admission"]["derivative_sha256"], "{what}");
+                    }
+                    ("analysis_run_record", "payload_ref") => assert_refused(outcome, "REPORT-USER-RELEASE-BASIS-INVALID", &what),
+                    ("analysis_run_record", "payload_scope") => assert_eq!(outcome.unwrap_or_else(|error| panic!("{what}: {error}")), committed, "{what}"),
+                    other => panic!("{what}: a member of the record's checksums no class names: {other:?}"),
+                }
+            }
+        }
+        // A row's reference: the first naming its row, with its one row checksum.
+        for (pointer, value) in [
+            ("/result_ref/object_type", json!("InventedOther")),
+            ("/hash_refs/0/value", json!("0".repeat(64))),
+            ("/hash_refs/0/payload_scope", json!("received_result")),
+            ("/hash_refs/0/payload_ref/ref", json!("result:invented-other")),
+            ("/hash_refs", json!([])),
+        ] {
+            let mut record = run.run_record.clone();
+            *record["analysis_run"]["result_refs"][0].pointer_mut(pointer).unwrap() = value;
+            assert_refused(facts_of(&run, &run.model, &run.source, &record, &run.input_manifest), "CURRENT_ROW_BINDING_MISMATCH", &format!("{}: result_refs/0{pointer}", run.name));
+        }
+        // The statuses: exactly the three a current record states.
+        for statuses in [json!(["HUMAN_REVIEW_REQUIRED", "MECHANICS_SOLVED"]), json!(["HUMAN_REVIEW_REQUIRED", "MECHANICS_SOLVED", "RULE_INPUTS_INCOMPLETE", "USER_RULE_CHECKED"])] {
+            let mut record = run.run_record.clone();
+            record["analysis_run"]["analysis_status"] = statuses;
+            assert_refused(facts_of(&run, &run.model, &run.source, &record, &run.input_manifest), "CURRENT_STATUS_BINDING_MISMATCH", &run.name);
+        }
+        // The boundary: one claim, or review not required.
+        for (key, value) in [("software_makes_compliance_claim", true), ("human_review_required", false)] {
+            let mut record = run.run_record.clone();
+            record["analysis_run"]["professional_boundary"][key] = json!(value);
+            assert_refused(facts_of(&run, &run.model, &run.source, &record, &run.input_manifest), "CURRENT_BOUNDARY_MISMATCH", &run.name);
+        }
+
+        // The manifest's members, each changed and the record rebound to the changed
+        // manifest (an unbound change refuses CURRENT_MANIFEST_BINDING_MISMATCH, above).
+        let manifest_refusals: BTreeMap<&str, &str> = [
+            ("/model_basis/model_ref", "INPUT-MANIFEST-HASH-MISMATCH"),
+            ("/model_basis/model_payload", "INPUT-MANIFEST-HASH-MISMATCH"),
+            ("/solver_basis/solver_name", "CURRENT_PRODUCER_BINDING_MISMATCH"),
+            ("/solver_basis/solver_version", "CURRENT_PRODUCER_BINDING_MISMATCH"),
+            ("/solver_basis/solver_build_ref", "CURRENT_SOLVER_BINDING_MISMATCH"),
+            ("/solver_basis/solver_mode", "CURRENT_RESULT_NOT_READABLE"),
+        ]
+        .into_iter()
+        .collect();
+        // Members the Current builder does not refuse: the facts follow the manifest's
+        // reference and checksum (the admission's), and nothing else changes.
+        let manifest_accepted = ["/schema_version", "/document_kind", "/unit_basis", "/solver_basis/settings", "/load_basis", "/active_rule_packs", "/external_assets", "/identity_policy", "/replay_boundary"];
+        let mut pointers: Vec<String> = run.input_manifest.as_object().unwrap().keys().map(|key| format!("/{key}")).collect();
+        for parent in ["model_basis", "solver_basis"] {
+            pointers.retain(|pointer| pointer != &format!("/{parent}"));
+            pointers.extend(run.input_manifest[parent].as_object().unwrap().keys().map(|key| format!("/{parent}/{key}")));
+        }
+        for pointer in pointers {
+            let mut manifest = run.input_manifest.clone();
+            let changed = if pointer == "/solver_basis/solver_mode" {
+                // The other desktop solve mode (an invented token is not a mode).
+                json!(if manifest["solver_basis"]["solver_mode"] == "sparse_interactive" { "dense_scrutiny" } else { "sparse_interactive" })
+            } else {
+                json!("invented-other-value")
+            };
+            *manifest.pointer_mut(&pointer).unwrap() = changed;
+            let mut record = run.run_record.clone();
+            if pointer.starts_with("/model_basis/model_ref") {
+                // The manifest's own model reference names its record.
+            }
+            rebind_manifest(&mut record, &manifest);
+            let outcome = facts_of(&run, &run.model, &run.source, &record, &manifest);
+            let what = format!("{}: manifest {pointer}", run.name);
+            if let Some(name) = manifest_refusals.get(pointer.as_str()) {
+                if pointer == "/solver_basis/solver_mode" && outcome.is_ok() {
+                    // A mode under which the reader still reads the source: only the
+                    // manifest's identity in the admission follows it.
+                    let facts = outcome.unwrap();
+                    assert_eq!(facts["admission"]["input_manifest_sha256"], digest(&manifest).unwrap(), "{what}");
+                } else {
+                    assert_refused(outcome, name, &what);
+                }
+            } else if manifest_accepted.contains(&pointer.as_str()) {
+                let facts = outcome.unwrap_or_else(|error| panic!("{what}: {error}"));
+                let mut expected = committed.clone();
+                for slot in ["/admission", "/exact_route/admission", "/pf_timoshenko/admission"] {
+                    if let Some(admission) = expected.pointer_mut(slot).filter(|value| value.is_object()) {
+                        admission["input_manifest_sha256"] = facts["admission"]["input_manifest_sha256"].clone();
+                        admission["input_manifest_ref"] = facts["admission"]["input_manifest_ref"].clone();
+                        admission["derivative_sha256"] = facts["admission"]["derivative_sha256"].clone();
+                    }
+                }
+                assert_eq!(facts, expected, "{what}");
+            } else {
+                panic!("{what}: a member of the input manifest no class names");
+            }
+            seen.insert(format!("manifest {pointer}"));
+        }
+    }
+    // Every class was met on some run.
+    for pointer in record_refusals.keys().chain(record_unread.iter()) {
+        if !seen.contains(*pointer) {
+            panic!("{pointer}: classified, but no committed record carries it");
+        }
+    }
+}
+
+/// Item 3 and 6: a numerical-health line's source reference is its own case's
+/// integrity diagnostic or `numerical_quality`, and the caller sends at most one
+/// line per case.
+#[test]
+fn by_handle_a_a_health_lines_source_and_case_are_its_own() {
+    let health = health_lines_built();
+    let lines = skeleton(&health)["result_rows"].as_array().unwrap().clone();
+    let sources: Vec<&str> = lines.iter().map(|line| line["source_ref"].as_str().unwrap()).collect();
+    assert_eq!(sources[0], "diagnostic:numerical-integrity:invented-case-1");
+    assert_eq!(sources[4], "numerical_quality");
+    for source_ref in ["invented-unrelated-source", "diagnostic:numerical-integrity:invented-case-2", "diagnostic:numerical-integrity:", "diagnostic:numerical-integrity:invented-case-1 ", "numerical_quality "] {
+        let mut line = lines[0].clone();
+        line["source_ref"] = json!(source_ref);
+        assert!(!is_numerical_health_row(&line), "{source_ref}");
+    }
+    // `numerical_quality` stands for any case; the case's own id for its own case only.
+    let mut line = lines[1].clone();
+    line["source_ref"] = json!("numerical_quality");
+    assert!(is_numerical_health_row(&line));
+    // Two lines for one case refuse, nothing written.
+    let mut report = skeleton(&health);
+    let second = report["result_rows"][0].clone();
+    report["result_rows"].as_array_mut().unwrap().push(second);
+    let before = report.clone();
+    assert_eq!(
+        place_row_members(&mut report, &health.model, &health.source).unwrap_err(),
+        format!("{MEMBERS_NOT_PLACED}: result_rows entry 5 is a second numerical-health line for its load case")
+    );
+    assert_eq!(report, before);
+}
+
+/// Item 7: the exclusion diagnostics' identities in their encoded and long
+/// forms, and the malformed forms the desktop refuses (`parseRulePackIdentity`,
+/// `rulePackRefDiagnostic`'s 160 code points).
+#[test]
+fn by_handle_d_rule_pack_identities_in_every_form() {
+    let run = runs().into_iter().find(|run| run.name == "by-handle vector rule_pack_exclusion").unwrap();
+    let manifest_ref = manifest_ref_of(&run);
+    let produced = run.source["diagnostics"].as_array().unwrap().len();
+    let base_of = |record: &Value| received_result_document_base(&run.model, &run.source, record, &manifest_ref, &run.input_manifest["solver_basis"]);
+    let annotation = |identity: &str, shown: &str| json!({"source_annotation": {
+        "id": format!("diagnostic:rule-pack-ref:{identity}"),
+        "code": "MODEL-RULE-PACK-REF-UNRESOLVED",
+        "severity": "warning",
+        "message": format!("Rule pack {shown} is referenced by the model, but the local rule-pack store held no such pack for this project at solve time; it is not among this run's rule-pack references."),
+        "source": "desktop/solve-rule-pack-resolution",
+        "affected_refs": [identity]
+    }});
+    let astral = "\u{1F600}".repeat(165);
+    let long = format!("{astral}@1.0.0");
+    let shown: String = long.chars().take(160).chain(std::iter::once('\u{2026}')).collect();
+    for (identity, shown) in [("my%40pack%251@1.0%402%25", "my%40pack%251@1.0%402%25".to_string()), (long.as_str(), shown)] {
+        let mut record = run.run_record.clone();
+        let diagnostics = record["analysis_run"]["diagnostics"].as_array_mut().unwrap();
+        diagnostics.truncate(produced);
+        diagnostics.push(annotation(identity, &shown));
+        let base = base_of(&record).unwrap_or_else(|error| panic!("{identity}: {error}"));
+        let added = &base["result_envelope"]["diagnostics"][produced];
+        assert_eq!(added["affected_object"], json!({"ref_type": "rule_pack_ref", "ref_id": identity}));
+        assert_eq!(added["message"], record["analysis_run"]["diagnostics"][produced]["source_annotation"]["message"]);
+        // The message shows the identity whole only up to 160 code points.
+        let mut unshortened = record.clone();
+        unshortened["analysis_run"]["diagnostics"][produced] = annotation(identity, identity);
+        assert_eq!(base_of(&unshortened).is_ok(), identity.chars().count() <= 160, "{}", identity.chars().count());
+    }
+    // An empty component parses, in the desktop as here: `@1` names an empty id.
+    let mut record = run.run_record.clone();
+    record["analysis_run"]["diagnostics"].as_array_mut().unwrap().truncate(produced);
+    record["analysis_run"]["diagnostics"].as_array_mut().unwrap().push(annotation("@1", "@1"));
+    base_of(&record).unwrap();
+    for identity in ["a%2@1", "a%%25@1", "a%20@1", "a@b@c", "nobody", "a%4@1", "%@1", ""] {
+        let mut record = run.run_record.clone();
+        let diagnostics = record["analysis_run"]["diagnostics"].as_array_mut().unwrap();
+        diagnostics.truncate(produced);
+        diagnostics.push(annotation(identity, identity));
+        let error = base_of(&record).unwrap_err();
+        assert!(error.starts_with("ANALYSIS_SOURCE_DIAGNOSTICS_MISMATCH: "), "{identity}: {error}");
+    }
+}
+
+/// The custody facts are checked for form, and a model the manifest does not
+/// carry refuses as the desktop's Current builder refuses it.
+#[test]
+fn by_handle_c_the_facts_refuse_custody_of_the_wrong_form_or_another_model() {
+    let run = recorded_runs().into_iter().find(|run| run.name == "user_release_exact/pressure_2_straight").unwrap();
+    facts_of(&run, &run.model, &run.source, &run.run_record, &run.input_manifest).unwrap();
     let mut model = run.model.clone();
     model["project"]["name"] = json!("invented other name");
-    assert_eq!(report_facts(&FactsInputs { model: &model, ..base }).unwrap_err(), "REPORT-PACKAGE-BINDING-MISMATCH: the input manifest's model payload is not the model");
+    assert_refused(facts_of(&run, &model, &run.source, &run.run_record, &run.input_manifest), "CURRENT_MODEL_PAYLOAD_MISMATCH", "another model");
     for (job, bytes, field) in [(" ", run.custody.1.as_str(), "native_job_id"), (run.custody.0.as_str(), "ABC", "received_bytes_sha256")] {
         let custody = Custody { native_job_id: job, received_bytes_sha256: bytes };
-        assert_eq!(report_facts(&FactsInputs { custody, ..base }).unwrap_err(), format!("REPORT-PACKAGE-BINDING-MISMATCH: admission.{field}"));
+        let inputs = FactsInputs { model: &run.model, source: &run.source, run_record: &run.run_record, input_manifest: &run.input_manifest, custody };
+        assert_eq!(report_facts(&inputs).unwrap_err(), format!("REPORT-PACKAGE-BINDING-MISMATCH: admission.{field}"));
     }
 }
