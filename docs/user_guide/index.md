@@ -681,9 +681,11 @@ position (a stop of zero clearance beside friction, or two friction supports bot
 holding), the result is the same from every start too, but statics does not decide
 how they share the load, and the solve says so in the warning
 `NONLINEAR_SUPPORT_SHARES_NOT_DETERMINED`, with the range each share can take and
-the convention used for the published rows. At such a node the product has not
-confirmed the support states, so the case's numerical standing is short of checks
-passed.
+the convention used for the published rows; each support's own range is on its
+reaction row. On a result with combinations the product's readers do not yet check
+that warning, so it is shown as supplied text. At such a node the loads are the
+solve's own and the product has not confirmed the support states there, so the
+case's numerical standing is short of checks passed.
 
 Solver diagnostics should distinguish singular or invalid topology/restraints,
 numeric invalidity, conditioning, nonconvergence, unsupported solver settings,
