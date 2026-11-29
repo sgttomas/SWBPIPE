@@ -606,12 +606,18 @@ def self_weight_expectations(case):
     return expected
 
 
-def weight_misses(found, expected, label):
-    """Each expected self-weight load against what was found (id -> magnitude), at the fixture's 1e-9 criterion, and
-    no self-weight load found that is not expected."""
+def weight_misses(pairs, expected, label):
+    """Each expected self-weight load against what was found, at the fixture's 1e-9 criterion. `pairs` is every load
+    found, as (id, magnitude), with nothing filtered out: W is the whole of every case's primitive loads (spec §8.1),
+    so a load that is not an expected self-weight load, whatever its id, and a load found twice are both reported. A
+    compensating pair of other loads, or a contribution counted twice, would otherwise leave a wrong weight unseen."""
+    pairs = list(pairs)
+    found = dict(pairs)
     misses = [f"{label}: {key} has {found.get(key)!r}, expected {want!r}" for key, want in expected.items()
               if key not in found or abs(found[key] - want) > RELATIVE * abs(want)]
     misses += [f"{label}: {key} is not expected" for key in found if key not in expected]
+    seen = [key for key, _ in pairs]
+    misses += [f"{label}: {key} is found {seen.count(key)} times" for key in found if seen.count(key) > 1]
     return misses
 
 
@@ -622,15 +628,34 @@ def test_the_fixture_s_self_weight_is_the_independent_weight_member_by_member():
     totals only; this sees each member. RS-HYD with RS-P070 at the sections' contents and RS-P080 at twice the test
     increment (the package's negative control) moves neither W nor the weight moment, and is caught by the solve check."""
     for case in (c["id"] for c in MODEL["load_cases"]):
-        found = {p["id"]: p["magnitude"]["value"] for p in next(c for c in MODEL["load_cases"] if c["id"] == case)[
-            "primitive_loads"] if p["id"].startswith("load:self-weight:")}
+        found = [(p["id"], p["magnitude"]["value"])
+                 for p in next(c for c in MODEL["load_cases"] if c["id"] == case)["primitive_loads"]]
         assert weight_misses(found, self_weight_expectations(case), case) == []
-    model = copy.deepcopy(MODEL)
-    sus = next(c for c in model["load_cases"] if c["id"] == "load:RS-SUS")
-    line = next(p for p in sus["primitive_loads"] if p["id"].endswith(":pipe:RS-P070"))
-    line["magnitude"]["value"] *= 1.0 + 1e-6
-    found = {p["id"]: p["magnitude"]["value"] for p in sus["primitive_loads"] if p["id"].startswith("load:self-weight:")}
-    assert len(weight_misses(found, self_weight_expectations("load:RS-SUS"), "control")) == 1
+    expected = self_weight_expectations("load:RS-SUS")
+
+    def control(change):
+        sus = copy.deepcopy(next(c for c in MODEL["load_cases"] if c["id"] == "load:RS-SUS"))
+        change(sus["primitive_loads"])
+        return weight_misses([(p["id"], p["magnitude"]["value"]) for p in sus["primitive_loads"]], expected, "control")
+
+    def heavier(loads):
+        next(p for p in loads if p["id"].endswith(":pipe:RS-P070"))["magnitude"]["value"] *= 1.0 + 1e-6
+
+    def compensating_pair(loads):
+        # A reviewer's wrong state: two loads of another id that cancel one member's weight and double its collinear
+        # neighbour's, leaving W and its moment unchanged.
+        for pipe, sign in (("RS-P070", -1.0), ("RS-P080", 1.0)):
+            line = copy.deepcopy(next(p for p in loads if p["id"].endswith(f":pipe:{pipe}")))
+            line["id"] = f"load:extra:{pipe}"
+            line["magnitude"]["value"] *= sign
+            loads.append(line)
+
+    def twice(loads):
+        loads.append(copy.deepcopy(next(p for p in loads if p["id"].endswith(":pipe:RS-P070"))))
+
+    assert len(control(heavier)) == 1
+    assert len(control(compensating_pair)) == 2
+    assert len(control(twice)) == 1
 
 
 def test_the_solve_applies_the_independent_weight_member_by_member(mode_rows):
@@ -650,8 +675,7 @@ def test_the_solve_applies_the_independent_weight_member_by_member(mode_rows):
         if case == TEST_CASE:
             for pipe, entry in weights["members"].items():
                 expected[f"load:self-weight:{len(case)}:{case}:{len(pipe)}:{pipe}"] = entry["test_N_per_m"]["value"]
-        found = {source: value for source, value in summary["applied"][case] if source.startswith("load:self-weight:")}
-        misses += weight_misses(found, expected, f"{mode} {case} applied")
+        misses += weight_misses(summary["applied"][case], expected, f"{mode} {case} applied")
         resolution = summary["contents_resolution"].get(case)
         if case != TEST_CASE:
             assert resolution is None, (mode, case)
