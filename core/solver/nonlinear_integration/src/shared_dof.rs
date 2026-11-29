@@ -1,0 +1,549 @@
+//! Nonlinear supports that share one node DOF (a *group*): judged together on the
+//! one scalar law of that DOF and written back per support (DEL-04-04, "Supports
+//! that share a degree of freedom"; LIM-048's repair).
+//!
+//! A support alone on its DOF never enters this module: [`groups`] returns only
+//! DOFs with two or more nonlinear supports, and every caller keeps its existing
+//! path when the list is empty.
+//!
+//! The law. Along the DOF's displacement u the group is a monotone law between u
+//! and the total support force R on the pipe at the DOF:
+//! - a *stop* (gap, one-way, lift-off) holds at its position: a gap closing in
+//!   sigma at sigma*(its closing position), a one-way or lift-off support at its
+//!   ground. A stop that resists positive motion (a gap closing positive; a one-way
+//!   or lift-off support bearing with a negative reaction) is an *upper* stop and
+//!   carries R <= 0; one that resists negative motion is a *lower* stop and carries
+//!   R >= 0. Only the nearest upper stop (U, the smallest upper position) and the
+//!   nearest lower stop (L, the largest lower position) can ever hold;
+//! - a friction support with capacity c = mu*N holds at its seat (its ground) with
+//!   any force in [-c, c], and elsewhere carries -c*sign(u - seat).
+//!
+//! The ordered *pieces* are the breakpoints (L, U and the seats in [L, U]) and the
+//! open intervals between them. On a held piece the solve prescribes u = b (one
+//! value at the DOF, whatever the number of supports holding there); on a free
+//! piece each friction support carries its capacity in the sense of its slip.
+//!
+//! Acceptance is the law's own test of the solved piece ([`accepts`]): held, the
+//! total reaction at b lies in what the supports there can carry; free, the solved
+//! u lies strictly inside the piece. The transition ([`next_piece`]) is used only
+//! when the solved piece is not accepted; it chooses which piece is solved next and
+//! never what is accepted.
+
+use crate::{exact_gap_closing_position, gap_sense, ground_offset, AppliedSlidingFrictionForce};
+use open_pipe_stress_frame_kernel::node_dof_index;
+use open_pipe_stress_nonlinear_supports::{
+    ActivationSense, ActiveSetState, GapDirection, NonlinearSupport, NonlinearSupportBehavior,
+    SupportStateRecord,
+};
+use std::collections::BTreeMap;
+
+const INF: f64 = f64::INFINITY;
+
+/// One state of a group's law.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) enum Piece {
+    /// The first pass from a start that holds nothing with a friction support
+    /// entered sliding or inactive: solved with no friction force, as a sliding
+    /// seed's first pass is.
+    Unforced,
+    /// Held at b.
+    Held(f64),
+    /// Free in (a, b); an end may be infinite.
+    Free(f64, f64),
+}
+
+/// A group and where its iteration stands.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct Group {
+    pub(crate) dof: usize,
+    /// Indices into `input.nonlinear_supports`, in model order.
+    pub(crate) members: Vec<usize>,
+    pub(crate) piece: Piece,
+    /// `Some(up)` while the group is on a free piece it entered from the held
+    /// breakpoint at its lower end (`up`) or upper end (`!up`), driven by the load.
+    pub(crate) entry: Option<bool>,
+}
+
+/// Per support: its share of the group's published reaction, with the range it
+/// can take where statics does not determine it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SharedDofShare {
+    pub support_id: String,
+    /// The support's own force at the DOF (support on pipe, global sense).
+    pub own_force: f64,
+    /// Where two or more supports hold the DOF at one position: the closed range
+    /// this support's share can take (bounds may be infinite). `None` otherwise.
+    pub share_range: Option<(f64, f64)>,
+}
+
+/// What a group publishes for one solved pass.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SharedDofPublication {
+    pub global_dof: usize,
+    /// The total nonlinear support force at the DOF (support on pipe).
+    pub total_reaction: f64,
+    /// In model order.
+    pub shares: Vec<SharedDofShare>,
+    /// Two or more supports hold the DOF at one position and some share's range
+    /// is not a single value: statics without loading history does not determine
+    /// the shares (`NONLINEAR_SUPPORT_SHARES_NOT_DETERMINED`).
+    pub shares_not_determined: bool,
+}
+
+/// The DOFs with two or more nonlinear supports, in DOF order, members in model order.
+pub(crate) fn groups(supports: &[NonlinearSupport]) -> Vec<(usize, Vec<usize>)> {
+    let mut by: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
+    for (index, support) in supports.iter().enumerate() {
+        by.entry(node_dof_index(support.node_index, support.dof)).or_default().push(index);
+    }
+    by.into_iter().filter(|(_, members)| members.len() > 1).collect()
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Side {
+    Upper,
+    Lower,
+}
+
+fn side(support: &NonlinearSupport) -> Option<Side> {
+    match support.behavior {
+        NonlinearSupportBehavior::Gap { closes_when: GapDirection::PositiveDisplacement } => Some(Side::Upper),
+        NonlinearSupportBehavior::Gap { closes_when: GapDirection::NegativeDisplacement } => Some(Side::Lower),
+        NonlinearSupportBehavior::OneWay { active_when: sense } | NonlinearSupportBehavior::LiftOff { contact_when: sense } => {
+            Some(match sense {
+                ActivationSense::PositiveReaction => Side::Lower,
+                ActivationSense::NegativeReaction => Side::Upper,
+            })
+        }
+        NonlinearSupportBehavior::Friction => None,
+    }
+}
+
+/// A stop's holding position, exactly as `prescribed_displacement_for_state`
+/// prescribes it; `None` for a friction support or an inexact closing position.
+fn position(support: &NonlinearSupport, ground_motion: &[(String, f64)]) -> Option<f64> {
+    let ground = ground_offset(ground_motion, &support.support_id);
+    match support.behavior {
+        NonlinearSupportBehavior::Gap { closes_when } => {
+            let gap = support.gap?;
+            match ground {
+                None => Some(match closes_when {
+                    GapDirection::PositiveDisplacement => gap,
+                    GapDirection::NegativeDisplacement => -gap,
+                }),
+                Some(ground) => {
+                    let sigma = gap_sense(closes_when);
+                    exact_gap_closing_position(gap, sigma, ground).map(|closing| sigma * closing)
+                }
+            }
+        }
+        NonlinearSupportBehavior::OneWay { .. } | NonlinearSupportBehavior::LiftOff { .. } => Some(ground.unwrap_or(0.0)),
+        NonlinearSupportBehavior::Friction => None,
+    }
+}
+
+fn seat(support: &NonlinearSupport, ground_motion: &[(String, f64)]) -> f64 {
+    ground_offset(ground_motion, &support.support_id).unwrap_or(0.0)
+}
+
+fn is_friction(support: &NonlinearSupport) -> bool {
+    matches!(support.behavior, NonlinearSupportBehavior::Friction)
+}
+
+fn sgn(x: f64) -> f64 {
+    if x == 0.0 {
+        0.0
+    } else {
+        x.signum()
+    }
+}
+
+/// The group's context for one pass: its supports, the case's grounds, each
+/// friction member's capacity mu*N (0 without a bearing normal) and whether its
+/// normal bears.
+pub(crate) struct Law<'a> {
+    pub(crate) supports: &'a [NonlinearSupport],
+    pub(crate) ground_motion: &'a [(String, f64)],
+    pub(crate) members: &'a [usize],
+    /// By member index: (capacity, normal bears).
+    pub(crate) capacity: &'a BTreeMap<usize, (f64, bool)>,
+}
+
+impl Law<'_> {
+    fn member(&self, index: usize) -> &NonlinearSupport {
+        &self.supports[index]
+    }
+
+    fn cap(&self, index: usize) -> f64 {
+        self.capacity.get(&index).map_or(0.0, |(c, _)| *c)
+    }
+
+    fn bears(&self, index: usize) -> bool {
+        self.capacity.get(&index).is_some_and(|(_, b)| *b)
+    }
+
+    /// (L, U).
+    pub(crate) fn bounds(&self) -> (f64, f64) {
+        let mut lower = -INF;
+        let mut upper = INF;
+        for &index in self.members {
+            let support = self.member(index);
+            if let (Some(side), Some(p)) = (side(support), position(support, self.ground_motion)) {
+                match side {
+                    Side::Upper => upper = upper.min(p),
+                    Side::Lower => lower = lower.max(p),
+                }
+            }
+        }
+        (lower, upper)
+    }
+
+    /// The seats of the friction members whose normal bears, inside [L, U].
+    fn seats(&self) -> Vec<f64> {
+        let (lower, upper) = self.bounds();
+        let mut seats: Vec<f64> = self
+            .members
+            .iter()
+            .copied()
+            .filter(|&i| is_friction(self.member(i)) && self.bears(i))
+            .map(|i| seat(self.member(i), self.ground_motion))
+            .filter(|&z| lower <= z && z <= upper)
+            .collect();
+        seats.sort_by(f64::total_cmp);
+        seats.dedup();
+        seats
+    }
+
+    fn breakpoints(&self) -> Vec<f64> {
+        let (lower, upper) = self.bounds();
+        let mut points = self.seats();
+        if lower > -INF {
+            points.push(lower);
+        }
+        if upper < INF {
+            points.push(upper);
+        }
+        points.sort_by(f64::total_cmp);
+        points.dedup();
+        points
+    }
+
+    /// The ordered pieces.
+    pub(crate) fn pieces(&self) -> Vec<Piece> {
+        let points = self.breakpoints();
+        let (lower, upper) = self.bounds();
+        if points.is_empty() {
+            return vec![Piece::Free(-INF, INF)];
+        }
+        let mut out = Vec::with_capacity(2 * points.len() + 1);
+        if lower == -INF {
+            out.push(Piece::Free(-INF, points[0]));
+        }
+        for (i, &p) in points.iter().enumerate() {
+            out.push(Piece::Held(p));
+            match points.get(i + 1) {
+                Some(&next) => out.push(Piece::Free(p, next)),
+                None if upper == INF => out.push(Piece::Free(p, INF)),
+                None => {}
+            }
+        }
+        out
+    }
+
+    /// The stops that hold at b (b is L for lower stops, U for upper stops).
+    fn stops_at(&self, b: f64) -> Vec<usize> {
+        let (lower, upper) = self.bounds();
+        self.members
+            .iter()
+            .copied()
+            .filter(|&i| {
+                let s = self.member(i);
+                match (side(s), position(s, self.ground_motion)) {
+                    (Some(Side::Upper), Some(p)) => p == b && b == upper,
+                    (Some(Side::Lower), Some(p)) => p == b && b == lower,
+                    _ => false,
+                }
+            })
+            .collect()
+    }
+
+    fn frictions_at(&self, b: f64) -> Vec<usize> {
+        self.members
+            .iter()
+            .copied()
+            .filter(|&i| is_friction(self.member(i)) && self.bears(i) && seat(self.member(i), self.ground_motion) == b)
+            .collect()
+    }
+
+    /// The forces of the friction members that slide while the group is held at
+    /// b (those whose seat is not b), and the range [lo, hi] of the total reaction
+    /// the group can carry there.
+    fn held_range(&self, b: f64) -> (f64, f64, f64) {
+        let (lower, upper) = self.bounds();
+        let mut sliding = 0.0;
+        let mut capacity = 0.0;
+        for &i in self.members {
+            if !is_friction(self.member(i)) || !self.bears(i) {
+                continue;
+            }
+            let z = seat(self.member(i), self.ground_motion);
+            if z == b {
+                capacity += self.cap(i);
+            } else {
+                sliding += -self.cap(i) * sgn(b - z);
+            }
+        }
+        let lo = if b == upper { -INF } else { sliding - capacity };
+        let hi = if b == lower { INF } else { sliding + capacity };
+        (lo, hi, sliding)
+    }
+}
+
+/// The slip sense of a friction support of a group on `piece`: +1, -1, or 0
+/// (held at its seat: no slip; or unforced).
+pub(crate) fn slip_sense(support: &NonlinearSupport, ground_motion: &[(String, f64)], piece: Piece) -> f64 {
+    let z = seat(support, ground_motion);
+    match piece {
+        Piece::Unforced => 0.0,
+        Piece::Held(b) => sgn(b - z),
+        Piece::Free(a, b) => {
+            // No seat lies inside the open piece, so any interior point decides.
+            let inside = if a > -INF && b < INF {
+                0.5 * a + 0.5 * b
+            } else if a > -INF {
+                a + 1.0
+            } else if b < INF {
+                b - 1.0
+            } else {
+                return 0.0;
+            };
+            sgn(inside - z)
+        }
+    }
+}
+
+/// The law's own test of a solved piece.
+pub(crate) fn accepts(law: &Law<'_>, piece: Piece, displacement: f64, total_reaction: f64) -> bool {
+    match piece {
+        Piece::Unforced => false,
+        Piece::Held(b) => {
+            let (lo, hi, _) = law.held_range(b);
+            lo <= total_reaction && total_reaction <= hi
+        }
+        Piece::Free(a, b) => a < displacement && displacement < b,
+    }
+}
+
+/// The piece that contains `u` (u at or beyond a bound holds there).
+pub(crate) fn locate(law: &Law<'_>, u: f64) -> Piece {
+    let pieces = law.pieces();
+    for piece in &pieces {
+        match *piece {
+            Piece::Held(b) if u == b => return *piece,
+            Piece::Free(a, b) if a < u && u < b => return *piece,
+            _ => {}
+        }
+    }
+    let (lower, upper) = law.bounds();
+    if u >= upper {
+        Piece::Held(upper)
+    } else {
+        Piece::Held(lower)
+    }
+}
+
+/// The next piece when the solved `piece` is not accepted, and the new entry.
+///
+/// Held at b, the load drives the group up (the total reaction is below what the
+/// supports there can carry) or down. A stop that lets go moves the group to the
+/// nearest seat in the driven sense, the next position where the group can hold;
+/// otherwise the group moves to the adjacent free piece. Free on (a, b), the group
+/// moves to the first breakpoint the solved displacement reached or passed; on a
+/// piece entered from a breakpoint by the load, a solved displacement back behind
+/// that breakpoint means no equilibrium inside the piece, and the group goes on to
+/// the far breakpoint (no return).
+pub(crate) fn next_piece(law: &Law<'_>, piece: Piece, entry: Option<bool>, displacement: f64, total_reaction: f64) -> (Piece, Option<bool>) {
+    let pieces = law.pieces();
+    let Some(index) = pieces.iter().position(|p| *p == piece) else {
+        return (locate(law, displacement), None);
+    };
+    match piece {
+        Piece::Unforced => (locate(law, displacement), None),
+        Piece::Held(b) => {
+            let (lo, _, _) = law.held_range(b);
+            let up = total_reaction < lo;
+            let (lower, upper) = law.bounds();
+            let stop_released = (b == lower && up) || (b == upper && !up);
+            if stop_released {
+                let seats = law.seats();
+                let next = if up { seats.iter().copied().find(|&z| z > b) } else { seats.iter().copied().rev().find(|&z| z < b) };
+                if let Some(z) = next {
+                    return (Piece::Held(z), None);
+                }
+            }
+            let target = if up { index + 1 } else { index.wrapping_sub(1) };
+            match pieces.get(target) {
+                Some(&next @ Piece::Free(..)) => (next, Some(up)),
+                Some(&next) => (next, None),
+                None => (piece, None),
+            }
+        }
+        Piece::Free(a, b) => {
+            match entry {
+                Some(true) if displacement <= a && b < INF => return (Piece::Held(b), None),
+                Some(false) if displacement >= b && a > -INF => return (Piece::Held(a), None),
+                _ => {}
+            }
+            if displacement >= b {
+                (Piece::Held(b), None)
+            } else if displacement <= a {
+                (Piece::Held(a), None)
+            } else {
+                (piece, entry)
+            }
+        }
+    }
+}
+
+fn holds(support: &NonlinearSupport, state: ActiveSetState) -> bool {
+    match support.behavior {
+        NonlinearSupportBehavior::Friction => state == ActiveSetState::Sticking,
+        _ => state == ActiveSetState::Active,
+    }
+}
+
+/// The group state an entered start names: the one position its holding entries
+/// name (a stop entered active beyond the nearest stop of its sense is read at that
+/// nearest stop); entries that hold at two different positions are read as the
+/// seat nearest zero where a friction support can stick, else as unforced or free.
+pub(crate) fn start_piece(law: &Law<'_>, entered: &[SupportStateRecord]) -> Piece {
+    let (lower, upper) = law.bounds();
+    let state_of = |id: &str| entered.iter().find(|s| s.support_id == id).map(|s| s.state);
+    let mut positions: Vec<f64> = Vec::new();
+    for &i in law.members {
+        let s = law.member(i);
+        if state_of(&s.support_id).is_some_and(|state| holds(s, state)) {
+            let p = if is_friction(s) { seat(s, law.ground_motion) } else { position(s, law.ground_motion).unwrap_or(0.0).max(lower).min(upper) };
+            if lower <= p && p <= upper && !positions.contains(&p) {
+                positions.push(p);
+            }
+        }
+    }
+    let seats = law.seats();
+    match positions.as_slice() {
+        [p] => Piece::Held(*p),
+        [_, _, ..] if !seats.is_empty() => {
+            Piece::Held(seats.iter().copied().min_by(|x, y| x.abs().total_cmp(&y.abs())).expect("a seat"))
+        }
+        _ if law.members.iter().any(|&i| is_friction(law.member(i))) => Piece::Unforced,
+        _ => locate(law, 0.0),
+    }
+}
+
+/// Per-member states for a piece: on a held piece the first stop holding there in
+/// model order is active and each friction support seated there is sticking; every
+/// other stop is inactive; every other friction support slides, or is inactive
+/// without a bearing normal.
+pub(crate) fn states_for(law: &Law<'_>, piece: Piece) -> Vec<(usize, ActiveSetState)> {
+    let (stops, seated) = match piece {
+        Piece::Held(b) => (law.stops_at(b), law.frictions_at(b)),
+        _ => (Vec::new(), Vec::new()),
+    };
+    law.members
+        .iter()
+        .map(|&i| {
+            let s = law.member(i);
+            let state = if is_friction(s) {
+                if !law.bears(i) {
+                    ActiveSetState::Inactive
+                } else if seated.contains(&i) {
+                    ActiveSetState::Sticking
+                } else {
+                    ActiveSetState::Sliding
+                }
+            } else if stops.first() == Some(&i) {
+                ActiveSetState::Active
+            } else {
+                ActiveSetState::Inactive
+            };
+            (i, state)
+        })
+        .collect()
+}
+
+/// Each member's own force for a solved piece, and the publication record.
+///
+/// Sliding friction members: their applied force (mu*N opposing slip). On a held
+/// piece the remainder (the total reaction less the sliding forces) belongs to
+/// the supports holding there: one alone carries it; two or more share it by the
+/// stated convention (DEL-04-04): the first stop in model order whose bearing
+/// sense the remainder has carries all of it; otherwise the friction supports
+/// seated there share it in proportion to their capacities. Every other member
+/// carries exactly zero.
+pub(crate) fn write_back(
+    law: &Law<'_>,
+    piece: Piece,
+    global_dof: usize,
+    total_reaction: f64,
+    applied: &[AppliedSlidingFrictionForce],
+) -> SharedDofPublication {
+    let applied_of = |id: &str| applied.iter().find(|a| a.support_id == id && a.global_dof == global_dof).map(|a| a.force);
+    let mut own: BTreeMap<usize, f64> = law.members.iter().map(|&i| (i, applied_of(&law.member(i).support_id).unwrap_or(0.0))).collect();
+    let mut ranges: BTreeMap<usize, (f64, f64)> = BTreeMap::new();
+    let mut not_determined = false;
+    if let Piece::Held(b) = piece {
+        let stops = law.stops_at(b);
+        let seated = law.frictions_at(b);
+        let sliding: f64 = law.members.iter().filter(|i| !seated.contains(i)).map(|i| own[i]).sum();
+        let remainder = total_reaction - sliding;
+        for i in stops.iter().chain(&seated) {
+            own.insert(*i, 0.0);
+        }
+        let bearing = |i: usize| match side(law.member(i)) {
+            Some(Side::Upper) => remainder <= 0.0,
+            Some(Side::Lower) => remainder >= 0.0,
+            None => false,
+        };
+        let holders: Vec<usize> = stops.iter().chain(&seated).copied().collect();
+        if let Some(&first) = stops.iter().find(|&&i| bearing(i)) {
+            own.insert(first, remainder);
+        } else {
+            let capacity: f64 = seated.iter().map(|&i| law.cap(i)).sum();
+            for &i in &seated {
+                own.insert(i, if capacity > 0.0 { remainder * (law.cap(i) / capacity) } else { 0.0 });
+            }
+        }
+        if holders.len() > 1 {
+            // Each holder's interval: an upper stop (-inf, 0], a lower stop
+            // [0, inf), a seated friction support [-c, c]. Its share's range is
+            // [max(lo_i, r - sum_{j != i} hi_j), min(hi_i, r - sum_{j != i} lo_j)].
+            let interval = |i: usize| match side(law.member(i)) {
+                Some(Side::Upper) => (-INF, 0.0),
+                Some(Side::Lower) => (0.0, INF),
+                None => (-law.cap(i), law.cap(i)),
+            };
+            for &i in &holders {
+                let (lo_i, hi_i) = interval(i);
+                let others_hi: f64 = holders.iter().filter(|&&j| j != i).map(|&j| interval(j).1).sum();
+                let others_lo: f64 = holders.iter().filter(|&&j| j != i).map(|&j| interval(j).0).sum();
+                let range = (lo_i.max(remainder - others_hi), hi_i.min(remainder - others_lo));
+                not_determined |= range.0 < range.1;
+                ranges.insert(i, range);
+            }
+        }
+    }
+    SharedDofPublication {
+        global_dof,
+        total_reaction,
+        shares: law
+            .members
+            .iter()
+            .map(|&i| SharedDofShare {
+                support_id: law.member(i).support_id.clone(),
+                own_force: own[&i],
+                share_range: ranges.get(&i).copied(),
+            })
+            .collect(),
+        shares_not_determined: not_determined,
+    }
+}

@@ -19,6 +19,8 @@ mod p_tests;
 #[cfg(test)]
 mod s11k_tests;
 pub mod structural_adapter;
+mod shared_dof;
+pub use shared_dof::{SharedDofPublication, SharedDofShare};
 use open_pipe_stress_frame_kernel::load_ledger::AssembledForce;
 use open_pipe_stress_frame_kernel::structural::{
     assemble_sparse_stiffness, reduce_sparse_system_with_prescribed_displacements_binary64,
@@ -371,6 +373,11 @@ pub struct NonlinearFrameSolveResult {
     pub diagnostics: Vec<SolverDiagnostic>,
     pub assumptions: Vec<String>,
     pub limitations: Vec<String>,
+    /// DEL-04-04 (supports that share a DOF): for each node DOF where two or more
+    /// nonlinear supports act, each support's own force for the final solved pass,
+    /// and where two or more hold the DOF at one position, each share's range.
+    /// Empty for a model without such a DOF.
+    pub shared_dof: Vec<SharedDofPublication>,
 }
 
 /// Private completion provenance, not a new contact-sign correctness claim.
@@ -802,30 +809,37 @@ fn solve_active_set_loop(
     let final_diagnostics = policy_diagnostics(&input.convergence);
     let friction_normals = friction_normal_map(input)?;
     let derived_friction_normals = derived_friction_normal_map(input)?;
+    let mut current_states = current_states;
+    let groups = initial_groups(input, &mut current_states, &friction_normals, &derived_friction_normals);
     let mut loop_state = LoopState {
         iterations,
         current_states,
         final_diagnostics,
         exact_gap_remaining_work,
+        groups,
+        shared_dof: Vec::new(),
     };
 
     for iteration_index in 1..=input.convergence.max_iterations {
-        let mut boundary = active_boundary(
+        let mut boundary = active_boundary_grouped(
             input.node_count,
             &input.base_restrained_dofs,
             &input.base_prescribed,
             &input.ground_motion,
             &input.nonlinear_supports,
             &loop_state.current_states,
+            &loop_state.groups,
         )?;
         // A friction support seeded sliding has no solved iterate yet to
         // orient or scale its bounded force. Defer convergence past this
         // first linearized iterate so the bounded +/- mu*N force is applied
         // before the loop can converge and the converged result does not
         // depend on whether sliding was seeded or reached by transition.
+        // A friction support in a group takes its slip sense from its group's
+        // piece (DEL-04-04), so only a support alone on its DOF defers here.
         let sliding_force_deferred = loop_state.iterations.is_empty()
-            && sliding_friction_support_present(&input.nonlinear_supports, &loop_state.current_states);
-        let attempted_solve = solve_iteration_with_sliding_friction_evidence(
+            && sliding_friction_support_present(&lone_supports(input, &loop_state.groups), &loop_state.current_states);
+        let attempted_solve = solve_iteration_with_sliding_friction_grouped(
             &system,
             input,
             &boundary,
@@ -834,6 +848,7 @@ fn solve_active_set_loop(
             &friction_normals,
             &derived_friction_normals,
             linear_solve_mode,
+            &loop_state.groups,
         );
         let sliding_solve = match attempted_solve {
             Err(error)
@@ -933,6 +948,11 @@ struct LoopState {
     current_states: Vec<SupportStateRecord>,
     final_diagnostics: Vec<SolverDiagnostic>,
     exact_gap_remaining_work: usize,
+    /// DEL-04-04: the groups of supports that share a DOF and their pieces; empty
+    /// for a model without such a DOF, which then takes the loop's path unchanged.
+    groups: Vec<shared_dof::Group>,
+    /// The groups' publication for the last solved pass.
+    shared_dof: Vec<SharedDofPublication>,
 }
 
 /// RT-A5 S2: when `complete_iteration` finishes the solve.
@@ -970,18 +990,35 @@ fn complete_iteration(
         &mut sliding_solve,
         &mut state.exact_gap_remaining_work,
     );
+    // DEL-04-04: the supports that share a DOF are judged together on their
+    // DOF's law (`shared_dof`); every other support is judged below exactly as
+    // before. Without such a DOF `group_step` is `None` and the lone sets are
+    // the whole sets, in their order.
+    let group_step = (!state.groups.is_empty())
+        .then(|| group_pass(ctx, &state.current_states, &state.groups, &sliding_solve))
+        .transpose()?;
+    let source_own = group_step.as_ref().map(|step| step.source_own.clone()).unwrap_or_default();
+    let lone = lone_supports(ctx.input, &state.groups);
+    let lone_ids: HashSet<&str> = lone.iter().map(|support| support.support_id.as_str()).collect();
+    let lone_prior: Vec<SupportStateRecord> = state
+        .current_states
+        .iter()
+        .filter(|record| lone_ids.contains(record.support_id.as_str()))
+        .cloned()
+        .collect();
     let trial_states = build_trial_states(
-        &ctx.input.nonlinear_supports,
+        &lone,
         &state.current_states,
         &ctx.input.ground_motion,
         &sliding_solve.linearized.displacements,
         &sliding_solve.reactions,
         ctx.friction_normals,
         ctx.derived_friction_normals,
+        &source_own,
     )?;
     let resolved_friction = resolve_sliding_friction_states(
-        &ctx.input.nonlinear_supports,
-        &state.current_states,
+        &lone,
+        &lone_prior,
         &trial_states,
         &sliding_solve.friction_evidence,
         sliding_force_deferred,
@@ -990,11 +1027,11 @@ fn complete_iteration(
         iteration: iteration_index,
         max_iterations: ctx.input.convergence.max_iterations,
         tolerance: ctx.input.convergence.effective_tolerance(),
-        supports: ctx.input.nonlinear_supports.clone(),
+        supports: lone,
         trial_states,
-        prior_states: state.current_states.clone(),
+        prior_states: lone_prior,
     };
-    let active_set = match &strict_gap {
+    let mut active_set = match &strict_gap {
         StrictGapEvidence::Qualified(report) => {
             structural_adapter::exact_gap_iteration(&active_set_input, report)?
         }
@@ -1003,14 +1040,23 @@ fn complete_iteration(
             &resolved_friction.states,
         )?,
     };
+    if let Some(step) = &group_step {
+        merge_group_step(&mut active_set, step, &active_set_input)?;
+    }
+    let groups_accepted = group_step.as_ref().is_none_or(|step| step.all_accepted);
     let blocked = active_set.is_blocked();
     let converged = active_set.converged
+        && groups_accepted
         && (!recovered_path || active_set.changed_supports.is_empty())
         && !blocked
         && !sliding_force_deferred
         && resolved_friction.tangential_branches_admissible
         && sliding_solve.derived_normal_branches_admissible;
     state.current_states = active_set.states.clone();
+    if let Some(step) = group_step {
+        state.groups = step.next;
+        state.shared_dof = step.publications;
+    }
     let linearized = sliding_solve.linearized;
     let reactions = sliding_solve.reactions;
     let applied_sliding_friction_forces = sliding_solve.applied_forces;
@@ -1078,6 +1124,7 @@ fn complete_iteration(
             diagnostics: std::mem::take(&mut state.final_diagnostics),
             assumptions: assembled_loop_assumptions(),
             limitations: assembled_loop_limitations(),
+            shared_dof: std::mem::take(&mut state.shared_dof),
         };
         let last = result
             .iterations
@@ -1107,6 +1154,298 @@ fn complete_iteration(
         return Ok(Some(result));
     }
     Ok(None)
+}
+
+/// DEL-04-04: the supports alone on their DOF, in model order; the whole set
+/// when the model has no group.
+fn lone_supports(input: &NonlinearFrameSolveInput, groups: &[shared_dof::Group]) -> Vec<NonlinearSupport> {
+    if groups.is_empty() {
+        return input.nonlinear_supports.clone();
+    }
+    let grouped: HashSet<usize> = groups.iter().flat_map(|group| group.members.iter().copied()).collect();
+    input
+        .nonlinear_supports
+        .iter()
+        .enumerate()
+        .filter(|(index, _)| !grouped.contains(index))
+        .map(|(_, support)| support.clone())
+        .collect()
+}
+
+/// Each friction member's (capacity mu*N, normal bears) for one pass. A derived
+/// normal is read from `source_own` where its source is in a group, else from the
+/// reported reaction at the source's DOF, by `derived_friction_normal`'s rule.
+fn group_capacities(
+    input: &NonlinearFrameSolveInput,
+    members: &[usize],
+    states: &[SupportStateRecord],
+    reported: &[f64],
+    friction_normals: &HashMap<&str, f64>,
+    derived_friction_normals: &HashMap<&str, &DerivedFrictionNormalReaction>,
+    source_own: &HashMap<String, f64>,
+) -> std::collections::BTreeMap<usize, (f64, bool)> {
+    let mut out = std::collections::BTreeMap::new();
+    for &index in members {
+        let support = &input.nonlinear_supports[index];
+        if !matches!(support.behavior, NonlinearSupportBehavior::Friction) {
+            continue;
+        }
+        let mu = support.friction_coefficient.unwrap_or(0.0);
+        let entry = if let Some(&normal) = friction_normals.get(support.support_id.as_str()) {
+            (if normal > 0.0 { mu * normal } else { 0.0 }, normal > 0.0)
+        } else if let Some(source) = derived_friction_normals.get(support.support_id.as_str()) {
+            let reaction = source_own.get(&source.source_ref).copied().unwrap_or_else(|| {
+                reported.get(node_dof_index(source.source_node_index, source.source_dof)).copied().unwrap_or(0.0)
+            });
+            let normal = derived_friction_normal(&input.nonlinear_supports, states, source, reaction);
+            (mu * normal, normal > 0.0)
+        } else {
+            (0.0, false)
+        };
+        out.insert(index, entry);
+    }
+    out
+}
+
+/// The capacities a start reads: an entered normal bears when positive; a derived
+/// one when its one-way or lift-off source is entered active (a linear source bears).
+fn start_capacities(
+    input: &NonlinearFrameSolveInput,
+    members: &[usize],
+    states: &[SupportStateRecord],
+    friction_normals: &HashMap<&str, f64>,
+    derived_friction_normals: &HashMap<&str, &DerivedFrictionNormalReaction>,
+) -> std::collections::BTreeMap<usize, (f64, bool)> {
+    let mut out = std::collections::BTreeMap::new();
+    for &index in members {
+        let support = &input.nonlinear_supports[index];
+        if !matches!(support.behavior, NonlinearSupportBehavior::Friction) {
+            continue;
+        }
+        let bears = if let Some(&normal) = friction_normals.get(support.support_id.as_str()) {
+            normal > 0.0
+        } else if let Some(source) = derived_friction_normals.get(support.support_id.as_str()) {
+            match nonlinear_normal_source(&input.nonlinear_supports, source) {
+                Some((source_id, _)) => states.iter().any(|s| s.support_id == source_id && s.state == ActiveSetState::Active),
+                None => true,
+            }
+        } else {
+            false
+        };
+        out.insert(index, (0.0, bears));
+    }
+    out
+}
+
+/// The groups of a new solve, each started from the group state its entered
+/// states name (`shared_dof::start_piece`), with its members' records rewritten to
+/// that state. Empty, and the records untouched, for a model without a group.
+fn initial_groups(
+    input: &NonlinearFrameSolveInput,
+    states: &mut [SupportStateRecord],
+    friction_normals: &HashMap<&str, f64>,
+    derived_friction_normals: &HashMap<&str, &DerivedFrictionNormalReaction>,
+) -> Vec<shared_dof::Group> {
+    let mut groups = Vec::new();
+    for (dof, members) in shared_dof::groups(&input.nonlinear_supports) {
+        let capacity = start_capacities(input, &members, states, friction_normals, derived_friction_normals);
+        let law = shared_dof::Law { supports: &input.nonlinear_supports, ground_motion: &input.ground_motion, members: &members, capacity: &capacity };
+        let piece = shared_dof::start_piece(&law, states);
+        write_member_states(states, &input.nonlinear_supports, &shared_dof::states_for(&law, piece));
+        groups.push(shared_dof::Group { dof, members, piece, entry: None });
+    }
+    groups
+}
+
+fn write_member_states(states: &mut [SupportStateRecord], supports: &[NonlinearSupport], written: &[(usize, ActiveSetState)]) {
+    for &(index, state) in written {
+        if let Some(record) = states.iter_mut().find(|record| record.support_id == supports[index].support_id) {
+            record.state = state;
+        }
+    }
+}
+
+/// One group's evaluation of a solved pass.
+struct GroupEvaluation {
+    capacity: std::collections::BTreeMap<usize, (f64, bool)>,
+    publication: SharedDofPublication,
+}
+
+/// Every group's capacities and publication for a solved pass, in two rounds so
+/// that a derived normal whose source is in another group reads that source's own
+/// force; and those own forces by support id.
+#[allow(clippy::too_many_arguments)]
+fn evaluate_groups(
+    input: &NonlinearFrameSolveInput,
+    states: &[SupportStateRecord],
+    groups: &[shared_dof::Group],
+    reported: &[f64],
+    applied: &[AppliedSlidingFrictionForce],
+    friction_normals: &HashMap<&str, f64>,
+    derived_friction_normals: &HashMap<&str, &DerivedFrictionNormalReaction>,
+) -> (Vec<GroupEvaluation>, HashMap<String, f64>) {
+    let mut source_own: HashMap<String, f64> = HashMap::new();
+    let mut evaluations = Vec::new();
+    for _round in 0..2 {
+        evaluations = groups
+            .iter()
+            .map(|group| {
+                let capacity = group_capacities(input, &group.members, states, reported, friction_normals, derived_friction_normals, &source_own);
+                let law = shared_dof::Law { supports: &input.nonlinear_supports, ground_motion: &input.ground_motion, members: &group.members, capacity: &capacity };
+                let publication = shared_dof::write_back(&law, group.piece, group.dof, reported[group.dof], applied);
+                GroupEvaluation { capacity, publication }
+            })
+            .collect::<Vec<_>>();
+        source_own = evaluations
+            .iter()
+            .flat_map(|evaluation| evaluation.publication.shares.iter())
+            .filter(|share| input.derived_friction_normal_reactions.iter().any(|d| d.source_ref == share.support_id))
+            .map(|share| (share.support_id.clone(), share.own_force))
+            .collect();
+    }
+    (evaluations, source_own)
+}
+
+/// What the groups do with a solved pass.
+struct GroupStep {
+    next: Vec<shared_dof::Group>,
+    all_accepted: bool,
+    member_states: Vec<SupportStateRecord>,
+    changed: Vec<String>,
+    publications: Vec<SharedDofPublication>,
+    source_own: HashMap<String, f64>,
+}
+
+/// DEL-04-04: each group's acceptance of the solved piece, by its law, and,
+/// where it does not accept, the next piece; the members' next records.
+fn group_pass(
+    ctx: &IterationContext<'_>,
+    states: &[SupportStateRecord],
+    groups: &[shared_dof::Group],
+    solved: &SlidingIterationSolve,
+) -> Result<GroupStep, NonlinearIntegrationError> {
+    let input = ctx.input;
+    let displacements = &solved.linearized.displacements;
+    let (evaluations, source_own) = evaluate_groups(
+        input,
+        states,
+        groups,
+        &solved.reactions,
+        &solved.applied_forces,
+        ctx.friction_normals,
+        ctx.derived_friction_normals,
+    );
+    let mut step = GroupStep {
+        next: Vec::with_capacity(groups.len()),
+        all_accepted: true,
+        member_states: Vec::new(),
+        changed: Vec::new(),
+        publications: Vec::with_capacity(groups.len()),
+        source_own,
+    };
+    for (group, evaluation) in groups.iter().zip(evaluations) {
+        let law = shared_dof::Law { supports: &input.nonlinear_supports, ground_motion: &input.ground_motion, members: &group.members, capacity: &evaluation.capacity };
+        let (u, total) = (displacements[group.dof], solved.reactions[group.dof]);
+        let accepted = shared_dof::accepts(&law, group.piece, u, total);
+        let (piece, entry) = if accepted { (group.piece, group.entry) } else { shared_dof::next_piece(&law, group.piece, group.entry, u, total) };
+        step.all_accepted &= accepted;
+        for (index, state) in shared_dof::states_for(&law, piece) {
+            let id = &input.nonlinear_supports[index].support_id;
+            let prior = states.iter().find(|record| &record.support_id == id).map(|record| record.state);
+            if !accepted || prior != Some(state) {
+                step.changed.push(id.clone());
+            }
+            step.member_states.push(SupportStateRecord::new(id.clone(), state));
+        }
+        step.next.push(shared_dof::Group { dof: group.dof, members: group.members.clone(), piece, entry });
+        step.publications.push(evaluation.publication);
+    }
+    Ok(step)
+}
+
+/// Merges the groups' records and changes into the classifier's iteration for the
+/// supports alone on their DOF, with the convergence diagnostic of the merged count.
+fn merge_group_step(
+    active_set: &mut ActiveSetIteration,
+    step: &GroupStep,
+    input: &ActiveSetIterationInput,
+) -> Result<(), NonlinearIntegrationError> {
+    active_set.states.extend(step.member_states.iter().cloned());
+    active_set.states.sort_by(|left, right| left.support_id.cmp(&right.support_id));
+    let mut changed = active_set.changed_supports.clone();
+    changed.extend(step.changed.iter().cloned());
+    changed.sort();
+    changed.dedup();
+    active_set.changed_supports = changed;
+    active_set.residual_norm = active_set.changed_supports.len() as f64;
+    active_set.converged = active_set.residual_norm <= input.tolerance && step.all_accepted;
+    active_set.diagnostics.retain(|diagnostic| diagnostic.code != SolverDiagnosticCode::NonConvergence);
+    let diagnostic = open_pipe_stress_solver_diagnostics::convergence_diagnostic(
+        input.iteration,
+        input.max_iterations,
+        if step.all_accepted { active_set.residual_norm } else { active_set.residual_norm.max(1.0) },
+        input.tolerance,
+    )
+    .map_err(|error| NonlinearIntegrationError::InvalidInput { detail: format!("shared-DOF count diagnostic: {error}") })?;
+    if let Some(mut diagnostic) = diagnostic {
+        let changed = if active_set.changed_supports.is_empty() { "none".to_string() } else { active_set.changed_supports.join(",") };
+        let states = active_set.states.iter().map(|record| format!("{}={}", record.support_id, record.state.as_str())).collect::<Vec<_>>().join(",");
+        diagnostic.message = format!("{}; active-set changed supports: {changed}; active-set states: {states}", diagnostic.message);
+        if !active_set.changed_supports.is_empty() {
+            diagnostic.affected_ref = Some(format!("active-set:{changed}"));
+        }
+        active_set.diagnostics.push(diagnostic);
+    }
+    Ok(())
+}
+
+/// The product's final re-check of the groups: each group's piece is read from
+/// the final pass's boundary; its law must accept it, its members' records must be
+/// those the law writes for it, and the published shares those of the result.
+/// `(groups, holds, source own forces)`.
+fn recheck_groups(
+    input: &NonlinearFrameSolveInput,
+    solve: &NonlinearFrameSolveResult,
+    last: &NonlinearFrameIteration,
+    friction_normals: &HashMap<&str, f64>,
+    derived_friction_normals: &HashMap<&str, &DerivedFrictionNormalReaction>,
+) -> (Vec<shared_dof::Group>, bool, HashMap<String, f64>) {
+    let listed = shared_dof::groups(&input.nonlinear_supports);
+    if listed.is_empty() {
+        return (Vec::new(), solve.shared_dof.is_empty(), HashMap::new());
+    }
+    let mut groups = Vec::new();
+    for (dof, members) in listed {
+        let piece = match last.active_restrained_dofs.iter().position(|d| *d == dof) {
+            Some(at) => shared_dof::Piece::Held(last.active_prescribed_displacements[at]),
+            None => shared_dof::Piece::Free(f64::NAN, f64::NAN),
+        };
+        groups.push(shared_dof::Group { dof, members, piece, entry: None });
+    }
+    // A free piece is the one that contains the final displacement.
+    let (evaluations, _) = evaluate_groups(input, &solve.final_states, &groups, &solve.reactions, &last.applied_sliding_friction_forces, friction_normals, derived_friction_normals);
+    for (group, evaluation) in groups.iter_mut().zip(&evaluations) {
+        if matches!(group.piece, shared_dof::Piece::Free(..)) {
+            let law = shared_dof::Law { supports: &input.nonlinear_supports, ground_motion: &input.ground_motion, members: &group.members, capacity: &evaluation.capacity };
+            group.piece = shared_dof::locate(&law, solve.displacements[group.dof]);
+        }
+    }
+    let (evaluations, source_own) = evaluate_groups(input, &solve.final_states, &groups, &solve.reactions, &last.applied_sliding_friction_forces, friction_normals, derived_friction_normals);
+    let mut holds = evaluations.len() == solve.shared_dof.len();
+    for ((group, evaluation), published) in groups.iter().zip(&evaluations).zip(&solve.shared_dof) {
+        let law = shared_dof::Law { supports: &input.nonlinear_supports, ground_motion: &input.ground_motion, members: &group.members, capacity: &evaluation.capacity };
+        holds &= law.pieces().contains(&group.piece)
+            && shared_dof::accepts(&law, group.piece, solve.displacements[group.dof], solve.reactions[group.dof])
+            && evaluation.publication == *published
+            && shared_dof::states_for(&law, group.piece).iter().all(|(index, state)| {
+                solve
+                    .final_states
+                    .iter()
+                    .find(|record| record.support_id == input.nonlinear_supports[*index].support_id)
+                    .is_some_and(|record| record.state == *state)
+            });
+    }
+    (groups, holds, source_own)
 }
 
 /// Product qualification requires zero classified state changes in addition to
@@ -1164,6 +1503,7 @@ fn product_completion_matches_source(
         || recorded.diagnostics != solve.diagnostics
         || recorded.assumptions != solve.assumptions
         || recorded.limitations != solve.limitations
+        || recorded.shared_dof != solve.shared_dof
     {
         return Ok(false);
     }
@@ -1286,16 +1626,20 @@ fn product_final_state_conditions(
         StrictGapEvidence::NotApplicable if has_gap => return Ok(false),
         StrictGapEvidence::NotApplicable => None,
     };
-    let boundary = active_boundary(
+    let normals = friction_normal_map(input)?;
+    let derived = derived_friction_normal_map(input)?;
+    // DEL-04-04: the supports that share a DOF are re-checked by their group's
+    // law; without such a DOF `groups` is empty and this check is unchanged.
+    let (groups, groups_hold, source_own) = recheck_groups(input, solve, last, &normals, &derived);
+    let boundary = active_boundary_grouped(
         input.node_count,
         &input.base_restrained_dofs,
         &input.base_prescribed,
         &input.ground_motion,
         &input.nonlinear_supports,
         &solve.final_states,
+        &groups,
     )?;
-    let normals = friction_normal_map(input)?;
-    let derived = derived_friction_normal_map(input)?;
     let trials = build_trial_states(
         &input.nonlinear_supports,
         &solve.final_states,
@@ -1304,8 +1648,13 @@ fn product_final_state_conditions(
         &solve.reactions,
         &normals,
         &derived,
+        &source_own,
     )?;
-    for support in &input.nonlinear_supports {
+    let grouped: HashSet<usize> = groups.iter().flat_map(|group| group.members.iter().copied()).collect();
+    for (index, support) in input.nonlinear_supports.iter().enumerate() {
+        if grouped.contains(&index) {
+            continue;
+        }
         if !ordinary_gap_inspection && matches!(support.behavior, NonlinearSupportBehavior::Gap { .. }) {
             let Some(report) = exact_gap else {
                 return Ok(false);
@@ -1349,6 +1698,7 @@ fn product_final_state_conditions(
         }
     }
     Ok(solve.converged
+        && groups_hold
         && last.contact_branches_admissible
         && last.active_set.changed_supports.is_empty()
         && last.active_set.residual_norm == 0.0
@@ -1667,13 +2017,48 @@ fn solve_iteration_with_sliding_friction_evidence(
     derived_friction_normals: &HashMap<&str, &DerivedFrictionNormalReaction>,
     linear_solve_mode: LinearSolveMode,
 ) -> Result<SlidingIterationSolve, NonlinearIntegrationError> {
-    let candidates = sliding_friction_candidates(
+    solve_iteration_with_sliding_friction_grouped(
+        system,
+        input,
+        boundary,
+        states,
+        previous,
+        friction_normals,
+        derived_friction_normals,
+        linear_solve_mode,
+        &[],
+    )
+}
+
+/// The step with the groups of supports that share a DOF (DEL-04-04): a group's
+/// friction supports take their slip sense from the group's piece, and a derived
+/// normal whose source is at a group's DOF is read from the source's own force,
+/// the DOF's raw reaction (the holder's), never with the sliding forces added
+/// back. Without groups this is the step unchanged.
+#[allow(clippy::too_many_arguments)]
+fn solve_iteration_with_sliding_friction_grouped(
+    system: &LoopSystem,
+    input: &NonlinearFrameSolveInput,
+    boundary: &BoundaryState,
+    states: &[SupportStateRecord],
+    previous: Option<&NonlinearFrameIteration>,
+    friction_normals: &HashMap<&str, f64>,
+    derived_friction_normals: &HashMap<&str, &DerivedFrictionNormalReaction>,
+    linear_solve_mode: LinearSolveMode,
+    groups: &[shared_dof::Group],
+) -> Result<SlidingIterationSolve, NonlinearIntegrationError> {
+    let candidates = sliding_friction_candidates_grouped(
         input,
         states,
         previous,
         friction_normals,
         derived_friction_normals,
+        groups,
     )?;
+    let group_dofs: HashSet<usize> = groups.iter().map(|group| group.dof).collect();
+    // The source force a derived normal is read from: the reported reaction, or
+    // at a group's DOF the raw one (`reported_reactions` adds the sliding forces).
+    let source_force = |reported: &[f64], raw: &[f64], dof: usize| if group_dofs.contains(&dof) { raw[dof] } else { reported[dof] };
 
     let mut explicit_forces = Vec::new();
     let mut derived_candidates = Vec::new();
@@ -1725,17 +2110,19 @@ fn solve_iteration_with_sliding_friction_evidence(
             else {
                 unreachable!("derived candidate index must name a derived normal")
             };
-            let previous_reaction = previous
-                .expect("derived sliding candidate requires a previous iterate")
-                .reactions[source_global_dof];
             // A one-way or lift-off source bears only in its own sense, so its
             // normal is s·R on the branch s, never a pulling reaction's |R|.
             let branch = if let Some(sense) = bearing_sense {
                 sense
-            } else if previous_reaction == 0.0 {
-                normalized_reaction_sign(base_reactions[source_global_dof])
             } else {
-                normalized_reaction_sign(previous_reaction)
+                let previous_reaction = previous
+                    .expect("derived sliding candidate requires a previous iterate")
+                    .reactions[source_global_dof];
+                if previous_reaction == 0.0 {
+                    normalized_reaction_sign(source_force(&base_reactions, &base.reactions, source_global_dof))
+                } else {
+                    normalized_reaction_sign(previous_reaction)
+                }
             };
             branches.push(branch);
             assumed_branches.insert(candidate_index, branch);
@@ -1767,8 +2154,8 @@ fn solve_iteration_with_sliding_friction_evidence(
                 else {
                     unreachable!("derived candidate index must name a derived normal")
                 };
-                let influence =
-                    unit_reactions[source_global_dof] - base_reactions[source_global_dof];
+                let influence = source_force(&unit_reactions, &unit.reactions, source_global_dof)
+                    - source_force(&base_reactions, &base.reactions, source_global_dof);
                 validate_finite("derived-normal reaction influence", influence)?;
                 reaction_influence[row][column] = influence;
             }
@@ -1784,7 +2171,7 @@ fn solve_iteration_with_sliding_friction_evidence(
             };
             let c = candidate.direction * candidate.coefficient * branches[row];
             validate_finite("derived-normal Coulomb branch coefficient", c)?;
-            right_hand_side[row] = -c * base_reactions[source_global_dof];
+            right_hand_side[row] = -c * source_force(&base_reactions, &base.reactions, source_global_dof);
             validate_finite(
                 "derived-normal Coulomb coupling right-hand side",
                 right_hand_side[row],
@@ -1846,7 +2233,7 @@ fn solve_iteration_with_sliding_friction_evidence(
             candidate.coefficient,
             candidate.direction,
             assumed_branches[candidate_index],
-            reactions[source_global_dof],
+            source_force(&reactions, &linearized.reactions, source_global_dof),
         );
         derived_branch_admissibility.insert(candidate.support_id.as_str(), admissible);
     }
@@ -1968,7 +2355,7 @@ pub fn solve_held_status_iteration(
         });
     }
     // Missing, unknown and repeated held records are refused here, as seeds are.
-    let held_states = normalized_initial_states(&held_input)?;
+    let mut held_states = normalized_initial_states(&held_input)?;
     if let Some(iterate) = orienting {
         let dofs = held_input.node_count * DOF_PER_NODE;
         if iterate.displacements.len() != dofs || iterate.reactions.len() != dofs {
@@ -1986,24 +2373,29 @@ pub fn solve_held_status_iteration(
     let gap_views = system.gap_views(&held_input);
     let friction_normals = friction_normal_map(&held_input)?;
     let derived_friction_normals = derived_friction_normal_map(&held_input)?;
-    let boundary = active_boundary(
+    // DEL-04-04: a group's held records name its piece, as a start does.
+    let groups = initial_groups(&held_input, &mut held_states, &friction_normals, &derived_friction_normals);
+    let boundary = active_boundary_grouped(
         held_input.node_count,
         &held_input.base_restrained_dofs,
         &held_input.base_prescribed,
         &held_input.ground_motion,
         &held_input.nonlinear_supports,
         &held_states,
+        &groups,
     )?;
     let mut loop_state = LoopState {
         iterations: orienting.cloned().into_iter().collect(),
         current_states: held_states.clone(),
         final_diagnostics: policy_diagnostics(&held_input.convergence),
         exact_gap_remaining_work: structural_adapter::GAP_RUN_WORK_LIMIT,
+        groups,
+        shared_dof: Vec::new(),
     };
     // The loop's own deferral rule: false whenever an orienting iterate exists.
     let sliding_force_deferred = loop_state.iterations.is_empty()
-        && sliding_friction_support_present(&held_input.nonlinear_supports, &loop_state.current_states);
-    let sliding_solve = solve_iteration_with_sliding_friction_evidence(
+        && sliding_friction_support_present(&lone_supports(&held_input, &loop_state.groups), &loop_state.current_states);
+    let sliding_solve = solve_iteration_with_sliding_friction_grouped(
         &system,
         &held_input,
         &boundary,
@@ -2012,6 +2404,7 @@ pub fn solve_held_status_iteration(
         &friction_normals,
         &derived_friction_normals,
         linear_solve_mode,
+        &loop_state.groups,
     )?;
     let context = IterationContext {
         input: &held_input,
@@ -2173,6 +2566,7 @@ fn resolve_sliding_friction_states(
     })
 }
 
+#[cfg(test)]
 fn sliding_friction_candidates(
     input: &NonlinearFrameSolveInput,
     states: &[SupportStateRecord],
@@ -2180,28 +2574,47 @@ fn sliding_friction_candidates(
     friction_normals: &HashMap<&str, f64>,
     derived_friction_normals: &HashMap<&str, &DerivedFrictionNormalReaction>,
 ) -> Result<Vec<SlidingFrictionCandidate>, NonlinearIntegrationError> {
+    sliding_friction_candidates_grouped(input, states, previous, friction_normals, derived_friction_normals, &[])
+}
+
+/// A friction support in a group (DEL-04-04) takes its slip sense from its
+/// group's piece and needs no previous iterate; a support alone on its DOF keeps
+/// the previous iterate's rule unchanged.
+fn sliding_friction_candidates_grouped(
+    input: &NonlinearFrameSolveInput,
+    states: &[SupportStateRecord],
+    previous: Option<&NonlinearFrameIteration>,
+    friction_normals: &HashMap<&str, f64>,
+    derived_friction_normals: &HashMap<&str, &DerivedFrictionNormalReaction>,
+    groups: &[shared_dof::Group],
+) -> Result<Vec<SlidingFrictionCandidate>, NonlinearIntegrationError> {
     let state_map = states
         .iter()
         .map(|state| (state.support_id.as_str(), state.state))
         .collect::<HashMap<_, _>>();
     let mut candidates = Vec::new();
-    for support in &input.nonlinear_supports {
+    for (index, support) in input.nonlinear_supports.iter().enumerate() {
         if !matches!(support.behavior, NonlinearSupportBehavior::Friction) {
             continue;
         }
         if state_map.get(support.support_id.as_str()).copied() != Some(ActiveSetState::Sliding) {
             continue;
         }
-        let Some(previous) = previous else {
-            continue;
-        };
         let global_dof = node_dof_index(support.node_index, support.dof);
-        // W-16 stage 2 (R-b): the slip direction is taken on u_t - g_t.
-        let slip = match ground_offset(&input.ground_motion, &support.support_id) {
-            Some(ground) => previous.displacements[global_dof] - ground,
-            None => previous.displacements[global_dof],
+        let group = groups.iter().find(|group| group.members.contains(&index));
+        let direction = if let Some(group) = group {
+            shared_dof::slip_sense(support, &input.ground_motion, group.piece)
+        } else {
+            let Some(previous) = previous else {
+                continue;
+            };
+            // W-16 stage 2 (R-b): the slip direction is taken on u_t - g_t.
+            let slip = match ground_offset(&input.ground_motion, &support.support_id) {
+                Some(ground) => previous.displacements[global_dof] - ground,
+                None => previous.displacements[global_dof],
+            };
+            sliding_direction(slip, previous.reactions[global_dof])
         };
-        let direction = sliding_direction(slip, previous.reactions[global_dof]);
         if direction == 0.0 {
             continue;
         }
@@ -2225,6 +2638,9 @@ fn sliding_friction_candidates(
                     if state_map.get(source_id).copied() != Some(ActiveSetState::Active) {
                         continue;
                     }
+                }
+                if bearing.is_none() && previous.is_none() {
+                    continue;
                 }
                 SlidingNormalSource::Derived {
                     source_global_dof: node_dof_index(source.source_node_index, source.source_dof),
@@ -2437,6 +2853,22 @@ fn active_boundary(
     supports: &[NonlinearSupport],
     states: &[SupportStateRecord],
 ) -> Result<BoundaryState, NonlinearIntegrationError> {
+    active_boundary_grouped(node_count, base_restrained_dofs, base_prescribed, ground_motion, supports, states, &[])
+}
+
+/// `active_boundary` with the groups of supports that share a DOF: a group
+/// prescribes one value at its DOF, its held piece's position, whatever the
+/// number of its supports recorded as holding there; its supports add no pair of
+/// their own. Without groups this is `active_boundary`'s rule unchanged.
+fn active_boundary_grouped(
+    node_count: usize,
+    base_restrained_dofs: &[usize],
+    base_prescribed: &[(usize, f64)],
+    ground_motion: &[(String, f64)],
+    supports: &[NonlinearSupport],
+    states: &[SupportStateRecord],
+    groups: &[shared_dof::Group],
+) -> Result<BoundaryState, NonlinearIntegrationError> {
     // W-16 stage 2 (R-a): a base DOF takes its case value g_b, or +0 when the
     // case prescribes none.
     let base_values = base_prescribed.iter().copied().collect::<HashMap<_, _>>();
@@ -2450,7 +2882,13 @@ fn active_boundary(
         .map(|state| (state.support_id.as_str(), state.state))
         .collect::<HashMap<_, _>>();
 
-    for support in supports {
+    let grouped: HashSet<usize> = groups.iter().flat_map(|group| group.members.iter().copied()).collect();
+    for group in groups {
+        if let shared_dof::Piece::Held(position) = group.piece {
+            boundary_pairs.push((group.dof, position));
+        }
+    }
+    for (index, support) in supports.iter().enumerate() {
         let state = state_map.get(support.support_id.as_str()).ok_or_else(|| {
             NonlinearIntegrationError::InvalidInput {
                 detail: format!(
@@ -2459,6 +2897,9 @@ fn active_boundary(
                 ),
             }
         })?;
+        if grouped.contains(&index) {
+            continue;
+        }
         let ground = ground_offset(ground_motion, &support.support_id);
         if let Some(displacement) = prescribed_displacement_for_state(support, *state, ground)? {
             let global_dof = node_dof_index(support.node_index, support.dof);
@@ -2479,7 +2920,7 @@ fn active_boundary(
     for pair in boundary_pairs.windows(2) {
         if pair[0].0 == pair[1].0 {
             return Err(NonlinearIntegrationError::InvalidInput {
-                detail: format!("active boundary DOF {} is repeated", pair[0].0),
+                detail: repeated_boundary_detail(pair[0].0, base_restrained_dofs, supports, states),
             });
         }
     }
@@ -2489,6 +2930,30 @@ fn active_boundary(
         dofs,
         displacements,
     })
+}
+
+/// The blocked loop's message for a DOF prescribed twice, in a person's terms:
+/// the supports holding it by identifier, and the DOF by node index and name.
+fn repeated_boundary_detail(
+    dof: usize,
+    base_restrained_dofs: &[usize],
+    supports: &[NonlinearSupport],
+    states: &[SupportStateRecord],
+) -> String {
+    let state_of = |id: &str| states.iter().find(|s| s.support_id == id).map(|s| s.state);
+    let holders: Vec<&str> = supports
+        .iter()
+        .filter(|s| node_dof_index(s.node_index, s.dof) == dof)
+        .filter(|s| state_of(&s.support_id).is_some_and(|state| matches!(state, ActiveSetState::Active | ActiveSetState::Sticking)))
+        .map(|s| s.support_id.as_str())
+        .collect();
+    let name = ["UX", "UY", "UZ", "RX", "RY", "RZ"][dof % DOF_PER_NODE];
+    let node = dof / DOF_PER_NODE;
+    let rigid = if base_restrained_dofs.contains(&dof) { " and a rigid restraint" } else { "" };
+    format!(
+        "nonlinear supports {}{rigid} would each hold node index {node} {name} (global DOF {dof}) in one pass; one DOF takes one prescribed value",
+        if holders.is_empty() { "(none named)".to_string() } else { holders.join(", ") }
+    )
 }
 
 fn prescribed_displacement_for_state(
@@ -3401,6 +3866,9 @@ fn is_translation_dof_index(global_dof: usize) -> bool {
 
 /// `states` are the states the iterate was solved with: a one-way or lift-off
 /// normal source gives a normal only while it is active in them.
+/// `source_own`: by source support id, the own force of a derived normal's source
+/// that is in a group (DEL-04-04); empty without groups.
+#[allow(clippy::too_many_arguments)]
 fn build_trial_states(
     supports: &[NonlinearSupport],
     states: &[SupportStateRecord],
@@ -3409,6 +3877,7 @@ fn build_trial_states(
     reactions: &[f64],
     friction_normals: &HashMap<&str, f64>,
     derived_friction_normals: &HashMap<&str, &DerivedFrictionNormalReaction>,
+    source_own: &HashMap<String, f64>,
 ) -> Result<Vec<TrialSupportState>, NonlinearIntegrationError> {
     let mut trial_states = Vec::with_capacity(supports.len());
     for support in supports {
@@ -3433,6 +3902,7 @@ fn build_trial_states(
                 reactions,
                 friction_normals,
                 derived_friction_normals,
+                source_own,
             )?;
             trial = trial.with_friction_reactions(normal, reactions[global_dof])?;
         }
@@ -3448,6 +3918,7 @@ fn friction_normal_for_support(
     reactions: &[f64],
     friction_normals: &HashMap<&str, f64>,
     derived_friction_normals: &HashMap<&str, &DerivedFrictionNormalReaction>,
+    source_own: &HashMap<String, f64>,
 ) -> Result<f64, NonlinearIntegrationError> {
     if let Some(normal) = friction_normals.get(support.support_id.as_str()).copied() {
         return Ok(normal);
@@ -3457,6 +3928,9 @@ fn friction_normal_for_support(
         .get(support.support_id.as_str())
         .copied()
     {
+        if let Some(&own) = source_own.get(&source.source_ref) {
+            return Ok(derived_friction_normal(supports, states, source, own));
+        }
         let global_dof = node_dof_index(source.source_node_index, source.source_dof);
         let reaction = reactions.get(global_dof).copied().ok_or_else(|| {
             NonlinearIntegrationError::InvalidInput {
@@ -5377,6 +5851,7 @@ mod tests {
                     &current.reactions,
                     &explicit,
                     &derived,
+                    &HashMap::new(),
                 )
                 .unwrap();
                 let resolved = resolve_sliding_friction_states(
