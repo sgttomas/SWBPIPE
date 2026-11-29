@@ -587,23 +587,27 @@ fn m05_ambiguous_attribution_is_withheld_not_zero_filled() {
     }
 }
 
+/// DEL-04-04 REQ-014 (LIM-048 repaired): two nonlinear supports alone on one DOF
+/// are neither withheld nor refused. Each publishes its own force: the gap with
+/// the smaller clearance is the one stop of that sense that can bear, so the
+/// other carries exactly zero, and the anchor and the two gaps balance the load.
 #[test]
-fn m05_two_nonlinear_devices_on_one_dof_are_withheld_or_refused() {
+fn m05_two_nonlinear_devices_on_one_dof_publish_their_own_forces() {
     let gap = |id: &str, gap: f64| json!({"id":id,"node":"node:b","family":"nonlinear","restraints":[],"provenance":"t0r",
         "nonlinear":{"behavior":"gap","dof":"UY","initial_state":"inactive","closes_when":"positive_displacement","gap":{"value":gap,"unit":"m"}}});
     let wire = cantilever(vec![gap("support:g1", 0.0001), gap("support:g2", 0.0002)], json!([case("case:nn", json!([force("f", "node:b", "global_y", 5000.0)]))]), json!([]));
     for mode in MODES {
-        let v = solve(&wire, mode);
-        if v["status"]["mechanics"] != "MECHANICS_SOLVED" {
-            assert!(results(&v).is_empty());
-            println!("nonlinear+nonlinear: refused before solving: {:?}", codes(&v));
-            continue;
-        }
+        let v = solved(&wire, mode);
         assert_contract(&v);
-        let withheld: HashSet<String> = v["contract_evidence"]["preview_cases"][0]["support_attribution"]["withheld"].as_array().unwrap().iter().map(|w| w["support_id"].as_str().unwrap().to_string()).collect();
-        assert_eq!(withheld, HashSet::from(["support:g1".to_string(), "support:g2".to_string()]));
-        assert!(!results(&v).iter().any(|r| r["kind"] == "nonlinear_support_final_reaction"));
-        println!("nonlinear+nonlinear: solved and withheld");
+        let withheld = v["contract_evidence"]["preview_cases"][0]["support_attribution"]["withheld"].as_array().unwrap();
+        assert!(withheld.is_empty(), "{withheld:?}");
+        assert!(diag(&v, "SUPPORT_ACTION_ATTRIBUTION_WITHHELD").is_empty());
+        for id in ["support:g1", "support:g2"] {
+            assert!(results(&v).iter().any(|r| r["kind"] == "nonlinear_support_final_reaction" && r["entity_ref"] == id), "{id} row");
+        }
+        assert_eq!(case_action(&v, "support:g2", "case:nn"), [0.0; 6], "the second stop of the sense carries exactly zero");
+        let (a, g1) = (case_action(&v, "support:a", "case:nn"), case_action(&v, "support:g1", "case:nn"));
+        close(a[1] + g1[1] + 5000.0, 0.0, 5000.0, "anchor, gaps and load balance in y");
     }
 }
 
