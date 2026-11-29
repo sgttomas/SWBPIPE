@@ -495,7 +495,7 @@ pub fn current_received_origin(model: &Value, source: &Value, manifest_ref: &str
     }))
 }
 
-fn derivative_provenance() -> Value {
+pub(crate) fn derivative_provenance() -> Value {
     json!({
         "source_name": "local qualified result derivative",
         "source_location": "apps/desktop/src/features/result-export/resultExportAdapter.ts",
@@ -508,7 +508,7 @@ fn derivative_provenance() -> Value {
 }
 
 /// Rust's `export_diagnostic_class`, as `diagnosticClass` mirrors it.
-fn diagnostic_class(code: &str, severity: &str) -> &'static str {
+pub(crate) fn diagnostic_class(code: &str, severity: &str) -> &'static str {
     if code.contains("RULE") {
         return if severity == "blocking" { "RULE_CHECK_BLOCKING" } else { "ASSUMPTION_WARNING" };
     }

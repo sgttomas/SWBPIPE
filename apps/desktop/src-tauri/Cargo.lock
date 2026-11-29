@@ -2175,6 +2175,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "open_pipe_stress_export_decision"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "open_pipe_stress_expression_evaluator"
 version = "0.1.0"
 
@@ -2331,6 +2339,7 @@ dependencies = [
  "open_pipe_stress_pdf_emitter",
  "open_pipe_stress_report_renderer",
  "open_pipe_stress_report_standing",
+ "open_pipe_stress_result_document_stream",
  "open_pipe_stress_result_export",
  "serde",
  "serde_json",
@@ -2365,6 +2374,17 @@ dependencies = [
  "open_pipe_stress_result_export",
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "open_pipe_stress_result_document_stream"
+version = "0.1.0"
+dependencies = [
+ "open_pipe_stress_canonical_json",
+ "open_pipe_stress_export_decision",
+ "open_pipe_stress_result_export",
+ "serde_json",
+ "sha2",
 ]
 
 [[package]]

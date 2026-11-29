@@ -18,6 +18,12 @@ needs:
     received result's members and identifies each by the hash of its canonical value, and a form check
     refuses a document that is not in that form.
   gating: true
+- from: DEL-08-04
+  condition: The result export document can be produced from the held source result without the document
+    ever being one value, byte for byte the document the in-memory derivation gives and with its refusals,
+    and its first emission gives the derivative hash.
+  when: Stating a held result's derivative hash in a report by handle.
+  gating: true
 - from: DEL-08-05
   condition: The protected-content linter evaluates text targets it is given, with their surface kind and
     provenance, and returns findings with a severity, so that a blocking finding can block a report before
@@ -254,6 +260,8 @@ code_paths:
 - fixtures/reports/invented/report_result_rows_parity.json
 - fixtures/reports/invented/report_diagnostics_parity.json
 - fixtures/reports/invented/report_members_vectors/**
+# Report by handle: the desktop builder's vectors the native placement, facts and streamed derivative are held to.
+- fixtures/reports/invented/report_by_handle_vectors/**
 - fixtures/reports/invented/user_release_derivation_vectors.json
 - fixtures/reports/invented/user_release_exact/**
 - fixtures/reports/invented/user_release_record.json
@@ -312,6 +320,7 @@ checks:
 - apps/desktop/src/features/report/reportQuantityDisplay.parity.test.ts
 - apps/desktop/src/features/report/reportDiagnostics.parity.test.ts
 - apps/desktop/src/features/report/reportMembersVectors.test.ts
+- apps/desktop/src/features/report/reportByHandleVectors.test.ts
 - apps/desktop/src/features/report/reportComposition.parity.test.ts
 - apps/desktop/src/features/report/modelInputTables.parity.test.ts
 - apps/desktop/src/features/report/ReportComposer.test.tsx
