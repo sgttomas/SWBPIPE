@@ -1017,6 +1017,14 @@ def spec_table_problems(spec: str, model: dict) -> list[str]:
         stated = number(found.group(1)) if found else None
         if stated is None or any(not same(stated, h) for h in held):
             problems.append(f"specification, {label}: states {stated}, the fixture holds {sorted(set(held))}")
+    # §8: pressure elongation in every pressurised case, the list the fixture's model setting names.
+    stated = re.search(r"`model_settings\.pressure_elongation`\s+names (.*?) as its\s+operating load cases", spec, re.S)
+    named = re.findall(r"`(load:[\w-]+)`", stated.group(1)) if stated else None
+    setting = model.get("model_settings", {}).get("pressure_elongation", {}).get("operating_load_cases")
+    pressurised = [c["id"] for c in _cases(model) if any(float(r["pressure"]["value"]) for r in c.get("pressure_regions", []))]
+    if named != setting or setting != pressurised:
+        problems.append(f"specification §8, pressure elongation: states {named}, the fixture's setting names {setting}, "
+                        f"its pressurised cases are {pressurised}")
     return problems + support_table_problems(spec, model)
 
 
@@ -1640,6 +1648,8 @@ def test_a_wrong_number_row_or_specification_value_is_caught():
         "effective area 0.0490 m²": ("effective area 0.0500 m²", "specification, effective area: states 0.05"),
         "Operating pressure 1600 kPa": ("Operating pressure 1500 kPa", "specification, Operating pressure: states 1500.0"),
         "test pressure 2600 kPa": ("test pressure 2500 kPa", "specification, test pressure: states 2500.0"),
+        "`load:RS-OPE-REF` and `load:RS-HYD` as its": ("`load:RS-OPE-REF` as its",
+                                                       "specification §8, pressure elongation: states"),
     }
     for old, (new, fragment) in spec.items():
         changed = SPEC.replace(old, new, 1)

@@ -271,15 +271,17 @@ All supports are axis-aligned and carry no authored direction.
 | RS-VS1 | RS-080 | `variable_spring_hanger` | no restraint; hanger stiffness UZ 40 kN/m; installed and cold load 7.2 kN, hot load 7.1 kN, travel range 50 mm (all invented); `mechanics_consumption` `linear_spring_primitive_user_stiffness` | The riser grows upward, which rules out a rigid support; the spring carries the riser |
 | RS-LO1 | RS-100 | `nonlinear` | `lift_off`, UZ, initial state active, contact on positive reaction | A rack rest 3 m from the riser top. The riser's growth can lift the pipe off it when hot; whether it lifts is a solve result, not claimed |
 | RS-SN1 | RS-110 | `snubber` | UX, rigid | Dynamic-only lateral restraint on the rack, where no lateral restraint exists |
-| RS-CE1 | RS-120 | `constant_effort_support` | UZ; `constant_load` 9.3 kN (invented input); travel range 50 mm (invented) | Mid-rack between the riser and the tee, where the riser's and the branch's growth together give the header its largest vertical travel |
+| RS-CE1 | RS-120 | `constant_effort_support` | UZ; `constant_load` 9.3 kN (invented input); travel range 50 mm (invented) | Mid-rack between the riser and the tee, where both the riser's and the branch's growth lift the header. A rigid rest here would unload when hot; a constant force carries the header through its travel |
 | RS-G1 | RS-120 | `nonlinear` | `gap`, UX, initial state inactive, closes on positive displacement, gap 5 mm | A one-sided lateral stop, 5 mm clear on the +X side. It limits sway under wind and X seismic and leaves the header free to move axially. It acts on one side only, because two gap records on one degree of freedom are not usable today |
 | RS-VS2 | RS-140 | `variable_spring_hanger` | no restraint; hanger stiffness UZ 40 kN/m; installed and cold load 7.4 kN, hot load 7.0 kN, travel range 50 mm (all invented); `mechanics_consumption` `linear_spring_primitive_user_stiffness` | The branch is a rigid strut from nozzle C to the header, and its growth lifts the tee. A rigid rest here would either lift off and hand its load to nozzle C or hold the header down; the spring carries the header as it rises |
 | RS-G2 | RS-170 | `guide` | UX, UZ | Guides the reduced run ahead of EJ1 |
 | RS-V200 | RS-200 | `vertical_support` | UZ | Carries the run beyond EJ1. The tied joint beside nozzle B isolates the nozzle from lateral movement and carries its own pressure thrust |
 
-The system has no axial line stop. Every terminal run ends at a nozzle anchor and the tied
-expansion joint is axially stiff, so an axial stop anywhere would hold a straight run at
-both ends and lock its thermal growth.
+The system has no axial line stop. The first run, the header and the branch's horizontal leg
+each end at a nozzle anchor, and the header's tied expansion joint is axially stiff, so an
+axial stop on any of them would hold a straight run at both ends and lock its thermal growth.
+On the two vertical legs an axial restraint is a vertical support, and the riser carries a
+spring there because it must grow.
 
 The support labels are: `Anchor A (nozzle A)`, `Anchor B (nozzle B)`, `Anchor C (nozzle C)`,
 `RS-FR1V interim linear vertical support (one_way target pending)`, `Guide G3`,
@@ -344,6 +346,10 @@ one condition set, `condition_set:RS-CS1`, the test condition set, which every m
 operating contents are the sections' `contents_density` (§4.2), and no case carries
 condition `added_weight`. Component weights are rigid-component `weight` at a centre of
 gravity, not added weight.
+
+Pressure elongation is included in every pressurised case: `model_settings.pressure_elongation`
+names `load:RS-SUS`, `load:RS-OPE`, `load:RS-SAM`, `load:RS-OPE-REF` and `load:RS-HYD` as its
+operating load cases, and the fixture is generated with `--pressure-elongation all`.
 
 With nonlinear supports in the model, every static case is a nonlinear solve with its own
 support status. Occasional effects are therefore cases that include the sustained loads,
