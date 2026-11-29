@@ -930,6 +930,8 @@ function AppSession() {
               <DormantSection page="report" active={activeSection === "report"} sessionGeneration={projectSessionGeneration}>
               <Fragment key={`report:${dormantOutputBasis}`}>
               <ComparisonPackageNotice packaged={packagedWithinRun} dropped={droppedWithinRunBases} testId="report-comparison-package-notice" />
+              {/* Before the two panels in the document as on the page, so that it is read where it is shown. */}
+              {reportPackageUnavailable ? <p role="status" data-testid="report-package-source-unavailable">{reportPackageUnavailable}</p> : null}
               {/* DEL-08-01 REQ-017, REQ-024: the rendered report's own source (a readable exact-route or
                   pressure-free Timoshenko result whatever its standing), which its package save and user
                   release also take on the exact route. */}
@@ -961,7 +963,6 @@ function AppSession() {
                   />
                 )}
               </C2ResultGate>
-              {reportPackageUnavailable ? <p role="status" data-testid="report-package-source-unavailable">{reportPackageUnavailable}</p> : null}
               <C2ResultGate result={currentSolvedResult} analysisRun={analysisRun} feature="the report">
                 {(full) => (
                   <ReportPanel
