@@ -77,15 +77,6 @@ export function unappliedWorkPhrase(work: UnappliedWork): string {
   return parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}` : parts.join("");
 }
 
-/** What a save does not keep of what is at stake, for the Save button: "1 drafted run sheet row"… */
-export function notKeptBySavePhrase(work: UnappliedWork): string {
-  const parts: string[] = [];
-  if (work.runSheetRows > 0) parts.push(plural(work.runSheetRows, "drafted run sheet row"));
-  if (work.runSheetEditedRows > 0) parts.push(pluralEdit(work.runSheetEditedRows));
-  if (work.enterAgainChanges > 0) parts.push(`${work.enterAgainChanges} queued change${work.enterAgainChanges === 1 ? "" : "s"} you must enter again`);
-  return parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}` : parts.join("");
-}
-
 /** What the prompt says of queued changes no save has written that a save keeps to queue again. */
 export function queuedChangesSentence(count: number): string {
   if (count <= 0) return "";
@@ -97,7 +88,7 @@ export function queuedChangesSentence(count: number): string {
 export function enterAgainSentence(count: number): string {
   if (count <= 0) return "";
   const one = count === 1;
-  return `${plural(count, "queued change")} cannot be queued again after reopening: a save keeps only ${one ? "its record" : "their records"}, and you must enter ${one ? "its value" : "their values"} again.`;
+  return `${plural(count, "queued change")} cannot be queued again after reopening: a save keeps only ${one ? "its record" : "their records"}, and you must enter ${one ? "its value" : "their values"} again. Cancel to go back and apply ${one ? "it" : "them"}.`;
 }
 
 /** What the prompt says of drafted run sheet rows; empty when there is none. */
@@ -130,6 +121,16 @@ export function notInSaveSentence(work: UnappliedWork): string {
     parts.push(`${plural(work.enterAgainChanges, "queued change")} cannot be queued again after reopening: you must enter ${one ? "its value" : "their values"} again.`);
   }
   return parts.join(" ");
+}
+
+/** The toolbar's one-line form of `notInSaveSentence` ("Not in save: 1 drafted row"); the full
+ * sentence is its title and accessible text. Empty when there is none. */
+export function notInSaveShort(work: UnappliedWork): string {
+  const parts: string[] = [];
+  if (work.runSheetRows > 0) parts.push(plural(work.runSheetRows, "drafted row"));
+  if (work.runSheetEditedRows > 0) parts.push(`${work.runSheetEditedRows} applied-row edit${work.runSheetEditedRows === 1 ? "" : "s"}`);
+  if (work.enterAgainChanges > 0) parts.push(`${work.enterAgainChanges} change${work.enterAgainChanges === 1 ? "" : "s"} to enter again`);
+  return parts.length ? `Not in save: ${parts.join(", ")}` : "";
 }
 
 /** What a landed save wrote of the queued changes, read only from a verified write. */
@@ -170,8 +171,8 @@ export type UnsavedChangesPromptState = UnsavedChangesRequest & {
 /** `proceed`: nothing at stake, Discard, or Save first and the save landed and kept it.
  * `cancelled`: Cancel. `not-saved`: Save first did not land. `entered-during-save`: Save first
  * landed, but work was entered while it ran (kept; nothing is closed or replaced).
- * `not-confirmed`: Save first landed, but its reply could not be verified, so the queued changes it
- * carried are not known to be kept and stay at stake. `busy`: another project operation or prompt owns the session, so no
+ * `not-confirmed`: Save first landed, but its reply could not be verified for what it was to keep (the
+ * model's edits, the queued changes), so that work stays at stake and nothing is closed or replaced. `busy`: another project operation or prompt owns the session, so no
  * prompt was shown. */
 export type UnsavedChangesOutcome = "proceed" | "cancelled" | "not-saved" | "entered-during-save" | "not-confirmed" | "busy";
 
@@ -240,8 +241,9 @@ export function useUnsavedChangesGuard(deps: {
   /** True while another project operation or prompt owns the session: the
    * guard then shows no prompt (one prompt at a time). */
   projectSessionBusy: () => boolean;
-  /** Save Local Project's flow; true when the save landed. */
-  saveLocalProject: () => Promise<boolean>;
+  /** Save Local Project's flow: null when no save landed; `verified` when the store's reply was
+   * verified for everything the save was to keep (the model's edits and the queued changes). */
+  saveLocalProject: () => Promise<{ verified: boolean } | null>;
   /** The work entered and not yet applied, read when a command starts. */
   unappliedWork?: () => UnappliedWork;
   /** What is at stake now (`WorkStake`). */
@@ -288,13 +290,13 @@ export function useUnsavedChangesGuard(deps: {
     });
     if (choice === "cancel") return { outcome: "cancelled", stake };
     if (choice === "discard") return { outcome: "proceed", stake };
-    if (!(await depsRef.current.saveLocalProject())) return { outcome: "not-saved", stake };
+    const landed = await depsRef.current.saveLocalProject();
+    if (!landed) return { outcome: "not-saved", stake };
     // Read again once the save has landed: the workspace accepted input while it ran.
     if (enteredSince(stake)) return { outcome: "entered-during-save", stake };
-    // A queued change counts as written only by a save whose reply was verified: one still unwritten
-    // was not confirmed kept. (The model's edits are taken as held by a save that landed, as before.)
-    const left = unapplied();
-    if (left.queuedChanges > 0 || left.enterAgainUnsaved > 0) return { outcome: "not-confirmed", stake };
+    // Decided from the save's own result, not from state set on render: a reply that could not be
+    // verified for what the save was to keep (the model's edits included) keeps that work at stake.
+    if (!landed.verified) return { outcome: "not-confirmed", stake };
     return { outcome: "proceed", stake };
   }
 

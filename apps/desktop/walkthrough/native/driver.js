@@ -895,7 +895,9 @@
     const savedRow = () => byTestId(`tree-row-project-${encodeURIComponent(saved)}`);
     const shownText = (id, root) => { const item = byTestId(id, root); return visible(item) ? item.textContent.replace(/\s+/g, " ").trim() : null; };
     // The toolbar, which is on every screen: the project's name, and the save, backup, autosave and opening statuses.
-    const toolbarSays = () => ["toolbar-project-name", "autosave-status", "backup-status", "toolbar-opening-status", "toolbar-save-not-kept"].map((id) => shownText(id)).filter(Boolean).join(" · ");
+    // The save note shows a short line; its full sentence is its title and accessible text, not on screen.
+    const noteShown = () => { const note = byTestId("toolbar-save-not-kept"); return visible(note) ? (note.querySelector('[aria-hidden="true"]')?.textContent ?? note.textContent).replace(/\s+/g, " ").trim() : null; };
+    const toolbarSays = () => [...["toolbar-project-name", "autosave-status", "backup-status", "toolbar-opening-status"].map((id) => shownText(id)), noteShown()].filter(Boolean).join(" · ");
     const prompted = () => { const prompt = byTestId("unsaved-changes-prompt"); return visible(prompt) ? prompt : null; };
     const promptSays = (prompt) => `${prompt.querySelector("h2")?.textContent?.trim() ?? ""}: ${text("unsaved-changes-detail") ?? ""} Buttons: ${[...prompt.querySelectorAll("button")].map((button) => button.textContent.replace(/\s+/g, " ").trim()).join(" | ")}`;
     const toRunSheet = async () => {
@@ -1065,7 +1067,7 @@
       await menu("file.save-local");
       // The save's outcome is waited for on the Project page's line; the note reads only what this screen shows.
       await waitFor("the save's outcome", () => { const now = projectMessage(); return now && now !== before ? now : null; }, T.save).catch(() => null);
-      await waitFor("the toolbar's save status", () => shownText("toolbar-save-not-kept"), T.ui).catch(() => null);
+      await waitFor("the toolbar's save status", noteShown, T.ui).catch(() => null);
       return `the toolbar: ${toolbarSays()}; the run sheet footer says: ${shownText("run-sheet-queue-reason") ?? ""}`;
     });
     await journey.step("quit-with-draft", "Quit asked with the drafted row unqueued: what the window asks", async () => {

@@ -353,7 +353,24 @@ test("08 save, close and resume (DEL-07-06 AC-007)", async ({ page }) => {
   await journey.step("project-page", "The Project page after saving", async () => { await openWorkspaceSection(page, "project"); });
   await journey.scrolled("project-page", "The Project page", 4);
   await journey.step("list-local", "File > Open Local Project…: the Project page with its saved projects", async () => { await menu(page, "file", "file.list-local"); });
-  await journey.step("reopened", "The application opened again in the same browser", async () => { await open(page); });
+  // The browser preview keeps saved projects in the page itself: a reload discards the only copy, so the page asks
+  // first (DEL-07-11 REQ-006). The journey answers that prompt on purpose, and the step fails if none came.
+  await journey.step("reopened", "The application opened again in the same browser", async () => {
+    let asked: string | null = null;
+    const answer = async (dialog: import("@playwright/test").Dialog) => {
+      asked = dialog.type();
+      if (dialog.type() === "beforeunload") await dialog.accept();
+      else await dialog.dismiss();
+    };
+    page.on("dialog", answer);
+    try {
+      await open(page);
+    } finally {
+      page.off("dialog", answer);
+    }
+    if (asked !== "beforeunload") throw new Error(`the page did not ask before reloading (dialog: ${asked ?? "none"}), though its own store held the saved project`);
+    return "the page asked before reloading, since its own store held the only copy of the saved project; the prompt was accepted";
+  });
   await journey.step("open-local", "File > Open Most Recent Local Project", async () => { await menu(page, "file", "file.open-local"); });
   journey.finish();
 });

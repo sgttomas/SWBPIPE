@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef } from "react";
 import { createPortal } from "react-dom";
-import { draftedRowsSentence, editedRowsSentence, enterAgainSentence, hasUnappliedWork, notKeptBySavePhrase, queuedChangesSentence, saveKeepsSomething, type QuitWhileBusyPromptState, type UnsavedChangesPromptState } from "./unsavedChangesGuard";
+import { draftedRowsSentence, editedRowsSentence, enterAgainSentence, hasUnappliedWork, queuedChangesSentence, saveKeepsSomething, type QuitWhileBusyPromptState, type UnsavedChangesPromptState } from "./unsavedChangesGuard";
 
 /** A modal dialog is open: a closed prompt's deferred focus return must not take focus from it. */
 function anotherModalOpen(): boolean {
@@ -65,8 +65,8 @@ export function UnsavedChangesPrompt({ prompt }: { prompt: UnsavedChangesPromptS
   // A save writes the model's edits and the queued changes' records; nothing but queueing keeps a
   // drafted row, and a record that cannot be queued again keeps no value to queue.
   const offerSave = saveKeepsSomething(prompt.edited, work) || !unapplied;
-  // What Save first still loses is said on the button itself.
-  const lostOnSave = notKeptBySavePhrase(work);
+  // What a save does not keep is said in its paragraphs, which describe the Save button.
+  const notKeptIds = [enterAgain ? "unsaved-changes-enter-again" : null, rows ? "unsaved-changes-rows" : null, editedRows ? "unsaved-changes-edited-rows" : null].filter(Boolean).join(" ");
   const one = work.runSheetRows + work.runSheetEditedRows + work.queuedChanges + work.enterAgainChanges === 1;
   const effect = prompt.consequence ?? `${prompt.action} replaces the working model.`;
   return createPortal(
@@ -86,17 +86,17 @@ export function UnsavedChangesPrompt({ prompt }: { prompt: UnsavedChangesPromptS
         <div id="unsaved-changes-detail" data-testid="unsaved-changes-detail">
           <p>{effect}{prompt.edited || !unapplied ? " Its edits since the last save are not saved and would be lost." : ""}</p>
           {queued ? <p data-testid="unsaved-changes-queued">{queued}</p> : null}
-          {enterAgain ? <p data-testid="unsaved-changes-enter-again">{enterAgain}</p> : null}
-          {rows ? <p data-testid="unsaved-changes-rows">{rows}</p> : null}
-          {editedRows ? <p data-testid="unsaved-changes-edited-rows">{editedRows}</p> : null}
+          {enterAgain ? <p id="unsaved-changes-enter-again" data-testid="unsaved-changes-enter-again">{enterAgain}</p> : null}
+          {rows ? <p id="unsaved-changes-rows" data-testid="unsaved-changes-rows">{rows}</p> : null}
+          {editedRows ? <p id="unsaved-changes-edited-rows" data-testid="unsaved-changes-edited-rows">{editedRows}</p> : null}
         </div>
-        <div className="report-actions">
+        <div className="report-actions unsaved-changes-actions" data-testid="unsaved-changes-actions">
           <button type="button" ref={cancel} data-testid="unsaved-changes-cancel" onClick={() => prompt.choose("cancel")}>
             Cancel
           </button>
           {offerSave ? (
-            <button type="button" data-testid="unsaved-changes-save" onClick={() => prompt.choose("save")}>
-              Save Local Project, then {prompt.verb}{lostOnSave ? `, losing ${lostOnSave}` : ""}
+            <button type="button" data-testid="unsaved-changes-save" aria-describedby={notKeptIds || undefined} onClick={() => prompt.choose("save")}>
+              Save Local Project, then {prompt.verb}
             </button>
           ) : null}
           <button type="button" data-testid="unsaved-changes-discard" onClick={() => prompt.choose("discard")}>

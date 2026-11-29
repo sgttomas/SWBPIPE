@@ -75,7 +75,12 @@ export function ShellToolbar({ children }: { children: ReactNode }) {
         {/* Said where the person is, on every stage: an open while it reads, and what the last
             save did not keep, for as long as that is true. */}
         {openingStatus ? <p className="shell-autosave-status shell-project-status" data-testid="toolbar-opening-status" role="status" title={openingStatus}>{openingStatus}</p> : null}
-        {saveStatusNote ? <p className="shell-autosave-status shell-project-status" data-testid="toolbar-save-not-kept" role="status" title={saveStatusNote}>{saveStatusNote}</p> : null}
+        {saveStatusNote ? (
+          <p className="shell-autosave-status shell-project-status" data-testid="toolbar-save-not-kept" role="status" title={saveStatusNote.full}>
+            <span aria-hidden="true">{saveStatusNote.short}</span>
+            <span className="visually-hidden">{saveStatusNote.full}</span>
+          </p>
+        ) : null}
       </div>
       <div className="shell-toolbar-group" role="group" aria-label="Editing tools">
         <button type="button" className="shell-icon-button" data-testid="workspace-undo" aria-label="Undo model edit" disabled={!canUndo} onClick={handleUndoSessionModelEdit} title={canUndo ? "Undo (⌘Z)" : "Nothing to undo"}><Undo2 size={16} aria-hidden="true" /></button>

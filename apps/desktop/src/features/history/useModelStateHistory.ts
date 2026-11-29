@@ -123,7 +123,10 @@ export type ProjectBinding = {
 
 /** A Save Local Project that landed: the stored project, its new base and the
  * document it stored (after "Save as a new project", the renamed working model). */
-export type LandedProjectSave = { projectId: string; base: string | null; model: PreviewModel };
+/** A Save Local Project that landed. `verified`: the store's reply was verified for everything the
+ * save was to keep (the model's edits and the queued changes' records), so the session's saved basis
+ * moved to it; an unverified save leaves that work at stake. */
+export type LandedProjectSave = { projectId: string; base: string | null; model: PreviewModel; verified: boolean };
 
 export type SaveModelStateForm = { labels: StateLabels; kind: ModelStateKind };
 

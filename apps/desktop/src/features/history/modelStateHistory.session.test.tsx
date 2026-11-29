@@ -10,6 +10,7 @@ import { canonicalJsonString, computeModelHash } from "../../services/hashServic
 import { LABELS_DO_NOT_CHANGE_STATE, MODEL_STATE_STORE_UNAVAILABLE, type ModelStateSummary, type StateLabels } from "../../services/modelStateService";
 import type { StoredProjectEntry } from "../../services/projectService";
 import type { LocalProjectEnvelope, PreviewModel } from "../../types";
+import { verifiedSaveReply } from "../../test-support/workLossHost";
 
 // W-12 S1 (DEL-14-01 Design `desktop-states-runs-comparison.md` §2): the
 // session's Save Model State…, Open State, label edit and delete flows, against
@@ -57,15 +58,17 @@ function rowEntry(projectId: string, base: string): StoredProjectEntry {
     created_at_unix: 1760000000, updated_at_unix: 1760086400, revision: `rev:${base}`, saved_state_count: 0 };
 }
 
-function nativeStore(options: { projectStored?: boolean; find?: StoredProjectEntry | null; refuseProjectSave?: string; storedDemo?: StoredProjectEntry; rows?: RowsOptions } = {}) {
+/** `verified`: Save Local Project answers as a correct store does (hashes over what it stored), so a save chosen in the
+ * unsaved-changes prompt is verified and its command goes ahead; the stored base is then that reply's envelope hash. */
+function nativeStore(options: { projectStored?: boolean; find?: StoredProjectEntry | null; refuseProjectSave?: string; storedDemo?: StoredProjectEntry; rows?: RowsOptions; verified?: boolean } = {}) {
   const rows = options.rows;
-  let rowSequence = 0;
   const store = {
     projectStored: options.projectStored ?? false,
     storedProjects: new Set<string>(),
     states: [] as ModelStateSummary[],
     snapshots: new Map<string, string>(),
-    sequence: 0
+    sequence: 0,
+    base: BASE
   };
   const answer = (command: string, args: Record<string, unknown>): unknown => {
     switch (command) {
@@ -87,7 +90,7 @@ function nativeStore(options: { projectStored?: boolean; find?: StoredProjectEnt
         return options.find ?? null;
       case "save_local_project": {
         if (options.refuseProjectSave) throw options.refuseProjectSave;
-        const request = args.request as { model: PreviewModel; model_hash: unknown; confirmed_revision?: string | null; expected_base?: string | null };
+        const request = args.request as { model: PreviewModel; model_hash: unknown; editor_intents?: unknown[]; confirmed_revision?: string | null; expected_base?: string | null };
         if (rows?.gate) {
           const gate = rows.gate;
           rows.gate = null;
@@ -105,13 +108,11 @@ function nativeStore(options: { projectStored?: boolean; find?: StoredProjectEnt
                 : `PROJECT-BASE-MOVED: project \`${id}\` ("Stored invented project", last saved at unix 1760086400) changed after this session opened or saved it; replacing it needs the user's confirmation.`;
             }
           }
-          const base = `sha256:${id}#${++rowSequence}`;
-          rows.rows.set(id, base);
-          return {
-            summary: { project_id: id, project_name: request.model.project.name, message: "Saved current project model snapshot without external file copies." },
-            model: request.model, editor_intents: [], proposal: null, selected_review_target: null, mechanics_result: null,
-            analysis_run: null, model_hash: request.model_hash, project_envelope_hash: { value: base }, model_document_version: null
-          } as unknown as LocalProjectEnvelope;
+          // A correct store's reply, verified by the session; its envelope hash is the row's new base.
+          return verifiedSaveReply(request.model, request.editor_intents ?? [], "Saved current project model snapshot without external file copies.").then((reply) => {
+            rows.rows.set(id, reply.project_envelope_hash!.value);
+            return reply;
+          });
         }
         // A stored demo row: writing the demo's id needs the Replace the prompt showed.
         if (options.storedDemo && request.model.project.id === DEMO.project.id && request.confirmed_revision !== options.storedDemo.revision) {
@@ -119,6 +120,12 @@ function nativeStore(options: { projectStored?: boolean; find?: StoredProjectEnt
         }
         store.projectStored = true;
         store.storedProjects.add(request.model.project.id);
+        if (options.verified) {
+          return verifiedSaveReply(request.model, request.editor_intents ?? [], "Saved current project model snapshot without external file copies.").then((reply) => {
+            store.base = reply.project_envelope_hash!.value;
+            return reply;
+          });
+        }
         return {
           summary: { project_id: request.model.project.id, project_name: request.model.project.name, message: "Saved current project model snapshot without external file copies." },
           model: request.model, editor_intents: [], proposal: null, selected_review_target: null, mechanics_result: null,
@@ -131,7 +138,7 @@ function nativeStore(options: { projectStored?: boolean; find?: StoredProjectEnt
           if (!rows.rows.has(request.project_id)) throw `MODEL-STATE-PROJECT-MISSING: project \`${request.project_id}\` has no stored local project; save the local project first.`;
           if (request.expected_base !== rows.rows.get(request.project_id)) throw `PROJECT-BASE-MOVED: project \`${request.project_id}\` changed after this session opened or saved it; replacing it needs the user's confirmation.`;
         } else if (!store.projectStored || (options.storedDemo && !store.storedProjects.has(request.project_id))) throw `MODEL-STATE-PROJECT-MISSING: project \`${request.project_id}\` has no stored local project; save the local project first.`;
-        if (!rows && request.expected_base !== BASE) throw `PROJECT-BASE-MOVED: project \`${request.project_id}\` changed after this session opened or saved it.`;
+        if (!rows && request.expected_base !== store.base) throw `PROJECT-BASE-MOVED: project \`${request.project_id}\` changed after this session opened or saved it.`;
         const existing = store.states.find((state) => state.model_hash === request.model_hash);
         if (existing) return { outcome: "already_saved", state: existing, message: `This model is already saved as state "${existing.state_name}" (${existing.state_id}); nothing was written.` };
         const created_at = `2026-10-24T10:00:0${++store.sequence}.000Z`;
@@ -580,7 +587,7 @@ describe("model states in the session (W-12 S1)", () => {
   it("Open State's Save Local Project first saves the edits, then opens the state", async () => {
     await renderApp();
     setTauriRuntime(true);
-    const store = nativeStore();
+    const store = nativeStore({ verified: true });
     await refreshHistory();
     await saveStateNamed("Basis");
     const basis = store.states[0];

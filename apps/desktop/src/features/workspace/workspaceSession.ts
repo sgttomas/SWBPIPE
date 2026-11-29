@@ -223,7 +223,7 @@ import {
 } from "./projectPersistenceIntegrity";
 import { modelHashClaimMatches, persistenceHashesMatch } from "./savedModelBasis";
 import { useModelStateHistory, type LandedProjectSave, type ProjectBinding } from "../history/useModelStateHistory";
-import { notInSaveSentence, savedWorkSentence, unappliedWorkPhrase, unsavedChangesRefusal, useUnsavedChangesGuard, workEnteredRefusal, workEnteredSince, type SavedQueue, type UnappliedWork, type WorkStake } from "../project-storage/unsavedChangesGuard";
+import { notInSaveSentence, notInSaveShort, savedWorkSentence, unappliedWorkPhrase, unsavedChangesRefusal, useUnsavedChangesGuard, workEnteredRefusal, workEnteredSince, type SavedQueue, type UnappliedWork, type WorkStake } from "../project-storage/unsavedChangesGuard";
 import { NO_RUN_SHEET_WORK, sameJsonValue, type RunSheetWork } from "../model-tree/runSheet/runSheetLedger";
 import { queuesAgainAfterReopen, requeueStoredRecord } from "./storedRecordRequeue";
 import { openAutosaveSource, useAutosave } from "../autosave";
@@ -4784,7 +4784,7 @@ export function useWorkspaceSession() {
       setModelDocumentVersion(saved.model_document_version ?? null);
       setProjectMessage(`${saved.summary.message}${writtenStoredProposalSentence(unadmitted, { projectId: requestModel.project.id, generation, kept, replacedWhole: keepStoredProposal && !kept })}${savedWorkSentence(keptQueue, keptQueue ? 0 : carried.length, unappliedWork())}`);
       setLastSaveGeneration(projectSessionGenerationRef.current);
-      projectSaveLanded.current = { projectId: saved.summary.project_id, base: !plainKept || keptClaimAccepted ? saved.project_envelope_hash?.value ?? null : null, model: requestModel };
+      projectSaveLanded.current = { projectId: saved.summary.project_id, base: !plainKept || keptClaimAccepted ? saved.project_envelope_hash?.value ?? null : null, model: requestModel, verified: Boolean(verifiedBasis) && keptQueue !== null };
       setProjectOperation("save");
       void autosave.afterProjectSaved(saved.summary.project_id, returnedModelHash?.value ?? null);
     } catch (error) {
@@ -6149,11 +6149,12 @@ export function useWorkspaceSession() {
 
   queueRecordsRef.current = carriedQueueRecords(editorIntents, queuedBatches);
   const { unsavedChangesPrompt, replacingNeedsConfirmation, confirmReplacingEdits, enteredSince, quitWhileBusyPrompt, confirmQuitWhileBusy, dismissQuitWhileBusy } = useUnsavedChangesGuard({
-    modelEditedRef, holdModal, projectSessionBusy, saveLocalProject: async () => (await saveLocalProjectFirst()) !== null, unappliedWork, captureStake
+    modelEditedRef, holdModal, projectSessionBusy, saveLocalProject: async () => { const landed = await saveLocalProjectFirst(); return landed ? { verified: landed.verified } : null; }, unappliedWork, captureStake
   });
   // What the last landed save of this project session did not keep, said beside the save's status
   // in the toolbar on every stage, for as long as it is true; and an open's own status while it runs.
-  const saveStatusNote = lastSaveGeneration === projectSessionGeneration ? notInSaveSentence(unappliedWork()) || null : null;
+  const notKept = lastSaveGeneration === projectSessionGeneration ? unappliedWork() : null;
+  const saveStatusNote = notKept && notInSaveSentence(notKept) ? { short: notInSaveShort(notKept), full: notInSaveSentence(notKept) } : null;
   const openingStatus = projectOperation === "opening" ? projectMessage : null;
 
   // D5 slice 2: the autosave timer, its settings and status line, and the

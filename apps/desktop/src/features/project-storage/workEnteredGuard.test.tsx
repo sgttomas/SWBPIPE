@@ -306,6 +306,26 @@ describe("1a: work entered while Save first runs is never closed or replaced", (
   }, 30_000);
 });
 
+describe("A: a save chosen in the prompt goes ahead only when its reply was verified", () => {
+  it("Save first whose reply cannot be verified, with model edits only: the quit does not go ahead and says so; the model stays Edited", async () => {
+    await renderSheet();
+    await applyEdit();
+    native(true);
+    const answerCommand = invokeMock.getMockImplementation()!;
+    invokeMock.mockImplementation(async (command: string, args: Record<string, unknown> = {}) => {
+      if (command !== "save_local_project") return answerCommand(command, args);
+      const reply = await answerCommand(command, args) as Record<string, unknown>;
+      return { ...reply, project_envelope_hash: { value: `sha256:${"0".repeat(64)}` } };
+    });
+    const id = closeRequest("quit");
+    fireEvent.click(await screen.findByTestId("unsaved-changes-save"));
+    await waitFor(() => expect(answer(id)).toEqual({ requestId: id, proceed: false }));
+    expect(host.saves).toHaveLength(1);
+    expect(projectMessage()).toContain("Not quit: the save's reply could not be checked against what was sent, so the working model and its unsaved edits were kept.");
+    expect(screen.getByTestId("project-edited")).toHaveTextContent("Edited");
+  }, 30_000);
+});
+
 describe("1b, 1c: work entered while a replacing command reads is kept, and the command says so", () => {
   async function openWithWorkEntered(enter: () => Promise<void> | void) {
     await renderSheet();
@@ -354,6 +374,25 @@ describe("1b, 1c: work entered while a replacing command reads is kept, and the 
     await act(async () => { host.pendingDocument!.resolve({ outcome: "opened", file_name: "invented.json", byte_count: 10, schema_status: "current", document: structuredClone(OTHER), warnings: [] }); });
     await waitFor(() => expect(projectMessage()).toBe("Not opened: work was entered while the document was being read. The working model and that work were kept."));
     expect(session.model.model!.project.id).toBe(fixture.basis_model.project.id);
+  }, 30_000);
+
+  it("New Blank: a value committed while the blank is created: not opened, the work kept, and said", async () => {
+    await renderSheet();
+    native(true);
+    const created = deferred();
+    const answerCommand = invokeMock.getMockImplementation()!;
+    invokeMock.mockImplementation(async (command: string, args: Record<string, unknown> = {}) => {
+      if (command === "create_local_project") { const reply = await answerCommand(command, args); await created.promise; return reply; }
+      return answerCommand(command, args);
+    });
+    menu("file.new-blank");
+    fireEvent.click(await screen.findByTestId("project-units-create"));
+    await waitFor(() => expect(invokeMock.mock.calls.some(([command]) => command === "create_local_project")).toBe(true));
+    drafted();
+    await act(async () => { created.resolve(undefined); });
+    await waitFor(() => expect(projectMessage()).toContain("because work was entered while it was being created. This session keeps the working model and that work."));
+    expect(session.model.model!.project.id).toBe(fixture.basis_model.project.id);
+    expect(store.current().rows.some((row) => row.edits.dx === "3")).toBe(true);
   }, 30_000);
 
   it("Open State: a change queued while the state is read keeps the working model", async () => {
@@ -444,7 +483,11 @@ describe("4: what a save says, and where", () => {
     const row = addRow();
     type(row, "dx", "2.5");
     await save();
-    expect(await screen.findByTestId("toolbar-save-not-kept")).toHaveTextContent("Not in this save: 1 drafted run sheet row; queue it to keep it.");
+    const note = await screen.findByTestId("toolbar-save-not-kept");
+    // One short line on screen; the full sentence is its title and its accessible text.
+    expect(note.querySelector('[aria-hidden="true"]')).toHaveTextContent(/^Not in save: 1 drafted row$/);
+    expect(note).toHaveAttribute("title", "Not in this save: 1 drafted run sheet row; queue it to keep it.");
+    expect(within(note).getByText("Not in this save: 1 drafted run sheet row; queue it to keep it.")).toHaveClass("visually-hidden");
     expect(screen.getByTestId("run-sheet")).toBeVisible();
     // Cleared: the row no longer holds a value.
     act(() => cell(row, "dx").focus());
@@ -467,14 +510,17 @@ describe("4: what a save says, and where", () => {
     queueEnterAgain();
     native(true);
     let id = closeRequest("quit");
-    expect(await screen.findByTestId("unsaved-changes-enter-again")).toHaveTextContent("1 queued change cannot be queued again after reopening: a save keeps only its record, and you must enter its value again.");
-    expect(screen.getByTestId("unsaved-changes-save")).toHaveTextContent("Save Local Project, then quit, losing 1 queued change you must enter again");
+    expect(await screen.findByTestId("unsaved-changes-enter-again")).toHaveTextContent("1 queued change cannot be queued again after reopening: a save keeps only its record, and you must enter its value again. Cancel to go back and apply it.");
+    // The Save button keeps its short label and is described by the paragraph that says what a save does not keep.
+    expect(screen.getByTestId("unsaved-changes-save")).toHaveTextContent(/^Save Local Project, then quit$/);
+    expect(screen.getByTestId("unsaved-changes-save")).toHaveAccessibleDescription(/cannot be queued again after reopening/);
     fireEvent.click(screen.getByTestId("unsaved-changes-cancel"));
     await waitFor(() => expect(answer(id)?.proceed).toBe(false));
     await act(async () => { await session.project.handleSaveProject(); });
     expect(projectMessage()).toContain("1 queued change saved only as a record: it cannot be queued again after reopening, and you must enter its value again.");
     expect(projectMessage()).not.toContain("to queue again after reopening, not as part of the model");
-    expect(screen.getByTestId("toolbar-save-not-kept")).toHaveTextContent("1 queued change cannot be queued again after reopening: you must enter its value again.");
+    expect(screen.getByTestId("toolbar-save-not-kept")).toHaveAttribute("title", "1 queued change cannot be queued again after reopening: you must enter its value again.");
+    expect(screen.getByTestId("toolbar-save-not-kept").querySelector('[aria-hidden="true"]')).toHaveTextContent("Not in save: 1 change to enter again");
     id = closeRequest("quit");
     expect(await screen.findByTestId("unsaved-changes-enter-again")).toBeInTheDocument();
     expect(screen.queryByTestId("unsaved-changes-save")).not.toBeInTheDocument();
@@ -613,13 +659,16 @@ describe("6: opening feedback and the words of Cancel", () => {
     await waitFor(() => expect(session.project.history.historyMessage).toBe("Not opened: the working model and 1 drafted run sheet row were kept."));
   }, 30_000);
 
-  it("6d: where Save first also loses drafted rows, the button says so", async () => {
+  it("where Save first also gives up drafted rows, its short label is described by the paragraph that says so", async () => {
     await renderSheet();
     await applyEdit();
     drafted();
     native(true);
     closeRequest("quit");
-    expect(await screen.findByTestId("unsaved-changes-save")).toHaveTextContent("Save Local Project, then quit, losing 1 drafted run sheet row");
+    const saveButton = await screen.findByTestId("unsaved-changes-save");
+    expect(saveButton).toHaveTextContent(/^Save Local Project, then quit$/);
+    expect(saveButton).toHaveAccessibleDescription("1 drafted run sheet row is not queued, so no save keeps it. Cancel to go back and queue it.");
+    expect(within(screen.getByTestId("unsaved-changes-actions")).getAllByRole("button").map((button) => button.textContent)).toEqual(["Cancel", "Save Local Project, then quit", "Discard everything and quit"]);
     fireEvent.click(screen.getByTestId("unsaved-changes-cancel"));
     await settle();
   }, 30_000);
