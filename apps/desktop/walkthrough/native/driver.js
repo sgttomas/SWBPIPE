@@ -953,7 +953,11 @@
     await journey.step("reopened", "The saved project, once it opened", async () => {
       const opened = await waitFor("the saved project in the model tree", savedRow, T.step).then(() => true, () => false);
       if (!opened) throw new Error(`the saved project did not open: ${projectMessage()}`);
-      return `opened ${Math.round((Date.now() - pressedAt) / 100) / 10} s after the press; the toolbar: ${toolbarSays()}${shownText("local-project-message") ? `; the Project page says: ${shownText("local-project-message")}` : ""}`;
+      const openedAfter = Math.round((Date.now() - pressedAt) / 100) / 10;
+      // The picture is made after this note: let the window settle (the opened model's hash is computed after it
+      // opens, and the toolbar says "Edited" until it is), so that the note reads what the picture shows.
+      await sleep(1500);
+      return `opened ${openedAfter} s after the press; read 1.5 s later, the toolbar: ${toolbarSays()}${shownText("local-project-message") ? `; the Project page says: ${shownText("local-project-message")}` : ""}`;
     });
     await journey.step("reopened-results", "The reopened project's Results stage", async () => {
       await closeOverlays();
