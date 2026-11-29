@@ -258,12 +258,16 @@ pub const SUPPLEMENTAL_DIAGNOSTIC_LABEL: &str = "Supplied diagnostic text, unver
 /// is bound to its held-status record, not verified as true; desktop `suppliedDiagnosticMessage`
 /// alike), or when the source has combinations and the diagnostic names none of them and is not the
 /// cancellation-screen exception's warning (`CAP_REMAINDER_WARNING_CODE`, which the admitting reader
-/// binds to its record), else copied.
+/// binds to its record) or the shared-DOF shares warning (`SHARES_NOT_DETERMINED_WARNING_CODE`),
+/// else copied.
 fn supplemental_message(diagnostic: &Value, message: &str, combinations: &std::collections::HashSet<String>) -> String {
     let held = diagnostic["code"].as_str().is_some_and(|code| open_pipe_stress_result_export::HELD_STATUS_QUOTED_CODES.contains(&code));
     let names_one = diagnostic["affected_refs"].as_array().is_some_and(|refs| refs.iter().any(|r| r.as_str().is_some_and(|r| combinations.contains(r))));
     // DEL-04-07: the admitting reader binds this warning's message and references to its record.
-    let bound = diagnostic["code"] == open_pipe_stress_result_export::CAP_REMAINDER_WARNING_CODE;
+    // DEL-04-04: the shares warning states one load case's own supports, total and share ranges
+    // (each range is also on its support's reaction row) and names no combination.
+    let bound = diagnostic["code"] == open_pipe_stress_result_export::CAP_REMAINDER_WARNING_CODE
+        || diagnostic["code"] == open_pipe_stress_result_export::SHARES_NOT_DETERMINED_WARNING_CODE;
     if !held && (combinations.is_empty() || names_one || bound) {
         message.to_string()
     } else {

@@ -6606,7 +6606,11 @@ fn solve_prepared_load_case(
             {
                 let slot = dof_index(nonlinear.dof);
                 if slot < 6 {
-                    vector[slot] = reactions[index * DOF_PER_NODE + slot];
+                    // DEL-04-04: at a shared DOF, the support's own force.
+                    let own = selected_nonlinear.as_ref().and_then(|solve| {
+                        solve.shared_dof.iter().flat_map(|group| group.shares.iter()).find(|share| share.support_id == support.id).map(|share| share.own_force)
+                    });
+                    vector[slot] = own.unwrap_or(reactions[index * DOF_PER_NODE + slot]);
                 }
             }
             } if let Some(attributed) = skew_reactions.as_ref().and_then(|skew| skew.records.get(&support.id)) { vector = [attributed.global[0], attributed.global[1], attributed.global[2], 0.0, 0.0, 0.0]; }
@@ -8006,6 +8010,11 @@ fn append_nonlinear_support_loop_results(
                     index,
                 ));
             }
+            if solve.converged {
+                for group in solve.shared_dof.iter().filter(|group| group.shares_not_determined) {
+                    diagnostics.push(shares_not_determined_diag(&load_case.id, model, group));
+                }
+            }
             let final_residual = solve
                 .iterations
                 .last()
@@ -8079,6 +8088,11 @@ fn append_nonlinear_support_loop_results(
             // confirmed state's certified reactions (§3.1: each nonlinear
             // support's certified slot row and the certified source reaction of
             // each derived normal) are staged, for that decision alone to release.
+            // DEL-04-04: at a DOF two or more nonlinear supports share, each
+            // support's reaction is its own force (`solve.shared_dof`); every other
+            // support keeps the loop's reaction at its DOF. Empty without such a DOF.
+            let shares: HashMap<&str, &open_pipe_stress_nonlinear_integration::SharedDofShare> =
+                solve.shared_dof.iter().flat_map(|group| group.shares.iter()).map(|share| (share.support_id.as_str(), share)).collect();
             let emit_dependent_rows = |results: &mut Vec<ResultItem>, reactions: &[f64]| {
                 append_nonlinear_friction_normal_evidence(
                     results,
@@ -8087,6 +8101,7 @@ fn append_nonlinear_support_loop_results(
                     &built.nonlinear_supports,
                     &solve.final_states,
                     reactions,
+                    &shares,
                     &solve.policy_ref,
                     solver_mode,
                 );
@@ -8150,17 +8165,25 @@ fn append_nonlinear_support_loop_results(
                     } else {
                         "N*m"
                     };
+                    let share = shares.get(support.support_id.as_str());
+                    // Where statics does not determine the share, the row's basis
+                    // states the range it can take (NONLINEAR_SUPPORT_SHARES_NOT_DETERMINED).
+                    let range = share
+                        .and_then(|share| share.share_range)
+                        .filter(|(lo, hi)| lo < hi)
+                        .map(|(lo, hi)| format!("; share_range_n={}..{}", range_bound(lo), range_bound(hi)))
+                        .unwrap_or_default();
                     append_nonlinear_scalar_result(
                         results,
                         &format!("result:nonlinear-support:{suffix}:{dof}-reaction"),
                         "nonlinear_support_final_reaction",
-                        reactions[global],
+                        share.map_or(reactions[global], |share| share.own_force),
                         reaction_unit,
                         &support.support_id,
                         "nonlinear_support_final_reaction",
                         dof,
                         &format!(
-                            "{}_active_set_loop; policy_ref={}; final_state={}",
+                            "{}_active_set_loop; policy_ref={}; final_state={}{range}",
                             solver_mode.as_str(),
                             solve.policy_ref,
                             state.state.as_str()
@@ -8642,6 +8665,69 @@ fn append_nonlinear_residual_observation_results(
         "nonnegative max absolute free-DOF residual work product in the final linearized solve",
     );
 }
+
+/// A share range's bound for a row basis or a message: "inf", "-inf" or the value in N.
+fn range_bound(value: f64) -> String {
+    if value == f64::INFINITY {
+        "inf".to_string()
+    } else if value == f64::NEG_INFINITY {
+        "-inf".to_string()
+    } else {
+        format!("{value}")
+    }
+}
+
+/// DEL-04-04: one warning per case and DOF where two or more nonlinear supports
+/// hold the DOF at one position and statics without loading history does not
+/// determine their shares. It gives the total, each holder's published share and
+/// the range its share can take (a message over 1000 characters keeps the
+/// ranges of the supports that bear and the total; every range is on its row's
+/// basis), and names no combination.
+fn shares_not_determined_diag(
+    load_case_id: &str,
+    model: &PreviewModel,
+    group: &open_pipe_stress_nonlinear_integration::SharedDofPublication,
+) -> Diagnostic {
+    let node_index = group.global_dof / DOF_PER_NODE;
+    let dof = ["UX", "UY", "UZ", "RX", "RY", "RZ"][group.global_dof % DOF_PER_NODE];
+    let node = model.nodes.get(node_index).map_or_else(|| node_index.to_string(), |node| node.id.clone());
+    let unit = if group.global_dof % DOF_PER_NODE < 3 { "N" } else { "N*m" };
+    let holders: Vec<&open_pipe_stress_nonlinear_integration::SharedDofShare> =
+        group.shares.iter().filter(|share| share.share_range.is_some()).collect();
+    let describe = |share: &open_pipe_stress_nonlinear_integration::SharedDofShare| {
+        let (lo, hi) = share.share_range.expect("a holder's range");
+        format!("{} publishes {} {unit}, and its share can be anywhere from {} to {} {unit}", share.support_id, share.own_force, range_bound(lo), range_bound(hi))
+    };
+    let head = format!(
+        "Load case {load_case_id}: supports {} hold node {node} {dof} together at one position; statics without loading history does not determine their shares of the total reaction {} {unit} there. ",
+        holders.iter().map(|share| share.support_id.as_str()).collect::<Vec<_>>().join(", "),
+        group.total_reaction
+    );
+    let tail = " Published by the stated convention: a stop bearing in its sense carries the whole and a friction support beside it none (no slip has occurred); friction supports holding together share in proportion to their capacities; of two stops of one sense, the first in the model's order.";
+    let full = format!("{head}{}.{tail}", holders.iter().map(|share| describe(share)).collect::<Vec<_>>().join("; "));
+    let message = if full.chars().count() <= 1000 {
+        full
+    } else {
+        let bearing: Vec<String> = holders.iter().filter(|share| share.own_force != 0.0).map(|share| describe(share)).collect();
+        format!("{head}{}; the other supports' ranges are on their reaction rows (share_range_n).{tail}", bearing.join("; "))
+    };
+    let mut refs: Vec<String> = holders.iter().map(|share| share.support_id.clone()).collect();
+    refs.push(node.clone());
+    refs.push(load_case_id.to_string());
+    diag(
+        &format!(
+            "diagnostic:nonlinear-support:shares-not-determined:{}",
+            exact_source_identity(&[load_case_id, &node, dof])
+        ),
+        SHARES_NOT_DETERMINED,
+        "warning",
+        message,
+        refs,
+    )
+}
+
+/// DEL-04-04: the warning of [`shares_not_determined_diag`].
+pub(crate) const SHARES_NOT_DETERMINED: &str = "NONLINEAR_SUPPORT_SHARES_NOT_DETERMINED";
 
 fn nonlinear_loop_blocked_diag(load_case_id: &str, error: NonlinearIntegrationError) -> Diagnostic {
     diag(
@@ -15803,6 +15889,7 @@ fn append_nonlinear_friction_normal_evidence(
     nonlinear_supports: &[NonlinearSupport],
     final_states: &[SupportStateRecord],
     reactions: &[f64],
+    shares: &HashMap<&str, &open_pipe_stress_nonlinear_integration::SharedDofShare>,
     policy_ref: &str,
     solver_mode: PreviewSolverMode,
 ) {
@@ -15830,6 +15917,8 @@ fn append_nonlinear_friction_normal_evidence(
         let Some(&reaction) = reactions.get(global) else {
             continue;
         };
+        // DEL-04-04: a source that shares its DOF gives its own force.
+        let reaction = shares.get(source.source_ref.as_str()).map_or(reaction, |share| share.own_force);
         // DEL-04-04 REQ-012: |R| from a linear source; from a one-way or lift-off
         // source, its bearing reaction while active and +0 otherwise.
         let bearing_source = nonlinear_supports.iter().any(|support| {

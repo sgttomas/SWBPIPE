@@ -1700,6 +1700,9 @@ mod physics_evidence;
 /// presence, message and references the pressure readers bind to the exception record; the
 /// report quotes it as product text (`report_package::bindings`; desktop `suppliedDiagnostics.ts`).
 pub use physics_evidence::{cap_remainder_warning_message, CAP_REMAINDER_WARNING_CODE, CAP_REMAINDER_WARNING_MESSAGE};
+/// DEL-04-04: the product's warning that statics without loading history does not
+/// determine the shares of nonlinear supports holding one DOF at one position.
+pub const SHARES_NOT_DETERMINED_WARNING_CODE: &str = "NONLINEAR_SUPPORT_SHARES_NOT_DETERMINED";
 /// DEL-05-01 REQ-008 (issue 452): the generated-load identities the
 /// model-bound reader rederives for a case, which the product test compares
 /// with the generator's.

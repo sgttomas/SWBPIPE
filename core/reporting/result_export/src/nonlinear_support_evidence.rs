@@ -57,6 +57,12 @@
 //!   closed), and publishes every inactive support's reaction as exact +0
 //!   (kd5 §3.1, R4). A non-Passed standing keeps whichever earlier reason the
 //!   producer stated (kd5 §2.4: the confirmation did not run or failed);
+//! - at a node DOF two or more nonlinear supports share (DEL-04-04), each
+//!   support's reaction is its own force: an open or released support there
+//!   publishes exact +0, a sliding friction support its mu*N opposing its slip,
+//!   and the one holding the DOF the reaction less the sliding forces (two or
+//!   more holding at one position: their shares by the stated convention). The
+//!   rule below for an inactive support applies to a support alone on its DOF;
 //! - an inactive support in a non-Passed case keeps the loop's reported
 //!   reaction, the binary64 residual of its free row (kd5 §0, §1.2): inspection
 //!   evidence, never a claim of zero, and finite (a backstop: the outer number

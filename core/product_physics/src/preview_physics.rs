@@ -185,42 +185,17 @@ fn final_id(case_index: usize, case_id: &str, row: &ResultItem) -> String {
     }
 }
 
-/// Residual-determined devices on one node-DOF are ambiguous when there are
-/// two or more of them (rigid + nonlinear, nonlinear + nonlinear).
-fn ambiguous_supports(
-    linear: &[LinearSupport],
-    nonlinear: &[NonlinearSupport],
-    restrained: &HashSet<usize>,
-) -> HashSet<String> {
-    let mut devices: BTreeMap<usize, Vec<&str>> = BTreeMap::new();
-    for support in linear {
-        for dof in &support.restrained_dofs {
-            let global = support.node_index * DOF_PER_NODE + dof_index(*dof);
-            if restrained.contains(&global) {
-                devices.entry(global).or_default().push(&support.support_id);
-            }
-        }
-    }
-    for support in nonlinear {
-        let global = support.node_index * DOF_PER_NODE + dof_index(support.dof);
-        devices.entry(global).or_default().push(&support.support_id);
-    }
-    devices
-        .values()
-        .filter(|ids| ids.len() > 1)
-        .flatten()
-        .map(|id| id.to_string())
-        .collect()
-}
-
 enum SupportDisposition {
     Attributed([f64; 6]),
     Withheld(&'static str),
 }
 
+/// DEL-04-04: every support's signed actions are attributed. A nonlinear support
+/// that shares its DOF with another carries its own force (the solve's shares);
+/// a rigid restraint never shares a DOF with another rigid or nonlinear restraint
+/// here (refused at validation), so nothing is withheld for attribution.
 fn support_dispositions(
     model: &PreviewModel,
-    ambiguous: &HashSet<String>,
     record: &CaseRecord,
 ) -> Vec<(String, SupportDisposition)> {
     let constant_effort: HashMap<&str, Result<ConstantEffortApplication, ConstantEffortNonConsumption>> =
@@ -232,9 +207,7 @@ fn support_dispositions(
         .supports
         .iter()
         .map(|support| {
-            let disposition = if ambiguous.contains(&support.id) {
-                SupportDisposition::Withheld(WITHHELD_ATTRIBUTION)
-            } else if let Some(disposition) = constant_effort.get(support.id.as_str()) {
+            let disposition = if let Some(disposition) = constant_effort.get(support.id.as_str()) {
                 match disposition {
                     Ok(application) => {
                         let mut vector = [0.0; 6];
@@ -562,15 +535,12 @@ pub(crate) mod witness_hook {
 pub(crate) fn render(
     model: &PreviewModel,
     built: &BuiltModel,
-    restrained_dofs: &[usize],
+    _restrained_dofs: &[usize],
     solves: &mut [LoadCaseSolve],
     diagnostics: &mut Vec<Diagnostic>,
 ) -> Rendered {
-    let restrained: HashSet<usize> = restrained_dofs.iter().copied().collect();
-    let ambiguous = ambiguous_supports(&built.supports, &built.nonlinear_supports, &restrained);
     let arc_pipes: HashSet<&str> = built.curved_bend_elements.iter().map(|b| b.pipe_id.as_str()).collect();
     let bodies: HashSet<&str> = built.scaled_members.keys().map(String::as_str).collect();
-    let mut removed_ids = HashSet::new();
     let mut preview_cases = Vec::new();
     let mut incomplete_pipes = BTreeMap::new();
     let mut withheld_once = HashMap::new();
@@ -586,7 +556,7 @@ pub(crate) fn render(
         let slots = std::mem::take(&mut record.slots);
 
         // Supports.
-        let dispositions = support_dispositions(model, &ambiguous, &record);
+        let dispositions = support_dispositions(model, &record);
         let mut support_rows: HashMap<String, Vec<ResultItem>> = HashMap::new();
         let mut attributed = Vec::new();
         let mut withheld = Vec::new();
@@ -612,11 +582,6 @@ pub(crate) fn render(
                 }
             }
         }
-        let withheld_nonlinear: HashSet<&str> = dispositions
-            .iter()
-            .filter(|(_, d)| matches!(d, SupportDisposition::Withheld(WITHHELD_ATTRIBUTION)))
-            .map(|(id, _)| id.as_str())
-            .collect();
 
         // Members.
         #[cfg(test)]
@@ -628,8 +593,7 @@ pub(crate) fn render(
             incomplete_pipes.insert(pipe.clone(), ());
         }
 
-        // Place the support and maximum rows at their slots; withheld
-        // nonlinear reactions are removed.
+        // Place the support and maximum rows at their slots.
         let old = std::mem::take(&mut solve.results);
         let mut rows = Vec::with_capacity(old.len());
         let mut slots = slots.into_iter().peekable();
@@ -640,10 +604,6 @@ pub(crate) fn render(
         for (index, mut row) in old.into_iter().enumerate() {
             while let Some((_, slot)) = slots.next_if(|(at, _)| *at == index) {
                 place(slot, &mut rows);
-            }
-            if row.kind == "nonlinear_support_final_reaction" && withheld_nonlinear.contains(row.entity_ref.as_str()) {
-                removed_ids.insert(final_id(case_index, &case_id, &row));
-                continue;
             }
             if arc_pipes.contains(row.entity_ref.as_str()) {
                 if let Some(metadata) = row.metadata.as_mut() {
@@ -752,17 +712,11 @@ pub(crate) fn render(
         }));
     }
 
-    // Diagnostics: anything naming a removed row goes.
-    diagnostics.retain(|d| !d.affected_refs.iter().any(|r| removed_ids.contains(r)));
+    // DEL-04-04: no support is withheld for attribution, so no row is removed and
+    // `SUPPORT_ACTION_ATTRIBUTION_WITHHELD` is not emitted; the record's reason
+    // stays in the schema and the readers for stored documents.
     for support in &model.supports {
         match withheld_once.get(&support.id).copied() {
-            Some(WITHHELD_ATTRIBUTION) => diagnostics.push(diag(
-                &format!("diagnostic:preview-physics:attribution:{}", identity(&[&support.id])),
-                WITHHELD_ATTRIBUTION,
-                "warning",
-                format!("support {} shares a node DOF with another residual-determined device (rigid or nonlinear); the nodal residual cannot be divided between them, so its signed actions are withheld rather than duplicated or zero-filled", support.id),
-                vec![support.id.clone(), support.node.clone()],
-            )),
             Some(WITHHELD_CONSTANT_EFFORT) => diagnostics.push(diag(
                 &format!("diagnostic:preview-physics:constant-effort-not-consumed:{}", identity(&[&support.id])),
                 WITHHELD_CONSTANT_EFFORT,
@@ -1559,10 +1513,6 @@ mod silent_drop_unit_tests;
 mod tests {
     use super::*;
 
-    fn nonlinear(id: &str, node_index: usize, dof: FrameDof) -> NonlinearSupport {
-        NonlinearSupport { support_id: id.into(), node_index, dof, behavior: NonlinearSupportBehavior::Friction, gap: None, friction_coefficient: None }
-    }
-
     fn straight(pipe: &str, maximum: Result<CertifiedStressMaximum, String>) -> MemberRecord {
         MemberRecord { pipe_id: pipe.into(), arc: false, maximum: Some(maximum), end_resultants: [[0.0; 6]; 2], section_modulus: 1.0, certified_end_bending:None }
     }
@@ -1590,25 +1540,6 @@ mod tests {
         assert_eq!(diagnostics.len(), 1);
         assert_eq!(diagnostics[0].code, "PREVIEW_STRESS_MAXIMUM_UNAVAILABLE");
         assert_eq!(diagnostics[0].affected_refs, vec!["case:1".to_string(), "pipe:c".to_string()]);
-    }
-
-    /// Both ambiguous shapes are refused before solving today (REF-ATTR and the
-    /// nonlinear+nonlinear runtime variant), so the rule is pinned here directly.
-    #[test]
-    fn only_two_residual_devices_on_one_node_dof_are_ambiguous() {
-        let guide = LinearSupport { support_id: "support:guide".into(), family: SupportFamily::Guide, node_index: 1, restrained_dofs: vec![FrameDof::Uy], stiffness: None, imposed_displacement: None };
-        let anchor = LinearSupport::anchor("support:a", 0);
-        let restrained: HashSet<usize> = (0..6).chain([DOF_PER_NODE + 1]).collect();
-        // Rigid + nonlinear on UY at node 1.
-        let found = ambiguous_supports(&[anchor.clone(), guide.clone()], &[nonlinear("support:one-way", 1, FrameDof::Uy)], &restrained);
-        assert_eq!(found, HashSet::from(["support:guide".to_string(), "support:one-way".to_string()]));
-        // Nonlinear + nonlinear on one DOF.
-        let found = ambiguous_supports(&[anchor.clone()], &[nonlinear("support:g1", 1, FrameDof::Uz), nonlinear("support:g2", 1, FrameDof::Uz)], &restrained);
-        assert_eq!(found, HashSet::from(["support:g1".to_string(), "support:g2".to_string()]));
-        // Different DOFs, or a rigid row that is not restrained (a spring DOF), are not ambiguous.
-        assert!(ambiguous_supports(&[anchor.clone(), guide.clone()], &[nonlinear("support:one-way", 1, FrameDof::Uz)], &restrained).is_empty());
-        let spring_restrained: HashSet<usize> = (0..6).collect();
-        assert!(ambiguous_supports(&[anchor, guide], &[nonlinear("support:one-way", 1, FrameDof::Uy)], &spring_restrained).is_empty());
     }
 
     #[test]
