@@ -135,6 +135,10 @@ checks:
 - apps/desktop/src/features/project-storage/workLossGuards.test.tsx
 - apps/desktop/src/features/project-storage/workEnteredGuard.test.tsx
 - apps/desktop/src/features/project-storage/unsavedChangesPromptWording.test.tsx
+- apps/desktop/src/features/project-storage/workEnteredClasses.test.tsx
+- apps/desktop/src/features/project-storage/guardRules.test.tsx
+- apps/desktop/src/features/workspace/handOvers.test.tsx
+- apps/desktop/src/features/workspace/guardHandOverScan.test.ts
 - apps/desktop/src/features/workspace/storedRecordRequeue.test.ts
 - apps/desktop/src-tauri/src/close_guard.rs
 - apps/desktop/src-tauri/src/embedded_agent/keychain_native.rs
