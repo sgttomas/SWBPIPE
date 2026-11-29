@@ -299,6 +299,9 @@ export function useUnsavedChangesGuard(deps: {
   captureStake: () => WorkStake;
   /** A change is still being added to the review queue (rule 2, `handOvers.ts`). */
   handOverInProgress?: () => boolean;
+  /** Keeps the hand-over gate closed while a question is being decided: from the prompt's opening
+   * until the command it decided has begun its own operation (rule 2). */
+  holdGate?: () => () => void;
 }) {
   const [openPrompt, setOpenPrompt] = useState<OpenPrompt | null>(null);
   const [, setShown] = useState(0);
@@ -334,6 +337,17 @@ export function useUnsavedChangesGuard(deps: {
     if (depsRef.current.handOverInProgress?.()) return { outcome: "hand-over", stake: depsRef.current.captureStake() };
     if (!replacingNeedsConfirmation()) return { outcome: "proceed", stake: depsRef.current.captureStake() };
     if (depsRef.current.projectSessionBusy()) return { outcome: "busy", stake: depsRef.current.captureStake() };
+    // Nothing is handed over while this question is open or being decided. The gate opens again a task
+    // after the decision returns, by when the command has taken its operation (or quit).
+    const releaseGate = depsRef.current.holdGate?.() ?? (() => {});
+    try {
+      return await decide(request);
+    } finally {
+      setTimeout(releaseGate, 0);
+    }
+  }
+
+  async function decide(request: UnsavedChangesRequest): Promise<UnsavedChangesDecision> {
     const { choice, stake } = await new Promise<{ choice: UnsavedChangesChoice; stake: WorkStake }>((resolve) => {
       const release = depsRef.current.holdModal();
       // Captured before the workspace turns inert, which drops its focus.

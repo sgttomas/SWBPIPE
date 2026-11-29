@@ -6623,6 +6623,9 @@ describe("SWBPIPE desktop preview", () => {
     );
 
     act(() => nativeMenuCommand("file.open-local"));
+    // The change is still queued, so the open asks about it whatever the save wrote (DEL-07-11
+    // REQ-006, rule 1); Open without saving gives it up, as its stored record is kept.
+    fireEvent.click(await screen.findByTestId("unsaved-changes-discard"));
     await waitFor(() =>
       expect(screen.getByTestId("local-project-message")).toHaveTextContent(
         "Opened local browser-preview project snapshot.",
@@ -11881,10 +11884,10 @@ describe("Tier3 adversarial batch publication", () => {
     await act(async () => { save.reject(new Error("Synthetic save failure before replacement")); await save.promise.catch(() => undefined); });
     await waitFor(() => expect(screen.getByTestId("project-save")).toBeEnabled());
     act(() => nativeMenuCommand("file.open-local"));
-    // The pending batch is the stored record requeued, which the store still holds (DEL-07-11 REQ-006: a queued
-    // change equal by content to a record the store is known to hold is not unsaved), so the open asks nothing.
+    // The pending batch is still queued, so the open asks first (DEL-07-11 REQ-006, rule 1), whatever the
+    // store holds.
+    fireEvent.click(await screen.findByTestId("unsaved-changes-discard"));
     await waitFor(() => expect(screen.getByTestId("command-selection-readout")).toHaveTextContent("project:second-replacement"));
-    expect(screen.queryByTestId("unsaved-changes-prompt")).not.toBeInTheDocument();
     await act(async () => { apply.resolve({ deliberately: "unreadable stale application" }); await apply.promise; });
     expect(screen.getByTestId("command-selection-readout")).toHaveTextContent("project:second-replacement");
     expect(screen.getByTestId("retained-context-summary")).toHaveTextContent("0 retained operation records");

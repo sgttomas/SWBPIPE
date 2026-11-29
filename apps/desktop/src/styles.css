@@ -4221,10 +4221,10 @@ body { min-width: 760px; min-height: 540px; }
 }
 .app-shell .shell-toolbar-identity { display: flex; align-items: baseline; gap: var(--space-3); min-width: 0; flex: 0 1 auto; }
 .app-shell .shell-wordmark { margin: 0; font-size: var(--type-size-body); font-weight: 500; letter-spacing: 0.04em; color: var(--ui-muted); }
-.app-shell .shell-project-name { display: flex; align-items: baseline; margin: 0; max-width: 220px; min-width: 0; color: var(--ui-text); font-size: var(--type-size-body); white-space: nowrap; }
+.app-shell .shell-project-name { margin: 0; max-width: 220px; overflow: hidden; color: var(--ui-text); font-size: var(--type-size-body); text-overflow: ellipsis; white-space: nowrap; }
 /* The project's name gives way by ellipsis; the "Edited" status beside it keeps its whole width. */
-.app-shell .shell-project-name-text { flex: 0 1 auto; min-width: 2em; overflow: hidden; text-overflow: ellipsis; }
-.app-shell .shell-project-edited { flex: 0 0 auto; }
+.app-shell .shell-project-edited { margin-inline-start: calc(-1 * var(--space-2)); color: var(--ui-text); font-size: var(--type-size-body); white-space: nowrap; }
+.app-shell .shell-project-edited::before { content: "· "; }
 .app-shell .shell-history-failure { max-width: 260px; overflow: hidden; padding: 0 var(--space-1); border: 1px solid var(--ui-error-border); border-radius: 4px; background: var(--ui-error-surface); color: var(--ui-error-text); font-size: var(--type-size-body); text-overflow: ellipsis; white-space: nowrap; }
 .app-shell .shell-toolbar-group, .app-shell .shell-view-switch, .app-shell .shell-toolbar-centre { display: flex; align-items: center; gap: var(--space-1); flex: 0 0 auto; }
 .app-shell .shell-toolbar-centre { flex: 1 1 auto; justify-content: center; gap: var(--space-3); }

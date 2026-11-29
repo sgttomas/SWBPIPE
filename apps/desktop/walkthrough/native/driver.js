@@ -949,7 +949,7 @@
     // The toolbar, which is on every screen: the project's name, and the save, backup, autosave and opening statuses.
     // The save note shows a short line; its full sentence is its title and accessible text, not on screen.
     const noteShown = () => shownText("toolbar-save-not-kept");
-    const toolbarSays = () => [...["toolbar-project-name", "autosave-status", "backup-status", "toolbar-opening-status"].map((id) => shownText(id)), noteShown()].filter(Boolean).join(" · ");
+    const toolbarSays = () => [...["toolbar-project-name", "project-edited", "autosave-status", "backup-status", "toolbar-opening-status"].map((id) => shownText(id)), noteShown()].filter(Boolean).join(" · ");
     const prompted = () => { const prompt = byTestId("unsaved-changes-prompt"); return visible(prompt) ? prompt : null; };
     const promptSays = (prompt) => seenText(prompt) ?? "(the prompt shows no text)";
     const toRunSheet = async () => {

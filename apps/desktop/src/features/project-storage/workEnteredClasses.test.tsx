@@ -300,7 +300,7 @@ describe("12: a save that landed is known as landed, whatever the interface did 
       ["nothing", NO_UNAPPLIED_WORK],
       ["a queued change", { ...NO_UNAPPLIED_WORK, queuedChanges: 1 }],
       ["a drafted row", { ...NO_UNAPPLIED_WORK, runSheetRows: 1 }],
-      ["a refused change", { ...NO_UNAPPLIED_WORK, enterAgainChanges: 1, refused: [{ reason: "R.", count: 1, unsaved: 0 }] }],
+      ["a refused change", { ...NO_UNAPPLIED_WORK, enterAgainChanges: 1, refused: [{ reason: "R.", count: 1 }] }],
     ];
     for (const outcome of ["cancelled", "not-saved", "not-confirmed"] as const) {
       for (const edited of [false, true]) {

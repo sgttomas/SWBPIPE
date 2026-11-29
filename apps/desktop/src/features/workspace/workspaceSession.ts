@@ -577,7 +577,9 @@ export function useWorkspaceSession() {
   // none begins while a question holds the window (the shared modal flag), a dialog is open or a project
   // operation runs (`projectSessionBusy`).
   const handOversRef = useRef<HandOvers | null>(null);
-  if (!handOversRef.current) handOversRef.current = createHandOvers(() => projectSessionBusy());
+  // Questions being decided (the guard's prompt, until the command it decided has begun).
+  const decidingRef = useRef(0);
+  if (!handOversRef.current) handOversRef.current = createHandOvers(() => decidingRef.current > 0 || projectSessionBusy());
   const handOvers = handOversRef as MutableRefObject<HandOvers>;
   // The open "Units at creation" dialog (W-17 §3), if a blank project is waiting
   // for its units. It is modal in the same way as the replace prompt.
@@ -6317,7 +6319,12 @@ export function useWorkspaceSession() {
 
   const { unsavedChangesPrompt, replacingNeedsConfirmation, confirmReplacingEdits, enteredSince, quitWhileBusyPrompt, confirmQuitWhileBusy, dismissQuitWhileBusy } = useUnsavedChangesGuard({
     modelEditedRef, holdModal, projectSessionBusy, saveLocalProject: async () => { const landed = await saveLocalProjectFirst(); return landed ? { verified: landed.verified } : null; }, unappliedWork, captureStake,
-    handOverInProgress: () => handOvers.current.active()
+    handOverInProgress: () => handOvers.current.active(),
+    holdGate: () => {
+      decidingRef.current += 1;
+      let released = false;
+      return () => { if (released) return; released = true; decidingRef.current -= 1; handOvers.current.gateChanged(); };
+    }
   });
   // The gate's conditions are read again after every render (a question closed, a dialog closed).
   useEffect(() => { handOvers.current.gateChanged(); });
@@ -6388,7 +6395,8 @@ export function useWorkspaceSession() {
   const agentSessionRef = useRef<EmbeddedAgentSession | null>(null);
   if (!agentSessionRef.current) agentSessionRef.current = new EmbeddedAgentSession({
     snapshot: () => agentOwnerRef.current!.snapshot(), register: (batch, context) => agentOwnerRef.current!.register(batch, context),
-    proposal: (key) => agentOwnerRef.current!.proposal(key), solve: (mode) => agentOwnerRef.current!.solve(mode), withdraw: key => agentOwnerRef.current!.withdraw(key)
+    proposal: (key) => agentOwnerRef.current!.proposal(key), solve: (mode) => agentOwnerRef.current!.solve(mode), withdraw: key => agentOwnerRef.current!.withdraw(key),
+    beginHandOver: () => agentOwnerRef.current!.beginHandOver!()
   });
   useEffect(() => () => { void agentSessionRef.current?.close(); }, []);
 

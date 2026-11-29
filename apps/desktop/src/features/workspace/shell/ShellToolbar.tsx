@@ -71,8 +71,9 @@ export function ShellToolbar({ children }: { children: ReactNode }) {
     <header className="shell-toolbar workspace-toolbar" data-testid="workspace-toolbar" aria-label="Toolbar">
       <div className="shell-toolbar-identity titlebar">
         <h1 className="shell-wordmark">SWBPIPE</h1>
-        {/* The name gives way by ellipsis; "Edited" is a status and is never cut. */}
-        <p className="shell-project-name" data-testid="toolbar-project-name" title={projectName}><span className="shell-project-name-text">{projectName}</span>{modelEdited ? <span className="shell-project-edited" data-testid="project-edited" aria-label="Unsaved model edits"> · Edited</span> : null}</p>
+        {/* The name gives way by ellipsis; "Edited", a status beside it, is never cut. */}
+        <p className="shell-project-name" data-testid="toolbar-project-name" title={projectName}>{projectName}</p>
+        {modelEdited ? <span className="shell-project-edited" data-testid="project-edited" aria-label="Unsaved model edits">Edited</span> : null}
         <AutosaveStatus autosave={autosave} />
         {/* Said where the person is, on every stage: an open while it reads, and what the last
             save did not keep, for as long as that is true. */}
