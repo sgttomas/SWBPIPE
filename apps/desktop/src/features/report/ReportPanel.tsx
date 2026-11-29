@@ -19,6 +19,7 @@ import type {
 } from "../../types";
 import { buildUnitDisplaySummary, DEC018_UNIT_SYSTEM_REF } from "./renderableReportInput";
 import { controlReportDomAndJson } from "./reportRedactionProjector";
+import { packetSummaryWords, packetWithheldWords } from "./reportCheckWords";
 import { isSpringHangerSupport, springHangerKind } from "./springHangerSupport";
 import type { NumericalHealthView } from "../results/numericalHealth";
 import { reportLineText } from "../results/numericalHealthText";
@@ -120,7 +121,7 @@ export function ReportPanel({
         </ControlledExportLink>
         </LoadReferenceOutputGate>
             <span data-testid="report-export-summary">
-              {exportPacket ? packetSummaryWords(exportPacket, controlledReport.summary.redacted_count) : "not available"}
+              {exportPacket ? packetSummaryWords(exportPacket.selected_result_refs.length, exportPacket.diagnostic_refs.length, controlledReport.summary.redacted_count) : "not available"}
             </span>
           </div>
           {controlledReport.summary.redacted_count > 0 ? (
@@ -292,26 +293,6 @@ export function ReportPanel({
       </small>
     </section>
   );
-}
-
-/** The packet's one-line summary: what it holds, and whether values were blanked in it. */
-function packetSummaryWords(packet: { selected_result_refs: readonly unknown[]; diagnostic_refs: readonly unknown[] }, blanked: number): string {
-  const refs = packet.selected_result_refs.length;
-  const diagnostics = packet.diagnostic_refs.length;
-  return `Packet: ${refs} result ${refs === 1 ? "reference" : "references"} and ${diagnostics} ${diagnostics === 1 ? "diagnostic" : "diagnostics"}; ${
-    blanked > 0 ? `${blanked} private or unlabelled ${blanked === 1 ? "value" : "values"} blanked` : "no private values"
-  }.`;
-}
-
-/** Why the packet's details are not listed, and what the person can do instead. The packet's JSON
- * is offered only where this result's output gate admits it (`LoadReferenceOutputGate`). */
-function packetWithheldWords(blanked: number, jsonOffered: boolean): string {
-  return [
-    `The packet's details are not listed here: ${blanked} of its ${blanked === 1 ? "value is" : "values are"} this project's own data or ${blanked === 1 ? "carries" : "carry"} no label that clears ${blanked === 1 ? "it" : "them"} for sharing, and this column shows only what could be shared.`,
-    jsonOffered
-      ? "Local JSON above saves the packet with those values blanked."
-      : "This result's packet cannot be saved from the desktop; the notice above says why."
-  ].join(" ");
 }
 
 function ReportLine({ label, value, testId }: { label: string; value: string; testId?: string }) {

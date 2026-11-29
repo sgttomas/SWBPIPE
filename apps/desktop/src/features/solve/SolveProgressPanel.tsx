@@ -1,5 +1,5 @@
 import { Square, X } from "lucide-react";
-import { useEffect, useId, useReducer, useRef } from "react";
+import { useId, useReducer, useRef } from "react";
 import type { SolveJobAuditState, SolveJobEvent } from "../../types";
 import { describeResourceRefusal, describeSolveWorkerFailure, formatBytes, resourceRefusalCode } from "../../services/memoryPool";
 import { describeSolveRefusalRetry, isResultTooLargeSolveJob, solveRefusalPoint } from "../workspace/solveJobAudit";
@@ -87,10 +87,18 @@ function runView(solveJob: SolveJobAuditState, running: boolean, tracker: RunTra
  * Once the job has ended, the card keeps the state, the stage, the job and the
  * outcome in view (the counts, or the reason it did not complete), folds the
  * events and the progress basis under a closed Details, and offers Close in its
- * header. Escape closes it when it is pressed within the card, or when nothing
- * else in the window took that Escape; focus that was inside the card returns to
- * where it was before it entered the card. The job's identifier has a line of its own and wraps.
+ * header. Escape closes it only with focus in the card; focus that was inside the
+ * card returns to where it was before it entered the card, or to a control that
+ * can take it. The job's identifier has a line of its own and wraps.
  */
+/** Whether `element` can take keyboard focus now (as the workspace's own `available()` test). */
+function canTakeFocus(element: HTMLElement | null | undefined): element is HTMLElement {
+  if (!element?.isConnected || element.closest('[inert], [hidden], [aria-hidden="true"]') ||
+      element.matches(":disabled") || element.getAttribute("aria-disabled") === "true") return false;
+  const box = element.getBoundingClientRect();
+  return box.width > 0 && box.height > 0 && getComputedStyle(element).visibility !== "hidden";
+}
+
 export function SolveProgressPanel({
   solveJob,
   running,
@@ -108,23 +116,6 @@ export function SolveProgressPanel({
   // Where keyboard focus was before it entered the card, so that closing the card returns it there.
   const focusBefore = useRef<HTMLElement | null>(null);
   const sectionRef = useRef<HTMLElement>(null);
-  // An ended card is last in line for Escape: it closes on an Escape that reaches the window with
-  // nothing else having taken it (a drawer, a menu, a page, a dialog, a field's own edit).
-  const dismissible = view.kind === "job" && !ACTIVE_STATES.has(view.job.state);
-  const closeRef = useRef<() => void>(() => {});
-  useEffect(() => {
-    if (!dismissible) return;
-    function onWindowEscape(event: KeyboardEvent) {
-      if (event.key !== "Escape" || event.defaultPrevented) return;
-      if (document.querySelector('[aria-modal="true"], dialog[open]')) return;
-      const target = event.target;
-      if (target instanceof HTMLElement && (target.isContentEditable || target.matches("input, textarea, select"))) return;
-      event.preventDefault();
-      closeRef.current();
-    }
-    window.addEventListener("keydown", onWindowEscape);
-    return () => window.removeEventListener("keydown", onWindowEscape);
-  }, [dismissible]);
 
   if (view.kind === "hidden") return null;
 
@@ -152,22 +143,23 @@ export function SolveProgressPanel({
 
   // Only focus that was inside the card moves as it closes (as the Key results panel does), so it is
   // not lost with the card: to where it was before it entered the card, else to the current stage's
-  // rail button, else to the toolbar's Run; never to the page's body.
+  // rail button, else to the toolbar's Run, each only if it can take focus now (the workspace's own
+  // test: connected, not inert or hidden, enabled, and drawn); never to the page's body.
   function close() {
     const hadFocus = sectionRef.current?.contains(document.activeElement) ?? false;
     const back = focusBefore.current;
     tracker.current.closed = true;
     focusBefore.current = null;
     if (hadFocus) {
-      const target = back && back.isConnected
-        ? back
-        : document.querySelector<HTMLElement>('[data-testid^="rail-stage-"][aria-current="page"]') ??
-          document.querySelector<HTMLElement>('[data-testid="toolbar-run"]');
+      const target = [
+        back,
+        document.querySelector<HTMLElement>('[data-testid^="rail-stage-"][aria-current="page"]'),
+        document.querySelector<HTMLElement>('[data-testid="toolbar-run"]')
+      ].find(canTakeFocus);
       target?.focus();
     }
     rerender();
   }
-  closeRef.current = close;
 
   // Once the job has ended the card is out of the way: the state, the stage and the outcome
   // (counts, or the reason it did not complete) stay in view, the events and the progress basis
@@ -201,7 +193,8 @@ export function SolveProgressPanel({
         const from = event.relatedTarget;
         if (from instanceof HTMLElement && !event.currentTarget.contains(from)) focusBefore.current = from;
       }}
-      // Escape within an ended card closes it, and goes no further.
+      // Escape closes an ended card only from within the card, and goes no further, so the workspace
+      // does not also act on it. An Escape pressed anywhere else is never the card's.
       onKeyDown={(event) => {
         if (!finished || event.key !== "Escape" || event.defaultPrevented) return;
         event.preventDefault();
@@ -214,11 +207,10 @@ export function SolveProgressPanel({
         <h2 id={titleId}>Solve progress</h2>
         {finished ? (
           <button
-            aria-keyshortcuts="Escape"
             className="secondary-action solve-progress-close"
             data-testid="solve-progress-close"
             onClick={close}
-            title="Close (⎋)"
+            title="Close (or Escape, with focus in this card)"
             type="button"
           >
             <X size={14} aria-hidden="true" />

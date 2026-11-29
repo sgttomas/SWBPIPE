@@ -531,7 +531,9 @@ describe("RenderedReportPanel", () => {
     expect(details).not.toBeNull();
     expect(details).not.toHaveAttribute("open");
     expect(screen.getByTestId("rendered-report-unit-basis").closest("details")).not.toBeNull();
-    expect(screen.getByTestId("rendered-report-unit-words")).toHaveTextContent(/^Units: the report shows results in m\.$/);
+    expect(screen.getByTestId("rendered-report-unit-words")).toHaveTextContent(/^Units: each result row is shown in its own unit; this result's rows use m\. The report shows the rows chosen under Report sections\.$/);
+    // The reasons the check gave are listed under Details, read from its decisions.
+    expect(screen.getByTestId("rendered-report-check-reasons").closest("details")).not.toBeNull();
     expect(invokeMock).not.toHaveBeenCalled();
     expect(screen.queryByTestId("rendered-report-hash")).not.toBeInTheDocument();
     expect(screen.queryByTestId("rendered-report-save")).not.toBeInTheDocument();
@@ -541,14 +543,27 @@ describe("RenderedReportPanel", () => {
 
   it("names the shareable save beside a withheld render only where the panel offers it", async () => {
     (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__ = {};
-    const offered = render(
-      <RenderedReportPanel model={inventedModel()} result={inventedResult()} analysisRun={inventedRun()} projectSummary={null}
-        onSaveReportPackage={() => {}} onSaveShareableReportPackage={() => {}} />
-    );
+    const source = { model: inventedModel(), result: inventedResult(), analysisRun: inventedRun(), projectSummary: null };
+    const save = () => {};
+    const offered = render(<RenderedReportPanel {...source} onSaveReportPackage={save} onSaveShareableReportPackage={save} />);
     fireEvent.click(within(offered.container).getByTestId("rendered-report-render"));
     await waitFor(() => expect(within(offered.container).getByTestId("rendered-report-withheld")).toHaveTextContent("Save Shareable Report Package…"));
     expect(within(offered.container).getByTestId("report-package-user-release")).toBeEnabled();
+    // While a package save runs the button is disabled, so the words no longer name it.
+    offered.rerender(<RenderedReportPanel {...source} onSaveReportPackage={save} onSaveShareableReportPackage={save} packageBusy />);
+    expect(within(offered.container).getByTestId("report-package-user-release")).toBeDisabled();
+    expect(within(offered.container).getByTestId("rendered-report-withheld")).not.toHaveTextContent("Save Shareable Report Package…");
     offered.unmount();
+    // Without the package controls (no local save) the shareable button is not drawn, so it is not named.
+    const noControls = render(
+      <RenderedReportPanel model={inventedModel()} result={inventedResult()} analysisRun={inventedRun()} projectSummary={null}
+        onSaveShareableReportPackage={() => {}} />
+    );
+    fireEvent.click(within(noControls.container).getByTestId("rendered-report-render"));
+    await waitFor(() => expect(within(noControls.container).getByTestId("rendered-report-withheld")).toBeInTheDocument());
+    expect(within(noControls.container).queryByTestId("report-package-user-release")).toBeNull();
+    expect(within(noControls.container).getByTestId("rendered-report-withheld")).not.toHaveTextContent("Save Shareable Report Package…");
+    noControls.unmount();
     // A result the page withholds every package for (App passes no shareable save): not named.
     const withheldPackage = render(
       <RenderedReportPanel model={inventedModel()} result={inventedResult()} analysisRun={inventedRun()} projectSummary={null} />

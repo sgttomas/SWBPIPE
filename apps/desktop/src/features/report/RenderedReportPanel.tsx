@@ -20,7 +20,7 @@ import {
   type SessionRuleCheckRun
 } from "./renderableReportInput";
 import { controlLocalPrivateRenderedHtml } from "./reportRedactionProjector";
-import { packageCheckWords, RENDERING_WORDS, renderWithheldWords, unitBasisWords } from "./reportCheckWords";
+import { checkReasonLines, checkReasonsOf, NO_CHECK_REASONS, packageCheckWords, RENDERING_WORDS, renderWithheldWords, unitBasisWords, type CheckReasons } from "./reportCheckWords";
 import { provenanceReasonEntity } from "./provenanceReasonEntities";
 import { assembleRenderedReport } from "./renderedReportAssembly";
 import type { NumericalHealthView } from "../results/numericalHealth";
@@ -274,6 +274,8 @@ export function RenderedReportPanel({
   const [redactionState, setRedactionState] = useState<{
     context: ReportExportContext;
     controlled: ControlledRouteEvidenceWithPayload;
+    /** The reason codes of the decisions that did not pass a value whole, read once here. */
+    reasons: CheckReasons;
   } | null>(null);
   const renderGeneration = useRef(0);
   const nativeRoutes = isNativeRenderedReportRuntime();
@@ -389,8 +391,10 @@ export function RenderedReportPanel({
     ? renderWithheldWords(redaction, redactionState.context, {
         renderer: nativeRoutes,
         localPrivateRender: !unsolved,
-        shareablePackage: Boolean(onSaveShareableReportPackage) && !unsolved
-      })
+        // Exactly what draws the button (inside the package controls, drawn with `onSaveReportPackage`)
+        // and enables it (its `disabled`: no result, no run, or a package save under way).
+        shareablePackage: Boolean(onSaveReportPackage && onSaveShareableReportPackage) && !unsolved && !packageBusy
+      }, redactionState.reasons ?? NO_CHECK_REASONS)
     : null;
   const unitBasis = result ? buildUnitDisplaySummary(model, result) : null;
   const unitBasisText = unitBasis
@@ -436,7 +440,7 @@ export function RenderedReportPanel({
       });
       if (!isCurrent()) return;
       const { controlled, exactSubmission } = assembly;
-      setRedactionState({ context, controlled: controlledRouteEvidence(controlled, "payload") });
+      setRedactionState({ context, controlled: controlledRouteEvidence(controlled, "payload"), reasons: checkReasonsOf(controlled) });
       if (controlled.blocked || controlled.payload === null) return;
       if (!isCurrent()) return;
       // An exact source: the admission's live re-check, immediately before IPC (and
@@ -721,6 +725,11 @@ export function RenderedReportPanel({
               {redaction.summary.warning_count}; blocking={redaction.summary.blocking_count}; blocked=
               {String(redaction.blocked)}
             </p>
+            {redaction.blocked && checkReasonLines(redactionState.reasons).length > 0 ? (
+              <ul className="report-check-reasons" data-testid="rendered-report-check-reasons">
+                {checkReasonLines(redactionState.reasons).map((line) => <li key={line}>{line}</li>)}
+              </ul>
+            ) : null}
           </details>
         </div>
       ) : null}

@@ -190,7 +190,9 @@ describe("solve progress panel", () => {
     }
     const close = screen.getByTestId("solve-progress-close");
     expect(close.closest("header")).not.toBeNull();
-    expect(close).toHaveAttribute("aria-keyshortcuts", "Escape");
+    // Escape is not advertised as a shortcut of the window: it closes the card only with focus in it.
+    expect(close).not.toHaveAttribute("aria-keyshortcuts");
+    expect(close).toHaveAttribute("title", "Close (or Escape, with focus in this card)");
     expect(screen.queryByTestId("solve-progress-cancel")).toBeNull();
   });
 
@@ -203,83 +205,91 @@ describe("solve progress panel", () => {
     expect(screen.getByTestId("solve-progress-details")).not.toHaveAttribute("open");
   });
 
-  // Review of #625, finding 3: one Escape does one thing, and the card is last in line. An Escape
-  // something else took (marked handled, as the workspace marks the one that closes a drawer or a
-  // page) leaves the card; one nothing else took closes it.
-  it("closes an ended card only on an Escape nothing else took, never while the job runs", () => {
+  // Review of #625, finding 3 (the lane's decision): Escape closes the ended card only with focus in
+  // the card, and that Escape goes no further; an Escape pressed anywhere else never closes it.
+  it("never closes on an Escape pressed outside the card, whatever else is open, nor while the job runs", () => {
     const running = progressSolveJob(startSolveJob(model, receipt), status({ state: "running" }));
     const view = renderRun(running);
     fireEvent.keyDown(screen.getByTestId("solve-progress-panel"), { key: "Escape" });
-    fireEvent.keyDown(document.body, { key: "Escape" });
     expect(screen.getByTestId("solve-progress-panel")).toBeInTheDocument();
     view.rerender(panel(failSolveJob(running, new Error("invented failure")), false));
-    const drawerClose = document.createElement("button");
-    document.body.append(drawerClose);
-    const taker = (event: KeyboardEvent) => { if (event.target === drawerClose) event.preventDefault(); };
-    document.addEventListener("keydown", taker);
-    fireEvent.keyDown(drawerClose, { key: "Escape" });
-    expect(screen.getByTestId("solve-progress-panel")).toBeInTheDocument();
-    // A key meant for a field, or one while a dialog is open, is not the card's either.
-    const field = document.createElement("input");
-    const dialog = document.createElement("div");
-    dialog.setAttribute("aria-modal", "true");
-    document.body.append(field, dialog);
-    fireEvent.keyDown(field, { key: "Escape" });
+    const elsewhere = document.createElement("button");
+    document.body.append(elsewhere);
+    elsewhere.focus();
+    fireEvent.keyDown(elsewhere, { key: "Escape" });
     fireEvent.keyDown(document.body, { key: "Escape" });
+    fireEvent.keyDown(window, { key: "Escape" });
     expect(screen.getByTestId("solve-progress-panel")).toBeInTheDocument();
-    dialog.remove();
-    field.remove();
-    // Nothing else takes this one: the card closes, and focus that was not in it stays where it was.
-    drawerClose.focus();
-    fireEvent.keyDown(drawerClose.ownerDocument.body, { key: "Escape" });
-    expect(screen.queryByTestId("solve-progress-panel")).toBeNull();
-    expect(document.activeElement).toBe(drawerClose);
-    document.removeEventListener("keydown", taker);
-    drawerClose.remove();
+    expect(document.activeElement).toBe(elsewhere);
+    elsewhere.remove();
   });
 
-  it("closes on an Escape within the card, which goes no further", () => {
+  it("closes on an Escape with focus in the card, marked handled so it goes no further", () => {
     const running = progressSolveJob(startSolveJob(model, receipt), status({ state: "running" }));
     const view = renderRun(running);
     view.rerender(panel(failSolveJob(running, new Error("invented failure")), false));
     let reachedWindow = 0;
     const onWindow = (event: KeyboardEvent) => { if (event.key === "Escape") reachedWindow += 1; };
     window.addEventListener("keydown", onWindow);
-    fireEvent.keyDown(screen.getByTestId("solve-progress-close"), { key: "Escape" });
+    const close = screen.getByTestId("solve-progress-close");
+    close.focus();
+    expect(fireEvent.keyDown(close, { key: "Escape" })).toBe(false); // default prevented
     expect(screen.queryByTestId("solve-progress-panel")).toBeNull();
     expect(reachedWindow).toBe(0);
     window.removeEventListener("keydown", onWindow);
   });
 
-  it("returns focus that was inside it to where it was before, else to the current stage's rail button, never the page's body", () => {
-    const rail = document.createElement("button");
+  // Focus returns only to a control that can take it now: connected, not inert or hidden, enabled
+  // and drawn. jsdom draws nothing, so a drawn control is given a box here.
+  function drawn<T extends HTMLElement>(element: T): T {
+    element.getBoundingClientRect = () => ({ x: 0, y: 0, width: 40, height: 20, top: 0, left: 0, right: 40, bottom: 20, toJSON: () => ({}) }) as DOMRect;
+    return element;
+  }
+
+  it("returns focus that was inside it to where it was before, if that can take focus now", () => {
+    const before = drawn(document.createElement("button"));
+    document.body.append(before);
+    const running = progressSolveJob(startSolveJob(model, receipt), status({ state: "running" }));
+    const view = renderRun(running);
+    view.rerender(panel(failSolveJob(running, new Error("invented failure")), false));
+    before.focus();
+    screen.getByTestId("solve-progress-close").focus();
+    fireEvent.click(screen.getByTestId("solve-progress-close"));
+    expect(document.activeElement).toBe(before);
+    before.remove();
+  });
+
+  it.each([
+    ["disabled", (element: HTMLButtonElement) => { element.disabled = true; }],
+    ["in a section no longer drawn (display: none)", (element: HTMLButtonElement) => { element.getBoundingClientRect = () => ({ width: 0, height: 0 }) as DOMRect; }],
+    ["removed", (element: HTMLButtonElement) => { element.remove(); }]
+  ])("when the earlier place is %s, returns focus to the current stage's rail button, else Run, never the page's body", (_case, spoil) => {
+    const rail = drawn(document.createElement("button"));
     rail.dataset.testid = "rail-stage-model";
     rail.setAttribute("aria-current", "page");
-    const before = document.createElement("button");
-    document.body.append(rail, before);
+    const run = drawn(document.createElement("button"));
+    run.dataset.testid = "toolbar-run";
+    const before = drawn(document.createElement("button"));
+    document.body.append(rail, run, before);
     const running = progressSolveJob(startSolveJob(model, receipt), status({ state: "running" }));
     const view = renderRun(running);
     view.rerender(panel(failSolveJob(running, new Error("invented failure")), false));
     before.focus();
     const close = screen.getByTestId("solve-progress-close");
     close.focus();
+    spoil(before);
     fireEvent.keyDown(close, { key: "Escape" });
     expect(screen.queryByTestId("solve-progress-panel")).toBeNull();
-    expect(document.activeElement).toBe(before);
-    // Where the earlier place is gone, focus goes to the current stage's rail button.
-    view.rerender(panel(failSolveJob(running, new Error("invented failure")), true));
-    view.rerender(panel(startSolveJob(model, { ...receipt, job_id: "backend-solve-job-34" }), true));
-    view.rerender(panel(failSolveJob(startSolveJob(model, { ...receipt, job_id: "backend-solve-job-34" }), new Error("invented second failure")), false));
-    const gone = document.createElement("button");
-    document.body.append(gone);
-    const again = screen.getByTestId("solve-progress-close");
-    gone.focus();
-    again.focus();
-    gone.remove();
-    fireEvent.click(again);
     expect(document.activeElement).toBe(rail);
-    rail.remove();
-    before.remove();
+    // With no rail button that can take focus, Run.
+    view.rerender(panel(failSolveJob(running, new Error("invented failure")), true));
+    view.rerender(panel(startSolveJob(model, { ...receipt, job_id: "backend-solve-job-35" }), true));
+    view.rerender(panel(failSolveJob(startSolveJob(model, { ...receipt, job_id: "backend-solve-job-35" }), new Error("invented second failure")), false));
+    rail.disabled = true;
+    screen.getByTestId("solve-progress-close").focus();
+    fireEvent.click(screen.getByTestId("solve-progress-close"));
+    expect(document.activeElement).toBe(run);
+    for (const element of [rail, run, before]) element.remove();
   });
 
   it("shows the whole job identifier on a line of its own, not cut off", () => {

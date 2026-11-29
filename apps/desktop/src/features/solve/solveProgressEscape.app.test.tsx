@@ -9,16 +9,22 @@ import { getLocalStorageCapability } from "../../services/projectService";
 import { loadDesignKnowledge } from "../../services/previewService";
 import { createNativeMechanicsReplay, REPLAY_COMMANDS } from "../../test/nativeMechanicsReplay";
 
-// DEL-07-07 REQ-014 in the whole window (review of #625, finding 3): the ended solve card stays open
-// until the person dismisses it. One Escape does one thing, and the card is last in line: an Escape
-// that closes a page or the Issues drawer does not also close the card; one that nothing else takes
-// does. Closing it keeps keyboard focus on something a person can continue from.
+// DEL-07-07 REQ-014 in the whole window (review of #625, finding 3, and the lane's decision): the
+// ended solve card stays open until the person dismisses it. Escape closes it only with focus in the
+// card, and that Escape closes the card and nothing else; an Escape pressed anywhere else, whatever
+// else is open, never closes the card. (An open in-app menu cannot be shown with an ended card: the
+// desktop application uses the system's menus and draws no in-app menu, and the browser build, which
+// draws one, cannot solve.)
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
   invokeMock.mockReset();
   delete (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__;
 });
+
+function menuCommand(command: string) {
+  act(() => { window.dispatchEvent(new CustomEvent("openpipestress-native-menu-command", { detail: command })); });
+}
 
 async function solvedApp() {
   const storage = await getLocalStorageCapability();
@@ -34,41 +40,89 @@ async function solvedApp() {
   (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__ = {};
   render(<App />);
   await screen.findByTestId("workspace-toolbar");
-  const solve = screen.getByTestId("workspace-section-solve");
-  if (solve.classList.contains("inactive")) {
-    act(() => { window.dispatchEvent(new CustomEvent("openpipestress-native-menu-command", { detail: "view.section.solve" })); });
-  }
+  if (screen.getByTestId("workspace-section-solve").classList.contains("inactive")) menuCommand("view.section.solve");
   const run = within(screen.getByTestId("workspace-section-solve")).getByTestId("run-mechanics-preview");
   await waitFor(() => expect(run).toBeEnabled());
   fireEvent.click(run);
   await waitFor(() => expect(screen.getByTestId("solve-progress-panel")).toHaveAttribute("data-state", "completed"), { timeout: 30_000 });
 }
 
-describe("the ended solve card in the window's Escape order", () => {
-  it("leaves the card open while an Escape closes the Analyze page and the Issues drawer, then closes it on an Escape nothing else takes", async () => {
+const cardOpen = () => screen.queryByTestId("solve-progress-panel") !== null;
+const analyzeOpen = () => !screen.getByTestId("workspace-section-solve").classList.contains("inactive");
+
+describe("the ended solve card and Escape", () => {
+  it("never closes on an Escape pressed outside it: with nothing else open, Analyze, the Issues drawer, a status popover, or Box Select armed", async () => {
     await solvedApp();
-    expect(screen.getByTestId("workspace-section-solve")).not.toHaveClass("inactive");
+
+    // Analyze open: the Escape closes the page, not the card.
+    expect(analyzeOpen()).toBe(true);
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    expect(analyzeOpen()).toBe(false);
+    expect(cardOpen()).toBe(true);
+
+    // Nothing else open.
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    expect(cardOpen()).toBe(true);
+
+    // The Issues drawer open, the Escape pressed on its own Close control.
     fireEvent.click(screen.getByTestId("rail-issues"));
-    expect(screen.getByTestId("issues-home")).toBeInTheDocument();
-
-    fireEvent.keyDown(document.body, { key: "Escape" });
+    const drawer = screen.getByTestId("issues-home");
+    const drawerControl = within(drawer).queryAllByRole("button")[0] ?? drawer;
+    drawerControl.focus();
+    fireEvent.keyDown(drawerControl, { key: "Escape" });
     expect(screen.queryByTestId("issues-home")).toBeNull();
-    expect(screen.getByTestId("workspace-section-solve")).toHaveClass("inactive");
-    expect(screen.getByTestId("solve-progress-panel")).toBeInTheDocument();
+    expect(cardOpen()).toBe(true);
 
-    // Nothing else is open now, so the card takes the next Escape, as its Close advertises.
-    expect(screen.getByTestId("solve-progress-close")).toHaveAttribute("aria-keyshortcuts", "Escape");
+    // A status chip's popover open, the Escape pressed on the chip and then with focus moved off it.
+    const chip = screen.getByTestId("status-pill-mechanics");
+    fireEvent.click(chip);
+    expect(screen.getByTestId("status-pill-mechanics-popover")).toBeInTheDocument();
+    chip.focus();
+    fireEvent.keyDown(chip, { key: "Escape" });
+    expect(cardOpen()).toBe(true);
+    fireEvent.click(chip);
     fireEvent.keyDown(document.body, { key: "Escape" });
-    expect(screen.queryByTestId("solve-progress-panel")).toBeNull();
+    expect(cardOpen()).toBe(true);
+
+    // Box Select armed (jsdom draws no 3D view, so no pointer rectangle can be started here; the
+    // card takes no Escape from outside itself in any state, so none is needed to show it).
+    const box = screen.queryByTestId("viewport-box-select");
+    if (box) {
+      fireEvent.click(box);
+      fireEvent.keyDown(document.body, { key: "Escape" });
+      expect(cardOpen()).toBe(true);
+    }
   });
 
-  it("returns focus from the card's Close to something a keyboard user can continue from, never the page's body", async () => {
+  // The loads templates menu marks the Escape that closes it as handled: its focus goes back to its
+  // own button, and the workspace's Escape (which would move focus elsewhere) does not act as well.
+  it("leaves the card open and focus on Templates when an Escape closes the loads templates menu", async () => {
     await solvedApp();
+    fireEvent.click(screen.getByTestId("rail-stage-loads"));
+    const templates = await screen.findByTestId("load-manager-templates");
+    fireEvent.click(templates);
+    expect(templates).toHaveAttribute("aria-expanded", "true");
+    const item = screen.getByTestId("load-manager-template-seismic");
+    item.focus();
+    fireEvent.keyDown(item, { key: "Escape" });
+    expect(templates).toHaveAttribute("aria-expanded", "false");
+    expect(document.activeElement).toBe(templates);
+    expect(cardOpen()).toBe(true);
+  });
+
+  it("closes, with focus in it, on Escape, and nothing else closes with it; focus lands on something a keyboard user can use", async () => {
+    await solvedApp();
+    fireEvent.click(screen.getByTestId("rail-issues"));
+    expect(analyzeOpen()).toBe(true);
+    // jsdom draws nothing; give every element a box so the card's "can take focus now" test can pass.
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({ x: 0, y: 0, width: 40, height: 20, top: 0, left: 0, right: 40, bottom: 20, toJSON: () => ({}) } as DOMRect);
     const close = screen.getByTestId("solve-progress-close");
     close.focus();
     fireEvent.keyDown(close, { key: "Escape" });
-    expect(screen.queryByTestId("solve-progress-panel")).toBeNull();
-    expect(document.activeElement).not.toBe(document.body);
-    expect(document.activeElement?.isConnected).toBe(true);
+    expect(cardOpen()).toBe(false);
+    expect(analyzeOpen()).toBe(true);
+    expect(screen.getByTestId("issues-home")).toBeInTheDocument();
+    // Focus came to the card from nowhere in particular, so it goes to the current stage's rail button.
+    expect(document.activeElement?.getAttribute("data-testid")).toMatch(/^rail-stage-/);
   });
 });

@@ -1860,12 +1860,17 @@ fieldset.viewport-intent-controls {
 .rendered-report-panel .report-list > span,
 [data-testid="report-package-save-status"] > span { min-width: 0; overflow-wrap: anywhere; }
 /* A notice of the Report page (what a package leaves out, a source that cannot be packaged) runs
-   across the page above the two report columns instead of taking a column of its own. */
+   across the page above the two report columns. The source notice comes between the two panels in
+   the document (App.tsx), so `order` lifts it, after the comparison notice, above both; without it
+   the grid would put the rendered report alone in the first row and push the packet below the fold. */
 .workspace-dock-section[data-testid="workspace-section-report"] > [data-testid="report-comparison-package-notice"],
 .workspace-dock-section[data-testid="workspace-section-report"] > [data-testid="report-package-source-unavailable"] {
   grid-column: 1 / -1;
 }
+.workspace-dock-section[data-testid="workspace-section-report"] > [data-testid="report-comparison-package-notice"] { order: -2; }
+.workspace-dock-section[data-testid="workspace-section-report"] > [data-testid="report-package-source-unavailable"] { order: -1; }
 .report-check-working { margin: 0 0 9px; color: var(--ui-info-text); }
+.report-check-reasons { display: grid; gap: 4px; margin: 6px 0 0; padding-inline-start: 18px; color: var(--ui-muted); font-size: 11px; overflow-wrap: anywhere; }
 .rendered-report-preview {
   display: block;
   box-sizing: border-box;
