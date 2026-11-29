@@ -101,7 +101,8 @@ export type AutosaveDeps = {
   /** Takes the shared modal hold (`modalHolds.ts`). */
   holdModal: () => () => void;
   /** The working model now open, for "what it would replace". */
-  workingModel: () => { name: string; edited: boolean } | null;
+  /** `unapplied`: work entered and not yet in the model ("1 drafted run sheet row"), or empty. */
+  workingModel: () => { name: string; edited: boolean; unapplied?: string } | null;
   /** Runs the guard, then reads the record verified and adopts it. */
   openAutosave: (fileName: string, writtenAt: string) => Promise<void>;
 };
@@ -553,7 +554,9 @@ export function useAutosave(deps: AutosaveDeps) {
     if (!mounted.current) return "keep";
     const working = depsRef.current.workingModel();
     const replaces = working
-      ? `Open autosave replaces the working model now open, \`${working.name}\`${working.edited ? ", which has unsaved edits (you are asked about them first)" : ", which has no unsaved edits"}.`
+      ? `Open autosave replaces the working model now open, \`${working.name}\`${working.edited
+        ? `, which has unsaved edits${working.unapplied ? `, and ${working.unapplied} not yet in the model,` : ""} (you are asked about them first)`
+        : working.unapplied ? `, with ${working.unapplied} not yet in the model (you are asked about them first)` : ", which has no unsaved edits"}.`
       : "Open autosave opens it as the working model.";
     const storedText = stored
       ? `The stored project \`${stored.project_name}\`, last saved ${formatAutosaveTime(stored.updated_at_unix * 1000)}, stays unchanged until you save and confirm the replace prompt.`

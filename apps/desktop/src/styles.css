@@ -4259,6 +4259,8 @@ body { min-width: 760px; min-height: 540px; }
 .app-shell .shell-autosave-detail { color: var(--ui-muted); }
 .app-shell .shell-autosave-status { margin: 0; max-width: 240px; overflow: hidden; color: var(--ui-muted); font-size: var(--type-size-caption); text-overflow: ellipsis; white-space: nowrap; }
 .app-shell .shell-autosave-off-status { color: var(--ui-text); }
+/* An open while it reads, and what the last save did not keep: read in full, on up to two lines. */
+.app-shell .shell-project-status { max-width: 340px; color: var(--ui-text); white-space: normal; line-height: 1.25; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .app-shell .shell-toolbar-palette { flex: 0 1 220px; min-width: 120px; display: flex; }
 .app-shell .shell-toolbar-palette .toolkit-palette { flex: 1 1 auto; }
 .app-shell .shell-toolbar-palette [data-testid="toolkit-entry"] { width: 100%; justify-content: flex-start; color: var(--ui-muted); overflow: hidden; }

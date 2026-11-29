@@ -76,7 +76,14 @@ export function RunSheet({ host, model, operationBusy = false, viewCommand, onSe
   // The edit being finished is taken once: Enter or Tab finish it, and the
   // input's blur that follows finds nothing left to commit.
   const editingRef = useRef<Editing | null>(null);
-  const setEditing = (next: Editing | null) => { editingRef.current = next; setEditingState(next); };
+  // The open editor's text is published to the store, so that a quit, a close or a replacing open
+  // asks about a value typed and not yet committed (`unsavedChangesGuard.ts`).
+  const setEditing = (next: Editing | null) => {
+    editingRef.current = next;
+    store.editing.current = next ? { ...next, committed: typedText(viewRow(next.rowKey), next.column) } : null;
+    setEditingState(next);
+  };
+  useEffect(() => () => { store.editing.current = null; }, [store.editing]);
   const [extent, setExtent] = useState<string | null>(null);
   const [live, setLive] = useState("");
   const [changed, setChanged] = useState<ReadonlyMap<string, ReadonlyMap<SheetColumnKey, number>>>(() => new Map());

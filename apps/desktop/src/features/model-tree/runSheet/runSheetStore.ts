@@ -9,7 +9,8 @@ import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { ModelIndex } from "../../workspace/modelIndex";
 import type { SessionEventChannel } from "../../workspace/sessionEvents";
 import { entityKey } from "../../workspace/selectionState";
-import { applySessionEvent, initialRunSheetState, reconcileRunSheet, type OwnedRef, type RecordLookup, type RowReconciliation, type RunSheetState } from "./runSheetLedger";
+import type { MutableRefObject } from "react";
+import { applySessionEvent, initialRunSheetState, reconcileRunSheet, runSheetWork, type OwnedRef, type RecordLookup, type RowReconciliation, type RunSheetCellEdit, type RunSheetState, type RunSheetWork } from "./runSheetLedger";
 
 /** One map lookup in the index's `entities` per expected id. */
 export function indexLookup(index: ModelIndex | null | undefined): RecordLookup {
@@ -24,11 +25,16 @@ export type RunSheetStore = Readonly<{
   lookup: RecordLookup;
   /** A sheet edit: a pure update of the latest state, published at once. */
   update: (change: (state: RunSheetState) => RunSheetState) => void;
+  /** The cell whose editor is open, with its text as typed (set by the sheet while it edits). */
+  editing: MutableRefObject<RunSheetCellEdit | null>;
+  /** The entered work no save keeps, read from the latest state and the open editor. */
+  work: () => RunSheetWork;
 }>;
 
 export function useRunSheetStore(events: SessionEventChannel, modelIndex: ModelIndex | null | undefined, projectId: string | null): RunSheetStore {
   const [state, setState] = useState<RunSheetState>(() => initialRunSheetState(projectId));
   const latest = useRef(state);
+  const editing = useRef<RunSheetCellEdit | null>(null);
   const publish = (next: RunSheetState) => {
     latest.current = next;
     setState(next);
@@ -45,6 +51,8 @@ export function useRunSheetStore(events: SessionEventChannel, modelIndex: ModelI
   const lookup = useMemo(() => indexLookup(modelIndex), [modelIndex]);
   const statuses = useMemo(() => reconcileRunSheet(state, lookup), [state, lookup]);
   return {
+    editing,
+    work: () => runSheetWork(latest.current, latest.current === state ? statuses : reconcileRunSheet(latest.current, lookup), editing.current),
     state,
     current: () => latest.current,
     statuses,

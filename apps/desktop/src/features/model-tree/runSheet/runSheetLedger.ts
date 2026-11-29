@@ -304,6 +304,9 @@ export function applySessionEvent(state: RunSheetState, event: SessionEvent): Ru
       });
     }
     case "history-reset":
+      // Save as a new project renames the same document: its sheet keeps its rows, drafts and
+      // applied entries under the new id; only the undo history (which holds the old identity) folds.
+      if (event.renamedFrom !== undefined && event.renamedFrom === state.projectId) return { ...state, projectId: event.projectId, ledger: foldLedger(state.ledger) };
       if (event.projectId !== state.projectId) return initialRunSheetState(event.projectId, state.sheetKey);
       return { ...state, ledger: foldLedger(state.ledger) };
   }
@@ -321,21 +324,72 @@ export type RowReconciliation = Readonly<{
 /** Look up an entity's current record; `undefined` when absent. */
 export type RecordLookup = (ref: OwnedRef) => unknown | undefined;
 
-/** Reconciliation: every row with a current entry, by one lookup and one
- * JSON-value comparison per expected id; no collection is scanned. */
-/** Rows holding typed values that are in neither the review queue nor the model: a drafted row,
- * or an applied row edited since. A quit or a replacing open would discard them, and no save
- * holds them (`unsavedChangesGuard.ts`). */
-export function unappliedRowCount(state: RunSheetState, statuses: ReadonlyMap<string, RowReconciliation>): number {
-  let count = 0;
+/** Whether row values show an entered value: a non-empty text at any depth. A cell entered and
+ * cleared again (`ids: {}`, `component: { weight: "" }`) shows none. The sheet's draft rows and
+ * the unsaved-changes guard read this one rule. */
+export function showsEnteredValue(values: unknown): boolean {
+  if (typeof values === "string") return values !== "";
+  if (values === null || typeof values !== "object") return false;
+  return Object.values(values as Record<string, unknown>).some(showsEnteredValue);
+}
+
+/** A run sheet cell whose editor is open: its text, and the cell's committed text. */
+export type RunSheetCellEdit = Readonly<{ rowKey: string; column: string; text: string; committed: string }>;
+
+/** The work entered on the sheet that is neither queued nor in the model. A quit, a close or a
+ * replacing open would discard it, and no save holds it (`unsavedChangesGuard.ts`). */
+export type RunSheetWork = Readonly<{
+  /** Draft rows that show an entered value, or whose cell editor holds text not yet committed: the
+   * sheet's Queue takes them. */
+  draftRows: number;
+  /** Applied or detached rows with a value edited and not applied. The sheet can only discard such
+   * an edit (Discard edit); it cannot queue it. */
+  editedRows: number;
+  /** One fingerprint per piece of entered work (a row's entered values, an open editor's text), so
+   * that what is at stake now can be compared with what was at stake when the person decided. */
+  items: readonly string[];
+}>;
+
+export const NO_RUN_SHEET_WORK: RunSheetWork = Object.freeze({ draftRows: 0, editedRows: 0, items: Object.freeze([]) as readonly string[] });
+
+/** JSON text with sorted keys, so that equal values give equal text. */
+function stableJson(value: unknown): string {
+  if (value === null || typeof value !== "object") return JSON.stringify(value ?? null);
+  if (Array.isArray(value)) return `[${value.map(stableJson).join(",")}]`;
+  const record = value as Record<string, unknown>;
+  return `{${Object.keys(record).filter((key) => record[key] !== undefined).sort().map((key) => `${JSON.stringify(key)}:${stableJson(record[key])}`).join(",")}}`;
+}
+
+/** What `RunSheetWork` counts, from the sheet's latest state, its reconciliation and its open editor. */
+export function runSheetWork(state: RunSheetState, statuses: ReadonlyMap<string, RowReconciliation>, editing: RunSheetCellEdit | null = null): RunSheetWork {
+  let draftRows = 0;
+  let editedRows = 0;
+  const items: string[] = [];
+  const draftKeys = new Set<string>();
   for (const row of state.rows) {
     const status = statuses.get(row.key)?.status ?? "draft";
     if (status === "queued" || status === "deleted") continue;
-    if (Object.values(row.edits).some((value) => value !== undefined && value !== "")) count += 1;
+    if (status === "draft") {
+      const values = { ...row.restored, ...row.edits };
+      if (!showsEnteredValue(values)) continue;
+      draftRows += 1;
+      draftKeys.add(row.key);
+      items.push(`draft:${row.key}:${stableJson(values)}`);
+    } else if (editedNotApplied(state, row).length > 0) {
+      editedRows += 1;
+      items.push(`edited:${row.key}:${stableJson(row.edits)}`);
+    }
   }
-  return count;
+  if (editing && editing.text.trim() !== editing.committed.trim() && state.rows.some((row) => row.key === editing.rowKey)) {
+    items.push(`typing:${editing.rowKey}:${editing.column}:${editing.text}`);
+    const status = statuses.get(editing.rowKey)?.status ?? "draft";
+    if (status === "draft" && !draftKeys.has(editing.rowKey)) draftRows += 1;
+  }
+  return { draftRows, editedRows, items };
 }
 
+/** Reconciliation: every row with a current entry, by one lookup and one
+ * JSON-value comparison per expected id; no collection is scanned. */
 export function reconcileRunSheet(state: RunSheetState, lookup: RecordLookup): Map<string, RowReconciliation> {
   const out = new Map<string, RowReconciliation>();
   for (const row of state.rows) {

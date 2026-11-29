@@ -92,7 +92,7 @@ function useRecoverableAutosave(active: boolean, native: boolean, refreshKey: st
 export function ProjectPage({ storageRecord }: { storageRecord: ReactNode }) {
   const { model } = useSessionModel();
   const {
-    projectSummary, modelEdited, projectOperation, projectBusy, handleOpenProject, autosave
+    projectSummary, modelEdited, projectOperation, projectBusy, handleOpenProject, autosave, openingProject
   } = useSessionProject();
   const { projectSessionGeneration: generation } = useSessionModel();
   // The page stays mounted, dormant, once opened; it reads the store only while it is the open page.
@@ -100,9 +100,9 @@ export function ProjectPage({ storageRecord }: { storageRecord: ReactNode }) {
   const saved = useSavedProjects(active, projectOperation, projectBusy, generation);
   // The autosave folder's own revision moves when a record is written or removed (the cleanup
   // after a save finishes after the save does), so Recover leaves when its last record does.
-  // The row pressed, while its open runs: reading a solved project back takes seconds.
-  const [opening, setOpening] = useState<string | null>(null);
-  if (opening !== null && !projectBusy && projectOperation !== "opening") setOpening(null);
+  // The row whose open is running (the session's own record, set when the read starts, after any
+  // prompt, and cleared by every exit): reading a solved project back takes seconds.
+  const opening = openingProject;
   const recoverable = useRecoverableAutosave(active, Boolean(autosave.settings), `${projectOperation}:${projectBusy}:${autosave.statusLine ?? ""}:${autosave.recordsRevision ?? 0}`, saved.items);
   if (!model) return null;
   const projectId = model.project.id;
@@ -139,14 +139,14 @@ export function ProjectPage({ storageRecord }: { storageRecord: ReactNode }) {
                   type="button"
                   data-testid={`project-saved-open-${entry.project_id}`}
                   disabled={projectBusy}
-                  aria-busy={opening === entry.project_id && projectBusy ? true : undefined}
+                  aria-busy={opening === entry.project_id ? true : undefined}
                   title={projectBusy ? (opening === entry.project_id ? `Opening ${entry.project_name}…` : BUSY_REASON) : undefined}
-                  onClick={() => { setOpening(entry.project_id); void handleOpenProject(entry.project_id, entry.project_name); }}
+                  onClick={() => void handleOpenProject(entry.project_id, entry.project_name)}
                 >
                   <FolderOpen size={14} aria-hidden="true" />
                   <span className="project-saved-name">{entry.project_name}</span>
                   <span className="muted">
-                    {" "}saved {formatAutosaveTime(entry.updated_at_unix * 1000)}{opening === entry.project_id && projectBusy ? " · opening…" : entry.project_id === projectSummary?.project_id ? " · open now" : ""}
+                    {" "}saved {formatAutosaveTime(entry.updated_at_unix * 1000)}{opening === entry.project_id ? " · opening…" : entry.project_id === projectSummary?.project_id ? " · open now" : ""}
                   </span>
                 </button>
               </li>

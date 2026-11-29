@@ -58,7 +58,7 @@ import { evaluateModelDocumentLocal } from "../../services/projectService";
 import { RETIRED_PROJECT_RUNS_NOTE } from "../../services/modelSchemaVersion";
 import type { LocalProjectSummary, ModelHashEvidence, PreviewModel, ProjectEnvelopeHashEvidence } from "../../types";
 import { buildModelIndex } from "../workspace/modelIndex";
-import { unsavedChangesRefusal, type UnsavedChangesOutcome, type UnsavedChangesRequest } from "../project-storage/unsavedChangesGuard";
+import { unsavedChangesRefusal, workEnteredRefusal, type UnappliedWork, type UnsavedChangesDecision, type UnsavedChangesRequest, type WorkStake } from "../project-storage/unsavedChangesGuard";
 
 export type ModelStateHistoryDeps = {
   /** The session's model as rendered, and the one it holds now. */
@@ -69,7 +69,11 @@ export type ModelStateHistoryDeps = {
   /** The stored project this session is, at the envelope hash it last opened or wrote. */
   storedBaseRef: MutableRefObject<{ projectId: string; value: string | null } | null>;
   /** The session's unsaved-changes guard (`unsavedChangesGuard.ts`). */
-  confirmReplacingEdits: (request: UnsavedChangesRequest) => Promise<UnsavedChangesOutcome>;
+  confirmReplacingEdits: (request: UnsavedChangesRequest) => Promise<UnsavedChangesDecision>;
+  /** Whether work has been entered since the person decided (`stake`). */
+  enteredSince?: (stake: WorkStake) => boolean;
+  /** What a Cancel keeps, for its sentence. */
+  keptWork?: () => { edited: boolean; unapplied: UnappliedWork };
   acquireProjectOperation: () => symbol | null;
   releaseProjectOperation: (owner: symbol) => void;
   /** Save Local Project's flow, with its replace prompt: the save that landed,
@@ -467,11 +471,11 @@ export function useModelStateHistory(deps: ModelStateHistoryDeps) {
     // Captured before the guard, whose "Save first" may move the session to a
     // copy's project id ("Save as a new project").
     const binding = depsRef.current.captureProjectBinding();
-    const guarded = await depsRef.current.confirmReplacingEdits({
+    const { outcome: guarded, stake } = await depsRef.current.confirmReplacingEdits({
       action: `Opening the saved state ${modelStateDescription(state)}`, verb: "open it"
     });
     if (guarded !== "proceed") {
-      setHistoryMessage(unsavedChangesRefusal(guarded, "Not opened"));
+      setHistoryMessage(unsavedChangesRefusal(guarded, "Not opened", depsRef.current.keptWork?.()));
       setHistoryOperation("open_state_cancelled");
       return false;
     }
@@ -503,6 +507,12 @@ export function useModelStateHistory(deps: ModelStateHistoryDeps) {
         throw new Error("MODEL-STATE-INTEGRITY: the opened snapshot is not of the saved state's project, so it is not opened.");
       }
       buildModelIndex(opened.model, 0, 0);
+      // Work entered while the state was read (a queued change, a run sheet value) is not given up for it.
+      if (depsRef.current.enteredSince?.(stake)) {
+        setHistoryMessage(workEnteredRefusal("Not opened", "the state was being read"));
+        setHistoryOperation("open_state_superseded");
+        return false;
+      }
       if (!unchanged()) {
         setHistoryMessage("Not opened: the session changed while the state was read; the working model was kept.");
         setHistoryOperation("open_state_superseded");

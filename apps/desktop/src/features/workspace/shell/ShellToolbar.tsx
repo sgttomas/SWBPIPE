@@ -38,7 +38,7 @@ const VIEW_ICONS: Record<ShellView, typeof Table2> = { table: Table2, model: Box
  */
 export function ShellToolbar({ children }: { children: ReactNode }) {
   const { model } = useSessionModel();
-  const { projectSummary, modelEdited, autosave } = useSessionProject();
+  const { projectSummary, modelEdited, autosave, saveStatusNote, openingStatus } = useSessionProject();
   const { undoStack, redoStack, operationBusy, historyFailure, handleUndoSessionModelEdit, handleRedoSessionModelEdit } = useSessionOperations();
   const { running, solveGate, handleRun, handleCancelRun } = useSessionResults();
   // A withheld Solve stays in the tab order with its reason; pressing it names the findings in Model checks.
@@ -72,6 +72,10 @@ export function ShellToolbar({ children }: { children: ReactNode }) {
         <h1 className="shell-wordmark">SWBPIPE</h1>
         <p className="shell-project-name" data-testid="toolbar-project-name" title={projectName}>{projectName}{modelEdited ? <span data-testid="project-edited" aria-label="Unsaved model edits"> · Edited</span> : null}</p>
         <AutosaveStatus autosave={autosave} />
+        {/* Said where the person is, on every stage: an open while it reads, and what the last
+            save did not keep, for as long as that is true. */}
+        {openingStatus ? <p className="shell-autosave-status shell-project-status" data-testid="toolbar-opening-status" role="status" title={openingStatus}>{openingStatus}</p> : null}
+        {saveStatusNote ? <p className="shell-autosave-status shell-project-status" data-testid="toolbar-save-not-kept" role="status" title={saveStatusNote}>{saveStatusNote}</p> : null}
       </div>
       <div className="shell-toolbar-group" role="group" aria-label="Editing tools">
         <button type="button" className="shell-icon-button" data-testid="workspace-undo" aria-label="Undo model edit" disabled={!canUndo} onClick={handleUndoSessionModelEdit} title={canUndo ? "Undo (⌘Z)" : "Nothing to undo"}><Undo2 size={16} aria-hidden="true" /></button>

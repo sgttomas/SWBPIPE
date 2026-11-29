@@ -7,6 +7,7 @@ vi.mock("@tauri-apps/api/core", async () => ({ invoke: (await import("../../test
 import demoModel from "../../../../../fixtures/product_preview/invented_demo_model.json";
 import { App } from "../../App";
 import type { LocalProjectEnvelope, PreviewModel } from "../../types";
+import { verifiedSaveReply } from "../../test-support/workLossHost";
 
 // Work-loss guards (HF-08, W-17): the File menu names the command that stores
 // the working model as a save (only New Blank Project starts a new, empty
@@ -55,7 +56,8 @@ function nativeCommands(options: CommandOptions = {}) {
           const control = options.saveRefusal;
           return new Promise((_, reject) => { control.refuse = reject; });
         }
-        return Promise.resolve(envelope((args!.request as { model: PreviewModel }).model, "Saved current project model snapshot without external file copies."));
+        // A correct store's reply: the request's own model and editor intents, with hashes over them.
+        return verifiedSaveReply((args!.request as { model: PreviewModel }).model, (args!.request as { editor_intents: unknown[] }).editor_intents, "Saved current project model snapshot without external file copies.");
       case "acknowledge_close_request": {
         const { requestId, attempt } = args as { requestId: number; attempt: number };
         return options.acknowledge ? options.acknowledge(requestId, attempt) : Promise.resolve(true);

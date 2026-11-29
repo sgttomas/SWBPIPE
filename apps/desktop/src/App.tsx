@@ -138,7 +138,6 @@ import type { RuleCheckStatus } from "./services/ruleCheckService";
 import { isTauriRuntime } from "./services/nativeMenu";
 import type { RunSheetHost } from "./features/model-tree/runSheet/RunSheet";
 import { useRunSheetStore } from "./features/model-tree/runSheet/runSheetStore";
-import { unappliedRowCount } from "./features/model-tree/runSheet/runSheetLedger";
 import type {
   AgentProposal,
   AnalysisRunEnvelope,
@@ -302,8 +301,9 @@ function AppSession() {
   // transient state follows the session's events whichever surface is shown.
   const runSheetStore = useRunSheetStore(sessionEvents, activeModelIndex, model?.project.id ?? null);
   const runSheetHost: RunSheetHost = { store: runSheetStore, queuedBatches, editorIntents, registerBatch: registerOperationBatch };
-  // The unsaved-changes guard asks before a quit, a close or a replacing open discards drafted rows.
-  session.project.runSheetUnappliedRowsRef.current = unappliedRowCount(runSheetStore.state, runSheetStore.statuses);
+  // The unsaved-changes guard asks before a quit, a close or a replacing open discards the sheet's
+  // entered work (drafted rows, a cell being typed, an edit to an applied row); read when it asks.
+  session.project.runSheetWorkRef.current = runSheetStore.work;
   const {
     storageCapability,
     projectSummary,
