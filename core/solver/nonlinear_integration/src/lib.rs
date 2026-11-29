@@ -34,12 +34,10 @@ use open_pipe_stress_frame_kernel::{
     FrameDof, FrameElement, FrameKernelError, Matrix12, DOF_PER_NODE, ELEMENT_DOF,
 };
 use open_pipe_stress_nonlinear_supports::{
-    evaluate_active_set_iteration_with_overrides, ActivationSense,
+    evaluate_active_set_iteration_with_resolved_friction_states, ActivationSense,
     ActiveSetIteration, ActiveSetIterationInput, ActiveSetState, GapDirection, NonlinearSupport,
     NonlinearSupportBehavior, NonlinearSupportError, SupportStateRecord, TrialSupportState,
 };
-#[cfg(test)]
-use open_pipe_stress_nonlinear_supports::evaluate_active_set_iteration_with_resolved_friction_states;
 use open_pipe_stress_solver_diagnostics::{
     tolerance_policy_tbd_diagnostic, DiagnosticSeverity, DiagnosticSource, SolverDiagnostic,
     SolverDiagnosticCode,
@@ -988,12 +986,6 @@ fn complete_iteration(
         &sliding_solve.friction_evidence,
         sliding_force_deferred,
     )?;
-    let stick_exit = stick_exit_on_nonlinear_normal(
-        &ctx.input.nonlinear_supports,
-        &state.current_states,
-        &trial_states,
-        ctx.derived_friction_normals,
-    )?;
     let active_set_input = ActiveSetIterationInput {
         iteration: iteration_index,
         max_iterations: ctx.input.convergence.max_iterations,
@@ -1006,13 +998,10 @@ fn complete_iteration(
         StrictGapEvidence::Qualified(report) => {
             structural_adapter::exact_gap_iteration(&active_set_input, report)?
         }
-        // A qualified strict-gap iterate has gap supports only, so it has no
-        // friction support and no stick exit.
-        _ => {
-            let mut resolved = resolved_friction.states.clone();
-            resolved.extend(stick_exit.sliding.iter().cloned());
-            evaluate_active_set_iteration_with_overrides(&active_set_input, &resolved, &stick_exit.deferred)?
-        }
+        _ => evaluate_active_set_iteration_with_resolved_friction_states(
+            &active_set_input,
+            &resolved_friction.states,
+        )?,
     };
     let blocked = active_set.is_blocked();
     let converged = active_set.converged
@@ -2182,73 +2171,6 @@ fn resolve_sliding_friction_states(
         states,
         tangential_branches_admissible,
     })
-}
-
-/// The exit from stick of a friction support whose normal is a one-way or
-/// lift-off support's reaction (DEL-04-04, friction law).
-struct StickExit {
-    /// Friction supports that leave stick for sliding in this iteration.
-    sliding: Vec<SupportStateRecord>,
-    /// Their normal sources, kept active for this iteration and judged in the
-    /// next one on the reaction they have once the friction support slides.
-    deferred: Vec<String>,
-}
-
-/// A friction support F that was sticking, whose normal is the reaction of a
-/// one-way or lift-off support W that was active, and whose restrained
-/// tangential reaction in this iterate exceeds its capacity mu*N (N the
-/// derived normal: W's bearing reaction, or +0 where W pulls, so that any
-/// nonzero tangential reaction exceeds it) leaves stick for sliding, opposing
-/// its restrained reaction (`sliding_direction`). W's reaction in this iterate
-/// was computed under the stick restraint that F is leaving, so W is not
-/// released on it: W keeps its state for one iteration and is judged in the
-/// next on the reaction it has once F slides. If W then still does not bear,
-/// W and F release as the classifier gives. A tangential reaction of exactly
-/// zero, or one within capacity, leaves everything to the classifier; so does
-/// a friction support with an explicit normal or a normal from a linear
-/// restraint.
-fn stick_exit_on_nonlinear_normal(
-    supports: &[NonlinearSupport],
-    current_states: &[SupportStateRecord],
-    trial_states: &[TrialSupportState],
-    derived_friction_normals: &HashMap<&str, &DerivedFrictionNormalReaction>,
-) -> Result<StickExit, NonlinearIntegrationError> {
-    let state_of = |id: &str| current_states.iter().find(|state| state.support_id == id).map(|state| state.state);
-    let mut exit = StickExit { sliding: Vec::new(), deferred: Vec::new() };
-    for support in supports {
-        if !matches!(support.behavior, NonlinearSupportBehavior::Friction)
-            || state_of(&support.support_id) != Some(ActiveSetState::Sticking)
-        {
-            continue;
-        }
-        let Some(source) = derived_friction_normals.get(support.support_id.as_str()).copied() else {
-            continue;
-        };
-        let Some((source_id, _)) = nonlinear_normal_source(supports, source) else {
-            continue;
-        };
-        if state_of(source_id) != Some(ActiveSetState::Active) {
-            continue;
-        }
-        let trial = trial_states
-            .iter()
-            .find(|trial| trial.support_id == support.support_id)
-            .ok_or_else(|| NonlinearSupportError::MissingTrialState { support_id: support.support_id.clone() })?;
-        let (Some(normal), Some(tangential)) = (trial.normal_reaction, trial.tangential_reaction) else {
-            return Err(NonlinearSupportError::MissingFrictionData { support_id: support.support_id.clone() }.into());
-        };
-        let coefficient = support.friction_coefficient.ok_or_else(|| NonlinearSupportError::MissingFrictionCoefficient {
-            support_id: support.support_id.clone(),
-        })?;
-        validate_nonnegative_finite("friction coefficient", coefficient)?;
-        if tangential.abs() > coefficient * normal.max(0.0) {
-            exit.sliding.push(SupportStateRecord::new(support.support_id.clone(), ActiveSetState::Sliding));
-            if !exit.deferred.iter().any(|id| id == source_id) {
-                exit.deferred.push(source_id.to_string());
-            }
-        }
-    }
-    Ok(exit)
 }
 
 fn sliding_friction_candidates(

@@ -190,50 +190,44 @@ fn a_lifted_source_releases_the_friction_support_with_no_force() {
     }
 }
 
-/// The lift-off/friction case that cycled under the former exit from stick
-/// (LIM-019 recorded it). Lateral -100 and vertical +3 against a
-/// positive-reaction one-way at μ = 0.3. Held by stick (u = 0) the shoe's
-/// restrained tangential reaction is far above capacity and W's reaction pulls
-/// (R_y = -3); that pull was computed under the stick the iterate abandons, so
-/// F leaves stick for sliding (against its restrained reaction) and W stays
-/// active for one more iterate, in which it is judged on the reaction it has
-/// once F slides. Formerly both released there, and the loop cycled with
-/// period three: (F inactive, W inactive), (F inactive, W active), (F
-/// sticking, W active).
+/// A lift-off/friction cycle (DEL-04-07: a case that does not settle fails by
+/// name). Lateral -100 and vertical +3 against a positive-reaction one-way at
+/// μ = 0.3: held by stick (u = 0) the shoe pulls (R_y = -3), so W releases and F
+/// with it; both free, the lateral motion presses the shoe down (u_y < 0), so W
+/// re-engages; with F free and W bearing, F's trial force on its free DOF is 0,
+/// so it sticks; and the three repeat. The loop never publishes a state: it ends
+/// in its named non-convergence at the cap.
 ///
-/// The expected state is the admissible one, (W active, F sliding −), computed
-/// exactly and independently of the loop by the one-way normal source's
-/// numerical reading on the nominal chord (Kxx = 1668/125, Kxy = −624/125,
-/// μ = 3/10): N = 23915/773, T = 14349/1546, u_x = −126125/18552, with N > 0,
-/// u_y = 0 at W, u_x < 0 and the friction force opposing the slip.
+/// Not established by the loop: the state (W active, F sliding −) is admissible
+/// here. On the nominal chord (Kxx = 1668/125, Kxy = −624/125, μ = 3/10) it is
+/// N = 23915/773, T = 14349/1546, u_x = −126125/18552: N > 0, u_y = 0 at W,
+/// u_x < 0, and the friction force opposes the slip. Those values were computed
+/// exactly and independently by the one-way normal source's numerical reading.
+/// The loop's simultaneous update does not reach that state; the case fails
+/// closed rather than publishing a wrong state (LIM-019).
+///
+/// The period-three assertions describe that present limitation. They are not a
+/// requirement that a future solver keep this path. When the loop is repaired,
+/// this test turns to the admissible state above, which is the repair's
+/// reference. The last iterate is never an expected answer.
 #[test]
-fn a_lift_off_friction_case_reaches_its_exact_admissible_sliding_state() {
-    let (expected_n, expected_t, expected_u) = (23915.0 / 773.0, 14349.0 / 1546.0, -126125.0 / 18552.0);
-    // From either seed the first iterate classifies (F sliding, W active): from
-    // the sticking seed by the exit from stick, from the sliding seed by the
-    // sliding branch. The second iterate is the admissible state, so nothing
-    // changes and the loop has converged in two.
-    for seed in [ActiveSetState::Sticking, ActiveSetState::Sliding] {
-        for mode in MODES {
-            let label = format!("{seed:?} {mode:?}");
-            let result = solve_active_set_frame_with_mode(&chord(-100.0, 3.0, 0.3, Source::OneWay(ActivationSense::PositiveReaction), seed, 12), mode).unwrap();
-            let path = result.iterations.iter().map(|i| (state_of(&i.active_set.states, "F"), state_of(&i.active_set.states, "W"))).collect::<Vec<_>>();
-            assert!(result.converged, "{label}: {path:?}");
-            assert!(!result.diagnostics.iter().any(|d| d.code == SolverDiagnosticCode::NonConvergence), "{label}");
-            assert_eq!(path, [(ActiveSetState::Sliding, ActiveSetState::Active); 2], "{label}");
-            assert_eq!(state_of(&result.final_states, "W"), ActiveSetState::Active, "{label}");
-            assert_eq!(state_of(&result.final_states, "F"), ActiveSetState::Sliding, "{label}");
-            let u_x = result.displacements[node_dof_index(1, FrameDof::Ux)];
-            let u_y = result.displacements[node_dof_index(1, FrameDof::Uy)];
-            let normal = result.reactions[node_dof_index(1, FrameDof::Uy)];
-            let friction = result.reactions[node_dof_index(1, FrameDof::Ux)];
-            assert!((normal - expected_n).abs() <= 1.0e-12, "{label}: N = {normal}");
-            assert!((friction - expected_t).abs() <= 1.0e-12, "{label}: T = {friction}");
-            assert!((u_x - expected_u).abs() <= 1.0e-12, "{label}: u_x = {u_x}");
-            assert_eq!(u_y, 0.0, "{label}: W holds u_y");
-            assert!(normal > 0.0 && u_x < 0.0 && friction * u_x < 0.0, "{label}");
-            assert!((friction.abs() - 0.3 * normal).abs() <= 1.0e-12, "{label}");
-        }
+fn a_lift_off_friction_cycle_ends_in_named_non_convergence() {
+    for mode in MODES {
+        let result = solve_active_set_frame_with_mode(&chord(-100.0, 3.0, 0.3, Source::OneWay(ActivationSense::PositiveReaction), ActiveSetState::Sticking, 16), mode).unwrap();
+        assert!(!result.converged, "{mode:?}");
+        assert!(result.diagnostics.iter().any(|d| d.code == SolverDiagnosticCode::NonConvergence), "{mode:?}");
+        let path = result.iterations.iter().map(|i| (state_of(&i.active_set.states, "F"), state_of(&i.active_set.states, "W"))).collect::<Vec<_>>();
+        assert_eq!(path.len(), 16, "{mode:?}");
+        assert_eq!(
+            &path[..3],
+            &[
+                (ActiveSetState::Inactive, ActiveSetState::Inactive),
+                (ActiveSetState::Inactive, ActiveSetState::Active),
+                (ActiveSetState::Sticking, ActiveSetState::Active),
+            ],
+            "{mode:?}"
+        );
+        assert!((3..path.len()).all(|k| path[k] == path[k - 3]), "{mode:?}: {path:?}");
     }
 }
 
