@@ -11,6 +11,7 @@ only."""
 
 from __future__ import annotations
 
+import copy
 from fractions import Fraction
 import importlib.util
 import json
@@ -352,8 +353,14 @@ def summarise(output):
                    if code.get("code") == "COMBINATION_INTENSIFIED_STRESS_UNAVAILABLE"}
     states = {state["load_case_id"]: state.get("members") or []
               for state in envelope["contract_evidence"].get("load_reference_states", [])}
+    applied = {state["load_case_id"]: [(c["source_id"], c.get("applied_magnitude")) for c in state.get("contributions", [])
+                                       if c.get("owner_kind") == "stored_primitive"]
+               for state in envelope["contract_evidence"].get("load_reference_states", [])}
+    contents = {case["load_case_id"]: (case.get("test_condition") or {}).get("contents_resolution")
+                for case in envelope["contract_evidence"].get("exact_cases", [])}
     return {"rows": rows, "withheld": withheld, "status": envelope["status"]["mechanics"], "intensified": intensified,
-            "intensified_unavailable": unavailable, "member_states": states}
+            "intensified_unavailable": unavailable, "member_states": states, "applied": applied,
+            "contents_resolution": contents}
 
 
 @pytest.fixture(scope="module", params=SOLVER_MODES)
@@ -580,6 +587,87 @@ def test_every_member_in_a_region_carries_its_case_pressure_and_none_outside(mod
     truncated = [row for row in summary["rows"][TEST_CASE] if row["key"][2] not in control]
     misses = pressure_evidence_misses(truncated, evidence, TEST_CASE)
     assert {m.split()[1] for m in misses} == set(control) and len(misses) == len(control) * 20, (mode, misses[:3])
+
+
+def self_weight_expectations(case):
+    """{self-weight primitive id: expected magnitude} for `case`, from reference_system_arrangement's per-member weights
+    (spec §4.2, §5, §8.1): each weighted member's line load in N/m, with the sections' contents as authored in every
+    case, and each rigid-family component's force (N) and its one moment (N*m) about its node."""
+    weights = json.loads(REFERENCES.read_text(encoding="utf-8"))["self_weight_per_member"]
+    expected = {}
+    for pipe, entry in weights["members"].items():
+        expected[f"load:self-weight:{len(case)}:{case}:{len(pipe)}:{pipe}"] = entry["operating_N_per_m"]["value"]
+    for component, entry in weights["components"].items():
+        prefix = f"load:self-weight:{len(case)}:{case}:component:{len(component)}:{component}"
+        expected[f"{prefix}:force:z"] = float(Fraction(entry["force_global_z_N"]))
+        for axis, value in zip("xyz", entry["moment_about_node_N_m"]):
+            if Fraction(value):
+                expected[f"{prefix}:moment:{axis}"] = float(Fraction(value))
+    return expected
+
+
+def weight_misses(found, expected, label):
+    """Each expected self-weight load against what was found (id -> magnitude), at the fixture's 1e-9 criterion, and
+    no self-weight load found that is not expected."""
+    misses = [f"{label}: {key} has {found.get(key)!r}, expected {want!r}" for key, want in expected.items()
+              if key not in found or abs(found[key] - want) > RELATIVE * abs(want)]
+    misses += [f"{label}: {key} is not expected" for key in found if key not in expected]
+    return misses
+
+
+def test_the_fixture_s_self_weight_is_the_independent_weight_member_by_member():
+    """Spec §8.1: the fixture's captured self-weight primitives, in every case, are reference_system_arrangement's
+    per-member weights: each weighted member's line load with the sections' contents (RS-HYD's too, as authored: the
+    solve takes its test contents), and each rigid-family component's force and moment. EQ-1 and EQ-2 balance the
+    totals only; this sees each member. RS-HYD with RS-P070 at the sections' contents and RS-P080 at twice the test
+    increment (the package's negative control) moves neither W nor the weight moment, and is caught by the solve check."""
+    for case in (c["id"] for c in MODEL["load_cases"]):
+        found = {p["id"]: p["magnitude"]["value"] for p in next(c for c in MODEL["load_cases"] if c["id"] == case)[
+            "primitive_loads"] if p["id"].startswith("load:self-weight:")}
+        assert weight_misses(found, self_weight_expectations(case), case) == []
+    model = copy.deepcopy(MODEL)
+    sus = next(c for c in model["load_cases"] if c["id"] == "load:RS-SUS")
+    line = next(p for p in sus["primitive_loads"] if p["id"].endswith(":pipe:RS-P070"))
+    line["magnitude"]["value"] *= 1.0 + 1e-6
+    found = {p["id"]: p["magnitude"]["value"] for p in sus["primitive_loads"] if p["id"].startswith("load:self-weight:")}
+    assert len(weight_misses(found, self_weight_expectations("load:RS-SUS"), "control")) == 1
+
+
+def test_the_solve_applies_the_independent_weight_member_by_member(mode_rows):
+    """What the solve applies in every case (contract_evidence.load_reference_states[case].contributions) is the
+    per-member weight of reference_system_arrangement in that case's contents: the sections' contents in RS-SUS,
+    RS-OPE, RS-SAM and RS-OPE-REF, the test contents in RS-HYD; the components' forces and moments as captured. RS-HYD's
+    published contents_resolution names every weighted member once, the test condition RS-HYD-TEST at 1000 kg/m^3, the
+    section's mass per length with the test contents and the applied load, each at the fixture's 1e-9 criterion. A
+    member given another contents is caught here even where the total and its moment balance (the package's negative
+    control RS-HYD_P070_operating_P080_doubled)."""
+    mode, summary = mode_rows
+    refs = json.loads(REFERENCES.read_text(encoding="utf-8"))
+    weights = refs["self_weight_per_member"]
+    misses = []
+    for case in EQ_CASES:
+        expected = self_weight_expectations(case)
+        if case == TEST_CASE:
+            for pipe, entry in weights["members"].items():
+                expected[f"load:self-weight:{len(case)}:{case}:{len(pipe)}:{pipe}"] = entry["test_N_per_m"]["value"]
+        found = {source: value for source, value in summary["applied"][case] if source.startswith("load:self-weight:")}
+        misses += weight_misses(found, expected, f"{mode} {case} applied")
+        resolution = summary["contents_resolution"].get(case)
+        if case != TEST_CASE:
+            assert resolution is None, (mode, case)
+            continue
+        mass = {s["section"]: s["test_contents_mass_per_length_kg_m"]["total"]["value"] for s in refs["sections"]}
+        assert sorted(r["pipe_id"] for r in resolution) == sorted(weights["members"]), (mode, resolution)
+        for record in resolution:
+            entry = weights["members"][record["pipe_id"]]
+            if (record["condition_key"], record["condition_set_ref"], record["contents_density"]) != (
+                    GENERATOR.TEST_CONDITION_KEY, "condition_set:RS-CS1", {"unit": "kg/m^3", "value": 1000.0}):
+                misses.append(f"{mode} {record['pipe_id']}: contents resolution {record}")
+            for key, want in (("applied_n_per_m", entry["test_N_per_m"]["value"]),
+                              ("mass_kg_per_m", mass[entry["section"]])):
+                if abs(record[key] - want) > RELATIVE * abs(want):
+                    misses.append(f"{mode} {record['pipe_id']}: {key} {record[key]!r}, expected {want!r}")
+    assert misses == [], misses[:5]
 
 
 def test_rs_lo1_publishes_its_state_in_every_case(mode_rows):

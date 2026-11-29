@@ -30,6 +30,8 @@ What it derives, every value an exact sum of q * pi^k * sqrt(n) terms with q rat
   joint pressure   RS-EJ1's joint pressure force pAe (spec §5.1, effective area 0.0490 m^2) in each case, with the
                    case's region pressure: the operating pressure 1600 kPa (spec §8) in RS-SUS, RS-OPE, RS-SAM and
                    RS-OPE-REF, the test pressure 2600 kPa (spec §8.3) in RS-HYD
+  member weight    each weighted member's generated line load along Z, -(mass per length) * g, with the sections'
+                   contents and with the test contents, and each rigid-family component's force and moment
   region pressure  §7's five regions, their members (RS-P180 in none) and terminals; in each case every member in a
                    region has the bore radial stress -p and the outer radial stress 0 (the traction boundary
                    conditions of an internal differential with zero external pressure)
@@ -626,6 +628,61 @@ def build():
     cross_check("negative control RG-1_from_RS-060 leaves five members of RG-1 without pressure",
                 len(truncated) == 5 and set(truncated) < set(REGIONS["RG-1"][0]))
 
+    # Each weighted member's generated self-weight per length along global Z (gravity -Z), with the sections' contents
+    # and with the test contents, and each rigid-family component's weight force and its moment about its node.
+    def applied(pid, contents=None):
+        return X.q(-section_mass(MEMBER[pid][3], contents)[1] * G, 1)
+
+    per_member = {f"pipe:{m['member']}": {"kind": m["kind"], "section": m["section"],
+                                          "operating_N_per_m": applied(m["member"]).record(),
+                                          "test_N_per_m": applied(m["member"], TEST_CONTENTS).record()}
+                  for m in members if "weight_N" in m}
+    for m in members:
+        if "weight_N" in m:
+            cross_check_label = f"{m['member']}: weight per length times length is the member's weight, both contents"
+            for contents, rows in ((None, members), (TEST_CONTENTS, members_hyd)):
+                row = next(r for r in rows if r["member"] == m["member"])
+                weight = parse_exact(row["weight_N"]["exact"])
+                per_length = applied(m["member"], contents)
+                if m["kind"] == "arc":
+                    _, _, radius = ARCS[m["member"]]
+                    agrees = per_length * X.q(-F(radius) / 2, 1) == weight
+                else:
+                    a, b = P(MEMBER[m["member"]][1]), P(MEMBER[m["member"]][2])
+                    c, n = squarefree(dot(vsub(b, a), vsub(b, a)))
+                    agrees = per_length * X.q(-c, 0, n) == weight
+                cross_check(cross_check_label + (" (test)" if contents else " (operating)"), agrees)
+    component_loads = {}
+    for comp in comps:
+        weight = F(comp["weight_N"]["exact"].strip("()"))
+        cog = [F(v) for v in comp["center_of_gravity_from_node_m"]]
+        moment = (-cog[1] * weight, cog[0] * weight, F(0))  # cog x (0, 0, -W)
+        component_loads[comp["component"]] = {"node": comp["node"], "force_global_z_N": str(-weight),
+                                              "moment_about_node_N_m": [str(v) for v in moment]}
+    increment = TEST_CONTENTS - F(SECTIONS["S270"][6])
+    swapped = {"pipe:RS-P070": applied("RS-P070", F(SECTIONS["S270"][6])).record(),
+               "pipe:RS-P080": applied("RS-P080", TEST_CONTENTS + increment).record()}
+    cross_check("negative control RS-HYD_P070_operating_P080_doubled moves neither W nor the weight moment: two "
+                "equal-length vertical S270 members on one line of action",
+                MEMBER["RS-P070"][3] == MEMBER["RS-P080"][3] == "S270"
+                and P("RS-075")[:2] == P("RS-080")[:2] == P("RS-090")[:2]
+                and dot(vsub(P("RS-080"), P("RS-075")), vsub(P("RS-080"), P("RS-075")))
+                == dot(vsub(P("RS-090"), P("RS-080")), vsub(P("RS-090"), P("RS-080"))))
+    self_weight = {
+        "members": per_member,
+        "components": component_loads,
+        "cases": {"operating_N_per_m": list(OPERATING_CASES), "test_N_per_m": [TEST_CASE]},
+        "rule": "in every case each weighted member carries one generated line load along global Z, the section's mass "
+                "per length (metal, contents over the reduced bore, insulation) times gravity, -9.80665 m/s^2; RS-HYD "
+                "takes the test contents, 1000 kg/m^3, in place of the sections' 820 kg/m^3; each rigid-family "
+                "component carries its entered weight along -Z at its node and the moment of that weight at its "
+                "centre of gravity about the node; RS-P180 carries none",
+        "negative_controls": {"RS-HYD_P070_operating_P080_doubled": {
+            "what": "in RS-HYD, RS-P070 with the sections' contents and RS-P080 with twice the test contents' "
+                    "increment: W and the weight moment do not move, each member's weight does",
+            "case": TEST_CASE, "members_N_per_m": swapped}},
+    }
+
     weighted_lines = sorted(m["member"] for m in members if "weight_N" in m)
     inventory = {
         "per_case": {"line_loads": len(weighted_lines), "component_forces": len(COMPONENTS),
@@ -662,6 +719,7 @@ def build():
                               "external) times the effective area of spec §5.1; exact, an input identity",
                       "cases": joint, "negative_controls": joint_negative},
             "pressure_evidence": pressure_evidence,
+            "self_weight": self_weight,
             "inventory": inventory, "negative": negative, "moment_controls": moment_controls,
             "sections": section_rows, "members": members, "members_test": members_hyd, "components": comps,
             "bindings": {R1CE_REL: {"sha256": r1ce_sha, "binds": "the operating W_total, first moment and weight "
@@ -677,7 +735,7 @@ def document(result):
         "status": "candidate frozen references; derived and cross-checked by the author TASK before the fixture was "
                   "solved against them, not yet independently refuted",
         "specification": "DEL-09-01 (EQ-1, EQ-2, EQ-5; KR-03's RS-CE1 identity; KR-07's held supports; KR-06's joint "
-                         "pressure force; the pressure of §7's regions) on the fixture with RS-CE1 at RS-120 and the hydrotest RS-HYD",
+                         "pressure force; the pressure of §7's regions; each member's self-weight) on the fixture with RS-CE1 at RS-120 and the hydrotest RS-HYD",
         "inputs": "the specification's statements (§3.1, §3.2, §4.2, §5, §5.1, §6, §7, §8, §8.3), transcribed in the generator; no "
                   "fixture model file and no product output is read",
         "controls_read": [R1CE_REL, PENDING_REL],
@@ -699,6 +757,11 @@ def document(result):
                      "RS-VS1, RS-VS2 and RS-CE1 (held_supports), each held at zero displacement on UZ",
             "KR-06 (pAe)": "in every case RS-EJ1's published joint pressure force equals joint_pressure.cases[case], "
                            "the case's region pressure times the effective area 0.0490 m^2",
+            "Self-weight per member": "in every case each weighted member's generated self-weight line load, as the "
+                                      "fixture captures it and as the solve applies it, equals "
+                                      "self_weight_per_member.members[member] in the case's contents (RS-HYD's "
+                                      "contents_resolution included), and each rigid-family component's weight force "
+                                      "and moment equal self_weight_per_member.components[component]",
             "Pressure regions (§7)": "in every case each member in pressure_evidence.regions publishes its bore radial "
                                      "stress as pressure_evidence.cases[case].bore_radial_stress_Pa and its outer "
                                      "radial stress as zero, at every published location and on both section bases, "
@@ -715,6 +778,7 @@ def document(result):
         "held_supports": HELD,
         "joint_pressure": result["joint"],
         "pressure_evidence": result["pressure_evidence"],
+        "self_weight_per_member": result["self_weight"],
         "self_weight_inventory": result["inventory"],
         "negative_controls": result["negative"],
         "moment_controls": result["moment_controls"],

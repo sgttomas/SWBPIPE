@@ -1,7 +1,7 @@
 {
  "document": "swbpipe.reference_system_arrangement_references",
  "status": "candidate frozen references; derived and cross-checked by the author TASK before the fixture was solved against them, not yet independently refuted",
- "specification": "DEL-09-01 (EQ-1, EQ-2, EQ-5; KR-03's RS-CE1 identity; KR-07's held supports; KR-06's joint pressure force; the pressure of §7's regions) on the fixture with RS-CE1 at RS-120 and the hydrotest RS-HYD",
+ "specification": "DEL-09-01 (EQ-1, EQ-2, EQ-5; KR-03's RS-CE1 identity; KR-07's held supports; KR-06's joint pressure force; the pressure of §7's regions; each member's self-weight) on the fixture with RS-CE1 at RS-120 and the hydrotest RS-HYD",
  "inputs": "the specification's statements (§3.1, §3.2, §4.2, §5, §5.1, §6, §7, §8, §8.3), transcribed in the generator; no fixture model file and no product output is read",
  "controls_read": ["validation/references/reference_system_r1_ce/references.json", "validation/references/reference_system_pending_cases/references.json"],
  "units": {
@@ -26,6 +26,7 @@
   "KR-03 (RS-CE1)": "in RS-SUS, RS-OPE, RS-SAM and RS-OPE-REF, RS-CE1's applied-load row and its published support action Fz equal its entered constant_load, 9300 N, with Fx, Fy, Mx, My and Mz zero",
   "KR-07": "RS-HYD is a hydrostatic test case that holds the springs and the constant-effort support: RS-VS1, RS-VS2 and RS-CE1 (held_supports), each held at zero displacement on UZ",
   "KR-06 (pAe)": "in every case RS-EJ1's published joint pressure force equals joint_pressure.cases[case], the case's region pressure times the effective area 0.0490 m^2",
+  "Self-weight per member": "in every case each weighted member's generated self-weight line load, as the fixture captures it and as the solve applies it, equals self_weight_per_member.members[member] in the case's contents (RS-HYD's contents_resolution included), and each rigid-family component's weight force and moment equal self_weight_per_member.components[component]",
   "Pressure regions (\u00a77)": "in every case each member in pressure_evidence.regions publishes its bore radial stress as pressure_evidence.cases[case].bore_radial_stress_Pa and its outer radial stress as zero, at every published location and on both section bases, on the row pressure_evidence.published_as names for its kind; RS-P180 publishes no pressure row"
  },
  "criterion": "|observed - expected| <= 1e-9 * |expected|; an exactly zero expectation uses 1e-9 * zero_scale of its family (largest nonzero magnitude of that family in the case); the RS-CE1 and KR-07 identities are exact",
@@ -67,6 +68,49 @@
   {"check": "RG-1 holds 14 members, the arcs RS-P065 and RS-P085 and the flange and valve members among them", "agrees": true},
   {"check": "each region's members (RG-4's with RS-EJ1 in RS-P180's place) form one run between its two terminals", "agrees": true},
   {"check": "negative control RG-1_from_RS-060 leaves five members of RG-1 without pressure", "agrees": true},
+  {"check": "RS-P010: weight per length times length is the member's weight, both contents (operating)", "agrees": true},
+  {"check": "RS-P010: weight per length times length is the member's weight, both contents (test)", "agrees": true},
+  {"check": "RS-P050: weight per length times length is the member's weight, both contents (operating)", "agrees": true},
+  {"check": "RS-P050: weight per length times length is the member's weight, both contents (test)", "agrees": true},
+  {"check": "RS-P060: weight per length times length is the member's weight, both contents (operating)", "agrees": true},
+  {"check": "RS-P060: weight per length times length is the member's weight, both contents (test)", "agrees": true},
+  {"check": "RS-P065: weight per length times length is the member's weight, both contents (operating)", "agrees": true},
+  {"check": "RS-P065: weight per length times length is the member's weight, both contents (test)", "agrees": true},
+  {"check": "RS-P070: weight per length times length is the member's weight, both contents (operating)", "agrees": true},
+  {"check": "RS-P070: weight per length times length is the member's weight, both contents (test)", "agrees": true},
+  {"check": "RS-P080: weight per length times length is the member's weight, both contents (operating)", "agrees": true},
+  {"check": "RS-P080: weight per length times length is the member's weight, both contents (test)", "agrees": true},
+  {"check": "RS-P085: weight per length times length is the member's weight, both contents (operating)", "agrees": true},
+  {"check": "RS-P085: weight per length times length is the member's weight, both contents (test)", "agrees": true},
+  {"check": "RS-P090: weight per length times length is the member's weight, both contents (operating)", "agrees": true},
+  {"check": "RS-P090: weight per length times length is the member's weight, both contents (test)", "agrees": true},
+  {"check": "RS-P100: weight per length times length is the member's weight, both contents (operating)", "agrees": true},
+  {"check": "RS-P100: weight per length times length is the member's weight, both contents (test)", "agrees": true},
+  {"check": "RS-P110: weight per length times length is the member's weight, both contents (operating)", "agrees": true},
+  {"check": "RS-P110: weight per length times length is the member's weight, both contents (test)", "agrees": true},
+  {"check": "RS-P120: weight per length times length is the member's weight, both contents (operating)", "agrees": true},
+  {"check": "RS-P120: weight per length times length is the member's weight, both contents (test)", "agrees": true},
+  {"check": "RS-P130: weight per length times length is the member's weight, both contents (operating)", "agrees": true},
+  {"check": "RS-P130: weight per length times length is the member's weight, both contents (test)", "agrees": true},
+  {"check": "RS-P140: weight per length times length is the member's weight, both contents (operating)", "agrees": true},
+  {"check": "RS-P140: weight per length times length is the member's weight, both contents (test)", "agrees": true},
+  {"check": "RS-P160: weight per length times length is the member's weight, both contents (operating)", "agrees": true},
+  {"check": "RS-P160: weight per length times length is the member's weight, both contents (test)", "agrees": true},
+  {"check": "RS-P170: weight per length times length is the member's weight, both contents (operating)", "agrees": true},
+  {"check": "RS-P170: weight per length times length is the member's weight, both contents (test)", "agrees": true},
+  {"check": "RS-P190: weight per length times length is the member's weight, both contents (operating)", "agrees": true},
+  {"check": "RS-P190: weight per length times length is the member's weight, both contents (test)", "agrees": true},
+  {"check": "RS-P200: weight per length times length is the member's weight, both contents (operating)", "agrees": true},
+  {"check": "RS-P200: weight per length times length is the member's weight, both contents (test)", "agrees": true},
+  {"check": "RS-P210: weight per length times length is the member's weight, both contents (operating)", "agrees": true},
+  {"check": "RS-P210: weight per length times length is the member's weight, both contents (test)", "agrees": true},
+  {"check": "RS-P220: weight per length times length is the member's weight, both contents (operating)", "agrees": true},
+  {"check": "RS-P220: weight per length times length is the member's weight, both contents (test)", "agrees": true},
+  {"check": "RS-P225: weight per length times length is the member's weight, both contents (operating)", "agrees": true},
+  {"check": "RS-P225: weight per length times length is the member's weight, both contents (test)", "agrees": true},
+  {"check": "RS-P230: weight per length times length is the member's weight, both contents (operating)", "agrees": true},
+  {"check": "RS-P230: weight per length times length is the member's weight, both contents (test)", "agrees": true},
+  {"check": "negative control RS-HYD_P070_operating_P080_doubled moves neither W nor the weight moment: two equal-length vertical S270 members on one line of action", "agrees": true},
   {"check": "each rigid-family component's centre of gravity is off its node in exactly one horizontal axis, so its weight wrench has one nonzero moment component", "agrees": true}
  ],
  "key_values": {
@@ -266,6 +310,173 @@
    "RG-1_from_RS-060": {
     "what": "RG-1 starting at RS-060, so that its first five members are in no region",
     "members_without_pressure": ["pipe:RS-P010", "pipe:RS-P020", "pipe:RS-P030", "pipe:RS-P040", "pipe:RS-P050"]
+   }
+  }
+ },
+ "self_weight_per_member": {
+  "members": {
+   "pipe:RS-P010": {
+    "kind": "straight",
+    "section": "section:RS-S270",
+    "operating_N_per_m": {"exact": "(-1363190839087/4000000000)*pi", "decimal": "-1.070647581379156291859682478889208520639e+3", "value": -1070.6475813791562},
+    "test_N_per_m": {"exact": "(-73989016787/200000000)*pi", "decimal": "-1.162216757921855438662358076789308070059e+3", "value": -1162.2167579218553}
+   },
+   "pipe:RS-P050": {
+    "kind": "straight",
+    "section": "section:RS-S270",
+    "operating_N_per_m": {"exact": "(-1363190839087/4000000000)*pi", "decimal": "-1.070647581379156291859682478889208520639e+3", "value": -1070.6475813791562},
+    "test_N_per_m": {"exact": "(-73989016787/200000000)*pi", "decimal": "-1.162216757921855438662358076789308070059e+3", "value": -1162.2167579218553}
+   },
+   "pipe:RS-P060": {
+    "kind": "straight",
+    "section": "section:RS-S270",
+    "operating_N_per_m": {"exact": "(-1363190839087/4000000000)*pi", "decimal": "-1.070647581379156291859682478889208520639e+3", "value": -1070.6475813791562},
+    "test_N_per_m": {"exact": "(-73989016787/200000000)*pi", "decimal": "-1.162216757921855438662358076789308070059e+3", "value": -1162.2167579218553}
+   },
+   "pipe:RS-P065": {
+    "kind": "arc",
+    "section": "section:RS-S270",
+    "operating_N_per_m": {"exact": "(-1363190839087/4000000000)*pi", "decimal": "-1.070647581379156291859682478889208520639e+3", "value": -1070.6475813791562},
+    "test_N_per_m": {"exact": "(-73989016787/200000000)*pi", "decimal": "-1.162216757921855438662358076789308070059e+3", "value": -1162.2167579218553}
+   },
+   "pipe:RS-P070": {
+    "kind": "straight",
+    "section": "section:RS-S270",
+    "operating_N_per_m": {"exact": "(-1363190839087/4000000000)*pi", "decimal": "-1.070647581379156291859682478889208520639e+3", "value": -1070.6475813791562},
+    "test_N_per_m": {"exact": "(-73989016787/200000000)*pi", "decimal": "-1.162216757921855438662358076789308070059e+3", "value": -1162.2167579218553}
+   },
+   "pipe:RS-P080": {
+    "kind": "straight",
+    "section": "section:RS-S270",
+    "operating_N_per_m": {"exact": "(-1363190839087/4000000000)*pi", "decimal": "-1.070647581379156291859682478889208520639e+3", "value": -1070.6475813791562},
+    "test_N_per_m": {"exact": "(-73989016787/200000000)*pi", "decimal": "-1.162216757921855438662358076789308070059e+3", "value": -1162.2167579218553}
+   },
+   "pipe:RS-P085": {
+    "kind": "arc",
+    "section": "section:RS-S270",
+    "operating_N_per_m": {"exact": "(-1363190839087/4000000000)*pi", "decimal": "-1.070647581379156291859682478889208520639e+3", "value": -1070.6475813791562},
+    "test_N_per_m": {"exact": "(-73989016787/200000000)*pi", "decimal": "-1.162216757921855438662358076789308070059e+3", "value": -1162.2167579218553}
+   },
+   "pipe:RS-P090": {
+    "kind": "straight",
+    "section": "section:RS-S270",
+    "operating_N_per_m": {"exact": "(-1363190839087/4000000000)*pi", "decimal": "-1.070647581379156291859682478889208520639e+3", "value": -1070.6475813791562},
+    "test_N_per_m": {"exact": "(-73989016787/200000000)*pi", "decimal": "-1.162216757921855438662358076789308070059e+3", "value": -1162.2167579218553}
+   },
+   "pipe:RS-P100": {
+    "kind": "straight",
+    "section": "section:RS-S270",
+    "operating_N_per_m": {"exact": "(-1363190839087/4000000000)*pi", "decimal": "-1.070647581379156291859682478889208520639e+3", "value": -1070.6475813791562},
+    "test_N_per_m": {"exact": "(-73989016787/200000000)*pi", "decimal": "-1.162216757921855438662358076789308070059e+3", "value": -1162.2167579218553}
+   },
+   "pipe:RS-P110": {
+    "kind": "straight",
+    "section": "section:RS-S270",
+    "operating_N_per_m": {"exact": "(-1363190839087/4000000000)*pi", "decimal": "-1.070647581379156291859682478889208520639e+3", "value": -1070.6475813791562},
+    "test_N_per_m": {"exact": "(-73989016787/200000000)*pi", "decimal": "-1.162216757921855438662358076789308070059e+3", "value": -1162.2167579218553}
+   },
+   "pipe:RS-P120": {
+    "kind": "straight",
+    "section": "section:RS-S270",
+    "operating_N_per_m": {"exact": "(-1363190839087/4000000000)*pi", "decimal": "-1.070647581379156291859682478889208520639e+3", "value": -1070.6475813791562},
+    "test_N_per_m": {"exact": "(-73989016787/200000000)*pi", "decimal": "-1.162216757921855438662358076789308070059e+3", "value": -1162.2167579218553}
+   },
+   "pipe:RS-P130": {
+    "kind": "straight",
+    "section": "section:RS-S270",
+    "operating_N_per_m": {"exact": "(-1363190839087/4000000000)*pi", "decimal": "-1.070647581379156291859682478889208520639e+3", "value": -1070.6475813791562},
+    "test_N_per_m": {"exact": "(-73989016787/200000000)*pi", "decimal": "-1.162216757921855438662358076789308070059e+3", "value": -1162.2167579218553}
+   },
+   "pipe:RS-P140": {
+    "kind": "straight",
+    "section": "section:RS-S270",
+    "operating_N_per_m": {"exact": "(-1363190839087/4000000000)*pi", "decimal": "-1.070647581379156291859682478889208520639e+3", "value": -1070.6475813791562},
+    "test_N_per_m": {"exact": "(-73989016787/200000000)*pi", "decimal": "-1.162216757921855438662358076789308070059e+3", "value": -1162.2167579218553}
+   },
+   "pipe:RS-P160": {
+    "kind": "straight",
+    "section": "section:RS-S220",
+    "operating_N_per_m": {"exact": "(-1507960921313/6250000000)*pi", "decimal": "-7.579838323675867309832488998373636077828e+2", "value": -757.9838323675867},
+    "test_N_per_m": {"exact": "(-32564158123/125000000)*pi", "decimal": "-8.184265594364255247693901164933874098066e+2", "value": -818.4265594364256}
+   },
+   "pipe:RS-P170": {
+    "kind": "straight",
+    "section": "section:RS-S220",
+    "operating_N_per_m": {"exact": "(-1507960921313/6250000000)*pi", "decimal": "-7.579838323675867309832488998373636077828e+2", "value": -757.9838323675867},
+    "test_N_per_m": {"exact": "(-32564158123/125000000)*pi", "decimal": "-8.184265594364255247693901164933874098066e+2", "value": -818.4265594364256}
+   },
+   "pipe:RS-P190": {
+    "kind": "straight",
+    "section": "section:RS-S220",
+    "operating_N_per_m": {"exact": "(-1507960921313/6250000000)*pi", "decimal": "-7.579838323675867309832488998373636077828e+2", "value": -757.9838323675867},
+    "test_N_per_m": {"exact": "(-32564158123/125000000)*pi", "decimal": "-8.184265594364255247693901164933874098066e+2", "value": -818.4265594364256}
+   },
+   "pipe:RS-P200": {
+    "kind": "straight",
+    "section": "section:RS-S220",
+    "operating_N_per_m": {"exact": "(-1507960921313/6250000000)*pi", "decimal": "-7.579838323675867309832488998373636077828e+2", "value": -757.9838323675867},
+    "test_N_per_m": {"exact": "(-32564158123/125000000)*pi", "decimal": "-8.184265594364255247693901164933874098066e+2", "value": -818.4265594364256}
+   },
+   "pipe:RS-P210": {
+    "kind": "straight",
+    "section": "section:RS-S170",
+    "operating_N_per_m": {"exact": "(-15479094672727/100000000000)*pi", "decimal": "-4.862901010806004805022850834952014872123e+2", "value": -486.2901010806005},
+    "test_N_per_m": {"exact": "(-166173095851/1000000000)*pi", "decimal": "-5.220481771497741510503245388125357634993e+2", "value": -522.0481771497741}
+   },
+   "pipe:RS-P220": {
+    "kind": "straight",
+    "section": "section:RS-S170",
+    "operating_N_per_m": {"exact": "(-15479094672727/100000000000)*pi", "decimal": "-4.862901010806004805022850834952014872123e+2", "value": -486.2901010806005},
+    "test_N_per_m": {"exact": "(-166173095851/1000000000)*pi", "decimal": "-5.220481771497741510503245388125357634993e+2", "value": -522.0481771497741}
+   },
+   "pipe:RS-P225": {
+    "kind": "arc",
+    "section": "section:RS-S170",
+    "operating_N_per_m": {"exact": "(-15479094672727/100000000000)*pi", "decimal": "-4.862901010806004805022850834952014872123e+2", "value": -486.2901010806005},
+    "test_N_per_m": {"exact": "(-166173095851/1000000000)*pi", "decimal": "-5.220481771497741510503245388125357634993e+2", "value": -522.0481771497741}
+   },
+   "pipe:RS-P230": {
+    "kind": "straight",
+    "section": "section:RS-S170",
+    "operating_N_per_m": {"exact": "(-15479094672727/100000000000)*pi", "decimal": "-4.862901010806004805022850834952014872123e+2", "value": -486.2901010806005},
+    "test_N_per_m": {"exact": "(-166173095851/1000000000)*pi", "decimal": "-5.220481771497741510503245388125357634993e+2", "value": -522.0481771497741}
+   }
+  },
+  "components": {
+   "component:RS-F1": {
+    "node": "node:RS-030",
+    "force_global_z_N": "-350",
+    "moment_about_node_N_m": ["0", "-105/4", "0"]
+   },
+   "component:RS-V1": {
+    "node": "node:RS-040",
+    "force_global_z_N": "-2600",
+    "moment_about_node_N_m": ["0", "-780", "0"]
+   },
+   "component:RS-F2": {
+    "node": "node:RS-050",
+    "force_global_z_N": "-350",
+    "moment_about_node_N_m": ["0", "-105/4", "0"]
+   },
+   "component:RS-R1": {
+    "node": "node:RS-160",
+    "force_global_z_N": "-300",
+    "moment_about_node_N_m": ["60", "0", "0"]
+   }
+  },
+  "cases": {
+   "operating_N_per_m": ["load:RS-SUS", "load:RS-OPE", "load:RS-SAM", "load:RS-OPE-REF"],
+   "test_N_per_m": ["load:RS-HYD"]
+  },
+  "rule": "in every case each weighted member carries one generated line load along global Z, the section's mass per length (metal, contents over the reduced bore, insulation) times gravity, -9.80665 m/s^2; RS-HYD takes the test contents, 1000 kg/m^3, in place of the sections' 820 kg/m^3; each rigid-family component carries its entered weight along -Z at its node and the moment of that weight at its centre of gravity about the node; RS-P180 carries none",
+  "negative_controls": {
+   "RS-HYD_P070_operating_P080_doubled": {
+    "what": "in RS-HYD, RS-P070 with the sections' contents and RS-P080 with twice the test contents' increment: W and the weight moment do not move, each member's weight does",
+    "case": "load:RS-HYD",
+    "members_N_per_m": {
+     "pipe:RS-P070": {"exact": "(-1363190839087/4000000000)*pi", "decimal": "-1.070647581379156291859682478889208520639e+3", "value": -1070.6475813791562},
+     "pipe:RS-P080": {"exact": "(-1596369832393/4000000000)*pi", "decimal": "-1.253785934464554585465033674689407619480e+3", "value": -1253.7859344645547}
+    }
    }
   }
  },
