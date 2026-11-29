@@ -173,4 +173,29 @@ describe("the headline numbers", () => {
     expect(displacement).toMatchObject({ state: "available", value: { value: 5, place: { id: "node:B" } }, leftOut: { count: 1, units: ["mm", "no stated unit"] } });
     expect(displacement.state === "available" && displacement.leftOut!.text).toBe("Not compared, at 1 node: ux at node node:A, whose translations are stored with a unit in some cases and none in others (mm, no stated unit): a value with no stated unit is not comparable with one that has a unit, so no extreme is formed there; each is listed with its note in the Displacement Extremes table.");
   });
+
+  // Third-round review items 2 and 3: an empty unit is no stated unit, wherever units are listed,
+  // and values that all state none form no largest (no bare number is a headline).
+  it("name an empty unit as no stated unit where units differ across nodes", () => {
+    const split = [...u("node:A", L1, [10, 0, 0], ""), ...u("node:B", L1, [5, 0, 0])].filter((item) => item.kind.endsWith("_x"));
+    const { displacement } = headlines(split, standing("checks_passed"));
+    expect(displacement.state === "unavailable" && displacement.reason).toBe("The translations are stated in different units (no stated unit, mm), so no largest is formed; the tables list each.");
+  });
+
+  it("form no largest where every compared value states no unit", () => {
+    const unitless = [...u("node:A", L1, [10, 0, 0], ""), ...u("node:B", L1, [5, 0, 0], "")].filter((item) => item.kind.endsWith("_x"));
+    const { displacement } = headlines(unitless, standing("checks_passed"));
+    expect(displacement).toEqual({ state: "unavailable", reason: "No largest is formed: the translations state no unit, so there is no stated unit to compare within; the tables list each." });
+    const forces = headlines([fx("support:S-A", L1, 80, ""), fx("support:S-C", L1, 200, "")], standing("checks_passed")).force;
+    expect(forces.state === "unavailable" && forces.reason).toBe("No largest is formed: the support forces state no unit, so there is no stated unit to compare within; the tables list each.");
+  });
+
+  // Third-round review item 4: where every place is left out, the full list is still given.
+  it("keep the full list of places left out where every place was left out", () => {
+    const ids = ["A", "B", "C", "D", "E"];
+    const theModel = { ...model(), nodes: ids.map((id, index) => ({ id: `node:${id}`, label: `N-${id}`, position: { x: index, y: 0, z: 0 } })) } as unknown as PreviewModel;
+    const mixed = ids.flatMap((id) => [...u(`node:${id}`, L1, [1, 0, 0]), ...u(`node:${id}`, L2, [0.002, 0, 0], "m")]).filter((item) => item.kind.endsWith("_x"));
+    const headline = largestDisplacement(buildDisplacementExtremes({ model: theModel, result: overlayResult(mixed), standing: standing("checks_passed") }));
+    expect(headline.state === "unavailable" && headline.leftOut!.places.map((place) => place.label)).toEqual(["N-A", "N-B", "N-C", "N-D", "N-E"]);
+  });
 });

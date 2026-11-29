@@ -790,10 +790,11 @@ const SORT_ENTRY_BYTES: u64 = std::mem::size_of::<SortEntry>() as u64;
 /// A unit group's key in the units' map, beyond its text: the map's own share.
 const SORT_UNIT_BYTES: u64 = 96;
 
-/// The row's stored unit and magnitude when it is ordered by value.
+/// The row's stored unit and magnitude when it is ordered by value. An
+/// empty unit is no stated unit: such a row is not ranked.
 fn sort_key(row: &Value) -> Option<(&str, f64)> {
     let value = row.get("value")?.as_f64().filter(|value| value.is_finite())?;
-    let unit = row.get("unit")?.as_str()?;
+    let unit = row.get("unit")?.as_str().filter(|unit| !unit.is_empty())?;
     Some((unit, value.abs()))
 }
 

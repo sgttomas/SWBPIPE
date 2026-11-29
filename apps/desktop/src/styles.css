@@ -2741,7 +2741,8 @@ fieldset.viewport-intent-controls {
 .result-filter-row label span,
 .result-filter-row > span,
 .result-page-size span,
-.result-page-row > span {
+.result-page-row > span,
+.result-sort-row label span {
   color: #65716c;
   font-size: 11px;
   white-space: nowrap;
@@ -2780,7 +2781,7 @@ fieldset.viewport-intent-controls {
   flex: 0 0 auto;
   width: auto;
   margin-left: 0;
-  padding: 0 10px;
+  padding: 0 var(--space-5);
   white-space: nowrap;
 }
 
@@ -2788,18 +2789,13 @@ fieldset.viewport-intent-controls {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-4);
 }
 
 .result-sort-row label {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-}
-
-.result-sort-row label span {
-  color: #65716c;
-  font-size: 11px;
+  gap: var(--space-3);
 }
 
 .result-page-actions {
@@ -4054,6 +4050,7 @@ body { min-width: 760px; min-height: 540px; }
 .app-shell .result-filter-row > span,
 .app-shell .result-page-size span,
 .app-shell .result-page-row > span,
+.app-shell .result-sort-row label span,
 .app-shell .result-detail-panel dt,
 .app-shell .diagnostic-detail-panel dt,
 .app-shell .gap-list small,
@@ -5258,10 +5255,10 @@ body { min-width: 760px; min-height: 540px; }
   background: var(--ui-selection);
 }
 .app-shell :is(.support-load-summary, .displacement-extremes) thead th { background: var(--surface-header); }
-.app-shell .selected-result-row { box-shadow: inset 3px 0 0 var(--ui-accent); }
+.app-shell .selected-result-row { box-shadow: inset var(--border-width-selectionBar) 0 0 var(--ui-accent); }
 .app-shell .selected-result-row small,
 .app-shell .selected-result-row .displacement-extremes-node { color: var(--ui-selection-text); }
-.app-shell td[data-focused="true"] { outline: 2px solid var(--ui-accent); outline-offset: -2px; font-weight: var(--type-weight-semibold); }
+.app-shell td[data-focused="true"] { outline: var(--border-width-focusRing) solid var(--ui-accent); outline-offset: calc(-1 * var(--border-width-focusRing)); font-weight: var(--type-weight-semibold); }
 /* A warning that qualifies values shown beside it (DEL-07-05 REQ-006). */
 .app-shell .results-headline-warning {
   margin: var(--space-3) 0 0;

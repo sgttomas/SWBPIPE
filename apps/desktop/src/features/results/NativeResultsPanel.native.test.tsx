@@ -474,6 +474,28 @@ describe("a truncated native page", () => {
     expect(calls.at(-1)).toEqual(["magnitude_descending", 50, 50]);
   });
 
+  // Third-round review: replies the native side does not produce are refused, never shown as rows
+  // under a wrong count.
+  for (const [name, answer] of [
+    ["a continuation that returns no rows", (offset: number) => (offset === 0 ? { total: 61, count: 20 } : { total: 61, count: 0 })],
+    ["a total that changes between the answers of one page", (offset: number) => (offset === 0 ? { total: 61, count: 20 } : { total: 25, count: 5 })]
+  ] as const) {
+    it(`refuses ${name}, showing no rows under a wrong count`, async () => {
+      const { result, full } = await nativeResult("fixture");
+      const template = full.results.find((item) => item.kind.startsWith("global_nodal_displacement"))!;
+      const data = Array.from({ length: 61 }, (_, ordinal) => { const item = { ...template, id: `odd:${ordinal}`, value: ordinal }; return { row: item, ordinal, text: JSON.stringify(item) }; });
+      vi.spyOn(nativeServices, "queryNativeRows").mockImplementation(async (_result, _filter, offset) => {
+        const { total, count } = answer(offset);
+        return { total, offset, truncated: true, rows: data.slice(offset, offset + count) };
+      });
+      vi.spyOn(nativeServices, "readNativeRowSemantics").mockImplementation(async (_result, ordinals) => ordinals.map(() => ({ ok: true, signature: { category: "physical_quantity", family: "displacement", derivative_target_dimension: "displacement" }, complete_metadata: true, canonical_metadata: {} }) as never));
+      render(<ResultsPanel result={result} selectedResultId={null} onSelectResult={() => {}} knowledge={null} analysisRun={null} />);
+      await waitFor(() => expect(screen.getByTestId("result-query-refused")).toBeInTheDocument());
+      expect(screen.getByTestId("result-query-refused").textContent).toMatch(/^The result rows could not be read: /);
+      expect(screen.queryByTestId("result-row-odd:0")).toBeNull();
+    });
+  }
+
   it("states a selected row's stored value as stored in its detail, a stored -0 as -0", async () => {
     const { result, full } = await nativeResult("fixture");
     const template = full.results.find((item) => item.kind.startsWith("global_nodal_displacement"))!;

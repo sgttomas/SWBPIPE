@@ -180,9 +180,10 @@ function AppSession() {
   };
   const [routingPanelContainer, setRoutingPanelContainer] = useState<HTMLDivElement | null>(null);
   // The headline's chosen support value: its support, case row and column, marked in the summary.
-  // The value a results headline's Show leads to, in the summary that lists it (a new object each time).
-  const [supportFocusCell, setSupportFocusCell] = useState<SupportFocusCell | null>(null);
-  const [nodeFocusCell, setNodeFocusCell] = useState<DisplacementFocusCell | null>(null);
+  // The value a results headline's Show leads to, in the summary that lists it (a new object each
+  // time), with the result that supplied it: it is given to the summaries only while that result is shown.
+  const [supportFocusCell, setSupportFocusCell] = useState<{ of: unknown; cell: SupportFocusCell } | null>(null);
+  const [nodeFocusCell, setNodeFocusCell] = useState<{ of: unknown; cell: DisplacementFocusCell } | null>(null);
   const {
     model,
     knowledge,
@@ -807,8 +808,8 @@ function AppSession() {
                     model={model}
                     result={result}
                     standing={viewportResultStanding}
-                    onSelectNode={(nodeId, focus) => { setNodeFocusCell({ nodeId, ...focus }); const entity = resolveEntitySelection(model, nodeId); if (entity) handleSelectEntity(entity); }}
-                    onSelectSupport={(supportId, focus) => { setSupportFocusCell({ supportId, caseKey: focus.caseKey, column: focus.column, resultId: focus.resultId }); const entity = resolveEntitySelection(model, supportId); if (entity) handleSelectEntity(entity); }}
+                    onSelectNode={(nodeId, focus) => { setNodeFocusCell({ of: result, cell: { nodeId, ...focus } }); const entity = resolveEntitySelection(model, nodeId); if (entity) handleSelectEntity(entity); }}
+                    onSelectSupport={(supportId, focus) => { setSupportFocusCell({ of: result, cell: { supportId, caseKey: focus.caseKey, column: focus.column, resultId: focus.resultId } }); const entity = resolveEntitySelection(model, supportId); if (entity) handleSelectEntity(entity); }}
                   />
                 }
                 resolveCauseLocation={(location) => resolveLocatedCauseSelection(model, location)}
@@ -828,7 +829,7 @@ function AppSession() {
                   standing={viewportResultStanding}
                   focusSupportId={selection.type === "support" ? selection.id : null}
                   focusRequest={keyResults.supportRequest}
-                  focusCell={supportFocusCell}
+                  focusCell={supportFocusCell && supportFocusCell.of === result ? supportFocusCell.cell : null}
                 />
               )}
               {historicalRun ? null : (
@@ -858,7 +859,7 @@ function AppSession() {
                   analysisRun={currentSolvedResult !== null && result === currentSolvedResult ? analysisRun : null}
                   standing={viewportResultStanding}
                   selectedNodeId={selection.type === "node" ? selection.id : null}
-                  focusCell={nodeFocusCell}
+                  focusCell={nodeFocusCell && nodeFocusCell.of === result ? nodeFocusCell.cell : null}
                   onSelectNode={(nodeId) => {
                     const entity = resolveEntitySelection(model, nodeId);
                     if (entity) handleSelectEntity(entity);

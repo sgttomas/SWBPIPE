@@ -106,6 +106,27 @@ describe("the first screen's support values", () => {
   });
 });
 
+describe("a headline that compares nothing", () => {
+  // Third-round review item 4: every node left out, the line names three and the full list is beside it.
+  it("offers the full list of the places left out", () => {
+    const L2 = { ref_type: "load_case", ref_id: "load:L-2" } as const;
+    const ids = ["A", "B", "C", "D"];
+    const theModel = { ...model(), nodes: ids.map((id, index) => ({ id: `node:${id}`, label: `N-${id}`, position: { x: index, y: 0, z: 0 } })) } as unknown as PreviewModel;
+    const twoCases = (() => {
+      const parsed = parseNumericalHealth({ route: "generic", verdict_only: false, combinations: [],
+        cases: ["load:L-1", "load:L-2"].map((caseId) => ({ case_id: caseId, state: "checks_passed", code: null, integrity_diagnostic_id: null, rcond: null, digits: null, conditioning_sensitive: false, causes: [] })) });
+      return { eligible: true, health: numericalHealthView(parsed, { eligible: true, verdictHold: false }) } as ResultOverlayStanding;
+    })();
+    const ux = (node: string, basis: typeof L1 | typeof L2, value: number, unit: string) => row(`u:${node}:${basis.ref_id}`, "global_nodal_displacement_x", node, value, unit,
+      { basis_ref: basis, metadata: { component: "nodal_displacement_x", coordinate_system: "global", location: "node", basis: "invented", sign_convention: "invented" } });
+    const rows = ids.flatMap((id) => [ux(`node:${id}`, L1, 1, "mm"), ux(`node:${id}`, L2, 0.002, "m")]);
+    render(<ResultsHeadline model={theModel} result={overlayResult(rows)} standing={twoCases} />);
+    expect(screen.getByTestId("results-headline-displacement-reason").textContent).toContain("; and 1 more node,");
+    const all = screen.getByTestId("results-headline-displacement-left-out-all");
+    expect([...all.querySelectorAll("li")].map((item) => item.textContent)).toEqual(["ux at node N-A", "ux at node N-B", "ux at node N-C", "ux at node N-D"]);
+  });
+});
+
 describe("the support load summary a headline leads to", () => {
   it("marks the chosen row, states the chosen value's unit in its cell, and shows the preload warning", () => {
     render(<SupportLoadSummaryPanel model={model()} result={result} standing={standing} focusSupportId="support:SH-1" focusCell={{ supportId: "support:SH-1", caseKey: "load_case:load:L-1", column: "Fz" }} />);

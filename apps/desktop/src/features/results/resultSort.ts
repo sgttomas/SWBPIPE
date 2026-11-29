@@ -34,7 +34,8 @@ type Sortable = Readonly<{ value?: unknown; unit?: unknown }>;
 export function sortKeyOf(row: unknown): { unit: string; magnitude: number } | null {
   if (row === null || typeof row !== "object") return null;
   const { value, unit } = row as Sortable;
-  if (typeof value !== "number" || !Number.isFinite(value) || typeof unit !== "string") return null;
+  // An empty unit is no stated unit: such a row is not ranked.
+  if (typeof value !== "number" || !Number.isFinite(value) || typeof unit !== "string" || unit === "") return null;
   return { unit, magnitude: Math.abs(value) };
 }
 

@@ -15,7 +15,7 @@ import { displayQuantityParts } from "../report/reportQuantityDisplay";
 import { buildDisplacementExtremes } from "./displacementExtremes";
 import type { ResultOverlayStanding } from "./numericalHealth";
 import { pressureElongationLabel } from "./pressureElongationLabel";
-import { HEADLINE_BASIS_TEXT, LEFT_OUT_NAMED, largestDisplacement, largestSupportLoad, type Headline } from "./resultsHeadlineValues";
+import { HEADLINE_BASIS_TEXT, LEFT_OUT_NAMED, largestDisplacement, largestSupportLoad, type Headline, type HeadlineLeftOut } from "./resultsHeadlineValues";
 import { storedValueText } from "./resultTableParts";
 import { buildSupportLoadSummaries, type SupportLoadSummaries } from "./supportLoadSummary";
 
@@ -74,6 +74,17 @@ function caseBasis(caseKey: string): ResultBasisRef | null {
   return at > 0 ? { ref_type: caseKey.slice(0, at), ref_id: caseKey.slice(at + 1) } as ResultBasisRef : null;
 }
 
+/** Every place left out, beside the line that names the first few, where it names fewer than all. */
+function LeftOutAll({ leftOut, testId }: { leftOut: HeadlineLeftOut; testId: string }) {
+  if (leftOut.count <= LEFT_OUT_NAMED) return null;
+  return (
+    <details className="results-headline-left-out-all" data-testid={`${testId}-left-out-all`}>
+      <summary>All {leftOut.count} {leftOut.kind}s left out</summary>
+      <ul>{leftOut.places.map((item) => <li key={item.id}>{item.components.join(", ")} at {leftOut.kind} {item.label}</li>)}</ul>
+    </details>
+  );
+}
+
 function HeadlineLine({ label, headline, testId, row, elongation, onChoose }: {
   label: string; headline: Headline; testId: string; row: Row | null; elongation: string | null;
   onChoose?: (headline: Extract<Headline, { state: "available" }>) => void;
@@ -82,7 +93,7 @@ function HeadlineLine({ label, headline, testId, row, elongation, onChoose }: {
     return (
       <div className="results-headline-item" data-testid={testId} data-state="unavailable">
         <dt>{label}</dt>
-        <dd><span className="muted" data-testid={`${testId}-reason`}>{headline.reason}</span></dd>
+        <dd><span className="muted" data-testid={`${testId}-reason`}>{headline.reason}</span>{headline.leftOut ? <LeftOutAll leftOut={headline.leftOut} testId={testId} /> : null}</dd>
       </div>
     );
   }
@@ -120,12 +131,7 @@ function HeadlineLine({ label, headline, testId, row, elongation, onChoose }: {
         {leftOut ? (
           <small className="muted results-headline-left-out" data-testid={`${testId}-left-out`}>
             {" "}{leftOut.text}
-            {leftOut.count > LEFT_OUT_NAMED ? (
-              <details className="results-headline-left-out-all" data-testid={`${testId}-left-out-all`}>
-                <summary>All {leftOut.count} {leftOut.kind}s left out</summary>
-                <ul>{leftOut.places.map((item) => <li key={item.id}>{item.components.join(", ")} at {leftOut.kind} {item.label}</li>)}</ul>
-              </details>
-            ) : null}
+            <LeftOutAll leftOut={leftOut} testId={testId} />
           </small>
         ) : null}
       </dd>

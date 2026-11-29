@@ -59,7 +59,7 @@ export const LEFT_OUT_NAMED = 3;
 
 export type Headline = Readonly<
   | { state: "available"; value: HeadlineValue; leftOut: HeadlineLeftOut | null }
-  | { state: "unavailable"; reason: string }
+  | { state: "unavailable"; reason: string; leftOut?: HeadlineLeftOut }
 >;
 
 export const HEADLINE_BASIS_TEXT =
@@ -79,8 +79,11 @@ function leaveOut(collected: Collected, place: HeadlinePlace, component: string,
   collected.leftOut.set(place.id, entry);
 }
 
+/** A unit as it is named in a list: an empty unit is `NO_STATED_UNIT`. */
+const unitName = (unit: string) => unit || NO_STATED_UNIT;
+
 function unitsDifferText(what: string, units: readonly string[]): string {
-  return `The ${what} are stated in different units (${units.join(", ")}), so no largest is formed; the tables list each.`;
+  return `The ${what} are stated in different units (${units.map(unitName).join(", ")}), so no largest is formed; the tables list each.`;
 }
 
 const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? "" : "s"}`;
@@ -125,11 +128,15 @@ function largest(collected: Collected, kind: "node" | "support", what: string, d
   const { candidates } = collected;
   const leftOut = leftOutOf(collected, kind, what);
   if (candidates.length === 0) {
-    return leftOut ? Object.freeze({ state: "unavailable", reason: `No largest is formed: ${leftOut.text}` }) : null;
+    return leftOut ? Object.freeze({ state: "unavailable", reason: `No largest is formed: ${leftOut.text}`, leftOut }) : null;
   }
   const units = [...new Set(candidates.map((item) => item.unit))].sort();
+  // An empty unit is no stated unit: there is none to compare within, and no bare number is a headline.
+  if (units.length === 1 && units[0] === "") {
+    return Object.freeze({ state: "unavailable", reason: `No largest is formed: the ${what} state no unit, so there is no stated unit to compare within; the tables list each.${leftOut ? ` Also: ${leftOut.text}` : ""}` });
+  }
   if (units.length > 1) {
-    return Object.freeze({ state: "unavailable", reason: `${unitsDifferText(what, units)}${leftOut ? ` Also: ${leftOut.text}` : ""}` });
+    return Object.freeze({ state: "unavailable", reason: `${unitsDifferText(what, units)}${leftOut ? ` Also: ${leftOut.text}` : ""}`, ...(leftOut ? { leftOut } : {}) });
   }
   let best = candidates[0];
   for (const item of candidates) if (Math.abs(item.value) > Math.abs(best.value)) best = item;

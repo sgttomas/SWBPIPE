@@ -125,17 +125,21 @@ type PageState =
   | { status: "refused"; key: string; text: string };
 
 /** One page of `limit` rows from `offset`, whole. A native page stops early (`truncated`) rather
- * than pass the response's byte limit; the panel never shows such a page as if it were full, so it
- * asks again from the row after the last one returned until the page holds `limit` rows or the
- * rows end. Each answer holds at least one row (a row alone past the limit is refused by name),
- * so the reading always advances. Pages stay fixed at `limit` rows, and "Rows a–b of n; page i of
- * k" stays true. */
+ * than pass the response's byte limit. That can happen near the cap: the response budgets its
+ * framing as well as the rows, so a source of 67,107,913 bytes under the 64 MiB limit returned 49 of
+ * 50 rows. The panel never shows such a page as if it were full: it asks again from the row after
+ * the last one returned until the page holds `limit` rows or the rows end. Pages stay fixed at
+ * `limit` rows, and "Rows a–b of n; page i of k" stays true. A reply that cannot be part of one
+ * page (a continuation with no rows before the page is full and the rows have ended, or a total
+ * that changes between the answers) is refused, so no rows are shown under a wrong count. */
 export async function readWholePage(result: NativeResult, filter: DetailFilter, offset: number, limit: number, sort: ResultSortOrder): Promise<{ total: number; offset: number; rows: readonly DetailRow[] }> {
   const first = await queryNativeRows(result, filter, offset, limit, sort);
   let rows: readonly DetailRow[] = first.rows;
   let read = first;
-  while (read.truncated && read.rows.length > 0 && rows.length < limit && offset + rows.length < read.total) {
+  while (read.truncated && rows.length < limit && offset + rows.length < first.total) {
     read = await queryNativeRows(result, filter, offset + rows.length, limit - rows.length, sort);
+    if (read.total !== first.total) throw new Error(`the row count changed between the answers of one page (${first.total}, then ${read.total})`);
+    if (read.rows.length === 0) throw new Error(`a page's continuation from row ${offset + rows.length + 1} returned no rows before the rows ended`);
     rows = [...rows, ...read.rows];
   }
   return { total: first.total, offset: first.offset, rows };
