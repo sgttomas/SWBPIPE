@@ -2201,7 +2201,7 @@ export function useWorkspaceSession() {
       return;
     }
     // One hand-over from the move until the singles have left the queue for the batch (rule 2).
-    const end = await handOvers.current.begin();
+    const end = handOvers.current.tryBegin() ?? await handOvers.current.begin();
     let key: string | null = null;
     try {
       key = await registerOperationBatch({ batch_id: `queued-changes-${++batchSequence.current}`, operations: moving.map((intent) => structuredClone(intent)) });
@@ -2339,7 +2339,8 @@ export function useWorkspaceSession() {
     // A hand-over from the submission until the queue holds the batch (rule 2): it waits at the gate
     // unless it is part of a hand-over already begun (the run sheet's Queue rows, an agent's proposal, a
     // batch built from single changes), during which no question can open.
-    const end = await handOvers.current.begin({ gate: !handOvers.current.active() });
+    const nested = { gate: !handOvers.current.active() };
+    const end = handOvers.current.tryBegin(nested) ?? await handOvers.current.begin(nested);
     if (currentModel.current !== working || revision !== modelRevision.current || queueEpoch !== batchQueueEpoch.current) {
       end();
       setBatchMessage("The model changed while this batch waited to be queued; nothing was queued. Prepare it again.");

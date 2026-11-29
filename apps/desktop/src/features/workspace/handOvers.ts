@@ -14,6 +14,9 @@ export type HandOvers = Readonly<{
   /** Waits at the gate (unless `gate: false`, for a hand-over nested in one already begun), then begins a
    * hand-over; the returned function ends it (once). */
   begin: (options?: { gate?: boolean }) => Promise<() => void>;
+  /** Begins a hand-over at once when the gate is open (or `gate: false`), else returns null: a producer
+   * starts in the same turn as its press when nothing blocks (`tryBegin() ?? await begin()`). */
+  tryBegin: (options?: { gate?: boolean }) => (() => void) | null;
   /** Whether a hand-over is in progress. */
   active: () => boolean;
   /** Resolves once no hand-over is in progress. */
@@ -36,6 +39,18 @@ export function createHandOvers(blocked: () => boolean): HandOvers {
     if (blocked()) return;
     for (const waiter of [...gateWaiters]) waiter();
   };
+  const started = () => {
+    count += 1;
+    notify();
+    let ended = false;
+    return () => {
+      if (ended) return;
+      ended = true;
+      count -= 1;
+      notify();
+      if (count === 0) for (const waiter of [...idleWaiters]) { idleWaiters.delete(waiter); waiter(); }
+    };
+  };
   const waitAtGate = () => new Promise<void>((resolve) => {
     if (!blocked()) { resolve(); return; }
     const timer = setInterval(releaseGate, GATE_POLL_MS);
@@ -49,17 +64,9 @@ export function createHandOvers(blocked: () => boolean): HandOvers {
         // hand-over begins (synchronously with the check).
         while (blocked()) await waitAtGate();
       }
-      count += 1;
-      notify();
-      let ended = false;
-      return () => {
-        if (ended) return;
-        ended = true;
-        count -= 1;
-        notify();
-        if (count === 0) for (const waiter of [...idleWaiters]) { idleWaiters.delete(waiter); waiter(); }
-      };
+      return started();
     },
+    tryBegin: (options = {}) => options.gate === false || !blocked() ? started() : null,
     active: () => count > 0,
     idle: () => count === 0 ? Promise.resolve() : new Promise<void>((resolve) => { idleWaiters.add(resolve); }),
     subscribe(listener) {
@@ -73,6 +80,7 @@ export function createHandOvers(blocked: () => boolean): HandOvers {
 /** Outside a session (a component rendered alone): no gate and nothing to account. */
 export const NO_HAND_OVERS: HandOvers = Object.freeze({
   begin: async () => () => {},
+  tryBegin: () => () => {},
   active: () => false,
   idle: () => Promise.resolve(),
   subscribe: () => () => {},
@@ -88,7 +96,7 @@ export function useHandOvers(): HandOvers {
 
 /** Runs `work` as one hand-over: begun at the gate, ended however `work` ends. */
 export async function handingOver<T>(handOvers: HandOvers, work: () => Promise<T>, options?: { gate?: boolean }): Promise<T> {
-  const end = await handOvers.begin(options);
+  const end = handOvers.tryBegin(options) ?? await handOvers.begin(options);
   try {
     return await work();
   } finally {

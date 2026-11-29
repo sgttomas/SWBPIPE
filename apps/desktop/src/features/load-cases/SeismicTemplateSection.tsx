@@ -94,7 +94,7 @@ export function SeismicTemplateSection(props: Props) {
     setBusy(true);
     reset();
     // Rule 2 (`handOvers.ts`): from the press until the change is queued or refused.
-    const end = await handOvers.begin();
+    const end = handOvers.tryBegin() ?? await handOvers.begin();
     try {
       const refs = new Set(intents.map((intent) => intent.target.ref));
       const pending = captured.queuedIntents?.find((queued) => queued.target.object_type === "Combination" && refs.has(queued.target.ref));

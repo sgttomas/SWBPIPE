@@ -221,7 +221,7 @@ export function PressureAuthoringPanel(props: RichFormProps & { loadCaseId?: str
     state.setError("");
     state.setNotice("");
     // Rule 2 (`handOvers.ts`): from the press until the batch is in the review queue, or refused.
-    const end = await handOvers.begin();
+    const end = handOvers.tryBegin() ?? await handOvers.begin();
     try {
       if (props.queuedIntents?.some(i => i.change.field_path === "pressure_profile" || i.change.field_path === "model_settings.shear_model"))
         throw new Error("Review or remove the pending pressure profile or shear deformation change before queuing another.");

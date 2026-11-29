@@ -80,7 +80,7 @@ export function SplitIntoPartsPanel({ model, onQueueBatch, busy = false, selecte
     setQueuing(true);
     setMessage(null);
     // Rule 2 (`handOvers.ts`): from the press until the batch is in the review queue, or refused.
-    const end = await handOvers.begin();
+    const end = handOvers.tryBegin() ?? await handOvers.begin();
     try {
       const batch = await buildSplitIntoPartsBatch(model, request, canonicalize, `split-parts-${++sequence.current}`, convert);
       if (latest.current.model !== captured.model || latest.current.request !== captured.request) {

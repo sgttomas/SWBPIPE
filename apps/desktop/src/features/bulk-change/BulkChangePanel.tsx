@@ -80,7 +80,7 @@ export function BulkChangePanel({ model, scope, onQueueBatch, busy = false, focu
     setQueuing(true);
     setMessage(null);
     // Rule 2 (`handOvers.ts`): from the press until the batch is in the review queue, or refused.
-    const end = await handOvers.begin();
+    const end = handOvers.tryBegin() ?? await handOvers.begin();
     try {
       const batch = await buildBulkChangeBatch(model, scope, request, canonicalize, `bulk-${kind}-${++sequence.current}`);
       if (latest.current.model !== captured.model || latest.current.scope !== captured.scope) {

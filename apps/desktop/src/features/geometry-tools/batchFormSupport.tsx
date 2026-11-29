@@ -52,7 +52,7 @@ export function useBatchQueue(props: BatchFormProps, draft: unknown) {
     setPreparing(true);
     setFeedback("");
     // Rule 2 (`handOvers.ts`): from the press until the batch is in the review queue, or refused.
-    const end = await handOvers.begin();
+    const end = handOvers.tryBegin() ?? await handOvers.begin();
     try {
       const batch = await build();
       if (!live.current) return;

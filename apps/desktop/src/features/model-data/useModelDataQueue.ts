@@ -36,7 +36,7 @@ export function useModelDataQueue(props: ModelDataQueueProps, canonicalize: Cano
     setError("");
     setNotice("");
     // Rule 2 (`handOvers.ts`): from the press until the change is queued or refused.
-    const end = await handOvers.begin();
+    const end = handOvers.tryBegin() ?? await handOvers.begin();
     try {
       const intent = await build(canonicalize);
       const current = latest.current;

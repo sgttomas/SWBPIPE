@@ -81,7 +81,7 @@ export function SelfWeightPlanPanel(props: WorkflowProps & { selectedPipeRefs?: 
   async function queue() {
     if (!current || !review) return;
     // Rule 2 (`handOvers.ts`): from the press until the plan's batch is in the review queue, or refused.
-    const end = await handOvers.begin();
+    const end = handOvers.tryBegin() ?? await handOvers.begin();
     try {
       await state.run(async () => {
         const hash = await computeModelHash(props.model);

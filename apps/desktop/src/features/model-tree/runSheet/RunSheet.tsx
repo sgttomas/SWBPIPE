@@ -288,7 +288,7 @@ export function RunSheet({ host, model, operationBusy = false, viewCommand, onSe
     if (queueingRef.current || operationBusy) return;
     // Rule 2 (`handOvers.ts`): from the press until the batch is in the review queue, or refused, the
     // rows are being handed over and the session is busy.
-    const end = await handOvers.begin();
+    const end = handOvers.tryBegin() ?? await handOvers.begin();
     try {
       await queueTaken();
     } finally {

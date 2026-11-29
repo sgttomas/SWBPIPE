@@ -117,7 +117,7 @@ export function useLoadStateQueue(props: RichFormProps) {
     pending.current = true;
     setBusy(true); setError(""); setNotice(""); setDiagnostics([]);
     // Rule 2 (`handOvers.ts`): from the press until the change is queued or refused.
-    const end = await handOvers.begin();
+    const end = handOvers.tryBegin() ?? await handOvers.begin();
     try {
       if (captured.queuedIntents?.some(i => i.target.ref === spec.target.ref && i.change.field_path === spec.path))
         throw new Error("Review or remove the pending change for this record before queuing another.");

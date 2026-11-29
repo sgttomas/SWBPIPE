@@ -136,7 +136,7 @@ export function ProjectUnitsSection(props: ProjectUnitsSectionProps) {
     setNotice("");
     setDiagnostics([]);
     // Rule 2 (`handOvers.ts`): from the press until the change is queued or refused.
-    const end = await handOvers.begin();
+    const end = handOvers.tryBegin() ?? await handOvers.begin();
     try {
       const fieldPath = projectUnitFieldPath(key);
       if (captured.queuedIntents?.some((queued) =>

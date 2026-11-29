@@ -222,7 +222,7 @@ export function useRichQueue(props: RichFormProps) {
     setError("");
     setNotice("");
     // Rule 2 (`handOvers.ts`): from the press until the change is queued or refused.
-    const end = await handOvers.begin();
+    const end = handOvers.tryBegin() ?? await handOvers.begin();
     try {
       if (props.queuedIntents?.some(i => i.target.ref === target.ref && (i.change.field_path === path || i.change.change_kind === "create_support")))
         throw new Error("Review or remove the pending change for this record before queuing another.");

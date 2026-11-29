@@ -175,7 +175,7 @@ export function ModelSettingsSection(props: ModelSettingsSectionProps) {
     setBusy(true);
     report(NO_FEEDBACK);
     // Rule 2 (`handOvers.ts`): from the press until the change is queued or refused.
-    const end = await handOvers.begin();
+    const end = handOvers.tryBegin() ?? await handOvers.begin();
     try {
       if (captured.queuedIntents?.some((queued) =>
         queued.target.object_type === "Project" && queued.change.field_path === path)) {
