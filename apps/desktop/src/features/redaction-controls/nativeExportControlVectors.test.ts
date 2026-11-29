@@ -10,9 +10,13 @@
  *   admission for every route, context and intent; every corpus item through the item
  *   classifier in every context with and without intent, through the generic route and through
  *   the user-release projector; every expanded statement case and raw case through the route in
- *   every setting; a held document's one-leaf decision; and whole-request parity on every
- *   committed report witness (render inputs, package requests, user-release requests), each as
- *   its summary, its blocked and withheld outcome, its admission evidence, the count of each
+ *   every setting, route 010 included; a held document's one-leaf decision; special payloads
+ *   (the redaction marker as a value, an admitted null, a removed intent member, keys whose
+ *   UTF-16 and byte orders differ, a format route's structural projection); and whole-request
+ *   parity on every committed report fixture: the inventory enumerates `fixtures/reports` and
+ *   takes each render input, package request (with its model) and report document by its shape,
+ *   and fails on a file it neither takes nor names in `EXCLUDED` with a reason. Each is written
+ *   as its summary, its blocked and withheld outcome, its admission evidence, the count of each
  *   action and reason, and the SHA-256 of its whole decision list.
  * - `fixtures/redaction_export_controls/native_member_count_vectors.json`: for every committed
  *   render input and setting, `controlRouteExport(full) − controlRouteExport(skeleton)`, the
@@ -24,7 +28,7 @@
  * reason_code, source_metadata_present]`, sorted by JavaScript's string order and joined by
  * newlines. All data is invented. */
 import { createHash } from "node:crypto";
-import { readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
@@ -61,51 +65,153 @@ const SETTINGS: [RedactionExportContext, boolean][] = [
   ["local_private", true]
 ];
 
-const INVENTED = "fixtures/reports/invented";
-/** Every committed report witness, as [file, JSON pointer segments]. Each directory's files are
- * listed explicitly, and the test below fails if a directory gains one that is not listed. */
-const RENDER_INPUTS: [string, string[]][] = [
-  [`${INVENTED}/report_standing_witnesses/pressure_3_gap_unresolved.render.json`, ["input"]],
-  [`${INVENTED}/report_standing_witnesses/pressure_3_coupled_friction_sensitive.render.json`, ["input"]],
-  [`${INVENTED}/report_standing_witnesses/pressure_3_coupled_friction_sensitive.app_render_request.json`, ["input"]],
-  [`${INVENTED}/pf_timoshenko_not_eligible/sensitive_torsion.app_render_request.json`, ["input"]],
-  ...[
-    "coordinate_system_not_text",
-    "coordinate_systems_order_and_trim",
-    "empty_rows",
-    "exact_unknown_kind_units",
-    "section_basis_nel_alone",
-    "section_basis_trim",
-    "session_diagnostics_after_results"
-  ].map((name): [string, string[]] => [`${INVENTED}/report_members_vectors/${name}.json`, ["report"]]),
-  ...[
-    "pressure_2_connector",
-    "pressure_2_connector_combinations",
-    "pressure_2_load_reference_states",
-    "pressure_2_realized_bend",
-    "pressure_2_straight",
-    "pressure_source_1"
-  ].map((name): [string, string[]] => [`${INVENTED}/exact_report_package_requests/${name}.json`, ["request", "report"]]),
-  ...["pressure_2_straight", "pressure_source_1"].map((name): [string, string[]] => [`${INVENTED}/user_release_exact/${name}.json`, ["request", "report"]])
+const REPORTS = "fixtures/reports";
+/** The model a bare committed request was derived with, named by the derivation that wrote it:
+ * the runner refusal request is the first user-release derivation vector's request
+ * (`core/reporting/report_package/tests/user_release_package.rs`,
+ * `the_committed_runner_refusal_request_is_the_derivation`). */
+const BARE_REQUEST_MODELS: Record<string, () => string> = {
+  [`${REPORTS}/invented/user_release_runner_refusal_request.json`]: () =>
+    read(`${REPORTS}/invented/user_release_derivation_vectors.json`).vectors[0].model_fixture
+};
+/** Every committed file under fixtures/reports that the inventory does not take as a route
+ * payload, with the reason. The writer fails on a file it neither takes nor names here, and on a
+ * name here that it takes or that does not exist. */
+const EXCLUDED: Record<string, string> = {
+  [`${REPORTS}/exact_report_statements.json`]: "the exact route's statement texts, which the renderer reads; not a route payload",
+  [`${REPORTS}/exact_route_limitations.json`]: "the exact route's limitation texts, which the renderer reads; not a route payload",
+  [`${REPORTS}/numerical_vocabulary.json`]: "the numerical vocabulary's tags, which the renderer reads; not a route payload",
+  [`${REPORTS}/standing_statements.json`]: "the standing statement texts, which the renderer reads; not a route payload",
+  [`${REPORTS}/invented/component_provenance_cross_layer_projection.json`]: "expected outputs of the component-provenance projection; not a route payload",
+  [`${REPORTS}/invented/del1005_analysis_record.json`]: "an analysis-record fixture with its hashing rule; records are carried inside the listed requests",
+  [`${REPORTS}/invented/del1005_input_manifest.json`]: "an input-manifest fixture; manifests are carried inside the listed requests",
+  [`${REPORTS}/invented/exact_report_package_requests/pressure_2_straight_substitute.overlay.json`]: "an overlay of edits to a listed request (its base); the edited request is not committed",
+  [`${REPORTS}/invented/exact_report_sections_parity.json`]: "parity vectors of the exact section builder; their outputs are members of the listed inputs",
+  [`${REPORTS}/invented/exact_report_witness_inputs/pressure_2_connector-sparse_interactive.raw.json`]: "a solver result, the source a listed request derives from and carries",
+  [`${REPORTS}/invented/exact_report_witness_inputs/pressure_2_connector.request.json`]: "a solve request (model and materials), not a report payload",
+  [`${REPORTS}/invented/exact_report_witness_inputs/pressure_2_connector_combinations-sparse_interactive.raw.json`]: "a solver result, the source a listed request derives from and carries",
+  [`${REPORTS}/invented/exact_report_witness_inputs/pressure_2_connector_combinations.request.json`]: "a solve request (model and materials), not a report payload",
+  [`${REPORTS}/invented/exact_report_witness_inputs/pressure_2_realized_bend-sparse_interactive.raw.json`]: "a solver result, the source a listed request derives from and carries",
+  [`${REPORTS}/invented/exact_report_witness_inputs/pressure_2_realized_bend.request.json`]: "a solve request (model and materials), not a report payload",
+  [`${REPORTS}/invented/report_composition_families.json`]: "the composition's section families; not a route payload",
+  [`${REPORTS}/invented/report_composition_vectors.json`]: "parity vectors of the composition; their outputs are members of the listed inputs",
+  [`${REPORTS}/invented/report_diagnostics_parity.json`]: "parity vectors of the diagnostics builder; their outputs are members of the listed inputs",
+  [`${REPORTS}/invented/report_model_input_vectors.json`]: "parity vectors of the model input tables; their outputs are members of the listed inputs",
+  [`${REPORTS}/invented/report_quantity_display_parity.json`]: "parity vectors of the quantity display rule; not a route payload",
+  [`${REPORTS}/invented/report_result_rows_parity.json`]: "parity vectors of the result-row builder; their outputs are members of the listed inputs",
+  [`${REPORTS}/invented/report_sections_provenance_records.json`]: "provenance records of the report sections builder; their outputs are members of the listed inputs",
+  [`${REPORTS}/invented/report_standing_witnesses/coupled_friction.request.json`]: "a solve request (model and materials), not a report payload",
+  [`${REPORTS}/invented/report_standing_witnesses/pressure_3_coupled_friction_sensitive-sparse_interactive.raw.json`]: "a solver result, the source of a listed render input",
+  [`${REPORTS}/invented/report_standing_witnesses/pressure_3_coupled_friction_sensitive.frame_statements.json`]: "the frame statements a listed render input's renderer reads; not a route payload",
+  [`${REPORTS}/invented/report_standing_witnesses/pressure_3_coupled_friction_sensitive.package.json`]: "hashes and the release record of the package built from a listed render input; it holds no request",
+  [`${REPORTS}/invented/report_standing_witnesses/pressure_3_gap_unresolved-sparse_interactive.raw.json`]: "a solver result, the source of a listed render input",
+  [`${REPORTS}/invented/report_standing_witnesses/pressure_3_gap_unresolved.frame_statements.json`]: "the frame statements a listed render input's renderer reads; not a route payload",
+  [`${REPORTS}/invented/report_standing_witnesses/pressure_3_gap_unresolved.package.json`]: "hashes and the release record of the package built from a listed render input; it holds no request",
+  [`${REPORTS}/invented/state_comparison_handoff_desktop_parity.json`]: "parity vectors of the handoff sections builder; their outputs are members of the listed requests",
+  [`${REPORTS}/invented/user_release_derivation_vectors.json`]: "parity vectors of the user-release derivation; its first request is committed as the listed runner refusal request",
+  [`${REPORTS}/invented/user_release_record.json`]: "the user-release record, carried inside the listed route 010 requests"
+};
+
+const isObject = (value: unknown): value is Record<string, Json> => typeof value === "object" && value !== null && !Array.isArray(value);
+const isReport = (value: unknown) => isObject(value) && isObject(value.calculation_report) && "report_title" in value;
+const isPackageRequest = (value: unknown) => isObject(value) && isReport(value.report) && Array.isArray(value.result_documents);
+
+type Taken = {
+  renderInputs: [string, string[]][];
+  packageRequests: { file: string; pointer: string[]; model: { file: string; pointer: string[] } }[];
+  reportJson: [string, string[]][];
+};
+
+function walkFiles(relative: string): string[] {
+  return readdirSync(path.join(root, relative), { withFileTypes: true })
+    .flatMap((entry) => (entry.isDirectory() ? walkFiles(`${relative}/${entry.name}`) : [`${relative}/${entry.name}`]))
+    .sort();
+}
+
+/** Every committed file under fixtures/reports taken by its shape: a render input (an object
+ * with a report title and a calculation report, at `input`, at `report`, or at a request's
+ * `report`); a package request (an object whose `report` is a render input and which carries
+ * result documents, at `request` with the fixture's `model`, or bare with its derivation's
+ * model); a report document (an object with a calculation report and no title). */
+function inventory(): Taken {
+  const taken: Taken = { renderInputs: [], packageRequests: [], reportJson: [] };
+  const unaccounted: string[] = [];
+  for (const file of walkFiles(REPORTS)) {
+    if (!file.endsWith(".json")) {
+      unaccounted.push(file);
+      continue;
+    }
+    const data = read(file);
+    let takenHere = false;
+    if (isReport(data.input)) {
+      taken.renderInputs.push([file, ["input"]]);
+      takenHere = true;
+    }
+    if (isReport(data.report)) {
+      taken.renderInputs.push([file, ["report"]]);
+      takenHere = true;
+    }
+    if (isPackageRequest(data.request)) {
+      expect(isObject(data.model), `${file}: a request fixture carries its model`).toBe(true);
+      taken.renderInputs.push([file, ["request", "report"]]);
+      taken.packageRequests.push({ file, pointer: ["request"], model: { file, pointer: ["model"] } });
+      takenHere = true;
+    }
+    if (isPackageRequest(data)) {
+      const model = BARE_REQUEST_MODELS[file];
+      expect(model, `${file}: a bare request names the model it was derived with`).toBeDefined();
+      taken.packageRequests.push({ file, pointer: [], model: { file: model(), pointer: [] } });
+      takenHere = true;
+    }
+    if (isObject(data.calculation_report) && !isReport(data)) {
+      taken.reportJson.push([file, []]);
+      takenHere = true;
+    }
+    if (takenHere) expect(EXCLUDED[file], `${file} is both taken and excluded`).toBeUndefined();
+    else if (EXCLUDED[file] === undefined) unaccounted.push(file);
+  }
+  expect(unaccounted, "files under fixtures/reports neither taken nor excluded with a reason").toEqual([]);
+  for (const file of Object.keys(EXCLUDED)) expect(existsSync(path.join(root, file)), `${file} is excluded but absent`).toBe(true);
+  return taken;
+}
+const TAKEN = inventory();
+
+/** Payloads whose controlled copy equals them though a decision redacts (the marker itself, at
+ * the root and nested), an admitted null, an intent member's removal, and a format route's
+ * structural projection, each on its route in every setting, lossless and not. */
+const PCF_PAYLOAD = {
+  document_kind: "openpipestress.technical_preview.conservative_pcf_export_package",
+  deliverable_id: "DEL-17-07",
+  scope_items: ["invented-scope-item"],
+  export_profile: { profile_id: "invented-profile", unit_policy: "invented-policy", source_basis_refs: [{ object_type: "invented", ref: "invented-ref" }] },
+  conversion_witnesses: [{ witness_id: "invented-witness", target_quantity: { target_field: "invented-field" }, conversion_factor_to_target: 1 }]
+};
+const SPECIAL_PAYLOADS: [string, unknown][] = [
+  ["DREP-IPC-003", null],
+  ["DREP-IPC-003", "[REDACTED]"],
+  ["DREP-IPC-003", { note: "[REDACTED]" }],
+  ["DREP-IPC-003", ["[REDACTED]", "invented"]],
+  ["DREP-IPC-003", { record: { value: "[REDACTED]", privacy_classification: "redacted", redistribution_status: "private_only" } }],
+  ["DREP-IPC-003", { record: { value: "[REDACTED]", privacy_classification: "private_project_data", redistribution_status: "private_only" } }],
+  ["DREP-IPC-003", { record: { value: "[REDACTED]", field_class: "note", text: "[REDACTED]" } }],
+  ["DREP-IPC-003", { record: { value: "[REDACTED]", field_class: "note", text: { value: "[REDACTED]", field_class: "note" } } }],
+  ["DREP-IPC-003", { record: { value: "[REDACTED]", concrete_path_present: true, note: "[REDACTED]" } }],
+  ["DREP-IPC-003", { holder: { local_private_intent: true, note: "[REDACTED]" } }],
+  ["DREP-IPC-003", { "\uE000": { professional_claim: true }, "\u{10000}": { professional_claim: true } }],
+  ["DOTH-FORMAT-003", PCF_PAYLOAD]
 ];
-/** The committed whole package requests, with the model each was built for. */
-const PACKAGE_REQUESTS: string[] = [
-  ...[
-    "pressure_2_connector",
-    "pressure_2_connector_combinations",
-    "pressure_2_load_reference_states",
-    "pressure_2_realized_bend",
-    "pressure_2_straight",
-    "pressure_source_1"
-  ].map((name) => `${INVENTED}/exact_report_package_requests/${name}.json`),
-  ...["pressure_2_straight", "pressure_source_1"].map((name) => `${INVENTED}/user_release_exact/${name}.json`)
-];
+
 /** The row-scale members the native side places (DEL-08-01 report by handle). */
 const ROW_MEMBERS: string[][] = [["result_rows"], ["calculation_report", "result_export_refs"], ["report_sections", "diagnostics"]];
 /** Held documents: invented text, including the forms the leaf rule reads as unknown or not. */
 const HELD_DOCUMENTS = ["<!doctype html><html><body><p>Invented report</p></body></html>", "TBD", "", "tbd", " TBD", "<p>TBD</p>"];
 
-const at = (value: Json, pointer: string[]): Json => pointer.reduce((node, key) => node[key], value);
+/** The value at `pointer`; a missing member fails. */
+const at = (value: Json, pointer: string[]): Json =>
+  pointer.reduce((node, key) => {
+    if (!isObject(node) || !Object.prototype.hasOwnProperty.call(node, key)) throw new Error(`no member ${key} at ${pointer.join(".")}`);
+    return node[key];
+  }, value);
 
 const digestLine = (decision: RedactionDecision): string =>
   JSON.stringify([
@@ -121,6 +227,20 @@ const digestLine = (decision: RedactionDecision): string =>
   ]);
 const sha256 = (text: string): string => createHash("sha256").update(text, "utf8").digest("hex");
 const digest = (lines: string[]): string => sha256([...lines].sort().join("\n"));
+
+/** RFC 8785 canonical JSON of a decoded value: members in UTF-16 code unit order, strings and
+ * numbers as JSON.stringify writes them (the scheme's own serialisation). */
+function canonical(value: unknown): string {
+  if (value === null || typeof value !== "object") return JSON.stringify(value);
+  if (Array.isArray(value)) return `[${value.map(canonical).join(",")}]`;
+  const object = value as Record<string, unknown>;
+  return `{${Object.keys(object)
+    .sort()
+    .map((key) => `${JSON.stringify(key)}:${canonical(object[key])}`)
+    .join(",")}}`;
+}
+/** The SHA-256 of a controlled payload's canonical JSON, or null for a null payload. */
+const payloadDigest = (payload: unknown): string | null => (payload === null ? null : sha256(canonical(payload)));
 
 /** The count of each [action, reason_code], sorted. */
 function tally(decisions: RedactionDecision[]): [string, string, number][] {
@@ -162,7 +282,8 @@ function outcome(controlled: ControlledRouteExport, input: unknown) {
     local_first: controlled.summary.local_first ?? null,
     tally: tally(controlled.decisions),
     decisions_sha256: digest(controlled.decisions.map(digestLine)),
-    payload: controlled.payload === null ? "null" : jsonEqual(controlled.payload, input) ? "input" : "other"
+    payload: controlled.payload === null ? "null" : jsonEqual(controlled.payload, input) ? "input" : "other",
+    payload_sha256: payloadDigest(controlled.payload)
   };
 }
 
@@ -219,7 +340,8 @@ function parityVectors() {
     ),
     route: SETTINGS.map(([context, intent]) => {
       const controlled = controlRouteExport({ item: parityCase.item }, { routeId: "DREP-JSON-002", exportContext: context, explicitLocalPrivateIntent: intent });
-      return { decisions: controlled.decisions.map(digestLine).sort(), blocked: controlled.blocked, payload: outcome(controlled, { item: parityCase.item }).payload };
+      const { payload, payload_sha256 } = outcome(controlled, { item: parityCase.item });
+      return { decisions: controlled.decisions.map(digestLine).sort(), blocked: controlled.blocked, payload, payload_sha256 };
     }),
     user_release: [false, true].map((intent) => {
       const controlled = controlUserReleasedReportPackageRequest({ item: parityCase.item }, {}, intent);
@@ -231,10 +353,7 @@ function parityVectors() {
     route: SETTINGS.map(([context, intent]) =>
       outcome(controlRouteExport(payload, { routeId: statementSpec.route_id, exportContext: context, explicitLocalPrivateIntent: intent }), payload)
     ),
-    user_release:
-      typeof payload === "object" && payload !== null && !Array.isArray(payload)
-        ? [false, true].map((intent) => outcome(controlUserReleasedReportPackageRequest(payload as Record<string, unknown>, {}, intent), payload))
-        : null
+    user_release: [false, true].map((intent) => outcome(controlUserReleasedReportPackageRequest(payload, {}, intent), payload))
   }));
   const routes = [...GOVERNED_LOCAL_FIRST_ROUTE_IDS].sort();
   const admission: unknown[] = [];
@@ -260,7 +379,34 @@ function parityVectors() {
       return { ...outcome(controlled, text), decisions: controlled.decisions.map(digestLine) };
     })
   }));
-  const renderInputs = RENDER_INPUTS.map(([file, pointer]) => {
+  const special = SPECIAL_PAYLOADS.map(([routeId, payload]) => ({
+    route_id: routeId,
+    payload,
+    settings: SETTINGS.flatMap(([context, intent]) =>
+      [false, true].map((lossless) => {
+        const controlled = controlRouteExport(payload, { routeId, exportContext: context, explicitLocalPrivateIntent: intent, requireLosslessMaterialization: lossless });
+        return {
+          lossless,
+          ...outcome(controlled, payload),
+          decisions: controlled.decisions.map(digestLine).sort(),
+          // Whether the controlled copy equals the payload, where a copy is returned.
+          copy_equals: controlled.blocked ? null : controlled.payload === null ? payload === null : jsonEqual(controlled.payload, payload)
+        };
+      })
+    )
+  }));
+  const reportJson = TAKEN.reportJson.map(([file, pointer]) => {
+    const input = at(read(file), pointer);
+    return {
+      file,
+      pointer,
+      route_id: "DREP-UI-001/DREP-JSON-002",
+      settings: SETTINGS.map(([context, intent]) =>
+        outcome(controlRouteExport(input, { routeId: "DREP-UI-001/DREP-JSON-002", exportContext: context, explicitLocalPrivateIntent: intent }), input)
+      )
+    };
+  });
+  const renderInputs = TAKEN.renderInputs.map(([file, pointer]) => {
     const input = at(read(file), pointer);
     return {
       file,
@@ -271,24 +417,26 @@ function parityVectors() {
       )
     };
   });
-  const packageRequests = PACKAGE_REQUESTS.map((file) => {
-    const fixture = read(file);
+  const packageRequests = TAKEN.packageRequests.map(({ file, pointer, model }) => {
+    const request = at(read(file), pointer);
+    const modelValue = at(read(model.file), model.pointer);
     return {
       file,
-      pointer: ["request"],
+      pointer,
+      model,
       route_id: "DREP-PACKAGE-SAVE-009",
       settings: SETTINGS.map(([context, intent]) =>
         outcome(
-          controlRouteExport(fixture.request, { routeId: "DREP-PACKAGE-SAVE-009", exportContext: context, explicitLocalPrivateIntent: intent, requireLosslessMaterialization: true }),
-          fixture.request
+          controlRouteExport(request, { routeId: "DREP-PACKAGE-SAVE-009", exportContext: context, explicitLocalPrivateIntent: intent, requireLosslessMaterialization: true }),
+          request
         )
       ),
-      user_release: [false, true].map((intent) => outcome(controlUserReleasedReportPackageRequest(fixture.request, fixture.model, intent), fixture.request))
+      user_release: [false, true].map((intent) => outcome(controlUserReleasedReportPackageRequest(request, modelValue, intent), request))
     };
   });
   return {
     description:
-      "DEL-12-02: the TypeScript control's answers, which the native route rule (core/security/export_control) is held equal to. Written by apps/desktop/src/features/redaction-controls/nativeExportControlVectors.test.ts from the real TypeScript control; stale fails. Settings are [context, wrapper local-private intent]; item settings add the wrapper's user-release intent. A decision line is the JSON text of [path, field_class, privacy_classification, redistribution_status, review_status, export_context, action, reason_code, source_metadata_present]; decisions_sha256 is the SHA-256 of a decision list's lines sorted by JavaScript's string order and joined by newlines. payload is null, input (the controlled copy equals the input) or other. Every value is invented.",
+      "DEL-12-02: the TypeScript control's answers, which the native route rule (core/security/export_control) is held equal to. Written by apps/desktop/src/features/redaction-controls/nativeExportControlVectors.test.ts from the real TypeScript control; stale fails. Settings are [context, wrapper local-private intent]; item settings add the wrapper's user-release intent. A decision line is the JSON text of [path, field_class, privacy_classification, redistribution_status, review_status, export_context, action, reason_code, source_metadata_present]; decisions_sha256 is the SHA-256 of a decision list's lines sorted by JavaScript's string order and joined by newlines. payload is null, input (the controlled copy equals the input) or other; payload_sha256 is the SHA-256 of the controlled payload's RFC 8785 canonical JSON, null for a null payload. Every value is invented.",
     deliverable_id: "DEL-12-02",
     settings: SETTINGS,
     item_settings: ITEM_SETTINGS,
@@ -297,6 +445,8 @@ function parityVectors() {
     corpus_items: corpusItems,
     statement_cases: statements,
     held_documents: held,
+    special_payloads: special,
+    report_json: reportJson,
     render_inputs: renderInputs,
     package_requests: packageRequests
   };
@@ -309,7 +459,7 @@ function memberVectors() {
     deliverable_id: "DEL-12-02",
     members: ROW_MEMBERS,
     settings: SETTINGS,
-    inputs: RENDER_INPUTS.map(([file, pointer]) => {
+    inputs: TAKEN.renderInputs.map(([file, pointer]) => {
       const input = at(read(file), pointer);
       const skeleton = structuredClone(input);
       const entries = ROW_MEMBERS.map((segments) => {
@@ -377,14 +527,12 @@ function holdOrWrite(relative: string, text: string): void {
 }
 
 describe("DEL-12-02: the native route rule's vectors from the TypeScript control", () => {
-  it("lists every committed report witness", () => {
-    const listed = new Set([...RENDER_INPUTS.map(([file]) => file), ...PACKAGE_REQUESTS]);
-    for (const directory of ["exact_report_package_requests", "report_members_vectors", "user_release_exact"]) {
-      for (const name of readdirSync(path.join(root, INVENTED, directory))) {
-        if (name.endsWith(".overlay.json")) continue;
-        expect(listed.has(`${INVENTED}/${directory}/${name}`), `${directory}/${name}`).toBe(true);
-      }
-    }
+  it("takes every committed report fixture or names why not", () => {
+    // `inventory` fails on a file neither taken nor excluded; these pin what it takes.
+    expect(TAKEN.renderInputs.length).toBe(20);
+    expect(TAKEN.packageRequests.length).toBe(9);
+    expect(TAKEN.reportJson.map(([file]) => file)).toEqual([`${REPORTS}/invented/calculation_report_fixture.json`]);
+    expect(TAKEN.packageRequests.map(({ file }) => file)).toContain(`${REPORTS}/invented/user_release_runner_refusal_request.json`);
   });
 
   it("writes or holds the parity vectors", () => {

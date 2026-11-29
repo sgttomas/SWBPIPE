@@ -20,3 +20,5 @@ sha2 = "0.10"
 # tests/stream.rs, and the derivation inputs that build one.
 open_pipe_stress_result_document_stream = { path = "../../reporting/result_document_stream" }
 open_pipe_stress_result_export = { path = "../../reporting/result_export" }
+# RFC 8785 canonical JSON, to digest a controlled payload as the vectors do.
+open_pipe_stress_canonical_json = { path = "../../serialization/canonical_json" }

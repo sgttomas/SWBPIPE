@@ -21,7 +21,10 @@ mod witnesses;
 
 use common::*;
 use open_pipe_stress_export_control::vocab::utf16_cmp;
-use open_pipe_stress_export_control::{control_fixed_member, control_route, merge_members, Action, Content, DecisionRecord, Records, Tally};
+use open_pipe_stress_export_control::{
+    control_fixed_member, control_route, control_user_released_report_package_request, merge_members, Action, Content, DecisionRecord, ExportContext,
+    Records, Tally,
+};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
@@ -34,7 +37,10 @@ fn segments(member: &Value) -> Vec<String> {
 }
 
 fn member_list<'a>(input: &'a Value, path: &[String]) -> &'a Vec<Value> {
-    path.iter().fold(input, |node, key| &node[key.as_str()]).as_array().expect("a member list")
+    path.iter()
+        .fold(input, |node, key| node.get(key.as_str()).unwrap_or_else(|| panic!("no member {key} on the way to {path:?}")))
+        .as_array()
+        .expect("a member list")
 }
 
 fn skeleton_of(input: &Value, members: &[Vec<String>]) -> Value {
@@ -107,7 +113,7 @@ fn the_fast_path_is_the_typescripts_difference_and_the_walkers() {
     let members: Vec<Vec<String>> = vectors["members"].as_array().unwrap().iter().map(segments).collect();
     assert_eq!(members.len(), 3);
     let inputs = vectors["inputs"].as_array().unwrap();
-    assert_eq!(inputs.len(), 19);
+    assert_eq!(inputs.len(), 20);
     let mut compared = 0;
     for entry in inputs {
         let file = entry["file"].as_str().unwrap();
@@ -116,7 +122,8 @@ fn the_fast_path_is_the_typescripts_difference_and_the_walkers() {
         let skeleton = skeleton_of(input, &members);
         let entries: Vec<usize> = members.iter().map(|path| member_list(input, path).len()).collect();
         assert_eq!(json!(entries), entry["entries"], "{file}");
-        for ((context, intent), vector) in settings(&vectors).iter().zip(entry["settings"].as_array().unwrap()) {
+        let settings = settings(&vectors);
+        for ((context, intent), vector) in zip_exact(&settings, list(&entry["settings"], file), file) {
             let where_ = format!("{file} {context} {intent}");
             let request = request(ROUTE, *context, *intent, true);
 
@@ -183,7 +190,7 @@ fn the_fast_path_is_the_typescripts_difference_and_the_walkers() {
             compared += 1;
         }
     }
-    assert_eq!(compared, 19 * 6);
+    assert_eq!(compared, 20 * 6);
 }
 
 #[test]
@@ -204,4 +211,73 @@ fn each_member_entry_has_the_leaf_count_the_plan_states() {
             println!("{file} {segments:?}: {} entries, {} shapes, {leaves} decisions each", list.len(), control.shapes);
         }
     }
+}
+
+#[test]
+fn a_member_split_between_the_skeleton_and_the_native_side_counts_once_per_member_action_and_reason() {
+    // The skeleton holds the first entries of each member, the native side places the rest: the
+    // merged control is the walker's over the whole input, one count record per member, action
+    // and reason, summed.
+    let fixture = witnesses::witness("fixtures/reports/invented/report_standing_witnesses/pressure_3_gap_unresolved.render.json");
+    let input = &fixture["input"];
+    for (context, intent) in [(ExportContext::LocalPrivate, true), (ExportContext::PublicReport, false)] {
+        let request = request(ROUTE, context, intent, true);
+        let mut skeleton = input.clone();
+        let mut placed = Vec::new();
+        for member in MEMBERS {
+            let path: Vec<String> = member.trim_start_matches("$.").split('.').map(str::to_owned).collect();
+            let entries = member_list(input, &path).clone();
+            let half = entries.len() / 2;
+            let (last, parents) = path.split_last().unwrap();
+            let parent = parents.iter().fold(&mut skeleton, |node, key| &mut node[key.as_str()]);
+            parent[last.as_str()] = Value::Array(entries[..half].to_vec());
+            placed.push((path, entries[half..].to_vec(), half));
+        }
+        let controls = placed
+            .iter()
+            .map(|(path, entries, half)| {
+                let refs: Vec<&str> = path.iter().map(String::as_str).collect();
+                control_fixed_member(&skeleton, &refs, entries, *half, &request).unwrap()
+            })
+            .collect();
+        let bare = control_route(Content::Value(&skeleton), &request, Records::Counted(&MEMBERS), false).unwrap();
+        let merged = merge_members(bare, controls);
+        let whole = control_route(Content::Value(input), &request, Records::Counted(&MEMBERS), false).unwrap();
+        assert_eq!(merged.member_counts, whole.member_counts, "{context} {intent}");
+        assert_eq!(merged.tally, whole.tally, "{context} {intent}");
+        assert_eq!(sorted_records(merged.records), sorted_records(whole.records), "{context} {intent}");
+    }
+}
+
+#[test]
+fn a_member_with_a_reserved_name_fails_closed_by_itself() {
+    let skeleton = json!({"result_rows": []});
+    let entries = vec![json!({"row_id": "invented", "value_text": "1"}), json!({"row_id": "invented", "__route_key__x": 1})];
+    let request = request(ROUTE, ExportContext::LocalPrivate, true, true);
+    let control = control_fixed_member(&skeleton, &["result_rows"], &entries, 0, &request).unwrap();
+    assert_eq!(control.reserved_name_paths, ["$.result_rows[1].__route_key__x"]);
+    assert_eq!(control.summary.decision_count, 1);
+    assert_eq!(control.summary.blocking_count, 1);
+    assert!(control.member_counts.is_empty());
+    assert_eq!(
+        control.records.iter().map(|record| (record.path.as_str(), record.reason_code.as_str())).collect::<Vec<_>>(),
+        [("$.result_rows[1].__route_key__x", "EXPORT_INPUT_RESERVED_NAME")]
+    );
+    // The whole input's walker agrees.
+    let whole = control_route(Content::Value(&json!({"result_rows": entries})), &request, Records::All, false).unwrap();
+    assert_eq!(whole.records, control.records);
+}
+
+#[test]
+fn counted_members_on_route_010_are_matched_by_node_path() {
+    // Sibling members whose names hold a dot or a bracket are not inside `$.request.a`.
+    let request = json!({"a": {"value": "x"}, "a.b": "y", "a[0]": "z", "ab": "w"});
+    let model = json!({});
+    let counted = control_user_released_report_package_request(Content::Value(&request), Content::Value(&model), true, Records::Counted(&["$.request.a"]), false).unwrap();
+    let all = control_user_released_report_package_request(Content::Value(&request), Content::Value(&model), true, Records::All, false).unwrap();
+    let inside = all.records.iter().filter(|record| record.path == "$.request.a" || record.path.starts_with("$.request.a.value")).count() as u64;
+    assert_eq!(counted.member_counts.iter().map(|count| count.count).sum::<u64>(), inside);
+    let mut outside: Vec<&str> = counted.records.iter().map(|record| record.path.as_str()).collect();
+    outside.sort();
+    assert_eq!(outside, ["$.request.a.b", "$.request.a[0]", "$.request.ab"]);
 }

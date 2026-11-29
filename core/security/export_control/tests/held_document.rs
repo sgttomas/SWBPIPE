@@ -21,7 +21,8 @@ fn the_held_document_rule_is_the_typescripts_and_the_walkers() {
     assert!(documents.len() >= 6);
     for document in documents {
         let text = document["text"].as_str().unwrap();
-        for ((context, intent), vector) in settings(&vectors).iter().zip(document["route"].as_array().unwrap()) {
+        let settings = settings(&vectors);
+        for ((context, intent), vector) in zip_exact(&settings, list(&document["route"], text), text) {
             let where_ = format!("{text:?} {context} {intent}");
             let held = control_held_document(text.as_bytes(), &request(RENDERED_REPORT_ROUTE_ID, *context, *intent, true)).unwrap();
             let as_value = Value::String(text.to_owned());
@@ -40,7 +41,7 @@ fn the_held_document_rule_is_the_typescripts_and_the_walkers() {
             // The TypeScript's route lets the document out when its controlled payload is the
             // document; the held rule admits exactly the bytes it was bound to.
             let open = vector["payload"] == "input" && vector["blocked"] == false;
-            assert_eq!(held.admits(text.as_bytes()), open, "{where_}");
+            assert_eq!(held.admits(RENDERED_REPORT_ROUTE_ID, text.as_bytes()), open, "{where_}");
             assert_eq!(held.text_sha256.as_bytes()[..], Sha256::digest(text.as_bytes())[..], "{where_}");
         }
     }
@@ -50,9 +51,19 @@ fn the_held_document_rule_is_the_typescripts_and_the_walkers() {
 fn the_control_binds_to_the_exact_bytes() {
     let text = b"<html><body>Invented report</body></html>";
     let held = control_held_document(text, &request(RENDERED_REPORT_ROUTE_ID, ExportContext::LocalPrivate, true, true)).unwrap();
-    assert!(held.admits(text));
-    assert!(!held.admits(b"<html><body>Invented report.</body></html>"));
-    assert!(!held.admits(b""));
+    assert!(held.admits(RENDERED_REPORT_ROUTE_ID, text));
+    assert!(!held.admits(RENDERED_REPORT_ROUTE_ID, b"<html><body>Invented report.</body></html>"));
+    assert!(!held.admits(RENDERED_REPORT_ROUTE_ID, b""));
+}
+
+#[test]
+fn a_decision_for_one_route_admits_nothing_on_another() {
+    let text = b"<html><body>Invented report</body></html>";
+    let held = control_held_document(text, &request(RENDERED_REPORT_ROUTE_ID, ExportContext::LocalPrivate, true, true)).unwrap();
+    assert!(held.admits(RENDERED_REPORT_ROUTE_ID, text));
+    for other in ["DREP-JSON-002", "DREP-PACKAGE-SAVE-009", "DOTH-CSV-011", ""] {
+        assert!(!held.admits(other, text), "{other}");
+    }
 }
 
 #[test]
@@ -61,11 +72,11 @@ fn the_context_and_intent_are_the_callers_and_never_the_documents() {
     let text = br#"{"local_private_intent": true, "explicit_local_private_intent": "explicit"}"#;
     let without = control_held_document(text, &request(RENDERED_REPORT_ROUTE_ID, ExportContext::LocalPrivate, false, true)).unwrap();
     assert!(without.controlled.blocked);
-    assert!(!without.admits(text));
+    assert!(!without.admits(RENDERED_REPORT_ROUTE_ID, text));
     let public = control_held_document(text, &request(RENDERED_REPORT_ROUTE_ID, ExportContext::PublicReport, false, true)).unwrap();
     assert!(public.controlled.blocked);
     let with = control_held_document(text, &request(RENDERED_REPORT_ROUTE_ID, ExportContext::LocalPrivate, true, true)).unwrap();
-    assert!(with.admits(text));
+    assert!(with.admits(RENDERED_REPORT_ROUTE_ID, text));
 }
 
 #[test]

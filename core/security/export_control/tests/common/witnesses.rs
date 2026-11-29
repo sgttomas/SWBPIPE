@@ -1,6 +1,7 @@
 //! Every committed report witness the vectors name, as a literal compile read. The vectors list
 //! them by path; `witness` refuses a path that is not here, so a witness added to the vitest
 //! fails until it is added here too.
+#![allow(dead_code)]
 
 const WITNESSES: &[(&str, &str)] = &[
     ("fixtures/reports/invented/report_standing_witnesses/pressure_3_gap_unresolved.render.json", include_str!("../../../../../fixtures/reports/invented/report_standing_witnesses/pressure_3_gap_unresolved.render.json")),
@@ -22,6 +23,10 @@ const WITNESSES: &[(&str, &str)] = &[
     ("fixtures/reports/invented/exact_report_package_requests/pressure_source_1.json", include_str!("../../../../../fixtures/reports/invented/exact_report_package_requests/pressure_source_1.json")),
     ("fixtures/reports/invented/user_release_exact/pressure_2_straight.json", include_str!("../../../../../fixtures/reports/invented/user_release_exact/pressure_2_straight.json")),
     ("fixtures/reports/invented/user_release_exact/pressure_source_1.json", include_str!("../../../../../fixtures/reports/invented/user_release_exact/pressure_source_1.json")),
+    ("fixtures/reports/invented/user_release_runner_refusal_request.json", include_str!("../../../../../fixtures/reports/invented/user_release_runner_refusal_request.json")),
+    ("fixtures/reports/invented/calculation_report_fixture.json", include_str!("../../../../../fixtures/reports/invented/calculation_report_fixture.json")),
+    // The model the runner refusal request was derived with.
+    ("fixtures/model_operations/precision_connected_ui_model.json", include_str!("../../../../../fixtures/model_operations/precision_connected_ui_model.json")),
 ];
 
 /// The committed witness at `path`, parsed.
@@ -30,6 +35,7 @@ pub fn witness(path: &str) -> serde_json::Value {
     serde_json::from_str(text).expect("committed JSON")
 }
 
-pub fn count() -> usize {
-    WITNESSES.len()
+/// Every compiled-in path.
+pub fn paths() -> Vec<&'static str> {
+    WITNESSES.iter().map(|(path, _)| *path).collect()
 }

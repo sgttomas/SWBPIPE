@@ -44,7 +44,29 @@ fn the_withheld_reasons_come_in_order() {
     assert_eq!(RouteRule.decide_summary(Content::Value(&redacted), &public, 4).unwrap().withheld_reason, Some(WithheldReason::LosslessMaterializationWithheld));
 }
 
-fn request_for_public() -> open_pipe_stress_export_control::RouteRequest<'static> {
+#[test]
+fn a_redaction_that_leaves_the_copy_unchanged_withholds_nothing() {
+    // The redaction marker as the content: the copy equals the content as decoded, so a route
+    // that is not lossless exposes it, as the TypeScript does, in every setting.
+    for payload in [json!("[REDACTED]"), json!({"note": "[REDACTED]"}), json!(["[REDACTED]"])] {
+        for (context, intent) in [
+            (ExportContext::PublicReport, false),
+            (ExportContext::PublicExample, false),
+            (ExportContext::SharedModel, false),
+            (ExportContext::DownstreamTool, false),
+            (ExportContext::LocalPrivate, true),
+            (ExportContext::LocalPrivate, false),
+        ] {
+            let request = request("DREP-IPC-003", context, intent, false);
+            let decided = RouteRule.decide_summary(Content::Value(&payload), &request, 4).unwrap();
+            assert_eq!(decided.withheld_reason, None, "{payload} {context} {intent}");
+            let controlled = control_route(Content::Value(&payload), &request, Records::All, true).unwrap();
+            assert!(!controlled.controlled_copy_differs, "{payload} {context} {intent}");
+        }
+    }
+}
+
+fn request_for_public() ->open_pipe_stress_export_control::RouteRequest<'static> {
     request("DREP-IPC-003", ExportContext::PublicReport, false, true)
 }
 

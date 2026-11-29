@@ -87,7 +87,7 @@ fn every_corpus_item_in_every_setting_is_decided_as_the_typescript_decides_it() 
         let id = case["case_id"].as_str().unwrap();
         assert_eq!(vector["case_id"], id);
         let item = case["item"].as_object().unwrap();
-        for ((context, local, release), expected) in item_settings.iter().zip(vector["classify"].as_array().unwrap()) {
+        for ((context, local, release), expected) in zip_exact(&item_settings, list(&vector["classify"], id), id) {
             let decided = classify_export_item(item, *context, *local, *release).unwrap();
             let row = json!([
                 decided.action.as_str(),
@@ -102,15 +102,16 @@ fn every_corpus_item_in_every_setting_is_decided_as_the_typescript_decides_it() 
             compared += 1;
         }
         let payload = json!({ "item": case["item"] });
-        for ((context, intent), expected) in route_settings.iter().zip(vector["route"].as_array().unwrap()) {
+        for ((context, intent), expected) in zip_exact(&route_settings, list(&vector["route"], id), id) {
             let controlled = control_all(&payload, "DREP-JSON-002", *context, *intent, false);
             assert_eq!(json!(sorted_lines(&controlled.records)), expected["decisions"], "{id} route {context} {intent}");
             assert_eq!(json!(controlled.blocked), expected["blocked"], "{id} route {context} {intent}");
             assert_eq!(json!(payload_kind(&controlled, &payload)), expected["payload"], "{id} route {context} {intent}");
+            assert_eq!(payload_digest(&controlled), expected["payload_sha256"], "{id} route {context} {intent}");
             compared += 1;
         }
         let model = json!({});
-        for (intent, expected) in [false, true].iter().zip(vector["user_release"].as_array().unwrap()) {
+        for (intent, expected) in zip_exact(&[false, true], list(&vector["user_release"], id), id) {
             let controlled =
                 control_user_released_report_package_request(Content::Value(&payload), Content::Value(&model), *intent, Records::All, true).unwrap();
             assert_eq!(json!(sorted_lines(&controlled.records)), expected["decisions"], "{id} user release {intent}");
@@ -246,7 +247,7 @@ fn every_statement_case_in_every_setting_gives_the_corpus_decisions_and_the_type
     let mut failures = Vec::new();
     for (case, vector) in cases.iter().zip(typescript) {
         assert_eq!(vector["case_id"], case.id.as_str());
-        for ((context, intent), expected) in route_settings.iter().zip(vector["route"].as_array().unwrap()) {
+        for ((context, intent), expected) in zip_exact(&route_settings, list(&vector["route"], &case.id), &case.id) {
             let where_ = format!("{} {context} {intent}", case.id);
             let controlled = control_all(&case.payload, route_id, *context, *intent, false);
             for difference in outcome_differences(&controlled, &case.payload, expected) {
@@ -311,14 +312,14 @@ fn every_statement_case_in_every_setting_gives_the_corpus_decisions_and_the_type
                 failures.push(format!("{where_}: a value reached the evidence"));
             }
         }
-        if let Some(release) = vector["user_release"].as_array() {
-            let model = json!({});
-            for (intent, expected) in [false, true].iter().zip(release) {
-                let controlled =
-                    control_user_released_report_package_request(Content::Value(&case.payload), Content::Value(&model), *intent, Records::All, true).unwrap();
-                for difference in outcome_differences(&controlled, &case.payload, expected) {
-                    failures.push(format!("{} user release {intent}: {difference}", case.id));
-                }
+        // Every case has its route-010 vectors, the root array included: a case without them
+        // fails here rather than being passed over.
+        let model = json!({});
+        for (intent, expected) in zip_exact(&[false, true], list(&vector["user_release"], &case.id), &case.id) {
+            let controlled =
+                control_user_released_report_package_request(Content::Value(&case.payload), Content::Value(&model), *intent, Records::All, true).unwrap();
+            for difference in outcome_differences(&controlled, &case.payload, expected) {
+                failures.push(format!("{} user release {intent}: {difference}", case.id));
             }
         }
     }

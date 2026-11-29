@@ -63,13 +63,33 @@ pub fn summary_value(controlled: &ControlledExport) -> Value {
     serde_json::to_value(controlled.summary).unwrap()
 }
 
-/// `null`, `input` (the controlled copy equals the input) or `other`, as the vectors write it.
+/// `null`, `input` (the controlled copy equals the input) or `other`, as the vectors write it:
+/// a null payload is `null` whatever the input, an admitted JSON null included.
 pub fn payload_kind(controlled: &ControlledExport, input: &Value) -> &'static str {
     match &controlled.payload {
-        None => "null",
-        Some(Value::Null) if !input.is_null() => "null",
+        None | Some(Value::Null) => "null",
         Some(payload) if payload == input => "input",
         Some(_) => "other",
+    }
+}
+
+/// The pairs of two lists that must be equally long; a length difference fails rather than
+/// leaving entries unpaired.
+pub fn zip_exact<'a, A, B>(left: &'a [A], right: &'a [B], what: &str) -> impl Iterator<Item = (&'a A, &'a B)> {
+    assert_eq!(left.len(), right.len(), "{what}: the lists differ in length");
+    left.iter().zip(right.iter())
+}
+
+pub fn list<'a>(value: &'a Value, what: &str) -> &'a Vec<Value> {
+    value.as_array().unwrap_or_else(|| panic!("{what} is not a list: {value}"))
+}
+
+/// The SHA-256 of the controlled payload's RFC 8785 canonical JSON, or null for a null payload,
+/// as the vectors write it.
+pub fn payload_digest(controlled: &ControlledExport) -> Value {
+    match &controlled.payload {
+        None | Some(Value::Null) => Value::Null,
+        Some(payload) => json!(format!("{:x}", Sha256::digest(open_pipe_stress_canonical_json::canonical_json(payload).as_bytes()))),
     }
 }
 
@@ -89,6 +109,7 @@ pub fn outcome_differences(controlled: &ControlledExport, input: &Value, vector:
     check("tally", tally_rows(&controlled.tally), &vector_tally(&vector["tally"]));
     check("decisions_sha256", json!(digest(&controlled.records)), &vector["decisions_sha256"]);
     check("payload", json!(payload_kind(controlled, input)), &vector["payload"]);
+    check("payload_sha256", payload_digest(controlled), &vector["payload_sha256"]);
     found
 }
 
@@ -98,7 +119,10 @@ pub fn control_all(input: &Value, route_id: &str, context: ExportContext, intent
         .expect("a decoded value is decided")
 }
 
-/// The JSON pointer of `segments` (each a member name).
+/// The value at `segments` (each a member name); a missing member fails.
 pub fn at<'a>(value: &'a Value, segments: &[Value]) -> &'a Value {
-    segments.iter().fold(value, |node, key| &node[key.as_str().expect("a member name")])
+    segments.iter().fold(value, |node, key| {
+        let key = key.as_str().expect("a member name");
+        node.get(key).unwrap_or_else(|| panic!("no member {key} on the way to {segments:?}"))
+    })
 }

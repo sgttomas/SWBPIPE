@@ -130,3 +130,4 @@ checks:
 - core/security/export_control/tests/held_document.rs
 - core/security/export_control/tests/stream.rs
 - core/security/export_control/tests/rule.rs
+- core/security/export_control/tests/source_walk.rs

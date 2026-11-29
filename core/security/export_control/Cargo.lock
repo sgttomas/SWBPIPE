@@ -91,6 +91,7 @@ version = "0.1.0"
 name = "open_pipe_stress_export_control"
 version = "0.1.0"
 dependencies = [
+ "open_pipe_stress_canonical_json",
  "open_pipe_stress_export_decision",
  "open_pipe_stress_result_document_stream",
  "open_pipe_stress_result_export",
