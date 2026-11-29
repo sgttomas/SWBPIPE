@@ -83,14 +83,38 @@ describe("the export check's decision in words", () => {
     expect(text(words)).not.toMatch(LOCAL_BOX);
   });
 
-  it("says why a package was not saved, and what a kept package holds", () => {
+  // Findings 7 and 8: the check's sentence says what the check found, never that a package exists
+  // (the save's outcome line says that), and states no count that does not apply.
+  it("says what the package check found, without saying a package was written", () => {
+    const kept = packageCheckWords(evidence({ blocked: false }));
+    expect(kept).toBe("Export check for a local report package: it may carry all 10 values, which include this project's private values; such a package is not for sharing.");
+    expect(kept).not.toMatch(/your local copy|holds|saved|written/);
     expect(packageCheckWords(evidence({ blocked: true, local_first: { reason_code: "LOCAL_PRIVATE_INTENT_REQUIRED", blocked: true } })))
-      .toBe("Report package not saved: a report package carries this project's own values, so it is saved only with “Include known private values in this local package” ticked.");
-    expect(packageCheckWords(evidence({ blocked: false })))
-      .toBe("Report package: the export check kept all 10 values for your local copy. It holds this project's private values and is not for sharing.");
+      .toBe("Export check for a local report package: a package carries this project's own values, so it is saved only with “Include known private values in this local package” ticked. Nothing was saved.");
     expect(packageCheckWords(evidence({ blocked: true, redacted_count: 3, materialization_withheld: true })))
-      .toBe("Report package not saved: 3 values would have been blanked, and a package is saved whole or not at all.");
-    expect(packageCheckWords(evidence({ blocked: true, blocking_count: 1 }))).toBe("Report package not saved: 1 value in it is of a kind no package may carry.");
+      .toBe("Export check for a local report package: 3 values would have had to be blanked, and a package is saved whole or not at all. Nothing was saved.");
+    expect(packageCheckWords(evidence({ blocked: true, blocking_count: 1 }))).toBe("Export check for a local report package: 1 value in it is of a kind no package may carry. Nothing was saved.");
+  });
+
+  it("names a closed package route by its reason, with no count of blanked values", () => {
+    const words = packageCheckWords(evidence({ blocked: true, local_first: { reason_code: "LOCAL_FIRST_ROUTE_UNKNOWN", blocked: true } }));
+    expect(words).toBe("Export check for a local report package: this package route is closed here (LOCAL_FIRST_ROUTE_UNKNOWN); the check's counts are under Details. Nothing was saved.");
+    expect(words).not.toMatch(/\d+ values? would/);
+    expect(packageCheckWords(evidence({ blocked: true }))).not.toMatch(/0 values/);
+  });
+
+  // Finding 6: DEL-08-01 REQ-019 names the act "user release", "user-released" or "release your
+  // project data", never "release" alone.
+  it("names the user release only in the words DEL-08-01 REQ-019 fixes", () => {
+    const words = [
+      ...renderWithheldWords(BLANKED_PUBLIC, "public_report", DESKTOP)!.lines,
+      packageCheckWords(evidence({ blocked: false })),
+      packageCheckWords(evidence({ blocked: true, redacted_count: 1, materialization_withheld: true }))
+    ].join(" ");
+    const bare = words.replace(/user release|user-released|release your project data/g, "").match(/\breleas\w*/gi);
+    expect(bare).toBeNull();
+    expect(words).toContain("release your project data");
+    expect(words).not.toMatch(/\b(issue|issued|approv\w*|accept\w*)\b/i);
   });
 
   // Finding 2: only the units a person sees in the report; codes, counts and flags are not units.

@@ -203,58 +203,82 @@ describe("solve progress panel", () => {
     expect(screen.getByTestId("solve-progress-details")).not.toHaveAttribute("open");
   });
 
-  // Review of #625, finding 3: one Escape closes one thing. The card takes an Escape only when it
-  // reaches the card; one pressed elsewhere (the Issues drawer's Close, a page) is the workspace's.
-  it("closes an ended card on an Escape that reaches it, never on one pressed elsewhere or while the job runs", () => {
+  // Review of #625, finding 3: one Escape does one thing, and the card is last in line. An Escape
+  // something else took (marked handled, as the workspace marks the one that closes a drawer or a
+  // page) leaves the card; one nothing else took closes it.
+  it("closes an ended card only on an Escape nothing else took, never while the job runs", () => {
     const running = progressSolveJob(startSolveJob(model, receipt), status({ state: "running" }));
     const view = renderRun(running);
     fireEvent.keyDown(screen.getByTestId("solve-progress-panel"), { key: "Escape" });
+    fireEvent.keyDown(document.body, { key: "Escape" });
     expect(screen.getByTestId("solve-progress-panel")).toBeInTheDocument();
     view.rerender(panel(failSolveJob(running, new Error("invented failure")), false));
-    // An Escape pressed outside the card, such as on a drawer's Close, leaves the card open.
     const drawerClose = document.createElement("button");
     document.body.append(drawerClose);
-    let reachedWindow = 0;
-    const onWindow = (event: KeyboardEvent) => { if (event.key === "Escape") reachedWindow += 1; };
-    window.addEventListener("keydown", onWindow);
+    const taker = (event: KeyboardEvent) => { if (event.target === drawerClose) event.preventDefault(); };
+    document.addEventListener("keydown", taker);
     fireEvent.keyDown(drawerClose, { key: "Escape" });
-    fireEvent.keyDown(window, { key: "Escape" });
     expect(screen.getByTestId("solve-progress-panel")).toBeInTheDocument();
-    // An Escape on the card's own Close closes it, and goes no further (no drawer or page closes with it).
-    fireEvent.keyDown(screen.getByTestId("solve-progress-close"), { key: "Escape" });
+    // A key meant for a field, or one while a dialog is open, is not the card's either.
+    const field = document.createElement("input");
+    const dialog = document.createElement("div");
+    dialog.setAttribute("aria-modal", "true");
+    document.body.append(field, dialog);
+    fireEvent.keyDown(field, { key: "Escape" });
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    expect(screen.getByTestId("solve-progress-panel")).toBeInTheDocument();
+    dialog.remove();
+    field.remove();
+    // Nothing else takes this one: the card closes, and focus that was not in it stays where it was.
+    drawerClose.focus();
+    fireEvent.keyDown(drawerClose.ownerDocument.body, { key: "Escape" });
     expect(screen.queryByTestId("solve-progress-panel")).toBeNull();
-    expect(reachedWindow).toBe(2);
-    window.removeEventListener("keydown", onWindow);
+    expect(document.activeElement).toBe(drawerClose);
+    document.removeEventListener("keydown", taker);
     drawerClose.remove();
   });
 
-  it("returns focus, once closed, to where it was before it entered the card, or to the toolbar's Run", () => {
-    const run = document.createElement("button");
-    run.dataset.testid = "toolbar-run";
+  it("closes on an Escape within the card, which goes no further", () => {
+    const running = progressSolveJob(startSolveJob(model, receipt), status({ state: "running" }));
+    const view = renderRun(running);
+    view.rerender(panel(failSolveJob(running, new Error("invented failure")), false));
+    let reachedWindow = 0;
+    const onWindow = (event: KeyboardEvent) => { if (event.key === "Escape") reachedWindow += 1; };
+    window.addEventListener("keydown", onWindow);
+    fireEvent.keyDown(screen.getByTestId("solve-progress-close"), { key: "Escape" });
+    expect(screen.queryByTestId("solve-progress-panel")).toBeNull();
+    expect(reachedWindow).toBe(0);
+    window.removeEventListener("keydown", onWindow);
+  });
+
+  it("returns focus that was inside it to where it was before, else to the current stage's rail button, never the page's body", () => {
+    const rail = document.createElement("button");
+    rail.dataset.testid = "rail-stage-model";
+    rail.setAttribute("aria-current", "page");
     const before = document.createElement("button");
-    document.body.append(run, before);
+    document.body.append(rail, before);
     const running = progressSolveJob(startSolveJob(model, receipt), status({ state: "running" }));
     const view = renderRun(running);
     view.rerender(panel(failSolveJob(running, new Error("invented failure")), false));
     before.focus();
     const close = screen.getByTestId("solve-progress-close");
-    fireEvent.focus(close, { relatedTarget: before });
     close.focus();
     fireEvent.keyDown(close, { key: "Escape" });
     expect(screen.queryByTestId("solve-progress-panel")).toBeNull();
     expect(document.activeElement).toBe(before);
-    // Where the earlier place is gone, focus goes to the toolbar's Run, never to the page's body.
+    // Where the earlier place is gone, focus goes to the current stage's rail button.
     view.rerender(panel(failSolveJob(running, new Error("invented failure")), true));
     view.rerender(panel(startSolveJob(model, { ...receipt, job_id: "backend-solve-job-34" }), true));
     view.rerender(panel(failSolveJob(startSolveJob(model, { ...receipt, job_id: "backend-solve-job-34" }), new Error("invented second failure")), false));
     const gone = document.createElement("button");
     document.body.append(gone);
     const again = screen.getByTestId("solve-progress-close");
-    fireEvent.focus(again, { relatedTarget: gone });
+    gone.focus();
+    again.focus();
     gone.remove();
     fireEvent.click(again);
-    expect(document.activeElement).toBe(run);
-    run.remove();
+    expect(document.activeElement).toBe(rail);
+    rail.remove();
     before.remove();
   });
 

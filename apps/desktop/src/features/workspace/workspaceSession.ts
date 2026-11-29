@@ -886,6 +886,9 @@ export function useWorkspaceSession() {
   }, [routingPanelActive]);
   const shellNowRef = useRef({ location: shellNow, view: stageViewNow, stageSurface });
   shellNowRef.current = { location: shellNow, view: stageViewNow, stageSurface };
+  // Whether the workspace's Escape closes something: a page, the Issues drawer, a menu or an armed tool.
+  const workspaceEscapeClosesRef = useRef(false);
+  workspaceEscapeClosesRef.current = Boolean(shellNow.page || openMenu || armedCreationTool || issuesDrawerOpen);
   const pageReturnFocusRef = useRef<HTMLElement | null>(null);
   const previousPageRef = useRef(shellNow.page);
   useLayoutEffect(() => {
@@ -5686,6 +5689,9 @@ export function useWorkspaceSession() {
         inspectorToggleRef.current?.focus();
         return;
       }
+      // One Escape does one thing: when it closes something here, the key is marked taken, so a
+      // surface later in line (the ended solve card, DEL-07-07) does not act on it as well.
+      if (workspaceEscapeClosesRef.current) event.preventDefault();
       viewportViewCommandRef.current?.({ type: "cancel-box-selection" });
       setOpenMenu(null);
       setArmedCreationTool(null);

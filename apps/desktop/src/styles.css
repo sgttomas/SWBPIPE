@@ -1855,6 +1855,10 @@ fieldset.viewport-intent-controls {
 /* The package row: its tick box and its two buttons wrap as a row, so no button is squeezed to a
    column three lines tall. */
 .report-actions[data-testid="report-package-controls"] { display: flex; flex-wrap: wrap; }
+/* The report panel's lines of identifiers and hashes (a package save's receipt, the render's hash)
+   wrap at any character rather than run past the panel's edge. */
+.rendered-report-panel .report-list > span,
+[data-testid="report-package-save-status"] > span { min-width: 0; overflow-wrap: anywhere; }
 /* A notice of the Report page (what a package leaves out, a source that cannot be packaged) runs
    across the page above the two report columns instead of taking a column of its own. */
 .workspace-dock-section[data-testid="workspace-section-report"] > [data-testid="report-comparison-package-notice"],
@@ -4744,7 +4748,9 @@ body { min-width: 760px; min-height: 540px; }
   box-shadow: var(--elevation-2);
   font-size: var(--type-size-chip);
 }
-.solve-progress-panel.finished { width: min(340px, calc(100vw - 2 * var(--space-5))); max-height: min(50vh, 420px); }
+/* An ended card is short enough, even with its Details open (its body then scrolls), to clear the
+   foot of the Key results card above it at the product's window sizes. */
+.solve-progress-panel.finished { width: min(340px, calc(100vw - 2 * var(--space-5))); max-height: min(30vh, 280px); }
 .solve-progress-header { display: flex; flex: none; align-items: center; gap: var(--space-3); }
 .solve-progress-header h2 { flex: none; margin: 0; font-size: var(--type-size-caption); }
 .solve-progress-job { flex: none; color: var(--ui-muted); overflow-wrap: anywhere; }

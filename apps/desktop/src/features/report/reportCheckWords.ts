@@ -79,7 +79,7 @@ export function renderWithheldWords(
       steps.push(`To render a copy for your own review, tick “${LOCAL_PRIVATE_RENDER_CHOICE}” and render again. That copy carries this project's values and is not for sharing.`);
     }
     if (offers.renderer && offers.shareablePackage) {
-      steps.push("To give a report to someone else, use Save Shareable Report Package…, where you release this project's data for that one package; it says there whether it can.");
+      steps.push("To give a report to someone else, use Save Shareable Report Package…: there you can release your project data for that one report package (a user release), and it says whether this result can be.");
     }
     return {
       lines: [
@@ -101,20 +101,33 @@ export function renderWithheldWords(
   return { lines: [`Not rendered: the export check withheld this report. ${notSent}`, ...noRenderer] };
 }
 
-/** What the window says of the local report package's export check, after a save was asked for. */
+/**
+ * What the window says of the local report package's export check, after a save was asked for.
+ * It says what the check found for a package, never that a package exists: the check runs before
+ * the save chooser opens, so a cancelled or unavailable save follows a passing check, and the
+ * save's own outcome line says whether a package was written.
+ */
 export function packageCheckWords(evidence: ControlledRouteEvidence): string {
   const summary = evidence.summary;
+  const head = "Export check for a local report package:";
   if (!evidence.blocked) {
-    return `Report package: the export check kept all ${valuesWord(summary.decision_count)} for your local copy. It holds this project's private values and is not for sharing.`;
+    return `${head} it may carry all ${valuesWord(summary.decision_count)}, which include this project's private values; such a package is not for sharing.`;
   }
+  const notSaved = "Nothing was saved.";
   if (summary.local_first?.reason_code === "LOCAL_PRIVATE_INTENT_REQUIRED") {
-    return `Report package not saved: a report package carries this project's own values, so it is saved only with “${LOCAL_PRIVATE_PACKAGE_CHOICE}” ticked.`;
+    return `${head} a package carries this project's own values, so it is saved only with “${LOCAL_PRIVATE_PACKAGE_CHOICE}” ticked. ${notSaved}`;
+  }
+  if (summary.local_first?.blocked) {
+    return `${head} this package route is closed here (${summary.local_first.reason_code}); the check's counts are under Details. ${notSaved}`;
   }
   if (summary.blocking_count > 0) {
-    return `Report package not saved: ${valuesWord(summary.blocking_count)} in it ${summary.blocking_count === 1 ? "is" : "are"} of a kind no package may carry.`;
+    return `${head} ${valuesWord(summary.blocking_count)} in it ${summary.blocking_count === 1 ? "is" : "are"} of a kind no package may carry. ${notSaved}`;
   }
   const blanked = summary.redacted_count + summary.omitted_count;
-  return `Report package not saved: ${valuesWord(blanked)} would have been blanked, and a package is saved whole or not at all.`;
+  if (blanked > 0) {
+    return `${head} ${valuesWord(blanked)} would have had to be blanked, and a package is saved whole or not at all. ${notSaved}`;
+  }
+  return `${head} the check withheld the package; its counts are under Details. ${notSaved}`;
 }
 
 /** Result "units" that name a kind of value (a code, a count, a flag), not a unit of measure. */
