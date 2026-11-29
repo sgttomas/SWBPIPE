@@ -265,7 +265,11 @@ test("blank load/reference model: author support motion, a thermal state and a m
   await ensureInspectorExpanded(page);
   const propertiesTab = page.getByTestId("property-inspector").getByRole("tab", { name: "Properties", exact: true });
   if (await propertiesTab.getAttribute("aria-selected") !== "true") await propertiesTab.click();
+  // The material's constitutive inputs sit in its closed "Temperature-dependent
+  // properties" line, which opens in place (the inspector at rest, PR 556).
+  await openLoadsDisclosure(page.getByTestId("property-inspector"), "inspector-temperature-details");
   const constitutive = page.getByRole("region", { name: "Exact material constitutive inputs", exact: true });
+  await expect(constitutive).toBeVisible();
   await constitutive.getByLabel("Constitutive basis", { exact: true }).selectOption("homogeneous_isotropic_E_nu_v1");
   await constitutive.getByLabel("Elastic modulus E value", { exact: true }).fill("200000000000");
   await constitutive.getByLabel("Elastic modulus E unit", { exact: true }).fill("Pa");
