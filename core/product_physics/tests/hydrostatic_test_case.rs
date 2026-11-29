@@ -17,17 +17,12 @@
 //! floor of 1e-9 times the row family's scale (w·a for forces, w·a² for
 //! moments, δ₀ for displacements, p for stresses) near zero.
 //!
-//! Known product finding, not fitted: the product does not apply a variable
-//! spring hanger's cold load (SPRING_HANGER_LOAD_NOT_APPLIED_AS_PRELOAD; its
-//! entered loads are review evidence). The references apply it (DEL-04-03
-//! REQ-014). The rows of the cases with an acting (not held) variable spring
-//! therefore disagree and are listed in `COLD_LOAD_CASES`: the test asserts the
-//! product's own warning there and compares the rows the cold load cannot
-//! move (axial reaction and the Lamé stresses). Holding the variable spring
-//! removes its cold load from the system, so its held cases are compared in
-//! full. The skip is removed when the variable spring preload law (DEL-04-11
-//! REQ-014, DEL-04-03 REQ-014) lands, and those rows then become part of that
-//! change's evidence.
+//! The references apply a variable spring hanger's cold load (DEL-04-03
+//! REQ-014), as the product does under the preload law (DEL-04-11 REQ-014), so
+//! the cases with an acting (not held) variable spring, HT-2S-VSPRING-NONE,
+//! HT-4S-ORDINARY and HT-4S-TEST-NONE, are compared in full like every other
+//! case, with their negative controls and their force and moment balance.
+//! Holding the variable spring removes its rate and cold load from the case.
 use open_pipe_stress_product_physics::self_weight::{generate_self_weight_operations, SelfWeightGravity, SelfWeightRequest, MANUAL_OVERRIDE_METHOD};
 use open_pipe_stress_product_physics::{run_linear_static_preview_value_with_mode, LinearStaticPreviewRequest, PreviewModel, PreviewSolverMode};
 use serde_json::{json, Value};
@@ -43,9 +38,6 @@ const RELATIVE: f64 = 1.0e-9;
 const PROV: &str = "invented hydrostatic test reference input; not library, catalog or code data";
 const SET: &str = "cs:test";
 const KEY: &str = "HYDRO";
-/// The cases whose acting variable spring carries a cold load the product does
-/// not apply (see the module comment).
-const COLD_LOAD_CASES: [&str; 3] = ["HT-2S-VSPRING-NONE", "HT-4S-ORDINARY", "HT-4S-TEST-NONE"];
 
 fn refs() -> Value {
     serde_json::from_str(REFERENCES).expect("references.json parses")
@@ -318,10 +310,6 @@ fn scale_of(reference: &Value, row: &Value, built: &Built) -> f64 {
     }
 }
 
-fn vertical(row_id: &str) -> bool {
-    row_id.ends_with(".fz") || row_id.ends_with(".uz")
-}
-
 // ------------------------------------------------------------------ the comparison
 
 /// Every row of every case, in both solver modes; every negative control fails;
@@ -336,28 +324,26 @@ fn every_reference_case_reproduces_its_rows_in_both_modes() {
             let out = solved(&model, mode, &doc);
             for reference in &cases {
                 let id = reference["id"].as_str().unwrap();
-                let cold = COLD_LOAD_CASES.contains(&id);
-                if cold {
-                    assert!(out["diagnostics"].as_array().unwrap().iter().any(|d| d["code"] == "SPRING_HANGER_LOAD_NOT_APPLIED_AS_PRELOAD"),
-                        "{id}: the product states that the cold load is not applied");
-                }
+                // The largest difference relative to the criterion's own measure,
+                // |obs - exp| / max(|exp|, scale), reported for the record.
+                let mut largest = (0.0_f64, String::new());
                 for row in reference["rows"].as_array().unwrap() {
                     let row_id = row["id"].as_str().unwrap();
-                    if cold && vertical(row_id) {
-                        continue;
-                    }
                     let expected = row["value"].as_f64().unwrap();
                     let scale = scale_of(reference, row, &built);
                     for observed in observe(&out, id, row_id) {
                         assert!(close(observed, expected, scale), "{doc} {mode:?} {id} {row_id}: observed {observed:e}, expected {expected:e}");
+                        let relative = (observed - expected).abs() / expected.abs().max(scale);
+                        if relative > largest.0 { largest = (relative, row_id.to_string()); }
                         compared += 1;
                     }
                 }
+                eprintln!("{doc} {mode:?} {id}: largest relative difference {:.3e} ({})", largest.0, largest.1);
                 // Each negative control is a wrong outcome the result must not show.
                 for control in reference["negative_controls"].as_array().unwrap() {
                     let differs = control["rows"].as_array().unwrap().iter().filter(|row| {
                         let row_id = row["id"].as_str().unwrap();
-                        row_id != "weight_per_length" && !(cold && vertical(row_id))
+                        row_id != "weight_per_length"
                     }).any(|row| {
                         let row_id = row["id"].as_str().unwrap();
                         let scale = scale_of(reference, row, &built);
@@ -365,14 +351,14 @@ fn every_reference_case_reproduces_its_rows_in_both_modes() {
                     });
                     assert!(differs, "{id}: negative control {} is indistinguishable from the result", control["id"]);
                 }
-                mark_and_balance(&out, reference, &built, cold);
+                mark_and_balance(&out, reference, &built);
             }
         }
     }
     assert!(compared > 300, "compared {compared} values");
 }
 
-fn mark_and_balance(out: &Value, reference: &Value, built: &Built, cold: bool) {
+fn mark_and_balance(out: &Value, reference: &Value, built: &Built) {
     let id = reference["id"].as_str().unwrap();
     let expected = &reference["expected_outcome"];
     let evidence = exact_case(out, id);
@@ -429,9 +415,6 @@ fn mark_and_balance(out: &Value, reference: &Value, built: &Built, cold: bool) {
             assert!(close(fz, frozen["value"].as_f64().unwrap(), scale_of(reference, frozen, built)), "{id}: {support} Fz {fz}");
         }
     }
-    if cold {
-        return;
-    }
     // Support force and moment balance against the case's own weight (exit
     // criterion 2): ΣF_z = w·L and Σ x·F_z = w·L²/2 about node:a.
     let w = reference["weight_per_length"]["value"].as_f64().unwrap();
@@ -444,6 +427,80 @@ fn mark_and_balance(out: &Value, reference: &Value, built: &Built, cold: bool) {
     }
     assert!(close(force, w * length, w * length), "{id}: ΣFz {force} against w·L {}", w * length);
     assert!(close(moment, w * length * length / 2.0, w * length * length), "{id}: ΣxFz {moment}");
+}
+
+/// DEL-04-11 REQ-014 with DEL-05-01 REQ-014: in a test case that holds the springs, each
+/// held variable spring is a rigid restraint (zero vertical displacement at its node),
+/// publishes no applied-load row and draws no cold-load statement for that case; in the
+/// same document's case that does not hold it, its cold load is applied and published.
+#[test]
+fn a_held_variable_spring_is_rigid_with_no_cold_load_and_an_acting_one_applies_it() {
+    const APPLIED: &str = "variable_spring_hanger_applied_load";
+    const NOT_APPLIED: &str = "SPRING_HANGER_COLD_LOAD_NOT_APPLIED";
+    let mut held_seen = 0;
+    for (doc, (model, _, cases)) in documents() {
+        let springs: Vec<(String, String)> = model["supports"].as_array().unwrap().iter()
+            .filter(|s| s["family"] == "variable_spring_hanger")
+            .map(|s| (s["id"].as_str().unwrap().to_string(), s["node"].as_str().unwrap().to_string())).collect();
+        if springs.is_empty() { continue; }
+        for mode in MODES {
+            let out = solved(&model, mode, &doc);
+            for reference in &cases {
+                let id = reference["id"].as_str().unwrap();
+                let holds = reference["expected_outcome"]["held_supports_choice"] == "springs_and_constant_effort";
+                let statements: Vec<&Value> = out["diagnostics"].as_array().unwrap().iter()
+                    .filter(|d| d["code"] == NOT_APPLIED && d["affected_refs"].as_array().unwrap().iter().any(|r| r == id)).collect();
+                assert!(statements.is_empty(), "{doc} {mode:?} {id}: {statements:#?}");
+                for (support, node) in &springs {
+                    let applied = case_rows(&out, id).filter(|row| row["kind"] == APPLIED && row["entity_ref"] == support.as_str()).count();
+                    if holds {
+                        let uz: Vec<f64> = case_rows(&out, id).filter(|row| row["kind"] == "global_nodal_displacement_z" && row["entity_ref"] == node.as_str()).map(si).collect();
+                        assert_eq!(uz, vec![0.0], "{doc} {mode:?} {id}: held {support} is rigid at {node}");
+                        assert_eq!(applied, 0, "{doc} {mode:?} {id}: held {support} publishes no applied load");
+                        held_seen += 1;
+                    } else {
+                        assert_eq!(applied, 1, "{doc} {mode:?} {id}: acting {support} publishes its applied load");
+                    }
+                }
+            }
+        }
+    }
+    assert!(held_seen > 0, "a held variable spring was examined");
+}
+
+/// The document-level review rows of a variable spring (its stiffness and its cold load)
+/// say nothing a held case contradicts: in a document with a case that holds it, each
+/// names the held cases and neither says the rate or the cold load acts in every case.
+#[test]
+fn a_held_variable_springs_review_rows_name_the_cases_that_hold_it() {
+    let mut examined = 0;
+    for (doc, (model, _, cases)) in documents() {
+        let held: Vec<&str> = cases.iter().filter(|r| r["expected_outcome"]["held_supports_choice"] == "springs_and_constant_effort")
+            .map(|r| r["id"].as_str().unwrap()).collect();
+        let springs: Vec<&str> = model["supports"].as_array().unwrap().iter()
+            .filter(|s| s["family"] == "variable_spring_hanger").map(|s| s["id"].as_str().unwrap()).collect();
+        if held.is_empty() || springs.is_empty() { continue; }
+        let out = solved(&model, MODES[0], &doc);
+        for support in springs {
+            for field in ["stiffness", "cold-load"] {
+                let row = rows(&out).iter().find(|r| r["kind"] == "spring_hanger_user_input_review" && r["entity_ref"] == support
+                    && r["id"].as_str().unwrap().ends_with(&format!(":{field}"))).unwrap_or_else(|| panic!("{doc}: {support} {field} review row"));
+                let sign = row["metadata"]["sign_convention"].as_str().unwrap();
+                let basis = row["metadata"]["basis"].as_str().unwrap();
+                assert!(!sign.contains("in every load case"), "{doc} {support} {field}: {sign}");
+                if held.len() == cases.len() {
+                    assert!(sign.contains("every load case holds the support as a rigid restraint"), "{doc} {support} {field}: {sign}");
+                    assert!(basis.contains("mechanics_consumption=held_in_every_load_case;"), "{doc} {support} {field}: {basis}");
+                } else {
+                    for id in &held {
+                        assert!(sign.contains(id) && basis.contains(&format!("except_held_cases:")) && basis.contains(id), "{doc} {support} {field}: {sign} | {basis}");
+                    }
+                }
+                examined += 1;
+            }
+        }
+    }
+    assert!(examined > 0, "a document with a held variable spring was examined");
 }
 
 /// Every support identity published in the case's rows, with its node's x.
@@ -577,7 +634,7 @@ fn the_held_four_span_case_solves_on_a_load_state_twin() {
             });
             assert!(differs, "twin {id}: negative control {} is indistinguishable from the result", control["id"]);
         }
-        mark_and_balance(&out, &held, &built, false);
+        mark_and_balance(&out, &held, &built);
         // The ledger takes each pipe's generated self-weight once, at factor 1,
         // with the test contents in it. Its authored magnitude is the one the
         // document stores, with the section's own contents; its applied

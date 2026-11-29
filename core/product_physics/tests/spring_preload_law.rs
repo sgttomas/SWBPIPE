@@ -1,7 +1,7 @@
 //! Targeted regressions for the variable spring preload (DEL-04-11 REQ-014,
 //! AC-014): the combination gate, a spring beside a nonlinear support, the
 //! not-applied diagnostic, the installed-load warning, the retired warning's
-//! absence and the test-condition refusal with a spring in the model (the
+//! absence, the pressure-free refusal of a test condition with a spring in the model (the
 //! retained sub-route's decline, with its reason, is in
 //! `src/spring_preload_tests.rs`). Models are the preload reference's P-A
 //! (`validation/references/hanger_sizing/preload.json`); where no frozen value
@@ -165,20 +165,25 @@ fn an_installed_load_that_differs_from_the_cold_load_warns_and_nothing_else_does
     }
 }
 
+/// DEL-05-01 REQ-014 (pull request 478): a hydrostatic test case is solved on the exact
+/// pressure route only, so on the pressure-free route its test condition is refused by
+/// name before any solve, with a variable spring in the model as without one. That a
+/// test case holding the springs solves them rigid, with no applied-load row and no
+/// cold-load statement, is shown on the frozen hydrostatic references
+/// (`hydrostatic_test_case::a_held_variable_spring_is_rigid_with_no_cold_load_and_an_acting_one_applies_it`):
+/// a test case needs a stated pressure region and test contents, which P-A does not author.
 #[test]
-fn a_test_condition_case_is_still_refused_before_any_solve_with_a_spring_in_the_model() {
-    for route in ROUTES {
-        for mode in MODES {
-            let what = format!("test condition {route:?} {mode:?}");
-            let mut doc = pa("PA-WT", route);
-            doc["model"]["load_cases"][0]["test_condition"] = json!({"kind": "hydrostatic", "held_supports": "springs_and_constant_effort"});
-            let envelope = solve(&doc, mode);
-            assert_ne!(envelope["status"]["mechanics"], "MECHANICS_SOLVED", "{what}");
-            let refused = diagnostics(&envelope, "LOAD_CASE_TEST_CONDITION_UNSUPPORTED");
-            assert_eq!(refused.len(), 1, "{what}: {:#?}", envelope["diagnostics"]);
-            assert_eq!(refused[0]["severity"], "blocking", "{what}");
-            assert!(envelope["results"].as_array().is_none_or(|r| r.is_empty()), "{what}: a refused document publishes no row");
-        }
+fn a_test_condition_with_a_spring_in_the_model_is_refused_on_the_pressure_free_route() {
+    for mode in MODES {
+        let what = format!("test condition PressureFree {mode:?}");
+        let mut doc = pa("PA-WT", Route::PressureFree);
+        doc["model"]["load_cases"][0]["test_condition"] = json!({"kind": "hydrostatic", "held_supports": "springs_and_constant_effort"});
+        let envelope = solve(&doc, mode);
+        assert_ne!(envelope["status"]["mechanics"], "MECHANICS_SOLVED", "{what}");
+        let refused = diagnostics(&envelope, "LOAD_CASE_TEST_CONDITION_PRESSURE_FREE");
+        assert_eq!(refused.len(), 1, "{what}: {:#?}", envelope["diagnostics"]);
+        assert_eq!(refused[0]["severity"], "blocking", "{what}");
+        assert!(envelope["results"].as_array().is_none_or(|r| r.is_empty()), "{what}: a refused document publishes no row");
     }
 }
 
