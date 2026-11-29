@@ -1134,7 +1134,7 @@
     // reopened (Discard gives up the drafted row), a node coordinate queued, then Apply pressed and Quit asked at
     // once. The prompt first names the queued change; when the apply lands, the same prompt, still open, names
     // the model's unsaved edits instead.
-    await journey.step("reopen-saved", "The saved demonstration reopened from the Project page; Discard gives up the drafted row", async () => {
+    await journey.step("reopen-saved", "The saved project reopened from the Project page; Discard gives up the drafted row", async () => {
       await showSection("project");
       await waitFor("the saved row", () => byTestId(`project-saved-open-${saved}`), T.ui);
       await press(`project-saved-open-${saved}`);
