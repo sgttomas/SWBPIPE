@@ -1059,16 +1059,21 @@ def overlay_supports(source: str) -> dict[str, dict]:
         records[key] = record
     return records
 INTERIM_CLAUSE = re.compile(r"; in the fixture an interim linear `(\w+)` ([UR][XYZ](?:, [UR][XYZ])*) \(§10\)$")
-# A quantity the Data column states: a number and its complete unit token, up to a space, `;`, `,` or a parenthesis.
-# The unit is compared as written (after the kN to N scale): `40 kN/mm` is not `40 kN/m`, and a unit outside SCALE
-# is reported as unrecognised, never matched by a prefix.
-QUANTITY = r"([\d.]+ [^\s;,()]+)"
+# A quantity the Data column states: everything from its label to the field's delimiter (the end of the cell, `;`,
+# `,`, or a space before a parenthesis). That text must be exactly a number, one space and one unit token; any other
+# text, a compound unit written with spaces (`7.1 kN / m`, `7.1 kN m`) or two spaces included, is reported as unparsed.
+# The unit is compared as written (after the kN to N scale): `40 kN/mm` is not `40 kN/m`, and a unit outside SCALE is
+# reported as unrecognised, never matched by a prefix.
+QUANTITY = r"(.*?)(?=$|;|,| \()"
 SCALE = {"kN": ("N", 1000), "kN/m": ("N/m", 1000), "N": ("N", 1), "N/m": ("N/m", 1), "mm": ("mm", 1), "m": ("m", 1)}
 HANGER_FAMILIES = ("variable_spring_hanger", "constant_effort_support")
 
 
-def stated_quantity(text: str) -> tuple[float, str]:
-    value, unit = text.strip().split(" ")
+def stated_quantity(text: str) -> tuple[float | None, str]:
+    found = re.fullmatch(r"(\d+(?:\.\d+)?) ([^\s;,()]+)", text)
+    if not found:
+        return None, f"unparsed quantity {text!r}"
+    value, unit = found.groups()
     if unit not in SCALE:
         return float(Decimal(value)), f"unrecognised unit {unit!r}"
     target, factor = SCALE[unit]
@@ -1130,10 +1135,11 @@ def stated_support(row: dict[str, str], conventions: dict) -> dict:
         gap = _search(r"gap " + QUANTITY, rest, stated_quantity)
         if gap:
             nonlinear["gap"] = gap
-        mu = re.search(r"μ ([\d.]+)(?: ([^\s;,()]+))?", rest)  # dimensionless: any unit token is unrecognised
+        mu = re.search(r"μ " + QUANTITY, rest)  # dimensionless: the text must be the number alone
         if mu:
-            nonlinear["friction_coefficient"] = (float(mu.group(1)), f"unrecognised unit {mu.group(2)!r}"
-                                                 if mu.group(2) else "none")
+            plain = re.fullmatch(r"\d+(?:\.\d+)?", mu.group(1))
+            nonlinear["friction_coefficient"] = ((float(mu.group(1)), "none") if plain else
+                                                 (None, f"unparsed coefficient {mu.group(1)!r}"))
         source = re.search(r"normal reaction from (RS-[\w]+) (U[XYZ])", rest)
         if source:
             nonlinear["normal_reaction_source"] = {"support_ref": f"support:{source.group(1)}", "dof": source.group(2)}
@@ -1150,7 +1156,8 @@ def held_support(record: dict) -> dict:
             return quantity
         if quantity["unit"] == "none":
             return float(quantity["value"]), "none"
-        return stated_quantity(f"{quantity['value']} {quantity['unit']}")
+        target, factor = SCALE[quantity["unit"]]
+        return float(Decimal(str(quantity["value"])) * factor), target
 
     out = copy.deepcopy(record)
     hanger = out.get("hanger")
@@ -2010,7 +2017,15 @@ def test_a_changed_support_against_section_6_is_caught():
                                                    "closes on positive displacement, gap 5 m"),
                                           "RS-G1: states", "the S6 overlay enters"),
         "RS-FR1's μ with a unit in the table": (in_table("μ 0.30 (invented)", "μ 0.30 kN (invented)"),
-                                                "RS-FR1: states", "unrecognised unit 'kN'"),
+                                                "RS-FR1: states", "unparsed coefficient '0.30 kN'"),
+        "RS-FR1's μ with two spaces and a unit in the table": (in_table("μ 0.30 (invented)", "μ 0.30  kN (invented)"),
+                                                               "RS-FR1: states", "unparsed coefficient"),
+        "RS-VS1's hot load as `7.1 kN / m` in the table": (in_table("hot load 7.1 kN, travel", "hot load 7.1 kN / m, travel"),
+                                                           "RS-VS1: states", "unparsed quantity '7.1 kN / m'"),
+        "RS-VS1's hot load as `7.1 kN m` in the table": (in_table("hot load 7.1 kN, travel", "hot load 7.1 kN m, travel"),
+                                                         "RS-VS1: states", "unparsed quantity '7.1 kN m'"),
+        "RS-VS1's hot load with two spaces in the table": (in_table("hot load 7.1 kN, travel", "hot load 7.1  kN, travel"),
+                                                           "RS-VS1: states", "unparsed quantity"),
         "a hanger load record with an extra key in the fixture": (fixture_change(setter(
             ["support:RS-VS1", "hanger", "hot_load", "basis"], "x")), "RS-VS1: states"),
         "the no-direction sentence dropped from §6": (in_table(
