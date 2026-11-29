@@ -148,18 +148,37 @@ export const JOURNEYS = Object.freeze({
     // Copies of the store the driver has the app write at these moments (driver.js storeCopy), read after the launch
     // for whether the stored run's texts are still the placed ones (storedRunEvidence).
     store_copies: ["after-open", "after-save"]
+  },
+  "save-and-reopen": {
+    number: 26, title: "Save, reopen and quit (launched app): the demonstration model solved and saved as a local project, a blank project made, the saved project reopened from the Project page, File > Open Local Project…, then a save and a Quit with a drafted run sheet row",
+    use_case: "DEL-07-06 AC-007 Save, close and resume, in part: a saved project reopened within one launch, and what Quit says of drafted work; no reopen after a quit and no autosave recovery"
+  },
+  "save-and-reopen-reference": {
+    number: 27, title: "Save, reopen and quit on the reference system (launched app): as save-and-reopen, from the reference system opened as a model document",
+    use_case: "DEL-07-06 AC-007 Save, close and resume, in part: the solved reference system saved and reopened within one launch, and what Quit says of drafted work; no reopen after a quit and no autosave recovery",
+    place: [{ key: "model", at: "chooser/models/reference_system.json", from: "fixtures/reference_system/reference_system.json" }],
+    open: { by: "model-document", file: "model" },
+    timeouts: { solve: 45 * 60 * 1000 }, launch_ms: 75 * 60 * 1000
   }
 });
 export const DEFAULT_JOURNEYS = Object.freeze(["solve-and-results", "report", "exports"]);
 // Named alone: its solve is long, as evidence-journeys.mjs keeps it apart.
-export const SEPARATE_JOURNEYS = Object.freeze(["reference-system"]);
+export const SEPARATE_JOURNEYS = Object.freeze(["reference-system", "save-and-reopen-reference"]);
 
-/** The command line: { buildOnly, journeys, out, showWindow } or { error }. --build-only takes nothing else. */
+/** The cargo profile a bound build was made in, read from the command its binding record keeps. */
+export const buildProfile = (command) => (Array.isArray(command) && command.includes("--release") ? "release" : "debug");
+
+/** The command line: { buildOnly, journeys, out, showWindow } or { error }. --build-only takes --release and nothing else. */
 export function parseArguments(argv, { defaultOut = path.join(walkthrough, "output") } = {}) {
-  const options = { buildOnly: false, journeys: null, out: null, showWindow: false };
+  const options = { buildOnly: false, journeys: null, out: null, showWindow: false, release: false };
   for (let index = 0; index < argv.length; index += 1) {
     const name = argv[index];
     if (name === "--build-only") { options.buildOnly = true; continue; }
+    if (name === "--release") {
+      if (options.release) return { error: `${name} is given twice` };
+      options.release = true;
+      continue;
+    }
     if (name === "--show-window") {
       if (options.showWindow) return { error: `${name} is given twice` };
       options.showWindow = true;
@@ -175,8 +194,9 @@ export function parseArguments(argv, { defaultOut = path.join(walkthrough, "outp
   }
   if (options.buildOnly) {
     if (options.journeys !== null || options.out !== null || options.showWindow) return { error: "--build-only builds and binds the app and takes no journey, output folder or --show-window" };
-    return { buildOnly: true, journeys: [], out: null, showWindow: false };
+    return { buildOnly: true, journeys: [], out: null, showWindow: false, ...(options.release ? { release: true } : {}) };
   }
+  if (options.release) return { error: "--release is given with --build-only: a launch runs the build that is bound, in the profile it was built in" };
   const journeys = options.journeys ?? [...DEFAULT_JOURNEYS];
   const unknown = journeys.filter((item) => !Object.hasOwn(JOURNEYS, item));
   if (journeys.length === 0 || unknown.length > 0) return { error: `choose --journey with one or more of ${DEFAULT_JOURNEYS.join(", ")} (or ${SEPARATE_JOURNEYS.join(", ")} alone)${unknown.length ? `; unknown: ${unknown.join(", ")}` : ""}` };
@@ -998,6 +1018,10 @@ async function main() {
     process.exit(2);
   }
   const { buildOnly, journeys: selected, out, showWindow, attended } = parsed;
+  // The profile: as asked for a build; for a launch, the bound build's own, so that a launch never rebuilds for it.
+  const boundCommand = () => { try { return JSON.parse(readFileSync(bindingPathFor(desktop), "utf8")).build?.command; } catch { return null; } };
+  const PROFILE = buildOnly ? (parsed.release ? "release" : "debug") : buildProfile(boundCommand());
+  const BUILD_KIND = `scripted-run build (native-smoke feature, ${PROFILE} profile), launched as a private copy`;
 
   // The named timeouts (ms), passed to the driver, and each launch's hard limit.
   const TIMEOUTS = { ui: 60_000, step: 300_000, solve: 900_000, save: 900_000 };
@@ -1101,7 +1125,7 @@ async function main() {
       engineFolders: ENGINE_BUILDS.map(({ destination }) => path.basename(destination)),
       engineHashes: () => Object.fromEntries(engineStates().map((engine) => [engine.name, engine.hash])),
       build: {
-        command: ["cargo", "build", "--locked", "--offline", "--manifest-path", path.join(tauriDir, "Cargo.toml"), "--message-format=json-render-diagnostics", "--features", "native-smoke,tauri/custom-protocol"],
+        command: ["cargo", "build", ...(PROFILE === "release" ? ["--release"] : []), "--locked", "--offline", "--manifest-path", path.join(tauriDir, "Cargo.toml"), "--message-format=json-render-diagnostics", "--features", "native-smoke,tauri/custom-protocol"],
         tauri_config: SMOKE_TAURI_CONFIG
       },
       context: engineStampContext(tauriDir),
@@ -1122,7 +1146,7 @@ async function main() {
   }
   const fileSha = (file) => (fs.existsSync(file) ? sha256Hex(readFileSync(file)) : null);
   const bindingSha = fileSha(bindingPathFor(desktop));
-  console.log(`${NAME}: app ${app.binary} (sha256 ${app.identity.sha256}, ${app.identity.size} bytes); binding record sha256 ${bindingSha}`);
+  console.log(`${NAME}: app ${app.binary} (${PROFILE} profile; sha256 ${app.identity.sha256}, ${app.identity.size} bytes); binding record sha256 ${bindingSha}`);
   if (buildOnly) {
     delete process.env[BUILD_LOCK_TOKEN_ENV];
     buildLock.release();
@@ -1346,7 +1370,7 @@ async function main() {
     writePart(out, {
       number: spec.number, name, title: spec.title, use_case: spec.use_case, screens, native_menu: nativeMenu, window_shown: shown,
       revision: { commit: revision, uncommitted_paths: uncommitted, driver_sha256: DRIVER_SHA256 },
-      build: { kind: "scripted-run build (native-smoke feature), launched as a private copy", app_sha256: app.identity.sha256, app_bytes: app.identity.size, binding_record_sha256: bindingSha }, launch: { ended_cleanly: failures.length === 0, failures, driver_finished: seen?.ok === true, window_shown: shown.shown },
+      build: { kind: BUILD_KIND, profile: PROFILE, app_sha256: app.identity.sha256, app_bytes: app.identity.size, binding_record_sha256: bindingSha }, launch: { ended_cleanly: failures.length === 0, failures, driver_finished: seen?.ok === true, window_shown: shown.shown },
       ...(built.length ? { built_placements: built } : {}), ...(storedRuns ? { stored_runs: storedRuns } : {}) });
     const pictured = screens.filter((screen) => screen.file).length;
     const stop = screens.find((screen) => screen.failed);
@@ -1470,7 +1494,7 @@ async function main() {
     writeAttendedPart(out, {
       title: `Attended launch (launched app): the actual window, driven by an attendant, from ${start ? `the start of ${start}` : "the application as first opened"}`,
       revision: { commit: revision, uncommitted_paths: uncommitted, driver_sha256: DRIVER_SHA256 },
-      build: { kind: "scripted-run build (native-smoke feature), launched as a private copy", app_sha256: app.identity.sha256, app_bytes: app.identity.size, binding_record_sha256: bindingSha },
+      build: { kind: BUILD_KIND, profile: PROFILE, app_sha256: app.identity.sha256, app_bytes: app.identity.size, binding_record_sha256: bindingSha },
       native_menu: nativeMenu, window_shown: shown, captures: found,
       launch: {
         attended: true,

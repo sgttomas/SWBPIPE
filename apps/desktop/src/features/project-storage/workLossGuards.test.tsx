@@ -98,6 +98,31 @@ async function applyNodeEdit() {
   await waitFor(() => expect(screen.getByTestId("project-edited")).toHaveTextContent("Edited"));
 }
 
+/** One change of node N-100's y queued for review and not applied. */
+async function queueNodeEdit(value = "0.5") {
+  fireEvent.click(screen.getByTestId("layout-mode-grid"));
+  openNodeGridReview();
+  fireEvent.doubleClick(screen.getByTestId("review-cell-node:N-100-y"));
+  fireEvent.change(screen.getByTestId("engineering-table-review").querySelector("input")!, { target: { value } });
+  fireEvent.click(screen.getByTestId("queue-entity-grid-intents"));
+  await screen.findAllByTestId(/^apply-intent-editor-intent-\d+$/);
+}
+
+/** One run sheet row with a typed dX, not queued. */
+async function draftRunSheetRow() {
+  fireEvent.click(screen.getByTestId("layout-mode-grid"));
+  fireEvent.click(await screen.findByTestId("entity-grid-type-run-sheet"));
+  await screen.findByTestId("run-sheet");
+  fireEvent.click(screen.getByTestId("run-sheet-add-row"));
+  const row = screen.getAllByTestId(/^run-sheet-row-r\d+$/).at(-1)!.dataset.testid!.replace("run-sheet-row-", "");
+  const cell = screen.getByTestId(`run-sheet-cell-${row}-dx`);
+  fireEvent.keyDown(cell, { key: "2" });
+  const editor = within(cell).getByRole("textbox");
+  fireEvent.change(editor, { target: { value: "2.5" } });
+  fireEvent.keyDown(editor, { key: "Enter" });
+  await waitFor(() => expect(cell).toHaveTextContent("2.5"));
+}
+
 function pressSave(init: KeyboardEventInit = { metaKey: true }) {
   const event = new KeyboardEvent("keydown", { key: "s", bubbles: true, cancelable: true, ...init });
   act(() => { window.dispatchEvent(event); });
@@ -219,6 +244,74 @@ describe("Window close and quit: asked first while the working model has unsaved
     await waitFor(() => expect(answers()).toEqual([{ requestId: 2, proceed: false }]));
     expect(projectMessage()).toHaveTextContent("Not quit: the working model and its unsaved edits were kept.");
     expect(screen.getByTestId("project-edited")).toHaveTextContent("Edited");
+  });
+
+  it("with a change queued and not saved Quit asks and says a save keeps it as a record; Cancel keeps it", async () => {
+    nativeCommands();
+    await renderApp();
+    await queueNodeEdit();
+    expect(screen.queryByTestId("project-edited")).not.toBeInTheDocument();
+    setTauriRuntime(true);
+    closeRequest(21, "quit");
+    const detail = await screen.findByTestId("unsaved-changes-detail");
+    expect(detail).toHaveTextContent("Quitting SWBPIPE closes the working model.");
+    expect(detail).not.toHaveTextContent("Its edits since the last save");
+    expect(screen.getByTestId("unsaved-changes-queued")).toHaveTextContent("1 queued change is not saved. A save keeps it with the project as a record to queue again after reopening, not as part of the model.");
+    expect(screen.getByRole("alertdialog")).toHaveAccessibleName("Entered work is not yet in the model");
+    expect(screen.getByTestId("unsaved-changes-save")).toHaveTextContent("Save Local Project, then quit");
+    expect(screen.getByTestId("unsaved-changes-discard")).toHaveTextContent("Discard it and quit");
+    fireEvent.click(screen.getByTestId("unsaved-changes-cancel"));
+    await waitFor(() => expect(answers()).toEqual([{ requestId: 21, proceed: false }]));
+    expect(projectMessage()).toHaveTextContent("Not quit: the working model and 1 queued change were kept.");
+    expect(screen.getAllByTestId(/^apply-intent-editor-intent-\d+$/)).toHaveLength(1);
+  });
+
+  it("with edits and a queued change the prompt says both", async () => {
+    nativeCommands();
+    await renderApp();
+    await applyNodeEdit();
+    await queueNodeEdit("0.75");
+    setTauriRuntime(true);
+    closeRequest(22, "quit");
+    const detail = await screen.findByTestId("unsaved-changes-detail");
+    expect(detail).toHaveTextContent("Its edits since the last save are not saved and would be lost.");
+    expect(screen.getByTestId("unsaved-changes-queued")).toHaveTextContent("1 queued change is not saved.");
+    expect(screen.getByRole("alertdialog")).toHaveAccessibleName("Unsaved edits, and entered work not yet in the model");
+    expect(screen.getByTestId("unsaved-changes-discard")).toHaveTextContent("Discard everything and quit");
+    fireEvent.click(screen.getByTestId("unsaved-changes-cancel"));
+    await waitFor(() => expect(answers()).toEqual([{ requestId: 22, proceed: false }]));
+    expect(projectMessage()).toHaveTextContent("Not quit: the working model and its unsaved edits, and 1 queued change, were kept.");
+  });
+
+  it("a save says what it did with a queued change, and a quit after it goes ahead without a prompt", async () => {
+    nativeCommands();
+    await renderApp();
+    await queueNodeEdit();
+    setTauriRuntime(true);
+    act(() => { window.dispatchEvent(new CustomEvent("openpipestress-native-menu-command", { detail: "file.save-local" })); });
+    await waitFor(() => expect(projectMessage()).toHaveTextContent("1 queued change saved with the project as a record to queue again after reopening, not as part of the model."));
+    closeRequest(23, "quit");
+    await waitFor(() => expect(answers()).toEqual([{ requestId: 23, proceed: true }]));
+    expect(screen.queryByTestId("unsaved-changes-prompt")).not.toBeInTheDocument();
+  });
+
+  it("with a run sheet row drafted and not queued Quit asks, says no save keeps it and offers none", async () => {
+    nativeCommands();
+    await renderApp();
+    await draftRunSheetRow();
+    setTauriRuntime(true);
+    act(() => { window.dispatchEvent(new CustomEvent("openpipestress-native-menu-command", { detail: "file.save-local" })); });
+    await waitFor(() => expect(projectMessage()).toHaveTextContent("Not in this save: 1 drafted run sheet row; queue it to keep it."));
+    closeRequest(24, "quit");
+    expect(await screen.findByTestId("unsaved-changes-rows")).toHaveTextContent("1 drafted run sheet row is not queued, so no save keeps it. Cancel to go back and queue it.");
+    expect(screen.queryByTestId("unsaved-changes-save")).not.toBeInTheDocument();
+    expect(screen.getByTestId("unsaved-changes-discard")).toHaveTextContent("Discard it and quit");
+    fireEvent.click(screen.getByTestId("unsaved-changes-cancel"));
+    await waitFor(() => expect(answers()).toEqual([{ requestId: 24, proceed: false }]));
+    expect(projectMessage()).toHaveTextContent("Not quit: the working model and 1 drafted run sheet row were kept.");
+    closeRequest(25, "quit");
+    fireEvent.click(await screen.findByTestId("unsaved-changes-discard"));
+    await waitFor(() => expect(answers()).toContainEqual({ requestId: 25, proceed: true }));
   });
 
   it("with edits a window close asks; Discard closes without saving", async () => {

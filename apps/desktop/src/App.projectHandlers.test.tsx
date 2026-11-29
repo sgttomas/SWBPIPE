@@ -735,7 +735,7 @@ describe("project handlers: a landed write records snapshot verification even wh
     // the store, so the stored blank is kept.
     const storedBlank = (createRequest!.model as PreviewModel).project;
     expect(projectMessage()).toHaveTextContent(
-      `NEW-BLANK-SUPERSEDED: the new blank project "${storedBlank.name}" (${storedBlank.id}) was created but not opened, because the model changed while it was being created. This session keeps the changed model. The blank is stored locally: open it from List Local Projects.`);
+      `NEW-BLANK-SUPERSEDED: the new blank project "${storedBlank.name}" (${storedBlank.id}) was created but not opened, because the model changed while it was being created. This session keeps the changed model. The blank is stored locally: open it from File > Open Local Project….`);
     const commands = invokeMock.mock.calls.map(([command]) => String(command));
     const afterCreate = commands.slice(commands.indexOf("create_local_project") + 1);
     // Reads are not writes: the autosave settings read and listing (D5) match
@@ -1543,7 +1543,11 @@ describe("B3B synchronous project ownership", () => {
     expect(invokeMock.mock.calls.filter(([name]) => /^(create|open|save|list)_local_project/.test(name)).map(([name]) => name)).toEqual(["list_local_projects"]);
     expect(invokeMock).toHaveBeenCalledWith("sync_native_shell_state", { state: expect.objectContaining({ projectBusy: true }) });
     await act(async () => { pending.resolve([]); await pending.promise; });
-    await waitFor(() => expect(invokeMock).toHaveBeenLastCalledWith("sync_native_shell_state", { state: expect.objectContaining({ projectBusy: false }) }));
+    // The listing shows the Project page, which then reads the store itself: the last shell sync,
+    // not the last command, says the project is no longer busy.
+    await waitFor(() => expect(invokeMock.mock.calls.filter(([name]) => name === "sync_native_shell_state").at(-1)).toEqual(
+      ["sync_native_shell_state", { state: expect.objectContaining({ projectBusy: false }) }]));
+    expect(screen.getByTestId("workspace-section-project")).toBeVisible();
   });
 });
 

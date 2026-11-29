@@ -137,6 +137,7 @@ import type { RuleCheckStatus } from "./services/ruleCheckService";
 import { isTauriRuntime } from "./services/nativeMenu";
 import type { RunSheetHost } from "./features/model-tree/runSheet/RunSheet";
 import { useRunSheetStore } from "./features/model-tree/runSheet/runSheetStore";
+import { unappliedRowCount } from "./features/model-tree/runSheet/runSheetLedger";
 import type {
   AgentProposal,
   AnalysisRunEnvelope,
@@ -295,6 +296,8 @@ function AppSession() {
   // transient state follows the session's events whichever surface is shown.
   const runSheetStore = useRunSheetStore(sessionEvents, activeModelIndex, model?.project.id ?? null);
   const runSheetHost: RunSheetHost = { store: runSheetStore, queuedBatches, editorIntents, registerBatch: registerOperationBatch };
+  // The unsaved-changes guard asks before a quit, a close or a replacing open discards drafted rows.
+  session.project.runSheetUnappliedRowsRef.current = unappliedRowCount(runSheetStore.state, runSheetStore.statuses);
   const {
     storageCapability,
     projectSummary,
@@ -1084,7 +1087,7 @@ function AppSession() {
             <h2>{shell.page ? WORKSPACE_SECTIONS.find((candidate) => candidate.id === shell.page)?.label ?? shell.page : ""}</h2>
             <div className={shell.page === "project" ? "titlebar-actions shell-project-controls" : "titlebar-actions shell-project-controls inactive"} aria-label="Local project controls">
           {/* New, Open… and Save: the File menu keeps the complete list (Save as New Local Project,
-              Open Local Project…, List Local Projects); the saved projects are listed on the page.
+              Open Local Project…, which shows this page, and Open Most Recent Local Project); the saved projects are listed on the page.
               New's dialog offers the starting model, the ordinary blank or the one set up for internal pressure. */}
           <button type="button" data-testid="project-new" onClick={() => requestBlankProject()} disabled={projectBusy}>
             <FilePlus size={15} aria-hidden="true" />
@@ -1117,7 +1120,7 @@ function AppSession() {
                 key={entry.project_id}
                 type="button"
                 data-testid={`project-index-open-${entry.project_id}`}
-                onClick={() => handleOpenProject(entry.project_id)}
+                onClick={() => handleOpenProject(entry.project_id, entry.project_name)}
                 disabled={projectBusy}
               >
                 <FolderOpen size={15} aria-hidden="true" />
@@ -1444,8 +1447,8 @@ function MenuBar({
         { kind: "separator" },
         { kind: "command", id: "file.open-model", label: "Open Model Document…", disabled: projectBusy },
         { kind: "command", id: "file.import-mbf", label: "Import MBF…", disabled: projectBusy },
-        { kind: "command", id: "file.open-local", label: "Open Local Project…", disabled: projectBusy },
-        { kind: "command", id: "file.list-local", label: "List Local Projects", disabled: projectBusy },
+        { kind: "command", id: "file.list-local", label: "Open Local Project…", disabled: projectBusy },
+        { kind: "command", id: "file.open-local", label: "Open Most Recent Local Project", disabled: projectBusy },
         { kind: "separator" },
         { kind: "command", id: "file.save-local", label: "Save Local Project", disabled: projectBusy, shortcut: { label: "⌘S", aria: "Meta+S Control+S" } },
         { kind: "command", id: "file.new-local", label: "Save as New Local Project", disabled: projectBusy },

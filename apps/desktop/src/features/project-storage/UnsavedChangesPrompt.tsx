@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef } from "react";
 import { createPortal } from "react-dom";
-import type { QuitWhileBusyPromptState, UnsavedChangesPromptState } from "./unsavedChangesGuard";
+import { draftedRowsSentence, hasUnappliedWork, queuedChangesSentence, type QuitWhileBusyPromptState, type UnsavedChangesPromptState } from "./unsavedChangesGuard";
 
 /** Asks before a command replaces a working model that has unsaved edits
  * (`unsavedChangesGuard.ts`). It is modal as the replace prompt is: the
@@ -50,6 +50,13 @@ export function UnsavedChangesPrompt({ prompt }: { prompt: UnsavedChangesPromptS
     };
   }, [prompt]);
   if (!prompt) return null;
+  const unapplied = hasUnappliedWork(prompt.unapplied);
+  const queued = queuedChangesSentence(prompt.unapplied.queuedChanges);
+  const rows = draftedRowsSentence(prompt.unapplied.runSheetRows);
+  // A save writes the model's edits and the queued changes; nothing but queueing keeps a drafted row.
+  const saveKeepsSomething = prompt.edited || prompt.unapplied.queuedChanges > 0 || !unapplied;
+  const one = prompt.unapplied.runSheetRows + prompt.unapplied.queuedChanges === 1;
+  const effect = prompt.consequence ?? `${prompt.action} replaces the working model.`;
   return createPortal(
     <div className="replace-project-backdrop" data-testid="unsaved-changes-backdrop">
       <section
@@ -61,19 +68,25 @@ export function UnsavedChangesPrompt({ prompt }: { prompt: UnsavedChangesPromptS
         className="replace-project-prompt panel"
         data-testid="unsaved-changes-prompt"
       >
-        <h2 id="unsaved-changes-title">The working model has unsaved edits</h2>
-        <p id="unsaved-changes-detail" data-testid="unsaved-changes-detail">
-          {prompt.consequence ?? `${prompt.action} replaces the working model.`} Its edits since the last save are not saved and would be lost.
-        </p>
+        <h2 id="unsaved-changes-title">
+          {!unapplied ? "The working model has unsaved edits" : prompt.edited ? "Unsaved edits, and entered work not yet in the model" : "Entered work is not yet in the model"}
+        </h2>
+        <div id="unsaved-changes-detail" data-testid="unsaved-changes-detail">
+          <p>{effect}{prompt.edited || !unapplied ? " Its edits since the last save are not saved and would be lost." : ""}</p>
+          {queued ? <p data-testid="unsaved-changes-queued">{queued}</p> : null}
+          {rows ? <p data-testid="unsaved-changes-rows">{rows}</p> : null}
+        </div>
         <div className="report-actions">
           <button type="button" ref={cancel} data-testid="unsaved-changes-cancel" onClick={() => prompt.choose("cancel")}>
             Cancel
           </button>
-          <button type="button" data-testid="unsaved-changes-save" onClick={() => prompt.choose("save")}>
-            Save Local Project, then {prompt.verb}
-          </button>
+          {saveKeepsSomething ? (
+            <button type="button" data-testid="unsaved-changes-save" onClick={() => prompt.choose("save")}>
+              Save Local Project, then {prompt.verb}
+            </button>
+          ) : null}
           <button type="button" data-testid="unsaved-changes-discard" onClick={() => prompt.choose("discard")}>
-            Discard edits and {prompt.verb}
+            {!unapplied ? `Discard edits and ${prompt.verb}` : prompt.edited ? `Discard everything and ${prompt.verb}` : `Discard ${one ? "it" : "them"} and ${prompt.verb}`}
           </button>
         </div>
       </section>

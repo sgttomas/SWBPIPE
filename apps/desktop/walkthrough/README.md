@@ -112,7 +112,7 @@ This is the browser build, not the launched application.
 ## The launched app
 
 ```sh
-npm run walkthrough:native --workspace apps/desktop -- --build-only
+npm run walkthrough:native --workspace apps/desktop -- --build-only [--release]
 npm run walkthrough:native --workspace apps/desktop -- [--journey <names>] [--out <folder>] [--show-window]
 ```
 
@@ -121,6 +121,15 @@ run. `--build-only` builds and binds the `native-smoke` build of the app, the
 same build and binding `native-smoke/evidence-journeys.mjs` uses, and launches
 nothing. A launch invocation builds nothing: anything stale refuses it by name.
 
+**The build's profile.** `--build-only` builds the debug profile; `--build-only
+--release` builds the optimized profile a person's application is built in. A
+launch takes no profile: it runs the build that is bound, and every screen's
+`build` in the index says which profile that was (`profile`). The two differ
+in how long a person waits: the reference system's solve and the reopening of
+its saved project take seconds in the release profile and minutes in the debug
+profile. Judge waiting, and make a walkthrough for the interface review
+(DEL-07-06 VER-007), on the release profile.
+
 | Journey | No. | What a person meets |
 | --- | --- | --- |
 | `solve-and-results` | 20 | The bundled demonstration model: Run, the progress, the Results stage and each of its panels scrolled to its foot, the filter to a support's rows, a row chosen and its place in the viewport, Key results and each of its views, the Evidence tab, the Analyze page, the Issues drawer. |
@@ -128,9 +137,11 @@ nothing. A launch invocation builds nothing: anything stale refuses it by name.
 | `exports` | 22 | Solved, then the Exports page, top to foot. |
 | `reference-system` | 23 | Named alone, for its long solve: File > Open Model Document… of the reference system fixture, Run, the standing, the health line, Results, Report. |
 | `prepared-project` | 24 | A model document placed in the throwaway home before launch, opened by File > Open Model Document…: the start other journeys build on. |
+| `save-and-reopen` | 26 | The demonstration model solved and saved as a local project, a blank project made, the saved project's row pressed on the Project page and what the window says at once, the reopened project and its Results stage, File > Open Local Project…, then a run sheet row drafted and not queued, File > Save Local Project and what it says of the draft, Quit and the prompt, Cancel. |
+| `save-and-reopen-reference` | 27 | Named alone: the same from the reference system fixture opened as a model document, for the time a solved project of its size takes to reopen. |
 | `refused-stored-run` | 25 | A local project store built before launch from SQL text (`fixtures/persistence/refused_stored_run/`), whose saved run's record binds its result rules at a revision this version does not read: File > Open Local Project…, the Project page with what it says of the run, the Results stage, File > Save Local Project and what the person is told. The index's `stored_runs` says whether the stored run's texts are still the placed ones in copies of the store the app wrote after the open and after the save. |
 
-Without `--journey` the first three run, one launch each. `--show-window`, off
+Without `--journey` the first three in the table run, one launch each. `--show-window`, off
 by default, brings each launched window to the front for its run so that the
 3D view draws (below); without it the window is left where the system puts it. Files are in
 `native/`: `run.mjs` (the command), `driver.js` (the steps, in the app),

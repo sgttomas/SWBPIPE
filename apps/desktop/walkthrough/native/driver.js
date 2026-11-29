@@ -624,7 +624,7 @@
         return shown;
       });
     } else if (open.by === "local-project") {
-      await journey.step("opened", `File > Open Local Project… of ${what}, from the store placed in the home`, async () => {
+      await journey.step("opened", `File > Open Most Recent Local Project of ${what}, from the store placed in the home`, async () => {
         const before = text("local-project-message") ?? "";
         await menu("file.open-local");
         const shown = await waitFor("the open's outcome", () => { const now = text("local-project-message") ?? ""; return now && now !== before ? now : null; }, T.step);
@@ -729,7 +729,120 @@
     await journey.scrolled("report", "The Report tab", 4);
   }
 
-  const JOURNEYS = { "solve-and-results": solveAndResults, report, exports: exportsPage, "reference-system": referenceSystem, "prepared-project": preparedProject, "refused-stored-run": refusedStoredRun };
+  // G. Save, reopen and quit: a saved local project reopened within the launch, and what Quit says of drafted work.
+  async function saveAndReopen(journey, plan) {
+    const saved = plan.open?.project_id ?? plan.bundled_project_id;
+    const savedRow = () => byTestId(`tree-row-project-${encodeURIComponent(saved)}`);
+    await journey.step("first-open", "The application as first opened, with its demonstration model");
+    if (plan.open) await openPrepared(journey, plan, "the model to save");
+    let runAt = 0;
+    await journey.step("run", "Run pressed", async () => { runAt = Date.now(); return pressRun(); });
+    await journey.step("solved", "The solve, once it ended", async () => `${await awaitSolve()} (${Math.round((Date.now() - runAt) / 100) / 10} s after Run)`);
+    await journey.step("saved", "File > New Local Project: the solved model saved as a local project", async () => {
+      await closeOverlays();
+      const before = projectMessage();
+      const started = Date.now();
+      await menu("file.new-local");
+      const said = await waitFor("the save's outcome", () => { const now = projectMessage(); return now && now !== before ? now : null; }, T.save);
+      return `${said} (${Math.round((Date.now() - started) / 100) / 10} s after the command)`;
+    });
+    await journey.step("new-blank-dialog", "File > New Blank Project: the dialog", async () => {
+      await menu("file.new-blank");
+      await waitFor("the New blank project dialog", () => visible(byTestId("project-units-dialog")), T.ui);
+    });
+    await journey.step("blank-project", "The blank project, created", async () => {
+      await press("project-units-create");
+      await waitFor("the blank project in place of the saved one", () => !byTestId("project-units-dialog") && !savedRow(), T.step);
+      return projectMessage();
+    });
+    await journey.step("project-page", "The Project page, with its saved projects", async () => {
+      await showSection("project");
+      const list = await control("project-saved-list", { timeoutMs: T.ui });
+      await waitFor("the saved projects listed", () => list.querySelector("button"), T.ui);
+      return [...list.querySelectorAll("li")].map((item) => item.textContent.replace(/\s+/g, " ").trim()).join(" | ");
+    });
+    let pressedAt = 0;
+    await journey.step("reopen-from-list", "The saved project's row pressed in the Project page's list: what the window says at once", async () => {
+      const before = projectMessage();
+      const started = Date.now();
+      await press(`project-saved-open-${saved}`);
+      pressedAt = started;
+      await sleep(300);
+      // Read from the page at that moment. The step's picture is made after the read and may show the project already open.
+      return `a third of a second after the press, the window says: ${projectMessage() === before ? "nothing new" : projectMessage()}; the row reads: ${text(`project-saved-open-${saved}`) ?? "(row gone)"} (read from the page then; the picture may show the project already open)`;
+    });
+    await journey.step("reopened", "The saved project, once it opened", async () => {
+      const opened = await waitFor("the saved project in the model tree", savedRow, T.step).then(() => true, () => false);
+      const said = projectMessage();
+      if (!opened) throw new Error(`the saved project did not open: ${said}`);
+      return `${said} (opened ${Math.round((Date.now() - pressedAt) / 100) / 10} s after the press)`;
+    });
+    await journey.step("reopened-results", "The reopened project's Results stage", async () => {
+      await closeOverlays();
+      const stage = await waitFor("the Results stage in the rail", () => { const item = byTestId("rail-stage-results"); return visible(item) ? item : null; }, T.ui);
+      if (stage.disabled || stage.getAttribute("aria-disabled") === "true") return `the Results stage is disabled: "${disabledReason(stage)}"`;
+      await openStage("results");
+      const section = await waitFor("the Results section", () => { const item = byTestId("workspace-section-results"); return visible(item) ? item : null; }, T.ui);
+      await sleep(1500);
+      return section.textContent.replace(/\s+/g, " ").trim().slice(0, 300);
+    });
+    await journey.step("blank-again", "File > New Blank Project again, to work on a model with nothing applied", async () => {
+      await menu("file.new-blank");
+      await press("project-units-create", { timeoutMs: T.ui });
+      await waitFor("the blank project in place of the saved one", () => !byTestId("project-units-dialog") && !savedRow(), T.step);
+      return projectMessage();
+    });
+    await journey.step("open-local-menu", "File > Open Local Project…: the Project page with its saved projects", async () => {
+      await closeOverlays();
+      await press("rail-stage-model");
+      await menu("file.list-local");
+      const list = await waitFor("the saved projects on the Project page", () => { const item = byTestId("project-saved-list"); return visible(item) && item.querySelector("button") ? item : null; }, T.step);
+      return [...list.querySelectorAll("li")].map((item) => item.textContent.replace(/\s+/g, " ").trim()).join(" | ");
+    });
+    await journey.step("draft-row", "The run sheet: a row added and a value typed into it, not queued", async () => {
+      await closeOverlays();
+      await press("rail-stage-model");
+      const table = byTestId("view-switch-table");
+      if (table && table.getAttribute("aria-pressed") !== "true") await press("view-switch-table");
+      await press("layout-mode-grid");
+      await press("entity-grid-type-run-sheet");
+      await control("run-sheet", { timeoutMs: T.ui });
+      const rowsBefore = document.querySelectorAll('[data-testid^="run-sheet-row-header-"]').length;
+      await press("run-sheet-add-row");
+      await waitFor("the added row", () => document.querySelectorAll('[data-testid^="run-sheet-row-header-"]').length > rowsBefore, T.ui);
+      const rows = [...document.querySelectorAll('tr[data-testid^="run-sheet-row-"]')];
+      const cell = rows[rows.length - 1].querySelector('td[data-cell$="|dx"]');
+      if (!cell) throw new Error("the added row shows no dX cell");
+      acting(cell, cell.getAttribute("data-testid")).focus();
+      cell.dispatchEvent(new KeyboardEvent("keydown", { key: "2", bubbles: true, cancelable: true }));
+      const input = await waitFor("the cell's editor", () => cell.querySelector("input"), T.ui);
+      setValue(input, "2.5");
+      input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+      await sleep(400);
+      return `${rows[rows.length - 1].textContent.replace(/\s+/g, " ").trim().slice(0, 120)}; the footer says: ${text("run-sheet-queue-reason") ?? ""}; the title bar reads: ${document.title}`;
+    });
+    await journey.step("save-with-draft", "File > Save Local Project with the drafted row unqueued: what the window says", async () => {
+      const before = projectMessage();
+      await menu("file.save-local");
+      const said = await waitFor("the save's outcome", () => { const now = projectMessage(); return now && now !== before ? now : null; }, T.save).catch(() => "the window said nothing new");
+      return `${said}; the title bar reads: ${document.title}; the run sheet footer says: ${text("run-sheet-queue-reason") ?? ""}`;
+    });
+    await journey.step("quit-with-draft", "Quit asked with the drafted row unqueued: what the window asks", async () => {
+      await log("quit requested with a drafted, unqueued run sheet row");
+      await call("native_smoke_request_close", { kind: "quit" });
+      // Without a prompt the application quits here, and the launch ends at this step with no later record.
+      await waitFor("a prompt about the drafted row", () => visible(byTestId("unsaved-changes-prompt")), 15000);
+      return `${byTestId("unsaved-changes-prompt").querySelector("h2")?.textContent?.trim() ?? ""}: ${text("unsaved-changes-detail") ?? ""}`;
+    });
+    await journey.step("quit-cancelled", "Cancel: the application stays open with the drafted row", async () => {
+      await press("unsaved-changes-cancel", { root: byTestId("unsaved-changes-prompt") ?? document });
+      await waitFor("the prompt closed", () => !byTestId("unsaved-changes-prompt"), T.ui);
+      await showSection("project");
+      return projectMessage();
+    });
+  }
+
+  const JOURNEYS = { "solve-and-results": solveAndResults, report, exports: exportsPage, "reference-system": referenceSystem, "prepared-project": preparedProject, "refused-stored-run": refusedStoredRun, "save-and-reopen": saveAndReopen, "save-and-reopen-reference": saveAndReopen };
 
   (async () => {
     const result = { nonce: null, ok: false, journey: null, user_agent: navigator.userAgent };

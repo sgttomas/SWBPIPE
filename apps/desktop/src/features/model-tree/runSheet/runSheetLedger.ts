@@ -323,6 +323,19 @@ export type RecordLookup = (ref: OwnedRef) => unknown | undefined;
 
 /** Reconciliation: every row with a current entry, by one lookup and one
  * JSON-value comparison per expected id; no collection is scanned. */
+/** Rows holding typed values that are in neither the review queue nor the model: a drafted row,
+ * or an applied row edited since. A quit or a replacing open would discard them, and no save
+ * holds them (`unsavedChangesGuard.ts`). */
+export function unappliedRowCount(state: RunSheetState, statuses: ReadonlyMap<string, RowReconciliation>): number {
+  let count = 0;
+  for (const row of state.rows) {
+    const status = statuses.get(row.key)?.status ?? "draft";
+    if (status === "queued" || status === "deleted") continue;
+    if (Object.values(row.edits).some((value) => value !== undefined && value !== "")) count += 1;
+  }
+  return count;
+}
+
 export function reconcileRunSheet(state: RunSheetState, lookup: RecordLookup): Map<string, RowReconciliation> {
   const out = new Map<string, RowReconciliation>();
   for (const row of state.rows) {

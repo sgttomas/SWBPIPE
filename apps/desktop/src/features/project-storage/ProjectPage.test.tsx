@@ -81,7 +81,7 @@ describe("the Project page", () => {
     expect(other).toHaveTextContent(`${OTHER.project_name} saved ${formatAutosaveTime(OTHER.updated_at_unix * 1000)}`);
     expect(within(saved).getByTestId(`project-saved-open-${PROJECT}`)).toHaveTextContent("open now");
     fireEvent.click(other);
-    expect(handleOpenProject).toHaveBeenCalledWith(OTHER.project_id);
+    expect(handleOpenProject).toHaveBeenCalledWith(OTHER.project_id, OTHER.project_name);
     // No project:… identifier on the page outside the storage record.
     expect(screen.getByTestId("project-page")).not.toHaveTextContent("project:");
 

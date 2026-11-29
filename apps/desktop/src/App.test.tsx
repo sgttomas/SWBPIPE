@@ -11005,6 +11005,8 @@ describe("existing toolkit v2", () => {
     fireEvent.click(screen.getByTestId("apply-intent-editor-intent-1"));
     await waitFor(() => expect(invokeMock).toHaveBeenCalledWith("apply_model_operation", expect.any(Object)));
     act(() => nativeMenuCommand("file.open-local"));
+    // The change being applied is still queued and no save holds it: the open asks first.
+    fireEvent.click(await screen.findByTestId("unsaved-changes-discard"));
     await waitFor(() => expect(screen.getByTestId("command-selection-readout")).toHaveTextContent(replacement.model.project.id));
     await act(async () => { pending.resolve({ validation: { application_status: "applied_to_session_model" }, applied_model: basis }); await pending.promise; });
     expect(screen.getByTestId("command-selection-readout")).toHaveTextContent(replacement.model.project.id);
@@ -11874,6 +11876,8 @@ describe("Tier3 adversarial batch publication", () => {
     await act(async () => { save.reject(new Error("Synthetic save failure before replacement")); await save.promise.catch(() => undefined); });
     await waitFor(() => expect(screen.getByTestId("project-save")).toBeEnabled());
     act(() => nativeMenuCommand("file.open-local"));
+    // The save did not land, so the pending batch is still unsaved: the open asks first.
+    fireEvent.click(await screen.findByTestId("unsaved-changes-discard"));
     await waitFor(() => expect(screen.getByTestId("command-selection-readout")).toHaveTextContent("project:second-replacement"));
     await act(async () => { apply.resolve({ deliberately: "unreadable stale application" }); await apply.promise; });
     expect(screen.getByTestId("command-selection-readout")).toHaveTextContent("project:second-replacement");

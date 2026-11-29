@@ -65,11 +65,17 @@ A model solves on one of two routes:
 
 - **Projects.** Use File › New Blank Project (an empty model) or Open Model
   Document… to start. Save Local Project writes the project to the local
-  store (§3.2), and Open Local Project… reopens it; ⌘S is Save Local Project.
+  store (§3.2). Open Local Project… shows the Project page with your saved
+  projects, where a row opens its project, and Open Most Recent Local Project
+  opens the newest without asking which; ⌘S is Save Local Project.
   Save as New Local Project stores the model on screen as a local project of
   its own; it does not start an empty model. Quitting (⌘Q) or closing the
   window while the model has unsaved edits (the toolbar shows "Edited") asks
   first: Save Local Project and quit, discard the edits and quit, or Cancel.
+  It also asks while work is entered that is not yet in the model. Changes
+  queued for review are kept by a save as records you queue again after
+  reopening. Run sheet rows that are drafted and not queued are kept by no
+  save; queue them first. Opening or creating another project asks the same.
   While a dialog is open, ⌘Q and the close button do nothing; finish or
   cancel the dialog first. If a save is still running when you quit again,
   you choose between waiting for it and quitting without saving. Quitting
@@ -338,7 +344,7 @@ In the desktop app the workflow is:
    once. If you change the model on screen before then (an applied edit,
    undo or redo), your change is kept and the blank is not opened. The status
    line then shows `NEW-BLANK-SUPERSEDED` with the blank's name and id. The
-   blank is stored: open it from List Local Projects. Selecting or typing
+   blank is stored: open it from File › Open Local Project…. Selecting or typing
    into a form does not stop the blank from opening.
    New fields start in the project's units:
    - A load case's solve temperature starts in the temperature unit (a legacy

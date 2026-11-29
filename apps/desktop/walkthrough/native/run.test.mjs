@@ -11,7 +11,7 @@ import { composeIndex } from "../compose-index.mjs";
 import { MENU_SURFACE, NATIVE_SURFACE, NATIVE_SURFACES, PICTURE_BASIS, VIEW_3D_SURFACE, nativeSurfacesFor, readStepRecords, renderScreens, screensFromRecords, writePart } from "./render.mjs";
 import { existsSync, mkdirSync, symlinkSync } from "node:fs";
 import { createHash } from "node:crypto";
-import { DEFAULT_JOURNEYS, JOURNEYS, composeDriver, emptyNativeOutput, nativeMenuRecord, parseArguments, placeFiles, placementsFor, readStoredRuns, screenLockState, storeCopiesFor, storedRunEvidence, windowShownRecord } from "./run.mjs";
+import { DEFAULT_JOURNEYS, JOURNEYS, buildProfile, composeDriver, emptyNativeOutput, nativeMenuRecord, parseArguments, placeFiles, placementsFor, readStoredRuns, screenLockState, storeCopiesFor, storedRunEvidence, windowShownRecord } from "./run.mjs";
 
 function scratch(t) {
   const folder = mkdtempSync(path.join(os.tmpdir(), "native-walkthrough-test-"));
@@ -24,6 +24,13 @@ test("arguments: --build-only alone, journeys by name, the reference system alon
   assert.match(parseArguments(["--build-only", "--journey", "report"]).error, /takes no journey/);
   assert.match(parseArguments(["--build-only", "--out", "x"]).error, /takes no journey, output folder/);
   assert.match(parseArguments(["--build-only", "--show-window"]).error, /--show-window/);
+  // The release profile is asked of a build; a launch runs the bound build in the profile it was built in.
+  assert.deepEqual(parseArguments(["--build-only", "--release"]), { buildOnly: true, journeys: [], out: null, showWindow: false, release: true });
+  assert.match(parseArguments(["--release", "--release", "--build-only"]).error, /given twice/);
+  assert.match(parseArguments(["--release", "--journey", "report"]).error, /--release is given with --build-only/);
+  assert.equal(buildProfile(["cargo", "build", "--release", "--locked"]), "release");
+  assert.equal(buildProfile(["cargo", "build", "--locked"]), "debug");
+  assert.equal(buildProfile(null), "debug");
   // Off unless given; given, it is the only change.
   assert.deepEqual(parseArguments([], { defaultOut: "/o" }), { buildOnly: false, journeys: [...DEFAULT_JOURNEYS], out: "/o", showWindow: false });
   assert.deepEqual(parseArguments(["--show-window"], { defaultOut: "/o" }), { buildOnly: false, journeys: [...DEFAULT_JOURNEYS], out: "/o", showWindow: true });

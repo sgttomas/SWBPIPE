@@ -352,9 +352,9 @@ test("08 save, close and resume (DEL-07-06 AC-007)", async ({ page }) => {
   await journey.step("saved", "File > Save Local Project", async () => { await page.getByTestId("menu-item-file.save-local").click(); });
   await journey.step("project-page", "The Project page after saving", async () => { await openWorkspaceSection(page, "project"); });
   await journey.scrolled("project-page", "The Project page", 4);
-  await journey.step("list-local", "File > List Local Projects", async () => { await menu(page, "file", "file.list-local"); });
+  await journey.step("list-local", "File > Open Local Project…: the Project page with its saved projects", async () => { await menu(page, "file", "file.list-local"); });
   await journey.step("reopened", "The application opened again in the same browser", async () => { await open(page); });
-  await journey.step("open-local", "File > Open Local Project", async () => { await menu(page, "file", "file.open-local"); });
+  await journey.step("open-local", "File > Open Most Recent Local Project", async () => { await menu(page, "file", "file.open-local"); });
   journey.finish();
 });
 
