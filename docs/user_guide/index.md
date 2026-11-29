@@ -74,16 +74,20 @@ A model solves on one of two routes:
   first: Save Local Project and quit, discard the edits and quit, or Cancel.
   It also asks while work is entered that is not yet in the model. A change
   queued for review is kept by a save as a record you queue again after
-  reopening, except one that writes a value only you enter (a flexibility
-  factor, a SIF or another component modifier) or a support's hanger
-  selection: a save keeps only its record, and you enter its value again.
+  reopening, except one the reopen will refuse to queue again: the prompt
+  says why and what to do instead (a value only you enter, such as a
+  flexibility factor or a SIF, or a support's hanger selection, is entered
+  again; a generated self-weight refresh is regenerated from the model).
   Run sheet rows that are drafted and not queued, a cell you are still
   typing in, and an edit to an applied row are kept by no save; queue the
   drafted rows first. The prompt says what each choice keeps, and after a
   save the toolbar says what the save did not keep. Opening or creating
   another project asks the same. If you enter work while a save, an open or
   a new project you chose is still running, nothing is closed or replaced:
-  the window keeps your work and says so. In the browser preview, projects
+  the window keeps your work and says so. A value you have typed into a
+  form and not yet added to the review queue (in the Inspector, an Insert
+  form, a Loads editor or the support form) is not asked about yet: add it
+  before you quit or open another project. In the browser preview, projects
   are saved in the page itself, so reloading the page asks first.
   While a dialog is open, ⌘Q and the close button do nothing; finish or
   cancel the dialog first. If a save is still running when you quit again,
