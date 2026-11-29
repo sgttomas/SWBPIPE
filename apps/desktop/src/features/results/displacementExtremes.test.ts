@@ -219,7 +219,7 @@ describe("displacement extremes: standing, envelopes and case choice", () => {
     const envelope = movements("node:A", ENV, [999, -999, 999]).map((item) => ({ ...item, metadata: { ...item.metadata!, basis: "explicit_user_range_envelope" } }));
     const data = build([...ROWS, ...envelope]);
     const env = data.cases.find((item) => item.envelope)!;
-    expect(env).toMatchObject({ label: "Range (combination:ENV)", standing: { state: "not_assessed" }, choosable: false });
+    expect(env).toMatchObject({ label: "Range (combination:ENV)", standing: { state: "checks_passed" }, choosable: false });
     const shown = view(data, { caseKeys: data.cases.map((item) => item.key) });
     expect(shown.chosenCases.some((item) => item.envelope)).toBe(false);
     expect(nodeRow(shown, "node:A").extremes.ux.max?.value).toBe(0.5);

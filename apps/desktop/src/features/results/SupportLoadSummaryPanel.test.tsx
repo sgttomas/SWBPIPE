@@ -41,7 +41,8 @@ describe("SupportLoadSummaryPanel", () => {
     expect(within(table).getByRole("columnheader", { name: "Fx (N)" })).toBeTruthy();
     expect(within(table).getByRole("columnheader", { name: "Mz (N*m)" })).toBeTruthy();
     expect(within(table).getByRole("columnheader", { name: "|F|" })).toBeTruthy();
-    expect(within(table).getByRole("rowheader", { name: "Invented one (load:L-1)" })).toBeTruthy();
+    // The case's row header names its case and then its standing (REQ-019), as a screen reader reads it.
+    expect(within(table).getByRole("rowheader", { name: "Invented one (load:L-1) Numerical health: solver checks found no problem" })).toBeTruthy();
     // 1234.5678 to six significant digits; 6 × 1234.5678 = 7407.4068.
     expect(screen.getByTestId("support-load-cell-load_case:load:L-1-Fx").textContent).toBe("1234.57");
     expect(screen.getByTestId("support-load-cell-load_case:load:L-1-Mz").textContent).toBe("7407.41");

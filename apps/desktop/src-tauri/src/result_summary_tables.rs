@@ -553,7 +553,7 @@ pub(crate) fn summary_standing(standing: Option<&Standing>, basis: Option<&Value
     }
     let id = basis.and_then(|b| str_of(b.get("ref_id")));
     match basis.and_then(|b| str_of(b.get("ref_type"))) {
-        Some("combination") => match id.and_then(|id| health.combinations.get(id)) {
+        Some("combination") => match id.and_then(|id| health.combinations.get(id).copied()) {
             Some(state) => summary_state_standing(state),
             None => summary_standing_of("case_health", Some("not_assessed"), false, SUMMARY_COMBINATION_NOT_ASSESSED.into(), SUMMARY_COMBINATION_NOT_ASSESSED_SHORT),
         },
