@@ -4045,11 +4045,12 @@
    "producer": {
     "kind": "ts_test",
     "path": "apps/desktop/src/features/report/reportByHandleVectors.test.ts",
-    "write": "its write mode (OPENPIPESTRESS_WRITE_REPORT_BY_HANDLE_VECTORS), carrying the exact run of the pressure replay pair whole",
+    "write": "its write mode (OPENPIPESTRESS_WRITE_REPORT_BY_HANDLE_VECTORS), carrying the exact run of the pressure replay pair whole: the hand-authored model with its committed sparse result replayed",
     "switch_plumbed": false,
-    "switch_route": "copies its model from a committed source: re-produce that source with the switch, then re-run this writer"
+    "switch_route": "apply the selected setting to the hand-authored fixtures/model_operations/exact_pressure_authoring_model.json, regenerate fixtures/results/pressure_connected_ui_mechanics_sparse.json from that model, then rerun this writer"
    },
    "pinned_by": [
+    "apps/desktop/src/features/report/reportByHandleVectors.test.ts",
     "core/reporting/report_package/tests/report_members_parity.rs"
    ],
    "anchor": {
