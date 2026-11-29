@@ -1169,6 +1169,34 @@ mod tests {
     }
 
     #[test]
+    fn a_deferred_support_keeps_its_prior_state_for_the_iteration() {
+        let support = NonlinearSupport::one_way("one-way-1", 0, FrameDof::Uz, ActivationSense::PositiveReaction);
+        // An engaged one-way whose trial reaction pulls classifies inactive ...
+        let input = ActiveSetIterationInput {
+            iteration: 1,
+            max_iterations: 10,
+            tolerance: 0.0,
+            supports: vec![support],
+            trial_states: vec![TrialSupportState::new("one-way-1", 0.0, -5.0).unwrap()],
+            prior_states: vec![SupportStateRecord::new("one-way-1", ActiveSetState::Active)],
+        };
+        let classified = evaluate_active_set_iteration(&input).unwrap();
+        assert_eq!(classified.states[0].state, ActiveSetState::Inactive);
+        assert_eq!(classified.changed_supports, ["one-way-1"]);
+        // ... and, deferred, keeps its prior state and does not count as changed.
+        let deferred = evaluate_active_set_iteration_with_overrides(&input, &[], &["one-way-1".to_string()]).unwrap();
+        assert_eq!(deferred.states[0].state, ActiveSetState::Active);
+        assert!(deferred.changed_supports.is_empty());
+        // An unknown, repeated or unseeded name is refused.
+        for names in [vec!["none".to_string()], vec!["one-way-1".to_string(), "one-way-1".to_string()]] {
+            assert!(evaluate_active_set_iteration_with_overrides(&input, &[], &names).is_err(), "{names:?}");
+        }
+        let mut unseeded = input.clone();
+        unseeded.prior_states.clear();
+        assert!(evaluate_active_set_iteration_with_overrides(&unseeded, &[], &["one-way-1".to_string()]).is_err());
+    }
+
+    #[test]
     fn active_set_iteration_uses_current_friction_classification_without_persistence() {
         let support = NonlinearSupport::friction("friction-slide", 0, FrameDof::Ux, 0.30).unwrap();
         let trial = TrialSupportState::new("friction-slide", 0.12, 0.0)
