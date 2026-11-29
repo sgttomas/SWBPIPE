@@ -20,7 +20,7 @@ CONTRACT_ID = "openpipestress.result_semantics/0.3.0/pressure-source-1"
 # table, policy PRESSURE-SOURCE-1, 69 signatures (was 4a1873e7..., the table before its B7b re-issue).
 # T4-U6 (D-5, §2.4): re-issued with one stress signature per (recovery token x section basis), 88
 # signatures (was dec4f4e7...).
-CONTRACT_SHA256 = "b59c3338ab6b5c7fb92660fe5decfc50e7eb2d0aff4a62f624bb1d60ed29a775"
+CONTRACT_SHA256 = "84f37c63c6cc5ec7539d6ee2b39c338bd2c6ef16b25772005fe0c8f9300fddb9"
 assert CONTRACT_SHA256 == c.PRESSURE_SOURCE_CONTRACT_SHA256
 BINDING = {"id": CONTRACT_ID, "sha256": CONTRACT_SHA256}
 INTEGRITY_BOUND = rust_reader.INTEGRITY_BOUND

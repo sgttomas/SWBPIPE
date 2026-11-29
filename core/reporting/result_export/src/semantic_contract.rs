@@ -100,7 +100,7 @@ pub const PRESSURE_SOURCE_ID: &str = crate::physics_source::PRESSURE_CONTRACT_ID
 /// Independent current resident source-family table, with no ordinary alias.
 /// T4-U6 (D-5, §2.4): both tables carry one stress signature per (recovery
 /// token × section basis), each with its `source_basis`.
-pub const PRESSURE_SOURCE_TABLE_SHA256: &str = "b59c3338ab6b5c7fb92660fe5decfc50e7eb2d0aff4a62f624bb1d60ed29a775";
+pub const PRESSURE_SOURCE_TABLE_SHA256: &str = "84f37c63c6cc5ec7539d6ee2b39c338bd2c6ef16b25772005fe0c8f9300fddb9";
 pub const PRESSURE_TABLE_SHA256: &str = "61aad9fd1404f33391c2b5c3adaa8ba38c47f971a86dc820de9dbc523ef1c117";
 /// The pinned counts, re-derived from the tables (T4-U6: pressure-2 106
 /// signatures over 59 kinds, T4-U5b: plus the tie-rod force, 107 over 60, T4-U4b:
@@ -111,9 +111,10 @@ pub const PRESSURE_TABLE_SHA256: &str = "61aad9fd1404f33391c2b5c3adaa8ba38c47f97
 pub const PRESSURE_SIGNATURE_COUNT: u64 = 138;
 pub const PRESSURE_KIND_COUNT: u64 = 70;
 /// T4-U4b §4.3 (S4): + the straight derived signatures (sigma+, sigma-, tau on both bases), 88 -> 94
-/// over 51 -> 53 kinds; DEL-04-11 REQ-014: + the variable spring hanger's applied load, 95 over 54.
-pub const PRESSURE_SOURCE_SIGNATURE_COUNT: u64 = 95;
-pub const PRESSURE_SOURCE_KIND_COUNT: u64 = 54;
+/// over 51 -> 53 kinds. DEL-04-11 REQ-014's applied-load row is not on this table: its
+/// route cannot publish it (a model with a variable spring hanger gets no source recovery).
+pub const PRESSURE_SOURCE_SIGNATURE_COUNT: u64 = 94;
+pub const PRESSURE_SOURCE_KIND_COUNT: u64 = 53;
 /// B1 (b7-plan): precision-1 is no longer read. A stored precision-1 result is
 /// refused by name (re-run the analysis); no table, route or notice remains.
 pub const RETIRED_PRECISION_ID: &str = "openpipestress.result_semantics/0.3.0/precision-1";
@@ -425,10 +426,10 @@ mod b7b_current_table_tests {
         // intensified signatures (137), then DEL-04-11 REQ-014's variable spring hanger
         // applied load (138).
         assert_eq!(ordinary["rows"].as_array().unwrap().len(), 138);
-        // T4-U4b §4.3: + six straight derived signatures over two kinds; DEL-04-11 REQ-014: + the
-        // variable spring hanger's applied load.
-        assert_eq!(source["rows"].as_array().unwrap().len(), 95);
-        assert_eq!(source["source_kind_count"], 54);
+        // T4-U4b §4.3: + six straight derived signatures over two kinds (not DEL-04-11 REQ-014's
+        // applied-load row, which the source route cannot publish).
+        assert_eq!(source["rows"].as_array().unwrap().len(), 94);
+        assert_eq!(source["source_kind_count"], 53);
         assert!(ordinary.get("inherited_semantic_contract_sha256").is_none());
         assert!(source.get("inherited_semantic_contracts").is_none());
         let scalar: Vec<_> = ordinary["rows"].as_array().unwrap().iter()

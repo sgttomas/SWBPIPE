@@ -12953,6 +12953,22 @@
    "source_sha256": "180cdcac7af02b9383aa065eddd72f802c503db93ccd023c51099c805f850d39"
   },
   {
+   "key": "9ce28937a7fc8c51806963388eec9f7291b032413ed9ff4cfb57441578aa9660",
+   "command": "query_preview_mechanics_job_rows",
+   "args": {
+    "jobId": "$JOB",
+    "filter": {
+     "entities": [
+      "pipe:P-120"
+     ],
+     "station": "end_i"
+    },
+    "offset": 38,
+    "limit": 1000
+   },
+   "source_sha256": "eb0f87f927fe80cb1328658214e9ac36deeeb183a8e4e6b277486a170a209b1b"
+  },
+  {
    "key": "9d10c0c04bdcff0ce3dd3389c9e47a1459b7efdf524c84da757124b2324d4262",
    "command": "read_preview_mechanics_job_verdict",
    "args": {

@@ -50,9 +50,10 @@ derived from it is regenerated here, never edited by hand:
           preview policies' linear state kinds and the result schemas' metadata enums.
           Idempotent; `--check` reports a difference instead of writing.
   apply-spring  the DEL-04-11 REQ-014 variable spring hanger applied-load signature, member for member
-          constant effort's applied-load row with its own kind and component, on pressure-2,
-          preview-physics-2 and pressure-source-1 (last; the other commands keep it there and carry it
-          to the inheriting tables), numbered after each table's highest id, and the kind in the
+          constant effort's applied-load row with its own kind and component, on pressure-2 and
+          preview-physics-2 (last; the other commands keep it there and carry it to the inheriting
+          tables), numbered after each table's highest id, and never on pressure-source-1, whose route
+          cannot publish it (it is removed there if present); the kind in the
           combination policies' linear state kinds; the fixed-load gate conditions and pressure-2's
           limitations restated for a variable spring's applied cold load beside constant effort.
           Idempotent; `--check` reports a difference.
@@ -755,15 +756,20 @@ SK1_PATHS = [TABLE % "preview_physics_2", TABLE % "preview_physics_retained_1", 
 # ---------------------------------------------------------------- DEL-04-11 REQ-014
 # A variable spring hanger's applied cold load (`variable_spring_hanger_applied_load`, N), stated
 # member for member as constant effort's applied-load row (`constant_effort_support_applied_load`)
-# with its own kind and component: one signature on each table that carries constant effort's row
-# (pressure-2, preview-physics-2, pressure-source-1), appended after every other row and numbered
+# with its own kind and component: one signature on pressure-2 and preview-physics-2, appended after every other row and numbered
 # after the table's highest id; every other command keeps it last, apply-u4b carries it to
 # preview-physics-retained-1 and derive to physics-retained-1 and preview-physics-timoshenko-1. A
 # signed linear state (the policies' linear_state_kinds). Idempotent; `--check` reports a difference.
 
 SPRING_APPLIED = "variable_spring_hanger_applied_load"
 SPRING_KINDS = (SPRING_APPLIED,)
-SPRING_TABLES = ("pressure_3", "preview_physics_2", "pressure_source_1")
+SPRING_TABLES = ("pressure_3", "preview_physics_2")
+# pressure-source-1 states only what its route publishes (DEL-05-02 REQ-020), and no publication
+# on that route can contain the applied-load row: a model with a variable spring hanger gets no
+# source-recovery publication (its selected join is refused, SOURCE_BLOCK_RECOVERY_UNAVAILABLE,
+# as it was before the law over the hanger's review row) and solves on pressure-2. So the row is
+# not added there, and apply-spring removes it if present (SWBPIPE's Agent 0, 29 November 2026).
+SPRING_EXCLUDED_TABLES = ("pressure_source_1",)
 
 
 def spring_rows(first: int, marked_table: bool) -> list:
@@ -780,6 +786,14 @@ def spring_rows(first: int, marked_table: bool) -> list:
 
 
 def spring_tables(files: dict) -> None:
+    for name in SPRING_EXCLUDED_TABLES:
+        table = json.loads(files[TABLE % name], object_pairs_hook=collections.OrderedDict)
+        rows = [r for r in table["rows"] if r["kind"] not in SPRING_KINDS]
+        if len(rows) != len(table["rows"]):
+            table["rows"] = rows
+            table["source_signature_count"] = len(rows)
+            table["source_kind_count"] = len({r["kind"] for r in rows})
+            files[TABLE % name] = table_text(table)
     for name in SPRING_TABLES + ("preview_physics_retained_1",):
         table = json.loads(files[TABLE % name], object_pairs_hook=collections.OrderedDict)
         if name in SPRING_TABLES:
@@ -795,7 +809,7 @@ def spring_tables(files: dict) -> None:
         files[TABLE % name] = table_text(table)
 
 
-SPRING_PATHS = [TABLE % n for n in SPRING_TABLES + ("preview_physics_retained_1",)]
+SPRING_PATHS = [TABLE % n for n in SPRING_TABLES + SPRING_EXCLUDED_TABLES + ("preview_physics_retained_1",)]
 
 # The applied cold load is a fixed load beside a consuming constant-effort support's force
 # (DEL-05-02's fixed-load count κ), and the producer's fixed-load gates fire for either under

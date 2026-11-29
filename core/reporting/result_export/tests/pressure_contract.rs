@@ -282,17 +282,17 @@ fn the_pressure_1_table_is_the_physical_family_plus_the_connector_rows() {
         r
     };
     assert!(rows.iter().all(|r| r["combination_algebra"].is_string()));
-    // DEL-04-11 REQ-014: the variable spring hanger's applied load is the last row, a
-    // signature the source table carries too (an assembled-load review row, signed linear, N, no basis);
-    // it is checked here and then counted with the physical family.
+    // DEL-04-11 REQ-014: the variable spring hanger's applied load is the last row (an
+    // assembled-load review row, signed linear, N, no basis), pressure-2's own: the source
+    // table does not carry it, since a model with a variable spring hanger gets no source
+    // recovery publication.
     let (rows_before_spring, spring) = rows.split_at(rows.len() - 1);
     assert_eq!(spring[0]["kind"], "variable_spring_hanger_applied_load", "{}", spring[0]);
     assert!(spring[0]["unit"] == "N" && spring[0]["combination_algebra"] == "signed_linear"
         && spring[0]["category"] == "assembled_load_review" && spring[0].get("source_basis").is_none(), "{}", spring[0]);
+    assert!(!source_rows_kinds(&q).contains(&"variable_spring_hanger_applied_load".to_string()), "pressure-2's own");
     let split = rows_before_spring.iter().position(|r| r["kind"].as_str().unwrap().starts_with("connector_")).unwrap();
     let (physical, rest) = rows_before_spring.split_at(split);
-    let physical: Vec<Value> = physical.iter().chain(spring).cloned().collect();
-    let physical = physical.as_slice();
     // pressure-2's own section stress, toroidal and directional
     // signatures follow the connector rows; each is a stress signature naming its
     // recovery token and section basis (the source family does not carry them).

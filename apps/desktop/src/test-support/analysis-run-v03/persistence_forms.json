@@ -325,7 +325,7 @@
      "payload_scope": "project_envelope_payload",
      "payload_excludes": "storage_summary_and_envelope_hash_carrier_fields",
      "payload_ref": "synthetic:physics-source:n05",
-     "value": "sha256:edb30f0d74b68c8ddc6e0532407d1ab612d24e292f575c8ff5e21ed4fcedbf45",
+     "value": "sha256:e57a1ee88522956af0ad16c54d27646489cee1c6171a18c529e0e50243adccc6",
      "hash_status": "computed_local_preview"
     },
     "model_only_envelope_hash": {

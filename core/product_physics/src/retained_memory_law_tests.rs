@@ -656,7 +656,7 @@ fn assert_reviewed_reader_input_bindings() {
     // (94 over 53), and its digest is reviewed input #10.
     {
         use open_pipe_stress_result_export::semantic_contract as sc;
-        assert_eq!((sc::PRESSURE_SOURCE_SIGNATURE_COUNT, sc::PRESSURE_SOURCE_KIND_COUNT), (95, 54));
+        assert_eq!((sc::PRESSURE_SOURCE_SIGNATURE_COUNT, sc::PRESSURE_SOURCE_KIND_COUNT), (94, 53));
         assert_eq!(sc::PRESSURE_SOURCE_TABLE_SHA256, COMPILED_REVIEWED_INPUTS.unwrap().split(';').nth(10).unwrap()
             .strip_prefix("../../fixtures/results/semantic_contract_v0_3_pressure_source_1.json=").unwrap());
     }
@@ -927,7 +927,7 @@ fn reviewed_inputs_bind_the_lock_and_the_reader_statics() {
         "fe371e07cd727154235f3725eeeef393ad0a433f0e8c98656f98468940d9aea2",
         "ce61278a855e9337af18fdc7a1fd517bbe881290be7a5fba049add2491511326",
         "626258fbd24a90b9e3a41947a65471255b2478b8f06a4f9bcbd5ebccdcef0030",
-        "b59c3338ab6b5c7fb92660fe5decfc50e7eb2d0aff4a62f624bb1d60ed29a775",
+        "84f37c63c6cc5ec7539d6ee2b39c338bd2c6ef16b25772005fe0c8f9300fddb9",
         "4e1e877b05b2fb3a11d934d2854a37de2de61b3dfb1d9613cec136aeca5da4d7",
         "61aad9fd1404f33391c2b5c3adaa8ba38c47f971a86dc820de9dbc523ef1c117",
         "78a4bbcf1ba7f7efed4dda769668dd3ace39c60fed73ef135e880fa8cbd55d60",
