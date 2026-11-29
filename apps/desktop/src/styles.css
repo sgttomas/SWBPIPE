@@ -2717,6 +2717,34 @@ fieldset.viewport-intent-controls {
   cursor: pointer;
 }
 
+/* "Selected entity only" is a labelled button, not an icon: it takes its text's width and wraps
+   to the next line as a whole rather than being clipped at the row's right edge. */
+.result-filter-row button[data-testid="result-selection-only"] {
+  flex: 0 0 auto;
+  width: auto;
+  margin-left: 0;
+  padding: 0 10px;
+  white-space: nowrap;
+}
+
+.result-sort-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.result-sort-row label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.result-sort-row label span {
+  color: #65716c;
+  font-size: 11px;
+}
+
 .result-page-actions {
   display: inline-flex;
   gap: 6px;
@@ -4884,9 +4912,14 @@ body { min-width: 760px; min-height: 540px; }
 .app-shell .result-standing-close { margin-top: var(--space-2); }
 .app-shell .result-standing-limitation { display: list-item; list-style: disc outside; margin-inline-start: 1.25em; padding-block: 1px; color: var(--text-secondary); }
 
-/* A value stays on one line with its unit; ids may still wrap at their separators. */
-.app-shell .results-panel .result-value-cell { white-space: nowrap; overflow-wrap: normal; }
-.app-shell .results-panel .dual-unit-cell { overflow-wrap: break-word; }
+/* A value stays on one line with its unit, right aligned in tabular figures so magnitudes line up;
+   the exact entered value never breaks inside its number either. Ids may still wrap at their
+   separators. */
+.app-shell .results-panel .result-value-cell { white-space: nowrap; overflow-wrap: normal; text-align: right; font-variant-numeric: tabular-nums; }
+.app-shell .results-panel .dual-unit-cell { white-space: nowrap; overflow-wrap: normal; }
+.app-shell .results-panel .result-case-cell { white-space: nowrap; }
+.app-shell .result-standing-details > summary { cursor: pointer; font-weight: var(--type-weight-semibold); }
+.app-shell .result-row-ref { overflow-wrap: anywhere; }
 
 /* Form fields (DEL-07-06 Work `workspace-presentation.md`, section 2). The shared authoring fields
    (rich-authoring `formSupport.tsx`) lay out the same way in every form. A field is a grid whose

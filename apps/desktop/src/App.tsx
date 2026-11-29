@@ -109,6 +109,7 @@ import { ResultsPanel } from "./features/results/ResultsPanel";
 import { SupportLoadSummaryPanel } from "./features/results/SupportLoadSummaryPanel";
 import { StressRatioTablePanel } from "./features/results/StressRatioTablePanel";
 import { DisplacementExtremesPanel } from "./features/results/DisplacementExtremesPanel";
+import { ResultsHeadline } from "./features/results/ResultsHeadline";
 import { WeightSummaryPanel } from "./features/results/WeightSummaryPanel";
 import { KeyResultsPanel } from "./features/results/KeyResultsPanel";
 import { useKeyResultsSession } from "./features/results/useKeyResultsSession";
@@ -796,6 +797,16 @@ function AppSession() {
                 selectedEntity={selection}
                 viewRequest={keyResults.resultsRequest}
                 numericalHealth={numericalHealth}
+                headline={
+                  // The numbers the stage opens on, from the summary panels' own derivations.
+                  <ResultsHeadline
+                    model={model}
+                    result={result}
+                    standing={viewportResultStanding}
+                    onSelectNode={(nodeId) => { const entity = resolveEntitySelection(model, nodeId); if (entity) handleSelectEntity(entity); }}
+                    onSelectSupport={(supportId) => { const entity = resolveEntitySelection(model, supportId); if (entity) handleSelectEntity(entity); }}
+                  />
+                }
                 resolveCauseLocation={(location) => resolveLocatedCauseSelection(model, location)}
                 onSelectCauseLocation={(entity) => handleSelectEntity(entity)}
                 onShowDiagnostic={(diagnosticId) => {

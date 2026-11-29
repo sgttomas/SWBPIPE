@@ -633,7 +633,7 @@ describe("SWBPIPE desktop preview", () => {
     // C-120 fix: the demo drops the elbow-placed tee component:C-120 and its 4 intensified rows (P-120 end_i and P-110 end_j, 2 cases); no other row moved.
     expect(within(reference).getByTestId("result-family-count-all")).toHaveTextContent("837");
     // C-120 fix: the demo drops the elbow-placed tee component:C-120 and its 4 intensified rows (P-120 end_i and P-110 end_j, 2 cases); no other row moved.
-    expect(within(reference).getByTestId("result-page-summary")).toHaveTextContent("Showing 1 to 50 of 837 matching results; page 1 of 17");
+    expect(within(reference).getByTestId("result-page-summary")).toHaveTextContent("Rows 1–50 of 837; page 1 of 17");
     expect(screen.queryByTestId("status-pill-solve-proof")).not.toBeInTheDocument();
     expectNoDeformationOffered();
     const solve = openWorkspaceSection("solve");
@@ -7961,7 +7961,7 @@ describe("SWBPIPE desktop preview", () => {
     // C-120 fix: the demo drops the elbow-placed tee component:C-120 and its 4 intensified rows (P-120 end_i and P-110 end_j, 2 cases); no other row moved.
     expect(
       within(results).getByTestId("result-page-summary").textContent,
-    ).toContain("Showing 1 to 50 of 837 matching results; page 1 of 17");
+    ).toContain("Rows 1–50 of 837; page 1 of 17");
     expect(within(results).getByTestId("previous-result-page")).toBeDisabled();
     expect(within(results).getByTestId("next-result-page")).not.toBeDisabled();
     // C-120 fix: the demo drops the elbow-placed tee component:C-120 and its 4 intensified rows (P-120 end_i and P-110 end_j, 2 cases); no other row moved.
@@ -7998,7 +7998,7 @@ describe("SWBPIPE desktop preview", () => {
     ).toContain("102 of 837 results match filter");
     expect(
       within(results).getByTestId("result-page-summary").textContent,
-    ).toContain("Showing 1 to 50 of 102 matching results; page 1 of 3");
+    ).toContain("Rows 1–50 of 102; page 1 of 3");
     expect(
       within(results).getByTestId("result-group-reaction"),
     ).toBeInTheDocument();
@@ -8021,7 +8021,7 @@ describe("SWBPIPE desktop preview", () => {
     // C-120 fix: the demo drops the tee component:C-120 and its 4 intensified stress rows; no other row moved.
     expect(
       within(results).getByTestId("result-page-summary").textContent,
-    ).toContain("Showing 1 to 50 of 292 matching results; page 1 of 6");
+    ).toContain("Rows 1–50 of 292; page 1 of 6");
     expect(
       within(results).getByTestId("result-group-stress"),
     ).toBeInTheDocument();
@@ -8051,7 +8051,7 @@ describe("SWBPIPE desktop preview", () => {
     // C-120 fix: the demo drops the elbow-placed tee component:C-120 and its 4 intensified rows (P-120 end_i and P-110 end_j, 2 cases); no other row moved.
     expect(
       within(results).getByTestId("result-page-summary").textContent,
-    ).toContain("Showing 51 to 100 of 837 matching results; page 2 of 17");
+    ).toContain("Rows 51–100 of 837; page 2 of 17");
     expect(
       within(results).getByTestId("result-row-result:disp:node-N-140:rz"),
     ).toBeInTheDocument();
@@ -8062,7 +8062,7 @@ describe("SWBPIPE desktop preview", () => {
     // C-120 fix: the demo drops the elbow-placed tee component:C-120 and its 4 intensified rows (P-120 end_i and P-110 end_j, 2 cases); no other row moved.
     expect(
       within(results).getByTestId("result-page-summary").textContent,
-    ).toContain("Showing 1 to 50 of 837 matching results; page 1 of 17");
+    ).toContain("Rows 1–50 of 837; page 1 of 17");
 
     fireEvent.change(within(results).getByTestId("result-filter-input"), {
       target: { value: "torsional-shear" },
@@ -8073,7 +8073,7 @@ describe("SWBPIPE desktop preview", () => {
     ).toContain("40 of 837 results match filter");
     expect(
       within(results).getByTestId("result-page-summary").textContent,
-    ).toContain("Showing 1 to 40 of 40 matching results; page 1 of 1");
+    ).toContain("Rows 1–40 of 40; page 1 of 1");
     expect(
       within(results).getByTestId("result-group-stress"),
     ).toBeInTheDocument();
@@ -8105,7 +8105,7 @@ describe("SWBPIPE desktop preview", () => {
     // C-120 fix: the demo drops the tee component:C-120; 2 of its intensified rows (header P-120 end_i, one per case) matched pipe-P-120.
     expect(
       within(results).getByTestId("result-page-summary").textContent,
-    ).toContain("Showing 1 to 50 of 154 matching results; page 1 of 4");
+    ).toContain("Rows 1–50 of 154; page 1 of 4");
     expect(
       within(results).getByTestId("result-row-result:force:pipe-P-120:axial"),
     ).toBeInTheDocument();

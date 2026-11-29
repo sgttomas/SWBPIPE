@@ -4,10 +4,12 @@
  * TypeScript filters stay the oracle (`resultDetailParity.test.ts`); `resultDetailEmulation.ts`
  * reads the full rows as those filters do, for the fixtures' replay.
  *
- * - `query_preview_mechanics_job_rows {jobId, filter, offset, limit}`: the rows `filter` admits, in
- *   publication order, `limit` (1–1000) from the `offset`-th, with their total; each row the exact
+ * - `query_preview_mechanics_job_rows {jobId, filter, offset, limit, sort?}`: the rows `filter`
+ *   admits, in publication order or, with `sort`, in the results tables' order by value
+ *   (`resultSort.ts`), `limit` (1–1000) from the `offset`-th, with their total; each row the exact
  *   bytes the producer published. A page stops early (`truncated`) rather than exceed the response
- *   limit; paging on from `offset + returned` reaches every row.
+ *   limit; paging on from `offset + returned` reaches every row. The order never changes which rows
+ *   are admitted.
  * - `lookup_preview_mechanics_job_rows {jobId, ordinals?, ids?, kinds?, match}`: rows by exact
  *   ordinal, and the first (`results.find`) or last (`new Map(results.map(r => [r.id, r]))`) row
  *   with an id or kind. Every row with an id is the query with `filter.ids`.
@@ -29,6 +31,7 @@
  * nothing after the last. `decodeDetailResponse` refuses anything else with
  * `RESULT-DETAIL-MALFORMED`. */
 import type { MechanicsResult } from "../types";
+import { pageFollowsSortRule, type ResultSortOrder } from "../features/results/resultSort";
 
 type Json = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 type Row = MechanicsResult["results"][number];
@@ -148,7 +151,12 @@ export function decodeDetailResponse(input: ArrayBuffer | Uint8Array, kind: stri
 
 /** A row as a page returns it: its ordinal in `results`, its exact text and its parsed value. */
 export type DetailRow = Readonly<{ ordinal: number; text: string; row: Row }>;
-export type RowsPage = Readonly<{ total: number; offset: number; truncated: boolean; rows: readonly DetailRow[] }>;
+export type RowsPage = Readonly<{
+  total: number; offset: number; truncated: boolean; rows: readonly DetailRow[];
+  /** With `locate`: the located row's position among the admitted rows in the page's order, or
+   * null when the filter does not admit it; undefined when no row was located. */
+  located?: number | null;
+}>;
 
 function detailRow(ordinal: number, text: string, rowCount: number | null): DetailRow {
   if (!Number.isSafeInteger(ordinal) || ordinal < 0 || (rowCount !== null && ordinal >= rowCount)) fail(`row ordinal ${ordinal} is outside the result`);
@@ -161,19 +169,34 @@ function detailRow(ordinal: number, text: string, rowCount: number | null): Deta
   return Object.freeze({ ordinal, text, row });
 }
 
-/** Reads a rows response: ordinals ascending, each with its text. */
-export function decodeRowsPage(input: ArrayBuffer | Uint8Array): RowsPage {
+/** Reads a rows response: ordinals ascending, each with its text. With `sort` (a magnitude order
+ * asked for), the response must state that order, its ordinals must be distinct, and the page's
+ * rows must follow the rule (`pageFollowsSortRule`) in place of ascending. */
+export function decodeRowsPage(input: ArrayBuffer | Uint8Array, sort: ResultSortOrder = "publication", locate: number | null = null): RowsPage {
   const { header, texts } = decodeDetailResponse(input, RESULT_DETAIL_KINDS.rows);
   const total = count(header.total, "total");
   const ordinals = Array.isArray(header.ordinals) ? header.ordinals as number[] : fail("no ordinals");
   if (ordinals.length !== texts.length || count(header.returned, "returned") !== texts.length) fail("ordinals and texts differ in number");
   if (typeof header.truncated !== "boolean") fail("no truncation flag");
+  const sorted = sort !== "publication";
+  if (sorted ? header.sort !== sort : header.sort !== undefined) fail("another order than the one asked for");
+  const seen = new Set<number>();
   const rows = ordinals.map((ordinal, i) => {
-    if (i > 0 && !(ordinal > ordinals[i - 1])) fail("ordinals do not ascend");
+    if (sorted ? seen.has(ordinal) : i > 0 && !(ordinal > ordinals[i - 1])) fail(sorted ? "an ordinal is repeated" : "ordinals do not ascend");
+    seen.add(ordinal);
     return detailRow(ordinal, texts[i], null);
   });
+  if (sorted && !pageFollowsSortRule(rows, sort)) fail("the rows are not in the order asked for");
   if (rows.length > total) fail("more rows than the total");
-  return Object.freeze({ total, offset: count(header.offset, "offset"), truncated: header.truncated, rows: Object.freeze(rows) });
+  let located: number | null | undefined;
+  if (locate === null) {
+    if (header.located !== undefined) fail("a located row without a locate");
+  } else {
+    if (header.located?.ordinal !== locate) fail("not the located row's answer");
+    located = header.located.index === null ? null : count(header.located.index, "the located row's index");
+    if (located !== null && located >= total) fail("the located row's index is outside the total");
+  }
+  return Object.freeze({ total, offset: count(header.offset, "offset"), truncated: header.truncated, rows: Object.freeze(rows), ...(located !== undefined ? { located } : {}) });
 }
 
 export type LookupMatch = "first" | "last";
@@ -328,8 +351,13 @@ export type ResultDetailInvoke = (command: ResultDetailCommand, args: Record<str
 
 const binary = (response: ArrayBuffer | Uint8Array | string): ArrayBuffer | Uint8Array => (typeof response === "string" ? fail("a text response where bytes were expected") : response);
 
-export async function queryResultRows(invoke: ResultDetailInvoke, jobId: string, filter: DetailFilter, offset: number, limit: number): Promise<RowsPage> {
-  return decodeRowsPage(binary(await invoke("query_preview_mechanics_job_rows", { jobId, filter, offset, limit })));
+/** A page of the rows `filter` admits; `sort` other than publication order asks the native query
+ * for the results tables' order by value (`resultSort.ts`), and `locate` (an ordinal) for that
+ * row's position in the same order. Each is sent only when given, so a query in publication order
+ * without a located row is the same request as before. */
+export async function queryResultRows(invoke: ResultDetailInvoke, jobId: string, filter: DetailFilter, offset: number, limit: number, sort: ResultSortOrder = "publication", locate: number | null = null): Promise<RowsPage> {
+  const args = { jobId, filter, offset, limit, ...(sort === "publication" ? {} : { sort }), ...(locate === null ? {} : { locate }) };
+  return decodeRowsPage(binary(await invoke("query_preview_mechanics_job_rows", args)), sort, locate);
 }
 export async function lookupResultRows(invoke: ResultDetailInvoke, jobId: string, request: LookupRequest): Promise<Lookup> {
   return decodeLookup(binary(await invoke("lookup_preview_mechanics_job_rows", { jobId, ...request })), request);

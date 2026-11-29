@@ -229,9 +229,15 @@ describe("the standing line beside the health header", () => {
     expect(standing.textContent).toBe(original(result, "sensitive"));
     const header = screen.getByTestId("numerical-health-header-line");
     expect(standing).not.toContainElement(screen.getByTestId("numerical-health-header"));
-    // Header, then the per-case detail (its causes stay above the long standing text), then the unchanged standing line.
+    // Header, then the per-case detail (its causes stay above the long standing text), then (after
+    // the headline numbers, which this panel is not given) the unchanged standing line, whole, in
+    // its closed disclosure.
     expect(header.nextElementSibling).toBe(screen.getByTestId("numerical-health-detail"));
-    expect(screen.getByTestId("numerical-health-detail").nextElementSibling).toBe(standing);
+    const disclosure = screen.getByTestId("result-standing-details");
+    expect(screen.getByTestId("numerical-health-detail").nextElementSibling).toBe(disclosure);
+    expect(disclosure.tagName).toBe("DETAILS");
+    expect(disclosure).not.toHaveAttribute("open");
+    expect(disclosure).toContainElement(standing);
     cleanup();
     // And the same text with no indicator at all.
     render(<ResultsPanel result={result} knowledge={null} analysisRun={null} selectedResultId={null} onSelectResult={() => {}} numericalHealth={null} />);

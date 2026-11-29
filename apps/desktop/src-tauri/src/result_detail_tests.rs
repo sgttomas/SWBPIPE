@@ -976,3 +976,99 @@ fn the_navigator_refuses_by_name_and_prices_its_list() {
     registry.dispose_result(&job).unwrap();
     assert_eq!(registry.pool().reserved_total(), 0);
 }
+
+// ---------------------------------------------------------------------------
+// The order by value (`sort`)
+// ---------------------------------------------------------------------------
+
+const SORT_CASES: &str = "fixtures/results/result_sort_cases.json";
+
+/// Each case of `result_sort_cases.json`, paged at its page size and at the
+/// largest page: the rows come in the hand-worked order the whole-value rule
+/// gives (`resultSort.test.ts` checks it against the same orders), across
+/// page boundaries; the total is the filter's; each row is its exact bytes;
+/// the header states the order asked for. A query without `sort` states none.
+#[test]
+fn a_sorted_query_pages_the_admitted_rows_in_the_rule_order() {
+    let host = ScriptedHost::normal();
+    let (registry, gate) = gated(&host);
+    let fixture: Value = serde_json::from_str(&read_text(SORT_CASES)).unwrap();
+    let text = read_text(SORT_CASES);
+    let job = retained(&registry, &gate, &text);
+    let results = results_text(&text).unwrap();
+    let tokens: Vec<String> = {
+        let mut tokens = Vec::new();
+        elements(&results, |row| tokens.push(row.get().to_string())).unwrap();
+        tokens
+    };
+    for case in fixture["cases"].as_array().unwrap() {
+        let name = case["name"].as_str().unwrap();
+        let expected: Vec<u64> = case["expected"].as_array().unwrap().iter().map(|o| o.as_u64().unwrap()).collect();
+        for limit in [case["page_size"].as_u64().unwrap(), MAX_PAGE_ROWS] {
+            let mut ordinals = Vec::new();
+            loop {
+                let page = rows(&registry, &json!({"jobId": job, "filter": case["filter"], "sort": case["order"], "offset": ordinals.len(), "limit": limit})).unwrap();
+                assert_eq!(page.header["total"].as_u64(), Some(expected.len() as u64), "{name}");
+                assert_eq!(page.header["sort"], case["order"], "{name}");
+                let got: Vec<u64> = page.header["ordinals"].as_array().unwrap().iter().map(|o| o.as_u64().unwrap()).collect();
+                for (ordinal, text) in got.iter().zip(&page.texts) {
+                    assert_eq!(text, &tokens[*ordinal as usize], "{name}: row {ordinal} is its exact bytes");
+                }
+                if got.is_empty() {
+                    break;
+                }
+                assert!(got.len() as u64 <= limit);
+                ordinals.extend(got);
+            }
+            assert_eq!(ordinals, expected, "{name} at {limit}");
+        }
+        // `locate`: each admitted row's position in the order; a row the filter does not admit has none.
+        for ordinal in 0..tokens.len() as u64 {
+            let page = rows(&registry, &json!({"jobId": job, "filter": case["filter"], "sort": case["order"], "locate": ordinal, "offset": 0, "limit": 1})).unwrap();
+            let at = expected.iter().position(|o| *o == ordinal).map(|at| at as u64);
+            assert_eq!(page.header["located"], json!({"ordinal": ordinal, "index": at}), "{name}: locate {ordinal}");
+        }
+    }
+    let unsorted = rows(&registry, &json!({"jobId": job, "offset": 0, "limit": 5})).unwrap();
+    assert!(unsorted.header.get("sort").is_none(), "a query without `sort` is answered as before");
+    let message = invalid_message(rows(&registry, &json!({"jobId": job, "sort": "value", "offset": 0, "limit": 5})).unwrap_err());
+    assert!(message.starts_with("INGRESS-ARGS-INVALID"), "{message}");
+    registry.dispose_result(&job).unwrap();
+    assert_eq!(registry.pool().reserved_total(), 0);
+}
+
+/// A sorted query admits exactly the rows the unsorted one admits, for every
+/// summary case's result and the panel's filters: the same ordinals as a set,
+/// the same total.
+#[test]
+fn a_sorted_query_admits_the_rows_the_filter_admits() {
+    let host = ScriptedHost::normal();
+    let (registry, gate) = gated(&host);
+    let mut checked = 0;
+    for (name, source) in sources().into_iter().take(40) {
+        let job = retained(&registry, &gate, &source);
+        for filter in [json!({}), json!({"text": "node"}), json!({"family": "displacement"}), json!({"case": "all", "frame": "global"})] {
+            let plain = match rows(&registry, &json!({"jobId": job, "filter": filter, "offset": 0, "limit": MAX_PAGE_ROWS})) {
+                Ok(page) => page,
+                Err(_) => continue,
+            };
+            for sort in ["magnitude_descending", "magnitude_ascending"] {
+                let sorted = rows(&registry, &json!({"jobId": job, "filter": filter, "sort": sort, "offset": 0, "limit": MAX_PAGE_ROWS})).unwrap();
+                assert_eq!(sorted.header["total"], plain.header["total"], "{name} {filter} {sort}");
+                if plain.header["truncated"] == json!(false) && sorted.header["truncated"] == json!(false) {
+                    let mut a: Vec<u64> = plain.header["ordinals"].as_array().unwrap().iter().map(|o| o.as_u64().unwrap()).collect();
+                    let mut b: Vec<u64> = sorted.header["ordinals"].as_array().unwrap().iter().map(|o| o.as_u64().unwrap()).collect();
+                    if a.len() as u64 == plain.header["total"].as_u64().unwrap() {
+                        a.sort_unstable();
+                        b.sort_unstable();
+                        assert_eq!(a, b, "{name} {filter} {sort}");
+                    }
+                }
+            }
+            checked += 1;
+        }
+        registry.dispose_result(&job).unwrap();
+    }
+    assert!(checked > 0);
+    assert_eq!(registry.pool().reserved_total(), 0);
+}

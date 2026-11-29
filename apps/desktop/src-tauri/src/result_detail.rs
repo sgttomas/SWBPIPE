@@ -32,9 +32,12 @@
 //! - **The commands** (raw args bodies under `command_ingress`, as slices 1
 //!   and 2; on the async runtime only the header check, the copy's
 //!   reservation and the copy, everything else in a blocking task):
-//!   - `query_preview_mechanics_job_rows {jobId, filter, offset, limit}`: the
-//!     rows `filter` admits, in publication order, `limit` (1 to
-//!     [`MAX_PAGE_ROWS`]) of them from the `offset`-th, with their total. The
+//!   - `query_preview_mechanics_job_rows {jobId, filter, offset, limit, sort,
+//!     locate}`: the rows `filter` admits, in publication order or, with
+//!     `sort`, in the results tables' order by value ([`SortOrder`]), `limit`
+//!     (1 to [`MAX_PAGE_ROWS`]) of them from the `offset`-th, with their
+//!     total and, for `locate` (an ordinal), that row's position in the same
+//!     order (null when the filter does not admit it). The
 //!     filter is the results panel's (`rowsUnderFilters` and its selected
 //!     entity: text, family, frame, case, kind, entity), the embedded agent's
 //!     current page (`readResults`: kinds and entities, each any of a list)
@@ -732,6 +735,167 @@ pub(crate) struct Page<'t> {
     pub(crate) ordinals: Vec<usize>,
     pub(crate) rows: Vec<&'t str>,
     pub(crate) truncated: bool,
+    /// `locate`'s answer: the located ordinal's position among the admitted
+    /// rows in the page's order, or `None` when the filter does not admit it.
+    pub(crate) located: Option<u64>,
+}
+
+/// The order a rows query returns the admitted rows in (`sort`; absent is
+/// publication order). The magnitude orders are the results tables' order by
+/// value, the rule `resultSort.ts` states and applies to whole-value rows:
+/// - a row is ordered by value when its `value` is a finite number and its
+///   `unit` a string; those rows are kept apart by stored unit, the units in
+///   the order their first admitted row was published, so values are compared
+///   only within one unit;
+/// - within a unit, by `|value|`, largest or smallest first;
+/// - equal magnitudes (`x` and `-x`, `0` and `-0` included) in publication
+///   order, in both directions;
+/// - every other row (no finite number, no string unit, not an object) after
+///   the unit groups, in publication order.
+///
+/// The order is a read of the admitted rows: it changes neither which rows the
+/// filter admits nor their total, and each row is still its exact bytes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum SortOrder {
+    Publication,
+    MagnitudeDescending,
+    MagnitudeAscending,
+}
+
+impl SortOrder {
+    fn by_magnitude(self) -> bool {
+        self != SortOrder::Publication
+    }
+    fn header(self) -> &'static str {
+        match self {
+            SortOrder::Publication => "publication",
+            SortOrder::MagnitudeDescending => "magnitude_descending",
+            SortOrder::MagnitudeAscending => "magnitude_ascending",
+        }
+    }
+}
+
+/// One admitted row's place in a magnitude order: its unit group's rank
+/// ([`UNORDERED`] for a row ordered by publication alone), its magnitude and
+/// its ordinal.
+#[derive(Debug, Clone, Copy)]
+struct SortEntry {
+    unit: u32,
+    magnitude: f64,
+    ordinal: usize,
+}
+const UNORDERED: u32 = u32::MAX;
+const SORT_ENTRY_BYTES: u64 = std::mem::size_of::<SortEntry>() as u64;
+/// A unit group's key in the units' map, beyond its text: the map's own share.
+const SORT_UNIT_BYTES: u64 = 96;
+
+/// The row's stored unit and magnitude when it is ordered by value.
+fn sort_key(row: &Value) -> Option<(&str, f64)> {
+    let value = row.get("value")?.as_f64().filter(|value| value.is_finite())?;
+    let unit = row.get("unit")?.as_str()?;
+    Some((unit, value.abs()))
+}
+
+/// Takes the row at `ordinal` into `page`, unless the page is full or
+/// stopped, stopping before a row that would take the response's upper bound
+/// (`bound`) beyond `max_bytes` (refused by name when the first does).
+#[allow(clippy::too_many_arguments)]
+fn take_row<'t>(text: &'t str, index: &DetailIndex, ordinal: usize, page: &mut Page<'t>, bound: &mut u64, limit: usize, max_bytes: u64) -> Result<(), CommandError<String>> {
+    if page.rows.len() >= limit || page.truncated {
+        return Ok(());
+    }
+    let row = index.row(text, ordinal);
+    let next = *bound + HEADER_BYTES_PER_ROW + row.len() as u64;
+    if next > max_bytes {
+        if page.rows.is_empty() {
+            return Err(response_limit(format!("row {ordinal}"), next, max_bytes));
+        }
+        page.truncated = true;
+        return Ok(());
+    }
+    *bound = next;
+    page.ordinals.push(ordinal);
+    page.rows.push(row);
+    Ok(())
+}
+
+/// The page of `index`'s rows of `text` that `filter` admits, in `order`,
+/// `limit` from the `offset`-th. A magnitude order reads every row, keeps one
+/// [`SortEntry`] per admitted row under a lease admitted before the entries
+/// are allocated (grown by each new unit's text), then pages the sorted
+/// entries as [`page`] pages publication order.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn sorted_page<'t>(
+    registry: &SolveJobRegistry,
+    text: &'t str,
+    index: &DetailIndex,
+    filter: &Filter,
+    order: SortOrder,
+    offset: u64,
+    limit: usize,
+    max_bytes: u64,
+    locate: Option<u64>,
+) -> Result<Page<'t>, CommandError<String>> {
+    if !order.by_magnitude() {
+        return page(text, index, filter, offset, limit, max_bytes, locate);
+    }
+    let prepared = filter.prepare()?;
+    let every = prepared.admits_every_row();
+    let entries_bytes = ingress::allocation_envelope((index.len() as u64).saturating_mul(SORT_ENTRY_BYTES)).unwrap_or(u64::MAX);
+    let mut lease = registry.acquire_result_parse(entries_bytes)?;
+    let mut entries: Vec<SortEntry> = Vec::with_capacity(index.len());
+    let mut units: HashMap<String, u32> = HashMap::new();
+    for ordinal in 0..index.len() {
+        let row: Value = serde_json::from_str(index.row(text, ordinal)).map_err(read_failed)?;
+        if !every {
+            let admitted = prepared
+                .admits(index.table, &row)
+                .map_err(|reason| CommandError::Command(format!("{FILTER_TYPE_ERROR}: row {ordinal}: {reason}")))?;
+            if !admitted {
+                continue;
+            }
+        }
+        let entry = match sort_key(&row) {
+            Some((unit, magnitude)) => {
+                let rank = match units.get(unit) {
+                    Some(rank) => *rank,
+                    None => {
+                        let grown = lease.bytes().saturating_add(SORT_UNIT_BYTES).saturating_add(unit.len() as u64);
+                        lease.grow_to(grown).map_err(|refusal| registry.refuse(refusal))?;
+                        let rank = units.len() as u32;
+                        units.insert(unit.to_owned(), rank);
+                        rank
+                    }
+                };
+                SortEntry { unit: rank, magnitude, ordinal }
+            }
+            None => SortEntry { unit: UNORDERED, magnitude: 0.0, ordinal },
+        };
+        entries.push(entry);
+    }
+    let descending = order == SortOrder::MagnitudeDescending;
+    entries.sort_unstable_by(|a, b| {
+        a.unit
+            .cmp(&b.unit)
+            .then_with(|| {
+                let by = a.magnitude.total_cmp(&b.magnitude);
+                if descending { by.reverse() } else { by }
+            })
+            .then(a.ordinal.cmp(&b.ordinal))
+    });
+    let located = locate.and_then(|ordinal| entries.iter().position(|entry| entry.ordinal as u64 == ordinal)).map(|at| at as u64);
+    let mut page = Page { total: entries.len() as u64, ordinals: Vec::with_capacity(limit.min(entries.len())), rows: Vec::with_capacity(limit.min(entries.len())), truncated: false, located };
+    let mut bound = HEADER_FIXED_BYTES + 16;
+    let start = offset.min(entries.len() as u64) as usize;
+    for entry in &entries[start..] {
+        take_row(text, index, entry.ordinal, &mut page, &mut bound, limit, max_bytes)?;
+        if page.rows.len() >= limit || page.truncated {
+            break;
+        }
+    }
+    drop((entries, units, lease));
+    Ok(page)
 }
 
 /// The page of `index`'s rows of `text` that `filter` admits, `limit` from
@@ -744,30 +908,15 @@ pub(crate) fn page<'t>(
     offset: u64,
     limit: usize,
     max_bytes: u64,
+    locate: Option<u64>,
 ) -> Result<Page<'t>, CommandError<String>> {
     let prepared = filter.prepare()?;
-    let mut page = Page { total: 0, ordinals: Vec::with_capacity(limit.min(index.len())), rows: Vec::with_capacity(limit.min(index.len())), truncated: false };
+    let mut page = Page { total: 0, ordinals: Vec::with_capacity(limit.min(index.len())), rows: Vec::with_capacity(limit.min(index.len())), truncated: false, located: None };
     let mut bound = HEADER_FIXED_BYTES + 16;
-    let mut take = |ordinal: usize, page: &mut Page<'t>| -> Result<(), CommandError<String>> {
-        if page.rows.len() >= limit || page.truncated {
-            return Ok(());
-        }
-        let row = index.row(text, ordinal);
-        let next = bound + HEADER_BYTES_PER_ROW + row.len() as u64;
-        if next > max_bytes {
-            if page.rows.is_empty() {
-                return Err(response_limit(format!("row {ordinal}"), next, max_bytes));
-            }
-            page.truncated = true;
-            return Ok(());
-        }
-        bound = next;
-        page.ordinals.push(ordinal);
-        page.rows.push(row);
-        Ok(())
-    };
+    let mut take = |ordinal: usize, page: &mut Page<'t>| take_row(text, index, ordinal, page, &mut bound, limit, max_bytes);
     if prepared.admits_every_row() {
         page.total = index.len() as u64;
+        page.located = locate.filter(|ordinal| *ordinal < page.total);
         let start = offset.min(index.len() as u64) as usize;
         for ordinal in start..index.len() {
             take(ordinal, &mut page)?;
@@ -786,6 +935,9 @@ pub(crate) fn page<'t>(
         if !admitted {
             continue;
         }
+        if locate == Some(ordinal as u64) {
+            page.located = Some(page.total);
+        }
         if page.total >= offset {
             take(ordinal, &mut page)?;
         }
@@ -794,8 +946,10 @@ pub(crate) fn page<'t>(
     Ok(page)
 }
 
-fn rows_header(job_id: &str, page: &Page<'_>, offset: u64) -> Value {
-    json!({
+/// The rows response's header. `sort` states the order only when one was
+/// asked for, so a query without it is answered exactly as before.
+fn rows_header(job_id: &str, page: &Page<'_>, offset: u64, sort: Option<SortOrder>, locate: Option<u64>) -> Value {
+    let mut header = json!({
         "document_kind": ROWS_KIND,
         "version": VERSION,
         "job_id": job_id,
@@ -805,7 +959,14 @@ fn rows_header(job_id: &str, page: &Page<'_>, offset: u64) -> Value {
         "truncated": page.truncated,
         "ordinals": page.ordinals,
         "lengths": page.rows.iter().map(|row| row.len()).collect::<Vec<_>>(),
-    })
+    });
+    if let Some(sort) = sort {
+        header["sort"] = json!(sort.header());
+    }
+    if let Some(ordinal) = locate {
+        header["located"] = json!({"ordinal": ordinal, "index": page.located});
+    }
+    header
 }
 
 pub(crate) async fn query_rows(registry: &SolveJobRegistry, body: &InvokeBody, headers: &HeaderMap) -> Result<Vec<u8>, CommandError<String>> {
@@ -824,16 +985,18 @@ pub(crate) fn run_rows_within(registry: SolveJobRegistry, raw: Vec<u8>, copy: Le
     let filter: Option<Filter> = args.decode("filter")?;
     let offset: u64 = args.decode("offset")?;
     let limit = page_limit(args.decode("limit")?)?;
+    let sort: Option<SortOrder> = args.decode("sort")?;
+    let locate: Option<u64> = args.decode("locate")?;
     drop(args);
     let filter = filter.unwrap_or_default();
-    let scans = !filter.prepare()?.admits_every_row();
+    let scans = !filter.prepare()?.admits_every_row() || sort.is_some_and(SortOrder::by_magnitude);
     let held = registry.held_result(&job_id)?;
     let index = index(&registry, &held)?;
     let working = registry.acquire_result_parse(WORKING_ALLOWANCE_BYTES.saturating_add(if scans { index.row_parse_bytes } else { 0 }))?;
     #[cfg(test)]
     tests::gate::pass(tests::gate::key(&registry, "read"));
-    let page = page(held.text(), &index, &filter, offset, limit, max_bytes)?;
-    let header = rows_header(&job_id, &page, offset);
+    let page = sorted_page(&registry, held.text(), &index, &filter, sort.unwrap_or(SortOrder::Publication), offset, limit, max_bytes, locate)?;
+    let header = rows_header(&job_id, &page, offset, sort, locate);
     let (response, written) = respond(&header, &page.rows, |bytes| registry.acquire_result_parse(bytes))?;
     drop((written, page));
     drop((working, index, held, lease));
