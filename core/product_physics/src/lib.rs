@@ -14856,7 +14856,7 @@ fn append_spring_hanger_user_input_results(
                         "{}",
                         spring_preload::review_basis(model, support, None, source_reference, manufacturer_reference, load_side_review)
                     ),
-                    "positive value is user-entered variable spring hanger stiffness consumed by the preview linear spring primitive; no catalog/default value is supplied",
+                    &spring_preload::stiffness_sign_convention(model, support),
                 );
                 appended += 1;
             }

@@ -242,12 +242,14 @@ const AUTHORED_MISSING: &str = "mechanics_consumption_missing";
 /// reason), `Err(reason)` applied in none. Today no reason depends on the case, so
 /// every case agrees.
 fn cold_load_outcome(model: &PreviewModel, support: &PreviewSupport) -> Result<Option<(Vec<String>, NotApplied)>, NotApplied> {
+    let held = held_cases(model, support);
     let decisions: Vec<(&str, Result<Preload, NotApplied>)> = if model.load_cases.is_empty() {
         vec![("", decide(model, support))]
     } else {
         model
             .load_cases
             .iter()
+            .filter(|case| !held.contains(&case.id))
             .map(|case| {
                 let found = dispositions(model, case).into_iter().find(|(s, _)| s.id == support.id).map(|(_, d)| d);
                 (case.id.as_str(), found.unwrap_or_else(|| decide(model, support)))
@@ -255,12 +257,51 @@ fn cold_load_outcome(model: &PreviewModel, support: &PreviewSupport) -> Result<O
             .collect()
     };
     let refused: Vec<(&str, NotApplied)> = decisions.into_iter().filter_map(|(case, d)| d.err().map(|r| (case, r))).collect();
-    let total = model.load_cases.len().max(1);
+    let total = (model.load_cases.len() - held.len()).max(1);
     match refused.first() {
         None => Ok(None),
         Some((_, reason)) if refused.len() == total => Err(reason.clone()),
         Some((_, reason)) => Ok(Some((refused.iter().map(|(case, _)| case.to_string()).collect(), reason.clone()))),
     }
+}
+
+/// The load cases that hold `support` (DEL-05-01 REQ-014, DEL-04-07 REQ-011): a
+/// hydrostatic test case that holds springs and constant-effort supports solves a held
+/// variable spring as a rigid restraint, so neither its rate nor its cold load acts there.
+fn held_cases(model: &PreviewModel, support: &PreviewSupport) -> Vec<String> {
+    if !crate::hydrostatic::is_holdable_family(support) {
+        return Vec::new();
+    }
+    model.load_cases.iter().filter(|case| crate::hydrostatic::holds_supports(case)).map(|case| case.id.clone()).collect()
+}
+
+/// Whether every one of the model's load cases holds `support`.
+fn held_in_every_case(model: &PreviewModel, held: &[String]) -> bool {
+    !model.load_cases.is_empty() && held.len() == model.load_cases.len()
+}
+
+/// The sentence a review row adds for the cases that hold the support, or nothing.
+fn held_clause(held: &[String]) -> String {
+    if held.is_empty() {
+        String::new()
+    } else {
+        format!("; {} the support as a rigid restraint, where neither its rate nor its cold load acts", cases_hold(held))
+    }
+}
+
+/// "load case A holds" or "load cases A, B hold".
+fn cases_hold(held: &[String]) -> String {
+    if held.len() == 1 { format!("load case {} holds", held[0]) } else { format!("load cases {} hold", held.join(", ")) }
+}
+
+/// The variable spring hanger stiffness review row's sign convention: the rate the
+/// solve assembles at the stiffness DOF, and the cases that hold the support.
+pub(crate) fn stiffness_sign_convention(model: &PreviewModel, support: &PreviewSupport) -> String {
+    let held = held_cases(model, support);
+    if held_in_every_case(model, &held) {
+        return "positive value is the user-entered variable spring hanger stiffness; every load case holds the support as a rigid restraint, so the solve assembles it in no load case; no catalog/default value is supplied".to_string();
+    }
+    format!("positive value is the user-entered variable spring hanger stiffness, the spring rate the solve assembles at its stiffness DOF{}; no catalog/default value is supplied", held_clause(&held))
 }
 
 /// A variable spring hanger review row's basis (DEL-04-11 REQ-014): the author's
@@ -279,14 +320,25 @@ pub(crate) fn review_basis(
     match field {
         None => {
             let dof = support_stiffness_input(support).map_or("", |input| input.dof.as_str());
-            format!("support_family=variable_spring_hanger;user_entered_dof={dof};source={source};manufacturer={manufacturer};authored_mechanics_consumption={authored};mechanics_consumption=assembled_solve_spring_rate;dec_ref=DEC-049")
+            let held = held_cases(model, support);
+            let consumed = if held_in_every_case(model, &held) {
+                "held_in_every_load_case".to_string()
+            } else if held.is_empty() {
+                "assembled_solve_spring_rate".to_string()
+            } else {
+                format!("assembled_solve_spring_rate_except_held_cases:{}", held.join(","))
+            };
+            format!("support_family=variable_spring_hanger;user_entered_dof={dof};source={source};manufacturer={manufacturer};authored_mechanics_consumption={authored};mechanics_consumption={consumed};dec_ref=DEC-049")
         }
         Some(field) => {
+            let held = held_cases(model, support);
+            let held_token = if held.is_empty() { String::new() } else { format!("_except_held_cases:{}", held.join(",")) };
             let consumed = match field {
+                "cold-load" if held_in_every_case(model, &held) => "held_in_every_load_case".to_string(),
                 "cold-load" => match cold_load_outcome(model, support) {
-                    Ok(None) => "assembled_solve_cold_load".to_string(),
-                    Ok(Some((cases, _))) => format!("assembled_solve_cold_load_except_cases:{}", cases.join(",")),
-                    Err(reason) => format!("cold_load_not_applied_{}", reason.token()),
+                    Ok(None) => format!("assembled_solve_cold_load{held_token}"),
+                    Ok(Some((cases, _))) => format!("assembled_solve_cold_load_except_cases:{}{held_token}", cases.join(",")),
+                    Err(reason) => format!("cold_load_not_applied_{}{held_token}", reason.token()),
                 },
                 _ => "review_only".to_string(),
             };
@@ -301,10 +353,16 @@ pub(crate) fn review_sign_convention(model: &PreviewModel, support: &PreviewSupp
     if field != "cold-load" {
         return "positive value is user-entered variable spring hanger input evidence; load-side and travel review remain human-reviewed preview metadata".to_string();
     }
+    let held = held_cases(model, support);
+    if held_in_every_case(model, &held) {
+        return "positive value is the user-entered variable spring hanger cold load; every load case holds the support as a rigid restraint, so the solve applies it in no load case".to_string();
+    }
+    let others = if held.is_empty() { "every load case" } else { "every other load case" };
+    let clause = held_clause(&held);
     match cold_load_outcome(model, support) {
-        Ok(None) => "positive value is the user-entered variable spring hanger cold load, applied in the solve as a constant force along the positive axis of its stiffness DOF in every load case".to_string(),
-        Ok(Some((cases, reason))) => format!("positive value is the user-entered variable spring hanger cold load, applied in the solve as a constant force along the positive axis of its stiffness DOF except in load cases {}, where it is not applied because {}", cases.join(", "), reason.reason()),
-        Err(reason) => format!("positive value is the user-entered variable spring hanger cold load, not applied in the solve because {}; the spring acts with its rate only", reason.reason()),
+        Ok(None) => format!("positive value is the user-entered variable spring hanger cold load, applied in the solve as a constant force along the positive axis of its stiffness DOF in {others}{clause}"),
+        Ok(Some((cases, reason))) => format!("positive value is the user-entered variable spring hanger cold load, applied in the solve as a constant force along the positive axis of its stiffness DOF except in load cases {}, where it is not applied because {}{clause}", cases.join(", "), reason.reason()),
+        Err(reason) => format!("positive value is the user-entered variable spring hanger cold load, not applied in the solve because {}; the spring acts with its rate only{}", reason.reason(), if held.is_empty() { String::new() } else { format!("; {} the support as a rigid restraint, where neither its rate nor its cold load acts", cases_hold(&held)) }),
     }
 }
 

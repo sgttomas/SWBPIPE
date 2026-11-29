@@ -19198,7 +19198,7 @@
     "variable spring hanger {}: its cold load is not applied in load case {}, because {}; the spring acts with its rate only, and no applied force is published for it in this case"
    ],
    "classification": "absent_capability",
-   "reason": "The product does not apply a variable spring hanger's entered cold load in a load case where it cannot (a nonlinear member, a skewed direction, a single-axis direction along the negative axis or a rotational stiffness DOF); the hanger acts with its rate only, and the warning names the reason (warning).",
+   "reason": "The product does not apply a variable spring hanger's entered cold load in a load case where it cannot (a nonlinear member on the record, a rotational or unreadable stiffness DOF, a missing or non-positive cold load, or a node the model lacks); the hanger acts with its rate only, and the warning names the reason (warning). A load case that holds the spring raises none: there neither its rate nor its cold load acts.",
    "unsure": true,
    "candidates": [
     "absent_capability",
@@ -19276,13 +19276,13 @@
    "severity": "warning",
    "first_site": {
     "file": "core/product_physics/src/spring_preload.rs",
-    "line": 319,
+    "line": 377,
     "via": "diag()"
    },
    "sites": [
     {
      "file": "core/product_physics/src/spring_preload.rs",
-     "line": 319,
+     "line": 377,
      "via": "diag()",
      "severity": "warning",
      "through": [
