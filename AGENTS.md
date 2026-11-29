@@ -291,9 +291,10 @@ say so briefly when nothing needs editing. The return identifies the
 reconciliation and any remaining conditions or reserved choices. Agent 0
 checks that the implementation and its declarations agree before integration.
 
-Carry each unit to a usable, verified result. Record improvements found along
-the way as remaining items, and take them up after the unit unless they correct
-a wrong output or block the goal.
+Carry each unit to a usable, verified result. What you find along the way you
+either fix in the work you are doing or leave alone, on your own judgment. A
+wrong output that lies outside your assignment goes in your return to whoever
+assigned it.
 
 Never rewrite fidelity copies, frozen snapshots or accepted evidence. How the work went (approval quotes, review rounds, retries, run IDs, check results) belongs in the PR description, which states what changed, why, what was checked and what remains open. Cite SHAs or hashes only where they pin something a result relies on. State a fact once and link to it.
 
@@ -481,7 +482,7 @@ rewrites, force pushes, permission changes and releases. Use
 - Treat `main` as SWBPIPE's integration branch. Name task branches with a prefix that identifies the authoring agent, such as `codex/` or `claude/`, unless the user specifies otherwise. Integrate a PR with a merge commit (no fast-forward) unless the PR chooses otherwise.
 - Use a separate worktree when the user requests isolation or when concurrent sessions make isolation proportionate, such as overlapping writes to governance surfaces, risky refactors, or tool interference. Do not require a worktree for every change. High-risk overlap paths here include `AGENTS.md`, governance documents under `docs/`, accepted snapshots, generated derivative packages, and shared control roots such as `execution/_Coordination/`; warn when two lanes overlap on them.
 - Close authorized work through a PR. No separate commit, push, PR or merge approval is needed when its conditions hold. Use the configured authenticated identity and retain truthful authorship; agent review is not personal owner review.
-- Keep open work small. A Type 1 lane has at most two open PRs at a time and finishes or closes one before opening a third; drafts the owner has chosen to keep do not count. Unless the owner has chosen to keep a draft open, close it after three days without activity. Link the closed PR from an issue naming what replaced it or where its remaining work is recorded. Keep the branch when closing the PR, including when the work was superseded.
+- Keep open work small. A Type 1 lane has at most two open PRs at a time and finishes or closes one before opening a third; drafts the owner has chosen to keep do not count. Unless the owner has chosen to keep a draft open, close it after three days without activity. Say on the closed PR what replaced it. Keep the branch when closing the PR, including when the work was superseded.
 - Verify in proportion to consequence and confirm required checks pass on the exact head. Obtain independent scrutiny where the grant requires it. Clear blocking findings and reassess affected checks after candidate changes; a passing rerun does not establish that a known defect was repaired. Verify the source HEAD when merging.
 - Git integration, human acceptance and product release remain distinct.
 - Update affected live consumers and references in the change itself.
@@ -502,7 +503,12 @@ needed to review, use or recover it. A record needs a concrete consumer,
 acceptance requirement or recovery need. Decisions edit the text they govern,
 not append registers. No receipts, notices, run records, accounts of the
 work, recovery notes or handoff chains; never hand-maintain derived progress or lifecycle state or manufacture
-acceptance, lifecycle advancement or standing from old records. Preserve
+acceptance, lifecycle advancement or standing from old records. This project's
+agents open no GitHub issues. What was done is said in the pull request that
+did it; a difference between a scope and the code is found by reconciliation
+(`workflows/bounded-reconciliation/WORKFLOW.md`); anything else is fixed or
+left alone. The one issue this project uses is the machine's: the `nightly`
+alarm that a failed run of `main` opens. Preserve
 unrelated work and accepted historical evidence. Roles and methods come from repository
 files, never host-side agent definitions or harness configuration. Agents save
 no memories; durable knowledge lives in Chirality. Scratch holds evidence,
