@@ -13,9 +13,11 @@
 //! reading takes from the walk are both decided before it needs them: whether the walk blocked
 //! this node (decided at this node) and which provenance labels the enclosing item read (decided
 //! at its parent). So the decisions are the TypeScript's; only their order differs (the walk's
-//! and the statements' are interleaved, and members are visited in the content's order, which for
-//! a decoded value is serde_json's sorted order and for a source is canonical order). Nothing
-//! held grows with the content beyond the current path and what the caller keeps of the records.
+//! and the statements' are interleaved). Members are visited in one order however the content is
+//! read: ascending UTF-16 code units of the name, the order a content source walks them in, so
+//! a decoded value and a source give the same records in the same order. Nothing held grows with
+//! the content beyond the current path, what the caller keeps of the records and, outside
+//! `Records::Blocking`, the reserved-name paths.
 
 use open_pipe_stress_export_decision::{ExportContext, Member, Peek, ReasonCode, SourceList, SourceObject, MAX_SOURCE_NESTING};
 use serde_json::{Map, Value};
@@ -171,8 +173,77 @@ pub(crate) struct Engine<'r> {
     pub members: &'r [&'r str],
     pub tally: Tally,
     pub collector: Collector,
+    /// Reserved-name paths, sorted as JavaScript sorts strings; at most `reserved_bound` of them
+    /// when one is set (the count stays exact).
     pub reserved: Vec<String>,
-    pub intent_removed: bool,
+    pub reserved_count: u64,
+    pub reserved_bound: Option<usize>,
+    /// Whether the next object visited is the root of a format route, whose structural
+    /// projection is read from its validated members.
+    pub structural_at_root: bool,
+    /// On route 010, the counted member the current node lies in: entered where a node's path is
+    /// a member's, and inherited by every node beneath it.
+    pub release_in: Option<usize>,
+}
+
+/// What a visit gives back: the node's controlled copy where one is built, whether the copy
+/// omits the node, and whether the copy equals the node as a decoded JSON value. The last two
+/// are always known, so the copy's equality with the content is exact whether or not the copy is
+/// built.
+pub(crate) struct Step {
+    pub out: Out,
+    pub omitted: bool,
+    pub same: bool,
+}
+
+impl Step {
+    fn kept(out: Out, same: bool) -> Self {
+        Step { out, omitted: false, same }
+    }
+
+    /// The copy equals the node and is kept.
+    pub(crate) fn unchanged(&self) -> bool {
+        !self.omitted && self.same
+    }
+}
+
+/// The member names the rule reads by name. A source that does not list one of them must not
+/// answer a peek for it.
+const READ_BY_NAME: [&str; 12] = [
+    "value",
+    "text",
+    "classification",
+    "privacy_class",
+    "__proto__",
+    "scope_items",
+    "export_profile",
+    "conversion_witnesses",
+    "document_kind",
+    "deliverable_id",
+    "provenance",
+    "export_policy",
+];
+
+fn all_read_by_name() -> impl Iterator<Item = &'static str> {
+    READ_BY_NAME
+        .iter()
+        .chain(REDACTION_METADATA_KEYS.iter())
+        .chain(STORAGE_PRIVACY_METADATA_KEYS.iter())
+        .chain(PAYLOAD_DETAIL_KEYS.iter())
+        .chain(SECRET_MATERIAL_KEYS.iter())
+        .chain(CONCRETE_PATH_DETAIL_KEYS.iter())
+        .chain(CLOUD_NETWORK_DETAIL_KEYS.iter())
+        .chain(DIRECT_SQL_DETAIL_KEYS.iter())
+        .copied()
+}
+
+/// The members of a decoded object in the order a source walks them: ascending UTF-16 code
+/// units of the name. Both walks visit members in this one order, so a bounded record list is
+/// the same whichever way the content is read.
+pub(crate) fn ordered(map: &Map<String, Value>) -> Vec<(&String, &Value)> {
+    let mut members: Vec<(&String, &Value)> = map.iter().collect();
+    members.sort_by(|a, b| utf16_cmp(a.0, b.0));
+    members
 }
 
 impl<'r> Engine<'r> {
@@ -192,7 +263,10 @@ impl<'r> Engine<'r> {
             tally: Tally::default(),
             collector,
             reserved: Vec::new(),
-            intent_removed: false,
+            reserved_count: 0,
+            reserved_bound: None,
+            structural_at_root: false,
+            release_in: None,
         }
     }
 
@@ -218,37 +292,57 @@ impl<'r> Engine<'r> {
         W { basis: false, floor: None, omit: false, member: self.member_at(&self.raw) }
     }
 
-    pub(crate) fn visit(&mut self, node: Node<'_>, whole: bool, read: ReadSet, walk: Option<W>) -> Result<Out, Stop> {
+    fn note_reserved(&mut self, path: String) {
+        self.reserved_count += 1;
+        let at = self.reserved.partition_point(|kept| utf16_cmp(kept, &path).is_le());
+        match self.reserved_bound {
+            Some(bound) if at >= bound => {}
+            _ => {
+                self.reserved.insert(at, path);
+                if let Some(bound) = self.reserved_bound {
+                    self.reserved.truncate(bound);
+                }
+            }
+        }
+    }
+
+    pub(crate) fn visit(&mut self, node: Node<'_>, whole: bool, read: ReadSet, walk: Option<W>) -> Result<Step, Stop> {
+        let root = std::mem::take(&mut self.structural_at_root);
         match node {
-            Node::Value(Value::Object(map)) => self.visit_object(Obj::Map(map), whole, read, walk),
+            Node::Value(Value::Object(map)) => self.visit_object(Obj::Map(map), whole, read, walk, root),
             Node::Value(Value::Array(items)) => {
                 let mut out = Vec::new();
+                let mut same = true;
                 for (index, item) in items.iter().enumerate() {
-                    if let Some(child) = self.element(index, Node::Value(item), whole, walk)? {
-                        out.push(child);
+                    let child = self.element(index, Node::Value(item), whole, walk)?;
+                    same &= child.unchanged();
+                    if let Out::Val(value) = child.out {
+                        out.push(value);
                     }
                 }
-                Ok(self.wrap(walk, Out::Val(Value::Array(out))))
+                Ok(self.wrap(walk, Step::kept(Out::Val(Value::Array(out)), same), false))
             }
             Node::Value(scalar) => Ok(match walk {
                 Some(w) => {
-                    let out = self.leaf(scalar, w);
-                    self.wrap(walk, out)
+                    let step = self.leaf(scalar, w);
+                    self.wrap(walk, step, scalar.as_str() == Some(REDACTED_VALUE))
                 }
-                None => Out::Skip,
+                None => Step::kept(Out::Skip, true),
             }),
             Node::Object(source) => {
                 self.enter()?;
-                let out = self.visit_object(Obj::Source(source), whole, read, walk);
+                let step = self.visit_object(Obj::Source(source), whole, read, walk, root);
                 self.depth -= 1;
-                out
+                step
             }
             Node::List(source) => {
                 self.enter()?;
                 let mut index = 0usize;
+                let mut same = true;
                 let mut failure: Option<Stop> = None;
                 let walked = source.walk(&mut |entry| match self.element(index, entry.into(), whole, walk) {
-                    Ok(_) => {
+                    Ok(child) => {
+                        same &= child.unchanged();
                         index += 1;
                         Ok(())
                     }
@@ -262,7 +356,7 @@ impl<'r> Engine<'r> {
                     return Err(stop);
                 }
                 walked.map_err(|_| self.stop())?;
-                Ok(Out::Skip)
+                Ok(self.wrap(walk, Step::kept(Out::Skip, same), false))
             }
         }
     }
@@ -277,29 +371,28 @@ impl<'r> Engine<'r> {
     }
 
     /// One list element: its path, and the walk's state there (no public basis in a list).
-    fn element(&mut self, index: usize, node: Node<'_>, whole: bool, walk: Option<W>) -> Result<Option<Value>, Stop> {
+    fn element(&mut self, index: usize, node: Node<'_>, whole: bool, walk: Option<W>) -> Result<Step, Stop> {
         let (path, raw) = (self.path.len(), self.raw.len());
         let segment = format!("[{index}]");
         self.path.push_str(&segment);
         self.raw.push_str(&segment);
         let child = walk.map(|w| W { basis: false, member: w.member.or_else(|| self.member_at(&self.raw)), ..w });
-        let out = self.visit(node, whole, ReadSet::default(), child);
+        let step = self.visit(node, whole, ReadSet::default(), child);
         self.path.truncate(path);
         self.raw.truncate(raw);
-        Ok(match out? {
-            Out::Val(value) => Some(value),
-            _ => None,
-        })
+        step
     }
 
     /// `walk`'s wrapper: beneath a redacting floor the whole node is replaced once its decisions
-    /// are taken.
-    fn wrap(&self, walk: Option<W>, out: Out) -> Out {
-        match (walk, &out) {
-            (Some(W { floor: Some(floor), .. }), Out::Val(_)) if floor.action.rank() >= Action::RedactValue.rank() => {
-                Out::Val(Value::String(REDACTED_VALUE.into()))
+    /// are taken, unless it is omitted. `is_marker` says whether the node is the redaction marker
+    /// itself, so that the copy still equals it.
+    fn wrap(&self, walk: Option<W>, step: Step, is_marker: bool) -> Step {
+        match walk {
+            Some(W { floor: Some(floor), .. }) if floor.action.rank() >= Action::RedactValue.rank() && !step.omitted => {
+                let out = if self.materialize { Out::Val(Value::String(REDACTED_VALUE.into())) } else { Out::Skip };
+                Step::kept(out, is_marker)
             }
-            _ => out,
+            _ => step,
         }
     }
 
@@ -319,49 +412,70 @@ impl<'r> Engine<'r> {
         action
     }
 
-    fn leaf(&mut self, value: &Value, w: W) -> Out {
-        let unknown_value = value.is_null() || value.as_str() == Some("TBD");
-        let action = self.leaf_decision(unknown_value, w);
-        if !self.materialize {
-            return Out::Skip;
-        }
+    /// Whether a leaf's controlled copy is omitted, and equals the leaf where kept.
+    pub(crate) fn leaf_copy(action: Action, is_marker: bool) -> (bool, bool) {
         match action {
-            Action::Include | Action::WarningOnly => Out::Val(value.clone()),
-            Action::OmitField => Out::Omit,
-            Action::RedactField => {
-                let labels = leaf_labels(&self.raw, unknown_value, w.basis, None);
-                let mut field = Map::new();
-                field.insert("field_class".into(), Value::String(field_class_of(&self.raw).into()));
-                field.insert("field_id".into(), Value::String(format!("{}:{}", self.route_id, self.raw)));
-                field.insert("privacy_classification".into(), Value::String(labels.privacy.into()));
-                Out::Val(Value::Object(field))
-            }
-            Action::RedactValue | Action::BlockExport => Out::Val(Value::String(REDACTED_VALUE.into())),
+            Action::Include | Action::WarningOnly => (false, true),
+            Action::OmitField => (true, false),
+            Action::RedactField => (false, false),
+            Action::RedactValue | Action::BlockExport => (false, is_marker),
         }
     }
 
+    fn leaf(&mut self, value: &Value, w: W) -> Step {
+        let unknown_value = value.is_null() || value.as_str() == Some("TBD");
+        let action = self.leaf_decision(unknown_value, w);
+        let (omitted, same) = Self::leaf_copy(action, value.as_str() == Some(REDACTED_VALUE));
+        let out = if !self.materialize {
+            Out::Skip
+        } else {
+            match action {
+                Action::Include | Action::WarningOnly => Out::Val(value.clone()),
+                Action::OmitField => Out::Omit,
+                Action::RedactField => {
+                    let labels = leaf_labels(&self.raw, unknown_value, w.basis, None);
+                    let mut field = Map::new();
+                    field.insert("field_class".into(), Value::String(field_class_of(&self.raw).into()));
+                    field.insert("field_id".into(), Value::String(format!("{}:{}", self.route_id, self.raw)));
+                    field.insert("privacy_classification".into(), Value::String(labels.privacy.into()));
+                    Out::Val(Value::Object(field))
+                }
+                Action::RedactValue | Action::BlockExport => Out::Val(Value::String(REDACTED_VALUE.into())),
+            }
+        };
+        Step { out, omitted, same }
+    }
+
+    /// Every listed member peeked, each once; a listed name a peek denies, a name listed twice,
+    /// a provenance given only by walk, and an answer for a name the rule reads that the list
+    /// does not hold are refused.
     fn peek_all(&self, source: &dyn SourceObject) -> Result<(BTreeMap<String, Pk>, Vec<String>), Stop> {
         let names = source.member_names();
         let mut peeks = BTreeMap::new();
         for name in &names {
-            let peeked = match source.peek(name).ok_or_else(|| self.stop())? {
+            let peeked = match source.peek(name).ok_or_else(|| self.member_stop(name))? {
                 Peek::Value(value) => Pk::Val(value.into_owned()),
                 Peek::Object => Pk::Obj,
                 Peek::List => Pk::List,
             };
             if peeks.insert(name.clone(), peeked).is_some() {
-                return Err(self.stop());
+                return Err(self.member_stop(name));
             }
         }
         if matches!(peeks.get("provenance"), Some(Pk::Obj | Pk::List)) {
-            return Err(self.stop());
+            return Err(self.member_stop("provenance"));
+        }
+        for name in all_read_by_name() {
+            if !peeks.contains_key(name) && source.peek(name).is_some() {
+                return Err(self.member_stop(name));
+            }
         }
         let mut order = names;
         order.sort_by(|a, b| utf16_cmp(a, b));
         Ok((peeks, order))
     }
 
-    fn visit_object(&mut self, object: Obj<'_>, whole: bool, read: ReadSet, walk: Option<W>) -> Result<Out, Stop> {
+    fn visit_object(&mut self, object: Obj<'_>, whole: bool, read: ReadSet, walk: Option<W>, root: bool) -> Result<Step, Stop> {
         let held = match object {
             Obj::Map(_) => None,
             Obj::Source(source) => Some(self.peek_all(source)?),
@@ -371,11 +485,16 @@ impl<'r> Engine<'r> {
             (Obj::Source(_), Some((peeks, _))) => View::Peeks { peeks, strip: false },
             (Obj::Source(_), None) => unreachable!(),
         };
+        if root {
+            // The format route's structural projection, read from the root's validated members.
+            self.mode = Mode::Route { structural: structural_projection(Some(view), self.route_id) };
+        }
         let stripped = view.stripped();
 
         // The walk: the projector's reading of the stripped node, and its decision.
         let mut role = Role::None;
         let mut item_out = Out::Skip;
+        let mut item_action = Action::Include;
         let mut walk_blocked = false;
         let mut provenance_read = ReadSet::default();
         if let Some(w) = walk {
@@ -396,6 +515,7 @@ impl<'r> Engine<'r> {
                         (classified.action, classified.reason)
                     };
                     walk_blocked = action == Action::BlockExport;
+                    item_action = action;
                     self.record(classified.field_class, classified.privacy, classified.redistribution, classified.review, action, reason, classified.metadata_present, w.member);
                     if self.materialize {
                         if let Obj::Map(map) = object {
@@ -431,16 +551,15 @@ impl<'r> Engine<'r> {
         let members_whole = whole || is_route_item(&view);
 
         // The members.
-        let mut out = if self.materialize && matches!(role, Role::Projected { .. } | Role::ValueRecord { .. }) {
-            Some(Map::new())
-        } else {
-            None
+        let mut copy = Copy {
+            out: if self.materialize && matches!(role, Role::Projected { .. } | Role::ValueRecord { .. }) { Some(Map::new()) } else { None },
+            ..Copy::default()
         };
         let frame = Frame { members_whole, role, provenance_read };
         match object {
             Obj::Map(map) => {
-                for (name, child) in map {
-                    self.member(name, Node::Value(child), &frame, &mut out)?;
+                for (name, child) in ordered(map) {
+                    self.member(name, Node::Value(child), &frame, &mut copy)?;
                 }
             }
             Obj::Source(source) => {
@@ -455,7 +574,7 @@ impl<'r> Engine<'r> {
                             _ => false,
                         };
                     next += 1;
-                    let result = if paired { self.member(name, member.into(), &frame, &mut out) } else { Err(self.member_stop(name)) };
+                    let result = if paired { self.member(name, member.into(), &frame, &mut copy) } else { Err(self.member_stop(name)) };
                     result.map_err(|stop| {
                         failure = Some(stop);
                         open_pipe_stress_export_decision::WalkStopped
@@ -470,26 +589,30 @@ impl<'r> Engine<'r> {
             }
         }
 
-        let out = match role {
-            Role::None => Out::Skip,
-            Role::RouteItem | Role::BlockedValueRecord => item_out,
-            Role::Projected { .. } | Role::ValueRecord { .. } => out.map_or(Out::Skip, |map| Out::Val(Value::Object(map))),
+        let step = match role {
+            Role::None => Step::kept(Out::Skip, !copy.intent_here && copy.all_same),
+            Role::RouteItem | Role::BlockedValueRecord => {
+                let (omitted, same) = copy.item_copy(item_action);
+                Step { out: item_out, omitted, same }
+            }
+            Role::Projected { .. } | Role::ValueRecord { .. } => {
+                Step::kept(copy.out.take().map_or(Out::Skip, |map| Out::Val(Value::Object(map))), !copy.intent_here && copy.walked_same)
+            }
         };
-        Ok(self.wrap(walk, out))
+        Ok(self.wrap(walk, step, false))
     }
 
     fn member_stop(&self, name: &str) -> Stop {
         Stop { path: format!("{}.{}", self.path, name) }
     }
 
-    fn member(&mut self, name: &str, child: Node<'_>, frame: &Frame, out: &mut Option<Map<String, Value>>) -> Result<(), Stop> {
+    fn member(&mut self, name: &str, child: Node<'_>, frame: &Frame, copy: &mut Copy) -> Result<(), Stop> {
         let intent = route_intent_key(name);
-        if intent {
-            self.intent_removed = true;
-        }
         if reserved_name(name) {
-            self.reserved.push(format!("{}.{}", self.raw, name));
+            let path = format!("{}.{}", self.raw, name);
+            self.note_reserved(path);
         }
+        let marker = |text: &str| matches!(child, Node::Value(Value::String(value)) if value == text);
         let (path, raw) = (self.path.len(), self.raw.len());
         self.path.push('.');
         if !frame.members_whole {
@@ -515,7 +638,9 @@ impl<'r> Engine<'r> {
         let result = self.visit(child, frame.members_whole, read, walk);
         self.path.truncate(path);
         self.raw.truncate(raw);
-        if let (Out::Val(value), Some(map), true) = (result?, out.as_mut(), kept) {
+        let step = result?;
+        copy.note(name, intent, kept, &step, marker(REDACTED_VALUE), marker("redacted"));
+        if let (Out::Val(value), Some(map), true) = (step.out, copy.out.as_mut(), kept) {
             map.insert(name.to_owned(), value);
         }
         Ok(())
@@ -570,17 +695,31 @@ impl<'r> Engine<'r> {
         let segment = format!("[{index}]");
         self.path.push_str(&segment);
         self.raw.push_str(&segment);
-        let result = self.screen(node, label);
+        let result = self.screen_in(node, label);
         self.path.truncate(path);
         self.raw.truncate(raw);
         result
     }
 
+    /// The counted member the current node lies in, by the path of nodes: the one entered at
+    /// this node or an enclosing one, never a member whose name merely prefixes this node's.
     fn release_member(&self) -> Option<usize> {
-        let raw = self.raw.as_str();
-        self.members.iter().position(|member| {
-            raw == *member || (raw.starts_with(member) && matches!(raw.as_bytes().get(member.len()), Some(b'.' | b'[')))
-        })
+        self.release_in.or_else(|| self.member_at(&self.raw))
+    }
+
+    /// Screens a root (`$.request` or `$.model`).
+    pub(crate) fn screen_root(&mut self, node: Node<'_>, label: &ReleaseLabel) -> Result<(), Stop> {
+        self.release_in = None;
+        self.screen_in(node, label)
+    }
+
+    /// Screens `node` at the current path with the member it lies in entered.
+    fn screen_in(&mut self, node: Node<'_>, label: &ReleaseLabel) -> Result<(), Stop> {
+        let saved = self.release_in;
+        self.release_in = self.release_member();
+        let result = self.screen(node, label);
+        self.release_in = saved;
+        result
     }
 
     /// A synthetic item's decision in the user-released context (`decide({field_id, field_class,
@@ -659,7 +798,7 @@ impl<'r> Engine<'r> {
         let next = next_release_label(&view, label);
         match object {
             Obj::Map(map) => {
-                for (name, child) in map {
+                for (name, child) in ordered(map) {
                     self.screen_member(name, Node::Value(child), &next)?;
                 }
                 Ok(())
@@ -699,7 +838,7 @@ impl<'r> Engine<'r> {
         self.path.push_str(name);
         self.raw.push('.');
         self.raw.push_str(name);
-        let result = self.screen(child, label);
+        let result = self.screen_in(child, label);
         self.path.truncate(path);
         self.raw.truncate(raw);
         result
@@ -710,6 +849,86 @@ struct Frame {
     members_whole: bool,
     role: Role,
     provenance_read: ReadSet,
+}
+
+/// The member names a redacted field keeps (`applyAction`'s `redact_field`).
+const FIELD_KEYS: [&str; 4] = ["field_id", "record_id", "field_class", "privacy_classification"];
+
+/// What an object's members tell of its controlled copy.
+struct Copy {
+    out: Option<Map<String, Value>>,
+    /// An intent member, which every copy removes.
+    intent_here: bool,
+    /// An unsafe detail member, which a redaction removes.
+    unsafe_here: bool,
+    /// Every member's copy equals it (the members as a kept whole item's).
+    all_same: bool,
+    /// Every member the walk reaches is kept and its copy equals it.
+    walked_same: bool,
+    /// `value` and `text`, where present, are already the redaction marker.
+    value_text_marked: bool,
+    /// `privacy_classification` is present and already `redacted`.
+    privacy_redacted: bool,
+    /// Every member other than `value`, `text` and `privacy_classification` is unchanged.
+    others_same: bool,
+    /// Every member is one a redacted field keeps, and each is unchanged.
+    field_only: bool,
+    field_same: bool,
+}
+
+impl Default for Copy {
+    fn default() -> Self {
+        Copy {
+            out: None,
+            intent_here: false,
+            unsafe_here: false,
+            all_same: true,
+            walked_same: true,
+            value_text_marked: true,
+            privacy_redacted: false,
+            others_same: true,
+            field_only: true,
+            field_same: true,
+        }
+    }
+}
+
+impl Copy {
+    fn note(&mut self, name: &str, intent: bool, kept: bool, step: &Step, is_marker: bool, is_redacted: bool) {
+        if intent {
+            self.intent_here = true;
+            return;
+        }
+        if unsafe_detail_key(name) {
+            self.unsafe_here = true;
+        }
+        self.all_same &= step.unchanged();
+        self.walked_same &= kept && step.unchanged();
+        match name {
+            "value" | "text" => self.value_text_marked &= is_marker,
+            "privacy_classification" => self.privacy_redacted = is_redacted,
+            _ => self.others_same &= step.unchanged(),
+        }
+        if FIELD_KEYS.contains(&name) {
+            self.field_same &= step.unchanged();
+        } else {
+            self.field_only = false;
+        }
+    }
+
+    /// Whether a whole item's copy under `action` (`applyAction` on the stripped item) is
+    /// omitted, and equals the item where kept.
+    fn item_copy(&self, action: Action) -> (bool, bool) {
+        match action {
+            Action::Include | Action::WarningOnly => (false, !self.intent_here && self.all_same),
+            Action::OmitField => (true, false),
+            Action::RedactField => (false, !self.intent_here && self.field_only && self.field_same),
+            Action::RedactValue | Action::BlockExport => (
+                false,
+                !self.intent_here && !self.unsafe_here && self.privacy_redacted && self.value_text_marked && self.others_same,
+            ),
+        }
+    }
 }
 
 #[derive(Clone, Copy)]

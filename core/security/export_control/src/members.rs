@@ -106,7 +106,8 @@ struct Shape {
     /// The inclusions and warnings, by action and reason.
     counted: BTreeMap<(Action, usize), u64>,
     reserved: Vec<String>,
-    intent_removed: bool,
+    /// Whether the entry's controlled copy is omitted or differs from it.
+    copy_differs: bool,
 }
 
 /// A counted member's control.
@@ -122,6 +123,7 @@ pub struct MemberControl {
     /// warnings.
     pub member_counts: Vec<MemberCount>,
     pub reserved_name_paths: Vec<String>,
+    /// Whether the member's controlled copy differs from its entries as decoded JSON values.
     pub controlled_copy_differs: bool,
     pub entries: u64,
     /// The number of distinct entry shapes, each decided once by the walker.
@@ -232,7 +234,7 @@ pub fn control_fixed_member(
                 );
                 engine.raw.clone_from(&entry_raw);
                 let walk = W { basis: false, floor: None, omit: false, member: None };
-                engine
+                let step = engine
                     .visit(Node::Value(entry), false, ReadSet::default(), Some(walk))
                     .map_err(|stop| MemberError::Rule(RuleError::ContentSourceInconsistent { path: stop.path }))?;
                 let mut shape = Shape {
@@ -240,7 +242,7 @@ pub fn control_fixed_member(
                     concrete: Vec::new(),
                     counted: BTreeMap::new(),
                     reserved: engine.reserved.iter().map(|reserved| reserved[entry_raw.len()..].to_owned()).collect(),
-                    intent_removed: engine.intent_removed,
+                    copy_differs: !step.unchanged(),
                 };
                 for record in std::mem::take(&mut engine.collector.records) {
                     if matches!(record.action, Action::Include | Action::WarningOnly) {
@@ -258,7 +260,7 @@ pub fn control_fixed_member(
         };
         let shape = &decided[shape];
         control.tally.absorb(&shape.tally);
-        control.controlled_copy_differs |= shape.intent_removed || shape.tally.destructive();
+        control.controlled_copy_differs |= shape.copy_differs;
         for (key, count) in &shape.counted {
             *counted.entry(*key).or_insert(0) += count;
         }
@@ -272,6 +274,18 @@ pub fn control_fixed_member(
         }
     }
     control.shapes = decided.len();
+    if !control.reserved_name_paths.is_empty() {
+        // The member fails closed by itself, as the walker over the whole input does: one block
+        // per reserved member and no other decision.
+        let reserved = sorted_reserved(std::mem::take(&mut control.reserved_name_paths));
+        control.tally = Tally::default();
+        control.tally.add(Action::BlockExport, ReasonCode::ExportInputReservedName, reserved.len() as u64);
+        control.records = reserved.iter().map(|path| reserved_record(path, request.export_context)).collect();
+        control.reserved_name_paths = reserved;
+        control.summary = control.tally.summary();
+        control.controlled_copy_differs = true;
+        return Ok(control);
+    }
     control.summary = control.tally.summary();
     control.member_counts = counted
         .into_iter()
@@ -289,43 +303,61 @@ pub fn control_fixed_member(
     Ok(control)
 }
 
+/// The reserved-name refusal's decision at `path`.
+fn reserved_record(path: &str, export_context: open_pipe_stress_export_decision::ExportContext) -> DecisionRecord {
+    DecisionRecord {
+        path: path.to_owned(),
+        field_class: "export_input".into(),
+        privacy_classification: "unknown".into(),
+        redistribution_status: "unknown".into(),
+        review_status: "unknown".into(),
+        export_context,
+        action: Action::BlockExport,
+        reason_code: ReasonCode::ExportInputReservedName,
+        source_metadata_present: false,
+    }
+}
+
 /// The control of an input from the control of its skeleton (the same input with the counted
 /// members' entries left out, on the same request) and the members' controls. A reserved name in
 /// either blocks the whole input with one decision per reserved member and no other decision, as
 /// the walker over the whole input does.
 pub fn merge_members(skeleton: ControlledExport, members: Vec<MemberControl>) -> ControlledExport {
     let mut merged = skeleton;
+    let count = merged.reserved_name_count + members.iter().map(|member| member.reserved_name_paths.len() as u64).sum::<u64>();
     let reserved: Vec<String> = merged
         .reserved_name_paths
         .iter()
         .cloned()
         .chain(members.iter().flat_map(|member| member.reserved_name_paths.iter().cloned()))
         .collect();
-    if !reserved.is_empty() {
+    if count > 0 {
         let reserved = sorted_reserved(reserved);
         merged.tally = Tally::default();
+        merged.tally.add(Action::BlockExport, ReasonCode::ExportInputReservedName, count);
         merged.records.clear();
         merged.member_counts.clear();
         for path in &reserved {
-            merged.tally.add(Action::BlockExport, ReasonCode::ExportInputReservedName, 1);
-            merged.records.push(DecisionRecord {
-                path: path.clone(),
-                field_class: "export_input".into(),
-                privacy_classification: "unknown".into(),
-                redistribution_status: "unknown".into(),
-                review_status: "unknown".into(),
-                export_context: merged.export_context,
-                action: Action::BlockExport,
-                reason_code: ReasonCode::ExportInputReservedName,
-                source_metadata_present: false,
-            });
+            merged.records.push(reserved_record(path, merged.export_context));
         }
         merged.reserved_name_paths = reserved;
+        merged.reserved_name_count = count;
     } else {
         for member in members {
             merged.tally.absorb(&member.tally);
             merged.records.extend(member.records);
-            merged.member_counts.extend(member.member_counts);
+            for count in member.member_counts {
+                // One record per member, action and reason: a count the skeleton already holds
+                // for the same member (its own entries) is summed, not repeated.
+                match merged
+                    .member_counts
+                    .iter_mut()
+                    .find(|held| held.member == count.member && held.action == count.action && held.reason_code == count.reason_code)
+                {
+                    Some(held) => held.count += count.count,
+                    None => merged.member_counts.push(count),
+                }
+            }
             merged.controlled_copy_differs |= member.controlled_copy_differs;
         }
     }

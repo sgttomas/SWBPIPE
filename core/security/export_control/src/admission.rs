@@ -59,8 +59,9 @@ fn storage_context_for(export_context: &str) -> String {
     }
 }
 
-/// Route admission. `explicit_user_release_intent` is `None` when the caller states none; `Some`
-/// is a stated intent, which admits only when `true` and only on the user-release route.
+/// Route admission. `explicit_user_release_intent` is the caller's release intent: `Some(true)`
+/// states it (admitted only on the user-release route in its context, refused on any other);
+/// `None` and `Some(false)` state none, as the TypeScript treats an absent, null or false flag.
 pub fn enforce_local_first_route(
     route_id: &str,
     export_context: &str,

@@ -58,8 +58,6 @@ mod record;
 mod rule;
 pub mod vocab;
 
-use std::collections::BTreeMap;
-
 pub use admission::{
     enforce_local_first_route, LocalFirstEvidence, GOVERNED_LOCAL_FIRST_ROUTE_IDS, LOCAL_PRIVATE_ONLY_ROUTE_IDS, RENDERED_REPORT_ROUTE_ID,
     USER_RELEASE_ROUTE_ID,
@@ -71,8 +69,8 @@ pub use record::{DecisionRecord, Finding, MemberCount, Records, Summary, Tally};
 pub use rule::{RouteRule, RULE_REVISION};
 pub use vocab::{Action, Severity};
 
-use classify::{classify, facts, Pk, ReadSet, View};
-use engine::{sorted_reserved, structural_projection, Engine, Mode, Node, Out, ReleaseLabel, Structural};
+use classify::{classify, facts, ReadSet, View};
+use engine::{Engine, Mode, Node, Out, ReleaseLabel};
 use record::{CollectMode, Collector};
 use serde_json::{Map, Value};
 
@@ -102,12 +100,17 @@ pub struct ControlledExport {
     pub records: Vec<DecisionRecord>,
     /// For [`Records::Counted`], what was decided for how many values in each counted member.
     pub member_counts: Vec<MemberCount>,
-    /// Whether the controlled copy may differ from the content: a decision redacts, omits or
-    /// blocks, or an intent member was removed. False means the controlled copy is the content.
+    /// Whether the controlled copy differs from the content as decoded JSON values: exactly the
+    /// comparison of the copy the TypeScript builds with the content, known whether or not the
+    /// copy is built here (a redaction that writes the marker over a value that already is the
+    /// marker changes nothing; a removed intent member changes the copy). The route-010
+    /// projector's copy is its request, unchanged.
     pub controlled_copy_differs: bool,
-    /// Where the content carries a reserved internal name (sorted); the export is then blocked
-    /// with one decision per such member and no other decision.
+    /// Where the content carries a reserved internal name, sorted as JavaScript sorts strings;
+    /// the export is then blocked with one decision per such member and no other decision. Under
+    /// `Records::Blocking(n)` only the first `n` are kept; `reserved_name_count` is exact.
     pub reserved_name_paths: Vec<String>,
+    pub reserved_name_count: u64,
     /// The controlled payload, built only for a decoded value when asked, and only when the
     /// export is not blocked (`Some(Value::Null)` when the whole payload is omitted).
     pub payload: Option<Value>,
@@ -133,7 +136,7 @@ impl ControlledExport {
     fn settle(&mut self) {
         self.summary = self.tally.summary();
         self.decisions_block = self.summary.blocking_count > 0;
-        if self.reserved_name_paths.is_empty() {
+        if self.reserved_name_count == 0 {
             self.materialization_withheld = self.require_lossless_materialization && self.tally.destructive();
         } else {
             // The reserved-name refusal returns before any projection, withholding nothing.
@@ -175,37 +178,13 @@ fn assert_generic_route(request: &RouteRequest<'_>) -> Result<(), RuleError> {
     Ok(())
 }
 
-fn root_structural(content: Content<'_>, route_id: &str) -> Option<Structural> {
-    if route_id != "DOTH-FORMAT-003" {
-        return None;
-    }
-    match content {
-        Content::Value(Value::Object(map)) => structural_projection(Some(View::map(map)), route_id),
-        Content::Value(_) => None,
-        Content::Object(source) => {
-            let peeks: BTreeMap<String, Pk> = ["scope_items", "export_profile", "conversion_witnesses", "document_kind", "deliverable_id"]
-                .iter()
-                .filter_map(|name| {
-                    source.peek(name).map(|peek| {
-                        let held = match peek {
-                            open_pipe_stress_export_decision::Peek::Value(value) => Pk::Val(value.into_owned()),
-                            open_pipe_stress_export_decision::Peek::Object => Pk::Obj,
-                            open_pipe_stress_export_decision::Peek::List => Pk::List,
-                        };
-                        ((*name).to_owned(), held)
-                    })
-                })
-                .collect();
-            structural_projection(Some(View::Peeks { peeks: &peeks, strip: false }), route_id)
-        }
-    }
-}
-
-/// The reserved-name refusal: the walk's decisions discarded, one block per reserved member.
-fn refuse_reserved(engine: &mut Engine<'_>) -> Vec<String> {
-    let reserved = sorted_reserved(std::mem::take(&mut engine.reserved));
-    if reserved.is_empty() {
-        return reserved;
+/// The reserved-name refusal: the walk's decisions discarded, one block per reserved member
+/// (the count exact, the records those kept).
+fn refuse_reserved(engine: &mut Engine<'_>) -> (Vec<String>, u64) {
+    let reserved = std::mem::take(&mut engine.reserved);
+    let count = engine.reserved_count;
+    if count == 0 {
+        return (reserved, 0);
     }
     engine.tally = Tally::default();
     engine.collector.reset();
@@ -213,7 +192,9 @@ fn refuse_reserved(engine: &mut Engine<'_>) -> Vec<String> {
         engine.path.clone_from(path);
         engine.record("export_input", "unknown", "unknown", "unknown", Action::BlockExport, ReasonCode::ExportInputReservedName, false, None);
     }
-    reserved
+    let unrecorded = count - reserved.len() as u64;
+    engine.tally.add(Action::BlockExport, ReasonCode::ExportInputReservedName, unrecorded);
+    (reserved, count)
 }
 
 /// The generic route exporter (`controlRouteExport`) on `content`, in the request's context with
@@ -224,9 +205,8 @@ pub fn control_route(content: Content<'_>, request: &RouteRequest<'_>, records: 
     let local_first = enforce_local_first_route(request.route_id, request.export_context.as_str(), request.explicit_local_private_intent, None);
     let (mode, members) = collect_mode(records);
     let materialize = materialize && matches!(content, Content::Value(_));
-    let structural = root_structural(content, request.route_id);
     let mut engine = Engine::new(
-        Mode::Route { structural },
+        Mode::Route { structural: None },
         request.route_id,
         request.export_context,
         request.explicit_local_private_intent,
@@ -236,14 +216,23 @@ pub fn control_route(content: Content<'_>, request: &RouteRequest<'_>, records: 
         members,
         Collector::new(mode),
     );
+    if let Records::Blocking(bound) = records {
+        engine.reserved_bound = Some(bound);
+    }
+    engine.structural_at_root = request.route_id == "DOTH-FORMAT-003";
     let walk = engine.root_walk();
-    let out = engine.visit(node_of(content), false, ReadSet::default(), Some(walk)).map_err(inconsistent)?;
-    let reserved = refuse_reserved(&mut engine);
-    let payload = match out {
+    let step = engine.visit(node_of(content), false, ReadSet::default(), Some(walk)).map_err(inconsistent)?;
+    let copy_differs = !step.unchanged();
+    let payload = match step.out {
         Out::Val(value) if materialize => Some(value),
         Out::Omit if materialize => Some(Value::Null),
         _ => None,
     };
+    if let (Some(copy), Content::Value(content)) = (&payload, content) {
+        // The streamed equality is the materialized one.
+        debug_assert_eq!(copy_differs, copy != content, "controlled copy equality");
+    }
+    let (reserved, reserved_count) = refuse_reserved(&mut engine);
     let mut controlled = ControlledExport {
         route_id: request.route_id.to_owned(),
         export_context: request.export_context,
@@ -252,7 +241,7 @@ pub fn control_route(content: Content<'_>, request: &RouteRequest<'_>, records: 
         require_lossless_materialization: request.require_lossless_materialization,
         summary: Summary::default(),
         member_counts: engine.collector.member_counts(members),
-        controlled_copy_differs: engine.tally.destructive() || engine.intent_removed,
+        controlled_copy_differs: copy_differs,
         tally: engine.tally,
         decisions_block: false,
         materialization_withheld: false,
@@ -260,6 +249,7 @@ pub fn control_route(content: Content<'_>, request: &RouteRequest<'_>, records: 
         local_first,
         records: std::mem::take(&mut engine.collector.records),
         reserved_name_paths: reserved,
+        reserved_name_count: reserved_count,
         payload,
     };
     controlled.settle();
@@ -293,10 +283,10 @@ pub fn control_user_released_report_package_request(
         Collector::new(mode),
     );
     let label = ReleaseLabel::default_label();
-    engine.screen(node_of(request), &label).map_err(inconsistent)?;
+    engine.screen_root(node_of(request), &label).map_err(inconsistent)?;
     engine.path = "$.model".into();
     engine.raw = "$.model".into();
-    engine.screen(node_of(model), &label).map_err(inconsistent)?;
+    engine.screen_root(node_of(model), &label).map_err(inconsistent)?;
     let payload = match request {
         Content::Value(value) if materialize => Some(value.clone()),
         _ => None,
@@ -309,7 +299,7 @@ pub fn control_user_released_report_package_request(
         require_lossless_materialization: true,
         summary: Summary::default(),
         member_counts: engine.collector.member_counts(members),
-        controlled_copy_differs: engine.tally.destructive(),
+        controlled_copy_differs: false,
         tally: engine.tally,
         decisions_block: false,
         materialization_withheld: false,
@@ -317,6 +307,7 @@ pub fn control_user_released_report_package_request(
         local_first,
         records: std::mem::take(&mut engine.collector.records),
         reserved_name_paths: Vec::new(),
+        reserved_name_count: 0,
         payload,
     };
     controlled.settle();

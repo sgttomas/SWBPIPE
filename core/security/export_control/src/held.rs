@@ -26,10 +26,12 @@ pub struct HeldDocumentControl {
 }
 
 impl HeldDocumentControl {
-    /// Whether these exact bytes (and no others) may leave by the route: the control admits the
-    /// document unchanged and `bytes` are the bytes it was bound to.
-    pub fn admits(&self, bytes: &[u8]) -> bool {
-        self.controlled.admits_content_unchanged()
+    /// Whether these exact bytes (and no others) may leave by `route_id`: the decision was made
+    /// for that route, it admits the document unchanged, and `bytes` are the bytes it was bound
+    /// to. A decision for one route admits nothing on another.
+    pub fn admits(&self, route_id: &str, bytes: &[u8]) -> bool {
+        self.controlled.route_id == route_id
+            && self.controlled.admits_content_unchanged()
             && bytes.len() as u64 == self.byte_length
             && Sha256Digest::from_bytes(Sha256::digest(bytes).into()) == self.text_sha256
     }
@@ -72,7 +74,8 @@ pub fn control_held_document(bytes: &[u8], request: &RouteRequest<'_>) -> Result
         Collector::new(CollectMode::All),
     );
     let walk = engine.root_walk();
-    engine.leaf_decision(text == "TBD", walk);
+    let action = engine.leaf_decision(text == "TBD", walk);
+    let (omitted, same) = Engine::leaf_copy(action, text == crate::vocab::REDACTED_VALUE);
     let mut controlled = ControlledExport {
         route_id: request.route_id.to_owned(),
         export_context: request.export_context,
@@ -80,7 +83,7 @@ pub fn control_held_document(bytes: &[u8], request: &RouteRequest<'_>) -> Result
         explicit_user_release_intent: None,
         require_lossless_materialization: request.require_lossless_materialization,
         summary: Summary::default(),
-        controlled_copy_differs: engine.tally.destructive(),
+        controlled_copy_differs: omitted || !same,
         tally: std::mem::take(&mut engine.tally),
         decisions_block: false,
         materialization_withheld: false,
@@ -89,6 +92,7 @@ pub fn control_held_document(bytes: &[u8], request: &RouteRequest<'_>) -> Result
         records: std::mem::take(&mut engine.collector.records),
         member_counts: Vec::new(),
         reserved_name_paths: Vec::new(),
+        reserved_name_count: 0,
         payload: None,
     };
     controlled.settle();
