@@ -165,7 +165,11 @@ whoever integrates the affected work. Whoever owns a result owns its repair.
 
 **An independent review** is made by an agent that did not write the work and
 examines the artifacts and what governs them directly, not the author's
-account. It says what it read and what it did not. Each review is a fresh
+account. It says what it read and what it did not. It is the oversight of a
+pull request: every PR that changes product code, reference data, a schema, a
+workflow or commitment text has one, and no agent approves its own work. The
+number of reviewers follows the owner's steering for the session and is one
+where the owner has not said. Each review is a fresh
 reviewer: a view of the work as it stands at that moment. One reading is
 enough when it answers the question. When a matter takes more rounds, give
 the next reviewer the earlier findings and what was done about them. Aim to
@@ -192,20 +196,16 @@ gate. Agent 0 decides any change to the scoring criteria under the posture
 above and records the reason in the governing scope. The three-round limit
 above still governs the review of each change.
 
-**The INTERLOCUTOR** advises Agent 0 on direction in a session the owner opts
-in; it is never an entry or default role. Agent 0 keeps the same one as
-its child through the session, continued by message; a replacement starts only
-if it is lost or the owner asks. It is worth most early: bring it a
-consequential proposal while its advice can still change it, and carry on with
-unaffected work while it answers. It also carries the continuity that a fresh
-reviewer does not. In each review round it examines the findings and the
-proposed response against the undertaking's purpose and the earlier rounds,
-before the response is settled. That includes rounds a Type 1 runs: the
-reviewer's return and the Type 1's proposed response reach it through Agent 0,
-or directly where the assignment says so. Tell it how the work develops, and
-consult it before a merge. Agent 0 keeps the decision; the advice needs no
-sign-off and changes no reserved choice, hold or required check. It does not
-replace independent review.
+**The INTERLOCUTOR** is a second opinion for Agent 0 on a consequential
+decision, in a session the owner opts in; it is never an entry or default
+role. Agent 0 keeps the same one as its child through the session, continued
+by message; a replacement starts only if it is lost or the owner asks. Bring
+it a consequential proposal while its advice can still change it, and carry on
+with unaffected work while it answers. It is not consulted on pull requests or
+in review rounds, whatever its role text says of them: independent review is
+the oversight of a pull request. Agent 0 keeps the decision; the advice needs
+no sign-off and changes no reserved choice, hold or required check. It does
+not replace independent review.
 
 Each agent loads its own role text once, at the start of its session, from the
 selected Library: `agents/AGENT_<ROLE>.md`.
@@ -298,9 +298,18 @@ a wrong output or block the goal.
 
 Never rewrite fidelity copies, frozen snapshots or accepted evidence. How the work went (approval quotes, review rounds, retries, run IDs, check results) belongs in the PR description, which states what changed, why, what was checked and what remains open. Cite SHAs or hashes only where they pin something a result relies on. State a fact once and link to it.
 
-Use focused checks for ordinary changes. Numerical meaning, persistence,
-permissions and destructive operations require targeted regression checks and
-independent scrutiny, under the [proportionate-review delegation](#standing-delegation-to-help_human).
+Use focused checks for ordinary changes. A change to numerical meaning,
+reference data, a stored format, permissions or export controls, or a
+destructive operation requires a targeted regression check and independent
+scrutiny, under the [proportionate-review delegation](#standing-delegation-to-help_human).
+Its reviewer runs the decisive comparison itself, at the reviewed commit, and
+does not rely on the author's record of it. A stored format here is a schema,
+a serialization, the project store, backup and autosave recovery, or MBF.
+Permissions and export controls are redaction, release admission, the command
+boundaries of the web view and of the embedded agent, the keychain and the
+release of a report package; report layout, wording and styling are not among
+them. An expected value is never changed to make a comparison pass, and a
+change to reference data is read by a reviewer who did not make it.
 Never change a result merely to silence a failure. Reuse applicable evidence;
 state unavailable checks and unresolved inputs explicitly.
 
@@ -315,16 +324,37 @@ changing them.
 
 **Windows development.** macOS is the release baseline and leads. The SWBPIPE Agent 0 owns shared code, schemas and design and decides changes to them; Windows work adds platform implementations at the native boundaries DEL-10-04 owns (`execution/PKG-10/DEL-10-04/ScopeOfWork.md`) and does not change shared behaviour without Agent 0's agreement. Where a Windows change overlaps macOS work, the macOS work integrates first and the Windows change merges main and regenerates generated files with their generators, never by hand. A Windows change must pass the macOS checks unchanged. Local host resources go to macOS work first; Windows evidence comes from hosted Windows runners. Coordinate through draft PRs that list the shared files they touch before editing; talk directly between sessions for timing, conflicts and the AC-004 measurement window; record agreed shared-design decisions by editing the governing text.
 
-Registered checks are in `software-workflow.json`. From the repository root,
-select by project-relative changed paths:
+A pull request is the record of a change: what changed, why, what was run and
+what it showed. It is not where the product's tests are run. Before a PR
+merges:
+
+- **The hosted check.** `harness` runs the safety scans on every change and,
+  for a change to code, a manifest, a schema or a build input, builds and
+  type-checks the product. It runs no test suite. DEL-10-04
+  (`execution/PKG-10/DEL-10-04/ScopeOfWork.md`) defines it.
+- **Evidence by use.** The author uses the product in the way the change
+  bears on, and records in the PR the head commit, the commands, and the
+  outputs or captured screens. A numerical change is shown by running the
+  product on the reference models against the reference data. An interface
+  change is shown by captured screens, attached to the PR or kept in scratch
+  until it merges. Tests are written with the code and run where they help;
+  no suite has to be run for a PR to merge.
+- **Independent review** of the change and of that evidence, as
+  [How agents are organised](#how-agents-are-organised) provides.
+
+After a merge, `harness` runs again on `main`. The full suite runs on `main`
+every night, and when Agent 0 dispatches it after a batch of merges. A failure
+of either opens an issue labelled `nightly`. What the nightly does not carry,
+such as pricing, the native smoke and the release-candidate sweep, runs for the
+release candidate or when an identified need calls for it.
+`docs/CI_STRATEGY.md` describes the workflows.
+
+Registered checks are in `software-workflow.json`. To find the checks that bear
+on a change, select by project-relative changed paths from the repository root:
 
 ```sh
 python3 tools/software_workflow/select_affected_checks.py software-workflow.json <paths>
 ```
-
-`docs/CI_STRATEGY.md` describes numerical, persistence, browser and Python
-selection. The hosted `harness` result on the exact PR head is the merge check.
-Broad suites run for an identified need or release preparation.
 
 On the shared T3 development host, start local pytest inside the maintained
 `t3_slot.sh` wrapper: session setup can build Cargo CLIs even for Python-only
@@ -335,8 +365,8 @@ Agent 0 coordinates the needed local jobs across all lanes within the wrapper's
 shared slot allowance, because direct jobs are invisible to the slot locks.
 Direct jobs finish before an AC-004 exclusive window begins, and nothing here
 bypasses the AC-004 supervisor's own refusal. Where that coordination cannot be
-kept, use hosted CI. Hosted CI stays the default for broad selections. Return
-to the wrapper when the guard is back.
+kept, dispatch the hosted full suite. Broad selections run there, not on the
+host. Return to the wrapper when the guard is back.
 
 Pytest builds the Cargo binaries it needs unless prebuilt ones are supplied as
 `tests/conftest.py` describes (`core/serialization/canonical_json/README.md` for
@@ -393,117 +423,41 @@ PR and ask once whether the standing rule should change.
 ## Standing Git grant
 
 For `sgttomas/SWBPIPE` only, agents may commit, push, open, update and merge PRs
-within authorized work after the verification above and required checks pass on
+within authorized work after the verification above, with `harness` green on
 the exact head. The Agent 0 of the session that opened a PR, directly or
-through agents working under its assignment, merges it after the review its change requires and with
-required checks green on the exact head, having first triaged any open issue
-labelled `nightly` (the PR that repairs one may merge). If that session has ended, the current
-Agent 0 takes that duty. Agent 0 may arm GitHub
-auto-merge instead of merging by hand. It arms only after the review and any
-INTERLOCUTOR consultation are done and the last push is made, against the
-reviewed head, and it triages `nightly` issues when arming. It disarms before
-any further push to the branch. `main` does not require an up-to-date branch:
-before merging or arming, Agent 0 updates the branch and waits for a fresh run
-when a PR merged since the branch's base touched the same files or the same
-deliverable. Open PRs that overlap this way merge in turn: the later one stays
-unarmed until the earlier has landed. Agent 0 then updates the later one or
-applies the record-only exception below. Where a
-PR's head contains current `main` and the reviewed heads of earlier PRs, and
-the hosted `harness` result is green on that exact head, Agent 0 may instead
-merge it and so land the earlier ones without their own fresh runs. "Contains"
-means that the exact commit is an ancestor in Git history. For this exception
-the hosted run must use the then-current `main` commit as the base of its
-complete PR diff, and immediately before merging `main` must still name that
-same commit and the PR head must still name the tested commit, with no commit
-added after the run, so that the merge leaves `main` holding exactly the tree
-that ran; once `main` has moved, the ordinary rule applies. Each earlier one
-must have had the review and consultation its change requires at the commit
-contained. The containing head must reach it through conflict-free Git merges,
-and every path changed by that PR must have the same bytes, mode and presence
-as at its reviewed head, or the difference must itself receive the required
-review, including differences produced by a clean Git merge. Before merging,
-Agent 0 compares the combined tree with each reviewed head and reads the
-behaviour and interfaces the included changes share, with independent scrutiny
-where permissions or persistence are involved. Agent 0 may compose reviewed
-heads into one branch for this purpose, by merging only. A branch assembled to
-share a hosted run is a composed branch whether it is new or uses a member PR's
-branch; it may carry at most four member PRs in total, counting members already
-contained by another member. A merge that conflicts ends the attempt: the
-conflict is not resolved by hand or by a strategy that discards a side, and the
-ordinary route is used. Generated files are regenerated with their generators,
-and Agent 0 reads the resulting diff before merging; differences requiring
-independent review receive it. A failed combined run authorizes none of its
-members to land and, by itself, does not identify which member caused the
-failure; diagnosed failures remain findings. Neither route lands a PR that
-changes priced sources, frozen references or numerical meaning; if Agent 0
-cannot establish that for every PR included, it uses the ordinary per-PR route.
-A PR under a hold or awaiting a reserved owner choice, including the source
-revision or branch on which its re-verification runs, is neither composed nor
-landed by a containing head, and no PR built on it is landed by either route
-before it has itself landed. Pricing and independent numerical scrutiny still
-bind to the exact source they examined; a hosted run stands in for neither.
-Before merging, Agent 0 identifies on the carrying PR the hosted run, the
-`main` commit it ran against and the participating PRs, links each required
-review and consultation at its exact commit, identifies the merge and
-regeneration evidence, and records its comparison of shared behaviour and
-interfaces and its grounds that every included PR satisfies the exclusions.
-Agent 0 says on each PR landed this way which head carried it. Agents working under that Agent 0's assignment report a PR ready to
-merge and wait for that Agent 0 to merge it. A Type 1 the owner started directly reports its PR ready to this project's Agent 0; where the owner works with it alone and no Agent 0 holds the project, it holds that perspective and merges under this grant. Explicit holds and reserved decisions
-apply. This grant excludes protection bypasses, history rewrites, force pushes,
-permission changes and releases. Use [Git conventions](#git-conventions) below.
+through agents working under its assignment, merges it after the review its
+change requires. If that session has ended, the current Agent 0 takes that
+duty. Agent 0 may arm GitHub auto-merge instead of merging by hand. It arms
+only after the review is done and the last push is made, against the reviewed
+head, and it disarms before any further push to the branch.
 
-**Record-only overlap.** The update and fresh run may be omitted for one PR
-with a green hosted `harness` on its reviewed head when its overlap with what
-has merged to `main` since its base is confined to derived content of one
-record. Auto-merge is off before this assessment begins and through the merge,
-which Agent 0 makes by hand.
+**A failing `main` comes first.** An open issue labelled `nightly` means the
+build or the full suite failed on `main`. Agent 0 has it repaired, or reverts
+the change that caused it, before merging anything else; the PR that repairs it
+may merge. A failure that is not a fault in `main`, such as a runner outage, is
+closed with its reason.
 
-- The record is `tools/validation/pressure_elongation_inventory.json`,
-  regenerated on each side by
-  `tools/validation/pressure_elongation_inventory.py`. No other generated or
-  partly generated file qualifies, whatever produced it.
-  If both the PR and an intervening change on `main` edit
-  `tools/hosted-ci-routing.json`, Agent 0 updates the branch and waits for a
-  fresh hosted run.
-- From the merge-base of `main` and the reviewed head, Agent 0 compares the
-  PR's diff with each first-parent change landed on `main` since, and reads
-  both sides' diffs of the shared inventory. On the merged tree built below, and
-  under the declarations at each range's endpoints, it runs `python3 -m
-  tools.deliverables --project . touches <range>` for each range, keeps the
-  union of the matches, and removes only the inventory path from `unmapped_paths` and from each deliverable's `relevant` list. No
-  remaining path, and no deliverable with a remaining match, occurs on both
-  sides.
-- Agent 0 builds a local Git merge commit of the current `main` commit and the
-  reviewed head in a clean checkout and edits nothing in it. The merge is
-  conflict-free, the inventory's diff against the merge-base holds only the
-  content above, and the merged inventory parses with no duplicate JSON key.
-- On that tree: `python3
-  tools/validation/pressure_elongation_inventory.py --check` and
-  `tools/validation/test_pressure_elongation_inventory.py` pass, and `python3
-  -m tools.deliverables --project . check` reports no error.
-- The merged candidate's effective hosted selection equals the green run's.
-  From the merge commit against the checked `main` (`python3
-  tools/software_workflow/hosted_ci.py plan --event pull_request --base <main>
-  --head HEAD --suite piping --output <plan>`), the plan's `modes`, `checks`,
-  `piping_numerical_selection.manifests` and `piping_browser_selection.specs`,
-  the Python selection (`python3 tools/ci/python_ci.py --plan <plan>
-  --repository-checks-run --dry-run`) and the registration output
-  (`--registration`) match those produced the same way in a clean checkout of
-  the reviewed head against its merge-base, and the documentation mode and
-  repository regressions selected are the same. A different selection takes the
-  update and the fresh run.
-- Agent 0 binds the merge to the reviewed head and has exclusive control of
-  advances to `main` from the final tip check through the merge: no other PR
-  has auto-merge armed and Agent 0 makes no other merge. Immediately before
-  merging, `main` still names the checked commit; if either tip has moved, the
-  assessment is repeated or the branch is updated. Agent 0 records on the PR
-  the `main` commit, the PR head, the merged tree, the shared inventory and the
-  results of the checks.
+**Conflicts and overlap.** `main` does not require an up-to-date branch. Agent 0
+decides the order in which PRs land. When a PR conflicts with `main`, Agent 0
+assigns the repair, to the PR's author where it is still at work, and the
+review covers what the repair changed. A PR that Git merges cleanly is not
+updated or run again because another PR changed the same file or deliverable.
+There is one exception. Where a change merged to `main` since the PR's base
+touched the same numerical, storage or permission module, the PR takes `main`,
+and the decisive comparison of its review is run again on the new head before
+it merges. Generated files are regenerated with their generators, never merged
+by hand.
 
-Agent 0 updates the branch and waits for a fresh run if any condition above
-fails or cannot be established, and unless it establishes that neither side
-changed priced sources, frozen references or numerical meaning. Holds, required
-reviews and the conditions for composed branches are unchanged.
+Agents working under that Agent 0's assignment report a PR ready to merge and
+wait for that Agent 0 to merge it. A Type 1 the owner started directly reports
+its PR ready to this project's Agent 0; where the owner works with it alone and
+no Agent 0 holds the project, it holds that perspective and merges under this
+grant. Explicit holds and reserved decisions apply: a PR under a hold or
+awaiting a reserved owner choice does not merge, and no PR built on it merges
+before it has. Pricing and independent numerical scrutiny bind to the exact
+source they examined. This grant excludes protection bypasses, history
+rewrites, force pushes, permission changes and releases. Use
+[Git conventions](#git-conventions) below.
 
 ## Git conventions
 
