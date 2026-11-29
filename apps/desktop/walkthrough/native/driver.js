@@ -76,6 +76,13 @@
     }
     return parts.join(" ").replace(/\s+/g, " ").trim() || null;
   }
+  /** Where keyboard focus is, read from the page (focus rings are not drawn in the pictures). */
+  function focusSays() {
+    const at = document.activeElement;
+    if (!at || at === document.body || at === document.documentElement) return "keyboard focus is on the document's body (read from the page; focus is not drawn in the picture)";
+    const named = at.getAttribute("data-testid") ?? at.closest("[data-testid]")?.getAttribute("data-testid") ?? at.tagName.toLowerCase();
+    return `keyboard focus is on ${at.tagName.toLowerCase()} ${named}${at.getAttribute("data-cell") ? ` (cell ${at.getAttribute("data-cell")})` : ""} (read from the page; focus is not drawn in the picture)`;
+  }
   /** Whether `element`, or an ancestor up to `root`, draws its text cut off by an ellipsis (its text is wider
    * than its box and its style ends overflowing text with one). */
   function cutByEllipsis(element, root) {
@@ -1120,7 +1127,7 @@
       }
       const row = typingCell?.closest("tr");
       if (!row || !/2\.5/.test(row.textContent)) throw new Error(`the typed value is not in the row after Cancel: ${row?.textContent?.replace(/\s+/g, " ").trim() ?? "(row gone)"}`);
-      return `${how}; the row reads: ${(seenText(row) ?? "(not shown)").slice(0, 120)}; the footer says: ${shownText("run-sheet-queue-reason") ?? "(not shown)"}`;
+      return `${how}; the row reads: ${(seenText(row) ?? "(not shown)").slice(0, 120)}; the footer says: ${shownText("run-sheet-queue-reason") ?? "(not shown)"}; ${focusSays()}`;
     });
     await journey.step("save-with-draft", "File > Save Local Project with the drafted row unqueued: what the toolbar says beside it", async () => {
       const before = projectMessage();
@@ -1200,7 +1207,113 @@
     });
   }
 
-  const JOURNEYS = { "solve-and-results": solveAndResults, report, exports: exportsPage, "reference-system": referenceSystem, "prepared-project": preparedProject, "refused-stored-run": refusedStoredRun, "save-and-reopen": saveAndReopen, "save-and-reopen-reference": saveAndReopen };
+  // H. The unsaved-changes guard on the real store (DEL-07-11 REQ-006, rule 1): the third reviewer of PR 631's last
+  // round's sequence. The solved reference system saved and reopened with its stored run; a proposal imported and
+  // saved while a node is selected; the queue cleared and saved empty; the same proposal imported again; the
+  // project's row pressed. The question is asked, and Cancel keeps the proposal. The store is copied at three moments
+  // and its records counted after the launch (run.mjs storedRecordEvidence). Every note reads only what its picture
+  // shows (`seenText`).
+  async function guardRealStore(journey, plan) {
+    const saved = plan.open.project_id;
+    const shownText = (id, root) => seenText(byTestId(id, root));
+    const toolbarSays = () => ["toolbar-project-name", "project-edited", "autosave-status", "backup-status", "toolbar-opening-status", "toolbar-save-not-kept"].map((id) => shownText(id)).filter(Boolean).join(" · ");
+    const prompted = () => { const prompt = byTestId("unsaved-changes-prompt"); return visible(prompt) ? prompt : null; };
+    let savedName = null;
+    await openPrepared(journey, plan, "the reference system", { seenOnly: true });
+    await journey.step("run", "Run pressed", async () => pressRun());
+    await journey.step("solved", "The solve, once it ended", async () => awaitSolve());
+    await journey.step("saved-new", "File > Save as New Local Project: the solved model stored with its run", async () => {
+      await closeOverlays();
+      const before = projectMessage();
+      await menu("file.new-local");
+      await waitFor("the save's outcome", () => { const now = projectMessage(); return now && now !== before ? now : null; }, T.save);
+      savedName = text("toolbar-project-name");
+      await showSection("project");
+      return `the Project page says: ${shownText("local-project-message") ?? "(not shown)"}; the toolbar: ${toolbarSays()}`;
+    });
+    await journey.step("blank", "File > New Blank Project, created: a blank in its place", async () => {
+      await menu("file.new-blank");
+      await press("project-units-create", { timeoutMs: T.ui });
+      await waitFor("the blank", () => !byTestId("project-units-dialog") && text("toolbar-project-name") !== savedName, T.step);
+      return `the toolbar: ${toolbarSays()}`;
+    });
+    await journey.step("reopened", "The saved project reopened from its row on the Project page, its stored run restored", async () => {
+      await showSection("project");
+      await waitFor("the saved row", () => { const row = byTestId(`project-saved-open-${saved}`); return visible(row) && !row.disabled ? row : null; }, T.ui);
+      await press(`project-saved-open-${saved}`);
+      await waitFor("the saved project named in the toolbar", () => text("toolbar-project-name") === savedName && !byTestId("toolbar-opening-status"), T.step);
+      await sleep(1500);
+      return `the toolbar: ${toolbarSays()}`;
+    });
+    const proposal = { batch_id: "walkthrough-guard-coordinate", operations: [{ operation_id: "op:walkthrough-guard-coordinate", operation_kind: "modify", operation_status: "proposed", author_type: "user", target: { object_type: "Node", ref: "node:RS-010" }, source: { source_ref: "walkthrough:coordinate", source_channel: "walkthrough" }, change: { change_id: "chg:walkthrough-guard-coordinate", change_kind: "set_field", field_label: "Y", field_path: "position.y", before: "0", after: '{"value":0.713,"unit":"m"}', unit: "m" } }] };
+    const importProposal = async () => {
+      await closeOverlays();
+      await showSection("operations");
+      await press("operation-tab-agent");
+      const form = await waitFor("the offline proposal intake", () => document.querySelector("#offline-proposal-intake"), T.ui);
+      const area = await waitFor("its text field", () => form.querySelector("textarea"), T.ui);
+      setValue(area, JSON.stringify(proposal));
+      await settle();
+      const queue = [...form.querySelectorAll("button")].find((button) => button.textContent.includes("Queue imported"));
+      if (!queue) throw new Error("the intake shows no Queue imported button");
+      queue.scrollIntoView();
+      acting(queue, "Queue imported").click();
+      await waitFor("the imported proposal in the queue", () => text("batch-review-summary")?.includes("1 queued batches"), T.ui);
+      await press("operation-tab-review");
+      await sleep(300);
+      return `Batch review says: ${shownText("batch-review-summary") ?? "(not shown)"}; the toolbar: ${toolbarSays()}`;
+    };
+    await journey.step("proposal-queued", "One proposal imported (offline intake) and queued", importProposal);
+    await journey.step("saved-while-selecting", "File > Save Local Project, and a node selected while the save runs", async () => {
+      await openStage("model");
+      if (visible(byTestId("stage-tab-model-tree"))) await press("stage-tab-model-tree");
+      if (visible(byTestId("layout-mode-tree"))) await press("layout-mode-tree");
+      const nodes = [...document.querySelectorAll('[data-testid^="tree-row-node-"]')].filter(visible);
+      if (!nodes.length) throw new Error("no node row in the model tree");
+      const before = projectMessage();
+      await menu("file.save-local");
+      await sleep(235);
+      const chosen = nodes.find((row) => row.getAttribute("aria-selected") !== "true") ?? nodes[0];
+      acting(chosen, "a node row, selected while the save runs").click();
+      await waitFor("the save's outcome", () => { const now = projectMessage(); return now && now !== before ? now : null; }, T.save);
+      await waitFor("the save finished", () => !byTestId("project-save")?.disabled, T.save).catch(() => null);
+      await sleep(1000);
+      await storeCopy("after-first-save");
+      return `the toolbar: ${toolbarSays()} (the save's line is on the Project page, not in this picture)`;
+    });
+    await journey.step("cleared-and-saved-empty", "Clear pending changes and batches, then File > Save Local Project with the queue empty", async () => {
+      await showSection("operations");
+      await press("operation-tab-review");
+      await press("clear-pending-batches");
+      await waitFor("no queued batch", () => text("batch-review-summary")?.includes("0 queued batches"), T.ui);
+      const before = projectMessage();
+      await menu("file.save-local");
+      await waitFor("the save's outcome", () => { const now = projectMessage(); return now && now !== before ? now : null; }, T.save);
+      await waitFor("the save finished", () => !byTestId("project-save")?.disabled, T.save).catch(() => null);
+      await sleep(1000);
+      await storeCopy("after-empty-save");
+      return `Batch review says: ${shownText("batch-review-summary") ?? "(not shown)"}; the toolbar: ${toolbarSays()}`;
+    });
+    await journey.step("proposal-queued-again", "The same proposal imported and queued again", importProposal);
+    await journey.step("row-pressed-asked", "The project's row pressed on the Project page: the question asked about the queued proposal", async () => {
+      await menu("file.list-local");
+      await waitFor("the row", () => { const row = byTestId(`project-saved-open-${saved}`); return visible(row) && !row.disabled ? row : null; }, T.ui);
+      await press(`project-saved-open-${saved}`);
+      const prompt = await waitFor("the question", prompted, T.ui);
+      return seenText(prompt) ?? "(the prompt shows no text)";
+    });
+    await journey.step("cancel-kept", "Cancel: the project not reopened, and the proposal still queued", async () => {
+      await press("unsaved-changes-cancel", { root: prompted() ?? document });
+      await waitFor("the prompt closed", () => !byTestId("unsaved-changes-prompt"), T.ui);
+      await showSection("operations");
+      await press("operation-tab-review");
+      await sleep(500);
+      await storeCopy("after-asked");
+      return `Batch review says: ${shownText("batch-review-summary") ?? "(not shown)"}; the toolbar: ${toolbarSays()}`;
+    });
+  }
+
+  const JOURNEYS = { "solve-and-results": solveAndResults, report, exports: exportsPage, "reference-system": referenceSystem, "prepared-project": preparedProject, "refused-stored-run": refusedStoredRun, "save-and-reopen": saveAndReopen, "save-and-reopen-reference": saveAndReopen, "guard-real-store": guardRealStore };
 
   (async () => {
     const result = { nonce: null, ok: false, journey: null, user_agent: navigator.userAgent };

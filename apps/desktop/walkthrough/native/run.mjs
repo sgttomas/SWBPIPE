@@ -162,11 +162,22 @@ export const JOURNEYS = Object.freeze({
     place: [{ key: "model", at: "chooser/models/reference_system.json", from: "fixtures/reference_system/reference_system.json" }],
     open: { by: "model-document", file: "model" },
     timeouts: { solve: 45 * 60 * 1000 }, launch_ms: 75 * 60 * 1000
+  },
+  "guard-real-store": {
+    number: 28, title: "The unsaved-changes guard on the real store (launched app): the solved reference system saved and reopened, a proposal queued and saved while a node is selected, the queue cleared and saved empty, the same proposal queued again, and the project's row pressed: the question is asked, and Cancel keeps the proposal",
+    use_case: "DEL-07-11 REQ-006, rule 1: a queued change is asked about whatever an earlier save wrote; the third reviewer of PR 631's last round's real-store sequence, with the store's records read back at each copy",
+    place: [{ key: "model", at: "chooser/models/reference_system.json", from: "fixtures/reference_system/reference_system.json" }],
+    open: { by: "model-document", file: "model" },
+    timeouts: { solve: 45 * 60 * 1000 }, launch_ms: 75 * 60 * 1000,
+    // Copies of the store the driver has the app write (driver.js storeCopy), whose stored records are read after
+    // the launch (storedRecordEvidence).
+    store_copies: ["after-first-save", "after-empty-save", "after-asked"],
+    store_records: true
   }
 });
 export const DEFAULT_JOURNEYS = Object.freeze(["solve-and-results", "report", "exports"]);
 // Named alone: its solve is long, as evidence-journeys.mjs keeps it apart.
-export const SEPARATE_JOURNEYS = Object.freeze(["reference-system", "save-and-reopen-reference"]);
+export const SEPARATE_JOURNEYS = Object.freeze(["reference-system", "save-and-reopen-reference", "guard-real-store"]);
 
 /** The cargo profile a bound build was made in, read from the command its binding record keeps. */
 export const buildProfile = (command) => (Array.isArray(command) && command.includes("--release") ? "release" : "debug");
@@ -359,6 +370,28 @@ export async function readStoredRuns(file) {
   } finally {
     db.close();
   }
+}
+
+/** The stored projects' record counts in a copy of the store: how many editor intents each project's row holds. */
+export async function readStoredRecordCounts(file) {
+  const { DatabaseSync } = await import("node:sqlite");
+  const db = new DatabaseSync(file, { readOnly: true });
+  try {
+    return db.prepare("SELECT project_id, editor_intents_json AS intents FROM local_projects ORDER BY project_id").all()
+      .map((row) => ({ project_id: row.project_id, records: Array.isArray(JSON.parse(row.intents ?? "[]")) ? JSON.parse(row.intents ?? "[]").length : null }));
+  } finally {
+    db.close();
+  }
+}
+
+/** The stored records at each copy of the store the app wrote at a named moment (a journey's `store_records`). */
+export async function storedRecordEvidence({ names, report }) {
+  const at = {};
+  for (const name of names) {
+    const file = `${report}.store-${name}.store.sqlite3`;
+    at[name] = fs.existsSync(file) ? await readStoredRecordCounts(file) : { missing: "the app wrote no copy of the store at this moment (the journey stopped before it)" };
+  }
+  return { what: "each stored project's editor intents (the records a reopen offers to queue again), counted in the copies of the store the app wrote at these moments through a read-only connection", at };
 }
 
 /**
@@ -1354,7 +1387,8 @@ async function main() {
       const placements = placementsFor(spec.place, { home: where.home, identifier: IDENTIFIER, projectRoot: project });
       plan.placed = placeFiles(placements, { built });
       // The placed store's stored runs, read before the launch from the runner's copy of it in the run's own folder.
-      if (storeCopies.length > 0) {
+      // A journey that starts from no store (its copies are of the store the app makes) has none to read.
+      if (storeCopies.length > 0 && spec.place?.some((entry) => entry.at === STORE_AT)) {
         // Found by its declared `at`, so `{app-data}` is expanded in one place (placementsFor).
         const store = plan.placed[spec.place.find((entry) => entry.at === STORE_AT).key];
         const copy = path.join(where.root, "placed-store.sqlite3");
@@ -1383,7 +1417,17 @@ async function main() {
     check("the menu the app built was read", nativeMenu.read, nativeMenu.read ? `${nativeMenu.menus.length} menus` : nativeMenu.error);
     if (showWindow) check("the window was brought to the front (--show-window)", shown.shown, shown);
     let storedRuns;
-    if (storeCopies.length > 0) {
+    let storedRecords;
+    if (storeCopies.length > 0 && spec.store_records) {
+      try {
+        storedRecords = await storedRecordEvidence({ names: storeCopies, report });
+        check("the store's records are read at each store copy", true, storedRecords.at);
+      } catch (error) {
+        storedRecords = { error: error.message };
+        check("the store's records are read at each store copy", false, error.message);
+      }
+    }
+    if (storeCopies.length > 0 && placedRuns !== null) {
       try {
         storedRuns = await storedRunEvidence({ names: storeCopies, report, placed: placedRuns });
         // Read, not judged: the line says which, so a pass here is not taken for custody shown.
@@ -1402,7 +1446,7 @@ async function main() {
       number: spec.number, name, title: spec.title, use_case: spec.use_case, screens, native_menu: nativeMenu, window_shown: shown,
       revision: { commit: revision, uncommitted_paths: uncommitted, driver_sha256: DRIVER_SHA256 },
       build: { kind: BUILD_KIND, profile: PROFILE, app_sha256: app.identity.sha256, app_bytes: app.identity.size, binding_record_sha256: bindingSha }, launch: { ended_cleanly: failures.length === 0, failures, driver_finished: seen?.ok === true, window_shown: shown.shown },
-      ...(built.length ? { built_placements: built } : {}), ...(storedRuns ? { stored_runs: storedRuns } : {}) });
+      ...(built.length ? { built_placements: built } : {}), ...(storedRuns ? { stored_runs: storedRuns } : {}), ...(storedRecords ? { stored_records: storedRecords } : {}) });
     const pictured = screens.filter((screen) => screen.file).length;
     const stop = screens.find((screen) => screen.failed);
     const drawn = screens.filter((screen) => screen.view_3d === "captured").length;

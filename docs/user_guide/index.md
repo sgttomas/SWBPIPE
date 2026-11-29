@@ -71,10 +71,13 @@ A model solves on one of two routes:
   Save as New Local Project stores the model on screen as a local project of
   its own; it does not start an empty model. Quitting (⌘Q) or closing the
   window while the model has unsaved edits (the toolbar shows "Edited") asks
-  first: Save Local Project and quit, discard the edits and quit, or Cancel.
-  It also asks while work is entered that is not yet in the model. A change
-  queued for review is kept by a save as a record you queue again after
-  reopening, except one the reopen will refuse to queue again: the prompt
+  first: Cancel, Save Local Project and quit, or Quit without saving (for an
+  open or a new project, Open or Create without saving). It also asks while
+  work is entered that is not yet in the model, and asks about every queued
+  change for as long as it is queued, whether or not a save has written it.
+  A change queued for review is kept by a save as a record you queue again
+  after reopening; without saving, it is kept only as far as an earlier save
+  wrote it. A record the reopen will refuse to queue again is named: the prompt
   says why and what to do instead (a value only you enter, such as a
   flexibility factor or a SIF, or a support's hanger selection, is entered
   again; a generated self-weight refresh is regenerated from the model).
@@ -86,9 +89,13 @@ A model solves on one of two routes:
   about, for as long as it is so. Save as a new project keeps the queued
   changes; a batch prepared on the old project's model (a generated plan)
   is withdrawn, the copy prompt says so first and the save says so after.
-  Opening or creating another project asks the same. If you enter work while a save, an open or
-  a new project you chose is still running, nothing is closed or replaced:
-  the window keeps your work and says so. A value you have typed into a
+  Opening or creating another project asks the same. While a change is still
+  being added to the review queue (a proposal being checked, rows being
+  queued from the run sheet), opening or creating another project does not
+  start and says why, Quit asks whether to keep waiting, and a save waits
+  for the change and writes it. If you enter work
+  while a save, an open or a new project you chose is still running, nothing
+  is closed or replaced: the window keeps your work and says so. A value you have typed into a
   form and not yet added to the review queue (in the Inspector, an Insert
   form, a Loads editor or the support form) is not asked about yet: add it
   before you quit or open another project. In the browser preview, projects
