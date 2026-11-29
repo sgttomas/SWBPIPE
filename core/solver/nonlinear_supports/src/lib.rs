@@ -577,7 +577,20 @@ pub fn evaluate_active_set_report(
 /// the support (or reaches the explicit gap clearance). This pairing means
 /// re-engagement of a lifted support and lift-off of a closed gap are both
 /// observable, and the converged state does not depend on which admissible
-/// initial state was seeded. The friction stick/slip test is unchanged.
+/// initial state was seeded.
+///
+/// Friction classifies on the normal first: a normal that is not positive is
+/// `Inactive`. With a positive normal, a support whose prior state is
+/// `Inactive` was released in this iterate: it carried no tangential
+/// restraint, so its trial tangential reaction is zero by construction and
+/// cannot tell stick from slip. Such a support classifies, like a released
+/// unilateral support, on its free trial displacement (measured from its
+/// ground, W-16): displaced (nonzero) it is `Sliding`, and the next iterate
+/// applies the bounded force against that displacement; at rest it is
+/// `Sticking`. A support with any other prior state (`Sticking`, or an
+/// unseeded support whose caller supplies the restrained tangential reaction)
+/// classifies on |T| against mu N. A prior `Sliding` support is resolved by
+/// the integration loop's branch evidence, which overrides this result.
 pub fn classify_support_state(
     support: &NonlinearSupport,
     trial: &TrialSupportState,
@@ -665,6 +678,13 @@ pub fn classify_support_state(
                 }
             })?;
             validate_nonnegative_finite("friction coefficient", coefficient)?;
+            if prior_state == Some(ActiveSetState::Inactive) {
+                return Ok(if trial.displacement != 0.0 {
+                    ActiveSetState::Sliding
+                } else {
+                    ActiveSetState::Sticking
+                });
+            }
             let limit = coefficient * normal.abs();
             if tangential.abs() <= limit {
                 Ok(ActiveSetState::Sticking)
@@ -982,6 +1002,72 @@ mod tests {
         assert_eq!(
             classify_support_state(&support, &sliding_trial, None).unwrap(),
             ActiveSetState::Sliding
+        );
+    }
+
+    #[test]
+    fn released_friction_support_classifies_on_its_free_displacement() {
+        let support = NonlinearSupport::friction("friction-1", 0, FrameDof::Ux, 0.30).unwrap();
+        // Released in the iterate: the tangential reaction is zero by
+        // construction, so |T| <= mu N would always say sticking.
+        let displaced = TrialSupportState::new("friction-1", -0.042, 0.0)
+            .unwrap()
+            .with_friction_reactions(5056.0, 0.0)
+            .unwrap();
+        let at_rest = TrialSupportState::new("friction-1", 0.0, 0.0)
+            .unwrap()
+            .with_friction_reactions(5056.0, 0.0)
+            .unwrap();
+        let no_normal = TrialSupportState::new("friction-1", -0.042, 0.0)
+            .unwrap()
+            .with_friction_reactions(0.0, 0.0)
+            .unwrap();
+        let released = Some(ActiveSetState::Inactive);
+
+        assert_eq!(
+            classify_support_state(&support, &displaced, released).unwrap(),
+            ActiveSetState::Sliding
+        );
+        assert_eq!(
+            classify_support_state(&support, &at_rest, released).unwrap(),
+            ActiveSetState::Sticking
+        );
+        assert_eq!(
+            classify_support_state(&support, &no_normal, released).unwrap(),
+            ActiveSetState::Inactive
+        );
+    }
+
+    #[test]
+    fn sticking_friction_support_still_classifies_on_its_restrained_reaction() {
+        let support = NonlinearSupport::friction("friction-1", 0, FrameDof::Ux, 0.30).unwrap();
+        // A stuck support's trial displacement is its prescribed ground value;
+        // its restrained tangential reaction decides stick or slip.
+        let within = TrialSupportState::new("friction-1", 0.0, 2.5)
+            .unwrap()
+            .with_friction_reactions(10.0, 2.5)
+            .unwrap();
+        let beyond = TrialSupportState::new("friction-1", 0.0, -3.5)
+            .unwrap()
+            .with_friction_reactions(10.0, -3.5)
+            .unwrap();
+        let unloaded = TrialSupportState::new("friction-1", 0.0, 2.5)
+            .unwrap()
+            .with_friction_reactions(0.0, 2.5)
+            .unwrap();
+        let stuck = Some(ActiveSetState::Sticking);
+
+        assert_eq!(
+            classify_support_state(&support, &within, stuck).unwrap(),
+            ActiveSetState::Sticking
+        );
+        assert_eq!(
+            classify_support_state(&support, &beyond, stuck).unwrap(),
+            ActiveSetState::Sliding
+        );
+        assert_eq!(
+            classify_support_state(&support, &unloaded, stuck).unwrap(),
+            ActiveSetState::Inactive
         );
     }
 
