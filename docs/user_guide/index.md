@@ -72,10 +72,19 @@ A model solves on one of two routes:
   its own; it does not start an empty model. Quitting (⌘Q) or closing the
   window while the model has unsaved edits (the toolbar shows "Edited") asks
   first: Save Local Project and quit, discard the edits and quit, or Cancel.
-  It also asks while work is entered that is not yet in the model. Changes
-  queued for review are kept by a save as records you queue again after
-  reopening. Run sheet rows that are drafted and not queued are kept by no
-  save; queue them first. Opening or creating another project asks the same.
+  It also asks while work is entered that is not yet in the model. A change
+  queued for review is kept by a save as a record you queue again after
+  reopening, except one that writes a value only you enter (a flexibility
+  factor, a SIF or another component modifier) or a support's hanger
+  selection: a save keeps only its record, and you enter its value again.
+  Run sheet rows that are drafted and not queued, a cell you are still
+  typing in, and an edit to an applied row are kept by no save; queue the
+  drafted rows first. The prompt says what each choice keeps, and after a
+  save the toolbar says what the save did not keep. Opening or creating
+  another project asks the same. If you enter work while a save, an open or
+  a new project you chose is still running, nothing is closed or replaced:
+  the window keeps your work and says so. In the browser preview, projects
+  are saved in the page itself, so reloading the page asks first.
   While a dialog is open, ⌘Q and the close button do nothing; finish or
   cancel the dialog first. If a save is still running when you quit again,
   you choose between waiting for it and quitting without saving. Quitting
@@ -342,10 +351,11 @@ In the desktop app the workflow is:
    has nodes. The display units can be switched.
    After Create, the new blank opens once it has been stored, usually at
    once. If you change the model on screen before then (an applied edit,
-   undo or redo), your change is kept and the blank is not opened. The status
-   line then shows `NEW-BLANK-SUPERSEDED` with the blank's name and id. The
-   blank is stored: open it from File › Open Local Project…. Selecting or typing
-   into a form does not stop the blank from opening.
+   undo or redo) or enter work (a queued change, a run sheet value), your
+   change is kept and the blank is not opened. The status line then shows
+   `NEW-BLANK-SUPERSEDED` with the blank's name and id. The blank is stored:
+   open it from File › Open Local Project…. Selecting, or typing into a form
+   other than the run sheet, does not stop the blank from opening.
    New fields start in the project's units:
    - A load case's solve temperature starts in the temperature unit (a legacy
      `C` is shown as `degC`).

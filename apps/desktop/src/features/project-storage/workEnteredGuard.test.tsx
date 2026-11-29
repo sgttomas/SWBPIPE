@@ -1,0 +1,621 @@
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const invokeMock = vi.hoisted(() => vi.fn());
+vi.mock("@tauri-apps/api/core", async () => ({ invoke: (await import("../../test/nativeIngress")).ingressDecodingInvoke(invokeMock) }));
+
+import fixtureJson from "../../../../../fixtures/model_operations/run_sheet_authoring.json";
+import { App } from "../../App";
+import * as previewService from "../../services/previewService";
+import type { EditorOperationIntent, PreviewModel } from "../../types";
+import * as workspace from "../workspace/workspaceSession";
+import * as sheetStore from "../model-tree/runSheet/runSheetStore";
+import { RUN_SHEET_TIMING } from "../model-tree/runSheet/RunSheet";
+import { buildGridOperationIntent, type GridColumn } from "../workspace/table/modelTableAdapter";
+import { makeRichIntent } from "../rich-authoring/formSupport";
+import { useModelledVisibility } from "../../test-support/modelledVisibility";
+import { deferred, installWorkLossHost, storedEnvelope, type WorkLossHost } from "../../test-support/workLossHost";
+
+// DEL-07-11 REQ-006, AC-006, VER-006: no entered work is lost without the person having been
+// asked. The prompt opens for every replacing command and window close while anything is at stake
+// (unsaved edits, queued changes, run sheet work of every kind); and work entered after the person
+// decided (while a save, an open or a create is pending) is never discarded by that decision.
+// The mounted application, the run sheet's invented fixture model and a native host whose replies
+// the test can hold back.
+
+useModelledVisibility();
+const fixture = fixtureJson as unknown as { basis_model: PreviewModel };
+const OTHER = (() => { const other = structuredClone(fixture.basis_model); other.project.id = "project:invented-other"; other.project.name = "Invented other system"; return other; })();
+const STATE = {
+  project_id: fixture.basis_model.project.id, state_id: `state:${"1".repeat(32)}`, state_name: "Basis", state_kind: "as_designed",
+  created_at: "2026-10-24T10:00:01.000Z", parent_state_id: null, model_hash: `sha256:${"c".repeat(64)}`, record_hash: "r1",
+  labels_updated_at: "2026-10-24T10:00:01.000Z", child_state_ids: [], analysis_status: ["HUMAN_REVIEW_REQUIRED"], notes: [], tags: [], assumptions: []
+};
+const initialInnerWidth = window.innerWidth;
+
+let session: ReturnType<typeof workspace.useWorkspaceSession>;
+let store: sheetStore.RunSheetStore;
+let host: WorkLossHost;
+beforeEach(() => {
+  vi.spyOn(previewService, "loadPreviewModel").mockResolvedValue(structuredClone(fixture.basis_model));
+  const realSession = workspace.useWorkspaceSession;
+  vi.spyOn(workspace, "useWorkspaceSession").mockImplementation(() => (session = realSession()));
+  const realStore = sheetStore.useRunSheetStore;
+  vi.spyOn(sheetStore, "useRunSheetStore").mockImplementation((...args) => (store = realStore(...args)));
+  RUN_SHEET_TIMING.engineCheckDelayMs = 60_000;
+  host = installWorkLossHost(invokeMock, OTHER);
+});
+afterEach(() => {
+  vi.restoreAllMocks();
+  invokeMock.mockReset();
+  RUN_SHEET_TIMING.engineCheckDelayMs = 250;
+  Object.defineProperty(window, "innerWidth", { configurable: true, value: initialInnerWidth });
+  window.localStorage.clear();
+  delete (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__;
+});
+
+const native = (on: boolean) => {
+  if (on) (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__ = {};
+  else delete (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__;
+};
+const menu = (id: string) => act(() => { window.dispatchEvent(new CustomEvent("openpipestress-native-menu-command", { detail: id })); });
+let requestId = 100;
+function closeRequest(kind: "quit" | "window") {
+  const id = ++requestId;
+  act(() => { window.dispatchEvent(new CustomEvent("openpipestress-native-close-request", { detail: { requestId: id, attempt: 1, kind } })); });
+  return id;
+}
+const answer = (id: number) => host.resolutions.find((item) => item.requestId === id);
+const projectMessage = () => screen.getByTestId("local-project-message").textContent ?? "";
+const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 30)));
+
+async function renderSheet() {
+  Object.defineProperty(window, "innerWidth", { configurable: true, value: 1440 });
+  render(<App />);
+  await screen.findByTestId("desktop-preview-shell");
+  await waitFor(() => expect(session.model.model?.project.id).toBe(fixture.basis_model.project.id));
+  toSheet();
+  await screen.findByTestId("run-sheet");
+  fireEvent.change(screen.getByLabelText("Run sheet source"), { target: { value: "invented run-sheet source" } });
+}
+function toSheet() {
+  fireEvent.click(screen.getByTestId("layout-mode-grid"));
+  fireEvent.click(screen.getByTestId("entity-grid-type-run-sheet"));
+}
+const cell = (row: string, column: string) => screen.getByTestId(`run-sheet-cell-${row}-${column}`);
+const status = (row: string) => screen.getByTestId(`run-sheet-row-${row}`).getAttribute("data-status");
+function type(row: string, column: string, text: string) {
+  const target = cell(row, column);
+  act(() => target.focus());
+  fireEvent.keyDown(target, { key: text[0] });
+  const input = within(target).getByRole("textbox");
+  fireEvent.change(input, { target: { value: text } });
+  fireEvent.keyDown(input, { key: "Tab" });
+}
+function code(row: string, column: "kind" | "support", key: string) {
+  act(() => cell(row, column).focus());
+  fireEvent.keyDown(cell(row, column), { key });
+}
+function addRow(): string {
+  fireEvent.click(screen.getByTestId("run-sheet-add-row"));
+  return screen.getAllByTestId(/^run-sheet-row-r\d+$/).at(-1)!.dataset.testid!.replace("run-sheet-row-", "");
+}
+/** A value typed into a new row's dX cell, its editor left open (not committed). */
+function typeWithoutCommitting(text = "21.75") {
+  const row = addRow();
+  const target = cell(row, "dx");
+  act(() => target.focus());
+  fireEvent.keyDown(target, { key: text[0] });
+  fireEvent.change(within(target).getByRole("textbox"), { target: { value: text } });
+  return row;
+}
+function typeChain() {
+  code("r1", "kind", "f");
+  type("r1", "node", "node:E");
+  const r2 = addRow();
+  type(r2, "dx", "3"); type(r2, "od", "0.1143"); type(r2, "wall", "0.00602"); type(r2, "material", "material:steel"); type(r2, "orientation", "0 0 1");
+  const r3 = addRow();
+  type(r3, "dy", "2"); code(r3, "support", "a"); type(r3, "restraints", "*");
+  return [r2, r3] as const;
+}
+async function queueRows() {
+  await waitFor(() => expect(screen.getByTestId("run-sheet-queue")).toBeEnabled());
+  fireEvent.click(screen.getByTestId("run-sheet-queue"));
+  await waitFor(() => expect(screen.getByTestId("run-sheet-live")).toHaveTextContent(/Queued rows/));
+}
+const batchArticle = (batchId: string) => screen.getByText(batchId, { selector: "h4" }).closest("article")!;
+async function previewAndApply(batchId: string) {
+  fireEvent.click(screen.getByTestId("workspace-review"));
+  fireEvent.click(within(batchArticle(batchId)).getByRole("button", { name: "Validate batch" }));
+  await waitFor(() => expect(within(batchArticle(batchId)).getAllByText(/Temporary step/).length).toBeGreaterThan(0));
+  fireEvent.click(within(batchArticle(batchId)).getByRole("button", { name: "Apply entire batch" }));
+  await waitFor(() => expect(screen.getByTestId("batch-review-message")).toHaveTextContent("Batch applied once."));
+  fireEvent.click(screen.getByTestId("stage-tab-model-tree"));
+}
+
+/** A change of node:A's y, queued for review (a record a reopen queues again). */
+function coordinateIntent(sequence: number): EditorOperationIntent {
+  const model = session.model.model!;
+  const node = model.nodes.find((candidate) => candidate.id === "node:A")!;
+  const column: GridColumn = { key: "y", label: "Y", fieldPath: "position.y", objectType: "Node", changeKind: "set_field", dimension: "length", sourceNote: "entered coordinate", unit: () => "m", value: () => String(node.position.y) };
+  return buildGridOperationIntent({ column, model, row: { id: node.id, label: node.label, type: "node", raw: node, searchText: "" } as never, sequence, value: String(sequence + 10), interaction: "cell" });
+}
+const queueChange = (sequence = 1) => act(() => { session.operations.handleQueueEditorIntent(coordinateIntent(sequence)); });
+/** A change that writes a value only the person enters: its stored record cannot be queued again. */
+const queueEnterAgain = () => act(() => { session.operations.handleQueueEditorIntent(makeRichIntent({ object_type: "Component", ref: "component:C-1" }, "set_field", "modifiers.sif_user_value.value", "TBD", 1.5, "Bend SIF")); });
+async function applyEdit() {
+  queueChange(40);
+  const intent = session.operations.editorIntents.at(-1)!;
+  await act(async () => { await session.operations.handleApplyIntent(intent); });
+  await waitFor(() => expect(session.project.modelEdited).toBe(true));
+}
+async function save() {
+  native(true);
+  await act(async () => { await session.project.handleSaveProject(); });
+}
+const drafted = () => type(addRow(), "dx", "3");
+async function restoredByUndo() {
+  const [r2] = typeChain();
+  await queueRows();
+  await previewAndApply("batch:run-sheet-sheet-1-1");
+  fireEvent.click(screen.getByTestId("workspace-undo"));
+  await waitFor(() => expect(status(r2)).toBe("draft"));
+}
+async function editedAppliedRow() {
+  const [, r3] = typeChain();
+  await queueRows();
+  await previewAndApply("batch:run-sheet-sheet-1-1");
+  fireEvent.click(screen.getByTestId("workspace-undo"));
+  await waitFor(() => expect(status(r3)).toBe("draft"));
+  type(r3, "label", "Field change");
+  fireEvent.click(screen.getByTestId("workspace-redo"));
+  await waitFor(() => expect(status(r3)).toBe("applied"));
+  await save();
+  native(false);
+  await waitFor(() => expect(session.project.modelEdited).toBe(false));
+}
+
+type Prepared = { texts: RegExp[]; save: boolean };
+const STATES: Array<{ name: string; prepare: () => Promise<Prepared> | Prepared }> = [
+  { name: "unsaved edits", prepare: async () => { await applyEdit(); return { texts: [/edits since the last save are not saved/], save: true }; } },
+  { name: "a queued change unsaved", prepare: () => { queueChange(); return { texts: [/1 queued change is not saved\. A save keeps it/], save: true }; } },
+  { name: "a queued change saved whose value must be entered again", prepare: async () => { queueEnterAgain(); await save(); native(false); return { texts: [/1 queued change cannot be queued again after reopening: a save keeps only its record, and you must enter its value again/], save: false }; } },
+  { name: "a drafted row", prepare: () => { drafted(); return { texts: [/1 drafted run sheet row is not queued, so no save keeps it\. Cancel to go back and queue it/], save: false }; } },
+  { name: "rows restored by Undo", prepare: async () => { await restoredByUndo(); return { texts: [/3 drafted run sheet rows are not queued/], save: false }; } },
+  { name: "an edited applied row", prepare: async () => { await editedAppliedRow(); return { texts: [/1 applied run sheet row has an edit not applied\. The sheet cannot queue it, so no save keeps it/], save: false }; } },
+  { name: "a cell being typed", prepare: () => { typeWithoutCommitting(); return { texts: [/1 drafted run sheet row is not queued/], save: false }; } },
+  { name: "unsaved edits, a queued change and a drafted row", prepare: async () => { await applyEdit(); queueChange(2); drafted(); return { texts: [/edits since the last save/, /1 queued change is not saved/, /1 drafted run sheet row/], save: true }; } },
+];
+
+const ENTRY_POINTS: Array<{ name: string; start: () => Promise<number | null> | number | null }> = [
+  { name: "Open Most Recent Local Project", start: () => { menu("file.open-local"); return null; } },
+  { name: "Open Model Document", start: () => { menu("file.open-model"); return null; } },
+  { name: "New Blank", start: () => { menu("file.new-blank"); return null; } },
+  { name: "the blank load and reference model", start: () => { act(() => { session.project.requestBlankProject("load_state"); }); return null; } },
+  { name: "Open State", start: () => { act(() => { void session.project.history.openState(STATE.state_id); }); return null; } },
+  { name: "native Quit", start: () => closeRequest("quit") },
+  { name: "window close", start: () => closeRequest("window") },
+  { name: "a saved project's row", start: async () => { menu("file.list-local"); const row = await screen.findByTestId(`project-saved-open-${OTHER.project.id}`); await waitFor(() => expect(row).toBeEnabled()); fireEvent.click(row); return null; } },
+];
+
+describe("VER-006: every replacing command and window close, in every state with work at stake", () => {
+  it.each(STATES)("$name: the prompt opens with Cancel focused, names what is at stake, and Escape keeps everything", async ({ prepare }) => {
+    await renderSheet();
+    host.states = [STATE];
+    const expected = await prepare();
+    native(true);
+    await act(async () => { await session.project.history.refreshStates(); });
+    const sheetRows = () => JSON.stringify(store.current().rows);
+    const before = { edited: session.project.modelEdited, rows: sheetRows(), queued: session.operations.editorIntents.length, project: session.model.model!.project.id };
+    for (const entry of ENTRY_POINTS) {
+      const id = await entry.start();
+      const prompt = await screen.findByTestId("unsaved-changes-prompt");
+      expect(screen.getByTestId("unsaved-changes-cancel"), entry.name).toHaveFocus();
+      for (const text of expected.texts) expect(prompt.textContent, `${entry.name}: ${text}`).toMatch(text);
+      expect(Boolean(screen.queryByTestId("unsaved-changes-save")), entry.name).toBe(expected.save);
+      fireEvent.keyDown(window, { key: "Escape" });
+      await waitFor(() => expect(screen.queryByTestId("unsaved-changes-prompt")).not.toBeInTheDocument());
+      if (id !== null) await waitFor(() => expect(answer(id), entry.name).toEqual({ requestId: id, proceed: false }));
+      expect(session.model.model!.project.id, entry.name).toBe(before.project);
+      expect(session.project.modelEdited, entry.name).toBe(before.edited);
+      expect(session.operations.editorIntents.length, entry.name).toBe(before.queued);
+      expect(sheetRows(), entry.name).toBe(before.rows);
+    }
+    expect(invokeMock.mock.calls.some(([command]) => ["open_local_project", "open_model_document_file", "read_model_state", "create_local_project"].includes(command as string))).toBe(false);
+    native(false);
+    const unload = new Event("beforeunload", { cancelable: true });
+    act(() => { window.dispatchEvent(unload); });
+    expect(unload.defaultPrevented).toBe(true);
+  }, 60_000);
+
+  it.each(ENTRY_POINTS)("$name: Discard goes ahead and gives up the queued change", async ({ name, start }) => {
+    await renderSheet();
+    host.states = [STATE];
+    queueChange();
+    native(true);
+    await act(async () => { await session.project.history.refreshStates(); });
+    host.pendingState = deferred();
+    host.document = { outcome: "cancelled" };
+    const id = await start();
+    fireEvent.click(await screen.findByTestId("unsaved-changes-discard"));
+    if (id !== null) await waitFor(() => expect(answer(id)).toEqual({ requestId: id, proceed: true }));
+    else if (name.includes("Open Most Recent") || name.includes("row")) await waitFor(() => expect(session.model.model!.project.id).toBe(OTHER.project.id));
+    else if (name.includes("Model Document")) await waitFor(() => expect(invokeMock.mock.calls.some(([command]) => command === "open_model_document_file")).toBe(true));
+    else if (name.includes("Open State")) await waitFor(() => expect(invokeMock.mock.calls.some(([command]) => command === "read_model_state")).toBe(true));
+    else expect(await screen.findByTestId("project-units-dialog")).toBeInTheDocument();
+  }, 30_000);
+
+  it.each([
+    { name: "unsaved edits", prepare: applyEdit, proceeds: true },
+    { name: "a queued change", prepare: async () => queueChange(), proceeds: true },
+    { name: "a queued change whose value must be entered again", prepare: async () => queueEnterAgain(), proceeds: true },
+  ])("Save first with $name: the save keeps it, then the quit goes ahead", async ({ prepare, proceeds }) => {
+    await renderSheet();
+    await prepare();
+    native(true);
+    const id = closeRequest("quit");
+    fireEvent.click(await screen.findByTestId("unsaved-changes-save"));
+    await waitFor(() => expect(answer(id)).toEqual({ requestId: id, proceed: proceeds }));
+    expect(host.saves).toHaveLength(1);
+  }, 30_000);
+
+  it("a queued change saved that can be queued again is not at stake: no prompt", async () => {
+    await renderSheet();
+    queueChange();
+    await save();
+    const id = closeRequest("quit");
+    await waitFor(() => expect(answer(id)).toEqual({ requestId: id, proceed: true }));
+    expect(screen.queryByTestId("unsaved-changes-prompt")).not.toBeInTheDocument();
+  }, 30_000);
+});
+
+describe("1a: work entered while Save first runs is never closed or replaced", () => {
+  it("a change queued while the save runs: the quit does not proceed, and says why", async () => {
+    await renderSheet();
+    queueChange(1);
+    native(true);
+    host.pendingSave = deferred();
+    const id = closeRequest("quit");
+    fireEvent.click(await screen.findByTestId("unsaved-changes-save"));
+    await waitFor(() => expect(host.saves).toHaveLength(1));
+    queueChange(2);
+    await act(async () => { host.pendingSave!.resolve(undefined); });
+    await waitFor(() => expect(answer(id)).toEqual({ requestId: id, proceed: false }));
+    expect(projectMessage()).toContain("Not quit: work was entered while the save ran. It was kept, and nothing was closed or replaced.");
+    expect(session.operations.editorIntents).toHaveLength(2);
+  }, 30_000);
+
+  it("a run sheet value committed while the save runs: Open Most Recent does not replace the model", async () => {
+    await renderSheet();
+    queueChange(1);
+    native(true);
+    host.pendingSave = deferred();
+    menu("file.open-local");
+    fireEvent.click(await screen.findByTestId("unsaved-changes-save"));
+    await waitFor(() => expect(host.saves).toHaveLength(1));
+    drafted();
+    await act(async () => { host.pendingSave!.resolve(undefined); });
+    await waitFor(() => expect(projectMessage()).toContain("Not opened: work was entered while the save ran."));
+    expect(invokeMock.mock.calls.some(([command]) => command === "open_local_project")).toBe(false);
+    expect(store.current().rows.some((row) => row.edits.dx === "3")).toBe(true);
+  }, 30_000);
+});
+
+describe("1b, 1c: work entered while a replacing command reads is kept, and the command says so", () => {
+  async function openWithWorkEntered(enter: () => Promise<void> | void) {
+    await renderSheet();
+    native(true);
+    host.pendingOpen = deferred();
+    menu("file.open-local");
+    await waitFor(() => expect(session.project.projectOperation).toBe("opening"));
+    await enter();
+    await act(async () => { host.pendingOpen!.resolve(storedEnvelope(OTHER)); });
+    await waitFor(() => expect(session.project.projectBusy).toBe(false));
+  }
+
+  it.each([
+    ["a run sheet value committed", () => drafted()],
+    ["a cell being typed", () => { typeWithoutCommitting("23"); }],
+    ["a change queued", () => queueChange(3)],
+  ])("%s while the project is read: not opened, and the work is kept", async (_label, enter) => {
+    await openWithWorkEntered(enter);
+    expect(session.model.model!.project.id).toBe(fixture.basis_model.project.id);
+    expect(projectMessage()).toBe("Not opened: work was entered while the most recent local project was being read. The working model and that work were kept.");
+    expect(screen.queryByTestId("toolbar-opening-status")).not.toBeInTheDocument();
+  }, 30_000);
+
+  it("a model edit while the project is read: not opened, and the status is final (not Opening…)", async () => {
+    await openWithWorkEntered(async () => { native(false); await applyEdit(); native(true); });
+    expect(session.model.model!.project.id).toBe(fixture.basis_model.project.id);
+    expect(projectMessage()).toContain("Not opened: work was entered while the most recent local project was being read.");
+    expect(session.project.projectOperation).not.toBe("opening");
+  }, 30_000);
+
+  it("a sheet update that enters no value (a blank row, the header's source) does not stop the open", async () => {
+    await openWithWorkEntered(() => {
+      addRow();
+      fireEvent.change(screen.getByLabelText("Run sheet source"), { target: { value: "another invented source" } });
+    });
+    await waitFor(() => expect(session.model.model!.project.id).toBe(OTHER.project.id));
+  }, 30_000);
+
+  it("Open Model Document: a value committed while the document is read keeps the working model", async () => {
+    await renderSheet();
+    native(true);
+    host.pendingDocument = deferred();
+    menu("file.open-model");
+    await waitFor(() => expect(invokeMock.mock.calls.some(([command]) => command === "open_model_document_file")).toBe(true));
+    drafted();
+    await act(async () => { host.pendingDocument!.resolve({ outcome: "opened", file_name: "invented.json", byte_count: 10, schema_status: "current", document: structuredClone(OTHER), warnings: [] }); });
+    await waitFor(() => expect(projectMessage()).toBe("Not opened: work was entered while the document was being read. The working model and that work were kept."));
+    expect(session.model.model!.project.id).toBe(fixture.basis_model.project.id);
+  }, 30_000);
+
+  it("Open State: a change queued while the state is read keeps the working model", async () => {
+    await renderSheet();
+    host.states = [STATE];
+    native(true);
+    await act(async () => { await session.project.history.refreshStates(); });
+    host.pendingState = deferred();
+    let opened: Promise<boolean> = Promise.resolve(false);
+    act(() => { opened = session.project.history.openState(STATE.state_id); });
+    await waitFor(() => expect(invokeMock.mock.calls.some(([command]) => command === "read_model_state")).toBe(true));
+    queueChange(5);
+    const model = structuredClone(fixture.basis_model);
+    const { computeModelHash } = await import("../../services/hashService");
+    const hash = (await computeModelHash(model))!.value;
+    await act(async () => { host.pendingState!.resolve({ state: { ...STATE, model_hash: hash }, model }); await opened; });
+    expect(await opened).toBe(false);
+    expect(session.project.history.historyMessage).toBe("Not opened: work was entered while the state was being read. The working model and that work were kept.");
+  }, 30_000);
+});
+
+describe("2: what counts as run sheet work, in the mounted application", () => {
+  it("a value typed in a new dX cell with the editor still open: Quit asks, and the browser asks before unloading", async () => {
+    await renderSheet();
+    typeWithoutCommitting("21.75");
+    const unload = new Event("beforeunload", { cancelable: true });
+    act(() => { window.dispatchEvent(unload); });
+    expect(unload.defaultPrevented).toBe(true);
+    native(true);
+    const id = closeRequest("quit");
+    expect(await screen.findByTestId("unsaved-changes-rows")).toHaveTextContent("1 drafted run sheet row is not queued");
+    fireEvent.click(screen.getByTestId("unsaved-changes-cancel"));
+    await waitFor(() => expect(answer(id)).toEqual({ requestId: id, proceed: false }));
+  }, 30_000);
+
+  it("rows an Undo returned to draft: a save does not keep them, and Quit after the save still asks", async () => {
+    await renderSheet();
+    await restoredByUndo();
+    await save();
+    const id = closeRequest("quit");
+    expect(await screen.findByTestId("unsaved-changes-rows")).toHaveTextContent("3 drafted run sheet rows are not queued");
+    fireEvent.click(screen.getByTestId("unsaved-changes-cancel"));
+    await waitFor(() => expect(answer(id)).toEqual({ requestId: id, proceed: false }));
+  }, 60_000);
+
+  it("an edit to an applied row: the prompt says the sheet cannot queue it, and offers no save", async () => {
+    await renderSheet();
+    await editedAppliedRow();
+    native(true);
+    const id = closeRequest("quit");
+    expect(await screen.findByTestId("unsaved-changes-edited-rows")).toHaveTextContent("1 applied run sheet row has an edit not applied. The sheet cannot queue it, so no save keeps it.");
+    expect(screen.queryByTestId("unsaved-changes-rows")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("unsaved-changes-save")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("unsaved-changes-cancel"));
+    await waitFor(() => expect(answer(id)).toEqual({ requestId: id, proceed: false }));
+  }, 60_000);
+});
+
+describe("3: Save as a new project keeps the run sheet", () => {
+  it("a drafted row survives Save as a new project, the save says it was not kept, and Quit asks", async () => {
+    await renderSheet();
+    drafted();
+    native(true);
+    const fixtureId = fixture.basis_model.project.id;
+    const stored = { project_id: fixtureId, project_name: "Stored invented", storage_mode: "local_sqlite", created_at_unix: 1760000000, updated_at_unix: 1760086400, revision: "rev:stored", saved_state_count: 0 };
+    const answerCommand = invokeMock.getMockImplementation()!;
+    invokeMock.mockImplementation(async (command: string, args: Record<string, unknown> = {}) => {
+      if (command === "find_local_project") return args.projectId === fixtureId ? stored : null;
+      if (command === "save_local_project" && (args.request as { model: PreviewModel }).model.project.id === fixtureId) throw `PROJECT-ID-EXISTS: project \`${fixtureId}\` is already stored; replacing it needs the user's confirmation.`;
+      return answerCommand(command, args);
+    });
+    menu("file.save-local");
+    fireEvent.click(await screen.findByTestId("replace-project-save-as-new"));
+    await waitFor(() => expect(session.model.model!.project.id).toMatch(/:copy-/));
+    await waitFor(() => expect(session.project.projectOperation).toBe("save"));
+    expect(store.current().rows.some((row) => row.edits.dx === "3")).toBe(true);
+    expect(projectMessage()).toContain("Not in this save: 1 drafted run sheet row; queue it to keep it.");
+    const id = closeRequest("quit");
+    expect(await screen.findByTestId("unsaved-changes-rows")).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("unsaved-changes-cancel"));
+    await waitFor(() => expect(answer(id)).toEqual({ requestId: id, proceed: false }));
+  }, 30_000);
+});
+
+describe("4: what a save says, and where", () => {
+  it("4a: beside a drafted row the toolbar says what the save did not keep, for as long as it is true", async () => {
+    await renderSheet();
+    const row = addRow();
+    type(row, "dx", "2.5");
+    await save();
+    expect(await screen.findByTestId("toolbar-save-not-kept")).toHaveTextContent("Not in this save: 1 drafted run sheet row; queue it to keep it.");
+    expect(screen.getByTestId("run-sheet")).toBeVisible();
+    // Cleared: the row no longer holds a value.
+    act(() => cell(row, "dx").focus());
+    fireEvent.keyDown(cell(row, "dx"), { key: "Delete" });
+    await waitFor(() => expect(screen.queryByTestId("toolbar-save-not-kept")).not.toBeInTheDocument());
+  }, 30_000);
+
+  it("4a: an open started from the run sheet says it is opening in the toolbar", async () => {
+    await renderSheet();
+    native(true);
+    host.pendingOpen = deferred();
+    menu("file.open-local");
+    expect(await screen.findByTestId("toolbar-opening-status")).toHaveTextContent("Opening the most recent local project…");
+    await act(async () => { host.pendingOpen!.resolve(storedEnvelope(OTHER)); });
+    await waitFor(() => expect(screen.queryByTestId("toolbar-opening-status")).not.toBeInTheDocument());
+  }, 30_000);
+
+  it("4b: a queued change whose value must be entered again is named in the prompt and the save, and stays at stake after the save", async () => {
+    await renderSheet();
+    queueEnterAgain();
+    native(true);
+    let id = closeRequest("quit");
+    expect(await screen.findByTestId("unsaved-changes-enter-again")).toHaveTextContent("1 queued change cannot be queued again after reopening: a save keeps only its record, and you must enter its value again.");
+    expect(screen.getByTestId("unsaved-changes-save")).toHaveTextContent("Save Local Project, then quit, losing 1 queued change you must enter again");
+    fireEvent.click(screen.getByTestId("unsaved-changes-cancel"));
+    await waitFor(() => expect(answer(id)?.proceed).toBe(false));
+    await act(async () => { await session.project.handleSaveProject(); });
+    expect(projectMessage()).toContain("1 queued change saved only as a record: it cannot be queued again after reopening, and you must enter its value again.");
+    expect(projectMessage()).not.toContain("to queue again after reopening, not as part of the model");
+    expect(screen.getByTestId("toolbar-save-not-kept")).toHaveTextContent("1 queued change cannot be queued again after reopening: you must enter its value again.");
+    id = closeRequest("quit");
+    expect(await screen.findByTestId("unsaved-changes-enter-again")).toBeInTheDocument();
+    expect(screen.queryByTestId("unsaved-changes-save")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("unsaved-changes-cancel"));
+    await waitFor(() => expect(answer(id)?.proceed).toBe(false));
+  }, 30_000);
+
+  it("4c: in the browser preview a save to the page's own store does not silence the reload prompt", async () => {
+    await renderSheet();
+    queueChange();
+    await act(async () => { await session.project.handleSaveProject(); });
+    expect(projectMessage()).toContain("Saved local browser-preview project snapshot");
+    const unload = new Event("beforeunload", { cancelable: true });
+    act(() => { window.dispatchEvent(unload); });
+    expect(unload.defaultPrevented).toBe(true);
+  }, 30_000);
+});
+
+describe("5: which queued changes a landed save wrote, by record", () => {
+  it("save A, then queue B: Quit names one queued change, B", async () => {
+    await renderSheet();
+    queueChange(1);
+    await save();
+    queueChange(2);
+    closeRequest("quit");
+    expect(await screen.findByTestId("unsaved-changes-queued")).toHaveTextContent("1 queued change is not saved.");
+    fireEvent.click(screen.getByTestId("unsaved-changes-cancel"));
+  }, 30_000);
+
+  it("5a: a save whose reply is not verified does not count as writing the queued change, and does not say it saved it", async () => {
+    await renderSheet();
+    queueChange(1);
+    native(true);
+    const answerCommand = invokeMock.getMockImplementation()!;
+    invokeMock.mockImplementation(async (command: string, args: Record<string, unknown> = {}) => {
+      if (command !== "save_local_project") return answerCommand(command, args);
+      const reply = await answerCommand(command, args) as Record<string, unknown>;
+      return { ...reply, editor_intents: [], project_envelope_hash: { value: `sha256:${"0".repeat(64)}` } };
+    });
+    await act(async () => { await session.project.handleSaveProject(); });
+    expect(projectMessage()).not.toContain("1 queued change saved");
+    expect(projectMessage()).toContain("1 queued change not confirmed saved");
+    const id = closeRequest("quit");
+    expect(await screen.findByTestId("unsaved-changes-queued")).toHaveTextContent("1 queued change is not saved.");
+    fireEvent.click(screen.getByTestId("unsaved-changes-cancel"));
+    await waitFor(() => expect(answer(id)?.proceed).toBe(false));
+  }, 30_000);
+
+  it("5: a verified write whose completion a selection change superseded still wrote its record", async () => {
+    await renderSheet();
+    queueChange(1);
+    native(true);
+    host.pendingSave = deferred();
+    let saving: Promise<void> = Promise.resolve();
+    act(() => { saving = session.project.handleSaveProject() as Promise<void>; });
+    await waitFor(() => expect(host.saves).toHaveLength(1));
+    act(() => { session.selection.handleSelectEntity({ type: "node", id: "node:A" }); });
+    await act(async () => { host.pendingSave!.resolve(undefined); await saving; });
+    const id = closeRequest("quit");
+    await waitFor(() => expect(answer(id)).toEqual({ requestId: id, proceed: true }));
+  }, 30_000);
+
+  it("5b: after Save as a new project the records the write carried are written", async () => {
+    await renderSheet();
+    queueChange(1);
+    native(true);
+    const fixtureId = fixture.basis_model.project.id;
+    const answerCommand = invokeMock.getMockImplementation()!;
+    invokeMock.mockImplementation(async (command: string, args: Record<string, unknown> = {}) => {
+      if (command === "find_local_project") return args.projectId === fixtureId ? { project_id: fixtureId, project_name: "Stored", storage_mode: "local_sqlite", created_at_unix: 1, updated_at_unix: 2, revision: "rev:s", saved_state_count: 0 } : null;
+      if (command === "save_local_project" && (args.request as { model: PreviewModel }).model.project.id === fixtureId) throw `PROJECT-ID-EXISTS: project \`${fixtureId}\` is already stored.`;
+      return answerCommand(command, args);
+    });
+    menu("file.save-local");
+    fireEvent.click(await screen.findByTestId("replace-project-save-as-new"));
+    await waitFor(() => expect(projectMessage()).toContain("1 queued change saved with the project as a record to queue again"));
+    expect(host.saves.at(-1)).toHaveLength(1);
+    const id = closeRequest("quit");
+    await waitFor(() => expect(answer(id)).toEqual({ requestId: id, proceed: true }));
+  }, 30_000);
+
+  it("5c: save two queued changes, apply one and undo it: Quit does not ask about the one still saved", async () => {
+    await renderSheet();
+    queueChange(1);
+    queueChange(2);
+    await save();
+    native(false);
+    await act(async () => { await session.operations.handleApplyIntent(session.operations.editorIntents[0]); });
+    await waitFor(() => expect(session.project.modelEdited).toBe(true));
+    fireEvent.click(screen.getByTestId("workspace-undo"));
+    await waitFor(() => expect(session.project.modelEdited).toBe(false));
+    native(true);
+    const id = closeRequest("quit");
+    await waitFor(() => expect(answer(id)).toEqual({ requestId: id, proceed: true }));
+  }, 30_000);
+});
+
+describe("6: opening feedback and the words of Cancel", () => {
+  it("a saved project's row pressed with work at stake: after Discard the row reads opening and is busy; the label never sticks", async () => {
+    await renderSheet();
+    queueChange();
+    native(true);
+    menu("file.list-local");
+    const row = await screen.findByTestId(`project-saved-open-${OTHER.project.id}`);
+    await waitFor(() => expect(row).toBeEnabled());
+    host.pendingOpen = deferred();
+    fireEvent.click(row);
+    expect(await screen.findByTestId("unsaved-changes-detail")).toHaveTextContent(`Opening the saved project ${OTHER.project.name} replaces the working model.`);
+    fireEvent.click(screen.getByTestId("unsaved-changes-discard"));
+    await waitFor(() => expect(row).toHaveAttribute("aria-busy", "true"));
+    expect(row).toHaveTextContent("opening…");
+    // Superseded by a model edit: the open ends, and so does the row's opening state.
+    native(false);
+    await applyEdit();
+    native(true);
+    await act(async () => { host.pendingOpen!.resolve(storedEnvelope(OTHER)); });
+    await waitFor(() => expect(session.project.projectBusy).toBe(false));
+    expect(row).not.toHaveAttribute("aria-busy");
+    expect(row).not.toHaveTextContent("opening…");
+    host.pendingSave = deferred();
+    menu("file.save-local");
+    await waitFor(() => expect(host.saves).toHaveLength(1));
+    expect(row).not.toHaveAttribute("aria-busy");
+    expect(row).not.toHaveTextContent("opening…");
+    await act(async () => { host.pendingSave!.resolve(undefined); });
+  }, 30_000);
+
+  it("Open State's Cancel says what was kept when only a drafted row was at stake", async () => {
+    await renderSheet();
+    host.states = [STATE];
+    drafted();
+    native(true);
+    await act(async () => { await session.project.history.refreshStates(); });
+    act(() => { void session.project.history.openState(STATE.state_id); });
+    fireEvent.click(await screen.findByTestId("unsaved-changes-cancel"));
+    await waitFor(() => expect(session.project.history.historyMessage).toBe("Not opened: the working model and 1 drafted run sheet row were kept."));
+  }, 30_000);
+
+  it("6d: where Save first also loses drafted rows, the button says so", async () => {
+    await renderSheet();
+    await applyEdit();
+    drafted();
+    native(true);
+    closeRequest("quit");
+    expect(await screen.findByTestId("unsaved-changes-save")).toHaveTextContent("Save Local Project, then quit, losing 1 drafted run sheet row");
+    fireEvent.click(screen.getByTestId("unsaved-changes-cancel"));
+    await settle();
+  }, 30_000);
+});

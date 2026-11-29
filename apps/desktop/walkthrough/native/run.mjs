@@ -31,8 +31,8 @@
 //   prepared-project   24  A model document placed in the throwaway home before launch (the journey's `place`),
 //                          opened by File > Open Model Document…: the start other journeys build on.
 //   refused-stored-run 25  A local project store placed before launch, its saved run's record binding the result
-//                          rules at a revision this version does not read: File > Open Local Project…, the Project
-//                          page, the Results stage, File > Save Local Project, and whether the stored run's texts
+//                          rules at a revision this version does not read: File > Open Most Recent Local Project,
+//                          the Project page, the Results stage, File > Save Local Project, and whether the stored run's texts
 //                          are still the placed ones in copies of the store taken after the open and the save.
 //
 // Each launch reads the menu the app built once (`native_smoke_menu_items`, a command of the scripted-run build), and
@@ -114,7 +114,7 @@ const NAME = "native walkthrough";
  * data folder there, where its local project store lives) and `from` a committed file under `fixtures/`. `open`
  * says how the journey opens what was placed, by the app's own File menu: `{ by: "model-document", file: key }`
  * (File > Open Model Document…, the chooser's answer the placed file) or `{ by: "local-project", project_id }` (File >
- * Open Local Project…, from a placed store). The driver's journey of the same name opens it (driver.js
+ * Open Most Recent Local Project, the newest project of a placed store). The driver's journey of the same name opens it (driver.js
  * openPrepared).
  */
 export const JOURNEYS = Object.freeze({
@@ -153,8 +153,8 @@ export const JOURNEYS = Object.freeze({
     store_copies: ["after-open", "after-save"]
   },
   "save-and-reopen": {
-    number: 26, title: "Save, reopen and quit (launched app): the demonstration model solved and saved as a local project, a blank project made, the saved project reopened from the Project page, File > Open Local Project…, then a save and a Quit with a drafted run sheet row",
-    use_case: "DEL-07-06 AC-007 Save, close and resume, in part: a saved project reopened within one launch, and what Quit says of drafted work; no reopen after a quit and no autosave recovery"
+    number: 26, title: "Save, reopen and quit (launched app): the demonstration model solved and saved as a local project, a blank project made, the saved project reopened from the Project page, a bend's SIF queued and what Quit says of it, a blank project again, File > Open Local Project…, a run sheet cell being typed and what Quit says, then a save beside a drafted row and what the toolbar and Quit say",
+    use_case: "DEL-07-06 AC-007 Save, close and resume, in part: a saved project reopened within one launch, and what a save and Quit say of work not in the model (DEL-07-11 REQ-006); no reopen after a quit and no autosave recovery"
   },
   "save-and-reopen-reference": {
     number: 27, title: "Save, reopen and quit on the reference system (launched app): as save-and-reopen, from the reference system opened as a model document",
@@ -170,6 +170,23 @@ export const SEPARATE_JOURNEYS = Object.freeze(["reference-system", "save-and-re
 
 /** The cargo profile a bound build was made in, read from the command its binding record keeps. */
 export const buildProfile = (command) => (Array.isArray(command) && command.includes("--release") ? "release" : "debug");
+
+/** The profile a launch states, from the binding record: its build command's profile, which must
+ * agree with where the bound executable lies, `<src-tauri>/target/<profile>/<name>` (cargo puts a
+ * debug build in `debug/` and a release build in `release/`). A record whose command and executable
+ * disagree describes some other build than the one it binds: { error }, and nothing is launched. */
+export function boundLaunchProfile(record, tauriDirectory = tauriDir) {
+  const commanded = buildProfile(record?.build?.command);
+  const binary = record?.binary?.path;
+  if (typeof binary !== "string") return { error: "the app binding record names no executable; bind the build again with --build-only" };
+  const relative = path.relative(path.join(tauriDirectory, "target"), binary);
+  const parts = relative.split(path.sep);
+  const located = !relative.startsWith("..") && !path.isAbsolute(relative) && parts.length === 2 && (parts[0] === "debug" || parts[0] === "release") ? parts[0] : null;
+  if (located !== commanded) {
+    return { error: `the app binding record's build command is a ${commanded} build, but the executable it binds, ${binary}, lies ${located ? `in the ${located} profile's folder` : "outside the app's target/debug and target/release folders"}; the profile of what would run is not known, so nothing is launched. Bind the build again with --build-only${located === "release" ? " --release" : ""}.` };
+  }
+  return { profile: commanded };
+}
 
 /** The command line: { buildOnly, journeys, out, showWindow } or { error }. --build-only takes --release and nothing else. */
 export function parseArguments(argv, { defaultOut = path.join(walkthrough, "output") } = {}) {
@@ -1021,9 +1038,20 @@ async function main() {
     process.exit(2);
   }
   const { buildOnly, journeys: selected, out, showWindow, attended } = parsed;
-  // The profile: as asked for a build; for a launch, the bound build's own, so that a launch never rebuilds for it.
-  const boundCommand = () => { try { return JSON.parse(readFileSync(bindingPathFor(desktop), "utf8")).build?.command; } catch { return null; } };
-  const PROFILE = buildOnly ? (parsed.release ? "release" : "debug") : buildProfile(boundCommand());
+  // The profile: as asked for a build; for a launch, the bound build's own, so that a launch never rebuilds for it,
+  // checked against where the bound executable lies (a record whose command and executable disagree is refused).
+  const boundRecord = () => { try { return JSON.parse(readFileSync(bindingPathFor(desktop), "utf8")); } catch { return null; } };
+  let PROFILE = parsed.release ? "release" : "debug";
+  if (!buildOnly) {
+    const record = boundRecord();
+    // No readable record: the binding check below refuses the launch by name.
+    const decided = record ? boundLaunchProfile(record) : { profile: "debug" };
+    if (decided.error) {
+      refuseLine(decided.error);
+      process.exit(2);
+    }
+    PROFILE = decided.profile;
+  }
   const BUILD_KIND = `scripted-run build (native-smoke feature, ${PROFILE} profile), launched as a private copy`;
 
   // The named timeouts (ms), passed to the driver, and each launch's hard limit.

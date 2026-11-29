@@ -11,13 +11,25 @@ import { composeIndex } from "../compose-index.mjs";
 import { MENU_SURFACE, NATIVE_SURFACE, NATIVE_SURFACES, PICTURE_BASIS, VIEW_3D_SURFACE, nativeSurfacesFor, readStepRecords, renderScreens, screensFromRecords, writePart } from "./render.mjs";
 import { existsSync, mkdirSync, symlinkSync } from "node:fs";
 import { createHash } from "node:crypto";
-import { DEFAULT_JOURNEYS, JOURNEYS, buildProfile, composeDriver, emptyNativeOutput, nativeMenuRecord, parseArguments, placeFiles, placementsFor, readStoredRuns, screenLockState, storeCopiesFor, storedRunEvidence, windowShownRecord } from "./run.mjs";
+import { DEFAULT_JOURNEYS, JOURNEYS, boundLaunchProfile, buildProfile, composeDriver, emptyNativeOutput, nativeMenuRecord, parseArguments, placeFiles, placementsFor, readStoredRuns, screenLockState, storeCopiesFor, storedRunEvidence, windowShownRecord } from "./run.mjs";
 
 function scratch(t) {
   const folder = mkdtempSync(path.join(os.tmpdir(), "native-walkthrough-test-"));
   t.after(() => rmSync(folder, { recursive: true, force: true }));
   return folder;
 }
+
+test("the profile a launch states is the bound executable's: a record whose command and executable disagree is refused", () => {
+  const tauri = "/w/apps/desktop/src-tauri";
+  const command = (release) => ["cargo", "build", ...(release ? ["--release"] : []), "--locked"];
+  assert.deepEqual(boundLaunchProfile({ build: { command: command(false) }, binary: { path: `${tauri}/target/debug/app` } }, tauri), { profile: "debug" });
+  assert.deepEqual(boundLaunchProfile({ build: { command: command(true) }, binary: { path: `${tauri}/target/release/app` } }, tauri), { profile: "release" });
+  // The first review's case: a release executable bound under a debug command was admitted as debug.
+  assert.match(boundLaunchProfile({ build: { command: command(false) }, binary: { path: `${tauri}/target/release/app` } }, tauri).error, /build command is a debug build, but the executable it binds, .*target\/release\/app, lies in the release profile's folder; .* nothing is launched\. Bind the build again with --build-only --release\./);
+  assert.match(boundLaunchProfile({ build: { command: command(true) }, binary: { path: `${tauri}/target/debug/app` } }, tauri).error, /release build, but .* lies in the debug profile's folder/);
+  assert.match(boundLaunchProfile({ build: { command: command(false) }, binary: { path: "/elsewhere/app" } }, tauri).error, /outside the app's target\/debug and target\/release folders/);
+  assert.match(boundLaunchProfile({ build: { command: command(false) }, binary: {} }, tauri).error, /names no executable/);
+});
 
 test("arguments: --build-only alone, journeys by name, the reference system alone", () => {
   assert.deepEqual(parseArguments(["--build-only"]), { buildOnly: true, journeys: [], out: null, showWindow: false });

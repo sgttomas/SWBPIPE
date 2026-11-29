@@ -887,22 +887,41 @@
     });
   }
 
-  // G. Save, reopen and quit: a saved local project reopened within the launch, and what Quit says of drafted work.
+  // G. Save, reopen and quit: a saved local project reopened within the launch, and what Quit says of work entered and
+  // not in the model (a queued change whose value must be entered again, a cell being typed, a drafted row). Each
+  // step's note says only what its picture shows: text on a page or in a part of the window not shown is not read.
   async function saveAndReopen(journey, plan) {
     const saved = plan.open?.project_id ?? plan.bundled_project_id;
     const savedRow = () => byTestId(`tree-row-project-${encodeURIComponent(saved)}`);
+    const shownText = (id, root) => { const item = byTestId(id, root); return visible(item) ? item.textContent.replace(/\s+/g, " ").trim() : null; };
+    // The toolbar, which is on every screen: the project's name, and the save, backup, autosave and opening statuses.
+    const toolbarSays = () => ["toolbar-project-name", "autosave-status", "backup-status", "toolbar-opening-status", "toolbar-save-not-kept"].map((id) => shownText(id)).filter(Boolean).join(" · ");
+    const prompted = () => { const prompt = byTestId("unsaved-changes-prompt"); return visible(prompt) ? prompt : null; };
+    const promptSays = (prompt) => `${prompt.querySelector("h2")?.textContent?.trim() ?? ""}: ${text("unsaved-changes-detail") ?? ""} Buttons: ${[...prompt.querySelectorAll("button")].map((button) => button.textContent.replace(/\s+/g, " ").trim()).join(" | ")}`;
+    const toRunSheet = async () => {
+      await closeOverlays();
+      await press("rail-stage-model");
+      const table = byTestId("view-switch-table");
+      if (table && table.getAttribute("aria-pressed") !== "true") await press("view-switch-table");
+      await press("layout-mode-grid");
+      await press("entity-grid-type-run-sheet");
+      return control("run-sheet", { timeoutMs: T.ui });
+    };
     await journey.step("first-open", "The application as first opened, with its demonstration model");
     if (plan.open) await openPrepared(journey, plan, "the model to save");
     let runAt = 0;
     await journey.step("run", "Run pressed", async () => { runAt = Date.now(); return pressRun(); });
     await journey.step("solved", "The solve, once it ended", async () => `${await awaitSolve()} (${Math.round((Date.now() - runAt) / 100) / 10} s after Run)`);
-    await journey.step("saved", "File > New Local Project: the solved model saved as a local project", async () => {
+    await journey.step("saved", "File > Save as New Local Project: the solved model saved as a local project, and the Project page's line about it", async () => {
       await closeOverlays();
       const before = projectMessage();
       const started = Date.now();
       await menu("file.new-local");
-      const said = await waitFor("the save's outcome", () => { const now = projectMessage(); return now && now !== before ? now : null; }, T.save);
-      return `${said} (${Math.round((Date.now() - started) / 100) / 10} s after the command)`;
+      await waitFor("the save's outcome", () => { const now = projectMessage(); return now && now !== before ? now : null; }, T.save);
+      const took = Math.round((Date.now() - started) / 100) / 10;
+      // The save's sentence is the Project page's: shown there so that the picture holds what the note says.
+      await showSection("project");
+      return `the Project page says: ${shownText("local-project-message") ?? "(not shown)"} (${took} s after the command); the toolbar: ${toolbarSays()}`;
     });
     await journey.step("new-blank-dialog", "File > New Blank Project: the dialog", async () => {
       await menu("file.new-blank");
@@ -911,7 +930,7 @@
     await journey.step("blank-project", "The blank project, created", async () => {
       await press("project-units-create");
       await waitFor("the blank project in place of the saved one", () => !byTestId("project-units-dialog") && !savedRow(), T.step);
-      return projectMessage();
+      return `the toolbar: ${toolbarSays()}`;
     });
     await journey.step("project-page", "The Project page, with its saved projects", async () => {
       await showSection("project");
@@ -927,13 +946,12 @@
       pressedAt = started;
       await sleep(300);
       // Read from the page at that moment. The step's picture is made after the read and may show the project already open.
-      return `a third of a second after the press, the window says: ${projectMessage() === before ? "nothing new" : projectMessage()}; the row reads: ${text(`project-saved-open-${saved}`) ?? "(row gone)"} (read from the page then; the picture may show the project already open)`;
+      return `a third of a second after the press, the Project page says: ${projectMessage() === before ? "nothing new" : projectMessage()}; the row reads: ${text(`project-saved-open-${saved}`) ?? "(row gone)"}; the toolbar: ${toolbarSays()} (read from the page then; the picture may show the project already open)`;
     });
     await journey.step("reopened", "The saved project, once it opened", async () => {
       const opened = await waitFor("the saved project in the model tree", savedRow, T.step).then(() => true, () => false);
-      const said = projectMessage();
-      if (!opened) throw new Error(`the saved project did not open: ${said}`);
-      return `${said} (opened ${Math.round((Date.now() - pressedAt) / 100) / 10} s after the press)`;
+      if (!opened) throw new Error(`the saved project did not open: ${projectMessage()}`);
+      return `opened ${Math.round((Date.now() - pressedAt) / 100) / 10} s after the press; the toolbar: ${toolbarSays()}${shownText("local-project-message") ? `; the Project page says: ${shownText("local-project-message")}` : ""}`;
     });
     await journey.step("reopened-results", "The reopened project's Results stage", async () => {
       await closeOverlays();
@@ -944,11 +962,55 @@
       await sleep(1500);
       return section.textContent.replace(/\s+/g, " ").trim().slice(0, 300);
     });
-    await journey.step("blank-again", "File > New Blank Project again, to work on a model with nothing applied", async () => {
+    await journey.step("enter-again-queued", "A bend's SIF typed in the Inspector and added to the review queue: a value only the person enters", async () => {
+      await closeOverlays();
+      await press("rail-stage-model");
+      const componentRow = () => [...document.querySelectorAll('[data-testid^="tree-row-component-"]')].find(visible) ?? null;
+      if (!componentRow()) {
+        const group = [...document.querySelectorAll('[data-testid^="tree-group-"]')].find((item) => visible(item) && /component/i.test(item.textContent) && item.getAttribute("aria-expanded") !== "true");
+        if (group) { acting(group, group.getAttribute("data-testid")).click(); await settle(); }
+      }
+      const row = await waitFor("a component in the model tree", componentRow, T.ui);
+      acting(row, row.getAttribute("data-testid")).click();
+      await settle();
+      const toggle = byTestId("toggle-inspector");
+      if (toggle && toggle.getAttribute("aria-expanded") !== "true") await press("toggle-inspector");
+      const tab = await waitFor("the Inspector's Task tab", () => [...document.querySelectorAll('#shell-inspector [role="tab"]')].find((item) => visible(item) && item.textContent.trim() === "Task") ?? null, T.ui);
+      acting(tab, "Inspector Task tab").click();
+      await settle();
+      if (visible(byTestId("inspector-start-task"))) await press("inspector-start-task");
+      const field = await control("editor-intent-field", { timeoutMs: T.ui });
+      acting(field, "editor-intent-field").click();
+      await settle();
+      const list = await waitFor("the property list", () => { const id = field.getAttribute("aria-controls"); return id ? document.getElementById(id) : null; }, T.ui);
+      const option = await waitFor("the SIF user value property", () => list.querySelector('[role="option"][data-value="modifiers.sif_user_value.value"]'), T.ui);
+      acting(option, "SIF user value").click();
+      await settle();
+      setValue(await control("editor-intent-value", { timeoutMs: T.ui }), "1.5");
+      await settle();
+      await press("queue-editor-intent");
+      await sleep(400);
+      return `the component chosen: ${row.textContent.replace(/\s+/g, " ").trim().slice(0, 80)}; the Inspector says: ${shownText("editor-intent-panel")?.slice(0, 200) ?? ""}`;
+    });
+    await journey.step("quit-with-enter-again", "Quit asked with that change queued: what the window asks of a change whose value must be entered again", async () => {
+      await log("quit requested with a queued change whose stored record cannot be queued again");
+      await call("native_smoke_request_close", { kind: "quit" });
+      // Without a prompt the application quits here, and the launch ends at this step with no later record.
+      return promptSays(await waitFor("a prompt about the queued change", prompted, 15000));
+    });
+    await journey.step("quit-enter-again-cancelled", "Cancel: the application stays open with the change queued", async () => {
+      await press("unsaved-changes-cancel", { root: prompted() ?? document });
+      await waitFor("the prompt closed", () => !byTestId("unsaved-changes-prompt"), T.ui);
+      return `the toolbar: ${toolbarSays()}`;
+    });
+    await journey.step("blank-again", "File > New Blank Project again, to work on a model with nothing applied: the prompt about the queued change, answered Discard", async () => {
       await menu("file.new-blank");
+      const prompt = await waitFor("the prompt or the New blank project dialog", () => prompted() ?? (visible(byTestId("project-units-dialog")) ? "dialog" : null), T.ui);
+      const asked = prompt === "dialog" ? "no prompt" : promptSays(prompt);
+      if (prompt !== "dialog") await press("unsaved-changes-discard", { root: prompt });
       await press("project-units-create", { timeoutMs: T.ui });
       await waitFor("the blank project in place of the saved one", () => !byTestId("project-units-dialog") && !savedRow(), T.step);
-      return projectMessage();
+      return `asked first: ${asked}; then the toolbar: ${toolbarSays()}`;
     });
     await journey.step("open-local-menu", "File > Open Local Project…: the Project page with its saved projects", async () => {
       await closeOverlays();
@@ -957,14 +1019,9 @@
       const list = await waitFor("the saved projects on the Project page", () => { const item = byTestId("project-saved-list"); return visible(item) && item.querySelector("button") ? item : null; }, T.step);
       return [...list.querySelectorAll("li")].map((item) => item.textContent.replace(/\s+/g, " ").trim()).join(" | ");
     });
-    await journey.step("draft-row", "The run sheet: a row added and a value typed into it, not queued", async () => {
-      await closeOverlays();
-      await press("rail-stage-model");
-      const table = byTestId("view-switch-table");
-      if (table && table.getAttribute("aria-pressed") !== "true") await press("view-switch-table");
-      await press("layout-mode-grid");
-      await press("entity-grid-type-run-sheet");
-      await control("run-sheet", { timeoutMs: T.ui });
+    let typingCell = null;
+    await journey.step("typing-cell", "The run sheet: a row added and a value being typed into its dX cell, the editor still open", async () => {
+      await toRunSheet();
       const rowsBefore = document.querySelectorAll('[data-testid^="run-sheet-row-header-"]').length;
       await press("run-sheet-add-row");
       await waitFor("the added row", () => document.querySelectorAll('[data-testid^="run-sheet-row-header-"]').length > rowsBefore, T.ui);
@@ -975,28 +1032,50 @@
       cell.dispatchEvent(new KeyboardEvent("keydown", { key: "2", bubbles: true, cancelable: true }));
       const input = await waitFor("the cell's editor", () => cell.querySelector("input"), T.ui);
       setValue(input, "2.5");
-      input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
-      await sleep(400);
-      return `${rows[rows.length - 1].textContent.replace(/\s+/g, " ").trim().slice(0, 120)}; the footer says: ${text("run-sheet-queue-reason") ?? ""}; the title bar reads: ${document.title}`;
+      typingCell = cell;
+      await sleep(300);
+      return `the cell's editor holds "${input.value}", not committed; the toolbar: ${toolbarSays()}`;
     });
-    await journey.step("save-with-draft", "File > Save Local Project with the drafted row unqueued: what the window says", async () => {
+    await journey.step("quit-while-typing", "Quit asked while the value is being typed: what the window asks", async () => {
+      await log("quit requested with a run sheet cell being typed");
+      await call("native_smoke_request_close", { kind: "quit" });
+      return promptSays(await waitFor("a prompt about the cell being typed", prompted, 15000));
+    });
+    await journey.step("draft-row", "Cancel: the typed value kept as a drafted row, not queued", async () => {
+      await press("unsaved-changes-cancel", { root: prompted() ?? document });
+      await waitFor("the prompt closed", () => !byTestId("unsaved-changes-prompt"), T.ui);
+      await sleep(300);
+      // The editor commits what it holds when it loses focus (the prompt took it); if it is still open, Enter commits it.
+      const input = typingCell?.querySelector("input");
+      const how = input ? "the editor was still open after Cancel; Enter committed it" : "the editor committed the value when the prompt took focus";
+      if (input) {
+        acting(input, "the cell's editor").focus();
+        input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+        await sleep(400);
+      }
+      const row = typingCell?.closest("tr");
+      if (!row || !/2\.5/.test(row.textContent)) throw new Error(`the typed value is not in the row after Cancel: ${row?.textContent?.replace(/\s+/g, " ").trim() ?? "(row gone)"}`);
+      return `${how}; the row reads: ${row.textContent.replace(/\s+/g, " ").trim().slice(0, 120)}; the footer says: ${shownText("run-sheet-queue-reason") ?? ""}`;
+    });
+    await journey.step("save-with-draft", "File > Save Local Project with the drafted row unqueued: what the toolbar says beside it", async () => {
       const before = projectMessage();
       await menu("file.save-local");
-      const said = await waitFor("the save's outcome", () => { const now = projectMessage(); return now && now !== before ? now : null; }, T.save).catch(() => "the window said nothing new");
-      return `${said}; the title bar reads: ${document.title}; the run sheet footer says: ${text("run-sheet-queue-reason") ?? ""}`;
+      // The save's outcome is waited for on the Project page's line; the note reads only what this screen shows.
+      await waitFor("the save's outcome", () => { const now = projectMessage(); return now && now !== before ? now : null; }, T.save).catch(() => null);
+      await waitFor("the toolbar's save status", () => shownText("toolbar-save-not-kept"), T.ui).catch(() => null);
+      return `the toolbar: ${toolbarSays()}; the run sheet footer says: ${shownText("run-sheet-queue-reason") ?? ""}`;
     });
     await journey.step("quit-with-draft", "Quit asked with the drafted row unqueued: what the window asks", async () => {
       await log("quit requested with a drafted, unqueued run sheet row");
       await call("native_smoke_request_close", { kind: "quit" });
       // Without a prompt the application quits here, and the launch ends at this step with no later record.
-      await waitFor("a prompt about the drafted row", () => visible(byTestId("unsaved-changes-prompt")), 15000);
-      return `${byTestId("unsaved-changes-prompt").querySelector("h2")?.textContent?.trim() ?? ""}: ${text("unsaved-changes-detail") ?? ""}`;
+      return promptSays(await waitFor("a prompt about the drafted row", prompted, 15000));
     });
     await journey.step("quit-cancelled", "Cancel: the application stays open with the drafted row", async () => {
-      await press("unsaved-changes-cancel", { root: byTestId("unsaved-changes-prompt") ?? document });
+      await press("unsaved-changes-cancel", { root: prompted() ?? document });
       await waitFor("the prompt closed", () => !byTestId("unsaved-changes-prompt"), T.ui);
       await showSection("project");
-      return projectMessage();
+      return `the Project page says: ${shownText("local-project-message") ?? "(not shown)"}; the toolbar: ${toolbarSays()}`;
     });
   }
 
