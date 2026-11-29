@@ -130,8 +130,10 @@ export function ConditionUseControl(props: EngineCheckedQueueProps & { loadCase:
   const { model, loadCase } = props;
   const stored = loadCase?.condition_use;
   const [draft, setDraft] = useState<UseDraft>(() => draftOf(stored));
-  useReseed([loadCase?.id ?? "", stored ?? null], () => setDraft(draftOf(stored)));
   const queue = useEngineCheckedQueue(props);
+  // A changed stored use (an apply, an undo, another case) starts the control again, with no
+  // outcome of a check made against the use before.
+  useReseed([loadCase?.id ?? "", stored ?? null], () => { setDraft(draftOf(stored)); queue.reset(); });
   if (!loadCase) return null;
   const pressureFree = isPressureFree(model);
   const retained = [...Object.entries(stored ?? {}).filter(([key]) => !EDITED.has(key)), ...refusedUseMembers(stored)];

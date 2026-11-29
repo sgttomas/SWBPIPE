@@ -39,8 +39,10 @@ export function HydrostaticTestControl(props: EngineCheckedQueueProps & { loadCa
   const { model, loadCase } = props;
   const stored = loadCase?.test_condition;
   const [draft, setDraft] = useState<Draft>(() => draftOf(stored));
-  useReseed([loadCase?.id ?? "", stored ?? null], () => setDraft(draftOf(stored)));
   const queue = useEngineCheckedQueue(props);
+  // A changed stored record (an apply, an undo, another case) starts the form again: the draft
+  // from the record, and no outcome of a check made against the record before.
+  useReseed([loadCase?.id ?? "", stored ?? null], () => { setDraft(draftOf(stored)); queue.reset(); });
   if (!loadCase) return null;
   const pressureFree = isPressureFree(model);
   const next: TestCondition | null = draft.test && draft.held ? { kind: "hydrostatic", held_supports: draft.held } : null;
@@ -74,8 +76,8 @@ export function HydrostaticTestControl(props: EngineCheckedQueueProps & { loadCa
                   <label key={choice} className="load-hydrostatic-test-choice">
                     <input type="radio" name={`load-hydrostatic-test-held-${loadCase.id}`} value={choice} data-testid={`load-hydrostatic-test-held-${choice}`}
                       checked={draft.held === choice} onChange={() => setDraft({ ...draft, held: choice })} />
-                    {HELD_SUPPORTS_TEXT[choice]}
-                    <small className="muted"> {HELD_SUPPORTS_EXPLANATION[choice]}</small>
+                    <span>{HELD_SUPPORTS_TEXT[choice]}</span>
+                    <small className="muted">{HELD_SUPPORTS_EXPLANATION[choice]}</small>
                   </label>
                 ))}
               </fieldset>

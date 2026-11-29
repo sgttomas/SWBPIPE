@@ -841,10 +841,9 @@ test("12 hydrotest: a load case set up as a hydrostatic test through the forms (
     await loads.getByTestId("load-hydrostatic-test-held-springs_and_constant_effort").check();
     await loads.getByTestId("load-hydrostatic-test-queue").scrollIntoViewIfNeeded();
   });
-  await journey.step("queued-test", "Check and queue test condition: the engine's outcome in place", async () => {
+  await journey.step("queued-test", "Check and queue test condition: checked by the engine and shown queued in Review changes", async () => {
     await loads.getByTestId("load-hydrostatic-test-queue").click();
-    await expect(loads.getByTestId("load-hydrostatic-test-notice")).toBeVisible({ timeout: 60000 });
-    await loads.getByTestId("load-hydrostatic-test-notice").scrollIntoViewIfNeeded();
+    await expect(page.locator('[data-testid^="apply-intent-"]').first()).toBeVisible({ timeout: 60000 });
   });
   await journey.step("applied-test", "Applied in Review changes, then RS-HYD chosen again", async () => {
     await applyFirstQueued(page);
@@ -856,11 +855,13 @@ test("12 hydrotest: a load case set up as a hydrostatic test through the forms (
     await loads.getByTestId("load-hydrostatic-test-needs").scrollIntoViewIfNeeded();
   });
   await journey.step("conditions-test-case", "Conditions of the test case: the test contents offered, and what is not available and why", async () => { await openSection("conditions"); });
-  await journey.step("queued-contents", "RS-HYD-TEST chosen as the test contents, checked and queued", async () => {
+  await journey.step("chosen-contents", "RS-HYD-TEST chosen as the test contents", async () => {
     await loads.getByTestId("load-condition-use-contents").selectOption("RS-HYD-TEST");
+    await loads.getByTestId("load-condition-use-queue").scrollIntoViewIfNeeded();
+  });
+  await journey.step("queued-contents", "Check and queue test contents: checked by the engine and shown queued in Review changes", async () => {
     await loads.getByTestId("load-condition-use-queue").click();
-    await expect(loads.getByTestId("load-condition-use-notice")).toBeVisible({ timeout: 60000 });
-    await loads.getByTestId("load-condition-use-notice").scrollIntoViewIfNeeded();
+    await expect(page.locator('[data-testid^="apply-intent-"]').first()).toBeVisible({ timeout: 60000 });
   });
   await journey.step("applied-contents", "Applied in Review changes, then RS-HYD chosen again", async () => {
     await applyFirstQueued(page);
@@ -871,5 +872,7 @@ test("12 hydrotest: a load case set up as a hydrostatic test through the forms (
     await expect(loads.getByTestId("load-hydrostatic-test-needs-none")).toBeVisible({ timeout: 120000 });
     await loads.getByTestId("load-hydrostatic-test-needs").scrollIntoViewIfNeeded();
   });
+  await journey.step("issues", "The Issues drawer after both changes were applied", async () => { await page.getByTestId("issues-drawer-toggle").click(); });
+  await journey.scrolled("issues", "The Issues drawer", 2, ISSUES);
   journey.finish();
 });
