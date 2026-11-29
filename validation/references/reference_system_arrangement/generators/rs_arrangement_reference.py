@@ -673,8 +673,9 @@ def build():
         "components": component_loads,
         "cases": {"operating_N_per_m": list(OPERATING_CASES), "test_N_per_m": [TEST_CASE]},
         "rule": "in every case each weighted member carries one generated line load along global Z, the section's mass "
-                "per length (metal, contents over the reduced bore, insulation) times gravity, -9.80665 m/s^2; RS-HYD "
-                "takes the test contents, 1000 kg/m^3, in place of the sections' 820 kg/m^3; each rigid-family "
+                "per length (metal, contents over the reduced bore, insulation) times gravity, -9.80665 m/s^2; the "
+                "fixture captures it with the sections' 820 kg/m^3 in every case, RS-HYD's included, and the solve "
+                "substitutes the test contents, 1000 kg/m^3, in RS-HYD; each rigid-family "
                 "component carries its entered weight along -Z at its node and the moment of that weight at its "
                 "centre of gravity about the node; RS-P180 carries none",
         "negative_controls": {"RS-HYD_P070_operating_P080_doubled": {
@@ -757,11 +758,15 @@ def document(result):
                      "RS-VS1, RS-VS2 and RS-CE1 (held_supports), each held at zero displacement on UZ",
             "KR-06 (pAe)": "in every case RS-EJ1's published joint pressure force equals joint_pressure.cases[case], "
                            "the case's region pressure times the effective area 0.0490 m^2",
-            "Self-weight per member": "in every case each weighted member's generated self-weight line load, as the "
-                                      "fixture captures it and as the solve applies it, equals "
-                                      "self_weight_per_member.members[member] in the case's contents (RS-HYD's "
-                                      "contents_resolution included), and each rigid-family component's weight force "
-                                      "and moment equal self_weight_per_member.components[component]",
+            "Self-weight per member": "each weighted member's self-weight line load equals "
+                                      "self_weight_per_member.members[member] on two bases: as the fixture captures it, "
+                                      "in every case RS-HYD's included, operating_N_per_m (the sections' contents); as "
+                                      "the solve records it (its load contributions, and RS-HYD's contents_resolution), "
+                                      "operating_N_per_m in RS-SUS, RS-OPE, RS-SAM and RS-OPE-REF and test_N_per_m in "
+                                      "RS-HYD, which the solve substitutes for the captured value; each weighted "
+                                      "member's published end forces balance its weight on that second basis, and each "
+                                      "rigid-family component's weight force and moment equal "
+                                      "self_weight_per_member.components[component]",
             "Pressure regions (§7)": "in every case each member in pressure_evidence.regions publishes its bore radial "
                                      "stress as pressure_evidence.cases[case].bore_radial_stress_Pa and its outer "
                                      "radial stress as zero, at every published location and on both section bases, "
