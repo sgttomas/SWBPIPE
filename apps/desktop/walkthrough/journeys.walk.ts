@@ -186,9 +186,25 @@ test("03 blank to released report (DEL-07-06 AC-007)", async ({ page }) => {
   await journey.step("load-armed", "Insert > Load Case armed", async () => { await page.getByTestId("command-load").click(); });
   await journey.step("loads-stage", "The Loads stage on the blank project", async () => { await page.getByTestId("rail-stage-loads").click(); });
   await journey.scrolled("loads-stage", "The Loads stage on the blank project", 3);
-  await journey.step("run", "Run pressed on the unfinished model", async () => { await showCanvas(page); await page.getByTestId("toolbar-run").click(); });
-  await journey.step("run-outcome", "What the application says after Run", async () => { await openWorkspaceSection(page, "solve"); });
-  await journey.step("issues-after-run", "The Issues drawer after Run", async () => { await page.getByTestId("issues-drawer-toggle").click(); });
+  // The model checks run without being asked whenever the model changes, so on the unfinished model
+  // Run is already withheld, with its reason, before it is pressed. The control is marked
+  // aria-disabled and still takes a press, which a person makes from the keyboard or the pointer:
+  // the step presses it with Enter, since the test browser will not click an aria-disabled control.
+  await journey.step("run", "Run on the unfinished model: withheld with its reason, then pressed", async () => {
+    await showCanvas(page);
+    const run = page.getByTestId("toolbar-run");
+    await expect(run).toHaveAttribute("aria-disabled", "true");
+    const reason = await run.getAttribute("title");
+    await run.focus();
+    await page.keyboard.press("Enter");
+    return `withheld, "${reason ?? "no reason given"}"`;
+  });
+  await journey.step("issues-after-run", "The Issues drawer after Run was pressed", async () => {
+    // Pressing a withheld Run opens the drawer on the model checks; the toggle is pressed only if it did not.
+    if (!(await page.getByTestId("issues-home").isVisible())) await page.getByTestId("issues-drawer-toggle").click();
+  });
+  await clearOverlays(page);
+  await journey.step("run-outcome", "What the Solve panel says after Run", async () => { await openWorkspaceSection(page, "solve"); });
   await clearOverlays(page);
   await journey.step("results-after-run", "Results after Run", async () => { await openWorkspaceSection(page, "results"); });
   await journey.step("report-after-run", "The Report page after Run", async () => { await openWorkspaceSection(page, "report"); });
