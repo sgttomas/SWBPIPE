@@ -112,7 +112,7 @@ describe("C1 slice 4: a fresh solve's result is read natively and never taken", 
     const record = fullResultRefusalWords(new FullResultRefused("RESULT-DETAIL-WEBVIEW-LIMIT", 88 * MIB, 64 * MIB, "record_bytes", "record"), "the report package");
     expect(record).toEqual({
       fact: "This run record is too large for the report package: 88 MiB, and the most it can take is 64 MiB.",
-      stillWorks: "The results can still be read and checked: the summary, the result tables, the model view and the rule check.",
+      stillWorks: "The results can still be read: the summary, the tables and the model view.",
       advice: "To use the report package for this model, solve fewer load cases at a time: remove the cases and combinations this review does not need, or solve them in groups, each in its own copy of the model (File > Save Model Document…), or split the model into parts.",
       details: "RESULT-DETAIL-WEBVIEW-LIMIT: run record 92274688 bytes; limit 67108864 bytes.",
       reading: "this run record is too large for it (88 MiB; the most it can take is 64 MiB)"
@@ -123,6 +123,9 @@ describe("C1 slice 4: a fresh solve's result is read natively and never taken", 
     expect(result.fact).toBe("This result is too large for rule checks: just over 64 MiB, and the most it can take is 64 MiB.");
     expect(result.reading).toBe("this result is too large for it (just over 64 MiB; the most it can take is 64 MiB)");
     expect(result.details).toBe("RESULT-DETAIL-WEBVIEW-LIMIT: result 67108865 bytes; limit 67108864 bytes.");
+    // What still works names only what no size refusal withholds: the rule check is itself refused
+    // for size here, and a run record over the limit disables Run Rule Check (review of #625).
+    for (const words of [record, result]) expect(words.stillWorks).not.toMatch(/rule check/i);
     const next = fullResultRefusalWords(new FullResultRefused("RESULT-DETAIL-WEBVIEW-LIMIT", Math.ceil(64.006 * MIB), 64 * MIB, ""), "rule checks");
     expect(next.fact).toBe("This result is too large for rule checks: 64.01 MiB, and the most it can take is 64 MiB.");
     expect(next.reading).toBe("this result is too large for it (64.01 MiB; the most it can take is 64 MiB)");

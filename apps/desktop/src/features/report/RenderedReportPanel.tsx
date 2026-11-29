@@ -383,7 +383,15 @@ export function RenderedReportPanel({
     setRendering(false);
   }
   // What the export check decided about the shown render, in words (it decides nothing here).
-  const withheld = redaction && redactionState ? renderWithheldWords(redaction, redactionState.context) : null;
+  // The next steps it names are the ones this page offers now, from the facts that show or enable
+  // those controls below (the renderer, the Render report button, the shareable save).
+  const withheld = redaction && redactionState
+    ? renderWithheldWords(redaction, redactionState.context, {
+        renderer: nativeRoutes,
+        localPrivateRender: !unsolved,
+        shareablePackage: Boolean(onSaveShareableReportPackage) && !unsolved
+      })
+    : null;
   const unitBasis = result ? buildUnitDisplaySummary(model, result) : null;
   const unitBasisText = unitBasis
     ? [
@@ -716,7 +724,7 @@ export function RenderedReportPanel({
           </details>
         </div>
       ) : null}
-      {redaction && redactionState?.context === "local_private" && !redaction.blocked ? (
+      {redaction && redactionState?.context === "local_private" && !redaction.blocked && outcome !== null && !outcome.export_blocked ? (
         <p role="note" data-testid="rendered-report-local-private-warning">
           {LOCAL_PRIVATE_REPORT_WARNING}
         </p>

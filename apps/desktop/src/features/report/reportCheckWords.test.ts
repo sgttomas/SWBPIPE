@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ControlledRouteEvidence } from "./controlledRouteEvidence";
-import { packageCheckWords, renderWithheldWords, unitBasisWords } from "./reportCheckWords";
+import { packageCheckWords, renderWithheldWords, unitBasisWords, type ReportNextSteps } from "./reportCheckWords";
 
 // Invented summaries of the export check (DEL-12-02); the words read them and decide nothing.
 function evidence(overrides: Omit<Partial<ControlledRouteEvidence["summary"]>, "local_first"> & { blocked: boolean; local_first?: Record<string, unknown> }): ControlledRouteEvidence {
@@ -16,32 +16,71 @@ function evidence(overrides: Omit<Partial<ControlledRouteEvidence["summary"]>, "
 }
 
 const NO_CLAIM = /passed|verified|approved|compliant/i;
+const DESKTOP: ReportNextSteps = { renderer: true, localPrivateRender: true, shareablePackage: true };
+const BLANKED_PUBLIC = evidence({ blocked: true, redacted_count: 7, materialization_withheld: true });
+const SHAREABLE = /Save Shareable Report Package/;
+const LOCAL_BOX = /Include known private values in this local rendered report/;
+const text = (words: { lines: string[] } | null) => (words?.lines ?? []).join(" ");
 
 describe("the export check's decision in words", () => {
   it("says nothing of a render the check did not withhold", () => {
-    expect(renderWithheldWords(evidence({ blocked: false }), "local_private")).toBeNull();
+    expect(renderWithheldWords(evidence({ blocked: false }), "local_private", DESKTOP)).toBeNull();
   });
 
-  it("names the part of a shareable render that is not cleared for sharing, and the two ways on", () => {
-    const words = renderWithheldWords(evidence({ blocked: true, redacted_count: 7, materialization_withheld: true }), "public_report")!;
-    expect(words.lines[0]).toContain("7 of the report's 10 values are not:");
-    expect(words.lines[1]).toContain("tick “Include known private values in this local rendered report”");
-    expect(words.lines[2]).toContain("Save Shareable Report Package…");
-    expect(renderWithheldWords(evidence({ blocked: true, redacted_count: 10, materialization_withheld: true }), "public_report")!.lines[0])
+  it("names the part of a shareable render that is not cleared for sharing, and the steps this page offers", () => {
+    const words = renderWithheldWords(BLANKED_PUBLIC, "public_report", DESKTOP)!;
+    expect(words.lines[0]).toContain("7 of the report's 10 values are not: they are this project's own data, or carry no label that clears them.");
+    expect(words.lines[1]).toBe("To render a copy for your own review, tick “Include known private values in this local rendered report” and render again. That copy carries this project's values and is not for sharing.");
+    expect(words.lines[2]).toMatch(SHAREABLE);
+    expect(text(renderWithheldWords(evidence({ blocked: true, redacted_count: 10, materialization_withheld: true }), "public_report", DESKTOP)))
       .toContain("All 10 values of the report are not:");
     for (const line of words.lines) expect(line).not.toMatch(NO_CLAIM);
   });
 
+  it("agrees in number with one value", () => {
+    const one = text(renderWithheldWords(evidence({ blocked: true, decision_count: 1, redacted_count: 1, materialization_withheld: true }), "public_report", DESKTOP));
+    expect(one).toContain("The report's one value is not: it is this project's own data, or carries no label that clears it.");
+    expect(text(renderWithheldWords(evidence({ blocked: true, blocking_count: 1 }), "public_report", DESKTOP))).toContain("1 of the report's 10 values is of a kind");
+  });
+
+  // Review of #625, finding 1: a next step is named only where the page offers it.
+  it("names Save Shareable Report Package… only where the page offers it (not for a numerically ineligible result)", () => {
+    const words = text(renderWithheldWords(BLANKED_PUBLIC, "public_report", { ...DESKTOP, shareablePackage: false }));
+    expect(words).not.toMatch(SHAREABLE);
+    expect(words).toMatch(LOCAL_BOX);
+  });
+
+  it("names the local private render only where Render report can be asked for", () => {
+    const words = text(renderWithheldWords(BLANKED_PUBLIC, "public_report", { ...DESKTOP, localPrivateRender: false }));
+    expect(words).not.toMatch(LOCAL_BOX);
+  });
+
+  it("in the browser preview names no render or save, and says there is no renderer", () => {
+    for (const summary of [BLANKED_PUBLIC, evidence({ blocked: true, blocking_count: 2 })]) {
+      const words = text(renderWithheldWords(summary, "public_report", { renderer: false, localPrivateRender: true, shareablePackage: true }));
+      expect(words).not.toMatch(SHAREABLE);
+      expect(words).not.toMatch(LOCAL_BOX);
+      expect(words).toContain("This browser preview has no report renderer");
+    }
+  });
+
+  // Finding 4: a step says what the action does, never what its outcome will be.
+  it("promises no outcome of the local private render", () => {
+    expect(text(renderWithheldWords(BLANKED_PUBLIC, "public_report", DESKTOP))).not.toMatch(/shows every value|every value/);
+  });
+
   it("does not offer the local private box for a local private render the check withheld", () => {
-    const words = renderWithheldWords(evidence({ blocked: true, redacted_count: 1, materialization_withheld: true }), "local_private")!;
+    const words = renderWithheldWords(evidence({ blocked: true, redacted_count: 1, materialization_withheld: true }), "local_private", DESKTOP)!;
     expect(words.lines).toEqual([
       "Not rendered: 1 of the report's 10 values would have to be blanked even in a local private copy (for example a file location on this computer), and a report is rendered whole or not at all. Nothing was rendered and nothing was sent to the renderer."
     ]);
   });
 
-  it("says a value of a kind no report may carry stops the render", () => {
-    const words = renderWithheldWords(evidence({ blocked: true, blocking_count: 2 }), "public_report")!;
+  it("says a value of a kind no report may carry stops the render, and offers no way around it", () => {
+    const words = renderWithheldWords(evidence({ blocked: true, blocking_count: 2 }), "public_report", DESKTOP)!;
     expect(words.lines[0]).toMatch(/^Not rendered: 2 of the report's 10 values are of a kind no report may carry/);
+    expect(text(words)).not.toMatch(SHAREABLE);
+    expect(text(words)).not.toMatch(LOCAL_BOX);
   });
 
   it("says why a package was not saved, and what a kept package holds", () => {
@@ -51,12 +90,19 @@ describe("the export check's decision in words", () => {
       .toBe("Report package: the export check kept all 10 values for your local copy. It holds this project's private values and is not for sharing.");
     expect(packageCheckWords(evidence({ blocked: true, redacted_count: 3, materialization_withheld: true })))
       .toBe("Report package not saved: 3 values would have been blanked, and a package is saved whole or not at all.");
+    expect(packageCheckWords(evidence({ blocked: true, blocking_count: 1 }))).toBe("Report package not saved: 1 value in it is of a kind no package may carry.");
   });
 
-  it("states the unit basis, leaving out result kinds that are not units", () => {
-    expect(unitBasisWords({
+  // Finding 2: only the units a person sees in the report; codes, counts and flags are not units.
+  it("states the units the report shows results in, a pascal value in megapascals, and nothing that is not a unit", () => {
+    const words = unitBasisWords({
       storage_convention: "entered_units_preserved", quantity_display_policy: "invented", conversion_performed: true,
-      model_units: { force: "N", length: "m" }, result_units: ["MPa", "N", "mode_code", "record", "unitless"]
-    })).toBe("Units: the model's values are reported as entered (force N, length m); results in MPa, N; values stored in Pa are shown in MPa.");
+      model_units: { force: "N", length: "m", pressure: "Pa" },
+      result_units: ["MPa", "N", "N*m", "Pa", "boolean", "count", "m", "mm", "mode_code", "rad", "record", "state_code", "unitless"]
+    });
+    expect(words).toBe("Units: the report shows results in MPa, N, N*m, m, mm, rad. A value stored in pascals is shown in megapascals.");
+    expect(words).not.toMatch(/\bPa\b|boolean|count|code|record|unitless|entered/);
+    expect(unitBasisWords({ storage_convention: "x", quantity_display_policy: "x", conversion_performed: false, model_units: {}, result_units: ["m"] }))
+      .toBe("Units: the report shows results in m.");
   });
 });

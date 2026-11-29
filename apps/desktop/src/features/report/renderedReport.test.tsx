@@ -7,7 +7,7 @@ import { canonicalSha256HexCheckedV1 } from "../../services/hashService";
 // TBD markers, and the panel refuses save/print while export is blocked.
 // All fixture data below is invented.
 
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AnalysisRunEnvelope, MechanicsResult, PreviewModel } from "../../types";
 import { renderCalculationReport } from "../../services/reportRenderService";
@@ -523,19 +523,40 @@ describe("RenderedReportPanel", () => {
     expect(withheld).toHaveTextContent(/All \d+ values of the report are not: they are this project's own data, or carry no label that clears them\./);
     expect(withheld).toHaveTextContent("Nothing was rendered and nothing was sent to the renderer.");
     expect(withheld).toHaveTextContent("tick “Include known private values in this local rendered report” and render again");
-    expect(withheld).toHaveTextContent("Save Shareable Report Package…");
+    // This panel is given no shareable save, so its words name none (review of #625, finding 1).
+    expect(withheld).not.toHaveTextContent("Save Shareable Report Package…");
     expect(withheld).not.toHaveTextContent(/passed|verified|approved|compliant/i);
     // The check's key=value line is kept, under a closed Details.
     const details = screen.getByTestId("rendered-report-redaction-summary").closest("details");
     expect(details).not.toBeNull();
     expect(details).not.toHaveAttribute("open");
     expect(screen.getByTestId("rendered-report-unit-basis").closest("details")).not.toBeNull();
-    expect(screen.getByTestId("rendered-report-unit-words")).toHaveTextContent(/^Units: the model's values are reported as entered \(force N, length m\); results in m\.$/);
+    expect(screen.getByTestId("rendered-report-unit-words")).toHaveTextContent(/^Units: the report shows results in m\.$/);
     expect(invokeMock).not.toHaveBeenCalled();
     expect(screen.queryByTestId("rendered-report-hash")).not.toBeInTheDocument();
     expect(screen.queryByTestId("rendered-report-save")).not.toBeInTheDocument();
     expect(screen.queryByTestId("rendered-report-print")).not.toBeInTheDocument();
     expect(screen.queryByTestId("rendered-report-preview")).not.toBeInTheDocument();
+  });
+
+  it("names the shareable save beside a withheld render only where the panel offers it", async () => {
+    (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__ = {};
+    const offered = render(
+      <RenderedReportPanel model={inventedModel()} result={inventedResult()} analysisRun={inventedRun()} projectSummary={null}
+        onSaveReportPackage={() => {}} onSaveShareableReportPackage={() => {}} />
+    );
+    fireEvent.click(within(offered.container).getByTestId("rendered-report-render"));
+    await waitFor(() => expect(within(offered.container).getByTestId("rendered-report-withheld")).toHaveTextContent("Save Shareable Report Package…"));
+    expect(within(offered.container).getByTestId("report-package-user-release")).toBeEnabled();
+    offered.unmount();
+    // A result the page withholds every package for (App passes no shareable save): not named.
+    const withheldPackage = render(
+      <RenderedReportPanel model={inventedModel()} result={inventedResult()} analysisRun={inventedRun()} projectSummary={null} />
+    );
+    fireEvent.click(within(withheldPackage.container).getByTestId("rendered-report-render"));
+    await waitFor(() => expect(within(withheldPackage.container).getByTestId("rendered-report-withheld")).toBeInTheDocument());
+    expect(within(withheldPackage.container).queryByTestId("report-package-user-release")).toBeNull();
+    expect(within(withheldPackage.container).getByTestId("rendered-report-withheld")).not.toHaveTextContent("Save Shareable Report Package…");
   });
 
   it("suppresses iframe, save, and print for an unmasked renderer-blocked outcome", async () => {

@@ -444,11 +444,16 @@
       await sleep(300);
       return `${details.querySelectorAll("li").length} event(s)`;
     });
-    await journey.step("solve-progress-escape", "Escape pressed with the ended solve's card open", async () => {
+    await journey.step("solve-progress-escape", "Escape pressed on the ended solve card's Close, then where focus went", async () => {
       if (!visible(byTestId("solve-progress-panel"))) return "the card is not open";
-      document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+      const close = byTestId("solve-progress-close");
+      if (!visible(close)) return "the card shows no Close";
+      close.focus();
+      close.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
       await sleep(300);
-      return visible(byTestId("solve-progress-panel")) ? "the card stayed open" : "the card closed";
+      const focused = document.activeElement;
+      const where = focused === document.body || !focused ? "the page's body" : focused.getAttribute("data-testid") || focused.getAttribute("aria-label") || focused.tagName;
+      return `${visible(byTestId("solve-progress-panel")) ? "the card stayed open" : "the card closed"}; focus on ${where}`;
     });
     await journey.step("results-stage", "The Results stage as first shown", async () => {
       await openStage("results");

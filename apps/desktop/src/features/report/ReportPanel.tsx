@@ -310,8 +310,7 @@ function packetWithheldWords(blanked: number, jsonOffered: boolean): string {
     `The packet's details are not listed here: ${blanked} of its ${blanked === 1 ? "value is" : "values are"} this project's own data or ${blanked === 1 ? "carries" : "carry"} no label that clears ${blanked === 1 ? "it" : "them"} for sharing, and this column shows only what could be shared.`,
     jsonOffered
       ? "Local JSON above saves the packet with those values blanked."
-      : "This result's packet cannot be saved from the desktop; the notice above says why.",
-    "To read every value yourself, render the report with its local private box ticked."
+      : "This result's packet cannot be saved from the desktop; the notice above says why."
   ].join(" ");
 }
 

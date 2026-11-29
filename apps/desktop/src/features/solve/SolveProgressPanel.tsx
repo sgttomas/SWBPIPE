@@ -1,5 +1,5 @@
 import { Square, X } from "lucide-react";
-import { useEffect, useId, useReducer, useRef } from "react";
+import { useId, useReducer, useRef } from "react";
 import type { SolveJobAuditState, SolveJobEvent } from "../../types";
 import { describeResourceRefusal, describeSolveWorkerFailure, formatBytes, resourceRefusalCode } from "../../services/memoryPool";
 import { describeSolveRefusalRetry, isResultTooLargeSolveJob, solveRefusalPoint } from "../workspace/solveJobAudit";
@@ -87,7 +87,8 @@ function runView(solveJob: SolveJobAuditState, running: boolean, tracker: RunTra
  * Once the job has ended, the card keeps the state, the stage, the job and the
  * outcome in view (the counts, or the reason it did not complete), folds the
  * events and the progress basis under a closed Details, and offers Close in its
- * header; Escape closes it.
+ * header; Escape pressed within the card closes it and returns focus to where it
+ * was before it entered the card. The job's identifier has a line of its own and wraps.
  */
 export function SolveProgressPanel({
   solveJob,
@@ -103,22 +104,8 @@ export function SolveProgressPanel({
   const [, rerender] = useReducer((count: number) => count + 1, 0);
   const tracker = useRef<RunTracker>({ wasRunning: false, idle: solveJob, startedFrom: null, runJobId: null, closed: false });
   const view = runView(solveJob, running, tracker.current);
-  // A card whose job has ended closes on Escape from anywhere in the window (inside the card its
-  // own handler takes it first), unless a dialog is open or the key was meant for a field.
-  const dismissible = view.kind === "job" && !ACTIVE_STATES.has(view.job.state);
-  useEffect(() => {
-    if (!dismissible) return;
-    function onWindowEscape(event: KeyboardEvent) {
-      if (event.key !== "Escape" || event.defaultPrevented) return;
-      if (document.querySelector('[aria-modal="true"], dialog[open]')) return;
-      const target = event.target;
-      if (target instanceof HTMLElement && (target.isContentEditable || target.matches("input, textarea, select"))) return;
-      tracker.current.closed = true;
-      rerender();
-    }
-    window.addEventListener("keydown", onWindowEscape);
-    return () => window.removeEventListener("keydown", onWindowEscape);
-  }, [dismissible]);
+  // Where keyboard focus was before it entered the card, so that closing the card returns it there.
+  const focusBefore = useRef<HTMLElement | null>(null);
 
   if (view.kind === "hidden") return null;
 
@@ -144,8 +131,14 @@ export function SolveProgressPanel({
     stateRef.current?.focus();
   }
 
+  // Close hands focus back to where it was before it entered the card, or to the toolbar's Run, so a
+  // keyboard user can carry on; it never leaves focus on the page's body.
   function close() {
+    const back = focusBefore.current;
+    const target = back && back.isConnected ? back : document.querySelector<HTMLElement>('[data-testid="toolbar-run"]');
     tracker.current.closed = true;
+    focusBefore.current = null;
+    target?.focus();
     rerender();
   }
 
@@ -176,16 +169,23 @@ export function SolveProgressPanel({
       className={`solve-progress-panel ${state ?? "starting"}${finished ? " finished" : ""}`}
       data-state={state ?? "starting"}
       data-testid="solve-progress-panel"
+      onFocus={(event) => {
+        const from = event.relatedTarget;
+        if (from instanceof HTMLElement && !event.currentTarget.contains(from)) focusBefore.current = from;
+      }}
+      // Escape closes an ended card when it reaches the card: from its Close or anything else in it.
+      // The card takes no Escape from the rest of the window, where the workspace's own order
+      // (drawers, the command finder, a page) decides what one Escape closes.
       onKeyDown={(event) => {
         if (!finished || event.key !== "Escape" || event.defaultPrevented) return;
         event.preventDefault();
+        event.stopPropagation();
         close();
       }}
       role="region"
     >
       <header className="solve-progress-header">
         <h2 id={titleId}>Solve progress</h2>
-        {job ? <code data-testid="solve-progress-job" title={job.job_id}>{job.job_id}</code> : null}
         {finished ? (
           <button
             aria-keyshortcuts="Escape"
@@ -200,6 +200,7 @@ export function SolveProgressPanel({
           </button>
         ) : null}
       </header>
+      {job ? <code className="solve-progress-job" data-testid="solve-progress-job">{job.job_id}</code> : null}
       <div className="solve-progress-body">
         <p
           aria-live="polite"

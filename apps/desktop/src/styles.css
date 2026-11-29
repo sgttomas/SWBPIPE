@@ -3759,6 +3759,13 @@ body { min-width: 760px; min-height: 540px; }
 .workspace-dock-section { grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr)); gap: 8px; }
 .workspace-dock-section[data-testid="workspace-section-operations"] { display: block; }
 .workspace-dock-section.inactive, .workspace-dock-section[data-testid="workspace-section-operations"].inactive { display: none; }
+/* The Report page has two columns, the rendered report and the report packet, whatever notices
+   run across the page above them: an auto-fit grid would keep an empty third track for a notice
+   that spans the row. The rendered report, whose preview is read as a page, takes the wider one. */
+.workspace-dock-section[data-testid="workspace-section-report"] { grid-template-columns: minmax(0, 3fr) minmax(min(100%, 300px), 2fr); }
+@media (max-width: 900px) {
+  .workspace-dock-section[data-testid="workspace-section-report"] { grid-template-columns: minmax(0, 1fr); }
+}
 .operation-tabs { display: flex; flex-wrap: wrap; gap: 4px; background: #f7f9f8; padding-bottom: 6px; border-bottom: 1px solid #d6ded9; }
 .operation-tool-page { min-width: 0; margin-top: 8px; }
 .operation-tool-page[hidden] { display: none; }
@@ -4740,7 +4747,7 @@ body { min-width: 760px; min-height: 540px; }
 .solve-progress-panel.finished { width: min(340px, calc(100vw - 2 * var(--space-5))); max-height: min(50vh, 420px); }
 .solve-progress-header { display: flex; flex: none; align-items: center; gap: var(--space-3); }
 .solve-progress-header h2 { flex: none; margin: 0; font-size: var(--type-size-caption); }
-.solve-progress-header code { flex: 1 1 auto; min-width: 0; overflow: hidden; color: var(--ui-muted); text-overflow: ellipsis; white-space: nowrap; }
+.solve-progress-job { flex: none; color: var(--ui-muted); overflow-wrap: anywhere; }
 .solve-progress-header .solve-progress-close { flex: none; width: auto; min-height: 28px; margin: 0 0 0 auto; padding: 0 var(--space-3); }
 .solve-progress-body { display: grid; flex: 1 1 auto; gap: var(--space-3); min-height: 0; overflow: auto; }
 .solve-progress-state { display: grid; gap: var(--space-1); margin: 0; overflow-wrap: anywhere; }
