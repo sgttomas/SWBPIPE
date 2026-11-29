@@ -952,5 +952,8 @@ describe("the reference system entered from blank through the desktop's authorin
     expect(model()).not.toBe(entered);
     expect(model()).toEqual(entered);
     expect(compareWithFixture(model(), "reopened")).toBe(compared);
-  }, 300_000);
+    // The limit is for the hosted runners, not this machine. Measured on 29 November 2026, this file alone:
+    // 55 to 89 s on the development host over four runs, and on the hosted runners 162 s (passed) and 304 s (the
+    // former 300 s limit, on a head that changed nothing the journey does). The journey stays one session.
+  }, 600_000);
 });
