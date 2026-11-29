@@ -444,7 +444,8 @@ def test_rs_ce1_applies_and_publishes_its_entered_constant_load_in_every_case(mo
     """KR-03's identity for RS-CE1 (DEC-049): in every case that does not hold it, its applied-load row and its published
     support action Fz are its entered constant_load, and its other five components are zero; the supports other than
     RS-CE1 carry W less it. All four are compared with reference_system_arrangement. RS-HYD holds it (spec §8.3): no
-    applied-load row, and its reaction is a held restraint's, on UZ only."""
+    applied-load row, and its reaction is a held restraint's, on UZ only. A hold is bilateral, so the reaction's sign is
+    not asserted."""
     mode, summary = mode_rows
     refs = json.loads(REFERENCES.read_text(encoding="utf-8"))
     ce = refs["constant_effort"]
@@ -460,7 +461,7 @@ def test_rs_ce1_applies_and_publishes_its_entered_constant_load_in_every_case(mo
         action = supports(rows)[ce["support"]]
         if case in ce["held_in"]:
             assert applied == [], (mode, case, applied)
-            assert action["Fz"] > 0.0 and all(action[c] == 0.0 for c in ("Fx", "Fy", "Mx", "My", "Mz")), (mode, action)
+            assert all(action[c] == 0.0 for c in ("Fx", "Fy", "Mx", "My", "Mz")), (mode, action)
             continue
         assert [row["value"] for row in applied] == [float(ce["applied_load_N"])], (mode, case, applied)
         expected = dict(zip(FORCES + MOMENTS, [float(v) for v in ce["support_action_on_pipe_N"]]
@@ -490,6 +491,39 @@ def test_kr07_rs_hyd_publishes_its_test_condition_with_the_held_supports(solved)
     authored = next(c for c in MODEL["load_cases"] if c["id"] == TEST_CASE)
     assert authored["test_condition"] == {"kind": "hydrostatic", "held_supports": "springs_and_constant_effort"}
     assert authored["condition_use"] == {"contents_density": GENERATOR.TEST_CONDITION_KEY}
+
+
+def test_kr07_rs_hyd_holds_its_springs_and_constant_effort_at_zero_displacement(mode_rows):
+    """KR-07 (spec §8.3): RS-HYD replaces each held support on the degree of freedom it acts on, UZ, by a rigid restraint
+    at zero displacement from the authored geometry. The published UZ translation at each held support's node is
+    therefore exactly zero: a restrained degree of freedom is not solved for but takes its prescribed value, so no
+    solve error enters it and the comparison is exact. The other cases, which do not hold them, are not asserted."""
+    mode, summary = mode_rows
+    held = json.loads(REFERENCES.read_text(encoding="utf-8"))["held_supports"][TEST_CASE]["held_support_refs"]
+    nodes = {s["id"]: s["node"] for s in MODEL["supports"]}
+    translations = {row["key"][2]: row["value"] for row in summary["rows"][TEST_CASE]
+                    if row["key"][:2] == ("global_nodal_displacement_z", "mm")}
+    assert sorted(held) == ["support:RS-CE1", "support:RS-VS1", "support:RS-VS2"]
+    for support in held:
+        assert translations[nodes[support]] == 0.0, (mode, support, nodes[support], translations[nodes[support]])
+
+
+def test_kr06_the_joint_pressure_force_is_the_case_pressure_times_the_effective_area(mode_rows):
+    """KR-06's pAe, an identity with the entered inputs (spec §5.1, §8, §8.3): in every case RS-EJ1's published
+    connector_pressure_force_v1 (component pe_x, positive along the connector axes) equals the case's region pressure
+    times the effective area, as reference_system_arrangement derives it: 78 400 N at the operating 1600 kPa and
+    127 400 N at RS-HYD's test 2600 kPa. The criterion is the fixture's 1e-9 relative (DEC-024/DEC-026)."""
+    mode, summary = mode_rows
+    joint = json.loads(REFERENCES.read_text(encoding="utf-8"))["joint_pressure"]
+    assert sorted(joint["cases"]) == sorted(c["id"] for c in MODEL["load_cases"])
+    for case, expected in joint["cases"].items():
+        rows = [row for row in summary["rows"][case] if row["key"][0] == "connector_pressure_force_v1"
+                and row["key"][2] == joint["component"] and row["key"][4] == "pe_x"]
+        assert len(rows) == 1, (mode, case, rows)
+        value, want = rows[0]["value"], float(Fraction(expected["joint_pressure_force_N"]))
+        assert abs(value - want) <= RELATIVE * want, (mode, case, value, want)
+    wrong = float(Fraction(joint["negative_controls"]["HYD_at_the_operating_pressure"]["joint_pressure_force_N"]))
+    assert abs(wrong - float(Fraction(joint["cases"][TEST_CASE]["joint_pressure_force_N"]))) > 1e3 * RELATIVE * wrong
 
 
 def test_rs_lo1_publishes_its_state_in_every_case(mode_rows):

@@ -27,6 +27,9 @@ What it derives, every value an exact sum of q * pi^k * sqrt(n) terms with q rat
                    holds RS-VS1, RS-VS2 and RS-CE1 (spec §8.3): no constant force acts there, and RS-CE1's reaction is
                    one support's among all
   EQ-5             no load differs between RS-SAM and RS-SUS, RS-CE1's force included: RS-dSAM is self-equilibrated
+  joint pressure   RS-EJ1's joint pressure force pAe (spec §5.1, effective area 0.0490 m^2) in each case, with the
+                   case's region pressure: the operating pressure 1600 kPa (spec §8) in RS-SUS, RS-OPE, RS-SAM and
+                   RS-OPE-REF, the test pressure 2600 kPa (spec §8.3) in RS-HYD
 
 Mass bases (EX's stated ones; the frozen tranche-1 package's README, "Mass bases"):
 
@@ -266,6 +269,10 @@ TEST_CASE = "load:RS-HYD"
 HELD = {"load:RS-HYD": {"kind": "hydrostatic", "held_supports": "springs_and_constant_effort",
                         "held_support_refs": ["support:RS-VS1", "support:RS-VS2", "support:RS-CE1"]}}
 COMPONENTS = ("RS-F1", "RS-V1", "RS-F2", "RS-R1")
+# §5.1 RS-EJ1's effective area (m^2); §8 the operating pressure and §8.3 the test pressure (kPa), each case's regions'.
+JOINT_EFFECTIVE_AREA_M2 = F("0.0490")
+OPERATING_PRESSURE_KPA = F(1600)
+TEST_PRESSURE_KPA = F(2600)
 
 CROSS = []
 
@@ -532,6 +539,20 @@ def build():
     cross_check("RS-CE1's moment about the origin differs from its earlier record's (RS-100, 9000 N) in X and Y",
                 ce_moment[0] != earlier_moment[0] and ce_moment[1] != earlier_moment[1])
 
+    # RS-EJ1's joint pressure force pAe in each case, from the case's region pressure (Pa) and the effective area.
+    pressures = {**{case: OPERATING_PRESSURE_KPA for case in OPERATING_CASES}, TEST_CASE: TEST_PRESSURE_KPA}
+    joint = {case: {"pressure_Pa": str(kpa * 1000), "effective_area_m2": str(JOINT_EFFECTIVE_AREA_M2),
+                    "joint_pressure_force_N": str(kpa * 1000 * JOINT_EFFECTIVE_AREA_M2)} for case, kpa in pressures.items()}
+    cross_check("RS-EJ1's pAe is 78400 N at 1600 kPa and 127400 N at 2600 kPa over 0.0490 m^2",
+                F(joint["load:RS-SUS"]["joint_pressure_force_N"]) == 78400
+                and F(joint[TEST_CASE]["joint_pressure_force_N"]) == 127400)
+    joint_negative = {"HYD_at_the_operating_pressure": {
+        "what": "RS-HYD's regions at the operating pressure 1600 kPa in place of the test pressure", "case": TEST_CASE,
+        "joint_pressure_force_N": str(OPERATING_PRESSURE_KPA * 1000 * JOINT_EFFECTIVE_AREA_M2)}}
+    cross_check("negative control HYD_at_the_operating_pressure differs from RS-HYD's pAe",
+                F(joint_negative["HYD_at_the_operating_pressure"]["joint_pressure_force_N"])
+                != F(joint[TEST_CASE]["joint_pressure_force_N"]))
+
     weighted_lines = sorted(m["member"] for m in members if "weight_N" in m)
     inventory = {
         "per_case": {"line_loads": len(weighted_lines), "component_forces": len(COMPONENTS),
@@ -563,6 +584,10 @@ def build():
                 "support's among all",
     }
     return {"operating": key_values(w_op, s_op), "test": key_values(w_hyd, s_hyd), "ce": ce,
+            "joint": {"component": "component:RS-EJ1", "published_as": "connector_pressure_force_v1, component pe_x",
+                      "rule": "the joint pressure force pAe: the case's region pressure (internal differential, zero "
+                              "external) times the effective area of spec §5.1; exact, an input identity",
+                      "cases": joint, "negative_controls": joint_negative},
             "inventory": inventory, "negative": negative, "moment_controls": moment_controls,
             "sections": section_rows, "members": members, "members_test": members_hyd, "components": comps,
             "bindings": {R1CE_REL: {"sha256": r1ce_sha, "binds": "the operating W_total, first moment and weight "
@@ -577,9 +602,9 @@ def document(result):
         "document": "swbpipe.reference_system_arrangement_references",
         "status": "candidate frozen references; derived and cross-checked by the author TASK before the fixture was "
                   "solved against them, not yet independently refuted",
-        "specification": "DEL-09-01 (EQ-1, EQ-2, EQ-5; KR-03's RS-CE1 identity; KR-07's held supports) on the fixture "
-                         "with RS-CE1 at RS-120 and the hydrotest RS-HYD",
-        "inputs": "the specification's statements (§3.1, §3.2, §4.2, §5, §6, §8.3), transcribed in the generator; no "
+        "specification": "DEL-09-01 (EQ-1, EQ-2, EQ-5; KR-03's RS-CE1 identity; KR-07's held supports; KR-06's joint "
+                         "pressure force) on the fixture with RS-CE1 at RS-120 and the hydrotest RS-HYD",
+        "inputs": "the specification's statements (§3.1, §3.2, §4.2, §5, §5.1, §6, §8, §8.3), transcribed in the generator; no "
                   "fixture model file and no product output is read",
         "controls_read": [R1CE_REL, PENDING_REL],
         "units": {"force": "N", "moment": "N*m", "length": "m", "mass_per_length": "kg/m"},
@@ -597,7 +622,9 @@ def document(result):
                               "support action Fz equal its entered constant_load, 9300 N, with Fx, Fy, Mx, My and Mz "
                               "zero",
             "KR-07": "RS-HYD is a hydrostatic test case that holds the springs and the constant-effort support: "
-                     "RS-VS1, RS-VS2 and RS-CE1 (held_supports)",
+                     "RS-VS1, RS-VS2 and RS-CE1 (held_supports), each held at zero displacement on UZ",
+            "KR-06 (pAe)": "in every case RS-EJ1's published joint pressure force equals joint_pressure.cases[case], "
+                           "the case's region pressure times the effective area 0.0490 m^2",
         },
         "criterion": "|observed - expected| <= 1e-9 * |expected|; an exactly zero expectation uses 1e-9 * zero_scale "
                      "of its family (largest nonzero magnitude of that family in the case); the RS-CE1 and KR-07 "
@@ -607,6 +634,7 @@ def document(result):
         "bindings": result["bindings"],
         "constant_effort": result["ce"],
         "held_supports": HELD,
+        "joint_pressure": result["joint"],
         "self_weight_inventory": result["inventory"],
         "negative_controls": result["negative"],
         "moment_controls": result["moment_controls"],

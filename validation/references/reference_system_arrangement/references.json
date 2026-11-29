@@ -1,8 +1,8 @@
 {
  "document": "swbpipe.reference_system_arrangement_references",
  "status": "candidate frozen references; derived and cross-checked by the author TASK before the fixture was solved against them, not yet independently refuted",
- "specification": "DEL-09-01 (EQ-1, EQ-2, EQ-5; KR-03's RS-CE1 identity; KR-07's held supports) on the fixture with RS-CE1 at RS-120 and the hydrotest RS-HYD",
- "inputs": "the specification's statements (§3.1, §3.2, §4.2, §5, §6, §8.3), transcribed in the generator; no fixture model file and no product output is read",
+ "specification": "DEL-09-01 (EQ-1, EQ-2, EQ-5; KR-03's RS-CE1 identity; KR-07's held supports; KR-06's joint pressure force) on the fixture with RS-CE1 at RS-120 and the hydrotest RS-HYD",
+ "inputs": "the specification's statements (§3.1, §3.2, §4.2, §5, §5.1, §6, §8, §8.3), transcribed in the generator; no fixture model file and no product output is read",
  "controls_read": ["validation/references/reference_system_r1_ce/references.json", "validation/references/reference_system_pending_cases/references.json"],
  "units": {
   "force": "N",
@@ -24,7 +24,8 @@
   "EQ-2": "in the same cases, the horizontal (X, Y) resultant is zero and the support action moment resultant about the origin (sum of r x F + M) equals that case's reaction_moment_about_origin",
   "EQ-5": "the RS-dSAM support action resultant force and its moment about the origin are zero; RS-CE1's constant force is the same in RS-SAM and RS-SUS",
   "KR-03 (RS-CE1)": "in RS-SUS, RS-OPE, RS-SAM and RS-OPE-REF, RS-CE1's applied-load row and its published support action Fz equal its entered constant_load, 9300 N, with Fx, Fy, Mx, My and Mz zero",
-  "KR-07": "RS-HYD is a hydrostatic test case that holds the springs and the constant-effort support: RS-VS1, RS-VS2 and RS-CE1 (held_supports)"
+  "KR-07": "RS-HYD is a hydrostatic test case that holds the springs and the constant-effort support: RS-VS1, RS-VS2 and RS-CE1 (held_supports), each held at zero displacement on UZ",
+  "KR-06 (pAe)": "in every case RS-EJ1's published joint pressure force equals joint_pressure.cases[case], the case's region pressure times the effective area 0.0490 m^2"
  },
  "criterion": "|observed - expected| <= 1e-9 * |expected|; an exactly zero expectation uses 1e-9 * zero_scale of its family (largest nonzero magnitude of that family in the case); the RS-CE1 and KR-07 identities are exact",
  "crosscheck": [
@@ -59,6 +60,8 @@
   {"check": "negative control HYD_CE1_force_kept_although_held differs from its case's W by more than 1e-6 relative", "agrees": true},
   {"check": "negative control HYD_R1_omitted differs from its case's W by more than 1e-6 relative", "agrees": true},
   {"check": "RS-CE1's moment about the origin differs from its earlier record's (RS-100, 9000 N) in X and Y", "agrees": true},
+  {"check": "RS-EJ1's pAe is 78400 N at 1600 kPa and 127400 N at 2600 kPa over 0.0490 m^2", "agrees": true},
+  {"check": "negative control HYD_at_the_operating_pressure differs from RS-HYD's pAe", "agrees": true},
   {"check": "each rigid-family component's centre of gravity is off its node in exactly one horizontal axis, so its weight wrench has one nonzero moment component", "agrees": true}
  ],
  "key_values": {
@@ -143,6 +146,45 @@
    "kind": "hydrostatic",
    "held_supports": "springs_and_constant_effort",
    "held_support_refs": ["support:RS-VS1", "support:RS-VS2", "support:RS-CE1"]
+  }
+ },
+ "joint_pressure": {
+  "component": "component:RS-EJ1",
+  "published_as": "connector_pressure_force_v1, component pe_x",
+  "rule": "the joint pressure force pAe: the case's region pressure (internal differential, zero external) times the effective area of spec §5.1; exact, an input identity",
+  "cases": {
+   "load:RS-SUS": {
+    "pressure_Pa": "1600000",
+    "effective_area_m2": "49/1000",
+    "joint_pressure_force_N": "78400"
+   },
+   "load:RS-OPE": {
+    "pressure_Pa": "1600000",
+    "effective_area_m2": "49/1000",
+    "joint_pressure_force_N": "78400"
+   },
+   "load:RS-SAM": {
+    "pressure_Pa": "1600000",
+    "effective_area_m2": "49/1000",
+    "joint_pressure_force_N": "78400"
+   },
+   "load:RS-OPE-REF": {
+    "pressure_Pa": "1600000",
+    "effective_area_m2": "49/1000",
+    "joint_pressure_force_N": "78400"
+   },
+   "load:RS-HYD": {
+    "pressure_Pa": "2600000",
+    "effective_area_m2": "49/1000",
+    "joint_pressure_force_N": "127400"
+   }
+  },
+  "negative_controls": {
+   "HYD_at_the_operating_pressure": {
+    "what": "RS-HYD's regions at the operating pressure 1600 kPa in place of the test pressure",
+    "case": "load:RS-HYD",
+    "joint_pressure_force_N": "78400"
+   }
   }
  },
  "self_weight_inventory": {
