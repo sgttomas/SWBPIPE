@@ -4125,10 +4125,13 @@ body { min-width: 760px; min-height: 540px; }
   min-width: 0;
 }
 .app-shell .results-panel .result-group { min-width: 0; overflow-x: auto; }
-.app-shell .results-panel .result-group td:nth-child(4) {
+/* The frame (fifth column, after ID, Entity, Case and Location) stays on one line. */
+.app-shell .results-panel .result-group td:nth-child(5) {
   white-space: nowrap;
   overflow-wrap: normal;
 }
+/* The row id keeps a readable width and breaks only where it must; the other columns give way. */
+.app-shell .results-panel .result-group td:first-child { min-width: 15rem; overflow-wrap: anywhere; }
 
 .app-shell .results-panel th { color: var(--ui-muted); }
 
@@ -4916,8 +4919,9 @@ body { min-width: 760px; min-height: 540px; }
    the exact entered value never breaks inside its number either. Ids may still wrap at their
    separators. */
 .app-shell .results-panel .result-value-cell { white-space: nowrap; overflow-wrap: normal; text-align: right; font-variant-numeric: tabular-nums; }
-.app-shell .results-panel .dual-unit-cell { white-space: nowrap; overflow-wrap: normal; }
-.app-shell .results-panel .result-case-cell { white-space: nowrap; }
+.app-shell .results-panel .dual-unit-cell { white-space: normal; overflow-wrap: normal; }
+.app-shell .results-panel .dual-unit-cell .result-entered-value { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.app-shell .results-panel .result-case-cell { min-width: 6rem; }
 .app-shell .result-standing-details > summary { cursor: pointer; font-weight: var(--type-weight-semibold); }
 .app-shell .result-row-ref { overflow-wrap: anywhere; }
 

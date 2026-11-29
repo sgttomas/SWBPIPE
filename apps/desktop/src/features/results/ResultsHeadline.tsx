@@ -78,11 +78,12 @@ export function ResultsHeadline({ model, result, standing, onSelectNode, onSelec
   const moment = useMemo(() => largestSupportLoad(supports, "moment"), [supports]);
   if (!result) return null;
   // After the selection, the panel that lists the chosen node's or support's rows is brought into
-  // view (two frames: the panels move to the selection when they next render).
-  const reveal = (selector: string) => requestAnimationFrame(() => requestAnimationFrame(() => {
+  // view once the panels have rendered it (a task later, not an animation frame, so that a window
+  // not in front still scrolls).
+  const reveal = (selector: string) => window.setTimeout(() => {
     const target = document.querySelector(selector);
     if (canSurfaceRevealNow(target)) target.scrollIntoView?.({ block: "center" });
-  }));
+  }, 50);
   const chooseNode = onSelectNode ? (headline: Extract<Headline, { state: "available" }>) => {
     onSelectNode(headline.value.place.id);
     reveal(`[data-testid="displacement-extremes-row-${CSS.escape(headline.value.place.id)}"]`);

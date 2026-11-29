@@ -555,7 +555,7 @@ function FullResultsPanel({
                             <ResultValueReadout quantity={{ value: item.value, unit: item.unit, dimension_id: labels!.dimension(item) ?? "unknown" }} />
                           </td>
                           <td className="dual-unit-cell" data-testid={`result-row-dual-${item.id}`}>
-                            <span>Entered: {item.value} {item.unit}</span>
+                            <span>Entered: <span className="result-entered-value">{item.value} {item.unit}</span></span>
                           </td>
                         </tr>
                       ))}
