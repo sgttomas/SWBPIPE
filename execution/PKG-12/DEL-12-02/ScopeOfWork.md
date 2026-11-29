@@ -135,7 +135,7 @@ The control is adequate when, for any content offered to any route, the outcome 
 - *Decide before exposure, on a copy.* The controlled export exists before any sink is touched, and the source is never the thing redacted.
 - *Block is final.* The decision order puts every block ahead of any redaction or inclusion.
 - *Withhold, do not corrupt.* A format that cannot carry a redaction is not written at all.
-- *One contract, several implementations.* The classifier exists in the Python core, in the desktop's TypeScript, in the native route rule the desktop applies to content it holds and the webview never sees, and in a test-only Rust mirror. One invented corpus and one set of sweeps hold them to the contract and to one another, and the native route rule is also held to the TypeScript's own decisions on every committed report witness.
+- *One contract, several implementations.* The classifier exists in the Python core, in the desktop's TypeScript, in the native route rule, made for content the native side holds and the webview never sees, and in a test-only Rust mirror. One invented corpus and one set of sweeps hold them to the contract and to one another, and the native route rule is also held to the TypeScript's own decisions on every committed report witness.
 - *Defence in depth at the native boundary.* The webview's evidence is checked, never trusted, by the native side that writes the file.
 - *A release is a context, not a class.* The user's release is stated by the route's wrapper. A privacy class carried in a payload could grant its own exposure; a context cannot.
 
