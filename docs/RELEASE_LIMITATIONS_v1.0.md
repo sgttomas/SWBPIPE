@@ -99,7 +99,7 @@ In the longer form each entry is one subsection:
   or a known product defect later repaired, by a landed change is marked
   `withdrawn` with the PR; the entry is kept, not deleted.
 
-A new refusal is listed in the same PR that makes it standing. A previously unlisted standing refusal is added when identified; the entry distinguishes the refusal's existing standing from the PR that records it, in Basis in the longer form and in Status in the short form. An unmet-target entry is added in the PR that records the unmet target. An applicability limitation is added when identified; the entry distinguishes the method's existing standing from the PR that records it in the same way. The PR names the entry, and the entry names the PR.
+A new refusal is listed in the same PR that makes it standing. A previously unlisted standing refusal is added when identified; the entry distinguishes the refusal's existing standing from the PR that records it, in Basis in the longer form and in Status in the short form. An unmet-target entry is added in the PR that records the unmet target. An applicability limitation is added when identified; the entry distinguishes the method's existing standing from the PR that records it in the same way. An omission outside the exit criteria is added in the PR that decides it for v1.0, or when identified if already standing, and a known product defect is added when the failure to meet a stated product requirement is demonstrated. The PR names the entry, and the entry names the PR.
 
 ## Entries
 
