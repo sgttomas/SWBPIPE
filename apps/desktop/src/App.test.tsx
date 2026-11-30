@@ -3,6 +3,8 @@ import { statusChipInputsFromCells, statusChips, statusChipText } from "./featur
 import demoPreviewFixture from "../../../fixtures/product_preview/invented_demo_result_preview_physics_1_sparse.json";
 import { retiredMechanicsResult } from "./test-support/retiredMechanicsResult";
 import storedPreLawDemoResult from "../../../fixtures/persistence/recorded_pre_rt_a4_pf/preview_physics_2/invented_demo_result_preview_physics_1_sparse.json";
+// The model that stored result was solved on, committed beside it (main's demo model at 6c3cb46d3, verbatim).
+import storedPreLawDemoModel from "../../../fixtures/persistence/recorded_pre_rt_a4_pf/preview_physics_2/invented_demo_model.json";
 import refusedPreviewModel from "../../../fixtures/product_preview/invented_preview_model.json";
 import refusedPreviewSparse from "../../../fixtures/product_preview/invented_mechanics_result_preview_physics_1_sparse.json";
 import { PREVIEW_PHYSICS_CONTRACT_ID } from "./features/results/numericalResultQuality";
@@ -8875,9 +8877,11 @@ describe("SWBPIPE desktop preview", () => {
     // A result-anchored diagnostic, its linked results and a preserved review proposal on it: the
     // stored pre-law demo result (main's verbatim copy, before DEL-04-11 REQ-014) still carries
     // HIGH_DISPLACEMENT_REVIEW on node:N-140, and a stored result is still read as it was recorded.
+    // It is read with the model it was recorded with.
     const stored = structuredClone(storedPreLawDemoResult) as unknown as MechanicsResult;
-    const storedDiagnostics = [...model.diagnostics, ...knowledge.diagnostics, ...stored.diagnostics];
-    const view = render(<DiagnosticsPanel model={model} knowledge={knowledge} result={stored} selectedDiagnosticId={null} onSelectDiagnostic={selected} />);
+    const storedModel = structuredClone(storedPreLawDemoModel) as unknown as PreviewModel;
+    const storedDiagnostics = [...storedModel.diagnostics, ...knowledge.diagnostics, ...stored.diagnostics];
+    const view = render(<DiagnosticsPanel model={storedModel} knowledge={knowledge} result={stored} selectedDiagnosticId={null} onSelectDiagnostic={selected} />);
     expect(
       (
         await screen.findAllByTestId(
@@ -8920,7 +8924,7 @@ describe("SWBPIPE desktop preview", () => {
 
     const selectedId = "diagnostic:physics:high-displacement-review";
     expect(selected).toHaveBeenCalledWith(selectedId);
-    view.rerender(<DiagnosticsPanel model={model} knowledge={knowledge} result={stored} selectedDiagnosticId={selectedId} onSelectDiagnostic={selected} />);
+    view.rerender(<DiagnosticsPanel model={storedModel} knowledge={knowledge} result={stored} selectedDiagnosticId={selectedId} onSelectDiagnostic={selected} />);
     const diagnosticDetail = within(diagnostics).getByTestId(
       "diagnostic-detail-panel",
     );
@@ -8959,7 +8963,7 @@ describe("SWBPIPE desktop preview", () => {
         .textContent,
     ).toContain("computed preview displacement exceeds the invented review threshold");
     expect(stored.results.find(row => row.id === "result:disp:node-N-140")?.entity_ref).toBe("node:N-140");
-    expect(model.nodes.find(node => node.id === "node:N-140")?.label).toBe("Terminal tie-in");
+    expect(storedModel.nodes.find(node => node.id === "node:N-140")?.label).toBe("Terminal tie-in");
 
     fireEvent.click(within(diagnostics).getByTestId("clear-diagnostic-filter"));
     expect(
@@ -9008,7 +9012,7 @@ describe("SWBPIPE desktop preview", () => {
       within(proposal).getByRole("button", { name: /Accept disabled/i }),
     ).toBeDisabled();
 
-    const reportView = render(<ReportPanel model={model} knowledge={knowledge} result={stored} analysisRun={null} comparison={null} editorIntents={[]} projectOperation="reference_inspection" projectSummary={null} proposal={preservedProposal} selectedReviewTarget={target} storageCapability={null} />);
+    const reportView = render(<ReportPanel model={storedModel} knowledge={knowledge} result={stored} analysisRun={null} comparison={null} editorIntents={[]} projectOperation="reference_inspection" projectSummary={null} proposal={preservedProposal} selectedReviewTarget={target} storageCapability={null} />);
     const report = within(reportView.container).getByLabelText("Report packet");
     expect(within(report).getByTestId("report-redaction-blocked")).toHaveTextContent(
       "The packet's details are not listed here",

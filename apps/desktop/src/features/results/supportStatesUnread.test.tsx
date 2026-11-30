@@ -54,6 +54,8 @@ const DEMO_MODEL = "fixtures/product_preview/invented_demo_model.json";
 const DEMO_RESULT = "fixtures/product_preview/invented_demo_result_preview_physics_1_sparse.json";
 /** The invented demo's result at main 6c3cb46d3, verbatim: recorded before RT-A4 under preview-physics-2. */
 const DEMO_PRE_RT_A4 = "fixtures/persistence/recorded_pre_rt_a4_pf/preview_physics_2/invented_demo_result_preview_physics_1_sparse.json";
+/** The model that recorded result was solved on, committed beside it (main's demo model at 6c3cb46d3, verbatim). */
+const DEMO_PRE_RT_A4_MODEL = "fixtures/persistence/recorded_pre_rt_a4_pf/preview_physics_2/invented_demo_model.json";
 const PRE_RT_A4_TABLE = { id: "openpipestress.result_semantics/0.3.0/preview-physics-2", sha256: "1ccc9561cb4ce59d047f3dab7927a927c44a707efb3acb90e7b07a21b3bad0a2" };
 /** The registered pre-S-K1 table (`recorded_tables.rs`): the demo's bytes are unchanged since then, and today's reader reads them. */
 const PRE_SK1_TABLE = { id: "openpipestress.result_semantics/0.3.0/preview-physics-2", sha256: "563db3c7c44279face3adc60a76a512de38520357e89ea4b49ad11d20946db89" };
@@ -106,7 +108,7 @@ describe("the could-not-be-read statement", () => {
 
 describe("the standalone historical panel", () => {
   it("a run recorded before RT-A4 with nonlinear supports: today's reader refuses its record, so each case says so", () => {
-    const source = json<MechanicsResult>(DEMO_PRE_RT_A4), model = json<PreviewModel>(DEMO_MODEL);
+    const source = json<MechanicsResult>(DEMO_PRE_RT_A4), model = json<PreviewModel>(DEMO_PRE_RT_A4_MODEL);
     let readable = false;
     try { const reading = reportStanding(source, model); readable = reading.readability.readable && reading.readability.solved; } catch { readable = false; }
     expect(readable, "today's support-state reader refuses the recorded run").toBe(false);
@@ -202,7 +204,7 @@ describe("the native reopen", () => {
     // handle's reads are the actual commands' replies on a handle restored under that table
     // (`native_replay_tests.rs`).
     const sourceText = readFileSync(resolve(root, DEMO_PRE_RT_A4), "utf8");
-    const source = JSON.parse(sourceText) as MechanicsResult, model = json<PreviewModel>(DEMO_MODEL);
+    const source = JSON.parse(sourceText) as MechanicsResult, model = json<PreviewModel>(DEMO_PRE_RT_A4_MODEL);
     const handle = "restored-stored-result-pre-rt-a4-demo";
     invokeMock.mockImplementation(async (command: string, args: Json) => {
       if (args?.jobId === handle && command !== "dispose_preview_mechanics_result") return nativeReplayReply(command, args, handle, sourceText, PRE_RT_A4_TABLE);

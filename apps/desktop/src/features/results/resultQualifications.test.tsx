@@ -4,15 +4,19 @@
 // solver's hanger-preload warning and the one published limitation that names particular cases
 // (pressure elongation included only in the operating load cases the model settings name), with each
 // load case's own statement of it.
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import savedModel from "../../../../../fixtures/model_operations/precision_connected_ui_model.json";
 import savedResult from "../../../../../fixtures/results/preview_physics_connected_sparse.json";
-import demoModel from "../../../../../fixtures/product_preview/invented_demo_model.json";
 // DEL-04-11 REQ-014: the solve now applies a variable spring hanger's cold load, so the current demo carries no
 // preload warning; the stored copy of the demo result solved before the law still does, and a stored result is
 // read as recorded.
 import demoJson from "../../../../../fixtures/persistence/recorded_pre_rt_a4_pf/preview_physics_2/invented_demo_result_preview_physics_1_sparse.json";
+// The model that result was solved on, committed beside it (main's demo model at 6c3cb46d3, verbatim).
+import recordedDemoModel from "../../../../../fixtures/persistence/recorded_pre_rt_a4_pf/preview_physics_2/invented_demo_model.json";
 import { buildAnalysisRunV03 } from "../../services/analysisRunCompatibility";
 import { computeModelHash, computeProjectEnvelopeHash } from "../../services/hashService";
 import { buildCurrentSessionInputManifest } from "../../services/inputManifestService";
@@ -28,6 +32,8 @@ import { ResultsPanel } from "./ResultsPanel";
 
 afterEach(cleanup);
 
+const RECORDED_PAIR = "fixtures/persistence/recorded_pre_rt_a4_pf/preview_physics_2";
+
 /** In view: present and inside no closed disclosure. */
 function inView(element: HTMLElement) {
   const details = element.closest("details");
@@ -40,15 +46,22 @@ async function savedProject(model: PreviewModel, mechanics_result: MechanicsResu
   return { ...payload, project_envelope_hash: await computeProjectEnvelopeHash(payload as never) } as unknown as LocalProjectEnvelope;
 }
 
+describe("the recorded pre-law demo pair", () => {
+  it("is the pair main's generation record at 6c3cb46d3 states: that model's bytes in, that result's bytes out", () => {
+    // `git show 6c3cb46d3:fixtures/product_preview/demo_fixture_generation.json`: input_model.sha256, and
+    // outputs[sparse_interactive].sha256. The result records no model hash of its own (only model_ref).
+    const sha256 = (path: string) => createHash("sha256").update(readFileSync(resolve(__dirname, "../../../../..", path))).digest("hex");
+    expect(sha256(`${RECORDED_PAIR}/invented_demo_model.json`)).toBe("2fd18681f688e60b03102eb65112d147871d3a59431685800d2bfa3baca7b672");
+    expect(sha256(`${RECORDED_PAIR}/invented_demo_result_preview_physics_1_sparse.json`)).toBe("4de2fede1b560bcb51f88fb5145f3b54a402b3092d0d6f4ba92aa7d0a76bb1dc");
+    expect((demoJson as unknown as MechanicsResult).model_ref).toBe((recordedDemoModel as unknown as { project: { id: string } }).project.id);
+  });
+});
+
 describe("the hanger preload warning where the panel shows no headline", () => {
   it("is in view on a stored result solved before the preload law, which carries three such warnings", async () => {
     const result = structuredClone(demoJson) as unknown as MechanicsResult;
-    // The stored result's own model: the demo model it was solved from (main's, unchanged since but for the two
-    // hanger description strings DEL-04-11 REQ-014 rewrote, which the solve only echoes; restored here).
-    const model = structuredClone(demoModel) as unknown as PreviewModel;
-    const hanger = (model.supports.find((item) => item.id === "support:SH-140") as unknown as { hanger: Record<string, string> }).hanger;
-    hanger.load_side_review_reference = "invented_review_only_hot_cold_load_metadata";
-    hanger.mechanics_consumption = "linear_spring_primitive_user_stiffness";
+    // The stored result with the model it was recorded with.
+    const model = structuredClone(recordedDemoModel) as unknown as PreviewModel;
     expect(result.diagnostics.filter((item) => item.code === HANGER_LOAD_NOT_APPLIED_AS_PRELOAD).map((item) => item.affected_refs))
       .toEqual([["support:SH-140", "hanger.installed_load"], ["support:SH-140", "hanger.cold_load"], ["support:SH-140", "hanger.hot_load"]]);
     const context = (await buildHistoricalRunContext(await savedProject(model, result)))!;

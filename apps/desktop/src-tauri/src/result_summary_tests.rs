@@ -507,6 +507,9 @@ fn invalid_message(error: CommandError<String>) -> String {
 
 const DEMO: &str = "fixtures/product_preview/invented_demo_result_preview_physics_1_sparse.json";
 const DEMO_MODEL: &str = "fixtures/product_preview/invented_demo_model.json";
+/// The model the invented demo recorded before RT-A4 was solved on, committed beside that result
+/// (main's demo model at 6c3cb46d3, verbatim).
+const DEMO_PRE_RT_A4_MODEL: &str = "fixtures/persistence/recorded_pre_rt_a4_pf/preview_physics_2/invented_demo_model.json";
 fn eligible() -> Value {
     json!({"eligible": true, "findings": []})
 }
@@ -957,7 +960,7 @@ fn a_run_today_s_reader_does_not_read_has_no_confirmations() {
     let host = ScriptedHost::normal();
     let (registry, gate) = gated(&host);
     let text = read_text("fixtures/persistence/recorded_pre_rt_a4_pf/preview_physics_2/invented_demo_result_preview_physics_1_sparse.json");
-    let model = read_text(DEMO_MODEL);
+    let model = read_text(DEMO_PRE_RT_A4_MODEL);
     let table = json!({"id": "openpipestress.result_semantics/0.3.0/preview-physics-2", "sha256": "1ccc9561cb4ce59d047f3dab7927a927c44a707efb3acb90e7b07a21b3bad0a2"});
     let confirmations = |job: &str| {
         let mut request = args(job, &model, json!({"eligible": false, "findings": []}));
