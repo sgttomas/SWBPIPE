@@ -196,6 +196,32 @@ describe("LoadCaseManagerPanel load-case creation", () => {
   });
 });
 
+// Round one of #649, the survey of the Loads page's native selects: the Value select showed the case's current
+// value when the proposal was a value no case used any more, while Queue queued the proposal.
+describe("LoadCaseManagerPanel load-case metadata Value: the control shows what is queued", () => {
+  it("keeps a proposal no case uses any more as an option, so the control shows it and Queue carries it", () => {
+    const model = inventedModel();
+    model.load_cases[1].status = "reviewed";
+    const { queue, rerender } = mount(model, { type: "load", id: "load:dead" });
+    type("load-manager-metadata-value", "reviewed");
+    const next = structuredClone(model);
+    next.load_cases[1].status = "draft"; // no case uses "reviewed" any more
+    rerender(next, { type: "load", id: "load:dead" });
+    expect(byId("load-manager-metadata-value")).toHaveValue("reviewed");
+    expect(optionValues("load-manager-metadata-value")).toContain("reviewed");
+    fireEvent.click(byId("queue-load-metadata-intent"));
+    expect(lastIntent(queue).change).toMatchObject({ field_path: "status", before: "draft", after: "reviewed" });
+  });
+
+  it("does not offer a stored value with surrounding spaces, shown trimmed, as a change", () => {
+    const model = inventedModel();
+    model.load_cases[0].status = " draft ";
+    mount(model, { type: "load", id: "load:dead" });
+    expect(byId("load-manager-metadata-value")).toHaveValue("draft");
+    expect(byId("queue-load-metadata-intent")).toBeDisabled();
+  });
+});
+
 describe("LoadCaseManagerPanel load-case metadata and deletion", () => {
   it("orders metadata choices and queues only a changed value", () => {
     const { queue } = mount();

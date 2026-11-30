@@ -338,8 +338,14 @@ function LoadCaseManagerPanelForDocument({
           rationale: primitiveDeleteRationale
         })
       : null;
+  // The Value control's options always hold the value it would queue, so the control cannot show another option
+  // (round one of #649): a proposal no case uses any more stays an option. Values are compared trimmed, so a stored
+  // " draft " shown as "draft" is not offered as a change.
+  const metadataSuggestions = loadMetadataOptions(model, metadataField, currentMetadataValue);
+  const metadataValue = metadataSuggestions.find((value) => value === proposedMetadataValue.trim()) ?? proposedMetadataValue;
+  const metadataOptions = metadataSuggestions.includes(metadataValue) ? metadataSuggestions : [metadataValue, ...metadataSuggestions];
   const metadataChanged = selectedLoadCase
-    ? proposedMetadataValue.trim() !== "" && proposedMetadataValue.trim() !== currentMetadataValue
+    ? metadataValue.trim() !== "" && metadataValue.trim() !== currentMetadataValue.trim()
     : false;
   const metadataIntent =
     selectedLoadCase && metadataChanged
@@ -347,7 +353,7 @@ function LoadCaseManagerPanelForDocument({
           model,
           loadCase: selectedLoadCase,
           field: metadataField,
-          proposedValue: proposedMetadataValue,
+          proposedValue: metadataValue,
           rationale: metadataRationale
         })
       : null;
@@ -359,7 +365,6 @@ function LoadCaseManagerPanelForDocument({
           rationale: loadCaseDeleteRationale
         })
       : null;
-  const metadataOptions = loadMetadataOptions(model, metadataField, currentMetadataValue);
   const combinationFactorChanged = selectedCombinationTerm
     ? proposedCombinationFactor.trim() !== "" && proposedCombinationFactor.trim() !== currentCombinationFactor
     : false;
@@ -845,7 +850,7 @@ function LoadCaseManagerPanelForDocument({
                 aria-label="Load case metadata value"
                 data-testid="load-manager-metadata-value"
                 onChange={(event) => setProposedMetadataValue(event.target.value)}
-                value={proposedMetadataValue}
+                value={metadataValue}
               >
                 {metadataOptions.map((value) => (
                   <option key={value} value={value}>
