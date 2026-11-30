@@ -919,6 +919,14 @@ def cargo_plan(project, paths=None, selection=None, shard=None):
                 for witness in readiness.stack_witness_commands():
                     split = witness.index('--')
                     tests.append(list(witness[:split]) + ['--locked'] + list(witness[split:]))
+            if manifest.as_posix() == 'core/product_physics/Cargo.toml':
+                # The nonlinear support law gate's reviewer entry compiles only with its
+                # feature (no dev-dependency enables it): its tests, in the same optimized
+                # profile with both safety checks.
+                tests.append(argv + ['--features', 'support-law-probe', '--test', 'support_law_probe',
+                    '--config', 'profile.test.opt-level=2',
+                    '--config', 'profile.test.debug-assertions=true',
+                    '--config', 'profile.test.overflow-checks=true'])
         else:
             tests.append(argv)
     fetches = [['cargo', 'fetch', '--locked', '--manifest-path', p.as_posix()] for p in chosen]
