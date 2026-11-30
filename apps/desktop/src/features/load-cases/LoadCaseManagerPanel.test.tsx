@@ -723,6 +723,28 @@ describe("LoadCaseManagerPanel combination editing", () => {
     expect(byId("queue-create-combination-term-intent")).toBeDisabled();
   });
 
+  // Round one of #649 (reader A, finding 2) and DEL-07-03 REQ-016: a load case already a term of the combination is
+  // prevented in place with the reason, as a combination already a term is; the engine's rule counts direct terms.
+  it("prevents a load case already a term of the combination, with the reason, and refuses a held one that becomes a repeat", () => {
+    const model = inventedModel(); // combo:ops has load:dead × 1
+    const { queue, rerender } = mount(model, { type: "combination", id: "combo:ops" });
+    open("load-manager-add-term");
+    const option = (suffix: string) => within(byId("load-manager-create-combination-term-load-case")).getAllByRole("option").find((item) => item.textContent?.endsWith(suffix))!;
+    expect(option("load:dead")).toBeDisabled();
+    expect(option("load:dead")).toHaveTextContent("refused: load:dead is already a term of combo:ops (one factor per operand)");
+    expect(option("load:hot")).toBeEnabled();
+    chooseVirtualTarget("load-manager-create-combination-term-load-case", "load:hot");
+    type("load-manager-create-combination-term-factor", "7.125");
+    expect(byId("queue-create-combination-term-intent")).toBeEnabled();
+    // The held operand becomes a repeat when the model gains that term: Queue is not offered, and the form says why.
+    const next = structuredClone(model);
+    next.combinations![0].terms = [...next.combinations![0].terms!, { load_case: "load:hot", factor: 2 }];
+    rerender(next, { type: "combination", id: "combo:ops" });
+    expect(byId("queue-create-combination-term-intent")).toBeDisabled();
+    expect(byId("load-manager-create-combination-term-preview")).toHaveTextContent("load:hot is already a term of combo:ops (one factor per operand)");
+    expect(queue).not.toHaveBeenCalled();
+  });
+
   it("retargets the term draft when a combination row is selected", () => {
     mount();
     fireEvent.click(byId("load-manager-combination-select-combo:range"));

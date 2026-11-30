@@ -1773,7 +1773,16 @@ function LoadCaseManagerPanelForDocument({
                             onChange={(value) => updateCombinationTermDraft("combinationRef", value)}
                           />
                         ) : (
-                          <VirtualTargetPicker label="Combination term load case" testId="load-manager-create-combination-term-load-case" options={loadCaseOptions} value={combinationTermDraft.loadCaseId} onChange={(value) => updateCombinationTermDraft("loadCaseId", value)} />
+                          <VirtualTargetPicker
+                            label="Combination term load case"
+                            testId="load-manager-create-combination-term-load-case"
+                            options={loadCaseOptions.map((option) => {
+                              const refusal = combinationTermLoadCaseRefusal(model, combinationTermDraft.combinationId, option.value);
+                              return refusal ? { ...option, label: `${option.label} (refused: ${refusal})`, disabled: true } : option;
+                            })}
+                            value={combinationTermDraft.loadCaseId}
+                            onChange={(value) => updateCombinationTermDraft("loadCaseId", value)}
+                          />
                         )}
                       </div>
                       {createTermStatus ? <p className="loads-status" data-testid="load-manager-create-combination-term-preview">{createTermStatus}</p> : null}
@@ -2149,6 +2158,7 @@ function isCombinationTermDraftReady(model: PreviewModel, draft: CombinationTerm
       model.combinations?.some((combination) => combination.id === draft.combinationId) &&
       draft.loadCaseId &&
       model.load_cases.some((loadCase) => loadCase.id === draft.loadCaseId) &&
+      combinationTermLoadCaseRefusal(model, draft.combinationId, draft.loadCaseId) === null &&
       parseFiniteNumber(draft.factor) !== null &&
       draft.rationale.trim()
   );
@@ -3079,6 +3089,15 @@ function combinationTermOperandRefusal(model: PreviewModel, targetId: string, op
   return null;
 }
 
+/** A load case already a term of the target, as the engine reads a repeated operand (product_physics validation,
+ * LOAD_COMBINATION_DUPLICATE_TERM): a direct term naming the same load case, not one reached through a combination
+ * operand; a combination operand with the same id is another operand. */
+function combinationTermLoadCaseRefusal(model: PreviewModel, targetId: string, loadCaseId: string): string | null {
+  const target = model.combinations?.find((combination) => combination.id === targetId);
+  if (target?.terms?.some((term) => !term.combination && term.load_case === loadCaseId)) return `${loadCaseId} is already a term of ${targetId} (one factor per operand)`;
+  return null;
+}
+
 function combinationTermDraftProblem(model: PreviewModel, draft: CombinationTermDraft): string | null {
   if (draft.operandKind === "combination") {
     if (!draft.combinationRef) return "not chosen: the combination the new term names";
@@ -3086,6 +3105,9 @@ function combinationTermDraftProblem(model: PreviewModel, draft: CombinationTerm
     if (refusal) return refusal;
   } else if (!draft.loadCaseId) {
     return "not chosen: the load case the new term names";
+  } else {
+    const refusal = combinationTermLoadCaseRefusal(model, draft.combinationId, draft.loadCaseId);
+    if (refusal) return refusal;
   }
   if (!draft.factor.trim()) return "not entered: the factor";
   return null;
