@@ -780,9 +780,11 @@ function LoadCaseManagerPanelForDocument({
     templateFormRef.current?.scrollIntoView?.({ block: "nearest" });
   }
 
+  // Add load's draft belongs to the case it was opened under: opened under another case, it starts an empty
+  // draft for that case, so nothing typed for one case can be queued on another.
   function openAddLoad(open: boolean) {
     setAddLoadOpen(open);
-    if (open && selectedLoadCase && primitiveLoadDraft.loadCaseId !== selectedLoadCase.id) updatePrimitiveLoadDraft("loadCaseId", selectedLoadCase.id);
+    if (open && selectedLoadCase && primitiveLoadDraft.loadCaseId !== selectedLoadCase.id) setPrimitiveLoadDraft(defaultPrimitiveLoadDraft(model, selectedLoadCase.id));
   }
 
   function openAddTerm(open: boolean) {

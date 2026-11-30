@@ -1,5 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { useEffect, useState } from "react";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { buildBlankLocalModelDocument } from "../../services/projectService";
 import { chooseVirtualMultiTarget, chooseVirtualTarget } from "../../test-support/workspaceTestControls";
@@ -773,5 +775,38 @@ describe("LoadCaseManagerPanel layout", () => {
     open("load-manager-add-load");
     expect(pickerValue("load-manager-create-primitive-load-case")).toHaveTextContent("(load:hot)");
     expect(byId("load-manager-create-primitive-id")).toHaveValue("load:hot-F300");
+  });
+});
+
+// Pull request 639, third round (the first reviewer's witness): Add load's draft belongs to the case it was
+// opened under. A force typed on RS-SUS is not carried into Add load opened under RS-HYD, where it could be
+// queued on that case. Invented reference-system data.
+describe("LoadCaseManagerPanel Add load under another case", () => {
+  const reference = () => JSON.parse(readFileSync(resolve(__dirname, "../../../../../fixtures/reference_system/reference_system.json"), "utf8")) as PreviewModel;
+  it("starts an empty draft, so a load typed for one case is not queued on another", async () => {
+    const model = reference();
+    const { queue, rerender } = mount(model, { type: "load", id: "load:RS-SUS" });
+    open("load-manager-add-load");
+    const fresh = { magnitude: (byId("load-manager-create-primitive-magnitude") as HTMLInputElement).value, direction: (byId("load-manager-create-primitive-direction") as HTMLSelectElement).value };
+    chooseVirtualTarget("load-manager-create-primitive-node", "node:RS-210");
+    type("load-manager-create-primitive-magnitude", "714.125");
+    type("load-manager-create-primitive-direction", "global_z");
+    rerender(model, { type: "load", id: "load:RS-HYD" });
+    open("load-manager-add-load");
+    expect(pickerValue("load-manager-create-primitive-load-case")).toHaveTextContent("(load:RS-HYD)");
+    expect(byId("load-manager-create-primitive-magnitude")).toHaveValue(fresh.magnitude);
+    expect(byId("load-manager-create-primitive-direction")).toHaveValue(fresh.direction);
+    expect(pickerValue("load-manager-create-primitive-node")).not.toHaveTextContent("node:RS-210");
+    await waitFor(() => expect(byId("queue-create-primitive-intent")).toBeEnabled());
+    fireEvent.click(byId("queue-create-primitive-intent"));
+    const intent = lastIntent(queue);
+    expect(intent.target).toEqual({ object_type: "Load", ref: "load:RS-HYD" });
+    expect(intent.change.after).not.toContain("714.125");
+    // Under the case it was opened for, the draft is kept: reopened under RS-HYD, what was typed stays.
+    open("load-manager-add-load");
+    type("load-manager-create-primitive-magnitude", "33.5");
+    open("load-manager-add-load");
+    open("load-manager-add-load");
+    expect(byId("load-manager-create-primitive-magnitude")).toHaveValue("33.5");
   });
 });
