@@ -884,7 +884,7 @@ test("12 hydrotest: a load case set up as a hydrostatic test through the forms (
 });
 
 test("13 loads choices: Add load moved to another case in its own case picker keeps what was entered", async ({ page }) => {
-  const journey = new Journey(page, 13, "loads-choices", "Loads choices: on the reference system, a force entered for RS-SUS in global Z, moved to RS-HYD in the form's own case picker, keeps its direction, magnitude, unit and node, and is queued so");
+  const journey = new Journey(page, 13, "loads-choices", "Loads choices: on the reference system, a force entered for RS-SUS in global Z, moved to RS-HYD in the form's own case picker, then queued: the direction, magnitude, unit and node the form holds and the queued load carries");
   await openModel(page, REFERENCE);
   const loads = page.getByTestId("load-case-manager");
   await journey.step("entered", "Add load under RS-SUS: 714.125 N at node RS-210 in global Z", async () => {
@@ -902,12 +902,13 @@ test("13 loads choices: Add load moved to another case in its own case picker ke
     await loads.getByTestId("load-manager-add-load-form").scrollIntoViewIfNeeded();
     return `direction ${await loads.getByTestId("load-manager-create-primitive-direction").inputValue()}`;
   });
-  await journey.step("queued", "Queued, and shown in Review changes: the new load on RS-HYD in global Z, 714.125 N at node RS-210", async () => {
+  await journey.step("queued", "Queued, and shown in Review changes: the new load as queued", async () => {
     const queue = loads.getByTestId("queue-create-primitive-intent");
     await expect(queue).toBeEnabled({ timeout: 60000 });
     await queue.click();
     await openWorkspaceSection(page, "operations");
     await expect(page.locator('[data-testid^="apply-intent-"]').first()).toBeVisible({ timeout: 60000 });
+    return (await page.locator('[data-testid^="operation-apply-row-"]').first().locator("small").textContent())?.trim() ?? "";
   });
   journey.finish();
 });
@@ -951,6 +952,10 @@ test("14 loads choices: Add term's operand when its combination is removed from 
     await page.getByTestId("rail-stage-loads").click();
     await loads.getByTestId("load-manager-add-term").click();
     await loads.getByTestId("load-manager-add-term-form").scrollIntoViewIfNeeded();
+    const operand = (await loads.getByTestId("load-manager-create-combination-term-load-case").locator(".virtual-target-picker-current").textContent())?.trim();
+    const factor = await loads.getByTestId("load-manager-create-combination-term-factor").inputValue();
+    const offered = await loads.getByTestId("queue-create-combination-term-intent").isEnabled();
+    return `combination ${(await loads.getByTestId("load-manager-create-combination-term-combination").locator(".virtual-target-picker-current").textContent())?.trim()}; operand ${operand}; factor ${factor}; Queue ${offered ? "offered" : "not offered"}`;
   });
   // Queue is pressed only where it is offered; where it is not, the form's own reason stays in the last picture.
   await journey.step("queue-offered", "Queue as offered: where it is enabled, pressed, and Review changes shows the queued term; where it is not, the form says why", async () => {
@@ -959,9 +964,10 @@ test("14 loads choices: Add term's operand when its combination is removed from 
       await queue.click();
       await openWorkspaceSection(page, "operations");
       await expect(page.locator('[data-testid^="apply-intent-"]').first()).toBeVisible({ timeout: 60000 });
-      return;
+      return `queued: ${(await page.locator('[data-testid^="operation-apply-row-"]').first().locator("small").textContent())?.trim()}`;
     }
     await loads.getByTestId("load-manager-create-combination-term-preview").scrollIntoViewIfNeeded();
+    return `not offered: ${(await loads.getByTestId("load-manager-create-combination-term-preview").textContent())?.trim()}`;
   });
   // Where Queue was not offered, the operand is chosen again (load:RS-SUS) and the term queued, so Review changes
   // shows what the person chose; where a term was already queued, nothing more is done.
@@ -974,6 +980,7 @@ test("14 loads choices: Add term's operand when its combination is removed from 
     await queue.click();
     await openWorkspaceSection(page, "operations");
     await expect(page.locator('[data-testid^="apply-intent-"]').first()).toBeVisible({ timeout: 60000 });
+    return `queued: ${(await page.locator('[data-testid^="operation-apply-row-"]').first().locator("small").textContent())?.trim()}`;
   });
   journey.finish();
 });

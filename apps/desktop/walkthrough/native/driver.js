@@ -553,7 +553,7 @@
       const review = byTestId("operation-tab-review");
       if (visible(review) && review.getAttribute("aria-pressed") !== "true") { acting(review, "operation-tab-review").click(); await settle(); }
       const queued = await waitFor("the queued load in Review changes", () => { const item = document.querySelector('[data-testid^="apply-intent-"]'); return visible(item) ? item : null; }, T.ui);
-      const card = queued.closest("li, article, div");
+      const card = queued.closest("article");
       await scrollTo(card ?? queued, "center");
       return flat(card).slice(0, 400);
     });
