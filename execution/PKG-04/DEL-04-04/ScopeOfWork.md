@@ -98,7 +98,7 @@ A classified state is a statement about the discrete model under the friction la
 
 ## Governing Values and Decisions — Axiology
 
-- **AX-001** — *The right state before a converged one.* Better is exact agreement of support states with the state law and the independent references on more support configurations, with fewer refusals. Convergence is never bought by loosening a tolerance, raising a cap, or accepting a state that violates its contact condition.
+- **AX-001** — *The right state before a converged one.* Better is exact agreement of support states with the state law and the independent references on more support configurations, with fewer refusals. Convergence is never bought by loosening a tolerance or accepting a state that violates its contact condition, and a model whose states cycle is not made to converge by raising a cap; the product's cap was raised to twelve, by Agent 0's decision (DEL-09-03 REQ-007), for models that settle in a few more passes than four.
 - **AX-002** — *Fewer iterations on practical models.* Better is fewer iterations to the same states. This never changes a converged state or hides a case that cycles.
 - **AX-003** — *Say what was assumed, assume nothing.* A reader must be able to see each support's state and the friction law's limits in the result; a shorter record that drops them is worse. No state is admitted without being reported, a missing clearance, coefficient or reaction always fails closed, and no tolerance, coefficient or default is invented.
 
