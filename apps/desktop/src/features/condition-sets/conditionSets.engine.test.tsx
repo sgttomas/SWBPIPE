@@ -92,7 +92,6 @@ describe("the connecting path: set, pipe assignment and case use through the eng
     expect(within(screen.getByTestId("load-condition-use-temperature")).getAllByRole("option").map((option) => option.textContent)).toEqual(["not used", "OPE1"]);
     fireEvent.change(screen.getByTestId("load-condition-use-temperature"), { target: { value: "OPE1" } });
     fireEvent.click(screen.getByTestId("load-condition-use-added-weight"));
-    await waitFor(() => expect(screen.getByTestId("load-condition-use-queue")).toBeEnabled(), { timeout: 20000 });
     fireEvent.click(screen.getByTestId("load-condition-use-queue"));
     const use = await queuedAt(list, 3);
     expect(use.change).toMatchObject({ change_kind: "set_load_case_condition_use", field_path: "condition_use", before: "not_present" });
@@ -330,10 +329,8 @@ describe("an edit changes only what the person edited (persistence review r1 of 
     render(<ConditionUseControl model={model} onQueueIntent={(intent) => list.push(intent)} loadCase={sus} />);
     expect(screen.getByTestId("load-condition-use-retained")).toHaveTextContent("added_weight: false");
     fireEvent.click(screen.getByTestId("load-condition-use-wind-exposure"));
-    // The use this would queue keeps the stored refused member; the engine is asked before the press, and its
-    // refusal, by name, is the action's reason.
-    await waitFor(() => expect(screen.getByTestId("load-condition-use-queue-reason")).toHaveTextContent("The operation engine refuses what this would queue: LOAD_CASE_CONDITION_USE_EMPTY"), { timeout: 20000 });
-    expect(screen.getByTestId("load-condition-use-queue")).toBeDisabled();
+    fireEvent.click(screen.getByTestId("load-condition-use-queue"));
+    expect(await screen.findByTestId("load-condition-use-diagnostic-LOAD_CASE_CONDITION_USE_EMPTY")).toHaveAttribute("data-severity", "blocking");
     expect(list).toHaveLength(0);
   });
 });
@@ -412,7 +409,6 @@ describe("the load manager's Conditions control", () => {
     fireEvent.change(screen.getByTestId("load-condition-use-temperature"), { target: { value: "OPE1" } });
     fireEvent.click(screen.getByTestId("load-condition-use-wind-exposure"));
     fireEvent.click(screen.getByTestId("load-condition-use-wind-exposure")); // ticked, then unticked
-    await waitFor(() => expect(screen.getByTestId("load-condition-use-queue")).toBeEnabled(), { timeout: 20000 });
     fireEvent.click(screen.getByTestId("load-condition-use-queue"));
     const use = await queuedAt(list, 1);
     expect(JSON.parse(use.change.after)).toEqual({ temperature: "OPE1" });
@@ -434,7 +430,6 @@ describe("the load manager's Conditions control", () => {
     const view = render(<ConditionUseControl model={model} onQueueIntent={(intent) => list.push(intent)} loadCase={model.load_cases.find((item) => item.id === "SUS")!} />);
     fireEvent.change(screen.getByTestId("load-condition-use-temperature"), { target: { value: "OPE1" } });
     fireEvent.click(screen.getByTestId("load-condition-use-added-weight"));
-    await waitFor(() => expect(screen.getByTestId("load-condition-use-queue")).toBeEnabled(), { timeout: 20000 });
     fireEvent.click(screen.getByTestId("load-condition-use-queue"));
     model = await apply(model, await queuedAt(list, 1));
     view.rerender(<ConditionUseControl model={model} onQueueIntent={(intent) => list.push(intent)} loadCase={model.load_cases.find((item) => item.id === "SUS")!} />);

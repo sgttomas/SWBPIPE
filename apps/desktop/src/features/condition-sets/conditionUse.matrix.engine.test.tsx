@@ -1,15 +1,15 @@
-// Rules R7 and R8 of the second round of pull request 639, over the first reviewer's matrix of stored uses
-// (both document routes; no mark, either held choice; no use and every subset of the five members), extended
-// with malformed stored values (a contents key that is a number, an empty string or a key no condition has; a
-// temperature key that is a number or an empty string). For each:
-// - R7: every engine code the Conditions control shows is among the engine's own diagnostics for that model
-//   (its condition preview), for the operation the control would submit, or, for a use the control shows as
-//   not available on this document (DEL-07-03 REQ-017), for a model storing that use; and the queue button is
-//   enabled exactly when the engine admits the operation it would submit, a value is chosen and it differs
-//   from the stored use.
-// - R8: a disabled action's reason is visible text the button names with aria-describedby.
-// Actual candidate wasm services; invented data.
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+// The first reviewer's matrix of stored uses for the Conditions control (both document routes; no mark, either
+// held choice; no use and every subset of the five members: 198 rows), extended with 21 malformed stored values
+// (a contents key that is a number, an empty string or a key no condition has; a temperature key that is a
+// number or an empty string). For each, mounted against the actual candidate wasm services:
+// - every engine code the control shows is among the engine's own diagnostics for that model (its condition
+//   preview), or, for a use the control shows as not available on this document (DEL-07-03 REQ-017), among
+//   the engine's for a model storing that use;
+// - "Retained as authored" lists exactly the stored members the control in its present mode does not edit;
+// - a disabled action's reason is visible text the button names with aria-describedby;
+// - nothing throws and nothing reads "undefined".
+// The engine judges an operation on the press; this matrix makes none. Invented data.
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
@@ -19,9 +19,8 @@ import { previewOperatingConditions } from "../../services/operatingConditionPre
 import { validateModelOperation } from "../../services/operationService";
 import { canonicalJsonString, computeModelHash } from "../../services/hashService";
 import { corpusBase } from "../../test-support/conditionSetCorpus";
-import { stableJson } from "../model-data/modelDataIntents";
-import { conditionUseIntent } from "./conditionSetIntents";
-import { ConditionUseControl, exactUseFromKey, useFromDraft } from "./ConditionUseControl";
+import { ConditionUseControl } from "./ConditionUseControl";
+import { readConditionUse } from "../load-cases/storedValues";
 import { HydrostaticTestControl } from "../load-cases/HydrostaticTestControl";
 import { testConditionIntent } from "../load-cases/hydrostaticTest";
 
@@ -39,10 +38,6 @@ function document(exact: boolean): Json {
   return model;
 }
 const codesOf = async (model: PreviewModel) => ((await previewOperatingConditions(model)).diagnostics ?? []).map((item) => item.code);
-async function admitted(model: PreviewModel, intent: Awaited<ReturnType<typeof conditionUseIntent>>): Promise<{ admitted: boolean; codes: string[] }> {
-  const outcome = await validateModelOperation(model, intent, await computeModelHash(model));
-  return { admitted: !outcome.diagnostics.some((item) => item.severity === "blocking" || item.severity === "error"), codes: outcome.diagnostics.map((item) => item.code) };
-}
 
 /** The codes the engine returns for a model storing a use the control shows as not available (REQ-017). */
 async function unavailableCodes(exact: boolean): Promise<Set<string>> {
@@ -89,11 +84,11 @@ function expectReasonReachable(button: HTMLElement) {
   expect(reason?.textContent).toBe(button.getAttribute("title"));
 }
 
-describe("rules R7 and R8 over the matrix of stored uses", () => {
-  it("shows only the engine's codes, enables the queue exactly when the engine admits what it would submit, and gives every disabled reason as text", async () => {
+describe("the Conditions control over the matrix of stored uses", () => {
+  it("shows only the engine's codes, lists what it retains, gives every disabled reason as text, and throws on none", async () => {
     const unavailable = { true: await unavailableCodes(true), false: await unavailableCodes(false) };
     const rows = matrix();
-    expect(rows.length).toBeGreaterThanOrEqual(198);
+    expect(rows.length).toBe(198 + 21);
     const failures: string[] = [];
     for (const row of rows) {
       const model = document(row.exact);
@@ -103,35 +98,26 @@ describe("rules R7 and R8 over the matrix of stored uses", () => {
       const engine = new Set(await codesOf(model));
       const view = render(<ConditionUseControl model={model} loadCase={loadCase} onQueueIntent={() => undefined} />);
       await waitFor(() => expect(screen.queryByText("Resolving through the engine…")).toBeNull(), { timeout: 20000 });
-      if (screen.queryByTestId("load-condition-use-retained-judgement")?.getAttribute("role") === "status") {
-        await waitFor(() => expect(screen.getByTestId("load-condition-use-retained-judgement")).not.toHaveAttribute("role", "status"));
-      }
-      // What the control would submit, by its own functions, after the person chooses or changes a value.
-      let next: Record<string, unknown> | null = null;
-      const queue = screen.queryByTestId("load-condition-use-queue");
-      if (queue && row.exact) {
-        const select = screen.getByTestId("load-condition-use-contents") as HTMLSelectElement;
-        const key = model.condition_sets[0].conditions[0].key as string;
-        fireEvent.change(select, { target: { value: key } });
-        next = exactUseFromKey(loadCase.condition_use, key) as Record<string, unknown>;
-      } else if (queue) {
-        const added = screen.getByTestId("load-condition-use-added-weight") as HTMLInputElement;
-        fireEvent.click(added);
-        next = useFromDraft({ temperature: typeof loadCase.condition_use?.temperature === "string" ? loadCase.condition_use.temperature : "", addedWeight: !(loadCase.condition_use?.added_weight === true), windExposure: loadCase.condition_use?.wind_exposure === true }, loadCase.condition_use) as Record<string, unknown>;
-      }
-      if (queue) await waitFor(() => expect(screen.getByTestId("load-condition-use-queue").getAttribute("title") ?? "").not.toContain("is checking"), { timeout: 20000 });
-      const operation = next ? await admitted(model, await conditionUseIntent(canonicalJsonString, loadCase, next as never)) : null;
-      const shown = new Set((screen.getByTestId("load-condition-use").textContent ?? "").match(CODE) ?? []);
-      const allowed = new Set([...engine, ...(operation?.codes ?? []), ...unavailable[String(row.exact) as "true" | "false"]]);
+      const text = screen.getByTestId("load-condition-use").textContent ?? "";
+      if (text.includes("undefined")) failures.push(`${row.label}: reads "undefined"`);
+      const shown = new Set(text.match(CODE) ?? []);
+      const allowed = new Set([...engine, ...unavailable[String(row.exact) as "true" | "false"]]);
       const foreign = [...shown].filter((code) => !allowed.has(code));
       if (foreign.length) failures.push(`${row.label}: shows ${foreign.join(", ")}, which the engine did not return`);
-      if (queue && next) {
-        const changed = loadCase.condition_use === undefined || stableJson(next) !== stableJson(loadCase.condition_use);
-        const chosen = Object.keys(next).length > 0;
-        const expected = operation!.admitted && changed && chosen;
-        if ((queue as HTMLButtonElement).disabled === expected) failures.push(`${row.label}: queue ${expected ? "disabled" : "enabled"}, the engine ${operation!.admitted ? "admits" : "refuses"} ${JSON.stringify(next)} (${operation!.codes.join(", ")})`);
-        expectReasonReachable(queue);
-      }
+      const read = readConditionUse(loadCase.condition_use);
+      // The members the control edits: the temperature key and the two marks on a pressure-free document (a mark
+      // stored as other than true is listed too); a test case's contents key on the exact route; else none.
+      const edits = !row.exact ? ["temperature", "added_weight", "wind_exposure"] : row.held ? ["contents_density"] : [];
+      const retained = read.state === "form"
+        ? Object.entries(read.value).filter(([key]) => !edits.includes(key)).concat(!row.exact ? Object.entries(read.value).filter(([key, value]) => (key === "added_weight" || key === "wind_exposure") && value !== true) : [])
+        : [];
+      const listed = screen.queryByTestId("load-condition-use-retained")?.textContent ?? null;
+      const expected = retained.length
+        ? `Retained as authored (not edited here${!row.exact ? ", or a mark stored as a value other than true" : ""}): ${retained.map(([key, value]) => `${key}: ${JSON.stringify(value)}`).join("; ")}.`
+        : null;
+      if (listed !== expected) failures.push(`${row.label}: retained ${JSON.stringify(listed)}, expected ${JSON.stringify(expected)}`);
+      const queue = screen.queryByTestId("load-condition-use-queue");
+      if (queue) expectReasonReachable(queue);
       const clear = screen.getByTestId("load-condition-use-clear");
       expect((clear as HTMLButtonElement).disabled).toBe(loadCase.condition_use === undefined);
       expectReasonReachable(clear);

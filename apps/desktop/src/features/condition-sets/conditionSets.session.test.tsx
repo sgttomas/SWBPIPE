@@ -98,7 +98,6 @@ describe("a saved and reopened model", () => {
     expect(screen.getByTestId("load-condition-use-current")).toHaveTextContent("Stored use: temperature OPE1.");
     expect(screen.getByTestId("load-condition-use-temperature")).toHaveValue("OPE1");
     fireEvent.click(screen.getByTestId("load-condition-use-added-weight"));
-    await waitFor(() => expect(screen.getByTestId("load-condition-use-queue")).toBeEnabled(), { timeout: 20000 });
     fireEvent.click(screen.getByTestId("load-condition-use-queue"));
     await waitFor(() => expect(list).toHaveLength(1));
     expect(list[0].change).toMatchObject({ change_kind: "set_load_case_condition_use", before: await canonicalJsonString({ temperature: "OPE1" }), after: JSON.stringify({ temperature: "OPE1", added_weight: true }) });

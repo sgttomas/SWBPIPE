@@ -1,12 +1,11 @@
-// Rule R2 of the second round of pull request 639: a finding is attributed and worded by the engine's roles,
+// Rule R2 of the second round of pull request 639: a finding is attributed to a case by the engine's roles,
 // from one table (`findingRoles.ts`). Family tests:
 // (a) for every shape of every code in the table, a real finding produced by the engine (the operating
 //     conditions preview, which runs the same judgement as the solve and the model checks) on a model built
-//     for it, read in its roles and checked against the row;
+//     for it, read in its roles and checked against the row, each identity read at its own role;
 // (b) the engine's source: every diagnostic code `hydrostatic.rs`, `operating_conditions.rs` and its
 //     `resolution.rs` emit is either in the table or in the list of codes said only to exist;
-// (c) the reviewers' witnesses: another case using this case's id as its condition key; a temperature lookup
-//     failing on a condition that states a contents density. Invented data throughout.
+// (c) the reviewers' witness: another case using this case's id as its condition key. Invented data throughout.
 import { cleanup, render, screen } from "@testing-library/react";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -16,8 +15,8 @@ import { loadWasmEngine } from "../../services/wasmEngine/loadWasmEngine";
 import { previewOperatingConditions } from "../../services/operatingConditionPreviewService";
 import { runModelChecks, type ModelCheckRun } from "../diagnostics/modelChecks";
 import { corpusBase } from "../../test-support/conditionSetCorpus";
-import { FINDING_ROLES, SAID_ONLY_TO_EXIST, readFinding } from "./findingRoles";
-import { caseNeeds } from "./hydrostaticTest";
+import { FINDING_ROLES, SAID_ONLY_TO_EXIST, readFinding, type ReadFinding } from "./findingRoles";
+import { caseFindings } from "./hydrostaticTest";
 import { TestCaseNeeds } from "./HydrostaticTestControl";
 
 const checks = vi.hoisted(() => ({ value: null as null | { modelCheckRun: ModelCheckRun | null; modelCheckBusy: boolean; handleRunModelChecks: () => Promise<void> } }));
@@ -87,13 +86,35 @@ const UNBUILT: Array<[key: string, why: string]> = [
   ["LOAD_CASE_CONDITION_WIND_EXPOSURE_CONFLICT#0", "a wind input that also authors its exposed pipes or spans (R:222-224)"]
 ];
 
+/** The references a read finding gives, rebuilt from the identity read at each role of its shape, in order. */
+function refsOf(read: ReadFinding): string[] {
+  const refs: string[] = [];
+  let support = 0;
+  for (const role of read.shape.roles) {
+    if (typeof role === "object") { refs.push(read.member!); continue; }
+    switch (role) {
+      case "case": refs.push(read.case!); break;
+      case "cases": refs.push(...read.cases); break;
+      case "combination": refs.push(read.combination!); break;
+      case "support": refs.push(read.supports[support++]); break;
+      case "supports": refs.push(...read.supports.slice(support)); support = read.supports.length; break;
+      case "node": case "absentNode": refs.push(read.node!); break;
+      case "pipe": refs.push(read.pipe!); break;
+      case "set": case "absentSet": refs.push(read.set!); break;
+      case "key": refs.push(read.key!); break;
+      case "load": refs.push(read.load!); break;
+    }
+  }
+  return refs;
+}
+
 describe("rule R2 (a): every shape of every code in the table, from the engine itself", () => {
   it("lists a builder for every shape of every code in the table, but those named here with why", () => {
     const built = new Set(BUILDERS.map(([code, shape]) => `${code}#${shape}`));
     const unbuilt = Object.values(FINDING_ROLES).flatMap((row) => row.shapes.map((_, index) => `${row.code}#${index}`)).filter((key) => !built.has(key));
     expect(unbuilt).toEqual(UNBUILT.map(([key]) => key));
   });
-  it.each(BUILDERS)("%s (shape %i) is read in the roles its row gives", async (code, shape, build) => {
+  it.each(BUILDERS)("%s (shape %i) is read in the roles its row gives, each identity at its own role", async (code, shape, build) => {
     const model = build();
     const preview = await previewOperatingConditions(model);
     const found = (preview.diagnostics ?? []).filter((item) => item.code === code) as Diagnostic[];
@@ -102,6 +123,7 @@ describe("rule R2 (a): every shape of every code in the table, from the engine i
       const roles = readFinding(finding, model);
       expect(roles, `${code} ${JSON.stringify(finding.affected_refs)}`).not.toBeNull();
       expect(FINDING_ROLES[code].shapes.indexOf(roles!.shape)).toBe(shape);
+      expect(refsOf(roles!)).toEqual(finding.affected_refs);
     }
   }, 60000);
 });
@@ -125,7 +147,7 @@ describe("rule R2 (b): the engine's source", () => {
   });
 });
 
-describe("rule R2 (c): the reviewers' witnesses", () => {
+describe("rule R2 (c): the reviewers' witness", () => {
   it("does not read another case's finding as this case's when that case uses this case's id as its condition key", async () => {
     const model = FOUR_SPAN() as Json;
     const a = model.load_cases[0], b = structuredClone(a);
@@ -136,31 +158,11 @@ describe("rule R2 (c): the reviewers' witnesses", () => {
     const findings = run.findings.map((item) => item.diagnostic);
     const witness = findings.find((item) => item.code === "LOAD_CASE_TEST_SELF_WEIGHT_MISSING" && item.affected_refs?.[0] === b.id);
     expect(witness?.affected_refs).toEqual([b.id, a.id]);
-    expect(caseNeeds(findings, a.id, model).needs.map((need) => need.key)).not.toContain("LOAD_CASE_TEST_SELF_WEIGHT_MISSING");
-    expect(caseNeeds(findings, b.id, model).needs.map((need) => need.key)).toContain("LOAD_CASE_TEST_SELF_WEIGHT_MISSING");
+    expect(caseFindings(findings, a.id, model).named).not.toContain(witness);
+    expect(caseFindings(findings, a.id, model).unread).not.toContain(witness);
+    expect(caseFindings(findings, b.id, model).named).toContain(witness);
     checks.value = { modelCheckRun: run, modelCheckBusy: false, handleRunModelChecks: async () => undefined };
     render(<TestCaseNeeds model={model} caseId={a.id} />);
-    expect(screen.queryByTestId("load-hydrostatic-test-need-LOAD_CASE_TEST_SELF_WEIGHT_MISSING")).toBeNull();
-    expect(screen.getByTestId("load-hydrostatic-test-needs")).not.toHaveTextContent(`Deleting ${a.id}`);
-  }, 120000);
-
-  it("words a temperature lookup as temperature, never as test contents, on a condition that states a contents density", async () => {
-    const model = pressureFree() as Json;
-    model.components = [];
-    const sus = caseOf(model, "SUS");
-    sus.test_condition = { kind: "hydrostatic", held_supports: "none" };
-    model.condition_sets[0].conditions.push({ key: "C_ONLY_DENSITY", contents_density: { value: 1000, unit: "kg/m^3" } });
-    sus.condition_use = { temperature: "C_ONLY_DENSITY" };
-    const run = await runModelChecks(model);
-    const findings = run.findings.map((item) => item.diagnostic);
-    const value = findings.filter((item) => item.code === "OPERATING_CONDITION_VALUE_MISSING");
-    expect(value.length).toBeGreaterThan(0);
-    for (const item of value) expect(item.affected_refs?.at(-1)).toBe("temperature");
-    const { needs } = caseNeeds(findings, "SUS", model);
-    const words = needs.map((need) => `${need.what} ${need.todo}`).join(" ");
-    expect(words).toContain("Condition C_ONLY_DENSITY of set cs:a states no temperature");
-    expect(words).toContain("Enter the temperature on that condition");
-    expect(words).not.toContain("contents density");
-    expect(words).not.toContain("test contents");
+    expect(screen.queryAllByTestId("load-hydrostatic-test-finding").map((item) => item.getAttribute("data-code"))).not.toContain("LOAD_CASE_TEST_SELF_WEIGHT_MISSING");
   }, 120000);
 });

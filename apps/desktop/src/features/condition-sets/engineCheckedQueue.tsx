@@ -109,38 +109,3 @@ export function QueueButton({ testId, state, onClick, children }: { testId: stri
     {state.title ? <p className="muted queue-disabled-reason" id={reasonId} data-testid={`${testId}-reason`}>{state.title}</p> : null}
   </>;
 }
-
-/** Whether the operation engine admits an operation before it is offered: the operation `build` gives is
- * checked against `model` (validate only) whenever `key` or the model changes, so that an action is disabled
- * exactly when the engine would refuse what it submits, with the engine's own findings as its reason. With no
- * operation to check, the state is idle. */
-export type Admission = Readonly<{ state: "idle" | "checking" | "admitted" | "refused"; diagnostics: readonly OperationOutcomeDiagnostic[] }>;
-export function useEngineAdmission(model: PreviewModel, build: (() => Promise<EditorOperationIntent>) | null, key: string): Admission {
-  const [found, setFound] = useState<{ model: PreviewModel; key: string; admission: Admission } | null>(null);
-  const latest = useRef(build);
-  latest.current = build;
-  useEffect(() => {
-    const make = latest.current;
-    if (!make) return;
-    let active = true;
-    void (async () => {
-      try {
-        const intent = await make();
-        const outcome = await validateModelOperation(model, intent, await computeModelHash(model));
-        if (active) setFound({ model, key, admission: { state: outcome.diagnostics.some(isBlocking) ? "refused" : "admitted", diagnostics: outcome.diagnostics } });
-      } catch (caught) {
-        if (active) setFound({ model, key, admission: { state: "refused", diagnostics: [{ id: "admission", code: "", severity: "blocking", message: caught instanceof Error ? caught.message : String(caught) } as OperationOutcomeDiagnostic] } });
-      }
-    })();
-    return () => { active = false; };
-  }, [model, key, build === null]); // eslint-disable-line react-hooks/exhaustive-deps
-  if (!build) return { state: "idle", diagnostics: [] };
-  return found && found.model === model && found.key === key ? found.admission : { state: "checking", diagnostics: [] };
-}
-
-/** The disabled reason an admission gives, or none where the engine admits the operation. */
-export function admissionReason(admission: Admission): [boolean, string][] {
-  if (admission.state === "checking") return [[true, "The operation engine is checking what this would queue."]];
-  if (admission.state === "refused") return [[true, `The operation engine refuses what this would queue: ${admission.diagnostics.filter(isBlocking).map((item) => item.code ? `${item.code}: ${item.message}` : item.message).join(" ")}`]];
-  return [];
-}

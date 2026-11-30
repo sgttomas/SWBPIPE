@@ -1,10 +1,11 @@
-// Rule R1 of the second round of pull request 639: a draft belongs to one document, one case, one stored value
-// and one mode of its control. Through the mounted application (the first reviewer's File > Open transactions,
+// Rule R1 of the second round of pull request 639: a draft belongs to one document; the drafts of the
+// Hydrostatic test section and the Conditions control also belong to one case, one stored value and one mode
+// of their control. Through the mounted application (the first reviewer's File > Open transactions,
 // with the native file reply emulated): an unqueued test mark, an unqueued contents key and a load's unqueued
 // magnitude typed in one model document do not survive opening another document with the same case and the
 // same stored values, nor creating a new document (File > New blank); Save as New Local Project keeps the
-// session's document, its pending changes and its drafts. Within one document, a form's draft
-// is reseeded when its mode changes and kept across a change that leaves its case and stored value alone.
+// session's document, its pending changes and its drafts. Within one document, those two forms' drafts
+// are reseeded when their mode changes and kept across a change that leaves their case and stored value alone.
 // Invented reference-system data.
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";

@@ -854,10 +854,10 @@ test("12 hydrotest: a load case set up as a hydrostatic test through the forms (
     await expect(page.locator('[data-testid^="apply-intent-"]').first()).toBeVisible({ timeout: 60000 });
   });
   await journey.step("applied-test", "Applied in Review changes: the test condition applied, nothing left queued", applyInReview);
-  await journey.step("needs-contents", "RS-HYD chosen again: what the test case still needs, from the model checks: the test contents", async () => {
+  await journey.step("needs-contents", "RS-HYD chosen again: the model check findings that name the test case, each with the engine's code and message", async () => {
     await chooseHyd();
     await openSection("hydrostatic-test");
-    await expect(loads.getByTestId("load-hydrostatic-test-need-LOAD_CASE_TEST_CONTENTS_UNSELECTED")).toBeVisible({ timeout: 120000 });
+    await expect(loads.locator('[data-testid="load-hydrostatic-test-finding"][data-code="LOAD_CASE_TEST_CONTENTS_UNSELECTED"]')).toBeVisible({ timeout: 120000 });
     await loads.getByTestId("load-hydrostatic-test-needs").scrollIntoViewIfNeeded();
   });
   await journey.step("conditions-test-case", "Conditions of the test case: the test contents offered, and what is not available and why", async () => { await openSection("conditions"); });
@@ -870,7 +870,7 @@ test("12 hydrotest: a load case set up as a hydrostatic test through the forms (
     await expect(page.locator('[data-testid^="apply-intent-"]').first()).toBeVisible({ timeout: 60000 });
   });
   await journey.step("applied-contents", "Applied in Review changes: the test contents applied, nothing left queued", applyInReview);
-  await journey.step("needs-none", "RS-HYD chosen again: the model checks report nothing further for the test case, and the Conditions' engine resolution under it says what the preview does not return", async () => {
+  await journey.step("needs-none", "RS-HYD chosen again: no finding of the model checks names the test case, and the Conditions' engine resolution under it says what the preview does not return", async () => {
     await chooseHyd();
     await openSection("hydrostatic-test");
     await openSection("conditions");

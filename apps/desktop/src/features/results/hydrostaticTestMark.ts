@@ -48,15 +48,15 @@ function member<T>(record: Json, key: string, read: (value: unknown) => T | null
   const found = read(value);
   return found === null ? Object.freeze({ state: "invalid" as const, raw: raw(value) }) : Object.freeze({ state: "value" as const, value: found });
 }
-/** A quantity in the engine's form: a finite number and a non-empty unit. */
-function densityText(value: unknown): string | null {
-  return isObject(value) && typeof value.value === "number" && Number.isFinite(value.value) && nonEmpty(value.unit) ? `${value.value} ${value.unit}` : null;
+/** A density as the record gives it: a number and a unit read as "<value> <unit>", any other stated value
+ * as its JSON. The note does not validate it. */
+function densityText(value: unknown): string {
+  return isObject(value) && typeof value.value === "number" && typeof value.unit === "string" && Object.keys(value).length === 2 ? `${value.value} ${value.unit}` : raw(value);
 }
-/** One contents entry in the engine's form: its pipe, set, key and density. */
+/** One contents entry: its pipe, set and key as strings, and a stated density. */
 function entryOf(item: unknown): ContentsRow | null {
-  if (!isObject(item) || !nonEmpty(item.pipe_id) || !nonEmpty(item.condition_set_ref) || !nonEmpty(item.condition_key)) return null;
-  const density = densityText(item.contents_density);
-  return density === null ? null : Object.freeze({ pipe: item.pipe_id, conditionSet: item.condition_set_ref, key: item.condition_key, density });
+  if (!isObject(item) || !nonEmpty(item.pipe_id) || !nonEmpty(item.condition_set_ref) || !nonEmpty(item.condition_key) || item.contents_density === undefined) return null;
+  return Object.freeze({ pipe: item.pipe_id, conditionSet: item.condition_set_ref, key: item.condition_key, density: densityText(item.contents_density) });
 }
 
 /** Every test-case mark the result's contract evidence states, by load case id. A record whose
@@ -98,12 +98,19 @@ const NOT_STATED = "is not stated in the result record";
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 const HELD_EXPLAINED = "each a rigid restraint at zero displacement on the degree of freedom it acts on, with neither its stiffness nor its force acting";
 
+/** The ids a list names more than once, said as the record lists them. */
+function repeatedText(ids: readonly string[]): string {
+  const seen = new Set<string>(), repeated = new Set<string>();
+  for (const id of ids) (seen.has(id) ? repeated : seen).add(id);
+  return repeated.size ? ` The result record lists ${[...repeated].join(", ")} more than once.` : "";
+}
+
 function heldText(mark: TestCaseMark): string {
   const held = mark.heldSupports, refs = mark.heldSupportRefs;
   const refsSaid = refs.state === "absent" ? `its list of held supports ${NOT_STATED}.`
     : refs.state === "null" ? "the result record states its list of held supports as null."
       : refs.state === "invalid" ? `its list of held supports, ${refs.raw}, is not in the form the engine writes.`
-        : refs.value.length === 0 ? "the result record lists no support held." : `the result record lists ${refs.value.join(", ")} as held.`;
+        : refs.value.length === 0 ? "the result record lists no support held." : `the result record lists ${[...new Set(refs.value)].join(", ")} as held.${repeatedText(refs.value)}`;
   if (held.state !== "value") {
     const choice = held.state === "absent" ? `Which supports the test holds ${NOT_STATED}: it states no held choice`
       : held.state === "null" ? "The result record states the held choice as null"
@@ -112,13 +119,13 @@ function heldText(mark: TestCaseMark): string {
   }
   if (held.value === "none") {
     if (refs.state === "value" && refs.value.length === 0) return "No supports held: every support acts as in any other case.";
-    if (refs.state === "value") return `The result record states that no support is held, yet lists ${refs.value.join(", ")} as held; the record does not state its held supports consistently.`;
+    if (refs.state === "value") return `The result record states that no support is held, yet lists ${[...new Set(refs.value)].join(", ")} as held; the record does not state its held supports consistently.${repeatedText(refs.value)}`;
     return `The result record states that no support is held; ${refsSaid}`;
   }
   if (refs.state === "value") {
     return refs.value.length === 0
       ? "Springs and constant-effort supports are to be held; the result record lists no support held."
-      : `Held during the test: ${refs.value.join(", ")} (springs and constant-effort supports), ${HELD_EXPLAINED}.`;
+      : `Held during the test: ${[...new Set(refs.value)].join(", ")} (springs and constant-effort supports), ${HELD_EXPLAINED}.${repeatedText(refs.value)}`;
   }
   return refs.state === "absent"
     ? `Springs and constant-effort supports are to be held; which supports were held ${NOT_STATED}.`
@@ -161,16 +168,23 @@ function contentsText(mark: TestCaseMark): string {
   const groups = groupsOf(rows);
   const pipes = new Set(rows.map((row) => row.pipe));
   const stated = groups.length === 1
-    ? `condition ${groups[0].key} of set ${groups[0].conditionSet} at ${groups[0].density}, in the case's own generated weight, over its ${plural(pipes.size, "pipe", "pipes")}`
-    : `in the case's own generated weight, ${groups.map((group) => `condition ${group.key} of set ${group.conditionSet} at ${group.density} over ${plural(group.pipes.size, "pipe", "pipes")}`).join("; ")}; ${plural(pipes.size, "pipe", "pipes")} in all`;
+    ? `condition ${groups[0].key} of set ${groups[0].conditionSet} at ${groups[0].density}, over its ${plural(pipes.size, "pipe", "pipes")}`
+    : `${groups.map((group) => `condition ${group.key} of set ${group.conditionSet} at ${group.density} over ${plural(group.pipes.size, "pipe", "pipes")}`).join("; ")}; ${plural(pipes.size, "pipe", "pipes")} in all`;
   // Where the members disagree, each is stated and the disagreement said.
   const disagreements: string[] = [];
   const keys = [...new Set(rows.map((row) => row.key))];
   if (condition.state === "value" && keys.some((key) => key !== condition.value)) disagreements.push(`it names condition ${condition.value}, and its rows name ${keys.join(", ")}`);
   if (condition.state === "null") disagreements.push("it states no contents condition (null), yet lists pipes that took contents");
-  const repeated = [...pipes].filter((pipe) => rows.filter((row) => row.pipe === pipe).length > 1);
+  // One pass: each pipe's rows, as density statements, in record order.
+  const byPipe = new Map<string, string[]>();
+  for (const row of rows) {
+    const list = byPipe.get(row.pipe);
+    const said = `${row.density} (condition ${row.key} of set ${row.conditionSet})`;
+    if (list) list.push(said); else byPipe.set(row.pipe, [said]);
+  }
+  const repeated = [...byPipe].filter(([, list]) => list.length > 1).map(([pipe]) => pipe);
   for (const pipe of repeated) {
-    const densities = [...new Set(rows.filter((row) => row.pipe === pipe).map((row) => `${row.density} (condition ${row.key} of set ${row.conditionSet})`))];
+    const densities = [...new Set(byPipe.get(pipe))];
     disagreements.push(densities.length > 1 ? `pipe ${pipe} is listed in more than one row, at ${densities.join(" and at ")}` : `pipe ${pipe} is listed in more than one row`);
   }
   if (repeated.length) disagreements.push(`it lists ${plural(rows.length, "row", "rows")} for ${plural(pipes.size, "pipe", "pipes")}`);

@@ -92,9 +92,11 @@ needs:
     their sections and densities and an entered gravity, and reports a load that lacks a required
     value as a finding. A case's hydrostatic test condition, with its held choice, is set and
     cleared by its own operations; on a document with a pressure contract the only condition use
-    admitted is a test case's contents density, stated alone; and the solve's model checks name
-    each thing a test case still lacks as a finding whose references give the case at its code's
-    case position and each other thing in the role the engine's source gives that position.
+    admitted is a test case's contents density, stated alone; and the solve's model checks report
+    each finding with its code, its message and references that give a case at its code's case
+    position. The checks do not report a finding for every input a test case lacks: a blocking
+    finding elsewhere can stop them before they judge the case, so the desktop shows the findings
+    that name the case and says when the report holds blocking findings.
   gating: true
 - from: DEL-05-02
   when: Building the combination editor
@@ -128,8 +130,10 @@ needs:
     The workspace shell mounts the editors, holds the session's pending changes and history, and
     announces queue, apply, undo and redo so that a draft surface can follow them. It holds the
     session's latest model-check run with the model it read, so that an editor can show that run's
-    findings for the record it edits, and the generation of the project or model document it
-    holds, advanced each time one is created or opened, so that no unqueued draft outlives it.
+    findings for the record it edits, and the generation of the document it holds, advanced each
+    time a new document is created or a project or model document is opened (saving the same
+    document as a new local project does not advance it), so that no unqueued draft outlives its
+    document.
   gating: true
 code_paths:
 # The load manager. LoadCaseManagerPanel.tsx and primitiveLoadVocabulary.ts are also listed by the
@@ -198,8 +202,7 @@ checks:
 - apps/desktop/src/features/condition-sets/conditionSets.engine.test.tsx
 - apps/desktop/src/features/condition-sets/conditionSetSurfaces.engine.test.tsx
 - apps/desktop/src/features/load-cases/hydrostaticTest.engine.test.tsx
-- apps/desktop/src/features/self-weight-authoring/SelfWeightExistingCase.test.tsx
 - apps/desktop/src/features/load-cases/findingRoles.engine.test.tsx
-- apps/desktop/src/features/load-cases/caseHoldings.engine.test.tsx
+- apps/desktop/src/features/load-cases/storedValues.engine.test.tsx
 - apps/desktop/src/features/load-cases/draftsPerDocument.session.test.tsx
 - apps/desktop/src/features/condition-sets/conditionUse.matrix.engine.test.tsx

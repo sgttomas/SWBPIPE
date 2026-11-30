@@ -546,8 +546,10 @@ in Conditions, choose the test contents from a condition that states a contents
 density; on a load and reference-state document, list each generated weight
 load among the case's load sources in Reference state. Each change is checked
 by the operation engine, queued, reviewed and applied, and Undo restores the
-document before it. Under the Hydrostatic test section, "What this test case
-still needs" lists the model checks' findings for the case in words. After a
+document before it. Under the Hydrostatic test section, "Model check findings
+for this case" lists the model checks' findings that name the case, each with
+the engine's code and its own message, and says when the report holds blocking
+findings, omitted findings, or could not be read. After a
 solve, the Results stage names the case as a hydrostatic test case in the case
 selector, the Case column and the headline values, and states under the case
 selector the supports held and the contents condition used.

@@ -521,8 +521,7 @@ state**, Apply, per case.
   **Springs and constant-effort supports held**, **Check and queue test condition**, and apply
   it. Then **Conditions**: **Test contents density from condition** `RS-HYD-TEST`, **Check and
   queue test contents**, and apply it. The test comes first: the engine admits the contents use
-  only on a test case. **What this test case still needs** then reads "The model checks report
-  nothing further for this case."
+  only on a test case.
 
 ### Step combinations
 

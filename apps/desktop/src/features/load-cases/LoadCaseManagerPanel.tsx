@@ -167,8 +167,9 @@ type LoadCaseManagerPanelProps = Parameters<typeof LoadCaseManagerPanelForDocume
 /** The Loads page for the document the session holds. Every unqueued draft on the page, the panel's own
  * and each case section's, and every engine outcome shown beside one, belongs to one document: the page
  * is formed again whenever a project or model document is created or opened, so nothing typed or chosen
- * in one document stays on the page of another. Within a document, each form reseeds its draft when its
- * case, its stored value or its mode changes, and keeps it across unrelated changes. */
+ * in one document stays on the page of another. Within a document, the Hydrostatic test section and the
+ * Conditions control each reseed their draft when their case, its stored value or their mode changes, and
+ * keep it across unrelated changes. */
 export function LoadCaseManagerPanel(props: LoadCaseManagerPanelProps) {
   const generation = useOptionalProjectSessionGeneration();
   return <LoadCaseManagerPanelForDocument key={`document:${generation ?? "none"}`} {...props} />;
@@ -1161,7 +1162,7 @@ function LoadCaseManagerPanelForDocument({
     {
       id: "conditions",
       title: "Conditions",
-      summary: selectedLoadCase.condition_use ? describeUse(selectedLoadCase.condition_use) : "none",
+      summary: describeUse(selectedLoadCase.condition_use),
       hasContent: selectedLoadCase.condition_use !== undefined,
       render: () => (
         <ConditionUseControl model={model} queuedIntents={queuedIntents} operationBusy={operationBusy} preparationEpoch={preparationEpoch} getPreparationEpoch={getPreparationEpoch} onQueueIntent={onQueueIntent} loadCase={selectedLoadCase} />

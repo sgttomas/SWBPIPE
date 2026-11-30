@@ -6,9 +6,10 @@
  * - Native: native replies are recorded only for the replay fixtures' bytes, not for the four-span
  *   result's, so the native panel is mounted on the recorded exact-route replay fixture, whose
  *   envelope's first exact case is given the four-span result's own mark. Its rows' Case cells for
- *   that case carry the mark, and those of its other cases do not.
+ *   that case carry the mark, and those of its other cases do not; in the native panel's navigator, the
+ *   case's option carries the mark and, with that case chosen, its statement is the mark's own words.
  * Unit transport replay of committed producer bytes; NOT native UI qualification. */
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -23,6 +24,7 @@ import { rememberReceivedText } from "./resultReader";
 import { ResultsPanel } from "./ResultsPanel";
 import { ResultsHeadline } from "./ResultsHeadline";
 import { numericalResultStanding } from "./resultStanding";
+import { testCaseMarkText, testCaseMarks } from "./hydrostaticTestMark";
 import { readNumericalHealth } from "./numericalHealth";
 import type { MechanicsResult } from "../../types";
 
@@ -110,7 +112,7 @@ describe("the web view's headlines", () => {
 });
 
 describe("the native results table", () => {
-  it("names the marked case's rows as a hydrostatic test case in their Case cells, and no other case's", async () => {
+  it("names the marked case's rows as a hydrostatic test case in their Case cells, and no other case's, and states its mark in the navigator", async () => {
     const pair = nativeMechanicsReplayPair("sparse_interactive", { profile: "pressure" });
     const transport = createSolveJobTransport(() => pair.bytes, { jobIdPrefix: "hydrostatic-case-cell" });
     invokeMock.mockImplementation(async (command: string, args?: unknown, options?: unknown) => {
@@ -136,6 +138,16 @@ describe("the native results table", () => {
     expect(ofMarked.length).toBeGreaterThan(0);
     for (const cell of ofMarked) expect(cell.textContent).toBe(`Load case ${marked} (hydrostatic test case)`);
     for (const cell of cells.filter((item) => !item.textContent!.startsWith(`Load case ${marked}`))) expect(cell.textContent).not.toContain("hydrostatic test case");
-    expect(screen.getByTestId("results-navigator-case-select")).toBeInTheDocument();
+    // The native navigator: the marked case's option carries the mark, and with it chosen the statement is the
+    // supplied mark's own words (DEL-07-05 VER-010).
+    const select = screen.getByTestId("results-navigator-case-select") as HTMLSelectElement;
+    const option = [...select.options].find((item) => item.value === `load_case:${marked}`);
+    expect(option?.textContent).toBe(`Load case ${marked} (hydrostatic test case)`);
+    for (const other of [...select.options].filter((item) => item !== option)) expect(other.textContent).not.toContain("hydrostatic test case");
+    fireEvent.change(select, { target: { value: `load_case:${marked}` } });
+    const supplied = testCaseMarks({ exact_cases: [{ load_case_id: marked, test_condition: MARK }] }).get(marked)!;
+    await waitFor(() => expect(screen.getByTestId("results-navigator-case-test").textContent).toBe(
+      `Hydrostatic test case. ${testCaseMarkText(supplied)} These results are the mechanics of the case under the test condition.`
+    ));
   });
 });
