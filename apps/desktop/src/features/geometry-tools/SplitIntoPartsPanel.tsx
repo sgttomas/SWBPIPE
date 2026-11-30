@@ -1,7 +1,7 @@
 // B5 (DEL-07-01 Design `split-and-slope-entry.md` §2): Split into equal parts. It previews the
 // plan for one pipe and queues it as one batch through the session's existing batch queue, where
 // it is validated, applied whole and reverted by one Undo.
-import { useHandOver } from "../workspace/handOvers";
+import { useHandOver, NOT_QUEUED_SEE_REVIEW } from "../workspace/handOvers";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { OperationBatch } from "../../services/operationBatchService";
 import { canonicalJsonString } from "../../services/hashService";
@@ -84,10 +84,12 @@ export function SplitIntoPartsPanel({ model, onQueueBatch, busy = false, selecte
       try {
         const batch = await buildSplitIntoPartsBatch(model, request, canonicalize, `split-parts-${++sequence.current}`, convert);
         if (latest.current.model !== captured.model || latest.current.request !== captured.request) {
-          setMessage({ tone: "alert", text: "The model or the split changed. Review the preview and queue again." });
+          attempt.notQueued("The model or the split changed. Review the preview and queue again.", (text) => setMessage({ tone: "alert", text }));
           return;
         }
-        await onQueueBatch(batch);
+        // The sink's result is read: a refusal is never said as queued (its reason is beside the review queue).
+        const registered = await attempt.within(() => onQueueBatch(batch));
+        if (registered === false) { attempt.notQueued(NOT_QUEUED_SEE_REVIEW, (text) => setMessage({ tone: "alert", text: `Nothing was queued: ${text}` })); return; }
         setMessage({ tone: "status", text: `${batch.operations.length} operations queued as one batch for review.` });
       } catch (error) {
         attempt.notQueued(error instanceof Error ? error.message : String(error), (text) => setMessage({ tone: "alert", text: `Nothing was queued: ${text}` }));

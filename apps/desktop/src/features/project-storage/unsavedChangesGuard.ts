@@ -47,7 +47,13 @@ export type RefusedQueuedChanges = Readonly<{
   /** The requeue rule's refusal, as the reopen says it. */
   reason: string;
   count: number;
+  /** What the records can do now, by the operation engine's last word on them: applied (it passed), not
+   * as they stand (it refused them), or not yet known (not checked). The prompt's remedy follows it. */
+  standing?: EngineStanding;
 }>;
+
+/** The operation engine's last word on a queued change: "passed", "refused", or "unknown" (not checked). */
+export type EngineStanding = "passed" | "refused" | "unknown";
 
 /** Work entered in this window that is not yet part of the model, which a
  * quit, a close or a replacing open would discard. */
@@ -109,17 +115,25 @@ export function withoutSavingSentence(edited: boolean, work: UnappliedWork): str
 }
 
 /** What the prompt says of queued changes the reopen will refuse for one reason: one paragraph,
- * with the requeue rule's own reason and remedy, as the reopen will say them. */
-export function refusedSentence(group: RefusedQueuedChanges): string {
+ * with the requeue rule's own reason and remedy, as the reopen will say them. In a question (`inQuestion`),
+ * what Cancel lets the person do follows what the records can do (`standing`): apply them only where the
+ * operation engine passed them. Outside a question (the toolbar's text) no Cancel is named. */
+export function refusedSentence(group: RefusedQueuedChanges, inQuestion = true): string {
   const one = group.count === 1;
-  return `${plural(group.count, "queued change")} cannot be queued again after reopening; the reopen will say: “${group.reason}” A save keeps only ${one ? "its record" : "their records"}. Cancel to go back and apply ${one ? "it" : "them"}.`;
+  const it = one ? "it" : "them";
+  const remedy = !inQuestion ? ""
+    : group.standing === "passed" ? ` Cancel to go back and apply ${it}.`
+    : group.standing === "refused" ? ` Cancel to go back to ${it} in the review queue; the operation engine refuses ${it} as ${one ? "it stands" : "they stand"}, so correct or remove ${it} there.`
+    : ` Cancel to go back to ${it} in the review queue and validate ${it} there.`;
+  return `${plural(group.count, "queued change")} cannot be queued again after reopening; the reopen will say: “${group.reason}” A save keeps only ${one ? "its record" : "their records"}.${remedy}`;
 }
 
-/** What the prompt says of drafted run sheet rows; empty when there is none. */
-export function draftedRowsSentence(count: number): string {
+/** What the prompt says of drafted run sheet rows; empty when there is none. Outside a question (the
+ * toolbar's text) no Cancel is named. */
+export function draftedRowsSentence(count: number, inQuestion = true): string {
   if (count <= 0) return "";
   const one = count === 1;
-  return `${plural(count, "drafted run sheet row")} ${one ? "is" : "are"} not queued, so no save keeps ${one ? "it" : "them"}. Cancel to go back and queue ${one ? "it" : "them"}.`;
+  return `${plural(count, "drafted run sheet row")} ${one ? "is" : "are"} not queued, so no save keeps ${one ? "it" : "them"}.${inQuestion ? ` Cancel to go back and queue ${one ? "it" : "them"}.` : ""}`;
 }
 
 /** What the prompt says of applied run sheet rows with an edit not applied; empty when there is none. */
@@ -129,9 +143,10 @@ export function editedRowsSentence(count: number): string {
   return `${count === 1 ? "1 applied run sheet row has an edit" : `${count} applied run sheet rows have edits`} not applied. The sheet cannot queue ${one ? "it" : "them"}, so no save keeps ${one ? "it" : "them"}.`;
 }
 
-/** The prompt's sentences for the work at stake (not the model's edits), one per kind and reason. */
-export function atStakeSentences(work: UnappliedWork): string[] {
-  return [queuedChangesSentence(work.queuedChanges), ...work.refused.map(refusedSentence), draftedRowsSentence(work.runSheetRows), editedRowsSentence(work.runSheetEditedRows)].filter(Boolean);
+/** The sentences for the work at stake (not the model's edits), one per kind and reason: the prompt's
+ * (`inQuestion`, the default), or, for the toolbar's text with no question open, without any Cancel. */
+export function atStakeSentences(work: UnappliedWork, inQuestion = true): string[] {
+  return [queuedChangesSentence(work.queuedChanges), ...work.refused.map((group) => refusedSentence(group, inQuestion)), draftedRowsSentence(work.runSheetRows, inQuestion), editedRowsSentence(work.runSheetEditedRows)].filter(Boolean);
 }
 
 /** The toolbar's one-line form of what is at stake ("2 queued changes not in the model · 1 drafted row
@@ -198,12 +213,19 @@ export type UnsavedChangesPromptState = UnsavedChangesRequest & {
  * `not-confirmed`: Save first landed, but its reply did not confirm what it was to keep (the
  * model's edits, the queued changes), so that work stays at stake and nothing is closed or replaced.
  * `busy`: another project operation or prompt owns the session, so no prompt was shown.
- * `hand-over`: a change is still being added to the review queue (rule 2), so nothing started. */
-export type UnsavedChangesOutcome = "proceed" | "cancelled" | "not-saved" | "entered-during-save" | "not-confirmed" | "busy" | "hand-over";
+ * `hand-over`: a change is still being added to the review queue (rule 2), so nothing started.
+ * `entered-while-asked`: a change was submitted while the question was open; it waits at the gate (C1) and
+ * is queued once the question closes, so the command does not go on (nothing entered is lost unsaid). */
+export type UnsavedChangesOutcome = "proceed" | "cancelled" | "not-saved" | "entered-during-save" | "entered-while-asked" | "not-confirmed" | "not-kept" | "busy" | "hand-over";
+
+/** What Save first's save allows (C5, the session's `saveContinuation`): go on, or why not. `not-kept`: the
+ * write did not carry everything at stake when the person chose Save (a copy withdrew a batch), said in
+ * `detail`. */
+export type SaveContinuation = { proceed: true } | { proceed: false; outcome: "not-saved" | "entered-during-save" | "not-confirmed" | "not-kept"; detail?: string };
 
 /** What was at stake when the person decided: the working model (as the session identifies it
- * across a rename), whether it had unsaved edits, the queued changes at stake (by content, each
- * occurrence counted) and the run sheet's entered work. */
+ * across a rename), whether it had unsaved edits, the queued changes at stake (by registration: each
+ * single change's queue id and each batch member's registration key, C4) and the run sheet's entered work. */
 export type WorkStake = Readonly<{
   model: unknown;
   edited: boolean;
@@ -229,7 +251,7 @@ export function workEnteredSince(decided: WorkStake, now: WorkStake): boolean {
 }
 
 /** The guard's answer, with the stake the command compares at adoption. */
-export type UnsavedChangesDecision = Readonly<{ outcome: UnsavedChangesOutcome; stake: WorkStake }>;
+export type UnsavedChangesDecision = Readonly<{ outcome: UnsavedChangesOutcome; stake: WorkStake; detail?: string }>;
 
 export type QuitWhileBusyChoice = "wait" | "quit";
 
@@ -247,9 +269,38 @@ export type QuitWhileBusyRequest = {
 
 export const HAND_OVER_TITLE = "A change is still being added to the review queue";
 
-/** The quit-while-busy question while a change is still being added to the review queue (rule 2). */
+/** "quitting" / "closing the window": the verb's -ing form for the questions' sentences. */
+const again = (verb: string) => (verb === "quit" ? "quitting" : "closing the window");
+
+/** The quit-while-busy question while a change is still being added to the review queue (rule 2). It
+ * promises only what completion does: the question closes, and asking again asks about the change. */
 export function handOverQuitRequest(verb: string): QuitWhileBusyRequest {
-  return { verb, running: "Adding a change to the review queue", title: HAND_OVER_TITLE, detail: `It is not in the queue yet. Keep waiting to be asked about it once it is; if you ${verb} now, it is not added, and work not saved is lost.` };
+  return { verb, running: "Adding a change to the review queue", title: HAND_OVER_TITLE, detail: `It is not in the queue yet. If you keep waiting, this question closes once it is, and ${again(verb)} again asks about it. If you ${verb} now, it is not added, and work not saved is lost.` };
+}
+
+/** What a project operation is, for the words of the question asked while it runs (b). */
+export type ProjectOperationKind = "save" | "create" | "open" | "export" | "list" | "history" | "operation";
+
+/** The quit-while-busy question while a project operation runs, in words of that operation: the question
+ * closes when it ends (and asking again asks about what is at stake then). */
+export function projectOperationQuitRequest(kind: ProjectOperationKind, verb: string): QuitWhileBusyRequest {
+  const words: Record<ProjectOperationKind, { title: string; running: string; now: string }> = {
+    save: { title: "A save of the local project is still running", running: "The save", now: "the save may not finish" },
+    create: { title: "A new local project is still being saved", running: "The save", now: "the save may not finish" },
+    open: { title: "A project is still being opened", running: "The open", now: "the open stops" },
+    export: { title: "A file is still being written", running: "The file", now: "the file may not be written" },
+    list: { title: "The local projects are still being listed", running: "The list", now: "the list is not shown" },
+    history: { title: "A saved state or run is still being read or written", running: "It", now: "it may not finish" },
+    operation: { title: "A project operation is still running", running: "It", now: "it may not finish" }
+  };
+  const { title, running, now } = words[kind];
+  return { verb, running, title, detail: `${running} has not finished. If you keep waiting, this question closes when it ends, and ${again(verb)} again asks about what is at stake then. If you ${verb} now, ${now}, and work not saved is lost.` };
+}
+
+/** The question for a repeated quit while the save chosen for the first is running: completion goes on
+ * with the first quit when the save kept everything at stake, or says why not. */
+export function chosenSaveQuitRequest(verb: string): QuitWhileBusyRequest {
+  return { verb, running: "The save you chose", title: "The save you chose is still running", detail: `If you keep waiting, ${again(verb)} goes on once the save has kept everything at stake; if it does not, this question closes and the window says why. If you ${verb} now, the save may not finish, and work not saved is lost.` };
 }
 
 export type QuitWhileBusyPromptState = QuitWhileBusyRequest & {
@@ -263,16 +314,18 @@ export const HAND_OVER_BUSY = "a change is still being added to the review queue
 /** Why a guarded command did not go ahead. `kept` is what is at stake as the sentence is said (the
  * model's unsaved edits, the work not in the model): the sentence names only what is true of it, and
  * without it names only the working model. */
-export function unsavedChangesRefusal(outcome: Exclude<UnsavedChangesOutcome, "proceed">, refused: string, kept: { edited: boolean; unapplied: UnappliedWork } = { edited: false, unapplied: NO_UNAPPLIED_WORK }): string {
+export function unsavedChangesRefusal(outcome: Exclude<UnsavedChangesOutcome, "proceed">, refused: string, kept: { edited: boolean; unapplied: UnappliedWork } = { edited: false, unapplied: NO_UNAPPLIED_WORK }, detail?: string): string {
   if (outcome === "busy") return `${refused}: ${PROJECT_SESSION_BUSY}`;
   if (outcome === "hand-over") return `${refused}: ${HAND_OVER_BUSY}`;
   if (outcome === "entered-during-save") return `${refused}: work was entered while the save ran. It was kept, and nothing was closed or replaced.`;
+  if (outcome === "entered-while-asked") return `${refused}: a change was submitted while the question was open. It is added to the review queue now, and nothing was closed or replaced.`;
   const work = unappliedWorkPhrase(kept.unapplied);
   const what = kept.edited
     ? `the working model and its unsaved edits${work ? `, and ${work},` : ""} were kept.`
     : work ? `the working model and ${work} were kept.` : "the working model was kept.";
   if (outcome === "cancelled") return `${refused}: ${what}`;
   if (outcome === "not-confirmed") return `${refused}: the save's reply did not confirm everything it was to keep, so ${what}`;
+  if (outcome === "not-kept") return `${refused}: ${detail ?? "the save did not keep everything that was at stake"}; nothing was closed or replaced, and ${what}`;
   return `${refused}: the local project was not saved, so ${what}`;
 }
 
@@ -291,15 +344,17 @@ export function useUnsavedChangesGuard(deps: {
   /** True while another project operation or prompt owns the session: the
    * guard then shows no prompt (one prompt at a time). */
   projectSessionBusy: () => boolean;
-  /** Save Local Project's flow: null when no save landed; `verified` when the store's reply
-   * confirmed everything the save was to keep (the model's edits and the queued changes). */
-  saveLocalProject: () => Promise<{ verified: boolean } | null>;
+  /** Save Local Project's flow, then the one decision whether its continuation goes on (C5): given the
+   * stake when the person chose Save. */
+  saveLocalProject: (stake: WorkStake) => Promise<SaveContinuation>;
   /** The work entered and not yet applied, as it stands now. */
   unappliedWork?: () => UnappliedWork;
   /** What is at stake now (`WorkStake`). */
   captureStake: () => WorkStake;
   /** A change is still being added to the review queue (rule 2, `handOvers.ts`). */
   handOverInProgress?: () => boolean;
+  /** A submission waits at the closed gate (C1): entered work not yet in the queue. */
+  submissionWaiting?: () => boolean;
   /** Keeps the hand-over gate closed while a question is being decided: from the prompt's opening
    * until the command it decided has begun its own operation (rule 2). */
   holdGate?: () => () => void;
@@ -328,20 +383,24 @@ export function useUnsavedChangesGuard(deps: {
     return Boolean(depsRef.current.handOverInProgress?.()) || depsRef.current.modelEditedRef.current || hasUnappliedWork(unapplied());
   }
 
-  /** Whether work has been entered since the person decided (`stake`). */
+  /** Whether work has been entered since the person decided (`stake`), or a change is on its way into the
+   * queue: a replacing command reads this at its adoption, and adopts only when neither (C2). */
   function enteredSince(stake: WorkStake): boolean {
-    return workEnteredSince(stake, depsRef.current.captureStake());
+    return workEnteredSince(stake, depsRef.current.captureStake()) || Boolean(depsRef.current.handOverInProgress?.()) || Boolean(depsRef.current.submissionWaiting?.());
   }
 
   async function confirmReplacingEdits(request: UnsavedChangesRequest): Promise<UnsavedChangesDecision> {
     // Rule 2: a hand-over in progress makes the session busy, whatever is at stake.
     if (depsRef.current.handOverInProgress?.()) return { outcome: "hand-over", stake: depsRef.current.captureStake() };
-    if (!replacingNeedsConfirmation()) return { outcome: "proceed", stake: depsRef.current.captureStake() };
-    if (depsRef.current.projectSessionBusy()) return { outcome: "busy", stake: depsRef.current.captureStake() };
-    // Nothing is handed over while this question is open or being decided. The gate opens again a task
-    // after the decision returns, by when the command has taken its operation (or quit).
+    const needed = replacingNeedsConfirmation();
+    if (needed && depsRef.current.projectSessionBusy()) return { outcome: "busy", stake: depsRef.current.captureStake() };
+    // C2: the command owns the gate from its press, in every branch (the clean one too): nothing is handed
+    // over from here until the command has taken its own operation. The hold is taken synchronously in the
+    // press's turn and released a task after the decision returns, by when the command has taken its
+    // operation in the continuation of this await (or has stopped).
     const releaseGate = depsRef.current.holdGate?.() ?? (() => {});
     try {
+      if (!needed) return { outcome: "proceed", stake: depsRef.current.captureStake() };
       return await decide(request);
     } finally {
       setTimeout(releaseGate, 0);
@@ -349,7 +408,7 @@ export function useUnsavedChangesGuard(deps: {
   }
 
   async function decide(request: UnsavedChangesRequest): Promise<UnsavedChangesDecision> {
-    const { choice, stake } = await new Promise<{ choice: UnsavedChangesChoice; stake: WorkStake }>((resolve) => {
+    const { choice, stake, asked } = await new Promise<{ choice: UnsavedChangesChoice; stake: WorkStake; asked: boolean }>((resolve) => {
       const release = depsRef.current.holdModal();
       // Captured before the workspace turns inert, which drops its focus.
       const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -369,19 +428,20 @@ export function useUnsavedChangesGuard(deps: {
           release();
           setOpenPrompt(null);
           displayedStake.current = null;
-          resolve({ choice: picked, stake: now });
+          // A submission made while the question was open waits at the gate: it is entered work the
+          // question did not show, so neither Discard nor Save first goes on past it (C1).
+          resolve({ choice: picked, stake: now, asked: Boolean(depsRef.current.submissionWaiting?.()) });
         }
       });
     });
     if (choice === "cancel") return { outcome: "cancelled", stake };
-    if (choice === "discard") return { outcome: "proceed", stake };
-    const landed = await depsRef.current.saveLocalProject();
-    if (!landed) return { outcome: "not-saved", stake };
-    // Read again once the save has landed: the workspace accepted input while it ran.
-    if (enteredSince(stake)) return { outcome: "entered-during-save", stake };
-    // Decided from the save's own result, not from state set on render: a reply that did not confirm
-    // what the save was to keep (the model's edits included) keeps that work at stake.
-    if (!landed.verified) return { outcome: "not-confirmed", stake };
+    if (choice === "discard") return { outcome: asked ? "entered-while-asked" : "proceed", stake };
+    // C5: the save, then the one decision whether its continuation goes on (`saveContinuation`).
+    const after = await depsRef.current.saveLocalProject(stake);
+    // A submission waiting since the question (`asked`) is said as such, not as work entered during the
+    // save; a save that did not land, keep or confirm is said first.
+    if (asked && (after.proceed || after.outcome === "entered-during-save")) return { outcome: "entered-while-asked", stake };
+    if (!after.proceed) return { outcome: after.outcome, stake, ...(after.detail ? { detail: after.detail } : {}) };
     return { outcome: "proceed", stake };
   }
 

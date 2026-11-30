@@ -470,6 +470,38 @@
     await press("toolbar-run");
     return "Run pressed in the toolbar";
   }
+  // The solve's phases as the page shows them, timed from Run: the Solve panel's state before its job reports
+  // ("Starting"), each job event it lists (state and message, in the order listed), and the outcome line. Neither the
+  // panel nor the native job record it shows carries a time, so the clock is the page's own, read on every change of
+  // the document (a MutationObserver, which runs whether or not the page draws; a timer or an animation frame is
+  // slowed or stopped in a hidden page). Events listed in the same change are first seen together and cannot be told
+  // apart: such a phase reads 0.0 s.
+  function watchSolvePhases(startedAt) {
+    const seen = [];
+    const keys = new Set();
+    const note = (key, label) => { if (keys.has(key)) return; keys.add(key); seen.push({ label, at: Date.now() - startedAt }); };
+    const read = () => {
+      const panel = byTestId("solve-progress-panel");
+      if (!panel) return;
+      if (panel.getAttribute("data-state") === "starting") note("starting", "Starting");
+      [...panel.querySelectorAll('[data-testid="solve-progress-events"] li[data-event-id]')].forEach((item, index) =>
+        note(`event:${index}:${item.getAttribute("data-event-id")}`, item.textContent.replace(/\s+/g, " ").trim().slice(0, 100)));
+      if (byTestId("solve-progress-completed")) note("outcome", "the outcome");
+    };
+    const observer = new MutationObserver(read);
+    observer.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ["data-state"] });
+    read();
+    return () => { read(); observer.disconnect(); return seen; };
+  }
+  /** "(N s after Run: phase A a s, phase B b s, …)": each phase's time from its first sight to the next's. */
+  function phaseClock(totalMs, seen) {
+    const s = (ms) => (Math.round(ms / 100) / 10).toFixed(1);
+    const ending = seen.findIndex((phase) => phase.label === "the outcome");
+    const phases = [{ label: "Run pressed", at: 0 }, ...(ending >= 0 ? seen.slice(0, ending) : seen)];
+    const end = ending >= 0 ? seen[ending].at : totalMs;
+    const parts = phases.map((phase, index) => `${phase.label} ${s((index + 1 < phases.length ? phases[index + 1].at : end) - phase.at)} s`);
+    return `${s(totalMs)} s after Run: ${parts.join(", ")}${ending >= 0 ? "" : "; the outcome line was not seen"}`;
+  }
   async function awaitSolve() {
     const outcome = await waitFor("the solve's outcome", solveOutcome, T.solve);
     if (outcome.failed) throw new Error(outcome.failed);
@@ -976,8 +1008,17 @@
     let runAt = 0;
     // The saved project's name, read from the toolbar once it is saved: whichever stage shows, the toolbar names it.
     let savedName = null;
-    await journey.step("run", "Run pressed", async () => { runAt = Date.now(); return pressRun(); });
-    await journey.step("solved", "The solve, once it ended", async () => `${await awaitSolve()} (${Math.round((Date.now() - runAt) / 100) / 10} s after Run)`);
+    // The solve's phases, watched from the press of Run to the outcome (watchSolvePhases).
+    let phasesSeen = () => [];
+    await journey.step("run", "Run pressed", async () => { runAt = Date.now(); phasesSeen = watchSolvePhases(runAt); return pressRun(); });
+    await journey.step("solved", "The solve, once it ended", async () => {
+      try {
+        const outcome = await awaitSolve();
+        return `${outcome} (${phaseClock(Date.now() - runAt, phasesSeen())})`;
+      } finally {
+        phasesSeen();
+      }
+    });
     await journey.step("saved", "File > Save as New Local Project: the solved model saved as a local project, and the Project page's line about it", async () => {
       await closeOverlays();
       const before = projectMessage();

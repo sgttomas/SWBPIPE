@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from "react";
-import { useHandOver, FORM_CLOSED } from "../workspace/handOvers";
+import { useHandOver, FORM_CLOSED, NOT_QUEUED_SEE_REVIEW } from "../workspace/handOvers";
 import type { EntityRef, PreviewModel } from "../../types";
 import type { OperationBatch } from "../../services/operationBatchService";
 
 export type BatchFormProps = {
   model: PreviewModel;
   selection: EntityRef;
-  onQueueBatch: (batch: OperationBatch) => void;
+  onQueueBatch: (batch: OperationBatch) => void | Promise<unknown>;
   busy?: boolean;
   requestEpoch?: number;
 };
@@ -60,7 +60,9 @@ export function useBatchQueue(props: BatchFormProps, draft: unknown) {
           setFeedback("Preparation cancelled because the model, selection or draft changed. Review and queue again.");
           return;
         }
-        latest.current.props.onQueueBatch(batch);
+        // The sink's result is read: a refusal is never said as queued (its reason is beside the review queue).
+        const registered = await attempt.within(() => latest.current.props.onQueueBatch(batch));
+        if (registered === false) { attempt.notQueued(NOT_QUEUED_SEE_REVIEW, setFeedback); return; }
         setFeedback("Batch queued for validation and review. No model changes applied.");
       } catch (error) {
         // A preparation the person cancelled says nothing more; any other failure is said, in the form or, once

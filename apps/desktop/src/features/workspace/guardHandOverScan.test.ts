@@ -11,7 +11,7 @@ import { describe, expect, it } from "vitest";
 // What it finds: in every source file under src (tests excepted), a call to a queue handler (a callee named
 // on…Queue…/handleQueue…, such as onQueueIntent, onQueueBatch, handleQueueOperationBatch, or registerBatch
 // or queueBatch, called bare or as a property) that some await in the same function precedes, and that is
-// not inside the callback given to handOver(…) or handingOver(…), nor in a named function the file passes to
+// not inside the callback given to handOver(…), nor in a named function the file passes to
 // handOver(…) and references nowhere else.
 // What it cannot find: a handler passed or called under another name (an alias, a prop renamed `submit`); a
 // wait written as a promise chain (.then) rather than await; an await in a caller before it calls a helper
@@ -19,7 +19,7 @@ import { describe, expect, it } from "vitest";
 // timer or event callback. Reviews of a new producer still ask whether it declares its work in hand.
 
 const QUEUE_HANDLER = /^(on[A-Za-z]*Queue[A-Za-z]*|handleQueue[A-Za-z]*|registerBatch|queueBatch)$/;
-const HAND_OVER = new Set(["handOver", "handingOver"]);
+const HAND_OVER = new Set(["handOver"]);
 // The session registers what it is handed (`registerOperationBatch` accounts for itself, nested in the
 // producer's hand-over or begun at its own gate), and the agent's proposal is accounted by `BeginHandOver`.
 const ACCOUNTED_ELSEWHERE = new Set(["features/workspace/workspaceSession.ts", "features/workspace/handOvers.ts", "services/embeddedAgentSession.ts"]);

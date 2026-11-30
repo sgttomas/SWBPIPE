@@ -156,7 +156,7 @@ export function ProjectUnitsSection(props: ProjectUnitsSectionProps) {
           setError(`${intent.change.field_label} to ${symbol} was refused by the operation engine; nothing was queued.`);
           return;
         }
-        current.onQueueIntent(intent);
+        attempt.within(() => current.onQueueIntent(intent));
         setNotice(`${intent.change.field_label} to ${symbol} checked by the operation engine and queued for Review/Apply.`);
       } catch (caught) {
         attempt.notQueued(caught instanceof Error ? caught.message : String(caught), setError);

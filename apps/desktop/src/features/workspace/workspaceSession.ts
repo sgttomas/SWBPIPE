@@ -224,10 +224,10 @@ import {
 } from "./projectPersistenceIntegrity";
 import { modelHashClaimMatches, persistenceHashesMatch } from "./savedModelBasis";
 import { useModelStateHistory, type LandedProjectSave, type ProjectBinding } from "../history/useModelStateHistory";
-import { atStakeSentences, atStakeShort, handOverQuitRequest, savedWorkSentence, withdrawnSentence, unappliedWorkPhrase, unsavedChangesRefusal, useUnsavedChangesGuard, workEnteredRefusal, workEnteredSince, type SavedQueue, type UnappliedWork, type WorkStake } from "../project-storage/unsavedChangesGuard";
+import { atStakeSentences, atStakeShort, chosenSaveQuitRequest, handOverQuitRequest, projectOperationQuitRequest, savedWorkSentence, withdrawnSentence, unappliedWorkPhrase, unsavedChangesRefusal, useUnsavedChangesGuard, workEnteredRefusal, workEnteredSince, type EngineStanding, type ProjectOperationKind, type SaveContinuation, type SavedQueue, type UnappliedWork, type UnsavedChangesOutcome, type WorkStake } from "../project-storage/unsavedChangesGuard";
 import { NO_RUN_SHEET_WORK, type RunSheetWork } from "../model-tree/runSheet/runSheetLedger";
 import { recordContentKey, requeueRefusal, requeueStoredRecord } from "./storedRecordRequeue";
-import { createHandOvers, type HandOvers } from "./handOvers";
+import { createHandOvers, type HandOverToken, type HandOvers } from "./handOvers";
 import { openAutosaveSource, useAutosave } from "../autosave";
 import { createModalHolds, type ModalHolds } from "../project-storage/modalHolds";
 import { packagedComparisonForRun, withinRunBusyReason, type WithinRunPair } from "../comparison/withinRunComparison";
@@ -579,9 +579,12 @@ export function useWorkspaceSession() {
   const handOversRef = useRef<HandOvers | null>(null);
   // Questions being decided (the guard's prompt, until the command it decided has begun).
   const decidingRef = useRef(0);
-  // What became of work in hand whose form has gone is said beside the review queue (`useHandOver`).
+  // What became of work in hand whose form is not shown is said beside the review queue (`useHandOver`), in
+  // the project session it was raised in and in no other.
   const reportHandOverRef = useRef<(message: string) => void>(() => {});
-  if (!handOversRef.current) handOversRef.current = createHandOvers(() => decidingRef.current > 0 || projectSessionBusy(), (message) => reportHandOverRef.current(message));
+  if (!handOversRef.current) handOversRef.current = createHandOvers(() => decidingRef.current > 0 || projectSessionBusy(),
+    (message, generation) => { if (generation === projectSessionGenerationRef.current) reportHandOverRef.current(message); },
+    () => projectSessionGenerationRef.current);
   const handOvers = handOversRef as MutableRefObject<HandOvers>;
   // The open "Units at creation" dialog (W-17 §3), if a blank project is waiting
   // for its units. It is modal in the same way as the replace prompt.
@@ -637,6 +640,16 @@ export function useWorkspaceSession() {
   renderedEdited.current = modelEdited;
   const renderedModel = useRef(model);
   renderedModel.current = model;
+  // Rule b, words follow state: a sentence about the work at stake is composed once the session has rendered what
+  // has just changed (a copy just adopted is saved; `modelEditedRef` counts a model published since the last render
+  // as edited until that render decides, which is right for asking and wrong for telling).
+  const [, setRenderTick] = useState(0);
+  const renderWaiters = useRef<Array<() => void>>([]);
+  useEffect(() => {
+    if (renderWaiters.current.length === 0) return;
+    for (const resolve of renderWaiters.current.splice(0)) resolve();
+  });
+  const afterRender = () => new Promise<void>((resolve) => { renderWaiters.current.push(resolve); setRenderTick((tick) => tick + 1); });
   const modelEditedRef = useMemo<MutableRefObject<boolean>>(() => ({
     get current() { return renderedEdited.current || currentModel.current !== renderedModel.current; },
     set current(_ignored: boolean) { /* derived; set by rendering */ }
@@ -654,25 +667,25 @@ export function useWorkspaceSession() {
   // The live queue (single changes, and the members of batches not withdrawn) is read from its cells as
   // last set (`operationsSessionState.ts`, `useLiveState`), not as last rendered: a change queued in the
   // same turn as a quit, a reload or a replacing command is at stake at once.
-  // Save as a new project: the renamed model and its hash, for which the queued batches are kept live
-  // (re-registered on it) when the rename publishes a model revision; and the batches it could not
-  // keep live (a generated plan bound to the old model's hash), for the save's sentence.
-  const renameRebase = useRef<{ to: PreviewModel; hash: ModelHashEvidence } | null>(null);
-  const renameWithdrawn = useRef<{ model: PreviewModel; ids: string[] } | null>(null);
-  /** The queued batches a write of `model` carries: those not withdrawn, and none the rename that made
-   * `model` withdraws (decided at the rename, before its revision retires them). */
-  function writtenBatches(model: PreviewModel): QueuedBatch[] {
-    const withdrawing = new Set(renameWithdrawn.current?.model === model ? renameWithdrawn.current.ids : []);
-    return queuedBatchesLive.current.filter((entry) => !entry.retired && !withdrawing.has(entry.batch.batch_id));
+  // Save as a new project, once its copy's write is verified (C3): the renamed model, its hash and the
+  // registration keys of the batches kept live on it (re-registered when the rename publishes a model
+  // revision); every other live batch is withdrawn.
+  const renameRebase = useRef<{ to: PreviewModel; hash: ModelHashEvidence; keep: ReadonlySet<string> } | null>(null);
+  /** The queued batches a save in place carries: every batch not withdrawn. */
+  function writtenBatches(): QueuedBatch[] {
+    return queuedBatchesLive.current.filter((entry) => !entry.retired);
   }
-  /** The batches the rename of `model` withdrew, said once, by the save of that renamed model. */
-  function takeRenameWithdrawn(model: PreviewModel): string[] {
-    const taken = renameWithdrawn.current;
-    renameWithdrawn.current = null;
-    return taken && taken.model === model ? taken.ids : [];
+  /** The live queue by registration (C4): each single change by the session's own queue_id and each member
+   * of a live batch by its registration key and position. An id a person or a file supplied (a batch_id,
+   * an operation_id) is a label only. */
+  function liveRegistrations(intents: readonly EditorOperationIntent[] = editorIntentsLive.current, batches: readonly QueuedBatch[] = queuedBatchesLive.current): { id: string; record: unknown }[] {
+    return [
+      ...intents.map((intent) => ({ id: `intent:${intent.queue_id ?? intent.operation_id}`, record: intent as unknown })),
+      ...batches.filter((entry) => !entry.retired).flatMap((entry) => (entry.batch.operations as unknown[]).map((record, index) => ({ id: `batch:${entry.key}#${index}`, record })))
+    ];
   }
   const refusalCache = useRef(new Map<string, string | null>());
-  type QueueRecordStatus = { key: string; refusal: string | null };
+  type QueueRecordStatus = { key: string; refusal: string | null; standing?: EngineStanding };
   function statusesOf(records: readonly unknown[]): QueueRecordStatus[] {
     return records.map((record) => {
       const key = recordContentKey(record);
@@ -680,17 +693,32 @@ export function useWorkspaceSession() {
       return { key, refusal: refusalCache.current.get(key)! };
     });
   }
-  /** The live queue's records, each with the reopen's refusal, if any. */
+  /** The live queue's records by registration, each with the reopen's refusal, if any, and the operation
+   * engine's last word on it (what the prompt's remedy follows). */
   function queueStatus(): QueueRecordStatus[] {
-    return statusesOf(carriedQueueRecords(editorIntentsLive.current, queuedBatchesLive.current));
+    return liveRegistrations().map(({ id, record }) => ({ ...statusesOf([record])[0], standing: engineStanding(id) }));
+  }
+  /** The operation engine's last word on a queued registration: passed, refused, or not checked. */
+  function engineStanding(id: string): EngineStanding {
+    if (id.startsWith("intent:")) {
+      const outcome = operationOutcomes[id.slice("intent:".length)];
+      if (!outcome) return "unknown";
+      const refused = outcome.diagnostics?.some((item) => item.severity === "blocking" || item.severity === "error") || Object.values(outcome.validation ?? {}).some((value) => /blocked|failed|refused/.test(String(value)));
+      return refused ? "refused" : "passed";
+    }
+    const key = id.slice("batch:".length).replace(/#\d+$/, "");
+    const outcome = batchOutcomes[key];
+    if (!outcome) return "unknown";
+    return outcome.validation.batch_validation_status === "passed" && outcome.validation.schema_validation === "passed" ? "passed" : "refused";
   }
   function groupRefused(statuses: readonly QueueRecordStatus[]) {
-    const groups = new Map<string, { reason: string; count: number }>();
+    const groups = new Map<string, { reason: string; count: number; standing?: EngineStanding }>();
     for (const status of statuses) {
       if (status.refusal === null) continue;
-      const group = groups.get(status.refusal) ?? { reason: status.refusal, count: 0 };
+      const groupKey = `${status.refusal}\u0000${status.standing ?? ""}`;
+      const group = groups.get(groupKey) ?? { reason: status.refusal, count: 0, ...(status.standing ? { standing: status.standing } : {}) };
       group.count += 1;
-      groups.set(status.refusal, group);
+      groups.set(groupKey, group);
     }
     return [...groups.values()];
   }
@@ -717,10 +745,10 @@ export function useWorkspaceSession() {
    *   is verified, which confirms this write's stored model hash.
    * - `envelope_basis_kept` (stored_save.rs run_save) asserts only that the payload this request staged
    *   from what it sent has the hash of the basis payload this request named, so the basis's stored
-   *   evidence was reused; the intents written are this request's either way. A kept reply is read as
-   *   any native reply, and is not confirmed when the payload hash it reports is not the named basis's
-   *   (a reply that contradicts its own flag). */
-  function thisWriteConfirmed(reply: LocalProjectEnvelope & { native?: NativeProjectSave }, sent: readonly unknown[], verified: boolean, namedBasisPayload: string | null): boolean {
+   *   evidence was reused. A kept reply is not confirmed when the payload hash it reports is not the named
+   *   basis's (a reply that contradicts its own flag), nor when this request carried a queued change: the
+   *   basis it kept held none of them, so it confirms nothing this request added (C5). */
+  function thisWriteConfirmed(reply: LocalProjectEnvelope & { native?: NativeProjectSave }, sent: readonly unknown[], verified: boolean, namedBasisPayload: string | null, carriedCount: number): boolean {
     // The model first: `verified` is this write's model and envelope checks (the stored model hash is
     // this request's). Nothing about the records is read from a reply whose model is not confirmed.
     if (!verified) return false;
@@ -731,6 +759,9 @@ export function useWorkspaceSession() {
         if (restored !== undefined && restored !== null) {
           if (typeof restored !== "object" || typeof restored.envelope_basis_kept !== "boolean" || typeof restored.envelope_payload_hash !== "string") return false;
           if (restored.envelope_basis_kept && restored.envelope_payload_hash !== namedBasisPayload) return false;
+          // A reply that kept the earlier envelope confirms nothing this request added: the named basis held
+          // no queued change of this session's, so a request that carried one cannot have kept it.
+          if (restored.envelope_basis_kept && carriedCount > 0) return false;
         }
         return true;
       }
@@ -766,8 +797,35 @@ export function useWorkspaceSession() {
     while (identity && renamedModels.current.has(identity)) identity = renamedModels.current.get(identity)!;
     return identity;
   }
+  /** What is at stake now; the queued part by registration (C4), so a change removed and an identical one
+   * queued is work entered. */
   function captureStake(): WorkStake {
-    return { model: workingModelIdentity(), edited: modelEditedRef.current, queued: queueStatus().map((status) => status.key), sheet: new Set(runSheetWorkRef.current().items) };
+    return { model: workingModelIdentity(), edited: modelEditedRef.current, queued: liveRegistrations().map((registration) => registration.id), sheet: new Set(runSheetWorkRef.current().items) };
+  }
+  /** C5: the one place a save's continuation (Save, then quit, close, open or create) is decided. It goes
+   * on only when the save landed, its reply was verified and confirmed, no work was entered since the
+   * person chose Save, and the write carried every registration that was at stake when the person chose
+   * it (a copy's withdrawn batch, or anything omitted, stops it, and the reason says what was not kept). */
+  /** Why a guarded command did not go ahead, said once the session has rendered what the guard and its save did
+   * (rule b): the work kept, as it then stands. */
+  function sayRefusal(outcome: Exclude<UnsavedChangesOutcome, "proceed">, refused: string, detail?: string) {
+    void afterRender().then(() => setProjectMessage(unsavedChangesRefusal(outcome, refused, { edited: modelEditedRef.current, unapplied: unappliedWork() }, detail)));
+  }
+  function saveContinuation(stake: WorkStake, landed: LandedProjectSave | null): SaveContinuation {
+    if (!landed) return { proceed: false, outcome: "not-saved" };
+    // The one adoption check (C2, the guard's `enteredSince`): work entered since, a hand-over in progress, or a
+    // submission waiting at the gate (C1), pressed while the save ran and not yet queued.
+    if (enteredSince(stake)) return { proceed: false, outcome: "entered-during-save" };
+    const missing = stake.queued.filter((id) => !landed.written?.has(id));
+    if (missing.length > 0) {
+      const withdrawn = landed.withdrawn ?? [];
+      const detail = withdrawn.length > 0
+        ? `the save withdrew queued batch${withdrawn.length === 1 ? "" : "es"} ${withdrawn.join(", ")}, prepared on the old project's model`
+        : `${missing.length} queued change${missing.length === 1 ? " was" : "s were"} not in that save`;
+      return { proceed: false, outcome: "not-kept", detail };
+    }
+    if (!landed.verified) return { proceed: false, outcome: "not-confirmed" };
+    return { proceed: true };
   }
   /** What a write carried of the queue, taken from the value it wrote (`combinedContext`'s source). */
   function carriedQueueRecords(intents: readonly EditorOperationIntent[], batches: readonly QueuedBatch[]): unknown[] {
@@ -2175,7 +2233,33 @@ export function useWorkspaceSession() {
     }
   }
 
-  function handleQueueEditorIntent(intent: EditorOperationIntent) {
+  /** One of the queue's two sinks (C1): a single change joins the queue here and nowhere else. It is
+   * inserted at once when the gate is open or when it is called within a live hand-over (a form's own,
+   * `attempt.within`). Pressed while the gate is closed (a project operation running), it is held as work
+   * in hand and inserted when the gate opens; it is refused, with its reason said beside the review queue,
+   * only if another project replaced the one it was prepared in meanwhile. Returns "queued" or "held". */
+  function handleQueueEditorIntent(intent: EditorOperationIntent): "queued" | "held" {
+    const within = handOvers.current.ambient();
+    if ((within && handOvers.current.live(within)) || !handOvers.current.blocked()) {
+      insertEditorIntent(intent);
+      return "queued";
+    }
+    const generation = projectSessionGenerationRef.current;
+    const held = structuredClone(intent);
+    void handOvers.current.begin().then((end) => {
+      try {
+        if (generation !== projectSessionGenerationRef.current) {
+          setOperationMessage(`Not queued: ${held.change?.field_label ?? held.operation_id}: another project replaced the one it was prepared in while it waited; prepare it again.`);
+          return;
+        }
+        insertEditorIntent(held);
+      } finally {
+        end();
+      }
+    });
+    return "held";
+  }
+  function insertEditorIntent(intent: EditorOperationIntent) {
     intentSequence.current += 1;
     setEditorIntents((current) => [
       {
@@ -2207,7 +2291,7 @@ export function useWorkspaceSession() {
     const end = handOvers.current.tryBegin() ?? await handOvers.current.begin();
     let key: string | null = null;
     try {
-      key = await registerOperationBatch({ batch_id: `queued-changes-${++batchSequence.current}`, operations: moving.map((intent) => structuredClone(intent)) });
+      key = await registerOperationBatch({ batch_id: `queued-changes-${++batchSequence.current}`, operations: moving.map((intent) => structuredClone(intent)) }, { within: end });
       if (!key) return;
       const moved = new Set(moving.map(intentKey));
       setEditorIntents((current) => current.filter((intent) => !moved.has(intentKey(intent))));
@@ -2268,7 +2352,7 @@ export function useWorkspaceSession() {
     const retired = new Map<string, string>();
     for (const registration of stale) {
       const { entry } = registration;
-      if (rebase && !bindsSourceModelHash(entry.batch)) {
+      if (rebase && rebase.keep.has(entry.key)) {
         // Kept live on the renamed model: the same document but for its project identity. Its
         // validation is read again (the basis hash names the identity), as for any new basis.
         const live = deepFreeze({ ...entry, basisModel: clonePreviewModel(rebase.to), basisHash: rebase.hash, basisRevision: modelRevision.current }) as QueuedBatch;
@@ -2300,13 +2384,14 @@ export function useWorkspaceSession() {
     return () => { retained.status = event.type === "withdrawn" ? "withdrawn" : "unknown"; };
   }), [sessionEvents]);
 
-  /** Whether the batch was registered for review (false where registration refused it). */
+  /** Whether the batch was registered for review (false where registration refused it; the reason is said
+   * beside the review queue). Within a producer's hand-over (`attempt.within`) it nests in it. */
   async function handleQueueOperationBatch(batch: OperationBatch, options: { importContext?: ImportContext; precondition?: BatchPrecondition } = {}): Promise<boolean> {
-    const registered = await registerOperationBatch(batch, {
+    const registered = await registerBatch(batch, {
       ...(options.importContext ? { importContext: options.importContext } : {}),
       ...(options.precondition ? { precondition: options.precondition } : {})
     });
-    return registered !== null;
+    return "key" in registered;
   }
 
   /** Requeue a stored record with its author re-derived host-side (DEL-16-03).
@@ -2317,42 +2402,43 @@ export function useWorkspaceSession() {
     // the same rule to say which queued changes a save keeps to queue again.
     const result = requeueStoredRecord(intent, index);
     if ("refused" in result) { setBatchMessage(`Record could not be requeued: ${result.refused}`); return result.refused; }
-    await registerOperationBatch(result.batch);
-    return null;
+    const registered = await registerBatch(result.batch);
+    return "refused" in registered ? registered.refused : null;
   }
 
   /** Queue a batch and return its registration key, or null when it was not registered.
    * `reveal: false` (the run sheet, §5.1) leaves the section and focus where they are.
    * `precondition`, made only by the host's own code, is kept beside the registration in this session and asked at
    * the final Apply (`handleRunOperationBatch`); it is in no batch document, receipt, history or stored record. */
-  async function registerOperationBatch(batch: OperationBatch, options: { reveal?: boolean; agentContext?: AgentContext; importContext?: ImportContext; precondition?: BatchPrecondition } = {}): Promise<string | null> {
+  /** The queue's other sink (C1): every batch joins the queue here and nowhere else, and the result says
+   * which: the registration's key, or the reason it was refused (also said beside the review queue). It
+   * inserts only inside a live hand-over: the producer's own, named explicitly (`within`, or the hand-over
+   * the call runs within, `handOvers.ambient()`, read here before any await), or one this call begins at
+   * the gate. Only a changed model, queue or project refuses a registration; a selection never does. */
+  async function registerBatch(batch: OperationBatch, options: { reveal?: boolean; agentContext?: AgentContext; importContext?: ImportContext; precondition?: BatchPrecondition; within?: HandOverToken | null } = {}): Promise<{ key: string } | { refused: string }> {
+    const refuse = (reason: string) => { setBatchMessage(reason); return { refused: reason }; };
     // Offline intake (the only producer passing importContext) never registers a write of a support's hanger
     // selection, read by the batch's structure; the host's own features and an agent's proposals register as before.
-    if (options.importContext && writesSupportHangerSelection(batch)) {
-      setBatchMessage(SUPPORT_HANGER_WRITE_REFUSED_TEXT);
-      return null;
-    }
+    if (options.importContext && writesSupportHangerSelection(batch)) return refuse(SUPPORT_HANGER_WRITE_REFUSED_TEXT);
+    const named = options.within ?? handOvers.current.ambient();
+    const within = named && handOvers.current.live(named) ? named : null;
     const submitted = structuredClone(batch);
     // Prepared on the model as it is now: a batch never registers on a model that replaced it.
     const working = currentModel.current;
-    if (!working) return null;
+    if (!working) return refuse("Batch could not be queued: no model is open.");
     const revision = modelRevision.current;
-    const epoch = requestEpochRef.current;
+    const generation = projectSessionGenerationRef.current;
     const queueEpoch = batchQueueEpoch.current;
-    // A hand-over from the submission until the queue holds the batch (rule 2): it waits at the gate
-    // unless it is part of a hand-over already begun (the run sheet's Queue rows, an agent's proposal, a
-    // batch built from single changes), during which no question can open.
-    const nested = { gate: !handOvers.current.active() };
-    const end = handOvers.current.tryBegin(nested) ?? await handOvers.current.begin(nested);
-    if (currentModel.current !== working || revision !== modelRevision.current || queueEpoch !== batchQueueEpoch.current) {
-      end();
-      setBatchMessage("The model changed while this batch waited to be queued; nothing was queued. Prepare it again.");
-      return null;
-    }
-    const basisModel = clonePreviewModel(working);
+    // A hand-over from the submission until the queue holds the batch (rule 2): the producer's own, or one
+    // begun here at the gate (in this turn when the gate is open).
+    const end = within ? null : handOvers.current.tryBegin() ?? await handOvers.current.begin();
+    const changed = () => generation !== projectSessionGenerationRef.current || revision !== modelRevision.current || queueEpoch !== batchQueueEpoch.current;
+    const changedReason = "Batch not queued: the model or the queue changed while it was being queued; prepare it again.";
     try {
+      if (currentModel.current !== working || changed()) return refuse(changedReason);
+      const basisModel = clonePreviewModel(working);
       const basisHash = await computeModelHash(basisModel);
-      if (revision !== modelRevision.current || epoch !== requestEpochRef.current || queueEpoch !== batchQueueEpoch.current) return null;
+      if (changed()) return refuse(changedReason);
       if (!basisHash) throw new Error("The current model hash is unavailable.");
       const key = `operation-batch-${++batchSequence.current}`;
       // W-10: derived centrally from the batch contents, whatever its producer
@@ -2373,15 +2459,17 @@ export function useWorkspaceSession() {
         setToolkitFocus({ testId: "", elementId: "batch-review" });
       }
       sessionEvents.emit({ type: "queued", batchId: submitted.batch_id, key, basisRevision: revision, basisHash: basisHash.value });
-      return key;
+      return { key };
     } catch (error) {
-      if (revision === modelRevision.current && epoch === requestEpochRef.current) {
-        setBatchMessage(`Batch could not be queued: ${nativeFailureText(error)}`);
-      }
-      return null;
+      return refuse(`Batch could not be queued: ${nativeFailureText(error)}`);
     } finally {
-      end();
+      end?.();
     }
+  }
+  /** `registerBatch`, for the callers that read only the key (null where it was refused, and said). */
+  async function registerOperationBatch(batch: OperationBatch, options: Parameters<typeof registerBatch>[1] = {}): Promise<string | null> {
+    const result = await registerBatch(batch, options);
+    return "key" in result ? result.key : null;
   }
 
   async function handleRunOperationBatch(requested: QueuedBatch, apply: boolean) {
@@ -3500,10 +3588,15 @@ export function useWorkspaceSession() {
     setProjectEnvelopeHashIntegrity(deriveProjectEnvelopeHashIntegrity(envelope.project_envelope_hash ?? null, envelopeHash, payloadRef, source, observedAt, responseValid));
   }
 
-  function acquireProjectOperation(): symbol | null {
+  // What the running project operation is (for the words of the quit-while-busy question, b), and who is
+  // told when it ends.
+  const projectOperationKind = useRef<ProjectOperationKind>("operation");
+  const projectOperationEnded = useRef(new Set<() => void>());
+  function acquireProjectOperation(kind: ProjectOperationKind = "operation"): symbol | null {
     if (projectOperationOwner.current !== null) return null;
     const owner = Symbol("project operation");
     projectOperationOwner.current = owner;
+    projectOperationKind.current = kind;
     setProjectBusy(true);
     return owner;
   }
@@ -3513,6 +3606,7 @@ export function useWorkspaceSession() {
     projectOperationOwner.current = null;
     setProjectBusy(false);
     handOvers.current.gateChanged();
+    for (const listener of [...projectOperationEnded.current]) listener();
   }
 
   /** HELP_HUMAN rulings (2026-10-10): the app never silently replaces a stored
@@ -3545,18 +3639,23 @@ export function useWorkspaceSession() {
         // Captured before the workspace turns inert, which drops its focus.
         const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
         // Said before the person chooses: Save as a new project withdraws a generated plan bound to this model.
-        const withdraws = () => queuedBatchesLive.current.filter((entry) => !entry.retired && bindsSourceModelHash(entry.batch)).map((entry) => entry.batch.batch_id);
-        const show = (shown: string[]) => setReplaceProjectPrompt({
+        // Compared by registration key (C4); a batch_id is only what the dialog shows.
+        const withdraws = () => queuedBatchesLive.current.filter((entry) => !entry.retired && bindsSourceModelHash(entry.batch));
+        const show = (shown: readonly QueuedBatch[]) => setReplaceProjectPrompt({
           kind, existing, stale, opener, note: replaceRemovesStoredProposal(requestModel),
-          saveAsNewWithdraws: shown,
+          saveAsNewWithdraws: shown.map((entry) => entry.batch.batch_id),
           choose: (picked) => {
             // A backstop to the gate (rule 2): Save as a new project is taken only for the withdrawals the
             // dialog showed; with another to say, the dialog says it and stays open.
             const now = withdraws();
-            if (picked === "save-as-new" && now.some((id) => !shown.includes(id))) { show(now); return; }
+            const shownKeys = new Set(shown.map((entry) => entry.key));
+            if (picked === "save-as-new" && now.some((entry) => !shownKeys.has(entry.key))) { show(now); return; }
             release(); setReplaceProjectPrompt(null); resolve(picked);
           }
         });
+        // One question at a time (a): the operation's own question takes the window; a quit-while-busy question
+        // waiting on this same operation closes as Keep waiting.
+        dismissQuitWhileBusy();
         show(withdraws());
       });
       if (choice === "cancel") return { outcome: "kept", existing };
@@ -3593,21 +3692,62 @@ export function useWorkspaceSession() {
     return renamed;
   }
 
-  function adoptSavedAsNewModel(renamed: PreviewModel, renamedHash: ModelHashEvidence | null) {
+  /** "Save as a new project" chosen at a storage conflict: the copy to write, decided before it is written
+   * (C3, C4). `keep` and `withdraw` are registration keys of the live batches: the copy carries those it
+   * keeps; a batch bound to the source model's hash is withdrawn (labelled by its batch_id). `stake` is
+   * what was at stake when the copy was chosen: work entered after it keeps the session on its source. */
+  type CopyRequest = Readonly<{ source: PreviewModel; renamed: PreviewModel; renamedHash: ModelHashEvidence; keep: ReadonlySet<string>; withdraw: readonly { key: string; label: string }[]; stake: WorkStake }>;
+  /** Prepares the copy under the operation that owns the session; null (said) when it cannot be: its
+   * model hash cannot be computed (a null hash never selects anything for withdrawal), or the working model
+   * or project changed meanwhile (a selection never stops it). Nothing in the session changes here. */
+  async function prepareCopy(source: PreviewModel, renamed: PreviewModel, kind: "save" | "create", stillPrepared: () => boolean): Promise<CopyRequest | null> {
+    const refused = kind === "save" ? "Not saved as a new project" : "Not created as a new project";
+    let renamedHash: ModelHashEvidence | null = null;
+    try {
+      renamedHash = await computeModelHash(renamed);
+    } catch {
+      renamedHash = null;
+    }
+    if (!renamedHash) {
+      setProjectMessage(`${refused}: the copy's model hash could not be computed, so nothing was written and nothing in this session changed. Save again.`);
+      setProjectOperation(`${kind}_as_new_failed`);
+      return null;
+    }
+    if (!stillPrepared()) {
+      setProjectMessage(`${refused}: the working model changed while the copy was being prepared, so nothing was written and nothing in this session changed. Save again.`);
+      setProjectOperation(`${kind}_superseded`);
+      return null;
+    }
+    const live = queuedBatchesLive.current.filter((entry) => !entry.retired);
+    return {
+      source, renamed, renamedHash,
+      keep: new Set(live.filter((entry) => !bindsSourceModelHash(entry.batch)).map((entry) => entry.key)),
+      withdraw: live.filter((entry) => bindsSourceModelHash(entry.batch)).map((entry) => ({ key: entry.key, label: entry.batch.batch_id })),
+      stake: captureStake()
+    };
+  }
+  /** A copy written but not adopted (C3): it stands in the store, and the session stays on its source. */
+  function copyNotAdoptedMessage(name: string, id: string, why: "entered" | "unconfirmed"): string {
+    return why === "entered"
+      ? `Saved a copy as a new local project, "${name}" (${id}), but this session did not switch to it: work was entered while it was written. The working model and that work were kept here; the copy is in File > Open Local Project….`
+      : `A copy was written as a new local project, "${name}" (${id}), but its reply did not confirm what it was to keep, so this session did not switch to it; the working model was kept.`;
+  }
+
+  /** The copy's verified write is adopted (C3): the session becomes the copy, the batches it kept are
+   * re-registered on it and the ones it withdrew are retired, by registration key (C4). */
+  function adoptSavedAsNewModel(copy: CopyRequest) {
+    const renamed = copy.renamed;
     const previous = currentModel.current;
     // The copy is the session's project now: a library-reference check in flight for the
     // old id publishes nothing, and the copy's own checks begin.
     setActiveLibraryRefProject(renamed.project.id);
-    // The queued batches are the same work on the same document: they are re-registered on the renamed
-    // model when its revision retires the old basis (`retireStaleBatchRegistrations`).
-    renameRebase.current = renamedHash ? { to: renamed, hash: renamedHash } : null;
-    // What the rename cannot keep live is known now, for the save's sentence, whenever its revision
-    // retires them: a batch bound to the old model's hash (or every batch, if the renamed model's hash
-    // could not be computed).
-    renameWithdrawn.current = { model: renamed, ids: [...batchRegistrations.current.values()]
-      .filter(({ entry }) => !renamedHash || bindsSourceModelHash(entry.batch))
-      .map(({ entry }) => entry.batch.batch_id) };
+    // The kept batches are the same work on the same document: they are re-registered on the renamed
+    // model when its revision retires the old basis (`retireStaleBatchRegistrations`); the others retire.
+    renameRebase.current = { to: renamed, hash: copy.renamedHash, keep: copy.keep };
     commitModel(renamed);
+    // Issue 519 / C3: the unadmitted stored proposal is the source project's, in its store; the session's project is
+    // now the copy, which does not carry it, so the notice ends here (a copy not adopted leaves it standing).
+    unadmittedStoredProposal.current = null;
     // The same work under a new id: a decision taken before the rename still holds.
     if (previous) renamedModels.current.set(renamed, previous);
     storedBaseRef.current = null;
@@ -3628,7 +3768,6 @@ export function useWorkspaceSession() {
     setSolveJob(initialSolveJob());
   }
 
-  const SAVE_AS_NEW_SUPERSEDED = "Not saved: the session changed while the replace prompt was open; nothing was written.";
   /** A New Blank whose create landed after the model on screen changed is stored but
    * not opened; the session keeps the changed model and the stored blank is kept. */
   const NEW_BLANK_SUPERSEDED = "NEW-BLANK-SUPERSEDED";
@@ -3643,35 +3782,36 @@ export function useWorkspaceSession() {
   /** `saveAsNew`: the renamed document after the user chose Save as a new
    * project. The session already holds it; the run solved under the old
    * identity is not written under the new one. */
-  async function createProject(saveAsNew: PreviewModel | null) {
+  async function createProject(copy: CopyRequest | null, heldOwner: symbol | null = null) {
     if (!currentModel.current) return;
-    const owner = acquireProjectOperation();
+    const owner = heldOwner ?? acquireProjectOperation("create");
     if (!owner) return;
     // Issue 519: the status line's publications when this write began, so that a late outcome never
     // hides a newer one.
     const publicationsAtStart = projectMessagePublications.current;
     const request = ++projectRequest.current;
     let epoch = requestEpochRef.current;
-    // Save as a new project follows the session's own adoption of the renamed
-    // document, after which the shell may settle its selection; that write is
-    // current while the session still holds exactly that document.
+    // C3, as saveProject: a copy is written while the session holds its source and adopted only on its
+    // own verified reply.
+    let adopted = false;
+    const held = () => (copy ? (adopted ? copy.renamed : copy.source) : null);
     const stillCurrent = () => request === projectRequest.current &&
-      (saveAsNew ? currentModel.current === saveAsNew : epoch === requestEpochRef.current);
+      (copy ? currentModel.current === held() : epoch === requestEpochRef.current);
     // The working model and its revision as last published, together (never the rendered model with the
     // live revision): a save in the same turn as an apply, an undo or a redo writes the model it names.
-    const requestModel = saveAsNew ?? currentModel.current!;
-    const dropRun = saveAsNew !== null;
-    let pendingSaveAsNew: PreviewModel | null = null;
+    const requestModel = copy ? copy.renamed : currentModel.current!;
+    const dropRun = copy !== null;
     const generation = projectSessionGenerationRef.current;
-    const requestRevision = uiModelRevisionRef.current;
-    const sameProjectSession = () => generation === projectSessionGenerationRef.current && currentModel.current?.project.id === requestModel.project.id;
+    let requestRevision = uiModelRevisionRef.current;
+    const sameProjectSession = () => generation === projectSessionGenerationRef.current &&
+      (copy ? currentModel.current === held() : currentModel.current?.project.id === requestModel.project.id);
     const retainedRun = dropRun ? null : retainedReferencePersistence(requestModel);
     const requestHistoricalRun = dropRun ? null : historicalRun?.designation === "historical_saved_run" ? historicalRun : retainedRun?.history ?? null;
     let pendingObservation: { envelope: LocalProjectEnvelope; ordinal: number } | null = null;
     // Before the write, as a save (saveProject): a selection made while it is prepared does not stop it; a
     // changed model or project session does, and says so.
     const preparedCurrent = () => request === projectRequest.current && sameProjectSession() &&
-      currentModel.current === requestModel;
+      currentModel.current === (copy ? copy.source : requestModel);
     const notPrepared = () => {
       if (request !== projectRequest.current) return;
       setProjectMessage("Not created: the working model changed while the save was being prepared; nothing was written. Save again.");
@@ -3685,9 +3825,11 @@ export function useWorkspaceSession() {
       // from the same values it writes.
       // A withdrawn batch is no queued work: no write carries its members, so the write and its sentence
       // agree. A rename's withdrawals are known when it is adopted, before its revision retires them.
-      const carriedBatches = writtenBatches(requestModel);
+      const carriedBatches = copy ? queuedBatchesLive.current.filter((entry) => !entry.retired && copy.keep.has(entry.key)) : writtenBatches();
       const combinedContext = structuredClone([...retainedReviewContextLive.current, ...editorIntentsLive.current, ...carriedBatches.flatMap((entry) => entry.batch.operations)]);
       const carried = carriedQueueRecords(editorIntentsLive.current, carriedBatches);
+      const writtenIds = new Set(liveRegistrations(editorIntentsLive.current, carriedBatches).map((registration) => registration.id));
+      const withdrawnLabels = copy ? copy.withdraw.map((item) => item.label) : [];
       const actualRequestModelHash = await computeModelHash(requestModel);
       const snapshotModelHash = requestHistoricalRun ? requestHistoricalRun.modelHash : actualRequestModelHash;
       // C1 slice 5: the session's native result and record are persisted from the job handle (the
@@ -3743,7 +3885,8 @@ export function useWorkspaceSession() {
         return;
       }
       if (written.outcome === "save-as-new") {
-        pendingSaveAsNew = written.model;
+        const prepared = await prepareCopy(copy ? copy.source : requestModel, written.model, "create", preparedCurrent);
+        if (prepared) await createProject(prepared, owner);
         return;
       }
       const created = written.envelope;
@@ -3755,13 +3898,12 @@ export function useWorkspaceSession() {
       // chose), under another id it is a copy without it. The notice ends with the write's commit,
       // even if the session has moved on before the reply is adopted.
       const unadmitted = unadmittedStoredProposal.current;
-      if (created.summary.project_id === requestModel.project.id) {
-        recordStoredBase(created);
-        unadmittedStoredProposal.current = null;
+      if (unadmitted?.projectId === created.summary.project_id) unadmittedStoredProposal.current = null;
+      // The integrity cells describe the stored envelope this write committed (a copy's, once adopted).
+      if (!copy) {
+        setModelHashIntegrity(null);
+        setProjectEnvelopeHashIntegrity(null);
       }
-      // Retire the old observation while verification of rewritten bytes is pending.
-      setModelHashIntegrity(null);
-      setProjectEnvelopeHashIntegrity(null);
       // A native save's reply names the stored model by its natively computed hash and carries the
       // envelope hash computed over what was stored; the webview holds no result to hash.
       const returnedModelHash = created.native ? storedModelHashEvidence(created.native, requestModel) : await computeModelHash(created.model);
@@ -3786,7 +3928,7 @@ export function useWorkspaceSession() {
         created.summary.project_id === requestModel.project.id &&
         persistenceHashesMatch(created, returnedModelHash, recomputedReturnedEnvelopeHash, !responseModelChanged ? requestHistoricalRun?.modelHash ?? null : null) &&
         !responseModelChanged);
-      recordPersistenceObservation(created, returnedModelHash, recomputedReturnedEnvelopeHash, "create", generation, writeObservation, verifiedResponse, requestModel.project.id, Boolean(verifiedResponse && requestHistoricalRun && !responseModelChanged));
+      if (!copy) recordPersistenceObservation(created, returnedModelHash, recomputedReturnedEnvelopeHash, "create", generation, writeObservation, verifiedResponse, requestModel.project.id, Boolean(verifiedResponse && requestHistoricalRun && !responseModelChanged));
       pendingObservation = null;
       if (created.model.project.id !== requestModel.project.id || created.summary.project_id !== requestModel.project.id) {
         if (!stillCurrent()) return;
@@ -3800,6 +3942,32 @@ export function useWorkspaceSession() {
         setProjectOperation("create_failed");
         return;
       }
+      // What this write's reply showed of what it sent (information for its sentence, never a ground
+      // for not asking).
+      const confirmed = thisWriteConfirmed(created, combinedContext, verifiedResponse,
+        requestHistoricalRun?.restored ? restoredEnvelopeBasis(requestHistoricalRun).payload_sha256 ?? null : null, carried.length);
+      const savedQueue = savedQueueOf(carried, confirmed);
+      if (copy) {
+        // C3, as saveProject.
+        // The one adoption check (C2): work entered since the copy was chosen, a hand-over, or a submission waiting.
+        const entered = enteredSince(copy.stake);
+        if (!(verifiedResponse && confirmed) || !sameProjectSession() || entered) {
+          projectSaveLanded.current = { projectId: copy.source.project.id, base: null, model: copy.source, verified: false, written: writtenIds, withdrawn: withdrawnLabels, adopted: false };
+          setProjectMessage(copyNotAdoptedMessage(created.summary.project_name ?? requestModel.project.name, created.summary.project_id, entered ? "entered" : "unconfirmed"));
+          setProjectOperation("create_as_new_not_adopted");
+          return;
+        }
+        adoptSavedAsNewModel(copy);
+        adopted = true;
+        requestRevision = uiModelRevisionRef.current;
+        setModelHashIntegrity(null);
+        setProjectEnvelopeHashIntegrity(null);
+        recordPersistenceObservation(created, returnedModelHash, recomputedReturnedEnvelopeHash, "create", generation, writeObservation, verifiedResponse, requestModel.project.id, false);
+      }
+      // As in saveProject: taken only from a verified reply; a create in place that landed unverified retires the
+      // old base (it describes the store, and follows the commit).
+      if (verifiedResponse && created.summary.project_id === requestModel.project.id) recordStoredBase(created);
+      else if (!copy && storedBaseRef.current?.projectId === requestModel.project.id) storedBaseRef.current = null;
       // Failed/missing later requests do not retire an actual same-session
       // write. Only a newer verified fulfillment may supersede this observation;
       // current-only metadata/model/history adoption keeps its stricter gate.
@@ -3810,11 +3978,6 @@ export function useWorkspaceSession() {
         savedBasisSequence.current += 1;
         setSavedModelBasis(verifiedBasis);
       }
-      // What this write's reply showed of what it sent (information for its sentence, never a ground
-      // for not asking).
-      const confirmed = thisWriteConfirmed(created, combinedContext, verifiedResponse,
-        requestHistoricalRun?.restored ? restoredEnvelopeBasis(requestHistoricalRun).payload_sha256 ?? null : null);
-      const savedQueue = savedQueueOf(carried, confirmed);
       // As in saveProject: an edit that lands while this verified write (or its history read) is in
       // flight, with no other project operation after it, leaves the session bound to the project.
       const keepStoredBinding = () => {
@@ -3825,7 +3988,7 @@ export function useWorkspaceSession() {
         // interface. It takes the line only if nothing newer was published there (a close refused while
         // the write ran publishes without a new request); otherwise it is added to that newer message.
         const outcome = writtenStoredProposalSentence(unadmitted, { projectId: requestModel.project.id, generation, kept: false, replacedWhole: true });
-        const work = savedWorkSentence(savedQueue, unappliedWork(), takeRenameWithdrawn(requestModel));
+        const work = savedWorkSentence(savedQueue, unappliedWork(), withdrawnLabels);
         settleLateProjectMessage(publicationsAtStart, `${created.summary.message}${outcome}${work}`, `${outcome}${work}`);
       };
       if (!stillCurrent()) { keepStoredBinding(); return; }
@@ -3841,7 +4004,7 @@ export function useWorkspaceSession() {
       setSelectedReviewTarget(created.selected_review_target ?? null);
       setProjectEnvelopeHash(created.project_envelope_hash ?? null);
       setModelDocumentVersion(created.model_document_version ?? null);
-      setProjectMessage(`${created.summary.message}${writtenStoredProposalSentence(unadmitted, { projectId: requestModel.project.id, generation, kept: false, replacedWhole: true })}${savedWorkSentence(savedQueue, unappliedWork(), takeRenameWithdrawn(requestModel))}`);
+      setProjectMessage(`${created.summary.message}${writtenStoredProposalSentence(unadmitted, { projectId: requestModel.project.id, generation, kept: false, replacedWhole: true })}${savedWorkSentence(savedQueue, unappliedWork(), withdrawnLabels)}`);
       setProjectOperation("create");
       void autosave.afterProjectSaved(created.summary.project_id, returnedModelHash?.value ?? null);
     } catch (error) {
@@ -3855,17 +4018,7 @@ export function useWorkspaceSession() {
       setProjectMessage(`Create failed: ${nativeFailureText(error)}`);
       setProjectOperation("create_failed");
     } finally {
-      releaseProjectOperation(owner);
-      // Save as a new project: adopt the renamed document, then write it as a
-      // project of its own (an early return in the try block still reaches here).
-      const renamedHash = pendingSaveAsNew && stillCurrent() ? await computeModelHash(pendingSaveAsNew).catch(() => null) : null;
-      if (pendingSaveAsNew && stillCurrent()) {
-        adoptSavedAsNewModel(pendingSaveAsNew, renamedHash);
-        await createProject(pendingSaveAsNew);
-      } else if (pendingSaveAsNew) {
-        setProjectMessage(SAVE_AS_NEW_SUPERSEDED);
-        setProjectOperation("create_superseded");
-      }
+      if (!heldOwner) releaseProjectOperation(owner);
     }
   }
 
@@ -3910,10 +4063,10 @@ export function useWorkspaceSession() {
     void confirmReplacingEdits({
       action: initialKind === "load_state" ? "Creating a new blank load/reference model" : "Creating a new blank project",
       verb: "create it"
-    }).then(({ outcome, stake }) => {
+    }).then(({ outcome, stake, detail }) => {
       if (outcome !== "proceed") {
         ++projectRequest.current;
-        setProjectMessage(unsavedChangesRefusal(outcome, "Not created", { edited: modelEditedRef.current, unapplied: unappliedWork() }));
+        sayRefusal(outcome, "Not created", detail);
         setProjectOperation("create_blank_kept_edits");
         return;
       }
@@ -3935,7 +4088,7 @@ export function useWorkspaceSession() {
 
   async function createBlankProjectFrom(buildBlankModel: () => PreviewModel, createdMessage: string, decidedStake?: WorkStake) {
     const decided = decidedStake ?? captureStake();
-    const owner = acquireProjectOperation();
+    const owner = acquireProjectOperation("create");
     if (!owner) return;
     const request = ++projectRequest.current;
     let modelEpoch = modelCommitEpochRef.current;
@@ -4071,11 +4224,11 @@ export function useWorkspaceSession() {
     }) : { outcome: "proceed" as const, stake: captureStake() };
     if (decision.outcome !== "proceed") {
       ++projectRequest.current;
-      setProjectMessage(unsavedChangesRefusal(decision.outcome, "Not opened", { edited: modelEditedRef.current, unapplied: unappliedWork() }));
+      sayRefusal(decision.outcome, "Not opened", decision.detail);
       setProjectOperation("open_kept_edits");
       return;
     }
-    const owner = acquireProjectOperation();
+    const owner = acquireProjectOperation("open");
     if (!owner) return;
     const request = ++projectRequest.current;
     let epoch = requestEpochRef.current;
@@ -4131,7 +4284,6 @@ export function useWorkspaceSession() {
       advanceProjectSession(opened.model.project.id);
       commitModel(opened.model);
       recordStoredBase(opened);
-      // What the store holds of the records, as opened: the basis a later kept re-save is read against.
       const openedGeneration = projectSessionGenerationRef.current;
       const openedRevision = uiModelRevisionRef.current;
       const openedBasisSequence = ++savedBasisSequence.current;
@@ -4243,11 +4395,11 @@ export function useWorkspaceSession() {
       : { outcome: "proceed" as const, stake: captureStake() };
     if (decision.outcome !== "proceed") {
       ++projectRequest.current;
-      setProjectMessage(unsavedChangesRefusal(decision.outcome, "Not opened", { edited: modelEditedRef.current, unapplied: unappliedWork() }));
+      sayRefusal(decision.outcome, "Not opened", decision.detail);
       setProjectOperation("open_model_kept_edits");
       return;
     }
-    const owner = acquireProjectOperation();
+    const owner = acquireProjectOperation("open");
     if (!owner) return;
     const request = ++projectRequest.current;
     const epoch = requestEpochRef.current;
@@ -4526,7 +4678,7 @@ export function useWorkspaceSession() {
   }
 
   async function handleStoredDocumentExport(target: StoredDocumentExportTarget, explicitLocalPrivateIntent: boolean, report: (message: string, operation: string) => void) {
-    const owner = acquireProjectOperation();
+    const owner = acquireProjectOperation("export");
     if (!owner) return;
     ++projectRequest.current;
     try {
@@ -4546,7 +4698,7 @@ export function useWorkspaceSession() {
   async function handleSaveModelDocument(explicitLocalPrivateIntent: boolean) {
     const { model: saveModel, modelHash: saveHash } = modelDocumentSaveBasisRef.current;
     if (!saveModel) return;
-    const owner = acquireProjectOperation();
+    const owner = acquireProjectOperation("export");
     if (!owner) return;
     ++projectRequest.current;
     try {
@@ -4648,7 +4800,7 @@ export function useWorkspaceSession() {
       saveModel = landed.model;
       saveHash = await computeModelHash(saveModel);
     }
-    const owner = acquireProjectOperation();
+    const owner = acquireProjectOperation("export");
     if (!owner) return refuse("another project operation is in progress; try again when it finishes.", "save_handoff_busy");
     let basisNote = "";
     try {
@@ -4699,28 +4851,31 @@ export function useWorkspaceSession() {
   /** `saveAsNew`: the renamed document after the user chose Save as a new
    * project. The session already holds it; the run solved under the old
    * identity is not written under the new one. */
-  async function saveProject(saveAsNew: PreviewModel | null) {
+  /** Save Local Project, or (`copy`) the write of a copy the person chose as "Save as a new project" at a
+   * storage conflict, under the operation the conflicting save already owns (`heldOwner`, C2). */
+  async function saveProject(copy: CopyRequest | null, heldOwner: symbol | null = null) {
     if (!currentModel.current) return;
-    const owner = acquireProjectOperation();
+    const owner = heldOwner ?? acquireProjectOperation("save");
     if (!owner) return;
     // Issue 519: the status line's publications when this write began, so that a late outcome never
     // hides a newer one.
     const publicationsAtStart = projectMessagePublications.current;
     const request = ++projectRequest.current;
     let epoch = requestEpochRef.current;
-    // Save as a new project follows the session's own adoption of the renamed
-    // document, after which the shell may settle its selection; that write is
-    // current while the session still holds exactly that document.
+    // C3: a copy is written while the session still holds its source, and adopted only on the copy's own
+    // verified reply; until then nothing in the session changes on its account.
+    let adopted = false;
+    const held = () => (copy ? (adopted ? copy.renamed : copy.source) : null);
     const stillCurrent = () => request === projectRequest.current &&
-      (saveAsNew ? currentModel.current === saveAsNew : epoch === requestEpochRef.current);
+      (copy ? currentModel.current === held() : epoch === requestEpochRef.current);
     // The working model and its revision as last published, together (never the rendered model with the
     // live revision): a save in the same turn as an apply, an undo or a redo writes the model it names.
-    const requestModel = saveAsNew ?? currentModel.current!;
-    const dropRun = saveAsNew !== null;
-    let pendingSaveAsNew: PreviewModel | null = null;
+    const requestModel = copy ? copy.renamed : currentModel.current!;
+    const dropRun = copy !== null;
     const generation = projectSessionGenerationRef.current;
-    const requestRevision = uiModelRevisionRef.current;
-    const sameProjectSession = () => generation === projectSessionGenerationRef.current && currentModel.current?.project.id === requestModel.project.id;
+    let requestRevision = uiModelRevisionRef.current;
+    const sameProjectSession = () => generation === projectSessionGenerationRef.current &&
+      (copy ? currentModel.current === held() : currentModel.current?.project.id === requestModel.project.id);
     const retainedRun = dropRun ? null : retainedReferencePersistence(requestModel);
     const requestHistoricalRun = dropRun ? null : historicalRun?.designation === "historical_saved_run" ? historicalRun : retainedRun?.history ?? null;
     let pendingObservation: { envelope: LocalProjectEnvelope; ordinal: number } | null = null;
@@ -4729,7 +4884,7 @@ export function useWorkspaceSession() {
     // model) does not stop it. A changed model or project session does, and says so; a save is never dropped
     // without a word.
     const preparedCurrent = () => request === projectRequest.current && sameProjectSession() &&
-      currentModel.current === requestModel;
+      currentModel.current === (copy ? copy.source : requestModel);
     const notPrepared = () => {
       if (request !== projectRequest.current) return;
       setProjectMessage("Not saved: the working model changed while the save was being prepared; nothing was written. Save again.");
@@ -4743,9 +4898,12 @@ export function useWorkspaceSession() {
       // from the same values it writes.
       // A withdrawn batch is no queued work: no write carries its members, so the write and its sentence
       // agree. A rename's withdrawals are known when it is adopted, before its revision retires them.
-      const carriedBatches = writtenBatches(requestModel);
+      const carriedBatches = copy ? queuedBatchesLive.current.filter((entry) => !entry.retired && copy.keep.has(entry.key)) : writtenBatches();
       const combinedContext = structuredClone([...retainedReviewContextLive.current, ...editorIntentsLive.current, ...carriedBatches.flatMap((entry) => entry.batch.operations)]);
       const carried = carriedQueueRecords(editorIntentsLive.current, carriedBatches);
+      // C4/C5: the registrations this write carries, by the session's own keys.
+      const writtenIds = new Set(liveRegistrations(editorIntentsLive.current, carriedBatches).map((registration) => registration.id));
+      const withdrawnLabels = copy ? copy.withdraw.map((item) => item.label) : [];
       const actualRequestModelHash = await computeModelHash(requestModel);
       const snapshotModelHash = requestHistoricalRun ? requestHistoricalRun.modelHash : actualRequestModelHash;
       // C1 slice 5: as Create (above), a native result and record are persisted from the job handle.
@@ -4828,7 +4986,10 @@ export function useWorkspaceSession() {
         return;
       }
       if (written.outcome === "save-as-new") {
-        pendingSaveAsNew = written.model;
+        // The copy, under this same operation (C2): prepared, written while this session still holds its
+        // source, and adopted only on its own verified reply (C3).
+        const prepared = await prepareCopy(copy ? copy.source : requestModel, written.model, "save", preparedCurrent);
+        if (prepared) await saveProject(prepared, owner);
         return;
       }
       const saved = written.envelope;
@@ -4850,17 +5011,16 @@ export function useWorkspaceSession() {
         keptBrowserHistory && keptBrowserHistory.envelopePayloadHash === requestHistoricalRun.envelopePayloadHash);
       const keptClaimAccepted = plainKept && saved.proposal === null &&
         validPlainKeptEnvelopeClaim(saved.project_envelope_hash ?? null, requestModel, preservedHistoricalPayload ? requestHistoricalRun : null);
-      if (saved.summary.project_id === requestModel.project.id) {
-        // A kept save's claim that is not accepted is not taken as the base: the next save asks.
-        if (!plainKept || keptClaimAccepted) recordStoredBase(saved);
-        else if (storedBaseRef.current?.projectId === requestModel.project.id) storedBaseRef.current = null;
-        // Any write but a kept save replaced the stored proposal or wrote a copy without it: the notice
-        // ends with the write's commit, even if the session has moved on before the reply is adopted.
-        if (!kept) unadmittedStoredProposal.current = null;
+      // The unadmitted stored proposal describes the store: any write but a kept save rewrote the stored
+      // project that held it, so the notice ends with the write's commit (the reply), verified or not. A copy
+      // under another id leaves that project's proposal where it is.
+      if (!kept && unadmittedStoredProposal.current?.projectId === saved.summary.project_id) unadmittedStoredProposal.current = null;
+      // The integrity cells describe the stored envelope this write committed: retired while its bytes are
+      // verified (a copy's, only once the session holds the copy).
+      if (!copy) {
+        setModelHashIntegrity(null);
+        setProjectEnvelopeHashIntegrity(null);
       }
-      // Retire the old observation while verification of rewritten bytes is pending.
-      setModelHashIntegrity(null);
-      setProjectEnvelopeHashIntegrity(null);
       const returnedModelHash = saved.native ? storedModelHashEvidence(saved.native, requestModel) : await computeModelHash(saved.model);
       if (!sameProjectSession()) return;
       // A reopened saved run's re-save: the stored claim is checked against the evidence computed over
@@ -4899,7 +5059,7 @@ export function useWorkspaceSession() {
         void autosave.backupProjectSaved(saved.summary.project_id, returnedModelHash.value,
           () => sameProjectSession() && persistedWriteObservation.current === writeObservation);
       }
-      recordPersistenceObservation(saved, returnedModelHash, recomputedReturnedEnvelopeHash, "save", generation, writeObservation, verifiedResponse, requestModel.project.id, Boolean(verifiedResponse && requestHistoricalRun && !responseModelChanged));
+      if (!copy) recordPersistenceObservation(saved, returnedModelHash, recomputedReturnedEnvelopeHash, "save", generation, writeObservation, verifiedResponse, requestModel.project.id, Boolean(verifiedResponse && requestHistoricalRun && !responseModelChanged));
       pendingObservation = null;
       if (saved.model.project.id !== requestModel.project.id || saved.summary.project_id !== requestModel.project.id) {
         if (!stillCurrent()) return;
@@ -4913,6 +5073,36 @@ export function useWorkspaceSession() {
         setProjectOperation("save_failed");
         return;
       }
+      // Whether this one write's reply shows the store holds what it sent (`thisWriteConfirmed`): the
+      // ground on which a continuation (the guard's Save first) goes ahead, and the save's sentence.
+      const confirmed = thisWriteConfirmed(saved, combinedContext, verifiedResponse,
+        requestHistoricalRun?.restored ? restoredEnvelopeBasis(requestHistoricalRun).payload_sha256 ?? null : null, carried.length);
+      const savedQueue = savedQueueOf(carried, confirmed);
+      if (copy) {
+        // C3: adopted only on the copy's own verified and confirmed reply, while the session still holds
+        // the source and no work was entered since the copy was chosen; otherwise the copy stands in the
+        // store and the session stays as it was.
+        // The one adoption check (C2): work entered since the copy was chosen, a hand-over, or a submission waiting.
+        const entered = enteredSince(copy.stake);
+        if (!(verifiedResponse && confirmed) || !sameProjectSession() || entered) {
+          projectSaveLanded.current = { projectId: copy.source.project.id, base: null, model: copy.source, verified: false, written: writtenIds, withdrawn: withdrawnLabels, adopted: false };
+          setProjectMessage(copyNotAdoptedMessage(saved.summary.project_name ?? requestModel.project.name, saved.summary.project_id, entered ? "entered" : "unconfirmed"));
+          setProjectOperation("save_as_new_not_adopted");
+          return;
+        }
+        adoptSavedAsNewModel(copy);
+        adopted = true;
+        requestRevision = uiModelRevisionRef.current;
+        setModelHashIntegrity(null);
+        setProjectEnvelopeHashIntegrity(null);
+        recordPersistenceObservation(saved, returnedModelHash, recomputedReturnedEnvelopeHash, "save", generation, writeObservation, verifiedResponse, requestModel.project.id, false);
+      }
+      // The stored base is the session's own stored project at the revision this write verified: taken only
+      // from a verified reply (a kept save's claim only where accepted), never from one that was not. It describes
+      // the store, so it follows the commit: a write in place that landed without a verified revision retires the
+      // old base, which no longer names what the store holds (the next save asks). A copy leaves the source's.
+      if (verifiedResponse && saved.summary.project_id === requestModel.project.id && (!plainKept || keptClaimAccepted)) recordStoredBase(saved);
+      else if (!copy && storedBaseRef.current?.projectId === requestModel.project.id) storedBaseRef.current = null;
       // Failed/missing later requests do not retire an actual same-session
       // write. Only a newer verified fulfillment may supersede this observation;
       // current-only metadata/model/history adoption keeps its stricter gate.
@@ -4923,16 +5113,10 @@ export function useWorkspaceSession() {
         savedBasisSequence.current += 1;
         setSavedModelBasis(verifiedBasis);
       }
-      // Whether this one write's reply shows the store holds what it sent (`thisWriteConfirmed`): the
-      // ground on which a continuation (the guard's Save first) goes ahead, and the save's sentence.
-      const confirmed = thisWriteConfirmed(saved, combinedContext, verifiedResponse,
-        requestHistoricalRun?.restored ? restoredEnvelopeBasis(requestHistoricalRun).payload_sha256 ?? null : null);
-      const savedQueue = savedQueueOf(carried, confirmed);
       // The write is known to have landed: recorded here, before any return for a superseded interface,
       // so that a continuation (the guard's Save first, Save Model State's prerequisite save) decides
-      // from the write itself and from what was entered since, never from whether the interface was
-      // still current (a selection change supersedes it without entering work).
-      projectSaveLanded.current = { projectId: saved.summary.project_id, base: !plainKept || keptClaimAccepted ? saved.project_envelope_hash?.value ?? null : null, model: requestModel, verified: Boolean(verifiedBasis) && confirmed };
+      // from the write itself (`saveContinuation`, C5), never from whether the interface was still current.
+      projectSaveLanded.current = { projectId: saved.summary.project_id, base: !plainKept || keptClaimAccepted ? saved.project_envelope_hash?.value ?? null : null, model: requestModel, verified: Boolean(verifiedBasis) && confirmed, written: writtenIds, withdrawn: withdrawnLabels, adopted };
       // An edit landed while this save was written and verified (or while its history was read), and
       // no other project operation followed: the write stands, so the session stays bound to the
       // stored project, and the newer working model (with its unsaved edits) is kept as it is.
@@ -4944,7 +5128,7 @@ export function useWorkspaceSession() {
         // interface. It takes the line only if nothing newer was published there (a close refused while
         // the write ran publishes without a new request); otherwise it is added to that newer message.
         const outcome = writtenStoredProposalSentence(unadmitted, { projectId: requestModel.project.id, generation, kept, replacedWhole: keepStoredProposal && !kept });
-        const work = savedWorkSentence(savedQueue, unappliedWork(), takeRenameWithdrawn(requestModel));
+        const work = savedWorkSentence(savedQueue, unappliedWork(), withdrawnLabels);
         settleLateProjectMessage(publicationsAtStart, `${saved.summary.message}${outcome}${work}`, `${outcome}${work}`);
       };
       if (!stillCurrent()) { keepStoredBinding(); return; }
@@ -4966,7 +5150,7 @@ export function useWorkspaceSession() {
       setSelectedReviewTarget(saved.selected_review_target ?? null);
       setProjectEnvelopeHash(saved.project_envelope_hash ?? null);
       setModelDocumentVersion(saved.model_document_version ?? null);
-      setProjectMessage(`${saved.summary.message}${writtenStoredProposalSentence(unadmitted, { projectId: requestModel.project.id, generation, kept, replacedWhole: keepStoredProposal && !kept })}${savedWorkSentence(savedQueue, unappliedWork(), takeRenameWithdrawn(requestModel))}`);
+      setProjectMessage(`${saved.summary.message}${writtenStoredProposalSentence(unadmitted, { projectId: requestModel.project.id, generation, kept, replacedWhole: keepStoredProposal && !kept })}${savedWorkSentence(savedQueue, unappliedWork(), withdrawnLabels)}`);
       setProjectOperation("save");
       void autosave.afterProjectSaved(saved.summary.project_id, returnedModelHash?.value ?? null);
     } catch (error) {
@@ -4980,22 +5164,14 @@ export function useWorkspaceSession() {
       setProjectMessage(`Save failed: ${nativeFailureText(error)}`);
       setProjectOperation("save_failed");
     } finally {
-      releaseProjectOperation(owner);
-      // Save as a new project: adopt the renamed document, then write it as a
-      // project of its own (an early return in the try block still reaches here).
-      const renamedHash = pendingSaveAsNew && stillCurrent() ? await computeModelHash(pendingSaveAsNew).catch(() => null) : null;
-      if (pendingSaveAsNew && stillCurrent()) {
-        adoptSavedAsNewModel(pendingSaveAsNew, renamedHash);
-        await saveProject(pendingSaveAsNew);
-      } else if (pendingSaveAsNew) {
-        setProjectMessage(SAVE_AS_NEW_SUPERSEDED);
-        setProjectOperation("save_superseded");
-      }
+      // C2: the operation is held from the press to its last await, the copy's included (a copy runs
+      // under the conflicting save's operation and does not release it).
+      if (!heldOwner) releaseProjectOperation(owner);
     }
   }
 
   async function handleListProjects() {
-    const owner = acquireProjectOperation();
+    const owner = acquireProjectOperation("list");
     if (!owner) return;
     ++projectRequest.current;
     try {
@@ -5924,7 +6100,7 @@ export function useWorkspaceSession() {
     };
     if (nativeCloseFlow.current === requestId) {
       if (replacePromptOpenRef.current) return;
-      const choice = await confirmQuitWhileBusy({ verb, running: "The save you chose before you asked to " + verb });
+      const choice = await confirmQuitWhileBusy(chosenSaveQuitRequest(verb));
       if (choice !== "quit" || nativeCloseFlow.current !== requestId) return;
       if (dialogOpen()) {
         keptForDialog();
@@ -5944,12 +6120,21 @@ export function useWorkspaceSession() {
       if (dialogOpen()) {
         keptForDialog();
       } else if (projectOperationOwner.current !== null) {
-        proceed = (await confirmQuitWhileBusy({ verb, running: "An open, save or create of a local project" })) === "quit";
+        // (b) The question is in words of what is running now, and closes as Keep waiting when it ends.
+        const ended = () => { if (nativeCloseFlow.current === requestId) dismissQuitWhileBusy(); };
+        projectOperationEnded.current.add(ended);
+        try {
+          proceed = (await confirmQuitWhileBusy(projectOperationQuitRequest(projectOperationKind.current, verb))) === "quit";
+        } finally {
+          projectOperationEnded.current.delete(ended);
+        }
         if (proceed && dialogOpen()) {
           proceed = false;
           keptForDialog();
         } else if (!proceed) {
-          setProjectMessage(`${refused}: the project operation is still running; nothing was closed.`);
+          setProjectMessage(projectOperationOwner.current !== null
+            ? `${refused}: the project operation is still running; nothing was closed.`
+            : `${refused}: the project operation ended; nothing was closed. ${kind === "quit" ? "Quit" : "Close the window"} again to be asked about what is at stake.`);
           setProjectOperation(kind === "quit" ? "quit_kept_waiting" : "close_kept_waiting");
         }
       } else if (handOvers.current.active()) {
@@ -5968,12 +6153,12 @@ export function useWorkspaceSession() {
           setProjectOperation(kind === "quit" ? "quit_kept_waiting" : "close_kept_waiting");
         }
       } else {
-        const { outcome } = await confirmReplacingEdits(kind === "quit"
+        const { outcome, detail } = await confirmReplacingEdits(kind === "quit"
           ? { action: "Quitting SWBPIPE", verb: "quit", consequence: "Quitting SWBPIPE closes the working model." }
           : { action: "Closing the window", verb: "close it", consequence: "Closing the window quits SWBPIPE and closes the working model." });
         proceed = outcome === "proceed";
         if (outcome !== "proceed") {
-          setProjectMessage(unsavedChangesRefusal(outcome, refused, { edited: modelEditedRef.current, unapplied: unappliedWork() }));
+          sayRefusal(outcome, refused, detail);
           setProjectOperation(kind === "quit" ? "quit_kept_edits" : "close_kept_edits");
         }
       }
@@ -6347,8 +6532,9 @@ export function useWorkspaceSession() {
   }
 
   const { unsavedChangesPrompt, replacingNeedsConfirmation, confirmReplacingEdits, enteredSince, quitWhileBusyPrompt, confirmQuitWhileBusy, dismissQuitWhileBusy } = useUnsavedChangesGuard({
-    modelEditedRef, holdModal, projectSessionBusy, saveLocalProject: async () => { const landed = await saveLocalProjectFirst(); return landed ? { verified: landed.verified } : null; }, unappliedWork, captureStake,
+    modelEditedRef, holdModal, projectSessionBusy, saveLocalProject: async (stake) => saveContinuation(stake, await saveLocalProjectFirst()), unappliedWork, captureStake,
     handOverInProgress: () => handOvers.current.active(),
+    submissionWaiting: () => handOvers.current.waiting() > 0,
     holdGate: () => {
       decidingRef.current += 1;
       let released = false;
@@ -6367,7 +6553,8 @@ export function useWorkspaceSession() {
     const withdrawn = queuedBatchesLive.current.filter((entry) => entry.retired === RENAME_WITHDRAWN_NOTICE).map((entry) => entry.batch.batch_id);
     const short = [atStakeShort(work), withdrawn.length ? `${withdrawn.length} batch${withdrawn.length === 1 ? "" : "es"} withdrawn` : ""].filter(Boolean).join(" · ");
     if (!short) return null;
-    return { short, full: [...atStakeSentences(work), withdrawnSentence(withdrawn)].filter(Boolean).join(" ") };
+    // No question is open: the toolbar's text names no Cancel (b).
+    return { short, full: [...atStakeSentences(work, false), withdrawnSentence(withdrawn)].filter(Boolean).join(" ") };
   }
   const subscribeEnteredWork = (listener: () => void) => runSheetSubscribeRef.current(listener);
   const openingStatus = projectOperation === "opening" ? projectMessage : null;
@@ -6389,7 +6576,7 @@ export function useWorkspaceSession() {
 
   const history = useModelStateHistory({
     model, currentModel, projectSessionGeneration, projectSessionGenerationRef, storedBaseRef,
-    confirmReplacingEdits, enteredSince, keptWork: () => ({ edited: modelEditedRef.current, unapplied: unappliedWork() }),
+    confirmReplacingEdits, enteredSince, keptWork: () => ({ edited: modelEditedRef.current, unapplied: unappliedWork() }), afterRender,
     acquireProjectOperation, releaseProjectOperation,
     saveLocalProject: saveLocalProjectFirst, captureProjectBinding, adoptStateSnapshot, projectSessionBusy,
     requestStoredDocumentExport,
@@ -6399,6 +6586,8 @@ export function useWorkspaceSession() {
   // Pure registration over the actual owner; no native owner/timer/process is
   // created until a later explicit panel action requests start/configuration.
   const agentOwnerRef = useRef<import("../../services/embeddedAgentSession").WorkspaceExecution | null>(null);
+  // Each agent proposal's hand-over, keyed by the proposal's context object (C1's explicit nesting).
+  const agentHandOvers = useRef(new WeakMap<object, HandOverToken>());
   agentOwnerRef.current = {
     // The hash is published only for the model revision it was computed for, read live from
     // the owner so a closure from an earlier render cannot pair an older hash with a newer
@@ -6408,7 +6597,8 @@ export function useWorkspaceSession() {
     snapshot: () => ({ model: currentModel.current, hash: currentHashOwned && modelHashOwner.current?.modelRevision === modelRevision.current && projectSessionGeneration === projectSessionGenerationRef.current ? modelHash : null,
       revision: modelRevision.current, generation: projectSessionGenerationRef.current,
       result: currentSolvedResultRef.current, standing: { eligible: numericallyEligible, health: numericalHealth, integrityBound } }),
-    register: (batch, context) => registerOperationBatch(batch, { agentContext: context }),
+    // The proposal's own hand-over, named by its context object (begun from submission, `BeginHandOver`).
+    register: (batch, context) => registerOperationBatch(batch, { agentContext: context, within: agentHandOvers.current.get(context) ?? null }),
     proposal: (key) => agentProposalStandingRef.current.get(key) ?? null,
     solve: (mode) => handleRunWithAgentReceipt(mode ?? solverMode, mode !== undefined),
     withdraw: key => {
@@ -6424,7 +6614,11 @@ export function useWorkspaceSession() {
   if (!agentSessionRef.current) agentSessionRef.current = new EmbeddedAgentSession({
     snapshot: () => agentOwnerRef.current!.snapshot(), register: (batch, context) => agentOwnerRef.current!.register(batch, context),
     proposal: (key) => agentOwnerRef.current!.proposal(key), solve: (mode) => agentOwnerRef.current!.solve(mode), withdraw: key => agentOwnerRef.current!.withdraw(key)
-  }, undefined, () => handOvers.current.begin());
+  }, undefined, async (context) => {
+    const token = await handOvers.current.begin();
+    agentHandOvers.current.set(context, token);
+    return token;
+  });
   useEffect(() => () => { void agentSessionRef.current?.close(); }, []);
 
   return {

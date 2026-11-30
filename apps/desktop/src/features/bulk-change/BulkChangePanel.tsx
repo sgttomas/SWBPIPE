@@ -1,6 +1,6 @@
 // B2 (DEL-07-02 Design `bulk-change.md`): the Bulk change panel. It previews the plan for the
 // current selection and queues it as one batch through the session's existing batch queue.
-import { useHandOver } from "../workspace/handOvers";
+import { useHandOver, NOT_QUEUED_SEE_REVIEW } from "../workspace/handOvers";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { OperationBatch } from "../../services/operationBatchService";
 import { canonicalJsonString } from "../../services/hashService";
@@ -84,10 +84,12 @@ export function BulkChangePanel({ model, scope, onQueueBatch, busy = false, focu
       try {
         const batch = await buildBulkChangeBatch(model, scope, request, canonicalize, `bulk-${kind}-${++sequence.current}`);
         if (latest.current.model !== captured.model || latest.current.scope !== captured.scope) {
-          setMessage({ tone: "alert", text: "The model or the selection changed. Review the preview and queue again." });
+          attempt.notQueued("The model or the selection changed. Review the preview and queue again.", (text) => setMessage({ tone: "alert", text }));
           return;
         }
-        await onQueueBatch(batch);
+        // The sink's result is read: a refusal is never said as queued (its reason is beside the review queue).
+        const registered = await attempt.within(() => onQueueBatch(batch));
+        if (registered === false) { attempt.notQueued(NOT_QUEUED_SEE_REVIEW, (text) => setMessage({ tone: "alert", text: `Nothing was queued: ${text}` })); return; }
         setMessage({ tone: "status", text: `${batch.operations.length} changes queued as one batch for review.` });
       } catch (error) {
         attempt.notQueued(error instanceof Error ? error.message : String(error), (text) => setMessage({ tone: "alert", text: `Nothing was queued: ${text}` }));

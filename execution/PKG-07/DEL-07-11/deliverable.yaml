@@ -118,6 +118,8 @@ code_paths:
 - apps/desktop/src/test/nativeMechanicsReplay.ts
 # The host replies the work-loss guard tests answer with (verified saves, deferred opens).
 - apps/desktop/src/test-support/workLossHost.ts
+# The mounted application and its held host replies, shared by the guard's family tests.
+- apps/desktop/src/test-support/guardHarness.tsx
 - apps/desktop/e2e/r2-smoke.spec.ts
 - apps/desktop/e2e/b3a-session-status.spec.ts
 # The suggested file name of every export (REQ-009) and the rule's shared cases.
@@ -137,6 +139,12 @@ checks:
 - apps/desktop/src/features/project-storage/unsavedChangesPromptWording.test.tsx
 - apps/desktop/src/features/project-storage/workEnteredClasses.test.tsx
 - apps/desktop/src/features/project-storage/guardRules.test.tsx
+- apps/desktop/src/features/project-storage/guardC1Sinks.test.tsx
+- apps/desktop/src/features/project-storage/guardC2Ownership.test.tsx
+- apps/desktop/src/features/project-storage/guardC3WriteThenAdopt.test.tsx
+- apps/desktop/src/features/project-storage/guardC4Identity.test.tsx
+- apps/desktop/src/features/project-storage/guardC5Continuation.test.tsx
+- apps/desktop/src/features/project-storage/guardRulesAB.test.tsx
 - apps/desktop/src/features/workspace/handOvers.test.tsx
 - apps/desktop/src/features/workspace/guardHandOverScan.test.ts
 - apps/desktop/src/features/workspace/storedRecordRequeue.test.ts

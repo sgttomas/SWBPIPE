@@ -54,7 +54,7 @@ export interface WorkspaceExecution {
  * until its registration ends, so that the workspace is busy meanwhile. It waits at the workspace's gate
  * while a question is open or a project operation runs, and returns the function that ends it. It changes
  * nothing of what the agent may propose or of what is done with a proposal. */
-export type BeginHandOver=()=>Promise<()=>void>;
+export type BeginHandOver=(context:AgentContext)=>Promise<()=>void>;
 export type AgentSessionView=Readonly<{status:string;closed:boolean;turnActive:boolean;turnStatus:string;failure:string|null;messages:readonly {itemId:string;text:string;role?:'user'|'agent'}[];truncated?:boolean}>;
 type Authority=AgentScope&{ownerCapability:string};
 type Invoke=(request:Record<string,unknown>)=>Promise<unknown>;
@@ -559,9 +559,10 @@ export class EmbeddedAgentSession {
      :`${which} carries ${entered.label}, a person-entered value an agent cannot write; nothing was queued. Propose it without that member and ask the person to enter the value.`);}
    // The submitted proposal is on its way into the review queue from here until its registration ends
    // (accounting only; `BeginHandOver`).
-   const endHandOver=await this.beginHandOver();
-   try{
+   // The proposal's context names its hand-over to the workspace, whose register nests in it.
    const handle=opaque();const context:AgentContext=Object.freeze({requestRef:call.requestRef,threadId:call.threadId,turnId:call.turnId,callId:call.callId,basis:structuredClone(call.basis),assumptions:structuredClone(call.arguments.assumptions as AgentAssumption[])});
+   const endHandOver=await this.beginHandOver(context);
+   try{
    const operations=stampAgentOperations(call.arguments.operations as Record<string,unknown>[],handle,call.requestRef);
    const batch:OperationBatch={batch_id:`agent-${handle}`,operations,source_model_hash:snap.hash!.value};
    const validation=await validateOperationBatch(model,batch,snap.hash);if(!this.current(call))return this.failure(call,'Workspace changed during proposal preparation.','stale_basis');

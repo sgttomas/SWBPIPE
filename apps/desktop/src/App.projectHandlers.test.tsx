@@ -187,6 +187,8 @@ function savedEnvelopeFor(model: PreviewModel, saveRequest: Record<string, unkno
   return {
     ...base,
     ...(saveRequest as Partial<LocalProjectEnvelope>),
+    // A correct store echoes the records it was sent: a create passes them flat (`editorIntents`).
+    editor_intents: (saveRequest.editor_intents ?? saveRequest.editorIntents ?? base.editor_intents) as LocalProjectEnvelope["editor_intents"],
     model_hash: (saveRequest.model_hash ?? saveRequest.modelHash ?? null) as ModelHashEvidence | null,
     project_envelope_hash: (saveRequest.project_envelope_hash ?? saveRequest.projectEnvelopeHash ?? null) as ProjectEnvelopeHashEvidence | null,
     model: saveRequest.model as PreviewModel,
@@ -626,15 +628,29 @@ describe("project handlers: a failed save or create leaves the open project's in
 // or create that was pending drops its response after its bytes were written.
 // The open-time verification then no longer describes the stored bytes.
 async function applyGridEditWhilePending() {
+  queueGridEdit();
+  await applyQueuedGridEdit();
+}
+// DEL-07-11 C1: a Queue press while a project operation runs waits at the gate until the operation has ended. An
+// edit that lands during a pending write is therefore a change queued before the write and applied while it runs.
+function queueGridEdit() {
   fireEvent.click(screen.getByTestId("layout-mode-grid"));
   openNodeGridReview();
   fireEvent.change(reviewEditor("node:N-100-y"), { target: { value: "0.5" } });
   fireEvent.click(screen.getByTestId("queue-entity-grid-intents"));
+}
+async function applyQueuedGridEdit() {
   // The operation engine runs in the browser route for this one call.
   setTauriRuntime(false);
-  fireEvent.click(screen.getByTestId("apply-intent-editor-intent-1"));
+  fireEvent.click(await screen.findByTestId("apply-intent-editor-intent-1", undefined, { timeout: 10000 }));
   await waitFor(() => expect(screen.getByTestId("operation-apply-summary")).toHaveTextContent("1 applied"), { timeout: 10000 });
   setTauriRuntime(true);
+}
+/** New Blank Project with a change queued: the unsaved-changes question first, answered without saving. */
+async function discardQueuedForNewBlank() {
+  fireEvent.click(await screen.findByTestId("unsaved-changes-discard"));
+  // The units dialog opens once the question is answered.
+  await screen.findByTestId("project-units-create");
 }
 
 describe("project handlers: a landed write records snapshot verification even when an edit drops model adoption (B3B)", () => {
@@ -653,9 +669,10 @@ describe("project handlers: a landed write records snapshot verification even wh
       }
       return Promise.reject(new Error(`Unexpected command ${command}`));
     });
+    queueGridEdit();
     act(() => nativeMenuCommand("file.save-local"));
     await waitFor(() => expect(invokeMock).toHaveBeenCalledWith("save_local_project", expect.any(Object)));
-    await applyGridEditWhilePending();
+    await applyQueuedGridEdit();
     await act(async () => {
       pendingSave.resolve(savedEnvelopeFor(envelope.model, saveRequest!, "Saved invented project under a model edit."));
       await pendingSave.promise;
@@ -681,9 +698,10 @@ describe("project handlers: a landed write records snapshot verification even wh
       }
       return Promise.reject(new Error(`Unexpected command ${command}`));
     });
+    queueGridEdit();
     act(() => nativeMenuCommand("file.new-local"));
     await waitFor(() => expect(invokeMock).toHaveBeenCalledWith("create_local_project", expect.any(Object)));
-    await applyGridEditWhilePending();
+    await applyQueuedGridEdit();
     await act(async () => {
       pendingCreate.resolve(savedEnvelopeFor(envelope.model, createRequest!, "Created invented project under a model edit."));
       await pendingCreate.promise;
@@ -712,10 +730,12 @@ describe("project handlers: a landed write records snapshot verification even wh
       }
       return Promise.reject(new Error(`Unexpected command ${command}`));
     });
+    queueGridEdit();
     act(() => nativeMenuCommand("file.new-blank"));
+    await discardQueuedForNewBlank();
     confirmProjectUnits();
     await waitFor(() => expect(invokeMock).toHaveBeenCalledWith("create_local_project", expect.any(Object)));
-    await applyGridEditWhilePending();
+    await applyQueuedGridEdit();
     // This reachable model edit supersedes Create; a second project command is now blocked.
     act(() => nativeMenuCommand("view.stage.loads"));
     act(() => nativeMenuCommand("view.view.table"));
@@ -859,10 +879,12 @@ describe("Save Handoff: a stale state-list response is dropped", () => {
 
   it("keeps NEW-BLANK-SUPERSEDED when the earlier listing rejects after New Blank and an edit", async () => {
     const { pendingList, pendingCreate, createRequest } = await pendingStateList();
+    queueGridEdit();
     act(() => nativeMenuCommand("file.new-blank"));
+    await discardQueuedForNewBlank();
     confirmProjectUnits();
     await waitFor(() => expect(invokeMock).toHaveBeenCalledWith("create_local_project", expect.any(Object)));
-    await applyGridEditWhilePending();
+    await applyQueuedGridEdit();
     const blank = createRequest()!.model as PreviewModel;
     await act(async () => {
       pendingCreate.resolve(savedEnvelopeFor(blank, createRequest()!, "Created blank after the model was edited."));
@@ -1047,9 +1069,16 @@ describe("B3A asynchronous canonical comparison", () => {
     act(() => nativeMenuCommand("file.open-local"));
     await flushPendingWork();
     expect(invokeMock.mock.calls.filter(([command]) => command === "open_local_project")).toHaveLength(1);
-    await applyGridEditWhilePending();
+    // C1: the Queue press waits at the gate while the open's verification runs; the change is queued once it ends.
+    queueGridEdit();
+    await flushPendingWork();
+    expect(screen.queryByTestId("apply-intent-editor-intent-1")).not.toBeInTheDocument();
     await act(async () => gate.resolve());
     await flushPendingWork();
+    await applyQueuedGridEdit();
+    await flushPendingWork();
+    // The runtime flag was set back after the apply with no render since: the native menu command opens the page.
+    act(() => nativeMenuCommand("view.section.project"));
     expect(modelHashLine()).toHaveTextContent("integrity=not_persisted");
     expect(modelHashLine()).toHaveTextContent("source=open");
     expect(envelopeHashLine()).toHaveTextContent("source=open");
@@ -1102,12 +1131,14 @@ describe("B3A baseline ownership after asynchronous persistence", () => {
     setTauriRuntime(true);
     act(() => nativeMenuCommand("file.open-local"));
     await waitFor(() => expect(screen.getByTestId("toolbar-project-name")).toHaveTextContent(opened.model.project.name));
-    await applyGridEditWhilePending();
+    // C1: the Queue press waits at the gate while the open's verification runs.
+    queueGridEdit();
     act(() => nativeMenuCommand("file.save-local"));
     await flushPendingWork();
     expect(invokeMock.mock.calls.some(([command]) => command === "save_local_project")).toBe(false);
     await act(async () => gate.resolve());
     await flushPendingWork();
+    await applyQueuedGridEdit();
     act(() => nativeMenuCommand("file.save-local"));
     await waitFor(() => expect(projectMessage()).toHaveTextContent("Newer verified save"));
     expect(screen.queryByTestId("project-edited")).not.toBeInTheDocument();
@@ -1175,9 +1206,10 @@ describe("the Project page's stored-project binding", () => {
       return Promise.resolve({});
     });
     expect(savedLine()).toHaveTextContent(/^Not saved as a project\.$/);
+    queueGridEdit();
     act(() => nativeMenuCommand("file.save-local"));
     await waitFor(() => expect(saveRequest).toBeDefined());
-    await applyGridEditWhilePending();
+    await applyQueuedGridEdit();
     await act(async () => {
       pendingSave.resolve(savedEnvelopeFor(model, saveRequest!, "Saved invented project under a first-save edit."));
       await pendingSave.promise;
@@ -1202,9 +1234,10 @@ describe("the Project page's stored-project binding", () => {
       return Promise.resolve({});
     });
     expect(savedLine()).toHaveTextContent(/^Not saved as a project\.$/);
+    queueGridEdit();
     act(() => nativeMenuCommand("file.new-local"));
     await waitFor(() => expect(createRequest).toBeDefined());
-    await applyGridEditWhilePending();
+    await applyQueuedGridEdit();
     await act(async () => {
       pendingCreate.resolve(savedEnvelopeFor(model, createRequest!, "Created invented project under a model edit."));
       await pendingCreate.promise;

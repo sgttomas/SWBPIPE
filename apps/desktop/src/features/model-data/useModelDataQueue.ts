@@ -49,7 +49,7 @@ export function useModelDataQueue(props: ModelDataQueueProps, canonicalize: Cano
           queued.change.field_path === intent.change.field_path)) {
           throw new Error("Review or remove the pending change for this record before queuing another.");
         }
-        current.onQueueIntent(intent);
+        attempt.within(() => current.onQueueIntent(intent));
         setNotice(`${intent.change.field_label} queued for validation and review.`);
         return true;
       } catch (caught) {

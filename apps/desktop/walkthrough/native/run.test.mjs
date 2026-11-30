@@ -11,7 +11,7 @@ import { composeIndex } from "../compose-index.mjs";
 import { MENU_SURFACE, NATIVE_SURFACE, NATIVE_SURFACES, PICTURE_BASIS, VIEW_3D_SURFACE, nativeSurfacesFor, readStepRecords, renderScreens, screensFromRecords, writePart } from "./render.mjs";
 import { existsSync, mkdirSync, symlinkSync } from "node:fs";
 import { createHash } from "node:crypto";
-import { DEFAULT_JOURNEYS, JOURNEYS, boundLaunchProfile, buildProfile, composeDriver, emptyNativeOutput, nativeMenuRecord, parseArguments, placeFiles, placementsFor, readStoredRuns, screenLockState, storeCopiesFor, storeCountsInNotes, storedRunEvidence, windowShownRecord } from "./run.mjs";
+import { DEFAULT_JOURNEYS, JOURNEYS, boundLaunchProfile, buildProfile, composeDriver, emptyNativeOutput, nativeMenuRecord, parseArguments, placeFiles, placementsFor, readConsoleScreenLock, readStoredRuns, screenLockGate, screenLockState, storeCopiesFor, storedRecordsReadAtEvery, storeCountsInNotes, storedRunEvidence, windowShownRecord } from "./run.mjs";
 
 function scratch(t) {
   const folder = mkdtempSync(path.join(os.tmpdir(), "native-walkthrough-test-"));
@@ -93,6 +93,18 @@ test("the composed driver is one script: the shared counts, the snapshot, then t
   assert.doesNotMatch(driver, /rendered-report-print"|report-print|toggle-agent|embedded_agent/);
 });
 
+test("the solved step's phase clock: each phase timed from its first sight to the next, ending at the outcome", () => {
+  const driver = readFileSync(new URL("./driver.js", import.meta.url), "utf8");
+  const source = driver.match(/  function phaseClock\(totalMs, seen\) \{[\s\S]*?\n  \}\n/)?.[0];
+  assert.ok(source, "phaseClock is in the driver");
+  const phaseClock = new vm.Script(`(${source.trim().replace(/^function phaseClock/, "function")})`).runInNewContext({});
+  const seen = [{ label: "Starting", at: 120 }, { label: "Queued q", at: 300 }, { label: "Running r", at: 300 }, { label: "Completed c", at: 4900 }, { label: "the outcome", at: 5000 }];
+  assert.equal(phaseClock(5100, seen), "5.1 s after Run: Run pressed 0.1 s, Starting 0.2 s, Queued q 0.0 s, Running r 4.6 s, Completed c 0.1 s");
+  assert.equal(phaseClock(900, [{ label: "Starting", at: 100 }]), "0.9 s after Run: Run pressed 0.1 s, Starting 0.8 s; the outcome line was not seen");
+  // The shared helper's solved step writes it (save-and-reopen and save-and-reopen-reference).
+  assert.match(driver, /phaseClock\(Date\.now\(\) - runAt, phasesSeen\(\)\)/);
+});
+
 test("the driver reads the built menu once per launch and shows the window only when the plan asks", async () => {
   const driver = readFileSync(new URL("./driver.js", import.meta.url), "utf8");
   const launch = async (plan) => {
@@ -164,6 +176,49 @@ test("the menu reading and the window's outcome become the part file's records",
   assert.equal(screenLockState("<dict><key>IOConsoleUsers</key><array><dict><key>kCGSSessionOnConsoleKey</key><true/></dict></array></dict>"), false);
   assert.equal(screenLockState("nothing"), null);
   assert.equal(screenLockState(undefined), null);
+});
+
+test("the console's screen lock, read before a launch: said at once, refusing only a journey that needs the 3D view", () => {
+  const specs = { plain: { number: 1 }, viewport: { number: 2, needs_3d_view: true } };
+  const LOCKED = "<dict><key>IOConsoleUsers</key><array><dict><key>CGSSessionScreenIsLocked</key><true/></dict></array></dict>";
+  const UNLOCKED = "<dict><key>IOConsoleUsers</key><array><dict><key>kCGSSessionOnConsoleKey</key><true/></dict></array></dict>";
+  // The reading is injected: these cases do not depend on this machine's screen.
+  const read = (text) => readConsoleScreenLock(() => { if (text instanceof Error) throw text; return text; });
+  // Unlocked.
+  const unlocked = screenLockGate(read(UNLOCKED), ["plain", "viewport"], specs);
+  assert.equal(unlocked.refusal, null);
+  assert.equal(unlocked.line, "the console's screen is not locked");
+  assert.deepEqual(unlocked.record, { read: true, locked: false, said: "the console's screen is not locked" });
+  // Locked, and no journey needs the 3D view: said, not refused.
+  const lockedPlain = screenLockGate(read(LOCKED), ["plain"], specs);
+  assert.equal(lockedPlain.line, "the console's screen is locked: the 3D view will not be captured");
+  assert.equal(lockedPlain.refusal, null);
+  assert.equal(lockedPlain.record.locked, true);
+  // Locked, and a journey needs the 3D view: refused with the reason, before anything is launched.
+  const lockedViewport = screenLockGate(read(LOCKED), ["viewport"], specs);
+  assert.equal(lockedViewport.refusal, "viewport needs the 3D view, and the console's screen is locked: the 3D view will not be captured; nothing was launched");
+  // Unreadable (the reading throws, or its text has no console session): said, and the launch goes on.
+  for (const unreadable of [read(new Error("ioreg not found")), read("nothing")]) {
+    const gate = screenLockGate(unreadable, ["plain", "viewport"], specs);
+    assert.equal(gate.refusal, null);
+    assert.match(gate.line, /could not be read; the launch goes on/);
+    assert.deepEqual({ read: gate.record.read, locked: gate.record.locked }, { read: false, locked: null });
+  }
+  // No present journey declares the flag.
+  assert.deepEqual(Object.entries(JOURNEYS).filter(([, spec]) => spec.needs_3d_view).map(([name]) => name), []);
+});
+
+test("rule c: the store's records check passes only with a usable read at every store copy", () => {
+  const rows = [{ project_id: "project:a", records: 1 }];
+  assert.deepEqual(storedRecordsReadAtEvery({ at: { one: rows, two: [] } }, ["one", "two"]), { ok: true, unread: [] });
+  const missing = storedRecordsReadAtEvery({ at: { one: rows, two: { missing: "the app wrote no copy of the store at this moment" } } }, ["one", "two"]);
+  assert.equal(missing.ok, false);
+  assert.deepEqual(missing.unread, ["two"]);
+  assert.match(missing.why, /two: the app wrote no copy/);
+  assert.deepEqual(storedRecordsReadAtEvery({ at: { one: rows } }, ["one", "two"]).unread, ["two"]);
+  assert.deepEqual(storedRecordsReadAtEvery({ at: { one: [{ project_id: "project:a", records: null }] } }, ["one"]).unread, ["one"]);
+  assert.deepEqual(storedRecordsReadAtEvery(null, ["one"]).unread, ["one"]);
+  assert.equal(storedRecordsReadAtEvery({ error: "sqlite failed" }, ["one"]).why, "sqlite failed");
 });
 
 test("native surfaces: the menu bar's reading recorded but not as the menu bar drawn, the 3D view captured or why not, and missing wins in the index", (t) => {
@@ -1453,6 +1508,17 @@ test("the index carries a journey's built placements, stored runs and stored rec
   assert.ok(!("built_placements" in y) && !("stored_runs" in y) && !("stored_records" in y));
   assert.deepEqual(Object.keys(x).filter((key) => !["built_placements", "stored_runs", "stored_records"].includes(key)), Object.keys(y));
   assert.match(readFileSync(path.join(out, "index.html"), "utf8"), /Stored records: o: p 1 \(r\)\./);
+});
+
+test("the index says the console's screen lock state read before a journey's launch", (t) => {
+  const out = scratch(t);
+  const said = "the console's screen is locked: the 3D view will not be captured";
+  writePart(out, { number: 26, name: "z", title: "Z", use_case: "u", revision: null, build: null, screens: [{ number: 2601, journey: "z", step: "opened", note: "n" }], launch: null, screen_lock: { read: true, locked: true, said } });
+  composeIndex(out);
+  const index = JSON.parse(readFileSync(path.join(out, "INDEX.json"), "utf8"));
+  assert.deepEqual(index.journeys[0].screen_lock, { read: true, locked: true, said });
+  assert.ok(index.fields?.screen_lock ?? JSON.stringify(index).includes("screen_lock"));
+  assert.match(readFileSync(path.join(out, "index.html"), "utf8"), /Before the launch, the console&#39;s screen is locked: the 3D view will not be captured\.|Before the launch, the console's screen is locked: the 3D view will not be captured\./);
 });
 
 test("placement sqlite3-from-sql: a WAL left with content, or any other file beside the store, refuses and places nothing", (t) => {

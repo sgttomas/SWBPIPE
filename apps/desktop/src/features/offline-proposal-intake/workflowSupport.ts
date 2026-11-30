@@ -5,7 +5,7 @@ export type WorkflowProps = {
   model: PreviewModel;
   selection: EntityRef;
   /** `importContext` is passed only by offline intake: the file's claimed attribution, for display. */
-  onQueueBatch: (batch: OperationBatch, options?: { importContext?: import("../../services/operationAuthorship").ImportContext }) => void;
+  onQueueBatch: (batch: OperationBatch, options?: { importContext?: import("../../services/operationAuthorship").ImportContext }) => void | Promise<unknown>;
   busy?: boolean;
   requestEpoch?: number;
 };
@@ -53,14 +53,14 @@ export function usePreparation(props: WorkflowProps, inputs: unknown) {
     /** Prepares, then consumes the result while the model, selection and inputs are those it was prepared
      * from and the form is shown. A result or failure that no longer applies is passed to `dropped` (a form
      * that queues says it, `useHandOver`'s notQueued), never discarded unsaid by a form that gave one. */
-    async run<T>(prepare: () => Promise<T>, consume: (result: T) => void, dropped?: (reason: string) => void) {
+    async run<T>(prepare: () => Promise<T>, consume: (result: T) => void | Promise<void>, dropped?: (reason: string) => void) {
       if (props.busy || inFlight.current) return;
       inFlight.current = true;
       const token = ++epoch.current;
       setPending(true); setError("");
       try {
         const result = await prepare();
-        if (epoch.current === token) consume(result);
+        if (epoch.current === token) await consume(result);
         else dropped?.(PREPARATION_SUPERSEDED);
       } catch (cause) {
         const message = cause instanceof Error ? cause.message : String(cause);

@@ -263,6 +263,7 @@ export function composeIndex(out, { size = null } = {}) {
       native_surfaces: "each native surface of the launched app: supplied (the attended captures of the actual window that show it, with their revision and build), unseen, as the attendant states (a statement naming the step attempted, the surface, what was observed, whether the obstacle is the system's or the application's and what in it kept the surface from the capture, given in full for the reader to accept or not; never the file chooser or the print dialog, which the scripted-run build substitutes, and never an account naming the attendant's own tool or its setup or leaving the reason unresolved, which is missing evidence), or missing evidence (not supplied: no attended capture of it in this walkthrough); and what the scripted runner does instead",
       native_menus: "for each launch of the app, the menu it built, read from it once by the scripted-run build: each menu's items in order with label, command identifier, enabled and ticked state, and separators; names, order and state, not appearance or placement",
       window_shown: "on a native screen, whether the run brought the app's window to the front (--show-window) so its web view drew; page_visibility is what the page reported at that step",
+      screen_lock: "on a native journey, the console's screen lock state read before the launch and what the runner said of it (a locked screen draws no 3D view; a journey that needs the 3D view is refused while it is locked)",
       ...(journeys.some(attendedJourney) ? {
         capture: "on an attended launch's screen: \"the actual window\" where the picture is a capture of the launched app's actual window that the attendant put in captures/ with a sidecar saying what it shows, redrawn false and scripted false; \"unexplained\" where a picture has no such sidecar, and nothing is claimed for it",
         stated_by_attendant: "on an attended capture: what the attendant states in its sidecar (the use case, the step, what was done since the previous capture, the note, when it was taken, the surfaces it shows), not checked by the runner except taken_at against the picture's file time (taken_at_check)",
@@ -293,6 +294,7 @@ export function composeIndex(out, { size = null } = {}) {
       ...(journey.picture_basis ? { picture_basis: journey.picture_basis } : {}),
       ...(journey.launch ? { launch: journey.launch } : {}),
       ...(journey.window_shown ? { window_shown: journey.window_shown } : {}),
+      ...(journey.screen_lock ? { screen_lock: journey.screen_lock } : {}),
       ...(journey.built_placements ? { built_placements: journey.built_placements } : {}),
       ...(journey.stored_runs ? { stored_runs: journey.stored_runs } : {}),
       ...(journey.stored_records ? { stored_records: journey.stored_records } : {}),
@@ -384,7 +386,8 @@ function renderHtml(index) {
     const records = journey.stored_records
       ? `<p class="surface">Stored records: ${journey.stored_records.error ? `not read (${escapeHtml(journey.stored_records.error)})` : `${Object.entries(journey.stored_records.at).map(([name, rows]) => `${escapeHtml(name)}: ${escapeHtml(recordsAt(rows))}`).join("; ")} (${escapeHtml(journey.stored_records.what)})`}.</p>`
       : "";
-    return `<section id="j${journey.number}"><h2>${journey.number}. ${escapeHtml(journey.title)}</h2>${facts}${builds}${stored}${records}${surface}${agent}${stopped}${stops}${unexplained}<ol class="screens">${screens.map(renderScreen).join("")}</ol></section>`;
+    const lock = journey.screen_lock ? `<p class="surface">Before the launch, ${escapeHtml(journey.screen_lock.said)}.</p>` : "";
+    return `<section id="j${journey.number}"><h2>${journey.number}. ${escapeHtml(journey.title)}</h2>${facts}${lock}${builds}${stored}${records}${surface}${agent}${stopped}${stops}${unexplained}<ol class="screens">${screens.map(renderScreen).join("")}</ol></section>`;
   }).join("");
   const rows = index.screens.filter((screen) => screen.words_on_screen !== undefined).map((screen) =>
     `<tr><td><a href="#s${screen.number}">${screen.number}</a></td><td>${escapeHtml(screen.journey)}</td><td>${escapeHtml(screen.step)}</td><td>${[screen.redrawn ? "redrawn" : "", screen.capture === "the actual window" ? "attended capture; counts the application's own" : "", screen.substitutions?.length ? "substituted" : "", screen.window_shown ? "window shown" : ""].filter(Boolean).join(", ")}</td><td class="n">${screen.words_on_screen}</td><td class="n">${screen.words_in_page}</td><td class="n">${screen.buttons_on_screen}</td><td class="n">${screen.inputs_on_screen}</td><td class="n">${screen.longest_scroll_screens}</td></tr>`).join("");

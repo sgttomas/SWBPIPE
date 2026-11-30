@@ -237,11 +237,12 @@ function restoreDrawnState() {
 
 /**
  * Writes the journey's part file in the browser walkthrough's form, with its surface, the launch's reading of the
- * menu the app built (`native_menu`), whether its window was shown (`window_shown`, run.mjs windowShownRecord), and,
+ * menu the app built (`native_menu`), whether its window was shown (`window_shown`, run.mjs windowShownRecord), the
+ * console's screen lock state read before the launch (`screen_lock`, run.mjs screenLockGate), and,
  * where the journey has them, the stores it built at placement, its stored-run evidence and the records counted in its
  * store copies (`stored_records`).
  */
-export function writePart(out, { number, name, title, use_case, revision, build, screens, launch, native_menu = null, window_shown = null, built_placements, stored_runs, stored_records }) {
+export function writePart(out, { number, name, title, use_case, revision, build, screens, launch, native_menu = null, window_shown = null, screen_lock = null, built_placements, stored_runs, stored_records }) {
   const windows = [...new Set(screens.map((screen) => screen.window).filter(Boolean))];
   const part = {
     number, name, title, use_case, revision, build, surface: NATIVE_SURFACE, picture_basis: PICTURE_BASIS,
@@ -249,6 +250,7 @@ export function writePart(out, { number, name, title, use_case, revision, build,
     native_surfaces: nativeSurfacesFor({ menu: native_menu, windowShown: window_shown?.shown === true, screens }),
     ...(native_menu ? { native_menu } : {}),
     ...(window_shown ? { window_shown } : {}),
+    ...(screen_lock ? { screen_lock } : {}),
     launch,
     ...(built_placements ? { built_placements } : {}), ...(stored_runs ? { stored_runs } : {}), ...(stored_records ? { stored_records } : {}), screens
   };

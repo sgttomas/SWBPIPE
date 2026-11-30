@@ -298,13 +298,17 @@ describe("12: a save that landed is known as landed, whatever the interface did 
   it("a model edit applied while Save first runs: the quit does not go ahead, and says work was entered while the save ran", async () => {
     await renderSheet();
     await applyEdit(40);
+    queueChange(41);
     native(true);
     host.pendingSave = deferred();
     const id = closeRequest("quit");
     fireEvent.click(await screen.findByTestId("unsaved-changes-save"));
     await waitFor(() => expect(host.saves).toHaveLength(1));
+    // A change already in the queue is applied while the save runs (a queueing press now would wait at the
+    // gate, C1, and is the F2 case): a model edit entered during the save.
     native(false);
-    await applyEdit(41);
+    const intent = session.operations.editorIntents.at(-1)!;
+    await act(async () => { await session.operations.handleApplyIntent(intent); });
     native(true);
     await act(async () => { host.pendingSave!.resolve(undefined); });
     await waitFor(() => expect(answer(id)).toEqual({ requestId: id, proceed: false }));
@@ -429,8 +433,10 @@ describe("Rule 1: a requeued stored record is a queued change like any other", (
 
 /** Changes of the run sheet's first row, as a value committed there would make (a sheet update). */
 const sheetValue = () => store.update((state) => ({ ...state, rows: state.rows.map((row, index) => index === 0 ? { ...row, edits: { ...row.edits, dx: "4" } } : row) }));
+// A queued change no longer arrives while the prompt is open: the single-change sink holds it at the gate
+// (C1), as the rule-2 cases below show. Work that is not a change on its way into the queue (a value
+// committed in the run sheet) still can, and the prompt shows it before it takes a press.
 const ARRIVALS: Array<{ name: string; arrive: () => void; shown: string; carried: boolean }> = [
-  { name: "a queued change", arrive: () => { session.operations.handleQueueEditorIntent(coordinateIntent(7)); }, shown: "unsaved-changes-queued", carried: true },
   { name: "a run sheet value", arrive: sheetValue, shown: "unsaved-changes-rows", carried: false },
 ];
 
@@ -458,7 +464,7 @@ describe("1: the prompt shows what is at stake as it stands, and takes a press o
     }
   }, 30_000);
 
-  it.each(["discard", "save"] as const)("rule 2: an agent's proposal submitted while the prompt is open waits at the gate; the prompt is answered for what it showed (%s), and the proposal is queued only after", async (choice) => {
+  it.each(["discard", "save"] as const)("rule 2: an agent's proposal submitted while the prompt is open waits at the gate; the prompt is answered for what it showed (%s), the quit does not go on past it, and the proposal is queued after", async (choice) => {
     await renderSheet();
     await applyEdit();
     native(true);
@@ -470,12 +476,37 @@ describe("1: the prompt shows what is at stake as it stands, and takes a press o
     expect(session.project.handOvers.active()).toBe(false);
     expect(screen.queryByTestId("unsaved-changes-queued")).not.toBeInTheDocument();
     fireEvent.click(screen.getByTestId(`unsaved-changes-${choice}`));
-    await waitFor(() => expect(answer(id)).toEqual({ requestId: id, proceed: true }));
+    // The press is taken for what the prompt showed, but the quit does not go on past a submission that
+    // waits at the gate (C1): it would be lost unsaid.
+    await waitFor(() => expect(answer(id)).toEqual({ requestId: id, proceed: false }));
+    expect(projectMessage()).toContain("Not quit: a change was submitted while the question was open.");
     // The save wrote what the prompt showed: no record of the proposal, which had not arrived.
     if (choice === "save") expect(JSON.stringify(host.saves[0])).not.toContain("embedded_agent");
     // The question answered and the operation ended, the proposal goes through the gate.
     await act(async () => { await registered; });
     expect(session.operations.queuedBatches).toHaveLength(1);
+  }, 30_000);
+
+  it.each(["discard", "save"] as const)("rule 2 (C1): a single change pressed while the prompt is open is held at the sink; the prompt is answered for what it showed (%s), the quit does not go on past it, and the change is queued after", async (choice) => {
+    await renderSheet();
+    await applyEdit();
+    native(true);
+    const id = closeRequest("quit");
+    await screen.findByTestId("unsaved-changes-prompt");
+    let outcome: string | undefined;
+    const held = coordinateIntent(7);
+    act(() => { outcome = session.operations.handleQueueEditorIntent(held); });
+    expect(outcome).toBe("held");
+    await settle();
+    expect(session.operations.editorIntents).toHaveLength(0);
+    expect(screen.queryByTestId("unsaved-changes-queued")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId(`unsaved-changes-${choice}`));
+    await waitFor(() => expect(answer(id)).toEqual({ requestId: id, proceed: false }));
+    expect(projectMessage()).toContain("Not quit: a change was submitted while the question was open.");
+    // The save wrote what the prompt showed: the held change had not arrived.
+    if (choice === "save") expect(JSON.stringify(host.saves[0])).not.toContain(held.queue_id);
+    // The question answered and the operation ended, the held change is inserted (the model was not replaced).
+    await waitFor(() => expect(session.operations.editorIntents).toHaveLength(1));
   }, 30_000);
 });
 
@@ -628,7 +659,7 @@ describe("5: focus after a prompt closes goes to the opener, else what replaced 
     await waitFor(() => expect(host.saves).toHaveLength(1));
     await waitFor(() => expect(opener).toHaveFocus());
     act(() => { window.dispatchEvent(new CustomEvent("openpipestress-native-close-request", { detail: { requestId: id, attempt: 2, kind: "quit" } })); });
-    expect(await screen.findByTestId("quit-while-busy-detail")).toHaveTextContent("work it has not saved is lost");
+    expect(await screen.findByTestId("quit-while-busy-detail")).toHaveTextContent("work not saved is lost");
     fireEvent.click(screen.getByTestId("quit-while-busy-wait"));
     await waitFor(() => expect(screen.queryByTestId("quit-while-busy-prompt")).not.toBeInTheDocument());
     await waitFor(() => expect(opener).toHaveFocus());

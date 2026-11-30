@@ -2,60 +2,81 @@
 // when a producer submits (the embedded agent's proposal before the engine validates it, a single change
 // pressed Queue and being checked, the run sheet's Queue rows, a batch built from single changes, a stored
 // record requeued, an offline intake or any batch being registered) and ends when the queue holds the
-// change or the hand-over is refused or fails.
+// change or the hand-over is refused, fails or is abandoned.
 // - While one is in progress the session is busy: a replacing command does not start, Quit and window
 //   close get the quit-while-busy question, and a save waits for it to end before it takes the queue.
 // - No hand-over begins while a modal question is open or a project operation runs (`blocked`): a
-//   producer waits at this one gate until the question is answered and the operation has ended, so a
-//   dialog never has to learn of work that arrived after it opened.
-// - A form declares its work in hand with one call, `useHandOver()`, from the press until the queue holds the
-//   change or the attempt is refused, fails or is abandoned: a form that queues after an await (an engine
-//   check, a hash) does all of that inside `handOver(work)`. guardHandOverScan.test.ts finds a form that
-//   queues after an await outside it.
+//   producer waits at this one gate until the question is answered and the operation has ended.
+// - The gate is at the sink (construction C1): the session's two queue entries (the single-change
+//   handler and batch registration) insert only inside a live hand-over, either one they begin at the
+//   gate themselves or the producer's own, named by its token. A producer names its hand-over for the
+//   synchronous duration of its call into the sink with `within(token, call)` (a form: `attempt.within`);
+//   the sinks read it (`ambient`) at their synchronous start, before any await. Nothing infers nesting
+//   from whether some other hand-over happens to be active.
+// - A form declares its work in hand with one call, `useHandOver()`, from the press until the queue holds
+//   the change or the attempt is refused, fails or is abandoned. guardHandOverScan.test.ts finds a form
+//   that queues after an await outside it; guardSinks.test.tsx holds the sinks themselves.
 import { createContext, useCallback, useContext, useEffect, useRef } from "react";
 
+/** A hand-over in progress, named by the function that ends it (once). */
+export type HandOverToken = () => void;
+
 export type HandOvers = Readonly<{
-  /** Waits at the gate (unless `gate: false`, for a hand-over nested in one already begun), then begins a
-   * hand-over; the returned function ends it (once). */
-  begin: (options?: { gate?: boolean }) => Promise<() => void>;
-  /** Begins a hand-over at once when the gate is open (or `gate: false`), else returns null: a producer
-   * starts in the same turn as its press when nothing blocks (`tryBegin() ?? await begin()`). */
-  tryBegin: (options?: { gate?: boolean }) => (() => void) | null;
+  /** Waits at the gate, then begins a hand-over. */
+  begin: () => Promise<HandOverToken>;
+  /** Begins a hand-over at once when the gate is open, else returns null: a producer starts in the same
+   * turn as its press when nothing blocks (`tryBegin() ?? await begin()`). */
+  tryBegin: () => HandOverToken | null;
+  /** Whether `token` names a hand-over still in progress. */
+  live: (token: unknown) => boolean;
+  /** Whether the gate is closed now (a modal question open, a project operation running). */
+  blocked: () => boolean;
+  /** Runs `call` synchronously as part of the hand-over `token`: a queue sink called from inside it
+   * inserts within that hand-over rather than at the gate. */
+  within: <T>(token: HandOverToken, call: () => T) => T;
+  /** The hand-over the current synchronous call runs within (`within`), or null. */
+  ambient: () => HandOverToken | null;
   /** Whether a hand-over is in progress. */
   active: () => boolean;
+  /** How many submissions wait at the closed gate (pressed while a question was open or an operation ran):
+   * work entered and not yet in the queue, which a continuation must count as entered (C1, C5). */
+  waiting: () => number;
   /** Resolves once no hand-over is in progress. */
   idle: () => Promise<void>;
   /** Tells `listener` when a hand-over begins or ends. */
   subscribe: (listener: () => void) => () => void;
   /** The gate's conditions may have changed (a question closed, an operation ended). */
   gateChanged: () => void;
-  /** Says, where the session reports on the review queue, what became of work in hand whose form has gone. */
-  report: (message: string) => void;
+  /** The project session now (it changes when another project replaces the working one). */
+  generation: () => number;
+  /** Says, beside the review queue, what became of work in hand whose form is not shown, raised in the
+   * project session `generation`: said only while that session is the working one. */
+  report: (message: string, generation: number) => void;
 }>;
 
 const GATE_POLL_MS = 50;
 
-export function createHandOvers(blocked: () => boolean, report: (message: string) => void = () => {}): HandOvers {
-  let count = 0;
+export function createHandOvers(blocked: () => boolean, report: (message: string, generation: number) => void = () => {}, generation: () => number = () => 0): HandOvers {
+  const live = new Set<HandOverToken>();
   const listeners = new Set<() => void>();
   const gateWaiters = new Set<() => void>();
   const idleWaiters = new Set<() => void>();
+  const ambient: HandOverToken[] = [];
+  let waiting = 0;
   const notify = () => { for (const listener of [...listeners]) listener(); };
   const releaseGate = () => {
     if (blocked()) return;
     for (const waiter of [...gateWaiters]) waiter();
   };
-  const started = () => {
-    count += 1;
-    notify();
-    let ended = false;
-    return () => {
-      if (ended) return;
-      ended = true;
-      count -= 1;
+  const started = (): HandOverToken => {
+    const end: HandOverToken = () => {
+      if (!live.delete(end)) return;
       notify();
-      if (count === 0) for (const waiter of [...idleWaiters]) { idleWaiters.delete(waiter); waiter(); }
+      if (live.size === 0) for (const waiter of [...idleWaiters]) { idleWaiters.delete(waiter); waiter(); }
     };
+    live.add(end);
+    notify();
+    return end;
   };
   const waitAtGate = () => new Promise<void>((resolve) => {
     if (!blocked()) { resolve(); return; }
@@ -64,22 +85,39 @@ export function createHandOvers(blocked: () => boolean, report: (message: string
     gateWaiters.add(done);
   });
   return {
-    async begin(options = {}) {
-      if (options.gate !== false) {
-        // Re-checked after every wake: the gate is open only when nothing blocks at the moment this
-        // hand-over begins (synchronously with the check).
+    async begin() {
+      // Re-checked after every wake: the gate is open only when nothing blocks at the moment this
+      // hand-over begins (synchronously with the check).
+      if (!blocked()) return started();
+      waiting += 1;
+      try {
         while (blocked()) await waitAtGate();
+      } finally {
+        waiting -= 1;
       }
       return started();
     },
-    tryBegin: (options = {}) => options.gate === false || !blocked() ? started() : null,
-    active: () => count > 0,
-    idle: () => count === 0 ? Promise.resolve() : new Promise<void>((resolve) => { idleWaiters.add(resolve); }),
+    tryBegin: () => (blocked() ? null : started()),
+    live: (token) => live.has(token as HandOverToken),
+    blocked,
+    within(token, call) {
+      ambient.push(token);
+      try {
+        return call();
+      } finally {
+        ambient.pop();
+      }
+    },
+    ambient: () => ambient.at(-1) ?? null,
+    active: () => live.size > 0,
+    waiting: () => waiting,
+    idle: () => (live.size === 0 ? Promise.resolve() : new Promise<void>((resolve) => { idleWaiters.add(resolve); })),
     subscribe(listener) {
       listeners.add(listener);
       return () => { listeners.delete(listener); };
     },
     gateChanged: releaseGate,
+    generation,
     report
   };
 }
@@ -88,64 +126,82 @@ export function createHandOvers(blocked: () => boolean, report: (message: string
 export const NO_HAND_OVERS: HandOvers = Object.freeze({
   begin: async () => () => {},
   tryBegin: () => () => {},
+  live: () => false,
+  blocked: () => false,
+  within: <T,>(_token: HandOverToken, call: () => T) => call(),
+  ambient: () => null,
   active: () => false,
+  waiting: () => 0,
   idle: () => Promise.resolve(),
   subscribe: () => () => {},
   gateChanged: () => {},
+  generation: () => 0,
   report: () => {}
 });
 
 export const HandOverContext = createContext<HandOvers>(NO_HAND_OVERS);
+
+/** Whether the panel a form is in is shown now, read when asked (a getter, since a panel kept mounted while
+ * hidden, a dormant section or a tab page with `hidden`, does not re-render to say so). A form in a hidden
+ * panel is not "shown", so what it did not queue is said where the person is. */
+export const ShownContext = createContext<() => boolean>(() => true);
 
 /** The session's hand-overs, for a producer in the workspace. */
 export function useHandOvers(): HandOvers {
   return useContext(HandOverContext);
 }
 
-/** Runs `work` as one hand-over: begun at the gate, ended however `work` ends. */
-export async function handingOver<T>(handOvers: HandOvers, work: () => Promise<T>, options?: { gate?: boolean }): Promise<T> {
-  const end = handOvers.tryBegin(options) ?? await handOvers.begin(options);
-  try {
-    return await work();
-  } finally {
-    end();
-  }
-}
-
 /** What a form's work in hand may ask of its hand-over. */
 export type HandOverAttempt = Readonly<{
-  /** Whether the form that began this hand-over is still shown. */
+  /** Whether the form that began this hand-over is still mounted and in a shown panel. */
   shown: () => boolean;
   /** The change was not queued, and why ("the model changed while it was checked; prepare it again."): said
-   * in the form by `inForm` while the form is shown, else where the session reports on the review queue, so
-   * a draft whose form has gone is never dropped unsaid. */
+   * in the form by `inForm` while the form is shown, else beside the review queue of the project session it
+   * was raised in, so a draft whose form is not shown is never dropped unsaid. */
   notQueued: (reason: string, inForm?: (reason: string) => void) => void;
+  /** Calls the queue's handler as part of this hand-over (the sink inserts within it, not at the gate). */
+  within: <R>(call: () => R) => R;
 }>;
 
 /** Why a form's change was not queued when the form was closed before the change could be (`notQueued`). */
 export const FORM_CLOSED = "its form was closed before the change could be queued; prepare it again.";
+/** A sink refused the change; its reason is said beside the review queue (`registerBatch`). */
+export const NOT_QUEUED_SEE_REVIEW = "the review queue refused it; Review changes says why.";
 
 /** Runs a form's work in hand as one hand-over (rule 2): begun at the gate, in the press's own turn when
  * nothing blocks; ended however `work` ends (queued, refused, failed or abandoned). */
 export type HandOver = <T>(work: (attempt: HandOverAttempt) => Promise<T>) => Promise<T>;
 
 /** The one call a form makes to declare its work in hand: `const handOver = useHandOver();` then, at the
- * press, `handOver(async (attempt) => { build; await check; if (attempt.shown()) …; onQueue(change); })`. */
+ * press, `handOver(async (attempt) => { build; await check; if (!attempt.shown()) …; attempt.within(() =>
+ * onQueue(change)); })`. */
 export function useHandOver(): HandOver {
   const handOvers = useHandOvers();
   const latest = useRef(handOvers);
   latest.current = handOvers;
-  const shown = useRef(false);
-  useEffect(() => { shown.current = true; return () => { shown.current = false; }; }, []);
-  return useCallback(<T,>(work: (attempt: HandOverAttempt) => Promise<T>) => {
+  const mounted = useRef(false);
+  const isShown = useContext(ShownContext);
+  const visible = useRef(isShown);
+  visible.current = isShown;
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
+  return useCallback(async <T,>(work: (attempt: HandOverAttempt) => Promise<T>) => {
     const session = latest.current;
-    const attempt: HandOverAttempt = {
-      shown: () => shown.current,
-      notQueued: (reason, inForm) => {
-        if (shown.current) inForm?.(reason);
-        else session.report(`Not queued: ${reason}`);
-      }
-    };
-    return handingOver(session, () => work(attempt));
+    // Begun in the press's own turn when the gate is open (the body runs synchronously to here).
+    const token = session.tryBegin() ?? await session.begin();
+    try {
+      const generation = session.generation();
+      const shown = () => mounted.current && visible.current();
+      const attempt: HandOverAttempt = {
+        shown,
+        notQueued: (reason, inForm) => {
+          if (shown() && inForm) inForm(reason);
+          else session.report(`Not queued: ${reason}`, generation);
+        },
+        within: (call) => session.within(token, call)
+      };
+      return await work(attempt);
+    } finally {
+      token();
+    }
   }, []);
 }

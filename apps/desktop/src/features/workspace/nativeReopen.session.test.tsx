@@ -204,8 +204,9 @@ describe("saved and recorded runs reopen into native custody (C1 slice 6)", () =
 
   // DEL-07-11 REQ-006, rule 1: whatever a re-save's reply says (here a replayed receipt of the earlier
   // unchanged re-save, which kept its envelope basis), the change still queued is asked about at the next
-  // open. A kept reply whose payload hash is not the named basis's contradicts its own flag
-  // (`envelope_basis_kept`, stored_save.rs run_save) and confirms nothing.
+  // open. A kept reply confirms nothing the basis did not already hold (C5): the change sent with it is not
+  // confirmed, whether its payload hash is the named basis's or contradicts its own flag
+  // (`envelope_basis_kept`, stored_save.rs run_save).
   it.each([["consistent with its flag", false], ["contradicting its flag", true]] as const)("a kept reply %s: the next open asks about the change still queued", async (_label, contradict) => {
     const recorded = (JSON.parse(readFileSync(REPLIES, "utf8")).requests as Json[]).find((entry) => entry.command === NATIVE_SAVE_RESTORED_PROJECT_COMMAND)!;
     expect(recorded.reply.value.restored.envelope_basis_kept).toBe(true);
@@ -224,9 +225,10 @@ describe("saved and recorded runs reopen into native custody (C1 slice 6)", () =
     act(() => { state().operations.handleQueueEditorIntent(queued as never); });
     await act(async () => { await state().project.handleSaveProject(); });
     expect(sent).toHaveLength(recorded.args.editorIntents.length + 1);
-    if (contradict) {
-      expect(state().project.projectMessage).not.toContain("saved with the project as a record");
-    }
+    // C5 (review B's P7): a kept envelope confirms nothing added. Whether or not its payload hash is the named
+    // basis's, the newly queued change it was sent is not said to be saved with the project.
+    expect(state().project.projectMessage).not.toContain("saved with the project as a record");
+    expect(state().project.projectMessage).toContain("not confirmed saved");
     let ended = false;
     act(() => { void state().project.handleOpenProject(openReply.model.project.id).finally(() => { ended = true; }); });
     await waitFor(() => expect(state().project.unsavedChangesPrompt).not.toBeNull());

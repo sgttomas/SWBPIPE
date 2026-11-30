@@ -1,3 +1,4 @@
+import { verifiedSaveReply } from "../../test-support/workLossHost";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -272,18 +273,25 @@ describe("saving onto a stored project id asks first", () => {
 
   it("a save in place that lands while the user acts still moves the session's base", async () => {
     let storedBase = "sha256:rev-1";
+    let writes = 0;
     let release: (() => void) | null = null;
     const openedEnvelope = {
       ...stored({ model: demoModel as unknown as PreviewModel }, "Opened local SQLite project snapshot."),
       project_envelope_hash: { value: storedBase } as LocalProjectEnvelope["project_envelope_hash"]
     };
     await renderNativeApp((command, args) => {
-      const request = (args as { request?: { confirmed_revision?: string | null; expected_base?: string | null; model: PreviewModel } }).request;
+      const request = (args as { request?: { confirmed_revision?: string | null; expected_base?: string | null; model: PreviewModel; editor_intents?: unknown[] } }).request;
       if (command === "save_local_project") {
         if (request!.confirmed_revision !== STORED.revision && request!.expected_base !== storedBase) throw REFUSAL.replace("PROJECT-ID-EXISTS", "PROJECT-BASE-MOVED");
-        const next = storedBase === "sha256:rev-1" ? "sha256:rev-2" : "sha256:rev-3";
-        const answer = () => { storedBase = next; return { ...stored({ model: request!.model }, "Saved current project model snapshot."), project_envelope_hash: { value: next } }; };
-        if (next === "sha256:rev-2") return new Promise((resolve) => { release = () => resolve(answer()); });
+        // A correct store's reply, which the session verifies (C3: the stored base moves only on a verified
+        // reply); the store's revision is the envelope hash it computed.
+        const first = writes++ === 0;
+        const answer = async () => {
+          const reply = await verifiedSaveReply(request!.model, request!.editor_intents ?? [], "Saved current project model snapshot.");
+          storedBase = reply.project_envelope_hash!.value;
+          return reply;
+        };
+        if (first) return new Promise((resolve) => { release = () => resolve(answer()); });
         return answer();
       }
       if (command === "find_local_project") return STORED;
@@ -301,13 +309,16 @@ describe("saving onto a stored project id asks first", () => {
     fireEvent.click(nodeRow);
     expect(nodeRow).toHaveAttribute("aria-selected", "true");
     await act(async () => { release!(); });
-    await waitFor(() => expect(storedBase).toBe("sha256:rev-2"));
+    await waitFor(() => expect(storedBase).not.toBe("sha256:rev-1"));
+    await waitFor(() => expect(message()).toHaveTextContent(/saved/i));
+    const afterFirst = storedBase;
     act(() => nativeMenuCommand("file.save-local"));
-    await waitFor(() => expect(storedBase).toBe("sha256:rev-3"));
+    await waitFor(() => expect(writes).toBe(2));
+    await waitFor(() => expect(message()).toHaveTextContent(/saved/i));
     expect(screen.queryByTestId("replace-project-prompt")).not.toBeInTheDocument();
     const bases = invokeMock.mock.calls.filter(([name]) => name === "save_local_project")
       .map(([, args]) => (args as { request: { expected_base: string | null } }).request.expected_base);
-    expect(bases).toEqual(["sha256:rev-1", "sha256:rev-2"]);
+    expect(bases).toEqual(["sha256:rev-1", afterFirst]);
   });
 
   it("is modal: the workspace is inert, and menu commands and shortcuts wait for the answer", async () => {

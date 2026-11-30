@@ -49,7 +49,7 @@ import { PartErrorBoundary } from "./features/workspace/shell/PartErrorBoundary"
 import { BOTH_SPLIT_PCT_BOUNDS, TABLE_DRAWER_PX_BOUNDS } from "./features/workspace/uiPreferences";
 import type { UiDensityPreference, UiThemePreference } from "./features/workspace/uiPreferences";
 import type React from "react";
-import { Fragment, useMemo, useState } from "react";
+import { Fragment, useCallback, useContext, useMemo, useRef, useState } from "react";
 import { AgentProposalPanel } from "./features/agent-proposals/AgentProposalPanel";
 import { CaepipeMbfExportPanel } from "./features/caepipe-mbf/CaepipeMbfExportPanel";
 import { ComparisonPanel } from "./features/comparison/ComparisonPanel";
@@ -81,7 +81,7 @@ import {
 } from "./features/workspace/menuCommands";
 import { useWorkspaceSession } from "./features/workspace/workspaceSession";
 import { WorkspaceSessionProvider } from "./features/workspace/WorkspaceSessionContext";
-import { HandOverContext } from "./features/workspace/handOvers";
+import { HandOverContext, ShownContext } from "./features/workspace/handOvers";
 import { ModelTree } from "./features/model-tree/ModelTree";
 import { OperationApplyPanel } from "./features/operations/OperationApplyPanel";
 import { OperationLedgerPanel } from "./features/operations/OperationLedgerPanel";
@@ -163,6 +163,14 @@ export {
 } from "./features/workspace/solveGates";
 export { solveProofStatus } from "./features/workspace/solveProof";
 export type { SolveProofEvidence } from "./features/workspace/solveProof";
+
+/** A tool page of the operations section, kept mounted while another is shown: a form on a hidden page is
+ * not "shown", so what it did not queue is said beside the review queue (`useHandOver`). */
+function ToolPage({ tab, current, currentTab, className = "operation-tool-page", children }: { tab: string; current: string; currentTab: () => string; className?: string; children: React.ReactNode }) {
+  const parent = useContext(ShownContext);
+  const shown = useMemo(() => () => parent() && currentTab() === tab, [parent, currentTab, tab]);
+  return <div className={className} hidden={current !== tab}><ShownContext.Provider value={shown}>{children}</ShownContext.Provider></div>;
+}
 
 export function App() {
   return <DisplayUnitsProvider><AppSession /></DisplayUnitsProvider>;
@@ -416,6 +424,21 @@ function AppSession() {
     setSplitPartsRequest((current) => ({ pipeId, serial: (current?.serial ?? 0) + 1 }));
   };
 
+  // Which section and tool page are shown now, read live (hooks, so above the loading return) by forms kept mounted while hidden (`ShownContext`).
+  const liveSection = useRef(activeSection);
+  liveSection.current = activeSection;
+  const liveTab = useRef(operationTab);
+  liveTab.current = operationTab;
+  const readOperationTab = useCallback(() => liveTab.current, []);
+  const sectionShown = useMemo(() => {
+    const getters = new Map<string, () => boolean>();
+    return (page: string) => {
+      let getter = getters.get(page);
+      if (!getter) { getter = () => liveSection.current === page; getters.set(page, getter); }
+      return getter;
+    };
+  }, []);
+
   if (!model || !selection) {
     return <div className="loading-screen">Loading local SWBPIPE preview fixture.</div>;
   }
@@ -574,13 +597,13 @@ function AppSession() {
               tabIndex={-1}
             >
               {activeSection === "operations" || activatedExpensiveSections.has("operations") ? (
-              <DormantSection page="operations" active={activeSection === "operations"} guardGeneration={requestEpoch} sessionGeneration={projectSessionGeneration}>
+              <DormantSection page="operations" isShown={sectionShown("operations")} active={activeSection === "operations"} guardGeneration={requestEpoch} sessionGeneration={projectSessionGeneration}>
               <nav className="operation-tabs" aria-label="Editing and review tools">
                 {[["review", "Review changes"], ["bulk", "Bulk change"], ["geometry", "Geometry"], ["supports", "Supports"], ["weight", "Self weight"], ["agent", "Agent"], ["records", "Model records"], ["details", "Details"]].map(([id, label]) => (
                   <button type="button" key={id} aria-pressed={operationTab === id} data-testid={`operation-tab-${id}`} onClick={() => setOperationTab(id)}>{label}</button>
                 ))}
               </nav>
-              <div className="operation-tool-page" hidden={operationTab !== "details"}>
+              <ToolPage tab="details" current={operationTab} currentTab={readOperationTab}>
               <section className="panel" aria-label="Stored proposed review context">
                 <h3>Stored proposed review context</h3>
                 <p data-testid="retained-context-summary">{retainedReviewContext.length} retained operation records. Acceptance unknown after reopening; these records do not prove the current model contains a change. Saved member metadata does not restore batch grouping, receipts or undo checkpoints.</p>
@@ -596,8 +619,8 @@ function AppSession() {
                   </details>
                 ))}
               </section>
-              </div>
-              <div className="operation-tool-page" hidden={operationTab !== "bulk"}>
+              </ToolPage>
+              <ToolPage tab="bulk" current={operationTab} currentTab={readOperationTab}>
               <BulkChangePanel
                 model={model}
                 scope={bulkChangeScope}
@@ -605,12 +628,12 @@ function AppSession() {
                 busy={operationBusy}
                 focusRequest={bulkChangeFocusRequest}
               />
-              </div>
-              <div className="operation-tool-page" hidden={operationTab !== "records"}>
+              </ToolPage>
+              <ToolPage tab="records" current={operationTab} currentTab={readOperationTab}>
               <AssumptionsPanel key={`assumptions:${projectSessionGeneration}`} model={model} selection={selection} queuedIntents={editorIntents} onQueueIntent={handleQueueEditorIntent} operationBusy={operationBusy} />
               <ConstraintsPanel key={`constraints:${projectSessionGeneration}`} model={model} selection={selection} queuedIntents={editorIntents} onQueueIntent={handleQueueEditorIntent} operationBusy={operationBusy} />
-              </div>
-              <div className="operation-tool-page" hidden={operationTab !== "supports"}>
+              </ToolPage>
+              <ToolPage tab="supports" current={operationTab} currentTab={readOperationTab}>
               <HangerSelectionPanel
                 model={model}
                 selection={selection}
@@ -619,8 +642,8 @@ function AppSession() {
                 requestEpoch={requestEpoch}
               />
               <HangerSizingForm key={`hanger-sizing:${projectSessionGeneration}`} model={model} busy={operationBusy} onQueueBatch={handleQueueOperationBatch} />
-              </div>
-              <div className="operation-tool-page" hidden={operationTab !== "weight"}>
+              </ToolPage>
+              <ToolPage tab="weight" current={operationTab} currentTab={readOperationTab}>
               <SelfWeightPlanPanel
                 model={model}
                 selection={selection}
@@ -629,8 +652,8 @@ function AppSession() {
                 busy={operationBusy}
                 requestEpoch={requestEpoch}
               />
-              </div>
-              <div className="operation-tool-page" hidden={operationTab !== "agent"}>
+              </ToolPage>
+              <ToolPage tab="agent" current={operationTab} currentTab={readOperationTab}>
               <PartErrorBoundary subject="The Agent tab" resetKey={projectSessionGeneration}>
             <EmbeddedAgentPanel session={session.agent} active={activeSection === "operations" && operationTab === "agent"} onReview={() => {setActiveSection("operations");setOperationTab("review");}} />
             <AgentWorkbenchPanel
@@ -661,8 +684,8 @@ function AppSession() {
                 loadOperationExamples={() => operationExamples(model)}
               />
               </PartErrorBoundary>
-              </div>
-              <div className="operation-tool-page" hidden={operationTab !== "geometry"}>
+              </ToolPage>
+              <ToolPage tab="geometry" current={operationTab} currentTab={readOperationTab}>
               <GeometryToolsPanel
                 model={model}
                 selection={selection}
@@ -678,8 +701,8 @@ function AppSession() {
                 busy={operationBusy}
                 openRequest={splitPartsRequest}
               />
-              </div>
-              <div className="operation-tool-page" hidden={operationTab !== "supports"}>
+              </ToolPage>
+              <ToolPage tab="supports" current={operationTab} currentTab={readOperationTab}>
               <BoundaryAuthoringPanel
                 model={model}
                 selection={selection}
@@ -687,8 +710,8 @@ function AppSession() {
                 busy={operationBusy}
                 requestEpoch={requestEpoch}
               />
-              </div>
-              <div className="operation-tool-page review-tool-page" hidden={operationTab !== "review"}>
+              </ToolPage>
+              <ToolPage tab="review" current={operationTab} currentTab={readOperationTab} className="operation-tool-page review-tool-page">
               <BatchReviewPanel
                 onClear={handleClearReviewQueue}
                 batches={queuedBatches} outcomes={batchOutcomes} receipts={batchReceipts}
@@ -713,8 +736,8 @@ function AppSession() {
                 onUndo={handleUndoSessionModelEdit}
                 onRedo={handleRedoSessionModelEdit}
               />
-              </div>
-              <div className="operation-tool-page" hidden={operationTab !== "details"}>
+              </ToolPage>
+              <ToolPage tab="details" current={operationTab} currentTab={readOperationTab}>
               <section
                 className={reviewDetailsOpen ? "review-apply-drawer open" : "review-apply-drawer"}
                 aria-label="Review and apply detail views"
@@ -757,7 +780,7 @@ function AppSession() {
                   />
                 </div>
               </section>
-              </div>
+              </ToolPage>
               </DormantSection>) : null}
             </section>
 
@@ -767,7 +790,7 @@ function AppSession() {
               data-testid="workspace-section-loads"
             >
               {activeSection === "loads" || activatedExpensiveSections.has("loads") ? (
-              <DormantSection page="loads" active={activeSection === "loads"} guardGeneration={requestEpoch} sessionGeneration={projectSessionGeneration}>
+              <DormantSection page="loads" isShown={sectionShown("loads")} active={activeSection === "loads"} guardGeneration={requestEpoch} sessionGeneration={projectSessionGeneration}>
               <LoadCaseManagerPanel
                 model={model}
                 queuedIntents={editorIntents}
@@ -787,7 +810,7 @@ function AppSession() {
               data-testid="workspace-section-results"
             >
               {activeSection === "results" || activatedExpensiveSections.has("results") ? (
-              <DormantSection page="results" active={activeSection === "results"} sessionGeneration={projectSessionGeneration}>
+              <DormantSection page="results" isShown={sectionShown("results")} active={activeSection === "results"} sessionGeneration={projectSessionGeneration}>
               <Fragment key={`results:${dormantOutputBasis}`}>
               <div className="results-actions" role="group" aria-label="Results actions">
                 <button type="button" onClick={() => void handleInspectBundledReference()}>
@@ -916,7 +939,7 @@ function AppSession() {
                 />
               ) : null}
               {activeSection === "evidence" || activatedExpensiveSections.has("evidence") ? (
-              <DormantSection page="evidence" active={activeSection === "evidence"} sessionGeneration={projectSessionGeneration}>
+              <DormantSection page="evidence" isShown={sectionShown("evidence")} active={activeSection === "evidence"} sessionGeneration={projectSessionGeneration}>
               {/* The run's identity and hashes, and telemetry's state and reason. The review-packet
                   panels this page held are not mounted in v1.0 (docs/RELEASE_LIMITATIONS_v1.0.md, LIM-039). */}
               <RunAuditPanel model={model} result={result} analysisRun={analysisRun} />
@@ -930,7 +953,7 @@ function AppSession() {
               data-testid="workspace-section-report"
             >
               {activeSection === "report" || activatedExpensiveSections.has("report") ? (
-              <DormantSection page="report" active={activeSection === "report"} sessionGeneration={projectSessionGeneration}>
+              <DormantSection page="report" isShown={sectionShown("report")} active={activeSection === "report"} sessionGeneration={projectSessionGeneration}>
               <Fragment key={`report:${dormantOutputBasis}`}>
               <ComparisonPackageNotice packaged={packagedWithinRun} dropped={droppedWithinRunBases} testId="report-comparison-package-notice" />
               {/* Before the two panels in the document as on the page, so that it is read where it is shown. */}
@@ -1161,7 +1184,7 @@ function AppSession() {
               tabIndex={-1}
             >
               {activeSection === "libraries" || activatedExpensiveSections.has("libraries") ? (
-              <DormantSection page="libraries" active={activeSection === "libraries"} sessionGeneration={projectSessionGeneration}>
+              <DormantSection page="libraries" isShown={sectionShown("libraries")} active={activeSection === "libraries"} sessionGeneration={projectSessionGeneration}>
               <LibraryManagerPanel model={model} onR3JourneyEvent={recordR3JourneyEvent}
                 selection={selection} onQueueBatch={handleQueueOperationBatch} operationBusy={operationBusy} />
               </DormantSection>) : null}
@@ -1173,7 +1196,7 @@ function AppSession() {
               data-testid="workspace-section-rule-packs"
             >
               {activeSection === "rule-packs" || activatedExpensiveSections.has("rule-packs") ? (
-              <DormantSection page="rule-packs" active={activeSection === "rule-packs"} sessionGeneration={projectSessionGeneration}>
+              <DormantSection page="rule-packs" isShown={sectionShown("rule-packs")} active={activeSection === "rule-packs"} sessionGeneration={projectSessionGeneration}>
               <RulePackManagerPanel model={model} result={currentSolvedResult} onR3JourneyEvent={recordR3JourneyEvent}
                 queuedIntents={editorIntents} onQueueIntent={handleQueueEditorIntent} operationBusy={operationBusy}
                 visit={rulePacksVisit} />
@@ -1186,7 +1209,7 @@ function AppSession() {
               data-testid="workspace-section-solve"
             >
               {activeSection === "solve" || activatedExpensiveSections.has("solve") ? (
-              <DormantSection page="solve" active={activeSection === "solve"} sessionGeneration={projectSessionGeneration}>
+              <DormantSection page="solve" isShown={sectionShown("solve")} active={activeSection === "solve"} sessionGeneration={projectSessionGeneration}>
               <SolvePanel
                 analysisRun={analysisRun}
                 inputManifest={inputManifest?.manifest ?? null}
@@ -1231,7 +1254,7 @@ function AppSession() {
               data-testid="workspace-section-project"
             >
               {activeSection === "project" || activatedExpensiveSections.has("project") ? (
-              <DormantSection page="project" active={activeSection === "project"} sessionGeneration={projectSessionGeneration}>
+              <DormantSection page="project" isShown={sectionShown("project")} active={activeSection === "project"} sessionGeneration={projectSessionGeneration}>
               <ProjectPage storageRecord={<>
                   <ProjectStorageAuditPanel
                     model={model}
@@ -1270,7 +1293,7 @@ function AppSession() {
               data-testid="workspace-section-exports"
             >
               {activeSection === "exports" || activatedExpensiveSections.has("exports") ? (
-              <DormantSection page="exports" active={activeSection === "exports"} sessionGeneration={projectSessionGeneration}>
+              <DormantSection page="exports" isShown={sectionShown("exports")} active={activeSection === "exports"} sessionGeneration={projectSessionGeneration}>
               <Fragment key={`exports:${dormantOutputBasis}`}>
               {/* The exports a person takes, one row each: its name, its link and its refusal line.
                   The review-packet panels this page held are not mounted in v1.0

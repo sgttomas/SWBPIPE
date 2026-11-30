@@ -59,7 +59,8 @@ function rowEntry(projectId: string, base: string): StoredProjectEntry {
 }
 
 /** `verified`: Save Local Project answers as a correct store does (hashes over what it stored), so a save chosen in the
- * unsaved-changes prompt is verified and its command goes ahead; the stored base is then that reply's envelope hash. */
+ * unsaved-changes prompt is verified and its command goes ahead; the stored base is then that reply's envelope hash.
+ * Without it the reply is not verified, and the session takes no stored base from it (DEL-07-11 C3). */
 function nativeStore(options: { projectStored?: boolean; find?: StoredProjectEntry | null; refuseProjectSave?: string; storedDemo?: StoredProjectEntry; rows?: RowsOptions; verified?: boolean } = {}) {
   const rows = options.rows;
   const store = {
@@ -267,15 +268,17 @@ describe("model states in the session (W-12 S1)", () => {
   it("Save Model State… needs the project row: Save Local Project's flow runs first, then the canonical snapshot and its model hash are sent", async () => {
     await renderApp();
     setTauriRuntime(true);
-    const store = nativeStore();
+    const store = nativeStore({ verified: true });
     await refreshHistory();
     expect(await screen.findByTestId("model-history-empty")).toBeInTheDocument();
     await saveStateNamed("Basis – rev A");
     await waitFor(() => expect(historyMessage()).toHaveTextContent(`Saved model state "Basis – rev A"`));
-    // The session retirement's MBF export cancel is not a store write.
-    expect(commandOrder().filter((name) => name !== "find_local_project" && name !== "cancel_mbf_export")).toEqual(["save_local_project", "save_model_state"]);
+    // The session retirement's MBF export cancel is not a store write, nor is the backup a verified save starts
+    // (autosave.backupProjectSaved, independent of the save's outcome).
+    expect(commandOrder().filter((name) => name !== "find_local_project" && name !== "cancel_mbf_export" && name !== "write_project_backup")).toEqual(["save_local_project", "save_model_state"]);
     const [request] = calls("save_model_state").map((args) => args.request as SaveRequest);
-    expect(request.expected_base).toBe(BASE);
+    // C3: the stored base is the verified reply's envelope hash.
+    expect(request.expected_base).toBe(store.base);
     expect(request.project_id).toBe(DEMO.project.id);
     expect(request.model_canonical).toBe(await canonicalJsonString(DEMO));
     expect(JSON.parse(request.model_canonical)).toEqual(DEMO);
@@ -324,7 +327,7 @@ describe("model states in the session (W-12 S1)", () => {
     async function saveThroughReplacePrompt(choice: "save-as-new" | "replace" | "cancel") {
       await renderApp();
       setTauriRuntime(true);
-      const store = nativeStore({ storedDemo: STORED });
+      const store = nativeStore({ storedDemo: STORED, verified: true });
       await refreshHistory();
       const panel = openProjectSection();
       fireEvent.click(within(panel).getByTestId("model-state-save-open"));
@@ -345,7 +348,8 @@ describe("model states in the session (W-12 S1)", () => {
       const stateSaves = calls("save_model_state").map((args) => args.request as SaveRequest);
       expect(stateSaves).toHaveLength(1);
       expect(stateSaves[0].project_id).toBe(projectSaves[1]);
-      expect(stateSaves[0].expected_base).toBe(BASE);
+      // C3: the stored base is the copy's verified reply's envelope hash.
+      expect(stateSaves[0].expected_base).toBe(store.base);
       expect(JSON.parse(stateSaves[0].model_canonical).project.id).toBe(projectSaves[1]);
       expect(stateSaves[0].parent_state_id).toBeNull();
       expect(store.states.map((state) => state.project_id)).toEqual([projectSaves[1]]);
@@ -536,7 +540,7 @@ describe("model states in the session (W-12 S1)", () => {
   it("Open State waits behind the unsaved-changes guard and starts a fresh undo history; edits make a new working model", async () => {
     await renderApp();
     setTauriRuntime(true);
-    const store = nativeStore();
+    const store = nativeStore({ verified: true });
     await refreshHistory();
     await saveStateNamed("Basis");
     const basis = store.states[0];
@@ -608,7 +612,7 @@ describe("model states in the session (W-12 S1)", () => {
   it("names why a state with blocking document findings cannot be opened, and does not open it", async () => {
     await renderApp();
     setTauriRuntime(true);
-    const store = nativeStore();
+    const store = nativeStore({ verified: true });
     await refreshHistory();
     await saveStateNamed("Incomplete basis");
     store.states[0] = { ...store.states[0], analysis_status: ["HUMAN_REVIEW_REQUIRED", "MODEL_INCOMPLETE"] };
@@ -624,7 +628,7 @@ describe("model states in the session (W-12 S1)", () => {
   it("edits labels with the sentence that they do not change the saved state, and names a delete's blockers", async () => {
     await renderApp();
     setTauriRuntime(true);
-    const store = nativeStore();
+    const store = nativeStore({ verified: true });
     await refreshHistory();
     await saveStateNamed("Parent");
     const parent = store.states[0];

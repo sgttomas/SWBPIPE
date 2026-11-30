@@ -230,7 +230,7 @@ export function PressureAuthoringPanel(props: RichFormProps & { loadCaseId?: str
         const now = latest.current;
         if (epochOf(now) !== capturedEpoch || now.model !== captured.model || now.queuedIntents !== captured.queuedIntents || now.operationBusy || !now.onQueueBatch)
           throw new Error("The model or pending changes changed. Review this choice and queue it again.");
-        const registered = await now.onQueueBatch(batch);
+        const registered = await attempt.within(() => now.onQueueBatch!(batch));
         if (live.current && registered === true)
           setBatchNotice("Shear deformation change and pressure profile queued for validation and review.");
       } catch (e) {

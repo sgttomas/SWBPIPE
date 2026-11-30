@@ -115,7 +115,8 @@ const NAME = "native walkthrough";
  * says how the journey opens what was placed, by the app's own File menu: `{ by: "model-document", file: key }`
  * (File > Open Model Document…, the chooser's answer the placed file) or `{ by: "local-project", project_id }` (File >
  * Open Most Recent Local Project, the newest project of a placed store). The driver's journey of the same name opens it (driver.js
- * openPrepared).
+ * openPrepared). `needs_3d_view: true` (off by default, set on none today) declares a journey whose evidence is the 3D
+ * view: it is refused while the console's screen is locked (screenLockGate).
  */
 export const JOURNEYS = Object.freeze({
   "solve-and-results": {
@@ -470,6 +471,45 @@ export function screenLockState(text) {
   if (typeof text !== "string") return null;
   const match = text.match(/<key>CGSSessionScreenIsLocked<\/key>\s*<(true|false)\/>/);
   return match ? match[1] === "true" : (text.includes("<key>IOConsoleUsers</key>") ? false : null);
+}
+
+/** The console session's screen lock state now (screenLockState over `ioreg -n Root -d1 -a`; null when unread). */
+export function readConsoleScreenLock(run = execFileSync) {
+  try { return screenLockState(run("/usr/sbin/ioreg", ["-n", "Root", "-d1", "-a"], { encoding: "utf8", timeout: 15000, maxBuffer: 16 * 1024 * 1024 })); } catch { return null; }
+}
+
+/** What a locked console screen means for a launch, said before anything is launched. */
+export const SCREEN_LOCKED_LINE = "the console's screen is locked: the 3D view will not be captured";
+
+/**
+ * The console's screen lock state, read before a launch (`locked`: screenLockState's true, false or null), and what
+ * it means for the journeys named: a line said at once and kept in the index (`record`), and a refusal only where a
+ * journey declares that it needs the 3D view (`needs_3d_view`) and the screen is locked. A locked screen does not
+ * otherwise refuse a launch: a set without the 3D view serves a change that is not about it. A state that cannot be
+ * read is said, and the launch goes on.
+ */
+export function screenLockGate(locked, journeys, specs = JOURNEYS) {
+  const needing = journeys.filter((name) => specs[name]?.needs_3d_view === true);
+  if (locked === true) {
+    return {
+      line: SCREEN_LOCKED_LINE,
+      refusal: needing.length ? `${needing.join(", ")} ${needing.length === 1 ? "needs" : "need"} the 3D view, and ${SCREEN_LOCKED_LINE}; nothing was launched` : null,
+      record: { read: true, locked: true, said: SCREEN_LOCKED_LINE }
+    };
+  }
+  if (locked === false) return { line: "the console's screen is not locked", refusal: null, record: { read: true, locked: false, said: "the console's screen is not locked" } };
+  const said = "the console's screen lock state could not be read; the launch goes on, and whether the 3D view is captured is said at each step";
+  return { line: said, refusal: null, record: { read: false, locked: null, said } };
+}
+
+/**
+ * Whether every store copy's records were read (C, the repair's rule c): a usable read is a list of rows; a copy the
+ * app did not write, or a read that failed, is no read. `unread` names each copy without one.
+ */
+export function storedRecordsReadAtEvery(storedRecords, names) {
+  if (!storedRecords || storedRecords.error) return { ok: false, unread: [...names], why: storedRecords?.error ?? "nothing was read" };
+  const unread = names.filter((name) => !Array.isArray(storedRecords.at?.[name]) || storedRecords.at[name].some((row) => row == null || typeof row.records !== "number"));
+  return unread.length ? { ok: false, unread, why: unread.map((name) => `${name}: ${storedRecords.at?.[name]?.missing ?? "no usable count"}`).join("; ") } : { ok: true, unread: [] };
 }
 
 /** Removes the earlier output of the journeys this run replaces (their numbers), keeping every other journey's. */
@@ -1091,6 +1131,8 @@ async function main() {
     process.exit(2);
   }
   const { buildOnly, journeys: selected, out, showWindow, attended } = parsed;
+  // The console's screen lock state, read before a launch (below, once the output folder's refusals are made).
+  let screenLock = null;
   // The profile: as asked for a build; for a launch, the bound build's own, so that a launch never rebuilds for it,
   // checked against where the bound executable lies (a record whose command and executable disagree is refused).
   const boundRecord = () => { try { return JSON.parse(readFileSync(bindingPathFor(desktop), "utf8")); } catch { return null; } };
@@ -1158,6 +1200,14 @@ async function main() {
         await exitAfterSignals(2);
       }
       attended.marksAtCheck = marks;
+    }
+    // Before a launch, and before anything in --out changes: whether the console's screen is locked (a locked screen
+    // draws no 3D view), said at once. Only a journey that declares it needs the 3D view is refused for it.
+    screenLock = screenLockGate(readConsoleScreenLock(), attended ? [] : selected);
+    console.log(`${NAME}: ${screenLock.line}`);
+    if (screenLock.refusal) {
+      refuseLine(screenLock.refusal);
+      await exitAfterSignals(2);
     }
     // A journey's run empties what it replaces here. An attended launch changes nothing in --out until judgedPhase's own
     // marks check, directly before the start, has admitted it (walkAttended, beforeStart).
@@ -1286,9 +1336,7 @@ async function main() {
   process.on("exit", closeOnExit);
   console.log(`${NAME}: launching ${binary}, a private copy of ${app.binary} (${app.identity.sha256}); evidence in ${RUN_ROOT}; pictures in ${out}`);
 
-  function readScreenLock() {
-    try { return screenLockState(execFileSync("/usr/sbin/ioreg", ["-n", "Root", "-d1", "-a"], { encoding: "utf8", timeout: 15000, maxBuffer: 16 * 1024 * 1024 })); } catch { return null; }
-  }
+  const readScreenLock = () => readConsoleScreenLock();
   function check(name, ok, detail) {
     checks.push({ journey, name, ok: Boolean(ok), detail });
     console.log(`${ok ? "PASS" : "FAIL"}  ${journey}: ${name}${detail === undefined ? "" : `  [${(typeof detail === "string" ? detail : JSON.stringify(detail) ?? "").slice(0, 600)}]`}`);
@@ -1441,7 +1489,9 @@ async function main() {
     if (storeCopies.length > 0 && spec.store_records) {
       try {
         storedRecords = await storedRecordEvidence({ names: storeCopies, report });
-        check("the store's records are read at each store copy", true, storedRecords.at);
+        // A usable read at every copy (a list of counted rows), or the check fails and names the copies without one.
+        const readAt = storedRecordsReadAtEvery(storedRecords, storeCopies);
+        check("the store's records are read at each store copy", readAt.ok, readAt.ok ? storedRecords.at : readAt.why);
       } catch (error) {
         storedRecords = { error: error.message };
         check("the store's records are read at each store copy", false, error.message);
@@ -1463,7 +1513,7 @@ async function main() {
     const executablePath = process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH || undefined;
     await renderScreens(records, screens, { out, snapshots: path.join(where.root, "snapshots"), launchBrowser: () => chromium.launch({ executablePath }) });
     writePart(out, {
-      number: spec.number, name, title: spec.title, use_case: spec.use_case, screens, native_menu: nativeMenu, window_shown: shown,
+      number: spec.number, name, title: spec.title, use_case: spec.use_case, screens, native_menu: nativeMenu, window_shown: shown, screen_lock: screenLock?.record ?? null,
       revision: { commit: revision, uncommitted_paths: uncommitted, driver_sha256: DRIVER_SHA256 },
       build: { kind: BUILD_KIND, profile: PROFILE, app_sha256: app.identity.sha256, app_bytes: app.identity.size, binding_record_sha256: bindingSha }, launch: { ended_cleanly: failures.length === 0, failures, driver_finished: seen?.ok === true, window_shown: shown.shown },
       ...(built.length ? { built_placements: built } : {}), ...(storedRuns ? { stored_runs: storedRuns } : {}), ...(storedRecords ? { stored_records: storedRecords } : {}) });

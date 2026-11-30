@@ -429,7 +429,7 @@ describe("Window close and quit: asked first while the working model has unsaved
     fireEvent.click(await screen.findByTestId("unsaved-changes-save"));
     await waitFor(() => expect(called("save_local_project")).toHaveLength(1));
     closeRequest(10, "quit", 2);
-    expect(await screen.findByTestId("quit-while-busy-detail")).toHaveTextContent("has not finished. If you quit now, work it has not saved is lost.");
+    expect(await screen.findByTestId("quit-while-busy-detail")).toHaveTextContent("If you quit now, the save may not finish, and work not saved is lost.");
     // The prompt takes focus in an effect after it renders.
     await waitFor(() => expect(screen.getByTestId("quit-while-busy-wait")).toHaveFocus());
     expect(answers()).toEqual([]);
@@ -453,7 +453,7 @@ describe("Window close and quit: asked first while the working model has unsaved
     expect(answers()).toEqual([]);
   });
 
-  it("Quit without saving waits for a dialog that opened behind the way out (a refused save's replace prompt)", async () => {
+  it("one question at a time: a refused save's replace prompt closes the way out as Keep waiting, and nothing quits while it is open", async () => {
     // Codex r2 P2: the save refuses as PROJECT-BASE-MOVED while the way out is showing.
     const saveRefusal = { refuse: (_error: Error) => {} };
     nativeCommands({
@@ -470,11 +470,19 @@ describe("Window close and quit: asked first while the working model has unsaved
     await screen.findByTestId("quit-while-busy-prompt");
     await act(async () => { saveRefusal.refuse(new Error(`PROJECT-BASE-MOVED: project \`${DEMO.project.id}\` was saved since it was opened.`)); });
     expect(await screen.findByTestId("replace-project-prompt")).toBeInTheDocument();
-    fireEvent.click(screen.getByTestId("quit-while-busy-quit"));
+    // Rule a: the operation's own question takes the window; the way out waiting on it closes as Keep waiting.
+    await waitFor(() => expect(screen.queryByTestId("quit-while-busy-prompt")).not.toBeInTheDocument());
     await settle();
-    expect(answers()).toEqual([]);
+    expect(answers().some((entry) => entry.proceed)).toBe(false);
     expect(screen.getByTestId("replace-project-prompt")).toBeInTheDocument();
-    expect(projectMessage()).toHaveTextContent("Not quit: a dialog is open. Finish or cancel it first; nothing was closed.");
+    // A further quit while the replace prompt is open (the first quit's flow still waiting on its save)
+    // closes nothing.
+    closeRequest(14, "quit");
+    await waitFor(() => expect(answers()).toContainEqual({ requestId: 14, proceed: false }));
+    expect(screen.getByTestId("replace-project-prompt")).toBeInTheDocument();
+    // Cancel at the replace prompt: the save did not land, so the first quit does not go on.
+    fireEvent.click(screen.getByTestId("replace-project-cancel"));
+    await waitFor(() => expect(answers()).toContainEqual({ requestId: 13, proceed: false }));
   });
 
   it("while a dialog is open a quit closes nothing, even without edits (the modal rule)", async () => {

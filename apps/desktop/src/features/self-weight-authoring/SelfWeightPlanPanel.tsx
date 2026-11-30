@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { useHandOver } from "../workspace/handOvers";
+import { useHandOver, NOT_QUEUED_SEE_REVIEW } from "../workspace/handOvers";
 import type { OperationBatch } from "../../services/operationBatchService";
 import { computeModelHash } from "../../services/hashService";
 import { generateSelfWeightPlan, SELF_WEIGHT_SCOPES, type SelfWeightOperationPlan } from "../../services/selfWeightPlanService";
@@ -85,7 +85,12 @@ export function SelfWeightPlanPanel(props: WorkflowProps & { selectedPipeRefs?: 
       const hash = await computeModelHash(props.model);
       if (!hash) throw new Error("Model hash is unavailable.");
       return selfWeightPlanBatch(review.plan, hash.value);
-    }, batch => { props.onQueueBatch(batch); setReview(null); }, (reason) => attempt.notQueued(`the self-weight plan: ${reason}`, state.setError)));
+    }, async batch => {
+      // The sink's result is read, within this hand-over: a refusal is never said as queued.
+      const registered = await attempt.within(() => props.onQueueBatch(batch));
+      if (registered === false) attempt.notQueued(`the self-weight plan: ${NOT_QUEUED_SEE_REVIEW}`, state.setError);
+      else setReview(null);
+    }, (reason) => attempt.notQueued(`the self-weight plan: ${reason}`, state.setError)));
   }
   return <section id="self-weight-plan" tabIndex={-1} aria-label="Self-weight planning">
     <h3>Plan self-weight loads</h3>

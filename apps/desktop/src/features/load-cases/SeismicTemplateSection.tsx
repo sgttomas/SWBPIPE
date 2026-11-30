@@ -113,7 +113,7 @@ export function SeismicTemplateSection(props: Props) {
           setError("The template was refused by the operation engine; nothing was queued.");
           return;
         }
-        for (const intent of intents) current.onQueueIntent(intent);
+        attempt.within(() => { for (const intent of intents) current.onQueueIntent(intent); });
         setNotice(
           `Checked by the operation engine as one sequence and queued as four changes for Review/Apply: ${intents.map((intent) => intent.target.ref).join(", ")}. ` +
             `${SEISMIC_TEMPLATE_APPLY_TEXT} Applied singly, apply them in this order: ${capturedDraft.combinationId.trim()} names the three differences, so applied before them the engine refuses it (OP-COMBINATION-TERM-LOAD-NOT-FOUND).`

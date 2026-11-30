@@ -68,7 +68,7 @@ export function useEngineCheckedQueue(props: EngineCheckedQueueProps, canonicali
           setError(`${intent.change.field_label} was refused by the operation engine; nothing was queued.`);
           return false;
         }
-        current.onQueueIntent(intent);
+        attempt.within(() => current.onQueueIntent(intent));
         setNotice(`${intent.change.field_label} checked by the operation engine and queued for Review/Apply.`);
         return true;
       } catch (caught) {

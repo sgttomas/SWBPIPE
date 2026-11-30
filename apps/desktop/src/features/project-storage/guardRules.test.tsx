@@ -463,21 +463,23 @@ describe("Reproductions of PR 631's third and fourth rounds", () => {
     expect(session.operations.queuedBatches).toHaveLength(0);
   }, 30_000);
 
-  it("E3 backstop: a batch that does reach the queue while the copy dialog is open is said before Save as a new project is taken", async () => {
+  it("E3 (C1): a hand-over begun before the save ends before the copy dialog opens, so the dialog says its withdrawal from the start", async () => {
     await renderSheet();
     native(true);
     collideOnSave();
+    // The only way a batch reaches the queue during a save: a hand-over already live when the save is
+    // pressed. The save waits for it (idle) before it takes the queue, so the dialog opens after it.
+    const token = session.project.handOvers.tryBegin()!;
+    expect(token).not.toBeNull();
     menu("file.save-local");
-    await screen.findByTestId("replace-project-save-as-new");
-    // A hand-over already begun (as one nested in another) passes the gate: the backstop's case.
-    const end = await session.project.handOvers.begin({ gate: false });
+    await settle(60);
+    expect(screen.queryByTestId("replace-project-prompt")).not.toBeInTheDocument();
     const hash = await hashService.computeModelHash(session.model.model!);
-    await act(async () => { await session.operations.handleQueueOperationBatch({ ...agentBatch("batch:plan-arrived", 71), source_model_hash: hash!.value }); });
-    end();
-    expect(screen.queryByTestId("replace-project-save-as-new-withdraws")).not.toBeInTheDocument();
-    fireEvent.click(screen.getByTestId("replace-project-save-as-new"));
+    let registered: Promise<boolean> = Promise.resolve(false);
+    act(() => { registered = session.project.handOvers.within(token, () => session.operations.handleQueueOperationBatch({ ...agentBatch("batch:plan-arrived", 71), source_model_hash: hash!.value })); });
+    await act(async () => { expect(await registered).toBe(true); });
+    token();
     expect(await screen.findByTestId("replace-project-save-as-new-withdraws")).toHaveTextContent("batch:plan-arrived");
-    expect(screen.getByTestId("replace-project-prompt")).toBeInTheDocument();
     fireEvent.click(screen.getByTestId("replace-project-cancel"));
   }, 30_000);
 

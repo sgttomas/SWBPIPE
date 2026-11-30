@@ -246,7 +246,7 @@ export function useRichQueue(props: RichFormProps) {
           if (check.refuses(diagnostics))
             throw new Error(check.refusal);
         }
-        latest.current.onQueueIntent(intent);
+        attempt.within(() => latest.current.onQueueIntent(intent));
         setNotice(`${label} queued for validation and review.`);
       }
       catch (e) {

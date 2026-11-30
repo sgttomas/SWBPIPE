@@ -15,8 +15,8 @@ const SELF_WEIGHT = "This stored record is a self-weight refresh that carries an
 function stake(kinds: readonly string[]): { edited: boolean; unapplied: UnappliedWork } {
   const has = (kind: string) => kinds.includes(kind);
   const refused = [
-    ...(has("refused") || has("refusedTwoReasons") ? [{ reason: PERSON, count: 1 }] : []),
-    ...(has("refusedTwoReasons") ? [{ reason: SELF_WEIGHT, count: 2 }] : [])
+    ...(has("refused") || has("refusedTwoReasons") ? [{ reason: PERSON, count: 1, standing: "passed" as const }] : []),
+    ...(has("refusedTwoReasons") ? [{ reason: SELF_WEIGHT, count: 2, standing: "passed" as const }] : [])
   ];
   return {
     edited: has("edited"),
@@ -61,6 +61,19 @@ describe("the unsaved-changes prompt's words, in every combination", () => {
       expect(screen.queryByTestId("unsaved-changes-without")).not.toBeInTheDocument();
     }
     for (const paragraph of screen.queryAllByTestId("unsaved-changes-enter-again")) expect(paragraph).toHaveTextContent(/Cancel to go back and apply (it|them)\.$/);
+    view.unmount();
+  });
+
+  // Rule b (A11): what Cancel offers follows what the records can do. Only records the operation engine
+  // passed are offered to apply; refused ones are to be corrected or removed; unchecked ones validated.
+  it.each([
+    ["passed", /Cancel to go back and apply it\.$/],
+    ["refused", /Cancel to go back to it in the review queue; the operation engine refuses it as it stands, so correct or remove it there\.$/],
+    ["unknown", /Cancel to go back to it in the review queue and validate it there\.$/]
+  ] as const)("a refused record whose engine standing is %s is offered the remedy it allows", (standing, remedy) => {
+    const view = show(false, { ...NO_UNAPPLIED_WORK, enterAgainChanges: 1, refused: [{ reason: PERSON, count: 1, standing }] });
+    expect(screen.getByTestId("unsaved-changes-enter-again")).toHaveTextContent(remedy);
+    if (standing !== "passed") expect(screen.getByTestId("unsaved-changes-enter-again")).not.toHaveTextContent(/apply/);
     view.unmount();
   });
 

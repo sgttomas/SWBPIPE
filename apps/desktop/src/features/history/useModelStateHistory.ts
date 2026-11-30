@@ -74,6 +74,8 @@ export type ModelStateHistoryDeps = {
   enteredSince?: (stake: WorkStake) => boolean;
   /** What a Cancel keeps, for its sentence. */
   keptWork?: () => { edited: boolean; unapplied: UnappliedWork };
+  /** Resolves once the session has rendered what has just changed: a refusal's sentence is composed then (rule b). */
+  afterRender?: () => Promise<void>;
   acquireProjectOperation: () => symbol | null;
   releaseProjectOperation: (owner: symbol) => void;
   /** Save Local Project's flow, with its replace prompt: the save that landed,
@@ -126,7 +128,13 @@ export type ProjectBinding = {
 /** A Save Local Project that landed. `verified`: the store's reply was verified for everything the
  * save was to keep (the model's edits and the queued changes' records), so the session's saved basis
  * moved to it; an unverified save leaves that work at stake. */
-export type LandedProjectSave = { projectId: string; base: string | null; model: PreviewModel; verified: boolean };
+/** A Save Local Project that landed: `written` is the registrations its write carried (C4/C5), `withdrawn`
+ * the labels of the batches a copy withdrew, `adopted` whether a copy was adopted (absent for a save in place). */
+export type LandedProjectSave = { projectId: string; base: string | null; model: PreviewModel; verified: boolean; written?: ReadonlySet<string>; withdrawn?: readonly string[]; adopted?: boolean };
+
+/** Words follow state (rule b): the prerequisite save wrote a copy that this window did not take up. */
+export const COPY_NOT_ADOPTED_STATE = "Not saved: the save wrote a new project that this window did not take up (the Project page says why), so the working model's project still has no stored copy and the model state was not saved.";
+export const COPY_NOT_ADOPTED_RUN = "Not recorded: the save wrote a new project that this window did not take up (the Project page says why), so the solved project still has no stored copy and the run was not recorded.";
 
 export type SaveModelStateForm = { labels: StateLabels; kind: ModelStateKind };
 
@@ -409,6 +417,12 @@ export function useModelStateHistory(deps: ModelStateHistoryDeps) {
         setHistoryOperation("save_state_needs_project");
         return false;
       }
+      // A copy written and not taken up by this window (C3): the working model's project has no stored copy.
+      if (landed.adopted === false) {
+        setHistoryMessage(COPY_NOT_ADOPTED_STATE);
+        setHistoryOperation("save_state_copy_not_adopted");
+        return false;
+      }
       if (depsRef.current.currentModel.current !== landed.model) {
         setHistoryMessage("Not saved: the working model changed while the local project was saved, so the model state was not saved.");
         setHistoryOperation("save_state_superseded");
@@ -474,11 +488,12 @@ export function useModelStateHistory(deps: ModelStateHistoryDeps) {
     // Captured before the guard, whose "Save first" may move the session to a
     // copy's project id ("Save as a new project").
     const binding = depsRef.current.captureProjectBinding();
-    const { outcome: guarded, stake } = await depsRef.current.confirmReplacingEdits({
+    const { outcome: guarded, stake, detail } = await depsRef.current.confirmReplacingEdits({
       action: `Opening the saved state ${modelStateDescription(state)}`, verb: "open it"
     });
     if (guarded !== "proceed") {
-      setHistoryMessage(unsavedChangesRefusal(guarded, "Not opened", depsRef.current.keptWork?.()));
+      await depsRef.current.afterRender?.();
+      setHistoryMessage(unsavedChangesRefusal(guarded, "Not opened", depsRef.current.keptWork?.(), detail));
       setHistoryOperation("open_state_cancelled");
       return false;
     }
@@ -626,6 +641,12 @@ export function useModelStateHistory(deps: ModelStateHistoryDeps) {
       if (!landed) {
         setHistoryMessage("Not recorded: the local project was not saved, so the run was not recorded.");
         setHistoryOperation("record_run_needs_project");
+        return false;
+      }
+      // A copy written and not taken up by this window (C3): the solved project has no stored copy.
+      if (landed.adopted === false) {
+        setHistoryMessage(COPY_NOT_ADOPTED_RUN);
+        setHistoryOperation("record_run_copy_not_adopted");
         return false;
       }
       // The recording follows the save that landed. After "Save as a new project"

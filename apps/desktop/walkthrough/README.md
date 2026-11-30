@@ -112,14 +112,29 @@ This is the browser build, not the launched application.
 ## The launched app
 
 ```sh
-npm run walkthrough:native --workspace apps/desktop -- --build-only [--release]
-npm run walkthrough:native --workspace apps/desktop -- [--journey <names>] [--out <folder>] [--show-window]
+~/dev/chirality-t3/tools/t3_slot.sh npm run walkthrough:native --workspace apps/desktop -- --build-only [--release]
+~/dev/chirality-t3/tools/t3_slot.sh /usr/bin/lockf -k ~/dev/chirality-t3/scratch/swbpipe/launch.lock npm run walkthrough:native --workspace apps/desktop -- [--journey <names>] [--out <folder>] [--show-window]
 ```
 
 Run each under a host slot, as separate jobs, as the native-smoke runners are
 run. `--build-only` builds and binds the `native-smoke` build of the app, the
 same build and binding `native-smoke/evidence-journeys.mjs` uses, and launches
 nothing. A launch invocation builds nothing: anything stale refuses it by name.
+On the shared development host one launched application runs at a time, for
+every lane: a launch takes the slot, then the shared launch lock
+(`lockf -k ~/dev/chirality-t3/scratch/swbpipe/launch.lock`), then the
+worktree's build lock. A build-only run does not take the launch lock.
+
+**The console's screen.** Before a launch the runner reads whether the console
+session's screen is locked (`ioreg -n Root -d1 -a`, the key
+`CGSSessionScreenIsLocked`; it needs no permission) and says what it found in
+its first lines and in each journey's index entry (`screen_lock`). A locked
+screen draws no 3D view, so its pictures show the placeholder; the runner says
+"the console's screen is locked: the 3D view will not be captured" and goes on,
+since a set without the 3D view serves a change that is not about it. A journey
+that declares `needs_3d_view: true` (none does today) is refused while the
+screen is locked, before anything is launched. A state that cannot be read is
+said, and the launch goes on.
 
 **The build's profile.** `--build-only` builds the debug profile; `--build-only
 --release` builds the optimized profile a person's application is built in. A
@@ -228,7 +243,7 @@ might not.
 ## The attended launch
 
 ```sh
-npm run walkthrough:native --workspace apps/desktop -- --attended [--journey <name>] [--limit-minutes N] [--hidden] [--attendant-on-screen <who>] --out <folder>
+~/dev/chirality-t3/tools/t3_slot.sh /usr/bin/lockf -k ~/dev/chirality-t3/scratch/swbpipe/launch.lock npm run walkthrough:native --workspace apps/desktop -- --attended [--journey <name>] [--limit-minutes N] [--hidden] [--attendant-on-screen <who>] --out <folder>
 ```
 
 **What it is for.** The journeys above cannot show the actual window: the 3D
@@ -456,6 +471,6 @@ saved states and runs. To add one:
    fold.
 4. **Run it alone**, after a build-only run at the same revision, each under a
    host slot:
-   `npm run walkthrough:native --workspace apps/desktop -- --journey <name> --out <folder>`.
+   `~/dev/chirality-t3/tools/t3_slot.sh /usr/bin/lockf -k ~/dev/chirality-t3/scratch/swbpipe/launch.lock npm run walkthrough:native --workspace apps/desktop -- --journey <name> --out <folder>`.
    Its screens join any already in that folder; only its own earlier screens
    are replaced.

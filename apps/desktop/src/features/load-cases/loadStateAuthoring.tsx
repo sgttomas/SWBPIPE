@@ -135,7 +135,7 @@ export function useLoadStateQueue(props: RichFormProps) {
           setError(`${spec.label} was refused by the operation engine; nothing was queued. Correct the fields and queue again.`);
           return;
         }
-        current.onQueueIntent(intent);
+        attempt.within(() => current.onQueueIntent(intent));
         setNotice(`${spec.label} checked by the operation engine and queued for Review/Apply.`);
       } catch (e) {
         attempt.notQueued(e instanceof Error ? e.message : String(e), setError);

@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef } from "react";
 import { createPortal } from "react-dom";
+import { enterModalLayer, holdFocusOnBackdrop } from "./modalLayers";
 import { canSurfaceRevealNow } from "../workspace/surfaceReveal";
 import { draftedRowsSentence, editedRowsSentence, hasUnappliedWork, queuedChangesSentence, refusedSentence, saveKeepsSomething, withoutSavingSentence, type QuitWhileBusyPromptState, type UnsavedChangesPromptState } from "./unsavedChangesGuard";
 
@@ -70,7 +71,10 @@ export function UnsavedChangesPrompt({ prompt }: { prompt: UnsavedChangesPromptS
     if (!choose) return;
     const returnFocus = focusReturn(opener);
     cancel.current?.focus();
+    // One question at a time (a): only the foreground question takes keys.
+    const layer = enterModalLayer();
     const hold = (event: KeyboardEvent) => {
+      if (!layer.isTop()) return;
       if (event.key === "Escape") {
         event.preventDefault();
         event.stopImmediatePropagation();
@@ -95,6 +99,7 @@ export function UnsavedChangesPrompt({ prompt }: { prompt: UnsavedChangesPromptS
     window.addEventListener("keydown", hold, true);
     return () => {
       window.removeEventListener("keydown", hold, true);
+      layer.leave();
       // Focus returns once the workspace is no longer inert, unless another modal has opened since
       // and holds focus (a quit's Keep waiting, a replace prompt).
       afterClose(returnFocus);
@@ -107,7 +112,7 @@ export function UnsavedChangesPrompt({ prompt }: { prompt: UnsavedChangesPromptS
   // and offers only Cancel and the command itself.
   const nothing = !unapplied && !prompt.edited;
   const queued = queuedChangesSentence(work.queuedChanges);
-  const refused = work.refused.map(refusedSentence);
+  const refused = work.refused.map((group) => refusedSentence(group));
   const rows = draftedRowsSentence(work.runSheetRows);
   const editedRows = editedRowsSentence(work.runSheetEditedRows);
   // A save writes the model's edits and the queued changes' records; nothing but queueing keeps a
@@ -129,7 +134,7 @@ export function UnsavedChangesPrompt({ prompt }: { prompt: UnsavedChangesPromptS
     : prompt.edited ? "Unsaved edits, and entered work not yet in the model"
     : "Entered work is not yet in the model";
   return createPortal(
-    <div className="replace-project-backdrop" data-testid="unsaved-changes-backdrop">
+    <div className="replace-project-backdrop" data-testid="unsaved-changes-backdrop" onMouseDown={holdFocusOnBackdrop}>
       <section
         ref={dialog}
         role="alertdialog"
@@ -177,7 +182,10 @@ export function QuitWhileBusyPrompt({ prompt }: { prompt: QuitWhileBusyPromptSta
     if (!prompt) return;
     const returnFocus = focusReturn(prompt.opener);
     wait.current?.focus();
+    // One question at a time (a): only the foreground question takes keys.
+    const layer = enterModalLayer();
     const hold = (event: KeyboardEvent) => {
+      if (!layer.isTop()) return;
       if (event.key === "Escape") {
         event.preventDefault();
         event.stopImmediatePropagation();
@@ -202,12 +210,13 @@ export function QuitWhileBusyPrompt({ prompt }: { prompt: QuitWhileBusyPromptSta
     window.addEventListener("keydown", hold, true);
     return () => {
       window.removeEventListener("keydown", hold, true);
+      layer.leave();
       afterClose(returnFocus);
     };
   }, [prompt]);
   if (!prompt) return null;
   return createPortal(
-    <div className="replace-project-backdrop" data-testid="quit-while-busy-backdrop">
+    <div className="replace-project-backdrop" data-testid="quit-while-busy-backdrop" onMouseDown={holdFocusOnBackdrop}>
       <section
         ref={dialog}
         role="alertdialog"

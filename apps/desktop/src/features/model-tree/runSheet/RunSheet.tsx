@@ -331,7 +331,7 @@ export function RunSheet({ host, model, operationBusy = false, viewCommand, onSe
         notQueued(`Queue refused by the engine${number ? `: row ${number}` : ""}. The model was not changed.`);
         return;
       }
-      const key = await host.registerBatch(build.batch, { reveal: false });
+      const key = await attempt.within(() => host.registerBatch(build.batch, { reveal: false }));
       if (!key) {
         store.update((current) => releaseUnregistered(current, batchId));
         notQueued("The batch was not queued; the model or the queue changed. Queue again.");

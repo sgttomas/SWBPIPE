@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef } from "react";
 import { createPortal } from "react-dom";
+import { enterModalLayer, holdFocusOnBackdrop } from "./modalLayers";
 import { savedStatesSentence, storedProjectDescription, type ReplaceProjectPromptState } from "./storedProjectConflict";
 import { afterClose, focusReturn } from "./UnsavedChangesPrompt";
 
@@ -21,7 +22,10 @@ export function ReplaceProjectPrompt({ prompt }: { prompt: ReplaceProjectPromptS
     // else the main region; never the document's body.
     const returnFocus = focusReturn(prompt.opener);
     cancel.current?.focus();
+    // One question at a time (a): only the foreground question takes keys.
+    const layer = enterModalLayer();
     const hold = (event: KeyboardEvent) => {
+      if (!layer.isTop()) return;
       if (event.key === "Escape") {
         event.preventDefault();
         event.stopImmediatePropagation();
@@ -46,13 +50,14 @@ export function ReplaceProjectPrompt({ prompt }: { prompt: ReplaceProjectPromptS
     window.addEventListener("keydown", hold, true);
     return () => {
       window.removeEventListener("keydown", hold, true);
+      layer.leave();
       // Focus returns once the workspace is no longer inert.
       afterClose(returnFocus);
     };
   }, [prompt]);
   if (!prompt) return null;
   return createPortal(
-    <div className="replace-project-backdrop" data-testid="replace-project-backdrop">
+    <div className="replace-project-backdrop" data-testid="replace-project-backdrop" onMouseDown={holdFocusOnBackdrop}>
       <section
         ref={dialog}
         role="alertdialog"
