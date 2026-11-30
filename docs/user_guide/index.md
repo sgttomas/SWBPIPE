@@ -682,7 +682,9 @@ friction support sticking), the arrangements the product is tested on solve:
 lines of two to six guides with or without friction, a rest with a hold-down, a
 line stop among guides, and shoes on rests. Another arrangement or another start
 may not end; it is then refused, with `NONLINEAR_SUPPORT_NONCONVERGENCE`, and is
-never published wrong. Where supports hold the pipe together at one position (a
+never published wrong. Where the pipe comes to rest exactly at a stop, every start
+may be refused this way, and a load changed in its last digits settles the case.
+Where supports hold the pipe together at one position (a
 stop of zero clearance beside friction, or two friction supports both holding),
 statics does not decide how they share the load: the solve says so in the
 warning `NONLINEAR_SUPPORT_SHARES_NOT_DETERMINED`, which gives the ranges of the
