@@ -131,6 +131,13 @@ export const JOURNEYS = Object.freeze({
     number: 22, title: "Exports (launched app): the Exports page after the solve, top to foot",
     use_case: "DEL-07-06 AC-007 Review and export results, in part: the Exports page as a person meets it; nothing is exported"
   },
+  // loads-unit-kept: driver.js's block of the same name.
+  "loads-unit-kept": {
+    number: 29, title: "Loads unit kept (launched app): on the reference system, Add load under RS-SUS with 714.125 kN chosen from the unit catalog, the direction turned to global Z, the form and the queued load in Review changes",
+    use_case: "none of its own: evidence for DEL-07-03's Add load form, that a unit chosen from the catalog is what the form holds and the queued load carries after the direction is turned",
+    place: [{ key: "model", at: "chooser/models/reference_system.json", from: "fixtures/reference_system/reference_system.json" }],
+    open: { by: "model-document", file: "model" }
+  },
   "reference-system": {
     number: 23, title: "Reference system (launched app): opened as a model document, solved, its largest values found and chosen, a case's reactions sorted by value and exported, and the report rendered",
     use_case: "DEL-07-06 AC-007 Review and export results, in part: on the solved reference system, the largest displacement and support force are read from the stage's headline and chosen (their node and support selected, their summary rows brought into view, in the Both view and again in the Table view), the hydrostatic test case RS-HYD is read as the case selector names it and chosen, with its test condition stated, one load case's Reaction rows are ordered by value and read on their first and last pages, and that table is exported to CSV; the cases are chosen and the sort set by the driver; the terminal loads are read only as the support force headline and the sorted reactions show them, and the 3D view is pictured only with --show-window; then the Report tab, Render report with its defaults (while it works, its outcome and the Report packet column) and Render (local private) with its preview",
