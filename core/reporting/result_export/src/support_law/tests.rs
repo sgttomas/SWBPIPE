@@ -182,8 +182,9 @@ fn a_zero_capacity_is_admitted_with_zero_force() {
     assert_eq!(one(zero(State::Sticking, 0.0, Some(TOL_F))), Vec::<Law>::new());
     assert_eq!(one(zero(State::Sliding, 0.2, Some(-2.0 * TOL_F))), [Law::SlidingNotAtCapacity]);
     assert_eq!(one(zero(State::Sticking, 0.0, Some(2.0 * TOL_F))), [Law::StickingBeyondCapacity]);
-    // A zero normal with a coefficient: the same.
-    assert_eq!(one(friction("f", Normal::Entered(Read::One(0.0)), 0.0, State::Sliding, 0.0, Some(0.0))), Vec::<Law>::new());
+    // A zero normal with a coefficient does not bear: such a support is inactive, and
+    // published sliding it is refused (round two, C (ii)).
+    assert_eq!(one(friction("f", Normal::Entered(Read::One(0.0)), 0.0, State::Sliding, 0.0, Some(0.0))), [Law::FrictionWithoutBearingNormal]);
 }
 
 #[test]
@@ -221,7 +222,7 @@ fn a_normal_from_a_linear_source_is_its_published_component() {
     assert_eq!(one(shoe(800.0, Some(800.0))), Vec::<Law>::new());
     assert_eq!(one(shoe(800.0 + 2.0 * TOL_F, Some(-800.0))), [Law::NormalNotSourceForce]);
     // A negative normal is not the source's magnitude; the capacity is the magnitude of muN.
-    assert_eq!(one(shoe(-800.0, Some(-800.0))), [Law::NormalNotSourceForce]);
+    assert_eq!(one(shoe(-800.0, Some(-800.0))), [Law::NormalNotSourceForce, Law::FrictionWithoutBearingNormal]);
     // The source's component not published: the normal cannot be judged (round two).
     assert_eq!(one(shoe(800.0, None)), [Law::NotFinite]);
 }
@@ -303,7 +304,8 @@ fn the_published_states_admit_the_node_total() {
     let source = Support { dof: Dof::Uz, ..support("rest", UP, State::Active, 0.0, None) };
     assert_eq!(laws(&with_total(held_case(vec![unknown_stick.clone(), source.clone()]), Read::One(7.0e6))), Vec::<Law>::new());
     assert_eq!(laws(&with_total(case(vec![unknown_stick, source]), Read::One(7.0e6))), [Law::NormalUnpublished]);
-    let idle = Support { force: Read::Absent, component: Read::Absent, withheld: true, ..friction("f", Normal::Entered(Read::One(0.0)), 0.0, State::Sliding, 0.0, None) };
+    // A frictionless slider (coefficient 0, normal bearing) at zero slip: the set is {0}.
+    let idle = Support { kind: Kind::Friction { coefficient: Read::One(0.0), normal: Normal::Entered(Read::One(1000.0)) }, force: Read::Absent, component: Read::Absent, withheld: true, ..friction("f", Normal::Entered(Read::One(1000.0)), 1000.0, State::Sliding, 0.0, None) };
     assert_eq!(laws(&with_total(case(vec![idle.clone()]), Read::One(0.0))), Vec::<Law>::new());
     assert_eq!(laws(&with_total(case(vec![idle]), Read::One(2.0 * TOL_F))), [Law::GroupInfeasible]);
 }
@@ -712,6 +714,26 @@ fn round_two_a_sticking_or_sliding_support_s_source_is_published_active() {
     assert_eq!(laws(&case(vec![shoe(State::Sticking, 0.0), rest(State::Inactive)])), [Law::FrictionWithoutBearingNormal]);
     let named = Support { held_against_solution: true, ..shoe(State::Sliding, 0.4) };
     assert_eq!(laws(&Case { held: true, ..case(vec![named, rest(State::Inactive)]) }), Vec::<Law>::new());
+}
+
+/// Round two, C (ii): an entered or linear-source normal bears where it is above zero
+/// on the number itself, the solve's own test observed at the tie (0 inactive; 5e-324
+/// and 1e-12 sticking or sliding; a negative entered normal inactive). A sticking or
+/// sliding support at a zero or negative normal is refused; at the smallest positive
+/// one it is not, nor at a capacity of zero for a coefficient of zero (kd5 f1_mu0).
+#[test]
+fn round_two_an_entered_or_linear_normal_bears_above_zero() {
+    let entered = |n: f64, state, mu: f64| Support { kind: Kind::Friction { coefficient: Read::One(mu), normal: Normal::Entered(Read::One(n)) }, ..friction("f", Normal::Entered(Read::One(n)), n, state, if state == State::Sliding { 0.4 } else { 0.0 }, Some(0.0)) };
+    for state in [State::Sticking, State::Sliding] {
+        assert_eq!(one(entered(0.0, state, 0.3)), [Law::FrictionWithoutBearingNormal], "{state:?} at zero");
+        assert_eq!(one(entered(-1.0, state, 0.3)).first(), Some(&Law::FrictionWithoutBearingNormal), "{state:?} below zero");
+        assert_eq!(one(entered(5e-324, state, 0.3)), Vec::<Law>::new(), "{state:?} at the smallest positive normal");
+        assert_eq!(one(entered(100.0, state, 0.0)), Vec::<Law>::new(), "{state:?}, a coefficient of zero");
+    }
+    assert_eq!(one(entered(0.0, State::Inactive, 0.3)), Vec::<Law>::new());
+    let linear = |n: f64, state| friction("f", Normal::Linear { source: "guide", published: Read::One(-n), withheld: false }, n, state, if state == State::Sliding { 0.4 } else { 0.0 }, Some(0.0));
+    assert_eq!(one(linear(0.0, State::Sliding)), [Law::FrictionWithoutBearingNormal]);
+    assert_eq!(one(linear(1e-12, State::Sliding)), Vec::<Law>::new());
 }
 
 /// A normal alone that is not a number is named [`Law::NotFinite`] (the displacement

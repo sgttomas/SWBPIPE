@@ -945,7 +945,7 @@ impl Law {
             Self::TotalNotFormable => "a group's reaction total can be formed",
             Self::RowOutOfPlace => "a support publishes only rows its kind has, at its degree of freedom",
             Self::DisplacementRowsDisagree => "every published statement of a support's motion states the same motion",
-            Self::FrictionWithoutBearingNormal => "a sticking or sliding support's normal source is published active",
+            Self::FrictionWithoutBearingNormal => "a sticking or sliding support's normal bears",
         }
     }
     /// Whether a held-status solve keeps the law for a support its report names.
@@ -1366,6 +1366,14 @@ pub fn check<'a>(case: &Case<'a>) -> Vec<Finding<'a>> {
                 let Some(n) = j.normal else {
                     continue;
                 };
+                // An entered or linear-source normal bears where it is above zero, on the
+                // published number itself (DEL-04-04: inactive while the normal does not
+                // bear; its confirmation holds a normal strictly on its state's side): a
+                // sticking or sliding support's does (round two, C (ii)). A bearing
+                // source's is its source's published state (C (i), above).
+                if matches!(j.state, State::Sticking | State::Sliding) && matches!(normal, Normal::Entered(_) | Normal::Linear { .. }) && !(n > 0.0) {
+                    push(Law::FrictionWithoutBearingNormal, Quantity::Normal, n, Bound::Codes("above zero"), 0.0, Unit::Newton);
+                }
                 let capacity = capacity(coefficient, n);
                 match j.state {
                     State::Inactive => {

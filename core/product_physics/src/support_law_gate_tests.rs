@@ -862,6 +862,47 @@ mod table {
         }
     }
 
+    /// Round two, C (ii), the tie pinned as observed through the runner on main
+    /// 53040ed755 (the classifier not read): an entered normal of 0 or -1 N publishes
+    /// the shoe inactive; 5e-324 and 1e-12 N publish it sliding under a tangential load
+    /// and sticking under none; a guide with no load on its DOF gives a derived normal
+    /// of exactly 0 and the shoe inactive, and ±1e-12 N on it gives 1e-12 N and the
+    /// shoe sliding. Each publishes; the reviewer's zero normal relabelled sliding, and
+    /// the same relabelling at an entered 0, are refused.
+    #[test]
+    fn round_two_the_friction_normal_s_tie_publishes_as_the_solve_classifies_it() {
+        let shoe_entered = |n: f64| shoe("support:shoe", "UZ", 0.3, json!(n));
+        let shoe_linear = || shoe("support:shoe", "UZ", 0.3, json!({"support_ref": "support:guide", "dof": "UY"}));
+        let guide = json!({"id": "support:guide", "node": "node:1", "family": "guide", "restraints": ["UY"], "provenance": PROV});
+        let cases: Vec<(&str, Vec<Value>, Vec<(&str, f64)>, f64)> = vec![
+            ("entered 0, tangential load", vec![shoe_entered(0.0)], vec![("z", 100.0)], 0.0),
+            ("entered -1, tangential load", vec![shoe_entered(-1.0)], vec![("z", 100.0)], 0.0),
+            ("entered 5e-324, tangential load", vec![shoe_entered(5e-324)], vec![("z", 100.0)], 3.0),
+            ("entered 5e-324, no tangential load", vec![shoe_entered(5e-324)], vec![("x", 1000.0)], 2.0),
+            ("entered 1e-12, tangential load", vec![shoe_entered(1e-12)], vec![("z", 100.0)], 3.0),
+            ("entered 1e-12, no tangential load", vec![shoe_entered(1e-12)], vec![("x", 1000.0)], 2.0),
+            ("linear, guide unloaded", vec![guide.clone(), shoe_linear()], vec![("z", 100.0)], 0.0),
+            ("linear, guide 1e-12 N", vec![guide.clone(), shoe_linear()], vec![("z", 100.0), ("y", 1e-12)], 3.0),
+            ("linear, guide -1e-12 N", vec![guide.clone(), shoe_linear()], vec![("z", 100.0), ("y", -1e-12)], 3.0),
+        ];
+        for route in ROUTES {
+            for mode in MODES {
+                for (name, supports, loads, state) in &cases {
+                    let doc = document(route, supports.clone(), loads);
+                    let (envelope, calls) = solve_recorded(&doc, mode, None);
+                    assert_published(&envelope, name);
+                    assert!(calls[0].laws.is_empty(), "{name} [{route:?} {mode:?}]: {:?}", calls[0].laws);
+                    let published = envelope["results"].as_array().unwrap().iter().find(|r| r["kind"] == STATE && r["entity_ref"] == "support:shoe").unwrap()["value"].as_f64().unwrap();
+                    assert_eq!(published, *state, "{name} [{route:?} {mode:?}]");
+                    if *state == 0.0 {
+                        let altered = solve_altering(&doc, mode, "case:c", false, |rows, _| set(rows, STATE, "support:shoe", 3.0));
+                        assert!(altered[0].laws.contains(&Law::FrictionWithoutBearingNormal), "{name} relabelled sliding [{route:?} {mode:?}]: {:?}", altered[0].laws);
+                    }
+                }
+            }
+        }
+    }
+
     /// Part 3: a row the support's kind does not publish, through the gate, on
     /// both routes: a force on an axis it does not have, a normal row of a kind
     /// with no normal, a relative row with no moved ground, a state row on another
