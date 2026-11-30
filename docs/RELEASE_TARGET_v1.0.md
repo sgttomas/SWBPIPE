@@ -277,10 +277,14 @@ alone justify relaxing it.
 
    *Owning deliverables:* each analysis's deliverable under criterion 1, with DEL-09-01 for the reference system.
 3. **Limitations.** Every remaining refusal of a capability these criteria require is listed in the
-   release limitations and declared acceptable by Agent 0. The entry states
-   the requirement the refusal affects, what that means in practice for a
-   user, and the reason, and the limitations are shown to the owner with the
-   request for the verdict. Declaring a refusal acceptable is a limitation
+   release limitations and declared acceptable by Agent 0. What is shown to
+   the owner with the request for the verdict is one short list: each entry
+   names the requirement the refusal affects and says in a few sentences what
+   a user meets, the reason, and what the user does instead. An entry
+   written earlier at greater length is cut to that form once, before the
+   request, when the product's behaviour has settled; what it established in
+   detail stays in the pull request and the tests that established it.
+   Declaring a refusal acceptable is a limitation
    decision: it does not demonstrate the refused capability, and it does not
    make an unmet criterion met.
 
