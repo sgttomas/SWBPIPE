@@ -10,7 +10,7 @@
 //! r9 at #1682).
 #![forbid(unsafe_code)]
 
-use std::io::{self, Read};
+use std::io::{self, BufWriter, Read, Write};
 use std::process::ExitCode;
 
 use open_pipe_stress_headless_runner::{
@@ -19,7 +19,7 @@ use open_pipe_stress_headless_runner::{
     redaction_binding::{
         control_local_private, ControlledExport, RedactionDecision, RedactionFinding, RedactionSummary,
     },
-    run_preview_model_value_with_mode_and_rule_check, validate_request, validate_result,
+    run_preview_model_value_without_export_document, validate_request, validate_result,
     Diagnostic, JobStateKind, Reference, RunnerOperation, RunnerRequest, RunnerResult,
     RunnerValidation,
 };
@@ -186,13 +186,16 @@ fn main() -> ExitCode {
         let output = serde_json::to_value(output).expect("CLI output must serialize as JSON");
         (code, control_local_private(output, args.explicit_local_private_intent))
     };
-    let rendered = serde_json::to_string_pretty(&controlled)
-        .expect("controlled CLI output must serialize as JSON");
-    println!("{rendered}");
+    // The reply is streamed, never held whole: the bytes are those of
+    // `to_string_pretty` and a final newline. A failed standard output ends the
+    // process as `println!` did, before any output file is opened.
+    if let Err(error) = write_reply(io::stdout().lock(), &controlled) {
+        panic!("failed printing to stdout: {error}");
+    }
 
     if (args.verb != "export-results" || code == 0) && !controlled.blocked {
         if let Some(output_path) = args.output_path.as_deref() {
-            if let Err(error) = std::fs::write(output_path, format!("{rendered}\n")) {
+            if let Err(error) = write_reply_file(output_path, &controlled) {
                 eprintln!("openpipestress-runner: cannot write {output_path}: {error}");
                 return ExitCode::from(2);
             }
@@ -205,6 +208,31 @@ fn main() -> ExitCode {
         1
     } else {
         code
+    })
+}
+
+/// The buffer between the serializer and the stream it writes to.
+const REPLY_BUFFER_BYTES: usize = 1 << 20;
+
+/// Serialize the reply into `stream` as it is written: the same bytes as
+/// `serde_json::to_string_pretty` followed by one newline. The controlled
+/// export holds only JSON values, strings, numbers and booleans, so the only
+/// error is the stream's own.
+fn write_reply(stream: impl Write, controlled: &ControlledExport) -> io::Result<()> {
+    let mut writer = BufWriter::with_capacity(REPLY_BUFFER_BYTES, stream);
+    serde_json::to_writer_pretty(&mut writer, controlled)?;
+    writer.write_all(b"\n")?;
+    writer.flush()
+}
+
+/// `--output`: created or truncated at the caller's path exactly as
+/// `std::fs::write` did (no other file is made, AC-003), then the reply is
+/// streamed into it. If a write fails part way, the file is truncated to empty
+/// so that no partial reply is left where a document could be read.
+fn write_reply_file(output_path: &str, controlled: &ControlledExport) -> io::Result<()> {
+    let file = std::fs::File::create(output_path)?;
+    write_reply(&file, controlled).inspect_err(|_| {
+        let _ = file.set_len(0);
     })
 }
 
@@ -1013,7 +1041,7 @@ fn execute_solve(
             }
         };
 
-    let preview = match run_preview_model_value_with_mode_and_rule_check(
+    let preview = match run_preview_model_value_without_export_document(
         input.request,
         exact_solve_payload,
         solver_mode,
@@ -1454,6 +1482,28 @@ mod tests {
         assert!(output.runner_result.is_some());
         assert!(output.mechanics_envelope.is_some());
         assert!(output.diagnostics.is_empty());
+    }
+
+    #[test]
+    fn the_streamed_reply_is_the_pretty_string_and_a_newline_on_a_stream_and_a_file() {
+        let mut input: Value = serde_json::from_str(&solve_input()).unwrap();
+        input["solve"]["preview_model"]["model"] = serde_json::from_str(include_str!(
+            "../../../../../fixtures/model_operations/precision_connected_ui_model.json"
+        ))
+        .unwrap();
+        let (_, output) = execute_json("solve", &input.to_string());
+        for intent in [true, false] {
+            let controlled = control_local_private(serde_json::to_value(&output).unwrap(), intent);
+            let expected = format!("{}\n", serde_json::to_string_pretty(&controlled).unwrap());
+            let mut streamed = Vec::new();
+            write_reply(&mut streamed, &controlled).unwrap();
+            assert_eq!(streamed, expected.as_bytes());
+            let path = std::env::temp_dir().join(format!("openpipestress-runner-reply-{}-{intent}.json", std::process::id()));
+            std::fs::write(&path, "a longer previous file that the reply must replace whole\n".repeat(100_000)).unwrap();
+            write_reply_file(path.to_str().unwrap(), &controlled).unwrap();
+            assert_eq!(std::fs::read(&path).unwrap(), expected.as_bytes());
+            std::fs::remove_file(&path).unwrap();
+        }
     }
 
     #[test]
