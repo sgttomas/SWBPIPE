@@ -157,10 +157,11 @@ input to binary64 changes no state in any unique case. The boundary witnesses th
 
 ## Closed forms and uniqueness proofs
 
-Let s = sign(F). Every proof below enumerates every combination of states and shows that each combination but one
-breaks some support's own law. The generator repeats each proof mechanically for each case: formulation B solves
+Let s = sign(F). Every proof below enumerates every combination of states. For a unique case it shows that each
+combination but one breaks some support's own law; for a case that is not unique it shows which combinations
+remain (G-OW-OW, for example, admits three as written). The generator repeats each proof mechanically for each case: formulation B solves
 every combination exactly and records, in `why_other_combinations_fail`, the law each rejected combination breaks.
-The proofs use only k > 0, g > 0, μ > 0 and N > 0.
+The proofs use only k > 0, g > 0, μ > 0 and N > 0, except G-STOP0-*, whose stop has zero clearance (g = 0).
 
 Three facts recur:
 
@@ -271,8 +272,10 @@ released fails on the rest alone, because the free end would sink by W/k_z and p
 N = W, and the proof above applies unchanged. D-N and D-W give identical forces in every regime; the generator
 checks this.
 
-So in each of (i), (ii) and (iii) the admissible state is unique, and every start must reach it. The 12 (D-N) or
-24 (D-W) starts are listed in each case record.
+So in each of (i), (ii) and (iii) the admissible state is unique. Uniqueness determines the result of a solve that
+converges to an admissible state; it does not show that every start converges. That every start reaches it is what
+the repair must demonstrate, and the 12 (D-N) or 24 (D-W) starts listed in each case record are the starts it is
+tested from.
 
 **Boundaries. The law admits more than one state label there; this package lists them and picks none.**
 
@@ -285,9 +288,13 @@ So in each of (i), (ii) and (iii) the admissible state is unique, and every star
   - Strict confirmation establishes neither, because the stick margin is exactly 0.
 - **|F| = c + k·g exactly.** The shoe slides and reaches the stop with the stop carrying exactly 0. The physical
   values are the same under every reading:
-  - {slide, stop open} is always admitted, because touch is not penetration.
-  - {slide, stop closed carrying 0} is admitted only if a zero reaction bears.
-  - Strict confirmation establishes neither.
+  - {slide, stop open} is admitted under both as-written readings and the lax reading, because touch is not
+    penetration.
+  - {slide, stop closed carrying 0} is admitted only where a zero reaction bears: one as-written reading and the
+    lax reading.
+  - Strict confirmation establishes neither: the open label has zero separation and the closed one zero force.
+  - So the counts are 1, 2 and 2 under the three non-strict readings and 0 under strict confirmation, as
+    `boundary_D_II_III` states.
 
   F* = 3000 + (15625/64)·π N = 3766.990393942820614859… N contains π, so it cannot be entered. D-NEAR-II
   (964349/256 N, sliding with the guide open by 2.8·10⁻⁹ m) and D-NEAR-III (482175/128 N, the guide closed and
@@ -301,8 +308,9 @@ So in each of (i), (ii) and (iii) the admissible state is unique, and every star
   FY = −k·u and its MZ = −L·k·u differ, and they are given for k_EB.
 - With Timoshenko members, substitute k_T. With 5000 N across, the closed side carries 2000 − k·(1 mm) N:
   1972.448 N for k_EB.
-- LIM-048's own probe published 1992.8 N for its member, whose k·g ≈ 7.2 N. That is the same law with another
-  member.
+- In LIM-048's own probe the closed side carries 1992.8 N for its member, whose k·g ≈ 7.2 N: the same law with
+  another member. That is the correct closed-side magnitude, not what was published: the exact route published
+  4992.8 N on the friction support and on each gap, and the pressure-free route published none of these loads.
 - The tip's rotation depends on the beam theory and is not referenced.
 
 ### E. The sweep's smallest failing model
@@ -406,9 +414,14 @@ The full records are in `references.json`. Each holds:
 - for a unique case, `expected`: the displacement, each support's state and own signed force, the anchor's six
   reactions, the equilibrium check, and each support's deciding margin;
 - `why_other_combinations_fail`;
-- for a case that is not unique, `admissible` and `determined`.
+- for a case that is not unique, `admissible` and `determined`;
+- two counts, named apart: `complete_final_state_tuples`, the number of complete final-state tuples (the product
+  of every support's state count, the rest's included), and `enumeration_records_visited`, the number of records
+  the enumeration visits. They differ in the D-W and D-LIM cases (32 and 17): there one record of a released rest
+  stands for, and rejects at once, the 16 tuples beneath it.
 
-Values are exact. A value in π is also given to 40 digits.
+Values are exact, as rational functions of π with rational coefficients (most reduce to a + b·π + c/π; F-GS-OPEN's
+do not). A value in π is also given to 40 digits.
 
 | Id | Arrangement (model) | Load (N) | Starts | u (m) | Each support: state, own force (N) | Unique |
 |---|---|---|---|---|---|---|
@@ -460,7 +473,7 @@ DEL-04-04/AC-001 and DEL-04-07/AC-002 apply:
 
 Whether the product should refuse a case that is not unique is not decided here.
 
-## Cross-checks (all exact; the count is in `references.json` `checks`)
+## Cross-checks (exact unless stated; the count is in `references.json` `checks`)
 
 - **A = B.** The closed forms (formulation A) equal the enumeration (formulation B) in every displacement, state
   and force of every unique case.
@@ -470,9 +483,13 @@ Whether the product should refuse a case that is not unique is not decided here.
 - **Equilibrium.** Along the DOF: applied load + support forces + anchor = 0. For D-W and TR, also vertically:
   weight + rest + anchor FZ = 0.
 - **D-N = D-W.** In every regime and direction, the entered and the derived normal give identical forces.
-- **Mirror.** Every negative-load twin negates the displacement and the forces.
+- **Mirror.** Five reflected pairs (A-CLOSE, D-N-I, D-N-II, D-N-III and F-FF-ABOVE, each POS against NEG): the
+  negative twin's displacement is the negated one, and its forces, sorted, are the negated forces, sorted (in a
+  mirror the loaded gap changes identity). This check compares the binary64 `value` fields, not the exact forms;
+  the other twins are covered by A = B and by D-N = D-W.
 - **Robustness.**
-  - Every input is rounded to binary64, and the state must be unchanged under strict confirmation.
+  - For every unique case, every input is rounded to binary64, and the state must be unchanged under strict
+    confirmation.
   - For TR and E, the tip stiffness is scaled to 1/4 and 1/1000 of k_EB, and the state must be unchanged.
 - **The boundary witnesses.** They are checked against the admitted sets stated above. D-NEAR-II and D-NEAR-III
   bracket F*.

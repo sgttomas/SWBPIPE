@@ -2,7 +2,7 @@
  "schema": "swbpipe.validation_reference/shared_dof_supports/1",
  "status": "frozen analytical reference, derived without product code and before the repair of LIM-048; no product comparison, acceptance or release is asserted",
  "independence": "Python standard library only; no product code, product output, fixture or schema read, imported or run",
- "provenance": "all model data invented for this package; not engineering data",
+ "provenance": "all model data invented; not engineering data. Case E's geometry, section, material, supports and load are the inputs of an invented model of the earlier independent admissibility sweep, reused as data (its checker and results were not used); E-GUIDE adds a stop to it. Every other model was invented for this package",
  "governing_text": [
   "execution/PKG-04/DEL-04-04/ScopeOfWork.md (state, state-switched test, friction law, REQ-009, REQ-013)",
   "docs/RELEASE_LIMITATIONS_v1.0.md LIM-048 (the defect, and the repair's rule decided by Agent 0)"
@@ -13,7 +13,7 @@
   "states": "gap, one-way, lift-off: active | inactive (a gap is active when closed); friction: inactive | stick | slide+ | slide- (the sign is the sign of the slip)",
   "gap": "closes_when positive_displacement: closed at u = +g, bears with a force <= 0; negative: closed at u = -g, bears with a force >= 0",
   "one-way, lift-off": "active_when (contact_when) positive_reaction: held at u = 0, bears with a force >= 0, released while u >= 0; negative: the mirror",
-  "exact": "a + b*pi + c/pi with rational a, b, c; 'decimal' is 40 significant digits; 'value' is the nearest binary64",
+  "exact": "a rational function of pi with rational coefficients, n(pi)/d(pi) in lowest terms (most values reduce to a + b*pi + c/pi; F-GS-OPEN's do not); 'decimal' is 40 significant digits; 'value' is the nearest binary64",
   "inputs": "exact decimals; the binary64 rounding of an entered input changes no state except at the boundary witnesses (checked)"
  },
  "models": {
@@ -276,7 +276,8 @@
     ],
     "expected": "the same result from every start"
    },
-   "combinations_enumerated": 4,
+   "complete_final_state_tuples": 4,
+   "enumeration_records_visited": 4,
    "expected": {
     "displacement": {
      "UX(S)": {
@@ -449,7 +450,8 @@
     ],
     "expected": "the same result from every start"
    },
-   "combinations_enumerated": 4,
+   "complete_final_state_tuples": 4,
+   "enumeration_records_visited": 4,
    "expected": {
     "displacement": {
      "UX(S)": {
@@ -622,7 +624,8 @@
     ],
     "expected": "the same result from every start"
    },
-   "combinations_enumerated": 4,
+   "complete_final_state_tuples": 4,
+   "enumeration_records_visited": 4,
    "expected": {
     "displacement": {
      "UX(S)": {
@@ -793,7 +796,8 @@
     ],
     "expected": "the same result from every start"
    },
-   "combinations_enumerated": 4,
+   "complete_final_state_tuples": 4,
+   "enumeration_records_visited": 4,
    "expected": {
     "displacement": {
      "UX(S)": {
@@ -942,7 +946,8 @@
     ],
     "expected": "the same result from every start"
    },
-   "combinations_enumerated": 2,
+   "complete_final_state_tuples": 2,
+   "enumeration_records_visited": 2,
    "expected": {
     "displacement": {
      "UX(S)": {
@@ -1077,7 +1082,8 @@
     ],
     "expected": "the same result from every start"
    },
-   "combinations_enumerated": 2,
+   "complete_final_state_tuples": 2,
+   "enumeration_records_visited": 2,
    "expected": {
     "displacement": {
      "UX(S)": {
@@ -1209,7 +1215,8 @@
     ],
     "expected": "the same result from every start"
    },
-   "combinations_enumerated": 2,
+   "complete_final_state_tuples": 2,
+   "enumeration_records_visited": 2,
    "expected": {
     "displacement": {
      "UX(S)": {
@@ -1363,7 +1370,8 @@
     ],
     "expected": "the same result from every start"
    },
-   "combinations_enumerated": 4,
+   "complete_final_state_tuples": 4,
+   "enumeration_records_visited": 4,
    "expected": {
     "displacement": {
      "UX(S)": {
@@ -1536,7 +1544,8 @@
     ],
     "expected": "the same result from every start"
    },
-   "combinations_enumerated": 4,
+   "complete_final_state_tuples": 4,
+   "enumeration_records_visited": 4,
    "expected": {
     "displacement": {
      "UX(S)": {
@@ -1709,7 +1718,8 @@
     ],
     "expected": "the same result from every start"
    },
-   "combinations_enumerated": 4,
+   "complete_final_state_tuples": 4,
+   "enumeration_records_visited": 4,
    "expected": {
     "displacement": {
      "UX(S)": {
@@ -1878,7 +1888,8 @@
     ],
     "expected": "the same result from every start"
    },
-   "combinations_enumerated": 4,
+   "complete_final_state_tuples": 4,
+   "enumeration_records_visited": 4,
    "expected": {
     "displacement": {
      "UX(S)": {
@@ -2042,7 +2053,8 @@
     ],
     "expected": "the same result from every start"
    },
-   "combinations_enumerated": 4,
+   "complete_final_state_tuples": 4,
+   "enumeration_records_visited": 4,
    "expected": {
     "displacement": {
      "UX(S)": {
@@ -2209,7 +2221,8 @@
     ],
     "expected": "the same result from every start"
    },
-   "combinations_enumerated": 4,
+   "complete_final_state_tuples": 4,
+   "enumeration_records_visited": 4,
    "expected": {
     "displacement": {
      "UX(S)": {
@@ -2378,7 +2391,8 @@
     ],
     "expected": "the same result from every start"
    },
-   "combinations_enumerated": 4,
+   "complete_final_state_tuples": 4,
+   "enumeration_records_visited": 4,
    "expected": {
     "displacement": {
      "UX(S)": {
@@ -2542,7 +2556,8 @@
     ],
     "expected": "the same result from every start"
    },
-   "combinations_enumerated": 4,
+   "complete_final_state_tuples": 4,
+   "enumeration_records_visited": 4,
    "expected": {
     "displacement": {
      "UX(S)": {
@@ -2709,7 +2724,8 @@
     ],
     "expected": "the same result from every start"
    },
-   "combinations_enumerated": 4,
+   "complete_final_state_tuples": 4,
+   "enumeration_records_visited": 4,
    "expected": {
     "displacement": {
      "UX(S)": {
@@ -2873,7 +2889,8 @@
     ],
     "expected": "the same result from every start"
    },
-   "combinations_enumerated": 4,
+   "complete_final_state_tuples": 4,
+   "enumeration_records_visited": 4,
    "expected": {
     "displacement": {
      "UX(S)": {
@@ -3040,7 +3057,8 @@
     ],
     "expected": "the same result from every start"
    },
-   "combinations_enumerated": 4,
+   "complete_final_state_tuples": 4,
+   "enumeration_records_visited": 4,
    "expected": {
     "displacement": {
      "UX(S)": {
@@ -3273,7 +3291,8 @@
     ],
     "expected": "the same result from every start"
    },
-   "combinations_enumerated": 16,
+   "complete_final_state_tuples": 16,
+   "enumeration_records_visited": 16,
    "expected": {
     "displacement": {
      "UX(S)": {
@@ -3625,7 +3644,8 @@
     ],
     "expected": "the same result from every start"
    },
-   "combinations_enumerated": 17,
+   "complete_final_state_tuples": 32,
+   "enumeration_records_visited": 17,
    "expected": {
     "displacement": {
      "UX(S)": {
@@ -3904,7 +3924,8 @@
     ],
     "expected": "the same result from every start"
    },
-   "combinations_enumerated": 16,
+   "complete_final_state_tuples": 16,
+   "enumeration_records_visited": 16,
    "expected": {
     "displacement": {
      "UX(S)": {
@@ -4256,7 +4277,8 @@
     ],
     "expected": "the same result from every start"
    },
-   "combinations_enumerated": 17,
+   "complete_final_state_tuples": 32,
+   "enumeration_records_visited": 17,
    "expected": {
     "displacement": {
      "UX(S)": {
@@ -4535,7 +4557,8 @@
     ],
     "expected": "the same result from every start"
    },
-   "combinations_enumerated": 16,
+   "complete_final_state_tuples": 16,
+   "enumeration_records_visited": 16,
    "expected": {
     "displacement": {
      "UX(S)": {
@@ -4891,7 +4914,8 @@
     ],
     "expected": "the same result from every start"
    },
-   "combinations_enumerated": 17,
+   "complete_final_state_tuples": 32,
+   "enumeration_records_visited": 17,
    "expected": {
     "displacement": {
      "UX(S)": {
@@ -5174,7 +5198,8 @@
     ],
     "expected": "the same result from every start"
    },
-   "combinations_enumerated": 16,
+   "complete_final_state_tuples": 16,
+   "enumeration_records_visited": 16,
    "expected": {
     "displacement": {
      "UX(S)": {
@@ -5530,7 +5555,8 @@
     ],
     "expected": "the same result from every start"
    },
-   "combinations_enumerated": 17,
+   "complete_final_state_tuples": 32,
+   "enumeration_records_visited": 17,
    "expected": {
     "displacement": {
      "UX(S)": {
@@ -5813,7 +5839,8 @@
     ],
     "expected": "the same result from every start"
    },
-   "combinations_enumerated": 16,
+   "complete_final_state_tuples": 16,
+   "enumeration_records_visited": 16,
    "expected": {
     "displacement": {
      "UX(S)": {
@@ -6170,7 +6197,8 @@
     ],
     "expected": "the same result from every start"
    },
-   "combinations_enumerated": 17,
+   "complete_final_state_tuples": 32,
+   "enumeration_records_visited": 17,
    "expected": {
     "displacement": {
      "UX(S)": {
@@ -6454,7 +6482,8 @@
     ],
     "expected": "the same result from every start"
    },
-   "combinations_enumerated": 16,
+   "complete_final_state_tuples": 16,
+   "enumeration_records_visited": 16,
    "expected": {
     "displacement": {
      "UX(S)": {
@@ -6811,7 +6840,8 @@
     ],
     "expected": "the same result from every start"
    },
-   "combinations_enumerated": 17,
+   "complete_final_state_tuples": 32,
+   "enumeration_records_visited": 17,
    "expected": {
     "displacement": {
      "UX(S)": {
@@ -7095,7 +7125,8 @@
     ],
     "expected": "the determined quantities below from every start"
    },
-   "combinations_enumerated": 16,
+   "complete_final_state_tuples": 16,
+   "enumeration_records_visited": 16,
    "admissible": {
     "as written; a zero reaction does not bear": [
      {
@@ -7457,7 +7488,8 @@
     ],
     "expected": "the determined quantities below from every start"
    },
-   "combinations_enumerated": 16,
+   "complete_final_state_tuples": 16,
+   "enumeration_records_visited": 16,
    "admissible": {
     "as written; a zero reaction does not bear": [
      {
@@ -7917,7 +7949,8 @@
     ],
     "expected": "the determined quantities below from every start"
    },
-   "combinations_enumerated": 17,
+   "complete_final_state_tuples": 32,
+   "enumeration_records_visited": 17,
    "admissible": {
     "as written; a zero reaction does not bear": [
      {
@@ -7933,6 +7966,11 @@
        "unit": "m"
       },
       "forces": {
+       "rest": {
+        "exact": "8000",
+        "value": 8000.0,
+        "unit": "N"
+       },
        "gap+": {
         "exact": "0",
         "value": 0.0,
@@ -7970,6 +8008,11 @@
        "unit": "m"
       },
       "forces": {
+       "rest": {
+        "exact": "8000",
+        "value": 8000.0,
+        "unit": "N"
+       },
        "gap+": {
         "exact": "0",
         "value": 0.0,
@@ -8007,6 +8050,11 @@
        "unit": "m"
       },
       "forces": {
+       "rest": {
+        "exact": "8000",
+        "value": 8000.0,
+        "unit": "N"
+       },
        "gap+": {
         "exact": "0",
         "value": 0.0,
@@ -8042,6 +8090,11 @@
        "unit": "m"
       },
       "forces": {
+       "rest": {
+        "exact": "8000",
+        "value": 8000.0,
+        "unit": "N"
+       },
        "friction": {
         "exact": "-3000",
         "value": -3000.0,
@@ -8107,6 +8160,13 @@
     },
     "rest": "active, carrying the weight",
     "each support's force over the admissible combinations (as written, a zero reaction bears)": {
+     "rest": [
+      {
+       "exact": "8000",
+       "value": 8000.0,
+       "unit": "N"
+      }
+     ],
      "gap+": [
       {
        "exact": "0",
@@ -8386,7 +8446,8 @@
     ],
     "expected": "the same result from every start"
    },
-   "combinations_enumerated": 17,
+   "complete_final_state_tuples": 32,
+   "enumeration_records_visited": 17,
    "expected": {
     "displacement": {
      "UY(S)": {
@@ -8763,7 +8824,8 @@
     ],
     "expected": "the same result from every start"
    },
-   "combinations_enumerated": 17,
+   "complete_final_state_tuples": 32,
+   "enumeration_records_visited": 17,
    "expected": {
     "displacement": {
      "UY(S)": {
@@ -9146,7 +9208,8 @@
     ],
     "expected": "the same result from every start"
    },
-   "combinations_enumerated": 17,
+   "complete_final_state_tuples": 32,
+   "enumeration_records_visited": 17,
    "expected": {
     "displacement": {
      "UY(S)": {
@@ -9383,7 +9446,8 @@
     ],
     "expected": "the same result from every start"
    },
-   "combinations_enumerated": 8,
+   "complete_final_state_tuples": 8,
+   "enumeration_records_visited": 8,
    "expected": {
     "displacement": {
      "UZ(C)": {
@@ -9616,7 +9680,8 @@
     ],
     "expected": "the same result from every start"
    },
-   "combinations_enumerated": 16,
+   "complete_final_state_tuples": 16,
+   "enumeration_records_visited": 16,
    "expected": {
     "displacement": {
      "UZ(C)": {
@@ -9839,7 +9904,8 @@
     ],
     "expected": "the same result from every start"
    },
-   "combinations_enumerated": 16,
+   "complete_final_state_tuples": 16,
+   "enumeration_records_visited": 16,
    "expected": {
     "displacement": {
      "UX(S)": {
@@ -10050,7 +10116,8 @@
     ],
     "expected": "the same result from every start"
    },
-   "combinations_enumerated": 16,
+   "complete_final_state_tuples": 16,
+   "enumeration_records_visited": 16,
    "expected": {
     "displacement": {
      "UX(S)": {
@@ -10261,7 +10328,8 @@
     ],
     "expected": "the determined quantities below from every start"
    },
-   "combinations_enumerated": 16,
+   "complete_final_state_tuples": 16,
+   "enumeration_records_visited": 16,
    "admissible": {
     "as written; a zero reaction does not bear": [
      {
@@ -10708,7 +10776,8 @@
     ],
     "expected": "the determined quantities below from every start"
    },
-   "combinations_enumerated": 16,
+   "complete_final_state_tuples": 16,
+   "enumeration_records_visited": 16,
    "admissible": {
     "as written; a zero reaction does not bear": [
      {
@@ -11139,7 +11208,8 @@
     ],
     "expected": "the same result from every start"
    },
-   "combinations_enumerated": 8,
+   "complete_final_state_tuples": 8,
+   "enumeration_records_visited": 8,
    "expected": {
     "displacement": {
      "UX(S)": {
@@ -11326,7 +11396,8 @@
     ],
     "expected": "the same result from every start"
    },
-   "combinations_enumerated": 8,
+   "complete_final_state_tuples": 8,
+   "enumeration_records_visited": 8,
    "expected": {
     "displacement": {
      "UX(S)": {
@@ -11515,7 +11586,8 @@
     ],
     "expected": "the same result from every start"
    },
-   "combinations_enumerated": 8,
+   "complete_final_state_tuples": 8,
+   "enumeration_records_visited": 8,
    "expected": {
     "displacement": {
      "UX(S)": {
@@ -11681,7 +11753,8 @@
     ],
     "expected": "the same result from every start"
    },
-   "combinations_enumerated": 2,
+   "complete_final_state_tuples": 2,
+   "enumeration_records_visited": 2,
    "expected": {
     "displacement": {
      "UX(S)": {
@@ -11836,7 +11909,8 @@
     ],
     "expected": "the same result from every start"
    },
-   "combinations_enumerated": 2,
+   "complete_final_state_tuples": 2,
+   "enumeration_records_visited": 2,
    "expected": {
     "displacement": {
      "UX(S)": {
@@ -12029,7 +12103,8 @@
     ],
     "expected": "the determined quantities below from every start"
    },
-   "combinations_enumerated": 16,
+   "complete_final_state_tuples": 16,
+   "enumeration_records_visited": 16,
    "admissible": {
     "as written; a zero reaction does not bear": [
      {
@@ -12440,7 +12515,8 @@
     ],
     "expected": "the determined quantities below from every start"
    },
-   "combinations_enumerated": 4,
+   "complete_final_state_tuples": 4,
+   "enumeration_records_visited": 4,
    "admissible": {
     "as written; a zero reaction does not bear": [
      {
@@ -12999,7 +13075,8 @@
     ],
     "expected": "the same result from every start"
    },
-   "combinations_enumerated": 4,
+   "complete_final_state_tuples": 4,
+   "enumeration_records_visited": 4,
    "expected": {
     "displacement": {
      "UX(S)": {
@@ -13162,7 +13239,8 @@
     ],
     "expected": "the determined quantities below from every start"
    },
-   "combinations_enumerated": 4,
+   "complete_final_state_tuples": 4,
+   "enumeration_records_visited": 4,
    "admissible": {
     "as written; a zero reaction does not bear": [
      {
@@ -13729,7 +13807,8 @@
     ],
     "expected": "the determined quantities below from every start"
    },
-   "combinations_enumerated": 4,
+   "complete_final_state_tuples": 4,
+   "enumeration_records_visited": 4,
    "admissible": {
     "as written; a zero reaction does not bear": [
      {
@@ -14338,7 +14417,8 @@
     ],
     "expected": "the determined quantities below from every start"
    },
-   "combinations_enumerated": 8,
+   "complete_final_state_tuples": 8,
+   "enumeration_records_visited": 8,
    "admissible": {
     "as written; a zero reaction does not bear": [
      {
@@ -14843,7 +14923,8 @@
     ],
     "expected": "the determined quantities below from every start"
    },
-   "combinations_enumerated": 8,
+   "complete_final_state_tuples": 8,
+   "enumeration_records_visited": 8,
    "admissible": {
     "as written; a zero reaction does not bear": [
      {
@@ -15322,7 +15403,8 @@
     ],
     "expected": "the same result from every start"
    },
-   "combinations_enumerated": 16,
+   "complete_final_state_tuples": 16,
+   "enumeration_records_visited": 16,
    "expected": {
     "displacement": {
      "UX(S)": {
@@ -15580,7 +15662,8 @@
     ],
     "expected": "the same result from every start"
    },
-   "combinations_enumerated": 16,
+   "complete_final_state_tuples": 16,
+   "enumeration_records_visited": 16,
    "expected": {
     "displacement": {
      "UX(S)": {
@@ -15717,7 +15800,7 @@
   }
  ],
  "checks": {
-  "count": 1091,
+  "count": 1152,
   "all_pass": true,
   "by_kind": {
    "A = B: displacement": 45,
@@ -15740,6 +15823,8 @@
    "not unique: the sum of the supports' forces is determined": 66,
    "robust: the state is unchanged with every input rounded to binary64 (strict reading)": 45,
    "the family's stated state": 18,
+   "the records visited cover every complete tuple": 56,
+   "the rest's force is determined in every combination that includes it": 5,
    "the straddling pair brackets mu N + k g": 1,
    "transverse: the state is the same for any tip stiffness up to the Euler-Bernoulli value (checked at 1/4 and 1/1000 of it)": 10,
    "two friction supports below the sum: both stick, as written": 3,

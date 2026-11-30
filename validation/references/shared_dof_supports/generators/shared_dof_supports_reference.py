@@ -7,7 +7,8 @@ values derived without it.
 
 Independence. Python 3 standard library only (fractions, decimal, itertools, json, hashlib, argparse, pathlib).
 Reads, imports and runs no product code, product output, fixture or schema. Every value is derived from mechanics
-and the support laws as DEL-04-04 states them; the README quotes the sentences used. All model data are invented.
+and the support laws as DEL-04-04 states them; the README quotes the sentences used. All model data are invented;
+case E's inputs are those of an invented model of the earlier independent admissibility sweep, reused as data.
 The models carry no pressure and no self-weight.
 
 Two formulations, sharing only the input data, the section formula and the support laws (which define the problem):
@@ -22,8 +23,11 @@ combination under every reading, and every case declared not unique must have th
 and robustness check must hold, or nothing is written and the exit status is 1.
 
 Exact arithmetic. Inputs are exact decimals (Fractions). A pipe's stiffness is a rational multiple of pi (both its
-area and its second moment are), so values are carried exactly as a + b*pi + c/pi with rational a, b, c, signs are
-decided on a rigorous rational enclosure of pi (Machin), and decimals are printed to 40 significant digits.
+area and its second moment are), so values are carried exactly as rational functions of pi with rational
+coefficients, n(pi)/d(pi) in lowest terms (most reduce to a + b*pi + c/pi; a spring beside the pipe, F-GS-OPEN, gives
+1000/(1000000 + (1953125/8)*pi)), signs are decided on a rigorous rational enclosure of pi (Machin), and decimals are
+printed to 40 significant digits. The mirror checks are the exception: they compare the binary64 'value' fields of
+five reflected pairs, the forces as sorted lists (in a mirror the loaded gap changes identity).
 
 Usage:  python3 -I -B shared_dof_supports_reference.py [--check]  # default: rebuild in memory, compare frozen bytes
         python3 -I -B shared_dof_supports_reference.py --write    # rewrite references.json and SHA256SUMS
@@ -896,9 +900,24 @@ def expected_record(case, u, res, rest_res):
     return rec
 
 
+def rest_force(case, r):
+    """The rest's own force in a combination that includes it (it supplies the derived normal), else None."""
+    if not case["rest"] or r.get("rest") is None:
+        return None
+    rid, rr = case["rest"]["id"], r["rest"]
+    f = rr["forces"].get(rid)
+    if f is None:
+        f = rr["ranges"][rid].point()
+    CHK.true("the rest's force is determined in every combination that includes it", case["id"], f is not None)
+    return f
+
+
 def combo_record(key, r, case):
     model = case["model"]
     out = {"states": key, "displacement": num(r["u"], "m"), "forces": {}}
+    f_rest = rest_force(case, r)
+    if f_rest is not None:
+        out["forces"][case["rest"]["id"]] = num(f_rest, "N")
     for sid, f in r["forces"].items():
         out["forces"][sid] = num(f, "N")
     for sid, iv in r["ranges"].items():
@@ -933,9 +952,15 @@ def build_one(c):
     rec["starts"] = {"count": len(starts), "each": starts,
                      "expected": "the same result from every start" if case["unique"] else
                      "the determined quantities below from every start"}
-    # the number of combinations enumerated
+    # the two counts: the complete final-state tuples, and the records the enumeration visits (one record of a
+    # released rest stands for every tuple beneath it, which it rejects at once)
     allc = enumerate_case(case, READINGS[0])
-    rec["combinations_enumerated"] = len(allc)
+    tuples = 1
+    for sup in ([case["rest"]] if case["rest"] else []) + [x for x in case["dof_supports"] if x["kind"] != "spring"]:
+        tuples *= len(STATES[sup["kind"]])
+    rec["complete_final_state_tuples"] = tuples
+    rec["enumeration_records_visited"] = len(allc)
+    CHK.true("the records visited cover every complete tuple", case["id"], len(allc) <= tuples)
     if case["unique"]:
         for rd in READINGS:
             adm = per_reading[rd.name]
@@ -1016,6 +1041,9 @@ def determined(case, per_reading):
     # per support: the union of its force ranges over the admissible combinations (as written)
     per = {}
     for _, r in per_reading[READINGS[1].name]:
+        f_rest = rest_force(case, r)
+        if f_rest is not None:
+            per.setdefault(case["rest"]["id"], []).append(Iv(f_rest, True, f_rest, True))
         for sid, f in r["forces"].items():
             per.setdefault(sid, []).append(Iv(f, True, f, True))
         for sid, iv in r["ranges"].items():
@@ -1121,7 +1149,10 @@ def build():
                   "product comparison, acceptance or release is asserted",
         "independence": "Python standard library only; no product code, product output, fixture or schema read, "
                         "imported or run",
-        "provenance": "all model data invented for this package; not engineering data",
+        "provenance": "all model data invented; not engineering data. Case E's geometry, section, material, supports "
+                      "and load are the inputs of an invented model of the earlier independent admissibility sweep, "
+                      "reused as data (its checker and results were not used); E-GUIDE adds a stop to it. Every other "
+                      "model was invented for this package",
         "governing_text": [
             "execution/PKG-04/DEL-04-04/ScopeOfWork.md (state, state-switched test, friction law, REQ-009, REQ-013)",
             "docs/RELEASE_LIMITATIONS_v1.0.md LIM-048 (the defect, and the repair's rule decided by Agent 0)"],
@@ -1140,7 +1171,8 @@ def build():
                    "u = -g, bears with a force >= 0",
             "one-way, lift-off": "active_when (contact_when) positive_reaction: held at u = 0, bears with a force "
                                  ">= 0, released while u >= 0; negative: the mirror",
-            "exact": "a + b*pi + c/pi with rational a, b, c; 'decimal' is 40 significant digits; 'value' is the "
+            "exact": "a rational function of pi with rational coefficients, n(pi)/d(pi) in lowest terms (most values "
+                     "reduce to a + b*pi + c/pi; F-GS-OPEN's do not); 'decimal' is 40 significant digits; 'value' is the "
                      "nearest binary64",
             "inputs": "exact decimals; the binary64 rounding of an entered input changes no state except at the "
                       "boundary witnesses (checked)"},
