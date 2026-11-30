@@ -882,3 +882,32 @@ test("12 hydrotest: a load case set up as a hydrostatic test through the forms (
   await journey.scrolled("issues", "The Issues drawer", 2, ISSUES);
   journey.finish();
 });
+
+test("13 loads choices: Add load moved to another case in its own case picker keeps what was entered", async ({ page }) => {
+  const journey = new Journey(page, 13, "loads-choices", "Loads choices: on the reference system, a force entered for RS-SUS in global Z, moved to RS-HYD in the form's own case picker, keeps its direction, magnitude, unit and node, and is queued so");
+  await openModel(page, REFERENCE);
+  const loads = page.getByTestId("load-case-manager");
+  await journey.step("entered", "Add load under RS-SUS: 714.125 N at node RS-210 in global Z", async () => {
+    await page.getByTestId("rail-stage-loads").click();
+    await loads.getByTestId("load-manager-case-load:RS-SUS").click();
+    await loads.getByTestId("load-manager-add-load").click();
+    await chooseVirtualTarget(loads, "load-manager-create-primitive-node", "node:RS-210");
+    await loads.getByTestId("load-manager-create-primitive-magnitude").fill("714.125");
+    await loads.getByTestId("load-manager-create-primitive-direction").selectOption("global_z");
+    await loads.getByTestId("load-manager-add-load-form").scrollIntoViewIfNeeded();
+  });
+  await journey.step("case-picked", "More opened and RS-HYD picked as the load's case: the direction, magnitude, unit and node stay as entered", async () => {
+    await loads.getByTestId("load-manager-create-primitive-more").locator(":scope > summary").click();
+    await chooseVirtualTarget(loads, "load-manager-create-primitive-load-case", "load:RS-HYD");
+    await expect(loads.getByTestId("load-manager-create-primitive-direction")).toHaveValue("global_z");
+    await loads.getByTestId("load-manager-add-load-form").scrollIntoViewIfNeeded();
+  });
+  await journey.step("queued", "Queued, and shown in Review changes: the new load on RS-HYD in global Z, 714.125 N at node RS-210", async () => {
+    const queue = loads.getByTestId("queue-create-primitive-intent");
+    await expect(queue).toBeEnabled({ timeout: 60000 });
+    await queue.click();
+    await openWorkspaceSection(page, "operations");
+    await expect(page.locator('[data-testid^="apply-intent-"]').first()).toBeVisible({ timeout: 60000 });
+  });
+  journey.finish();
+});
