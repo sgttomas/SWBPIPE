@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """AC-004 exclusive-lane deadline supervisor (DEL-04-08 qualification tooling).
 
-Takes the T3 host's four lock slots in the exclusive-job order, runs one payload
+Takes the T3 host's six lock slots in the exclusive-job order, runs one payload
 in its own process group under a monotonic deadline that is armed no later than
 the final lock's acquisition, contains that group, and releases the locks within
 the budget.  See ac004_supervisor.md beside this file for the protocol, the
@@ -27,7 +27,8 @@ CEILING_S = 60.0           # production ceiling, teardown and release included
 DEFAULT_BUDGET_S = 60.0
 DEFAULT_RESERVE_S = 3.0    # payload is stopped at budget - reserve
 DEFAULT_TERM_GRACE_S = 1.0  # SIGTERM -> SIGKILL, inside the reserve
-LOCK_NAMES = ("cargo_job.lock", "cargo_job.slot2.lock", "cargo_job.slot3.lock", "cargo_job.slot4.lock")
+LOCK_NAMES = ("cargo_job.lock", "cargo_job.slot2.lock", "cargo_job.slot3.lock", "cargo_job.slot4.lock",
+              "cargo_job.slot5.lock", "cargo_job.slot6.lock")
 PENDING_NAME = "exclusive.pending"
 MEMGUARD_NAME = "memguard.sh"
 FINAL_POLL_S = 0.05
@@ -308,12 +309,12 @@ class Supervisor:
         return fd
 
     def acquire(self):
-        for name in LOCK_NAMES[:3]:
+        for name in LOCK_NAMES[:-1]:
             _interruptible(fcntl.flock, self.open_lock(name), fcntl.LOCK_EX)  # untimed queue
             self.mark(f"{name}_acquired")
             if name == LOCK_NAMES[0]:
                 self.publish_pending()
-        fd = self.open_lock(LOCK_NAMES[3])
+        fd = self.open_lock(LOCK_NAMES[-1])
         while True:
             attempt = time.monotonic()
             try:
@@ -322,7 +323,7 @@ class Supervisor:
             except BlockingIOError:
                 _interruptible(time.sleep, FINAL_POLL_S)
         self.armed = self.marks["armed"] = attempt  # taken before the acquisition that succeeded
-        self.mark(f"{LOCK_NAMES[3]}_acquired")
+        self.mark(f"{LOCK_NAMES[-1]}_acquired")
 
     def verify_inodes(self):
         for name, fd in zip(LOCK_NAMES, self.fds):

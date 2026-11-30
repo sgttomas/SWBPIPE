@@ -530,3 +530,204 @@ fn a_lift_off_friction_cycle_is_refused_by_name_with_no_result() {
         assert!(envelope["results"].as_array().unwrap().is_empty(), "{mode:?}");
     }
 }
+
+/// The NI chord (`oneway_source_tests.rs`) as a document, with this file's
+/// section, material, one-way source on S's UY and friction support on S's UX.
+/// (The cycle witness above builds the same chord inline.)
+/// One member A(0,0,0)→S(3,−4,0); S's UZ and rotations are held; `fx` and `fy`
+/// along global X and Y at S. The section is not the nominal chord's, so the NI
+/// test's exact values do not apply here.
+fn chord_document(references: &Value, fx: f64, fy: f64, mu: f64, one_way_seed: &str, friction_seed: &str) -> Value {
+    let mut document = document(references, case(references, "STICK"));
+    let model = &mut document["model"];
+    model["nodes"] = json!([
+        {"id": node_id("A"), "position": {"x": 0.0, "y": 0.0, "z": 0.0}, "provenance": PROVENANCE},
+        {"id": node_id("S"), "position": {"x": 3.0, "y": -4.0, "z": 0.0}, "provenance": PROVENANCE},
+    ]);
+    let pipe = model["pipe_segments"][0].clone();
+    model["pipe_segments"] = json!([pipe]);
+    model["pipe_segments"][0]["to"] = json!(node_id("S"));
+    model["supports"][1]["nonlinear"]["dof"] = json!("UY");
+    model["supports"][1]["nonlinear"]["initial_state"] = json!(one_way_seed);
+    model["supports"][2]["nonlinear"]["normal_reaction_source"]["dof"] = json!("UY");
+    model["supports"][2]["nonlinear"]["friction_coefficient"] = quantity(mu, "1");
+    model["supports"][2]["nonlinear"]["initial_state"] = json!(friction_seed);
+    model["supports"].as_array_mut().unwrap().push(json!({"id": "support:out-of-plane-S", "node": node_id("S"), "family": "anchor",
+        "restraints": ["UZ", "RX", "RY", "RZ"], "provenance": PROVENANCE}));
+    model["load_cases"][0]["primitive_loads"] = json!([
+        {"id": "load:x", "category": "concentrated_force", "target": {"type": "node", "node": node_id("S")}, "direction": "global_x",
+            "magnitude": quantity(fx, "N"), "dimension": "force", "provenance": PROVENANCE},
+        {"id": "load:y", "category": "concentrated_force", "target": {"type": "node", "node": node_id("S")}, "direction": "global_y",
+            "magnitude": quantity(fy, "N"), "dimension": "force", "provenance": PROVENANCE},
+    ]);
+    document
+}
+
+/// Review of pull request 629, round 1 (R1): a shoe released at the start whose normal source bears
+/// and whose stick margin is comfortable sticks. The chord under +0.5 N along X
+/// and −1 N along Y at μ = 0.9. With the one-way support active and the friction
+/// support sticking, S is held in both translations (u = 0), so the reactions
+/// are R = −F whatever the stiffness: N = +1 N (bearing) and T = −0.5 N, within
+/// capacity μN = 0.9 N. That state is admissible, and it is what the product
+/// publishes from either released seed (the one-way active and the friction
+/// support inactive, or the one-way inactive and the friction support
+/// sticking).
+#[test]
+fn a_released_shoe_with_a_stick_margin_sticks() {
+    let references = references();
+    for (one_way_seed, friction_seed) in [("active", "inactive"), ("inactive", "sticking")] {
+        let document = chord_document(&references, 0.5, -1.0, 0.9, one_way_seed, friction_seed);
+        for mode in MODES {
+            let label = format!("{one_way_seed}/{friction_seed} {mode:?}");
+            let envelope = solve(&document, mode);
+            assert_eq!(envelope["status"]["mechanics"], "MECHANICS_SOLVED", "{label}: {:#?}", blocking(&envelope));
+            assert_eq!((state_token(&envelope, ONE_WAY), state_token(&envelope, FRICTION)), ("active".to_string(), "sticking".to_string()), "{label}");
+            let normal = row(&envelope, "support_reaction_component_v2", ONE_WAY, None, Some("Fy"));
+            let tangential = row(&envelope, "support_reaction_component_v2", FRICTION, None, Some("Fx"));
+            assert!((normal - 1.0).abs() <= 1.0e-9, "{label}: N = {normal}");
+            assert!((tangential + 0.5).abs() <= 1.0e-9, "{label}: T = {tangential}");
+            for dof in ["global_nodal_displacement_x", "global_nodal_displacement_y"] {
+                assert_eq!(row(&envelope, dof, &node_id("S"), None, None), 0.0, "{label}: {dof}");
+            }
+        }
+    }
+}
+
+/// Review of pull request 629, round 1 (R2): sticking just inside an exact boundary is published as
+/// sticking. The reference's SLIDE-POS-B loads (Gx = 8000 N at B, Pz = −10000 N
+/// at S) with the friction support seeded inactive and μ the binary64 nearest
+/// 0.795309008021. With the one-way support active and the friction support
+/// sticking, the README's closed form gives T = −164882350080000/20691869929 N
+/// and N = 207318599962000/20691869929 N at u(S) = 0; the stick threshold |T|/N
+/// is 82441175040/103659299981, and at this μ the margin μN − |T| is
+/// +3.9026e−9 N, so the stick state is admissible.
+#[test]
+fn a_stick_just_inside_its_exact_boundary_is_published_as_sticking() {
+    let references = references();
+    let mut document = document(&references, case(&references, "SLIDE-POS-B"));
+    document["model"]["supports"][2]["nonlinear"]["friction_coefficient"] = quantity(0.795309008021, "1");
+    document["model"]["supports"][2]["nonlinear"]["initial_state"] = json!("inactive");
+    let (normal_exact, tangential_exact) = (207318599962000.0 / 20691869929.0, -164882350080000.0 / 20691869929.0);
+    for mode in MODES {
+        let envelope = solve(&document, mode);
+        assert_eq!(envelope["status"]["mechanics"], "MECHANICS_SOLVED", "{mode:?}: {:#?}", blocking(&envelope));
+        assert_eq!((state_token(&envelope, ONE_WAY), state_token(&envelope, FRICTION)), ("active".to_string(), "sticking".to_string()), "{mode:?}");
+        let normal = row(&envelope, "support_reaction_component_v2", ONE_WAY, None, Some("Fz"));
+        let tangential = row(&envelope, "support_reaction_component_v2", FRICTION, None, Some("Fx"));
+        assert!((normal - normal_exact).abs() <= 1.0e-9 * normal_exact, "{mode:?}: N = {normal}");
+        assert!((tangential - tangential_exact).abs() <= 1.0e-9 * normal_exact, "{mode:?}: T = {tangential}");
+        assert_eq!(row(&envelope, "global_nodal_displacement_x", &node_id("S"), None, None), 0.0, "{mode:?}: u_x(S)");
+    }
+}
+
+/// Review of pull request 629, round 1 (R3): two shoes on one degree of freedom with μ = 0 carry no
+/// friction force. A bar A(0,0,0)→S(4,0,0) with EA = 4096 N (k = 1024 N/m),
+/// anchored at A, under 1024 N along X at S, with two friction supports on S's
+/// UX, entered normals 1024 N and 512 N, μ = 0, seeded inactive and sticking.
+/// With μ = 0 the friction law allows no tangential force, so both slide with
+/// zero force and the bar takes the whole load: u_x(S) = 1024/1024 = 1 m.
+#[test]
+fn two_frictionless_shoes_on_one_dof_both_slide_with_no_force() {
+    let references = references();
+    let mut document = document(&references, case(&references, "STICK"));
+    let model = &mut document["model"];
+    model["nodes"] = json!([
+        {"id": node_id("A"), "position": {"x": 0.0, "y": 0.0, "z": 0.0}, "provenance": PROVENANCE},
+        {"id": node_id("S"), "position": {"x": 4.0, "y": 0.0, "z": 0.0}, "provenance": PROVENANCE},
+    ]);
+    let mut pipe = model["pipe_segments"][0].clone();
+    pipe["from"] = json!(node_id("A"));
+    pipe["to"] = json!(node_id("S"));
+    pipe["section"]["outside_diameter"] = quantity(1.0, "m");
+    pipe["section"]["wall_thickness"] = quantity(0.25, "m");
+    model["pipe_segments"] = json!([pipe]);
+    // EA = E·π(1 − 1/4)/4 = 4096 N.
+    model["materials"][0]["elastic_modulus"] = quantity(4096.0 / (std::f64::consts::PI * 0.75 / 4.0), "Pa");
+    let shoe = |id: &str, seed: &str, normal: f64| json!({"id": id, "node": node_id("S"), "family": "nonlinear", "restraints": [],
+        "nonlinear": {"behavior": "friction", "dof": "UX", "initial_state": seed, "friction_coefficient": quantity(0.0, "1"),
+            "normal_reaction": quantity(normal, "N")}, "provenance": PROVENANCE});
+    let anchor = model["supports"][0].clone();
+    model["supports"] = json!([anchor, shoe(FRICTION, "inactive", 1024.0), shoe("support:friction-S2", "sticking", 512.0)]);
+    model["load_cases"][0]["primitive_loads"] = json!([
+        {"id": "load:x", "category": "concentrated_force", "target": {"type": "node", "node": node_id("S")}, "direction": "global_x",
+            "magnitude": quantity(1024.0, "N"), "dimension": "force", "provenance": PROVENANCE},
+    ]);
+    for mode in MODES {
+        let envelope = solve(&document, mode);
+        assert_eq!(envelope["status"]["mechanics"], "MECHANICS_SOLVED", "{mode:?}: {:#?}", blocking(&envelope));
+        for shoe in [FRICTION, "support:friction-S2"] {
+            assert_eq!(state_token(&envelope, shoe), "sliding", "{mode:?} {shoe}");
+            assert_eq!(row(&envelope, "support_reaction_component_v2", shoe, None, Some("Fx")), 0.0, "{mode:?} {shoe}");
+        }
+        let u = row(&envelope, "global_nodal_displacement_x", &node_id("S"), None, None) / 1000.0;
+        assert!((u - 1.0).abs() <= 1.0e-9, "{mode:?}: u_x(S) = {u} m");
+    }
+}
+
+/// The lane's check of pull request 629's second rule: a steep pipe whose friction
+/// support sticks on a one-way normal source that pulls. A rule that judges the
+/// normal source on the sliding iterate refuses this model, because that iterate
+/// shows the source bearing although it lifts. Condensed to the tip, with the
+/// normal axis taken positive in the direction the source bears, the sliding
+/// iterate's normal is N = N0/(1 + mu·s·c), with N0 = c·Fx − Fy the source
+/// reaction with the shoe tangentially free, c = kxy/kxx and s the sliding
+/// direction the stick reaction gives (s = −sign T); the sign flips when
+/// 1 + mu·s·c < 0, not merely when mu|c| > 1. Here, with the tip's rotations held,
+/// c = −5(ka − kb)/(ka + 25kb) ≈ −4.910 (ka = EA/L, kb = 12EI/L³ for this section),
+/// so N0 ≈ −541.008 N (the stick reaction is −50 N); the stick reaction gives
+/// s = +1, and at mu = 0.5 the denominator is 1 − 2.455 ≈ −1.455, so N ≈ +371.8 N.
+///
+/// One member A(0,0,0)→S(1,−5,0) (OD 0.12 m, wall 0.01 m, E = 200 GPa), the tip
+/// held out of plane, a one-way support on its UY seeded active and bearing on a
+/// positive reaction, and a friction support on its UX seeded sticking with μ = 0.5
+/// and its normal from that support, under +100 N along X and +50 N along Y. Held
+/// by stick the one-way support would pull (R = −50 N), so both release; released,
+/// the tip is free in X and Y, so both published reactions are zero, the anchor
+/// carries the whole load, and the tip moves up (u_y > 0), the one-way support's
+/// lifting sense, which makes the released state admissible.
+#[test]
+fn a_stuck_shoe_on_a_pulling_source_with_a_steep_coupling_releases_with_it() {
+    let prov = "invented stick-exit guard";
+    let q = |v: f64, unit: &str| json!({"value": v, "unit": unit});
+    let model = json!({
+        "schema_version": MODEL_SCHEMA_VERSION, "document_kind": "openpipestress.product_preview.model",
+        "project": {"id": "project:steep-pull", "units": {"length": "m", "force": "N", "angle": "rad", "pressure": "Pa", "stress": "Pa", "temperature": "degC"}},
+        "analysis_status": {"mechanics": "ready_for_preview_diagnostics", "rule_check": "not_performed_user_rule_inputs_missing", "professional_acceptance": "not_provided"},
+        "nodes": [{"id": "node:A", "position": {"x": 0.0, "y": 0.0, "z": 0.0}, "provenance": prov},
+                  {"id": "node:S", "position": {"x": 1.0, "y": -5.0, "z": 0.0}, "provenance": prov}],
+        "pipe_segments": [{"id": "p1", "from": "node:A", "to": "node:S", "section": {"outside_diameter": q(0.12, "m"), "wall_thickness": q(0.01, "m")},
+            "material": "mat:steel", "y_reference": {"x": 0.0, "y": 1.0, "z": 0.0}, "provenance": prov}],
+        "materials": [{"id": "mat:steel", "elastic_modulus": q(200e9, "Pa"), "shear_modulus": q(80e9, "Pa"), "provenance": prov}],
+        "supports": [
+            {"id": ANCHOR, "node": "node:A", "family": "anchor", "restraints": ["UX", "UY", "UZ", "RX", "RY", "RZ"], "provenance": prov},
+            {"id": "support:out-of-plane-S", "node": "node:S", "family": "anchor", "restraints": ["UZ", "RX", "RY", "RZ"], "provenance": prov},
+            {"id": ONE_WAY, "node": "node:S", "family": "nonlinear", "restraints": [],
+                "nonlinear": {"behavior": "one_way", "dof": "UY", "initial_state": "active", "active_when": "positive_reaction"}, "provenance": prov},
+            {"id": FRICTION, "node": "node:S", "family": "nonlinear", "restraints": [],
+                "nonlinear": {"behavior": "friction", "dof": "UX", "initial_state": "sticking", "friction_coefficient": q(0.5, "1"),
+                    "normal_reaction_source": {"support_ref": ONE_WAY, "dof": "UY"}}, "provenance": prov},
+        ],
+        "components": [],
+        "load_cases": [{"id": CASE, "primitive_loads": [
+            {"id": "load:x", "category": "concentrated_force", "target": {"type": "node", "node": "node:S"}, "direction": "global_x",
+                "magnitude": q(100.0, "N"), "dimension": "force", "provenance": prov},
+            {"id": "load:y", "category": "concentrated_force", "target": {"type": "node", "node": "node:S"}, "direction": "global_y",
+                "magnitude": q(50.0, "N"), "dimension": "force", "provenance": prov},
+        ], "provenance": prov}],
+        "combinations": []});
+    let document = json!({"model": model, "materials": []});
+    // The file's agreement rule with the case's largest load as the family floor.
+    let tol = 1.0e-9 * 100.0;
+    for mode in MODES {
+        let envelope = solve(&document, mode);
+        assert_eq!(envelope["status"]["mechanics"], "MECHANICS_SOLVED", "{mode:?}: {:#?}", blocking(&envelope));
+        assert_eq!((state_token(&envelope, ONE_WAY), state_token(&envelope, FRICTION)), ("inactive".to_string(), "inactive".to_string()), "{mode:?}");
+        for (support, component) in [(ONE_WAY, "Fy"), (FRICTION, "Fx")] {
+            let r = row(&envelope, "support_reaction_component_v2", support, None, Some(component));
+            assert!(r.abs() <= tol, "{mode:?}: {support} {component} = {r}");
+        }
+        let (ax, ay) = (row(&envelope, "support_reaction_component_v2", ANCHOR, None, Some("Fx")), row(&envelope, "support_reaction_component_v2", ANCHOR, None, Some("Fy")));
+        assert!((ax + 100.0).abs() <= tol && (ay + 50.0).abs() <= tol, "{mode:?}: the anchor carries the load ({ax}, {ay})");
+        assert!(row(&envelope, "global_nodal_displacement_y", "node:S", None, None) > 0.0, "{mode:?}: the tip lifts off its seat");
+    }
+}

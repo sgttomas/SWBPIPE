@@ -201,7 +201,7 @@ pub use joint::authoring_findings as validate_joint_pressure_authoring;
 
 const DEC_046_PRODUCT_PREVIEW_ACTIVE_SET_POLICY_REF: &str =
     "DEC-046-CV-B-product-preview-active-set-count-v1";
-#[doc = "The product's active-set iteration cap (DEC-046; DEL-09-03 REQ-007); public so that tests build models that need one pass more (`tests/common/iteration_cap_chain.rs`)."] pub const DEC_046_PRODUCT_PREVIEW_ACTIVE_SET_MAX_ITERATIONS: usize = 4;
+#[doc = "The product's active-set iteration cap (DEC-046; DEL-09-03 REQ-007); public so that tests build models that need one pass more (`tests/common/iteration_cap_chain.rs`)."] pub const DEC_046_PRODUCT_PREVIEW_ACTIVE_SET_MAX_ITERATIONS: usize = 12;
 const DEC_046_PRODUCT_PREVIEW_ACTIVE_SET_RESIDUAL_TOLERANCE: f64 = 0.0;
 const DEC_046_PRODUCT_PREVIEW_ACTIVE_SET_ABSOLUTE_FLOOR: f64 = 0.0;
 const DEC_046_PRODUCT_PREVIEW_FREE_DOF_FORCE_MOMENT_POLICY_REF: &str =

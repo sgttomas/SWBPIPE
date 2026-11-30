@@ -356,8 +356,11 @@ merges:
 After a merge, `harness` runs again on `main`. The full suite runs on `main`
 every night, and when Agent 0 dispatches it after a batch of merges. A failure
 of either opens an issue labelled `nightly`. What the nightly does not carry,
-such as pricing, the native smoke and the release-candidate sweep, runs for the
-release candidate or when an identified need calls for it.
+such as the native smoke and the release-candidate sweep, runs for the
+release candidate or when an identified need calls for it. Memory pricing is
+suspended for v1.0 (`execution/PKG-04/DEL-04-08/ScopeOfWork.md`, "Memory-pricing
+law"): no change owes a registration, a pricing run or a drift check, and
+engine source is not written around the pricing tool.
 `docs/CI_STRATEGY.md` describes the workflows.
 
 Registered checks are in `software-workflow.json`. To find the checks that bear

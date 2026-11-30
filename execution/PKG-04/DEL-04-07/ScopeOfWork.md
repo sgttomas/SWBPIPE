@@ -107,7 +107,7 @@ A published result is a numerical statement about the discrete model in the requ
 **Method choices that define the solve.**
 
 - The nonlinear method is an active-set fixed-point iteration around assemble, solve, classify and update. Relaxation and anti-chatter measures are implementation choices inside the iteration; tolerances and caps are not.
-- Convergence uses the governed per-class record of relative tolerance, absolute floor and iteration cap. An unmeasured entry keeps the tolerance-policy-undecided warning active, and a fixture override may only tighten.
+- Convergence uses the governed per-class record of relative tolerance, absolute floor and iteration cap. The validation cases are judged by that record's caps; the product's solve requires no support to change state in the final iteration within the product's own iteration cap, which DEL-09-03 REQ-007 states. An unmeasured entry keeps the tolerance-policy-undecided warning active, and a fixture override may only tighten.
 - Sparse is the default solver mode and dense scrutiny is selectable. Both go through the same composition.
 - Pressure enters as case-constant loads, so the nonlinear iteration takes it exactly as it takes thermal loads, and nothing in the iteration depends on displacement through pressure.
 - A pressure junction is recognised from the regions that meet at a node. The model document has no junction token.
