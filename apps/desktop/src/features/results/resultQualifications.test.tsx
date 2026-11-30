@@ -8,8 +8,10 @@ import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import savedModel from "../../../../../fixtures/model_operations/precision_connected_ui_model.json";
 import savedResult from "../../../../../fixtures/results/preview_physics_connected_sparse.json";
+import demoModel from "../../../../../fixtures/product_preview/invented_demo_model.json";
 // DEL-04-11 REQ-014: the solve now applies a variable spring hanger's cold load, so the current demo carries no
-// preload warning; main's stored pre-law copy of the demo result still does, and a stored result is read as recorded.
+// preload warning; the stored copy of the demo result solved before the law still does, and a stored result is
+// read as recorded.
 import demoJson from "../../../../../fixtures/persistence/recorded_pre_rt_a4_pf/preview_physics_2/invented_demo_result_preview_physics_1_sparse.json";
 import { buildAnalysisRunV03 } from "../../services/analysisRunCompatibility";
 import { computeModelHash, computeProjectEnvelopeHash } from "../../services/hashService";
@@ -32,17 +34,39 @@ function inView(element: HTMLElement) {
   return details === null || details.open;
 }
 
+/** A saved project holding `model` and its stored `result`, as the desktop writes one. */
+async function savedProject(model: PreviewModel, mechanics_result: MechanicsResult): Promise<LocalProjectEnvelope> {
+  const payload = { model, mechanics_result, analysis_run: null, model_hash: await computeModelHash(model), editor_intents: [], proposal: null, selected_review_target: null };
+  return { ...payload, project_envelope_hash: await computeProjectEnvelopeHash(payload as never) } as unknown as LocalProjectEnvelope;
+}
+
 describe("the hanger preload warning where the panel shows no headline", () => {
-  it("is in view on the bundled reference, whose result carries three such warnings", async () => {
-    // The bundled reference's model, with the stored pre-law demo result in place of today's (DEL-04-11 REQ-014).
-    const reference = { ...(await loadBundledMechanicsReference()), source: structuredClone(demoJson) as unknown as MechanicsResult };
-    expect(reference.source.diagnostics.filter((item) => item.code === HANGER_LOAD_NOT_APPLIED_AS_PRELOAD)).toHaveLength(3);
-    render(<HistoricalRunPanel context={buildBundledReferenceContext(reference)} />);
+  it("is in view on a stored result solved before the preload law, which carries three such warnings", async () => {
+    const result = structuredClone(demoJson) as unknown as MechanicsResult;
+    // The stored result's own model: the demo model it was solved from (main's, unchanged since but for the two
+    // hanger description strings DEL-04-11 REQ-014 rewrote, which the solve only echoes; restored here).
+    const model = structuredClone(demoModel) as unknown as PreviewModel;
+    const hanger = (model.supports.find((item) => item.id === "support:SH-140") as unknown as { hanger: Record<string, string> }).hanger;
+    hanger.load_side_review_reference = "invented_review_only_hot_cold_load_metadata";
+    hanger.mechanics_consumption = "linear_spring_primitive_user_stiffness";
+    expect(result.diagnostics.filter((item) => item.code === HANGER_LOAD_NOT_APPLIED_AS_PRELOAD).map((item) => item.affected_refs))
+      .toEqual([["support:SH-140", "hanger.installed_load"], ["support:SH-140", "hanger.cold_load"], ["support:SH-140", "hanger.hot_load"]]);
+    const context = (await buildHistoricalRunContext(await savedProject(model, result)))!;
+    render(<HistoricalRunPanel context={context} />);
     expect(screen.queryByTestId("results-headline")).toBeNull();
     const warning = screen.getByTestId("results-hanger-preload");
     expect(inView(warning)).toBe(true);
+    // The panel states the three warnings as one sentence naming each load.
     expect(warning.textContent).toBe("Spring hanger loads are not applied as preload: support:SH-140 (installed, cold and hot load); results treat each hanger as a linear spring from zero load.");
     expect(screen.getByTestId("numerical-result-standing").textContent).not.toContain("preload");
+  });
+
+  it("is not shown on the current bundled reference, whose solve applies the cold load", async () => {
+    const reference = await loadBundledMechanicsReference();
+    expect(reference.source.diagnostics.filter((item) => item.code === HANGER_LOAD_NOT_APPLIED_AS_PRELOAD)).toHaveLength(0);
+    const { container } = render(<HistoricalRunPanel context={buildBundledReferenceContext(reference)} />);
+    expect(screen.queryByTestId("results-hanger-preload")).toBeNull();
+    expect(container.textContent).not.toContain("not applied as preload");
   });
 
   it("is in view on a reopened historical run", async () => {
