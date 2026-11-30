@@ -1643,41 +1643,51 @@ fn kd5_nonlinear_loop_unit_force_solves_reach_no_formation_check() {
                 let unit = legacy(&unit_force, &unit_boundary);
                 let expected = kd5_derived_force(previous, &base.reactions, &unit.reactions);
                 // Precondition: the formation-checked typed entry gives a
-                // different unit solve and a different derived force.
-                let prescribed: Vec<(usize, f64)> = unit_boundary
-                    .dofs
-                    .iter()
-                    .copied()
-                    .zip(unit_boundary.displacements.iter().copied())
-                    .collect();
+                // different derived force. The unit load alone at zero
+                // prescribed values can give the same bits on both paths, so
+                // the base solve is routed through the check as well.
                 let free: Vec<usize> = (0..unit_force.len())
                     .filter(|d| !boundary.dofs.contains(d))
                     .collect();
-                let checked_unit = assembly
-                    .solve_assembled_with_formation_check(
-                        &k,
-                        &ledger_force(&unit_force),
-                        &free,
-                        &prescribed,
-                        LinearSolveMode::DenseScrutiny,
-                        &[],
-                        true,
-                    )
-                    .unwrap();
-                assert_ne!(
-                    bits(&checked_unit.displacements),
-                    bits(&unit.displacements),
-                    "{ctx}: precondition, the unit solve paths differ"
-                );
-                let checked_reactions: Vec<f64> =
-                    crate::multiply_matrix_vector(&k, &checked_unit.displacements)
-                        .unwrap()
-                        .into_iter()
-                        .zip(&unit_force)
-                        .map(|(internal, applied)| internal - applied)
+                let checked = |force: &Vec<f64>, boundary: &BoundaryState| {
+                    let prescribed: Vec<(usize, f64)> = boundary
+                        .dofs
+                        .iter()
+                        .copied()
+                        .zip(boundary.displacements.iter().copied())
                         .collect();
-                let through_check =
-                    kd5_derived_force(previous, &base.reactions, &checked_reactions);
+                    let solved = assembly
+                        .solve_assembled_with_formation_check(
+                            &k,
+                            &ledger_force(force),
+                            &free,
+                            &prescribed,
+                            LinearSolveMode::DenseScrutiny,
+                            &[],
+                            true,
+                        )
+                        .unwrap();
+                    let reactions: Vec<f64> =
+                        crate::multiply_matrix_vector(&k, &solved.displacements)
+                            .unwrap()
+                            .into_iter()
+                            .zip(force)
+                            .map(|(internal, applied)| internal - applied)
+                            .collect();
+                    (solved.displacements, reactions)
+                };
+                let (checked_base, checked_base_reactions) = checked(&input.force, &boundary);
+                let (_, checked_unit_reactions) = checked(&unit_force, &unit_boundary);
+                assert_ne!(
+                    bits(&checked_base),
+                    bits(&base.displacements),
+                    "{ctx}: precondition, the base solve paths differ"
+                );
+                let through_check = kd5_derived_force(
+                    previous,
+                    &checked_base_reactions,
+                    &checked_unit_reactions,
+                );
                 assert_ne!(
                     through_check.to_bits(),
                     expected.to_bits(),
