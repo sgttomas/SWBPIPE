@@ -36,6 +36,7 @@ fn support<'a>(id: &'a str, kind: Kind<'a>, state: State, delta: f64, force: Opt
         kind,
         state: code(state),
         displacement: Read::One(delta),
+        nodal: Read::One(delta),
         relative: Read::Absent,
         ground: Read::Absent,
         force,
@@ -203,7 +204,8 @@ fn a_normal_from_a_bearing_source_is_its_own_force() {
     assert_eq!(laws(&case(vec![shoe(500.0), rest(DOWN, State::Active, Some(500.0))])), [Law::NormalNotSourceForce, Law::StopPulls]);
     // Released source: the normal is zero.
     assert_eq!(laws(&case(vec![Support { state: code(State::Inactive), ..shoe(0.0) }, rest(UP, State::Inactive, Some(0.0))])), Vec::<Law>::new());
-    assert_eq!(laws(&case(vec![shoe(200.0), rest(UP, State::Inactive, None)])), [Law::NormalNotSourceForce]);
+    // A sticking support on a released source does not bear (round two, C (i)).
+    assert_eq!(laws(&case(vec![shoe(200.0), rest(UP, State::Inactive, None)])), [Law::FrictionWithoutBearingNormal, Law::NormalNotSourceForce]);
     // A source whose force is withheld: the normal is not judged as a row.
     assert_eq!(laws(&case(vec![shoe(200.0), rest(UP, State::Active, None)])), Vec::<Law>::new());
     // No such source among the case's supports.
@@ -295,7 +297,7 @@ fn the_published_states_admit_the_node_total() {
     let held_case = |supports| Case { held: true, ..case(supports) };
     assert_eq!(laws(&with_total(held_case(vec![unknown.clone(), rest.clone()]), Read::One(-2500.0))), Vec::<Law>::new());
     assert_eq!(laws(&with_total(case(vec![unknown.clone(), rest]), Read::One(-2500.0))), [Law::NormalUnpublished]);
-    let unknown_stick = Support { state: code(State::Sticking), displacement: Read::One(0.0), ..unknown };
+    let unknown_stick = Support { state: code(State::Sticking), displacement: Read::One(0.0), nodal: Read::One(0.0), ..unknown };
     let source = Support { dof: Dof::Uz, ..support("rest", UP, State::Active, 0.0, None) };
     assert_eq!(laws(&with_total(held_case(vec![unknown_stick.clone(), source.clone()]), Read::One(7.0e6))), Vec::<Law>::new());
     assert_eq!(laws(&with_total(case(vec![unknown_stick, source]), Read::One(7.0e6))), [Law::NormalUnpublished]);
@@ -368,12 +370,12 @@ fn the_scale_admits_the_four_families_only() {
 #[test]
 fn every_law_has_a_violating_fact_above() {
     // The tests above name each law; this keeps the list and the sentences whole.
-    assert_eq!(LAWS.len(), 26);
+    assert_eq!(LAWS.len(), 28);
     for law in LAWS {
         assert!(!law.sentence().is_empty());
     }
     let accounting: Vec<Law> = LAWS.into_iter().filter(|l| l.accounting()).collect();
-    assert_eq!(accounting, [Law::ReleasedCarriesForce, Law::NormalNotEntered, Law::NormalNotSourceForce, Law::NormalSourceAbsent, Law::NormalUnpublished, Law::StateNotOfClass, Law::NodeOutOfBalance, Law::NotFinite, Law::StateUnknown, Law::ForceRowsDisagree, Law::TotalNotFormable, Law::RowOutOfPlace]);
+    assert_eq!(accounting, [Law::ReleasedCarriesForce, Law::NormalNotEntered, Law::NormalNotSourceForce, Law::NormalSourceAbsent, Law::NormalUnpublished, Law::StateNotOfClass, Law::NodeOutOfBalance, Law::NotFinite, Law::StateUnknown, Law::HolderOnFreeRow, Law::ForceRowsDisagree, Law::TotalNotFormable, Law::RowOutOfPlace, Law::DisplacementRowsDisagree]);
 }
 
 #[test]
@@ -510,9 +512,12 @@ fn a_released_force_on_a_free_row_is_judged_on_that_row_s_stated_bound() {
     assert_eq!(one(tight(2.0 * TOL_F)), [Law::ReleasedCarriesForce]);
     // No free row (a held degree of freedom): the case scale alone.
     assert_eq!(one(support("g", GAP_UP, State::Inactive, 0.0, Some(2.0 * TOL_F))), [Law::ReleasedCarriesForce]);
-    // The bound is a released support's only: a sliding support's capacity keeps tolF.
-    let slider = Support { free_row_bound: Read::One(1e-3), normal: Read::One(1000.0), ..support("f", Kind::Friction { coefficient: Read::One(0.3), normal: Normal::Entered(Read::One(1000.0)) }, State::Sliding, 0.4, Some(-300.0 - 2.0 * TOL_F)) };
-    assert_eq!(one(slider), [Law::SlidingNotAtCapacity]);
+    // A sliding support's force on a free row is that row's total too (round two, D1):
+    // its capacity is judged within the row's bound, and beyond it refused.
+    let slider = |f: f64| Support { free_row_bound: Read::One(1e-3), normal: Read::One(1000.0), ..support("f", Kind::Friction { coefficient: Read::One(0.3), normal: Normal::Entered(Read::One(1000.0)) }, State::Sliding, 0.4, Some(f)) };
+    assert_eq!(one(slider(-300.0 - 2.0 * TOL_F)), Vec::<Law>::new());
+    assert_eq!(one(slider(-300.0 - 1e-3)), Vec::<Law>::new());
+    assert_eq!(one(slider(-300.0 - 2e-3)), [Law::SlidingNotAtCapacity]);
     // Nor an active one's.
     let active = Support { free_row_bound: Read::One(1e-3), ..support("s", UP, State::Active, 0.0, Some(-2.0 * TOL_F)) };
     assert_eq!(one(active), [Law::HolderOnFreeRow, Law::StopPulls]);
@@ -572,6 +577,7 @@ fn review_the_smallest_slip_is_judged_by_its_sign() {
     let tiny = f64::from_bits(1);
     let shoe = |delta: f64, force: f64| Support {
         displacement: Read::One(delta),
+        nodal: Read::One(delta),
         force: Read::One(force),
         component: Read::One(force),
         withheld: false,
@@ -639,9 +645,10 @@ fn review_a_holder_on_a_free_row_is_a_finding() {
     assert_eq!(one(free(friction("f", Normal::Entered(Read::One(1000.0)), 1000.0, State::Sticking, 0.0, Some(0.0)))), [Law::HolderOnFreeRow]);
     assert_eq!(one(free(friction("f", Normal::Entered(Read::One(1000.0)), 1000.0, State::Sliding, 0.4, Some(-300.0)))), Vec::<Law>::new());
     assert_eq!(one(free(support("g", GAP_UP, State::Inactive, 0.0, Some(0.0)))), Vec::<Law>::new());
-    // Suspended for a support a held-status report names (an admissibility law).
+    // Kept for a support a held-status report names: a holder fixes its DOF in any
+    // solve (an accounting law, round two, D3).
     let named = Case { held: true, ..case(vec![Support { held_against_solution: true, ..free(support("s", UP, State::Active, 0.0, Some(0.0))) }]) };
-    assert_eq!(laws(&named), Vec::<Law>::new());
+    assert_eq!(laws(&named), [Law::HolderOnFreeRow]);
 }
 
 /// The row bound at a group (Agent 0's rule): it holds where the final solve left
@@ -661,9 +668,48 @@ fn review_the_row_bound_at_a_group_holds_only_without_a_holder() {
     // With a holder in the group the case scale holds (and the holder is named).
     let holder = Support { free_row_bound: bound.map_or(Read::Absent, Read::One), ..support("s", UP, State::Active, 0.0, None) };
     assert_eq!(laws(&with_total(case(vec![holder, gap]), Read::One(-5e-4))), [Law::HolderOnFreeRow, Law::GroupInfeasible]);
-    // A slider's own laws stay on the case scale on a free row.
-    let off = Support { free_row_bound: bound.map_or(Read::Absent, Read::One), ..friction("f", Normal::Entered(Read::One(1000.0)), 1000.0, State::Sliding, 0.4, Some(-300.0 - 2.0 * TOL_F)) };
-    assert_eq!(one(off), [Law::SlidingNotAtCapacity]);
+    // A slider's own force on a free row is the row's total (D1): its capacity holds
+    // within the row's bound, and its sign is judged only beyond it.
+    let off = |f: f64| Support { free_row_bound: bound.map_or(Read::Absent, Read::One), ..friction("f", Normal::Entered(Read::One(1000.0)), 1000.0, State::Sliding, 0.4, Some(f)) };
+    assert_eq!(one(off(-300.0 - 2.0 * TOL_F)), Vec::<Law>::new());
+    assert_eq!(one(off(-300.0 - 2e-3)), [Law::SlidingNotAtCapacity]);
+    let small = |f: f64| Support { free_row_bound: bound.map_or(Read::Absent, Read::One), ..friction("f", Normal::Entered(Read::One(1e-4)), 1e-4, State::Sliding, 0.4, Some(f)) };
+    assert_eq!(one(small(5e-4)), Vec::<Law>::new(), "a capacity inside the bound: the sign is the row's rounding");
+    assert_eq!(one(small(2e-3)), [Law::SlidingNotAtCapacity, Law::SlidingWithSlip]);
+    // The reviewer's M2: a group with a sticking member is judged on the case scale.
+    let sticker = Support { free_row_bound: bound.map_or(Read::Absent, Read::One), ..friction("f", Normal::Entered(Read::One(1000.0)), 1000.0, State::Sticking, 0.0, None) };
+    let open = Support { free_row_bound: bound.map_or(Read::Absent, Read::One), ..support("g", GAP_UP, State::Inactive, 0.0, None) };
+    assert_eq!(laws(&with_total(case(vec![sticker, open]), Read::One(400.0))), [Law::HolderOnFreeRow, Law::GroupInfeasible]);
+}
+
+/// The reviewer's M8: a sliding support's admissible set is the point opposing its
+/// slip only where it has slipped. At zero slip (refused by its own law where the
+/// capacity is above zero) the set is the whole capacity interval, so its group is
+/// not refused a second time for a total inside it; with the slip condition removed
+/// the set would be the point -capacity and a total of +capacity refused.
+#[test]
+fn review_2_a_sliding_support_s_set_is_its_slip_opposing_point_only_where_it_slipped() {
+    let shoe = |delta: f64| friction("f", Normal::Entered(Read::One(1000.0)), 1000.0, State::Sliding, delta, None);
+    assert_eq!(laws(&with_total(case(vec![shoe(0.0)]), Read::One(300.0))), [Law::SlidingWithoutSlip]);
+    assert_eq!(laws(&with_total(case(vec![shoe(0.0)]), Read::One(-300.0))), [Law::SlidingWithoutSlip]);
+    // Slipped: the point -300 opposing a positive slip.
+    assert_eq!(laws(&with_total(case(vec![shoe(1.0)]), Read::One(-300.0))), Vec::<Law>::new());
+    assert_eq!(laws(&with_total(case(vec![shoe(1.0)]), Read::One(300.0))), [Law::GroupInfeasible]);
+}
+
+/// Round two, C (i): a friction support published sticking or sliding bears on its
+/// normal, so a one-way or lift-off source is published active (DEL-04-04); the
+/// reviewer's shoe with a zero normal relabelled sliding is refused. Suspended for a
+/// support a held-status report names (an admissibility law).
+#[test]
+fn round_two_a_sticking_or_sliding_support_s_source_is_published_active() {
+    let rest = |state| Support { id: "rest", dof: Dof::Uz, ..support("rest", UP, state, 0.0, Some(0.0)) };
+    let shoe = |state, delta| friction("f", Normal::Bearing("rest"), 0.0, state, delta, Some(0.0));
+    assert_eq!(laws(&case(vec![shoe(State::Inactive, 0.4), rest(State::Inactive)])), Vec::<Law>::new());
+    assert_eq!(laws(&case(vec![shoe(State::Sliding, 0.4), rest(State::Inactive)])), [Law::FrictionWithoutBearingNormal]);
+    assert_eq!(laws(&case(vec![shoe(State::Sticking, 0.0), rest(State::Inactive)])), [Law::FrictionWithoutBearingNormal]);
+    let named = Support { held_against_solution: true, ..shoe(State::Sliding, 0.4) };
+    assert_eq!(laws(&Case { held: true, ..case(vec![named, rest(State::Inactive)]) }), Vec::<Law>::new());
 }
 
 /// A normal alone that is not a number is named [`Law::NotFinite`] (the displacement
@@ -719,6 +765,7 @@ fn round_two_every_fact_absent_or_not_finite_is_a_finding() {
     ];
     let faults = [Read::Absent, Read::One(f64::NAN), Read::One(f64::INFINITY), Read::One(f64::NEG_INFINITY), Read::Several(2)];
     let mut refused: std::collections::HashSet<Fact> = std::collections::HashSet::new();
+    let mut pairs: std::collections::HashSet<Fact> = std::collections::HashSet::new();
     let mut shapes = 0;
     for base in &bases {
         for held in [false, true] {
@@ -731,6 +778,7 @@ fn round_two_every_fact_absent_or_not_finite_is_a_finding() {
                         let delta = s.displacement.one().unwrap();
                         s.ground = Read::One(0.25);
                         s.displacement = Read::One(delta + 0.25);
+                        s.nodal = s.displacement;
                         s.relative = if held { Read::Absent } else { Read::One(delta) };
                     }
                     if withheld {
@@ -746,6 +794,15 @@ fn round_two_every_fact_absent_or_not_finite_is_a_finding() {
                         let need = need(fact, &s, held);
                         if need == Need::NotRead {
                             continue;
+                        }
+                        // A redundant statement made to disagree beyond its tolerance.
+                        if let Some(law) = restates(fact, &s, held) {
+                            let mut altered = s.clone();
+                            let slot = altered.read_mut(fact).expect("a fact the law reads can be altered");
+                            *slot = Read::One(slot.one().expect("a right shape publishes it") + 1.0);
+                            let c = Case { held, ..case(vec![altered, rest.clone()]) };
+                            assert!(laws(&c).contains(&law), "{fact:?} disagreeing, {} (held {held}, moved {moved}, withheld {withheld}): {:?}", s.id, laws(&c));
+                            pairs.insert(fact);
                         }
                         for fault in faults {
                             if fault == Read::Absent && need == Need::Optional {
@@ -777,6 +834,39 @@ fn round_two_every_fact_absent_or_not_finite_is_a_finding() {
     }
     let missing: Vec<Fact> = FACTS.into_iter().filter(|f| !refused.contains(f)).collect();
     assert!(missing.is_empty(), "facts no kind reads or no fault refuses: {missing:?}");
+    // Every fact that restates another was made to disagree in some shape.
+    assert_eq!(pairs, [Fact::Component, Fact::NodalDisplacement, Fact::Relative, Fact::Normal].into_iter().collect(), "redundant statements exercised");
+}
+
+/// Round two, D1: the declared column (is this fact a free row's total) for every
+/// fact, state, free or fixed row and group with or without a holder, against the
+/// statement of it here: a released or sliding support's force and its component,
+/// and a group's total with no holder, on a free row; nothing else. The tolerance of
+/// every comparison follows from it: the row's bound where the column says so, the
+/// case's tolerance elsewhere.
+#[test]
+fn round_two_the_free_row_column_decides_every_tolerance() {
+    let states = [State::Inactive, State::Active, State::Sticking, State::Sliding];
+    let mut rows = 0;
+    for fact in FACTS {
+        for state in states {
+            for free in [false, true] {
+                for holder in [false, true] {
+                    let expected = match fact {
+                        Fact::Force | Fact::Component => free && matches!(state, State::Inactive | State::Sliding),
+                        Fact::Total => free && !holder,
+                        _ => false,
+                    };
+                    assert_eq!(free_row_total(fact, state, free, holder), expected, "{fact:?} {state:?} free {free} holder {holder}");
+                    let t = tolerance(&scale(), fact, Dof::Uy, expected, Some(1e-3));
+                    let case = tolerance(&scale(), fact, Dof::Uy, false, None);
+                    assert_eq!(t, if expected { case.max(1e-3) } else { case });
+                    rows += 1;
+                }
+            }
+        }
+    }
+    assert_eq!(rows, FACTS.len() * 16);
 }
 
 /// Round two, part 3: a published row a support's kind does not publish, or on an
@@ -807,7 +897,7 @@ fn round_two_a_row_where_it_does_not_belong_is_a_finding() {
     }
     // A relative row where the ground does not move; where it does, it belongs.
     assert_eq!(with_rows(stop.clone(), vec![row("s", RowKind::Relative, uy, 0.0)]), [Law::RowOutOfPlace]);
-    let moved = Support { ground: Read::One(0.25), relative: Read::One(0.0), displacement: Read::One(0.25), ..stop.clone() };
+    let moved = Support { ground: Read::One(0.25), relative: Read::One(0.0), displacement: Read::One(0.25), nodal: Read::One(0.25), ..stop.clone() };
     assert_eq!(with_rows(moved, vec![row("s", RowKind::Relative, uy, 0.0)]), Vec::<Law>::new());
     // A normal row for a kind that has no normal, or of the other source.
     assert_eq!(with_rows(stop.clone(), vec![row("s", RowKind::NormalInput, None, 0.0)]), [Law::RowOutOfPlace]);

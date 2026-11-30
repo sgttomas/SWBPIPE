@@ -64,7 +64,7 @@ const NORMAL_INPUT: &str = "nonlinear_support_friction_normal_reaction_input";
 const NORMAL_DERIVED: &str = "nonlinear_support_friction_normal_reaction_derived";
 const COMPONENT: &str = "support_reaction_component_v2";
 const COMPONENTS: [&str; 6] = ["Fx", "Fy", "Fz", "Mx", "My", "Mz"];
-static NODAL: [&str; 6] = [
+pub(crate) static NODAL: [&str; 6] = [
     "global_nodal_displacement_x",
     "global_nodal_displacement_y",
     "global_nodal_displacement_z",
@@ -150,9 +150,10 @@ pub struct GateCall {
     /// Each judged support: id, node, DOF token, state, friction capacity (where its
     /// normal is published) and free-row bound.
     pub supports: Vec<(String, String, &'static str, &'static str, Option<f64>, Option<f64>)>,
-    /// Every fact the gate read of each support, what the law needs of it, and
-    /// where it read it (`source`): what the tests' table alters.
-    pub sources: Vec<(String, law::Fact, law::Need, Source)>,
+    /// Every fact the gate read of each support, what the law needs of it, where it
+    /// read it (`source`), and the law that holds it to another published statement
+    /// of the same fact (`law::restates`): what the tests' table alters.
+    pub sources: Vec<(String, law::Fact, law::Need, Source, Option<law::Law>)>,
     /// The case's published scale per family (force, moment, translation, rotation).
     pub scale: [f64; 4],
 }
@@ -226,6 +227,7 @@ fn source(fact: law::Fact, p: &Placed<'_>, held: bool, case_id: &str, rigid: boo
                 rows(&[DISPLACEMENT], id)
             }
         }
+        Fact::NodalDisplacement => rows(std::slice::from_ref(&NODAL[p.slot]), p.node.to_string()),
         Fact::Relative => rows(&[RELATIVE], id),
         Fact::Ground => rows(&[INPUT_GROUND], id),
         Fact::Force if held => Some(Source::Rows { kinds: &[COMPONENT], entity: id, component: Some(COMPONENTS[p.slot]) }),
@@ -398,6 +400,7 @@ pub(crate) fn gate(formed: &Formed<'_>) -> Option<Diagnostic> {
             kind,
             state: fact(law::Fact::State, p),
             displacement: fact(law::Fact::Displacement, p),
+            nodal: fact(law::Fact::NodalDisplacement, p),
             relative: fact(law::Fact::Relative, p),
             ground: fact(law::Fact::Ground, p),
             force: fact(law::Fact::Force, p),
@@ -454,7 +457,7 @@ pub(crate) fn gate(formed: &Formed<'_>) -> Option<Diagnostic> {
                             law::Fact::Total | law::Fact::FreeRowReport => law::need_of_case(f, formed.held),
                             _ => law::need(f, s, formed.held),
                         };
-                        source(f, p, formed.held, formed.case_id, rigid(p)).map(|src| (s.id.to_string(), f, need, src))
+                        source(f, p, formed.held, formed.case_id, rigid(p)).map(|src| (s.id.to_string(), f, need, src, law::restates(f, s, formed.held)))
                     })
                 })
                 .collect(),

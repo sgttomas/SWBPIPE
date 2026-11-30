@@ -359,6 +359,9 @@ pub enum Fact {
     State,
     /// The published absolute displacement at the DOF.
     Displacement,
+    /// The node's own published displacement row at the support's DOF (an ordinary
+    /// solve: a second statement of the displacement).
+    NodalDisplacement,
     /// The case's moved ground of the support (absent where it does not move); read
     /// before the relative row, whose need it decides.
     Ground,
@@ -387,9 +390,10 @@ pub enum Fact {
 }
 
 /// [`Fact`]'s every variant, once.
-pub const FACTS: [Fact; 14] = [
+pub const FACTS: [Fact; 15] = [
     Fact::State,
     Fact::Displacement,
+    Fact::NodalDisplacement,
     Fact::Ground,
     Fact::Relative,
     Fact::Force,
@@ -410,6 +414,7 @@ impl Fact {
         match self {
             Self::State => "state code",
             Self::Displacement => "displacement row",
+            Self::NodalDisplacement => "node's displacement row",
             Self::Relative => "relative displacement row",
             Self::Ground => "moved ground",
             Self::Force => "force row",
@@ -427,7 +432,7 @@ impl Fact {
     fn unit(self, dof: Dof) -> Unit {
         match self {
             Self::State | Self::Coefficient | Self::FreeRowReport => Unit::Code,
-            Self::Displacement | Self::Relative | Self::Ground | Self::Clearance => motion_unit(dof),
+            Self::Displacement | Self::NodalDisplacement | Self::Relative | Self::Ground | Self::Clearance => motion_unit(dof),
             Self::Force | Self::Component | Self::RowBound | Self::Total => force_unit(dof),
             Self::Normal | Self::EnteredNormal | Self::SourceComponent => Unit::Newton,
         }
@@ -459,6 +464,8 @@ pub fn need(fact: Fact, s: &Support<'_>, held: bool) -> Need {
     let required = |yes: bool| if yes { Need::Required } else { Need::NotRead };
     match fact {
         Fact::State | Fact::Displacement => Need::Required,
+        // A held-status solve's displacement is the node's row itself.
+        Fact::NodalDisplacement => required(!held),
         // An ordinary solve publishes a relative row exactly where the case moves
         // the ground; a held-status solve publishes none (its delta is the
         // displacement less the ground).
@@ -496,6 +503,7 @@ pub fn need_of_case(fact: Fact, held: bool) -> Need {
         Fact::FreeRowReport => Need::Required,
         Fact::State
         | Fact::Displacement
+        | Fact::NodalDisplacement
         | Fact::Relative
         | Fact::Ground
         | Fact::Force
@@ -521,6 +529,87 @@ pub fn obtain(read: Read, need: Need) -> Result<Option<f64>, Fault> {
     }
 }
 
+/// The declared column of the facts (round two, D1): whether `fact`, as a support
+/// published in `state` states it, is the total of a row the final solve left free
+/// (`free_row`: the support's DOF is a free row of that solve; `holder`: a member of
+/// its group is published active or sticking). A released or sliding support's
+/// force, and the component restating it, is that row's total (a sliding support's
+/// capacity is applied as a load and its published force is the row's total); an
+/// active or sticking support's force is a fixed DOF's reaction; a group's total is
+/// the row's total where no member holds the row. No other fact is a row's total:
+/// a derived normal's source is active (a fixed DOF), linear (rigid) or released
+/// (its normal is published as +0, not as the row's total). Every comparison's
+/// tolerance follows from this column alone ([`tolerance`]).
+pub fn free_row_total(fact: Fact, state: State, free_row: bool, holder: bool) -> bool {
+    match fact {
+        Fact::Force | Fact::Component => free_row && matches!(state, State::Inactive | State::Sliding),
+        Fact::Total => free_row && !holder,
+        Fact::State
+        | Fact::Displacement
+        | Fact::NodalDisplacement
+        | Fact::Ground
+        | Fact::Relative
+        | Fact::Normal
+        | Fact::Coefficient
+        | Fact::EnteredNormal
+        | Fact::SourceComponent
+        | Fact::Clearance
+        | Fact::RowBound
+        | Fact::FreeRowReport => false,
+    }
+}
+
+/// The law that holds `fact` equal to another published statement of the same fact
+/// (round two, part B: every redundant published statement of one fact agrees), for
+/// support `s` in this solve; `None` where the fact restates nothing or is not read.
+/// The comparisons in [`check`] are these; the tests' table alters each.
+pub fn restates(fact: Fact, s: &Support<'_>, held: bool) -> Option<Law> {
+    let read = need(fact, s, held) != Need::NotRead;
+    match fact {
+        // The signed action component restates the force row.
+        Fact::Component => read.then_some(Law::ForceRowsDisagree),
+        // The node's row, and the relative row with the moved ground, restate the
+        // displacement row.
+        Fact::NodalDisplacement | Fact::Relative => read.then_some(Law::DisplacementRowsDisagree),
+        // The published normal restates the entered normal, the linear source's
+        // published component, or the bearing source's published force.
+        Fact::Normal => match s.kind {
+            Kind::Friction { normal: Normal::Entered(_), .. } => read.then_some(Law::NormalNotEntered),
+            Kind::Friction { normal: Normal::Linear { withheld: false, .. } | Normal::Bearing(_), .. } => read.then_some(Law::NormalNotSourceForce),
+            Kind::Friction { normal: Normal::Linear { withheld: true, .. }, .. } | Kind::OneWay(_) | Kind::LiftOff(_) | Kind::Gap { .. } => None,
+        },
+        Fact::State
+        | Fact::Displacement
+        | Fact::Ground
+        | Fact::Force
+        | Fact::Coefficient
+        | Fact::EnteredNormal
+        | Fact::SourceComponent
+        | Fact::Clearance
+        | Fact::RowBound
+        | Fact::Total
+        | Fact::FreeRowReport => None,
+    }
+}
+
+/// The tolerance of every comparison that reads `fact` (module docs, "Tolerance"):
+/// 1e-9 of the case's scale in the fact's unit family, or, where the fact is a free
+/// row's total ([`free_row_total`]), the larger of that and the row's stated bound.
+pub fn tolerance(scale: &Scale, fact: Fact, dof: Dof, total_of_free_row: bool, bound: Option<f64>) -> f64 {
+    let family = match fact.unit(dof) {
+        Unit::Newton => scale.force,
+        Unit::NewtonMetre => scale.moment,
+        Unit::Millimetre => scale.translation,
+        Unit::Radian => scale.rotation,
+        Unit::Code => 0.0,
+    };
+    let case = RELATIVE * family;
+    match (total_of_free_row, bound) {
+        (true, Some(bound)) => case.max(bound),
+        _ => case,
+    }
+}
+
 /// One nonlinear support's facts in one case (module docs, "Facts per support"),
 /// each as its caller read it.
 #[derive(Debug, Clone, PartialEq)]
@@ -533,6 +622,8 @@ pub struct Support<'a> {
     pub state: Read,
     /// The published displacement at the DOF, mm or rad.
     pub displacement: Read,
+    /// The node's own published displacement row at the DOF, mm or rad.
+    pub nodal: Read,
     /// The published displacement less the moved ground, mm or rad.
     pub relative: Read,
     /// The case's moved ground, mm or rad; absent where the case does not move it.
@@ -561,6 +652,7 @@ impl Support<'_> {
         match fact {
             Fact::State => self.state,
             Fact::Displacement => self.displacement,
+            Fact::NodalDisplacement => self.nodal,
             Fact::Relative => self.relative,
             Fact::Ground => self.ground,
             Fact::Force => self.force,
@@ -591,6 +683,7 @@ impl Support<'_> {
         match fact {
             Fact::State => Some(&mut self.state),
             Fact::Displacement => Some(&mut self.displacement),
+            Fact::NodalDisplacement => Some(&mut self.nodal),
             Fact::Relative => Some(&mut self.relative),
             Fact::Ground => Some(&mut self.ground),
             Fact::Force => Some(&mut self.force),
@@ -766,9 +859,11 @@ pub enum Law {
     ForceRowsDisagree,
     TotalNotFormable,
     RowOutOfPlace,
+    DisplacementRowsDisagree,
+    FrictionWithoutBearingNormal,
 }
 
-pub const LAWS: [Law; 26] = [
+pub const LAWS: [Law; 28] = [
     Law::ReleasedCarriesForce,
     Law::ActiveNotAtSeat,
     Law::StopPulls,
@@ -795,6 +890,8 @@ pub const LAWS: [Law; 26] = [
     Law::ForceRowsDisagree,
     Law::TotalNotFormable,
     Law::RowOutOfPlace,
+    Law::DisplacementRowsDisagree,
+    Law::FrictionWithoutBearingNormal,
 ];
 
 impl Law {
@@ -827,6 +924,8 @@ impl Law {
             Self::ForceRowsDisagree => "every published row of a support's own force states the same force",
             Self::TotalNotFormable => "a group's reaction total can be formed",
             Self::RowOutOfPlace => "a support publishes only rows its kind has, at its degree of freedom",
+            Self::DisplacementRowsDisagree => "every row of a support's displacement states the same displacement",
+            Self::FrictionWithoutBearingNormal => "a sticking or sliding support's normal source is published active",
         }
     }
     /// Whether a held-status solve keeps the law for a support its report names.
@@ -845,6 +944,8 @@ impl Law {
                 | Self::ForceRowsDisagree
                 | Self::TotalNotFormable
                 | Self::RowOutOfPlace
+                | Self::HolderOnFreeRow
+                | Self::DisplacementRowsDisagree
         )
     }
 }
@@ -978,6 +1079,10 @@ struct Judged<'s, 'a> {
     /// The slip or separation: the relative row where an ordinary solve publishes
     /// one, else the displacement less the moved ground (if any).
     delta: f64,
+    displacement: f64,
+    /// The node's row (an ordinary solve), and the relative row with its ground.
+    nodal: Option<f64>,
+    relative: Option<(f64, f64)>,
     /// `None` where the route withholds the force.
     force: Option<f64>,
     /// `None` where it is not read (withheld, or a held-status solve's force).
@@ -1047,7 +1152,8 @@ pub fn check<'a>(case: &Case<'a>) -> Vec<Finding<'a>> {
             (None, None) => displacement,
         };
         let normal = value(Fact::Normal).or(if case.held { value(Fact::EnteredNormal) } else { None });
-        judged.push(Some(Judged { s, state, delta, force: value(Fact::Force), component: value(Fact::Component), normal, bound: value(Fact::RowBound) }));
+        let relative_row = relative.zip(ground);
+        judged.push(Some(Judged { s, state, delta, displacement, nodal: value(Fact::NodalDisplacement), relative: relative_row, force: value(Fact::Force), component: value(Fact::Component), normal, bound: value(Fact::RowBound) }));
     }
     // The scale: the published rows', each capacity and each clearance (obtained).
     let mut scale = case.scale;
@@ -1058,14 +1164,12 @@ pub fn check<'a>(case: &Case<'a>) -> Vec<Finding<'a>> {
             _ => {}
         }
     }
-    let tol_force = |dof: Dof| RELATIVE * if dof.translational() { scale.force } else { scale.moment };
-    let tol_normal = RELATIVE * scale.force;
-    let tol_motion = |dof: Dof| RELATIVE * if dof.translational() { scale.translation } else { scale.rotation };
     for j in judged.iter().flatten() {
         let s = j.s;
         let subject = Subject::Support { id: s.id, kind: s.kind, dof: s.dof, node: s.node };
-        let tf = tol_force(s.dof);
-        let tu = tol_motion(s.dof);
+        // Every comparison's tolerance follows from the declared column alone.
+        let tol = |fact: Fact| tolerance(&scale, fact, s.dof, free_row_total(fact, j.state, j.bound.is_some(), false), j.bound);
+        let (tf, tu, tol_normal) = (tol(Fact::Force), tol(Fact::Displacement), tol(Fact::Normal));
         let mut push = |law: Law, quantity: Quantity, published: f64, bound: Bound, tolerance: f64, unit: Unit| {
             if s.held_against_solution && !law.accounting() {
                 return;
@@ -1089,18 +1193,30 @@ pub fn check<'a>(case: &Case<'a>) -> Vec<Finding<'a>> {
                 push(Law::HolderOnFreeRow, Quantity::RowBound, bound, Bound::Codes("a fixed degree of freedom"), 0.0, force_unit(s.dof));
             }
         }
-        // Its action component states the same force (accounting).
+        // Every published statement of one fact agrees (accounting): its action
+        // component with its force row; the node's displacement row and the relative
+        // row (with its moved ground) with its displacement row.
         if let (Some(c), Some(f)) = (j.component, j.force) {
-            if !((c - f).abs() <= tf) {
-                push(Law::ForceRowsDisagree, Quantity::Force, c, Bound::Value(f), tf, force_unit(s.dof));
+            let tc = tol(Fact::Component);
+            if !((c - f).abs() <= tc) {
+                push(Law::ForceRowsDisagree, Quantity::Force, c, Bound::Value(f), tc, force_unit(s.dof));
+            }
+        }
+        if let Some(nodal) = j.nodal {
+            if !((nodal - j.displacement).abs() <= tu) {
+                push(Law::DisplacementRowsDisagree, Quantity::Fact(Fact::NodalDisplacement), nodal, Bound::Value(j.displacement), tu, motion_unit(s.dof));
+            }
+        }
+        if let Some((relative, ground)) = j.relative {
+            if !((relative - (j.displacement - ground)).abs() <= tu) {
+                push(Law::DisplacementRowsDisagree, Quantity::Fact(Fact::Relative), relative, Bound::Value(j.displacement - ground), tu, motion_unit(s.dof));
             }
         }
         if j.state == State::Inactive {
-            // A released support on a free row: its force is that row's residual.
-            let tr = tf.max(j.bound.unwrap_or(0.0));
+            // A released support on a free row: its force is that row's total.
             if let Some(f) = j.force {
-                if !(f.abs() <= tr) {
-                    push(Law::ReleasedCarriesForce, Quantity::Force, f, Bound::Value(0.0), tr, force_unit(s.dof));
+                if !(f.abs() <= tf) {
+                    push(Law::ReleasedCarriesForce, Quantity::Force, f, Bound::Value(0.0), tf, force_unit(s.dof));
                 }
             }
         }
@@ -1155,6 +1271,11 @@ pub fn check<'a>(case: &Case<'a>) -> Vec<Finding<'a>> {
                         Some(at) => {
                             // A source that cannot be judged is already refused.
                             if let Some(src) = &judged[at] {
+                                // A sticking or sliding support bears on its normal: a
+                                // one-way or lift-off source is published active (DEL-04-04).
+                                if matches!(j.state, State::Sticking | State::Sliding) && src.state != State::Active {
+                                    push(Law::FrictionWithoutBearingNormal, Quantity::StateCode, src.state.code(), Bound::Codes("1"), 0.0, Unit::Code);
+                                }
                                 let sigma_s = match src.s.kind {
                                     Kind::OneWay(sense) | Kind::LiftOff(sense) => Some(sense.sigma()),
                                     Kind::Gap { .. } | Kind::Friction { .. } => None,
@@ -1228,7 +1349,7 @@ pub fn check<'a>(case: &Case<'a>) -> Vec<Finding<'a>> {
         match case.supports.iter().zip(&judged).find(|(s, _)| s.id == row.support) {
             None => out.push(Finding { law: Law::RowOutOfPlace, subject: Subject::Named { id: row.support }, state: None, quantity, published: row.value, bound: Bound::Codes("a nonlinear support's row"), tolerance: 0.0, unit: Unit::Code }),
             Some((s, j)) => {
-                let tf = tol_force(s.dof);
+                let tf = tolerance(&scale, Fact::Component, s.dof, false, None);
                 if !belongs(s, row, tf) {
                     let state = j.as_ref().map(|j| j.state);
                     out.push(Finding { law: Law::RowOutOfPlace, subject: Subject::Support { id: s.id, kind: s.kind, dof: s.dof, node: s.node }, state, quantity, published: row.value, bound: Bound::Codes("a row its kind publishes"), tolerance: tf, unit: Unit::Code });
@@ -1245,7 +1366,6 @@ pub fn check<'a>(case: &Case<'a>) -> Vec<Finding<'a>> {
         }
     }
     for (node, dof, members) in groups {
-        let tf = tol_force(dof);
         let subject = Subject::Group { members: members.iter().map(|&m| case.supports[m].id).collect(), dof, node };
         // A caller that forms no total for a group (a reader today) judges no group
         // law there; the producer's gate gives every group its total's read.
@@ -1269,7 +1389,8 @@ pub fn check<'a>(case: &Case<'a>) -> Vec<Finding<'a>> {
         // sticking, the total and the published forces are that row's residual (with
         // any sliding force): the row's stated bound holds there. Elsewhere the case scale.
         let holder = members.iter().any(|m| matches!(m.state, State::Active | State::Sticking));
-        let tb = if holder { tf } else { members.iter().filter_map(|m| m.bound).fold(tf, f64::max) };
+        let bound = members.iter().filter_map(|m| m.bound).reduce(f64::max);
+        let tb = tolerance(&scale, Fact::Total, dof, free_row_total(Fact::Total, State::Inactive, bound.is_some(), holder), bound);
         // The balance where every member's force is published.
         if let Some(forces) = members.iter().map(|m| m.force).collect::<Option<Vec<f64>>>() {
             let sum: f64 = forces.iter().sum();

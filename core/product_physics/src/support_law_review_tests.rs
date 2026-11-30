@@ -127,6 +127,16 @@ fn set(rows: &mut [ResultItem], kind: &str, entity: &str, value: f64) {
     rows.iter_mut().find(|r| r.kind == kind && r.entity_ref == entity).unwrap_or_else(|| panic!("no {kind} of {entity}")).value = value;
 }
 
+/// A support's displacement published in every row that states it: its own row and
+/// its node's row at its DOF (part B of round two holds the two equal).
+fn set_motion(rows: &mut [ResultItem], support: &str, node: &str, value: f64) {
+    let dof = rows.iter().find(|r| r.kind == MOTION && r.entity_ref == support).and_then(|r| r.metadata.as_ref()).map(|m| m.location.to_ascii_uppercase()).unwrap_or_else(|| panic!("no displacement row of {support}"));
+    let slot = ["UX", "UY", "UZ", "RX", "RY", "RZ"].iter().position(|d| *d == dof).unwrap_or_else(|| panic!("{support}: DOF {dof}"));
+    for row in rows.iter_mut().filter(|r| (r.kind == MOTION && r.entity_ref == support) || (r.kind == crate::support_law_gate::NODAL[slot] && r.entity_ref == node)) {
+        row.value = value;
+    }
+}
+
 fn component(rows: &mut [ResultItem], entity: &str, name: &str, value: f64) {
     rows.iter_mut().find(|r| r.kind == COMPONENT && r.entity_ref == entity && r.metadata.as_ref().unwrap().component == name).unwrap_or_else(|| panic!("no {name} of {entity}")).value = value;
 }
@@ -218,11 +228,12 @@ fn review_1_a_shared_load_within_the_tolerance_publishes() {
 /// Finding 2 (first review): two sliding shoes of 2 and 3 pN on the pressure-free
 /// route at the 1,270 m member's free UX, one published slip reversed. Their forces
 /// are withheld, so only the group is judged: its point set misses the total by
-/// about 4 pN, inside the row's bound (about 1.4e-11 N), which holds at a group with
-/// no member active or sticking (Agent 0's rule). PINNED AS ADMITTED; the case is
-/// reported to Agent 0 with its magnitude.
+/// about 4 pN, inside the row's bound (about 1.4e-11 N). Round one admitted it on
+/// that bound; since round two (part B) the reversed slip is refused first, because
+/// the two sliders' displacement rows and the node's row at their DOF state one
+/// displacement and the reversal contradicts them.
 #[test]
-fn review_1_two_withheld_sliders_with_one_slip_reversed_are_within_the_row_bound() {
+fn review_1_two_withheld_sliders_with_one_slip_reversed_contradict_the_node_row() {
     let doc = document(false, [1270.0, 421.0, 193.0], vec![shoe("slider-a", "UX", 2.0e-12, "sliding"), shoe("slider-b", "UX", 3.0e-12, "sliding")], &[("global_z", 7.2e-7)]);
     for mode in MODES {
         let (out, calls) = run(&doc, mode, None);
@@ -234,9 +245,12 @@ fn review_1_two_withheld_sliders_with_one_slip_reversed_are_within_the_row_bound
         let miss = (total - wrong).abs();
         eprintln!("review 1 two sliders {mode:?}: total {total:.6e}, wrong point {wrong:.6e}, miss {miss:.6e}, row bound {bound:.6e}, case tolerance {:.6e}", 1e-9 * scale_of(&out, "N"));
         assert!(miss > 1e-9 * scale_of(&out, "N") && miss < bound);
-        let (out, calls) = run(&doc, mode, Some(Box::new(move |rows, _| set(rows, MOTION, "slider-a", -motion))));
-        published(&out, "one slip reversed");
-        assert!(calls[0].laws.is_empty());
+        // Round two, part B: one slider's slip reversed alone contradicts the node's
+        // row, which the other slider at the same DOF also states; such rows are no
+        // consistent publication and are refused by name before any group law.
+        let (out, calls) = run(&doc, mode, Some(Box::new(move |rows, _| set_motion(rows, "slider-a", "tip", -motion))));
+        refused(&out, "one slip reversed");
+        assert_eq!(calls[0].laws, [Law::DisplacementRowsDisagree]);
     }
 }
 
@@ -618,7 +632,7 @@ mod second {
             let bound = calls[0].bounds[0].1.unwrap();
             let (out, calls) = run(&doc, mode, Some(Box::new(move |rows, reactions| {
                 set_row(rows, STATE, "support:rest", 1.0);
-                set_row(rows, DISPLACEMENT, "support:rest", 0.0);
+                super::set_motion(rows, "support:rest", "node:1", 0.0);
                 reactions[6] = -0.999 * bound;
             })));
             refused(&out, "G3");

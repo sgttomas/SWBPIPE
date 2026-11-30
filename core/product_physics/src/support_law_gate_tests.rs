@@ -121,6 +121,16 @@ fn set(rows: &mut [ResultItem], kind: &str, entity: &str, value: f64) {
     row.value = value;
 }
 
+/// A support's displacement published in every row that states it: its own row and
+/// its node's row at its DOF (part B of round two holds the two equal).
+fn set_motion(rows: &mut [ResultItem], support: &str, node: &str, value: f64) {
+    let dof = rows.iter().find(|r| r.kind == DISPLACEMENT && r.entity_ref == support).and_then(|r| r.metadata.as_ref()).map(|m| m.location.to_ascii_uppercase()).unwrap_or_else(|| panic!("no displacement row of {support}"));
+    let slot = ["UX", "UY", "UZ", "RX", "RY", "RZ"].iter().position(|d| *d == dof).unwrap_or_else(|| panic!("{support}: DOF {dof}"));
+    for row in rows.iter_mut().filter(|r| (r.kind == DISPLACEMENT && r.entity_ref == support) || (r.kind == crate::support_law_gate::NODAL[slot] && r.entity_ref == node)) {
+        row.value = value;
+    }
+}
+
 fn set_component(rows: &mut [ResultItem], support: &str, component: &str, value: f64) {
     let row = rows
         .iter_mut()
@@ -196,25 +206,25 @@ fn derived_shoe() -> Vec<Value> {
 const ALTERATIONS: &[Alteration] = &[
     // Load down onto the rest: active, +5,000 N.
     Alteration { name: "a stop pulling", supports: rest, loads: &[("y", -5000.0)], alter: |_, _, rows, total| { set_force(rows, "support:rest", "Fy", -5000.0); total[TIP_UY] = -5000.0; }, laws: &[Law::StopPulls, Law::GroupInfeasible], support: "support:rest" },
-    Alteration { name: "an active stop off its seat", supports: rest, loads: &[("y", -5000.0)], alter: |_, _, rows, _| set(rows, DISPLACEMENT, "support:rest", 1.0), laws: &[Law::ActiveNotAtSeat], support: "support:rest" },
+    Alteration { name: "an active stop off its seat", supports: rest, loads: &[("y", -5000.0)], alter: |_, _, rows, _| set_motion(rows, "support:rest", "node:1", 1.0), laws: &[Law::ActiveNotAtSeat], support: "support:rest" },
     Alteration { name: "a state not of its class", supports: rest, loads: &[("y", -5000.0)], alter: |_, _, rows, _| set(rows, STATE, "support:rest", 2.0), laws: &[Law::StateNotOfClass], support: "support:rest" },
     Alteration { name: "a node out of balance", supports: rest, loads: &[("y", -5000.0)], alter: |_, _, _, total| total[TIP_UY] += 10.0, laws: &[Law::NodeOutOfBalance], support: "support:rest" },
     // Load up, away from the rest: released.
     Alteration { name: "a released support with 1 N", supports: rest, loads: &[("y", 5000.0)], alter: |_, _, rows, _| set_force(rows, "support:rest", "Fy", 1.0), laws: &[Law::ReleasedCarriesForce, Law::NodeOutOfBalance], support: "support:rest" },
-    Alteration { name: "a released support past its seat", supports: rest, loads: &[("y", 5000.0)], alter: |_, _, rows, _| set(rows, DISPLACEMENT, "support:rest", -1.0), laws: &[Law::ReleasedPenetrates], support: "support:rest" },
+    Alteration { name: "a released support past its seat", supports: rest, loads: &[("y", 5000.0)], alter: |_, _, rows, _| set_motion(rows, "support:rest", "node:1", -1.0), laws: &[Law::ReleasedPenetrates], support: "support:rest" },
     // A 1 mm gap closed by 20 kN.
-    Alteration { name: "a closed gap not at its clearance", supports: gap_up, loads: &[("y", 20000.0)], alter: |_, _, rows, _| set(rows, DISPLACEMENT, "support:gap", 1.5), laws: &[Law::GapClosedNotAtClearance], support: "support:gap" },
+    Alteration { name: "a closed gap not at its clearance", supports: gap_up, loads: &[("y", 20000.0)], alter: |_, _, rows, _| set_motion(rows, "support:gap", "node:1", 1.5), laws: &[Law::GapClosedNotAtClearance], support: "support:gap" },
     Alteration { name: "a closed gap pulling", supports: gap_up, loads: &[("y", 20000.0)], alter: |_, _, rows, total| { set_force(rows, "support:gap", "Fy", 100.0); total[TIP_UY] = 100.0; }, laws: &[Law::GapClosedPulls, Law::GroupInfeasible], support: "support:gap" },
     // The same gap open under 1 kN.
-    Alteration { name: "an open gap past its clearance", supports: gap_up, loads: &[("y", 1000.0)], alter: |_, _, rows, _| set(rows, DISPLACEMENT, "support:gap", 2.0), laws: &[Law::GapOpenPastClearance], support: "support:gap" },
+    Alteration { name: "an open gap past its clearance", supports: gap_up, loads: &[("y", 1000.0)], alter: |_, _, rows, _| set_motion(rows, "support:gap", "node:1", 2.0), laws: &[Law::GapOpenPastClearance], support: "support:gap" },
     // A shoe of capacity 0.3 x 10,000 N sticking under 1 kN.
-    Alteration { name: "a sticking support that slipped", supports: entered_shoe, loads: &[("y", 1000.0)], alter: |_, _, rows, _| set(rows, DISPLACEMENT, "support:shoe", 0.5), laws: &[Law::StickingSlipped], support: "support:shoe" },
+    Alteration { name: "a sticking support that slipped", supports: entered_shoe, loads: &[("y", 1000.0)], alter: |_, _, rows, _| set_motion(rows, "support:shoe", "node:1", 0.5), laws: &[Law::StickingSlipped], support: "support:shoe" },
     Alteration { name: "friction beyond capacity", supports: entered_shoe, loads: &[("y", 1000.0)], alter: |_, _, rows, total| { set_force(rows, "support:shoe", "Fy", -3001.0); total[TIP_UY] = -3001.0; }, laws: &[Law::StickingBeyondCapacity, Law::GroupInfeasible], support: "support:shoe" },
     Alteration { name: "a normal not as entered", supports: entered_shoe, loads: &[("y", 1000.0)], alter: |_, _, rows, _| set(rows, NORMAL_INPUT, "support:shoe", 9000.0), laws: &[Law::NormalNotEntered], support: "support:shoe" },
     // The same shoe sliding under 5 kN.
     Alteration { name: "a slider below its capacity", supports: entered_shoe, loads: &[("y", 5000.0)], alter: |_, _, rows, total| { set_force(rows, "support:shoe", "Fy", -2000.0); total[TIP_UY] = -2000.0; }, laws: &[Law::SlidingNotAtCapacity, Law::GroupInfeasible], support: "support:shoe" },
     Alteration { name: "a slider of the wrong sign", supports: entered_shoe, loads: &[("y", 5000.0)], alter: |_, _, rows, total| { set_force(rows, "support:shoe", "Fy", 3000.0); total[TIP_UY] = 3000.0; }, laws: &[Law::SlidingWithSlip, Law::GroupInfeasible], support: "support:shoe" },
-    Alteration { name: "a slider with no slip", supports: entered_shoe, loads: &[("y", 5000.0)], alter: |_, _, rows, _| set(rows, DISPLACEMENT, "support:shoe", 0.0), laws: &[Law::SlidingWithoutSlip, Law::SlidingWithSlip], support: "support:shoe" },
+    Alteration { name: "a slider with no slip", supports: entered_shoe, loads: &[("y", 5000.0)], alter: |_, _, rows, _| set_motion(rows, "support:shoe", "node:1", 0.0), laws: &[Law::SlidingWithoutSlip, Law::SlidingWithSlip], support: "support:shoe" },
     // A shoe whose normal is a rest's bearing force, the rest pressed by 10 kN.
     Alteration { name: "a normal that is not its source's force", supports: derived_shoe, loads: &[("z", -10000.0), ("y", 1000.0)], alter: |_, _, rows, _| set(rows, NORMAL_DERIVED, "support:shoe", 9000.0), laws: &[Law::NormalNotSourceForce], support: "support:shoe" },
     // The normal's source with no published state: the source is named (it was dropped
@@ -704,14 +714,29 @@ mod table {
         let mut refused: HashSet<(String, Fact)> = HashSet::new();
         let mut relative: HashSet<String> = HashSet::new();
         let mut held_state = false;
+        let mut pairs: HashSet<(String, Fact)> = HashSet::new();
         for (name, route, doc) in fixtures() {
             let (envelope, calls) = solve_recorded(&doc, mode, None);
             assert_eq!(envelope["status"]["mechanics"], "MECHANICS_SOLVED", "{name}");
             assert!(!calls.is_empty() && calls.iter().all(|c| c.laws.is_empty()), "{name}: {calls:?}");
             for call in &calls {
-                for (support, fact, need, source) in &call.sources {
+                for (support, fact, need, source, restates) in &call.sources {
                     if *need == Need::NotRead {
                         continue;
+                    }
+                    // A redundant published statement made to disagree.
+                    if let (Some(law), Source::Rows { .. }) = (restates, source) {
+                        let src = source.clone();
+                        let altered = solve_altering(&doc, mode, &call.case, call.held, move |rows, _| {
+                            if let Source::Rows { kinds, entity, component } = &src {
+                                for r in rows.iter_mut().filter(|r| kinds.contains(&r.kind.as_str()) && &r.entity_ref == entity && component.is_none_or(|c| r.metadata.as_ref().is_some_and(|m| m.component == c))) {
+                                    r.value += r.value.abs() + 1.0;
+                                }
+                            }
+                        });
+                        let named = altered.iter().find(|c| c.case == call.case && c.held == call.held).is_some_and(|c| c.laws.contains(law));
+                        assert!(named, "{name} [{}] {support} {fact:?} disagreeing via {source:?}: {:?}", call.case, altered);
+                        pairs.insert((format!("{route:?}"), *fact));
                     }
                     for fault in FAULTS {
                         if fault == Fault::Absent && *need == Need::Optional {
@@ -739,6 +764,9 @@ mod table {
             let missing: Vec<Fact> = FACTS.into_iter().filter(|f| !refused.contains(&(format!("{route:?}"), *f))).collect();
             assert!(missing.is_empty(), "{route:?}: facts the gate never refused: {missing:?}");
             assert!(relative.contains(&format!("{route:?}")), "{route:?}: no moved-ground case's relative row");
+            for fact in [Fact::Component, Fact::NodalDisplacement, Fact::Relative, Fact::Normal] {
+                assert!(pairs.contains(&(format!("{route:?}"), fact)), "{route:?}: {fact:?} never made to disagree");
+            }
         }
         assert!(held_state, "no held-status solve's held state");
     }
@@ -759,6 +787,11 @@ mod table {
             assert_eq!(envelope["status"]["mechanics"], "MECHANICS_SOLVED");
             let published = envelope["results"].as_array().unwrap().iter().filter(|r| r["unit"] == "N").map(|r| r["value"].as_f64().unwrap().abs()).fold(0.0, f64::max);
             assert_eq!(calls[0].scale[0].to_bits(), published.to_bits(), "offset {offset}: the gate's scale is the published largest force");
+            // The reviewer's M9: the moment magnitudes the renderer publishes are the moment scale.
+            let moment = envelope["results"].as_array().unwrap().iter().filter(|r| r["unit"] == "N*m").map(|r| r["value"].as_f64().unwrap().abs()).fold(0.0, f64::max);
+            let support_moment = envelope["results"].as_array().unwrap().iter().filter(|r| r["kind"] == "support_reaction_moment_magnitude_v2").map(|r| r["value"].as_f64().unwrap()).fold(0.0, f64::max);
+            assert!(support_moment > 0.0 && support_moment == moment, "offset {offset}: the root's moment magnitude {support_moment} is the largest published moment {moment}");
+            assert_eq!(calls[0].scale[1].to_bits(), moment.to_bits(), "offset {offset}: the gate's moment scale is the published largest moment");
             for (factor, refused) in [(1.0, false), (1.01, true)] {
                 let f = factor * 1e-9 * published;
                 let altered = solve_altering(&doc, mode, "case:c", false, move |rows, reactions| {
@@ -769,6 +802,28 @@ mod table {
                 });
                 assert_eq!(!altered[0].laws.is_empty(), refused, "offset {offset}, {factor} x: {:?}", altered[0].laws);
             }
+        }
+    }
+
+    /// A derived normal whose bearing source's force the pressure-free route withholds
+    /// (the source shares its DOF): it is judged on the source's published state and
+    /// its group's total, not on the source's own force (Agent 0's rule, round two).
+    /// The right case publishes; the same case with the source published released is
+    /// refused (a sticking support's normal does not bear on a released source).
+    #[test]
+    fn round_two_a_withheld_bearing_source_is_judged_by_its_state() {
+        let doc = document(
+            Route::PressureFree,
+            vec![one_way("support:rest", "UY", "positive", "active"), lift_off("support:hold-down", "UY", "negative", "inactive"), shoe("support:shoe", "UZ", 0.3, json!({"support_ref": "support:rest", "dof": "UY"}))],
+            &[("y", -10000.0), ("z", 1000.0)],
+        );
+        for mode in MODES {
+            let (envelope, calls) = solve_recorded(&doc, mode, None);
+            assert_published(&envelope, "withheld bearing source");
+            assert!(!envelope["results"].as_array().unwrap().iter().any(|r| r["kind"] == REACTION && r["entity_ref"] == "support:rest"), "the source's force is withheld");
+            assert!(calls[0].laws.is_empty());
+            let altered = solve_altering(&doc, mode, "case:c", false, |rows, _| set(rows, STATE, "support:rest", 0.0));
+            assert!(altered[0].laws.contains(&Law::FrictionWithoutBearingNormal), "{:?}", altered[0].laws);
         }
     }
 
