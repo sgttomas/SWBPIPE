@@ -952,5 +952,8 @@ describe("the reference system entered from blank through the desktop's authorin
     expect(model()).not.toBe(entered);
     expect(model()).toEqual(entered);
     expect(compareWithFixture(model(), "reopened")).toBe(compared);
-  }, 300_000);
+    // On 29 November 2026, four isolated runs took 55–89 s on the development host.
+    // On hosted shard 1/2, this test passed in 162 s in one run and hit the former
+    // 300 s limit in another (304 s reported). The journey stays one session.
+  }, 600_000);
 });
