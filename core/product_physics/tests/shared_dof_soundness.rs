@@ -22,8 +22,8 @@
 //! - a spring on the group's degree of freedom is part of the structure: the reaction the
 //!   group judges is what its nonlinear supports carry, whether the spring carries nothing
 //!   (the shoe sticks at u = 0) or carries force beside a sliding shoe and a gap at its seat
-//!   (the independent check's reviews).
-//! - free groups the independent check's second round brought (two opposite open gaps; a shoe of
+//!   (independent reviews).
+//! - free groups that independent reviews brought (two opposite open gaps; a shoe of
 //!   0.002 N beside an open gap): each open member carries exact zero and the slider -mu N;
 //! - a lone shoe beside a stiff stub publishes as main does, its rows bit for bit.
 //!
@@ -329,7 +329,7 @@ fn spring(dof: &str, k: f64, named: bool) -> Value {
 
 const STARTS: [(&str, &str); 4] = [("inactive", "sliding"), ("inactive", "sticking"), ("active", "sliding"), ("active", "sticking")];
 
-/// A soft spring on the group's DOF (the independent check's reviews): a 6 m cantilever
+/// A soft spring on the group's DOF (independent reviews): a 6 m cantilever
 /// (OD 0.12 m, wall 0.01 m, E 200 GPa, so I = pi/64 (0.12^4 - 0.10^4) = 5.2700e-6 m^4 and the
 /// tip stiffness k_b = 3EI/L^3 = 14 638.95 N/m), +500 N on the tip's UZ, where a gap closing on
 /// positive displacement (2 mm), a friction shoe and a spring act: mu 0.25 on 12 000 N (capacity
@@ -382,7 +382,7 @@ fn a_spring_on_the_groups_dof_leaves_the_shoe_sticking() {
     }
 }
 
-/// A spring that carries force beside the group (the independent check's second review): a 1 m
+/// A spring that carries force beside the group (an independent review): a 1 m
 /// cantilever (I as above, k_b = 3EI/L^3 = 3 162 013.0 N/m) with a 1000 N/m spring, a gap
 /// closing on positive displacement (1 mm) and a friction shoe (mu 0.3 on 10 000 N, capacity
 /// 3000 N) at the tip's UY. Sticking would need the shoe to carry the whole load, beyond its
@@ -510,7 +510,7 @@ fn a_lone_shoe_beside_a_stiff_stub_publishes_as_main_does() {
     }
 }
 
-/// Free groups from the independent check's second round, on which main publishes the row's total
+/// Free groups that independent reviews brought, on which main publishes the row's total
 /// under each member: two opposite gaps open at one tip's UX (clearances 61 and 72 mm, a load of
 /// 8.1e-7 N across), on both routes; and a shoe of capacity 0.3 x 0.0066667 = 0.002 N beside a
 /// gap open by 50 mm at a pipe's end, 1000 N along it (u = PL/EA = 1.45e-5 m). By REQ-014 each
