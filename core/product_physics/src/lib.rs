@@ -154,6 +154,8 @@ mod validation; pub use validation::{solve_input_missing_codes, SolveInputChecks
 mod support_law_gate;
 #[cfg(test)]
 mod support_law_gate_tests;
+#[cfg(test)]
+mod support_law_review_tests;
 #[cfg(feature = "support-law-probe")]
 pub use support_law_gate::probe as support_law_probe;
 /// Whether this build carries the support law gate's reviewer entry (`support-law-probe`).
@@ -3350,7 +3352,7 @@ fn run_linear_static_preview_observed_inner(
                 };
                 let (_, basis_materials, basis_built, basis_stiffness, basis_record) = &basis_solve_states[state_index];
                 let mut local = Vec::new();
-                let mut solve = solve_load_case_observed(
+                let solve = solve_load_case_observed(
                     &model,
                     basis_built,
                     basis_materials,
@@ -3366,11 +3368,20 @@ fn run_linear_static_preview_observed_inner(
                     &mut local,
                     None,
                     held_status::CaseRole::Held(request),
-                )
-                .ok()
-                .filter(|_| !has_blocking(&local))?;
+                );
+                let mut solve = match solve {
+                    Ok(solve) if !has_blocking(&local) => solve,
+                    _ => {
+                        held_status::record_blocked(request, &target.id, &local);
+                        return None;
+                    }
+                };
                 preview_physics::render(&model, built, &boundary.restrained_dofs, std::slice::from_mut(&mut solve), &mut local);
-                (!has_blocking(&local)).then_some(solve)
+                if has_blocking(&local) {
+                    held_status::record_blocked(request, &target.id, &local);
+                    return None;
+                }
+                Some(solve)
             },
         )
     } else {

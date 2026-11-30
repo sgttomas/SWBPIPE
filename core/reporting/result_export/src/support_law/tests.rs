@@ -22,7 +22,7 @@ fn friction<'a>(id: &'a str, normal_source: Normal<'a>, normal: f64, state: Stat
 }
 
 fn case<'a>(supports: Vec<Support<'a>>) -> Case<'a> {
-    Case { id: "case:c", held: false, supports, totals: Vec::new(), scale: scale() }
+    Case { id: "case:c", held: false, supports, totals: Vec::new(), scale: scale(), restated: Vec::new() }
 }
 
 fn with_total<'a>(mut c: Case<'a>, total: Total) -> Case<'a> {
@@ -185,8 +185,8 @@ fn a_normal_from_a_linear_source_is_its_published_component() {
     assert_eq!(one(shoe(800.0, Some(-800.0))), Vec::<Law>::new());
     assert_eq!(one(shoe(800.0, Some(800.0))), Vec::<Law>::new());
     assert_eq!(one(shoe(800.0 + 2.0 * TOL_F, Some(-800.0))), [Law::NormalNotSourceForce]);
-    // A negative normal is not the source's magnitude; with it the sticking capacity is negative too.
-    assert_eq!(one(shoe(-800.0, Some(-800.0))), [Law::NormalNotSourceForce, Law::StickingBeyondCapacity]);
+    // A negative normal is not the source's magnitude; the capacity is the magnitude of muN.
+    assert_eq!(one(shoe(-800.0, Some(-800.0))), [Law::NormalNotSourceForce]);
     assert_eq!(one(shoe(800.0, None)), Vec::<Law>::new());
 }
 
@@ -205,9 +205,11 @@ fn the_published_forces_at_a_node_sum_to_its_total() {
     assert_eq!(laws(&with_total(pair(Some(5.0), Some(0.0)), Total::Formed(5.0 - 2.0 * TOL_F))), [Law::NodeOutOfBalance]);
     // Main's shared-DOF rows: each support publishes the whole reaction.
     assert_eq!(laws(&with_total(pair(Some(5.0), Some(5.0)), Total::Formed(5.0))), [Law::ReleasedCarriesForce, Law::NodeOutOfBalance]);
-    // A withheld share, or a total that is not formable: no balance is judged.
+    // A withheld share: no balance is judged. A total that is not formable is refused
+    // in an ordinary solve, and not judged in a held-status solve.
     assert_eq!(laws(&with_total(pair(Some(5.0), None), Total::Formed(9.0))), Vec::<Law>::new());
-    assert_eq!(laws(&with_total(pair(Some(5.0), Some(0.0)), Total::NotFormable)), Vec::<Law>::new());
+    assert_eq!(laws(&with_total(pair(Some(5.0), Some(0.0)), Total::NotFormable)), [Law::TotalNotFormable]);
+    assert_eq!(laws(&with_total(Case { held: true, ..pair(Some(5.0), Some(0.0)) }, Total::NotFormable)), Vec::<Law>::new());
     assert_eq!(laws(&pair(Some(5.0), Some(0.0))), Vec::<Law>::new());
     // Two holders at one position, statics undetermined: any admissible shares that balance pass.
     let holders = |a, b| case(vec![support("a", UP, State::Active, 0.0, Some(a)), support("b", UP, State::Active, 0.0, Some(b))]);
@@ -262,8 +264,9 @@ fn the_published_states_admit_the_node_total() {
     assert_eq!(laws(&with_total(held_case(vec![unknown.clone(), rest.clone()]), Total::Formed(-2500.0))), Vec::<Law>::new());
     assert_eq!(laws(&with_total(case(vec![unknown.clone(), rest]), Total::Formed(-2500.0))), [Law::NormalUnpublished]);
     let unknown_stick = Support { state: State::Sticking, delta: 0.0, ..unknown };
-    assert_eq!(laws(&with_total(held_case(vec![unknown_stick.clone()]), Total::Formed(7.0e6))), Vec::<Law>::new());
-    assert_eq!(laws(&with_total(case(vec![unknown_stick]), Total::Formed(7.0e6))), [Law::NormalUnpublished]);
+    let source = Support { dof: Dof::Uz, ..support("rest", UP, State::Active, 0.0, None) };
+    assert_eq!(laws(&with_total(held_case(vec![unknown_stick.clone(), source.clone()]), Total::Formed(7.0e6))), Vec::<Law>::new());
+    assert_eq!(laws(&with_total(case(vec![unknown_stick, source]), Total::Formed(7.0e6))), [Law::NormalUnpublished]);
     let idle = Support { force: None, ..friction("f", Normal::Entered(0.0), 0.0, State::Sliding, 0.0, None) };
     assert_eq!(laws(&with_total(case(vec![idle.clone()]), Total::Formed(0.0))), Vec::<Law>::new());
     assert_eq!(laws(&with_total(case(vec![idle]), Total::Formed(2.0 * TOL_F))), [Law::GroupInfeasible]);
@@ -299,7 +302,7 @@ fn a_held_status_solve_suspends_admissibility_only_for_the_supports_it_names() {
 fn the_tolerance_is_relative_to_the_family_scale() {
     // A rotational stop is judged in N*m and rad, not in N and mm.
     let rot = |delta, force| Support { dof: Dof::Ry, ..support("r", UP, State::Inactive, delta, force) };
-    let scaled = |s: Support<'static>, sc: Scale| laws(&Case { id: "c", held: false, supports: vec![s], totals: Vec::new(), scale: sc });
+    let scaled = |s: Support<'static>, sc: Scale| laws(&Case { id: "c", held: false, supports: vec![s], totals: Vec::new(), scale: sc, restated: Vec::new() });
     let small_moment = Scale { force: 1e12, moment: 1.0, translation: 1e12, rotation: 1.0 };
     assert_eq!(scaled(rot(0.0, Some(1e-9)), small_moment), Vec::<Law>::new());
     assert_eq!(scaled(rot(0.0, Some(2e-9)), small_moment), [Law::ReleasedCarriesForce]);
@@ -333,12 +336,12 @@ fn the_scale_admits_the_four_families_only() {
 #[test]
 fn every_law_has_a_violating_fact_above() {
     // The tests above name each law; this keeps the list and the sentences whole.
-    assert_eq!(LAWS.len(), 20);
+    assert_eq!(LAWS.len(), 25);
     for law in LAWS {
         assert!(!law.sentence().is_empty());
     }
     let accounting: Vec<Law> = LAWS.into_iter().filter(|l| l.accounting()).collect();
-    assert_eq!(accounting, [Law::ReleasedCarriesForce, Law::NormalNotEntered, Law::NormalNotSourceForce, Law::NormalSourceAbsent, Law::NormalUnpublished, Law::StateNotOfClass, Law::NodeOutOfBalance]);
+    assert_eq!(accounting, [Law::ReleasedCarriesForce, Law::NormalNotEntered, Law::NormalNotSourceForce, Law::NormalSourceAbsent, Law::NormalUnpublished, Law::StateNotOfClass, Law::NodeOutOfBalance, Law::NotFinite, Law::StateUnknown, Law::ForceRowsDisagree, Law::TotalNotFormable]);
 }
 
 #[test]
@@ -414,10 +417,10 @@ fn the_message_is_at_most_its_bound_and_reaches_it() {
     assert_eq!(number(widest), "-1.23457e-300");
     assert_eq!(tolerance_text(widest), "-1.2e-300");
     let kinds = [UP, DOWN, LIFT_UP, Kind::LiftOff(Sense::Negative), GAP_UP, GAP_DOWN, Kind::Friction { coefficient: 1.0, normal: Normal::Entered(1.0) }];
-    let quantities = [Quantity::Force, Quantity::Displacement, Quantity::Slip, Quantity::Normal, Quantity::StateCode, Quantity::SumOfForces, Quantity::ReactionTotal];
+    let quantities = [Quantity::Force, Quantity::Displacement, Quantity::Slip, Quantity::Normal, Quantity::StateCode, Quantity::SumOfForces, Quantity::ReactionTotal, Quantity::Model, Quantity::RowBound];
     let units = [Unit::Newton, Unit::NewtonMetre, Unit::Millimetre, Unit::Radian, Unit::Code];
-    let bounds = [Bound::Value(widest), Bound::Interval(widest, widest), Bound::Codes("0, 2 or 3"), Bound::Codes("0 or 1"), Bound::Codes("a published normal row")];
-    let states = [Some(State::Inactive), Some(State::Active), Some(State::Sticking), Some(State::Sliding), None];
+    let bounds = [Bound::Value(widest), Bound::Interval(widest, widest), Bound::Codes("0, 2 or 3"), Bound::Codes("0 or 1"), Bound::Codes("a published normal row"), Bound::Codes("0, 1, 2 or 3"), Bound::Codes("a finite number"), Bound::Codes("a fixed degree of freedom"), Bound::Codes("a published support"), Bound::Codes("a formable total")];
+    let states = [Some(State::Inactive), Some(State::Active), Some(State::Sticking), Some(State::Sliding), Some(State::Unknown), None];
     let mut longest = 0;
     for law in LAWS {
         for kind in kinds {
@@ -472,7 +475,7 @@ fn a_released_force_on_a_free_row_is_judged_on_that_row_s_stated_bound() {
     assert_eq!(one(slider), [Law::SlidingNotAtCapacity]);
     // Nor an active one's.
     let active = Support { free_row_bound: Some(1e-3), ..support("s", UP, State::Active, 0.0, Some(-2.0 * TOL_F)) };
-    assert_eq!(one(active), [Law::StopPulls]);
+    assert_eq!(one(active), [Law::HolderOnFreeRow, Law::StopPulls]);
     // The balance at a free row takes the row's bound too, and only there.
     let released = |f: f64, bound| Support { free_row_bound: bound, ..support("g", GAP_UP, State::Inactive, 0.0, Some(f)) };
     assert_eq!(laws(&with_total(case(vec![released(5e-4, Some(1e-3))]), Total::Formed(-4e-4))), Vec::<Law>::new());
@@ -484,4 +487,135 @@ fn a_released_force_on_a_free_row_is_judged_on_that_row_s_stated_bound() {
     assert_eq!(laws(&with_total(case(vec![withheld(Some(1e-3))]), Total::Formed(-2e-3))), [Law::GroupInfeasible]);
     assert_eq!(laws(&with_total(case(vec![withheld(None)]), Total::Formed(-2.0 * TOL_F))), [Law::GroupInfeasible]);
     assert_eq!(laws(&with_total(case(vec![released(0.0, None)]), Total::Formed(2.0 * TOL_F))), [Law::NodeOutOfBalance, Law::GroupInfeasible]);
+}
+
+// Round 1 of the independent review (PR 657): each case below failed on the
+// reviewed head (the reviewers' runs of the same facts are in the pull request).
+
+/// The second reviewer's NaN facts (its `part_s5`), exactly: each support with a
+/// NaN displacement, force and (friction) normal, and a NaN node total. Every one
+/// is named [`Law::NotFinite`]; nothing passes.
+#[test]
+fn review_a_fact_that_is_not_finite_is_a_finding() {
+    let sc = Scale { force: 1000.0, moment: 1000.0, translation: 10.0, rotation: 10.0 };
+    let cases = [
+        Support { id: "s", node: "n", dof: Dof::Uy, kind: Kind::OneWay(Sense::Positive), state: State::Inactive, delta: f64::NAN, force: Some(f64::NAN), normal: None, held_against_solution: false, free_row_bound: None },
+        Support { id: "s", node: "n", dof: Dof::Uy, kind: Kind::OneWay(Sense::Positive), state: State::Active, delta: f64::NAN, force: Some(f64::NAN), normal: None, held_against_solution: false, free_row_bound: None },
+        Support { id: "s", node: "n", dof: Dof::Uy, kind: Kind::Friction { coefficient: 0.3, normal: Normal::Entered(1000.0) }, state: State::Sliding, delta: f64::NAN, force: Some(f64::NAN), normal: Some(f64::NAN), held_against_solution: false, free_row_bound: None },
+    ];
+    for s in cases {
+        let c = Case { id: "c", held: false, supports: vec![s], totals: vec![NodeTotal { node: "n", dof: Dof::Uy, total: Total::Formed(f64::NAN) }], scale: sc, restated: Vec::new() };
+        // The support's facts, then the group's total.
+        assert_eq!(laws(&c), [Law::NotFinite, Law::NotFinite]);
+    }
+    // Each fact alone, and a total alone; an infinite value as a NaN; in a held-status
+    // solve too (accounting).
+    let base = || support("a", UP, State::Active, 0.0, Some(5.0));
+    for s in [Support { delta: f64::INFINITY, ..base() }, Support { force: Some(f64::NEG_INFINITY), ..base() }, Support { free_row_bound: Some(f64::NAN), ..support("g", GAP_UP, State::Inactive, 0.0, Some(0.0)) },
+              support("g", Kind::Gap { sense: Sense::Positive, clearance: f64::NAN }, State::Inactive, 0.0, Some(0.0)),
+              friction("f", Normal::Entered(f64::NAN), 100.0, State::Sticking, 0.0, Some(0.0)), friction("f", Normal::Linear { source: "guide", published: Some(f64::NAN) }, 100.0, State::Sticking, 0.0, Some(0.0)),
+              Support { kind: Kind::Friction { coefficient: f64::NAN, normal: Normal::Entered(100.0) }, ..friction("f", Normal::Entered(100.0), 100.0, State::Sticking, 0.0, Some(0.0)) }] {
+        assert_eq!(one(s.clone()), [Law::NotFinite], "{s:?}");
+        let c = Case { held: true, ..case(vec![Support { held_against_solution: true, ..s }]) };
+        assert_eq!(laws(&c), [Law::NotFinite]);
+    }
+    assert_eq!(laws(&with_total(case(vec![base()]), Total::Formed(f64::NAN))), [Law::NotFinite]);
+}
+
+/// The first reviewer's slip (its `continuous_law_edges` witness), exactly: an
+/// entered 0.5 N normal at mu 0.25 (capacity 0.125 N), the force opposing the
+/// smallest positive binary64 slip. Signs are compared, so it is admitted; in both
+/// directions; and a force following that slip is refused.
+#[test]
+fn review_the_smallest_slip_is_judged_by_its_sign() {
+    let tiny = f64::from_bits(1);
+    let shoe = |delta: f64, force: f64| Support {
+        delta,
+        force: Some(force),
+        normal: Some(0.5),
+        kind: Kind::Friction { coefficient: 0.25, normal: Normal::Entered(0.5) },
+        ..support("f", UP, State::Sliding, 0.0, None)
+    };
+    assert_eq!(one(shoe(tiny, -0.125)), Vec::<Law>::new());
+    assert_eq!(one(shoe(-tiny, 0.125)), Vec::<Law>::new());
+    assert_eq!(one(shoe(tiny, 0.125)), [Law::SlidingWithSlip]);
+    assert_eq!(one(shoe(-tiny, -0.125)), [Law::SlidingWithSlip]);
+}
+
+/// An open gap's limit is its clearance plus the motion tolerance, not more: at
+/// 0.99 of the tolerance past it the gap is admitted, at 1.01 refused (the first
+/// reviewer's surviving mutant raised it to 1.5 times).
+#[test]
+fn review_an_open_gap_is_refused_just_past_its_tolerance() {
+    let open = |delta: f64| support("g", GAP_UP, State::Inactive, delta, Some(0.0));
+    assert_eq!(one(open(1.0 + 0.99 * TOL_U)), Vec::<Law>::new());
+    assert_eq!(one(open(1.0 + 1.01 * TOL_U)), [Law::GapOpenPastClearance]);
+    let down = |delta: f64| support("g", GAP_DOWN, State::Inactive, delta, Some(0.0));
+    assert_eq!(one(down(-1.0 - 0.99 * TOL_U)), Vec::<Law>::new());
+    assert_eq!(one(down(-1.0 - 1.01 * TOL_U)), [Law::GapOpenPastClearance]);
+}
+
+/// A support with no known state (no state row, or a code outside 0 to 3) is a
+/// finding of its own, in every solve, and leaves its group unjudged.
+#[test]
+fn review_an_unknown_state_is_a_finding() {
+    assert_eq!(one(support("g", GAP_UP, State::Unknown, 0.0, Some(-3.0))), [Law::StateUnknown]);
+    let held = Case { held: true, ..case(vec![Support { held_against_solution: true, ..support("g", GAP_UP, State::Unknown, 0.0, Some(-3.0)) }]) };
+    assert_eq!(laws(&held), [Law::StateUnknown]);
+    assert_eq!(laws(&with_total(case(vec![support("g", GAP_UP, State::Unknown, 0.0, Some(-3.0))]), Total::Formed(-3.0))), [Law::StateUnknown]);
+}
+
+/// Every further published row of a support's own force states the same force
+/// within the force tolerance; a restatement of a withheld force, or of a support
+/// the case does not publish, is a finding too.
+#[test]
+fn review_every_row_of_a_support_s_own_force_agrees() {
+    let restated = |force: f64, row_force: Option<f64>| Case {
+        restated: vec![Restated { support: "g", row: "support_reaction_component_v2", force }],
+        ..case(vec![support("g", GAP_UP, State::Inactive, 0.0, row_force)])
+    };
+    assert_eq!(laws(&restated(0.0, Some(0.0))), Vec::<Law>::new());
+    assert_eq!(laws(&restated(TOL_F, Some(0.0))), Vec::<Law>::new());
+    assert_eq!(laws(&restated(7.0, Some(0.0))), [Law::ForceRowsDisagree]);
+    assert_eq!(laws(&restated(2.0 * TOL_F, Some(0.0))), [Law::ForceRowsDisagree]);
+    assert_eq!(laws(&restated(0.0, None)), [Law::ForceRowsDisagree]);
+    let stranger = Case { restated: vec![Restated { support: "nobody", row: "support_reaction_component_v2", force: 0.0 }], ..case(vec![]) };
+    assert_eq!(laws(&stranger), [Law::ForceRowsDisagree]);
+}
+
+/// A support published active or sticking on a degree of freedom the final solve
+/// left free is a finding of its own (a holder fixes its DOF); a sliding or released
+/// one there is not.
+#[test]
+fn review_a_holder_on_a_free_row_is_a_finding() {
+    let free = |s: Support<'static>| Support { free_row_bound: Some(1e-3), ..s };
+    assert_eq!(one(free(support("s", UP, State::Active, 0.0, Some(0.0)))), [Law::HolderOnFreeRow]);
+    assert_eq!(one(free(friction("f", Normal::Entered(1000.0), 1000.0, State::Sticking, 0.0, Some(0.0)))), [Law::HolderOnFreeRow]);
+    assert_eq!(one(free(friction("f", Normal::Entered(1000.0), 1000.0, State::Sliding, 0.4, Some(-300.0)))), Vec::<Law>::new());
+    assert_eq!(one(free(support("g", GAP_UP, State::Inactive, 0.0, Some(0.0)))), Vec::<Law>::new());
+    // Suspended for a support a held-status report names (an admissibility law).
+    let named = Case { held: true, ..case(vec![Support { held_against_solution: true, ..free(support("s", UP, State::Active, 0.0, Some(0.0))) }]) };
+    assert_eq!(laws(&named), Vec::<Law>::new());
+}
+
+/// The row bound at a group (Agent 0's rule): it holds where the final solve left
+/// the row free and no member is published active or sticking; a group with a
+/// holder is judged on the case scale. A slider beside an open gap is a right case
+/// within the bound; the same total with a holder is refused.
+#[test]
+fn review_the_row_bound_at_a_group_holds_only_without_a_holder() {
+    let bound = Some(1e-3);
+    let slider = Support { free_row_bound: bound, ..friction("f", Normal::Entered(1e-4), 1e-4, State::Sliding, 0.4, None) };
+    let gap = Support { free_row_bound: bound, ..support("g", GAP_UP, State::Inactive, 0.0, None) };
+    // Capacity 3e-5 N against the slip: the point -3e-5; a residual 0.5 mN beside it.
+    assert_eq!(laws(&with_total(case(vec![slider.clone(), gap.clone()]), Total::Formed(-3e-5 + 5e-4))), Vec::<Law>::new());
+    assert_eq!(laws(&with_total(case(vec![slider.clone(), gap.clone()]), Total::Formed(-3e-5 + 2e-3))), [Law::GroupInfeasible]);
+    // Two released gaps: the bound holds.
+    assert_eq!(laws(&with_total(case(vec![gap.clone(), Support { id: "h", ..gap.clone() }]), Total::Formed(9e-4))), Vec::<Law>::new());
+    // With a holder in the group the case scale holds (and the holder is named).
+    let holder = Support { free_row_bound: bound, ..support("s", UP, State::Active, 0.0, None) };
+    assert_eq!(laws(&with_total(case(vec![holder, gap]), Total::Formed(-5e-4))), [Law::HolderOnFreeRow, Law::GroupInfeasible]);
+    // A slider's own laws stay on the case scale on a free row.
+    let off = Support { free_row_bound: bound, ..friction("f", Normal::Entered(1000.0), 1000.0, State::Sliding, 0.4, Some(-300.0 - 2.0 * TOL_F)) };
+    assert_eq!(one(off), [Law::SlidingNotAtCapacity]);
 }

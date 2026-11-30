@@ -605,6 +605,18 @@ fn solve_failed(message: String) -> HeldStatusRefusal {
     HeldStatusRefusal { code: SOLVE_FAILED, message }
 }
 
+/// A held solve that its own diagnostics blocked: the first blocking diagnostic's
+/// code and message become the refusal's reason, so the published
+/// `HELD_STATUS_SOLVE_FAILED` says why (DEL-04-07/REQ-014: a law finding names its
+/// support there). A refusal the held path already recorded stands.
+pub(crate) fn record_blocked(request: &mut HeldRequest<'_>, target_id: &str, local: &[crate::Diagnostic]) {
+    if matches!(request.outcome, Some(Err(_))) {
+        return;
+    }
+    let reason = local.iter().find(|d| d.severity == "blocking").map(|d| format!(" by {}: {}", d.code, d.message)).unwrap_or_default();
+    request.outcome = Some(Err(solve_failed(format!("the held solve of {target_id} at the minuend case {}'s status was blocked{reason}", request.minuend_id))));
+}
+
 /// The held path of a case solve, in place of the case's own loop: the target's loop input,
 /// the binding, the NI held step with its one confirmation attempt, and the evidence. Every
 /// refusal is recorded on the request; `None` then blocks this (local) solve.

@@ -23,11 +23,23 @@
 //! - **The node total** of each node and DOF that nonlinear supports act on is
 //!   the publication basis's reaction vector at that DOF (the loop's reactions,
 //!   or the confirmed state's certified reactions where the case publishes
-//!   those), the solved equilibrium's residual there; it is not formable where a
-//!   linear support also restrains that DOF.
-//! - **The scale** is admitted from every row of the case in N, N*m, mm or rad,
-//!   and, on the pressure-free route, every published support vector (its rows
-//!   are formed later, from those vectors).
+//!   those), the solved equilibrium's residual there. A spring or variable spring
+//!   hanger is assembled into the stiffness and a constant-effort support's force
+//!   is a load, so the residual there is the nonlinear supports' total alone (the
+//!   hand checks in `support_law_review_tests`). It is not formable only where the
+//!   solve's rigid boundary restrains that DOF (which model validation refuses
+//!   beside a nonlinear support, `SUPPORT_LINEAR_NONLINEAR_DOF_CONFLICT`), or the
+//!   vector has no entry there; such a group is refused in an ordinary solve.
+//! - **Nothing is dropped.** A support with no known state, no displacement, or
+//!   (on a route that does not withhold it) no force row is given a fact the law
+//!   module names: an unknown state, or a value that is not a number.
+//! - **Every row of a support's own force** at its DOF beside its final reaction
+//!   (its signed action component, and on the pressure-free route its support
+//!   vector's component) is passed as a restatement and held equal to it.
+//! - **The scale** is admitted from every published row of the case in N, N*m,
+//!   mm or rad and, on the pressure-free route, the force and moment magnitudes its
+//!   render will publish from each published support vector (its rows are formed
+//!   later, from those vectors); never from a row as the probe altered it.
 use super::*;
 use open_pipe_stress_result_export::support_law as law;
 use std::borrow::Cow;
@@ -184,12 +196,17 @@ pub(crate) fn gate(formed: &Formed<'_>) -> Option<Diagnostic> {
             reactions = Cow::Owned(vector);
         }
     });
+    // The scale is taken from what is published, never from a row as altered: every
+    // published row, and on the pressure-free route each published vector's
+    // components and the force and moment magnitudes its render publishes from it
+    // (a magnitude bounds its components, which the render also publishes).
     let mut scale = law::Scale::default();
     for row in formed.results.iter().filter(|r| !is_withheld_row(r)) {
         scale.admit(&row.unit, row.value);
     }
-    for row in &judged {
-        scale.admit(&row.unit, row.value);
+    for (_, v) in formed.support_vectors.unwrap_or(&[]).iter().filter(|(id, _)| !withheld.contains(id)) {
+        scale.admit("N", (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt());
+        scale.admit("N*m", (v[3] * v[3] + v[4] * v[4] + v[5] * v[5]).sqrt());
     }
     let row = |kind: &str, id: &str| judged.iter().find(|r| r.kind == kind && r.entity_ref == id).map(|r| r.value);
     // A support's published component at a DOF.
@@ -200,20 +217,24 @@ pub(crate) fn gate(formed: &Formed<'_>) -> Option<Diagnostic> {
             .find(|r| r.kind == COMPONENT && r.entity_ref == id && r.metadata.as_ref().is_some_and(|m| m.component == COMPONENTS[slot]))
             .map(|r| r.value)
     };
-    let node_id = |index: usize| formed.model.nodes.get(index).map_or("", |n| n.id.as_str());
+    let node_id = |index: usize| formed.model.nodes.get(index).map(|n| n.id.as_str());
     let mut supports = Vec::new();
+    let mut restated = Vec::new();
     for s in &formed.built.nonlinear_supports {
         let id = s.support_id.as_str();
         let node = node_id(s.node_index);
         let slot = dof_index(s.dof);
+        // An unknown or missing state is the law module's finding, never a skip.
         let state = match row(STATE, id) {
             Some(code) => law::State::from_code(code),
             None => formed.held_states.iter().find(|(h, _)| h == id).map(|(_, state)| *state),
-        };
-        let displacement = row(DISPLACEMENT, id).or_else(|| judged.iter().find(|r| r.kind == NODAL[slot] && r.entity_ref == node).map(|r| r.value));
-        let (Some(state), Some(displacement)) = (state, displacement) else {
-            continue;
-        };
+        }
+        .unwrap_or(law::State::Unknown);
+        // A missing displacement (or node) is a fact that is not a number: a finding.
+        let displacement = row(DISPLACEMENT, id)
+            .or_else(|| node.and_then(|node| judged.iter().find(|r| r.kind == NODAL[slot] && r.entity_ref == node).map(|r| r.value)))
+            .unwrap_or(f64::NAN);
+        let node = node.unwrap_or("");
         let scale_motion = if s.dof.is_translational() { 1000.0 } else { 1.0 };
         let ground = formed.grounds.iter().find(|(g, _)| g == id).map_or(0.0, |(_, value)| *value);
         let mut entered = None;
@@ -235,9 +256,10 @@ pub(crate) fn gate(formed: &Formed<'_>) -> Option<Diagnostic> {
                         law::Normal::Linear { source: derived.source_ref.as_str(), published: component(&derived.source_ref, derived.source_dof) }
                     }
                 } else {
-                    continue;
+                    // No normal record: the law module names its source as absent.
+                    law::Normal::Bearing("")
                 };
-                law::Kind::Friction { coefficient: s.friction_coefficient.unwrap_or(0.0), normal }
+                law::Kind::Friction { coefficient: s.friction_coefficient.unwrap_or(f64::NAN), normal }
             }
         };
         supports.push(law::Support {
@@ -247,29 +269,46 @@ pub(crate) fn gate(formed: &Formed<'_>) -> Option<Diagnostic> {
             kind,
             state,
             delta: row(RELATIVE, id).unwrap_or(displacement - ground * scale_motion),
-            // A held-status solve publishes no reaction row: its force is its component.
-            force: row(REACTION, id).or_else(|| formed.held.then(|| component(id, s.dof)).flatten()),
+            // A withheld force is not judged as a row; a held-status solve publishes no
+            // reaction row (its force is its component); any other missing row is a
+            // fact that is not a number.
+            force: if withheld.contains(id) {
+                None
+            } else if formed.held {
+                Some(component(id, s.dof).unwrap_or(f64::NAN))
+            } else {
+                Some(row(REACTION, id).unwrap_or(f64::NAN))
+            },
             // Nor a normal row: an entered normal is the model's; a derived one is not published.
             normal: row(NORMAL_INPUT, id).or_else(|| row(NORMAL_DERIVED, id)).or(if formed.held { entered } else { None }),
             held_against_solution: formed.held_named.iter().any(|n| n == id),
             free_row_bound: formed.free_rows.iter().find(|(dof, _)| *dof == s.node_index * DOF_PER_NODE + slot).map(|(_, bound)| *bound),
         });
+        // Every further published row of its own force at its DOF: its signed action
+        // component(s) and (pressure-free) its vector's component. In a held-status
+        // solve the component is the force itself.
+        if !formed.held {
+            for r in judged.iter().filter(|r| r.kind == COMPONENT && r.entity_ref == id && r.metadata.as_ref().is_some_and(|m| m.component == COMPONENTS[slot])) {
+                restated.push(law::Restated { support: id, row: COMPONENT, force: r.value });
+            }
+        }
     }
     let mut totals = Vec::new();
     for s in &formed.built.nonlinear_supports {
         let (node, dof) = (node_id(s.node_index), law_dof(s.dof));
-        if totals.iter().any(|t: &law::NodeTotal<'_>| t.node == node && t.dof == dof) {
+        if totals.iter().any(|t: &law::NodeTotal<'_>| t.node == node.unwrap_or("") && t.dof == dof) {
             continue;
         }
-        let shared_with_linear = formed.built.supports.iter().any(|l| l.node_index == s.node_index && l.restrained_dofs.contains(&s.dof));
         let global = s.node_index * DOF_PER_NODE + dof_index(s.dof);
+        // The solve's rigid boundary carries part of the residual there: not formable.
+        let rigid = formed.restrained_dofs.contains(&global);
         let total = match reactions.get(global) {
-            Some(&value) if !shared_with_linear => law::Total::Formed(value),
+            Some(&value) if !rigid => law::Total::Formed(value),
             _ => law::Total::NotFormable,
         };
-        totals.push(law::NodeTotal { node, dof, total });
+        totals.push(law::NodeTotal { node: node.unwrap_or(""), dof, total });
     }
-    let case = law::Case { id: formed.case_id, held: formed.held, supports, totals, scale };
+    let case = law::Case { id: formed.case_id, held: formed.held, supports, totals, scale, restated };
     let findings = law::check(&case);
     #[cfg(any(test, feature = "support-law-probe"))]
     RECORD.with(|r| {
@@ -290,7 +329,7 @@ pub(crate) fn gate(formed: &Formed<'_>) -> Option<Diagnostic> {
         &format!("diagnostic:nonlinear-support-law:{}", stable_suffix(formed.case_id)),
         CODE,
         "blocking",
-        law::message(formed.case_id, first, findings.len() - 1),
+        if formed.held { law::message_held(formed.case_id, first, findings.len() - 1) } else { law::message(formed.case_id, first, findings.len() - 1) },
         law::references(formed.case_id, &findings),
     ))
 }

@@ -252,6 +252,8 @@ pub enum State {
     Active,
     Sticking,
     Sliding,
+    /// No state row is published, or its code is none of 0 to 3.
+    Unknown,
 }
 
 impl State {
@@ -270,6 +272,7 @@ impl State {
             Self::Active => "active",
             Self::Sticking => "sticking",
             Self::Sliding => "sliding",
+            Self::Unknown => "unknown",
         }
     }
 }
@@ -347,6 +350,18 @@ pub struct Case<'a> {
     pub totals: Vec<NodeTotal<'a>>,
     /// The published rows' scale; [`check`] adds `|muN|` and the clearances.
     pub scale: Scale,
+    /// Every further published row that states a support's own force at its
+    /// degree of freedom (beside [`Support::force`]), each held equal to it.
+    pub restated: Vec<Restated<'a>>,
+}
+
+/// A further published statement of a support's own force at its DOF.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Restated<'a> {
+    pub support: &'a str,
+    /// The published row's kind.
+    pub row: &'a str,
+    pub force: f64,
 }
 
 /// The law a finding breaks (module docs, "The laws").
@@ -372,9 +387,14 @@ pub enum Law {
     StateNotOfClass,
     NodeOutOfBalance,
     GroupInfeasible,
+    NotFinite,
+    StateUnknown,
+    HolderOnFreeRow,
+    ForceRowsDisagree,
+    TotalNotFormable,
 }
 
-pub const LAWS: [Law; 20] = [
+pub const LAWS: [Law; 25] = [
     Law::ReleasedCarriesForce,
     Law::ActiveNotAtSeat,
     Law::StopPulls,
@@ -395,6 +415,11 @@ pub const LAWS: [Law; 20] = [
     Law::StateNotOfClass,
     Law::NodeOutOfBalance,
     Law::GroupInfeasible,
+    Law::NotFinite,
+    Law::StateUnknown,
+    Law::HolderOnFreeRow,
+    Law::ForceRowsDisagree,
+    Law::TotalNotFormable,
 ];
 
 impl Law {
@@ -421,6 +446,11 @@ impl Law {
             Self::StateNotOfClass => "a support's state is one its class has",
             Self::NodeOutOfBalance => "the forces published at a node sum to the node's reaction total",
             Self::GroupInfeasible => "the published states admit forces that sum to the node's reaction total",
+            Self::NotFinite => "every judged fact is published and finite",
+            Self::StateUnknown => "a published nonlinear support has a known state",
+            Self::HolderOnFreeRow => "an active or sticking support is on a degree of freedom the solve fixed",
+            Self::ForceRowsDisagree => "every published row of a support's own force states the same force",
+            Self::TotalNotFormable => "a group's reaction total can be formed",
         }
     }
     /// Whether a held-status solve keeps the law for a support its report names.
@@ -434,6 +464,10 @@ impl Law {
                 | Self::NormalSourceAbsent
                 | Self::NormalUnpublished
                 | Self::StateNotOfClass
+                | Self::NotFinite
+                | Self::StateUnknown
+                | Self::ForceRowsDisagree
+                | Self::TotalNotFormable
         )
     }
 }
@@ -448,6 +482,10 @@ pub enum Quantity {
     StateCode,
     SumOfForces,
     ReactionTotal,
+    /// A model value the law reads (a clearance, coefficient or entered normal).
+    Model,
+    /// The free-row bound of its degree of freedom.
+    RowBound,
 }
 
 impl Quantity {
@@ -460,6 +498,8 @@ impl Quantity {
             Self::StateCode => "state code",
             Self::SumOfForces => "sum of forces",
             Self::ReactionTotal => "reaction total",
+            Self::Model => "model value",
+            Self::RowBound => "free-row bound",
         }
     }
 }
@@ -532,15 +572,34 @@ fn motion_unit(dof: Dof) -> Unit {
     }
 }
 
+/// Whether a group whose total cannot be formed is refused in an ordinary solve
+/// (DEL-04-07/REQ-014: what the check cannot judge is refused, never passed). A
+/// held-status solve's group without a formable total is not judged.
+pub const REFUSE_UNFORMABLE: bool = true;
+
+/// A friction support's capacity, its coefficient times the magnitude of its
+/// normal (DEL-04-04's friction law); the one definition every law uses.
+pub fn capacity(coefficient: f64, normal: f64) -> f64 {
+    (coefficient * normal).abs()
+}
+
+/// Whether a force strictly opposes a slip: their signs compared, never their
+/// product, so the smallest slip of either sign is judged as any other.
+fn opposes(force: f64, slip: f64) -> bool {
+    (force < 0.0 && slip > 0.0) || (force > 0.0 && slip < 0.0)
+}
+
 /// Every law each published support of the case breaks, in support order, then
-/// each group's, in the order of the first support of each group.
+/// each group's, in the order of the first support of each group. Every test is
+/// written as the condition that holds, negated, so that a fact that is not a
+/// number (NaN) fails it even where [`Law::NotFinite`] did not name it first.
 pub fn check<'a>(case: &Case<'a>) -> Vec<Finding<'a>> {
     let mut scale = case.scale;
     for s in &case.supports {
         match s.kind {
             Kind::Friction { coefficient, .. } => {
                 if let Some(n) = s.normal {
-                    scale.admit("N", coefficient * n);
+                    scale.admit("N", capacity(coefficient, n));
                 }
             }
             Kind::Gap { clearance, .. } => scale.admit(motion_unit(s.dof).text(), clearance),
@@ -551,6 +610,8 @@ pub fn check<'a>(case: &Case<'a>) -> Vec<Finding<'a>> {
     let tol_normal = RELATIVE * scale.force;
     let tol_motion = |dof: Dof| RELATIVE * if dof.translational() { scale.translation } else { scale.rotation };
     let mut out = Vec::new();
+    // Supports with a fact that is not finite: named once, then not judged further.
+    let mut unjudged: Vec<&str> = Vec::new();
     for s in &case.supports {
         let subject = Subject::Support { id: s.id, kind: s.kind, dof: s.dof, node: s.node };
         let tf = tol_force(s.dof);
@@ -561,11 +622,39 @@ pub fn check<'a>(case: &Case<'a>) -> Vec<Finding<'a>> {
             }
             out.push(Finding { law, subject: subject.clone(), state: Some(s.state), quantity, published, bound, tolerance, unit });
         };
+        // Every fact the laws read must be a finite number (accounting).
+        let (model_value, model_unit) = match s.kind {
+            Kind::Gap { clearance, .. } => (clearance, motion_unit(s.dof)),
+            Kind::Friction { coefficient, normal } => match normal {
+                Normal::Entered(entered) if !entered.is_finite() => (entered, Unit::Newton),
+                Normal::Linear { published: Some(r), .. } if !r.is_finite() => (r, Unit::Newton),
+                _ => (coefficient, Unit::Code),
+            },
+            _ => (0.0, Unit::Code),
+        };
+        let facts = [
+            (Quantity::Displacement, s.delta, motion_unit(s.dof)),
+            (Quantity::Force, s.force.unwrap_or(0.0), force_unit(s.dof)),
+            (Quantity::Normal, s.normal.unwrap_or(0.0), Unit::Newton),
+            (Quantity::Model, model_value, model_unit),
+            (Quantity::RowBound, s.free_row_bound.unwrap_or(0.0), force_unit(s.dof)),
+        ];
+        if let Some((quantity, value, unit)) = facts.into_iter().find(|(_, v, _)| !v.is_finite()) {
+            push(Law::NotFinite, quantity, value, Bound::Codes("a finite number"), 0.0, unit);
+            unjudged.push(s.id);
+            continue;
+        }
+        if s.state == State::Unknown {
+            push(Law::StateUnknown, Quantity::StateCode, f64::NAN, Bound::Codes("0, 1, 2 or 3"), 0.0, Unit::Code);
+            unjudged.push(s.id);
+            continue;
+        }
         let friction = matches!(s.kind, Kind::Friction { .. });
         let of_class = match s.state {
             State::Inactive => true,
             State::Active => !friction,
             State::Sticking | State::Sliding => friction,
+            State::Unknown => false,
         };
         if !of_class {
             let code = match s.state {
@@ -573,15 +662,29 @@ pub fn check<'a>(case: &Case<'a>) -> Vec<Finding<'a>> {
                 State::Active => 1.0,
                 State::Sticking => 2.0,
                 State::Sliding => 3.0,
+                State::Unknown => f64::NAN,
             };
             push(Law::StateNotOfClass, Quantity::StateCode, code, Bound::Codes(if friction { "0, 2 or 3" } else { "0 or 1" }), 0.0, Unit::Code);
             continue;
+        }
+        // A holder fixes its degree of freedom: the final solve cannot have left it free.
+        if matches!(s.state, State::Active | State::Sticking) {
+            if let Some(bound) = s.free_row_bound {
+                push(Law::HolderOnFreeRow, Quantity::RowBound, bound, Bound::Codes("a fixed degree of freedom"), 0.0, force_unit(s.dof));
+            }
+        }
+        // Every further published row of its own force states the same force (accounting).
+        for r in case.restated.iter().filter(|r| r.support == s.id) {
+            let agrees = s.force.is_some_and(|f| (r.force - f).abs() <= tf);
+            if !agrees {
+                push(Law::ForceRowsDisagree, Quantity::Force, r.force, Bound::Value(s.force.unwrap_or(f64::NAN)), tf, force_unit(s.dof));
+            }
         }
         if s.state == State::Inactive {
             // A released support on a free row: its force is that row's residual.
             let tr = tf.max(s.free_row_bound.unwrap_or(0.0));
             if let Some(f) = s.force {
-                if f.abs() > tr {
+                if !(f.abs() <= tr) {
                     push(Law::ReleasedCarriesForce, Quantity::Force, f, Bound::Value(0.0), tr, force_unit(s.dof));
                 }
             }
@@ -590,30 +693,30 @@ pub fn check<'a>(case: &Case<'a>) -> Vec<Finding<'a>> {
             Kind::OneWay(sense) | Kind::LiftOff(sense) => {
                 let sigma = sense.sigma();
                 if s.state == State::Active {
-                    if s.delta.abs() > tu {
+                    if !(s.delta.abs() <= tu) {
                         push(Law::ActiveNotAtSeat, Quantity::Displacement, s.delta, Bound::Value(0.0), tu, motion_unit(s.dof));
                     }
                     if let Some(f) = s.force {
-                        if sigma * f < -tf {
+                        if !(sigma * f >= -tf) {
                             push(Law::StopPulls, Quantity::Force, f, Bound::Value(0.0), tf, force_unit(s.dof));
                         }
                     }
-                } else if sigma * s.delta < -tu {
+                } else if !(sigma * s.delta >= -tu) {
                     push(Law::ReleasedPenetrates, Quantity::Displacement, s.delta, Bound::Value(0.0), tu, motion_unit(s.dof));
                 }
             }
             Kind::Gap { sense, clearance } => {
                 let sigma = sense.sigma();
                 if s.state == State::Active {
-                    if (sigma * s.delta - clearance).abs() > tu {
+                    if !((sigma * s.delta - clearance).abs() <= tu) {
                         push(Law::GapClosedNotAtClearance, Quantity::Displacement, s.delta, Bound::Value(sigma * clearance), tu, motion_unit(s.dof));
                     }
                     if let Some(f) = s.force {
-                        if sigma * f > tf {
+                        if !(sigma * f <= tf) {
                             push(Law::GapClosedPulls, Quantity::Force, f, Bound::Value(0.0), tf, force_unit(s.dof));
                         }
                     }
-                } else if sigma * s.delta > clearance + tu {
+                } else if !(sigma * s.delta <= clearance + tu) {
                     push(Law::GapOpenPastClearance, Quantity::Displacement, s.delta, Bound::Value(sigma * clearance), tu, motion_unit(s.dof));
                 }
             }
@@ -622,16 +725,14 @@ pub fn check<'a>(case: &Case<'a>) -> Vec<Finding<'a>> {
                 match normal {
                     Normal::Entered(entered) => {
                         if let Some(n) = s.normal {
-                            if (n - entered).abs() > tol_normal {
+                            if !((n - entered).abs() <= tol_normal) {
                                 push(Law::NormalNotEntered, Quantity::Normal, n, Bound::Value(entered), tol_normal, Unit::Newton);
                             }
                         }
                     }
                     Normal::Bearing(source) => match case.supports.iter().find(|x| x.id == source) {
                         None => {
-                            if let Some(n) = s.normal {
-                                push(Law::NormalSourceAbsent, Quantity::Normal, n, Bound::Value(0.0), tol_normal, Unit::Newton);
-                            }
+                            push(Law::NormalSourceAbsent, Quantity::Normal, s.normal.unwrap_or(f64::NAN), Bound::Value(0.0), tol_normal, Unit::Newton);
                         }
                         Some(src) => {
                             let sigma_s = match src.kind {
@@ -644,7 +745,7 @@ pub fn check<'a>(case: &Case<'a>) -> Vec<Finding<'a>> {
                                 _ => None,
                             };
                             if let (Some(n), Some(e)) = (s.normal, expected) {
-                                if (n - e).abs() > tol_normal {
+                                if !((n - e).abs() <= tol_normal) {
                                     push(Law::NormalNotSourceForce, Quantity::Normal, n, Bound::Value(e), tol_normal, Unit::Newton);
                                 }
                             }
@@ -652,7 +753,7 @@ pub fn check<'a>(case: &Case<'a>) -> Vec<Finding<'a>> {
                     },
                     Normal::Linear { published, .. } => {
                         if let (Some(n), Some(r)) = (s.normal, published) {
-                            if (n - r.abs()).abs() > tol_normal {
+                            if !((n - r.abs()).abs() <= tol_normal) {
                                 push(Law::NormalNotSourceForce, Quantity::Normal, n, Bound::Value(r.abs()), tol_normal, Unit::Newton);
                             }
                         }
@@ -666,39 +767,54 @@ pub fn check<'a>(case: &Case<'a>) -> Vec<Finding<'a>> {
                     }
                     continue;
                 };
-                let capacity = coefficient * n;
+                let capacity = capacity(coefficient, n);
                 match s.state {
                     State::Inactive => {
-                        if n > tol_normal {
+                        if !(n <= tol_normal) {
                             push(Law::FrictionInactiveWithNormal, Quantity::Normal, n, Bound::Value(0.0), tol_normal, Unit::Newton);
                         }
                     }
                     State::Sticking => {
-                        if s.delta.abs() > tu {
+                        if !(s.delta.abs() <= tu) {
                             push(Law::StickingSlipped, Quantity::Slip, s.delta, Bound::Value(0.0), tu, motion_unit(s.dof));
                         }
                         if let Some(f) = s.force {
-                            if f.abs() > capacity + tf {
+                            if !(f.abs() <= capacity + tf) {
                                 push(Law::StickingBeyondCapacity, Quantity::Force, f, Bound::Value(capacity), tf, force_unit(s.dof));
                             }
                         }
                     }
                     State::Sliding => {
-                        if capacity > 0.0 && s.delta == 0.0 {
+                        if capacity > 0.0 && !(s.delta != 0.0) {
                             push(Law::SlidingWithoutSlip, Quantity::Slip, s.delta, Bound::Value(0.0), 0.0, motion_unit(s.dof));
                         }
                         if let Some(f) = s.force {
-                            if (f.abs() - capacity).abs() > tf {
+                            if !((f.abs() - capacity).abs() <= tf) {
                                 push(Law::SlidingNotAtCapacity, Quantity::Force, f, Bound::Value(capacity), tf, force_unit(s.dof));
                             }
-                            if f.abs() > tf && f * s.delta >= 0.0 {
+                            if !(f.abs() <= tf) && !opposes(f, s.delta) {
                                 push(Law::SlidingWithSlip, Quantity::Force, f, Bound::Value(s.delta), tf, force_unit(s.dof));
                             }
                         }
                     }
-                    State::Active => {}
+                    State::Active | State::Unknown => {}
                 }
             }
+        }
+    }
+    // Every restated force names a published support of the case (accounting).
+    for r in &case.restated {
+        if !case.supports.iter().any(|s| s.id == r.support) {
+            out.push(Finding {
+                law: Law::ForceRowsDisagree,
+                subject: Subject::Group { members: vec![r.support], dof: Dof::Ux, node: "" },
+                state: None,
+                quantity: Quantity::Force,
+                published: r.force,
+                bound: Bound::Codes("a published support"),
+                tolerance: 0.0,
+                unit: Unit::Newton,
+            });
         }
     }
     // Groups, in the order of their first support.
@@ -710,20 +826,36 @@ pub fn check<'a>(case: &Case<'a>) -> Vec<Finding<'a>> {
         }
     }
     for (node, dof, members) in groups {
-        let Some(total) = case.totals.iter().find(|t| t.node == node && t.dof == dof).and_then(|t| match t.total {
-            Total::Formed(v) => Some(v),
-            Total::NotFormable => None,
-        }) else {
-            continue;
-        };
         let tf = tol_force(dof);
         let subject = Subject::Group { members: members.iter().map(|m| m.id).collect(), dof, node };
-        // On a free row the total and the published forces are that row's residual
-        // (with any sliding force): the row's stated bound holds there.
-        let tb = members.iter().filter_map(|m| m.free_row_bound).fold(tf, f64::max);
+        // A caller that forms no total for a group (a reader today) judges no group
+        // law there; the producer's gate gives every group a total or `NotFormable`.
+        let total = match case.totals.iter().find(|t| t.node == node && t.dof == dof).map(|t| t.total) {
+            None => continue,
+            Some(Total::Formed(v)) => v,
+            Some(Total::NotFormable) => {
+                if REFUSE_UNFORMABLE && !case.held {
+                    out.push(Finding { law: Law::TotalNotFormable, subject, state: None, quantity: Quantity::ReactionTotal, published: f64::NAN, bound: Bound::Codes("a formable total"), tolerance: 0.0, unit: force_unit(dof) });
+                }
+                continue;
+            }
+        };
+        if !total.is_finite() {
+            out.push(Finding { law: Law::NotFinite, subject, state: None, quantity: Quantity::ReactionTotal, published: total, bound: Bound::Codes("a finite number"), tolerance: 0.0, unit: force_unit(dof) });
+            continue;
+        }
+        // A member already named as not judgeable leaves its group unjudged.
+        if members.iter().any(|m| unjudged.contains(&m.id)) {
+            continue;
+        }
+        // On a row the final solve left free, with no member published active or
+        // sticking, the total and the published forces are that row's residual (with
+        // any sliding force): the row's stated bound holds there. Elsewhere the case scale.
+        let holder = members.iter().any(|m| matches!(m.state, State::Active | State::Sticking));
+        let tb = if holder { tf } else { members.iter().filter_map(|m| m.free_row_bound).fold(tf, f64::max) };
         if members.iter().all(|m| m.force.is_some()) {
             let sum: f64 = members.iter().map(|m| m.force.unwrap_or(0.0)).sum();
-            if (sum - total).abs() > tb {
+            if !((sum - total).abs() <= tb) {
                 out.push(Finding { law: Law::NodeOutOfBalance, subject: subject.clone(), state: None, quantity: Quantity::SumOfForces, published: sum, bound: Bound::Value(total), tolerance: tb, unit: force_unit(dof) });
             }
         }
@@ -733,7 +865,7 @@ pub fn check<'a>(case: &Case<'a>) -> Vec<Finding<'a>> {
             lo += a;
             hi += b;
         }
-        if total < lo - tb || total > hi + tb {
+        if !(total >= lo - tb && total <= hi + tb) {
             out.push(Finding { law: Law::GroupInfeasible, subject, state: None, quantity: Quantity::ReactionTotal, published: total, bound: Bound::Interval(lo, hi), tolerance: tb, unit: force_unit(dof) });
         }
     }
@@ -764,7 +896,7 @@ fn admissible_set(m: &Support<'_>) -> (f64, f64) {
             let Some(normal) = m.normal else {
                 return (-INF, INF);
             };
-            let capacity = (coefficient * normal).abs();
+            let capacity = capacity(coefficient, normal);
             if m.state == State::Sliding && m.delta != 0.0 {
                 let force = -capacity.copysign(m.delta);
                 (force, force)
@@ -845,6 +977,16 @@ fn kind_text(kind: &Kind<'_>) -> &'static str {
 /// tolerance to two ([`rounded`]); the verdict was taken on the full values, so a
 /// refused value can print equal to its bound.
 pub fn message(case: &str, first: &Finding<'_>, further: usize) -> String {
+    message_ending(case, first, further, "No result of this document is published.")
+}
+
+/// [`message`] with its last sentence for a held-status solve, whose finding
+/// withholds the combination it serves while the document's own cases publish.
+pub fn message_held(case: &str, first: &Finding<'_>, further: usize) -> String {
+    message_ending(case, first, further, "The combination it serves is withheld")
+}
+
+fn message_ending(case: &str, first: &Finding<'_>, further: usize, ending: &str) -> String {
     let subject = match &first.subject {
         Subject::Support { id, kind, dof, node } => {
             format!("nonlinear support {} ({}, {} at node {})", clip(id), kind_text(kind), dof.token(), clip(node))
@@ -867,7 +1009,7 @@ pub fn message(case: &str, first: &Finding<'_>, further: usize) -> String {
         Bound::Codes(codes) => codes.to_string(),
     };
     format!(
-        "Load case {}: {subject} {published_as}; {}: published {} {} {unit} against {bound} {unit}, tolerance {} {unit}. Further findings in this case: {further}. No result of this document is published.",
+        "Load case {}: {subject} {published_as}; {}: published {} {} {unit} against {bound} {unit}, tolerance {} {unit}. Further findings in this case: {further}. {ending}",
         clip(case),
         first.law.sentence(),
         first.quantity.text(),

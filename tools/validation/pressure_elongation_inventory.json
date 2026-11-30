@@ -28,11 +28,11 @@
    ".json",
    ".jsonl"
   ],
-  "files": 571,
+  "files": 572,
   "claimed_by": {
    "group": 147,
    "in_code": 71,
-   "exemption": 353
+   "exemption": 354
   }
  },
  "counts": {
@@ -12810,13 +12810,15 @@
    ]
   },
   {
-   "reason": "the nonlinear support law gate's tests: their exact-route documents give each case an empty list of pressure regions, so no solved document is pressurised",
+   "reason": "the nonlinear support law gate's tests and the independent review's cases: their exact-route documents give each case an empty list of pressure regions, so no solved document is pressurised",
    "paths": [
     "core/product_physics/src/support_law_gate_tests.rs",
-    "core/product_physics/tests/support_law_gate.rs"
+    "core/product_physics/tests/support_law_gate.rs",
+    "core/product_physics/src/support_law_review_tests.rs"
    ],
    "files": [
     "core/product_physics/src/support_law_gate_tests.rs",
+    "core/product_physics/src/support_law_review_tests.rs",
     "core/product_physics/tests/support_law_gate.rs"
    ]
   }
