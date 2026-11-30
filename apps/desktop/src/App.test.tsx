@@ -10993,7 +10993,7 @@ describe("toolkit navigation integration", () => {
 });
 
 describe("existing toolkit v2", () => {
-  it("discards a delayed apply after opening a replacement model without creating a checkpoint", async () => {
+  it("does not replace the model while an apply runs: the open is refused and says why; once the apply has ended, the open asks (DEL-07-11 L1)", async () => {
     const basis = await loadPreviewModel(); const replacement = inventedOpenEnvelope(basis); const pending = deferred<unknown>();
     render(<App />); await screen.findByTestId("desktop-preview-shell");
     fireEvent.click(screen.getByTestId("layout-mode-grid"));
@@ -11009,12 +11009,19 @@ describe("existing toolkit v2", () => {
     fireEvent.click(screen.getByTestId("apply-intent-editor-intent-1"));
     await waitFor(() => expect(invokeMock).toHaveBeenCalledWith("apply_model_operation", expect.any(Object)));
     act(() => nativeMenuCommand("file.open-local"));
-    // The change being applied is still queued and no save holds it: the open asks first.
-    fireEvent.click(await screen.findByTestId("unsaved-changes-discard"));
-    await waitFor(() => expect(screen.getByTestId("command-selection-readout")).toHaveTextContent(replacement.model.project.id));
-    await act(async () => { pending.resolve({ validation: { application_status: "applied_to_session_model" }, applied_model: basis }); await pending.promise; });
-    expect(screen.getByTestId("command-selection-readout")).toHaveTextContent(replacement.model.project.id);
-    expect(reviewControl("undo-session-model-edit")).toBeDisabled();
+    // The apply is work in hand from its press until the model holds the change or it is refused (L1): the open is
+    // refused at once, with no question, and nothing is read.
+    await waitFor(() => expect(screen.getByTestId("local-project-message")).toHaveTextContent(/^Not opened: a change is still being added to the review queue or applied to the working model/));
+    expect(screen.queryByTestId("unsaved-changes-prompt")).toBeNull();
+    expect(invokeMock).not.toHaveBeenCalledWith("open_local_project", expect.anything());
+    expect(screen.getByTestId("command-selection-readout")).not.toHaveTextContent(replacement.model.project.id);
+    // The apply ends (here it fails to run): the change stays queued, and the open chosen again asks about it.
+    await act(async () => { pending.reject(new Error("invented engine failure")); await pending.promise.catch(() => undefined); });
+    await waitFor(() => expect(screen.getByTestId("operation-apply-message")).toHaveTextContent("Operation apply failed to run: Error: invented engine failure"));
+    act(() => nativeMenuCommand("file.open-local"));
+    expect(await screen.findByTestId("unsaved-changes-prompt")).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("unsaved-changes-cancel"));
+    expect(screen.getByTestId("command-selection-readout")).not.toHaveTextContent(replacement.model.project.id);
     expect(reviewControl("operation-apply-summary")).toHaveTextContent("0 applied");
   });
   it("surfaces a native memory-pool refusal of an apply instead of a silent no-op", async () => {
