@@ -1103,7 +1103,7 @@ describe("B3A asynchronous canonical comparison", () => {
       return Promise.resolve(saved);
     });
     act(() => nativeMenuCommand("file.save-local"));
-    await waitFor(() => expect(projectMessage()).toHaveTextContent(failure === "write failure" || failure === "wrong project identity" ? "Save failed:" : "Invalid response"));
+    await waitFor(() => expect(projectMessage()).toHaveTextContent(failure === "write failure" ? "Save failed:" : failure === "wrong project identity" ? "The save's reply could not be verified:" : "Invalid response"));
     expect(screen.getByTestId("project-edited")).toBeInTheDocument();
     fireEvent.click(screen.getByTestId("workspace-undo"));
     await waitFor(() => expect(screen.queryByTestId("project-edited")).not.toBeInTheDocument());
@@ -1317,7 +1317,7 @@ describe("the Project page's stored-project binding", () => {
     await waitFor(() => expect(savedLine()).toHaveTextContent(`Saved project; no edits in this window. Latest in store: ${time}.`));
     refuse = true;
     act(() => nativeMenuCommand("file.save-local"));
-    await waitFor(() => expect(projectMessage()).toHaveTextContent("Save failed: PROJECT-PERSISTENCE-RESPONSE-INTEGRITY"));
+    await waitFor(() => expect(projectMessage()).toHaveTextContent("The save's reply could not be verified: PROJECT-PERSISTENCE-RESPONSE-INTEGRITY"));
     await flushPendingWork();
     expect(savedLine()).toHaveTextContent(`Saved project; no edits in this window. Latest in store: ${time}.`);
     expect(within(projectPage()).getByTestId(`project-saved-open-${model.project.id}`)).toHaveTextContent(`saved ${time}`);
@@ -1345,7 +1345,7 @@ describe("B3A persisted model comparison", () => {
       return returned;
     });
     act(() => nativeMenuCommand("file.save-local"));
-    await waitFor(() => expect(projectMessage()).toHaveTextContent("Save failed:"));
+    await waitFor(() => expect(projectMessage()).toHaveTextContent("The save's reply could not be verified:"));
     expect(projectMessage()).toHaveTextContent("the store never rewrites a model document");
     expect(screen.getByTestId("project-edited")).toBeInTheDocument();
   });
@@ -1645,7 +1645,8 @@ it.each([["Save", "file.save-local", "save_local_project", null], ["Save", "file
   invokeMock.mockImplementation((command: string) => command === service ? Promise.resolve(response) : Promise.resolve({}));
   setTauriRuntime(true);
   act(() => nativeMenuCommand(menu));
-  await waitFor(() => expect(projectMessage()).toHaveTextContent(`${label} failed:`));
+  // The command returned, so the store may hold the write: its reply could not be verified (DEL-07-11 repair e).
+  await waitFor(() => expect(projectMessage()).toHaveTextContent(`The ${label.toLowerCase()}'s reply could not be verified: PROJECT-PERSISTENCE-RESPONSE-INTEGRITY: the store returned no readable reply`));
   await waitFor(() => expect(screen.getByTestId("project-save")).toBeEnabled());
   expect(modelHashLine()).toHaveTextContent("integrity=persistence_verification_not_run_this_session");
   expect(envelopeHashLine()).toHaveTextContent("integrity=persistence_verification_not_run_this_session");

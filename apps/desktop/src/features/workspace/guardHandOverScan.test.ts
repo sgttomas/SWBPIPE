@@ -197,3 +197,86 @@ describe("L1: the direct Apply accounts its work in hand", () => {
     expect(takers).toEqual(["features/workspace/workspaceSession.ts: handleApplyIntent"]);
   });
 });
+
+// The gate's blockers (DEL-07-11 REQ-006, rule 2): every modal question and every project operation in the source
+// raises the one gate, `createHandOvers(() => decidingRef.current > 0 || projectSessionBusy(), …)`. It is read
+// through one predicate, raised through three registrations: the shared modal hold (`holdModal`, which sets
+// `replacePromptOpenRef`), a dialog's own open flag, both read by `projectSessionBusy`, and the project operation's
+// owner (`acquireProjectOperation`). The scan finds every modal dialog (aria-modal) and every taker of the project
+// operation in the source, and fails on one that is not on the list below or does not raise the gate as listed.
+describe("the gate's blockers: every modal question and every project operation raises the one gate", () => {
+  const root = resolve(process.cwd(), "src");
+  const read = (file: string) => readFileSync(join(root, file), "utf8");
+  const WS = "features/workspace/workspaceSession.ts";
+  const session = read(WS);
+  const busy = session.slice(session.indexOf("function projectSessionBusy(): boolean {"), session.indexOf("async function saveLocalProjectFirst("));
+  type Modal = { file: string; rendered: string; shows: Array<{ file: string; setter: string }>; registration: { hold: true } | { flag: string } | { none: string } };
+  const MODALS: Modal[] = [
+    { file: "features/project-storage/UnsavedChangesPrompt.tsx", rendered: "<UnsavedChangesPrompt prompt={unsavedChangesPrompt} />", shows: [{ file: "features/project-storage/unsavedChangesGuard.ts", setter: "setOpenPrompt" }], registration: { hold: true } },
+    { file: "features/project-storage/UnsavedChangesPrompt.tsx", rendered: "<QuitWhileBusyPrompt prompt={quitWhileBusyPrompt} />", shows: [{ file: "features/project-storage/unsavedChangesGuard.ts", setter: "setQuitWhileBusyPrompt" }], registration: { hold: true } },
+    { file: "features/project-storage/ReplaceProjectPrompt.tsx", rendered: "<ReplaceProjectPrompt prompt={replaceProjectPrompt} />", shows: [{ file: WS, setter: "setReplaceProjectPrompt" }], registration: { hold: true } },
+    { file: "features/autosave/AutosaveRecoveryPrompt.tsx", rendered: "<AutosaveRecoveryPrompt prompt={autosave.recoveryPrompt} />", shows: [{ file: "features/autosave/useAutosave.ts", setter: "setRecoveryPrompt" }], registration: { hold: true } },
+    { file: "features/project-units/ProjectUnitsDialog.tsx", rendered: "<ProjectUnitsDialog request={blankProjectUnitsRequest} />", shows: [{ file: WS, setter: "setBlankProjectUnitsRequest" }], registration: { flag: "projectUnitsDialogOpenRef" } },
+    { file: "features/model-file/ModelDocumentSaveDialog.tsx", rendered: "<ModelDocumentSaveDialog request={modelDocumentSaveRequest} />", shows: [{ file: WS, setter: "setModelDocumentSaveRequest" }], registration: { flag: "modelDocumentSaveDialogOpenRef" } },
+    { file: "features/handoff/HandoffSaveDialog.tsx", rendered: "<HandoffSaveDialog request={handoffSaveRequest} />", shows: [{ file: WS, setter: "setHandoffSaveRequest" }], registration: { flag: "handoffSaveDialogOpenRef" } },
+    { file: "features/report/UserReleaseDialog.tsx", rendered: "<UserReleaseDialog request={userReleaseRequest} />", shows: [{ file: WS, setter: "setUserReleaseRequest" }], registration: { flag: "userReleaseDialogOpenRef" } },
+    { file: "features/caepipe-mbf/MbfExportDialog.tsx", rendered: "<MbfExportDialog request={mbfExportRequest} />", shows: [{ file: WS, setter: "setMbfExportRequest" }], registration: { flag: "mbfExportDialogOpenRef" } },
+    { file: "features/caepipe-mbf/MbfImportDialog.tsx", rendered: "<MbfImportDialog request={mbfImportRequest} />", shows: [{ file: WS, setter: "setMbfImportRequest" }], registration: { flag: "mbfImportDialogOpenRef" } },
+    // Marked aria-modal, but a command palette ("Find a modeling tool"): it asks no question and holds nothing, and
+    // it does not raise the gate. Named here so that a change to it is read.
+    { file: "features/toolkit/ToolkitPalette.tsx", rendered: "<ToolkitPalette", shows: [], registration: { none: "a command palette; it asks no question" } }
+  ];
+  const OPERATIONS = [
+    "createProject", "createBlankProjectFrom", "handleOpenProject", "handleOpenModelDocument", "handleStoredDocumentExport",
+    "handleSaveModelDocument", "handleSaveHandoff", "saveProject", "handleListProjects"
+  ];
+
+  it("the gate reads the deciding count and projectSessionBusy, which reads the operation's owner, the shared modal flag and each dialog's flag", () => {
+    expect(session).toMatch(/createHandOvers\(\(\) => decidingRef\.current > 0 \|\| projectSessionBusy\(\),/);
+    expect(busy).toMatch(/projectOperationOwner\.current !== null/);
+    expect(session).toMatch(/createModalHolds\(replacePromptOpenRef\)/);
+    for (const flag of ["replacePromptOpenRef", ...MODALS.flatMap((modal) => "flag" in modal.registration ? [modal.registration.flag] : [])]) {
+      expect({ flag, read: busy.includes(`${flag}.current`) }).toEqual({ flag, read: true });
+    }
+  });
+
+  it("every modal dialog in the source is on the list, rendered as listed", () => {
+    const modalFiles = sources(root, root).filter((file) => /aria-modal="true"/.test(read(file)));
+    expect([...new Set(modalFiles)].sort()).toEqual([...new Set(MODALS.map((modal) => modal.file))].sort());
+    const app = read("App.tsx");
+    for (const modal of MODALS) expect({ rendered: modal.rendered, found: app.includes(modal.rendered) }).toEqual({ rendered: modal.rendered, found: true });
+  });
+
+  it("every time a modal question is shown, it has raised the gate first: the shared hold or its own flag", () => {
+    for (const modal of MODALS) {
+      for (const { file, setter } of modal.shows) {
+        const lines = read(file).split("\n");
+        const shown = lines.flatMap((line, index) => new RegExp(`\\b${setter}\\((?!null\\))`).test(line) ? [index] : []);
+        expect({ setter, shown: shown.length > 0 }).toEqual({ setter, shown: true });
+        for (const at of shown) {
+          const before = lines.slice(Math.max(0, at - 12), at + 1).join("\n");
+          const raised = "hold" in modal.registration ? /holdModal\(\)/.test(before)
+            : "flag" in modal.registration ? before.includes(`${modal.registration.flag}.current = true;`) : false;
+          expect({ setter, line: at + 1, raised }).toEqual({ setter, line: at + 1, raised: true });
+        }
+      }
+    }
+  });
+
+  it("every taker of the project operation is on the list, and taking it raises the gate", () => {
+    const acquire = session.slice(session.indexOf("function acquireProjectOperation("), session.indexOf("function releaseProjectOperation("));
+    expect(acquire).toMatch(/projectOperationOwner\.current = owner;/);
+    const takers = sources(root, root).flatMap((file) => {
+      const text = read(file);
+      return [...text.matchAll(/(?<!function )\bacquireProjectOperation\(/g)].map((match) => {
+        const fn = [...text.slice(0, match.index!).matchAll(/\n {2}(?:async )?function (\w+)\(/g)].at(-1)?.[1] ?? "(module)";
+        return `${file} ${fn}`;
+      });
+    });
+    expect(takers.sort()).toEqual([
+      ...OPERATIONS.map((fn) => `${WS} ${fn}`),
+      // History's operations (Save Model State, Record Run, Open State, its deletions) take it through `begin()`.
+      "features/history/useModelStateHistory.ts begin"
+    ].sort());
+  });
+});

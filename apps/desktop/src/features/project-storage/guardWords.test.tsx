@@ -7,6 +7,7 @@ vi.mock("@tauri-apps/api/core", async () => ({ invoke: (await import("../../test
 import * as hashService from "../../services/hashService";
 import type { EditorOperationIntent } from "../../types";
 import { FIXTURE_ID, OTHER, fixture, guardHarness } from "../../test-support/guardHarness";
+import { verifiedSaveReply } from "../../test-support/workLossHost";
 
 // Repair e, the words follow what happened (DEL-07-11 REQ-006, rule b). The family:
 // 1. a command stopped for a change submitted while its question was open, at every entry, with the held change
@@ -131,5 +132,64 @@ describe("words, part 4: a copy that withdrew a batch names the project now open
     const copyId = h.session.model.model!.project.id;
     expect(copyId).toMatch(new RegExp(`^${FIXTURE_ID.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}:copy-`));
     await waitFor(() => expect(g.projectMessage()).toBe(`Not quit: the save withdrew queued batch batch:bound, prepared on the old project's model; nothing was closed. The window is now on the saved copy, "${h.session.model.model!.project.name}" (${copyId}), and the working model and 1 queued change were kept.`));
+  }, 30_000);
+});
+
+describe("words, part 5: after a save in place whose reply names another model or project, nothing says it was not saved", () => {
+  const WRONG: Array<{ name: string; reason: string; answer: (args: Record<string, any>, next: () => unknown) => Promise<unknown> }> = [ // eslint-disable-line @typescript-eslint/no-explicit-any
+    { name: "another model", reason: "PROJECT-PERSISTENCE-RESPONSE-INTEGRITY: the returned model differs from the requested model; the store never rewrites a model document",
+      answer: async (args, next) => { await next(); const other = structuredClone(args.request.model); other.project.name += " (another reply)"; return verifiedSaveReply(other, args.request.editor_intents, "Returned another model"); } },
+    { name: "another project", reason: "PROJECT-PERSISTENCE-RESPONSE-INTEGRITY: the returned project identity does not match the requested project",
+      answer: async (_args, next) => { const reply = await next() as { summary: Record<string, unknown> }; return { ...reply, summary: { ...reply.summary, project_id: "project:another" } }; } }
+  ];
+  const CONTINUATIONS = ENTRIES.filter((entry) => ["Quit", "window close", "Open Most Recent Local Project", "New Blank Project"].includes(entry.name));
+  const saveSays = (reason: string) => `The save's reply could not be verified: ${reason}. The store may hold this write; the next save asks before anything is replaced.`;
+  const cases = WRONG.flatMap((wrong) => CONTINUATIONS.map((entry) => ({ wrong, entry, label: `${wrong.name} × ${entry.name}` })));
+  it.each(cases)("Save, then continue: $label", async ({ wrong, entry }) => {
+    await g.render();
+    g.native(true);
+    g.queueChange(64);
+    const id = entry.start();
+    await screen.findByTestId("unsaved-changes-prompt");
+    g.overlayHost((command, args, next) => command === "save_local_project" ? wrong.answer(args, next) : next());
+    fireEvent.click(screen.getByTestId("unsaved-changes-save"));
+    if (id !== null) await waitFor(() => expect(g.answer(id)?.proceed).toBe(false));
+    else await waitFor(() => expect(h.session.project.projectBusy).toBe(false));
+    await g.settle(60);
+    expect(h.session.model.model!.project.id).toBe(FIXTURE_ID);
+    expect(screen.queryByTestId("project-units-dialog")).toBeNull();
+    expect(entry.message()).toBe(`${entry.refused}: the save could not be confirmed, because its reply could not be verified; nothing was closed or replaced, and the working model and 1 queued change were kept.`);
+    expect(entry.message()).not.toMatch(/not saved|Save failed/);
+  }, 30_000);
+
+  it.each(WRONG)("Save Local Project alone, $name: the save says its reply could not be verified", async (wrong) => {
+    await g.render();
+    g.native(true);
+    g.overlayHost((command, args, next) => command === "save_local_project" ? wrong.answer(args, next) : next());
+    g.menu("file.save-local");
+    await waitFor(() => expect(h.session.project.projectBusy).toBe(false));
+    expect(g.projectMessage()).toBe(saveSays(wrong.reason));
+  }, 30_000);
+
+  it("Save Model State's prerequisite save, another model: the state is not saved, and the save is said as not confirmed", async () => {
+    await g.render();
+    g.native(true);
+    g.overlayHost((command, args, next) => command === "save_local_project" ? WRONG[0].answer(args, next) : next());
+    await act(async () => { await h.session.project.history.saveState({ labels: { state_name: "Invented", tags: [], notes: [], assumptions: [] }, kind: "design_snapshot" }); });
+    expect(h.session.project.history.historyMessage).toBe("The model state was not saved: the save of the local project could not be confirmed, so this window holds no confirmed stored copy to save it in.");
+    expect(g.projectMessage()).toBe(saveSays(WRONG[0].reason));
+  }, 30_000);
+
+  it("control: a refused write, where nothing was written, still says the local project was not saved", async () => {
+    await g.render();
+    g.native(true);
+    g.queueChange(65);
+    const id = g.closeRequest("quit");
+    await screen.findByTestId("unsaved-changes-prompt");
+    g.overlayHost((command, _args, next) => { if (command === "save_local_project") throw new Error("STORE-WRITE-FAILED: invented"); return next(); });
+    fireEvent.click(screen.getByTestId("unsaved-changes-save"));
+    await waitFor(() => expect(g.answer(id)?.proceed).toBe(false));
+    await g.settle(40);
+    expect(g.projectMessage()).toMatch(/^Not quit: the local project was not saved, so /);
   }, 30_000);
 });

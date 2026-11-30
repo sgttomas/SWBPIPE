@@ -574,7 +574,8 @@ describe("a kept save's reply (issue 519 review 2, item 3)", () => {
     await act(async () => { await result.current.project.handleOpenProject(model.project.id); });
     keptReplyChanged((reply) => ({ ...reply, proposal: structuredClone(UNADMITTED) }));
     await act(async () => { await result.current.project.handleSaveProject(); });
-    expect(result.current.project.projectOperation).toBe("save_failed");
+    // The write returned: its reply could not be verified, and the store may hold it (DEL-07-11 repair e).
+    expect(result.current.project.projectOperation).toBe("save_reply_unverified");
     expect(result.current.project.projectMessage).toContain("PROJECT-PERSISTENCE-RESPONSE-INTEGRITY");
     expect(result.current.results.proposal).toBeNull();
     expect(result.current.project.projectEnvelopeHashIntegrity?.integrity_status).not.toBe("verified_match");
@@ -680,7 +681,8 @@ describe("a kept save's reply shape (issue 519 review 2, final)", () => {
     await act(async () => { await result.current.project.handleOpenProject(model.project.id); });
     keptReplyChanged((reply) => { const changed = { ...reply }; delete changed.proposal; return changed; });
     await act(async () => { await result.current.project.handleSaveProject(); });
-    expect(result.current.project.projectOperation).toBe("save_failed");
+    // The write returned: its reply could not be verified, and the store may hold it (DEL-07-11 repair e).
+    expect(result.current.project.projectOperation).toBe("save_reply_unverified");
     expect(result.current.project.projectMessage).toContain("PROJECT-PERSISTENCE-RESPONSE-INTEGRITY");
     expect(result.current.project.projectEnvelopeHashIntegrity?.integrity_status).not.toBe("verified_match");
   });

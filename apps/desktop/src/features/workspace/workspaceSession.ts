@@ -377,6 +377,8 @@ function formatPackageSaveError(error: unknown): string {
  * as unknown. */
 const SHAREABLE_SAVE_NOT_WRITTEN = "Not saved: no shareable report package was written and no user release was made.";
 const SHAREABLE_SAVE_OUTCOME_UNKNOWN = "It is not known whether the shareable report package was written.";
+/** Repair e: the continuation's words after a save whose reply could not be verified (the store may hold it). */
+const SAVE_UNCONFIRMED = "the save could not be confirmed, because its reply could not be verified";
 const SHAREABLE_SAVE_TEMP_MAY_REMAIN = "The shareable report package was not saved to the selected file. A temporary file may remain beside it.";
 const LOCAL_PRIVATE_SAVE_TEMP_MAY_REMAIN = "The report package was not saved to the selected file. A temporary file may remain beside it.";
 const REPORT_PACKAGE_SAVE_WORKER_FAILED = "REPORT-PACKAGE-SAVE-WORKER-FAILED";
@@ -627,6 +629,10 @@ export function useWorkspaceSession() {
     storedBaseRef.current = null;
     return base;
   }
+  /** Repair e: a write in place whose reply named another model or project, or could not be read. The store may
+   * hold it: the write's sentence says its reply could not be verified, never that it failed or was not saved. */
+  const replyUnverified = (kind: "save" | "create", reason: string) =>
+    `The ${kind}'s reply could not be verified: ${reason.replace(/^Error: /, "")}. The store may hold this write; the next save asks before anything is replaced.`;
   /** C finding 4: a save or create whose model hash came back empty writes nothing, and says so. */
   function hashRefused(refused: string, copy: boolean, request: number, operation: string) {
     if (request !== projectRequest.current) return;
@@ -844,6 +850,8 @@ export function useWorkspaceSession() {
   }
   function saveContinuation(stake: WorkStake, landed: LandedProjectSave | null): SaveContinuation {
     if (!landed) return { proceed: false, outcome: "not-saved" };
+    // The write returned a reply that could not be verified: the store may hold it (repair e, never "not saved").
+    if (landed.unverifiable) return { proceed: false, outcome: "not-confirmed", detail: SAVE_UNCONFIRMED };
     // The one adoption check (C2, the guard's `enteredSince`): work entered since, a hand-over in progress, or a
     // submission waiting at the gate (C1), pressed while the save ran and not yet queued.
     if (enteredSince(stake)) return { proceed: false, outcome: "entered-during-save" };
@@ -3880,6 +3888,10 @@ export function useWorkspaceSession() {
     // A failure of this write is said while no other project operation or project session followed it; a
     // selection, an Apply or an edit meanwhile does not silence it (D F3).
     const mayReport = () => request === projectRequest.current && generation === projectSessionGenerationRef.current;
+    // Whether the write returned a reply (repair e): a failure after it is of the reply's verification, not the write.
+    let replied = false;
+    // Whether this write's outcome was recorded (`projectSaveLanded`): a later failure does not overwrite it.
+    let recorded = false;
     const retainedRun = dropRun ? null : retainedReferencePersistence(requestModel);
     const requestHistoricalRun = dropRun ? null : historicalRun?.designation === "historical_saved_run" ? historicalRun : retainedRun?.history ?? null;
     let pendingObservation: { envelope: LocalProjectEnvelope; ordinal: number } | null = null;
@@ -3969,6 +3981,8 @@ export function useWorkspaceSession() {
         return;
       }
       const created = written.envelope;
+      replied = true;
+      if (!created || typeof created !== "object") throw new Error("PROJECT-PERSISTENCE-RESPONSE-INTEGRITY: the store returned no readable reply");
       const writeObservation = ++persistedWriteObservation.current;
       if (!sameProjectSession()) return;
       pendingObservation = { envelope: created, ordinal: writeObservation };
@@ -4014,20 +4028,18 @@ export function useWorkspaceSession() {
         // The store committed something under the copy's id that its reply does not confirm: the copy is not
         // taken up, and the window says so (and what the store holds), never only that the write failed.
         projectSaveLanded.current = { projectId: copy.source.project.id, base: null, model: copy.source, verified: false, written: writtenIds, withdrawn: withdrawnLabels, adopted: false };
+        recorded = true;
         setProjectMessage(copyNotAdoptedMessage(created.summary.project_name ?? requestModel.project.name, created.summary.project_id, "unconfirmed"));
         setProjectOperation("create_as_new_not_adopted");
         return;
       }
-      if (identityMismatch) {
+      if (identityMismatch || responseModelChanged) {
+        // The write returned, and the store may hold it: its reply could not be verified (repair e).
         if (!mayReport()) return;
-        setProjectMessage("Create failed: PROJECT-PERSISTENCE-RESPONSE-INTEGRITY: returned project identity does not match the requested project.");
-        setProjectOperation("create_failed");
-        return;
-      }
-      if (responseModelChanged) {
-        if (!mayReport()) return;
-        setProjectMessage("Create failed: PROJECT-PERSISTENCE-RESPONSE-INTEGRITY: the returned model differs from the requested model; the store never rewrites a model document.");
-        setProjectOperation("create_failed");
+        setProjectMessage(replyUnverified("create", identityMismatch
+          ? "PROJECT-PERSISTENCE-RESPONSE-INTEGRITY: the returned project identity does not match the requested project"
+          : "PROJECT-PERSISTENCE-RESPONSE-INTEGRITY: the returned model differs from the requested model; the store never rewrites a model document"));
+        setProjectOperation("create_reply_unverified");
         return;
       }
       // What this write's reply showed of what it sent (information for its sentence, never a ground
@@ -4043,6 +4055,7 @@ export function useWorkspaceSession() {
         const moved = currentModel.current !== copy.source;
         if (!(verifiedResponse && confirmed) || !sameProjectSession() || entered || moved) {
           projectSaveLanded.current = { projectId: copy.source.project.id, base: null, model: copy.source, verified: false, written: writtenIds, withdrawn: withdrawnLabels, adopted: false };
+          recorded = true;
           setProjectMessage(copyNotAdoptedMessage(created.summary.project_name ?? requestModel.project.name, created.summary.project_id, entered ? "entered" : moved ? "changed" : "unconfirmed"));
           setProjectOperation("create_as_new_not_adopted");
           return;
@@ -4101,6 +4114,13 @@ export function useWorkspaceSession() {
         pendingObservation.envelope?.summary?.project_id === requestModel.project.id) {
         recordPersistenceObservation(pendingObservation.envelope, null, null, "create", generation,
           pendingObservation.ordinal, false, requestModel.project.id);
+      }
+      // After the write returned, its reply could not be read or verified: the store may hold it (repair e).
+      if (replied && !recorded) {
+        if (!mayReport()) return;
+        setProjectMessage(copy ? copyNotAdoptedMessage(copy.renamed.project.name, copy.renamed.project.id, "unconfirmed") : replyUnverified("create", nativeFailureText(error)));
+        setProjectOperation(copy ? "create_as_new_not_adopted" : "create_reply_unverified");
+        return;
       }
       if (!mayReport()) return;
       setProjectMessage(`Create failed: ${nativeFailureText(error)}`);
@@ -4881,7 +4901,9 @@ export function useWorkspaceSession() {
     if (stateId === null && !isStoredProjectFor(saveModel.project.id)) {
       setProjectMessage("A handoff basis state needs its project's stored copy: saving the local project first.");
       const landed = await saveLocalProjectFirst();
-      if (!landed || !isStoredProjectFor(landed.projectId)) return refuse("the local project was not saved, so no basis state and no package were saved.", "save_handoff_needs_project");
+      if (!landed) return refuse("the local project was not saved, so no basis state and no package were saved.", "save_handoff_needs_project");
+      // The save returned but left no confirmed stored copy (its reply did not verify): not said "not saved" (repair e).
+      if (!isStoredProjectFor(landed.projectId)) return refuse("the save of the local project could not be confirmed, so no basis state and no package were saved.", "save_handoff_needs_project");
       if (currentModel.current !== landed.model) return refuse("the working model changed while the local project was saved; nothing else was saved.", "save_handoff_superseded");
       // After "Save as a new project" the working model is the renamed copy.
       if (landed.projectId !== saveModel.project.id) parentStateId = null;
@@ -4972,6 +4994,10 @@ export function useWorkspaceSession() {
     // A failure of this write is said while no other project operation or project session followed it; a
     // selection, an Apply or an edit meanwhile does not silence it (D F3).
     const mayReport = () => request === projectRequest.current && generation === projectSessionGenerationRef.current;
+    // Whether the write returned a reply (repair e): a failure after it is of the reply's verification, not the write.
+    let replied = false;
+    // Whether this write's outcome was recorded (`projectSaveLanded`): a later failure does not overwrite it.
+    let recorded = false;
     const retainedRun = dropRun ? null : retainedReferencePersistence(requestModel);
     const requestHistoricalRun = dropRun ? null : historicalRun?.designation === "historical_saved_run" ? historicalRun : retainedRun?.history ?? null;
     let pendingObservation: { envelope: LocalProjectEnvelope; ordinal: number } | null = null;
@@ -5093,6 +5119,8 @@ export function useWorkspaceSession() {
         return;
       }
       const saved = written.envelope;
+      replied = true;
+      if (!saved || typeof saved !== "object") throw new Error("PROJECT-PERSISTENCE-RESPONSE-INTEGRITY: the store returned no readable reply");
       const writeObservation = ++persistedWriteObservation.current;
       if (!sameProjectSession()) return;
       pendingObservation = { envelope: saved, ordinal: writeObservation };
@@ -5166,20 +5194,21 @@ export function useWorkspaceSession() {
         // The store committed something under the copy's id that its reply does not confirm: the copy is not
         // taken up, and the window says so (and what the store holds), never only that the write failed.
         projectSaveLanded.current = { projectId: copy.source.project.id, base: null, model: copy.source, verified: false, written: writtenIds, withdrawn: withdrawnLabels, adopted: false };
+        recorded = true;
         setProjectMessage(copyNotAdoptedMessage(saved.summary.project_name ?? requestModel.project.name, saved.summary.project_id, "unconfirmed"));
         setProjectOperation("save_as_new_not_adopted");
         return;
       }
-      if (identityMismatch) {
+      if (identityMismatch || responseModelChanged) {
+        // In place: the write returned, and the store may hold it. It is recorded as landed and unverifiable, so a
+        // continuation says the save could not be confirmed (repair e); the base was retired at dispatch.
+        projectSaveLanded.current = { projectId: requestModel.project.id, base: null, model: requestModel, verified: false, written: writtenIds, withdrawn: withdrawnLabels, unverifiable: true };
+        recorded = true;
         if (!mayReport()) return;
-        setProjectMessage("Save failed: PROJECT-PERSISTENCE-RESPONSE-INTEGRITY: returned project identity does not match the requested project.");
-        setProjectOperation("save_failed");
-        return;
-      }
-      if (responseModelChanged) {
-        if (!mayReport()) return;
-        setProjectMessage("Save failed: PROJECT-PERSISTENCE-RESPONSE-INTEGRITY: the returned model differs from the requested model; the store never rewrites a model document.");
-        setProjectOperation("save_failed");
+        setProjectMessage(replyUnverified("save", identityMismatch
+          ? "PROJECT-PERSISTENCE-RESPONSE-INTEGRITY: the returned project identity does not match the requested project"
+          : "PROJECT-PERSISTENCE-RESPONSE-INTEGRITY: the returned model differs from the requested model; the store never rewrites a model document"));
+        setProjectOperation("save_reply_unverified");
         return;
       }
       // Whether this one write's reply shows the store holds what it sent (`thisWriteConfirmed`): the
@@ -5197,6 +5226,7 @@ export function useWorkspaceSession() {
         const moved = currentModel.current !== copy.source;
         if (!(verifiedResponse && confirmed) || !sameProjectSession() || entered || moved) {
           projectSaveLanded.current = { projectId: copy.source.project.id, base: null, model: copy.source, verified: false, written: writtenIds, withdrawn: withdrawnLabels, adopted: false };
+          recorded = true;
           setProjectMessage(copyNotAdoptedMessage(saved.summary.project_name ?? requestModel.project.name, saved.summary.project_id, entered ? "entered" : moved ? "changed" : "unconfirmed"));
           setProjectOperation("save_as_new_not_adopted");
           return;
@@ -5227,6 +5257,7 @@ export function useWorkspaceSession() {
       // so that a continuation (the guard's Save first, Save Model State's prerequisite save) decides
       // from the write itself (`saveContinuation`, C5), never from whether the interface was still current.
       projectSaveLanded.current = { projectId: saved.summary.project_id, base: !plainKept || keptClaimAccepted ? saved.project_envelope_hash?.value ?? null : null, model: requestModel, verified: Boolean(verifiedBasis) && confirmed, written: writtenIds, withdrawn: withdrawnLabels, ...(copy ? { adopted } : {}) };
+      recorded = true;
       // An edit landed while this save was written and verified (or while its history was read), and
       // no other project operation followed: the write stands, so the session stays bound to the
       // stored project, and the newer working model (with its unsaved edits) is kept as it is.
@@ -5269,6 +5300,20 @@ export function useWorkspaceSession() {
         pendingObservation.envelope?.summary?.project_id === requestModel.project.id) {
         recordPersistenceObservation(pendingObservation.envelope, null, null, "save", generation,
           pendingObservation.ordinal, false, requestModel.project.id);
+      }
+      // After the write returned, its reply could not be read or verified: the store may hold it (repair e).
+      if (replied && !recorded) {
+        if (copy) {
+          projectSaveLanded.current = { projectId: copy.source.project.id, base: null, model: copy.source, verified: false, written: new Set(), withdrawn: copy.withdraw.map((item) => item.label), adopted: false };
+          setProjectMessage(copyNotAdoptedMessage(copy.renamed.project.name, copy.renamed.project.id, "unconfirmed"));
+          setProjectOperation("save_as_new_not_adopted");
+          return;
+        }
+        projectSaveLanded.current = { projectId: requestModel.project.id, base: null, model: requestModel, verified: false, written: new Set(), withdrawn: [], unverifiable: true };
+        if (!mayReport()) return;
+        setProjectMessage(replyUnverified("save", nativeFailureText(error)));
+        setProjectOperation("save_reply_unverified");
+        return;
       }
       if (!mayReport()) return;
       setProjectMessage(`Save failed: ${nativeFailureText(error)}`);

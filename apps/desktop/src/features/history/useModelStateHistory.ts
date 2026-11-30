@@ -133,7 +133,13 @@ export type ProjectBinding = {
  * moved to it; an unverified save leaves that work at stake. */
 /** A Save Local Project that landed: `written` is the registrations its write carried (C4/C5), `withdrawn`
  * the labels of the batches a copy withdrew, `adopted` whether a copy was adopted (absent for a save in place). */
-export type LandedProjectSave = { projectId: string; base: string | null; model: PreviewModel; verified: boolean; written?: ReadonlySet<string>; withdrawn?: readonly string[]; adopted?: boolean };
+/** `unverifiable`: the write returned a reply that could not be verified (another model or project, or unreadable):
+ * the store may hold the write, so nothing says it was not saved; it could not be confirmed. */
+export type LandedProjectSave = { projectId: string; base: string | null; model: PreviewModel; verified: boolean; written?: ReadonlySet<string>; withdrawn?: readonly string[]; adopted?: boolean; unverifiable?: boolean };
+
+/** The prerequisite save landed but did not leave a confirmed stored copy (its reply did not verify). */
+export const PREREQUISITE_SAVE_UNCONFIRMED_STATE = "The model state was not saved: the save of the local project could not be confirmed, so this window holds no confirmed stored copy to save it in.";
+export const PREREQUISITE_SAVE_UNCONFIRMED_RUN = "The run was not recorded: the save of the local project could not be confirmed, so this window holds no confirmed stored copy to record it in.";
 
 /** Words follow state (rule b): the prerequisite save wrote a copy that this window did not take up. */
 export const COPY_NOT_ADOPTED_STATE = "Not saved: the save wrote a new project that this window did not take up (the Project page says why), so the working model's project still has no stored copy and the model state was not saved.";
@@ -438,7 +444,8 @@ export function useModelStateHistory(deps: ModelStateHistoryDeps) {
       requestModel = landed.model;
       requestProjectId = landed.projectId;
       if (!isStoredProject()) {
-        setHistoryMessage("Not saved: the local project was not saved, so the model state was not saved.");
+        // The save landed (it returned) but left no confirmed base: it is not said "not saved" (repair e).
+        setHistoryMessage(PREREQUISITE_SAVE_UNCONFIRMED_STATE);
         setHistoryOperation("save_state_needs_project");
         return false;
       }
@@ -665,7 +672,8 @@ export function useModelStateHistory(deps: ModelStateHistoryDeps) {
         return false;
       }
       if (!isStoredProject()) {
-        setHistoryMessage("Not recorded: the local project was not saved, so the run was not recorded.");
+        // The save landed (it returned) but left no confirmed base: it is not said "not saved" (repair e).
+        setHistoryMessage(PREREQUISITE_SAVE_UNCONFIRMED_RUN);
         setHistoryOperation("record_run_needs_project");
         return false;
       }

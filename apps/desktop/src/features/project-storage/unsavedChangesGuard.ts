@@ -329,6 +329,8 @@ export function unsavedChangesRefusal(outcome: Exclude<UnsavedChangesOutcome, "p
     ? `the working model and its unsaved edits${work ? `, and ${work},` : ""} were kept.`
     : work ? `the working model and ${work} were kept.` : "the working model was kept.";
   if (outcome === "cancelled") return `${refused}: ${what}`;
+  // A save whose reply could not be verified (`detail`): the store may hold it, so it is said as not confirmed (repair e).
+  if (outcome === "not-confirmed" && detail) return `${refused}: ${detail}; nothing was closed or replaced, and ${what}`;
   if (outcome === "not-confirmed") return `${refused}: the save's reply did not confirm everything it was to keep, so ${what}`;
   // A copy the save took up: the window is on it now, and the sentence names it (C, repair e).
   if (outcome === "not-kept" && opened) return `${refused}: ${detail ?? "the save did not keep everything that was at stake"}; nothing was closed. The window is now on the saved copy, ${opened}, and ${what}`;
