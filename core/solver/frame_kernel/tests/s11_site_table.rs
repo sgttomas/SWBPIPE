@@ -93,6 +93,10 @@ const SOURCES: &[Source] = &[
         text: include_str!("../../nonlinear_integration/src/lib.rs"),
     },
     Source {
+        name: "nonlinear_integration/shared_dof.rs",
+        text: include_str!("../../nonlinear_integration/src/shared_dof.rs"),
+    },
+    Source {
         name: "SP/lib.rs",
         text: include_str!("../../straight_pipe/src/lib.rs"),
     },
@@ -312,6 +316,10 @@ const TABLE: &[(&str, &str, usize, &str)] = &[
     ("nonlinear_integration/lib.rs", "max_abs_entry_residual", 3, "allow-listed: DEC-050/053 sparse parity observation lane (section 4.3 limit 2)"),
     ("nonlinear_integration/lib.rs", "max_abs_by_dof_group", 1, "exempt: max fold of residual observation"),
     ("nonlinear_integration/lib.rs", "multiply_matrix_vector", 1, "exempt: formed elastic action K*u"),
+    // DEL-04-04 (supports that share a DOF): the group's law sums over its members at one node DOF,
+    // a handful of terms, in binary64 as the sliding forces it adds (add_applied_forces).
+    ("nonlinear_integration/shared_dof.rs", "held_range", 2, "allow-listed (DEL-04-04 groups): the held piece's range, the members' capacities mu*N and the sliding members' forces at one DOF"),
+    ("nonlinear_integration/shared_dof.rs", "write_back", 4, "allow-listed (DEL-04-04 groups): the allocation of the DOF's reaction among its members, the sliding forces, the seated capacity and the other holders' range bounds at one DOF"),
     // ---- SP
     ("SP/lib.rs", "transform_global_displacements_to_local", 1, "exempt: formed transform (section 2.2 declared formation)"),
     ("SP/lib.rs", "transform_local_element_vector_to_global", 1, "exempt: formed transform (section 2.2 declared formation)"),
