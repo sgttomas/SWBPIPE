@@ -9,6 +9,7 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { computeModelHash, canonicalJsonString } from "../../services/hashService";
 import { validateModelOperation } from "../../services/operationService";
+import { useHandOver } from "../workspace/handOvers";
 import type { EditorOperationIntent, OperationOutcomeDiagnostic, PreviewModel } from "../../types";
 import type { Canonicalize } from "../model-data/modelDataIntents";
 
@@ -34,6 +35,7 @@ export function useEngineCheckedQueue(props: EngineCheckedQueueProps, canonicali
   latest.current = props;
   const live = useRef(false);
   const pending = useRef(false);
+  const handOver = useHandOver();
   useEffect(() => { live.current = true; return () => { live.current = false; }; }, []);
   const epoch = (current: EngineCheckedQueueProps) => current.getPreparationEpoch?.() ?? current.preparationEpoch ?? 0;
 
@@ -52,32 +54,50 @@ export function useEngineCheckedQueue(props: EngineCheckedQueueProps, canonicali
     const publish = (show: () => void) => { if (live.current && shown.current === pressedOn) show(); };
     pending.current = true;
     setBusy(true); reset();
-    try {
-      const intent = await build(canonicalize);
-      if (captured.queuedIntents?.some((queued) => queued.target.object_type === intent.target.object_type && queued.target.ref === intent.target.ref && queued.change.field_path === intent.change.field_path)) {
-        throw new Error("Review or remove the pending change for this record before queuing another.");
-      }
-      const outcome = await validateModelOperation(captured.model, intent, await computeModelHash(captured.model));
-      const current = latest.current;
-      if (!live.current) return false;
-      if (epoch(current) !== capturedEpoch || current.model !== captured.model || current.operationBusy || current.queuedIntents !== captured.queuedIntents) {
-        throw new Error("The model or pending changes changed. Review this draft and queue it again.");
-      }
-      publish(() => setDiagnostics(outcome.diagnostics));
-      if (outcome.diagnostics.some(isBlocking)) {
-        publish(() => setError(`${intent.change.field_label} was refused by the operation engine; nothing was queued.`));
+    // Rule 2 (`useHandOver`): from the press until the checked change is queued, refused, fails or is
+    // abandoned. A form hidden or closed while it is checked still queues it while its model and basis stand
+    // (repair d). What it does not queue is said in the form while the form shows the model and record it was
+    // pressed on (pull request 649), else beside the review queue (`notQueued` without the form): a refusal that
+    // arrives after the person moved to another record is never left unsaid.
+    return handOver(async (attempt) => {
+      const onPressed = () => live.current && shown.current === pressedOn;
+      const refuse = (reason: string) => attempt.notQueued(reason, onPressed() ? setError : undefined);
+      try {
+        const intent = await build(canonicalize);
+        if (captured.queuedIntents?.some((queued) => queued.target.object_type === intent.target.object_type && queued.target.ref === intent.target.ref && queued.change.field_path === intent.change.field_path)) {
+          throw new Error("Review or remove the pending change for this record before queuing another.");
+        }
+        const outcome = await validateModelOperation(captured.model, intent, await computeModelHash(captured.model));
+        const current = latest.current;
+        // Repair d: queued wherever the person is, while its model and basis stand (checked next, on live props
+        // while the form is mounted); refused here only where the form cannot tell (`stands`).
+        const why = attempt.stands();
+        if (why) {
+          attempt.notQueued(`${intent.change.field_label}: ${why}`);
+          return false;
+        }
+        if (epoch(current) !== capturedEpoch || current.model !== captured.model || current.operationBusy || current.queuedIntents !== captured.queuedIntents) {
+          throw new Error("The model or pending changes changed. Review this draft and queue it again.");
+        }
+        publish(() => setDiagnostics(outcome.diagnostics));
+        if (outcome.diagnostics.some(isBlocking)) {
+          if (onPressed()) setError(`${intent.change.field_label} was refused by the operation engine; nothing was queued.`);
+          // Pull request 649's given case: the person moved to another record, so the form does not show the
+          // findings; the refusal is said beside the review queue, with where to see them.
+          else attempt.notQueued(`${intent.change.field_label} was refused by the operation engine. Its findings were not shown, because its form no longer showed that record; queue it again from that record to see them.`);
+          return false;
+        }
+        attempt.within(() => current.onQueueIntent(intent));
+        publish(() => setNotice(`${intent.change.field_label} checked by the operation engine and queued for Review/Apply.`));
+        return true;
+      } catch (caught) {
+        refuse(caught instanceof Error ? caught.message : String(caught));
         return false;
+      } finally {
+        pending.current = false;
+        if (live.current) setBusy(false);
       }
-      current.onQueueIntent(intent);
-      publish(() => setNotice(`${intent.change.field_label} checked by the operation engine and queued for Review/Apply.`));
-      return true;
-    } catch (caught) {
-      publish(() => setError(caught instanceof Error ? caught.message : String(caught)));
-      return false;
-    } finally {
-      pending.current = false;
-      if (live.current) setBusy(false);
-    }
+    });
   }
 
   return { busy: busy || Boolean(props.operationBusy), error, notice, diagnostics, submit, setError, reset };

@@ -24,6 +24,7 @@
 // needs at least one ticked case. Switching off queues clear_model_setting. While the
 // member is absent a contextual note states the default and the earlier behaviour; while
 // it is present a line names every pressurised case it does not include.
+import { useHandOver } from "../workspace/handOvers";
 import { useEffect, useRef, useState } from "react";
 import type { EditorOperationIntent, OperationOutcomeDiagnostic, PreviewModel } from "../../types";
 import { canonicalJsonString, computeModelHash } from "../../services/hashService";
@@ -163,6 +164,7 @@ export function ModelSettingsSection(props: ModelSettingsSectionProps) {
     ? SHEAR_MODEL_UNSTATED
     : SHEAR_MODEL_CHOICES.find((choice) => choice.value === authoredShear)?.label ?? authoredShear;
 
+  const handOver = useHandOver();
   async function submit(build: (canonicalize: Canonicalize) => Promise<EditorOperationIntent>, path: SettingPath = NODE_PROXIMITY_TOLERANCE_PATH) {
     if (working) return;
     const captured = props;
@@ -172,35 +174,39 @@ export function ModelSettingsSection(props: ModelSettingsSectionProps) {
     const setDiagnostics = (items: OperationOutcomeDiagnostic[]) => report({ diagnostics: items });
     setBusy(true);
     report(NO_FEEDBACK);
-    try {
-      if (captured.queuedIntents?.some((queued) =>
-        queued.target.object_type === "Project" && queued.change.field_path === path)) {
-        throw new Error(path === SHEAR_MODEL_PATH
-          ? "Review or remove the pending shear deformation change before queuing another."
-          : path === PRESSURE_ELONGATION_PATH
-            ? "Review or remove the pending pressure elongation change before queuing another."
-            : "Review or remove the pending node-proximity tolerance change before queuing another.");
+    // Rule 2 (`useHandOver`): from the press until the change is queued or refused.
+    return handOver(async (attempt) => {
+      try {
+        if (captured.queuedIntents?.some((queued) =>
+          queued.target.object_type === "Project" && queued.change.field_path === path)) {
+          throw new Error(path === SHEAR_MODEL_PATH
+            ? "Review or remove the pending shear deformation change before queuing another."
+            : path === PRESSURE_ELONGATION_PATH
+              ? "Review or remove the pending pressure elongation change before queuing another."
+              : "Review or remove the pending node-proximity tolerance change before queuing another.");
+        }
+        const intent = await build(canonicalize);
+        const outcome = await validateModelOperation(captured.model, intent, await computeModelHash(captured.model));
+        const current = latest.current;
+        const why = attempt.stands();
+        if (why) { attempt.notQueued(why); return; }
+        if (current.model !== captured.model || current.queuedIntents !== captured.queuedIntents || current.operationBusy) {
+          throw new Error("The model or pending changes changed. Review this draft and queue it again.");
+        }
+        const blocking = outcome.diagnostics.filter((item) => item.severity === "blocking");
+        setDiagnostics(blocking);
+        if (blocking.length) {
+          setError(`${intent.change.field_label} was refused by the operation engine; nothing was queued.`);
+          return;
+        }
+        attempt.within(() => current.onQueueIntent(intent));
+        setNotice(`${intent.change.field_label} checked by the operation engine and queued for Review/Apply.`);
+      } catch (caught) {
+        attempt.notQueued(caught instanceof Error ? caught.message : String(caught), setError);
+      } finally {
+        if (live.current) setBusy(false);
       }
-      const intent = await build(canonicalize);
-      const outcome = await validateModelOperation(captured.model, intent, await computeModelHash(captured.model));
-      const current = latest.current;
-      if (!live.current) return;
-      if (current.model !== captured.model || current.queuedIntents !== captured.queuedIntents || current.operationBusy) {
-        throw new Error("The model or pending changes changed. Review this draft and queue it again.");
-      }
-      const blocking = outcome.diagnostics.filter((item) => item.severity === "blocking");
-      setDiagnostics(blocking);
-      if (blocking.length) {
-        setError(`${intent.change.field_label} was refused by the operation engine; nothing was queued.`);
-        return;
-      }
-      current.onQueueIntent(intent);
-      setNotice(`${intent.change.field_label} checked by the operation engine and queued for Review/Apply.`);
-    } catch (caught) {
-      if (live.current) setError(caught instanceof Error ? caught.message : String(caught));
-    } finally {
-      if (live.current) setBusy(false);
-    }
+    });
   }
 
   const loadCases = model.load_cases ?? [];

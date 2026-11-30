@@ -105,9 +105,41 @@ describe("routes to the review queue", () => {
     // its host-made precondition travels with the batch to the person's final Apply. The pressure panel's shear
     // change and activation batch (PressureAuthoringPanel.tsx, through LoadCaseManagerPanel.tsx) is the person's:
     // setShearModelIntent and makeRichIntent stamp `user` from the GUI editor and write no user-entered modifier.
-    expect(count(/\bregisterOperationBatch\b/g)).toEqual({ "App.tsx": 2, "features/workspace/workspaceSession.ts": 6 });
+    // The session's sink, registerBatch, and its key-only wrapper, registerOperationBatch: every reference to either,
+    // by file and line, so a new caller (or a widened option) fails here until it is reviewed. The workspace session's
+    // four direct references to the wrapper are the move (Review all as one batch), its definition, the agent's one
+    // host route (register, with the agent's context and its hand-over) and the session's export; the sink's callers
+    // are handleQueueOperationBatch (the person's forms and intake), handleRequeueRetainedRecord (requeue, author
+    // re-derived host-side) and the wrapper. App.tsx binds the wrapper as the run sheet's registerBatch.
+    const references = (name: string) => sources().sort().flatMap((file) => {
+      const text = readFileSync(file, "utf8");
+      return [...text.matchAll(new RegExp(`\\b${name}\\b`, "g"))].map((match) => `${relative(SOURCE, file)}: ${text.slice(text.lastIndexOf("\n", match.index!) + 1, text.indexOf("\n", match.index!)).trim()}`);
+    });
+    expect(references("registerOperationBatch")).toEqual([
+      "App.tsx: registerOperationBatch,",
+      "App.tsx: const runSheetHost: RunSheetHost = { store: runSheetStore, queuedBatches, editorIntents, registerBatch: registerOperationBatch };",
+      "features/workspace/workspaceSession.ts: key = await registerOperationBatch({ batch_id: `queued-changes-${++batchSequence.current}`, operations: moving.map((intent) => structuredClone(intent)) }, {",
+      "features/workspace/workspaceSession.ts: async function registerOperationBatch(batch: OperationBatch, options: Parameters<typeof registerBatch>[1] = {}): Promise<string | null> {",
+      "features/workspace/workspaceSession.ts: register: (batch, context) => registerOperationBatch(batch, { agentContext: context, within: agentHandOvers.current.get(context) ?? null }),",
+      "features/workspace/workspaceSession.ts: registerOperationBatch,"
+    ]);
+    expect(references("registerBatch")).toEqual([
+      "App.tsx: const runSheetHost: RunSheetHost = { store: runSheetStore, queuedBatches, editorIntents, registerBatch: registerOperationBatch };",
+      "features/model-tree/runSheet/RunSheet.tsx: registerBatch: (batch: OperationBatch, options: { reveal: false }) => Promise<string | null>;",
+      "features/model-tree/runSheet/RunSheet.tsx: const key = await attempt.within(() => host.registerBatch(build.batch, { reveal: false }));",
+      "features/workspace/handOvers.ts: /** A sink refused the change; its reason is said beside the review queue (`registerBatch`). */",
+      "features/workspace/workspaceSession.ts: const registered = await registerBatch(batch, {",
+      "features/workspace/workspaceSession.ts: const registered = await registerBatch(result.batch);",
+      "features/workspace/workspaceSession.ts: async function registerBatch(batch: OperationBatch, options: { reveal?: boolean; agentContext?: AgentContext; importContext?: ImportContext; precondition?: BatchPrecondition; within?: HandOverToken | null; consumes?: { still: () => boolean; take: () => void } } = {}): Promise<{ key: string } | { refused: string }> {",
+      "features/workspace/workspaceSession.ts: /** `registerBatch`, for the callers that read only the key (null where it was refused, and said). */",
+      "features/workspace/workspaceSession.ts: async function registerOperationBatch(batch: OperationBatch, options: Parameters<typeof registerBatch>[1] = {}): Promise<string | null> {",
+      "features/workspace/workspaceSession.ts: const result = await registerBatch(batch, options);"
+    ]);
+    // Each caller of the sink, by the function it is in: no other function in the session registers a batch.
+    const workspace = readFileSync(join(SOURCE, "features/workspace/workspaceSession.ts"), "utf8");
+    const callers = [...workspace.matchAll(/(?<!function )\bregisterBatch\(/g)].map((match) => [...workspace.slice(0, match.index!).matchAll(/\n {2}(?:async )?function (\w+)\(/g)].at(-1)![1]);
+    expect(callers).toEqual(["handleQueueOperationBatch", "handleRequeueRetainedRecord", "registerOperationBatch"]);
     expect(count(/\bhandleQueueOperationBatch\b/g)).toEqual({ "App.tsx": 11, "features/workspace/workspaceSession.ts": 3 });
-    expect(count(/\bregisterBatch\b/g)).toEqual({ "App.tsx": 1, "features/model-tree/runSheet/RunSheet.tsx": 2 });
     // The queue's own state is set only inside the workspace session folder.
     expect(Object.keys(count(/\bsetQueuedBatches\b/g)).filter((file) => !file.startsWith("features/workspace/"))).toEqual([]);
     // Main's precondition outcome sets/clears a refusal in two additional calls.

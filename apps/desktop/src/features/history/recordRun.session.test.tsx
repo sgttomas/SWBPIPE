@@ -84,8 +84,11 @@ async function session(options: { stored?: boolean; foreign?: StoredProjectEntry
   let rowSequence = 0;
   const saveProject = (request: Json): LocalProjectEnvelope => {
     const id = request.model.project.id as string;
-    // A stored revision's token, as the store's claim carries it (a digest of the invented row).
-    const base = `sha256:${createHash("sha256").update(`${id}#${++rowSequence}`).digest("hex")}`;
+    // A stored revision's token, as the store's claim carries it: the envelope hash a plain save sent (a correct
+    // store computes the same over what it stored, so the session verifies the reply, DEL-07-11 C3), else a digest of
+    // the invented row.
+    const sent = (request.project_envelope_hash as { value?: string } | null | undefined)?.value;
+    const base = sent ?? `sha256:${createHash("sha256").update(`${id}#${++rowSequence}`).digest("hex")}`;
     store.rows.set(id, base);
     const envelope = {
       summary: { project_id: id, project_name: request.model.project.name, message: "Saved current project model snapshot without external file copies." },

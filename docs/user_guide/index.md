@@ -65,14 +65,60 @@ A model solves on one of two routes:
 
 - **Projects.** Use File › New Blank Project (an empty model) or Open Model
   Document… to start. Save Local Project writes the project to the local
-  store (§3.2), and Open Local Project… reopens it; ⌘S is Save Local Project.
+  store (§3.2). Open Local Project… shows the Project page with your saved
+  projects, where a row opens its project, and Open Most Recent Local Project
+  opens the newest without asking which; ⌘S is Save Local Project.
   Save as New Local Project stores the model on screen as a local project of
   its own; it does not start an empty model. Quitting (⌘Q) or closing the
   window while the model has unsaved edits (the toolbar shows "Edited") asks
-  first: Save Local Project and quit, discard the edits and quit, or Cancel.
+  first: Cancel, Save Local Project and quit, or Quit without saving (for an
+  open or a new project, Open or Create without saving). It also asks while
+  work is entered that is not yet in the model, and asks about every queued
+  change for as long as it is queued, whether or not a save has written it.
+  A change queued for review is kept by a save as a record you queue again
+  after reopening; without saving, it is kept only as far as an earlier save
+  wrote it. A record the reopen will refuse to queue again is named: the prompt
+  says why and what to do instead (a value only you enter, such as a
+  flexibility factor or a SIF, or a support's hanger selection, is entered
+  again; a generated self-weight refresh is regenerated from the model).
+  Run sheet rows that are drafted and not queued, a cell you are still
+  typing in, and an edit to an applied row are kept by no save; queue the
+  drafted rows first. The prompt says what each choice keeps, and follows
+  the work while it is open: work that arrives then is shown before a
+  choice is taken. The toolbar says in short whatever a quit would ask
+  about, for as long as it is so. Save as a new project keeps the queued
+  changes; a batch prepared on the old project's model (a generated plan)
+  is withdrawn, the copy prompt says so first and the save says so after.
+  The window switches to the copy only once the copy's save is confirmed.
+  When you chose Save Local Project before quitting, opening or creating,
+  and it became Save as a new project that withdrew such a batch, the copy
+  is saved and the quit, open or create does not go ahead.
+  Opening or creating another project asks the same. While a change is still
+  being added to the review queue or applied to the model (a proposal being
+  checked, rows being queued from the run sheet, a change being applied),
+  opening or creating another project does not start and says why, Quit asks
+  whether to keep waiting, and a save waits for a change being queued and writes it; a save pressed while a change is being applied writes nothing if that change landed meanwhile, and says to save again. A change you queue while a question is
+  open, or while a save, an open or a new project is running, waits; once
+  the question is answered or the operation has ended it is added or, where
+  it no longer applies, it is not, and Review changes says why. If the
+  question or operation was about to close or replace the working model, it
+  then does not, and says what became of your change. A change you queue
+  just after an opened document has appeared, while the open is finishing,
+  joins that document. If you close a form while the change you
+  pressed it to queue is still being checked, the change is either queued
+  or, where it is not, Review changes says why. If you enter work
+  while a save you chose is still running, or before an open or a new project
+  you chose has replaced the model on screen, nothing is closed or replaced:
+  the window keeps your work and says so. A value you have typed into a
+  form and not yet added to the review queue (in the Inspector, an Insert
+  form, a Loads editor or the support form) is not asked about yet: add it
+  before you quit or open another project. In the browser preview, projects
+  are saved in the page itself, so reloading the page asks first.
   While a dialog is open, ⌘Q and the close button do nothing; finish or
   cancel the dialog first. If a save is still running when you quit again,
-  you choose between waiting for it and quitting without saving. Quitting
+  you choose between waiting for it and quitting without saving; the
+  question closes when the save ends, and quitting again asks about what is
+  then at stake. Quitting
   from the Dock or at logout does not ask yet.
 - **Authoring.** Place nodes and pipes in the 3D viewport. Assign materials and
   sections, and add bends, expansion joints, supports, load cases and
@@ -336,10 +382,11 @@ In the desktop app the workflow is:
    has nodes. The display units can be switched.
    After Create, the new blank opens once it has been stored, usually at
    once. If you change the model on screen before then (an applied edit,
-   undo or redo), your change is kept and the blank is not opened. The status
-   line then shows `NEW-BLANK-SUPERSEDED` with the blank's name and id. The
-   blank is stored: open it from List Local Projects. Selecting or typing
-   into a form does not stop the blank from opening.
+   undo or redo) or enter work (a queued change, a run sheet value), your
+   change is kept and the blank is not opened. The status line then shows
+   `NEW-BLANK-SUPERSEDED` with the blank's name and id. The blank is stored:
+   open it from File › Open Local Project…. Selecting, or typing into a form
+   other than the run sheet, does not stop the blank from opening.
    New fields start in the project's units:
    - A load case's solve temperature starts in the temperature unit (a legacy
      `C` is shown as `degC`).

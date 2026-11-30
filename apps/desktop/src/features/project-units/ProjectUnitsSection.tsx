@@ -8,6 +8,7 @@
 // while nodes exist. A key the document lacks gets a notice naming it: an offer
 // to set it, or, for `length` with nodes, a re-author diagnostic with no fix.
 // Nothing here converts a stored value.
+import { useHandOver } from "../workspace/handOvers";
 import { useEffect, useRef, useState } from "react";
 import type { EditorOperationIntent, OperationOutcomeDiagnostic, PreviewModel } from "../../types";
 import { canonicalJsonString, computeModelHash } from "../../services/hashService";
@@ -126,6 +127,7 @@ export function ProjectUnitsSection(props: ProjectUnitsSectionProps) {
   const working = busy || Boolean(props.operationBusy);
   const canonicalize = props.canonicalize ?? canonicalJsonString;
 
+  const handOver = useHandOver();
   async function choose(key: ProjectUnitKey, symbol: string) {
     if (working || !symbol) return;
     const captured = props;
@@ -133,32 +135,36 @@ export function ProjectUnitsSection(props: ProjectUnitsSectionProps) {
     setError("");
     setNotice("");
     setDiagnostics([]);
-    try {
-      const fieldPath = projectUnitFieldPath(key);
-      if (captured.queuedIntents?.some((queued) =>
-        queued.change.change_kind === SET_PROJECT_UNIT && queued.change.field_path === fieldPath)) {
-        throw new Error(`Review or remove the pending project ${key} unit change before queuing another.`);
+    // Rule 2 (`useHandOver`): from the press until the change is queued or refused.
+    return handOver(async (attempt) => {
+      try {
+        const fieldPath = projectUnitFieldPath(key);
+        if (captured.queuedIntents?.some((queued) =>
+          queued.change.change_kind === SET_PROJECT_UNIT && queued.change.field_path === fieldPath)) {
+          throw new Error(`Review or remove the pending project ${key} unit change before queuing another.`);
+        }
+        const intent = await setProjectUnitIntent(canonicalize, captured.model, key, symbol);
+        const outcome = await validateModelOperation(captured.model, intent, await computeModelHash(captured.model));
+        const current = latest.current;
+        const why = attempt.stands();
+        if (why) { attempt.notQueued(why); return; }
+        if (current.model !== captured.model || current.queuedIntents !== captured.queuedIntents || current.operationBusy) {
+          throw new Error("The model or pending changes changed. Choose the unit again.");
+        }
+        const blocking = outcome.diagnostics.filter((item) => item.severity === "blocking");
+        setDiagnostics(blocking);
+        if (blocking.length) {
+          setError(`${intent.change.field_label} to ${symbol} was refused by the operation engine; nothing was queued.`);
+          return;
+        }
+        attempt.within(() => current.onQueueIntent(intent));
+        setNotice(`${intent.change.field_label} to ${symbol} checked by the operation engine and queued for Review/Apply.`);
+      } catch (caught) {
+        attempt.notQueued(caught instanceof Error ? caught.message : String(caught), setError);
+      } finally {
+        if (live.current) setBusy(false);
       }
-      const intent = await setProjectUnitIntent(canonicalize, captured.model, key, symbol);
-      const outcome = await validateModelOperation(captured.model, intent, await computeModelHash(captured.model));
-      const current = latest.current;
-      if (!live.current) return;
-      if (current.model !== captured.model || current.queuedIntents !== captured.queuedIntents || current.operationBusy) {
-        throw new Error("The model or pending changes changed. Choose the unit again.");
-      }
-      const blocking = outcome.diagnostics.filter((item) => item.severity === "blocking");
-      setDiagnostics(blocking);
-      if (blocking.length) {
-        setError(`${intent.change.field_label} to ${symbol} was refused by the operation engine; nothing was queued.`);
-        return;
-      }
-      current.onQueueIntent(intent);
-      setNotice(`${intent.change.field_label} to ${symbol} checked by the operation engine and queued for Review/Apply.`);
-    } catch (caught) {
-      if (live.current) setError(caught instanceof Error ? caught.message : String(caught));
-    } finally {
-      if (live.current) setBusy(false);
-    }
+    });
   }
 
   return (

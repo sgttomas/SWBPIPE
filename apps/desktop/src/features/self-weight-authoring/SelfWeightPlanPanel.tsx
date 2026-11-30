@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { useHandOver, NOT_QUEUED_SEE_REVIEW } from "../workspace/handOvers";
 import type { OperationBatch } from "../../services/operationBatchService";
 import { computeModelHash } from "../../services/hashService";
 import { generateSelfWeightPlan, SELF_WEIGHT_SCOPES, type SelfWeightOperationPlan } from "../../services/selfWeightPlanService";
@@ -76,13 +77,20 @@ export function SelfWeightPlanPanel(props: WorkflowProps & { selectedPipeRefs?: 
     }, plan => setReview({ plan, model: props.model, inputs: input,
       selectionId: props.selection.id, selectionType: props.selection.type, requestEpoch: props.requestEpoch, revision: state.revision }));
   }
+  const handOver = useHandOver();
   async function queue() {
     if (!current || !review) return;
-    await state.run(async () => {
+    // Rule 2 (`useHandOver`): from the press until the plan's batch is in the review queue, or refused.
+    return handOver((attempt) => state.run(async () => {
       const hash = await computeModelHash(props.model);
       if (!hash) throw new Error("Model hash is unavailable.");
       return selfWeightPlanBatch(review.plan, hash.value);
-    }, batch => { props.onQueueBatch(batch); setReview(null); });
+    }, async batch => {
+      // The sink's result is read, within this hand-over: a refusal is never said as queued.
+      const registered = await attempt.within(() => props.onQueueBatch(batch));
+      if (registered === false) attempt.notQueued(`the self-weight plan: ${NOT_QUEUED_SEE_REVIEW}`, state.setError);
+      else setReview(null);
+    }, (reason) => attempt.notQueued(`the self-weight plan: ${reason}`, state.setError)));
   }
   return <section id="self-weight-plan" tabIndex={-1} aria-label="Self-weight planning">
     <h3>Plan self-weight loads</h3>

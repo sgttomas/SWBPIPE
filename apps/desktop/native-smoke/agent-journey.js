@@ -74,7 +74,8 @@
     press(byTestId("project-units-create"), "project-units-create");
     report.blank.project_id = await waitFor("blank project", () => {
       const message = text("local-project-message") ?? "";
-      if (message.startsWith("Blank create failed")) throw new Error(message);
+      // Every ending of New Blank that did not create it (PR 644, C).
+      if (["Blank create failed", "Not created: the model's hash could not be computed", "The create's reply could not be verified"].some((start) => message.startsWith(start))) throw new Error(message);
       const ids = [...new Set(projectRowIds())];
       return message.startsWith("Created blank local model document") && ids.length === 1 && ids[0] !== previous ? ids[0] : null;
     }, timeouts.ui);

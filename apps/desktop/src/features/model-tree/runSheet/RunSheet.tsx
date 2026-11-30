@@ -5,6 +5,7 @@
 // typed, inherited from a typed value, read from a stored record, or derived by
 // a stated rule.
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactElement } from "react";
+import { useHandOver, type HandOverAttempt } from "../../workspace/handOvers";
 import { computeModelHash } from "../../../services/hashService";
 import { validateOperationBatch, type OperationBatch } from "../../../services/operationBatchService";
 import { convertDisplayQuantities } from "../../../services/displayQuantityService";
@@ -76,7 +77,17 @@ export function RunSheet({ host, model, operationBusy = false, viewCommand, onSe
   // The edit being finished is taken once: Enter or Tab finish it, and the
   // input's blur that follows finds nothing left to commit.
   const editingRef = useRef<Editing | null>(null);
-  const setEditing = (next: Editing | null) => { editingRef.current = next; setEditingState(next); };
+  // The open editor's text is published to the store, so that a quit, a close or a replacing open
+  // asks about a value typed and not yet committed (`unsavedChangesGuard.ts`).
+  const setEditing = (next: Editing | null) => {
+    editingRef.current = next;
+    store.setEditing(next ? { ...next, committed: typedText(viewRow(next.rowKey), next.column) } : null);
+    setEditingState(next);
+  };
+  // The sheet unmounting closes its editor: the toolbar's note is told, as on every other close.
+  const clearEditing = useRef(store.setEditing);
+  clearEditing.current = store.setEditing;
+  useEffect(() => () => { clearEditing.current(null); }, [store.editing]);
   const [extent, setExtent] = useState<string | null>(null);
   const [live, setLive] = useState("");
   const [changed, setChanged] = useState<ReadonlyMap<string, ReadonlyMap<SheetColumnKey, number>>>(() => new Map());
@@ -272,8 +283,17 @@ export function RunSheet({ host, model, operationBusy = false, viewCommand, onSe
   const queueingRef = useRef(false);
   const latest = useRef({ model, reservedIds, conversions });
   latest.current = { model, reservedIds, conversions };
+  const handOver = useHandOver();
   async function queue() {
     if (queueingRef.current || operationBusy) return;
+    // Rule 2 (`useHandOver`): from the press until the batch is in the review queue, or refused, the
+    // rows are being handed over and the session is busy.
+    return handOver(queueTaken);
+  }
+  async function queueTaken(attempt: HandOverAttempt) {
+    if (queueingRef.current) return;
+    // What was not queued is said in the sheet while it is shown, else beside the review queue (`useHandOver`).
+    const notQueued = (message: string) => { if (attempt.shown()) announce(message); else attempt.notQueued(`the run sheet's rows: ${message}`); };
     const { model: basis, reservedIds: reserved, conversions: known } = latest.current;
     const viewOf = (state: RunSheetState) => sheetView({ state, statuses: reconcileRunSheet(state, store.lookup), model: basis, conversions: known, reservedIds: reserved, lookup: store.lookup });
     // Pipe ids an edit in the same keystroke shows for the first time are fixed before the
@@ -284,7 +304,7 @@ export function RunSheet({ host, model, operationBusy = false, viewCommand, onSe
     const snapshot = store.current();
     const fresh = viewOf(snapshot);
     if (fresh.queueBlocked) {
-      announce(`Queue disabled: ${fresh.queueBlocked}`);
+      notQueued(`Queue disabled: ${fresh.queueBlocked}`);
       return;
     }
     queueingRef.current = true;
@@ -295,7 +315,7 @@ export function RunSheet({ host, model, operationBusy = false, viewCommand, onSe
       const batchId = build.batch.batch_id;
       const acting = fresh.draftRows;
       if (store.current() !== snapshot) {
-        announce("The sheet changed while the batch was built; nothing was queued. Queue again.");
+        notQueued("The sheet changed while the batch was built; nothing was queued. Queue again.");
         return;
       }
       // The rows are queued, read-only, while the batch is checked and registered.
@@ -308,19 +328,26 @@ export function RunSheet({ host, model, operationBusy = false, viewCommand, onSe
         store.update((current) => applySessionEvent(current, { type: "refused", batchId, key: "", outcome }));
         const refusedRow = build.rows.find((row) => mapOutcomeToRows(outcome, build).get(row.key)?.status === "refused");
         const number = refusedRow ? rowIndex(refusedRow.key) + 1 : null;
-        announce(`Queue refused by the engine${number ? `: row ${number}` : ""}. The model was not changed.`);
+        notQueued(`Queue refused by the engine${number ? `: row ${number}` : ""}. The model was not changed.`);
         return;
       }
-      const key = await host.registerBatch(build.batch, { reveal: false });
+      // Repair d: refused only where the sheet cannot tell (its document replaced, or closed with the model changed).
+      const why = attempt.stands();
+      if (why) {
+        store.update((current) => releaseUnregistered(current, batchId));
+        notQueued(why);
+        return;
+      }
+      const key = await attempt.within(() => host.registerBatch(build.batch, { reveal: false }));
       if (!key) {
         store.update((current) => releaseUnregistered(current, batchId));
-        announce("The batch was not queued; the model or the queue changed. Queue again.");
+        notQueued("The batch was not queued; the model or the queue changed. Queue again.");
         return;
       }
       announce(`Queued rows ${acting.map((row) => row.resolved.number).join(", ")} as ${batchId}. Review and apply it in Pending changes.`);
     } catch (error) {
       store.update((current) => ({ ...current, rows: current.rows.map((row) => row.pending?.registrationKey === null ? { ...row, pending: null } : row) }));
-      announce(`Queue failed: ${error instanceof Error ? error.message : String(error)}`);
+      notQueued(`Queue failed: ${error instanceof Error ? error.message : String(error)}`);
     } finally {
       queueingRef.current = false;
       setQueueing(false);

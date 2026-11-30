@@ -1,6 +1,8 @@
 import { useLayoutEffect, useRef } from "react";
 import { createPortal } from "react-dom";
+import { enterModalLayer, holdFocusOnBackdrop } from "./modalLayers";
 import { savedStatesSentence, storedProjectDescription, type ReplaceProjectPromptState } from "./storedProjectConflict";
+import { afterClose, focusReturn } from "./UnsavedChangesPrompt";
 
 /** Asks before a save would replace a stored project (HELP_HUMAN rulings
  * 2026-10-10). It is modal: the workspace is inert while it is open (App.tsx),
@@ -16,9 +18,14 @@ export function ReplaceProjectPrompt({ prompt }: { prompt: ReplaceProjectPromptS
   const cancel = useRef<HTMLButtonElement>(null);
   useLayoutEffect(() => {
     if (!prompt) return;
-    const opener = prompt.opener;
+    // The one focus return of the project prompts (`focusReturn`): the opener, else what replaced it,
+    // else the main region; never the document's body.
+    const returnFocus = focusReturn(prompt.opener);
     cancel.current?.focus();
+    // One question at a time (a): only the foreground question takes keys.
+    const layer = enterModalLayer();
     const hold = (event: KeyboardEvent) => {
+      if (!layer.isTop()) return;
       if (event.key === "Escape") {
         event.preventDefault();
         event.stopImmediatePropagation();
@@ -43,14 +50,14 @@ export function ReplaceProjectPrompt({ prompt }: { prompt: ReplaceProjectPromptS
     window.addEventListener("keydown", hold, true);
     return () => {
       window.removeEventListener("keydown", hold, true);
-      // Focus returns to where it was when the prompt opened, once the
-      // workspace is no longer inert.
-      if (opener?.isConnected) requestAnimationFrame(() => opener.focus());
+      layer.leave();
+      // Focus returns once the workspace is no longer inert.
+      afterClose(returnFocus);
     };
   }, [prompt]);
   if (!prompt) return null;
   return createPortal(
-    <div className="replace-project-backdrop" data-testid="replace-project-backdrop">
+    <div className="replace-project-backdrop" data-testid="replace-project-backdrop" onMouseDown={holdFocusOnBackdrop}>
       <section
         ref={dialog}
         role="alertdialog"
@@ -66,15 +73,20 @@ export function ReplaceProjectPrompt({ prompt }: { prompt: ReplaceProjectPromptS
         <p id="replace-project-detail" data-testid="replace-project-detail">
           {prompt.stale
             ? <>The stored project {storedProjectDescription(prompt.existing)} has been saved since this session last saw it. {prompt.kind === "create" ? "Creating" : "Saving"} this project would replace that stored copy.</>
-            : <>{prompt.kind === "create" ? "Creating" : "Saving"} this project would replace the stored project {storedProjectDescription(prompt.existing)}.</>}
+            : <>{prompt.kind === "create" ? "Creating" : "Saving"} this project would replace the stored project {storedProjectDescription(prompt.existing)}, which is not a revision this window has confirmed.</>}
           {savedStatesSentence(prompt.existing)}
           {prompt.note ? <> {prompt.note}</> : null}
         </p>
+        {prompt.saveAsNewWithdraws?.length ? (
+          <p id="replace-project-save-as-new-withdraws" data-testid="replace-project-save-as-new-withdraws">
+            Save as a new project withdraws queued batch{prompt.saveAsNewWithdraws.length === 1 ? "" : "es"} {prompt.saveAsNewWithdraws.join(", ")}: {prompt.saveAsNewWithdraws.length === 1 ? "it was" : "they were"} prepared on this project&apos;s model, and you would prepare {prompt.saveAsNewWithdraws.length === 1 ? "it" : "them"} again.
+          </p>
+        ) : null}
         <div className="report-actions">
           <button type="button" ref={cancel} data-testid="replace-project-cancel" onClick={() => prompt.choose("cancel")}>
             Cancel
           </button>
-          <button type="button" data-testid="replace-project-save-as-new" onClick={() => prompt.choose("save-as-new")}>
+          <button type="button" data-testid="replace-project-save-as-new" aria-describedby={prompt.saveAsNewWithdraws?.length ? "replace-project-save-as-new-withdraws" : undefined} onClick={() => prompt.choose("save-as-new")}>
             Save as a new project
           </button>
           <button type="button" data-testid="replace-project-replace" onClick={() => prompt.choose("replace")}>

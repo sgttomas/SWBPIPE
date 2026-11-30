@@ -8,7 +8,7 @@ vi.mock("@tauri-apps/api/core", async () => ({ invoke: (await import("../../test
 import demoModel from "../../../../../fixtures/product_preview/invented_demo_model.json";
 import everySlotModel from "../../../../../fixtures/model_document/invented_every_slot_model.json";
 import { App } from "../../App";
-import { canonicalJsonString, computeModelHash } from "../../services/hashService";
+import { canonicalJsonString, computeModelHash, computeProjectEnvelopeHash } from "../../services/hashService";
 import type { ModelStateSummary, StateLabels } from "../../services/modelStateService";
 import type { LocalProjectEnvelope, ModelHashEvidence, PreviewModel } from "../../types";
 import { isMenuCommandId } from "../workspace/menuCommands";
@@ -41,7 +41,6 @@ afterEach(() => {
 });
 
 const DEMO = demoModel as unknown as PreviewModel;
-const BASE = "sha256:invented-stored-base";
 
 function setTauriRuntime() {
   (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__ = {};
@@ -135,7 +134,9 @@ type SaveStateRequest = { project_id: string; expected_base: string; model_hash:
 /** A fake of the native commands the flow uses: the store's states, Save Local
  * Project, Save Model State and the handoff save. */
 function nativeHost(options: { states?: ModelStateSummary[]; handoff?: (args: HandoffSaveArgs) => unknown } = {}) {
-  const store = { states: [...(options.states ?? [])], projectStored: false, sequence: 0 };
+  // The store's envelope hash is the true hash of what it stored, computed as the store computes it, and a state is
+  // saved only against that base: the session verifies the save's reply before it records a base (DEL-07-11 C3).
+  const store = { states: [...(options.states ?? [])], projectStored: false, sequence: 0, committedEnvelopeHash: null as string | null };
   invokeMock.mockImplementation((command: string, raw?: Record<string, unknown>) => {
     const args = raw ?? {};
     switch (command) {
@@ -148,17 +149,21 @@ function nativeHost(options: { states?: ModelStateSummary[]; handoff?: (args: Ha
       case "find_local_project":
         return Promise.resolve(null);
       case "save_local_project": {
-        const request = args.request as { model: PreviewModel; model_hash: unknown };
+        const request = args.request as { model: PreviewModel; model_hash: ModelHashEvidence };
         store.projectStored = true;
-        return Promise.resolve({
-          summary: { project_id: request.model.project.id, project_name: request.model.project.name, message: "Saved current project model snapshot without external file copies." },
-          model: request.model, editor_intents: [], proposal: null, selected_review_target: null, mechanics_result: null,
-          analysis_run: null, model_hash: request.model_hash, project_envelope_hash: { value: BASE }, model_document_version: null
-        } as unknown as LocalProjectEnvelope);
+        const envelope = { model: request.model, editor_intents: [], proposal: null, selected_review_target: null, mechanics_result: null, analysis_run: null, model_hash: request.model_hash };
+        return computeProjectEnvelopeHash(envelope).then((hash) => {
+          store.committedEnvelopeHash = hash!.value;
+          return {
+            ...envelope,
+            summary: { project_id: request.model.project.id, project_name: request.model.project.name, message: "Saved current project model snapshot without external file copies." },
+            project_envelope_hash: hash, model_document_version: null
+          } as unknown as LocalProjectEnvelope;
+        });
       }
       case "save_model_state": {
         const request = args.request as SaveStateRequest;
-        if (!store.projectStored || request.expected_base !== BASE) return Promise.reject(`MODEL-STATE-PROJECT-MISSING: project \`${request.project_id}\` has no stored local project.`);
+        if (!store.projectStored || request.expected_base !== store.committedEnvelopeHash) return Promise.reject(`MODEL-STATE-PROJECT-MISSING: project \`${request.project_id}\` has no stored local project.`);
         const created = state({ ...request.labels, state_id: `state:${String(++store.sequence).padStart(32, "0")}`, state_kind: request.state_kind as ModelStateSummary["state_kind"], model_hash: request.model_hash, parent_state_id: request.parent_state_id });
         store.states.unshift(created);
         return Promise.resolve({ outcome: "saved", state: created, message: "Saved." });
@@ -258,7 +263,8 @@ describe("File > Save Handoff…", () => {
     // The project row first (S1's flow), then the state, then the package.
     expect(writes()).toEqual(["save_local_project", "save_model_state", "save_handoff_package"]);
     const request = calls("save_model_state")[0].request as SaveStateRequest;
-    expect(request).toMatchObject({ project_id: DEMO.project.id, expected_base: BASE, state_kind: "handoff_basis", model_hash: (await hashOf(DEMO)).value });
+    expect(request).toMatchObject({ project_id: DEMO.project.id, expected_base: store.committedEnvelopeHash, state_kind: "handoff_basis", model_hash: (await hashOf(DEMO)).value });
+    expect(store.committedEnvelopeHash).toMatch(/^sha256:[0-9a-f]{64}$/);
     expect(request.labels).toEqual({ state_name: "Handoff invented", tags: [], notes: [], assumptions: [] });
     expect((calls("save_handoff_package")[0] as unknown as HandoffSaveArgs).basisStateId).toBe(store.states[0].state_id);
     // The state left by the cancelled publication is the basis of the next save.

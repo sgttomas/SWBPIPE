@@ -25,6 +25,7 @@ import {
 import { DisabledReason } from "./DisabledReason";
 import { solveWithheldReason } from "../solveGates";
 import { AutosaveSettingsControl, AutosaveStatus } from "../../autosave";
+import { useEffect, useReducer } from "react";
 
 const VIEW_ICONS: Record<ShellView, typeof Table2> = { table: Table2, model: Box, both: Columns2 };
 
@@ -38,7 +39,7 @@ const VIEW_ICONS: Record<ShellView, typeof Table2> = { table: Table2, model: Box
  */
 export function ShellToolbar({ children }: { children: ReactNode }) {
   const { model } = useSessionModel();
-  const { projectSummary, modelEdited, autosave } = useSessionProject();
+  const { projectSummary, modelEdited, autosave, openingStatus } = useSessionProject();
   const { undoStack, redoStack, operationBusy, historyFailure, handleUndoSessionModelEdit, handleRedoSessionModelEdit } = useSessionOperations();
   const { running, solveGate, handleRun, handleCancelRun } = useSessionResults();
   // A withheld Solve stays in the tab order with its reason; pressing it names the findings in Model checks.
@@ -70,8 +71,14 @@ export function ShellToolbar({ children }: { children: ReactNode }) {
     <header className="shell-toolbar workspace-toolbar" data-testid="workspace-toolbar" aria-label="Toolbar">
       <div className="shell-toolbar-identity titlebar">
         <h1 className="shell-wordmark">SWBPIPE</h1>
-        <p className="shell-project-name" data-testid="toolbar-project-name" title={projectName}>{projectName}{modelEdited ? <span data-testid="project-edited" aria-label="Unsaved model edits"> · Edited</span> : null}</p>
+        {/* The name gives way by ellipsis; "Edited", a status beside it, is never cut. */}
+        <p className="shell-project-name" data-testid="toolbar-project-name" title={projectName}>{projectName}</p>
+        {modelEdited ? <span className="shell-project-edited" data-testid="project-edited" aria-label="Unsaved model edits">Edited</span> : null}
         <AutosaveStatus autosave={autosave} />
+        {/* Said where the person is, on every stage: an open while it reads, and what the last
+            save did not keep, for as long as that is true. */}
+        {openingStatus ? <p className="shell-autosave-status shell-project-status" data-testid="toolbar-opening-status" role="status" title={openingStatus}>{openingStatus}</p> : null}
+        <AtStakeNote />
       </div>
       <div className="shell-toolbar-group" role="group" aria-label="Editing tools">
         <button type="button" className="shell-icon-button" data-testid="workspace-undo" aria-label="Undo model edit" disabled={!canUndo} onClick={handleUndoSessionModelEdit} title={canUndo ? "Undo (⌘Z)" : "Nothing to undo"}><Undo2 size={16} aria-hidden="true" /></button>
@@ -169,5 +176,22 @@ export function ShellToolbar({ children }: { children: ReactNode }) {
       </details>
       <div className="shell-toolbar-palette">{children}</div>
     </header>
+  );
+}
+
+/** What a quit or a replacing command would ask about now, in one short line ("1 queued change not
+ * saved"), with the full sentences as its title and accessible text (DEL-07-11 REQ-006). It renders
+ * with the session, and again whenever the run sheet's open editor changes. */
+function AtStakeNote() {
+  const { atStakeNote, subscribeEnteredWork } = useSessionProject();
+  const [, rerender] = useReducer((value: number) => value + 1, 0);
+  useEffect(() => subscribeEnteredWork(rerender), [subscribeEnteredWork]);
+  const note = atStakeNote();
+  if (!note) return null;
+  return (
+    <p className="shell-autosave-status shell-project-status shell-at-stake" data-testid="toolbar-save-not-kept" role="status" title={note.full}>
+      <span aria-hidden="true">{note.short}</span>
+      <span className="visually-hidden">{note.full}</span>
+    </p>
   );
 }

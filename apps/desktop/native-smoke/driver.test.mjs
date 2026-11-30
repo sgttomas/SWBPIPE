@@ -190,6 +190,16 @@ test("a blank create that failed ends the wait at once with its message; one tha
   const started = Date.now();
   await assert.rejects(hooks.awaitBlankProject(previous, 3000), { message: /^Blank create failed: Error: PROJECT-STORE-UNAVAILABLE; message="Blank create failed/ });
   assert.ok(Date.now() - started < 1000);
+  // New Blank's other endings that did not create it (PR 644, C) end the wait at once too.
+  for (const ending of [
+    "Not created: the model's hash could not be computed, so nothing was written. Choose New Blank again.",
+    "The create's reply could not be verified: PROJECT-PERSISTENCE-RESPONSE-INTEGRITY: the reply's hashes do not match what was written. The store may hold this write, as the new blank project \"Untitled\" (project:blank-local-x); this window did not open it and kept the working model."
+  ]) {
+    const refused = load({ shown: { "local-project-message": ending }, projectRows: [previous] });
+    const at = Date.now();
+    await assert.rejects(refused.hooks.awaitBlankProject(previous, 3000), { message: new RegExp(`^${ending.slice(0, 40).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`) });
+    assert.ok(Date.now() - at < 1000);
+  }
   const superseded = load({ shown: { "local-project-message": "Opened model document exact_pressure_authoring_model.json." }, projectRows: [previous] });
   await assert.rejects(superseded.hooks.awaitBlankProject(previous, 150),
     { message: `timed out after 150 ms waiting for blank project in the tree in place of ${previous}; message="Opened model document exact_pressure_authoring_model.json."; tree projects=["${previous}"]` });

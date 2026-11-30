@@ -112,14 +112,38 @@ This is the browser build, not the launched application.
 ## The launched app
 
 ```sh
-npm run walkthrough:native --workspace apps/desktop -- --build-only
-npm run walkthrough:native --workspace apps/desktop -- [--journey <names>] [--out <folder>] [--show-window]
+~/dev/chirality-t3/tools/t3_slot.sh npm run walkthrough:native --workspace apps/desktop -- --build-only [--release]
+~/dev/chirality-t3/tools/t3_slot.sh /usr/bin/lockf -k ~/dev/chirality-t3/scratch/swbpipe/launch.lock npm run walkthrough:native --workspace apps/desktop -- [--journey <names>] [--out <folder>] [--show-window]
 ```
 
 Run each under a host slot, as separate jobs, as the native-smoke runners are
 run. `--build-only` builds and binds the `native-smoke` build of the app, the
 same build and binding `native-smoke/evidence-journeys.mjs` uses, and launches
 nothing. A launch invocation builds nothing: anything stale refuses it by name.
+On the shared development host one launched application runs at a time, for
+every lane: a launch takes the slot, then the shared launch lock
+(`lockf -k ~/dev/chirality-t3/scratch/swbpipe/launch.lock`), then the
+worktree's build lock. A build-only run does not take the launch lock.
+
+**The console's screen.** Before a launch the runner reads whether the console
+session's screen is locked (`ioreg -n Root -d1 -a`, the key
+`CGSSessionScreenIsLocked`; it needs no permission) and says what it found in
+its first lines and in each journey's index entry (`screen_lock`). A locked
+screen draws no 3D view, so its pictures show the placeholder; the runner says
+"the console's screen is locked: the 3D view will not be captured" and goes on,
+since a set without the 3D view serves a change that is not about it. A journey
+that declares `needs_3d_view: true` (none does today) is refused while the
+screen is locked, before anything is launched. A state that cannot be read is
+said, and the launch goes on.
+
+**The build's profile.** `--build-only` builds the debug profile; `--build-only
+--release` builds the optimized profile a person's application is built in. A
+launch takes no profile: it runs the build that is bound, and every screen's
+`build` in the index says which profile that was (`profile`). The two differ
+in how long a person waits: the reference system's solve and the reopening of
+its saved project take seconds in the release profile and minutes in the debug
+profile. Judge waiting, and make a walkthrough for the interface review
+(DEL-07-06 VER-007), on the release profile.
 
 | Journey | No. | What a person meets |
 | --- | --- | --- |
@@ -130,9 +154,12 @@ nothing. A launch invocation builds nothing: anything stale refuses it by name.
 | `mixed-standing` | 26 | The friction-sliding modal-state model, opened as a model document (the committed request's `/model` member, placed as is), Run, the Results stage, the numerical health line and each case's health with its reason, the headline values, the support load summary, the displacement extremes and Key results with its support contact rows: each value with its case's numerical standing and the line above each summary. No value of this model is governed by its sensitive case, so no value among the checks-passed cases is given. |
 | `mixed-standing-one-way` | 27 | The same on the one-way-pressed modal-state model (the committed request's `/model` member), whose sensitive case governs the largest support force: the headline gives the value among the checks-passed cases beside it, as do the support load summary and the displacement extremes where that case governs. |
 | `prepared-project` | 24 | A model document placed in the throwaway home before launch, opened by File > Open Model Document…: the start other journeys build on. |
-| `refused-stored-run` | 25 | A local project store built before launch from SQL text (`fixtures/persistence/refused_stored_run/`), whose saved run's record binds its result rules at a revision this version does not read: File > Open Local Project…, the Project page with what it says of the run, the Results stage, File > Save Local Project and what the person is told. The index's `stored_runs` says whether the stored run's texts are still the placed ones in copies of the store the app wrote after the open and after the save. |
+| `save-and-reopen` | 30 | The demonstration model solved and saved as a local project, a blank project made, the saved project's row pressed on the Project page and what the window says at once, the reopened project and its Results stage, a bend's SIF typed in the Inspector and queued, Quit and what the prompt says of a change whose value must be entered again, Cancel, File > New Blank Project again and its prompt, answered Discard, File > Open Local Project…, a run sheet cell being typed and Quit's prompt, Cancel, File > Save Local Project and what the toolbar says beside the drafted row, Quit and the prompt, Cancel, the saved demonstration reopened (Discard gives up the drafted row), a node's Y queued after the save and what the toolbar says of it, Apply pressed with Quit asked at once (what the window asked first: while the apply runs, whether to keep waiting, a question that closes when the apply lands; then Quit asked again and the prompt naming the unsaved edits), Cancel. Each step's note reads only what its picture shows (the driver's `seenText`: rendered, not in a closed disclosure, inside the window and every clipping pane); a note read at a press, before its picture is made, says so. |
+| `save-and-reopen-reference` | 31 | Named alone: the same from the reference system fixture opened as a model document, for the time a solved project of its size takes to reopen. |
+| `guard-real-store` | 32 | Named alone: the unsaved-changes guard on the real store. The solved reference system saved as a local project and reopened from its row with its stored run, a proposal imported (offline intake) and saved while a node is selected, the project's row pressed with that proposal saved and still queued (the question asked, the store's records at that moment in the note) and Cancel, the queue cleared and saved empty, the same proposal imported again, and the project's row pressed: the question asked about the queued proposal, and Cancel keeps it. Then the reference document opened again over the stored id, a plan bound to the model's hash queued, and Quit asked with Save Local Project, then quit chosen: the storage conflict's Save as a new project withdraws the plan, the copy is saved, the window says why it did not quit, and the application stays open. The store is copied after the first save, when the saved proposal is asked about, after the empty save, after Cancel and after the copy, and each copy's records are counted after the launch (`stored_records` in the part record; a step that marks its copy carries the count in its note). |
+| `refused-stored-run` | 25 | A local project store built before launch from SQL text (`fixtures/persistence/refused_stored_run/`), whose saved run's record binds its result rules at a revision this version does not read: File > Open Most Recent Local Project, the Project page with what it says of the run, the Results stage, File > Save Local Project and what the person is told. The index's `stored_runs` says whether the stored run's texts are still the placed ones in copies of the store the app wrote after the open and after the save. |
 
-Without `--journey` the first three run, one launch each. `--show-window`, off
+Without `--journey` the first three in the table run, one launch each. `--show-window`, off
 by default, brings each launched window to the front for its run so that the
 3D view draws (below); without it the window is left where the system puts it. Files are in
 `native/`: `run.mjs` (the command), `driver.js` (the steps, in the app),
@@ -218,7 +245,7 @@ might not.
 ## The attended launch
 
 ```sh
-npm run walkthrough:native --workspace apps/desktop -- --attended [--journey <name>] [--limit-minutes N] [--hidden] [--attendant-on-screen <who>] --out <folder>
+~/dev/chirality-t3/tools/t3_slot.sh /usr/bin/lockf -k ~/dev/chirality-t3/scratch/swbpipe/launch.lock npm run walkthrough:native --workspace apps/desktop -- --attended [--journey <name>] [--limit-minutes N] [--hidden] [--attendant-on-screen <who>] --out <folder>
 ```
 
 **What it is for.** The journeys above cannot show the actual window: the 3D
@@ -450,6 +477,6 @@ saved states and runs. To add one:
    fold.
 4. **Run it alone**, after a build-only run at the same revision, each under a
    host slot:
-   `npm run walkthrough:native --workspace apps/desktop -- --journey <name> --out <folder>`.
+   `~/dev/chirality-t3/tools/t3_slot.sh /usr/bin/lockf -k ~/dev/chirality-t3/scratch/swbpipe/launch.lock npm run walkthrough:native --workspace apps/desktop -- --journey <name> --out <folder>`.
    Its screens join any already in that folder; only its own earlier screens
    are replaced.
