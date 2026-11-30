@@ -672,20 +672,26 @@ Use the status vocabulary exactly:
 **Nonlinear supports that share a direction.** Two or more nonlinear supports
 may act at one node in one direction, as a shoe with friction beside a guide, or
 the two gaps of a two-sided clearance. Each is solved and published on its own
-force: a sliding friction support carries its coefficient times its normal against
-its slip, the support that holds the pipe there carries the rest, and an open or
-released support carries zero. A friction support's starting state is where the
-solve begins looking: where the supports at a point have one admissible state,
-every start gives the same result; where they hold the pipe together at one
-position (a stop of zero clearance beside friction, or two friction supports both
-holding), the result is the same from every start too, but statics does not decide
-how they share the load, and the solve says so in the warning
-`NONLINEAR_SUPPORT_SHARES_NOT_DETERMINED`, with the range each share can take and
-the convention used for the published rows; each support's own range is on its
-reaction row. On a result with combinations the product's readers do not yet check
-that warning, so it is shown as supplied text. At such a node the loads are the
-solve's own and the product has not confirmed the support states there, so the
-case's numerical standing is short of checks passed.
+force: a sliding friction support carries its coefficient times its normal
+against its slip, the support that holds the pipe there carries the rest, and an
+open or released support carries zero. Every published support row meets its own
+support's law and the node balances: the product checks this after the solve on
+both routes, and a case that fails the check is refused, never published. From
+the ordinary start (a gap open, a one-way or lift-off support bearing, a
+friction support sticking), the arrangements the product is tested on solve:
+lines of two to six guides with or without friction, a rest with a hold-down, a
+line stop among guides, and shoes on rests. Another arrangement or another start
+may not end; it is then refused, with `NONLINEAR_SUPPORT_NONCONVERGENCE`, and is
+never published wrong. Where supports hold the pipe together at one position (a
+stop of zero clearance beside friction, or two friction supports both holding),
+statics does not decide how they share the load: the solve says so in the
+warning `NONLINEAR_SUPPORT_SHARES_NOT_DETERMINED`, which gives the ranges of the
+first three holders, says how many it does not list, and states the convention
+used for the published rows; each holder's own range is on its reaction row. On
+a result with combinations the product's readers do not yet check that warning,
+so it is shown as supplied text. At such a node the loads are the solve's own
+and the product has not confirmed the support states there, so the case's
+numerical standing is short of checks passed.
 
 Solver diagnostics should distinguish singular or invalid topology/restraints,
 numeric invalidity, conditioning, nonconvergence, unsupported solver settings,
