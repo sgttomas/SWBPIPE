@@ -91,7 +91,8 @@ describe("C4 family: every path keys by registration", () => {
     fireEvent.click(screen.getByTestId("unsaved-changes-save"));
     fireEvent.click(await screen.findByTestId("replace-project-save-as-new"));
     await waitFor(() => expect(g.answer(id)).toEqual({ requestId: id, proceed: false }));
-    expect(g.projectMessage()).toMatch(/the save withdrew queued batch batch:same-id, prepared on the old project's model; nothing was closed or replaced/);
+    // Said once the session has rendered the adopted copy (rule b: no claim of edits the copy does not have).
+    await waitFor(() => expect(g.projectMessage()).toMatch(/the save withdrew queued batch batch:same-id, prepared on the old project's model; nothing was closed or replaced/));
     // The copy carried the other three (the singles both, the unbound batch).
     expect(h.host.saves.at(-1)).toHaveLength(3);
   }, 30_000);
