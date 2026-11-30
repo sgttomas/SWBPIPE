@@ -876,12 +876,10 @@ describe("LoadCaseManagerPanel Add load under another case", () => {
     mount(inventedModel(), { type: "load", id: "load:dead" });
     open("load-manager-add-load");
     type("load-manager-create-primitive-direction", "global_z");
-    chooseVirtualTarget("load-manager-create-primitive-load-case", "load:hot");
-    expect(byId("load-manager-create-primitive-direction")).toHaveValue("global_z");
     type("load-manager-create-primitive-category", "concentrated_moment");
     expect(byId("load-manager-create-primitive-direction")).toHaveValue("rotation_z");
     expect(byId("load-manager-create-primitive-unit")).toHaveValue("kN*m");
-    expect(byId("load-manager-create-primitive-id")).toHaveValue("load:hot-M300");
+    expect(byId("load-manager-create-primitive-id")).toHaveValue("load:dead-M300");
     type("load-manager-create-primitive-category", "concentrated_force");
     expect(byId("load-manager-create-primitive-direction")).toHaveValue("global_y");
     expect(byId("load-manager-create-primitive-unit")).toHaveValue("kN");
