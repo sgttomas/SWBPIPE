@@ -137,6 +137,8 @@ pub struct GateCall {
     pub held: bool,
     pub laws: Vec<law::Law>,
     pub bounds: Vec<(String, Option<f64>)>,
+    /// Each node total the gate judged against: node, DOF token, value (`None` not formable).
+    pub totals: Vec<(String, &'static str, Option<f64>)>,
 }
 
 #[cfg(any(test, feature = "support-law-probe"))]
@@ -276,6 +278,11 @@ pub(crate) fn gate(formed: &Formed<'_>) -> Option<Diagnostic> {
             held: formed.held,
             laws: findings.iter().map(|x| x.law).collect(),
             bounds: case.supports.iter().map(|s| (s.id.to_string(), s.free_row_bound)).collect(),
+            totals: case
+                .totals
+                .iter()
+                .map(|t| (t.node.to_string(), t.dof.token(), match t.total { law::Total::Formed(v) => Some(v), law::Total::NotFormable => None }))
+                .collect(),
         })
     });
     let first = findings.first()?;

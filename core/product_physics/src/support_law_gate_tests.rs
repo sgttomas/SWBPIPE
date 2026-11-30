@@ -330,6 +330,19 @@ fn the_reviewer_s_wrong_shares_are_refused_and_right_shares_publish() {
     }
 }
 
+/// The stated bound of a free row as the case's integrity diagnostic publishes it:
+/// its `ProductEquilibriumReport` row's `target` times its `denominator`.
+fn published_row_bound(envelope: &Value, global_dof: usize) -> f64 {
+    let message = envelope["diagnostics"].as_array().unwrap().iter().find(|d| d["id"] == "diagnostic:numerical-integrity:case:c").expect("the integrity diagnostic")["message"].as_str().unwrap().to_string();
+    let report = &message[message.find("ProductEquilibriumReport {").expect("the equilibrium report")..];
+    let row = &report[report.find(&format!("ResidualRow {{ global_dof: {global_dof}, ")).expect("the row")..];
+    let field = |name: &str| -> f64 {
+        let at = row.find(&format!(" {name}: ")).unwrap() + name.len() + 3;
+        row[at..].split([',', ' ']).next().unwrap().parse().unwrap()
+    };
+    field("target") * field("denominator")
+}
+
 thread_local! {
     /// A value a test hands to its alteration (an `Alter` is a plain function).
     static HANDED: std::cell::Cell<f64> = const { std::cell::Cell::new(0.0) };
@@ -354,6 +367,8 @@ fn a_released_support_on_a_cancelling_free_row_is_judged_on_the_row_s_own_bound(
             assert_eq!(calls.len(), 1);
             assert!(calls[0].laws.is_empty(), "{label}: {:?}", calls[0]);
             let bound = calls[0].bounds.iter().find(|(id, _)| id == "support:gap").and_then(|(_, b)| *b).expect("the gap's DOF is a free row");
+            // The bound is the row the integrity report publishes: its target times its denominator.
+            assert_eq!(bound, published_row_bound(&envelope, 6), "{label}");
             let force = envelope["results"].as_array().unwrap().iter().find(|r| r["kind"] == REACTION && r["entity_ref"] == "support:gap").unwrap()["value"].as_f64().unwrap();
             assert!(force.abs() <= bound, "{label}: {force} within its row's bound {bound}");
             HANDED.with(|h| h.set(100.0 * bound));
@@ -515,4 +530,48 @@ mod held {
 #[test]
 fn the_producer_raises_the_module_s_code() {
     assert_eq!(crate::support_law_gate::CODE, CODE);
+}
+
+/// On a confirmed nonlinear case the rows are published from the confirmed
+/// state's certified reactions: the gate's node totals are those, bit for bit,
+/// so a lone support's total equals its published reaction (kd5's confirmed
+/// references, re-versioned as their own tests do).
+#[test]
+fn a_confirmed_case_is_judged_against_the_totals_its_rows_are_published_from() {
+    let mut checked = 0;
+    for request in [
+        include_str!("../../../validation/references/kd5_nonlinear/f1_request.json"),
+        include_str!("../../../validation/references/kd5_nonlinear/f1_explicit_request.json"),
+        include_str!("../../../validation/references/kd5_nonlinear/f2_request.json"),
+        include_str!("../../../validation/references/kd5_nonlinear/u1_request.json"),
+        include_str!("../../../validation/references/kd5_nonlinear/u1_rx_request.json"),
+    ] {
+        let mut doc: Value = serde_json::from_str(request).unwrap();
+        doc["model"]["schema_version"] = json!(crate::MODEL_SCHEMA_VERSION);
+        for mode in MODES {
+            let (envelope, calls) = solve_recorded(&doc, mode, None);
+            assert_eq!(envelope["status"]["mechanics"], "MECHANICS_SOLVED");
+            let rows = envelope["results"].as_array().unwrap();
+            for call in &calls {
+                assert!(call.laws.is_empty(), "{call:?}");
+                let confirmed = envelope["diagnostics"].as_array().unwrap().iter().any(|d| d["code"] == "NUMERICAL_INTEGRITY_CHECKS_PASSED" && d["affected_refs"].as_array().is_some_and(|r| r.iter().any(|x| x == call.case.as_str())));
+                if !confirmed {
+                    continue;
+                }
+                for (node, dof, total) in &call.totals {
+                    let support = doc["model"]["supports"].as_array().unwrap().iter()
+                        .filter(|s| s["node"] == node.as_str() && s["nonlinear"]["dof"].as_str().is_some_and(|d| d.eq_ignore_ascii_case(dof)))
+                        .map(|s| s["id"].as_str().unwrap().to_string()).collect::<Vec<_>>();
+                    if support.len() != 1 { continue; }
+                    let published = rows.iter().find(|r| r["kind"] == REACTION && r["entity_ref"] == support[0].as_str() && r["basis_ref"]["ref_id"] == call.case.as_str())
+                        .map(|r| r["value"].as_f64().unwrap());
+                    if let (Some(total), Some(published)) = (total, published) {
+                        assert_eq!(total.to_bits(), published.to_bits(), "{} {node} {dof}", call.case);
+                        checked += 1;
+                    }
+                }
+            }
+        }
+    }
+    assert!(checked > 0, "no confirmed lone support was checked");
 }
