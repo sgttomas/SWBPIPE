@@ -14,11 +14,8 @@ use open_pipe_stress_nonlinear_supports::{ActivationSense, SupportStateRecord};
 
 const MODES: [LinearSolveMode; 2] = [LinearSolveMode::DenseScrutiny, LinearSolveMode::SparseInteractive];
 const MU: f64 = 0.3;
-/// Measured at the repair (aarch64 macOS): loop 9.6e-8 (dense) and 3.6e-7
-/// (sparse); held 2.5e-8 and 8.7e-8. With the influence taken as a difference
-/// of load-sized reactions they were 8.4e-2, 3.2e-2, 1.3e-1 and 4.5e-2. The
-/// bound is about 28 times the largest repaired value, for another platform's
-/// rounding, and some 3000 times below the smallest unrepaired one.
+/// The stated tolerance for this law, relative to the capacity mu*N; the
+/// values measured when it was set are in the pull request's description.
 const BOUND: f64 = 1.0e-5;
 
 fn pipe(od: f64, wall: f64) -> FrameSection {

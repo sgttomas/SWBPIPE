@@ -12,10 +12,8 @@
 //! (OD 1.5 m, wall 0.7 m) from B to C; at C a one-way rest on UY bearing on a
 //! positive reaction and a friction shoe on UX, μ = 0.3, its normal derived
 //! from the rest. Loads at C: 1 MN down (−Y) and 0.5 MN along +X, so the shoe
-//! slides. Before the repair the acting force differed from μN by 1.8e-1
-//! relative (dense); after it, by 1.0e-8 (dense) and 3.7e-7 (sparse), on
-//! aarch64 macOS. The bound, 1e-5, leaves a factor of about 27 for another
-//! platform's rounding and is some 18000 times below the unrepaired value.
+//! slides. The bound, 1e-5 of μN, is the stated tolerance for this law; the
+//! values measured when it was set are in the pull request's description.
 
 use open_pipe_stress_product_physics::{run_linear_static_preview_value_with_mode, PreviewSolverMode};
 use serde_json::{json, Value};
