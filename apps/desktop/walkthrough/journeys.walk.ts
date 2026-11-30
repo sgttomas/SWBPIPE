@@ -882,3 +882,116 @@ test("12 hydrotest: a load case set up as a hydrostatic test through the forms (
   await journey.scrolled("issues", "The Issues drawer", 2, ISSUES);
   journey.finish();
 });
+
+test("13 loads choices: Add load moved to another case in its own case picker keeps what was entered", async ({ page }) => {
+  const journey = new Journey(page, 13, "loads-choices", "Loads choices: on the reference system, a force entered for RS-SUS in global Z, moved to RS-HYD in the form's own case picker, then queued: the direction, magnitude, unit and node the form holds and the queued load carries");
+  await openModel(page, REFERENCE);
+  const loads = page.getByTestId("load-case-manager");
+  await journey.step("entered", "Add load under RS-SUS: 714.125 N at node RS-210 in global Z", async () => {
+    await page.getByTestId("rail-stage-loads").click();
+    await loads.getByTestId("load-manager-case-load:RS-SUS").click();
+    await loads.getByTestId("load-manager-add-load").click();
+    await chooseVirtualTarget(loads, "load-manager-create-primitive-node", "node:RS-210");
+    await loads.getByTestId("load-manager-create-primitive-magnitude").fill("714.125");
+    await loads.getByTestId("load-manager-create-primitive-direction").selectOption("global_z");
+    await loads.getByTestId("load-manager-add-load-form").scrollIntoViewIfNeeded();
+  });
+  await journey.step("case-picked", "More opened and RS-HYD picked as the load's case: the direction, magnitude, unit and node the form then holds", async () => {
+    await loads.getByTestId("load-manager-create-primitive-more").locator(":scope > summary").click();
+    await chooseVirtualTarget(loads, "load-manager-create-primitive-load-case", "load:RS-HYD");
+    await loads.getByTestId("load-manager-add-load-form").scrollIntoViewIfNeeded();
+    return `direction ${await loads.getByTestId("load-manager-create-primitive-direction").inputValue()}`;
+  });
+  await journey.step("queued", "Queued, and shown in Review changes: the new load as queued", async () => {
+    const queue = loads.getByTestId("queue-create-primitive-intent");
+    await expect(queue).toBeEnabled({ timeout: 60000 });
+    await queue.click();
+    await openWorkspaceSection(page, "operations");
+    await expect(page.locator('[data-testid^="apply-intent-"]').first()).toBeVisible({ timeout: 60000 });
+    return (await page.locator('[data-testid^="operation-apply-row-"]').first().locator("small").textContent())?.trim() ?? "";
+  });
+  journey.finish();
+});
+
+// The reference system with two invented mechanics combinations first in its list, so that when the first is
+// deleted the page falls back to the second: Add term's operand and factor chosen under the first, then what the
+// form holds and what Queue offers once the first is gone from the model.
+function referenceWithTwoMechanicsCombinations(): unknown {
+  const model = structuredClone(REFERENCE) as unknown as { combinations?: unknown[] };
+  const mechanics = (id: string, label: string) => ({ id, label, basis: "mechanics", terms: [{ load_case: "load:RS-SUS", factor: 1 }], provenance: INVENTED });
+  model.combinations = [mechanics("combination:WALK-A", "WALK-A invented"), mechanics("combination:WALK-B", "WALK-B invented"), ...(model.combinations ?? [])];
+  return model;
+}
+
+test("14 loads choices: Add term's operand when its combination is removed from the model", async ({ page }) => {
+  const journey = new Journey(page, 14, "loads-term-operand", "Loads choices: on the reference system with two invented mechanics combinations, Add term's operand load:RS-OPE and factor 7.125 chosen under WALK-A; WALK-A deleted and applied; then what Add term holds and what Queue offers on the combination the page falls back to");
+  await openModel(page, referenceWithTwoMechanicsCombinations());
+  const loads = page.getByTestId("load-case-manager");
+  await journey.step("chosen", "Add term under WALK-A: operand load:RS-OPE and factor 7.125 chosen", async () => {
+    await page.getByTestId("rail-stage-loads").click();
+    await loads.getByTestId("load-manager-combination-select-combination:WALK-A").click();
+    await loads.getByTestId("load-manager-add-term").click();
+    await chooseVirtualTarget(loads, "load-manager-create-combination-term-load-case", "load:RS-OPE");
+    await loads.getByTestId("load-manager-create-combination-term-factor").fill("7.125");
+    await loads.getByTestId("load-manager-add-term-form").scrollIntoViewIfNeeded();
+  });
+  await journey.step("delete-queued", "WALK-A's delete queued, shown in Review changes", async () => {
+    const remove = loads.getByTestId("queue-delete-combination-intent");
+    await expect(remove).toBeEnabled({ timeout: 60000 });
+    await remove.click();
+    await openWorkspaceSection(page, "operations");
+    await expect(page.locator('[data-testid^="apply-intent-"]').first()).toBeVisible({ timeout: 60000 });
+  });
+  await journey.step("delete-applied", "Applied in Review changes: WALK-A is gone from the model", async () => {
+    const apply = page.locator('[data-testid^="apply-intent-"]').first();
+    await expect(apply).toBeEnabled();
+    await apply.click();
+    await expect(page.locator('[data-testid^="apply-intent-"]')).toHaveCount(0, { timeout: 60000 });
+  });
+  await journey.step("form-after-removal", "Add term opened again on the combination the page falls back to: its operand, its factor and Queue", async () => {
+    await page.getByTestId("rail-stage-loads").click();
+    await loads.getByTestId("load-manager-add-term").click();
+    await loads.getByTestId("load-manager-add-term-form").scrollIntoViewIfNeeded();
+    const operand = (await loads.getByTestId("load-manager-create-combination-term-load-case").locator(".virtual-target-picker-current").textContent())?.trim();
+    const factor = await loads.getByTestId("load-manager-create-combination-term-factor").inputValue();
+    const offered = await loads.getByTestId("queue-create-combination-term-intent").isEnabled();
+    return `combination ${(await loads.getByTestId("load-manager-create-combination-term-combination").locator(".virtual-target-picker-current").textContent())?.trim()}; operand ${operand}; factor ${factor}; Queue ${offered ? "offered" : "not offered"}`;
+  });
+  // Queue is pressed only where it is offered; where it is not, the form's own reason stays in the last picture.
+  await journey.step("queue-offered", "Queue as offered: where it is enabled, pressed, and Review changes shows the queued term; where it is not, the form says why", async () => {
+    const queue = loads.getByTestId("queue-create-combination-term-intent");
+    if (await queue.isEnabled()) {
+      await queue.click();
+      await openWorkspaceSection(page, "operations");
+      await expect(page.locator('[data-testid^="apply-intent-"]').first()).toBeVisible({ timeout: 60000 });
+      return `queued: ${(await page.locator('[data-testid^="operation-apply-row-"]').first().locator("small").textContent())?.trim()}`;
+    }
+    await loads.getByTestId("load-manager-create-combination-term-preview").scrollIntoViewIfNeeded();
+    return `not offered: ${(await loads.getByTestId("load-manager-create-combination-term-preview").textContent())?.trim()}`;
+  });
+  // Where Queue was not offered, the operand is chosen again (load:RS-SUS) and the term queued, so Review changes
+  // shows what the person chose; where a term was already queued, nothing more is done.
+  // WALK-B already has RS-SUS as a term: the picker shows it refused, with the reason (DEL-07-03 REQ-016).
+  await journey.step("repeat-refused", "Where Queue was not offered: load:RS-SUS, already a term of WALK-B, searched in the operand picker, and the form's own list of operands not offered, each with its reason", async () => {
+    if (await page.locator('[data-testid^="apply-intent-"]').count()) return "a term was already queued in the step before; nothing more is done";
+    await page.getByTestId("rail-stage-loads").click();
+    const picker = loads.getByTestId("load-manager-create-combination-term-load-case");
+    await picker.getByRole("combobox").fill("load:RS-SUS");
+    const option = picker.getByRole("option", { name: /load:RS-SUS$/ });
+    const refused = loads.getByTestId("load-manager-create-combination-term-refused");
+    await refused.scrollIntoViewIfNeeded();
+    return `option: ${(await option.isDisabled()) ? "disabled" : "enabled"}; the form says: ${(await refused.textContent())?.trim()}`;
+  });
+  await journey.step("operand-chosen-again", "Where Queue was not offered: load:RS-SAM, not a term of WALK-B, chosen as the operand, queued, and Review changes shows the queued term", async () => {
+    if (await page.locator('[data-testid^="apply-intent-"]').count()) return "a term was already queued in the step before; nothing more is done";
+    await page.getByTestId("rail-stage-loads").click();
+    await chooseVirtualTarget(loads, "load-manager-create-combination-term-load-case", "load:RS-SAM");
+    const queue = loads.getByTestId("queue-create-combination-term-intent");
+    await expect(queue).toBeEnabled();
+    await queue.click();
+    await openWorkspaceSection(page, "operations");
+    await expect(page.locator('[data-testid^="apply-intent-"]').first()).toBeVisible({ timeout: 60000 });
+    return `queued: ${(await page.locator('[data-testid^="operation-apply-row-"]').first().locator("small").textContent())?.trim()}`;
+  });
+  journey.finish();
+});

@@ -75,6 +75,54 @@ describe("Bend at this corner: offered on what a person can see, refused only by
     expect(queue).not.toHaveBeenCalled();
   });
 
+  // Round one of #649: the engine's findings belong to the model they were checked on, so a refusal and its
+  // remediation do not outlive it.
+  it("drops the engine's findings when the model changes", async () => {
+    const model = inventedModel();
+    model.nodes.find((node) => node.id === "node:D")!.position = { x: 9, y: 3 + 3 * Math.tan(1e-4), z: 0 };
+    const queue = vi.fn<(intent: EditorOperationIntent) => void>();
+    const element = (current: PreviewModel) => <DisplayUnitsProvider initialPreference="SI"><PropertyInspector model={current} selection={{ type: "node", id: "node:M" }} onQueueIntent={queue} /></DisplayUnitsProvider>;
+    const view = render(element(model));
+    const details = openLine("Bend at this corner");
+    const field = (label: string, value: string) => fireEvent.change(within(details).getByLabelText(label), { target: { value } });
+    field("Bend radius R value", "0.5"); field("Corner bend flexibility factor k", "1.5"); field("Corner bend source of k", "invented k source");
+    field("Geometry source reference", "invented geometry source"); field("Corner bend provenance", "invented provenance");
+    fireEvent.click(within(details).getByRole("button", { name: "Queue insert bend at corner" }));
+    await within(details).findByTestId("insert-bend-at-corner-engine-diagnostic-OP-BEND-CORNER-ANGLE-INVALID", {}, { timeout: 20_000 });
+    expect(within(details).getByRole("alert")).toHaveTextContent("Insert bend at corner was refused by the operation engine; nothing was queued.");
+    view.rerender(element(structuredClone(model)));
+    // The whole outcome: the findings, the form's alert and any notice (round two of #649, reader D).
+    expect(screen.queryByTestId("insert-bend-at-corner-engine-diagnostics")).toBeNull();
+    expect(within(line("Bend at this corner")).queryByRole("alert")).toBeNull();
+    expect(within(line("Bend at this corner")).queryByRole("status")).toBeNull();
+  });
+
+  it("does not show an outcome that arrives after the model changed", async () => {
+    const model = inventedModel();
+    model.nodes.find((node) => node.id === "node:D")!.position = { x: 9, y: 3 + 3 * Math.tan(1e-4), z: 0 };
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => { release = resolve; });
+    const engine = operations.validateModelOperation;
+    let answered = false;
+    vi.spyOn(operations, "validateModelOperation").mockImplementation(async (...args) => { const outcome = await engine(...args); answered = true; await held; return outcome; });
+    onTestFinished(() => { vi.restoreAllMocks(); });
+    const queue = vi.fn<(intent: EditorOperationIntent) => void>();
+    const element = (current: PreviewModel) => <DisplayUnitsProvider initialPreference="SI"><PropertyInspector model={current} selection={{ type: "node", id: "node:M" }} onQueueIntent={queue} /></DisplayUnitsProvider>;
+    const view = render(element(model));
+    const details = openLine("Bend at this corner");
+    const field = (label: string, value: string) => fireEvent.change(within(details).getByLabelText(label), { target: { value } });
+    field("Bend radius R value", "0.5"); field("Corner bend flexibility factor k", "1.5"); field("Corner bend source of k", "invented k source");
+    field("Geometry source reference", "invented geometry source"); field("Corner bend provenance", "invented provenance");
+    fireEvent.click(within(details).getByRole("button", { name: "Queue insert bend at corner" }));
+    await waitFor(() => expect(answered).toBe(true), { timeout: 20_000 });
+    view.rerender(element(structuredClone(model)));
+    await act(async () => release());
+    await waitFor(() => expect(within(line("Bend at this corner")).queryByRole("button", { name: "Queue insert bend at corner" })).toBeEnabled());
+    expect(screen.queryByTestId("insert-bend-at-corner-engine-diagnostics")).toBeNull();
+    expect(within(line("Bend at this corner")).queryByRole("alert")).toBeNull();
+    expect(queue).not.toHaveBeenCalled();
+  });
+
   it("shows the form closed, and an untouched form shows no error when it is opened", () => {
     mount({ type: "node", id: "node:C" });
     const form = screen.getByTestId("insert-bend-at-corner-form");

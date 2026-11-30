@@ -319,6 +319,37 @@ describe("the model check findings for a test case", () => {
     expect(screen.getByTestId("load-hydrostatic-test-needs-library-incomplete").textContent).toBe("The library-reference findings were not collected (the library index could not be read).");
   });
 
+  // The session's reason alone, with no claim about where what is shown comes from: the session can refresh
+  // part of a kept report (the library findings) under it.
+  it("says a later run of the checks did not complete, with the session's reason, wherever it shows a report or a refusal for the model as it stands", () => {
+    const model = structuredClone(FIXTURE);
+    const named = finding("LOAD_CASE_TEST_CONTENTS_UNSELECTED", [HYD]);
+    const later = "A later run of the model checks did not complete (the checks' worker stopped).";
+    const laterText = () => screen.queryByTestId("load-hydrostatic-test-needs-later-not-completed")?.textContent ?? null;
+    show(model, reportOf(model, { laterCheckNotCompleted: "the checks' worker stopped" }, [named]));
+    expect(laterText()).toBe(later);
+    expect(shownLines()).toEqual([lineOf(named)]);
+    cleanup();
+    show(model, reportOf(model, { solve: { kind: "refused", refusal: "request: invalid type" }, laterCheckNotCompleted: "the checks' worker stopped" }));
+    expect(laterText()).toBe(later);
+    expect(screen.getByTestId("load-hydrostatic-test-needs-not-checked").textContent).toBe("The model checks could not be read: request: invalid type");
+    cleanup();
+    show(model, reportOf(model, { solve: { kind: "unavailable", reason: "the operation engine is not loaded" }, laterCheckNotCompleted: "the checks' worker stopped" }));
+    expect(laterText()).toBe(later);
+    cleanup();
+    // An empty reason gives the sentence without empty parentheses (round one of #649, reader B).
+    show(model, reportOf(model, { laterCheckNotCompleted: "" }, [named]));
+    expect(laterText()).toBe("A later run of the model checks did not complete.");
+    cleanup();
+    // Never otherwise: a report without the reason, and a kept report for another model (the model has changed).
+    show(model, reportOf(model));
+    expect(laterText()).toBeNull();
+    cleanup();
+    show(model, reportOf(structuredClone(FIXTURE), { laterCheckNotCompleted: "the checks' worker stopped" }));
+    expect(screen.getByTestId("load-hydrostatic-test-needs-pending")).toBeInTheDocument();
+    expect(laterText()).toBeNull();
+  });
+
   it("says the checks could not be read, with the engine's refusal, for a contents key the solve refuses to parse", async () => {
     const model = structuredClone(FIXTURE);
     (caseOf(model, HYD) as { condition_use: unknown }).condition_use = { contents_density: 123 };

@@ -130,7 +130,8 @@ const isBlocking = (finding: Diagnostic) => finding.severity === "blocking" || f
 
 /** The model checks' findings that name this case, from a run of the checks on the model as it stands, each
  * with the engine's code and its own message, in the report's order. Beside them, what is true of the report:
- * whether it holds blocking findings, omitted findings, or could not be read. Nothing is judged or advised. */
+ * whether it holds blocking findings, omitted findings, or could not be read, and the session's reason when a later
+ * run of the checks did not complete. Nothing is judged or advised. */
 export function TestCaseNeeds({ model, caseId }: { model: PreviewModel; caseId: string }) {
   const checks = useOptionalModelChecks();
   const run = checks?.modelCheckRun ?? null;
@@ -150,10 +151,19 @@ export function TestCaseNeeds({ model, caseId }: { model: PreviewModel; caseId: 
       </section>
     );
   }
+  // The session keeps a report over a later run on the same model that did not complete, with its reason
+  // (laterCheckNotCompleted, as Issues shows it). The section gives the reason alone: the session can refresh
+  // part of a kept report (the library findings), so it says nothing of where what is shown comes from.
+  const later = run.laterCheckNotCompleted !== undefined ? (
+    <p role="status" data-testid="load-hydrostatic-test-needs-later-not-completed">
+      {run.laterCheckNotCompleted.trim() ? `A later run of the model checks did not complete (${run.laterCheckNotCompleted}).` : "A later run of the model checks did not complete."}
+    </p>
+  ) : null;
   if (run.solve.kind !== "checked") {
     return (
       <section aria-label="Model check findings for this case" data-testid="load-hydrostatic-test-needs">
         {heading}
+        {later}
         <p role="status" data-testid="load-hydrostatic-test-needs-not-checked">
           The model checks could not be read: {run.solve.kind === "refused" ? run.solve.refusal : run.solve.reason}
         </p>
@@ -171,6 +181,7 @@ export function TestCaseNeeds({ model, caseId }: { model: PreviewModel; caseId: 
   return (
     <section aria-label="Model check findings for this case" data-testid="load-hydrostatic-test-needs">
       {heading}
+      {later}
       {named.length === 0 && unread.length === 0 ? <p data-testid="load-hydrostatic-test-needs-none">No finding listed by the model checks names this case.</p> : null}
       {named.length ? <ul data-testid="load-hydrostatic-test-needs-list">{named.map(line)}</ul> : null}
       {unread.length ? (

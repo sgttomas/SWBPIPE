@@ -119,7 +119,12 @@ export function InsertBendAtCornerForm(props: RichFormProps & { node: string }) 
   // The operation engine's findings on the last Queue: a check the engine makes is made by the engine,
   // before queueing, and shown by its own code; nothing it refuses is queued.
   const [findings, setFindings] = useState<OperationOutcomeDiagnostic[]>([]);
-  async function submit() { setFindings([]); try {
+  // As the shared queue does: the whole outcome of a check (its alert, its notice and its findings) belongs to the
+  // model and the corner it was pressed on. It is dropped when either changes, and one arriving after is not shown.
+  useEffect(() => { setFindings([]); state.setError(""); state.setNotice(""); }, [model, node]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [pressedOn, setPressedOn] = useState<{ model: PreviewModel; node: string } | null>(null);
+  const outcomeShown = pressedOn !== null && pressedOn.model === model && pressedOn.node === node;
+  async function submit() { setFindings([]); setPressedOn({ model, node }); try {
     if (context.pipes.length !== 2) throw new Error("A corner joins exactly two pipes.");
     const radius = draft.radius as DraftRecord;
     const value = Number(radius.value);
@@ -161,7 +166,7 @@ export function InsertBendAtCornerForm(props: RichFormProps & { node: string }) 
       <TextField label="Corner bend provenance" value={draft.provenance} onChange={v => update("provenance", v)} />
       <p>Both pipes shorten to the tangent points and the arc, carrying your k, joins them; nothing is repartitioned. Remove supports, loads and regions on the corner or either pipe first.</p>
       <button type="button" onClick={() => void submit()}>Queue insert bend at corner</button>
-    </fieldset><QueueFeedback {...state} /><EngineFeedback error="" notice="" diagnostics={findings} testId="insert-bend-at-corner-engine" />
+    </fieldset>{outcomeShown ? <><QueueFeedback {...state} /><EngineFeedback error="" notice="" diagnostics={findings} testId="insert-bend-at-corner-engine" /></> : null}
   </section>;
 }
 
