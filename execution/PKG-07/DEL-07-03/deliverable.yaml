@@ -87,15 +87,15 @@ needs:
 - from: DEL-05-01
   when: Building the load manager
   condition: >-
-    The load engine resolves a case's condition use into ordinary loads before validation and,
-    for a document without a pressure contract, returns that resolution as a preview (on a document
-    with one the preview returns no case's resolution), generates a self-weight plan only from the selected pipes,
-    their sections and densities and an entered gravity, and reports a load that lacks a required
-    value as a finding. A case's hydrostatic test condition, with its held choice, is set and
+    On a document without a pressure contract the load engine resolves a case's condition use into
+    ordinary loads before validation and returns that resolution as a preview; on a document with
+    one the preview returns no case's resolution. The load engine generates a self-weight plan only
+    from the selected pipes, their sections and densities and an entered gravity, and reports a load
+    that lacks a required value as a finding. A case's hydrostatic test condition, with its held choice, is set and
     cleared by its own operations; on a document with a pressure contract the only condition use
     admitted is a test case's contents density, stated alone; and the solve's model checks report
-    each case-specific finding with its code, its message and references that give the case at its
-    code's case position. The checks do not report a finding for every input a test case lacks: a blocking
+    each finding with its code, its message and its references; for the codes the editor reads for
+    a case's role, the references give the case at that code's case position. The checks do not report a finding for every input a test case lacks: a blocking
     finding elsewhere can stop them before they judge the case, so the desktop shows the findings
     that name the case and says when the report holds blocking findings.
   gating: true
