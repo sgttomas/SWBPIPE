@@ -365,6 +365,10 @@ pub enum Fact {
     /// The case's moved ground of the support (absent where it does not move); read
     /// before the relative row, whose need it decides.
     Ground,
+    /// The moved ground as the exact route's load-state record publishes it (the
+    /// envelope's contract evidence, formed before the gate): a second statement of
+    /// the ground.
+    PublishedGround,
     /// The published displacement less the moved ground (where the case moves it).
     Relative,
     /// The support's own force row (a held-status solve: its action component).
@@ -390,11 +394,12 @@ pub enum Fact {
 }
 
 /// [`Fact`]'s every variant, once.
-pub const FACTS: [Fact; 15] = [
+pub const FACTS: [Fact; 16] = [
     Fact::State,
     Fact::Displacement,
     Fact::NodalDisplacement,
     Fact::Ground,
+    Fact::PublishedGround,
     Fact::Relative,
     Fact::Force,
     Fact::Component,
@@ -417,6 +422,7 @@ impl Fact {
             Self::NodalDisplacement => "node's displacement row",
             Self::Relative => "relative displacement row",
             Self::Ground => "moved ground",
+            Self::PublishedGround => "published ground motion",
             Self::Force => "force row",
             Self::Component => "action component at its DOF",
             Self::Normal => "friction normal row",
@@ -432,7 +438,7 @@ impl Fact {
     fn unit(self, dof: Dof) -> Unit {
         match self {
             Self::State | Self::Coefficient | Self::FreeRowReport => Unit::Code,
-            Self::Displacement | Self::NodalDisplacement | Self::Relative | Self::Ground | Self::Clearance => motion_unit(dof),
+            Self::Displacement | Self::NodalDisplacement | Self::Relative | Self::Ground | Self::PublishedGround | Self::Clearance => motion_unit(dof),
             Self::Force | Self::Component | Self::RowBound | Self::Total => force_unit(dof),
             Self::Normal | Self::EnteredNormal | Self::SourceComponent => Unit::Newton,
         }
@@ -471,6 +477,12 @@ pub fn need(fact: Fact, s: &Support<'_>, held: bool) -> Need {
         // displacement less the ground).
         Fact::Relative => required(!held && s.ground != Read::Absent),
         Fact::Ground => Need::Optional,
+        // Where the route publishes the ground, it is published for a moved one.
+        Fact::PublishedGround => match (s.ground_published, s.ground) {
+            (false, _) => Need::NotRead,
+            (true, Read::Absent) => Need::Optional,
+            (true, _) => Need::Required,
+        },
         Fact::Force => required(!s.withheld),
         Fact::Component => required(!s.withheld && !held),
         Fact::Normal => match (s.kind, held) {
@@ -506,6 +518,7 @@ pub fn need_of_case(fact: Fact, held: bool) -> Need {
         | Fact::NodalDisplacement
         | Fact::Relative
         | Fact::Ground
+        | Fact::PublishedGround
         | Fact::Force
         | Fact::Component
         | Fact::Normal
@@ -548,6 +561,7 @@ pub fn free_row_total(fact: Fact, state: State, free_row: bool, holder: bool) ->
         | Fact::Displacement
         | Fact::NodalDisplacement
         | Fact::Ground
+        | Fact::PublishedGround
         | Fact::Relative
         | Fact::Normal
         | Fact::Coefficient
@@ -570,7 +584,7 @@ pub fn restates(fact: Fact, s: &Support<'_>, held: bool) -> Option<Law> {
         Fact::Component => read.then_some(Law::ForceRowsDisagree),
         // The node's row, and the relative row with the moved ground, restate the
         // displacement row.
-        Fact::NodalDisplacement | Fact::Relative => read.then_some(Law::DisplacementRowsDisagree),
+        Fact::NodalDisplacement | Fact::Relative | Fact::PublishedGround => read.then_some(Law::DisplacementRowsDisagree),
         // The published normal restates the entered normal, the linear source's
         // published component, or the bearing source's published force.
         Fact::Normal => match s.kind {
@@ -628,6 +642,10 @@ pub struct Support<'a> {
     pub relative: Read,
     /// The case's moved ground, mm or rad; absent where the case does not move it.
     pub ground: Read,
+    /// The route publishes the moved grounds (the exact route's load-state record).
+    pub ground_published: bool,
+    /// The moved ground as that record publishes it, mm or rad.
+    pub published_ground: Read,
     /// Own force as published, support on pipe, N or N·m.
     pub force: Read,
     /// The route withholds the support's force rows: its force is not judged as a row.
@@ -655,6 +673,7 @@ impl Support<'_> {
             Fact::NodalDisplacement => self.nodal,
             Fact::Relative => self.relative,
             Fact::Ground => self.ground,
+            Fact::PublishedGround => self.published_ground,
             Fact::Force => self.force,
             Fact::Component => self.component,
             Fact::Normal => self.normal,
@@ -686,6 +705,7 @@ impl Support<'_> {
             Fact::NodalDisplacement => Some(&mut self.nodal),
             Fact::Relative => Some(&mut self.relative),
             Fact::Ground => Some(&mut self.ground),
+            Fact::PublishedGround => Some(&mut self.published_ground),
             Fact::Force => Some(&mut self.force),
             Fact::Component => Some(&mut self.component),
             Fact::Normal => Some(&mut self.normal),
@@ -924,7 +944,7 @@ impl Law {
             Self::ForceRowsDisagree => "every published row of a support's own force states the same force",
             Self::TotalNotFormable => "a group's reaction total can be formed",
             Self::RowOutOfPlace => "a support publishes only rows its kind has, at its degree of freedom",
-            Self::DisplacementRowsDisagree => "every row of a support's displacement states the same displacement",
+            Self::DisplacementRowsDisagree => "every published statement of a support's motion states the same motion",
             Self::FrictionWithoutBearingNormal => "a sticking or sliding support's normal source is published active",
         }
     }
@@ -1083,6 +1103,8 @@ struct Judged<'s, 'a> {
     /// The node's row (an ordinary solve), and the relative row with its ground.
     nodal: Option<f64>,
     relative: Option<(f64, f64)>,
+    ground: Option<f64>,
+    published_ground: Option<f64>,
     /// `None` where the route withholds the force.
     force: Option<f64>,
     /// `None` where it is not read (withheld, or a held-status solve's force).
@@ -1153,7 +1175,7 @@ pub fn check<'a>(case: &Case<'a>) -> Vec<Finding<'a>> {
         };
         let normal = value(Fact::Normal).or(if case.held { value(Fact::EnteredNormal) } else { None });
         let relative_row = relative.zip(ground);
-        judged.push(Some(Judged { s, state, delta, displacement, nodal: value(Fact::NodalDisplacement), relative: relative_row, force: value(Fact::Force), component: value(Fact::Component), normal, bound: value(Fact::RowBound) }));
+        judged.push(Some(Judged { s, state, delta, displacement, nodal: value(Fact::NodalDisplacement), relative: relative_row, ground, published_ground: value(Fact::PublishedGround), force: value(Fact::Force), component: value(Fact::Component), normal, bound: value(Fact::RowBound) }));
     }
     // The scale: the published rows', each capacity and each clearance (obtained).
     let mut scale = case.scale;
@@ -1164,6 +1186,24 @@ pub fn check<'a>(case: &Case<'a>) -> Vec<Finding<'a>> {
             _ => {}
         }
     }
+    // A withheld support's share of its group's total, where it is the group's only
+    // member published active or sticking: the total less every other member's
+    // determined share (a released member's 0, a slipped slider's point opposing its
+    // slip); `None` where another member holds, or a share or the total is unknown.
+    let withheld_share = |at: usize| -> Option<f64> {
+        let s = &case.supports[at];
+        let total = case.totals.iter().find(|t| t.node == s.node && t.dof == s.dof)?.total.one().filter(|v| v.is_finite())?;
+        let mut others = 0.0;
+        for (other, j) in case.supports.iter().zip(&judged).enumerate().filter(|(i, (o, _))| *i != at && o.node == s.node && o.dof == s.dof).map(|(_, x)| x) {
+            let j = j.as_ref()?;
+            others += match (j.state, other.kind) {
+                (State::Inactive, _) => 0.0,
+                (State::Sliding, Kind::Friction { coefficient: Read::One(mu), .. }) if j.delta != 0.0 => -capacity(mu, j.normal?).copysign(j.delta),
+                _ => return None,
+            };
+        }
+        Some(total - others)
+    };
     for j in judged.iter().flatten() {
         let s = j.s;
         let subject = Subject::Support { id: s.id, kind: s.kind, dof: s.dof, node: s.node };
@@ -1205,6 +1245,13 @@ pub fn check<'a>(case: &Case<'a>) -> Vec<Finding<'a>> {
         if let Some(nodal) = j.nodal {
             if !((nodal - j.displacement).abs() <= tu) {
                 push(Law::DisplacementRowsDisagree, Quantity::Fact(Fact::NodalDisplacement), nodal, Bound::Value(j.displacement), tu, motion_unit(s.dof));
+            }
+        }
+        if let Some(published) = j.published_ground {
+            match j.ground {
+                Some(ground) if (published - ground).abs() <= tu => {}
+                Some(ground) => push(Law::DisplacementRowsDisagree, Quantity::Fact(Fact::PublishedGround), published, Bound::Value(ground), tu, motion_unit(s.dof)),
+                None => push(Law::DisplacementRowsDisagree, Quantity::Fact(Fact::PublishedGround), published, Bound::Codes("no moved ground"), tu, motion_unit(s.dof)),
             }
         }
         if let Some((relative, ground)) = j.relative {
@@ -1280,14 +1327,25 @@ pub fn check<'a>(case: &Case<'a>) -> Vec<Finding<'a>> {
                                     Kind::OneWay(sense) | Kind::LiftOff(sense) => Some(sense.sigma()),
                                     Kind::Gap { .. } | Kind::Friction { .. } => None,
                                 };
-                                let expected = match (sigma_s, src.state, src.force) {
+                                // The source's force: its own row, or where the route
+                                // withholds it, its share of its group's total when it is
+                                // the group's only holder (round two, Agent 0's rule).
+                                let force = src.force.or_else(|| withheld_share(at));
+                                let expected = match (sigma_s, src.state, force) {
                                     (Some(_), State::Inactive, _) => Some(0.0),
                                     (Some(sg), State::Active, Some(f)) => Some((sg * f).max(0.0)),
+                                    // A withheld source beside another holder: its share is
+                                    // not determined; its state and its group's feasibility
+                                    // are judged (REQ-014's stated limit).
                                     _ => None,
                                 };
                                 if let (Some(n), Some(e)) = (j.normal, expected) {
-                                    if !((n - e).abs() <= tol_normal) {
-                                        push(Law::NormalNotSourceForce, Quantity::Normal, n, Bound::Value(e), tol_normal, Unit::Newton);
+                                    // The tolerance of the force it is compared with: the
+                                    // source's own (a fixed DOF), or its group's total.
+                                    let te = if src.force.is_some() { tol_normal } else { tolerance(&scale, Fact::Total, src.s.dof, false, None) };
+                                    let te = te.max(tol_normal);
+                                    if !((n - e).abs() <= te) {
+                                        push(Law::NormalNotSourceForce, Quantity::Normal, n, Bound::Value(e), te, Unit::Newton);
                                     }
                                 }
                             }

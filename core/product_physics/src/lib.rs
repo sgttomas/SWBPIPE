@@ -7868,6 +7868,16 @@ fn solve_prepared_load_case(
             .as_ref()
             .and_then(|solve| solve.iterations.last())
             .map(|iteration| iteration.product_equilibrium.rows.iter().map(|row| (row.global_dof, row.target * row.denominator)).collect());
+        // The moved grounds the load-state record publishes (formed above).
+        let ground_evidence: Option<Vec<(String, f64)>> = load_state_evidence.as_ref().map(|record| {
+            record["support_components"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter(|c| c["law_kind"] == "nonlinear_ground")
+                .map(|c| (c["support_id"].as_str().unwrap_or_default().to_string(), c["prescribed_value"].as_f64().unwrap_or(f64::NAN)))
+                .collect()
+        });
         let formed = support_law_gate::Formed {
             model,
             built,
@@ -7881,6 +7891,7 @@ fn solve_prepared_load_case(
             held_named: &held_named,
             held_states: &held_states,
             grounds: &ground_motion,
+            ground_evidence: ground_evidence.as_deref(),
             free_rows: free_rows.as_deref(),
         };
         if let Some(refusal) = support_law_gate::gate(&formed) {

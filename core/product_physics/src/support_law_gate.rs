@@ -95,8 +95,11 @@ pub(crate) struct Formed<'a> {
     /// A held-status solve's published held state of each support (its held-status
     /// record); a held solve publishes no state row.
     pub held_states: &'a [(String, law::State)],
-    /// The case's moved grounds by support, SI (m or rad).
+    /// The case's moved grounds by support, SI (m or rad): the model's input.
     pub grounds: &'a [(String, f64)],
+    /// The moved grounds the exact route's load-state record publishes, by support,
+    /// SI; `None` where the route publishes no such record (formed before the gate).
+    pub ground_evidence: Option<&'a [(String, f64)]>,
     /// Each free row of the final solve's free-row equilibrium report
     /// (`ProductEquilibriumReport`): its global DOF and its stated bound, the
     /// row's `target` times its `denominator`, as the report states them; `None`
@@ -173,6 +176,9 @@ pub(crate) const INPUT_CLEARANCE: &str = "support_law_input_clearance";
 pub(crate) const INPUT_COEFFICIENT: &str = "support_law_input_friction_coefficient";
 pub(crate) const INPUT_ENTERED_NORMAL: &str = "support_law_input_entered_normal";
 pub(crate) const INPUT_GROUND: &str = "support_law_input_moved_ground";
+/// The moved ground as the exact route's load-state record publishes it (contract
+/// evidence, `support_components` of law `nonlinear_ground`), entered as a row.
+pub(crate) const PUBLISHED_GROUND: &str = "support_law_published_ground_motion";
 pub(crate) const INPUT_ROW_BOUND: &str = "support_law_input_free_row_bound";
 pub(crate) const INPUT_HELD_STATE: &str = "support_law_input_held_state_code";
 pub(crate) const INPUT_FREE_ROW_REPORT: &str = "support_law_input_free_row_report";
@@ -230,6 +236,7 @@ fn source(fact: law::Fact, p: &Placed<'_>, held: bool, case_id: &str, rigid: boo
         Fact::NodalDisplacement => rows(std::slice::from_ref(&NODAL[p.slot]), p.node.to_string()),
         Fact::Relative => rows(&[RELATIVE], id),
         Fact::Ground => rows(&[INPUT_GROUND], id),
+        Fact::PublishedGround => rows(&[PUBLISHED_GROUND], id),
         Fact::Force if held => Some(Source::Rows { kinds: &[COMPONENT], entity: id, component: Some(COMPONENTS[p.slot]) }),
         Fact::Force => rows(&[REACTION], id),
         Fact::Component => Some(Source::Rows { kinds: &[COMPONENT], entity: id, component: Some(COMPONENTS[p.slot]) }),
@@ -261,8 +268,9 @@ fn read(judged: &[Cow<'_, ResultItem>], reactions: &[f64], source: Option<&Sourc
 }
 
 /// A published row of a nonlinear support's kind, or a component of a nonlinear
-/// support, as the law module's [`law::Row`]; `None` for any other row.
-fn published_row<'r>(row: &'r ResultItem, nonlinear: &HashSet<&str>) -> Option<law::Row<'r>> {
+/// support or of an id that is no support of the model, as the law module's
+/// [`law::Row`]; `None` for any other row (a linear support's component).
+fn published_row<'r>(row: &'r ResultItem, nonlinear: &HashSet<&str>, model: &HashSet<&str>) -> Option<law::Row<'r>> {
     let location = || row.metadata.as_ref().and_then(|m| law::Dof::parse(&m.location));
     let (kind, dof) = match row.kind.as_str() {
         STATE => (law::RowKind::State, location()),
@@ -271,7 +279,7 @@ fn published_row<'r>(row: &'r ResultItem, nonlinear: &HashSet<&str>) -> Option<l
         REACTION => (law::RowKind::Reaction, location()),
         NORMAL_INPUT => (law::RowKind::NormalInput, location()),
         NORMAL_DERIVED => (law::RowKind::NormalDerived, location()),
-        COMPONENT if nonlinear.contains(row.entity_ref.as_str()) => (
+        COMPONENT if nonlinear.contains(row.entity_ref.as_str()) || !model.contains(row.entity_ref.as_str()) => (
             law::RowKind::Component,
             row.metadata.as_ref().and_then(|m| COMPONENTS.iter().position(|c| *c == m.component)).map(|slot| law_dof(FRAME_DOFS[slot])),
         ),
@@ -336,6 +344,9 @@ pub(crate) fn gate(formed: &Formed<'_>) -> Option<Diagnostic> {
         }
         for (_, ground) in formed.grounds.iter().filter(|(g, _)| g == id) {
             input(INPUT_GROUND, ground * motion);
+        }
+        for (_, ground) in formed.ground_evidence.unwrap_or(&[]).iter().filter(|(g, _)| g == id) {
+            input(PUBLISHED_GROUND, ground * motion);
         }
         for (_, bound) in formed.free_rows.unwrap_or(&[]).iter().filter(|(dof, _)| *dof == p.global) {
             input(INPUT_ROW_BOUND, *bound);
@@ -403,6 +414,8 @@ pub(crate) fn gate(formed: &Formed<'_>) -> Option<Diagnostic> {
             nodal: fact(law::Fact::NodalDisplacement, p),
             relative: fact(law::Fact::Relative, p),
             ground: fact(law::Fact::Ground, p),
+            ground_published: formed.ground_evidence.is_some(),
+            published_ground: fact(law::Fact::PublishedGround, p),
             force: fact(law::Fact::Force, p),
             withheld: withheld.contains(id),
             component: fact(law::Fact::Component, p),
@@ -421,7 +434,8 @@ pub(crate) fn gate(formed: &Formed<'_>) -> Option<Diagnostic> {
         totals.push(law::NodeTotal { node: p.node, dof, total: fact(law::Fact::Total, p) });
     }
     let nonlinear: HashSet<&str> = placed.iter().map(|p| p.support.support_id.as_str()).collect();
-    let rows: Vec<law::Row<'_>> = judged.iter().filter_map(|r| published_row(r, &nonlinear)).collect();
+    let model_supports: HashSet<&str> = formed.model.supports.iter().map(|s| s.id.as_str()).collect();
+    let rows: Vec<law::Row<'_>> = judged.iter().filter_map(|r| published_row(r, &nonlinear, &model_supports)).collect();
     // The case's free-row report, read as every other fact (any support places it).
     let free_row_report = placed.first().map_or(law::Read::Absent, |p| fact(law::Fact::FreeRowReport, p));
     let case = law::Case { id: formed.case_id, held: formed.held, supports, totals, scale, rows, free_row_report };

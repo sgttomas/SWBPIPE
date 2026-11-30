@@ -761,10 +761,13 @@ mod table {
             }
         }
         for route in ROUTES {
-            let missing: Vec<Fact> = FACTS.into_iter().filter(|f| !refused.contains(&(format!("{route:?}"), *f))).collect();
+            // The pressure-free route publishes no load-state record, so no published
+            // ground motion (the exact route's, formed before the gate).
+            let on_route = |f: &Fact| !(route == Route::PressureFree && *f == Fact::PublishedGround);
+            let missing: Vec<Fact> = FACTS.into_iter().filter(on_route).filter(|f| !refused.contains(&(format!("{route:?}"), *f))).collect();
             assert!(missing.is_empty(), "{route:?}: facts the gate never refused: {missing:?}");
             assert!(relative.contains(&format!("{route:?}")), "{route:?}: no moved-ground case's relative row");
-            for fact in [Fact::Component, Fact::NodalDisplacement, Fact::Relative, Fact::Normal] {
+            for fact in [Fact::Component, Fact::NodalDisplacement, Fact::Relative, Fact::PublishedGround, Fact::Normal].into_iter().filter(on_route) {
                 assert!(pairs.contains(&(format!("{route:?}"), fact)), "{route:?}: {fact:?} never made to disagree");
             }
         }
@@ -824,6 +827,38 @@ mod table {
             assert!(calls[0].laws.is_empty());
             let altered = solve_altering(&doc, mode, "case:c", false, |rows, _| set(rows, STATE, "support:rest", 0.0));
             assert!(altered[0].laws.contains(&Law::FrictionWithoutBearingNormal), "{:?}", altered[0].laws);
+            // The source alone holds its group (the hold-down is released): the normal
+            // is compared with the group's total, 10,000 N, and a false one refused.
+            let normal = envelope["results"].as_array().unwrap().iter().find(|r| r["kind"] == NORMAL_DERIVED && r["entity_ref"] == "support:shoe").unwrap()["value"].as_f64().unwrap();
+            assert_eq!(normal, 10000.0);
+            let altered = solve_altering(&doc, mode, "case:c", false, |rows, _| set(rows, NORMAL_DERIVED, "support:shoe", 10100.0));
+            assert_eq!(altered[0].laws, [Law::NormalNotSourceForce], "a false normal beside a withheld source");
+        }
+    }
+
+    /// The second arrangement of the four solves counted (the 646 reviewer's group
+    /// with a second stop, re-entered here): a sliding shoe on UY whose normal is a
+    /// lift-off's on UZ, that lift-off the only holder beside a released rest, and two
+    /// opposed open gaps on UY; the lift-off's force withheld. Published; its normal
+    /// compared with the group's total (5,000 N); a false normal refused.
+    #[test]
+    fn round_two_a_withheld_bearing_source_beside_a_released_rest_is_compared() {
+        let friction = nonlinear("support:friction", json!({"behavior": "friction", "dof": "UY", "initial_state": "sliding", "friction_coefficient": q(0.5, "1"),
+            "normal_reaction_source": {"support_ref": "support:hold-down", "dof": "UZ"}}));
+        let doc = document(
+            Route::PressureFree,
+            vec![one_way("support:rest", "UZ", "positive", "active"), lift_off("support:hold-down", "UZ", "negative", "inactive"),
+                gap("support:pos", "UY", "positive", 0.001953125), gap("support:neg", "UY", "negative", 0.001953125), friction],
+            &[("y", 6000.0), ("z", 5000.0)],
+        );
+        for mode in MODES {
+            let (envelope, calls) = solve_recorded(&doc, mode, None);
+            assert_published(&envelope, "group with a second stop");
+            assert!(calls[0].laws.is_empty());
+            let normal = envelope["results"].as_array().unwrap().iter().find(|r| r["kind"] == NORMAL_DERIVED && r["entity_ref"] == "support:friction").unwrap()["value"].as_f64().unwrap();
+            assert_eq!(normal, 5000.0);
+            let altered = solve_altering(&doc, mode, "case:c", false, |rows, _| set(rows, NORMAL_DERIVED, "support:friction", 5100.0));
+            assert!(altered[0].laws.contains(&Law::NormalNotSourceForce), "{:?}", altered[0].laws);
         }
     }
 
@@ -840,7 +875,12 @@ mod table {
             assert_eq!(envelope["status"]["mechanics"], "MECHANICS_SOLVED");
             assert!(calls[0].laws.is_empty());
             type Edit = fn(&mut Vec<ResultItem>);
-            let edits: [(&str, Edit); 5] = [
+            let edits: [(&str, Edit); 6] = [
+                ("a component naming a support the model does not have", |rows| {
+                    let mut row = rows.iter().find(|r| r.kind == "support_reaction_component_v2" && r.entity_ref == "support:rest").unwrap().clone();
+                    row.entity_ref = "support:ghost".to_string();
+                    rows.push(row);
+                }),
                 ("a force on an axis it does not have", |rows| set_component(rows, "support:rest", "Fx", 1.0)),
                 ("a normal row of a one-way support", |rows| {
                     let mut row = rows.iter().find(|r| r.kind == STATE && r.entity_ref == "support:rest").unwrap().clone();
@@ -869,3 +909,4 @@ mod table {
         }
     }
 }
+

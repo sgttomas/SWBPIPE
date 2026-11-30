@@ -39,6 +39,8 @@ fn support<'a>(id: &'a str, kind: Kind<'a>, state: State, delta: f64, force: Opt
         nodal: Read::One(delta),
         relative: Read::Absent,
         ground: Read::Absent,
+        ground_published: false,
+        published_ground: Read::Absent,
         force,
         withheld,
         component,
@@ -777,6 +779,7 @@ fn round_two_every_fact_absent_or_not_finite_is_a_finding() {
                         // absolute row the slip plus the ground.
                         let delta = s.displacement.one().unwrap();
                         s.ground = Read::One(0.25);
+                        (s.ground_published, s.published_ground) = (true, Read::One(0.25));
                         s.displacement = Read::One(delta + 0.25);
                         s.nodal = s.displacement;
                         s.relative = if held { Read::Absent } else { Read::One(delta) };
@@ -835,7 +838,7 @@ fn round_two_every_fact_absent_or_not_finite_is_a_finding() {
     let missing: Vec<Fact> = FACTS.into_iter().filter(|f| !refused.contains(f)).collect();
     assert!(missing.is_empty(), "facts no kind reads or no fault refuses: {missing:?}");
     // Every fact that restates another was made to disagree in some shape.
-    assert_eq!(pairs, [Fact::Component, Fact::NodalDisplacement, Fact::Relative, Fact::Normal].into_iter().collect(), "redundant statements exercised");
+    assert_eq!(pairs, [Fact::Component, Fact::NodalDisplacement, Fact::Relative, Fact::PublishedGround, Fact::Normal].into_iter().collect(), "redundant statements exercised");
 }
 
 /// Round two, D1: the declared column (is this fact a free row's total) for every
@@ -916,4 +919,33 @@ fn round_two_a_row_where_it_does_not_belong_is_a_finding() {
     assert_eq!(findings.iter().map(|f| f.law).collect::<Vec<_>>(), [Law::RowOutOfPlace]);
     assert_eq!(references("case:c", &findings), ["case:c", "nobody"]);
     assert!(message("case:c", &findings[0], 0).contains("nobody, which is no nonlinear support of the case, is named by a row"), "{}", message("case:c", &findings[0], 0));
+}
+
+/// Round two, Agent 0's rule for a derived normal whose bearing source's force the
+/// route withholds: where the source is its group's only member published active
+/// or sticking, its share is the group's total less the others' determined shares
+/// (a released member's 0, a slipped slider's point), and the normal is compared
+/// with it; where another member also holds, the share is not determined and only
+/// the source's state and the group's feasibility are judged (REQ-014's limit).
+#[test]
+fn round_two_a_withheld_source_s_share_is_its_group_total_where_it_alone_holds() {
+    let at_uy = |s: Support<'static>| Support { dof: Dof::Uy, ..s };
+    let source = at_uy(support("rest", UP, State::Active, 0.0, None));
+    let open = at_uy(support("open", GAP_UP, State::Inactive, 0.0, None));
+    let shoe = |n: f64| Support { dof: Dof::Uz, ..friction("shoe", Normal::Bearing("rest"), n, State::Sticking, 0.0, Some(0.0)) };
+    let group = |supports, total| laws(&with_total(case(supports), Read::One(total)));
+    // The only holder beside a released gap: its share is the total, 500 N.
+    assert_eq!(group(vec![shoe(500.0), source.clone(), open.clone()], 500.0), Vec::<Law>::new());
+    assert_eq!(group(vec![shoe(500.0 + 0.5 * TOL_F), source.clone(), open.clone()], 500.0), Vec::<Law>::new());
+    assert_eq!(group(vec![shoe(600.0), source.clone(), open.clone()], 500.0), [Law::NormalNotSourceForce]);
+    // Beside a slipped slider (capacity 30 N, slip +): the share is 500 + 30.
+    let slider = Support { normal: Read::One(100.0), ..at_uy(friction("slider", Normal::Entered(Read::One(100.0)), 100.0, State::Sliding, 0.4, None)) };
+    assert_eq!(group(vec![shoe(530.0), source.clone(), slider.clone()], 500.0), Vec::<Law>::new());
+    assert_eq!(group(vec![shoe(500.0), source.clone(), slider], 500.0), [Law::NormalNotSourceForce]);
+    // Beside another holder the share is not determined: not compared, but the
+    // source's state is judged.
+    let other = at_uy(support("rest-2", UP, State::Active, 0.0, None));
+    assert_eq!(group(vec![shoe(600.0), source.clone(), other.clone()], 500.0), Vec::<Law>::new());
+    let released = Support { state: code(State::Inactive), ..source };
+    assert_eq!(group(vec![shoe(600.0), released, other], 500.0), [Law::FrictionWithoutBearingNormal, Law::NormalNotSourceForce]);
 }
