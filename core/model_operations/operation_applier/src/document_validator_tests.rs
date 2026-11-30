@@ -433,6 +433,10 @@ fn id_findings(document: &Value) -> Vec<(String, String, Vec<String>)> {
         .collect()
 }
 
+fn id_paths(document: &Value) -> Vec<String> {
+    id_findings(document).into_iter().map(|item| item.0).collect()
+}
+
 /// The two reproduced cases: a padded id beside its unpadded twin. Each is
 /// refused at the padded record, the message quotes the id so its white space
 /// shows, and the twin itself is not named.
@@ -446,7 +450,7 @@ fn a_padded_id_beside_its_twin_is_refused() {
         id_findings(&node),
         vec![(
             "nodes[3].id".to_string(),
-            "nodes[3].id \"node:N-2 \" has leading or trailing white space; an id is written without it, because operations read every reference with surrounding white space removed and would take it for \"node:N-2\".".to_string(),
+            "nodes[3].id \"node:N-2 \" has leading or trailing white space; an id is written without it, because parts of the operation engine read a reference with it removed and would take this one for \"node:N-2\".".to_string(),
             vec!["node:N-2 ".to_string()],
         )]
     );
@@ -463,9 +467,53 @@ fn a_padded_id_beside_its_twin_is_refused() {
     assert_eq!(found[0].2, vec!["load:L-1 ".to_string()]);
 }
 
-/// Every record identity in the model document, by path. The list is written
-/// out here, not read from the validator, so a collection the rule stops
-/// covering fails this test.
+/// Two ids made only of white space, which trim to the same empty id: each is
+/// refused, on a top-level and on a nested collection.
+#[test]
+fn white_space_only_ids_are_refused() {
+    let nodes = mutated(|d| {
+        d["nodes"][1]["id"] = json!(" ");
+        d["nodes"][2]["id"] = json!("\u{3000}");
+    });
+    assert_eq!(id_paths(&nodes), vec!["nodes[1].id".to_string(), "nodes[2].id".to_string()]);
+    let found = id_findings(&nodes);
+    assert_eq!(
+        found[0].1,
+        "nodes[1].id \" \" is made only of white space; an id is written without surrounding white space, because parts of the operation engine read a reference with it removed and would take this one for the empty id."
+    );
+    assert!(found[1].1.starts_with("nodes[2].id \"\\u{3000}\" is made only of white space"), "{}", found[1].1);
+
+    let primitives = mutated(|d| {
+        let loads = d["load_cases"][0]["primitive_loads"].as_array_mut().unwrap();
+        let mut twin = loads[0].clone();
+        loads[0]["id"] = json!(" ");
+        twin["id"] = json!("  ");
+        loads.push(twin);
+    });
+    assert_eq!(
+        id_paths(&primitives),
+        vec!["load_cases[0].primitive_loads[0].id".to_string(), "load_cases[0].primitive_loads[1].id".to_string()]
+    );
+}
+
+/// The two identities a first reading missed, as reviewers built them: two
+/// connector rods `rod:a` and `rod:a `, and two boundary associations
+/// `boundary:a` and `boundary:a `. Each padded one is refused.
+#[test]
+fn padded_rod_and_boundary_ids_are_refused() {
+    let rods = json!({"components": [{"id": "component:EJ", "objective_connector": {"hardware": {
+        "kind": "explicit_axial_rods_v1", "rods": [{"id": "rod:a"}, {"id": "rod:a "}]}}}]});
+    assert_eq!(id_paths(&rods), vec!["components[0].objective_connector.hardware.rods[1].id".to_string()]);
+    let boundaries = json!({"supports": [
+        {"id": "boundary:a:rigid", "boundary_association": {"boundary_id": "boundary:a", "kind": "equipment"}},
+        {"id": "boundary:a :rigid", "boundary_association": {"boundary_id": "boundary:a ", "kind": "equipment"}},
+    ]});
+    // The support id `boundary:a :rigid` has inner white space only, and is admitted.
+    assert_eq!(id_paths(&boundaries), vec!["supports[1].boundary_association.boundary_id".to_string()]);
+}
+
+/// Every covered identity, by path. The list is written out here, not read
+/// from the validator, so an identity the rule stops covering fails this test.
 #[test]
 fn every_entity_id_is_checked() {
     let top: [(&str, &str); 16] = [
@@ -488,8 +536,7 @@ fn every_entity_id_is_checked() {
     ];
     for (collection, key) in top {
         let document = json!({ collection: [{key: "x:clean"}, {key: "x:padded "}] });
-        let found: Vec<String> = id_findings(&document).into_iter().map(|item| item.0).collect();
-        assert_eq!(found, vec![format!("{collection}[1].{key}")], "{collection}");
+        assert_eq!(id_paths(&document), vec![format!("{collection}[1].{key}")], "{collection}");
     }
     let nested: [(&str, &str, &str); 5] = [
         ("materials", "temperature_points", "id"),
@@ -500,11 +547,17 @@ fn every_entity_id_is_checked() {
     ];
     for (collection, inner, key) in nested {
         let document = json!({ collection: [{"id": "x:owner", inner: [{key: "x:clean"}, {key: " x:padded"}]}] });
-        let found: Vec<String> = id_findings(&document).into_iter().map(|item| item.0).collect();
-        assert_eq!(found, vec![format!("{collection}[0].{inner}[1].{key}")], "{collection}.{inner}");
+        assert_eq!(id_paths(&document), vec![format!("{collection}[0].{inner}[1].{key}")], "{collection}.{inner}");
     }
+    let boundary = json!({"supports": [{"id": "support:S", "boundary_association": {"boundary_id": "\tboundary:b"}}]});
+    assert_eq!(id_paths(&boundary), vec!["supports[0].boundary_association.boundary_id".to_string()]);
+    let rods = json!({"components": [{"id": "component:C", "objective_connector": {"hardware": {"rods": [{"id": "rod:r\u{a0}"}]}}}]});
+    assert_eq!(id_paths(&rods), vec!["components[0].objective_connector.hardware.rods[0].id".to_string()]);
     let project = json!({"project": {"id": "project:padded\t"}});
-    assert_eq!(id_findings(&project).into_iter().map(|item| item.0).collect::<Vec<_>>(), vec!["project.id".to_string()]);
+    assert_eq!(id_paths(&project), vec!["project.id".to_string()]);
+    // Labels nothing refers to are not covered.
+    let labels = json!({"diagnostics": [{"id": "diagnostic:x "}], "components": [{"id": "component:C", "completeness": [{"finding_id": " finding:x"}]}]});
+    assert!(id_paths(&labels).is_empty());
 }
 
 /// Leading and trailing white space, ASCII and the non-ASCII white space
@@ -514,7 +567,7 @@ fn every_entity_id_is_checked() {
 fn leading_trailing_and_non_ascii_white_space_is_refused() {
     let spaces = [" ", "  ", "\t", "\n", "\r\n", "\u{0b}", "\u{0c}", "\u{85}", "\u{a0}", "\u{1680}", "\u{2003}", "\u{2028}", "\u{2029}", "\u{202f}", "\u{3000}"];
     for space in spaces {
-        for id in [format!("{space}node:N-2"), format!("node:N-2{space}"), format!("{space}node:N-2{space}")] {
+        for id in [format!("{space}node:N-2"), format!("node:N-2{space}"), format!("{space}node:N-2{space}"), space.to_string()] {
             assert_ne!(id.trim(), id, "{id:?}");
             let document = mutated(|d| d["nodes"][1]["id"] = json!(id));
             let found = id_findings(&document);
@@ -528,21 +581,20 @@ fn leading_trailing_and_non_ascii_white_space_is_refused() {
     assert!(id_findings(&document)[0].1.contains("\"node:N-2\\u{a0}\""), "the no-break space is visible in the message");
 }
 
-/// Inner white space is admitted as before, as are a character `str::trim`
-/// keeps (the byte-order mark is not white space) and a blank id, which the
-/// shape checks and the solve's EMPTY_ID name instead.
+/// Inner white space is admitted as before, as is a character `str::trim`
+/// keeps (the byte-order mark is not white space). The empty string is not
+/// this rule's: the solve's EMPTY_ID names it, for the collections the solve
+/// checks; the document validator does not refuse it.
 #[test]
-fn inner_white_space_and_blank_ids_are_not_this_rule() {
+fn inner_white_space_and_the_empty_id_are_not_this_rule() {
     for id in ["node:a b", "node:a\u{a0}b", "node:a\tb", "node:N-2\u{feff}"] {
         let document = mutated(|d| d["nodes"][1]["id"] = json!(id));
         assert!(id_findings(&document).is_empty(), "{id:?}");
     }
     let spaced_line = mutated(|d| d["lines"][0]["id"] = json!("line:L 100"));
     assert!(id_findings(&spaced_line).is_empty());
-    for blank in ["", "  ", "\u{3000}"] {
-        let document = mutated(|d| d["nodes"][1]["id"] = json!(blank));
-        assert!(id_findings(&document).is_empty(), "{blank:?}");
-    }
+    let empty = mutated(|d| d["nodes"][1]["id"] = json!(""));
+    assert!(id_findings(&empty).is_empty());
     // A member that is not a string is not this rule's either.
     let document = mutated(|d| d["nodes"][1]["id"] = json!(7));
     assert!(id_findings(&document).is_empty());

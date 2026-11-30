@@ -222,9 +222,11 @@ fn add_load(target_node: &str) -> Value {
     op
 }
 
-fn add_term(load_case: &str, factor: f64) -> Value {
+/// Add term on `combination:C-OP` (no terms yet), by the form's route
+/// (`terms`, appended) or the indexed restore route (`terms.0`).
+fn add_term(field_path: &str, load_case: &str, factor: f64) -> Value {
     let term = json!({"load_case": load_case, "factor": factor});
-    intent("add-term", "create", "Combination", "combination:C-OP", "create_combination_term", "terms.0", "not_present", &canonical_json(&term))
+    intent("add-term", "create", "Combination", "combination:C-OP", "create_combination_term", field_path, "not_present", &canonical_json(&term))
 }
 
 /// The reproduced Add load: a node `node:N-2 ` beside `node:N-2`. Without the
@@ -260,11 +262,14 @@ fn add_term_on_a_padded_load_case_twin_is_refused() {
     let mut model = every_slot();
     model["load_cases"].as_array_mut().unwrap().push(json!({"id": "load:L-1 ", "label": "Invented distinct operand",
         "kind": "primitive_user_load", "status": "preview_only", "provenance": "invented_example", "primitive_loads": []}));
-    refused_for_padded_id(&apply_operation(&model, &add_term("load:L-1 ", 7.125), None), "load_cases[3].id");
-
     let clean = every_slot();
-    let outcome = apply_operation(&clean, &add_term("load:L-1", 7.125), None);
-    assert_eq!(outcome.validation.application_status, "applied_to_session_model", "{:?}", codes(&outcome));
+    for route in ["terms", "terms.0"] {
+        refused_for_padded_id(&apply_operation(&model, &add_term(route, "load:L-1 ", 7.125), None), "load_cases[3].id");
+        refused_for_padded_id(&apply_operation(&model, &add_term(route, "load:L-1", 7.125), None), "load_cases[3].id");
+        let outcome = apply_operation(&clean, &add_term(route, "load:L-1", 7.125), None);
+        assert_eq!(outcome.validation.application_status, "applied_to_session_model", "{route}: {:?}", codes(&outcome));
+        assert_eq!(outcome.applied_model.unwrap()["combinations"][0]["terms"], json!([{"load_case": "load:L-1", "factor": 7.125}]), "{route}");
+    }
 }
 
 /// An operation that would write a record with a padded id never stores it.
@@ -302,4 +307,67 @@ fn temperature_points(id: &str) -> Value {
     let points = json!([{"id": id, "temperature": {"value": 20, "unit": "degC"}, "elastic_modulus": {"value": 200, "unit": "GPa"},
         "poisson_ratio": {"value": 0.3, "unit": "1"}, "provenance": "invented_example"}]);
     intent("points", "modify", "Material", "material:steel", "set_field", "temperature_points", "not_present", &canonical_json(&points))
+}
+
+/// Two node ids made only of white space (` ` and `\u{3000}`, both trimming
+/// to the empty id) are refused, and so is every operation on the document.
+#[test]
+fn white_space_only_node_ids_are_refused_through_apply() {
+    let mut model = every_slot();
+    model["nodes"].as_array_mut().unwrap().push(json!({"id": " ", "label": "Invented blank one",
+        "position": {"x": 9.0, "y": 0.0, "z": 0.0}, "provenance": "invented_example"}));
+    model["nodes"].as_array_mut().unwrap().push(json!({"id": "\u{3000}", "label": "Invented blank two",
+        "position": {"x": 10.0, "y": 0.0, "z": 0.0}, "provenance": "invented_example"}));
+    let outcome = apply_operation(&model, &rename_node("Elbow", "Elbow (renamed)"), None);
+    refused_for_padded_id(&outcome, "nodes[3].id");
+    let messages: Vec<&str> = outcome.diagnostics.iter().filter(|item| item.code == "MODEL-ID-SURROUNDING-WHITESPACE").map(|item| item.message.as_str()).collect();
+    assert_eq!(messages.len(), 2, "{messages:?}");
+    assert!(messages[1].contains("(at nodes[4].id)"), "{}", messages[1]);
+}
+
+const REFERENCE_SYSTEM: &str = include_str!("../../../../fixtures/reference_system/reference_system.json");
+
+/// The reviewers' connector-rod case: a hardware edit giving the connector's
+/// two rods the ids `rod:a` and `rod:a ` is refused at the padded rod; the
+/// same edit with distinct clean ids applies.
+#[test]
+fn twin_rod_ids_are_refused_through_apply() {
+    let model: Value = serde_json::from_str(REFERENCE_SYSTEM).unwrap();
+    let index = model["components"].as_array().unwrap().iter()
+        .position(|item| item["objective_connector"]["hardware"]["rods"].is_array()).expect("a connector with rods");
+    let component = model["components"][index]["id"].as_str().unwrap().to_string();
+    let hardware = model["components"][index]["objective_connector"]["hardware"].clone();
+    let edit = |first: &str, second: &str| {
+        let mut after = hardware.clone();
+        after["rods"][0]["id"] = json!(first);
+        after["rods"][1]["id"] = json!(second);
+        intent("rods", "modify", "Component", &component, "set_field", "objective_connector.hardware", &canonical_json(&hardware), &canonical_json(&after))
+    };
+    let padded = apply_operation(&model, &edit("rod:a", "rod:a "), Some(&claim(&model)));
+    refused_for_padded_id(&padded, &format!("components[{index}].objective_connector.hardware.rods[1].id"));
+    let clean = apply_operation(&model, &edit("rod:a", "rod:b"), Some(&claim(&model)));
+    assert_eq!(clean.validation.application_status, "applied_to_session_model", "{:?}", codes(&clean));
+}
+
+/// The reviewers' boundary case: a support whose boundary association is
+/// `boundary:a ` beside one whose association is `boundary:a` is refused at
+/// the padded boundary id. The support id `boundary:a :rigid` carries inner
+/// white space only and is not this rule's.
+#[test]
+fn twin_boundary_ids_are_refused_through_apply() {
+    let support = |id: &str, boundary: &str, node: &str, restraint: &str| {
+        let record = json!({"id": id, "label": "Invented boundary support", "node": node, "provenance": "invented_example",
+            "family": "anchor", "restraints": [restraint],
+            "boundary_association": {"boundary_id": boundary, "kind": "equipment", "equipment_reference": "EQ-1", "coordinate_system": "global"}});
+        intent("boundary", "create", "Support", id, "create_support", "supports", "not_present", &canonical_json(&record))
+    };
+    let model = every_slot();
+    let first = apply_operation(&model, &support("boundary:a:rigid", "boundary:a", "node:N-2", "UX"), Some(&claim(&model)));
+    assert_eq!(first.validation.application_status, "applied_to_session_model", "{:?}", codes(&first));
+    let model = first.applied_model.unwrap();
+    let index = model["supports"].as_array().unwrap().len();
+    let padded = apply_operation(&model, &support("boundary:a :rigid", "boundary:a ", "node:N-3", "UY"), Some(&claim(&model)));
+    refused_for_padded_id(&padded, &format!("supports[{index}].boundary_association.boundary_id"));
+    let clean = apply_operation(&model, &support("boundary:b:rigid", "boundary:b", "node:N-3", "UY"), Some(&claim(&model)));
+    assert_eq!(clean.validation.application_status, "applied_to_session_model", "{:?}", codes(&clean));
 }

@@ -2,7 +2,8 @@
 //! §3, §5.3): a manual check of the model-data slots that carry no physics —
 //! tags, notes, lines, unresolved assumptions, constraints, equipment
 //! interfaces, rule-pack references and structured provenance records — and
-//! one rule over every entity id: none has leading or trailing white space.
+//! one rule over the identities that operations and other records name: none
+//! has leading or trailing white space or is made only of white space.
 //!
 //! It runs wherever a document enters or changes: native file open, the
 //! webview open path (through the wasm export), project load and every
@@ -33,10 +34,11 @@ pub const SEVERITY_WARNING: &str = "warning";
 pub const SLOT_SHAPE: &str = "MODEL-SLOT-SHAPE";
 /// Two records of one new collection share an id.
 pub const SLOT_ID_DUPLICATE: &str = "MODEL-SLOT-ID-DUPLICATE";
-/// An entity id with leading or trailing white space (`str::trim` differs).
-/// The operation applier reads every reference trimmed, so an admitted
-/// document never holds such an id: two ids that differ only by surrounding
-/// white space would name one record.
+/// An identity that operations or other records name, not the empty string,
+/// that differs from its own `str::trim`: leading or trailing white space, or
+/// white space only. Parts of the operation applier read a reference trimmed,
+/// so two such identities that differ only by surrounding white space would
+/// name one record.
 pub const ID_SURROUNDING_WHITESPACE: &str = "MODEL-ID-SURROUNDING-WHITESPACE";
 /// A reference list (`affected_refs`, `target_refs`) names one id twice.
 pub const SLOT_REF_DUPLICATE: &str = "MODEL-SLOT-REF-DUPLICATE";
@@ -106,37 +108,41 @@ pub const CONSTRAINT_STATES: [&str; 5] = [
     "blocked_by_missing_data",
 ];
 
-/// The top-level collections whose records carry an entity id, with the
-/// member that holds it: every record identity the model schema types as an
-/// `Id`, plus `rule_pack_refs`' `rule_pack_id`. Records nested in a record
-/// are [`NESTED_IDENTITIES`]; the project's id is checked on its own.
-const IDENTITY_COLLECTIONS: [(&str, &str); 16] = [
-    ("nodes", "id"),
-    ("pipe_segments", "id"),
-    ("sections", "id"),
-    ("materials", "id"),
-    ("supports", "id"),
-    ("components", "id"),
-    ("load_cases", "id"),
-    ("combinations", "id"),
-    ("reference_configurations", "id"),
-    ("lines", "id"),
-    ("unresolved_assumptions", "assumption_id"),
-    ("constraints", "constraint_id"),
-    ("equipment_interfaces", "id"),
-    ("rule_pack_refs", "rule_pack_id"),
-    ("condition_sets", "id"),
-    ("spectra", "id"),
-];
-
-/// The records nested in a top-level record that carry an id other records or
-/// operations name: (collection, nested array, member holding the id).
-const NESTED_IDENTITIES: [(&str, &str, &str); 5] = [
-    ("materials", "temperature_points", "id"),
-    ("materials", "expansion_laws", "id"),
-    ("load_cases", "primitive_loads", "id"),
-    ("load_cases", "pressure_regions", "id"),
-    ("condition_sets", "conditions", "key"),
+/// Every identity that operations or other records name, as a path from the
+/// document root: a member name, or `*` for each item of an array; the last
+/// segment is the member holding the id. These are the record identities of
+/// `schemas/model.schema.yaml` and `schemas/load_reference_state.schema.json`
+/// (those typed `Id`, the string-typed `id` of reference configurations and
+/// expansion laws, `rule_pack_id`, a boundary association's `boundary_id` and
+/// a connector rod's `id`). Not covered, because nothing refers to them:
+/// `diagnostics[].id` and a component's `completeness[].finding_id`, labels of
+/// a finding. References (`from`, `node`, `minuend_id`, `library_id`, …) are not
+/// identities.
+const IDENTITIES: [&[&str]; 24] = [
+    &["project", "id"],
+    &["nodes", "*", "id"],
+    &["pipe_segments", "*", "id"],
+    &["sections", "*", "id"],
+    &["materials", "*", "id"],
+    &["materials", "*", "temperature_points", "*", "id"],
+    &["materials", "*", "expansion_laws", "*", "id"],
+    &["supports", "*", "id"],
+    &["supports", "*", "boundary_association", "boundary_id"],
+    &["components", "*", "id"],
+    &["components", "*", "objective_connector", "hardware", "rods", "*", "id"],
+    &["load_cases", "*", "id"],
+    &["load_cases", "*", "primitive_loads", "*", "id"],
+    &["load_cases", "*", "pressure_regions", "*", "id"],
+    &["combinations", "*", "id"],
+    &["reference_configurations", "*", "id"],
+    &["lines", "*", "id"],
+    &["unresolved_assumptions", "*", "assumption_id"],
+    &["constraints", "*", "constraint_id"],
+    &["equipment_interfaces", "*", "id"],
+    &["rule_pack_refs", "*", "rule_pack_id"],
+    &["condition_sets", "*", "id"],
+    &["condition_sets", "*", "conditions", "*", "key"],
+    &["spectra", "*", "id"],
 ];
 
 /// Model document 0.9.0's collections whose records take `tags` and `notes`
@@ -417,46 +423,59 @@ impl Validator {
 
     // ---- entity identities ---------------------------------------------------
 
-    /// Every entity id equals itself trimmed (`str::trim`, the trim the
-    /// operation applier applies to every reference it reads). An id with
-    /// leading or trailing white space is a blocking finding at its path; the
-    /// message quotes it so the white space can be seen. A blank id and a
-    /// member that is not a string are the shape checks' and the solve's, and
-    /// an id with inner white space is admitted. Because every admitted id is
-    /// its own trim, two ids equal after trimming are equal as written: the
-    /// trim never chooses between two records.
+    /// Every identity of [`IDENTITIES`] that is a string other than `""`
+    /// equals itself trimmed (`str::trim`, the trim parts of the operation
+    /// applier apply to a reference they read). One with leading or trailing
+    /// white space, or made only of white space, is a blocking finding at its
+    /// path; the message quotes it so the white space can be seen. The empty
+    /// string is not this rule's (the solve's `EMPTY_ID` names it for the
+    /// collections it checks), nor is a member that is not a string, and an
+    /// id with inner white space is admitted. So no two distinct identities
+    /// covered here are equal after trimming; two equal as written are a
+    /// duplicate, which this rule does not judge.
     fn identities(&mut self, root: &Map<String, Value>) {
-        if let Some(project) = root.get("project").and_then(Value::as_object) {
-            self.identity(project, "project", "id");
-        }
-        for (collection, key) in IDENTITY_COLLECTIONS {
-            for (index, record) in array(root, collection).iter().enumerate() {
-                let Some(record) = record.as_object() else { continue };
-                self.identity(record, &format!("{collection}[{index}]"), key);
-            }
-        }
-        for (collection, nested, key) in NESTED_IDENTITIES {
-            for (index, record) in array(root, collection).iter().enumerate() {
-                let items = record.get(nested).and_then(Value::as_array).map(Vec::as_slice).unwrap_or(&[]);
-                for (item_index, item) in items.iter().enumerate() {
-                    let Some(item) = item.as_object() else { continue };
-                    self.identity(item, &format!("{collection}[{index}].{nested}[{item_index}]"), key);
-                }
+        for segments in IDENTITIES {
+            let [first, rest @ ..] = segments else { continue };
+            if let Some(value) = root.get(*first) {
+                self.identity_at(value, rest, first);
             }
         }
     }
 
-    fn identity(&mut self, record: &Map<String, Value>, at: &str, key: &str) {
-        let Some(id) = record.get(key).and_then(Value::as_str).filter(|id| !id.trim().is_empty()) else { return };
-        if id.trim() != id {
-            let path = format!("{at}.{key}");
-            self.block(
-                ID_SURROUNDING_WHITESPACE,
-                &path,
-                format!("{path} {id:?} has leading or trailing white space; an id is written without it, because operations read every reference with surrounding white space removed and would take it for {:?}.", id.trim()),
-                vec![id.to_string()],
-            );
+    fn identity_at(&mut self, value: &Value, segments: &[&str], at: &str) {
+        match segments {
+            [key] => {
+                if let Some(record) = value.as_object() {
+                    self.identity(record, at, key);
+                }
+            }
+            ["*", rest @ ..] => {
+                for (index, item) in value.as_array().map(Vec::as_slice).unwrap_or(&[]).iter().enumerate() {
+                    self.identity_at(item, rest, &format!("{at}[{index}]"));
+                }
+            }
+            [member, rest @ ..] => {
+                if let Some(next) = value.get(*member) {
+                    self.identity_at(next, rest, &format!("{at}.{member}"));
+                }
+            }
+            [] => {}
         }
+    }
+
+    fn identity(&mut self, record: &Map<String, Value>, at: &str, key: &str) {
+        let Some(id) = record.get(key).and_then(Value::as_str).filter(|id| !id.is_empty()) else { return };
+        let trimmed = id.trim();
+        if trimmed == id {
+            return;
+        }
+        let path = format!("{at}.{key}");
+        let message = if trimmed.is_empty() {
+            format!("{path} {id:?} is made only of white space; an id is written without surrounding white space, because parts of the operation engine read a reference with it removed and would take this one for the empty id.")
+        } else {
+            format!("{path} {id:?} has leading or trailing white space; an id is written without it, because parts of the operation engine read a reference with it removed and would take this one for {trimmed:?}.")
+        };
+        self.block(ID_SURROUNDING_WHITESPACE, &path, message, vec![id.to_string()]);
     }
 
     // ---- shared member checks ------------------------------------------------
