@@ -50,11 +50,13 @@
 //! supports), never from which rows are published: every other support there acts
 //! through the stiffness or the loads (a spring, a variable spring hanger, a
 //! constant-effort support). A linear source ([`Normal::Linear`] `withheld`) is
-//! compared with that total on its column's tolerance; a one-way or lift-off source
-//! published active with its group's total less every other member's determined
-//! share. Where another rigid holder or another member that holds shares the
-//! degree of freedom, the source's share is not determined (REQ-014's stated
-//! limit): its state and its group's feasibility are judged.
+//! always compared with that total on its column's tolerance: the build refuses a
+//! second rigid record or a nonlinear support on its degree of freedom, and where
+//! the law's input has one all the same, or no total, the normal cannot be judged
+//! and is refused. A one-way or lift-off source published active is compared with
+//! its group's total less every other member's determined share; where another
+//! member that holds shares the degree of freedom, its share is not determined
+//! (REQ-014's stated limit): its state and its group's feasibility are judged.
 //!
 //! **Where a row belongs** ([`belongs`]). Every published row that names a
 //! nonlinear support is one its kind publishes: its state, displacement and force
@@ -1413,22 +1415,30 @@ pub fn check<'a>(case: &Case<'a>) -> Vec<Finding<'a>> {
                             }
                         }
                     },
-                    // A linear source whose force the route withholds: the reaction total
-                    // at its degree of freedom, where the model makes it the only support
-                    // whose force is in that total; otherwise its share is not determined
-                    // (REQ-014's stated limit).
+                    // A linear source whose force the route withholds is always compared:
+                    // with the reaction total at its degree of freedom, the model making it
+                    // the only support whose force is in that total (Agent 0, round two).
+                    // The build refuses a second rigid record or a nonlinear support there,
+                    // so the guard below is not reached through the product; where it is,
+                    // the normal cannot be judged and the case is refused.
                     Normal::Linear { source, dof, withheld: true, .. } => {
                         let at = case.holders.iter().find(|h| h.support == source && h.dof == dof).map(|h| h.node);
                         let alone = at.is_some_and(|node| {
                             case.holders.iter().all(|h| !(h.node == node && h.dof == dof) || h.support == source) && !case.supports.iter().any(|x| x.node == node && x.dof == dof)
                         });
                         let total = at.and_then(|node| case.totals.iter().find(|t| t.node == node && t.dof == dof)).and_then(|t| t.total.one()).filter(|v| v.is_finite());
-                        if let (true, Some(n), Some(r)) = (alone, j.normal, total) {
-                            // The total's tolerance from the column: a rigidly held row's total.
-                            let te = tolerance(&scale, Fact::Total, dof, free_row_total(Fact::Total, State::Active, false, true), None).max(tol_normal);
-                            if !((n - r.abs()).abs() <= te) {
-                                push(Law::NormalNotSourceForce, Quantity::Normal, n, Bound::Value(r.abs()), te, Unit::Newton);
+                        // The total's tolerance from the column: a rigidly held row's total.
+                        let te = tolerance(&scale, Fact::Total, dof, free_row_total(Fact::Total, State::Active, false, true), None).max(tol_normal);
+                        match (alone, j.normal, total) {
+                            (true, Some(n), Some(r)) => {
+                                if !((n - r.abs()).abs() <= te) {
+                                    push(Law::NormalNotSourceForce, Quantity::Normal, n, Bound::Value(r.abs()), te, Unit::Newton);
+                                }
                             }
+                            // Only a held-status solve reaches here without a normal: it bounds nothing.
+                            (_, None, _) => {}
+                            (false, Some(n), _) => push(Law::NormalNotSourceForce, Quantity::Normal, n, Bound::Codes("its source alone holding the degree of freedom"), te, Unit::Newton),
+                            (true, Some(n), None) => push(Law::NormalNotSourceForce, Quantity::Normal, n, Bound::Codes("the reaction total at its source's degree of freedom"), te, Unit::Newton),
                         }
                     }
                     Normal::Linear { published, withheld: false, .. } => {
