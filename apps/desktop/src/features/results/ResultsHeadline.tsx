@@ -18,7 +18,7 @@ import { buildDisplacementExtremes } from "./displacementExtremes";
 import type { ResultOverlayStanding } from "./numericalHealth";
 import { pressureElongationLabel } from "./pressureElongationLabel";
 import { testCaseMarkFor, TEST_CASE_LABEL } from "./hydrostaticTestMark";
-import { HEADLINE_BASIS_TEXT, LEFT_OUT_NAMED, headlineStandingLine, largestDisplacement, largestSupportLoad, type Headline, type HeadlineLeftOut } from "./resultsHeadlineValues";
+import { HEADLINE_BASIS_TEXT, LEFT_OUT_NAMED, headlineAnyPassed, headlineStandingLine, largestDisplacement, largestSupportLoad, type Headline, type HeadlineLeftOut } from "./resultsHeadlineValues";
 import { ChecksPassedValue, SummaryStandingNote } from "./SummaryStandingNote";
 import { storedValueText } from "./resultTableParts";
 import { buildSupportLoadSummaries, type SupportLoadSummaries } from "./supportLoadSummary";
@@ -127,7 +127,8 @@ function HeadlineLine({ label, headline, testId, row, elongation, testCase = fal
         <span data-testid={`${testId}-case`}>{value.caseLabel}</span>
         {testCase ? <strong className="results-test-case-mark" data-testid={`${testId}-test-case`}> ({TEST_CASE_LABEL})</strong> : null}
         {elongation ? <small className="muted" data-testid={`${testId}-elongation`}> ({elongation})</small> : null}
-        {" "}<SummaryStandingNote standing={value.standing} testId={`${testId}-standing`} />
+        {/* The standing set apart from the prose around it: its own clause, ended before the sign. */}
+        {"; standing: "}<SummaryStandingNote standing={value.standing} testId={`${testId}-standing`} />{"."}
         {sign ? <small className="muted" data-testid={`${testId}-sign`}> Sign, as its row states it: {sign}.</small> : null}
         {onChoose ? (
           <>
@@ -167,9 +168,11 @@ export function ResultsHeadline({ model, result, standing, onSelectNode, onSelec
   const supports = useMemo(() => (result && isNativeResult(result)
     ? (summary ? summary.header.tables.support_load_summaries as SupportLoadSummaries : buildSupportLoadSummaries({ model, result: null, standing }))
     : buildSupportLoadSummaries({ model, result: result as MechanicsResult | null, standing })), [model, result, summary, standing]);
-  const displacement = useMemo(() => largestDisplacement(extremes), [extremes]);
-  const force = useMemo(() => largestSupportLoad(supports, "force"), [supports]);
-  const moment = useMemo(() => largestSupportLoad(supports, "moment"), [supports]);
+  // The cases the one line is read over decide the second value too (`headlineAnyPassed`).
+  const anyPassed = useMemo(() => headlineAnyPassed(extremes, supports), [extremes, supports]);
+  const displacement = useMemo(() => largestDisplacement(extremes, anyPassed), [extremes, anyPassed]);
+  const force = useMemo(() => largestSupportLoad(supports, "force", anyPassed), [supports, anyPassed]);
+  const moment = useMemo(() => largestSupportLoad(supports, "moment", anyPassed), [supports, anyPassed]);
   const standingLine = useMemo(() => headlineStandingLine(extremes, supports), [extremes, supports]);
   // What each value's own row states of itself is read from that row, and no other.
   const ids = [displacement, force, moment].flatMap((item) => (item.state === "available" ? [item.value.resultId] : []));

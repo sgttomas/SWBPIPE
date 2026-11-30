@@ -22,7 +22,6 @@ import {
   SUPPORT_LOADS_CSV_KIND,
   SUPPORT_LOAD_NOT_EMITTED,
   SUPPORT_LOAD_NO_EXTREME,
-  showsChecksPassed,
   supportLoadAbsenceText,
   supportLoadCsv,
   supportLoadsAllCsv
@@ -35,6 +34,7 @@ import {
   SUPPORT_ALONG_DIRECTION_KIND,
   SUPPORT_LOAD_COLUMNS,
   buildSupportLoadSummaries,
+  supportSecondValue,
   type SupportDirection,
   type SupportLoadColumn,
   type SupportLoadRow,
@@ -285,13 +285,15 @@ function SupportLoadTable({ summary, tid, focus }: { summary: SupportLoadSummary
               {SUPPORT_LOAD_COLUMNS.map((item) => {
                 const extreme = extremes.get(item.id);
                 const value = extreme?.[which] ?? null;
+                const second = supportSecondValue(extreme, which);
                 return (
                   <td key={item.id} data-testid={tid(`extreme-${which}-${item.id}`)}>
                     {value ? (
                       <>
+                        {/* Each small below is a block of its own in a table cell (styles.css): no line break between them. */}
                         <ValueText value={value} shareUnit={units.get(item.id) !== null} /><br /><small>{value.caseLabel}</small>
-                        <br /><SummaryStandingNote standing={value.standing} testId={tid(`extreme-${which}-${item.id}-standing`)} />
-                        {showsChecksPassed(extreme, which) ? <><br /><ChecksPassedValue value={extreme!.checksPassed![which]} which={which} testId={tid(`extreme-${which}-${item.id}-checks-passed`)} /></> : null}
+                        <SummaryStandingNote standing={value.standing} testId={tid(`extreme-${which}-${item.id}-standing`)} />
+                        {second?.shown ? <ChecksPassedValue value={second.value} which={which} testId={tid(`extreme-${which}-${item.id}-checks-passed`)} /> : null}
                       </>
                     ) : extreme?.note ? <small>{extreme.note}</small> : <Dash label={SUPPORT_LOAD_NO_EXTREME} />}
                   </td>

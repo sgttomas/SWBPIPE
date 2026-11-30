@@ -11,9 +11,23 @@
  *   assessed" where the health gives none.
  * - On the pressure-source route (a health view without row badges) it is the result's standing,
  *   numerically eligible or not, with the reader's findings: there the per-case health describes the
- *   ordinary solve, not the recovered values.
+ *   ordinary solve, not the recovered values. That a value is the producer's recovery is said only of
+ *   a load case the health view holds as recovered (`caseRecovered`, the method the result records
+ *   for it); an ordinary companion of a mixed run, and a combination, are stated with the result's
+ *   standing alone, as the health view says nothing of their recovery.
+ * - On an ordinary route where the reader's own finding that the document's aggregate numerical
+ *   quality contradicts its cases (`NUMERICAL_AGGREGATE_CONTRADICTION`) is why the result is not
+ *   numerically eligible, it is the result's standing with the reader's findings for every value, in
+ *   the pressure-source route's words: no case's state is stated as the value's standing there, so
+ *   nothing reads as a pass for such a document.
  * - Where there is no health view (a retained or unsupported route, a missing engine, a findings
  *   mismatch, no standing) the standing is unavailable and the values are historical (REQ-002).
+ *
+ * The one place that decides what a summary says, for the screen and the CSV alike: the standing
+ * beside a value (`summaryStanding`), the line above a summary (`summaryStandingLine`, and for a
+ * standing that covers the whole result `resultStandingLine`), and whether a second value is given
+ * beside a governing value and, where it is not, why (`secondValue`). "The cases" are the cases that
+ * can enter that summary's extremes (not range envelopes or unsigned or bounded combinations).
  *
  * Every user-visible phrase the summaries add to the health's own words (`numericalHealthText.ts`)
  * is here. Presentation only: it reads nothing back into standing, admission or an output gate. The
@@ -49,9 +63,15 @@ export const SUMMARY_COMBINATION_NOT_ASSESSED = `${numericalHealthHeadline("not_
 /** No health view: the standing is unavailable and the values are historical (REQ-002). */
 export const SUMMARY_STANDING_UNAVAILABLE =
   "Numerical standing unavailable: no numerical health is available for this result, so its values are historical.";
-/** The pressure-source route, numerically eligible. */
+/** The pressure-source route, numerically eligible, for a load case whose values the health view holds
+ * as the producer's recovery. */
 export const SUMMARY_RESULT_ELIGIBLE =
   "Result standing: numerically eligible; the values are the producer's recovery, which passed its own checks.";
+/** The pressure-source route, numerically eligible, for a case the health view does not hold as
+ * recovered: an ordinary companion of a mixed run, or a combination. */
+export const SUMMARY_RESULT_ELIGIBLE_NOT_RECOVERED = "Result standing: numerically eligible.";
+/** The reader's finding that the document's aggregate numerical quality contradicts its cases. */
+export const AGGREGATE_CONTRADICTION_FINDING = "NUMERICAL_AGGREGATE_CONTRADICTION";
 /** The pressure-source route, not numerically eligible, with the reader's findings. */
 export function summaryResultNotEligibleText(findings: readonly string[]): string {
   return `Result standing: not numerically eligible (${findings.length > 0 ? findings.join(", ") : "no finding stated"}).`;
@@ -71,13 +91,18 @@ export function checksPassedValueName(which: "max" | "min" | "largest"): string 
 }
 /** Where the governing value's own case is one whose solver checks found no problem: no second value
  * is needed. */
-export function checksPassedNotNeededText(which: "max" | "min"): string {
-  return `not needed: the ${which === "max" ? "maximum" : "minimum"} is of a case with "${PASSED}"`;
+export function checksPassedNotNeededText(which: "max" | "min" | "largest"): string {
+  return `not needed: the ${which === "max" ? "maximum" : which === "min" ? "minimum" : "largest"} is of a case with "${PASSED}"`;
 }
 /** Where no case of the table is one whose solver checks found no problem (its one line says so). */
 export const CHECKS_PASSED_NO_CASE = `not given: no case here has "${PASSED}"`;
 /** Where such cases exist but none of them states this value. */
 export const CHECKS_PASSED_VALUE_NONE = `none among cases with "${PASSED}"`;
+/** Where every value carries the result's standing (the pressure-source route, the aggregate
+ * contradiction): no case's own state is stated, so there is no second value. */
+export const CHECKS_PASSED_RESULT_STANDING = "not given: each value here carries the result's standing";
+/** Where the standing is unavailable: no case's state is known. */
+export const CHECKS_PASSED_STANDING_UNAVAILABLE = "not given: the numerical standing is unavailable";
 /** One line where no case of a summary is one whose solver checks found no problem. */
 export const SUMMARY_NO_CASE_PASSED =
   `No case here has "${PASSED}": each value is shown with its case's numerical health, and there is no value among such cases to give beside it.`;
@@ -95,11 +120,14 @@ const ofState = (state: NumericalHealthState) => freeze("case_health", state, st
 export function summaryStanding(standing: ResultOverlayStanding | null | undefined, basis: ResultBasisRef | null | undefined): SummaryStanding {
   const health = standing?.health;
   if (!standing || !health) return freeze("unavailable", null, false, SUMMARY_STANDING_UNAVAILABLE, SUMMARY_STANDING_UNAVAILABLE_SHORT);
+  const notEligible = () => freeze("result_standing", null, false, summaryResultNotEligibleText(health.findings), SUMMARY_RESULT_NOT_ELIGIBLE_SHORT);
   if (!health.rowBadges) {
-    return standing.eligible
-      ? freeze("result_standing", null, true, SUMMARY_RESULT_ELIGIBLE, SUMMARY_RESULT_ELIGIBLE_SHORT)
-      : freeze("result_standing", null, false, summaryResultNotEligibleText(health.findings), SUMMARY_RESULT_NOT_ELIGIBLE_SHORT);
+    if (!standing.eligible) return notEligible();
+    const recovered = basis?.ref_type === "load_case" && health.caseRecovered(basis.ref_id);
+    return freeze("result_standing", null, true, recovered ? SUMMARY_RESULT_ELIGIBLE : SUMMARY_RESULT_ELIGIBLE_NOT_RECOVERED, SUMMARY_RESULT_ELIGIBLE_SHORT);
   }
+  // The reader's own finding, not a case's state, is why the result is not eligible.
+  if (!standing.eligible && health.findings.includes(AGGREGATE_CONTRADICTION_FINDING)) return notEligible();
   if (basis?.ref_type === "combination") {
     const state = health.combinationState(basis.ref_id)?.state ?? null;
     return state ? ofState(state) : freeze("case_health", "not_assessed", false, SUMMARY_COMBINATION_NOT_ASSESSED, SUMMARY_COMBINATION_NOT_ASSESSED_SHORT);
@@ -107,15 +135,84 @@ export function summaryStanding(standing: ResultOverlayStanding | null | undefin
   return ofState((basis?.ref_type === "load_case" ? health.caseState(basis.ref_id) : null) ?? "not_assessed");
 }
 
-/** The one line above a summary table, from the standings of the cases in it: null where every case
- * is one whose solver checks found no problem (or there is none). */
+/** The line a standing that covers the whole result gives (no health view; the result's standing not
+ * numerically eligible); null for a case's own state and for an eligible result's standing. */
+function wholeResultLine(standing: SummaryStanding): string | null {
+  if (standing.basis === "unavailable") return standing.text;
+  if (standing.basis === "result_standing" && !standing.checksPassed) return `${standing.text} Every value here carries this standing.`;
+  return null;
+}
+
+/** The one line above a summary table, from the standings of the cases that can enter its extremes:
+ * null where every such case is one whose solver checks found no problem (or there is none). */
 export function summaryStandingLine(standings: readonly SummaryStanding[]): string | null {
   if (standings.length === 0) return null;
-  const unavailable = standings.find((item) => item.basis === "unavailable");
-  if (unavailable) return unavailable.text;
+  const whole = standings.map(wholeResultLine).find((line) => line !== null);
+  if (whole) return whole;
   const notPassed = standings.filter((item) => !item.checksPassed);
   if (notPassed.length === 0) return null;
-  // The pressure-source route: one standing for the whole result.
-  if (notPassed[0].basis === "result_standing") return `${notPassed[0].text} Every value here carries this standing.`;
   return notPassed.length === standings.length ? SUMMARY_NO_CASE_PASSED : summarySomeCasesNotPassedText(notPassed.length, standings.length);
+}
+
+/** The line of a standing that covers the whole result, read from the result alone (Key results'
+ * line beside the health's own headline): the standing unavailable, or the result's standing not
+ * numerically eligible; null where each value carries its own case's state, or the result is eligible. */
+export function resultStandingLine(standing: ResultOverlayStanding | null | undefined): string | null {
+  return wholeResultLine(summaryStanding(standing, null));
+}
+
+/** Why a second value is given beside a governing value, or is not. */
+export type SecondValueReason =
+  /** The governing case is not one whose solver checks found no problem, some case is, and the value
+   * among those cases is `value`. */
+  | "given"
+  /** As `given`, but none of those cases states this quantity. */
+  | "none"
+  /** The governing case is one whose solver checks found no problem. */
+  | "not_needed"
+  /** No case of the summary is one whose solver checks found no problem. */
+  | "no_case"
+  /** Every value carries the result's standing: no case's own state is stated. */
+  | "result_standing"
+  /** The standing is unavailable. */
+  | "unavailable";
+
+export type SecondValue<T> = Readonly<{
+  reason: SecondValueReason;
+  /** The value among the cases whose solver checks found no problem (`given` only). */
+  value: T | null;
+  /** Whether the screen gives it beside the governing value (`given` and `none`). */
+  shown: boolean;
+  /** Its words where no value is given, as the CSV states them (`none`: that none of those cases
+   * states it; else why none is given); null for `given`. */
+  text: string | null;
+}>;
+
+/**
+ * Whether a second value is given beside a governing value, and, where it is not, why: the one rule the
+ * panels, the headline and the CSVs read. `governing` is the governing value's standing; `passed` the
+ * value among the cases whose solver checks found no problem (null where none states it); `anyPassed`
+ * whether any case that can enter the summary's extremes is one whose solver checks found no problem.
+ */
+export function secondValue<T>(governing: SummaryStanding, passed: T | null | undefined, anyPassed: boolean, which: "max" | "min" | "largest"): SecondValue<T> {
+  const not = (reason: SecondValueReason, text: string): SecondValue<T> => Object.freeze({ reason, value: null, shown: false, text });
+  if (governing.basis === "unavailable") return not("unavailable", CHECKS_PASSED_STANDING_UNAVAILABLE);
+  if (governing.basis === "result_standing") return not("result_standing", CHECKS_PASSED_RESULT_STANDING);
+  if (governing.checksPassed) return not("not_needed", checksPassedNotNeededText(which));
+  if (!anyPassed) return not("no_case", CHECKS_PASSED_NO_CASE);
+  return passed
+    ? Object.freeze({ reason: "given", value: passed, shown: true, text: null })
+    : Object.freeze({ reason: "none", value: null, shown: true, text: CHECKS_PASSED_VALUE_NONE });
+}
+
+/** Whether any of `standings` is one whose solver checks found no problem. */
+export function anyChecksPassed(standings: readonly SummaryStanding[]): boolean {
+  return standings.some((item) => item.checksPassed);
+}
+
+/** The words a results-table row shows beside its health badge for its standing (Key results' support
+ * state rows): none where the badge already says it (the row's own case state), else the words. */
+export function rowStandingWords(words: string | undefined, badgeState: NumericalHealthState | null): string | null {
+  if (!words) return null;
+  return badgeState !== null && badgeState !== "checks_passed" && words === numericalHealthHeadline(badgeState) ? null : words;
 }

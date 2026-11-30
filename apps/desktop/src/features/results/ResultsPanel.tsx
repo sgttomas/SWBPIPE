@@ -25,6 +25,7 @@ import type { AnalysisRunEnvelope, DesignKnowledge, MechanicsGap, MechanicsResul
 import { buildResultInterpretation, mechanicsGaps } from "./resultInterpretation";
 import type { EntityRef } from "../../types";
 import { numericalResultStanding, recordedResultStanding, reportStanding } from "./resultStanding";
+import { rowStandingWords } from "./summaryStanding";
 import { badgeOf, gatedState, locationText, numericalHealthView, readNumericalHealth, rowHealthState, type NumericalHealthBadge, type NumericalHealthLocation, type NumericalHealthView } from "./numericalHealth";
 import { BOUNDARY_SENTENCE, DETAIL_SECTION_LABEL, LOCATED_CAUSES_LABEL, NUMERICAL_HEALTH_STATE_TEXT, SHOW_SOLVER_DIAGNOSTIC } from "./numericalHealthText";
 import { numericalHealthLead, ordinarySolveLead, recoveredCaseIds, supportStatesFor } from "./integrityStatus";
@@ -561,7 +562,7 @@ function FullResultsPanel({
                           }}
                           tabIndex={0}
                         >
-                          <td className="result-id-cell"><BreakableRef text={item.id} /><small> {labels!.category(item)}</small>{labelSource && resultRowLabel(item, labelSource, recordedTableRead) ? <small data-testid={`result-row-label-${item.id}`}> {resultRowLabel(item, labelSource, recordedTableRead)}</small> : null}<RowHealthBadge health={health} item={item} />{kindFilter?.standings[item.id] ? <small data-testid={`result-row-standing-${item.id}`}> {kindFilter.standings[item.id]}</small> : null}{item.component_body ? <small data-testid={`result-row-component-body-${item.id}`}> reference section of component body {item.component_body.component_ref}</small> : null}</td>
+                          <td className="result-id-cell"><BreakableRef text={item.id} /><small> {labels!.category(item)}</small>{labelSource && resultRowLabel(item, labelSource, recordedTableRead) ? <small data-testid={`result-row-label-${item.id}`}> {resultRowLabel(item, labelSource, recordedTableRead)}</small> : null}<RowHealthBadge health={health} item={item} />{rowStandingWords(kindFilter?.standings[item.id], rowHealthState(health, item)) ? <small data-testid={`result-row-standing-${item.id}`}> {kindFilter!.standings[item.id]}</small> : null}{item.component_body ? <small data-testid={`result-row-component-body-${item.id}`}> reference section of component body {item.component_body.component_ref}</small> : null}</td>
                           <td className="result-entity-cell"><BreakableRef text={item.entity_ref} /></td>
                           <td className="result-case-cell" data-testid={`result-row-case-${item.id}`}><BreakableRef text={withTestCaseMark(rowCaseLabel(item), testMarks, item.basis_ref)} colons={false} /></td>
                           <td>{item.metadata?.location ?? "summary"}</td>

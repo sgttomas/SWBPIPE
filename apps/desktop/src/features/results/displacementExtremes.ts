@@ -27,7 +27,7 @@ import {
   type SupportLoadCase,
   type SupportLoadColumn
 } from "./supportLoadSummary";
-import { summaryStanding, summaryStandingLine, type SummaryStanding } from "./summaryStanding";
+import { anyChecksPassed, secondValue, summaryStanding, summaryStandingLine, type SecondValue, type SummaryStanding } from "./summaryStanding";
 
 type ResultRow = MechanicsResult["results"][number];
 type Support = PreviewModel["supports"][number];
@@ -258,6 +258,13 @@ export type DisplacementExtreme = Readonly<{
   checksPassed: Readonly<{ max: DisplacementExtremeValue | null; min: DisplacementExtremeValue | null }> | null;
 }>;
 
+/** The second value beside `extreme`'s `which` (`secondValue`, the one rule); null where there is no
+ * governing value. */
+export function displacementSecondValue(extreme: DisplacementExtreme, which: "max" | "min"): SecondValue<DisplacementExtremeValue> | null {
+  const governing = extreme[which];
+  return governing ? secondValue(governing.standing, extreme.checksPassed?.[which] ?? null, extreme.checksPassed !== null, which) : null;
+}
+
 export type DisplacementNodeExtremes = Readonly<{
   nodeId: string;
   label: string;
@@ -310,7 +317,8 @@ export function displacementExtremesView(
     ?? Object.freeze({ id: FILTER_ALL, label: "All nodes", nodeCount: 0 });
   const wanted = options.caseKeys === null ? null : new Set(options.caseKeys);
   const chosen = data.cases.flatMap((item, index) => (item.choosable && (wanted === null || wanted.has(item.key)) ? [{ index, item }] : []));
-  const anyPassed = chosen.some(({ item }) => item.standing.checksPassed);
+  // The chosen cases are the cases that can enter the extremes (a range envelope is never chosen).
+  const anyPassed = anyChecksPassed(chosen.map(({ item }) => item.standing));
   const exclusions = Object.freeze({
     envelope: data.cases.filter((item) => item.envelope).length,
     notChosen: data.cases.filter((item) => item.choosable).length - chosen.length

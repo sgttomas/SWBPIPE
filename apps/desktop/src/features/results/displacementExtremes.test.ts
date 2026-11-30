@@ -5,7 +5,7 @@ import { healthStanding, overlayModel, overlayResult, row } from "../../test-sup
 import { loadBundledMechanicsReference } from "../../services/previewService";
 import type { MechanicsResult, PreviewModel } from "../../types";
 import { numericalHealthView, parseNumericalHealth, type ResultOverlayStanding } from "./numericalHealth";
-import { SUMMARY_NO_CASE_PASSED, SUMMARY_RESULT_ELIGIBLE, SUMMARY_STANDING_UNAVAILABLE, summarySomeCasesNotPassedText } from "./summaryStanding";
+import { SUMMARY_NO_CASE_PASSED, SUMMARY_STANDING_UNAVAILABLE, summarySomeCasesNotPassedText } from "./summaryStanding";
 import {
   DISPLACEMENT_COMPONENTS,
   DISPLACEMENT_NO_CASES,
@@ -211,7 +211,8 @@ describe("displacement extremes: standing, envelopes and case choice", () => {
 
   it("states the result's standing on the pressure-source route (no row badges there)", () => {
     const data = build(ROWS, healthStanding({ eligible: true, route: "pressure_source", states: { "load:L-1": "sensitive", "load:L-2": "sensitive" } }));
-    expect(data.cases.map((item) => item.standing.text)).toEqual([SUMMARY_RESULT_ELIGIBLE, SUMMARY_RESULT_ELIGIBLE, SUMMARY_RESULT_ELIGIBLE]);
+    // No case is held as the producer's recovery here, so none is said to be.
+    expect(data.cases.map((item) => item.standing.text)).toEqual(["Result standing: numerically eligible.", "Result standing: numerically eligible.", "Result standing: numerically eligible."]);
     expect(view(data).standingLine).toBeNull();
   });
 

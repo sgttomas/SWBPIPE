@@ -336,6 +336,10 @@ export type NumericalHealthView = Readonly<{
    * on the pressure-source route the derived summaries state them with the result's standing
    * (`summaryStanding.ts`). */
   findings: readonly string[];
+  /** Whether the load case's published values are the producer's recovery (the `recoveredCases` the
+   * view was read with): on the pressure-source route the case's detail says so, and the derived
+   * summaries say so of that case's values and no other's. */
+  caseRecovered: (caseId: string) => boolean;
 }>;
 
 /** The presentation of the generic and pressure-source routes; null for the retained and
@@ -389,7 +393,8 @@ export function numericalHealthView(health: NumericalHealth | null, options: { e
     combinations,
     caseState: (caseId: string) => caseStates.get(caseId) ?? null,
     combinationState: (combinationId: string) => byCombination.get(combinationId) ?? null,
-    findings: Object.freeze([...(options.findings ?? [])])
+    findings: Object.freeze([...(options.findings ?? [])]),
+    caseRecovered: (caseId: string) => options.recoveredCases?.has(caseId) ?? false
   });
 }
 

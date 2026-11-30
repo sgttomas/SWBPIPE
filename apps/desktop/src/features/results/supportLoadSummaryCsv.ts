@@ -4,7 +4,8 @@
 // case (`support-loads-all`). It recomputes nothing and reads nothing from the page. Each case row
 // states its numerical standing (REQ-019); each maximum and minimum states its case's standing, and
 // where that case is not one whose solver checks found no problem and some case is, the lines of
-// the extremes over those cases follow (`checksPassed`), as the panel gives them.
+// the extremes over those cases follow (`checksPassed`), as the panel gives them: both read
+// `supportSecondValue`, the one rule (`summaryStanding.ts` `secondValue`).
 import type { CsvExport } from "../result-export/CsvExportControl";
 import { csvExportFileName, type CsvProvenance } from "../result-export/csvTable";
 import { joinColumnGroups, quantityColumns, textColumn, type CsvQuantityEntry } from "../result-export/csvValues";
@@ -15,9 +16,10 @@ import {
   type SupportLoadRow,
   type SupportLoadSummaries,
   type SupportLoadSummary,
-  type SupportLoadValue
+  type SupportLoadValue,
+  supportSecondValue
 } from "./supportLoadSummary";
-import { CHECKS_PASSED_VALUE_NONE, checksPassedNotNeededText, checksPassedValueName } from "./summaryStanding";
+import { checksPassedValueName } from "./summaryStanding";
 
 export const SUPPORT_LOADS_CSV_KIND = "support-loads";
 export const SUPPORT_LOADS_ALL_CSV_KIND = "support-loads-all";
@@ -65,13 +67,14 @@ function caseLine(summary: SupportLoadSummary, row: SupportLoadRow): Line {
 const extremeEntry = (value: SupportLoadExtremeValue | null, absent: string) =>
   ({ value, caseKey: value?.caseKey ?? "", caseLabel: value?.caseLabel ?? "", standing: value?.standing.text ?? "", absent });
 
-/** Whether `extreme`'s `which` is given a value among the cases whose solver checks found no problem:
- * its case is not one, and some case of the support is. */
+/** Whether `extreme`'s `which` is given a second value on screen (`supportSecondValue`'s `shown`). */
 export function showsChecksPassed(extreme: SupportLoadExtreme | undefined, which: "max" | "min"): boolean {
-  const value = extreme?.[which];
-  return Boolean(value && !value.standing.checksPassed && extreme?.checksPassed);
+  return supportSecondValue(extreme, which)?.shown ?? false;
 }
 
+/** The maximum and minimum lines, and, where any column gives a second value, the line of the values
+ * among the cases whose solver checks found no problem; each other column of that line states why it
+ * gives none (`supportSecondValue`'s words). */
 function extremeLines(summary: SupportLoadSummary): Line[] {
   const extremes = new Map(summary.extremes.map((item) => [item.column, item] as const));
   const lines: Line[] = (["max", "min"] as const).map((which) => ({
@@ -89,8 +92,9 @@ function extremeLines(summary: SupportLoadSummary): Line[] {
       envelope: "", standing: "", status: "",
       values: SUPPORT_LOAD_COLUMNS.map((item) => {
         const extreme = extremes.get(item.id);
-        if (showsChecksPassed(extreme, which)) return extremeEntry(extreme!.checksPassed![which], CHECKS_PASSED_VALUE_NONE);
-        return extremeEntry(null, extreme?.[which] ? checksPassedNotNeededText(which) : extreme?.note ?? SUPPORT_LOAD_NO_EXTREME);
+        const second = supportSecondValue(extreme, which);
+        if (!second) return extremeEntry(null, extreme?.note ?? SUPPORT_LOAD_NO_EXTREME);
+        return extremeEntry(second.value, second.text ?? "");
       })
     });
   }

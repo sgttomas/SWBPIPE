@@ -19,7 +19,7 @@ import type { AnalysisRunEnvelope, MechanicsResult, PreviewModel } from "../../t
 import { displayQuantityParts } from "../report/reportQuantityDisplay";
 import { CsvExportControl } from "../result-export/CsvExportControl";
 import { CSV_SOFTWARE_VERSION, CSV_UNIT_BASIS_DISPLAY_RULE, csvResultProvenance, csvUnitBasis } from "../result-export/csvProvenance";
-import { DISPLACEMENT_EXTREMES_CSV_KIND, DISPLACEMENT_NO_EXTREME, DISPLACEMENT_NO_SUPPORT, displacementExtremesCsv, displacementShowsChecksPassed } from "./displacementExtremesCsv";
+import { DISPLACEMENT_EXTREMES_CSV_KIND, DISPLACEMENT_NO_EXTREME, DISPLACEMENT_NO_SUPPORT, displacementExtremesCsv } from "./displacementExtremesCsv";
 import { ChecksPassedValue, SummaryStandingNote } from "./SummaryStandingNote";
 import type { ResultOverlayStanding } from "./numericalHealth";
 import { SUPPORT_LOAD_DERIVED_TEXT, SUPPORT_LOAD_ENVELOPE_TEXT } from "./SupportLoadSummaryPanel";
@@ -29,6 +29,7 @@ import {
   FILTER_ALL,
   buildDisplacementExtremes,
   displacementExtremesView,
+  displacementSecondValue,
   type DisplacementExtremeValue,
   type DisplacementExtremes,
   type DisplacementExtremesView,
@@ -348,15 +349,17 @@ function ExtremesTable({ view, rows, selectedNodeId, onSelectNode, focus, tid }:
                   const shareUnit = view.units[item.id] !== null && !selected;
                   return (["max", "min"] as const).map((which) => {
                     const value = extreme[which];
+                    const second = displacementSecondValue(extreme, which);
                     // The headline's value, only while this cell holds its very row.
                     const focused = focus !== null && focus.nodeId === row.nodeId && focus.column === item.id && focus.which === which && value?.resultId === focus.resultId;
                     return (
                       <td key={`${item.id}-${which}`} data-testid={tid(`cell-${row.nodeId}-${item.id}-${which}`)} data-focused={focused ? "true" : undefined}>
                         {value ? (
                           <>
+                            {/* Each small below is a block of its own in a table cell (styles.css): no line break between them. */}
                             <ValueText value={value} shareUnit={shareUnit} /><br /><small>{value.caseLabel}</small>
-                            <br /><SummaryStandingNote standing={value.standing} testId={tid(`cell-${row.nodeId}-${item.id}-${which}-standing`)} />
-                            {displacementShowsChecksPassed(extreme, which) ? <><br /><ChecksPassedValue value={extreme.checksPassed![which]} which={which} testId={tid(`cell-${row.nodeId}-${item.id}-${which}-checks-passed`)} /></> : null}
+                            <SummaryStandingNote standing={value.standing} testId={tid(`cell-${row.nodeId}-${item.id}-${which}-standing`)} />
+                            {second?.shown ? <ChecksPassedValue value={second.value} which={which} testId={tid(`cell-${row.nodeId}-${item.id}-${which}-checks-passed`)} /> : null}
                           </>
                         ) : extreme.note ? <small>{extreme.note}</small> : <Dash label={DISPLACEMENT_NO_EXTREME} />}
                       </td>

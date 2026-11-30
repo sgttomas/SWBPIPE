@@ -30,6 +30,7 @@ import { ResultQualifications } from "./ResultQualifications";
 import { knownSemanticNotices, PREVIEW_ALONG_DIRECTION_KIND, resultRowLabel } from "./knownSemanticLimitations";
 import { BOUNDARY_SENTENCE, NUMERICAL_HEALTH_STATE_TEXT } from "./numericalHealthText";
 import { nativeSupportStates, numericalHealthLead, ordinarySolveLead, recoveredCaseIds } from "./integrityStatus";
+import { rowStandingWords } from "./summaryStanding";
 import { gatedState, numericalHealthView, parseNumericalHealth, rowHealthState, type NumericalHealthLocation, type NumericalHealthView } from "./numericalHealth";
 import { testCaseMarks, withTestCaseMark } from "./hydrostaticTestMark";
 import { ALL_CASES, isNavigatorExcludedTarget, navigatorKeyStep, rowCaseLabel, stepIndex, type NavigatorAxis, type NavigatorCase } from "./resultsNavigator";
@@ -656,7 +657,7 @@ export function NativeResultsPanel({
                     onClick={() => onSelectResult(item.id)}
                     onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); onSelectResult(item.id); } }}
                     tabIndex={0}>
-                    <td className="result-id-cell"><BreakableRef text={item.id} /><small> {labels.category(item)}</small>{labelSource && resultRowLabel(item, labelSource as never, recordedTableRead) ? <small data-testid={`result-row-label-${item.id}`}> {resultRowLabel(item, labelSource as never, recordedTableRead)}</small> : null}<RowHealthBadge health={health} item={item} />{kindFilter?.standings[item.id] ? <small data-testid={`result-row-standing-${item.id}`}> {kindFilter.standings[item.id]}</small> : null}{item.component_body ? <small data-testid={`result-row-component-body-${item.id}`}> reference section of component body {item.component_body.component_ref}</small> : null}</td>
+                    <td className="result-id-cell"><BreakableRef text={item.id} /><small> {labels.category(item)}</small>{labelSource && resultRowLabel(item, labelSource as never, recordedTableRead) ? <small data-testid={`result-row-label-${item.id}`}> {resultRowLabel(item, labelSource as never, recordedTableRead)}</small> : null}<RowHealthBadge health={health} item={item} />{rowStandingWords(kindFilter?.standings[item.id], rowHealthState(health, item)) ? <small data-testid={`result-row-standing-${item.id}`}> {kindFilter!.standings[item.id]}</small> : null}{item.component_body ? <small data-testid={`result-row-component-body-${item.id}`}> reference section of component body {item.component_body.component_ref}</small> : null}</td>
                     <td className="result-entity-cell"><BreakableRef text={item.entity_ref} /></td>
                     <td className="result-case-cell" data-testid={`result-row-case-${item.id}`}><BreakableRef text={withTestCaseMark(rowCaseLabel(item), testMarks, item.basis_ref)} colons={false} /></td>
                     <td>{item.metadata?.location ?? "summary"}</td>

@@ -24,7 +24,7 @@ import {
   type DisplacementExtremes
 } from "./displacementExtremes";
 import { SUPPORT_LOAD_COLUMNS, type SupportLoadColumnId, type SupportLoadSummaries } from "./supportLoadSummary";
-import { summaryStandingLine, type SummaryStanding } from "./summaryStanding";
+import { anyChecksPassed, secondValue, summaryStandingLine, type SummaryStanding } from "./summaryStanding";
 
 export type HeadlinePlace = Readonly<{ kind: "node" | "support"; id: string; label: string; nodeId: string; detail: string | null }>;
 
@@ -78,10 +78,11 @@ export const HEADLINE_BASIS_TEXT =
 const TRANSLATIONS: readonly DisplacementComponentId[] = ["ux", "uy", "uz"];
 
 type Candidate = { value: number; unit: string; resultId: string; caseKey: string; caseLabel: string; component: string; columnId: string; which: "max" | "min"; place: HeadlinePlace; standing: SummaryStanding };
-/** The candidates, the candidates among the cases whose solver checks found no problem (`passed`, null
- * where no case of the derivation is one), and each place left out because a compared component's
- * units differ across cases (in the derivation's order: a Map keeps insertion order). */
-type Collected = { candidates: Candidate[]; passed: Candidate[] | null; leftOut: Map<string, { label: string; units: Set<string>; components: string[] }> };
+/** The candidates, the candidates among the cases whose solver checks found no problem (`passed`),
+ * whether any case the headline values are taken from is one (`anyPassed`, `headlineAnyPassed`), and
+ * each place left out because a compared component's units differ across cases (in the derivation's
+ * order: a Map keeps insertion order). */
+type Collected = { candidates: Candidate[]; passed: Candidate[]; anyPassed: boolean; leftOut: Map<string, { label: string; units: Set<string>; components: string[] }> };
 type ExtremeLike = { value: number; unit: string; resultId: string; caseKey: string; caseLabel: string; standing: SummaryStanding };
 
 /** A derivation's extreme as a candidate, and the one among the cases whose solver checks found no
@@ -93,7 +94,7 @@ function collect(collected: Collected, extreme: { max: ExtremeLike | null; min: 
     const of = (item: ExtremeLike): Candidate => ({ value: item.value, unit: item.unit, resultId: item.resultId, caseKey: item.caseKey, caseLabel: item.caseLabel, standing: item.standing, ...at, which });
     collected.candidates.push(of(value));
     const passed = value.standing.checksPassed ? value : extreme?.checksPassed?.[which] ?? null;
-    if (passed && collected.passed) collected.passed.push(of(passed));
+    if (passed) collected.passed.push(of(passed));
   }
 }
 
@@ -171,11 +172,12 @@ function largest(collected: Collected, kind: "node" | "support", what: string, d
     return Object.freeze({ state: "unavailable", reason: `${unitsDifferText(what, units)}${leftOut ? ` Also: ${leftOut.text}` : ""}`, ...(leftOut ? { leftOut } : {}) });
   }
   const value = Object.freeze({ ...best(candidates), dimension });
-  // The second value: only beside a value whose case's solver checks found something or did not
-  // assess it, and only where some case of the derivation is one whose checks found no problem. The
-  // candidates among those cases share the one unit (a subset of the candidates).
-  const checksPassed = value.standing.checksPassed || collected.passed === null ? null
-    : Object.freeze({ value: collected.passed.length > 0 ? Object.freeze({ ...best(collected.passed), dimension }) : null });
+  // The second value, by the one rule (`secondValue`): only beside a value whose case's solver checks
+  // found something or did not assess it, and only where some case the headline values are taken from
+  // is one whose checks found no problem. The candidates among those cases share the one unit (each
+  // is one of its extreme's own listed values).
+  const second = secondValue(value.standing, collected.passed.length > 0 ? Object.freeze({ ...best(collected.passed), dimension }) : null, collected.anyPassed, "largest");
+  const checksPassed = second.shown ? Object.freeze({ value: second.value }) : null;
   return Object.freeze({ state: "available", value, leftOut, checksPassed });
 }
 
@@ -188,13 +190,15 @@ function noCaseReason(cases: readonly { envelope: boolean }[], none: string): st
   return none;
 }
 
-/** The largest translation component of any node over every admitted case. */
-export function largestDisplacement(data: DisplacementExtremes): Headline {
+/** The largest translation component of any node over every solved case. `anyPassed`: whether any
+ * case the headline values are taken from is one whose solver checks found no problem
+ * (`headlineAnyPassed`; by default, over this derivation's own solved cases). */
+export function largestDisplacement(data: DisplacementExtremes, anyPassed?: boolean): Headline {
   if (data.state === "unavailable") return Object.freeze({ state: "unavailable", reason: data.reason ?? "No displacement rows." });
   const view = displacementExtremesView(data, { caseKeys: null, filter: FILTER_ALL, sort: "model" });
   if (view.chosenCases.length === 0) return Object.freeze({ state: "unavailable", reason: noCaseReason(data.cases, "No solved case states these rows.") });
   const labels = new Map(DISPLACEMENT_COMPONENTS.map((item) => [item.id, item.label] as const));
-  const collected: Collected = { candidates: [], passed: view.chosenCases.some((item) => item.standing.checksPassed) ? [] : null, leftOut: new Map() };
+  const collected: Collected = { candidates: [], passed: [], anyPassed: anyPassed ?? anyChecksPassed(view.chosenCases.map((item) => item.standing)), leftOut: new Map() };
   for (const row of view.rows) {
     const supports = row.supports.map((item) => `${item.label}: ${item.kindText}`).join("; ");
     const place: HeadlinePlace = Object.freeze({ kind: "node", id: row.nodeId, label: row.label, nodeId: row.nodeId, detail: supports || null });
@@ -211,13 +215,14 @@ export function largestDisplacement(data: DisplacementExtremes): Headline {
 const FORCE_COLUMNS: readonly SupportLoadColumnId[] = ["Fx", "Fy", "Fz"];
 const MOMENT_COLUMNS: readonly SupportLoadColumnId[] = ["Mx", "My", "Mz"];
 
-/** The largest support reaction component of `group` over every support and admitted case. */
-export function largestSupportLoad(summaries: SupportLoadSummaries, group: "force" | "moment"): Headline {
+/** The largest support reaction component of `group` over every support and solved case.
+ * `anyPassed` as `largestDisplacement`'s (by default, over this derivation's own solved cases). */
+export function largestSupportLoad(summaries: SupportLoadSummaries, group: "force" | "moment", anyPassed?: boolean): Headline {
   if (summaries.state === "unavailable") return Object.freeze({ state: "unavailable", reason: summaries.reason ?? "No support rows." });
   const columns = group === "force" ? FORCE_COLUMNS : MOMENT_COLUMNS;
   const labels = new Map(SUPPORT_LOAD_COLUMNS.map((item) => [item.id, item.label] as const));
-  const anyPassed = summaries.supports.some((summary) => summary.rows.some((row) => row.inExtremes && row.standing.checksPassed));
-  const collected: Collected = { candidates: [], passed: anyPassed ? [] : null, leftOut: new Map() };
+  const own = (summaries.supports[0]?.rows ?? []).filter((row) => !row.case.envelope).map((row) => row.standing);
+  const collected: Collected = { candidates: [], passed: [], anyPassed: anyPassed ?? anyChecksPassed(own), leftOut: new Map() };
   let rowsInExtremes = 0;
   for (const summary of summaries.supports) {
     rowsInExtremes += summary.extremeRowCount;
@@ -243,8 +248,20 @@ export function largestSupportLoad(summaries: SupportLoadSummaries, group: "forc
  * not range envelopes or unsigned combinations), each case once; null where each is one whose
  * solver checks found no problem. */
 export function headlineStandingLine(data: DisplacementExtremes, summaries: SupportLoadSummaries): string | null {
+  return summaryStandingLine(headlineStandings(data, summaries));
+}
+
+/** Whether any case the headline values are taken from is one whose solver checks found no problem:
+ * the cases its line is read over, so that a value beside which the line promises a second value is
+ * given one, or "none" where none of those cases states it. */
+export function headlineAnyPassed(data: DisplacementExtremes, summaries: SupportLoadSummaries): boolean {
+  return anyChecksPassed(headlineStandings(data, summaries));
+}
+
+/** The standings of the solved cases the headline values are taken from, each case once. */
+function headlineStandings(data: DisplacementExtremes, summaries: SupportLoadSummaries): SummaryStanding[] {
   const standings = new Map<string, SummaryStanding>();
   for (const item of data.cases) if (!item.envelope) standings.set(item.key, item.standing);
   for (const row of summaries.supports[0]?.rows ?? []) if (!row.case.envelope && !standings.has(row.case.key)) standings.set(row.case.key, row.standing);
-  return summaryStandingLine([...standings.values()]);
+  return [...standings.values()];
 }

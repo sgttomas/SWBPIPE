@@ -3,12 +3,25 @@
  * among the cases whose solver checks found no problem where it is given. A view only. */
 
 import { displayQuantityParts } from "../report/reportQuantityDisplay";
+import { badgeOf, type NumericalHealthBadge } from "./numericalHealth";
 import { CHECKS_PASSED_VALUE_NONE, checksPassedValueName, type SummaryStanding } from "./summaryStanding";
 
+/** The health badge's tone for a standing that is not a pass, as the results table's row badge gives a
+ * case's state (`badgeOf`): red for sensitive, quality unresolved, solve failed and a result not
+ * numerically eligible; grey for not assessed and an unavailable standing. None for a standing whose
+ * solver checks found no problem, or a result that is numerically eligible: those read as plain text. */
+export function summaryStandingBadge(standing: SummaryStanding): NumericalHealthBadge | null {
+  if (standing.checksPassed) return null;
+  if (standing.basis === "case_health") return badgeOf(standing.state ?? "not_assessed");
+  return standing.basis === "result_standing" ? "red" : "grey";
+}
+
 export function SummaryStandingNote({ standing, testId }: { standing: SummaryStanding; testId?: string }) {
+  const badge = summaryStandingBadge(standing);
   return (
     <small className="summary-standing" title={standing.text} data-testid={testId} data-standing-basis={standing.basis} data-checks-passed={standing.checksPassed ? "true" : "false"}>
-      <span aria-hidden="true">{standing.short}</span><span className="visually-hidden">{standing.text}</span>
+      <span aria-hidden="true" className={badge ? `numerical-health-badge numerical-health-${badge}` : undefined} data-badge={badge ?? undefined}>{standing.short}</span>
+      <span className="visually-hidden">{standing.text}</span>
     </small>
   );
 }

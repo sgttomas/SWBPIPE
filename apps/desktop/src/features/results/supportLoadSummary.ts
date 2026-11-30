@@ -13,9 +13,10 @@
  * Extremes are arithmetic over the listed values, not a qualification or a limit. Every case the
  * result states rows for is listed with its values, as the row tables list them, and with the
  * numerical standing that applies to it (REQ-019, `summaryStanding.ts`); each extreme states its
- * case's standing and, where some case of the support is one whose solver checks found no problem,
- * the extremes over those cases alone (`checksPassed`), which the panel gives beside a governing
- * value whose case is not such a case. A row that is not one solved state stays out of the extremes,
+ * case's standing and, where some case of the summary that can enter its extremes is one whose
+ * solver checks found no problem, the extremes over those cases alone (`checksPassed`), which the
+ * panel and the CSV give beside a governing value whose case is not such a case, as
+ * `supportSecondValue` decides; the line above the summary is read over the same cases. A row that is not one solved state stays out of the extremes,
  * and the summary counts it. Stored values and units are kept unchanged for an export (D2).
  *
  * R-6/R-7 S-K1: a skewed support also emits one
@@ -41,7 +42,7 @@ import {
 import { basisKey, derivedRowNote, type DerivedRowNote } from "../viewport/resultColourOverlay";
 import { rowHealthState, type ResultOverlayStanding } from "./numericalHealth";
 import { NUMERICAL_HEALTH_STATE_TEXT } from "./numericalHealthText";
-import { summaryStanding, summaryStandingLine, type SummaryStanding } from "./summaryStanding";
+import { anyChecksPassed, secondValue, summaryStanding, summaryStandingLine, type SecondValue, type SummaryStanding } from "./summaryStanding";
 
 type ResultRow = MechanicsResult["results"][number];
 type Support = PreviewModel["supports"][number];
@@ -165,9 +166,17 @@ export type SupportLoadExtreme = Readonly<{
   /** Why no extreme is formed although values exist (the units differ). */
   note: string | null;
   /** The extremes over the rows in the extremes whose standing is one whose solver checks found no
-   * problem, where at least one such row exists and the extremes are formed; else null. */
+   * problem, where some case of the summary that can enter its extremes is such a case (whether or
+   * not it states rows here: then both are null) and the extremes are formed; else null. */
   checksPassed: SupportLoadChecksPassed | null;
 }>;
+
+/** The second value beside `extreme`'s `which` (`secondValue`, the one rule); null where there is no
+ * governing value. */
+export function supportSecondValue(extreme: SupportLoadExtreme | undefined, which: "max" | "min"): SecondValue<SupportLoadExtremeValue> | null {
+  const governing = extreme?.[which];
+  return governing ? secondValue(governing.standing, extreme!.checksPassed?.[which] ?? null, extreme!.checksPassed !== null, which) : null;
+}
 
 /** Rows listed but not in the extremes, by reason. */
 export type SupportLoadExclusions = Readonly<{ envelope: number; empty: number }>;
@@ -198,8 +207,8 @@ export type SupportLoadSummaries = Readonly<{
   reason: string | null;
   frame: typeof SUPPORT_LOAD_FRAME;
   cases: readonly SupportLoadCase[];
-  /** The line above the table: null where every case is one whose solver checks found no problem
-   * (`summaryStandingLine`). */
+  /** The line above the table, over the cases that can enter the extremes: null where every such
+   * case is one whose solver checks found no problem (`summaryStandingLine`). */
   standingLine: string | null;
   supports: readonly SupportLoadSummary[];
 }>;
@@ -276,8 +285,10 @@ export function maxMinOf<T extends { value: number }>(values: readonly T[]): { m
   return { max, min };
 }
 
-function extremesOf(rows: readonly SupportLoadRow[]): SupportLoadExtreme[] {
-  const anyPassed = rows.some((row) => row.inExtremes && row.standing.checksPassed);
+/** `anyPassed`: some case of the summary that can enter its extremes (not a range envelope or an
+ * unsigned or bounded combination) is one whose solver checks found no problem, whether or not it
+ * states rows at this support. */
+function extremesOf(rows: readonly SupportLoadRow[], anyPassed: boolean): SupportLoadExtreme[] {
   return SUPPORT_LOAD_COLUMNS.map((item) => {
     const values = rows.flatMap((row) => {
       const value = row.inExtremes ? row.values[item.id] : undefined;
@@ -335,7 +346,8 @@ function summaryOf(
   model: PreviewModel,
   index: RowIndex,
   cases: readonly SupportLoadCase[],
-  caseStandings: ReadonlyMap<string, SummaryStanding>
+  caseStandings: ReadonlyMap<string, SummaryStanding>,
+  anyPassed: boolean
 ): SupportLoadSummary {
   let signConvention: string | null = null;
   const rows = cases.map((item): SupportLoadRow => {
@@ -396,7 +408,7 @@ function summaryOf(
     signConvention,
     direction: storedDirection(support),
     rows: Object.freeze(rows),
-    extremes: Object.freeze(extremesOf(rows)),
+    extremes: Object.freeze(extremesOf(rows, anyPassed)),
     extremeRowCount: rows.filter((row) => row.inExtremes).length,
     exclusions
   });
@@ -423,12 +435,15 @@ export function buildSupportLoadSummaries(input: {
   if (cases.length === 0) return unavailable(SUPPORT_LOAD_NO_CASES);
   const index = rowIndex(result, cases);
   const caseStandings = new Map(cases.map((item) => [item.key, summaryStanding(standing, item.basis)] as const));
+  // The cases that can enter the extremes: the line and the second value are read over them.
+  const extremeStandings = cases.filter((item) => !item.envelope).map((item) => caseStandings.get(item.key)!);
+  const anyPassed = anyChecksPassed(extremeStandings);
   return Object.freeze({
     state: "available",
     reason: null,
     frame: SUPPORT_LOAD_FRAME,
     cases: Object.freeze(cases),
-    standingLine: summaryStandingLine([...caseStandings.values()]),
-    supports: Object.freeze(model.supports.map((support) => summaryOf(support, model, index, cases, caseStandings)))
+    standingLine: summaryStandingLine(extremeStandings),
+    supports: Object.freeze(model.supports.map((support) => summaryOf(support, model, index, cases, caseStandings, anyPassed)))
   });
 }

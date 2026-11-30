@@ -15,7 +15,6 @@ import {
 import {
   SUMMARY_COMBINATION_NOT_ASSESSED,
   SUMMARY_NO_CASE_PASSED,
-  SUMMARY_RESULT_ELIGIBLE,
   SUMMARY_STANDING_UNAVAILABLE,
   summarySomeCasesNotPassedText
 } from "./summaryStanding";
@@ -208,7 +207,8 @@ describe("support load summary: each value with its standing (REQ-019) and absen
 
   it("on the pressure-source route states the result's standing and findings, not a case's health", () => {
     const eligible = summaryFor(rows, healthStanding({ eligible: true, route: "pressure_source", states: { "load:L-1": "sensitive", "load:L-2": "sensitive" } }));
-    expect(eligible.rows.map((item) => item.standing.text)).toEqual([SUMMARY_RESULT_ELIGIBLE, SUMMARY_RESULT_ELIGIBLE, SUMMARY_RESULT_ELIGIBLE]);
+    // No case is held as the producer's recovery here, so none is said to be.
+    expect(eligible.rows.map((item) => item.standing.text)).toEqual(["Result standing: numerically eligible.", "Result standing: numerically eligible.", "Result standing: numerically eligible."]);
     const parsed = parseNumericalHealth({ route: "pressure_source", verdict_only: false, cases: [], combinations: [] });
     const notEligible: ResultOverlayStanding = { eligible: false, health: numericalHealthView(parsed, { eligible: false, verdictHold: false, findings: ["INVENTED_FINDING"] }) };
     const summaries = buildSupportLoadSummaries({ model: model(), result: overlayResult(rows), standing: notEligible });

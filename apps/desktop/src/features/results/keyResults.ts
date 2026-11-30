@@ -23,7 +23,7 @@ import {
 import type { ResultOverlayStanding } from "./numericalHealth";
 import { buildStressRatioTable, type StressRatioGroup, type StressRatioTable } from "./stressRatioTable";
 import { buildSupportLoadSummaries } from "./supportLoadSummary";
-import { SUMMARY_STANDING_UNAVAILABLE, summaryStanding } from "./summaryStanding";
+import { resultStandingLine, summaryStanding } from "./summaryStanding";
 import { rowCaseKey } from "./resultsNavigator";
 
 type ResultRow = MechanicsResult["results"][number];
@@ -148,13 +148,15 @@ const EMPTY_RATIO: KeyRatioSection = Object.freeze({
   state: "absent", note: KEY_RATIO_ABSENT, aggregate: null, incompleteNote: null, categories: Object.freeze([]), declaredWithoutOutcomes: Object.freeze([])
 });
 
-/** The panel's standing line: the health's headline and output sentence; where there is no health
- * view, that the standing is unavailable, for a result the reader does not find numerically
- * eligible (it withholds nothing itself). */
+/** The panel's standing line: the health's headline and output sentence, followed by the line of a
+ * standing that covers the whole result, as the summaries state it above their tables
+ * (`resultStandingLine`: the standing unavailable where there is no health view, whether or not the
+ * result is eligible; the result's standing not numerically eligible on the pressure-source route or
+ * for the reader's aggregate contradiction). It withholds nothing itself. */
 export function standingText(standing: ResultOverlayStanding | null | undefined): string | null {
-  if (!standing) return null;
-  if (standing.health) return [standing.health.headline, standing.health.outputSentence].filter(Boolean).join(". ");
-  return standing.eligible ? null : SUMMARY_STANDING_UNAVAILABLE;
+  const health = standing?.health ? [standing.health.headline, standing.health.outputSentence].filter(Boolean).join(". ") : null;
+  const whole = resultStandingLine(standing);
+  return [health, whole].filter(Boolean).join(". ") || null;
 }
 
 function ratioCategory(group: StressRatioGroup, cases: readonly ResultOverlayCase[], pipeIds: ReadonlySet<string>): KeyRatioCategory {

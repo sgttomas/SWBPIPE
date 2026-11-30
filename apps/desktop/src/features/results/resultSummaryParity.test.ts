@@ -25,6 +25,7 @@ import { componentBodies } from "./componentBody";
 import { buildDisplacementExtremes } from "./displacementExtremes";
 import { buildKeyResults, keyResultsWithRuleCheckRun, supportStateRowStandings } from "./keyResults";
 import { numericalHealthView, parseNumericalHealth, type ResultOverlayStanding } from "./numericalHealth";
+import { recoveredCaseIds } from "./integrityStatus";
 import { countResultFamilies, countResultFrames } from "./ResultsPanel";
 import { navigatorCases } from "./resultsNavigator";
 import { readerDispatch, rememberReceivedText } from "./resultReader";
@@ -105,7 +106,9 @@ function standingOf(testCase: SummaryCase, sourceText: string, engine: Json): { 
   const health = "health" in testCase.standing ? testCase.standing.health : JSON.parse(engine.numericalHealthJson(sourceText, JSON.stringify(testCase.standing.findings)));
   const eligible = testCase.standing.eligible;
   const findings = testCase.standing.findings ?? [];
-  return { health, standing: { eligible, health: numericalHealthView(parseNumericalHealth(health), { eligible, verdictHold: false, findings }) } };
+  // As the session reads it: the load cases whose values the result records as the producer's recovery.
+  const recoveredCases = recoveredCaseIds(JSON.parse(sourceText) as MechanicsResult);
+  return { health, standing: { eligible, health: numericalHealthView(parseNumericalHealth(health), { eligible, verdictHold: false, findings, recoveredCases }) } };
 }
 
 /** The summary cases whose rule-check run offered a rule-ratio colour (checked below to be some). */

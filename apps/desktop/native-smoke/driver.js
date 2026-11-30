@@ -391,7 +391,9 @@
           position: text("support-load-position"),
           table: Boolean(byTestId("support-load-table")),
           rows: rows.length,
-          rows_stated: [...rows].filter((row) => row.getAttribute("data-standing") === "admitted" || row.querySelector('[data-testid^="support-load-withheld-"]')?.textContent?.trim()).length,
+          // DEL-07-05 REQ-019: every row states its values with the numerical standing that applies to it.
+          rows_stated: [...rows].filter((row) => ["case_health", "result_standing", "unavailable"].includes(row.getAttribute("data-standing") ?? "")
+            && row.querySelector('[data-testid^="support-load-row-standing-"]')?.getAttribute("title")?.trim()).length,
           extreme_rows: panel.querySelectorAll('[data-testid="support-load-extreme-max"], [data-testid="support-load-extreme-min"]').length
         };
       })(),

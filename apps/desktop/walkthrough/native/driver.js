@@ -739,6 +739,22 @@
   // DEL-07-05 REQ-019, REQ-013: the summaries an engineer reads, each value with the standing that applies to it, the
   // line above each summary, and Key results' standing line and support contact rows. Used by every journey that reads
   // a solved result's summaries.
+  // A support load summary's picture: the support's name (its stepper) at the top of the pane, and,
+  // inside the table's own scrolling box, its maximum and minimum rows with the column that carries the
+  // first value among the checks-passed cases brought across into view (or the maximum's first column).
+  async function frameSupportExtremes() {
+    const box = document.querySelector(".support-load-table-scroll");
+    const target = document.querySelector('[data-testid^="support-load-extreme-"][data-testid$="-checks-passed"]') ?? byTestId("support-load-extreme-max");
+    if (box && target) {
+      const boxRect = box.getBoundingClientRect(), cell = (target.closest("td") ?? target).getBoundingClientRect();
+      box.scrollTop += cell.top - boxRect.top - box.clientHeight / 2 + cell.height / 2;
+      box.scrollLeft += cell.left - boxRect.left - box.clientWidth / 2 + cell.width / 2;
+    }
+    const stepper = document.querySelector(".support-load-stepper");
+    if (stepper) await scrollTo(stepper, "start");
+    await sleep(100);
+  }
+
   async function summarySteps(journey) {
     // DEL-07-05 REQ-019: each summary's values with the standing that applies to them, and its line.
     await journey.step("support-load-summary", "The support load summary: each case's values with its numerical standing, and its line", async () => {
@@ -748,8 +764,7 @@
       return [text("support-load-standing-line") ?? "no standing line", text("support-load-position") ?? ""].join(" | ");
     });
     await journey.step("support-load-extremes", "The support load summary's maximum and minimum, each with its case's standing", async () => {
-      const extremes = byTestId("support-load-extreme-max");
-      if (extremes) await scrollTo(extremes, "center");
+      await frameSupportExtremes();
       return ["Fx", "Fy", "Fz"].map((column) => text(`support-load-extreme-max-${column}`) ?? "none").join(" | ");
     });
     await journey.step("displacement-extremes", "The displacement extremes: each extreme with its case's standing, and its line", async () => {
@@ -824,8 +839,7 @@
         await closeOverlays();
         acting(next, "support-load-next").click();
         await settle();
-        const extremes = byTestId("support-load-extreme-max");
-        if (extremes) await scrollTo(extremes, "center");
+        await frameSupportExtremes();
         const seconds = [...document.querySelectorAll('[data-testid^="support-load-extreme-"][data-testid$="-checks-passed"]')].map((item) => item.textContent.trim());
         return `${text("support-load-position") ?? ""}: ${byTestId("support-load-select")?.selectedOptions?.[0]?.textContent ?? ""}; values among the checks-passed cases: ${seconds.length ? seconds.join(" | ") : "none given"}`;
       });

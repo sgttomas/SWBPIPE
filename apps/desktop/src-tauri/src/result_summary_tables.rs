@@ -512,7 +512,14 @@ const SUMMARY_STANDING_UNAVAILABLE: &str =
 const SUMMARY_STANDING_UNAVAILABLE_SHORT: &str = "standing unavailable; historical";
 const SUMMARY_RESULT_ELIGIBLE: &str =
     "Result standing: numerically eligible; the values are the producer's recovery, which passed its own checks.";
+/// For a case the health view does not hold as recovered: an ordinary companion of a mixed run, or a
+/// combination.
+const SUMMARY_RESULT_ELIGIBLE_NOT_RECOVERED: &str = "Result standing: numerically eligible.";
 const SUMMARY_RESULT_ELIGIBLE_SHORT: &str = "result numerically eligible";
+/// The reader's finding that the document's aggregate numerical quality contradicts its cases.
+const AGGREGATE_CONTRADICTION_FINDING: &str = "NUMERICAL_AGGREGATE_CONTRADICTION";
+/// `integrityStatus.ts` `SOURCE_RECOVERY_METHOD`.
+const SOURCE_RECOVERY_METHOD: &str = "retained_source_blocks_exact_v1";
 const SUMMARY_RESULT_NOT_ELIGIBLE_SHORT: &str = "result not numerically eligible";
 const SUMMARY_NO_CASE_PASSED: &str = "No case here has \"solver checks found no problem\": each value is shown with its case's numerical health, and there is no value among such cases to give beside it.";
 
@@ -535,21 +542,42 @@ fn summary_state_standing(state: &'static str) -> SummaryStanding {
     summary_standing_of("case_health", Some(state), state == "checks_passed", format!("Numerical health: {}", state_text(state)), state_text(state))
 }
 
+/// `recoveredCaseIds(result)` (`integrityStatus.ts`): the load cases whose
+/// `contract_evidence.exact_cases[].recovery_method` is the producer's
+/// recovery, which the health view holds as recovered (`caseRecovered`).
+pub(crate) fn recovered_case_ids(source: &Value) -> HashSet<String> {
+    array(source.get("contract_evidence").and_then(|e| e.get("exact_cases")))
+        .iter()
+        .filter(|item| is_str(item.get("recovery_method"), SOURCE_RECOVERY_METHOD))
+        .filter_map(|item| str_of(item.get("load_case_id")).map(str::to_string))
+        .collect()
+}
+
 /// `summaryStanding(standing, basis)`: the case's own health on the ordinary
 /// routes (a combination's, or not assessed where the health gives none); the
-/// result's standing and findings on the pressure-source route; unavailable
-/// with no health view.
-pub(crate) fn summary_standing(standing: Option<&Standing>, basis: Option<&Value>) -> SummaryStanding {
+/// result's standing and findings on the pressure-source route (that the values
+/// are the producer's recovery only of a load case in `recovered`), and on an
+/// ordinary route where the reader's aggregate contradiction is why the result
+/// is not eligible; unavailable with no health view.
+pub(crate) fn summary_standing(standing: Option<&Standing>, basis: Option<&Value>, recovered: &HashSet<String>) -> SummaryStanding {
     let Some((standing, health)) = standing.and_then(|s| s.health.as_ref().map(|h| (s, h))) else {
         return summary_standing_of("unavailable", None, false, SUMMARY_STANDING_UNAVAILABLE.into(), SUMMARY_STANDING_UNAVAILABLE_SHORT);
     };
+    let not_eligible = || {
+        let findings = if standing.findings.is_empty() { "no finding stated".to_string() } else { standing.findings.join(", ") };
+        summary_standing_of("result_standing", None, false, format!("Result standing: not numerically eligible ({findings})."), SUMMARY_RESULT_NOT_ELIGIBLE_SHORT)
+    };
     if !health.row_badges {
-        return if standing.eligible {
-            summary_standing_of("result_standing", None, true, SUMMARY_RESULT_ELIGIBLE.into(), SUMMARY_RESULT_ELIGIBLE_SHORT)
-        } else {
-            let findings = if standing.findings.is_empty() { "no finding stated".to_string() } else { standing.findings.join(", ") };
-            summary_standing_of("result_standing", None, false, format!("Result standing: not numerically eligible ({findings})."), SUMMARY_RESULT_NOT_ELIGIBLE_SHORT)
-        };
+        if !standing.eligible {
+            return not_eligible();
+        }
+        let is_recovered = basis.is_some_and(|b| is_str(b.get("ref_type"), "load_case") && str_of(b.get("ref_id")).is_some_and(|id| recovered.contains(id)));
+        let text = if is_recovered { SUMMARY_RESULT_ELIGIBLE } else { SUMMARY_RESULT_ELIGIBLE_NOT_RECOVERED };
+        return summary_standing_of("result_standing", None, true, text.into(), SUMMARY_RESULT_ELIGIBLE_SHORT);
+    }
+    // The reader's own finding, not a case's state, is why the result is not eligible.
+    if !standing.eligible && standing.findings.iter().any(|f| f == AGGREGATE_CONTRADICTION_FINDING) {
+        return not_eligible();
     }
     let id = basis.and_then(|b| str_of(b.get("ref_id")));
     match basis.and_then(|b| str_of(b.get("ref_type"))) {
@@ -567,13 +595,18 @@ pub(crate) fn summary_standing_line(standings: &[&SummaryStanding]) -> Value {
     if standings.is_empty() {
         return Value::Null;
     }
-    if let Some(unavailable) = standings.iter().find(|s| s.basis == "unavailable") {
-        return json!(unavailable.text);
+    // A standing that covers the whole result (`wholeResultLine`).
+    let whole = standings.iter().find_map(|s| match s.basis {
+        "unavailable" => Some(s.text.clone()),
+        "result_standing" if !s.checks_passed => Some(format!("{} Every value here carries this standing.", s.text)),
+        _ => None,
+    });
+    if let Some(line) = whole {
+        return json!(line);
     }
     let not_passed: Vec<&&SummaryStanding> = standings.iter().filter(|s| !s.checks_passed).collect();
-    let Some(first) = not_passed.first() else { return Value::Null };
-    if first.basis == "result_standing" {
-        return json!(format!("{} Every value here carries this standing.", first.text));
+    if not_passed.is_empty() {
+        return Value::Null;
     }
     if not_passed.len() == standings.len() {
         return json!(SUMMARY_NO_CASE_PASSED);
@@ -926,6 +959,7 @@ fn support_summary<'a>(
     attributions: &[HashMap<&'a str, String>],
     cases: &[Case<'a>],
     standings: &[SummaryStanding],
+    any_passed: bool,
 ) -> Value {
     let mut sign_convention: Option<Value> = None;
     let mut rows_out = Vec::new();
@@ -1009,7 +1043,6 @@ fn support_summary<'a>(
             in_extremes.push((case_index, values));
         }
     }
-    let any_passed = in_extremes.iter().any(|(case_index, _)| standings[*case_index].checks_passed);
     let extremes: Vec<Value> = COLUMNS
         .iter()
         .enumerate()
@@ -1165,12 +1198,16 @@ pub(crate) fn support_load_summaries<'a>(model: &'a Value, source: &'a Value, ca
     }
     let (reactions, movements, along) = index_rows(source);
     let attributions: Vec<HashMap<&str, String>> = cases.iter().map(|case| withheld_attributions(source, case).into_iter().collect()).collect();
-    let standings: Vec<SummaryStanding> = cases.iter().map(|case| summary_standing(standing, Some(&case.basis))).collect();
+    let recovered = recovered_case_ids(source);
+    let standings: Vec<SummaryStanding> = cases.iter().map(|case| summary_standing(standing, Some(&case.basis), &recovered)).collect();
+    // The cases that can enter the extremes: the line and the second value are read over them.
+    let extreme_standings: Vec<&SummaryStanding> = cases.iter().zip(&standings).filter(|(case, _)| !case.envelope).map(|(_, s)| s).collect();
+    let any_passed = extreme_standings.iter().any(|s| s.checks_passed);
     json!({
         "state": "available", "reason": null, "frame": SUPPORT_LOAD_FRAME,
         "cases": cases.iter().map(Case::to_json).collect::<Vec<_>>(),
-        "standingLine": summary_standing_line(&standings.iter().collect::<Vec<_>>()),
-        "supports": supports.iter().map(|s| support_summary(s, model, &reactions, &movements, &along, &attributions, cases, &standings)).collect::<Vec<_>>()
+        "standingLine": summary_standing_line(&extreme_standings),
+        "supports": supports.iter().map(|s| support_summary(s, model, &reactions, &movements, &along, &attributions, cases, &standings, any_passed)).collect::<Vec<_>>()
     })
 }
 
@@ -1257,13 +1294,14 @@ pub(crate) fn displacement_extremes<'a>(model: &'a Value, source: &'a Value, all
         *row_counts.entry(key.clone()).or_default() += 1;
         movement.push((row, key, component - DISPLACEMENT_COLUMNS.start));
     }
+    let recovered = recovered_case_ids(source);
     let mut cases: Vec<(&Case, bool)> = Vec::new();
     let mut cases_json = Vec::new();
     for case in all_cases.iter().filter(|case| row_counts.contains_key(&case.key)) {
         // Every case the result states movement rows for may be chosen, but a range envelope.
         let choosable = !case.envelope;
         let mut value = case.to_json();
-        value["standing"] = summary_standing(standing, Some(&case.basis)).json;
+        value["standing"] = summary_standing(standing, Some(&case.basis), &recovered).json;
         value["rowCount"] = json!(row_counts[&case.key]);
         value["choosable"] = json!(choosable);
         cases_json.push(value);
@@ -1516,11 +1554,12 @@ pub(crate) fn component_bodies(source: &Value) -> Value {
 /// found no problem.
 pub(crate) fn support_state_row_standings(source: &Value, standing: Option<&Standing>) -> Value {
     let mut marks = Map::new();
+    let recovered = recovered_case_ids(source);
     for row in rows(source) {
         if !is_str(row.get("kind"), SUPPORT_STATE_ROW_KIND) {
             continue;
         }
-        let stated = summary_standing(standing, row.get("basis_ref").filter(|b| !b.is_null()));
+        let stated = summary_standing(standing, row.get("basis_ref").filter(|b| !b.is_null()), &recovered);
         if !stated.checks_passed {
             marks.insert(js_string(row.get("id")).into_owned(), json!(stated.text));
         }

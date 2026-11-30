@@ -6,7 +6,7 @@ import { Activity, Profiler, StrictMode, type ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { healthStanding, overlayModel, overlayResult, row } from "../../test-support/resultOverlayFixtures";
 import type { MechanicsResult, PreviewModel } from "../../types";
-import { SUMMARY_NO_CASE_PASSED, SUMMARY_RESULT_ELIGIBLE, checksPassedValueName, summarySomeCasesNotPassedText } from "./summaryStanding";
+import { SUMMARY_NO_CASE_PASSED, checksPassedValueName, summarySomeCasesNotPassedText } from "./summaryStanding";
 import {
   DISPLACEMENT_EXTREMES_BOUNDARY_TEXT,
   DISPLACEMENT_EXTREMES_NO_CASE,
@@ -115,7 +115,7 @@ describe("displacement extremes panel: cases, standing and filter", () => {
     expect(screen.getByTestId("displacement-extremes-case-reason-combination:combination:ENV").textContent).toBe(` ${DISPLACEMENT_ENVELOPE_REASON}`);
     expect(screen.getByTestId("displacement-extremes-envelope-note")).toBeTruthy();
     expect(screen.getByTestId("displacement-extremes-exclusions").textContent).toBe("Maximum and minimum over 2 of 3 cases; not included: 1 range envelope.");
-    expect(screen.getByTestId("displacement-extremes-cell-node:A-ux-max").textContent).toBe(`1234.57Invented one (load:L-1)${note("result numerically eligible", SUMMARY_RESULT_ELIGIBLE)}`);
+    expect(screen.getByTestId("displacement-extremes-cell-node:A-ux-max").textContent).toBe(`1234.57Invented one (load:L-1)${note("result numerically eligible", "Result standing: numerically eligible.")}`);
   });
 
   it("where no case is checks passed, shows the extremes with their standing and one line that says so", () => {
