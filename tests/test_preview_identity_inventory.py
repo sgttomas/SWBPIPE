@@ -95,9 +95,9 @@ LITERAL_SITES = {
     "core/product_physics/src/retained_memory.rs": (
         {"table"}, EB_ONLY,
         "the registered retained-memory profile's reviewed inputs (route L; S5's D3 registration owns them). They name "
-        "the table's digest as last priced, which is the former one until the deferred pricing turn moves the record "
-        "(DEL-04-08 REQ-004, \"Registration\": not required until a surface a user can reach is activated for the "
-        "retained route); the hash needle returns to this entry then", None, None),
+        "the table's digest as last priced, which stays the former one while memory pricing is suspended for v1.0 "
+        "(DEL-04-08, \"Memory-pricing law\"); the hash needle returns to this entry when pricing resumes and moves "
+        "the record", None, None),
     "tools/validation/qualification_gate.py": (
         {"id", "table", "hash"}, EB_ONLY, "the qualification gate's closed dispatch over committed Euler-Bernoulli witness carriers", None, None),
     "core/reporting/result_export/src/recorded_tables.rs": (
