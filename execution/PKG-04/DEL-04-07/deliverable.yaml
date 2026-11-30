@@ -101,6 +101,16 @@ needs:
     quantity that cannot be established on its side, or a case on which no confirmation runs leaves
     the state unconfirmed (DEL-04-04/REQ-013).
   gating: false
+- from: DEL-04-04
+  when: Checking a case's published nonlinear support rows before publication
+  condition: >-
+    The state law and the friction law state, for each nonlinear support kind and published state,
+    the force and the displacement from its ground the support may have, in its published sign
+    convention (support on pipe; a positive-reaction support bears against negative motion; a gap
+    closing positive bears with a negative reaction), and that a sliding support carries its
+    coefficient times its normal against its slip. The check of them over published facts is
+    core/reporting/result_export/src/support_law.rs.
+  gating: true
 - from: DEL-04-06
   condition: >-
     The diagnostic records map kernel, support, load and non-convergence failures to named records
@@ -228,6 +238,10 @@ code_paths:
 # the priced parses are this deliverable's (REQ-008); the solve job's lifecycle in the same files
 # is DEL-07-07's.
 - core/product_physics/**
+# The nonlinear support law gate (REQ-014) is core/product_physics/src/support_law_gate.rs with its
+# tests (src/support_law_gate_tests.rs, tests/support_law_gate.rs, tests/support_law_probe.rs), under
+# the crate glob; the laws it applies are DEL-04-04's module in result_export.
+- core/reporting/result_export/src/support_law.rs
 # The held replacement of REQ-011: in a hydrostatic test case that holds supports, hydrostatic.rs
 # replaces each held support by a rigid restraint; the journey test solves the four-span model a
 # person opens to the frozen held rows. A held support publishes only its reaction rows in that

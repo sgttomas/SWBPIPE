@@ -8,7 +8,7 @@
 //! product path that publishes a broken row, so they keep working after the
 //! shared-DOF repair. The second kind, main's own shared-DOF rows, is in
 //! `tests/support_law_gate.rs`.
-use crate::support_law_gate::{ALTERATION, FINDINGS};
+use crate::support_law_gate::{ALTERATION, RECORD};
 use crate::{run_linear_static_preview_value_with_mode, PreviewSolverMode, ResultItem};
 use open_pipe_stress_result_export::support_law::{Law, CODE};
 use serde_json::{json, Value};
@@ -59,6 +59,11 @@ fn shoe(id: &str, dof: &str, mu: f64, normal: Value) -> Value {
 /// An invented 1 m cantilever along X (OD 120 mm, wall 10 mm, E 200 GPa), anchored at
 /// node:0, its nonlinear supports and loads at the tip node:1; one load case.
 fn document(route: Route, supports: Vec<Value>, loads: &[(&str, f64)]) -> Value {
+    document_at(route, (1.0, 0.0, 0.0), supports, loads)
+}
+
+/// The same cantilever with its tip at `tip` (m).
+fn document_at(route: Route, tip: (f64, f64, f64), supports: Vec<Value>, loads: &[(&str, f64)]) -> Value {
     let exact = route == Route::Exact;
     let mut section = json!({"outside_diameter": q(0.12, "m"), "wall_thickness": q(0.01, "m")});
     let mut material = json!({"id": "material:m", "elastic_modulus": q(200e9, "Pa"), "provenance": PROV});
@@ -82,7 +87,7 @@ fn document(route: Route, supports: Vec<Value>, loads: &[(&str, f64)]) -> Value 
     let mut model = json!({"schema_version": "0.9.0", "document_kind": "openpipestress.product_preview.model",
         "project": {"id": "project:law", "units": {"length": "m", "force": "N", "angle": "rad", "pressure": "Pa", "stress": "Pa", "temperature": "degC"}},
         "analysis_status": {"mechanics": "ready_for_preview_diagnostics", "rule_check": "not_performed_user_rule_inputs_missing", "professional_acceptance": "not_provided"},
-        "nodes": [{"id": "node:0", "position": {"x": 0.0, "y": 0.0, "z": 0.0}, "provenance": PROV}, {"id": "node:1", "position": {"x": 1.0, "y": 0.0, "z": 0.0}, "provenance": PROV}],
+        "nodes": [{"id": "node:0", "position": {"x": 0.0, "y": 0.0, "z": 0.0}, "provenance": PROV}, {"id": "node:1", "position": {"x": tip.0, "y": tip.1, "z": tip.2}, "provenance": PROV}],
         "pipe_segments": [{"id": "pipe:0-1", "from": "node:0", "to": "node:1", "section": section, "material": "material:m", "y_reference": {"x": 0.0, "y": 1.0, "z": 0.0}, "provenance": PROV}],
         "materials": [material], "supports": all, "components": [], "load_cases": [], "combinations": []});
     if exact {
@@ -98,12 +103,17 @@ type Alter = fn(&str, bool, &mut Vec<ResultItem>, &mut Vec<f64>);
 /// Solves `doc` with `alter` (if any) installed on the gate; the envelope and the
 /// gate's findings, per call.
 pub(crate) fn solve(doc: &Value, mode: PreviewSolverMode, alter: Option<Alter>) -> (Value, Vec<(String, bool, Vec<Law>)>) {
-    FINDINGS.with(|f| f.borrow_mut().clear());
+    let (envelope, calls) = solve_recorded(doc, mode, alter);
+    (envelope, calls.into_iter().map(|c| (c.case, c.held, c.laws)).collect())
+}
+
+pub(crate) fn solve_recorded(doc: &Value, mode: PreviewSolverMode, alter: Option<Alter>) -> (Value, Vec<crate::support_law_gate::GateCall>) {
+    RECORD.with(|f| f.borrow_mut().clear());
     ALTERATION.with(|a| *a.borrow_mut() = alter.map(|f| Box::new(f) as crate::support_law_gate::Alteration));
     let envelope = run_linear_static_preview_value_with_mode(doc.clone(), mode).expect("the entry accepts the document");
     ALTERATION.with(|a| *a.borrow_mut() = None);
-    let findings = FINDINGS.with(|f| std::mem::take(&mut *f.borrow_mut()));
-    (serde_json::to_value(envelope).unwrap(), findings)
+    let calls = RECORD.with(|f| std::mem::take(&mut *f.borrow_mut()));
+    (serde_json::to_value(envelope).unwrap(), calls)
 }
 
 fn set(rows: &mut [ResultItem], kind: &str, entity: &str, value: f64) {
@@ -318,6 +328,97 @@ fn the_reviewer_s_wrong_shares_are_refused_and_right_shares_publish() {
         assert_eq!(findings, [("case:c".to_string(), false, vec![Law::SlidingNotAtCapacity])], "B3");
         assert_refused(&envelope, "support:shoe", Law::SlidingNotAtCapacity.sentence(), "B3");
     }
+}
+
+thread_local! {
+    /// A value a test hands to its alteration (an `Alter` is a plain function).
+    static HANDED: std::cell::Cell<f64> = const { std::cell::Cell::new(0.0) };
+}
+
+/// A released support on a free row whose terms cancel: a 1,000 m inclined member
+/// under a 1e-6 N tip load, an open 1 mm gap at its tip on UX (the shape of the
+/// rt_a3 reference test's inclined gap). Its published force is the free row's
+/// binary64 residual, far above 1e-9 of the case's 1e-6 N scale and far below
+/// the row's own stated bound: it publishes. The same force set to 100 times that
+/// bound is refused. A released support on a degree of freedom another support
+/// holds has no free row and is judged on the case scale alone.
+#[test]
+fn a_released_support_on_a_cancelling_free_row_is_judged_on_the_row_s_own_bound() {
+    let lone_gap = || vec![gap("support:gap", "UX", "positive", 0.001)];
+    for route in ROUTES {
+        let doc = document_at(route, (1000.0, 1000.0 / 3.0, 1000.0 / 7.0), lone_gap(), &[("z", 1e-6)]);
+        for mode in MODES {
+            let label = format!("cancelling free row [{route:?}, {mode:?}]");
+            let (envelope, calls) = solve_recorded(&doc, mode, None);
+            assert_published(&envelope, &label);
+            assert_eq!(calls.len(), 1);
+            assert!(calls[0].laws.is_empty(), "{label}: {:?}", calls[0]);
+            let bound = calls[0].bounds.iter().find(|(id, _)| id == "support:gap").and_then(|(_, b)| *b).expect("the gap's DOF is a free row");
+            let force = envelope["results"].as_array().unwrap().iter().find(|r| r["kind"] == REACTION && r["entity_ref"] == "support:gap").unwrap()["value"].as_f64().unwrap();
+            assert!(force.abs() <= bound, "{label}: {force} within its row's bound {bound}");
+            HANDED.with(|h| h.set(100.0 * bound));
+            let (envelope, calls) = solve_recorded(&doc, mode, Some(|_, _, rows, total| {
+                let f = HANDED.with(|h| h.get());
+                set(rows, REACTION, "support:gap", f);
+                total[6] = f;
+            }));
+            assert_eq!(calls[0].laws, [Law::ReleasedCarriesForce, Law::GroupInfeasible], "{label}");
+            assert_refused(&envelope, "support:gap", Law::ReleasedCarriesForce.sentence(), &label);
+        }
+    }
+    // On the same cancelling member, a released rest whose UY a hold-down holds: no
+    // free row, so 1e-13 N on it is refused, though the gap's free row states a
+    // bound above that (another row's bound is not this support's).
+    let three = || vec![gap("support:gap", "UX", "positive", 0.001), one_way("support:rest", "UY", "positive", "active"), lift_off("support:hold-down", "UY", "negative", "inactive")];
+    let doc = document_at(Route::Exact, (1000.0, 1000.0 / 3.0, 1000.0 / 7.0), three(), &[("z", 1e-6), ("y", 1e-6)]);
+    for mode in MODES {
+        let shared = |rest: f64| -> Alter {
+            HANDED.with(|h| h.set(rest));
+            |_, _, rows, total| {
+                let rest = HANDED.with(|h| h.get());
+                let t = total[TIP_UY];
+                shares(rows, &[("support:rest", 0.0, rest), ("support:hold-down", 1.0, t - rest)]);
+            }
+        };
+        let (_, calls) = solve_recorded(&doc, mode, Some(shared(0.0)));
+        assert!(calls[0].laws.is_empty(), "{mode:?}: {calls:?}");
+        let bound_of = |id: &str| calls[0].bounds.iter().find(|(s, _)| s == id).and_then(|(_, b)| *b);
+        let gap_bound = bound_of("support:gap").expect("the gap's DOF is a free row");
+        assert_eq!(bound_of("support:rest"), None, "the rest's DOF is held");
+        assert!(gap_bound > 1e-13, "{gap_bound}");
+        let (envelope, calls) = solve_recorded(&doc, mode, Some(shared(1e-13)));
+        assert_eq!(calls[0].laws, [Law::ReleasedCarriesForce], "{mode:?}: {calls:?}");
+        assert_refused(&envelope, "support:rest", Law::ReleasedCarriesForce.sentence(), "released rest on a held DOF of a cancelling member");
+    }
+    // A released rest beside a bearing hold-down: no free row, the case scale only.
+    let pair = || vec![one_way("support:rest", "UY", "positive", "active"), lift_off("support:hold-down", "UY", "negative", "inactive")];
+    for mode in MODES {
+        let doc = document(Route::Exact, pair(), &[("y", 5000.0)]);
+        let (_, calls) = solve_recorded(&doc, mode, Some(|_, _, rows, total| { total[TIP_UY] = -5000.0; shares(rows, &[("support:rest", 0.0, 0.0), ("support:hold-down", 1.0, -5000.0)]) }));
+        assert!(calls[0].laws.is_empty(), "{calls:?}");
+        assert!(calls[0].bounds.iter().all(|(_, b)| b.is_none()), "a held DOF is no free row: {calls:?}");
+        // 1e-5 N on the released rest: above 1e-9 of the case's 5,000 N scale.
+        let (envelope, calls) = solve_recorded(&doc, mode, Some(|_, _, rows, total| { total[TIP_UY] = -5000.0 + 1e-5; shares(rows, &[("support:rest", 0.0, 1e-5), ("support:hold-down", 1.0, -5000.0)]) }));
+        assert_eq!(calls[0].laws, [Law::ReleasedCarriesForce], "{calls:?}");
+        assert_refused(&envelope, "support:rest", Law::ReleasedCarriesForce.sentence(), "released rest on a held DOF");
+    }
+}
+
+/// In an ordinary solve a friction support's normal row is what its friction law
+/// is judged on: without it the case is refused, on both routes.
+#[test]
+fn an_ordinary_solve_without_a_friction_normal_row_is_refused() {
+    for route in ROUTES {
+        let doc = document(route, entered_shoe(), &[("y", 1000.0)]);
+        for mode in MODES {
+            let (envelope, calls) = solve_recorded(&doc, mode, Some(|_, _, rows, _| rows.retain(|r| r.kind != NORMAL_INPUT)));
+            assert_eq!(calls[0].laws, [Law::NormalUnpublished], "{route:?} {mode:?}");
+            assert_refused(&envelope, "support:shoe", Law::NormalUnpublished.sentence(), "normal dropped");
+        }
+    }
+    let doc = document(Route::PressureFree, derived_shoe(), &[("z", -10000.0), ("y", 1000.0)]);
+    let (_, calls) = solve_recorded(&doc, PreviewSolverMode::SparseInteractive, Some(|_, _, rows, _| rows.retain(|r| r.kind != NORMAL_DERIVED)));
+    assert_eq!(calls[0].laws, [Law::NormalUnpublished]);
 }
 
 /// The held-status solve: the accounting laws hold for every support; the

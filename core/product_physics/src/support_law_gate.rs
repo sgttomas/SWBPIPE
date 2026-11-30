@@ -90,6 +90,10 @@ pub(crate) struct Formed<'a> {
     pub held_states: &'a [(String, law::State)],
     /// The case's moved grounds by support, SI (m or rad).
     pub grounds: &'a [(String, f64)],
+    /// Each free row of the final solve's free-row equilibrium report
+    /// (`ProductEquilibriumReport`): its global DOF and its stated bound, the
+    /// row's `target` times its `denominator`, as the report states them.
+    pub free_rows: &'a [(usize, f64)],
 }
 
 fn law_dof(dof: FrameDof) -> law::Dof {
@@ -121,10 +125,22 @@ thread_local! {
     pub(crate) static ALTERATION: std::cell::RefCell<Option<Alteration>> = const { std::cell::RefCell::new(None) };
 }
 
-#[cfg(test)]
+/// One gate call as the tests and the reviewer entry see it: the case, whether
+/// it is a held-status solve, the laws its findings name in order, and each
+/// judged support's free-row bound (`None` where its DOF is not a free row).
+#[cfg(any(test, feature = "support-law-probe"))]
+#[derive(Debug, Clone, PartialEq)]
+pub struct GateCall {
+    pub case: String,
+    pub held: bool,
+    pub laws: Vec<law::Law>,
+    pub bounds: Vec<(String, Option<f64>)>,
+}
+
+#[cfg(any(test, feature = "support-law-probe"))]
 thread_local! {
-    /// Test-only: each gate call's case and the laws its findings name, in order.
-    pub(crate) static FINDINGS: std::cell::RefCell<Vec<(String, bool, Vec<law::Law>)>> = const { std::cell::RefCell::new(Vec::new()) };
+    /// Each gate call on this thread while recording (tests and the reviewer entry).
+    pub(crate) static RECORD: std::cell::RefCell<Vec<GateCall>> = const { std::cell::RefCell::new(Vec::new()) };
 }
 
 /// The gate: `Some` blocking diagnostic when the case breaks a law.
@@ -232,6 +248,7 @@ pub(crate) fn gate(formed: &Formed<'_>) -> Option<Diagnostic> {
             // Nor a normal row: an entered normal is the model's; a derived one is not published.
             normal: row(NORMAL_INPUT, id).or_else(|| row(NORMAL_DERIVED, id)).or(if formed.held { entered } else { None }),
             held_against_solution: formed.held_named.iter().any(|n| n == id),
+            free_row_bound: formed.free_rows.iter().find(|(dof, _)| *dof == s.node_index * DOF_PER_NODE + slot).map(|(_, bound)| *bound),
         });
     }
     let mut totals = Vec::new();
@@ -248,10 +265,17 @@ pub(crate) fn gate(formed: &Formed<'_>) -> Option<Diagnostic> {
         };
         totals.push(law::NodeTotal { node, dof, total });
     }
-    let case = law::Case { id: formed.case_id, supports, totals, scale };
+    let case = law::Case { id: formed.case_id, held: formed.held, supports, totals, scale };
     let findings = law::check(&case);
-    #[cfg(test)]
-    FINDINGS.with(|f| f.borrow_mut().push((formed.case_id.to_string(), formed.held, findings.iter().map(|x| x.law).collect())));
+    #[cfg(any(test, feature = "support-law-probe"))]
+    RECORD.with(|r| {
+        r.borrow_mut().push(GateCall {
+            case: formed.case_id.to_string(),
+            held: formed.held,
+            laws: findings.iter().map(|x| x.law).collect(),
+            bounds: case.supports.iter().map(|s| (s.id.to_string(), s.free_row_bound)).collect(),
+        })
+    });
     let first = findings.first()?;
     Some(diag(
         &format!("diagnostic:nonlinear-support-law:{}", stable_suffix(formed.case_id)),
@@ -274,12 +298,23 @@ pub(crate) fn gate(formed: &Formed<'_>) -> Option<Diagnostic> {
 /// nothing, exactly as in an unaltered solve.
 #[cfg(feature = "support-law-probe")]
 pub mod probe {
+    pub use super::GateCall;
     pub use crate::ResultItem;
-    /// Runs `solve` with `alter` installed on this thread, and removes it after.
-    pub fn with_alteration<R>(alter: impl Fn(&str, bool, &mut Vec<ResultItem>, &mut Vec<f64>) + 'static, solve: impl FnOnce() -> R) -> R {
+    pub use open_pipe_stress_result_export::support_law::Law;
+    /// Runs `solve` with `alter` installed on this thread, and removes it after;
+    /// returns `solve`'s output and every gate call it made (its laws and each
+    /// support's free-row bound).
+    pub fn with_alteration<R>(alter: impl Fn(&str, bool, &mut Vec<ResultItem>, &mut Vec<f64>) + 'static, solve: impl FnOnce() -> R) -> (R, Vec<GateCall>) {
+        super::RECORD.with(|r| r.borrow_mut().clear());
         super::ALTERATION.with(|a| *a.borrow_mut() = Some(Box::new(alter)));
         let out = solve();
         super::ALTERATION.with(|a| *a.borrow_mut() = None);
-        out
+        (out, super::RECORD.with(|r| std::mem::take(&mut *r.borrow_mut())))
+    }
+    /// Runs `solve` unaltered and returns its gate calls.
+    pub fn recorded<R>(solve: impl FnOnce() -> R) -> (R, Vec<GateCall>) {
+        super::RECORD.with(|r| r.borrow_mut().clear());
+        let out = solve();
+        (out, super::RECORD.with(|r| std::mem::take(&mut *r.borrow_mut())))
     }
 }

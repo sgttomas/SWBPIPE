@@ -62,8 +62,10 @@
 //!   ([`Law::GroupInfeasible`]). A member's set follows its state: `{0}`
 //!   released; `[0, ∞)·sigma` an active one-way or lift-off support;
 //!   `(−∞, 0]·sigma` a closed gap; `[−muN, muN]` sticking; `{−sign(delta)·muN}`
-//!   sliding (`[−muN, muN]` at zero slip); `(−∞, ∞)` a support a held-status
-//!   report names, unless it is published inactive. Where every share is
+//!   sliding (`[−muN, muN]` at zero slip), and `(−∞, ∞)` for friction whose
+//!   normal is not published (a held-status solve publishes no derived normal);
+//!   `(−∞, ∞)` a support a held-status report names, unless it is published
+//!   inactive. Where every share is
 //!   published, balance and the per-support laws imply it; where the route
 //!   withholds the shares it is what the states can be judged by. Where statics
 //!   does not determine the shares (several holders at one position), this and
@@ -71,10 +73,15 @@
 //!
 //! Accounting (held in every solve, a held-status solve's named supports
 //! included):
-//! - a support published inactive carries no force: `|F| <= tolF`
+//! - a support published inactive carries no force: `|F| <= tolR`
 //!   ([`Law::ReleasedCarriesForce`]);
 //! - where every member's force is published and the total is formed, the
-//!   published forces sum to it: `|ΣF − R| <= tolF` ([`Law::NodeOutOfBalance`]);
+//!   published forces sum to it: `|ΣF − R| <= tolR` ([`Law::NodeOutOfBalance`]),
+//!   and the group law above takes `tolR` too;
+//! - in an ordinary solve a friction support's normal is published
+//!   ([`Law::NormalUnpublished`]); a held-status solve publishes no derived normal
+//!   by design, and there an absent normal bounds nothing (its group set is
+//!   unbounded and its friction law is not judged);
 //! - an entered normal is published as entered, `|N − N_entered| <= tolF`
 //!   ([`Law::NormalNotEntered`]); a normal derived from a one-way or lift-off
 //!   source is that source's own published force in its bearing sense while the
@@ -94,7 +101,26 @@
 //! `the_remaining_normal_sources_are_refused_by_name`), so no such case is ever
 //! published and no law is stated for it.
 //!
-//! **Tolerance.** `tolF = 1e-9 · scale` in the support's force family (N for a
+//! **Tolerance.** `tolR = max(tolF, B)` for a released support's force and the
+//! balance at its degree of freedom, where `B` is, when that degree of freedom is
+//! a free row of the case's final solve, that row's own stated bound: the
+//! `target` (64·γ(n), n the row's operation count) times the `denominator` that
+//! the final iteration's free-row equilibrium report (`ProductEquilibriumReport`,
+//! the record behind `nonlinear_support_observed_free_dof_force_residual` and its
+//! `observed_compliance`) states for that row, read and multiplied, not
+//! recomputed. A released support's published force is that row's residual, whose
+//! terms can cancel far below the case's other rows (an independent reference
+//! test, a 1,000 m inclined member under a 1e-6 N load, publishes −3.3e-15 N
+//! against a row denominator of 20.7 N), so the case scale alone would refuse a
+//! right row. A degree of freedom another support holds is no free row and takes
+//! `tolF` alone, so nothing of a shared group's shares is loosened. **A reader
+//! cannot form `B` from the rows:** the envelope publishes the case's largest
+//! free-row residual and the compliance flag, not each row's denominator or
+//! target; a reader's adapter gives `free_row_bound: None` and so judges a
+//! released force on the case scale alone (stricter), unless a later contract
+//! publishes the per-row bound.
+//!
+//! `tolF = 1e-9 · scale` in the support's force family (N for a
 //! translational DOF and for every friction normal, N·m for a rotational DOF) and
 //! `tolU = 1e-9 · scale` in its motion family (mm or rad). 1e-9 is the relative
 //! criterion the product already states for these rows (kd5's 1e-9, which the
@@ -264,6 +290,9 @@ pub struct Support<'a> {
     pub normal: Option<f64>,
     /// A held-status solve's report names it as held against its solution.
     pub held_against_solution: bool,
+    /// Where its degree of freedom is a free row of the final solve, that row's
+    /// stated bound on its residual (module docs, "Tolerance"), N or N·m.
+    pub free_row_bound: Option<f64>,
 }
 
 /// The node total of a degree of freedom.
@@ -312,6 +341,8 @@ impl Scale {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Case<'a> {
     pub id: &'a str,
+    /// A held-status solve, which publishes no derived friction normal.
+    pub held: bool,
     pub supports: Vec<Support<'a>>,
     pub totals: Vec<NodeTotal<'a>>,
     /// The published rows' scale; [`check`] adds `|muN|` and the clearances.
@@ -337,12 +368,13 @@ pub enum Law {
     NormalNotEntered,
     NormalNotSourceForce,
     NormalSourceAbsent,
+    NormalUnpublished,
     StateNotOfClass,
     NodeOutOfBalance,
     GroupInfeasible,
 }
 
-pub const LAWS: [Law; 19] = [
+pub const LAWS: [Law; 20] = [
     Law::ReleasedCarriesForce,
     Law::ActiveNotAtSeat,
     Law::StopPulls,
@@ -359,6 +391,7 @@ pub const LAWS: [Law; 19] = [
     Law::NormalNotEntered,
     Law::NormalNotSourceForce,
     Law::NormalSourceAbsent,
+    Law::NormalUnpublished,
     Law::StateNotOfClass,
     Law::NodeOutOfBalance,
     Law::GroupInfeasible,
@@ -384,6 +417,7 @@ impl Law {
             Self::NormalNotEntered => "an entered friction normal is published as entered",
             Self::NormalNotSourceForce => "a derived friction normal is its source's own force",
             Self::NormalSourceAbsent => "a derived friction normal's source is a support of the case",
+            Self::NormalUnpublished => "a friction support's normal is published",
             Self::StateNotOfClass => "a support's state is one its class has",
             Self::NodeOutOfBalance => "the forces published at a node sum to the node's reaction total",
             Self::GroupInfeasible => "the published states admit forces that sum to the node's reaction total",
@@ -398,6 +432,7 @@ impl Law {
                 | Self::NormalNotEntered
                 | Self::NormalNotSourceForce
                 | Self::NormalSourceAbsent
+                | Self::NormalUnpublished
                 | Self::StateNotOfClass
         )
     }
@@ -543,9 +578,11 @@ pub fn check<'a>(case: &Case<'a>) -> Vec<Finding<'a>> {
             continue;
         }
         if s.state == State::Inactive {
+            // A released support on a free row: its force is that row's residual.
+            let tr = tf.max(s.free_row_bound.unwrap_or(0.0));
             if let Some(f) = s.force {
-                if f.abs() > tf {
-                    push(Law::ReleasedCarriesForce, Quantity::Force, f, Bound::Value(0.0), tf, force_unit(s.dof));
+                if f.abs() > tr {
+                    push(Law::ReleasedCarriesForce, Quantity::Force, f, Bound::Value(0.0), tr, force_unit(s.dof));
                 }
             }
         }
@@ -621,7 +658,14 @@ pub fn check<'a>(case: &Case<'a>) -> Vec<Finding<'a>> {
                         }
                     }
                 }
-                let Some(n) = s.normal else { continue };
+                let Some(n) = s.normal else {
+                    // A held-status solve publishes no derived normal by design; an
+                    // ordinary solve's friction support is judged on its normal.
+                    if !case.held {
+                        push(Law::NormalUnpublished, Quantity::Normal, f64::NAN, Bound::Codes("a published normal row"), 0.0, Unit::Newton);
+                    }
+                    continue;
+                };
                 let capacity = coefficient * n;
                 match s.state {
                     State::Inactive => {
@@ -674,10 +718,13 @@ pub fn check<'a>(case: &Case<'a>) -> Vec<Finding<'a>> {
         };
         let tf = tol_force(dof);
         let subject = Subject::Group { members: members.iter().map(|m| m.id).collect(), dof, node };
+        // On a free row the total and the published forces are that row's residual
+        // (with any sliding force): the row's stated bound holds there.
+        let tb = members.iter().filter_map(|m| m.free_row_bound).fold(tf, f64::max);
         if members.iter().all(|m| m.force.is_some()) {
             let sum: f64 = members.iter().map(|m| m.force.unwrap_or(0.0)).sum();
-            if (sum - total).abs() > tf {
-                out.push(Finding { law: Law::NodeOutOfBalance, subject: subject.clone(), state: None, quantity: Quantity::SumOfForces, published: sum, bound: Bound::Value(total), tolerance: tf, unit: force_unit(dof) });
+            if (sum - total).abs() > tb {
+                out.push(Finding { law: Law::NodeOutOfBalance, subject: subject.clone(), state: None, quantity: Quantity::SumOfForces, published: sum, bound: Bound::Value(total), tolerance: tb, unit: force_unit(dof) });
             }
         }
         let (mut lo, mut hi) = (0.0_f64, 0.0_f64);
@@ -686,8 +733,8 @@ pub fn check<'a>(case: &Case<'a>) -> Vec<Finding<'a>> {
             lo += a;
             hi += b;
         }
-        if total < lo - tf || total > hi + tf {
-            out.push(Finding { law: Law::GroupInfeasible, subject, state: None, quantity: Quantity::ReactionTotal, published: total, bound: Bound::Interval(lo, hi), tolerance: tf, unit: force_unit(dof) });
+        if total < lo - tb || total > hi + tb {
+            out.push(Finding { law: Law::GroupInfeasible, subject, state: None, quantity: Quantity::ReactionTotal, published: total, bound: Bound::Interval(lo, hi), tolerance: tb, unit: force_unit(dof) });
         }
     }
     out
@@ -713,7 +760,11 @@ fn admissible_set(m: &Support<'_>) -> (f64, f64) {
             Sense::Negative => (0.0, INF),
         },
         (Kind::Friction { coefficient, .. }, State::Sticking | State::Sliding) => {
-            let capacity = (coefficient * m.normal.unwrap_or(0.0)).abs();
+            // A normal that is not published bounds nothing.
+            let Some(normal) = m.normal else {
+                return (-INF, INF);
+            };
+            let capacity = (coefficient * normal).abs();
             if m.state == State::Sliding && m.delta != 0.0 {
                 let force = -capacity.copysign(m.delta);
                 (force, force)
@@ -744,6 +795,9 @@ pub fn clip(text: &str) -> std::borrow::Cow<'_, str> {
 /// bound as `inf` or `-inf`. Only the message rounds: every verdict is taken on
 /// the full value.
 fn rounded(value: f64, digits: usize) -> String {
+    if value.is_nan() {
+        return "none".to_string();
+    }
     if value == 0.0 {
         return "0".to_string();
     }

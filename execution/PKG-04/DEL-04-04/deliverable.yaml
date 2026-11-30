@@ -44,5 +44,9 @@ code_paths:
 - tests/test_friction_one_way_normal_references.py
 - core/product_physics/tests/friction_one_way_normal_source.rs
 - tests/test_friction_one_way_normal_reader.py
+# The state law and friction law stated apart from the classifier, over published facts; DEL-04-07's
+# gate (core/product_physics/src/support_law_gate.rs) applies it to every published case.
+- core/reporting/result_export/src/support_law.rs
+- core/reporting/result_export/src/support_law/tests.rs
 checks:
 - core/solver/nonlinear_supports/src/lib.rs
