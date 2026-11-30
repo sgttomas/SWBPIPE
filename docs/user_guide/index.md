@@ -752,7 +752,8 @@ warning `NONLINEAR_SUPPORT_SHARES_NOT_DETERMINED`, which gives the ranges of the
 first three holders, says how many it does not list, and states the convention
 used for the published rows; each holder's own range is on its reaction row. On
 a result with combinations the product's readers do not yet check that warning,
-so it is shown as supplied text. At such a node the loads are the solve's own
+so the Diagnostics panel and the report quote it under the label "Supplied
+diagnostic text, unverified (not a combination certificate statement)". At such a node the loads are the solve's own
 and the product has not confirmed the support states there, so the case's
 numerical standing is short of checks passed.
 

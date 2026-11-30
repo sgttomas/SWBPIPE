@@ -656,3 +656,57 @@ fn a_shared_degree_of_freedom_keeps_the_case_short_of_checks_passed() {
         assert_eq!(quality(&gaps), "unresolved", "{mode:?}: a group of gaps");
     }
 }
+
+/// The shares warning's references name the holders, the node and the load case, never a
+/// combination (DEL-04-04 REQ-016): it is formed only in a load case's ordinary solve, from that
+/// case's id (a held-status solve returns before it). Two shoes sticking together at the tip's UY
+/// (statics does not divide 100 N between them) in two load cases, with a result-state subtraction
+/// combination of the two, as entered and with the subtrahend held at the minuend's final support
+/// state; both routes, both modes. Every shares warning in the reply names exactly its holders, the
+/// node and its case, and none names a combination.
+#[test]
+fn the_shares_warning_names_its_case_node_and_holders_never_a_combination() {
+    let shoe = |id: &str| nonlinear(id, json!({"behavior": "friction", "dof": "UY", "initial_state": "sticking", "friction_coefficient": q(0.3, "1"), "normal_reaction": q(1000.0, "N")}));
+    for exact in [true, false] {
+        // The second case's load is one of the first's (as a held combination's sustained part must be).
+        let mut doc = document(exact, 1.0, 0.12, 0.01, 0.25, vec![shoe("f1"), shoe("f2")], &[("global_y", 100.0), ("global_y", -60.0)]);
+        let mut second = doc["model"]["load_cases"][0].clone();
+        second["id"] = json!("case:second");
+        let sustained = second["primitive_loads"][1].clone();
+        second["primitive_loads"] = json!([sustained]);
+        second["primitive_loads"][0]["id"] = json!("load:second");
+        doc["model"]["load_cases"].as_array_mut().unwrap().push(second);
+        let plain = json!({"id": "comb:difference", "basis": "result_state_subtraction", "minuend_id": CASE, "subtrahend_id": "case:second", "provenance": PROV});
+        let mut held = plain.clone();
+        held["id"] = json!("comb:held");
+        held["difference_basis"] = json!("operating_minus_sustained");
+        held["subtrahend_support_state"] = json!("minuend_final");
+        // A declared difference basis is refused on the exact route (LIM-038), so the held combination is
+        // the pressure-free route's.
+        let sets = if exact { vec![json!([plain.clone()])] } else { vec![json!([plain.clone()]), json!([plain.clone(), held.clone()])] };
+        for combinations in sets {
+            let mut doc = doc.clone();
+            doc["model"]["combinations"] = combinations.clone();
+            let ids: Vec<&str> = combinations.as_array().unwrap().iter().map(|c| c["id"].as_str().unwrap()).collect();
+            for mode in MODES {
+                let at = format!("exact={exact} {ids:?} {mode:?}");
+                let env = solve(&doc, mode);
+                let warnings: Vec<&Value> = env["diagnostics"].as_array().unwrap().iter().filter(|d| d["code"] == "NONLINEAR_SUPPORT_SHARES_NOT_DETERMINED").collect();
+                let cases: Vec<&str> = warnings.iter().map(|w| w["affected_refs"].as_array().unwrap().last().unwrap().as_str().unwrap()).collect();
+                assert!(cases.contains(&CASE) && cases.contains(&"case:second"), "{at}: a warning for each case: {warnings:?}");
+                if ids.contains(&"comb:held") {
+                    // The held combination reached its held-status solve (its record is in the reply).
+                    assert!(env["contract_evidence"].get("held_status_derivation").is_some(), "{at}: {}", env["diagnostics"]);
+                    assert_eq!(warnings.len(), 2, "{at}: the held-status solve adds no shares warning");
+                }
+                for warning in &warnings {
+                    let refs: Vec<&str> = warning["affected_refs"].as_array().unwrap().iter().map(|r| r.as_str().unwrap()).collect();
+                    let case = *refs.last().unwrap();
+                    assert_eq!(refs, ["support:f1", "support:f2", "node:S", case], "{at}");
+                    assert!(refs.iter().all(|r| !ids.contains(r)), "{at}: {refs:?}");
+                    assert!(!warning["message"].as_str().unwrap().contains("comb:"), "{at}");
+                }
+            }
+        }
+    }
+}
