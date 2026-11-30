@@ -249,8 +249,9 @@ function exactBinary(rcond: number): readonly [bigint, number, number] {
   for (let t = m; t > 0n; t >>= 1n) bits++;
   return [m, e, bits];
 }
-/** log10(2), written in the source: the start of the search is a product of a small integer and
- * this constant, which IEEE 754 specifies exactly in every engine. */
+/** log10(2), written in the source: the start of the search is the product of the half-integer
+ * j + 0.5 (at most 1073.5, exact in binary64) and this constant, which IEEE 754 specifies exactly
+ * in every engine. */
 const LOG10_2 = 0.3010299956639812;
 /** Integer comparisons made since the last reset (read by `conditioningFigureComparisons`). */
 let comparisons = 0;
