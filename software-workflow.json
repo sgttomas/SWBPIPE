@@ -212,6 +212,14 @@
         "--head",
         "HEAD"
       ]
+    },
+    "pressure-elongation-inventory": {
+      "cwd": ".",
+      "command": [
+        "python3",
+        "tools/validation/pressure_elongation_inventory.py",
+        "--check"
+      ]
     }
   },
   "always_checks": [
@@ -507,6 +515,19 @@
       ],
       "checks": [
         "annular-bend-reference"
+      ]
+    },
+    {
+      "paths": [
+        "core/**",
+        "validation/**",
+        "tests/**",
+        "tools/**",
+        "fixtures/**",
+        "apps/**"
+      ],
+      "checks": [
+        "pressure-elongation-inventory"
       ]
     }
   ]

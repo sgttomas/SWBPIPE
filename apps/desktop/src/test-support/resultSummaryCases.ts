@@ -16,8 +16,9 @@ type Json = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 
 /** A text: a file's own (`pointer` empty), a member of a file by JSON pointer, or inline. */
 export type CaseText = Readonly<{ path: string; pointer: string } | { text: string }>;
-/** `findings`: the native command's standing (health read natively); `health`: an invented health. */
-export type CaseStanding = null | Readonly<{ eligible: boolean; findings: readonly string[] }> | Readonly<{ eligible: boolean; health: Json }>;
+/** `findings`: the native command's standing (health read natively); `health`: an invented health,
+ * with the reader's findings the summaries state on the pressure-source route (none where absent). */
+export type CaseStanding = null | Readonly<{ eligible: boolean; findings: readonly string[] }> | Readonly<{ eligible: boolean; health: Json; findings?: readonly string[] }>;
 export type SummaryCase = Readonly<{ name: string; result: CaseText; model: CaseText; standing: CaseStanding }>;
 
 const ELIGIBLE: CaseStanding = Object.freeze({ eligible: true, findings: [] });
@@ -71,7 +72,7 @@ const FILE_CASES: readonly [string, CaseText, CaseText, Standings][] = [
   // the along-direction reader fixtures (product output with their models).
   ["results/skew_along_direction_preview", file("fixtures/results/skew_along_direction_preview.json", "/envelope"), file("fixtures/results/skew_along_direction_preview.json", "/request/model"), ["eligible", "none"]],
   ["results/skew_along_direction_combinations_preview", file("fixtures/results/skew_along_direction_combinations_preview.json", "/envelope"), file("fixtures/results/skew_along_direction_combinations_preview.json", "/request/model"), ["eligible"]],
-  ["pressure_source/n05-sparse_interactive", file("fixtures/product_preview/pressure_source/physics_source/n05-sparse_interactive.raw.json"), file("fixtures/product_preview/pressure_source/physics_source/n05.request.json", "/model"), ["eligible"]]
+  ["pressure_source/n05-sparse_interactive", file("fixtures/product_preview/pressure_source/physics_source/n05-sparse_interactive.raw.json"), file("fixtures/product_preview/pressure_source/physics_source/n05.request.json", "/model"), ["eligible", "not_eligible"]]
 ];
 
 /** An invented health of the generic route (or another), as `healthStanding` builds it. */
@@ -277,7 +278,23 @@ function invented(): SummaryCase[] {
     c("key_rows_one_pack", overlayResult(keyRows()), keyModel({ rulePackRefs: 1 }), { eligible: true, health: health({ "load:L-1": "checks_passed", "load:L-2": "quality_unresolved" }) }),
     c("key_rows_no_pack", overlayResult(keyRows()), keyModel(), { eligible: true, health: health(PASSED, { combinations: { "comb:R": "checks_passed" } }) }),
     c("supports", supports, supportModel(), { eligible: true, health: health(PASSED, { combinations: { "comb:C1": "checks_passed", "comb:R": "checks_passed" } }) }),
+    // An eligible document with a failed case: the reader does not produce this pairing on an
+    // ordinary route (a failed case blocks the whole document there). It is kept as a case of the
+    // summaries' rule (DEL-07-05 REQ-019): a failed case is shown with its standing like any other
+    // that is not one whose solver checks found no problem. So are `supports_along_l2_failed` below.
     c("supports_l2_failed", supports, supportModel(), { eligible: true, health: health({ "load:L-1": "checks_passed", "load:L-2": "solve_failed" }, { combinations: { "comb:C1": "sensitive", "comb:R": null }, withheld: ["comb:R"] }) }),
+    // REQ-019: every case quality unresolved (the shape of a model with a gap support, LIM-017).
+    c("supports_all_unresolved", supports, supportModel(), { eligible: false, health: health({ "load:L-1": "quality_unresolved", "load:L-2": "quality_unresolved" }, { combinations: { "comb:C1": "quality_unresolved", "comb:R": "quality_unresolved" } }) }),
+    // REQ-019: a governing case that is sensitive (L-2's Fx 600 N) with another checks passed (L-1):
+    // the second value, over the checks-passed cases.
+    c("supports_l2_sensitive", supports, supportModel(), { eligible: false, health: health({ "load:L-1": "checks_passed", "load:L-2": "sensitive" }, { combinations: { "comb:C1": "sensitive", "comb:R": "sensitive" } }) }),
+    // REQ-019: a combination whose cases differ (the worst, sensitive) and one the health gives no state
+    // (not withheld): "not assessed".
+    c("supports_combination_states", supports, supportModel(), { eligible: false, health: health({ "load:L-1": "checks_passed", "load:L-2": "sensitive" }, { combinations: { "comb:C1": "sensitive", "comb:R": null } }) }),
+    // REQ-019: the pressure-source route, not eligible: the result's standing and its findings.
+    c("supports_pressure_source_not_eligible", supports, supportModel(), { eligible: false, health: health(PASSED, { route: "pressure_source" }), findings: ["INVENTED_STANDING_FINDING", "ANOTHER_FINDING"] }),
+    // REQ-019: no health view (a retained route): the standing unavailable, the values historical.
+    c("supports_retained_route", supports, supportModel(), { eligible: true, health: health(PASSED, { route: "retained" }) }),
     c("supports_not_eligible", supports, supportModel(), { eligible: false, health: health(PASSED) }),
     c("supports_no_standing", supports, supportModel(), null),
     c("supports_along", alongResult, alongModel(), { eligible: true, health: health(PASSED, { combinations: { "comb:C1": "checks_passed", "comb:R": "checks_passed" } }) }),

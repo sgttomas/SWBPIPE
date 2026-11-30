@@ -22,8 +22,8 @@ import {
 } from "../viewport/resultColourOverlay";
 import type { ResultOverlayStanding } from "./numericalHealth";
 import { buildStressRatioTable, type StressRatioGroup, type StressRatioTable } from "./stressRatioTable";
-import { SUPPORT_LOAD_WITHHELD_NOT_ELIGIBLE, buildSupportLoadSummaries, caseWithheldReason } from "./supportLoadSummary";
-import { overlayMayShowRow } from "./numericalHealth";
+import { buildSupportLoadSummaries } from "./supportLoadSummary";
+import { resultStandingLine, summaryStanding } from "./summaryStanding";
 import { rowCaseKey } from "./resultsNavigator";
 
 type ResultRow = MechanicsResult["results"][number];
@@ -148,10 +148,15 @@ const EMPTY_RATIO: KeyRatioSection = Object.freeze({
   state: "absent", note: KEY_RATIO_ABSENT, aggregate: null, incompleteNote: null, categories: Object.freeze([]), declaredWithoutOutcomes: Object.freeze([])
 });
 
+/** The panel's standing line: the health's headline and output sentence, followed by the line of a
+ * standing that covers the whole result, as the summaries state it above their tables
+ * (`resultStandingLine`: the standing unavailable where there is no health view, whether or not the
+ * result is eligible; the result's standing not numerically eligible on the pressure-source route or
+ * for the reader's aggregate contradiction). It withholds nothing itself. */
 export function standingText(standing: ResultOverlayStanding | null | undefined): string | null {
-  if (!standing) return null;
-  if (standing.health) return [standing.health.headline, standing.health.outputSentence].filter(Boolean).join(". ");
-  return standing.eligible ? null : SUPPORT_LOAD_WITHHELD_NOT_ELIGIBLE;
+  const health = standing?.health ? [standing.health.headline, standing.health.outputSentence].filter(Boolean).join(". ") : null;
+  const whole = resultStandingLine(standing);
+  return [health, whole].filter(Boolean).join(". ") || null;
 }
 
 function ratioCategory(group: StressRatioGroup, cases: readonly ResultOverlayCase[], pipeIds: ReadonlySet<string>): KeyRatioCategory {
@@ -222,14 +227,18 @@ function keySupports(model: PreviewModel, result: MechanicsResult, standing: Res
 }
 
 /**
- * The support-state rows the numerical standing withholds, each with the reason the A2 and A3
- * panels give for its case (`caseWithheldReason`): the overlays' rule (`overlayMayShowRow`), so a
- * row of a case or combination with no admitted health state is marked, never shown as plain.
+ * The standing written beside each support-state row the results table shows for Key results'
+ * "Support contact and lift-off" (`summaryStanding`, the summaries' rule, REQ-019): every such row
+ * of a case that is not one whose solver checks found no problem, and every row where the standing
+ * is unavailable, is marked with its standing in words, never shown as plain. Each row is shown with
+ * its value; nothing is withheld.
  */
-export function withheldSupportStateRows(result: MechanicsResult, standing: ResultOverlayStanding | null | undefined): Readonly<Record<string, string>> {
+export function supportStateRowStandings(result: MechanicsResult, standing: ResultOverlayStanding | null | undefined): Readonly<Record<string, string>> {
   const marks: Record<string, string> = {};
   for (const row of result.results) {
-    if (row.kind === SUPPORT_STATE_ROW_KIND && !overlayMayShowRow(standing, row)) marks[row.id] = caseWithheldReason(standing, row.basis_ref ?? null);
+    if (row.kind !== SUPPORT_STATE_ROW_KIND) continue;
+    const stated = summaryStanding(standing, row.basis_ref ?? null);
+    if (!stated.checksPassed) marks[row.id] = stated.text;
   }
   return Object.freeze(marks);
 }

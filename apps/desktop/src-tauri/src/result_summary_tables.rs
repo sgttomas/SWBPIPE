@@ -9,7 +9,8 @@
 //! | `stress_ratio` (emitted stress groups) | `results/stressRatioTable.ts` (`buildStressRatioTable` without a rule-check run) |
 //! | `component_bodies` | `results/componentBody.ts` (`componentBodies`) |
 //! | `key_results` | `results/keyResults.ts` (`buildKeyResults` without a rule-check run; no `standingText`) |
-//! | `withheld_support_state_rows` | `results/keyResults.ts` (`withheldSupportStateRows`) |
+//! | `support_state_row_standings` | `results/keyResults.ts` (`supportStateRowStandings`) |
+//! | each summary value's standing | `results/summaryStanding.ts` (`summaryStanding`, `summaryStandingLine`) |
 //! | `overlay_cases`, `colour_quantities` | `viewport/resultColourOverlay.ts` (`resultOverlayCases`, `availableResultColourQuantities` without a ratio table) |
 //! | `results_panel` | `results/ResultsPanel.tsx` (`countResultFamilies`, `countResultFrames`), `results/resultsNavigator.ts` (`navigatorCases`) |
 //!
@@ -380,11 +381,13 @@ pub(crate) struct HealthView {
 }
 
 /// `ResultOverlayStanding`: the reader's numerical standing of the result and
-/// the health view of it, if any.
+/// the health view of it, if any, with the reader's standing findings the
+/// health was read with (the health view's `findings`).
 #[derive(Debug)]
 pub(crate) struct Standing {
     pub(crate) eligible: bool,
     pub(crate) health: Option<HealthView>,
+    pub(crate) findings: Vec<String>,
 }
 
 /// `numericalHealthView(parseNumericalHealth(value), …)`'s existence and the
@@ -498,6 +501,124 @@ pub(crate) fn overlay_may_show(standing: Option<&Standing>, basis: Option<&Value
     !health.row_badges || row_health_state(health, basis) == Some("checks_passed")
 }
 
+// ---------------------------------------------------------------------------
+// A summary value's standing (`summaryStanding.ts`, DEL-07-05 REQ-019)
+// ---------------------------------------------------------------------------
+
+const SUMMARY_COMBINATION_NOT_ASSESSED: &str = "Numerical health: not assessed (the numerical health gives this combination no state)";
+const SUMMARY_COMBINATION_NOT_ASSESSED_SHORT: &str = "not assessed (no state given)";
+const SUMMARY_STANDING_UNAVAILABLE: &str =
+    "Numerical standing unavailable: no numerical health is available for this result, so its values are historical.";
+const SUMMARY_STANDING_UNAVAILABLE_SHORT: &str = "standing unavailable; historical";
+const SUMMARY_RESULT_ELIGIBLE: &str =
+    "Result standing: numerically eligible; the values are the producer's recovery, which passed its own checks.";
+/// For a case the health view does not hold as recovered: an ordinary companion of a mixed run, or a
+/// combination.
+const SUMMARY_RESULT_ELIGIBLE_NOT_RECOVERED: &str = "Result standing: numerically eligible.";
+const SUMMARY_RESULT_ELIGIBLE_SHORT: &str = "result numerically eligible";
+/// The reader's finding that the document's aggregate numerical quality contradicts its cases.
+const AGGREGATE_CONTRADICTION_FINDING: &str = "NUMERICAL_AGGREGATE_CONTRADICTION";
+/// `integrityStatus.ts` `SOURCE_RECOVERY_METHOD`.
+const SOURCE_RECOVERY_METHOD: &str = "retained_source_blocks_exact_v1";
+const SUMMARY_RESULT_NOT_ELIGIBLE_SHORT: &str = "result not numerically eligible";
+const SUMMARY_NO_CASE_PASSED: &str = "No case here has \"solver checks found no problem\": each value is shown with its case's numerical health, and there is no value among such cases to give beside it.";
+
+/// `SummaryStanding`: the standing JSON and whether it is one whose solver
+/// checks found no problem (`checksPassed`).
+#[derive(Clone, Debug)]
+pub(crate) struct SummaryStanding {
+    pub(crate) json: Value,
+    pub(crate) checks_passed: bool,
+    basis: &'static str,
+    text: String,
+}
+
+fn summary_standing_of(basis: &'static str, state: Option<&str>, checks_passed: bool, text: String, short: &str) -> SummaryStanding {
+    let json = json!({"basis": basis, "state": state, "checksPassed": checks_passed, "text": text, "short": short});
+    SummaryStanding { json, checks_passed, basis, text }
+}
+
+fn summary_state_standing(state: &'static str) -> SummaryStanding {
+    summary_standing_of("case_health", Some(state), state == "checks_passed", format!("Numerical health: {}", state_text(state)), state_text(state))
+}
+
+/// `recoveredCaseIds(result)` (`integrityStatus.ts`): the load cases whose
+/// `contract_evidence.exact_cases[].recovery_method` is the producer's
+/// recovery, which the health view holds as recovered (`caseRecovered`).
+pub(crate) fn recovered_case_ids(source: &Value) -> HashSet<String> {
+    array(source.get("contract_evidence").and_then(|e| e.get("exact_cases")))
+        .iter()
+        .filter(|item| is_str(item.get("recovery_method"), SOURCE_RECOVERY_METHOD))
+        .filter_map(|item| str_of(item.get("load_case_id")).map(str::to_string))
+        .collect()
+}
+
+/// `summaryStanding(standing, basis)`: the case's own health on the ordinary
+/// routes (a combination's, or not assessed where the health gives none); the
+/// result's standing and findings on the pressure-source route (that the values
+/// are the producer's recovery only of a load case in `recovered`), and on an
+/// ordinary route where the reader's aggregate contradiction is why the result
+/// is not eligible; unavailable with no health view.
+pub(crate) fn summary_standing(standing: Option<&Standing>, basis: Option<&Value>, recovered: &HashSet<String>) -> SummaryStanding {
+    let Some((standing, health)) = standing.and_then(|s| s.health.as_ref().map(|h| (s, h))) else {
+        return summary_standing_of("unavailable", None, false, SUMMARY_STANDING_UNAVAILABLE.into(), SUMMARY_STANDING_UNAVAILABLE_SHORT);
+    };
+    let not_eligible = || {
+        let findings = if standing.findings.is_empty() { "no finding stated".to_string() } else { standing.findings.join(", ") };
+        summary_standing_of("result_standing", None, false, format!("Result standing: not numerically eligible ({findings})."), SUMMARY_RESULT_NOT_ELIGIBLE_SHORT)
+    };
+    if !health.row_badges {
+        if !standing.eligible {
+            return not_eligible();
+        }
+        let is_recovered = basis.is_some_and(|b| is_str(b.get("ref_type"), "load_case") && str_of(b.get("ref_id")).is_some_and(|id| recovered.contains(id)));
+        let text = if is_recovered { SUMMARY_RESULT_ELIGIBLE } else { SUMMARY_RESULT_ELIGIBLE_NOT_RECOVERED };
+        return summary_standing_of("result_standing", None, true, text.into(), SUMMARY_RESULT_ELIGIBLE_SHORT);
+    }
+    // The reader's own finding, not a case's state, is why the result is not eligible.
+    if !standing.eligible && standing.findings.iter().any(|f| f == AGGREGATE_CONTRADICTION_FINDING) {
+        return not_eligible();
+    }
+    let id = basis.and_then(|b| str_of(b.get("ref_id")));
+    match basis.and_then(|b| str_of(b.get("ref_type"))) {
+        Some("combination") => match id.and_then(|id| health.combinations.get(id).copied()) {
+            Some(state) => summary_state_standing(state),
+            None => summary_standing_of("case_health", Some("not_assessed"), false, SUMMARY_COMBINATION_NOT_ASSESSED.into(), SUMMARY_COMBINATION_NOT_ASSESSED_SHORT),
+        },
+        Some("load_case") => summary_state_standing(id.and_then(|id| health.cases.get(id).copied()).unwrap_or("not_assessed")),
+        _ => summary_state_standing("not_assessed"),
+    }
+}
+
+/// `summaryStandingLine(standings)`.
+pub(crate) fn summary_standing_line(standings: &[&SummaryStanding]) -> Value {
+    if standings.is_empty() {
+        return Value::Null;
+    }
+    // A standing that covers the whole result (`wholeResultLine`).
+    let whole = standings.iter().find_map(|s| match s.basis {
+        "unavailable" => Some(s.text.clone()),
+        "result_standing" if !s.checks_passed => Some(format!("{} Every value here carries this standing.", s.text)),
+        _ => None,
+    });
+    if let Some(line) = whole {
+        return json!(line);
+    }
+    let not_passed: Vec<&&SummaryStanding> = standings.iter().filter(|s| !s.checks_passed).collect();
+    if not_passed.is_empty() {
+        return Value::Null;
+    }
+    if not_passed.len() == standings.len() {
+        return json!(SUMMARY_NO_CASE_PASSED);
+    }
+    let (n, total) = (not_passed.len(), standings.len());
+    json!(format!(
+        "{n} of {total} case{} here {} not have \"solver checks found no problem\": each value is shown with its case's numerical health, and where such a case governs a value, the value among cases with \"solver checks found no problem\" is given beside it.",
+        if total == 1 { "" } else { "s" },
+        if n == 1 { "does" } else { "do" }
+    ))
+}
+
 pub(crate) const WITHHELD_NO_HEALTH: &str = "Withheld: numerical health is not available for this result.";
 pub(crate) const WITHHELD_NOT_ELIGIBLE: &str = "Withheld: the result's numerical standing does not admit it.";
 const WITHHELD_NO_STATE: &str = "Withheld: this case has no numerical health state.";
@@ -514,7 +635,8 @@ fn state_text(state: &str) -> &'static str {
     }
 }
 
-/// `caseWithheldReason(standing, basis)`.
+/// `caseWithheldReason(standing, basis)`: the viewport overlays' rule's reason,
+/// which the stress and ratio table states; the summaries withhold no case.
 pub(crate) fn case_withheld_reason(standing: Option<&Standing>, basis: Option<&Value>) -> String {
     let Some(health) = standing.and_then(|s| s.health.as_ref()) else { return WITHHELD_NO_HEALTH.into() };
     if !standing.expect("has health").eligible {
@@ -836,25 +958,18 @@ fn support_summary<'a>(
     along: &ByEntity<'a>,
     attributions: &[HashMap<&'a str, String>],
     cases: &[Case<'a>],
-    standing: Option<&Standing>,
+    standings: &[SummaryStanding],
+    any_passed: bool,
 ) -> Value {
     let mut sign_convention: Option<Value> = None;
     let mut rows_out = Vec::new();
     let mut in_extremes: Vec<(usize, Vec<Option<Value>>)> = Vec::new();
-    let mut exclusions = (0u64, 0u64, 0u64);
+    let mut exclusions = (0u64, 0u64);
     for (case_index, case) in cases.iter().enumerate() {
         let empty = Vec::new();
         let reaction_rows = reactions.get(&js_key(support.get("id"))).and_then(|by| by.get(&case.key)).unwrap_or(&empty);
         let movement_rows = movements.get(&js_key(support.get("node"))).and_then(|by| by.get(&case.key)).unwrap_or(&empty);
         let attribution = support.get("id").and_then(Value::as_str).and_then(|id| attributions[case_index].get(id));
-        if !overlay_may_show(standing, Some(&case.basis)) {
-            exclusions.0 += 1;
-            rows_out.push(json!({
-                "case": case.to_json(), "standing": "withheld", "withheldReason": case_withheld_reason(standing, Some(&case.basis)),
-                "reactionAbsence": null, "reactionAbsenceDetail": null, "values": {}, "along": null, "alongDetail": null, "inExtremes": false
-            }));
-            continue;
-        }
         let mut values: Vec<Option<Value>> = vec![None; COLUMNS.len()];
         let other_frame = reaction_rows.iter().find(|row| !is_str(meta(row, "coordinate_system"), SUPPORT_LOAD_FRAME));
         for row in reaction_rows.iter().chain(movement_rows) {
@@ -894,9 +1009,9 @@ fn support_summary<'a>(
         let listed = values.iter().any(Option::is_some);
         let extremes_row = !case.envelope && listed;
         if case.envelope {
-            exclusions.1 += 1;
+            exclusions.0 += 1;
         } else if !extremes_row {
-            exclusions.2 += 1;
+            exclusions.1 += 1;
         }
         let mut map = Map::new();
         for (column, value) in values.iter().enumerate() {
@@ -920,7 +1035,7 @@ fn support_summary<'a>(
         };
         let along_detail = if along_rows.len() > 1 { json!(SUPPORT_ALONG_MULTIPLE) } else { Value::Null };
         rows_out.push(json!({
-            "case": case.to_json(), "standing": "admitted", "withheldReason": null,
+            "case": case.to_json(), "standing": standings[case_index].json,
             "reactionAbsence": absence, "reactionAbsenceDetail": detail, "values": Value::Object(map),
             "along": along_value, "alongDetail": along_detail, "inExtremes": extremes_row
         }));
@@ -934,7 +1049,7 @@ fn support_summary<'a>(
         .map(|(column, spec)| {
             let listed: Vec<(usize, &Value)> =
                 in_extremes.iter().filter_map(|(case_index, values)| values[column].as_ref().map(|v| (*case_index, v))).collect();
-            extreme(spec.0, &listed, cases, "column", |units| format!("Units differ ({units}); no extreme is formed"))
+            extreme(spec.0, &listed, cases, standings, any_passed, |units| format!("Units differ ({units}); no extreme is formed"))
         })
         .collect();
     let boundary = support.get("boundary_association").filter(|b| truthy(Some(b)));
@@ -961,31 +1076,15 @@ fn support_summary<'a>(
         ("rows", Some(json!(rows_out))),
         ("extremes", Some(json!(extremes))),
         ("extremeRowCount", Some(json!(in_extremes.len()))),
-        ("exclusions", Some(json!({"withheld": exclusions.0, "envelope": exclusions.1, "empty": exclusions.2}))),
+        ("exclusions", Some(json!({"envelope": exclusions.0, "empty": exclusions.1}))),
     ])
 }
 
-/// The largest and smallest of `listed` (case index, `{value, unit, resultId}`)
-/// in order, strict comparisons, unless their units differ.
-fn extreme(id: &str, listed: &[(usize, &Value)], cases: &[Case], key: &str, note: impl Fn(&str) -> String) -> Value {
-    let units = {
-        let mut units = distinct(listed.iter().map(|(_, v)| v.get("unit")));
-        js_default_sort(&mut units);
-        units
-    };
-    let mut out = Map::new();
-    if !key.is_empty() {
-        out.insert(key.into(), json!(id));
-    }
-    if units.len() > 1 {
-        out.insert("max".into(), Value::Null);
-        out.insert("min".into(), Value::Null);
-        out.insert("note".into(), json!(note(&js_join(&units))));
-        return Value::Object(out);
-    }
+/// `maxMinOf(listed)`: the first largest and smallest, strict comparisons.
+fn max_min<'v>(listed: impl IntoIterator<Item = (usize, &'v Value)>) -> (Option<(usize, &'v Value)>, Option<(usize, &'v Value)>) {
     let mut max: Option<(f64, usize, &Value)> = None;
     let mut min: Option<(f64, usize, &Value)> = None;
-    for &(case_index, value) in listed {
+    for (case_index, value) in listed {
         let x = value["value"].as_f64().expect("a listed value");
         if max.map_or(true, |m| x > m.0) {
             max = Some((x, case_index, value));
@@ -994,8 +1093,30 @@ fn extreme(id: &str, listed: &[(usize, &Value)], cases: &[Case], key: &str, note
             min = Some((x, case_index, value));
         }
     }
-    let with_case = |found: Option<(f64, usize, &Value)>| {
-        found.map_or(Value::Null, |(_, case_index, value)| {
+    (max.map(|m| (m.1, m.2)), min.map(|m| (m.1, m.2)))
+}
+
+/// The largest and smallest of `listed` (case index, `{value, unit, resultId}`)
+/// in order, strict comparisons, unless their units differ; each with its
+/// case and its case's standing, and (`checksPassed`) the same over the cases
+/// whose solver checks found no problem where `any_passed`.
+fn extreme(id: &str, listed: &[(usize, &Value)], cases: &[Case], standings: &[SummaryStanding], any_passed: bool, note: impl Fn(&str) -> String) -> Value {
+    let units = {
+        let mut units = distinct(listed.iter().map(|(_, v)| v.get("unit")));
+        js_default_sort(&mut units);
+        units
+    };
+    let mut out = Map::new();
+    out.insert("column".into(), json!(id));
+    if units.len() > 1 {
+        out.insert("max".into(), Value::Null);
+        out.insert("min".into(), Value::Null);
+        out.insert("note".into(), json!(note(&js_join(&units))));
+        out.insert("checksPassed".into(), Value::Null);
+        return Value::Object(out);
+    }
+    let with_case = |found: Option<(usize, &Value)>| {
+        found.map_or(Value::Null, |(case_index, value)| {
             let mut value = value.clone();
             let case = &cases[case_index];
             value["caseKey"] = json!(case.key);
@@ -1003,12 +1124,19 @@ fn extreme(id: &str, listed: &[(usize, &Value)], cases: &[Case], key: &str, note
                 Some(label) => value["caseLabel"] = label.clone(),
                 None => drop(value.as_object_mut().map(|o| o.remove("caseLabel"))),
             }
+            value["standing"] = standings[case_index].json.clone();
             value
         })
     };
+    let (max, min) = max_min(listed.iter().copied());
     out.insert("max".into(), with_case(max));
     out.insert("min".into(), with_case(min));
     out.insert("note".into(), Value::Null);
+    let passed = any_passed.then(|| {
+        let (max, min) = max_min(listed.iter().copied().filter(|(case_index, _)| standings[*case_index].checks_passed));
+        json!({"max": with_case(max), "min": with_case(min)})
+    });
+    out.insert("checksPassed".into(), passed.unwrap_or(Value::Null));
     Value::Object(out)
 }
 
@@ -1053,7 +1181,7 @@ fn index_rows<'a>(source: &'a Value) -> (ByEntity<'a>, ByEntity<'a>, ByEntity<'a
 }
 
 fn unavailable_support_summaries(reason: &str) -> Value {
-    json!({"state": "unavailable", "reason": reason, "frame": SUPPORT_LOAD_FRAME, "cases": [], "supports": []})
+    json!({"state": "unavailable", "reason": reason, "frame": SUPPORT_LOAD_FRAME, "cases": [], "standingLine": null, "supports": []})
 }
 
 /// `buildSupportLoadSummaries({ model, result, standing })`.
@@ -1070,10 +1198,16 @@ pub(crate) fn support_load_summaries<'a>(model: &'a Value, source: &'a Value, ca
     }
     let (reactions, movements, along) = index_rows(source);
     let attributions: Vec<HashMap<&str, String>> = cases.iter().map(|case| withheld_attributions(source, case).into_iter().collect()).collect();
+    let recovered = recovered_case_ids(source);
+    let standings: Vec<SummaryStanding> = cases.iter().map(|case| summary_standing(standing, Some(&case.basis), &recovered)).collect();
+    // The cases that can enter the extremes: the line and the second value are read over them.
+    let extreme_standings: Vec<&SummaryStanding> = cases.iter().zip(&standings).filter(|(case, _)| !case.envelope).map(|(_, s)| s).collect();
+    let any_passed = extreme_standings.iter().any(|s| s.checks_passed);
     json!({
         "state": "available", "reason": null, "frame": SUPPORT_LOAD_FRAME,
         "cases": cases.iter().map(Case::to_json).collect::<Vec<_>>(),
-        "supports": supports.iter().map(|s| support_summary(s, model, &reactions, &movements, &along, &attributions, cases, standing)).collect::<Vec<_>>()
+        "standingLine": summary_standing_line(&extreme_standings),
+        "supports": supports.iter().map(|s| support_summary(s, model, &reactions, &movements, &along, &attributions, cases, &standings, any_passed)).collect::<Vec<_>>()
     })
 }
 
@@ -1160,18 +1294,18 @@ pub(crate) fn displacement_extremes<'a>(model: &'a Value, source: &'a Value, all
         *row_counts.entry(key.clone()).or_default() += 1;
         movement.push((row, key, component - DISPLACEMENT_COLUMNS.start));
     }
-    let mut cases: Vec<(&Case, bool, bool)> = Vec::new();
+    let recovered = recovered_case_ids(source);
+    let mut cases: Vec<(&Case, bool)> = Vec::new();
     let mut cases_json = Vec::new();
     for case in all_cases.iter().filter(|case| row_counts.contains_key(&case.key)) {
-        let admitted = overlay_may_show(standing, Some(&case.basis));
-        let choosable = admitted && !case.envelope;
+        // Every case the result states movement rows for may be chosen, but a range envelope.
+        let choosable = !case.envelope;
         let mut value = case.to_json();
-        value["standing"] = json!(if admitted { "admitted" } else { "withheld" });
-        value["withheldReason"] = if admitted { Value::Null } else { json!(case_withheld_reason(standing, Some(&case.basis))) };
+        value["standing"] = summary_standing(standing, Some(&case.basis), &recovered).json;
         value["rowCount"] = json!(row_counts[&case.key]);
         value["choosable"] = json!(choosable);
         cases_json.push(value);
-        cases.push((case, admitted, choosable));
+        cases.push((case, choosable));
     }
     if cases.is_empty() {
         return unavailable_displacements("No load case or combination with displacement or rotation rows");
@@ -1182,7 +1316,7 @@ pub(crate) fn displacement_extremes<'a>(model: &'a Value, source: &'a Value, all
     let (mut other_frame, mut not_model_node) = (0u64, 0u64);
     for (row, key, component) in movement {
         let Some(&at) = case_index.get(key.as_str()) else { continue };
-        if !cases[at].2 {
+        if !cases[at].1 {
             continue;
         }
         let Some(&node) = node_index.get(&js_key(row.get("entity_ref"))) else {
@@ -1415,12 +1549,19 @@ pub(crate) fn component_bodies(source: &Value) -> Value {
     Value::Array(bodies)
 }
 
-/// `withheldSupportStateRows(result, standing)`: row id (as a property key) to reason.
-pub(crate) fn withheld_support_state_rows(source: &Value, standing: Option<&Standing>) -> Value {
+/// `supportStateRowStandings(result, standing)`: row id (as a property key) to
+/// the standing of each support-state row that is not one whose solver checks
+/// found no problem.
+pub(crate) fn support_state_row_standings(source: &Value, standing: Option<&Standing>) -> Value {
     let mut marks = Map::new();
+    let recovered = recovered_case_ids(source);
     for row in rows(source) {
-        if is_str(row.get("kind"), SUPPORT_STATE_ROW_KIND) && !overlay_may_show(standing, row.get("basis_ref")) {
-            marks.insert(js_string(row.get("id")).into_owned(), json!(case_withheld_reason(standing, row.get("basis_ref").filter(|b| !b.is_null()))));
+        if !is_str(row.get("kind"), SUPPORT_STATE_ROW_KIND) {
+            continue;
+        }
+        let stated = summary_standing(standing, row.get("basis_ref").filter(|b| !b.is_null()), &recovered);
+        if !stated.checks_passed {
+            marks.insert(js_string(row.get("id")).into_owned(), json!(stated.text));
         }
     }
     Value::Object(marks)

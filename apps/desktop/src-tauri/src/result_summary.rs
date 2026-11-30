@@ -166,7 +166,7 @@ pub(crate) fn run(registry: SolveJobRegistry, raw: Vec<u8>, copy: Lease) -> Resu
     };
     let source = native_verdict::diagnostic_phase(call, "source_parse", held.text().len() as u64, || parse("source", held.text()))?;
     let model = native_verdict::diagnostic_phase(call, "inputs_parse", model_json.len() as u64, || parse("model", &model_json))?;
-    let standing = standing.map(|s| Standing { eligible: s.eligible, health: tables::health_view(&health) });
+    let standing = standing.map(|s| Standing { eligible: s.eligible, health: tables::health_view(&health), findings: s.findings });
     let (response, written) = native_verdict::diagnostic_phase(call, "summary_build", 0, || {
         // The diagnostics presentation facts of this share's bytes (`diagnostics_presentation`),
         // from S's own parse, under its current tables, with the share's cache.
@@ -385,7 +385,7 @@ pub(crate) fn build_with_models<R, E>(
             "stress_ratio": tables::stress_ratio(source, &groups),
             "component_bodies": tables::component_bodies(source),
             "key_results": key_results,
-            "withheld_support_state_rows": tables::withheld_support_state_rows(source, standing),
+            "support_state_row_standings": tables::support_state_row_standings(source, standing),
             "colour_quantities": tables::colour_quantities(model, source),
         },
         "display": {"rows": selection.display_count(), "source_refs": selection.source_count()},

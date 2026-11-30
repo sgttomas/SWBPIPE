@@ -448,6 +448,40 @@ test("rule checks: with no full-copy gate, the demo pack is loaded, the run made
   assert.deepEqual(w.sent, ["view.section.results"]);
 });
 
+// The exact route's run follows the demo's in one session: the panel keeps the demo's pack, so
+// Run is enabled before Load demo rule pack is pressed and is disabled while the load is in flight,
+// and a press of a disabled Run does nothing. The run is pressed once the load's status shows.
+test("rule checks: a pack kept from an earlier run does not let Run be pressed before the load lands", { timeout: 8000 }, async () => {
+  const w = gatedWindow({ onMenu: (commandId) => {
+    for (const [name, root] of w.sections) root.offsetParent = commandId === `view.section.${name}` ? {} : null;
+  } });
+  const solve = w.section("solve");
+  const results = w.section("results", false);
+  const rows = [{ getAttribute: (name) => ({ "data-part": "pinned", "data-status": "RULE_INPUTS_INCOMPLETE" })[name] ?? null }];
+  w.place(results, w.element("stress-ratio-panel"));
+  w.place(results, w.element("stress-ratio-table", { querySelectorAll: () => rows, querySelector: () => ({}) }));
+  w.place(results, w.element("stress-ratio-group", { value: "rule:demo_training_check", querySelectorAll: (selector) => (selector.includes("rule:") ? [{}] : []) }));
+  w.place(results, w.element("stress-ratio-mode", { getAttribute: (name) => (name === "data-mode" ? "ratio" : null) }));
+  const status = w.element("rule-check-run-status", { textContent: "No rule-check run for the current model and solved-result basis." });
+  const run = w.element("rule-check-run", { disabled: false });
+  w.place(solve, w.element("rule-check-run-panel"));
+  w.place(solve, status);
+  w.place(solve, run);
+  w.place(solve, w.element("rule-check-load-demo", { click: () => {
+    queueMicrotask(() => { run.disabled = true; });
+    setTimeout(() => { status.textContent = "Loaded the bundled invented demonstration rule pack."; run.disabled = false; }, 100);
+  } }));
+  let runs = 0;
+  run.click = () => {
+    if (run.disabled) return;
+    runs += 1;
+    setTimeout(() => w.place(solve, w.element("rule-check-aggregate-status", { textContent: "Aggregate statusINCOMPLETE — 0 check(s) failed; 2 check(s) blocked (RULE_INPUTS_INCOMPLETE)" })), 100);
+  };
+  const observation = await w.hooks.runRuleChecks("exact/rule-checks");
+  assert.equal(runs, 1);
+  assert.match(observation.aggregate, /RULE_INPUTS_INCOMPLETE/);
+});
+
 // A regressed rule check that offers a full-copy gate again fails the step at once, with what the
 // gate showed, rather than after the panel's timeout.
 test("rule checks: a full-copy gate for rule checks ends the step at once", { timeout: 5000 }, async () => {

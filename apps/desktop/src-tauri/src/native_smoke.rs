@@ -1491,6 +1491,7 @@ fn profile_readers(
         profile_phase(|| crate::result_summary_tables::Standing {
             eligible,
             health: crate::result_summary_tables::health_view(&health),
+            findings: serde_json::from_str(&findings_text).unwrap_or_default(),
         });
     let (summary, summary_metrics) = profile_phase(|| {
         let presentation = crate::diagnostics_presentation::facts(held.text(), &source, held.recorded_table(), Some(held.presentation()));

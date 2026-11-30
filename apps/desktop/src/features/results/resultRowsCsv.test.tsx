@@ -36,7 +36,7 @@ function Probe({ quantity, onText }: { quantity: DisplaySourceQuantity; onText: 
       <button type="button" disabled={busy} onClick={async () => {
         setBusy(true);
         const display = await resolver.resolve(quantity);
-        const rows: ResultRowsCsvRow[] = [{ id: "r:1", category: "physical_quantity", label: "", health: "", withheld: "", componentBody: "", entity: "node:A", caseLabel: "Load case L1", location: "node", frame: "Global", quantity, display }];
+        const rows: ResultRowsCsvRow[] = [{ id: "r:1", category: "physical_quantity", label: "", health: "", standing: "", componentBody: "", entity: "node:A", caseLabel: "Load case L1", location: "node", frame: "Global", quantity, display }];
         const unitBasis = await displayConversionBasis({ preference: resolver.preference, rows, convertRaw: resolver.convertRaw });
         onText(serializeCsvTable(resultGroupCsv({ title: "Displacement", rows, provenance: PROVENANCE, softwareVersion: "0.1.0", unitBasis, caseOrFilter: "c" }).table));
         setBusy(false);

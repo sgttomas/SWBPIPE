@@ -18,7 +18,8 @@ export type ResultRowsCsvRow = Readonly<{
   category: string;
   label: string;
   health: string;
-  withheld: string;
+  /** The standing written beside a support-state row Key results lists (`supportStateRowStandings`). */
+  standing: string;
   componentBody: string;
   entity: string;
   /** The row's load case or combination (`rowCaseLabel`). */
@@ -115,7 +116,7 @@ export function resultGroupCsvTable(rows: readonly ResultRowsCsvRow[], layout: R
     textColumn("Category", rows.map((row) => row.category)),
     textColumn("Row label", rows.map((row) => row.label)),
     textColumn("Numerical health", rows.map((row) => row.health)),
-    textColumn("Withheld", rows.map((row) => row.withheld)),
+    textColumn("Standing", rows.map((row) => row.standing)),
     textColumn("Component body", rows.map((row) => row.componentBody)),
     textColumn("Entity", rows.map((row) => row.entity)),
     textColumn("Case", rows.map((row) => row.caseLabel)),

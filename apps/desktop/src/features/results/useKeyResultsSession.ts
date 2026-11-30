@@ -13,7 +13,7 @@ import type { WorkspaceSectionId } from "../workspace/workspaceSections";
 import { canSurfaceRevealNow } from "../workspace/surfaceReveal";
 import type { KeyResultsTable } from "./KeyResultsPanel";
 import { resultViewIdentity, type ResultsViewRequest } from "./ResultsPanel";
-import { KEY_RESULTS_AUTO_OPEN_START, SUPPORT_STATE_ROW_KIND, keyResultsAutoOpen, withheldSupportStateRows } from "./keyResults";
+import { KEY_RESULTS_AUTO_OPEN_START, SUPPORT_STATE_ROW_KIND, keyResultsAutoOpen, supportStateRowStandings } from "./keyResults";
 import type { ResultOverlayStanding } from "./numericalHealth";
 
 /** The Results section's panels the actions reveal, by their default test ids. */
@@ -41,7 +41,7 @@ export function useKeyResultsSession(input: {
   /** "Show contact and lift-off state", held with the result object it was made for. Every solve
    * publishes the same run id, so the request is bound to that object, not to its run id: a later
    * result (a new object, even with the same run id and bytes) or a cleared result drops it, and the
-   * Results section remounted for that result never applies the earlier solve's withheld marks. The
+   * Results section remounted for that result never applies the earlier solve's standing marks. The
    * reference is dropped, not only hidden, as the session's full copy is (`resultsSessionState.ts`). */
   const [heldRequest, setHeldRequest] = useState<{ of: SessionResult; request: ResultsViewRequest } | null>(null);
   if (heldRequest !== null && heldRequest.of !== result) setHeldRequest(null);
@@ -116,9 +116,9 @@ export function useKeyResultsSession(input: {
       onShowContactStatus: () => {
         if (!result) return;
         serial.current += 1;
-        // A native result's withheld support-state rows are S's table (built with the same standing).
-        const withheld = isNativeResult(result) ? nativeCustody(result).summary.header.tables.withheld_support_state_rows as ReturnType<typeof withheldSupportStateRows> : withheldSupportStateRows(result, input.standing);
-        setHeldRequest({ of: result, request: { serial: serial.current, runId: result.run_id, viewKey: resultViewIdentity(result)!, kind: SUPPORT_STATE_ROW_KIND, withheld } });
+        // A native result's support-state row standings are S's table (built with the same standing).
+        const standings = isNativeResult(result) ? nativeCustody(result).summary.header.tables.support_state_row_standings as ReturnType<typeof supportStateRowStandings> : supportStateRowStandings(result, input.standing);
+        setHeldRequest({ of: result, request: { serial: serial.current, runId: result.run_id, viewKey: resultViewIdentity(result)!, kind: SUPPORT_STATE_ROW_KIND, standings } });
         revealInResults(KEY_RESULTS_REVEAL_TARGETS.results);
       },
       onOpenTable: (table: KeyResultsTable) => revealInResults(KEY_RESULTS_REVEAL_TARGETS[table]),
