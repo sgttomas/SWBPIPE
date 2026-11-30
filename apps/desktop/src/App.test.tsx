@@ -12337,7 +12337,9 @@ describe("workflow current and historical result boundaries", () => {
     await screen.findByTestId("desktop-preview-shell");
     (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__ = {};
     act(() => nativeMenuCommand("file.open-local"));
-    await waitFor(() => expect(screen.getByTestId("historical-run-context")).toHaveTextContent(envelope.mechanics_result!.run_id));
+    // Five seconds, as the guard family waits: hosted run 46438224039 did not find the panel within the default second at this
+    // wait after the open (this file took 394 s for its 238 tests on that runner; the test alone takes about 1 s).
+    await waitFor(() => expect(screen.getByTestId("historical-run-context")).toHaveTextContent(envelope.mechanics_result!.run_id), { timeout: 5_000 });
     expect(screen.getByTestId("historical-run-context")).toHaveTextContent("HISTORICAL_INPUT_MANIFEST_MISSING");
     expect(screen.getByTestId("historical-run-context")).toHaveTextContent("HISTORICAL_MODEL_HASH_MISMATCH");
     expectNoDeformationOffered();
@@ -12352,7 +12354,7 @@ describe("workflow current and historical result boundaries", () => {
     act(() => nativeMenuCommand("file.save-report-package"));
     expect(invokeMock.mock.calls.some(([command]) => command === "save_report_package")).toBe(false);
     act(() => nativeMenuCommand("file.save-local"));
-    await waitFor(() => expect(saved).toBeDefined());
+    await waitFor(() => expect(saved).toBeDefined(), { timeout: 5_000 });
     expect(saved!.mechanics_result).toEqual(envelope.mechanics_result);
     expect(saved!.analysis_run).toEqual(envelope.analysis_run);
     expect(saved!.model_hash).toEqual(envelope.model_hash);
