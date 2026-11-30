@@ -842,13 +842,8 @@ A new refusal is listed in the same PR that makes it standing. A previously unli
 
 ### LIM-050 — A model with a variable spring hanger gets no retained-source recovery
 
-- **Id:** LIM-050
-- **Exit criteria:** 1, for the exact-route static analysis of a model with a variable spring hanger, in a case whose ordinary result is sensitive or whose ordinary attempt errs.
-- **Requirement affected:** DEL-04-08/REQ-002, retained-source recovery (`pressure-source-1`), for a case that would otherwise be eligible. PRD §12.4 asks for variable spring hangers from user-entered data; no PRD section or exit criterion asks for a hanger model's recovery from retained source blocks.
-- **Code:** `SOURCE_BLOCK_RECOVERY_UNAVAILABLE` (info), naming the refused join ("selected join could not finalize").
-- **What is refused:** the retained-source recovery of every case of an exact-route document that carries a variable spring hanger. The selected join is refused because the hanger's applied-load row (DEL-04-11 REQ-014) has no source binding. This was already so before the preload law: then the join was refused over the hanger's own review row.
-- **What it means in practice for a user:** the document is solved and published on the ordinary exact route (`pressure-3`), with every row, the hanger's applied-load row included, and its numerical standing as the ordinary solve reports it. A case that recovery would have bounded keeps its ordinary standing, sensitive for example, without the recovery's outward intervals. A range-failed case of such a model is not published from recovery (LIM-030).
-- **Why:** the recovery binds every published physical row to a retained projection or a derived recipe, and a constant applied force and the hanger's review rows have neither. Binding them is retained-source recovery work of its own.
-- **What the user does instead:** read the ordinary result with its stated standing. The desktop, the runner's `read pressure` and the exact report read it like any other `pressure-3` result.
-- **Basis:** DEL-04-08 [scope](../execution/PKG-04/DEL-04-08/ScopeOfWork.md), REQ-002 and its eligibility; DEL-04-11 [scope](../execution/PKG-04/DEL-04-11/ScopeOfWork.md), REQ-014; DEL-05-02 [scope](../execution/PKG-05/DEL-05-02/ScopeOfWork.md), REQ-020, by which `pressure-source-1` does not carry the applied-load row. Measured on the committed pressure-source control n05 with a hanger added, in both solver modes, on main and at pull request 464's head. Pull request 464 records the entry.
-- **Status:** not yet declared.
+- **Affects:** DEL-04-08; exit criterion 1, for an exact-route case of such a model whose ordinary result is sensitive or whose ordinary attempt errs; DEL-04-08/REQ-002.
+- **What a user meets:** The document is solved and published on the ordinary exact route (`pressure-3`), with `SOURCE_BLOCK_RECOVERY_UNAVAILABLE` naming the refused join. Every row is published, the hanger's applied-load row included. A case that recovery would have bounded keeps its ordinary numerical standing, without the recovery's outward intervals.
+- **Why:** The recovery binds every published physical row to a retained projection or a derived recipe, and the hanger's constant applied force and its review rows have neither.
+- **Instead:** Read the ordinary result with its stated standing; there is no recovery for such a model in v1.0.
+- **Status:** not yet declared; recorded by pull request 464. The refusal was standing before it: the join was already refused over the hanger's review rows.
