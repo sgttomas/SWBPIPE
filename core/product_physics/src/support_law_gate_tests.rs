@@ -1086,6 +1086,56 @@ mod table {
             .sum()
     }
 
+    /// Round two, the second probe of the normal's test (main 68ff7e780c): what the law
+    /// reads. (a) An entered normal is read as the solve holds it, after the unit's
+    /// normalisation, never as the raw model value: 0.001 kN is published as 1.0 N
+    /// (other bits than the model's 0.001) and passes; the published row altered back to
+    /// 0.001 is refused (NormalNotEntered). (b) A bearing source released: the derived
+    /// row is +0, whatever rounding the rest's own reaction carries, and the shoe is
+    /// inactive and publishes; relabelled sliding it is refused (its source is not
+    /// published active). Both routes and modes.
+    #[test]
+    fn round_two_the_law_reads_the_published_normal_row_and_the_normalised_entered_value() {
+        let kn = nonlinear("support:shoe", json!({"behavior": "friction", "dof": "UY", "initial_state": "sticking", "friction_coefficient": q(0.3, "1"), "normal_reaction": q(0.001, "kN")}));
+        let rest = one_way("support:rest", "UZ", "positive", "active");
+        let derived = shoe("support:shoe", "UY", 0.3, json!({"support_ref": "support:rest", "dof": "UZ"}));
+        let mut rounding = 0;
+        for route in ROUTES {
+            for mode in MODES {
+                let doc = document(route, vec![kn.clone()], &[("y", 100.0)]);
+                let (envelope, calls) = solve_recorded(&doc, mode, None);
+                let label = format!("0.001 kN [{route:?} {mode:?}]");
+                assert_published(&envelope, &label);
+                assert!(calls[0].laws.is_empty(), "{label}: {:?}", calls[0].laws);
+                let rows = envelope["results"].as_array().unwrap();
+                let value = |kind: &str| rows.iter().find(|r| r["kind"] == kind && r["entity_ref"] == "support:shoe").unwrap()["value"].as_f64().unwrap();
+                assert_eq!(value(NORMAL_INPUT).to_bits(), 1.0f64.to_bits(), "{label}");
+                assert_eq!(value(STATE), 3.0, "{label}");
+                let altered = solve_altering(&doc, mode, "case:c", false, |rows, _| set(rows, NORMAL_INPUT, "support:shoe", 0.001));
+                assert!(altered[0].laws.contains(&Law::NormalNotEntered), "{label} with the raw model value: {:?}", altered[0].laws);
+                // The released rest on the second probe's 6 m cantilever.
+                let doc = document_at(route, (6.0, 0.0, 0.0), vec![rest.clone(), derived.clone()], &[("y", 500.0), ("z", 1000.0)]);
+                let (envelope, calls) = solve_recorded(&doc, mode, None);
+                let label = format!("released rest [{route:?} {mode:?}]");
+                assert_published(&envelope, &label);
+                assert!(calls[0].laws.is_empty(), "{label}: {:?}", calls[0].laws);
+                let rows = envelope["results"].as_array().unwrap();
+                let of = |kind: &str, id: &str| rows.iter().find(|r| r["kind"] == kind && r["entity_ref"] == id).map(|r| r["value"].as_f64().unwrap());
+                assert_eq!(of(STATE, "support:rest"), Some(0.0), "{label}");
+                assert_eq!(of(STATE, "support:shoe"), Some(0.0), "{label}");
+                assert_eq!(of(NORMAL_DERIVED, "support:shoe").map(f64::to_bits), Some(0.0f64.to_bits()), "{label}: the derived row is +0");
+                if of(REACTION, "support:rest").is_some_and(|f| f != 0.0) {
+                    rounding += 1;
+                }
+                let altered = solve_altering(&doc, mode, "case:c", false, |rows, _| set(rows, STATE, "support:shoe", 3.0));
+                assert!(altered[0].laws.contains(&Law::FrictionWithoutBearingNormal), "{label} relabelled sliding: {:?}", altered[0].laws);
+            }
+        }
+        // The case the pin is for: the rest's own reaction carries rounding (main
+        // 68ff7e780c: 3 of the 4 solves) while the derived row is +0.
+        assert!(rounding > 0, "the released rest's reaction is exactly zero in every solve: the pin no longer exercises the rounding");
+    }
+
     /// Part 3: a row the support's kind does not publish, through the gate, on
     /// both routes: a force on an axis it does not have, a normal row of a kind
     /// with no normal, a relative row with no moved ground, a state row on another
