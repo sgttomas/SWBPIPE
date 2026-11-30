@@ -635,6 +635,58 @@ describe.each<Store>(["browser", "native"])("C family, %s store: every write's e
       if (verified) ends("verified", `NEW-BLANK-SUPERSEDED: the new blank project "${asked.name}" (${asked.id}) was created but not opened, because work was entered while it was being created. This session keeps the working model and that work. The blank is stored locally: open it from File > Open Local Project….`, true);
       else ends("unverified", `The create's reply could not be verified: ${HASHES}. The store may hold this write, as the new blank project "${asked.name}" (${asked.id}); this window did not open it and kept the working model.`);
     }, 30_000);
+
+    // The same New Blank, superseded (work entered, or the model changed: `!stillCurrent()`), whose reply verified and is
+    // another revision's (its proposal differs; its claim agrees with its own content and is not the one sent). Written
+    // by hand from the classification (Agent 0): not taken up, the window keeps its model and the work, no base is
+    // recorded from the reply, and the words are the not-own create's sentence for a blank, never "was created",
+    // "is stored locally", "Created" or "Saved"; the store holds the other revision, read back.
+    it.each([
+      { cause: "work entered while the create was pending" },
+      { cause: "the model changed while the create was pending" }
+    ])("$cause, its reply verified and another revision's: not its own, not opened, never created or stored", async ({ cause }) => {
+      const store = await start(kind);
+      await baseline(kind);
+      const hold = g.deferred<void>();
+      let asked = { id: "", name: "" };
+      store.fault({ write: "create", id: BLANK, hold, after: (r) => {
+        asked = { id: r.model.project.id, name: r.model.project.name };
+        return store.anotherRevisionWith(r, { proposal: inventedProposal as AgentProposal });
+      } });
+      if (!cause.startsWith("work")) {
+        g.native(false);
+        g.queueChange(72);
+        g.native(kind === "native");
+      }
+      g.menu("file.new-blank");
+      await waitFor(() => expect(screen.queryByTestId("unsaved-changes-prompt") ?? screen.queryByTestId("project-units-create")).not.toBeNull());
+      if (screen.queryByTestId("unsaved-changes-prompt")) fireEvent.click(screen.getByTestId("unsaved-changes-discard"));
+      fireEvent.click(await screen.findByTestId("project-units-create"));
+      await waitFor(() => expect(store.dispatched()).toBeGreaterThan(0));
+      g.native(false);
+      const entered = g.coordinateIntent(69);
+      if (cause.startsWith("work")) g.queueChange(69);
+      else {
+        // The change queued before New Blank (and kept by its question's answer) is applied while the create is pending.
+        const intent = h.session.operations.editorIntents.at(-1)!;
+        await act(async () => { await h.session.operations.handleApplyIntent(intent); });
+        await waitFor(() => expect(h.session.project.modelEdited).toBe(true));
+      }
+      g.native(kind === "native");
+      await act(async () => { hold.resolve(); });
+      await busyEnded();
+      await g.settle(30);
+      expect(asked.id).toMatch(BLANK);
+      expect(h.session.model.model!.project.id).toBe(FIXTURE_ID);
+      expect(h.session.project.projectOperation).toBe("create_blank_reply_unverified");
+      ends("unverified", `The create's reply is not this write's own: the store may hold this write, as the new blank project "${asked.name}" (${asked.id}); this window did not open it and kept the working model.`);
+      expect(g.projectMessage()).not.toMatch(/was created|is stored locally|\b(Created|Saved)\b/);
+      if (cause.startsWith("work")) expect(h.session.operations.editorIntents.map((intent) => intent.operation_id)).toContain(entered.operation_id);
+      else expect(h.session.project.modelEdited).toBe(true);
+      expect(await store.proposal(asked.id)).toBe((inventedProposal as AgentProposal).proposal_id);
+      // No base from the blank's reply: the one stored base is still the working project's, so its save goes ahead.
+      expect(await nextSaveAsks()).toBe(false);
+    }, 30_000);
   });
 });
 
