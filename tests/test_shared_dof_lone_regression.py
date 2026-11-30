@@ -33,8 +33,11 @@ The corpus is bounded by model size: a model with more than `MAX_NODES` nodes is
 solved here (it is listed apart). The bound keeps out
 `apps/desktop/e2e/ui-foundation/fixtures/ui-foundation-10000.model.json` (10,000 nodes,
 some 466 s and 68 GB resident on main), whose solve belongs to the desktop's own
-performance lane. Each runner process is watched: killed past 8 GiB resident or
-120 s, the model named apart (a kill on one side only is a difference).
+performance lane; every model under the bound, the 1,000-node foundation fixture
+included, solves inside the watchdog. Each runner process is watched: killed past
+8 GiB resident or 120 s, the model named apart (a kill on one side only is a
+difference). Replies go to files, compared by size and streaming digest, and are
+never parsed above 300 MB.
 
 `SHARED_DOF_REPORT`, when set, names a file for the counts: models and solves
 compared by kind and route, re-authored models, the models listed as shared, those
@@ -65,13 +68,13 @@ MAX_NODES = 2000
 RSS_LIMIT = 8 * 2**30
 SECONDS_LIMIT = 120
 # Solved on at least one side, per kind and route: the counts at the head that set them
-# (main a879e710e8 against 32c9e7786e, 917 models compared, 0 differing); a corpus that
-# shrinks below them makes the comparison vacuous, so the test fails instead.
+# (main 68ff7e780c against cf68bd1bd6, 919 models compared, 0 differing, 0 killed); a
+# corpus that shrinks below them makes the comparison vacuous, so the test fails instead.
 FLOORS = {
     ("no nonlinear support", "exact"): 181,
     ("no nonlinear support", "pressure-free"): 228,
     ("nonlinear, no shared pair", "exact"): 16,
-    ("nonlinear, no shared pair", "pressure-free"): 66,
+    ("nonlinear, no shared pair", "pressure-free"): 67,
     ("two records on one DOF, not a nonlinear pair", "exact"): 7,
     ("two records on one DOF, not a nonlinear pair", "pressure-free"): 16,
 }
