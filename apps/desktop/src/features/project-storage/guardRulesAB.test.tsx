@@ -102,11 +102,11 @@ describe("rule b: words follow state", () => {
     await waitFor(() => expect(hold.requested()).toBe(true));
     const id = g.closeRequest("quit");
     expect(await screen.findByTestId("quit-while-busy-prompt")).toHaveAccessibleName(HAND_OVER_TITLE);
-    expect(screen.getByTestId("quit-while-busy-detail")).toHaveTextContent("It is not in the queue yet. If you keep waiting, this question closes once it is, and quitting again asks about it.");
+    expect(screen.getByTestId("quit-while-busy-detail")).toHaveTextContent("It is not in the queue or the model yet. If you keep waiting, this question closes once it is, or once it is refused, and quitting again asks about what is at stake then.");
     await act(async () => { await hold.release(); expect(await registered).toBe(true); });
     await waitFor(() => expect(screen.queryByTestId("quit-while-busy-prompt")).not.toBeInTheDocument());
     await waitFor(() => expect(g.answer(id)).toEqual({ requestId: id, proceed: false }));
-    expect(g.projectMessage()).toMatch(/the change is no longer being added to the review queue; nothing was closed\. Quit again to be asked about what is at stake\./);
+    expect(g.projectMessage()).toMatch(/the change is no longer being added to the review queue or applied to the working model; nothing was closed\. Quit again to be asked about what is at stake\./);
   }, 30_000);
 
   it("the toolbar's text names no Cancel, whatever is at stake", () => {

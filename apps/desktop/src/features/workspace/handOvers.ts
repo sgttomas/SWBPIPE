@@ -29,6 +29,10 @@ export type HandOvers = Readonly<{
   tryBegin: () => HandOverToken | null;
   /** Whether `token` names a hand-over still in progress. */
   live: (token: unknown) => boolean;
+  /** L1: accounts work that changes the model without passing the queue (a direct Apply) from its press until the
+   * model holds the change or it is refused: counted by `active` and `idle`, begun at once (the gate does not hold
+   * it), and never a token a sink inserts within. */
+  account: () => HandOverToken;
   /** Whether the gate is closed now (a modal question open, a project operation running). */
   blocked: () => boolean;
   /** Runs `call` synchronously as part of the hand-over `token`: a queue sink called from inside it
@@ -60,6 +64,8 @@ const GATE_POLL_MS = 50;
 
 export function createHandOvers(blocked: () => boolean, report: (message: string, generation: number) => void = () => {}, generation: () => number = () => 0, model: () => unknown = () => null): HandOvers {
   const live = new Set<HandOverToken>();
+  const accounted = new Set<HandOverToken>();
+  const inProgress = () => live.size + accounted.size;
   const listeners = new Set<() => void>();
   const gateWaiters = new Set<() => void>();
   const idleWaiters = new Set<() => void>();
@@ -70,16 +76,17 @@ export function createHandOvers(blocked: () => boolean, report: (message: string
     if (blocked()) return;
     for (const waiter of [...gateWaiters]) waiter();
   };
-  const started = (): HandOverToken => {
+  const startedIn = (set: Set<HandOverToken>): HandOverToken => {
     const end: HandOverToken = () => {
-      if (!live.delete(end)) return;
+      if (!set.delete(end)) return;
       notify();
-      if (live.size === 0) for (const waiter of [...idleWaiters]) { idleWaiters.delete(waiter); waiter(); }
+      if (inProgress() === 0) for (const waiter of [...idleWaiters]) { idleWaiters.delete(waiter); waiter(); }
     };
-    live.add(end);
+    set.add(end);
     notify();
     return end;
   };
+  const started = () => startedIn(live);
   const waitAtGate = () => new Promise<void>((resolve) => {
     if (!blocked()) { resolve(); return; }
     const timer = setInterval(releaseGate, GATE_POLL_MS);
@@ -101,6 +108,7 @@ export function createHandOvers(blocked: () => boolean, report: (message: string
     },
     tryBegin: () => (blocked() ? null : started()),
     live: (token) => live.has(token as HandOverToken),
+    account: () => startedIn(accounted),
     blocked,
     within(token, call) {
       ambient.push(token);
@@ -111,9 +119,9 @@ export function createHandOvers(blocked: () => boolean, report: (message: string
       }
     },
     ambient: () => ambient.at(-1) ?? null,
-    active: () => live.size > 0,
+    active: () => inProgress() > 0,
     waiting: () => waiting,
-    idle: () => (live.size === 0 ? Promise.resolve() : new Promise<void>((resolve) => { idleWaiters.add(resolve); })),
+    idle: () => (inProgress() === 0 ? Promise.resolve() : new Promise<void>((resolve) => { idleWaiters.add(resolve); })),
     subscribe(listener) {
       listeners.add(listener);
       return () => { listeners.delete(listener); };
@@ -130,6 +138,7 @@ export const NO_HAND_OVERS: HandOvers = Object.freeze({
   begin: async () => () => {},
   tryBegin: () => () => {},
   live: () => false,
+  account: () => () => {},
   blocked: () => false,
   within: <T,>(_token: HandOverToken, call: () => T) => call(),
   ambient: () => null,

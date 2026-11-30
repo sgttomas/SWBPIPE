@@ -180,3 +180,20 @@ describe("repair d: shown routes a refusal; stands decides it", () => {
     expect(forms).toContain("features/condition-sets/engineCheckedQueue.tsx");
   });
 });
+
+// L1: the direct Apply is one more producer of work in hand. It changes the model without passing a queue sink, so
+// it is accounted (`account()`, ungated, counted by active and idle) rather than handed over at the gate. The scan
+// finds every account() in the product's source: the direct Apply's, and no other.
+describe("L1: the direct Apply accounts its work in hand", () => {
+  it("account() is taken in handleApplyIntent only, and ended in its finally", () => {
+    const root = resolve(process.cwd(), "src");
+    const takers = sources(root, root).filter((file) => file !== "features/workspace/handOvers.ts").flatMap((file) => {
+      const text = readFileSync(join(root, file), "utf8");
+      return [...text.matchAll(/\.account\(\)/g)].map((match) => {
+        const before = text.slice(0, match.index!);
+        return `${file}: ${[...before.matchAll(/\n {2}(?:async )?function (\w+)\(/g)].at(-1)?.[1] ?? "(module)"}`;
+      });
+    });
+    expect(takers).toEqual(["features/workspace/workspaceSession.ts: handleApplyIntent"]);
+  });
+});

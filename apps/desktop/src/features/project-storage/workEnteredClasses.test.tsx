@@ -169,10 +169,10 @@ describe("10, rule 2: work being handed over to the queue makes the session busy
     expect(unloadPrevented()).toBe(true);
     native(true);
     menu("file.open-local");
-    await waitFor(() => expect(projectMessage()).toBe("Not opened: a change is still being added to the review queue; nothing was replaced. Try again once it is in the queue."));
+    await waitFor(() => expect(projectMessage()).toBe("Not opened: a change is still being added to the review queue or applied to the working model; nothing was replaced. Try again once it is in the queue or the model."));
     expect(invokeMock.mock.calls.some(([command]) => command === "open_local_project")).toBe(false);
     const id = closeRequest("quit");
-    expect(await screen.findByTestId("quit-while-busy-prompt")).toHaveAccessibleName("A change is still being added to the review queue");
+    expect(await screen.findByTestId("quit-while-busy-prompt")).toHaveAccessibleName("A change is still being added to the review queue or applied to the working model");
     expect(screen.queryByTestId("unsaved-changes-prompt")).not.toBeInTheDocument();
     // Registered: the busy question closes as Keep waiting, and the quit says to ask again. (The engine's
     // own answer is read in the browser preview, whose engine this fixture uses.)
@@ -183,7 +183,7 @@ describe("10, rule 2: work being handed over to the queue makes the session busy
     await waitFor(() => expect(session.operations.queuedBatches).toHaveLength(1));
     await waitFor(() => expect(answer(id)).toEqual({ requestId: id, proceed: false }));
     expect(screen.queryByTestId("quit-while-busy-prompt")).not.toBeInTheDocument();
-    expect(projectMessage()).toBe("Not quit: the change is no longer being added to the review queue; nothing was closed. Quit again to be asked about what is at stake.");
+    expect(projectMessage()).toBe("Not quit: the change is no longer being added to the review queue or applied to the working model; nothing was closed. Quit again to be asked about what is at stake.");
     const members = session.operations.queuedBatches[0].batch.operations.length;
     expect(note()).toBe(`${members} queued change${members === 1 ? "" : "s"} not in the model`);
     const again = closeRequest("quit");

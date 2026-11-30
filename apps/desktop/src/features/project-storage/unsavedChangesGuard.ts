@@ -269,7 +269,7 @@ export type QuitWhileBusyRequest = {
   detail?: string;
 };
 
-export const HAND_OVER_TITLE = "A change is still being added to the review queue";
+export const HAND_OVER_TITLE = "A change is still being added to the review queue or applied to the working model";
 
 /** "quitting" / "closing the window": the verb's -ing form for the questions' sentences. */
 const again = (verb: string) => (verb === "quit" ? "quitting" : "closing the window");
@@ -277,7 +277,7 @@ const again = (verb: string) => (verb === "quit" ? "quitting" : "closing the win
 /** The quit-while-busy question while a change is still being added to the review queue (rule 2). It
  * promises only what completion does: the question closes, and asking again asks about the change. */
 export function handOverQuitRequest(verb: string): QuitWhileBusyRequest {
-  return { verb, running: "Adding a change to the review queue", title: HAND_OVER_TITLE, detail: `It is not in the queue yet. If you keep waiting, this question closes once it is, and ${again(verb)} again asks about it. If you ${verb} now, it is not added, and work not saved is lost.` };
+  return { verb, running: "Adding a change to the review queue or applying it to the working model", title: HAND_OVER_TITLE, detail: `It is not in the queue or the model yet. If you keep waiting, this question closes once it is, or once it is refused, and ${again(verb)} again asks about what is at stake then. If you ${verb} now, it is not added or applied, and work not saved is lost.` };
 }
 
 /** What a project operation is, for the words of the question asked while it runs (b). */
@@ -314,7 +314,7 @@ export type QuitWhileBusyPromptState = QuitWhileBusyRequest & {
 };
 
 export const PROJECT_SESSION_BUSY = "another project operation or prompt is in progress; nothing was replaced.";
-export const HAND_OVER_BUSY = "a change is still being added to the review queue; nothing was replaced. Try again once it is in the queue.";
+export const HAND_OVER_BUSY = "a change is still being added to the review queue or applied to the working model; nothing was replaced. Try again once it is in the queue or the model.";
 
 /** Why a guarded command did not go ahead. `kept` is what is at stake as the sentence is said (the
  * model's unsaved edits, the work not in the model): the sentence names only what is true of it, and

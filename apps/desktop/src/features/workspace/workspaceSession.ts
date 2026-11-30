@@ -2960,6 +2960,10 @@ export function useWorkspaceSession() {
     const stillCurrent = () => operationRequest.current.sequence === request && modelRevision.current === revision;
     setOperationBusy(true);
     setOperationMessage(null);
+    // L1: a direct Apply is one more producer of work in hand, from the press until the model holds the change or
+    // it is refused: no replacing command starts meanwhile and Quit asks to keep waiting (`workInHand`). Every route
+    // to it (the panel's Apply, Apply next, the inspector, a table or tree cell) passes here.
+    const accounted = handOvers.current.account();
     try {
       const initialHash = await computeModelHash(model);
       if (!stillCurrent() || !initialHash) return false;
@@ -3064,6 +3068,7 @@ export function useWorkspaceSession() {
       if (stillCurrent()) setOperationMessage(`Operation apply failed to run: ${nativeFailureText(error)}`);
       return false;
     } finally {
+      accounted();
       if (operationRequest.current.sequence === request) {
         operationRequest.current.busy = false;
         setOperationBusy(false);
@@ -6253,8 +6258,8 @@ export function useWorkspaceSession() {
           keptForDialog();
         } else if (!proceed) {
           setProjectMessage(workInHand().handOver
-            ? `${refused}: a change is still being added to the review queue; nothing was closed.`
-            : `${refused}: the change is no longer being added to the review queue; nothing was closed. ${kind === "quit" ? "Quit" : "Close the window"} again to be asked about what is at stake.`);
+            ? `${refused}: a change is still being added to the review queue or applied to the working model; nothing was closed.`
+            : `${refused}: the change is no longer being added to the review queue or applied to the working model; nothing was closed. ${kind === "quit" ? "Quit" : "Close the window"} again to be asked about what is at stake.`);
           setProjectOperation(kind === "quit" ? "quit_kept_waiting" : "close_kept_waiting");
         }
       } else {

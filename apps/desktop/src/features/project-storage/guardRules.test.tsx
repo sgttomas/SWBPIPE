@@ -516,7 +516,7 @@ describe("Reproductions of PR 631's third and fourth rounds", () => {
     await waitFor(() => expect(answer(id)).toEqual({ requestId: id, proceed: false }));
     expect(screen.queryByTestId("quit-while-busy-prompt")).not.toBeInTheDocument();
     expect(session.operations.queuedBatches).toHaveLength(0);
-    expect(projectMessage()).toBe("Not quit: the change is no longer being added to the review queue; nothing was closed. Quit again to be asked about what is at stake.");
+    expect(projectMessage()).toBe("Not quit: the change is no longer being added to the review queue or applied to the working model; nothing was closed. Quit again to be asked about what is at stake.");
     const again = closeRequest("quit");
     await waitFor(() => expect(answer(again)).toEqual({ requestId: again, proceed: true }));
     expect(screen.queryByTestId("unsaved-changes-prompt")).not.toBeInTheDocument();

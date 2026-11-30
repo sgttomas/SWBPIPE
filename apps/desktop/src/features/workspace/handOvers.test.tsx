@@ -76,6 +76,23 @@ describe("useHandOver: a form's work in hand", () => {
   });
 });
 
+describe("account (L1): work in hand that does not pass a queue sink", () => {
+  it("is counted by active and idle, begins whatever the gate, and is never a token a sink inserts within", async () => {
+    const { handOvers } = session(() => true);
+    const end = handOvers.account();
+    expect(handOvers.active()).toBe(true);
+    expect(handOvers.live(end)).toBe(false);
+    let idle = false;
+    void handOvers.idle().then(() => { idle = true; });
+    await Promise.resolve();
+    expect(idle).toBe(false);
+    end();
+    await Promise.resolve();
+    expect(idle).toBe(true);
+    expect(handOvers.active()).toBe(false);
+  });
+});
+
 describe("stands (repair d): refused only where the form cannot tell", () => {
   it.each([
     { name: "mounted, nothing changed", unmount: false, generation: false, model: false, says: null },
