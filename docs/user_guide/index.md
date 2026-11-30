@@ -89,13 +89,21 @@ A model solves on one of two routes:
   about, for as long as it is so. Save as a new project keeps the queued
   changes; a batch prepared on the old project's model (a generated plan)
   is withdrawn, the copy prompt says so first and the save says so after.
+  The window switches to the copy only once the copy's save is confirmed.
+  When you chose Save Local Project before quitting, opening or creating,
+  and it became Save as a new project that withdrew such a batch, the copy
+  is saved and the quit, open or create does not go ahead.
   Opening or creating another project asks the same. While a change is still
   being added to the review queue (a proposal being checked, rows being
   queued from the run sheet), opening or creating another project does not
   start and says why, Quit asks whether to keep waiting, and a save waits
-  for the change and writes it. If you close a form while the change you
-  pressed it to queue is still being checked, the change is not queued, and
-  Review changes says so. If you enter work
+  for the change and writes it. A change you queue while a question is
+  open, or while a save, an open or a new project is running, waits and is
+  added once the question is answered or the operation has ended; if the
+  question or operation was about to close or replace the working model, it
+  then does not, and says why. If you close a form while the change you
+  pressed it to queue is still being checked, the change is either queued
+  or, where it is not, Review changes says why. If you enter work
   while a save, an open or a new project you chose is still running, nothing
   is closed or replaced: the window keeps your work and says so. A value you have typed into a
   form and not yet added to the review queue (in the Inspector, an Insert
@@ -104,7 +112,9 @@ A model solves on one of two routes:
   are saved in the page itself, so reloading the page asks first.
   While a dialog is open, ⌘Q and the close button do nothing; finish or
   cancel the dialog first. If a save is still running when you quit again,
-  you choose between waiting for it and quitting without saving. Quitting
+  you choose between waiting for it and quitting without saving; the
+  question closes when the save ends, and quitting again asks about what is
+  then at stake. Quitting
   from the Dock or at logout does not ask yet.
 - **Authoring.** Place nodes and pipes in the 3D viewport. Assign materials and
   sections, and add bends, expansion joints, supports, load cases and
