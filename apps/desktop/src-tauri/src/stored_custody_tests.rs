@@ -1735,7 +1735,8 @@ fn health_one_rule_store(path: &Path) -> Vec<String> {
 /// The committed SQL text of the `health-one-rule-stored` walkthrough is what [`store_sql_for`] writes
 /// from the store this build's writers make now ([`health_one_rule_store`]); the store it builds holds
 /// the same content; and each of its projects opens, as the Project page opens it, to its model and its
-/// stored run, held for reading, not refused, its document the given one. Rewrite with
+/// stored run in the state "restored" (held for reading: not refused and not absent), its result and
+/// record present, its document the given one. Rewrite with
 /// `NATIVE_WALKTHROUGH_HEALTH_STORE_WRITE=1 cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml
 /// --lib the_health_one_rule_walkthrough_store_opens_each_given_document`.
 #[test]
@@ -1766,7 +1767,9 @@ fn the_health_one_rule_walkthrough_store_opens_each_given_document() {
         let (registry, _gate) = gated(&host);
         let opened = native_open(&registry, &built, Some(id)).unwrap();
         let run = &opened["stored_run"];
-        assert_ne!(run["state"], "refused", "{id}: {run}");
+        // Restored: the stored run is held for reading (not refused, not absent), its result and its record present.
+        assert_eq!(run["state"], "restored", "{id}: {run}");
+        assert_eq!((&run["result_present"], &run["record_present"]), (&json!(true), &json!(true)), "{id}: {run}");
         assert_eq!(opened["model"]["project"]["id"], id.as_str(), "{id}");
         // The store keeps the result as the web view's text of it (`result_js_text`): the same data as
         // JavaScript reads it.

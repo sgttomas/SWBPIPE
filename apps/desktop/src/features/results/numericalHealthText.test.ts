@@ -134,7 +134,8 @@ describe("numerical health text pins", () => {
 describe("the rendered indicator", () => {
   const STATES = Object.keys(text.NUMERICAL_HEALTH_STATE_TEXT) as text.NumericalHealthState[];
   // The health header, its detail and the status bar's chip and popover, rendered for each of the
-  // five states and for the pressure-source route.
+  // five states for what the solve's verdict reports (the indicator also states "not numerically
+  // eligible", REQ-023, held in healthOneRule.test.tsx) and for the pressure-source route.
   const root = resolve(__dirname, "../../../../..");
   const fixture = (path: string) => JSON.parse(readFileSync(resolve(root, path), "utf8")) as MechanicsResult;
   const UNICODE = "fixtures/results/preview_physics_unicode_ids_sparse.json";
@@ -200,7 +201,7 @@ describe("the rendered indicator", () => {
     expect(shown.detail).toContain(text.BOUNDARY_SENTENCE);
   });
 
-  it("the five states have five headlines", () => {
+  it("the five states of the solve's verdict have five headlines", () => {
     expect(new Set(STATES.map((state) => stateView("generic", state, ["load:é"], state === "checks_passed").headline)).size).toBe(5);
   });
 });

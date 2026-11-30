@@ -1151,6 +1151,159 @@ mod health_one_rule {
         assert_eq!(row_standings(&without_model), vec![json!(words); 4]);
     }
 
+    /// Every standing the tables state (an object with `basis` and `text`), with the case key beside it
+    /// where the value names one: (case key or "", text), distinct, in order of first appearance.
+    fn standings_by_case(tables: &Value) -> Vec<(String, String)> {
+        fn walk(value: &Value, case: &str, out: &mut Vec<(String, String)>) {
+            match value {
+                Value::Object(map) => {
+                    let case = map.get("caseKey").and_then(Value::as_str).unwrap_or(case).to_string();
+                    if let (Some(_), Some(Value::String(text))) = (map.get("basis"), map.get("text")) {
+                        let found = (case.clone(), text.clone());
+                        if !out.contains(&found) { out.push(found); }
+                    }
+                    for v in map.values() { walk(v, &case, out); }
+                }
+                Value::Array(items) => items.iter().for_each(|v| walk(v, case, out)),
+                _ => {}
+            }
+        }
+        let mut out = Vec::new();
+        walk(tables, "", &mut out);
+        out
+    }
+    /// M's second values on the native store, BY POSITION (DEL-07-05 REQ-019, REQ-023): the support
+    /// load summaries' every extreme holds, as its value among the cases whose solver checks found no
+    /// problem, load:L-200's own value at that support and column, max and min alike, because load:L-100
+    /// is no longer among them. The expected values are written from the document's own load:L-200
+    /// rows (`invented_demo_result_preview_physics_1_sparse.json`), not from this code: Fx to Mz the
+    /// support's rows; F and M the hypot of those three components; ux to rz the rows of the support's
+    /// node (`invented_demo_model.json`); none where the support has no such row. At main 53040ed755 the
+    /// same 196 positions held the extremes over both cases; 35 of them held load:L-100's number.
+    const M_SECOND_VALUES: [(&str, [Option<f64>; 14]); 7] = [
+        ("support:S-100", [Some(0.0), Some(0.0), Some(-60.014707073442054), Some(60.014707073442054), Some(-81.41418902634244), Some(-113.37224513109975), Some(0.0), Some(139.57627355995427), Some(0.0), Some(0.0), Some(0.0), Some(0.0), Some(0.0), Some(0.0)]),
+        ("support:S-120", [Some(0.0), Some(0.0), Some(338.4281861111953), Some(338.4281861111953), Some(0.0), Some(0.0), Some(0.0), Some(0.0), Some(0.0), Some(0.0), Some(0.0), Some(0.00015699896072942062), Some(0.0007056205154535528), Some(0.0)]),
+        ("support:S-130", [Some(0.0), Some(-28.46413997723567), Some(0.0), Some(28.46413997723567), Some(0.0), Some(0.0), Some(0.0), Some(0.0), Some(0.0), Some(0.0), Some(-3.3167402707314784), Some(1.3318188802649985e-06), Some(0.0007045543316228259), Some(0.0)]),
+        ("support:NL-140", [Some(0.0), Some(-96.53586002276433), Some(0.0), Some(96.53586002276433), Some(0.0), Some(0.0), Some(0.0), Some(0.0), Some(1.5500195295702173), Some(0.0), Some(-3.316711418154151), Some(-6.659094401324992e-07), Some(0.0007045543316228259), Some(0.0)]),
+        ("support:NL-130-FRIC", [Some(0.0), Some(0.0), Some(0.28464139977235675), Some(0.28464139977235675), Some(0.0), Some(0.0), Some(0.0), Some(0.0), Some(0.0), Some(0.0), Some(-3.3167402707314784), Some(1.3318188802649985e-06), Some(0.0007045543316228259), Some(0.0)]),
+        ("support:SH-140", [Some(0.0), Some(0.0), Some(139.30187956247434), Some(139.30187956247434), Some(0.0), Some(0.0), Some(0.0), Some(0.0), Some(1.5500195295702173), Some(0.0), Some(-3.316711418154151), Some(-6.659094401324992e-07), Some(0.0007045543316228259), Some(0.0)]),
+        ("support:CE-120", [None, None, None, None, None, None, None, None, Some(0.0), Some(0.0), Some(0.0), Some(0.00015699896072942062), Some(0.0007056205154535528), Some(0.0)]),
+    ];
+    const SUPPORT_COLUMNS: [&str; 14] = ["Fx", "Fy", "Fz", "F", "Mx", "My", "Mz", "M", "ux", "uy", "uz", "rx", "ry", "rz"];
+    type SecondValue = ((String, String, &'static str), Option<(f64, String)>);
+    /// The support load summaries' second values by position: (support, column, which) -> (value, case key).
+    fn support_second_values(tables: &Value) -> Vec<SecondValue> {
+        let mut out = Vec::new();
+        for support in tables["support_load_summaries"]["supports"].as_array().unwrap() {
+            let id = support["supportId"].as_str().or(support["id"].as_str()).unwrap().to_string();
+            for extreme in support["extremes"].as_array().unwrap() {
+                let column = extreme["column"].as_str().unwrap().to_string();
+                for which in ["max", "min"] {
+                    let cell = &extreme["checksPassed"][which];
+                    let value = (!cell.is_null()).then(|| (cell["value"].as_f64().unwrap(), cell["caseKey"].as_str().unwrap().to_string()));
+                    out.push(((id.clone(), column.clone(), which), value));
+                }
+            }
+        }
+        out
+    }
+
+    #[test]
+    fn m_second_values_are_load_l200_own_values_by_position_and_c2_gives_none() {
+        let model = read_text(DEMO_MODEL);
+        let m = without_evidence(&[0]);
+        let cells = support_second_values(&tables(&m, &model, native_standing(&m, &model)));
+        let expected: Vec<SecondValue> = M_SECOND_VALUES.iter().flat_map(|(support, values)| SUPPORT_COLUMNS.iter().zip(values).flat_map(move |(column, value)| {
+            ["max", "min"].map(|which| ((support.to_string(), column.to_string(), which), value.map(|v| (v, "load_case:load:L-200".to_string()))))
+        })).collect();
+        assert_eq!(cells.len(), 196, "M: 7 supports x 14 columns x max and min");
+        assert_eq!(cells, expected, "M: each second value is load:L-200's own, by position");
+        // C2: no case passes, so every extreme gives none, and the line says why.
+        let c2 = without_evidence(&[0, 1]);
+        let tables_c2 = tables(&c2, &model, native_standing(&c2, &model));
+        let cells = support_second_values(&tables_c2);
+        assert_eq!(cells.len(), 196);
+        assert!(cells.iter().all(|(_, value)| value.is_none()), "C2: no second value");
+        assert_eq!(tables_c2["support_load_summaries"]["standingLine"], json!("No case here has \"solver checks found no problem\": each value is shown with its case's numerical health, and there is no value among such cases to give beside it."));
+    }
+
+    /// The support load summaries' governing values by position (each extreme's maximum and minimum:
+    /// value and case key), for "no governing value is withheld".
+    fn support_governing_values(tables: &Value) -> Vec<Value> {
+        tables["support_load_summaries"]["supports"].as_array().unwrap().iter().flat_map(|s| s["extremes"].as_array().unwrap().iter().map(|e| json!([s["supportId"], e["column"], e["max"]["value"], e["max"]["caseKey"], e["min"]["value"], e["min"]["caseKey"]]))).collect()
+    }
+
+    /// The demo read with a model naming one more case: the reader finds NUMERICAL_CASE_COVERAGE_INCOMPLETE,
+    /// a finding of the whole result, so no case is stated as a pass and no extreme gives a second value
+    /// (at main 53040ed755 the same 196 positions each held one; the reviewer counted 180 fewer numeric
+    /// cells), while every governing value is the one the demo read with its own model gives.
+    #[test]
+    fn the_demo_read_with_a_model_naming_one_more_case_gives_no_second_value_and_withholds_no_governing_value() {
+        let model: Value = serde_json::from_str(&read_text(DEMO_MODEL)).unwrap();
+        let mut more = model.clone();
+        let mut extra = more["load_cases"][0].clone();
+        extra["id"] = json!("load:L-999");
+        more["load_cases"].as_array_mut().unwrap().push(extra);
+        let (demo, model, more) = (read_text(DEMO), serde_json::to_string(&model).unwrap(), serde_json::to_string(&more).unwrap());
+        let standing = native_standing(&demo, &more);
+        assert_eq!(standing, json!({"eligible": false, "findings": ["NUMERICAL_CASE_COVERAGE_INCOMPLETE"]}));
+        let tables_more = tables(&demo, &more, standing);
+        let cells = support_second_values(&tables_more);
+        assert_eq!(cells.len(), 196);
+        assert!(cells.iter().all(|(_, value)| value.is_none()), "no second value where no case is stated as a pass");
+        assert_eq!(tables_more["support_load_summaries"]["standingLine"], json!("Result standing: not numerically eligible (NUMERICAL_CASE_COVERAGE_INCOMPLETE). Every value here carries this standing."));
+        let own = tables(&demo, &model, native_standing(&demo, &model));
+        assert_eq!(support_governing_values(&tables_more), support_governing_values(&own), "no governing value is withheld");
+        // C2 and M withhold none either.
+        for positions in [vec![0usize], vec![0, 1]] {
+            let altered = without_evidence(&positions);
+            assert_eq!(support_governing_values(&tables(&altered, &model, native_standing(&altered, &model))), support_governing_values(&own));
+        }
+    }
+
+    /// REQ-023, both kinds: M with the document's own status set to sensitive. The reader finds the
+    /// contradiction (a finding of the whole result) and load:L-100's record rejected; every value of
+    /// either case, in every table, carries the result's standing alone, never the record's.
+    #[test]
+    fn a_rejected_record_in_a_result_with_a_finding_of_the_whole_result_states_the_result_standing_alone() {
+        let mut source: Value = serde_json::from_str(&without_evidence(&[0])).unwrap();
+        source["numerical_quality"]["status"] = json!("sensitive");
+        let (text, model) = (serde_json::to_string(&source).unwrap(), read_text(DEMO_MODEL));
+        let findings = ["NUMERICAL_INTEGRITY_NOT_QUALIFIED", "NUMERICAL_CASE_EVIDENCE_INCOMPLETE", "NUMERICAL_AGGREGATE_CONTRADICTION"];
+        let standing = native_standing(&text, &model);
+        assert_eq!(standing, json!({"eligible": false, "findings": findings}));
+        let words = format!("Result standing: not numerically eligible ({}).", findings.join(", "));
+        let t = tables(&text, &model, standing);
+        assert_eq!(standings_by_case(&t), [("", &words), ("load_case:load:L-100", &words), ("load_case:load:L-200", &words)].map(|(c, w)| (c.to_string(), w.to_string())));
+        assert!(!t.to_string().contains(RECORD_WORDS));
+        assert!(!unquoted(&t).contains(PASS));
+    }
+
+    /// A reviewer's document: the solver-written mixed result with one diagnostic id listed twice, so the
+    /// reader adds NUMERICAL_EVIDENCE_ID_AMBIGUOUS, a finding of the whole result beside a sensitive case.
+    /// One rule for every finding of the whole result (REQ-019): every value of either case, in every
+    /// table, carries the result's standing; reopened (no model) the tables hold no value.
+    #[test]
+    fn the_mixed_result_with_an_ambiguous_id_states_the_result_standing_for_both_cases() {
+        let mut source: Value = serde_json::from_str(&read_text("fixtures/results/health_one_rule_mixed-sparse_interactive.raw.json")).unwrap();
+        let copy = source["diagnostics"].as_array().unwrap().iter().find(|d| d["id"] == "diagnostic:physics:rule-inputs-missing").unwrap().clone();
+        source["diagnostics"].as_array_mut().unwrap().push(copy);
+        let text = serde_json::to_string(&source).unwrap();
+        let model = serde_json::to_string(&serde_json::from_str::<Value>(&read_text("fixtures/results/health_one_rule_mixed.request.json")).unwrap()["model"]).unwrap();
+        let findings = ["NUMERICAL_INTEGRITY_NOT_QUALIFIED", "NUMERICAL_EVIDENCE_ID_AMBIGUOUS", "NUMERICAL_CASE_EVIDENCE_INCOMPLETE"];
+        let standing = native_standing(&text, &model);
+        assert_eq!(standing, json!({"eligible": false, "findings": findings}));
+        let words = format!("Result standing: not numerically eligible ({}).", findings.join(", "));
+        let with_model = tables(&text, &model, standing);
+        assert_eq!(standings_by_case(&with_model), [("", &words), ("load_case:load:A", &words), ("load_case:load:B", &words)].map(|(c, w)| (c.to_string(), w.to_string())));
+        assert!(!unquoted(&with_model).contains(PASS), "{with_model}");
+        let mut reopened = native_standing(&text, "null");
+        reopened["withoutModel"] = json!(true);
+        let without_model = tables(&text, "null", reopened);
+        assert!(standings_by_case(&without_model).is_empty(), "reopened with no model, the tables hold no value");
+        assert!(!unquoted(&without_model).contains(PASS));
+    }
+
     const RECORD_WORDS: &str = "Numerical standing: this case's record is not numerically eligible (NUMERICAL_CASE_EVIDENCE_INCOMPLETE).";
     /// The demo with `refs` replacing the evidence refs of the cases at `positions`.
     fn without_evidence(positions: &[usize]) -> String {
@@ -1234,24 +1387,32 @@ mod health_one_rule {
 }
 
 /// DEL-07-05 REQ-023: the native summary command's argument `standing.withoutModel` (a restored
-/// run's reading, read without a model) is a change at the web view's command boundary. It can
-/// change words only: it takes the two findings a reading without a model raises of itself
+/// run's reading, read without a model) is a change at the web view's command boundary. Of the
+/// ARGUMENT this holds: it takes the two findings a reading without a model raises of itself
 /// (`READING_WITHOUT_MODEL_FINDINGS`) out of the findings the caller already supplies, before the
 /// tables state a case's standing; it admits and withholds no row, value or table. Read for the
-/// demo, reader E's, C2, M and the mixed result the solver writes, each read with its model and
+/// demo, the demo read with a model naming one more case, reader E's, C2, M and the mixed result the
+/// solver writes, each read with its model and
 /// without one, the command is read three ways, the argument absent (an older caller), false, and
 /// true (for the reading with a model, a caller that lies), and compared with the same request's
 /// reply before this change (`fixtures/results/native_summary_before_req023.json`, captured from
 /// main 53040ed755 by this same module with NATIVE_SUMMARY_BEFORE_WRITE=1): the planes (every
 /// row's values) are the same; every number the tables carry was carried before or is a row's
-/// value in the planes; and no table states a pass where it did not before. Absent is false,
+/// value in the planes; no table states a pass where it did not before; and, BY POSITION (every
+/// number at its JSON path in the tables), against main the rule changes only the listed cells: M's 35 second value numbers (`M_CHANGED_NUMBERS`, load:L-100's
+/// at main, load:L-200's own now), and every second value of C2 and of the demo read with a model
+/// naming one more case, where no case is stated as a pass and none is given. No other number of
+/// these readings moves. The argument absent and false give the same cells; true for a reading that
+/// has its model (a caller that lies) gives main's cells for the demo read with a model naming one
+/// more case, and no more. `every_committed_document_states_what_it_stated` holds every committed
+/// document unchanged by position. Absent is false,
 /// byte for byte, and true is false with those two findings taken out (but for the numerical health
 /// projection, which the flag leaves as the findings read it): the flag gives a caller nothing it
 /// could not send before by omitting them from its findings.
 mod without_model_flag {
     use super::*;
     use sha2::{Digest, Sha256};
-    use std::collections::BTreeSet;
+    use std::collections::{BTreeMap, BTreeSet};
 
     const MIXED: &str = "fixtures/results/health_one_rule_mixed-sparse_interactive.raw.json";
     const MIXED_REQUEST: &str = "fixtures/results/health_one_rule_mixed.request.json";
@@ -1272,8 +1433,16 @@ mod without_model_flag {
         m["numerical_quality"]["cases"][0]["evidence_refs"] = json!(["diagnostic:absent"]);
         let mixed_model = serde_json::to_string(&serde_json::from_str::<Value>(&read_text(MIXED_REQUEST)).unwrap()["model"]).unwrap();
         let text = |v: &Value| serde_json::to_string(v).unwrap();
+        let more = {
+            let mut more: Value = serde_json::from_str(&model).unwrap();
+            let mut extra = more["load_cases"][0].clone();
+            extra["id"] = json!("load:L-999");
+            more["load_cases"].as_array_mut().unwrap().push(extra);
+            serde_json::to_string(&more).unwrap()
+        };
         vec![
             ("demo", text(&demo), model.clone()),
+            ("demo, a model naming one more case,", text(&demo), more),
             ("C1", text(&c1), model.clone()),
             ("C2", text(&c2), model.clone()),
             ("M", text(&m), model),
@@ -1324,7 +1493,18 @@ mod without_model_flag {
             }
         }
         walk(&decoded.header["tables"], String::new(), &mut numbers, &mut passes);
-        json!({"planes": format!("{:x}", planes.finalize()), "plane_values": plane_values, "numbers": numbers, "passes": passes})
+        // Every number at its place: its JSON path in the tables and its bits.
+        fn place(value: &Value, path: String, out: &mut Vec<String>) {
+            match value {
+                Value::Object(map) => map.iter().for_each(|(k, v)| place(v, format!("{path}/{k}"), out)),
+                Value::Array(items) => items.iter().enumerate().for_each(|(i, v)| place(v, format!("{path}/{i}"), out)),
+                Value::Number(n) => out.push(format!("{path}={:016x}", n.as_f64().unwrap().to_bits())),
+                _ => {}
+            }
+        }
+        let mut positions = Vec::new();
+        place(&decoded.header["tables"], String::new(), &mut positions);
+        json!({"planes": format!("{:x}", planes.finalize()), "plane_values": plane_values, "numbers": numbers, "passes": passes, "positions": positions})
     }
     fn readings() -> Vec<(String, String, String, Value)> {
         let mut out = Vec::new();
@@ -1335,8 +1515,36 @@ mod without_model_flag {
         out
     }
 
+    /// The 35 second value cells whose NUMBER the rule changes for M read with its model (each the
+    /// support load summary's value among the cases whose solver checks found no problem: load:L-100's
+    /// at main 53040ed755, load:L-200's own now; `health_one_rule::M_SECOND_VALUES` gives the values).
+    const M_CHANGED_NUMBERS: [(&str, &str, &str); 35] = [
+        ("support:S-100", "Fz", "min"), ("support:S-100", "F", "max"), ("support:S-100", "Mx", "min"), ("support:S-100", "My", "min"),
+        ("support:S-100", "M", "max"), ("support:S-120", "Fz", "max"), ("support:S-120", "F", "max"), ("support:S-120", "rx", "max"),
+        ("support:S-120", "ry", "max"), ("support:S-130", "Fy", "min"), ("support:S-130", "F", "max"), ("support:S-130", "ux", "max"),
+        ("support:S-130", "uz", "min"), ("support:S-130", "rx", "max"), ("support:S-130", "ry", "max"), ("support:NL-140", "Fy", "min"),
+        ("support:NL-140", "F", "max"), ("support:NL-140", "ux", "max"), ("support:NL-140", "uz", "min"), ("support:NL-140", "rx", "min"),
+        ("support:NL-140", "ry", "max"), ("support:NL-130-FRIC", "Fz", "max"), ("support:NL-130-FRIC", "F", "max"), ("support:NL-130-FRIC", "ux", "max"),
+        ("support:NL-130-FRIC", "uz", "min"), ("support:NL-130-FRIC", "rx", "max"), ("support:NL-130-FRIC", "ry", "max"), ("support:SH-140", "Fz", "max"),
+        ("support:SH-140", "F", "max"), ("support:SH-140", "ux", "max"), ("support:SH-140", "uz", "min"), ("support:SH-140", "rx", "min"),
+        ("support:SH-140", "ry", "max"), ("support:CE-120", "rx", "max"), ("support:CE-120", "ry", "max"),
+    ];
+    /// The places (JSON paths) where `now`'s numbers differ from `was`'s: a number changed, added or gone.
+    fn differing_places(was: &Value, now: &Value) -> BTreeSet<String> {
+        let split = |v: &Value| -> BTreeMap<String, String> { v.as_array().unwrap().iter().map(|p| { let (k, b) = p.as_str().unwrap().rsplit_once('=').unwrap(); (k.to_string(), b.to_string()) }).collect() };
+        let (was, now) = (split(was), split(now));
+        was.keys().chain(now.keys()).filter(|k| was.get(*k) != now.get(*k)).cloned().collect()
+    }
+    /// The place of a support load summary's second value: (support, column, which) -> its value's path.
+    fn second_value_place(tables: &Value, support: &str, column: &str, which: &str) -> String {
+        let supports = tables["support_load_summaries"]["supports"].as_array().unwrap();
+        let i = supports.iter().position(|s| s["supportId"] == support).unwrap();
+        let j = supports[i]["extremes"].as_array().unwrap().iter().position(|e| e["column"] == column).unwrap();
+        format!("/support_load_summaries/supports/{i}/extremes/{j}/checksPassed/{which}/value")
+    }
+
     #[test]
-    fn the_without_model_argument_changes_words_only() {
+    fn the_rule_changes_only_the_listed_cells_and_the_argument_gives_a_lying_caller_mains() {
         if std::env::var_os("NATIVE_SUMMARY_BEFORE_WRITE").is_some() {
             // Run on the commit before this change: the replies before it, the argument absent.
             let before: Vec<Value> = readings().into_iter().map(|(name, source, model, standing)| {
@@ -1378,7 +1586,22 @@ mod without_model_flag {
             let was = &was["digest"];
             let numbers_before: BTreeSet<&str> = was["numbers"].as_array().unwrap().iter().chain(was["plane_values"].as_array().unwrap()).map(|n| n.as_str().unwrap()).collect();
             let passes_before: BTreeSet<&str> = was["passes"].as_array().unwrap().iter().map(|p| p.as_str().unwrap()).collect();
+            // By position, against main: the rule changes only the listed cells: M's 35 second value
+            // numbers, and, where no case is stated as a pass (C2; the demo read with a model naming one
+            // more case), every second value, which is no longer given. No other number moves. The
+            // argument absent and false give the same cells; true for a reading that has its model (a
+            // caller that lies) sets aside the reading's own findings, so for the demo read with a model
+            // naming one more case it gives main's cells and no more.
+            let tables_now = decode(&off).unwrap().header["tables"].clone();
+            let expected: BTreeSet<String> = match name.as_str() {
+                "M with its model" => M_CHANGED_NUMBERS.iter().map(|(s, c, w)| second_value_place(&tables_now, s, c, w)).collect(),
+                "C2 with its model" | "demo, a model naming one more case, with its model" => was["positions"].as_array().unwrap().iter().map(|p| p.as_str().unwrap().rsplit_once('=').unwrap().0.to_string()).filter(|p| p.contains("/checksPassed/")).collect(),
+                _ => BTreeSet::new(),
+            };
             for (variant, bytes) in [("absent", &absent), ("false", &off), ("true", &on)] {
+                let places = differing_places(&was["positions"], &digest(bytes)["positions"]);
+                let lies = variant == "true" && name == "demo, a model naming one more case, with its model";
+                assert_eq!(places, if lies { BTreeSet::new() } else { expected.clone() }, "{name}, {variant}: the cells that differ from main's, by position");
                 let now = digest(bytes);
                 assert_eq!(now["planes"], was["planes"], "{name}, {variant}: every row's values are what they were");
                 for n in now["numbers"].as_array().unwrap() {
@@ -1415,23 +1638,35 @@ mod without_model_flag {
         model
     }
 
-    /// A reply's digest as the corpus baseline holds it: the planes' digest, and the tables' numbers
-    /// and passes as their count and the digest of their sorted list (a difference names the part
-    /// that differs; rewriting the baseline on a branch and comparing shows each).
-    fn held(digest: Value) -> Value {
-        let list = |key: &str| {
-            let mut items: Vec<String> = digest[key].as_array().unwrap().iter().map(|v| v.as_str().unwrap().to_string()).collect();
-            items.sort();
-            json!({"count": items.len(), "sha256": format!("{:x}", Sha256::digest(items.join("\n").as_bytes()))})
-        };
-        json!({"planes": digest["planes"], "numbers": list("numbers"), "passes": list("passes")})
+    /// A reply's digest as the corpus baseline holds it, BY POSITION: the planes' digest (every row's
+    /// values in order), every number the tables carry at its JSON path (`path=bits`, in the tables'
+    /// order), and the path of every standing they state as a pass; each list as its count and the
+    /// digest of its lines (a difference names the part that differs; rewriting the baseline on a
+    /// branch and comparing shows each cell).
+    fn held(bytes: &[u8]) -> Value {
+        let decoded = decode(bytes).unwrap();
+        let mut numbers = Vec::new();
+        fn walk(value: &Value, path: String, numbers: &mut Vec<String>) {
+            match value {
+                Value::Object(map) => map.iter().for_each(|(k, v)| walk(v, format!("{path}/{k}"), numbers)),
+                Value::Array(items) => items.iter().enumerate().for_each(|(i, v)| walk(v, format!("{path}/{i}"), numbers)),
+                Value::Number(n) => numbers.push(format!("{path}={:016x}", n.as_f64().unwrap().to_bits())),
+                _ => {}
+            }
+        }
+        walk(&decoded.header["tables"], String::new(), &mut numbers);
+        let summary = digest(bytes);
+        let list = |items: Vec<String>| json!({"count": items.len(), "sha256": format!("{:x}", Sha256::digest(items.join("\n").as_bytes()))});
+        let passes = summary["passes"].as_array().unwrap().iter().map(|v| v.as_str().unwrap().to_string()).collect();
+        json!({"planes": summary["planes"], "numbers": list(numbers), "passes": list(passes)})
     }
 
     /// The native store's half of the before-and-after (`statedStatesBeforeAfter.test.tsx` is the
     /// session's): every committed result document on the ordinary routes, read with its model and
     /// reopened (the model "null"), with the reader's findings as the app sends them, a recorded run
     /// held under its recorded table and read under it (`recorded_binding`), gives every row's values,
-    /// every number and every pass the tables stated at main 53040ed755. The reopened request carries
+    /// every number at its place in the tables (its JSON path) and every pass the tables stated at main
+    /// 53040ed755. The reopened request carries
     /// `withoutModel: true` as the app now sends it; main's carried nothing. Written on main with
     /// NATIVE_SUMMARY_CORPUS_BEFORE_WRITE=1 (this test, the corpus and its mixed result copied in).
     #[test]
@@ -1463,12 +1698,12 @@ mod without_model_flag {
                 let model_text = model.map_or_else(|| "null".to_string(), |m| serde_json::to_string(m).unwrap());
                 let bytes = read_summary(&registry, &args(&job, &model_text, standing)).unwrap();
                 registry.dispose_result(&job).unwrap();
-                now.push(json!({"reading": format!("{path}, {way}"), "digest": held(digest(&bytes))}));
+                now.push(json!({"reading": format!("{path}, {way}"), "digest": held(&bytes)}));
             }
         }
         if write {
             let record = json!({"document_kind": "swbpipe.desktop.native_summary_corpus_before_req023",
-                "note": "The native summary command's replies for every committed result document on the ordinary routes (numerical_reading_corpus.json), read with its model and reopened, before DEL-07-05 REQ-023's one rule (main 53040ed755): written by result_summary_tests.rs without_model_flag every_committed_document_states_what_it_stated with NATIVE_SUMMARY_CORPUS_BEFORE_WRITE=1 on that commit. Per reading, a digest of the planes, every number the tables carry and the paths of every standing they state as a pass.",
+                "note": "The native summary command's replies for every committed result document on the ordinary routes (numerical_reading_corpus.json), read with its model and reopened, before DEL-07-05 REQ-023's one rule (main 53040ed755): written by result_summary_tests.rs without_model_flag every_committed_document_states_what_it_stated with NATIVE_SUMMARY_CORPUS_BEFORE_WRITE=1 on that commit. Per reading, by position: a digest of the planes, every number the tables carry at its JSON path, and the paths of every standing they state as a pass.",
                 "readings": now});
             std::fs::write(root().join(CORPUS_BEFORE), format!("{}\n", serde_json::to_string_pretty(&record).unwrap())).unwrap();
             return;
@@ -1479,7 +1714,7 @@ mod without_model_flag {
         let mut passes = 0;
         for (was, now) in before.iter().zip(&now) {
             assert_eq!(was["reading"], now["reading"]);
-            assert_eq!(was["digest"], now["digest"], "{}: the planes, numbers and passes are what they were", now["reading"]);
+            assert_eq!(was["digest"], now["digest"], "{}: the planes, every number at its place and every pass are what they were", now["reading"]);
             passes += now["digest"]["passes"]["count"].as_u64().unwrap();
         }
         println!("{} readings, {passes} passes stated, all as at main", now.len());

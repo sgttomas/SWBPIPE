@@ -214,7 +214,7 @@ export const JOURNEYS = Object.freeze({
     open: { by: "model-document", file: "model" }
   },
   "health-one-rule-stored": {
-    number: 34, title: "One rule on stored results reopened (launched app): the given documents C1, C2 and M, each a saved project, opened from the Project page; the indicator with its detail open, the results line, Key results alone and its Results table action, the rows under the contact filter and after Show all kinds, the three summaries and the Analyze badge",
+    number: 34, title: "One rule on stored results reopened (launched app): the given documents C1, C2 and M, each a saved project, opened from the Project page; the indicator with its detail open, the results line, Key results and its Results table action, Key results' support contact view as the window offers it (for a reopened run, its note that none is offered), the rows with every kind shown, and the three summaries and the Analyze badge where the window shows them (for a reopened run, none)",
     use_case: "DEL-07-05 AC-008, VER-007, in part: the given documents as a person meets them, a saved project's stored run reopened: its standing is read without a model, as every reopened run's is (nativeReopen.ts restoredNativeResult; way 3), and the saved model is read only for the support-state confirmations; the store is written by the product's own writers (stored_custody_tests.rs the_health_one_rule_walkthrough_store_opens_each_given_document) and built from its SQL text",
     place: [{ key: "store", at: "{app-data}/openpipestress-projects.sqlite3", from: "fixtures/persistence/health_one_rule_stored/openpipestress-projects.sql", build: "sqlite3-from-sql" }],
     open: { by: "local-project", project_id: "project:health-one-rule-c1" }

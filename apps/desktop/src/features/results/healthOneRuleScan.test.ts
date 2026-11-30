@@ -4,7 +4,9 @@
 // the reason it may: the parsers, the text module, the one function and its words, and what Agent 0
 // left outside the rule (the report's lines and package, the pressure-source panel, the viewport's
 // withheld reason). Comments are not read. A new place fails the test, and so does a named place that
-// no longer has a match (the list is kept exact).
+// no longer has a match, or whose count of matching lines is not the pinned one (the list is kept
+// exact). The count does not name the lines: a bypass that replaces an allowed line with another is
+// not seen; the before-and-after and the given documents' rows hold that.
 import { readdirSync, readFileSync } from "node:fs";
 import { relative, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -14,20 +16,22 @@ const DESKTOP = resolve(__dirname, "../../..");
 const TS_PATTERNS = [/"checks_passed"/u, /\bNUMERICAL_HEALTH_STATE_TEXT\b/u, /\bSTATED_HEALTH_STATE_TEXT\b/u, /\bnumericalHealthHeadline\s*\(/u, /\breportLineText\s*\(/u, /solver checks found no problem/u];
 const RS_PATTERNS = [/"checks_passed"/u, /solver checks found no problem/u];
 
-/** Every place allowed, with its reason. */
-const ALLOWED: Readonly<Record<string, string>> = {
-  "src/types.ts": "the result document's own vocabulary (a type)",
-  "src/features/results/numericalHealthText.ts": "the text module: every state's words",
-  "src/features/results/numericalHealth.ts": "the parser of the projection, the one rule (`statedCase`), and the viewport's own rule (REQ-016)",
-  "src/features/results/integrityStatus.ts": "the parser of a document's status token and the results line's ranking of stated states",
-  "src/features/results/summaryStanding.ts": "the summaries' and row cells' words for the one rule's stated case, and the names of the state in their lines",
-  "src/features/results/supportLoadSummary.ts": "the withheld reason of the viewport's and stress table's own rule (REQ-016), which never states a pass",
-  "src/features/results/PhysicsSourceEvidencePanel.tsx": "the pressure-source panel's \"Ordinary case attempt\", left outside the rule by Agent 0 (c)",
-  "src/features/report/ReportPanel.tsx": "the report preview's lines, left outside the rule by Agent 0 (a): DEL-08-01's format",
-  "src/features/report/renderableReportInput.ts": "the rendered report's lines, left outside the rule by Agent 0 (a): DEL-08-01's format",
-  "src/features/report/reportPackageRequest.ts": "the report package's refusal ground, left outside the rule by Agent 0 (a)",
-  "src-tauri/src/result_summary_tables.rs": "the native twin of the one rule and its words",
-  "src-tauri/src/lib.rs": "test modules only (every match follows the file's first #[cfg(test)])"
+/** Every place allowed, with the number of its matching lines (pinned: one more raw comparison or
+ * raw state turned into words in an allowed file fails the scan, and must be allowed here by count,
+ * with its reason) and its reason. */
+const ALLOWED: Readonly<Record<string, readonly [number, string]>> = {
+  "src/types.ts": [1, "the result document's own vocabulary (a type)"],
+  "src/features/results/numericalHealthText.ts": [11, "the text module: every state's words"],
+  "src/features/results/numericalHealth.ts": [19, "the parser of the projection, the one rule (`statedCase`), and the viewport's own rule (REQ-016)"],
+  "src/features/results/integrityStatus.ts": [5, "the parser of a document's status token and the results line's ranking of stated states"],
+  "src/features/results/summaryStanding.ts": [5, "the summaries' and row cells' words for the one rule's stated case, and the names of the state in their lines"],
+  "src/features/results/supportLoadSummary.ts": [3, "the withheld reason of the viewport's and stress table's own rule (REQ-016), which never states a pass"],
+  "src/features/results/PhysicsSourceEvidencePanel.tsx": [2, "the pressure-source panel's \"Ordinary case attempt\", left outside the rule by Agent 0 (c)"],
+  "src/features/report/ReportPanel.tsx": [1, "the report preview's lines, left outside the rule by Agent 0 (a): DEL-08-01's format"],
+  "src/features/report/renderableReportInput.ts": [1, "the rendered report's lines, left outside the rule by Agent 0 (a): DEL-08-01's format"],
+  "src/features/report/reportPackageRequest.ts": [1, "the report package's refusal ground, left outside the rule by Agent 0 (a)"],
+  "src-tauri/src/result_summary_tables.rs": [9, "the native twin of the one rule and its words"],
+  "src-tauri/src/lib.rs": [2, "test modules only (every match follows the file's first #[cfg(test)])"]
 };
 
 function files(dir: string, extensions: readonly string[]): string[] {
@@ -58,10 +62,12 @@ function scan(root: string, extensions: readonly string[], patterns: readonly Re
 describe("REQ-023: no surface states a case's state but through the one rule", () => {
   const found = new Map([...scan("src", [".ts", ".tsx"], TS_PATTERNS), ...scan("src-tauri/src", [".rs"], RS_PATTERNS)]);
 
-  it("finds a case's state compared with checks passed, or turned into words, only where it is allowed, and in every place it is allowed", () => {
+  it("finds a case's state compared with checks passed, or turned into words, only where it is allowed, in every place it is allowed, and as many times as it is allowed", () => {
     const outside = [...found.keys()].filter((path) => !(path in ALLOWED)).map((path) => `${path}: lines ${found.get(path)!.join(", ")}`);
     expect(outside).toEqual([]);
     expect(Object.keys(ALLOWED).filter((path) => !found.has(path))).toEqual([]);
+    const counted = Object.keys(ALLOWED).filter((path) => found.get(path)?.length !== ALLOWED[path][0]).map((path) => `${path}: ${found.get(path)?.length ?? 0} matching lines (${found.get(path)?.join(", ")}), ${ALLOWED[path][0]} allowed`);
+    expect(counted).toEqual([]);
   });
 
   it("finds lib.rs's matches only in its test modules", () => {

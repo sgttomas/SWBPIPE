@@ -94,6 +94,13 @@ const groupButtons = (container: HTMLElement) => [...container.querySelectorAll<
 
 /** Every surface the Results stage shows for one reading, rendered together: the indicator and the
  * row tables (the Results panel, with Key results' contact filter), the three summaries and Key results. */
+/** The label of a reading without a model rendered with `renderAll`: its indicator and row tables are what
+ * a reopened run shows; its headline, summaries and Key results are the functions given that reading,
+ * which no screen reaches (a reopened run is offered no summaries, no headline values and no Key results
+ * view: the historical panel renders only the results panel, and Key results says so). */
+const READ_WITHOUT_MODEL = "read without a model: its indicator and rows as a reopened run shows them; its summaries, headline and Key results as the functions given that reading, which no screen reaches";
+/** Every surface that states a case: the headline, the summaries, Key results and the results panel. A
+ * session shows them all for its own solve; for a reading without a model, see READ_WITHOUT_MODEL. */
 function renderAll(result: MechanicsResult, model: PreviewModel, standing: ResultOverlayStanding) {
   return render(<>
     <ResultsHeadline model={model} result={result} standing={standing} />
@@ -288,7 +295,7 @@ describe("REQ-023: C1's cases state the whole result's finding, never their own 
 });
 
 describe("REQ-023: a case whose own record the reader does not find eligible", () => {
-  it.each([["with its model", false], ["reopened (read without a model)", true]] as const)("C2, every case's record rejected, %s: each case states the record's finding, on every surface and export", async (_, reopened) => {
+  it.each([["with its model", false], [READ_WITHOUT_MODEL, true]] as const)("C2, every case's record rejected, %s: each case states the record's finding, on every surface and export", async (_, reopened) => {
     const result = c2();
     const { standing, findings, health } = reopened
       ? (() => { const h = standaloneNumericalHealth(result, null)!; return { standing: { eligible: false, health: h }, findings: h.findings, health: h }; })()
@@ -325,7 +332,7 @@ describe("REQ-023: a case whose own record the reader does not find eligible", (
     for (const caseId of CASES) expect([...cells.get(caseId)!]).toEqual([JSON.stringify(["", RECORD_WORDS])]);
   });
 
-  it.each([["with its model", false], ["reopened (read without a model)", true]] as const)("M, the first case's record rejected, %s: L-100 states the record's finding; L-200 keeps its pass", async (_, reopened) => {
+  it.each([["with its model", false], [READ_WITHOUT_MODEL, true]] as const)("M, the first case's record rejected, %s: L-100 states the record's finding; L-200 keeps its pass", async (_, reopened) => {
     const result = m();
     const { standing, health } = reopened
       ? (() => { const h = standaloneNumericalHealth(result, null)!; return { standing: { eligible: false, health: h }, health: h }; })()
@@ -349,6 +356,175 @@ describe("REQ-023: a case whose own record the reader does not find eligible", (
   });
 });
 
+// DEL-07-05 REQ-019, REQ-023: the second values, BY POSITION. A summary gives, beside a value whose case is
+// not stated as a pass, the value among the cases that are ("Largest/Smallest among cases with "solver
+// checks found no problem""). Where the reader rejects a case's record, that case is no longer among them,
+// so the number given changes; where no case is stated as a pass, none is given, with the product's reason.
+// The expected values are written from the document's own rows (invented_demo_result_preview_physics_1_sparse.json,
+// load:L-100 and load:L-200; the support's node from invented_demo_model.json), not from this code: for M,
+// load:L-200's own value where load:L-100 governs the extreme (a tie goes to load:L-100, the first case), and
+// "not needed" where load:L-200 governs it. At main 53040ed755 every one of these cells read "not needed".
+const NOT_NEEDED = "not needed";
+/** M's displacement extremes, per node: ux max, ux min, uy max, uy min, uz max, uz min, rx max, rx min, ry max, ry min, rz max, rz min. */
+const M_DISPLACEMENT_SECOND: Record<string, (number | typeof NOT_NEEDED)[]> = {
+  "node:N-100": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+  "node:N-110": [0, 0, 0, 0, NOT_NEEDED, -0.3951011432163109, 0.0001471884077732247, NOT_NEEDED, 0.0002914956974926188, NOT_NEEDED, 0, 0],
+  "node:N-120": [0, 0, 0, 0, 0, 0, 0.00015699896072942062, NOT_NEEDED, 0.0007056205154535528, NOT_NEEDED, 0, 0],
+  "node:N-130": [0, NOT_NEEDED, 0, 0, NOT_NEEDED, -3.3167402707314784, 1.3318188802649985e-06, NOT_NEEDED, 0.0007045543316228259, NOT_NEEDED, 0, 0],
+  "node:N-140": [1.5500195295702173, NOT_NEEDED, 0, 0, NOT_NEEDED, -3.316711418154151, NOT_NEEDED, -6.659094401324992e-07, 0.0007045543316228259, NOT_NEEDED, 0, 0]
+};
+/** M's support load summary of support:S-100 (the one it opens on): its "maximum, checks passed" and
+ * "minimum, checks passed" rows, Fx Fy Fz |F| Mx My Mz |M| ux uy uz rx ry rz. */
+const M_SUPPORT_S100_SECOND = {
+  max: [0, 0, NOT_NEEDED, 60.014707073442054, NOT_NEEDED, NOT_NEEDED, 0, 139.57627355995427, 0, 0, 0, 0, 0, 0],
+  min: [0, 0, -60.014707073442054, NOT_NEEDED, -81.41418902634244, -113.37224513109975, 0, NOT_NEEDED, 0, 0, 0, 0, 0, 0]
+};
+/** M's headline second values, from load:L-200's rows: the largest displacement component (node:N-130 uz),
+ * the largest support force component (support:S-120 Fz) and moment component (support:S-100 My). */
+const M_HEADLINE_SECOND = [
+  ["displacement", "-3.31674 mm, uz at node Rack turn"],
+  ["support-force", "338.428 N, Fz at support Guide on riser"],
+  ["support-moment", "-113.372 N*m, My at support Anchor at pump nozzle"]
+] as const;
+/** The product's reasons for no second value (summaryStanding.ts): no case is stated as a pass; or every
+ * value carries the result's standing (a finding of the whole result). */
+const NOT_GIVEN = `not given: no case here has "${PASSED}"`;
+const NOT_GIVEN_RESULT = "not given: each value here carries the result's standing";
+const SUPPORT_COLUMNS = ["Fx [N]", "Fy [N]", "Fz [N]", "|F| [N]", "Mx [N*m]", "My [N*m]", "Mz [N*m]", "|M| [N*m]", "ux [mm]", "uy [mm]", "uz [mm]", "rx [rad]", "ry [rad]", "rz [rad]"];
+const COMPONENTS = ["ux", "uy", "uz", "rx", "ry", "rz"];
+type Cell = number | string;
+const cellOf = (text: string): Cell => (text.startsWith("not needed") ? NOT_NEEDED : text !== "" && Number.isFinite(Number(text)) ? Number(text) : text);
+/** The summaries' second values, by position, as exported: support:S-100's two "checks passed" rows (each
+ * column's value, and its case key where it has one), every node's twelve second value columns, and the
+ * headline's second values on the screen; and the governing (first) rows and columns, for "nothing withheld". */
+async function secondValuesByPosition(container: HTMLElement) {
+  const support = await exported(within(container).getByTestId("support-load-export-csv"));
+  const rowOf = (label: string) => support.rows.find((cells) => textField(support, cells, "Row") === label)!;
+  const supportRow = (label: string) => SUPPORT_COLUMNS.map((column) => cellOf(textField(support, rowOf(label), column)));
+  const supportKeys = (label: string) => SUPPORT_COLUMNS.map((column) => textField(support, rowOf(label), column.replace(/ \[.*\]$/u, " case key")));
+  const displacement = await exported(within(container).getByTestId("displacement-extremes-export-csv"));
+  const column = (component: string, which: "max" | "min", suffix: string) => `${component} ${which}, ${which === "max" ? "largest" : "smallest"} among cases with "${PASSED}"${suffix}`;
+  const unitOf = (component: string) => (component.startsWith("u") ? " [mm]" : " [rad]");
+  const nodes = Object.fromEntries(displacement.rows.map((cells) => [textField(displacement, cells, "Node id"), COMPONENTS.flatMap((c) => (["max", "min"] as const).map((w) => {
+    const header = displacement.header.includes(column(c, w, unitOf(c))) ? column(c, w, unitOf(c)) : column(c, w, "");
+    return cellOf(textField(displacement, cells, header));
+  }))]));
+  const nodeKeys = displacement.rows.flatMap((cells) => COMPONENTS.flatMap((c) => (["max", "min"] as const).map((w) => (displacement.header.includes(column(c, w, " case key")) ? textField(displacement, cells, column(c, w, " case key")) : ""))));
+  const governing = { support: ["maximum", "minimum"].map((label) => SUPPORT_COLUMNS.map((c) => textField(support, rowOf(label), c))), nodes: displacement.rows.map((cells) => COMPONENTS.flatMap((c) => [`${c} max [${c.startsWith("u") ? "mm" : "rad"}]`, `${c} min [${c.startsWith("u") ? "mm" : "rad"}]`].map((h) => textField(displacement, cells, h)))) };
+  const headline = [...container.querySelectorAll('[data-testid^="results-headline-"][data-testid$="-checks-passed"]')].map((item) => [item.getAttribute("data-testid")!.replace(/^results-headline-|-checks-passed$/gu, ""), item.textContent?.replace(/\s+/gu, " ").trim() ?? ""]);
+  return { supportMax: supportRow("maximum, checks passed"), supportMin: supportRow("minimum, checks passed"), supportKeys: [...supportKeys("maximum, checks passed"), ...supportKeys("minimum, checks passed")], nodes, nodeKeys, governing, headline };
+}
+const demoWithModel = async () => { const { standing } = read(demo(), demoModel()); const view = renderAll(demo(), demoModel(), standing); const cells = await secondValuesByPosition(view.container); cleanup(); return cells; };
+
+describe("REQ-019, REQ-023: the second values by position, read with the model (the summaries a session shows)", () => {
+  it("M: each second value is load:L-200's own where load:L-100 governs, and not needed where load:L-200 does; every one names load:L-200", async () => {
+    const result = demo((source) => { (source.numerical_quality!.cases[0] as { evidence_refs: string[] }).evidence_refs = ["diagnostic:absent"]; });
+    const { standing } = read(result, demoModel());
+    const view = renderAll(result, demoModel(), standing);
+    const cells = await secondValuesByPosition(view.container);
+    expect(cells.nodes).toEqual(M_DISPLACEMENT_SECOND);
+    expect([cells.supportMax, cells.supportMin]).toEqual([M_SUPPORT_S100_SECOND.max, M_SUPPORT_S100_SECOND.min]);
+    expect(new Set([...cells.supportKeys, ...cells.nodeKeys].filter(Boolean))).toEqual(new Set(["load_case:load:L-200"]));
+    expect(cells.headline.map(([id, text]) => [id, text.replace(/, Invented.*$/u, "")])).toEqual(M_HEADLINE_SECOND.map(([id, text]) => [id, `Largest among cases with "${PASSED}": ${text}`]));
+    // 47 + 23 + 3 cells give a number (73 on the screen); none of them is load:L-100's.
+    expect(Object.values(cells.nodes).flat().filter((c) => c !== NOT_NEEDED)).toHaveLength(47);
+    expect([...cells.supportMax, ...cells.supportMin].filter((c) => c !== NOT_NEEDED)).toHaveLength(23);
+    expect(view.container.querySelectorAll('[data-testid$="-checks-passed"]')).toHaveLength(73);
+    // No governing value is withheld: the maximum and minimum rows are the demo's, read with its model.
+    expect(cells.governing).toEqual((await demoWithModel()).governing);
+  });
+  it.each([
+    ["C2, every case's record rejected", () => demo((source) => { for (const c of source.numerical_quality!.cases) (c as { evidence_refs: string[] }).evidence_refs = ["diagnostic:absent"]; }), () => demoModel(), NOT_GIVEN],
+    ["the demo read with a model naming one more case (a finding of the whole result)", () => demo(), () => { const model = demoModel(); return { ...model, load_cases: [...model.load_cases, { ...model.load_cases[0], id: "load:L-999" }] } as PreviewModel; }, NOT_GIVEN_RESULT]
+  ] as const)("%s: no case is stated as a pass, so no second value is given, with the product's reason; no governing value is withheld", async (_, result, model, reason) => {
+    const { standing } = read(result(), model());
+    const view = renderAll(result(), model(), standing);
+    const cells = await secondValuesByPosition(view.container);
+    expect(new Set([...cells.supportMax, ...cells.supportMin, ...Object.values(cells.nodes).flat()])).toEqual(new Set([reason]));
+    expect([...cells.supportMax, ...cells.supportMin, ...Object.values(cells.nodes).flat()]).toHaveLength(88);
+    expect(cells.headline).toEqual([]);
+    expect(view.container.querySelectorAll('[data-testid$="-checks-passed"]')).toHaveLength(0);
+    expect(cells.governing).toEqual((await demoWithModel()).governing);
+  });
+});
+
+describe("REQ-023: a case whose own record is rejected in a result that also carries a finding of the whole result states the result's standing alone", () => {
+  // M with the document's own status set to sensitive: the reader finds the contradiction (of the whole result)
+  // and load:L-100's record rejected; load:L-100 states the result's standing, not its record's.
+  const both = () => demo((source) => { source.numerical_quality!.status = "sensitive"; (source.numerical_quality!.cases[0] as { evidence_refs: string[] }).evidence_refs = ["diagnostic:absent"]; });
+  const FINDINGS = `${NQ}, ${EI}, ${CONTRADICTION}`;
+  const RESULT_WORDS = `Result standing: not numerically eligible (${FINDINGS}).`;
+  it.each([["with its model", false], [READ_WITHOUT_MODEL, true]] as const)("%s", async (_, reopened) => {
+    const result = both();
+    const { standing, health } = reopened
+      ? (() => { const h = standaloneNumericalHealth(result, null)!; return { standing: { eligible: false, health: h }, health: h }; })()
+      : read(result, demoModel());
+    expect(health.wholeResult).toBe(true);
+    expect(health.resultFindings).toEqual([NQ, EI, CONTRADICTION]);
+    const view = renderAll(result, demoModel(), standing);
+    const ui = within(view.container);
+    for (const caseId of CASES) {
+      expect(ui.getByTestId(`numerical-health-case-badge-${caseId}`)).toHaveTextContent(`Numerical health: not numerically eligible (${FINDINGS})`);
+      expect(ui.getByTestId(`numerical-health-case-text-${caseId}`)).toHaveTextContent(`The result reader does not find this result numerically eligible (${FINDINGS}): the finding is of the whole result, so no case of it reads as checked. The values of ${caseId} are kept for inspection.`);
+    }
+    expect(view.container.textContent).not.toContain(RECORD_SENTENCE_LEAD);
+    expect(view.container.textContent).not.toContain("this case's record is not numerically eligible");
+    const cells = await rowCellsByCase(result, health, view.container);
+    for (const caseId of CASES) expect([...cells.get(caseId)!]).toEqual([JSON.stringify(["", RESULT_WORDS])]);
+    for (const button of [...view.container.querySelectorAll<HTMLElement>("button[data-testid='support-load-export-csv'], button[data-testid='displacement-extremes-export-csv']")]) {
+      const csv = await exported(button);
+      const states = new Set(csv.header.filter((h) => / standing$/u.test(h)).flatMap((h) => csv.rows.map((row) => textField(csv, row, h))));
+      expect([...states].filter(Boolean), button.getAttribute("data-testid") ?? "").toEqual([RESULT_WORDS]);
+    }
+  });
+});
+
+describe("REQ-023: the mixed result with one diagnostic id duplicated (a finding of the whole result beside a sensitive case)", () => {
+  // A reviewer's document: the solver-written mixed result with diagnostic:physics:rule-inputs-missing
+  // listed twice, so the reader adds NUMERICAL_EVIDENCE_ID_AMBIGUOUS. One rule for every finding of the
+  // whole result (REQ-019): the indicator and the row tables give the sensitive case its own state, and
+  // the checks-passed case the result's; the headline and the summaries give every value the result's standing.
+  const ambiguous = () => {
+    const source = JSON.parse(readFileSync(resolve(ROOT, "fixtures/results/health_one_rule_mixed-sparse_interactive.raw.json"), "utf8")) as MechanicsResult;
+    source.diagnostics!.push({ ...source.diagnostics!.find((d) => d.id === "diagnostic:physics:rule-inputs-missing")! });
+    const text = JSON.stringify(source);
+    const result = JSON.parse(text) as MechanicsResult;
+    rememberReceivedText(result, text);
+    return result;
+  };
+  const model = () => (JSON.parse(readFileSync(resolve(ROOT, "fixtures/results/health_one_rule_mixed.request.json"), "utf8")) as { model: PreviewModel }).model;
+  const FINDINGS = `${NQ}, NUMERICAL_EVIDENCE_ID_AMBIGUOUS, ${EI}`;
+  const RESULT_WORDS = `Result standing: not numerically eligible (${FINDINGS}).`;
+  it.each([["with its model", false], [READ_WITHOUT_MODEL, true]] as const)("%s: load:A reads sensitive on the indicator and the rows, load:B the result's; the headline and the summaries give both cases' values the result's standing", async (_, reopened) => {
+    const result = ambiguous();
+    const { standing, health } = reopened
+      ? (() => { const h = standaloneNumericalHealth(result, null)!; return { standing: { eligible: false, health: h }, health: h }; })()
+      : read(result, model());
+    expect(health.wholeResult).toBe(true);
+    expect(health.resultFindings).toEqual([NQ, "NUMERICAL_EVIDENCE_ID_AMBIGUOUS", EI]);
+    expect(health.headline).toBe("Numerical health: 1 sensitive, 1 not numerically eligible");
+    const view = renderAll(result, model(), standing);
+    const ui = within(view.container);
+    expect(ui.getByTestId("numerical-health-case-badge-load:A")).toHaveTextContent(/^Numerical health: sensitive$/u);
+    expect(ui.getByTestId("numerical-health-case-text-load:A").textContent).toMatch(/^The solver's checks flagged load:A as numerically sensitive\. Its values are kept for inspection\./u);
+    expect(ui.getByTestId("numerical-health-case-badge-load:B")).toHaveTextContent(`Numerical health: not numerically eligible (${FINDINGS})`);
+    expect(ui.getByTestId("numerical-health-case-text-load:B")).toHaveTextContent(`The result reader does not find this result numerically eligible (${FINDINGS}): the finding is of the whole result, so no case of it reads as checked. The values of load:B are kept for inspection.`);
+    for (const id of ["displacement", "support-force", "support-moment"]) expect(ui.getByTestId(`results-headline-${id}-standing`)).toHaveTextContent(RESULT_WORDS);
+    for (const line of ["support-load-standing-line", "displacement-extremes-standing-line", "results-headline-standing-line"]) expect(ui.getByTestId(line)).toHaveTextContent(`${RESULT_WORDS} Every value here carries this standing.`);
+    // Each summary's CSV: every standing cell of either case's values is the result's (or empty where no value).
+    for (const button of [...view.container.querySelectorAll<HTMLElement>("button[data-testid='support-load-export-csv'], button[data-testid='displacement-extremes-export-csv']")]) {
+      const csv = await exported(button);
+      const states = new Set(csv.header.filter((h) => / standing$/u.test(h)).flatMap((h) => csv.rows.map((cells) => textField(csv, cells, h))));
+      expect([...states].filter(Boolean), button.getAttribute("data-testid") ?? "").toEqual([RESULT_WORDS]);
+    }
+    // The row tables: load:A's rows "sensitive" with no Standing; load:B's the result's words, on the screen and in every row CSV.
+    const cells = await rowCellsByCase(result, health, view.container);
+    expect([...cells.get("load:A")!]).toEqual([JSON.stringify(["sensitive", ""])]);
+    expect([...cells.get("load:B")!]).toEqual([JSON.stringify(["", RESULT_WORDS])]);
+    expect(view.container.textContent).not.toContain(PASSED);
+  });
+});
+
 describe("REQ-023: the mixed result the solver writes", () => {
   const request = () => JSON.parse(readFileSync(resolve(ROOT, "fixtures/results/health_one_rule_mixed.request.json"), "utf8")) as { model: PreviewModel };
   const mixed = () => {
@@ -357,7 +533,7 @@ describe("REQ-023: the mixed result the solver writes", () => {
     rememberReceivedText(result, text);
     return result;
   };
-  it.each([["with its model", false], ["reopened (read without a model)", true]] as const)("%s: its checks-passed case keeps the phrase, its sensitive case reads sensitive", async (_, reopened) => {
+  it.each([["with its model", false], [READ_WITHOUT_MODEL, true]] as const)("%s: its checks-passed case keeps the phrase, its sensitive case reads sensitive", async (_, reopened) => {
     const result = mixed();
     const { standing, health } = reopened
       ? (() => { const h = standaloneNumericalHealth(result, null)!; return { standing: { eligible: false, health: h }, health: h }; })()

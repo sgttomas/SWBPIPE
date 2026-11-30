@@ -1704,7 +1704,7 @@
         await scrollTo(header, "start");
         return `${seenText(header)}; the first rows: ${rowMarks().slice(0, 4).join(" | ") || "none marked"}`;
       });
-      await journey.step(`${tag}-rows-contact`, `${given}: Key results' support contact rows in the results table, with their badges and standing`, async () => {
+      await journey.step(`${tag}-rows-contact`, `${given}: Key results' support contact view as the window offers it (for a reopened run, the note that no view is offered)`, async () => {
         if (!visible(byTestId("key-results-panel"))) { await openStage("results"); await press("key-results-open"); }
         const contact = byTestId("key-results-contact");
         // Where the product offers no such view (a reopened run), what it says is the step's outcome.

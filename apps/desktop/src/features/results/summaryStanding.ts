@@ -104,8 +104,8 @@ export function checksPassedNotNeededText(which: "max" | "min" | "largest"): str
 export const CHECKS_PASSED_NO_CASE = `not given: no case here has "${PASSED}"`;
 /** Where such cases exist but none of them states this value. */
 export const CHECKS_PASSED_VALUE_NONE = `none among cases with "${PASSED}"`;
-/** Where every value carries the result's standing (the pressure-source route, the aggregate
- * contradiction): no case's own state is stated, so there is no second value. */
+/** Where every value carries the result's standing (the pressure-source route, or a finding of the
+ * whole result: REQ-019, REQ-023): no case's own state is stated, so there is no second value. */
 export const CHECKS_PASSED_RESULT_STANDING = "not given: each value here carries the result's standing";
 /** Where the standing is unavailable: no case's state is known. */
 export const CHECKS_PASSED_STANDING_UNAVAILABLE = "not given: the numerical standing is unavailable";

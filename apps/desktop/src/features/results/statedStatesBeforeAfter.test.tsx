@@ -4,8 +4,12 @@
 // `standaloneNumericalHealth`), and every state the Results stage states of its cases is compared with what
 // main 53040ed755 stated (`fixtures/results/stated_states_before_req023.json`). This test reads only what a
 // person reads (the indicator's header, each case's badge and sentence, the results line, and the
-// Numerical health and Standing cells of every row group's CSV export and every standing cell of the
-// support load summary's and the displacement extremes' CSV exports), so the same file runs on main:
+// Numerical health and Standing cells of every row group's CSV export, every standing cell and every
+// second value cell (the value among the cases whose solver checks found no problem, with its unit, case
+// and result id) of the support load summary's and the displacement extremes' CSV exports, and the
+// headline's and the summaries' second values and standings on the screen, read with the model: a
+// reopened run is offered no headline values and no summaries), each cell at its place (its row and
+// column, or its test id), so the same file runs on main:
 // STATED_STATES_BEFORE_WRITE=1 CI=1 npx vitest run src/features/results/statedStatesBeforeAfter.test.tsx
 // on main 53040ed755 (with this file, the corpus and its mixed result copied in) wrote the baseline. A
 // recorded run's document is read under its recorded table (the corpus's `recorded_binding`), as the app
@@ -24,6 +28,7 @@ import type { MechanicsResult, PreviewModel } from "../../types";
 import { readCsv, textField } from "../../test/csvRead";
 import { DisplacementExtremesPanel } from "./DisplacementExtremesPanel";
 import { numericalHealthView, readNumericalHealth, type NumericalHealthView, type ResultOverlayStanding } from "./numericalHealth";
+import { ResultsHeadline } from "./ResultsHeadline";
 import { ResultsPanel, standaloneNumericalHealth } from "./ResultsPanel";
 import { rememberReceivedText } from "./resultReader";
 import { numericalResultStanding, recordedResultStanding } from "./resultStanding";
@@ -71,12 +76,19 @@ async function exportAll(container: HTMLElement, selector: string): Promise<stri
   }
   return texts;
 }
-/** Every cell of a CSV whose column states a standing or a numerical health, keyed by its row and column. */
+/** Every cell of a CSV whose column states a standing or a numerical health, or a second value (the
+ * value among the cases whose solver checks found no problem: its number, unit, case and result id),
+ * and every cell of a row that gives second values (the support load summary's "maximum, checks
+ * passed" and "minimum, checks passed"), keyed by its row and column: each cell at its place. */
 function standingCells(text: string): string[] {
   const csv = readCsv(text);
-  const columns = csv.header.filter((name) => /standing|Numerical health/u.test(name));
+  const columns = csv.header.filter((name) => /standing|Numerical health|among cases with/u.test(name));
   const key = csv.header.find((name) => ["Result id", "Support id", "Node id", "Row"].includes(name));
-  return csv.rows.flatMap((cells, index) => columns.map((column) => `${key ? textField(csv, cells, key) : index} | ${column} | ${textField(csv, cells, column)}`));
+  const rowName = (cells: string[], index: number) => `${key ? textField(csv, cells, key) : index}${csv.header.includes("Row") && key !== "Row" ? ` ${textField(csv, cells, "Row")}` : ""}`;
+  return csv.rows.flatMap((cells, index) => {
+    const secondValueRow = csv.header.includes("Row") && /checks passed/u.test(textField(csv, cells, "Row"));
+    return (secondValueRow ? csv.header : columns).map((column) => `${rowName(cells, index)} | ${column} | ${textField(csv, cells, column)}`);
+  });
 }
 const textOf = (container: HTMLElement, testId: string) => container.querySelector(`[data-testid="${testId}"]`)?.textContent?.replace(/\s+/gu, " ").trim() ?? null;
 
@@ -93,19 +105,26 @@ async function stated(result: MechanicsResult, model: PreviewModel, health: Nume
   };
   const rows = (await exportAll(panel.container, "[data-testid^='result-group-'][data-testid$='-export-csv']")).flatMap(standingCells);
   cleanup();
+  const held = (cells: string[]) => { const sorted = [...cells].sort(); return { count: sorted.length, sha256: createHash("sha256").update(sorted.join("\n"), "utf8").digest("hex") }; };
+  // A reopened run is offered no headline values and no summaries (the historical panel shows the results
+  // panel only), so they are read only with the model.
+  if (reopened) return { indicator, rows: held(rows), summaries: null };
   const standing: ResultOverlayStanding = { eligible: health ? read(result, binding, reopened ? undefined : model).eligible : false, health };
   // A model naming only the document's own load cases (the corpus's `model: null`) has no members the
   // summaries read; they are read with those members empty.
   const shown = Object.assign({ supports: [], nodes: [], pipe_segments: [], combinations: [] }, model) as PreviewModel;
   const summaries = render(<>
+    <ResultsHeadline model={shown} result={result} standing={standing} />
     <SupportLoadSummaryPanel model={shown} result={result} standing={standing} />
     <DisplacementExtremesPanel model={shown} result={result} standing={standing} />
   </>);
-  const summaryCells = (await exportAll(summaries.container, "button[data-testid$='export-csv'], button[data-testid$='export-csv-all']")).flatMap(standingCells);
+  // The second values the headline and the summaries show on the screen, each at its place (its test id).
+  const shownSecondValues = [...summaries.container.querySelectorAll('[data-testid$="-checks-passed"], [data-testid^="results-headline-"][data-testid$="-standing"]')]
+    .map((item) => `${item.getAttribute("data-testid")} | ${item.textContent?.replace(/\s+/gu, " ").trim()}`);
+  const summaryCells = [...shownSecondValues, ...(await exportAll(summaries.container, "button[data-testid$='export-csv'], button[data-testid$='export-csv-all']")).flatMap(standingCells)];
   cleanup();
-  // The cells, sorted, as their count and digest: a difference names the part that differs; rewriting the
-  // baseline on a branch and comparing it with this one shows each cell.
-  const held = (cells: string[]) => { const sorted = [...cells].sort(); return { count: sorted.length, sha256: createHash("sha256").update(sorted.join("\n"), "utf8").digest("hex") }; };
+  // The cells, each named by its place, sorted, as their count and digest: a difference names the part
+  // that differs; rewriting the baseline on a branch and comparing it with this one shows each cell.
   return { indicator, rows: held(rows), summaries: held(summaryCells) };
 }
 
