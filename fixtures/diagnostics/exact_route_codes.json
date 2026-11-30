@@ -12184,13 +12184,13 @@
    "severity": "not_stated",
    "first_site": {
     "file": "core/model_operations/operation_applier/src/document_validator.rs",
-    "line": 844,
+    "line": 949,
     "via": "block()"
    },
    "sites": [
     {
      "file": "core/model_operations/operation_applier/src/document_validator.rs",
-     "line": 844,
+     "line": 949,
      "via": "block()",
      "severity": null,
      "through": [
@@ -12238,13 +12238,13 @@
    "severity": "not_stated",
    "first_site": {
     "file": "core/model_operations/operation_applier/src/document_validator.rs",
-    "line": 847,
+    "line": 952,
     "via": "block()"
    },
    "sites": [
     {
      "file": "core/model_operations/operation_applier/src/document_validator.rs",
-     "line": 847,
+     "line": 952,
      "via": "block()",
      "severity": null,
      "through": [
@@ -12292,13 +12292,13 @@
    "severity": "not_stated",
    "first_site": {
     "file": "core/model_operations/operation_applier/src/document_validator.rs",
-    "line": 853,
+    "line": 958,
     "via": "block()"
    },
    "sites": [
     {
      "file": "core/model_operations/operation_applier/src/document_validator.rs",
-     "line": 853,
+     "line": 958,
      "via": "block()",
      "severity": null,
      "through": [
@@ -13713,13 +13713,13 @@
    "severity": "blocking",
    "first_site": {
     "file": "core/product_physics/src/support_law_gate.rs",
-    "line": 282,
+    "line": 289,
     "via": "diag()"
    },
    "sites": [
     {
      "file": "core/product_physics/src/support_law_gate.rs",
-     "line": 282,
+     "line": 289,
      "via": "diag()",
      "severity": "blocking",
      "through": [
@@ -22116,7 +22116,7 @@
   },
   {
    "file": "core/model_operations/operation_applier/src/document_validator.rs",
-   "line": 372,
+   "line": 420,
    "at": "block()",
    "why": "the code field of rule, whose record type the scanner cannot prove is built only at code positions it reads",
    "expression": "rule.code",
@@ -22124,7 +22124,7 @@
   },
   {
    "file": "core/model_operations/operation_applier/src/document_validator.rs",
-   "line": 787,
+   "line": 892,
    "at": "block()",
    "why": "the code field of error, whose record type the scanner cannot prove is built only at code positions it reads",
    "expression": "error.code",

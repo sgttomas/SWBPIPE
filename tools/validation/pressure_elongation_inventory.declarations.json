@@ -2113,6 +2113,13 @@
    "paths": [
     "tools/caepipe_correlation/stated_bases.py"
    ]
+  },
+  {
+   "reason": "the nonlinear support law gate's tests: their exact-route documents give each case an empty list of pressure regions, so no solved document is pressurised",
+   "paths": [
+    "core/product_physics/src/support_law_gate_tests.rs",
+    "core/product_physics/tests/support_law_gate.rs"
+   ]
   }
  ],
  "notes": [
