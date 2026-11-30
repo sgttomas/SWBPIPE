@@ -972,14 +972,15 @@ test("14 loads choices: Add term's operand when its combination is removed from 
   // Where Queue was not offered, the operand is chosen again (load:RS-SUS) and the term queued, so Review changes
   // shows what the person chose; where a term was already queued, nothing more is done.
   // WALK-B already has RS-SUS as a term: the picker shows it refused, with the reason (DEL-07-03 REQ-016).
-  await journey.step("repeat-refused", "Where Queue was not offered: load:RS-SUS, already a term of WALK-B, searched in the operand picker", async () => {
+  await journey.step("repeat-refused", "Where Queue was not offered: load:RS-SUS, already a term of WALK-B, searched in the operand picker, and the form's own list of operands not offered, each with its reason", async () => {
     if (await page.locator('[data-testid^="apply-intent-"]').count()) return "a term was already queued in the step before; nothing more is done";
     await page.getByTestId("rail-stage-loads").click();
     const picker = loads.getByTestId("load-manager-create-combination-term-load-case");
     await picker.getByRole("combobox").fill("load:RS-SUS");
     const option = picker.getByRole("option", { name: /load:RS-SUS$/ });
-    await option.scrollIntoViewIfNeeded();
-    return `${(await option.textContent())?.trim()}; ${(await option.isDisabled()) ? "disabled" : "enabled"}`;
+    const refused = loads.getByTestId("load-manager-create-combination-term-refused");
+    await refused.scrollIntoViewIfNeeded();
+    return `option: ${(await option.isDisabled()) ? "disabled" : "enabled"}; the form says: ${(await refused.textContent())?.trim()}`;
   });
   await journey.step("operand-chosen-again", "Where Queue was not offered: load:RS-SAM, not a term of WALK-B, chosen as the operand, queued, and Review changes shows the queued term", async () => {
     if (await page.locator('[data-testid^="apply-intent-"]').count()) return "a term was already queued in the step before; nothing more is done";

@@ -772,6 +772,11 @@ function LoadCaseManagerPanelForDocument({
     ? selectedCombinationTerm
     : null;
   const canAddTerm = Boolean(model.combinations?.length && model.load_cases.length);
+  // The operands Add term does not offer for its target, each with the reason, for the operand kind chosen.
+  const termOperandRefusals = (combinationTermDraft.operandKind === "combination"
+    ? combinationOptions.map((option) => ({ ...option, reason: combinationTermOperandRefusal(model, combinationTermDraft.combinationId, option.value) }))
+    : loadCaseOptions.map((option) => ({ ...option, reason: combinationTermLoadCaseRefusal(model, combinationTermDraft.combinationId, option.value) }))
+  ).filter((item): item is typeof item & { reason: string } => item.reason !== null);
 
   function openCreateLoadCase() {
     setCaseFormOpen(true);
@@ -1788,6 +1793,17 @@ function LoadCaseManagerPanelForDocument({
                             onChange={(value) => updateCombinationTermDraft("loadCaseId", value)}
                           />
                         )}
+                        {termOperandRefusals.length ? (
+                          // A refused option's row can be cut short; its reason is read here whole (DEL-07-03 REQ-016).
+                          <div className="loads-status" data-testid="load-manager-create-combination-term-refused">
+                            <p>Not offered as the new term's operand:</p>
+                            <ul>
+                              {termOperandRefusals.map((item) => (
+                                <li key={item.value} data-testid={`load-manager-create-combination-term-refused-${item.value}`}>{item.label} ({item.value}): {item.reason}</li>
+                              ))}
+                            </ul>
+                          </div>
+                        ) : null}
                       </div>
                       {createTermStatus ? <p className="loads-status" data-testid="load-manager-create-combination-term-preview">{createTermStatus}</p> : null}
                       <More testId="load-manager-create-term-more">

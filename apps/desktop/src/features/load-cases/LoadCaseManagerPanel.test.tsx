@@ -749,6 +749,10 @@ describe("LoadCaseManagerPanel combination editing", () => {
     const option = (suffix: string) => within(byId("load-manager-create-combination-term-load-case")).getAllByRole("option").find((item) => item.textContent?.endsWith(suffix))!;
     expect(option("load:dead")).toBeDisabled();
     expect(option("load:dead")).toHaveTextContent("refused: load:dead is already a term of combo:ops (one factor per operand)");
+    // The option's row can be cut short at the window's width; the reason is read whole in the form (round two of #649).
+    expect(byId("load-manager-create-combination-term-refused")).toHaveTextContent("Not offered as the new term's operand:");
+    expect(byId("load-manager-create-combination-term-refused-load:dead").textContent).toBe("Dead (load:dead): load:dead is already a term of combo:ops (one factor per operand)");
+    expect(screen.queryByTestId("load-manager-create-combination-term-refused-load:hot")).toBeNull();
     expect(option("load:hot")).toBeEnabled();
     chooseVirtualTarget("load-manager-create-combination-term-load-case", "load:hot");
     type("load-manager-create-combination-term-factor", "7.125");
