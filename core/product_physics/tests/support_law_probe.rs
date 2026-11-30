@@ -9,11 +9,14 @@
 //! `alter(case_id, held_solve, rows, reactions)` applied, in every case, to the
 //! rows the gate judges (each nonlinear support's state, displacement, relative
 //! displacement, final reaction and normal rows, the nodal displacements, and every
-//! support action component, the pressure-free route's support vectors included)
-//! and to the reaction vector its node totals come from (global DOF = 6 × node
+//! support action component, the pressure-free route's support vectors included,
+//! and the model's values, moved grounds, free-row report and held states, entered
+//! as rows of kind `support_law_input_*`) and to the reaction vector its node
+//! totals come from (global DOF = 6 × node
 //! index + DOF, UX..RZ = 0..5). It returns the solve's output and each gate call
 //! (`GateCall`: the case, whether it is a held-status solve, the laws its findings
-//! name, and each support's free-row bound, `None` where its DOF is not a free row);
+//! name and the facts they name, each support's free-row bound, `None` where its
+//! DOF is not a free row, and where each fact was read, `sources`);
 //! `support_law_probe::recorded(solve)` does the same unaltered. The published rows
 //! are the product's own; a case the gate refuses publishes nothing.
 //!

@@ -11,11 +11,24 @@
 //!
 //! This adapter only reads: the case's formed rows (each nonlinear support's
 //! state, displacement, relative displacement, final reaction and normal rows,
-//! and the support action components), the model's support definitions (sense,
-//! clearance, coefficient, normal source), the pressure-free route's withholding
-//! rule (`preview_physics::ambiguous_supports`, the same predicate its render
-//! applies), the reaction vector the case's rows were published from, and the
-//! held-status report's named supports.
+//! and the support action components), the model's support definitions (kind,
+//! sense, DOF, node, clearance, coefficient, normal source and its DOF, the
+//! record's own rigid restraints), the case's moved grounds, the pressure-free
+//! route's withholding rule (`preview_physics::ambiguous_supports`, the same
+//! predicate its render applies), the reaction vector the case's rows were
+//! published from, the final solve's free-row report, and the held-status
+//! report's named supports and held states.
+//!
+//! - **One reading.** Every fact the law module lists (`law::FACTS`) is read
+//!   through one function, `read`, from where `source` says it is: the judged
+//!   rows of its kind naming its support, or the reaction vector at its DOF. The
+//!   inputs that are not published rows (the model's values, the moved grounds,
+//!   the free-row report, the held states) enter the judged rows as rows of kind
+//!   `support_law_input_*` first, so they are read the same way and the probe can
+//!   alter each; they are never published and never enter the scale. `read`
+//!   only counts (absent, once, several); what is required, and what an absence
+//!   means, is the law module's (`law::need`, `law::obtain`), and no value is
+//!   supplied in place of a missing one.
 //!
 //! - **What is published is what is checked.** On the pressure-free route a
 //!   support whose force rows the route withholds is given no force, and its
@@ -30,12 +43,9 @@
 //!   solve's rigid boundary restrains that DOF (which model validation refuses
 //!   beside a nonlinear support, `SUPPORT_LINEAR_NONLINEAR_DOF_CONFLICT`), or the
 //!   vector has no entry there; such a group is refused in an ordinary solve.
-//! - **Nothing is dropped.** A support with no known state, no displacement, or
-//!   (on a route that does not withhold it) no force row is given a fact the law
-//!   module names: an unknown state, or a value that is not a number.
-//! - **Every row of a support's own force** at its DOF beside its final reaction
-//!   (its signed action component, and on the pressure-free route its support
-//!   vector's component) is passed as a restatement and held equal to it.
+//! - **Every published row that names a nonlinear support** (and every action
+//!   component of one) is passed to the law module, which refuses a row its kind
+//!   does not publish (`law::belongs`).
 //! - **The scale** is admitted from every published row of the case in N, N*m,
 //!   mm or rad and, on the pressure-free route, the force and moment magnitudes its
 //!   render will publish from each published support vector (its rows are formed
@@ -54,7 +64,7 @@ const NORMAL_INPUT: &str = "nonlinear_support_friction_normal_reaction_input";
 const NORMAL_DERIVED: &str = "nonlinear_support_friction_normal_reaction_derived";
 const COMPONENT: &str = "support_reaction_component_v2";
 const COMPONENTS: [&str; 6] = ["Fx", "Fy", "Fz", "Mx", "My", "Mz"];
-const NODAL: [&str; 6] = [
+static NODAL: [&str; 6] = [
     "global_nodal_displacement_x",
     "global_nodal_displacement_y",
     "global_nodal_displacement_z",
@@ -106,8 +116,9 @@ pub(crate) struct Formed<'a> {
     pub grounds: &'a [(String, f64)],
     /// Each free row of the final solve's free-row equilibrium report
     /// (`ProductEquilibriumReport`): its global DOF and its stated bound, the
-    /// row's `target` times its `denominator`, as the report states them.
-    pub free_rows: &'a [(usize, f64)],
+    /// row's `target` times its `denominator`, as the report states them; `None`
+    /// where the solve states no report (refused: `law::Fact::FreeRowReport`).
+    pub free_rows: Option<&'a [(usize, f64)]>,
 }
 
 fn law_dof(dof: FrameDof) -> law::Dof {
@@ -148,12 +159,17 @@ pub struct GateCall {
     pub case: String,
     pub held: bool,
     pub laws: Vec<law::Law>,
+    /// The fact each finding names that cannot be judged, in order.
+    pub facts: Vec<law::Fact>,
     pub bounds: Vec<(String, Option<f64>)>,
     /// Each node total the gate judged against: node, DOF token, value (`None` not formable).
     pub totals: Vec<(String, &'static str, Option<f64>)>,
     /// Each judged support: id, node, DOF token, state, friction capacity (where its
     /// normal is published) and free-row bound.
     pub supports: Vec<(String, String, &'static str, &'static str, Option<f64>, Option<f64>)>,
+    /// Every fact the gate read of each support, what the law needs of it, and
+    /// where it read it (`source`): what the tests' table alters.
+    pub sources: Vec<(String, law::Fact, law::Need, Source)>,
     /// The case's published scale per family (force, moment, translation, rotation).
     pub scale: [f64; 4],
 }
@@ -163,6 +179,123 @@ thread_local! {
     /// Each gate call on this thread while recording (tests and the reviewer entry).
     pub(crate) static RECORD: std::cell::RefCell<Vec<GateCall>> = const { std::cell::RefCell::new(Vec::new()) };
 }
+
+/// The gate's inputs that are not published rows (model values, the case's moved
+/// grounds and the solve's own record), entered among the judged rows under these
+/// kinds before the probe's alteration, so that one function reads every fact
+/// ([`source`], [`read`]) and the probe can alter each. They are never published
+/// and never enter the scale.
+pub(crate) const INPUT_CLEARANCE: &str = "support_law_input_clearance";
+pub(crate) const INPUT_COEFFICIENT: &str = "support_law_input_friction_coefficient";
+pub(crate) const INPUT_ENTERED_NORMAL: &str = "support_law_input_entered_normal";
+pub(crate) const INPUT_GROUND: &str = "support_law_input_moved_ground";
+pub(crate) const INPUT_ROW_BOUND: &str = "support_law_input_free_row_bound";
+pub(crate) const INPUT_HELD_STATE: &str = "support_law_input_held_state_code";
+pub(crate) const INPUT_FREE_ROW_REPORT: &str = "support_law_input_free_row_report";
+
+fn input_row(kind: &str, entity: &str, value: f64) -> ResultItem {
+    ResultItem {
+        component_body: None,
+        id: format!("support-law-input:{kind}:{entity}"),
+        kind: kind.to_string(),
+        value,
+        unit: String::new(),
+        entity_ref: entity.to_string(),
+        basis_ref: None,
+        source_result_refs: Vec::new(),
+        metadata: None,
+    }
+}
+
+/// Where the gate reads one fact: the judged rows of these kinds that name this
+/// entity (and, for a component, this axis), or the reaction vector at one DOF.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Source {
+    Rows { kinds: &'static [&'static str], entity: String, component: Option<&'static str> },
+    Reaction(usize),
+}
+
+/// One nonlinear support as the gate places it.
+struct Placed<'m> {
+    support: &'m NonlinearSupport,
+    node: &'m str,
+    slot: usize,
+    global: usize,
+    friction_source: Option<&'m DerivedFrictionNormalReaction>,
+}
+
+/// The one statement of where each fact of a support is read (`None` where its
+/// kind has no such fact, or a total that cannot be formed): what [`read`] reads
+/// and what the tests alter. A held-status solve publishes no nonlinear row: its
+/// state is its held record's, its displacement the node's row and its force its
+/// action component.
+fn source(fact: law::Fact, p: &Placed<'_>, held: bool, case_id: &str, rigid: bool) -> Option<Source> {
+    use law::Fact;
+    let id = p.support.support_id.clone();
+    let rows = |kinds: &'static [&'static str], entity: String| Some(Source::Rows { kinds, entity, component: None });
+    let friction = matches!(p.support.behavior, NonlinearSupportBehavior::Friction);
+    match fact {
+        Fact::State => rows(if held { &[INPUT_HELD_STATE] } else { &[STATE] }, id),
+        Fact::Displacement => {
+            if held {
+                rows(std::slice::from_ref(&NODAL[p.slot]), p.node.to_string())
+            } else {
+                rows(&[DISPLACEMENT], id)
+            }
+        }
+        Fact::Relative => rows(&[RELATIVE], id),
+        Fact::Ground => rows(&[INPUT_GROUND], id),
+        Fact::Force if held => Some(Source::Rows { kinds: &[COMPONENT], entity: id, component: Some(COMPONENTS[p.slot]) }),
+        Fact::Force => rows(&[REACTION], id),
+        Fact::Component => Some(Source::Rows { kinds: &[COMPONENT], entity: id, component: Some(COMPONENTS[p.slot]) }),
+        Fact::Normal => friction.then(|| Source::Rows { kinds: &[NORMAL_INPUT, NORMAL_DERIVED], entity: id, component: None }),
+        Fact::Coefficient => friction.then(|| Source::Rows { kinds: &[INPUT_COEFFICIENT], entity: id, component: None }),
+        Fact::EnteredNormal => friction.then(|| Source::Rows { kinds: &[INPUT_ENTERED_NORMAL], entity: id, component: None }),
+        Fact::SourceComponent => p.friction_source.map(|d| Source::Rows { kinds: &[COMPONENT], entity: d.source_ref.clone(), component: Some(COMPONENTS[dof_index(d.source_dof)]) }),
+        Fact::Clearance => matches!(p.support.behavior, NonlinearSupportBehavior::Gap { .. }).then(|| Source::Rows { kinds: &[INPUT_CLEARANCE], entity: id, component: None }),
+        Fact::RowBound => rows(&[INPUT_ROW_BOUND], id),
+        Fact::Total => (!rigid).then_some(Source::Reaction(p.global)),
+        Fact::FreeRowReport => rows(&[INPUT_FREE_ROW_REPORT], case_id.to_string()),
+    }
+}
+
+/// The one way the gate reads a fact: every value its source states, counted
+/// (`Absent` where there is no source).
+fn read(judged: &[Cow<'_, ResultItem>], reactions: &[f64], source: Option<&Source>) -> law::Read {
+    match source {
+        None => law::Read::Absent,
+        Some(Source::Reaction(global)) => law::Read::of(reactions.get(*global).copied()),
+        Some(Source::Rows { kinds, entity, component }) => law::Read::of(
+            judged
+                .iter()
+                .filter(|r| kinds.contains(&r.kind.as_str()) && &r.entity_ref == entity)
+                .filter(|r| component.is_none_or(|c| r.metadata.as_ref().is_some_and(|m| m.component == c)))
+                .map(|r| r.value),
+        ),
+    }
+}
+
+/// A published row of a nonlinear support's kind, or a component of a nonlinear
+/// support, as the law module's [`law::Row`]; `None` for any other row.
+fn published_row<'r>(row: &'r ResultItem, nonlinear: &HashSet<&str>) -> Option<law::Row<'r>> {
+    let location = || row.metadata.as_ref().and_then(|m| law::Dof::parse(&m.location));
+    let (kind, dof) = match row.kind.as_str() {
+        STATE => (law::RowKind::State, location()),
+        DISPLACEMENT => (law::RowKind::Displacement, location()),
+        RELATIVE => (law::RowKind::Relative, location()),
+        REACTION => (law::RowKind::Reaction, location()),
+        NORMAL_INPUT => (law::RowKind::NormalInput, location()),
+        NORMAL_DERIVED => (law::RowKind::NormalDerived, location()),
+        COMPONENT if nonlinear.contains(row.entity_ref.as_str()) => (
+            law::RowKind::Component,
+            row.metadata.as_ref().and_then(|m| COMPONENTS.iter().position(|c| *c == m.component)).map(|slot| law_dof(FRAME_DOFS[slot])),
+        ),
+        _ => return None,
+    };
+    Some(law::Row { support: row.entity_ref.as_str(), kind, dof, value: row.value })
+}
+
+const FRAME_DOFS: [FrameDof; 6] = [FrameDof::Ux, FrameDof::Uy, FrameDof::Uz, FrameDof::Rx, FrameDof::Ry, FrameDof::Rz];
 
 /// The gate: `Some` blocking diagnostic when the case breaks a law.
 pub(crate) fn gate(formed: &Formed<'_>) -> Option<Diagnostic> {
@@ -177,9 +310,24 @@ pub(crate) fn gate(formed: &Formed<'_>) -> Option<Diagnostic> {
         preview_physics::ambiguous_supports(&formed.built.supports, &formed.built.nonlinear_supports, &restrained)
     };
     let is_withheld_row = |row: &ResultItem| row.kind == REACTION && withheld.contains(&row.entity_ref);
+    let placed: Vec<Placed<'_>> = formed
+        .built
+        .nonlinear_supports
+        .iter()
+        .map(|s| {
+            let slot = dof_index(s.dof);
+            Placed {
+                support: s,
+                node: formed.model.nodes.get(s.node_index).map_or("", |n| n.id.as_str()),
+                slot,
+                global: s.node_index * DOF_PER_NODE + slot,
+                friction_source: formed.built.nonlinear_derived_friction_normal_reactions.iter().find(|r| r.support_id == s.support_id),
+            }
+        })
+        .collect();
     // The judged rows: each nonlinear support's rows, the nodal displacements, every
-    // support component, and on the pressure-free route each published support
-    // vector's components as the rows its render forms from them.
+    // support component, on the pressure-free route each published support vector's
+    // components as the rows its render forms from them, and the inputs.
     let mut judged: Vec<Cow<'_, ResultItem>> = formed
         .results
         .iter()
@@ -188,6 +336,33 @@ pub(crate) fn gate(formed: &Formed<'_>) -> Option<Diagnostic> {
         .collect();
     for (id, vector) in formed.support_vectors.unwrap_or(&[]).iter().filter(|(id, _)| !withheld.contains(id)) {
         judged.extend(vector.iter().enumerate().map(|(slot, value)| Cow::Owned(component_row(id, slot, *value))));
+    }
+    for p in &placed {
+        let s = p.support;
+        let id = s.support_id.as_str();
+        let motion = if s.dof.is_translational() { 1000.0 } else { 1.0 };
+        let mut input = |kind: &str, value: f64| judged.push(Cow::Owned(input_row(kind, id, value)));
+        if let (NonlinearSupportBehavior::Gap { .. }, Some(gap)) = (s.behavior, s.gap) {
+            input(INPUT_CLEARANCE, gap * motion);
+        }
+        if let (NonlinearSupportBehavior::Friction, Some(mu)) = (s.behavior, s.friction_coefficient) {
+            input(INPUT_COEFFICIENT, mu);
+        }
+        for e in formed.built.nonlinear_friction_normal_reactions.iter().filter(|e| e.support_id == id) {
+            input(INPUT_ENTERED_NORMAL, e.normal_reaction);
+        }
+        for (_, ground) in formed.grounds.iter().filter(|(g, _)| g == id) {
+            input(INPUT_GROUND, ground * motion);
+        }
+        for (_, bound) in formed.free_rows.unwrap_or(&[]).iter().filter(|(dof, _)| *dof == p.global) {
+            input(INPUT_ROW_BOUND, *bound);
+        }
+        for (_, state) in formed.held_states.iter().filter(|(h, _)| h == id) {
+            input(INPUT_HELD_STATE, state.code());
+        }
+    }
+    if let Some(free_rows) = formed.free_rows {
+        judged.push(Cow::Owned(input_row(INPUT_FREE_ROW_REPORT, formed.case_id, free_rows.len() as f64)));
     }
     #[cfg_attr(not(any(test, feature = "support-law-probe")), allow(unused_mut))]
     let mut reactions: Cow<'_, [f64]> = Cow::Borrowed(formed.reactions);
@@ -213,129 +388,98 @@ pub(crate) fn gate(formed: &Formed<'_>) -> Option<Diagnostic> {
         scale.admit("N", (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt());
         scale.admit("N*m", (v[3] * v[3] + v[4] * v[4] + v[5] * v[5]).sqrt());
     }
-    let row = |kind: &str, id: &str| judged.iter().find(|r| r.kind == kind && r.entity_ref == id).map(|r| r.value);
-    // A support's published component at a DOF.
-    let component = |id: &str, dof: FrameDof| {
-        let slot = dof_index(dof);
-        judged
-            .iter()
-            .find(|r| r.kind == COMPONENT && r.entity_ref == id && r.metadata.as_ref().is_some_and(|m| m.component == COMPONENTS[slot]))
-            .map(|r| r.value)
-    };
-    let node_id = |index: usize| formed.model.nodes.get(index).map(|n| n.id.as_str());
+    let rigid = |p: &Placed<'_>| formed.restrained_dofs.contains(&p.global);
+    let fact = |fact: law::Fact, p: &Placed<'_>| read(&judged, &reactions, source(fact, p, formed.held, formed.case_id, rigid(p)).as_ref());
     let mut supports = Vec::new();
-    let mut restated = Vec::new();
-    for s in &formed.built.nonlinear_supports {
+    for p in &placed {
+        let s = p.support;
         let id = s.support_id.as_str();
-        let node = node_id(s.node_index);
-        let slot = dof_index(s.dof);
-        // An unknown or missing state is the law module's finding, never a skip.
-        let state = match row(STATE, id) {
-            Some(code) => law::State::from_code(code),
-            None => formed.held_states.iter().find(|(h, _)| h == id).map(|(_, state)| *state),
-        }
-        .unwrap_or(law::State::Unknown);
-        // A missing displacement (or node) is a fact that is not a number: a finding.
-        let displacement = row(DISPLACEMENT, id)
-            .or_else(|| node.and_then(|node| judged.iter().find(|r| r.kind == NODAL[slot] && r.entity_ref == node).map(|r| r.value)))
-            .unwrap_or(f64::NAN);
-        let node = node.unwrap_or("");
-        let scale_motion = if s.dof.is_translational() { 1000.0 } else { 1.0 };
-        let ground = formed.grounds.iter().find(|(g, _)| g == id).map_or(0.0, |(_, value)| *value);
-        let mut entered = None;
         let kind = match s.behavior {
             NonlinearSupportBehavior::OneWay { active_when } => law::Kind::OneWay(sense(active_when == ActivationSense::PositiveReaction)),
             NonlinearSupportBehavior::LiftOff { contact_when } => law::Kind::LiftOff(sense(contact_when == ActivationSense::PositiveReaction)),
-            NonlinearSupportBehavior::Gap { closes_when } => law::Kind::Gap {
-                sense: sense(closes_when == GapDirection::PositiveDisplacement),
-                clearance: s.gap.unwrap_or(0.0) * scale_motion,
-            },
+            NonlinearSupportBehavior::Gap { closes_when } => law::Kind::Gap { sense: sense(closes_when == GapDirection::PositiveDisplacement), clearance: fact(law::Fact::Clearance, p) },
             NonlinearSupportBehavior::Friction => {
-                let normal = if let Some(e) = formed.built.nonlinear_friction_normal_reactions.iter().find(|r| r.support_id == id) {
-                    entered = Some(e.normal_reaction);
-                    law::Normal::Entered(e.normal_reaction)
-                } else if let Some(derived) = formed.built.nonlinear_derived_friction_normal_reactions.iter().find(|r| r.support_id == id) {
+                // The normal's source is the model's: an entered record, a derived one, or none.
+                let normal = if formed.built.nonlinear_friction_normal_reactions.iter().any(|e| e.support_id == id) {
+                    law::Normal::Entered(fact(law::Fact::EnteredNormal, p))
+                } else if let Some(derived) = p.friction_source {
                     if formed.built.nonlinear_supports.iter().any(|n| n.support_id == derived.source_ref) {
                         law::Normal::Bearing(derived.source_ref.as_str())
                     } else {
-                        law::Normal::Linear { source: derived.source_ref.as_str(), published: component(&derived.source_ref, derived.source_dof) }
+                        law::Normal::Linear { source: derived.source_ref.as_str(), published: fact(law::Fact::SourceComponent, p), withheld: withheld.contains(&derived.source_ref) }
                     }
                 } else {
                     // No normal record: the law module names its source as absent.
                     law::Normal::Bearing("")
                 };
-                law::Kind::Friction { coefficient: s.friction_coefficient.unwrap_or(f64::NAN), normal }
+                law::Kind::Friction { coefficient: fact(law::Fact::Coefficient, p), normal }
             }
         };
         supports.push(law::Support {
             id,
-            node,
+            node: p.node,
             dof: law_dof(s.dof),
             kind,
-            state,
-            delta: row(RELATIVE, id).unwrap_or(displacement - ground * scale_motion),
-            // A withheld force is not judged as a row; a held-status solve publishes no
-            // reaction row (its force is its component); any other missing row is a
-            // fact that is not a number.
-            force: if withheld.contains(id) {
-                None
-            } else if formed.held {
-                Some(component(id, s.dof).unwrap_or(f64::NAN))
-            } else {
-                Some(row(REACTION, id).unwrap_or(f64::NAN))
-            },
-            // Nor a normal row: an entered normal is the model's; a derived one is not published.
-            normal: row(NORMAL_INPUT, id).or_else(|| row(NORMAL_DERIVED, id)).or(if formed.held { entered } else { None }),
+            state: fact(law::Fact::State, p),
+            displacement: fact(law::Fact::Displacement, p),
+            relative: fact(law::Fact::Relative, p),
+            ground: fact(law::Fact::Ground, p),
+            force: fact(law::Fact::Force, p),
+            withheld: withheld.contains(id),
+            component: fact(law::Fact::Component, p),
+            normal: fact(law::Fact::Normal, p),
             held_against_solution: formed.held_named.iter().any(|n| n == id),
-            free_row_bound: formed.free_rows.iter().find(|(dof, _)| *dof == s.node_index * DOF_PER_NODE + slot).map(|(_, bound)| *bound),
+            free_row_bound: fact(law::Fact::RowBound, p),
+            restrains: formed.built.supports.iter().filter(|l| l.support_id == id).flat_map(|l| l.restrained_dofs.iter().map(|d| law_dof(*d))).collect(),
         });
-        // Every further published row of its own force at its DOF: its signed action
-        // component(s) and (pressure-free) its vector's component. In a held-status
-        // solve the component is the force itself.
-        if !formed.held {
-            for r in judged.iter().filter(|r| r.kind == COMPONENT && r.entity_ref == id && r.metadata.as_ref().is_some_and(|m| m.component == COMPONENTS[slot])) {
-                restated.push(law::Restated { support: id, row: COMPONENT, force: r.value });
-            }
-        }
     }
-    let mut totals = Vec::new();
-    for s in &formed.built.nonlinear_supports {
-        let (node, dof) = (node_id(s.node_index), law_dof(s.dof));
-        if totals.iter().any(|t: &law::NodeTotal<'_>| t.node == node.unwrap_or("") && t.dof == dof) {
+    let mut totals: Vec<law::NodeTotal<'_>> = Vec::new();
+    for p in &placed {
+        let dof = law_dof(p.support.dof);
+        if totals.iter().any(|t| t.node == p.node && t.dof == dof) {
             continue;
         }
-        let global = s.node_index * DOF_PER_NODE + dof_index(s.dof);
-        // The solve's rigid boundary carries part of the residual there: not formable.
-        let rigid = formed.restrained_dofs.contains(&global);
-        let total = match reactions.get(global) {
-            Some(&value) if !rigid => law::Total::Formed(value),
-            _ => law::Total::NotFormable,
-        };
-        totals.push(law::NodeTotal { node: node.unwrap_or(""), dof, total });
+        totals.push(law::NodeTotal { node: p.node, dof, total: fact(law::Fact::Total, p) });
     }
-    let case = law::Case { id: formed.case_id, held: formed.held, supports, totals, scale, restated };
+    let nonlinear: HashSet<&str> = placed.iter().map(|p| p.support.support_id.as_str()).collect();
+    let rows: Vec<law::Row<'_>> = judged.iter().filter_map(|r| published_row(r, &nonlinear)).collect();
+    // The case's free-row report, read as every other fact (any support places it).
+    let free_row_report = placed.first().map_or(law::Read::Absent, |p| fact(law::Fact::FreeRowReport, p));
+    let case = law::Case { id: formed.case_id, held: formed.held, supports, totals, scale, rows, free_row_report };
     let findings = law::check(&case);
     #[cfg(any(test, feature = "support-law-probe"))]
     RECORD.with(|r| {
+        let one = |read: law::Read| read.one();
         r.borrow_mut().push(GateCall {
             case: formed.case_id.to_string(),
             held: formed.held,
             laws: findings.iter().map(|x| x.law).collect(),
-            bounds: case.supports.iter().map(|s| (s.id.to_string(), s.free_row_bound)).collect(),
-            totals: case
-                .totals
-                .iter()
-                .map(|t| (t.node.to_string(), t.dof.token(), match t.total { law::Total::Formed(v) => Some(v), law::Total::NotFormable => None }))
-                .collect(),
+            facts: findings.iter().filter_map(|x| match x.quantity { law::Quantity::Fact(f) => Some(f), _ => None }).collect(),
+            bounds: case.supports.iter().map(|s| (s.id.to_string(), one(s.free_row_bound))).collect(),
+            totals: case.totals.iter().map(|t| (t.node.to_string(), t.dof.token(), one(t.total))).collect(),
             supports: case
                 .supports
                 .iter()
                 .map(|s| {
-                    let capacity = match (s.kind, s.normal) {
-                        (law::Kind::Friction { coefficient, .. }, Some(n)) => Some(law::capacity(coefficient, n)),
+                    let state = one(s.state).and_then(law::State::from_code).unwrap_or(law::State::Unknown);
+                    let capacity = match (s.kind, one(s.normal)) {
+                        (law::Kind::Friction { coefficient: law::Read::One(mu), .. }, Some(n)) => Some(law::capacity(mu, n)),
                         _ => None,
                     };
-                    (s.id.to_string(), s.node.to_string(), s.dof.token(), s.state.token(), capacity, s.free_row_bound)
+                    (s.id.to_string(), s.node.to_string(), s.dof.token(), state.token(), capacity, one(s.free_row_bound))
+                })
+                .collect(),
+            sources: placed
+                .iter()
+                .zip(&case.supports)
+                .flat_map(|(p, s)| {
+                    law::FACTS.into_iter().filter_map(move |f| {
+                        let need = match f {
+                            law::Fact::Total | law::Fact::FreeRowReport => law::need_of_case(f, formed.held),
+                            _ => law::need(f, s, formed.held),
+                        };
+                        source(f, p, formed.held, formed.case_id, rigid(p)).map(|src| (s.id.to_string(), f, need, src))
+                    })
                 })
                 .collect(),
             scale: [case.scale.force, case.scale.moment, case.scale.translation, case.scale.rotation],
@@ -357,16 +501,17 @@ pub(crate) fn gate(formed: &Formed<'_>) -> Option<Diagnostic> {
 /// `alter` applied, in every case, to the rows the gate judges (each nonlinear
 /// support's state, displacement, relative displacement, final reaction and
 /// normal rows, the nodal displacements, and every support action component, on
-/// the pressure-free route those of its support vectors; the flag says whether
-/// the solve is a held-status solve) and to the reaction vector its node totals
-/// come from, before the gate reads them. A support's force stands in each of
+/// the pressure-free route those of its support vectors, and the inputs entered
+/// as rows of kind `support_law_input_*`; the flag says whether the solve is a
+/// held-status solve) and to the reaction vector its node totals come from,
+/// before the gate reads them. `GateCall::sources` says where each fact was read. A support's force stands in each of
 /// those rows of it and in the node total; to show a law of that force, alter
 /// them all, since rows that disagree are refused first. The published rows are
 /// the product's own; a case the gate refuses publishes nothing, exactly as in an
 /// unaltered solve.
 #[cfg(feature = "support-law-probe")]
 pub mod probe {
-    pub use super::GateCall;
+    pub use super::{GateCall, Source};
     pub use crate::ResultItem;
     pub use open_pipe_stress_result_export::support_law::Law;
     /// Runs `solve` with `alter` installed on this thread, and removes it after;

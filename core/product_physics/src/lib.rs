@@ -7864,11 +7864,10 @@ fn solve_prepared_load_case(
     // DEL-04-07: every published nonlinear support meets its own law and the node
     // balances, or nothing of the document is published (`support_law_gate`).
     if let Some(reactions) = published_reactions.as_deref() {
-        let free_rows: Vec<(usize, f64)> = selected_nonlinear
+        let free_rows: Option<Vec<(usize, f64)>> = selected_nonlinear
             .as_ref()
             .and_then(|solve| solve.iterations.last())
-            .map(|iteration| iteration.product_equilibrium.rows.iter().map(|row| (row.global_dof, row.target * row.denominator)).collect())
-            .unwrap_or_default();
+            .map(|iteration| iteration.product_equilibrium.rows.iter().map(|row| (row.global_dof, row.target * row.denominator)).collect());
         let formed = support_law_gate::Formed {
             model,
             built,
@@ -7881,7 +7880,7 @@ fn solve_prepared_load_case(
             held_named: &held_named,
             held_states: &held_states,
             grounds: &ground_motion,
-            free_rows: &free_rows,
+            free_rows: free_rows.as_deref(),
         };
         if let Some(refusal) = support_law_gate::gate(&formed) {
             diagnostics.push(refusal);

@@ -475,7 +475,7 @@ mod held {
     /// support at its tip, held in S at O's state against S's own solution; and a
     /// second one-way support at the tip on UZ, pressed in both cases, which S's
     /// solution does not release.
-    fn document() -> Value {
+    pub(super) fn document() -> Value {
         let tip = |id: &str, dof: &str| json!({"id": id, "node": "node:b", "family": "nonlinear", "restraints": [], "provenance": PROV,
             "nonlinear": {"behavior": "one_way", "dof": dof, "initial_state": "active", "active_when": "positive_reaction"}});
         let case = |id: &str, loads: Vec<Value>| json!({"id": id, "primitive_loads": loads, "provenance": PROV});
@@ -585,4 +585,203 @@ fn a_confirmed_case_is_judged_against_the_totals_its_rows_are_published_from() {
         }
     }
     assert!(checked > 0, "no confirmed lone support was checked");
+}
+
+/// Round two of the independent review (PR 657): the gate's table of facts,
+/// generated from what the gate reads (`GateCall::sources`, the gate's one
+/// `source` per fact) and what the law needs of it (`law::need`), and the rows
+/// that do not belong. Each fixture solves and publishes unaltered; then every
+/// fact each gate call read is made absent (where the law requires it), not a
+/// number, infinite either way and repeated, alone, and the call must name that
+/// fact. Every fact of `law::FACTS` must be refused so on both routes, and the
+/// relative row in a moved-ground case on each route.
+mod table {
+    use super::*;
+    use crate::support_law_gate::{GateCall, Source, INPUT_HELD_STATE};
+    use crate::ResultMetadata;
+    use open_pipe_stress_result_export::support_law::{Fact, Need, FACTS};
+    use std::collections::HashSet;
+
+    #[derive(Debug, Clone, Copy, PartialEq)]
+    enum Fault {
+        Absent,
+        Value(f64),
+        Twice,
+    }
+    const FAULTS: [Fault; 5] = [Fault::Absent, Fault::Value(f64::NAN), Fault::Value(f64::INFINITY), Fault::Value(f64::NEG_INFINITY), Fault::Twice];
+
+    /// Applies `fault` to what `source` reads; `false` where it cannot apply (a
+    /// reaction vector entry cannot repeat). A value fault on a fact with no row
+    /// (an optional input) publishes one.
+    fn apply(source: &Source, fault: Fault, rows: &mut Vec<ResultItem>, reactions: &mut Vec<f64>) -> bool {
+        match source {
+            Source::Reaction(global) => match fault {
+                Fault::Absent => {
+                    reactions.truncate(*global);
+                    true
+                }
+                Fault::Value(v) => {
+                    reactions[*global] = v;
+                    true
+                }
+                Fault::Twice => false,
+            },
+            Source::Rows { kinds, entity, component } => {
+                let matches = |r: &ResultItem| kinds.contains(&r.kind.as_str()) && &r.entity_ref == entity && component.is_none_or(|c| r.metadata.as_ref().is_some_and(|m| m.component == c));
+                match fault {
+                    Fault::Absent => rows.retain(|r| !matches(r)),
+                    Fault::Value(v) => {
+                        if rows.iter().any(|r| matches(r)) {
+                            rows.iter_mut().filter(|r| matches(r)).for_each(|r| r.value = v);
+                        } else {
+                            rows.push(ResultItem {
+                                component_body: None,
+                                id: format!("table:{}:{entity}", kinds[0]),
+                                kind: kinds[0].to_string(),
+                                value: v,
+                                unit: String::new(),
+                                entity_ref: entity.clone(),
+                                basis_ref: None,
+                                source_result_refs: Vec::new(),
+                                metadata: component.map(|c| ResultMetadata { component: c.to_string(), coordinate_system: "global".into(), location: "node".into(), basis: "table".into(), sign_convention: "support on pipe".into() }),
+                            });
+                        }
+                    }
+                    Fault::Twice => match rows.iter().find(|r| matches(r)).cloned() {
+                        Some(row) => rows.push(row),
+                        None => return false,
+                    },
+                }
+                true
+            }
+        }
+    }
+
+    /// Solves with `alter` on the gate call of `case` (held or not) only.
+    fn solve_altering(doc: &Value, mode: PreviewSolverMode, case: &str, held: bool, alter: impl Fn(&mut Vec<ResultItem>, &mut Vec<f64>) + 'static) -> Vec<GateCall> {
+        let case = case.to_string();
+        RECORD.with(|f| f.borrow_mut().clear());
+        ALTERATION.with(|a| *a.borrow_mut() = Some(Box::new(move |c: &str, h: bool, rows: &mut Vec<ResultItem>, reactions: &mut Vec<f64>| if c == case && h == held { alter(rows, reactions) })));
+        let _ = run_linear_static_preview_value_with_mode(doc.clone(), mode).expect("the entry accepts the document");
+        ALTERATION.with(|a| *a.borrow_mut() = None);
+        RECORD.with(|f| std::mem::take(&mut *f.borrow_mut()))
+    }
+
+    /// A committed request re-versioned as the reference tests do, kept to one case.
+    fn committed(text: &str, case: &str, exact: bool) -> Value {
+        let mut doc: Value = serde_json::from_str(text).unwrap();
+        doc["model"]["schema_version"] = json!(crate::MODEL_SCHEMA_VERSION);
+        doc["model"]["load_cases"].as_array_mut().unwrap().retain(|c| c["id"] == case);
+        if exact {
+            doc = crate::pressure_runtime::with_pressurised_cases_named(&doc);
+        }
+        doc
+    }
+
+    fn guide(id: &str, dof: &str) -> Value {
+        json!({"id": id, "node": "node:1", "family": "guide", "restraints": [dof], "provenance": PROV})
+    }
+
+    /// (name, route, document): every kind and normal source on each route, a
+    /// moved ground on each route, and a held-status solve.
+    fn fixtures() -> Vec<(String, Route, Value)> {
+        let mut out = Vec::new();
+        for route in ROUTES {
+            out.push((format!("rest, gap and entered shoe {route:?}"), route, document(route, vec![one_way("support:rest", "UY", "positive", "active"), gap("support:gap", "UX", "positive", 0.001), shoe("support:shoe", "UZ", 0.3, json!(1000.0))], &[("y", -5000.0), ("z", 100.0)])));
+            out.push((format!("lift-off and bearing shoe {route:?}"), route, document(route, vec![lift_off("support:lift", "UY", "negative", "active"), shoe("support:shoe", "UZ", 0.3, json!({"support_ref": "support:lift", "dof": "UY"}))], &[("y", 5000.0), ("z", 100.0)])));
+            out.push((format!("guide and linear shoe {route:?}"), route, document(route, vec![guide("support:guide", "UY"), shoe("support:shoe", "UZ", 0.3, json!({"support_ref": "support:guide", "dof": "UY"}))], &[("y", -5000.0), ("z", 100.0)])));
+        }
+        out.push(("w16 b3 moved shoe".into(), Route::PressureFree, committed(include_str!("../../../validation/references/w16_nonlinear_motion/requests/b3.json"), "load:STICK", false)));
+        out.push(("w16 b1 moved lift-off".into(), Route::PressureFree, committed(include_str!("../../../validation/references/w16_nonlinear_motion/requests/b1.json"), "load:ACTIVE", false)));
+        out.push(("rt_a3_s6 ls1_c5 moved lift-off".into(), Route::Exact, committed(include_str!("../../../validation/references/rt_a3_s6/requests/ls1_c5.json"), "load:UNEQUAL", true)));
+        out.push(("held".into(), Route::PressureFree, held::document()));
+        out
+    }
+
+    #[test]
+    fn round_two_every_fact_the_gate_reads_absent_or_not_finite_is_refused() {
+        let mode = PreviewSolverMode::DenseScrutiny;
+        let mut refused: HashSet<(String, Fact)> = HashSet::new();
+        let mut relative: HashSet<String> = HashSet::new();
+        let mut held_state = false;
+        for (name, route, doc) in fixtures() {
+            let (envelope, calls) = solve_recorded(&doc, mode, None);
+            assert_eq!(envelope["status"]["mechanics"], "MECHANICS_SOLVED", "{name}");
+            assert!(!calls.is_empty() && calls.iter().all(|c| c.laws.is_empty()), "{name}: {calls:?}");
+            for call in &calls {
+                for (support, fact, need, source) in &call.sources {
+                    if *need == Need::NotRead {
+                        continue;
+                    }
+                    for fault in FAULTS {
+                        if fault == Fault::Absent && *need == Need::Optional {
+                            continue;
+                        }
+                        let (src, applied) = (source.clone(), std::rc::Rc::new(std::cell::Cell::new(false)));
+                        let flag = applied.clone();
+                        let altered = solve_altering(&doc, mode, &call.case, call.held, move |rows, reactions| flag.set(apply(&src, fault, rows, reactions)));
+                        if !applied.get() {
+                            assert!(matches!(source, Source::Reaction(_)) || fault == Fault::Twice && *need == Need::Optional, "{name} {support} {fact:?} {fault:?}: nothing to alter");
+                            continue;
+                        }
+                        let named = altered.iter().find(|c| c.case == call.case && c.held == call.held).is_some_and(|c| c.facts.contains(fact));
+                        assert!(named, "{name} [{}{}] {support} {fact:?} {fault:?} via {source:?}: {:?}", call.case, if call.held { " held" } else { "" }, altered);
+                        refused.insert((format!("{route:?}"), *fact));
+                        if *fact == Fact::Relative && *need == Need::Required {
+                            relative.insert(format!("{route:?}"));
+                        }
+                        held_state |= call.held && *fact == Fact::State && matches!(source, Source::Rows { kinds, .. } if kinds.contains(&INPUT_HELD_STATE));
+                    }
+                }
+            }
+        }
+        for route in ROUTES {
+            let missing: Vec<Fact> = FACTS.into_iter().filter(|f| !refused.contains(&(format!("{route:?}"), *f))).collect();
+            assert!(missing.is_empty(), "{route:?}: facts the gate never refused: {missing:?}");
+            assert!(relative.contains(&format!("{route:?}")), "{route:?}: no moved-ground case's relative row");
+        }
+        assert!(held_state, "no held-status solve's held state");
+    }
+
+    /// Part 3: a row the support's kind does not publish, through the gate, on
+    /// both routes: a force on an axis it does not have, a normal row of a kind
+    /// with no normal, a relative row with no moved ground, a state row on another
+    /// DOF, and a nonlinear row naming no nonlinear support.
+    #[test]
+    fn round_two_a_row_where_it_does_not_belong_is_refused() {
+        let mode = PreviewSolverMode::DenseScrutiny;
+        for route in ROUTES {
+            let doc = document(route, vec![one_way("support:rest", "UY", "positive", "active")], &[("y", -5000.0)]);
+            let (envelope, calls) = solve_recorded(&doc, mode, None);
+            assert_eq!(envelope["status"]["mechanics"], "MECHANICS_SOLVED");
+            assert!(calls[0].laws.is_empty());
+            type Edit = fn(&mut Vec<ResultItem>);
+            let edits: [(&str, Edit); 5] = [
+                ("a force on an axis it does not have", |rows| set_component(rows, "support:rest", "Fx", 1.0)),
+                ("a normal row of a one-way support", |rows| {
+                    let mut row = rows.iter().find(|r| r.kind == STATE && r.entity_ref == "support:rest").unwrap().clone();
+                    row.kind = NORMAL_INPUT.to_string();
+                    rows.push(row);
+                }),
+                ("a relative row with no moved ground", |rows| {
+                    let mut row = rows.iter().find(|r| r.kind == DISPLACEMENT && r.entity_ref == "support:rest").unwrap().clone();
+                    row.kind = "nonlinear_support_final_relative_displacement".to_string();
+                    rows.push(row);
+                }),
+                ("a state row on another DOF", |rows| {
+                    let row = rows.iter_mut().find(|r| r.kind == STATE && r.entity_ref == "support:rest").unwrap();
+                    row.metadata.as_mut().unwrap().location = "UX".to_string();
+                }),
+                ("a row naming no nonlinear support", |rows| {
+                    let mut row = rows.iter().find(|r| r.kind == STATE && r.entity_ref == "support:rest").unwrap().clone();
+                    row.entity_ref = "support:root".to_string();
+                    rows.push(row);
+                }),
+            ];
+            for (what, edit) in edits {
+                let altered = solve_altering(&doc, mode, "case:c", false, move |rows, _| edit(rows));
+                assert_eq!(altered[0].laws, [Law::RowOutOfPlace], "{route:?}: {what}");
+            }
+        }
+    }
 }
