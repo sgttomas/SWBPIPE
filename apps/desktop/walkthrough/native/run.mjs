@@ -25,7 +25,8 @@
 //   reference-system   23  Named alone (its solve is long, as evidence-journeys.mjs keeps it apart): File > Open Model
 //                          Document… of the reference system fixture, Run, the Results stage as first shown, its
 //                          health line, headline values and standing, the largest displacement and support force
-//                          chosen, one load case's Reaction rows ordered by value (first and last page), their CSV
+//                          chosen, the hydrostatic test case RS-HYD in the case selector, chosen, and its rows'
+//                          Case cells, one load case's Reaction rows ordered by value (first and last page), their CSV
 //                          export, Report, Render with its defaults (working, its outcome, the Report packet), Render
 //                          (local private) and its preview.
 //   prepared-project   24  A model document placed in the throwaway home before launch (the journey's `place`),
@@ -132,7 +133,7 @@ export const JOURNEYS = Object.freeze({
   },
   "reference-system": {
     number: 23, title: "Reference system (launched app): opened as a model document, solved, its largest values found and chosen, a case's reactions sorted by value and exported, and the report rendered",
-    use_case: "DEL-07-06 AC-007 Review and export results, in part: on the solved reference system, the largest displacement and support force are read from the stage's headline and chosen (their node and support selected, their summary rows brought into view, in the Both view and again in the Table view), one load case's Reaction rows are ordered by value and read on their first and last pages, and that table is exported to CSV; the case is chosen and the sort set by the driver; the terminal loads are read only as the support force headline and the sorted reactions show them, and the 3D view is pictured only with --show-window; then the Report tab, Render report with its defaults (while it works, its outcome and the Report packet column) and Render (local private) with its preview",
+    use_case: "DEL-07-06 AC-007 Review and export results, in part: on the solved reference system, the largest displacement and support force are read from the stage's headline and chosen (their node and support selected, their summary rows brought into view, in the Both view and again in the Table view), the hydrostatic test case RS-HYD is read as the case selector names it and chosen, with its test condition stated, one load case's Reaction rows are ordered by value and read on their first and last pages, and that table is exported to CSV; the cases are chosen and the sort set by the driver; the terminal loads are read only as the support force headline and the sorted reactions show them, and the 3D view is pictured only with --show-window; then the Report tab, Render report with its defaults (while it works, its outcome and the Report packet column) and Render (local private) with its preview",
     place: [{ key: "model", at: "chooser/models/reference_system.json", from: "fixtures/reference_system/reference_system.json" }],
     open: { by: "model-document", file: "model" },
     timeouts: { solve: 45 * 60 * 1000 }, launch_ms: 75 * 60 * 1000

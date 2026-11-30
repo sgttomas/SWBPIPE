@@ -6,7 +6,7 @@
 // carried refusals as info (S3a's classified judgement, §11), with the code,
 // message and affected references. The person then applies the queued change
 // with Review/Apply; nothing here writes the model.
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { computeModelHash, canonicalJsonString } from "../../services/hashService";
 import { validateModelOperation } from "../../services/operationService";
 import type { EditorOperationIntent, OperationOutcomeDiagnostic, PreviewModel } from "../../types";
@@ -75,14 +75,7 @@ export function useEngineCheckedQueue(props: EngineCheckedQueueProps, canonicali
   return { busy: busy || Boolean(props.operationBusy), error, notice, diagnostics, submit, setError, reset };
 }
 
-const SEVERITY_TEXT: Record<string, string> = {
-  blocking: "Refused",
-  error: "Refused",
-  warning: "Staged (the solve refuses this case until it is resolved)",
-  info: "Carried (already refused before this edit, outside its scope; the solve still refuses it)"
-};
-
-/** The engine's outcome in place: each finding with its severity, code, message and references. */
+/** The engine's outcome in place: each finding with the engine's own severity, code, message and references. */
 export function EngineFeedback({ error, notice, diagnostics, testId }: { error: string; notice: string; diagnostics: readonly OperationOutcomeDiagnostic[]; testId: string }) {
   return <>
     {error ? <p role="alert" data-testid={`${testId}-error`}>{error}</p> : null}
@@ -90,12 +83,22 @@ export function EngineFeedback({ error, notice, diagnostics, testId }: { error: 
       <ul aria-label="Operation engine findings" data-testid={`${testId}-diagnostics`}>
         {diagnostics.map((item, index) => (
           <li key={`${item.id}:${index}`} data-testid={`${testId}-diagnostic-${item.code}`} data-severity={item.severity}>
-            <strong>{SEVERITY_TEXT[item.severity] ?? item.severity}: {item.code}</strong> — {item.message}
+            <strong>{item.severity}: {item.code}</strong> — {item.message}
             {item.affected_refs?.length ? <> <span>(refers to {item.affected_refs.join(", ")})</span></> : null}
           </li>
         ))}
       </ul>
     ) : null}
     {notice ? <p role="status" data-testid={`${testId}-notice`}>{notice}</p> : null}
+  </>;
+}
+
+/** A queue action whose disabled reason is visible text a keyboard user reaches: the reason is shown under
+ * the button and named by its aria-describedby, as well as its title. */
+export function QueueButton({ testId, state, onClick, children }: { testId: string; state: { disabled: boolean; title?: string }; onClick: () => void; children: ReactNode }) {
+  const reasonId = useId();
+  return <>
+    <button type="button" data-testid={testId} disabled={state.disabled} title={state.title} aria-describedby={state.title ? reasonId : undefined} onClick={onClick}>{children}</button>
+    {state.title ? <p className="muted queue-disabled-reason" id={reasonId} data-testid={`${testId}-reason`}>{state.title}</p> : null}
   </>;
 }

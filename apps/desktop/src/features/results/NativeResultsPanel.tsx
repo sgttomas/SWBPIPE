@@ -31,6 +31,7 @@ import { knownSemanticNotices, PREVIEW_ALONG_DIRECTION_KIND, resultRowLabel } fr
 import { BOUNDARY_SENTENCE, NUMERICAL_HEALTH_STATE_TEXT } from "./numericalHealthText";
 import { nativeSupportStates, numericalHealthLead, ordinarySolveLead, recoveredCaseIds } from "./integrityStatus";
 import { gatedState, numericalHealthView, parseNumericalHealth, rowHealthState, type NumericalHealthLocation, type NumericalHealthView } from "./numericalHealth";
+import { testCaseMarks, withTestCaseMark } from "./hydrostaticTestMark";
 import { ALL_CASES, isNavigatorExcludedTarget, navigatorKeyStep, rowCaseLabel, stepIndex, type NavigatorAxis, type NavigatorCase } from "./resultsNavigator";
 import type { ResultSortOrder } from "./resultSort";
 import { BreakableRef, ResultExactValueNote, ResultStandingDisclosure, ResultValueReadout, storedValueText } from "./resultTableParts";
@@ -196,6 +197,8 @@ export function NativeResultsPanel({
   // Issue 588: the page, kind filter and navigator entity are held with this view's identity (the
   // run's stored identity, else this handle's job id), never the run id distinct runs share.
   const viewKey = resultViewIdentity(result, runIdentityKey)!;
+  // DEL-05-01 REQ-014: the result's own marks of its hydrostatic test cases.
+  const testMarks = useMemo(() => testCaseMarks(result.contract_evidence), [result]);
   const [filterText, setFilterText] = useState("");
   const [selectionOnly, setSelectionOnly] = useState(false);
   const [frameFilter, setFrameFilter] = useState<string>(ALL_FRAMES);
@@ -655,7 +658,7 @@ export function NativeResultsPanel({
                     tabIndex={0}>
                     <td className="result-id-cell"><BreakableRef text={item.id} /><small> {labels.category(item)}</small>{labelSource && resultRowLabel(item, labelSource as never, recordedTableRead) ? <small data-testid={`result-row-label-${item.id}`}> {resultRowLabel(item, labelSource as never, recordedTableRead)}</small> : null}<RowHealthBadge health={health} item={item} />{kindFilter?.withheld[item.id] ? <small data-testid={`result-row-withheld-${item.id}`}> {kindFilter.withheld[item.id]}</small> : null}{item.component_body ? <small data-testid={`result-row-component-body-${item.id}`}> reference section of component body {item.component_body.component_ref}</small> : null}</td>
                     <td className="result-entity-cell"><BreakableRef text={item.entity_ref} /></td>
-                    <td className="result-case-cell" data-testid={`result-row-case-${item.id}`}><BreakableRef text={rowCaseLabel(item)} colons={false} /></td>
+                    <td className="result-case-cell" data-testid={`result-row-case-${item.id}`}><BreakableRef text={withTestCaseMark(rowCaseLabel(item), testMarks, item.basis_ref)} colons={false} /></td>
                     <td>{item.metadata?.location ?? "summary"}</td>
                     <td data-testid={`result-row-frame-${item.id}`}>{frameLabel(resultFrame(item))}</td>
                     <td className="result-value-cell" data-testid={`result-row-value-${item.id}`}><ResultValueReadout quantity={{ value: item.value, unit: item.unit, dimension_id: labels.dimension(item) ?? "unknown" }} /></td>
