@@ -233,13 +233,15 @@ fn first_pointer(a: &Value, b: &Value, at: &str) -> Option<String> {
     }
 }
 
-/// Where one reply differs: for a raw body, the first byte of the decoded bodies; otherwise the
-/// JSON pointer of the first difference in the outcome.
+/// Where one reply differs: for raw bodies that differ, the first byte of the decoded bodies;
+/// otherwise the JSON pointer of the first difference in the outcome.
 fn reply_difference(committed: &Value, written: &Value) -> String {
     let raw = |o: &Value| (o["reply"]["body"] == "raw").then(|| o["reply"]["base64"].as_str().and_then(unbase64)).flatten();
     if committed["command"] == written["command"] && committed["source_sha256"] == written["source_sha256"] {
         if let (Some(a), Some(b)) = (raw(committed), raw(written)) {
-            return format!("raw body: {}", first_byte(&a, &b));
+            if a != b {
+                return format!("raw body: {}", first_byte(&a, &b));
+            }
         }
     }
     format!("at {}", quoted(&first_pointer(committed, written, "").unwrap_or_default()))
@@ -251,10 +253,18 @@ fn reply_difference(committed: &Value, written: &Value) -> String {
 /// of the replies.
 fn difference(committed: &str, written: &str) -> String {
     let mut lines = vec![format!("whole file: {}", first_byte(committed.as_bytes(), written.as_bytes()))];
-    let parsed: Result<Value, _> = serde_json::from_str(committed);
-    let (Ok(old), Ok(new)) = (parsed, serde_json::from_str::<Value>(written)) else {
-        lines.push("the committed file is not a JSON document".to_string());
-        return lines.join("\n");
+    let (old, new) = match (serde_json::from_str::<Value>(committed), serde_json::from_str::<Value>(written)) {
+        (Ok(old), Ok(new)) => (old, new),
+        (Err(_), _) => {
+            // The test reads a missing file as empty text; the path tells the two apart.
+            let what = if !committed.is_empty() { "is not a JSON document" } else if root().join(OUTCOMES).exists() { "is empty" } else { "is missing" };
+            lines.push(format!("the committed file {what}"));
+            return lines.join("\n");
+        },
+        (Ok(_), Err(_)) => {
+            lines.push("the written text is not a JSON document".to_string());
+            return lines.join("\n");
+        },
     };
     let outcomes = |v: &Value| v["outcomes"].as_array().cloned().unwrap_or_default();
     let (old_list, new_list) = (outcomes(&old), outcomes(&new));
@@ -301,12 +311,15 @@ fn difference(committed: &str, written: &str) -> String {
     if old_map.len() != old_list.len() || new_map.len() != new_list.len() {
         lines.push(format!("duplicate keys: committed {} outcomes under {} keys, written {} under {}", old_list.len(), old_map.len(), new_list.len(), new_map.len()));
     }
-    if old_list.iter().map(key).collect::<Vec<_>>() != new_list.iter().map(key).collect::<Vec<_>>() && only_old.is_empty() && only_new.is_empty() {
+    let unique = old_map.len() == old_list.len() && new_map.len() == new_list.len();
+    if unique && only_old.is_empty() && only_new.is_empty() && old_list.iter().map(key).collect::<Vec<_>>() != new_list.iter().map(key).collect::<Vec<_>>() {
         lines.push("the replies are in a different order".to_string());
     }
-    let others = |v: &Value| v.as_object().map(|m| m.iter().filter(|(k, _)| k.as_str() != "outcomes").map(|(k, v)| (k.clone(), v.clone())).collect::<std::collections::BTreeMap<_, _>>());
-    if others(&old) != others(&new) {
-        lines.push(format!("the document's other members differ: {}", quoted(&first_pointer(&old, &new, "").unwrap_or_default())));
+    // The document without "outcomes": its first difference is outside the replies.
+    let others = |v: &Value| Value::Object(v.as_object().map(|m| m.iter().filter(|(k, _)| k.as_str() != "outcomes").map(|(k, v)| (k.clone(), v.clone())).collect()).unwrap_or_default());
+    let (old_others, new_others) = (others(&old), others(&new));
+    if old_others != new_others {
+        lines.push(format!("the document's other members differ: {}", quoted(&first_pointer(&old_others, &new_others, "").unwrap_or_default())));
     }
     if old == new {
         lines.push("the documents are equal as JSON: the difference is in the text outside any value (spacing, escaping or the final newline)".to_string());
