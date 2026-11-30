@@ -419,6 +419,26 @@
      49
     ]
    }
+  },
+  {
+   "command": "lookup_preview_mechanics_job_rows",
+   "args": {
+    "jobId": "$HANDLE",
+    "ids": [
+     "result:elastic-maximum:23:case:six-component-load:17:pipe:fixture-span:nominal_section"
+    ],
+    "match": "first"
+   }
+  },
+  {
+   "command": "lookup_preview_mechanics_job_rows",
+   "args": {
+    "jobId": "$HANDLE",
+    "ids": [
+     "result:elastic-maximum:23:case:six-component-load:17:pipe:fixture-span:reduced_section"
+    ],
+    "match": "first"
+   }
   }
  ]
 }
