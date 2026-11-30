@@ -44,6 +44,7 @@ killed.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import subprocess
@@ -231,7 +232,8 @@ def _solve(runner: str, model, mode: str) -> bytes:
                           "filesystem_mutation_policy": "SETTLED_DEC_065", "ci_provider": "TBD", "release_matrix": "TBD",
                           "public_transport_protocol": "TBD", "external_adapter_formats": "TBD", "physical_project_container": "TBD"}},
         "solve": {"preview_model": {"model": model, "materials": []}}}
-    with tempfile.TemporaryFile() as out:
+    out = tempfile.NamedTemporaryFile(prefix="shared-dof-lone-", suffix=".json", delete=False)
+    with out:
         process = subprocess.Popen([runner, "solve", "--explicit-local-private-intent", "--input", "-", "--solver-mode", mode],
                                    stdin=subprocess.PIPE, stdout=out, stderr=subprocess.DEVNULL)
         process.stdin.write(json.dumps(request).encode())
@@ -247,10 +249,51 @@ def _solve(runner: str, model, mode: str) -> bytes:
             if killed:
                 process.kill()
         process.wait()
-        if killed:
-            return killed
-        out.seek(0)
-        return out.read()
+    if killed:
+        os.unlink(out.name)
+        return killed
+    return Path(out.name)
+
+
+PARSE_LIMIT = 300 * 2**20
+
+
+def _digest(path: Path) -> str:
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 22), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def _same(left, right) -> bool:
+    """Two replies compared as files: by size and streaming digest; below the parse bound, by
+    content (everything but the producer's own build identity) where the bytes differ."""
+    if isinstance(left, bytes) or isinstance(right, bytes):
+        return left == right
+    if left.stat().st_size == right.stat().st_size and _digest(left) == _digest(right):
+        return True
+    if max(left.stat().st_size, right.stat().st_size) > PARSE_LIMIT:
+        return False
+    return _content(left.read_bytes()) == _content(right.read_bytes())
+
+
+def _status(reply):
+    """`_standing` of a reply file; above the parse bound only the first status is read."""
+    if isinstance(reply, bytes):
+        return "KILLED", []
+    if reply.stat().st_size > PARSE_LIMIT:
+        with open(reply, "rb") as f:
+            head = f.read(1 << 20).decode(errors="replace")
+        at = head.find('"mechanics": "')
+        return (head[at + 14:head.find('"', at + 14)] if at >= 0 else "UNREAD_LARGE"), []
+    return _standing(reply.read_bytes())
+
+
+def _drop(*replies):
+    for reply in replies:
+        if isinstance(reply, Path):
+            reply.unlink(missing_ok=True)
 
 
 def _content(raw: bytes):
@@ -290,24 +333,29 @@ def _compare(item):
     if row["kind"] == "shared nonlinear pair":
         return row
     base = _solve(BASE, model, MODES[0])
-    if _standing(base)[0] != "MECHANICS_SOLVED" and model.get("schema_version") != "0.9.0":
+    if _status(base)[0] != "MECHANICS_SOLVED" and model.get("schema_version") != "0.9.0":
         upgraded = dict(model, schema_version="0.9.0")
         upgraded_base = _solve(BASE, upgraded, MODES[0])
-        if _standing(upgraded_base)[0] == "MECHANICS_SOLVED":
+        if _status(upgraded_base)[0] == "MECHANICS_SOLVED":
+            _drop(base)
             model, base, row["reauthored"] = upgraded, upgraded_base, True
+        else:
+            _drop(upgraded_base)
     row["differing"], row["killed"], solved = [], [], False
+    refused = _status(base)
     for mode in MODES:
         left = base if mode == MODES[0] else _solve(BASE, model, mode)
         right = _solve(HEAD, model, mode)
-        for side, raw in (("base", left), ("head", right)):
-            if raw.startswith(b"KILLED"):
-                row["killed"].append(f"{side} {mode}: {raw.decode()}")
-        if left != right and _content(left) != _content(right):
+        for side, reply in (("base", left), ("head", right)):
+            if isinstance(reply, bytes):
+                row["killed"].append(f"{side} {mode}: {reply.decode()}")
+        if not _same(left, right):
             row["differing"].append(mode)
-        solved |= "MECHANICS_SOLVED" in (_standing(left)[0], _standing(right)[0])
+        solved |= "MECHANICS_SOLVED" in (_status(left)[0], _status(right)[0])
+        _drop(left, right)
     row["solved"] = solved
     if not solved:
-        row["refused"] = _standing(base)
+        row["refused"] = refused
     return row
 
 
