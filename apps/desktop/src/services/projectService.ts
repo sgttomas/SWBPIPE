@@ -45,6 +45,12 @@ function storeBrowserProject(stored: LocalProjectEnvelope): LocalProjectEnvelope
   return cloneEnvelope(stored);
 }
 
+/** The browser preview's store lives in the page: a project saved there has no other copy, and a
+ * reload discards it. The page asks before unloading while it holds one (`workspaceSession.ts`). */
+export function browserPreviewStoreHoldsProjects(): boolean {
+  return browserPreviewStore.size > 0;
+}
+
 function browserProjectsByRecency(): BrowserStoredProject[] {
   return [...browserPreviewStore.values()].sort((a, b) => b.writeSequence - a.writeSequence);
 }

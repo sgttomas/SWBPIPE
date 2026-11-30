@@ -76,8 +76,10 @@ function workspace() {
     cargo.envs.push(env);
     const merged = { ...cargo.inherited, ...env };
     const target = cargo.mode === "elsewhere" ? path.join(root, "elsewhere") : merged.CARGO_TARGET_DIR;
-    const exe = path.join(target, "debug", "app");
-    const intermediate = path.join(merged.CARGO_BUILD_BUILD_DIR ?? target, "debug", "deps", "app-intermediate");
+    // As cargo does: a command with --release builds, and cleans, the release profile's folder only.
+    const profile = command.includes("--release") ? "release" : "debug";
+    const exe = path.join(target, profile, "app");
+    const intermediate = path.join(merged.CARGO_BUILD_BUILD_DIR ?? target, profile, "deps", "app-intermediate");
     if (command[1] === "clean") {
       rmSync(exe, { force: true });
       rmSync(`${exe}.d`, { force: true });
@@ -93,7 +95,7 @@ function workspace() {
     const fresh = existsSync(exe) && existsSync(`${exe}.d`) && [main, dist].every((input) => statSync(input).mtimeMs <= statSync(`${exe}.d`).mtimeMs);
     if (!fresh) {
       writeFileSync(exe, `binary ${read("apps/desktop/src-tauri/src/main.rs")} ${read("apps/desktop/dist/index.html")}`);
-      writeFileSync(`${exe}.d`, `${exe}: ${main} ${root}/core/lib/src/lib.rs ${root}/fixtures/schema.json ${tauriDir}/../dist/index.html ${target}/debug/build/out.rs\n`);
+      writeFileSync(`${exe}.d`, `${exe}: ${main} ${root}/core/lib/src/lib.rs ${root}/fixtures/schema.json ${tauriDir}/../dist/index.html ${target}/${profile}/build/out.rs\n`);
     }
     if (cargo.mode === "touch-dist") write("apps/desktop/dist/index.html", "rebuilt meanwhile\n");
     const artifact = { reason: "compiler-artifact", manifest_path: path.join(tauriDir, "Cargo.toml"), target: { name: "app", kind: ["bin"] }, executable: exe, fresh };
@@ -157,6 +159,35 @@ test("the binding record names the engines, frontend, dist/, app sources, build 
     const skipped = w.take();
     assert.deepEqual(skipped.calls, []);
     assert.match(skipped.logs.join("\n"), /--skip-build applies/);
+  } finally {
+    w.cleanup();
+  }
+});
+
+test("a release build cleans and reads its dep-info in the release profile, so a kept-time edit is rebuilt; the debug build is unchanged", async () => {
+  const w = workspace();
+  const RELEASE = { ...BUILD, command: ["cargo", "build", "--release", ...BUILD.command.slice(2)] };
+  const commands = [];
+  const runCargo = (command, env) => { commands.push(command); return w.runCargo(command, env); };
+  try {
+    const app = await w.prepare(false, { build: RELEASE, runCargo });
+    assert.equal(app.binary, path.join(w.tauriDir, "target/release/app"));
+    const cleans = commands.filter((command) => command[1] === "clean");
+    assert.ok(cleans.length > 0 && cleans.every((command) => command.includes("--release")), "every clean of a release build is a release clean");
+    w.take();
+    // The release dep-info is known before the build: no second build for a compile read.
+    commands.length = 0;
+    const main = path.join(w.tauriDir, "src/main.rs");
+    const old = statSync(main);
+    writeFileSync(main, "fn main() { released() }\n");
+    utimesSync(main, old.atime, old.mtime);
+    await w.prepare(true, { build: RELEASE, runCargo });
+    assert.deepEqual(w.take().calls, ["cargo clean app,lib", "cargo build"]);
+    assert.match(w.read("apps/desktop/src-tauri/target/release/app"), /released\(\)/);
+    // The default debug build cleans without --release, as before.
+    commands.length = 0;
+    await w.prepare(false, { runCargo });
+    assert.ok(commands.filter((command) => command[1] === "clean").every((command) => !command.includes("--release")));
   } finally {
     w.cleanup();
   }

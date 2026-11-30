@@ -18,6 +18,7 @@ vi.mock("@tauri-apps/api/core", async () => ({ invoke: (await import("../../test
 import { createSolveJobTransport, nativeMechanicsReplayPair } from "../../test/nativeMechanicsReplay";
 import { createNativePersistenceFake } from "../../test/nativePersistenceFake";
 import { NATIVE_SAVE_PROJECT_COMMAND } from "../../services/nativePersistence";
+import { computeProjectEnvelopeHash } from "../../services/hashService";
 import { getLocalStorageCapability } from "../../services/projectService";
 import { loadDesignKnowledge, resetSessionResultCustodyForTests } from "../../services/previewService";
 import { ProjectStorageAuditPanel, STORED_RUN_NOT_OPENED } from "../project-storage/ProjectStorageAuditPanel";
@@ -79,7 +80,13 @@ async function session() {
       case "list_model_states": return [];
       case "list_analysis_runs": return [];
       case "open_local_project_in_native_custody": return structuredClone(native.opened);
-      case "create_local_project": return envelopeOf({ model: args.model, mechanics_result: args.mechanicsResult, analysis_run: args.analysisRun, model_hash: args.modelHash }, "Created local SQLite project snapshot without external file copies.");
+      // A create's reply as a correct store gives it: its envelope hash computed over what was written (round four, B:
+      // New Blank takes up only a verified reply).
+      case "create_local_project": {
+        const created = envelopeOf({ model: args.model, mechanics_result: args.mechanicsResult, analysis_run: args.analysisRun, model_hash: args.modelHash }, "Created local SQLite project snapshot without external file copies.");
+        return computeProjectEnvelopeHash({ model: created.model, editor_intents: [], proposal: null, selected_review_target: null, mechanics_result: created.mechanics_result, analysis_run: created.analysis_run, model_hash: created.model_hash })
+          .then((hash) => ({ ...created, project_envelope_hash: hash }));
+      }
       case NATIVE_SAVE_PROJECT_COMMAND: return fake.invoke(command, args);
     }
     return transport.invoke(command, args, options);

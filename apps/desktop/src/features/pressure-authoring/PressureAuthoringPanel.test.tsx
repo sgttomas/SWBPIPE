@@ -7,6 +7,7 @@ import type { PreviewModel, EditorOperationIntent } from "../../types";
 import fixture from "../../../../../fixtures/model_operations/exact_pressure_authoring_model.json";
 vi.mock("../../services/hashService", () => ({ canonicalJsonString: vi.fn(async (value: unknown) => JSON.stringify(value)) }));
 import { canonicalJsonString } from "../../services/hashService";
+import { createHandOvers, HandOverContext } from "../workspace/handOvers";
 afterEach(cleanup);
 // B7b: the fixture is the current exact-contract document (0.9.0, 3.0.0/exact_pressure_v3
 // with an explicit euler_bernoulli selection); a pressure-free document is the same 0.8.0
@@ -484,13 +485,18 @@ describe("the shear change and activation batch", () => {
     expect(screen.getByRole("button", { name: "Queue pressure profile" })).toBeEnabled();
   });
 
-  it("submits nothing after unmount, or once the preparation epoch moved, while the batch was formed", async () => {
+  it("submits nothing after unmount with its document replaced, or once the preparation epoch moved, while the batch was formed", async () => {
     const onQueueBatch = vi.fn(async () => true);
     const model = stated();
-    const view = render(<PressureAuthoringPanel {...props(model, onQueueBatch)} />);
+    // DEL-07-11 repair d: a closed form's batch is refused where the form cannot tell that it still stands (its
+    // document replaced); the session's project generation moves when the form unmounts.
+    let generation = 0;
+    const session = createHandOvers(() => false, () => {}, () => generation, () => model);
+    const view = render(<HandOverContext.Provider value={session}><PressureAuthoringPanel {...props(model, onQueueBatch)} /></HandOverContext.Provider>);
     pick();
     press();
     view.unmount();
+    generation += 1;
     await act(async () => { release(); });
     expect(onQueueBatch).not.toHaveBeenCalled();
     // The epoch moves before the batch is formed: refused, and said.

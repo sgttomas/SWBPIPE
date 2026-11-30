@@ -58,7 +58,7 @@ import { evaluateModelDocumentLocal } from "../../services/projectService";
 import { RETIRED_PROJECT_RUNS_NOTE } from "../../services/modelSchemaVersion";
 import type { LocalProjectSummary, ModelHashEvidence, PreviewModel, ProjectEnvelopeHashEvidence } from "../../types";
 import { buildModelIndex } from "../workspace/modelIndex";
-import { unsavedChangesRefusal, type UnsavedChangesOutcome, type UnsavedChangesRequest } from "../project-storage/unsavedChangesGuard";
+import { enteredWhileAskedRefusal, unsavedChangesRefusal, workEnteredRefusal, type UnappliedWork, type UnsavedChangesDecision, type UnsavedChangesRequest, type WorkStake } from "../project-storage/unsavedChangesGuard";
 
 export type ModelStateHistoryDeps = {
   /** The session's model as rendered, and the one it holds now. */
@@ -69,8 +69,17 @@ export type ModelStateHistoryDeps = {
   /** The stored project this session is, at the envelope hash it last opened or wrote. */
   storedBaseRef: MutableRefObject<{ projectId: string; value: string | null } | null>;
   /** The session's unsaved-changes guard (`unsavedChangesGuard.ts`). */
-  confirmReplacingEdits: (request: UnsavedChangesRequest) => Promise<UnsavedChangesOutcome>;
-  acquireProjectOperation: () => symbol | null;
+  confirmReplacingEdits: (request: UnsavedChangesRequest) => Promise<UnsavedChangesDecision>;
+  /** Whether work has been entered since the person decided (`stake`). */
+  enteredSince?: (stake: WorkStake) => boolean;
+  /** Repair e: once a change held while the question was open has been handed over, whether it was added. */
+  heldSettled?: (held: readonly number[]) => Promise<boolean | null>;
+  /** What a Cancel keeps, for its sentence. */
+  keptWork?: () => { edited: boolean; unapplied: UnappliedWork };
+  /** Resolves once the session has rendered what has just changed: a refusal's sentence is composed then (rule b). */
+  afterRender?: () => Promise<void>;
+  /** Takes the session's project operation as kind "history", so the quit question names it (D F6). */
+  acquireProjectOperation: (kind: "history") => symbol | null;
   releaseProjectOperation: (owner: symbol) => void;
   /** Save Local Project's flow, with its replace prompt: the save that landed,
    * or null. "Save as a new project" lands under a new project id. */
@@ -119,7 +128,42 @@ export type ProjectBinding = {
 
 /** A Save Local Project that landed: the stored project, its new base and the
  * document it stored (after "Save as a new project", the renamed working model). */
-export type LandedProjectSave = { projectId: string; base: string | null; model: PreviewModel };
+/** A Save Local Project that landed. `verified`: the store's reply was verified for everything the
+ * save was to keep (the model's edits and the queued changes' records), so the session's saved basis
+ * moved to it; an unverified save leaves that work at stake. */
+/** A Save Local Project that landed: `written` is the registrations its write carried (C4/C5), `withdrawn`
+ * the labels of the batches a copy withdrew, `adopted` whether a copy was adopted (absent for a save in place). */
+/** `unverifiable`: the write returned a reply that could not be verified (another model or project, or unreadable):
+ * the store may hold the write, so nothing says it was not saved; it could not be confirmed. */
+export type LandedProjectSave = { projectId: string; base: string | null; model: PreviewModel; verified: boolean; written?: ReadonlySet<string>; withdrawn?: readonly string[]; adopted?: boolean; unverifiable?: boolean;
+  /** C (round four): a copy written and not taken up, named by the id it asked for, with what happened. */
+  notTakenUp?: { name: string; id: string; why: "unconfirmed" | "entered" | "changed" } };
+
+/** The prerequisite save landed but did not leave a confirmed stored copy (its reply did not verify). */
+export const PREREQUISITE_SAVE_UNCONFIRMED_STATE = "The model state was not saved: the save of the local project could not be confirmed, so this window holds no confirmed stored copy to save it in.";
+export const PREREQUISITE_SAVE_UNCONFIRMED_RUN = "The run was not recorded: the save of the local project could not be confirmed, so this window holds no confirmed stored copy to record it in.";
+
+/** C (round four): why a copy was not taken up, in the one classification's words; the save's continuation and the two
+ * sentences below read them from the landed save's record (`notTakenUp.why`). */
+export const COPY_NOT_TAKEN_UP_WHY = {
+  unconfirmed: "its reply could not be verified",
+  entered: "work was entered while it was written",
+  changed: "the working model changed while it was written"
+} as const;
+/** Words follow state (rule b, reader H's H-F3): the prerequisite save's copy, not taken up by this window, said from the
+ * classification's record: "sent" where its reply was not verified, "wrote" (with what happened) where it was. */
+export function copyNotTakenUpSentence(kind: "state" | "run" | "handoff", notTakenUp: LandedProjectSave["notTakenUp"]): string {
+  const why = notTakenUp?.why ?? "unconfirmed";
+  const named = notTakenUp ? `, "${notTakenUp.name}" (${notTakenUp.id})` : "";
+  const what = why === "unconfirmed"
+    ? `the save sent a new project${named}, and ${COPY_NOT_TAKEN_UP_WHY.unconfirmed}, so this window did not take it up`
+    : `the save wrote a new project${named}, and this window did not take it up: ${COPY_NOT_TAKEN_UP_WHY[why]}`;
+  // The hand off's prerequisite save (reader K's note): its refusal opens "Save handoff refused: ", so the clause is bare.
+  if (kind === "handoff") return `${what}; the working model's project still has no stored copy, and no basis state and no package were saved.`;
+  return kind === "state"
+    ? `Not saved: ${what}; the working model's project still has no stored copy, and the model state was not saved.`
+    : `Not recorded: ${what}; the solved project still has no stored copy, and the run was not recorded.`;
+}
 
 export type SaveModelStateForm = { labels: StateLabels; kind: ModelStateKind };
 
@@ -354,7 +398,7 @@ export function useModelStateHistory(deps: ModelStateHistoryDeps) {
   const recordRunStateKnown = Boolean(solvedHash && states && recordable.run && statesProjectId === recordable.run.result.model_ref);
 
   function begin(): symbol | null {
-    const owner = depsRef.current.acquireProjectOperation();
+    const owner = depsRef.current.acquireProjectOperation("history");
     if (!owner) {
       setHistoryMessage("Another project operation is in progress; try again when it finishes.");
       setHistoryOperation("busy");
@@ -402,6 +446,12 @@ export function useModelStateHistory(deps: ModelStateHistoryDeps) {
         setHistoryOperation("save_state_needs_project");
         return false;
       }
+      // A copy written and not taken up by this window (C3): the working model's project has no stored copy.
+      if (landed.adopted === false) {
+        setHistoryMessage(copyNotTakenUpSentence("state", landed.notTakenUp));
+        setHistoryOperation("save_state_copy_not_adopted");
+        return false;
+      }
       if (depsRef.current.currentModel.current !== landed.model) {
         setHistoryMessage("Not saved: the working model changed while the local project was saved, so the model state was not saved.");
         setHistoryOperation("save_state_superseded");
@@ -414,7 +464,8 @@ export function useModelStateHistory(deps: ModelStateHistoryDeps) {
       requestModel = landed.model;
       requestProjectId = landed.projectId;
       if (!isStoredProject()) {
-        setHistoryMessage("Not saved: the local project was not saved, so the model state was not saved.");
+        // The save landed (it returned) but left no confirmed base: it is not said "not saved" (repair e).
+        setHistoryMessage(PREREQUISITE_SAVE_UNCONFIRMED_STATE);
         setHistoryOperation("save_state_needs_project");
         return false;
       }
@@ -467,12 +518,18 @@ export function useModelStateHistory(deps: ModelStateHistoryDeps) {
     // Captured before the guard, whose "Save first" may move the session to a
     // copy's project id ("Save as a new project").
     const binding = depsRef.current.captureProjectBinding();
-    const guarded = await depsRef.current.confirmReplacingEdits({
+    const { outcome: guarded, stake, detail, opened, held } = await depsRef.current.confirmReplacingEdits({
       action: `Opening the saved state ${modelStateDescription(state)}`, verb: "open it"
     });
     if (guarded !== "proceed") {
-      setHistoryMessage(unsavedChangesRefusal(guarded, "Not opened"));
+      await depsRef.current.afterRender?.();
+      const said = unsavedChangesRefusal(guarded, "Not opened", depsRef.current.keptWork?.(), detail, opened);
+      setHistoryMessage(said);
       setHistoryOperation("open_state_cancelled");
+      // Repair e: a held change is said as waiting until handed over, then as added or not (while still the message).
+      if (guarded === "entered-while-asked") void depsRef.current.heldSettled?.(held ?? []).then((added) => {
+        if (added !== null) setHistoryMessage((current) => current === said ? enteredWhileAskedRefusal("Not opened", added ? "added" : "not-added") : current);
+      });
       return false;
     }
     const owner = begin();
@@ -503,6 +560,12 @@ export function useModelStateHistory(deps: ModelStateHistoryDeps) {
         throw new Error("MODEL-STATE-INTEGRITY: the opened snapshot is not of the saved state's project, so it is not opened.");
       }
       buildModelIndex(opened.model, 0, 0);
+      // Work entered while the state was read (a queued change, a run sheet value) is not given up for it.
+      if (depsRef.current.enteredSince?.(stake)) {
+        setHistoryMessage(workEnteredRefusal("Not opened", "the state was being read"));
+        setHistoryOperation("open_state_superseded");
+        return false;
+      }
       if (!unchanged()) {
         setHistoryMessage("Not opened: the session changed while the state was read; the working model was kept.");
         setHistoryOperation("open_state_superseded");
@@ -615,6 +678,12 @@ export function useModelStateHistory(deps: ModelStateHistoryDeps) {
         setHistoryOperation("record_run_needs_project");
         return false;
       }
+      // A copy written and not taken up by this window (C3): the solved project has no stored copy.
+      if (landed.adopted === false) {
+        setHistoryMessage(copyNotTakenUpSentence("run", landed.notTakenUp));
+        setHistoryOperation("record_run_copy_not_adopted");
+        return false;
+      }
       // The recording follows the save that landed. After "Save as a new project"
       // the stored project is the renamed model's, not the solved model's.
       if (landed.projectId !== runProjectId) {
@@ -623,7 +692,8 @@ export function useModelStateHistory(deps: ModelStateHistoryDeps) {
         return false;
       }
       if (!isStoredProject()) {
-        setHistoryMessage("Not recorded: the local project was not saved, so the run was not recorded.");
+        // The save landed (it returned) but left no confirmed base: it is not said "not saved" (repair e).
+        setHistoryMessage(PREREQUISITE_SAVE_UNCONFIRMED_RUN);
         setHistoryOperation("record_run_needs_project");
         return false;
       }

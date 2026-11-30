@@ -15,6 +15,8 @@ export type ReplaceProjectPromptState = {
   stale: boolean;
   /** A further sentence the prompt shows after its description (absent: none). */
   note?: string;
+  /** Queued batches Save as a new project would withdraw (generated plans bound to this model). */
+  saveAsNewWithdraws?: readonly string[];
   /** Where focus was when the prompt opened; it returns there on close. */
   opener: HTMLElement | null;
   choose: (choice: ReplaceProjectChoice) => void;

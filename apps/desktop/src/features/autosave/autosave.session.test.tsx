@@ -160,7 +160,8 @@ describe("a quit while the recovery offer is open", () => {
     await editedNativeSession([[await recoveredRecord()]]);
     await screen.findByTestId("autosave-recovery-prompt");
     act(() => { window.dispatchEvent(new CustomEvent("openpipestress-native-close-request", { detail: { requestId: 31, attempt: 1, kind: "quit" } })); });
-    await waitFor(() => expect(called("resolve_close_request").map(([, args]) => args)).toEqual([{ requestId: 31, proceed: false }]));
+    // The answer follows the close request's acknowledgement, a host round trip (PR 644: 5 s, as the guard family's waits).
+    await waitFor(() => expect(called("resolve_close_request").map(([, args]) => args)).toEqual([{ requestId: 31, proceed: false }]), { timeout: 5_000 });
     expect(projectMessage()).toHaveTextContent("Not quit: a dialog is open. Finish or cancel it first; nothing was closed.");
     expect(screen.getByTestId("autosave-recovery-prompt")).toBeInTheDocument();
     expect(screen.queryByTestId("unsaved-changes-prompt")).toBeNull();
@@ -220,7 +221,8 @@ describe("Save Local Project to backup connecting path", () => {
     }) });
     act(() => { window.dispatchEvent(new CustomEvent("openpipestress-native-menu-command", { detail: "file.save-local" })); });
     await waitFor(() => expect(called("save_local_project")).toHaveLength(1));
-    await waitFor(() => expect(projectMessage()).toHaveTextContent("Unverified invented response"));
+    // C (round four): a reply whose hashes do not verify is never said as saved.
+    await waitFor(() => expect(projectMessage()).toHaveTextContent("The save's reply could not be verified: PROJECT-PERSISTENCE-RESPONSE-INTEGRITY: the reply's hashes do not match what was written. The store may hold this write; the next save asks before anything is replaced."));
     expect(called("write_project_backup")).toHaveLength(0);
     expect(screen.getByTestId("project-edited")).toHaveTextContent("Edited");
   });

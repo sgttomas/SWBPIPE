@@ -14,7 +14,7 @@ import {
 } from "./runSheetModel";
 import type { DisplayQuantityRequest } from "../../../services/displayQuantityService";
 import {
-  blankRow, currentEntry, editedNotApplied, shownValues,
+  blankRow, currentEntry, editedNotApplied, shownValues, showsEnteredValue,
   type OwnedRef, type RecordLookup, type RowReconciliation, type RowStatus, type RowValues, type RunSheetState, type SheetRow, type SubmittedBatch,
 } from "./runSheetLedger";
 
@@ -360,8 +360,8 @@ function displayIncrements(stored: Vec3, storedUnit: string, sheetUnit: string, 
   return out.length === 3 ? { value: { x: out[0], y: out[1], z: out[2] }, unit: sheetUnit } : { value: stored, unit: storedUnit };
 }
 
-const hasValues = (row: ViewRow) => Object.values(shownLike(row)).some((value) => value !== undefined && value !== "");
-const shownLike = (row: ViewRow) => ({ ...row.sheetRow.restored, ...row.sheetRow.edits }) as Record<string, unknown>;
+// A draft row is one that shows an entered value (the rule the unsaved-changes guard reads too).
+const hasValues = (row: ViewRow) => showsEnteredValue({ ...row.sheetRow.restored, ...row.sheetRow.edits });
 
 /** The ids a row's operations leave in the model, typed. */
 export function ownedRefsOf(row: ResolvedRunSheetRow, ownedIds: readonly string[]): OwnedRef[] {
