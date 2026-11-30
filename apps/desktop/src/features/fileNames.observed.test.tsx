@@ -456,8 +456,9 @@ describe("the names the panels show for the known project", () => {
       ["stressNeutralRows"],
       {
         prepare: async (container) => {
-          // The panel shows the link only after it has built and validated the whole package. On a loaded hosted
-          // shard that has taken longer than the default one second (the full run of main at 7b21df27ed).
+          // The panel shows the link only after it has built and validated the whole package. In the full run of
+          // main at 7b21df27ed the link was absent when the default one-second wait ended, on a shard where the
+          // panel's own single-build tests took 0.9 to 1.6 seconds. A panel that never shows it still fails.
           await waitFor(() => expect(container.querySelector('span[aria-disabled="true"][download][data-testid="stress-neutral-csv-link"]')).not.toBeNull(), { timeout: 20_000 });
         },
         allowedExceptions: ["openpipestress-preview-stress-neutral-"],
