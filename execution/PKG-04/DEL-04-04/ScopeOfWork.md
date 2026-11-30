@@ -38,7 +38,7 @@ It serves SOW-012 under OBJ-003 (`execution/_Decomposition/SOFTWARE_DECOMP.md`, 
 - DEL-04-06 owns the diagnostic records a non-convergence is reported with.
 - DEL-08-04 owns the export vocabulary for state codes, counts and flags.
 
-What the admissibility confirmation requires is this deliverable's state law (REQ-013).
+What the admissibility confirmation requires is this deliverable's state law (REQ-013). The same law, with the friction law, is checked on every published case by a statement of it written apart from this classifier (DEL-04-07/REQ-014); this scope's statement governs both.
 
 ## Completion and Reliance Basis — Epistemology
 
