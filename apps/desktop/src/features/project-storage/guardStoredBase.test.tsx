@@ -51,16 +51,19 @@ export function storedBaseRecords(file: string, text: string): Found[] {
     const fn = namedEnclosing(call);
     const line = source.getLineAndCharacterOfPosition(call.getStart()).line + 1;
     const site = `${fn?.name?.text ?? "(module)"}:${line}`;
-    // Guarded by a verified reply: inside `if (<…verified…>)`, or after `if (!verified…) … return` in the same function.
-    for (let at: ts.Node | undefined = call.parent; at && at !== fn; at = at.parent) {
-      if (ts.isIfStatement(at) && /\bverified\w*/.test(at.expression.getText()) && at.thenStatement.getStart() <= call.getStart() && call.getEnd() <= at.thenStatement.getEnd()) return { site, guard: "verified reply" };
-    }
     const bodyText = fn?.body?.getText() ?? "";
     const before = bodyText.slice(0, call.getStart() - (fn?.body?.getStart() ?? 0));
-    if (/if \(!verified\w+\) \{[\s\S]*?return;\s*\}/.test(before)) return { site, guard: "verified reply" };
-    // The open records the revision it read and adopted (what the store handed over), not a write's reply.
+    // The open records the revision it read and adopted (what the store handed over), not a write's reply: there is no
+    // write of this window's to confirm.
     if (/await openStoredProject\(/.test(before) && call.arguments[0]?.getText() === "opened") return { site, guard: "the revision read and adopted" };
-    return { site, guard: "none" };
+    // A site that follows a write records only from a reply of this write (readers G and G2): the recording call's own
+    // condition, the if whose branch it is, calls `replyIsOfThisWrite(` (reader H's H-N2: not a test somewhere earlier).
+    let own: ts.IfStatement | null = null;
+    for (let at: ts.Node | undefined = call.parent; at && at !== fn; at = at.parent) {
+      if (ts.isIfStatement(at) && at.thenStatement.getStart() <= call.getStart() && call.getEnd() <= at.thenStatement.getEnd()) { own = at; break; }
+    }
+    const condition = own?.expression.getText() ?? "";
+    return { site, guard: /\breplyIsOfThisWrite\(/.test(condition) ? "a reply of this write" : /\bverified\w*/.test(condition) ? "verified, not of this write" : "none" };
   });
 }
 export function dispatchesWithoutHashRefusal(file: string, text: string): string[] {
@@ -73,21 +76,22 @@ export function dispatchesWithoutHashRefusal(file: string, text: string): string
   });
 }
 
-describe("B: the stored base is recorded only from a verified reply, and no save or create is dispatched on an empty hash", () => {
+describe("B: the stored base is recorded only from a reply of this write, and no save or create is dispatched on an empty hash", () => {
   const file = "features/workspace/workspaceSession.ts";
   const session = readFileSync(resolve(__dirname, "../workspace/workspaceSession.ts"), "utf8");
-  it("every site that records a stored base is guarded by its verified reply (the open: the revision it read)", () => {
+  it("every site that records a stored base after a write is guarded, in its own condition, by a reply of this write (the open: the revision it read)", () => {
     const records = storedBaseRecords(file, session);
     expect(records.map((record) => record.site.replace(/:\d+$/, "")).sort()).toEqual(["createBlankProjectFrom", "createProject", "handleOpenProject", "saveProject"]);
-    expect(records.filter((record) => record.guard === "none")).toEqual([]);
+    expect(records.filter((record) => record.guard !== "a reply of this write" && record.guard !== "the revision read and adopted")).toEqual([]);
     expect(records.filter((record) => record.guard === "the revision read and adopted").map((record) => record.site.replace(/:\d+$/, ""))).toEqual(["handleOpenProject"]);
   });
   it("every dispatch of a save or create refuses an empty hash before it", () => {
     expect(dispatchesWithoutHashRefusal(file, session)).toEqual([]);
   });
-  it("finds a recording site added without the guard, and a dispatch added without the refusal (the scan's own check)", () => {
-    const added = session + "\nasync function addedRecorder(envelope: LocalProjectEnvelope) { await Promise.resolve(); recordStoredBase(envelope); }\nasync function addedDispatch(model: PreviewModel) { await createLocalProject(model, [], null, null, null, null, null, null); }\n";
-    expect(storedBaseRecords(file, added).filter((record) => record.guard === "none").map((record) => record.site.replace(/:\d+$/, ""))).toEqual(["addedRecorder"]);
+  it("finds a recording site added without the guard, with a verified guard only, or with the helper only earlier in its function, and a dispatch added without the refusal (the scan's own check)", () => {
+    const added = session + "\nasync function addedRecorder(envelope: LocalProjectEnvelope) { await Promise.resolve(); recordStoredBase(envelope); }\nasync function addedVerifiedOnly(envelope: LocalProjectEnvelope, verifiedResponse: boolean) { await Promise.resolve(); if (verifiedResponse) recordStoredBase(envelope); }\nasync function addedHelperEarlier(envelope: LocalProjectEnvelope, verifiedResponse: boolean) { const ok = replyIsOfThisWrite(envelope, null, verifiedResponse, true); await Promise.resolve(); if (ok) recordStoredBase(envelope); }\nasync function addedDispatch(model: PreviewModel) { await createLocalProject(model, [], null, null, null, null, null, null); }\n";
+    expect(storedBaseRecords(file, added).filter((record) => record.guard === "none").map((record) => record.site.replace(/:\d+$/, "")).sort()).toEqual(["addedHelperEarlier", "addedRecorder"]);
+    expect(storedBaseRecords(file, added).filter((record) => record.guard === "verified, not of this write").map((record) => record.site.replace(/:\d+$/, ""))).toEqual(["addedVerifiedOnly"]);
     expect(dispatchesWithoutHashRefusal(file, added)).toEqual(["createLocalProject in addedDispatch"]);
   });
 });

@@ -143,9 +143,25 @@ export type LandedProjectSave = { projectId: string; base: string | null; model:
 export const PREREQUISITE_SAVE_UNCONFIRMED_STATE = "The model state was not saved: the save of the local project could not be confirmed, so this window holds no confirmed stored copy to save it in.";
 export const PREREQUISITE_SAVE_UNCONFIRMED_RUN = "The run was not recorded: the save of the local project could not be confirmed, so this window holds no confirmed stored copy to record it in.";
 
-/** Words follow state (rule b): the prerequisite save wrote a copy that this window did not take up. */
-export const COPY_NOT_ADOPTED_STATE = "Not saved: the save wrote a new project that this window did not take up (the Project page says why), so the working model's project still has no stored copy and the model state was not saved.";
-export const COPY_NOT_ADOPTED_RUN = "Not recorded: the save wrote a new project that this window did not take up (the Project page says why), so the solved project still has no stored copy and the run was not recorded.";
+/** C (round four): why a copy was not taken up, in the one classification's words; the save's continuation and the two
+ * sentences below read them from the landed save's record (`notTakenUp.why`). */
+export const COPY_NOT_TAKEN_UP_WHY = {
+  unconfirmed: "its reply could not be verified",
+  entered: "work was entered while it was written",
+  changed: "the working model changed while it was written"
+} as const;
+/** Words follow state (rule b, reader H's H-F3): the prerequisite save's copy, not taken up by this window, said from the
+ * classification's record: "sent" where its reply was not verified, "wrote" (with what happened) where it was. */
+export function copyNotTakenUpSentence(kind: "state" | "run", notTakenUp: LandedProjectSave["notTakenUp"]): string {
+  const why = notTakenUp?.why ?? "unconfirmed";
+  const named = notTakenUp ? `, "${notTakenUp.name}" (${notTakenUp.id})` : "";
+  const what = why === "unconfirmed"
+    ? `the save sent a new project${named}, and ${COPY_NOT_TAKEN_UP_WHY.unconfirmed}, so this window did not take it up`
+    : `the save wrote a new project${named}, and this window did not take it up: ${COPY_NOT_TAKEN_UP_WHY[why]}`;
+  return kind === "state"
+    ? `Not saved: ${what}; the working model's project still has no stored copy, and the model state was not saved.`
+    : `Not recorded: ${what}; the solved project still has no stored copy, and the run was not recorded.`;
+}
 
 export type SaveModelStateForm = { labels: StateLabels; kind: ModelStateKind };
 
@@ -430,7 +446,7 @@ export function useModelStateHistory(deps: ModelStateHistoryDeps) {
       }
       // A copy written and not taken up by this window (C3): the working model's project has no stored copy.
       if (landed.adopted === false) {
-        setHistoryMessage(COPY_NOT_ADOPTED_STATE);
+        setHistoryMessage(copyNotTakenUpSentence("state", landed.notTakenUp));
         setHistoryOperation("save_state_copy_not_adopted");
         return false;
       }
@@ -662,7 +678,7 @@ export function useModelStateHistory(deps: ModelStateHistoryDeps) {
       }
       // A copy written and not taken up by this window (C3): the solved project has no stored copy.
       if (landed.adopted === false) {
-        setHistoryMessage(COPY_NOT_ADOPTED_RUN);
+        setHistoryMessage(copyNotTakenUpSentence("run", landed.notTakenUp));
         setHistoryOperation("record_run_copy_not_adopted");
         return false;
       }

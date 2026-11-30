@@ -151,6 +151,7 @@ checks:
 - apps/desktop/src/features/project-storage/guardWords.test.tsx
 - apps/desktop/src/features/project-storage/guardDirectApply.test.tsx
 - apps/desktop/src/features/project-storage/guardWriteEndings.test.tsx
+- apps/desktop/src/features/project-storage/guardNativeReply.test.tsx
 - apps/desktop/src/features/workspace/handOvers.test.tsx
 - apps/desktop/src/features/workspace/guardHandOverScan.test.ts
 - apps/desktop/src/features/workspace/storedRecordRequeue.test.ts

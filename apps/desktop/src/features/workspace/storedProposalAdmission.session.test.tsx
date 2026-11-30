@@ -516,6 +516,29 @@ describe("a kept save of a reopened saved run on the browser preview's store (is
   });
 });
 
+describe("a reopened saved run's unchanged plain re-save on the browser preview's store keeps its base (PR 644, the reply of this write)", () => {
+  it("sends the history's stored claim, the store holds and returns it, so the reply is of this write: the next save names that claim as its base and goes ahead", async () => {
+    const { result } = await readySession();
+    const model = await storedWithRun(result.current.model.model!, "project:pr644-reopened-plain", null, "valid");
+    const stored = (await openLocalProject(model.project.id))!.project_envelope_hash!;
+    await act(async () => { await result.current.project.handleOpenProject(model.project.id); });
+    expect(result.current.results.historicalRun?.designation).toBe("historical_saved_run");
+    const sent: Array<{ claim: string | null; base: string | null }> = [];
+    const real = projectService.saveLocalProject;
+    vi.spyOn(projectService, "saveLocalProject").mockImplementation((...args) => {
+      sent.push({ claim: args[7]?.value ?? null, base: args[9] ?? null });
+      return real(...args);
+    });
+    await act(async () => { await result.current.project.handleSaveProject(); });
+    expect(result.current.project.projectOperation).toBe("save");
+    await act(async () => { await result.current.project.handleSaveProject(); });
+    expect(result.current.project.projectOperation).toBe("save");
+    // The first re-save sent the history's stored claim, not a fresh one; the store returned it, so the next save
+    // names it as its base and goes ahead without asking.
+    expect(sent).toEqual([{ claim: stored.value, base: stored.value }, { claim: stored.value, base: stored.value }]);
+  });
+});
+
 describe("a kept save of a reopened saved run stored without an envelope claim (issue 519 review 2)", () => {
   it("is never a save in place on the browser preview's store: the store asks for a Replace, which keeps nothing", async () => {
     const hook = await readySession();

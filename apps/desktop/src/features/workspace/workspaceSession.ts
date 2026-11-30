@@ -64,7 +64,7 @@ import {
 } from "../../services/nativeResult";
 import { jsonTextKeepingNegativeZero } from "../../services/jsonText";
 import { lookupNativeRows } from "../../services/nativeResult";
-import {
+import { NativeReplyUnreadableError,
   nativePersistenceRequest,
   saveNativeLocalProject,
   saveRestoredLocalProject,
@@ -223,8 +223,8 @@ import {
   deriveProjectEnvelopeHashIntegrity
 } from "./projectPersistenceIntegrity";
 import { modelHashClaimMatches, persistenceHashesMatch } from "./savedModelBasis";
-import { useModelStateHistory, type LandedProjectSave, type ProjectBinding } from "../history/useModelStateHistory";
-import { atStakeSentences, atStakeShort, chosenSaveQuitRequest, enteredWhileAskedRefusal, handOverQuitRequest, projectOperationQuitRequest, savedWorkSentence, withdrawnSentence, unappliedWorkPhrase, unsavedChangesRefusal, useUnsavedChangesGuard, workEnteredRefusal, workEnteredSince, type EngineStanding, type ProjectOperationKind, type SaveContinuation, type SavedQueue, type UnappliedWork, type UnsavedChangesOutcome, type WorkStake } from "../project-storage/unsavedChangesGuard";
+import { COPY_NOT_TAKEN_UP_WHY, useModelStateHistory, type LandedProjectSave, type ProjectBinding } from "../history/useModelStateHistory";
+import { atStakeSentences, atStakeShort, chosenSaveQuitRequest, enteredWhileAskedRefusal, handOverQuitRequest, projectOperationQuitRequest, savedWorkSentence, replyNotOfThisWriteSentence, withdrawnSentence, unappliedWorkPhrase, unsavedChangesRefusal, useUnsavedChangesGuard, workEnteredRefusal, workEnteredSince, type EngineStanding, type ProjectOperationKind, type SaveContinuation, type SavedQueue, type UnappliedWork, type UnsavedChangesOutcome, type WorkStake } from "../project-storage/unsavedChangesGuard";
 import { NO_RUN_SHEET_WORK, type RunSheetWork } from "../model-tree/runSheet/runSheetLedger";
 import { recordContentKey, requeueRefusal, requeueStoredRecord } from "./storedRecordRequeue";
 import { createHandOvers, type HandOverToken, type HandOvers } from "./handOvers";
@@ -377,12 +377,6 @@ function formatPackageSaveError(error: unknown): string {
  * as unknown. */
 const SHAREABLE_SAVE_NOT_WRITTEN = "Not saved: no shareable report package was written and no user release was made.";
 const SHAREABLE_SAVE_OUTCOME_UNKNOWN = "It is not known whether the shareable report package was written.";
-/** C (round four): why a copy was not taken up, in the continuation's words. */
-const COPY_NOT_TAKEN_UP_WHY = {
-  unconfirmed: "its reply could not be verified",
-  entered: "work was entered while it was written",
-  changed: "the working model changed while it was written"
-} as const;
 /** Repair e: the continuation's words after a save whose reply could not be verified (the store may hold it). */
 const SAVE_UNCONFIRMED = "the save could not be confirmed, because its reply could not be verified; the store may hold this write, and the next save asks before anything is replaced";
 const SHAREABLE_SAVE_TEMP_MAY_REMAIN = "The shareable report package was not saved to the selected file. A temporary file may remain beside it.";
@@ -643,8 +637,9 @@ export function useWorkspaceSession() {
   const reasonText = (reason: string) => reason.replace(/^Error: /, "").replace(/\.$/, "");
   /** C (round four): the reply of a dispatched write named the requested model and project, but its hashes do not match. */
   const REPLY_HASHES_UNVERIFIED = "PROJECT-PERSISTENCE-RESPONSE-INTEGRITY: the reply's hashes do not match what was written";
-  /** C: whether a failure came after the write was dispatched: the write returned, or the failure names its reply. */
-  const afterDispatch = (replied: boolean, error: unknown) => replied || /PROJECT-PERSISTENCE-RESPONSE-INTEGRITY/.test(String(error));
+  /** C: whether a failure came after the write was dispatched: the write returned, a native reply was delivered and could
+   * not be read (`NativeReplyUnreadableError`, raised only once the host call resolved), or the failure names its reply. */
+  const afterDispatch = (replied: boolean, error: unknown) => replied || error instanceof NativeReplyUnreadableError || /PROJECT-PERSISTENCE-RESPONSE-INTEGRITY/.test(String(error));
   /** C: a copy not taken up, named by the id and name it asked for, never by an unverified reply's. */
   const copyAsked = (copy: CopyRequest, why: "unconfirmed" | "entered" | "changed") => ({ name: copy.renamed.project.name, id: copy.renamed.project.id, why });
   /** C: a New Blank whose create reply could not be verified: not taken up, named by the id asked for. */
@@ -821,6 +816,17 @@ export function useWorkspaceSession() {
       // A reply this function cannot read whole confirms nothing.
       return false;
     }
+  }
+  /** Readers G and G2 (round four, bounded): whether a write's reply is of THIS write, the one condition under which its
+   * stored base is recorded. Where the write sent an envelope claim, the reply is verified and its claim is the one sent
+   * (the claim covers the model, the records, the proposal, the review target, the result and the run, so another
+   * revision's reply differs). Where it sent none (a save that keeps a stored proposal; the native store's writes that
+   * hold a result, and a reopened run's re-save there), the reply is verified and confirms the write, as before: the
+   * premise REQ-006 states. "Sent a claim" is what this request passed, never the kind of store. */
+  function replyIsOfThisWrite(reply: LocalProjectEnvelope, sentClaim: ProjectEnvelopeHashEvidence | null, verified: boolean, confirmed: boolean): boolean {
+    if (!verified) return false;
+    if (sentClaim) return typeof reply.project_envelope_hash?.value === "string" && reply.project_envelope_hash.value === sentClaim.value;
+    return confirmed;
   }
   /** What this save's reply showed of the queued changes it carried (information only, never a ground
    * for not asking). */
@@ -4122,8 +4128,10 @@ export function useWorkspaceSession() {
         setProjectEnvelopeHashIntegrity(null);
         recordPersistenceObservation(created, returnedModelHash, recomputedReturnedEnvelopeHash, "create", generation, writeObservation, verifiedResponse, requestModel.project.id, false);
       }
-      // As in saveProject: recorded only from a verified reply (the base was retired where the write was dispatched).
-      if (verifiedResponse && created.summary.project_id === requestModel.project.id) recordStoredBase(created);
+      // As in saveProject: recorded only from a reply of this write (`replyIsOfThisWrite`; the base was retired where the
+      // write was dispatched). The claim sent is `envelopeHash` (none for the native store's writes that hold a result).
+      const ofThisWrite = replyIsOfThisWrite(created, envelopeHash, verifiedResponse, confirmed);
+      if (replyIsOfThisWrite(created, envelopeHash, verifiedResponse, confirmed) && created.summary.project_id === requestModel.project.id) recordStoredBase(created);
       // Failed/missing later requests do not retire an actual same-session
       // write. Only a newer verified fulfillment may supersede this observation;
       // current-only metadata/model/history adoption keeps its stricter gate.
@@ -4144,7 +4152,7 @@ export function useWorkspaceSession() {
         // interface. It takes the line only if nothing newer was published there (a close refused while
         // the write ran publishes without a new request); otherwise it is added to that newer message.
         const outcome = writtenStoredProposalSentence(unadmitted, { projectId: requestModel.project.id, generation, kept: false, replacedWhole: true });
-        const work = savedWorkSentence(savedQueue, unappliedWork(), withdrawnLabels);
+        const work = `${savedWorkSentence(savedQueue, unappliedWork(), withdrawnLabels)}${replyNotOfThisWriteSentence(verifiedResponse, ofThisWrite, savedQueue)}`;
         settleLateProjectMessage(publicationsAtStart, `${created.summary.message}${outcome}${work}`, `${outcome}${work}`);
       };
       if (!stillCurrent()) { keepStoredBinding(); return; }
@@ -4160,7 +4168,7 @@ export function useWorkspaceSession() {
       setSelectedReviewTarget(created.selected_review_target ?? null);
       setProjectEnvelopeHash(created.project_envelope_hash ?? null);
       setModelDocumentVersion(created.model_document_version ?? null);
-      setProjectMessage(`${created.summary.message}${writtenStoredProposalSentence(unadmitted, { projectId: requestModel.project.id, generation, kept: false, replacedWhole: true })}${savedWorkSentence(savedQueue, unappliedWork(), withdrawnLabels)}`);
+      setProjectMessage(`${created.summary.message}${writtenStoredProposalSentence(unadmitted, { projectId: requestModel.project.id, generation, kept: false, replacedWhole: true })}${savedWorkSentence(savedQueue, unappliedWork(), withdrawnLabels)}${replyNotOfThisWriteSentence(verifiedResponse, ofThisWrite, savedQueue)}`);
       setProjectOperation("create");
       void autosave.afterProjectSaved(created.summary.project_id, returnedModelHash?.value ?? null);
     } catch (error) {
@@ -4267,6 +4275,8 @@ export function useWorkspaceSession() {
     // The blank the create was asked for, named in its ending (C).
     let attemptedBlank: { name: string; id: string } | null = null;
     let replied = false;
+    // The envelope claim the blank's create sent (`replyIsOfThisWrite`).
+    let blankClaim: ProjectEnvelopeHashEvidence | null = null;
     try {
       let blankModel = buildBlankModel();
       const blankId = blankModel.project.id;
@@ -4287,6 +4297,7 @@ export function useWorkspaceSession() {
         });
         try {
           attemptedBlank = blankModel.project;
+          blankClaim = envelopeHash;
           created = await createLocalProject(blankModel, [], null, null, null, null, blankModelHash, envelopeHash);
           replied = true;
           break;
@@ -4298,7 +4309,6 @@ export function useWorkspaceSession() {
           blankModel = { ...blankModel, project: { ...blankModel.project, id: `${blankId}-${attempt}` } };
         }
       }
-      if (!stillCurrent()) { superseded(blankModel.project); return; }
       const returnedHash = await computeModelHash(created.model);
       const returnedEnvelopeHash = await computeProjectEnvelopeHash({
         model: created.model, editor_intents: created.editor_intents,
@@ -4306,9 +4316,8 @@ export function useWorkspaceSession() {
         mechanics_result: created.mechanics_result, analysis_run: created.analysis_run,
         model_hash: created.model_hash
       });
-      if (!stillCurrent()) { superseded(blankModel.project); return; }
-      // Work entered while the blank was created (a run sheet value, a queued change) is not given up.
-      if (enteredSince(decided)) { superseded(blankModel.project, true); return; }
+      // The reply is read before anything is said of the blank (round four, Agent 0): "was created" and "is stored
+      // locally" are said only of a reply that verified; otherwise the unverified create's words, however it ended.
       const verifiedBlankResponse = Boolean(blankModelHash && returnedHash &&
         created.model.project.id === blankModel.project.id &&
         created.summary.project_id === blankModel.project.id &&
@@ -4316,7 +4325,8 @@ export function useWorkspaceSession() {
         returnedHash.value === blankModelHash.value);
       // B and C (round four): a blank whose create reply does not verify is neither taken up nor recorded as a stored
       // base; it may stand in the store, and the window says so, by the id it asked for (never the reply's).
-      if (!verifiedBlankResponse) {
+      const sayBlankUnverified = () => {
+        if (request !== projectRequest.current) return;
         const reason = created.model?.project?.id !== blankModel.project.id || created.summary?.project_id !== blankModel.project.id
           ? "PROJECT-PERSISTENCE-RESPONSE-INTEGRITY: the returned project identity does not match the requested project"
           : returnedHash?.value !== blankModelHash?.value
@@ -4324,8 +4334,13 @@ export function useWorkspaceSession() {
           : REPLY_HASHES_UNVERIFIED;
         setProjectMessage(blankReplyUnverified(blankModel.project, reason));
         setProjectOperation("create_blank_reply_unverified");
-        return;
-      }
+      };
+      // Superseded (the model changed, or work was entered while the blank was created): it is not opened, and what is
+      // said of the blank follows its reply.
+      if (!stillCurrent()) { if (verifiedBlankResponse) superseded(blankModel.project); else sayBlankUnverified(); return; }
+      // Work entered while the blank was created (a run sheet value, a queued change) is not given up.
+      if (enteredSince(decided)) { if (verifiedBlankResponse) superseded(blankModel.project, true); else sayBlankUnverified(); return; }
+      if (!verifiedBlankResponse) { sayBlankUnverified(); return; }
       const createdSummary = {
         ...created.summary,
         message: createdMessage
@@ -4355,7 +4370,10 @@ export function useWorkspaceSession() {
       setIssuesDrawerOpen(false);
       setOperationTab("review");
       commitModel(created.model);
-      recordStoredBase(created);
+      // Recorded only from a reply of this write (`replyIsOfThisWrite`, reader G2), else the next save asks.
+      const blankConfirmed = thisWriteConfirmed(created, [], verifiedBlankResponse, null, 0);
+      const blankOfThisWrite = replyIsOfThisWrite(created, blankClaim, verifiedBlankResponse, blankConfirmed);
+      if (replyIsOfThisWrite(created, blankClaim, verifiedBlankResponse, blankConfirmed)) recordStoredBase(created);
       if (verifiedBlankResponse) setSavedModelBasis({ generation: projectSessionGenerationRef.current, revision: uiModelRevisionRef.current, hash: returnedHash!.value, source: "create" });
       setSelection(defaultSelection(created.model));
       modelEpoch = modelCommitEpochRef.current;
@@ -4383,7 +4401,7 @@ export function useWorkspaceSession() {
       setProjectEnvelopeHash(created.project_envelope_hash ?? null);
       setModelHash(created.model_hash ?? blankModelHash);
       setModelDocumentVersion(created.model_document_version ?? null);
-      setProjectMessage(createdSummary.message);
+      setProjectMessage(`${createdSummary.message}${replyNotOfThisWriteSentence(verifiedBlankResponse, blankOfThisWrite, null)}`);
       setProjectOperation("create_blank");
     } catch (error) {
       if (!stillCurrent()) return;
@@ -5336,8 +5354,11 @@ export function useWorkspaceSession() {
       // The stored base is the session's own stored project at the revision this write verified: taken only
       // from a verified reply (a kept save's claim only where accepted), never from one that was not. It describes
       // the store, so it follows the commit: a write in place that landed without a verified revision retires the
-      // old base, which no longer names what the store holds (the next save asks). A copy leaves the source's.
-      if (verifiedResponse && saved.summary.project_id === requestModel.project.id && (!plainKept || keptClaimAccepted)) recordStoredBase(saved);
+      // old base, which no longer names what the store holds (the next save asks). A copy leaves the source's. A
+      // verified reply that is not of this write (readers G and G2: another revision's reply) is no base either: the
+      // next save asks. The claim sent is `envelopeHash`, except where the write kept the stored proposal (none sent).
+      const ofThisWrite = replyIsOfThisWrite(saved, kept ? null : envelopeHash, verifiedResponse, confirmed);
+      if (replyIsOfThisWrite(saved, kept ? null : envelopeHash, verifiedResponse, confirmed) && saved.summary.project_id === requestModel.project.id && (!plainKept || keptClaimAccepted)) recordStoredBase(saved);
       // Failed/missing later requests do not retire an actual same-session
       // write. Only a newer verified fulfillment may supersede this observation;
       // current-only metadata/model/history adoption keeps its stricter gate.
@@ -5364,7 +5385,7 @@ export function useWorkspaceSession() {
         // interface. It takes the line only if nothing newer was published there (a close refused while
         // the write ran publishes without a new request); otherwise it is added to that newer message.
         const outcome = writtenStoredProposalSentence(unadmitted, { projectId: requestModel.project.id, generation, kept, replacedWhole: keepStoredProposal && !kept });
-        const work = savedWorkSentence(savedQueue, unappliedWork(), withdrawnLabels);
+        const work = `${savedWorkSentence(savedQueue, unappliedWork(), withdrawnLabels)}${replyNotOfThisWriteSentence(verifiedResponse, ofThisWrite, savedQueue)}`;
         settleLateProjectMessage(publicationsAtStart, `${saved.summary.message}${outcome}${work}`, `${outcome}${work}`);
       };
       if (!stillCurrent()) { keepStoredBinding(); return; }
@@ -5386,7 +5407,7 @@ export function useWorkspaceSession() {
       setSelectedReviewTarget(saved.selected_review_target ?? null);
       setProjectEnvelopeHash(saved.project_envelope_hash ?? null);
       setModelDocumentVersion(saved.model_document_version ?? null);
-      setProjectMessage(`${saved.summary.message}${writtenStoredProposalSentence(unadmitted, { projectId: requestModel.project.id, generation, kept, replacedWhole: keepStoredProposal && !kept })}${savedWorkSentence(savedQueue, unappliedWork(), withdrawnLabels)}`);
+      setProjectMessage(`${saved.summary.message}${writtenStoredProposalSentence(unadmitted, { projectId: requestModel.project.id, generation, kept, replacedWhole: keepStoredProposal && !kept })}${savedWorkSentence(savedQueue, unappliedWork(), withdrawnLabels)}${replyNotOfThisWriteSentence(verifiedResponse, ofThisWrite, savedQueue)}`);
       setProjectOperation("save");
       void autosave.afterProjectSaved(saved.summary.project_id, returnedModelHash?.value ?? null);
     } catch (error) {
