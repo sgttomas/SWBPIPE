@@ -14,6 +14,13 @@ needs:
     entity identity, unit and frame, and with the model hash, solver version and findings that tie
     the result to its inputs.
   gating: true
+- from: DEL-05-01
+  when: Showing a hydrostatic test case
+  condition: >-
+    A test case's result record states that it is a hydrostatic test, the held choice, the supports
+    held and the contents condition each weighted pipe took, in the case's record of the exact
+    route's contract evidence (DEL-05-01/REQ-014).
+  gating: true
 - from: DEL-05-03
   when: Showing stress rows and the stress headline of each section basis
   condition: >-
@@ -215,3 +222,5 @@ checks:
 - apps/desktop/src/features/results/ResultsPanel.numericalHealth.test.tsx
 - apps/desktop/src/features/results/numericalHealth.test.ts
 - apps/desktop/src/features/results/numericalHealthText.test.ts
+- apps/desktop/src/features/results/hydrostaticTestMark.test.tsx
+- apps/desktop/src/features/results/hydrostaticTestCaseCell.test.tsx

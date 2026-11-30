@@ -57,3 +57,17 @@ export function useSessionChrome(): WorkspaceSession["chrome"] {
 export function useSessionHistory(): WorkspaceSession["project"]["history"] {
   return useWorkspaceSessionContext().project.history;
 }
+
+/** The session's latest model-check run and its Run control, or null outside a session (a
+ * panel rendered on its own). A reader shows the run's own findings; it runs nothing itself. */
+export function useOptionalModelChecks(): Pick<WorkspaceSession["chrome"], "modelCheckRun" | "modelCheckBusy" | "handleRunModelChecks"> | null {
+  const chrome = useContext(WorkspaceSessionContext)?.chrome;
+  return chrome ? { modelCheckRun: chrome.modelCheckRun, modelCheckBusy: chrome.modelCheckBusy, handleRunModelChecks: chrome.handleRunModelChecks } : null;
+}
+
+/** Which project or model document the session holds: its project session generation, advanced each
+ * time a project or model document is created or opened; null outside a session. A form keys its
+ * unqueued drafts by it, so that no draft outlives the document it was taken in. */
+export function useOptionalProjectSessionGeneration(): number | null {
+  return useContext(WorkspaceSessionContext)?.model.projectSessionGeneration ?? null;
+}
