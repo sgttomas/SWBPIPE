@@ -21,7 +21,7 @@ import type { MechanicsResult } from "../../types";
 
 type Raw = Record<string, unknown>;
 function healthCase(caseId: string, state: string, extra: Raw = {}): Raw {
-  return { case_id: caseId, state, code: null, integrity_diagnostic_id: `diagnostic:numerical-integrity:${caseId}`, rcond: null, digits: null, conditioning_sensitive: false, causes: [], ...extra };
+  return { case_id: caseId, state, code: null, integrity_diagnostic_id: `diagnostic:numerical-integrity:${caseId}`, rcond: null, digits: null, conditioning_sensitive: false, causes: [], record_eligible: state === "checks_passed", ...extra };
 }
 function raw(route: string, verdictOnly: boolean, cases: Raw[], combinations: Raw[] = []): Raw {
   return { route, verdict_only: verdictOnly, cases, combinations };
@@ -84,7 +84,7 @@ describe("parseNumericalHealth requires the complete response", () => {
     delete value[key];
     expect(parseNumericalHealth(value)).toBeNull();
   });
-  it.each(["case_id", "state", "code", "integrity_diagnostic_id", "rcond", "digits", "conditioning_sensitive", "causes"])("gives no indicator without a case's %s", (key) => {
+  it.each(["case_id", "state", "code", "integrity_diagnostic_id", "rcond", "digits", "conditioning_sensitive", "causes", "record_eligible"])("gives no indicator without a case's %s", (key) => {
     const value = complete();
     delete value.cases[0][key];
     expect(parseNumericalHealth(value)).toBeNull();

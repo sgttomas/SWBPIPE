@@ -12,6 +12,7 @@ import { describe, expect, it } from "vitest";
 import type { MechanicsResult, PreviewModel } from "../../types";
 import { RECORDED_PRE_RT_A4_TABLES } from "../../services/recordedPreRtA4";
 import { READING_WITHOUT_MODEL_FINDINGS } from "./numericalHealth";
+import { loadedWasmEngine } from "../../services/wasmEngine/loadWasmEngine";
 import { readerDispatch, recordedReaderDispatch, rememberReceivedText } from "./resultReader";
 import { numericalResultStanding, recordedResultStanding } from "./resultStanding";
 
@@ -93,5 +94,38 @@ describe("the findings a reading without a model raises of itself", () => {
       const recordedWithout = recordedResultStanding(result, binding).findings;
       expect(beyond(recordedWithout, recordedWith), JSON.stringify({ binding, recordedWith, recordedWithout })).toEqual(EXPECTED);
     }
+  });
+});
+
+/** The given documents of REQ-023, built as the native twin builds them (`given_documents`): the
+ * committed demo result altered in one way each. */
+function givenDocuments(): [string, MechanicsResult][] {
+  const demo = () => JSON.parse(readFileSync(resolve(ROOT, "fixtures/product_preview/invented_demo_result_preview_physics_1_sparse.json"), "utf8")) as MechanicsResult;
+  const c1 = demo(); c1.numerical_quality!.status = "sensitive";
+  const c2 = demo(); for (const c of c2.numerical_quality!.cases) (c as { evidence_refs: string[] }).evidence_refs = ["diagnostic:absent"];
+  const m = demo(); (m.numerical_quality!.cases[0] as { evidence_refs: string[] }).evidence_refs = ["diagnostic:absent"];
+  return [["C1", c1], ["C2", c2], ["M", m]];
+}
+
+describe("the wasm build against the native reader (form A's parity)", () => {
+  type Reading = { document: string; eligible: boolean; findings: string[]; health: unknown };
+  const PARITY = JSON.parse(readFileSync(resolve(ROOT, "fixtures/results/numerical_health_parity.json"), "utf8")) as { documents: Reading[] };
+  const demoModel = JSON.parse(readFileSync(resolve(ROOT, "fixtures/product_preview/invented_demo_model.json"), "utf8")) as PreviewModel;
+  const given = new Map(givenDocuments());
+
+  it("covers every corpus document and the three given ones, in order", () => {
+    expect(PARITY.documents.map((d) => d.document)).toEqual([...CORPUS.documents.map((e) => e.result), "C1", "C2", "M"]);
+  });
+
+  it.each(PARITY.documents)("$document: the same findings and the same projection, each case's record flag included", (reading) => {
+    const entry = CORPUS.documents.find((e) => e.result === reading.document);
+    // The text the reader reads: the committed document's own, or the given document written out.
+    const text = entry ? readFileSync(resolve(ROOT, entry.result), "utf8") : JSON.stringify(given.get(reading.document)!);
+    const result = JSON.parse(text) as MechanicsResult;
+    rememberReceivedText(result, text);
+    const model = entry ? corpusModel(entry, result) : demoModel;
+    const standing = numericalResultStanding(result, model);
+    expect({ eligible: standing.eligible, findings: standing.findings }).toEqual({ eligible: reading.eligible, findings: reading.findings });
+    expect(JSON.parse(loadedWasmEngine()!.numericalHealthJson(text, JSON.stringify(standing.findings)))).toEqual(reading.health);
   });
 });

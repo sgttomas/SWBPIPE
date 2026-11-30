@@ -151,6 +151,7 @@ describe("resolved-state block: ordinary pressure-2 with load/reference states",
         rcond: 1e-11,
         digits: 11,
         conditioning_sensitive: true,
+        record_eligible: false,
         causes: []
       })),
       combinations: []

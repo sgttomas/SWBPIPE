@@ -128,6 +128,14 @@ pub(crate) struct CaseHealth {
     digits: Option<f64>,
     conditioning_sensitive: bool,
     pub(crate) causes: Vec<Cause>,
+    /// Whether the result reader's case check accepts this case's
+    /// `numerical_quality` record (`reader_verdict::ordinary_case_records`, the
+    /// check whose failure on any case is NUMERICAL_CASE_EVIDENCE_INCOMPLETE):
+    /// false for a case the record does not hold. Presentation only (DEL-07-05
+    /// REQ-023): the desktop states a checks-passed case whose record the check
+    /// rejects as not numerically eligible. No standing record copies it
+    /// (`report_standing::historical_standing_record` copies chosen fields).
+    record_eligible: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -309,7 +317,9 @@ fn projection(source: &Value, reader_findings: Option<&Value>, gated: bool) -> H
     let index = Diagnostics::new(source);
     let mut cases = Vec::new();
     let mut seen = HashSet::new();
-    for entry in array(&source["numerical_quality"]["cases"]) {
+    // The reader's own case check, one boolean per `numerical_quality.cases` entry, in order.
+    let records = rv::ordinary_case_records(source);
+    for (position, entry) in array(&source["numerical_quality"]["cases"]).iter().enumerate() {
         // One entry per case id; a duplicate is refused by `verdict_only`.
         let Some(case_id) = load_case_id(entry) else {
             continue;
@@ -320,14 +330,15 @@ fn projection(source: &Value, reader_findings: Option<&Value>, gated: bool) -> H
                 case_id,
                 state_of(entry["solve_quality"].as_str()),
                 suppress,
+                records.get(position).copied().unwrap_or(false),
             ));
         }
     }
     // A load case the envelope names but `numerical_quality` omits is not
-    // assessed.
+    // assessed, and has no record the check accepts.
     for case_id in named_load_cases(source) {
         if seen.insert(case_id.to_string()) {
-            cases.push(case_health(&index, case_id, "not_assessed", suppress));
+            cases.push(case_health(&index, case_id, "not_assessed", suppress, false));
         }
     }
     let states: HashMap<&str, &'static str> = cases
@@ -394,7 +405,7 @@ fn named_load_cases(source: &Value) -> Vec<&str> {
         .collect()
 }
 
-fn case_health(index: &Diagnostics, case_id: &str, state: &'static str, suppress: bool) -> CaseHealth {
+fn case_health(index: &Diagnostics, case_id: &str, state: &'static str, suppress: bool, record_eligible: bool) -> CaseHealth {
     // A passing or sensitive case of a document whose mechanics are not solved:
     // not assessed, and its message is never read. Any other case keeps the
     // attempt's recorded diagnostic unchanged.
@@ -486,6 +497,7 @@ fn case_health(index: &Diagnostics, case_id: &str, state: &'static str, suppress
         digits: rcond.map(|r| 0.0 - r.log10()),
         conditioning_sensitive,
         causes,
+        record_eligible,
     }
 }
 

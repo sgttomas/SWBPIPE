@@ -510,7 +510,8 @@
               "rcond": null,
               "digits": null,
               "conditioning_sensitive": false,
-              "causes": []
+              "causes": [],
+              "record_eligible": true
             },
             {
               "case_id": "load:L-2",
@@ -520,7 +521,8 @@
               "rcond": null,
               "digits": null,
               "conditioning_sensitive": false,
-              "causes": []
+              "causes": [],
+              "record_eligible": true
             }
           ],
           "combinations": []
@@ -549,7 +551,8 @@
               "rcond": null,
               "digits": null,
               "conditioning_sensitive": false,
-              "causes": []
+              "causes": [],
+              "record_eligible": true
             },
             {
               "case_id": "load:L-2",
@@ -559,7 +562,8 @@
               "rcond": null,
               "digits": null,
               "conditioning_sensitive": false,
-              "causes": []
+              "causes": [],
+              "record_eligible": false
             }
           ],
           "combinations": []
@@ -588,7 +592,8 @@
               "rcond": null,
               "digits": null,
               "conditioning_sensitive": false,
-              "causes": []
+              "causes": [],
+              "record_eligible": true
             },
             {
               "case_id": "load:L-2",
@@ -598,7 +603,8 @@
               "rcond": null,
               "digits": null,
               "conditioning_sensitive": false,
-              "causes": []
+              "causes": [],
+              "record_eligible": true
             }
           ],
           "combinations": []
@@ -627,7 +633,8 @@
               "rcond": null,
               "digits": null,
               "conditioning_sensitive": false,
-              "causes": []
+              "causes": [],
+              "record_eligible": true
             },
             {
               "case_id": "load:L-2",
@@ -637,7 +644,8 @@
               "rcond": null,
               "digits": null,
               "conditioning_sensitive": false,
-              "causes": []
+              "causes": [],
+              "record_eligible": true
             }
           ],
           "combinations": []
@@ -666,7 +674,8 @@
               "rcond": null,
               "digits": null,
               "conditioning_sensitive": false,
-              "causes": []
+              "causes": [],
+              "record_eligible": true
             },
             {
               "case_id": "load:L-2",
@@ -676,7 +685,8 @@
               "rcond": null,
               "digits": null,
               "conditioning_sensitive": false,
-              "causes": []
+              "causes": [],
+              "record_eligible": true
             }
           ],
           "combinations": []
@@ -737,7 +747,8 @@
               "rcond": null,
               "digits": null,
               "conditioning_sensitive": false,
-              "causes": []
+              "causes": [],
+              "record_eligible": true
             },
             {
               "case_id": "load:L-2",
@@ -747,7 +758,8 @@
               "rcond": null,
               "digits": null,
               "conditioning_sensitive": false,
-              "causes": []
+              "causes": [],
+              "record_eligible": true
             }
           ],
           "combinations": []
@@ -776,7 +788,8 @@
               "rcond": null,
               "digits": null,
               "conditioning_sensitive": false,
-              "causes": []
+              "causes": [],
+              "record_eligible": true
             },
             {
               "case_id": "load:L-2",
@@ -786,7 +799,8 @@
               "rcond": null,
               "digits": null,
               "conditioning_sensitive": false,
-              "causes": []
+              "causes": [],
+              "record_eligible": false
             }
           ],
           "combinations": []
@@ -815,7 +829,8 @@
               "rcond": null,
               "digits": null,
               "conditioning_sensitive": false,
-              "causes": []
+              "causes": [],
+              "record_eligible": true
             },
             {
               "case_id": "load:L-2",
@@ -825,7 +840,8 @@
               "rcond": null,
               "digits": null,
               "conditioning_sensitive": false,
-              "causes": []
+              "causes": [],
+              "record_eligible": true
             }
           ],
           "combinations": [
@@ -864,7 +880,8 @@
               "rcond": null,
               "digits": null,
               "conditioning_sensitive": false,
-              "causes": []
+              "causes": [],
+              "record_eligible": true
             },
             {
               "case_id": "load:L-2",
@@ -874,7 +891,8 @@
               "rcond": null,
               "digits": null,
               "conditioning_sensitive": false,
-              "causes": []
+              "causes": [],
+              "record_eligible": true
             }
           ],
           "combinations": [
@@ -922,7 +940,8 @@
               "rcond": null,
               "digits": null,
               "conditioning_sensitive": false,
-              "causes": []
+              "causes": [],
+              "record_eligible": true
             },
             {
               "case_id": "load:L-2",
@@ -932,7 +951,8 @@
               "rcond": null,
               "digits": null,
               "conditioning_sensitive": false,
-              "causes": []
+              "causes": [],
+              "record_eligible": false
             }
           ],
           "combinations": [
@@ -980,7 +1000,8 @@
               "rcond": null,
               "digits": null,
               "conditioning_sensitive": false,
-              "causes": []
+              "causes": [],
+              "record_eligible": false
             },
             {
               "case_id": "load:L-2",
@@ -990,7 +1011,8 @@
               "rcond": null,
               "digits": null,
               "conditioning_sensitive": false,
-              "causes": []
+              "causes": [],
+              "record_eligible": false
             }
           ],
           "combinations": [
@@ -1038,7 +1060,8 @@
               "rcond": null,
               "digits": null,
               "conditioning_sensitive": false,
-              "causes": []
+              "causes": [],
+              "record_eligible": true
             },
             {
               "case_id": "load:L-2",
@@ -1048,7 +1071,8 @@
               "rcond": null,
               "digits": null,
               "conditioning_sensitive": false,
-              "causes": []
+              "causes": [],
+              "record_eligible": false
             }
           ],
           "combinations": [
@@ -1096,7 +1120,8 @@
               "rcond": null,
               "digits": null,
               "conditioning_sensitive": false,
-              "causes": []
+              "causes": [],
+              "record_eligible": true
             },
             {
               "case_id": "load:L-2",
@@ -1106,7 +1131,8 @@
               "rcond": null,
               "digits": null,
               "conditioning_sensitive": false,
-              "causes": []
+              "causes": [],
+              "record_eligible": false
             }
           ],
           "combinations": [
@@ -1154,7 +1180,8 @@
               "rcond": null,
               "digits": null,
               "conditioning_sensitive": false,
-              "causes": []
+              "causes": [],
+              "record_eligible": true
             },
             {
               "case_id": "load:L-2",
@@ -1164,7 +1191,8 @@
               "rcond": null,
               "digits": null,
               "conditioning_sensitive": false,
-              "causes": []
+              "causes": [],
+              "record_eligible": true
             }
           ],
           "combinations": []
@@ -1197,7 +1225,8 @@
               "rcond": null,
               "digits": null,
               "conditioning_sensitive": false,
-              "causes": []
+              "causes": [],
+              "record_eligible": true
             },
             {
               "case_id": "load:L-2",
@@ -1207,7 +1236,8 @@
               "rcond": null,
               "digits": null,
               "conditioning_sensitive": false,
-              "causes": []
+              "causes": [],
+              "record_eligible": true
             }
           ],
           "combinations": []
@@ -1236,7 +1266,8 @@
               "rcond": null,
               "digits": null,
               "conditioning_sensitive": false,
-              "causes": []
+              "causes": [],
+              "record_eligible": true
             },
             {
               "case_id": "load:L-2",
@@ -1246,7 +1277,8 @@
               "rcond": null,
               "digits": null,
               "conditioning_sensitive": false,
-              "causes": []
+              "causes": [],
+              "record_eligible": true
             }
           ],
           "combinations": []
@@ -1285,7 +1317,8 @@
               "rcond": null,
               "digits": null,
               "conditioning_sensitive": false,
-              "causes": []
+              "causes": [],
+              "record_eligible": true
             },
             {
               "case_id": "load:L-2",
@@ -1295,7 +1328,8 @@
               "rcond": null,
               "digits": null,
               "conditioning_sensitive": false,
-              "causes": []
+              "causes": [],
+              "record_eligible": true
             }
           ],
           "combinations": [
@@ -1343,7 +1377,8 @@
               "rcond": null,
               "digits": null,
               "conditioning_sensitive": false,
-              "causes": []
+              "causes": [],
+              "record_eligible": true
             },
             {
               "case_id": "load:L-2",
@@ -1353,7 +1388,8 @@
               "rcond": null,
               "digits": null,
               "conditioning_sensitive": false,
-              "causes": []
+              "causes": [],
+              "record_eligible": false
             }
           ],
           "combinations": [
@@ -1401,7 +1437,8 @@
               "rcond": null,
               "digits": null,
               "conditioning_sensitive": false,
-              "causes": []
+              "causes": [],
+              "record_eligible": true
             },
             {
               "case_id": "load:L-2",
@@ -1411,7 +1448,8 @@
               "rcond": null,
               "digits": null,
               "conditioning_sensitive": false,
-              "causes": []
+              "causes": [],
+              "record_eligible": true
             }
           ],
           "combinations": [
@@ -1459,7 +1497,8 @@
               "rcond": null,
               "digits": null,
               "conditioning_sensitive": false,
-              "causes": []
+              "causes": [],
+              "record_eligible": true
             },
             {
               "case_id": "load:L-2",
@@ -1469,7 +1508,8 @@
               "rcond": null,
               "digits": null,
               "conditioning_sensitive": false,
-              "causes": []
+              "causes": [],
+              "record_eligible": false
             }
           ],
           "combinations": []
@@ -1498,7 +1538,8 @@
               "rcond": null,
               "digits": null,
               "conditioning_sensitive": false,
-              "causes": []
+              "causes": [],
+              "record_eligible": true
             },
             {
               "case_id": "load:L-2",
@@ -1508,7 +1549,8 @@
               "rcond": null,
               "digits": null,
               "conditioning_sensitive": false,
-              "causes": []
+              "causes": [],
+              "record_eligible": true
             }
           ],
           "combinations": []
@@ -1537,7 +1579,8 @@
               "rcond": null,
               "digits": null,
               "conditioning_sensitive": false,
-              "causes": []
+              "causes": [],
+              "record_eligible": true
             },
             {
               "case_id": "load:L-2",
@@ -1547,7 +1590,8 @@
               "rcond": null,
               "digits": null,
               "conditioning_sensitive": false,
-              "causes": []
+              "causes": [],
+              "record_eligible": true
             }
           ],
           "combinations": []
@@ -1576,7 +1620,8 @@
               "rcond": null,
               "digits": null,
               "conditioning_sensitive": false,
-              "causes": []
+              "causes": [],
+              "record_eligible": true
             },
             {
               "case_id": "load:L-2",
@@ -1586,7 +1631,8 @@
               "rcond": null,
               "digits": null,
               "conditioning_sensitive": false,
-              "causes": []
+              "causes": [],
+              "record_eligible": true
             }
           ],
           "combinations": []

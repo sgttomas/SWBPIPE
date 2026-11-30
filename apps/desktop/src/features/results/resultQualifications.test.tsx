@@ -93,7 +93,7 @@ describe("the published limitation that names particular cases", () => {
   it("is in view with a headline too, once, and the headline names its own case's statement beside its value", () => {
     const result = withStatement(INCLUDED);
     const parsed = parseNumericalHealth({ route: "generic", verdict_only: false, combinations: [],
-      cases: ["load:L-1", "load:L-2"].map((caseId) => ({ case_id: caseId, state: "checks_passed", code: null, integrity_diagnostic_id: null, rcond: null, digits: null, conditioning_sensitive: false, causes: [] })) });
+      cases: ["load:L-1", "load:L-2"].map((caseId) => ({ case_id: caseId, state: "checks_passed", code: null, integrity_diagnostic_id: null, rcond: null, digits: null, conditioning_sensitive: false, causes: [], record_eligible: true })) });
     const standing: ResultOverlayStanding = { eligible: true, health: numericalHealthView(parsed, { eligible: true, verdictHold: false }) };
     render(<ResultsPanel result={result} knowledge={null} analysisRun={null} selectedResultId={null} onSelectResult={() => {}}
       headline={<ResultsHeadline model={overlayModel()} result={result} standing={standing} />} />);

@@ -74,7 +74,7 @@ function health(options: {
 }): ResultOverlayStanding {
   const parsed = parseNumericalHealth({
     route: options.route ?? "generic", verdict_only: false,
-    cases: Object.entries(options.states).map(([caseId, state]) => ({ case_id: caseId, state, code: null, integrity_diagnostic_id: null, rcond: null, digits: null, conditioning_sensitive: false, causes: [] })),
+    cases: Object.entries(options.states).map(([caseId, state]) => ({ case_id: caseId, state, code: null, integrity_diagnostic_id: null, rcond: null, digits: null, conditioning_sensitive: false, causes: [], record_eligible: state === "checks_passed" })),
     combinations: options.combination === undefined ? [] : [{ combination_id: "comb:C1", state: options.combination, cases: ["load:L-1", "load:L-2"], withheld: false }]
   });
   return {

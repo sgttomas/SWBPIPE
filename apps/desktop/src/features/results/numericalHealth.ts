@@ -64,6 +64,10 @@ export type NumericalHealthCase = Readonly<{
   digits: number | null;
   conditioning_sensitive: boolean;
   causes: readonly NumericalHealthCause[];
+  /** Whether the result reader's case check accepts the case's record (`reader_verdict.rs`
+   * `ordinary_case_records`, through the Rust projection): false for a case the record does not
+   * hold. The one rule (`statedCase`, REQ-023) reads it. */
+  record_eligible: boolean;
 }>;
 /** A combination and the load cases it names. */
 export type NumericalHealthCombination = Readonly<{
@@ -144,7 +148,8 @@ function healthCase(value: unknown): NumericalHealthCase {
     rcond: numOrNull(field(o, "rcond")),
     digits,
     conditioning_sensitive: bool(field(o, "conditioning_sensitive")),
-    causes: arr(field(o, "causes")).map(cause)
+    causes: arr(field(o, "causes")).map(cause),
+    record_eligible: bool(field(o, "record_eligible"))
   };
 }
 function combination(value: unknown): NumericalHealthCombination {
@@ -406,10 +411,11 @@ export const CASE_EVIDENCE_INCOMPLETE_FINDING = "NUMERICAL_CASE_EVIDENCE_INCOMPL
  * with its model. A reading made with a model that raises either is a finding about the result. */
 export const READING_WITHOUT_MODEL_FINDINGS: readonly string[] = Object.freeze(["REQUESTED_NUMERICAL_BASIS_UNAVAILABLE", "NUMERICAL_CASE_COVERAGE_INCOMPLETE"]);
 
-/** Whether the reader's case check accepts a case's record (`reader_verdict.rs`
- * `ordinary_case_eligible`): it accepts no case whose state is not checks passed. */
+/** Whether the reader's case check accepts a case's record: the reader's own check, carried per case
+ * by the Rust projection (`reader_verdict.rs` `ordinary_case_records`). It accepts no case whose
+ * state is not checks passed. */
 function recordAccepted(c: NumericalHealthCase): boolean {
-  return c.state === "checks_passed";
+  return c.record_eligible;
 }
 
 /** The findings of the result, against its cases, that its cases do not account for (REQ-023):

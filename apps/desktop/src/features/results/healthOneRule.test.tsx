@@ -198,3 +198,126 @@ describe("REQ-023: a finding of the whole result", () => {
     expect(supportStateRowStandings(demo(), standing)).toEqual({});
   });
 });
+
+/** C2: every case's evidence refs replaced by an id the document does not emit (reader C's second
+ * document); M: the first case's only. */
+const c2 = () => demo((source) => { for (const c of source.numerical_quality!.cases) (c as { evidence_refs: string[] }).evidence_refs = ["diagnostic:absent"]; });
+const m = () => demo((source) => { (source.numerical_quality!.cases[0] as { evidence_refs: string[] }).evidence_refs = ["diagnostic:absent"]; });
+const EI = "NUMERICAL_CASE_EVIDENCE_INCOMPLETE";
+const RECORD_WORDS = `Numerical standing: this case's record is not numerically eligible (${EI}).`;
+const RECORD_HEADLINE = `Numerical health: not numerically eligible (${EI})`;
+/** The words naming the state (a summary's line, a second value's name), never a value's standing. */
+const QUOTED = `"${PASSED}"`;
+
+/** Each row's two CSV cells, by its case, through the one function (the browser export and the native
+ * stream both write them), and the exported cells of every row group shown after "Show all kinds". */
+async function rowCellsByCase(result: MechanicsResult, health: NumericalHealthView, container: HTMLElement): Promise<Map<string, Set<string>>> {
+  const byCase = new Map<string, Set<string>>();
+  for (const row of result.results) {
+    if (row.basis_ref?.ref_type !== "load_case") continue;
+    const stated = rowStatedCase(health, row);
+    const cells = JSON.stringify([rowHealthCell(stated, undefined), rowStandingCell(stated, undefined)]);
+    byCase.set(row.basis_ref.ref_id, (byCase.get(row.basis_ref.ref_id) ?? new Set()).add(cells));
+  }
+  fireEvent.click(within(container).getByTestId("results-kind-filter-clear"));
+  const basisOf = new Map(result.results.map((row) => [row.id, row.basis_ref]));
+  for (const button of groupButtons(container)) {
+    const csv = await exported(button);
+    for (const cells of csv.rows) {
+      const basis = basisOf.get(textField(csv, cells, "Result id"));
+      if (basis?.ref_type !== "load_case") continue;
+      const pair = JSON.stringify([textField(csv, cells, "Numerical health"), textField(csv, cells, "Standing")]);
+      expect(byCase.get(basis.ref_id)!.has(pair), `${basis.ref_id} ${pair}`).toBe(true);
+    }
+  }
+  return byCase;
+}
+
+describe("REQ-023: a case whose own record the reader does not find eligible", () => {
+  it.each([["with its model", false], ["reopened (read without a model)", true]] as const)("C2, every case's record rejected, %s: each case states the record's finding, on every surface and export", async (_, reopened) => {
+    const result = c2();
+    const { standing, findings, health } = reopened
+      ? (() => { const h = standaloneNumericalHealth(result, null)!; return { standing: { eligible: false, health: h }, findings: h.findings, health: h }; })()
+      : read(result, demoModel());
+    expect(findings).toEqual(reopened ? ["REQUESTED_NUMERICAL_BASIS_UNAVAILABLE", "NUMERICAL_CASE_COVERAGE_INCOMPLETE", EI] : [EI]);
+    expect(health.wholeResult).toBe(false);
+    expect(health.cases.map((c) => [c.caseId, c.state, c.stated, c.headline])).toEqual(CASES.map((id) => [id, "checks_passed", "not_eligible", RECORD_HEADLINE]));
+    expect(health.headline).toBe("Numerical health: 2 not numerically eligible");
+    const view = renderAll(result, demoModel(), standing);
+    const ui = within(view.container);
+    expect(ui.getByTestId("numerical-health-header")).toHaveTextContent("Numerical health: 2 not numerically eligible");
+    expect((ui.getByTestId("numerical-health-detail") as HTMLDetailsElement).open).toBe(true);
+    for (const caseId of CASES) {
+      expect(ui.getByTestId(`numerical-health-case-badge-${caseId}`)).toHaveTextContent(RECORD_HEADLINE);
+      expect(ui.getByTestId(`numerical-health-case-badge-${caseId}`)).toHaveAttribute("data-badge", "grey");
+      expect(ui.getByTestId(`numerical-health-case-text-${caseId}`)).toHaveTextContent(`The result reader does not find the numerical record of ${caseId} eligible (${EI}). Its values are kept for inspection.`);
+    }
+    expect(ui.getByTestId("numerical-result-standing")).toHaveTextContent("Numerical health: not numerically eligible.");
+    for (const id of CONTACT_ROWS) expect(ui.getByTestId(`result-row-health-${id}`)).toHaveTextContent("not numerically eligible");
+    // No word on the screen and no cell of any export states a pass; the state is named only in quotes.
+    const unquoted = (text: string) => text.split(QUOTED).join("");
+    expect(unquoted(view.container.textContent ?? "")).not.toContain(PASSED);
+    expect(unquoted(view.container.textContent ?? "")).not.toContain(PASSED_COUNT);
+    const buttons = [...view.container.querySelectorAll<HTMLElement>("button[data-testid$='export-csv'], button[data-testid$='export-csv-all']")];
+    const contact = new Map<string, [string, string]>();
+    for (const button of buttons) {
+      const csv = await exported(button);
+      expect(unquoted(csv.rows.flat().join("\n")), button.getAttribute("data-testid") ?? "").not.toContain(PASSED);
+      if (!button.getAttribute("data-testid")?.startsWith("result-group-")) continue;
+      for (const cells of csv.rows) contact.set(textField(csv, cells, "Result id"), [textField(csv, cells, "Numerical health"), textField(csv, cells, "Standing")]);
+    }
+    for (const id of CONTACT_ROWS) expect(contact.get(id), id).toEqual(["", RECORD_WORDS]);
+    const cells = await rowCellsByCase(result, health, view.container);
+    for (const caseId of CASES) expect([...cells.get(caseId)!]).toEqual([JSON.stringify(["", RECORD_WORDS])]);
+  });
+
+  it.each([["with its model", false], ["reopened (read without a model)", true]] as const)("M, the first case's record rejected, %s: L-100 states the record's finding; L-200 keeps its pass", async (_, reopened) => {
+    const result = m();
+    const { standing, health } = reopened
+      ? (() => { const h = standaloneNumericalHealth(result, null)!; return { standing: { eligible: false, health: h }, health: h }; })()
+      : read(result, demoModel());
+    expect(health.wholeResult).toBe(false);
+    expect(health.resultFindings).toEqual([EI]);
+    expect(health.cases.map((c) => [c.caseId, c.stated, c.headline])).toEqual([["load:L-100", "not_eligible", RECORD_HEADLINE], ["load:L-200", "checks_passed", `Numerical health: ${PASSED}`]]);
+    expect(health.headline).toBe("Numerical health: 1 not numerically eligible, 1 no problem found");
+    const view = renderAll(result, demoModel(), standing);
+    const ui = within(view.container);
+    expect(ui.getByTestId("numerical-health-case-badge-load:L-100")).toHaveTextContent(RECORD_HEADLINE);
+    expect(ui.getByTestId("numerical-health-case-badge-load:L-200")).toHaveTextContent(`Numerical health: ${PASSED}`);
+    expect(ui.getByTestId("numerical-result-standing")).toHaveTextContent("Numerical health: not numerically eligible.");
+    expect(ui.getByTestId(`result-row-health-${CONTACT_ROWS[0]}`)).toHaveTextContent("not numerically eligible");
+    expect(ui.queryByTestId(`result-row-health-${CONTACT_ROWS[2]}`)).toBeNull();
+    const support = supportStateRowStandings(result, standing);
+    expect(support).toEqual({ [CONTACT_ROWS[0]]: RECORD_WORDS, [CONTACT_ROWS[1]]: RECORD_WORDS });
+    const cells = await rowCellsByCase(result, health, view.container);
+    expect([...cells.get("load:L-100")!]).toEqual([JSON.stringify(["", RECORD_WORDS])]);
+    expect([...cells.get("load:L-200")!]).toEqual([JSON.stringify([PASSED, ""])]);
+  });
+});
+
+describe("REQ-023: the mixed result the solver writes", () => {
+  const request = () => JSON.parse(readFileSync(resolve(ROOT, "fixtures/results/health_one_rule_mixed.request.json"), "utf8")) as { model: PreviewModel };
+  const mixed = () => {
+    const text = readFileSync(resolve(ROOT, "fixtures/results/health_one_rule_mixed-sparse_interactive.raw.json"), "utf8");
+    const result = JSON.parse(text) as MechanicsResult;
+    rememberReceivedText(result, text);
+    return result;
+  };
+  it.each([["with its model", false], ["reopened (read without a model)", true]] as const)("%s: its checks-passed case keeps the phrase, its sensitive case reads sensitive", async (_, reopened) => {
+    const result = mixed();
+    const { standing, health } = reopened
+      ? (() => { const h = standaloneNumericalHealth(result, null)!; return { standing: { eligible: false, health: h }, health: h }; })()
+      : read(result, request().model);
+    expect(health.resultFindings).toEqual([NQ, EI]);
+    expect(health.wholeResult).toBe(false);
+    expect(health.cases.map((c) => [c.caseId, c.stated, c.headline])).toEqual([["load:A", "sensitive", "Numerical health: sensitive"], ["load:B", "checks_passed", `Numerical health: ${PASSED}`]]);
+    expect(health.headline).toBe("Numerical health: 1 sensitive, 1 no problem found");
+    const view = renderAll(result, request().model, standing);
+    const ui = within(view.container);
+    expect(ui.getByTestId("numerical-health-case-badge-load:B")).toHaveTextContent(`Numerical health: ${PASSED}`);
+    expect(ui.getByTestId("numerical-health-case-badge-load:A")).toHaveTextContent("Numerical health: sensitive");
+    const cells = await rowCellsByCase(result, health, view.container);
+    expect([...cells.get("load:A")!]).toEqual([JSON.stringify(["sensitive", ""])]);
+    expect([...cells.get("load:B")!]).toEqual([JSON.stringify([PASSED, ""])]);
+  });
+});

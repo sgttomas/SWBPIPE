@@ -378,16 +378,18 @@ const CAUSE_KINDS: [&str; 8] = [
 pub(crate) struct HealthView {
     row_badges: bool,
     cases: HashMap<String, &'static str>,
+    /// Each case's `record_eligible` (the reader's case check, through the projection).
+    records: HashMap<String, bool>,
     combinations: HashMap<String, &'static str>,
     combination_cases: HashMap<String, Vec<String>>,
 }
 
 impl HealthView {
     /// Whether the reader's case check accepts a case's record (`reader_verdict.rs`
-    /// `ordinary_case_eligible`; `numericalHealth.ts` `recordAccepted`): it accepts
-    /// no case whose state is not checks passed.
+    /// `ordinary_case_records`, carried per case by the projection;
+    /// `numericalHealth.ts` `recordAccepted`).
     fn record_accepted(&self, case_id: &str) -> bool {
-        self.cases.get(case_id) == Some(&"checks_passed")
+        self.records.get(case_id) == Some(&true)
     }
 }
 
@@ -451,6 +453,7 @@ pub(crate) fn health_view(value: &Value) -> Option<HealthView> {
         return None;
     }
     let mut cases = HashMap::new();
+    let mut records = HashMap::new();
     for case in field(o, "cases")?.as_array()? {
         let c = case.as_object()?;
         let id = nonempty(field(c, "case_id"))?;
@@ -465,6 +468,7 @@ pub(crate) fn health_view(value: &Value) -> Option<HealthView> {
         }
         field(c, "conditioning_sensitive")?.as_bool()?;
         field(c, "causes")?.as_array()?.iter().try_for_each(cause)?;
+        records.insert(id.to_string(), field(c, "record_eligible")?.as_bool()?);
         if cases.insert(id.to_string(), s).is_some() {
             return None;
         }
@@ -490,7 +494,7 @@ pub(crate) fn health_view(value: &Value) -> Option<HealthView> {
             combination_cases.insert(id.to_string(), members);
         }
     }
-    (route == "generic" || route == "pressure_source").then(|| HealthView { row_badges: route == "generic", cases, combinations, combination_cases })
+    (route == "generic" || route == "pressure_source").then(|| HealthView { row_badges: route == "generic", cases, records, combinations, combination_cases })
 }
 
 /// `rowHealthState(health, { basis_ref })`.

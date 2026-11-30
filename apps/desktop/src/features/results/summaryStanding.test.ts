@@ -41,7 +41,7 @@ function generic(cases: Record<string, State>, combinations: Record<string, Stat
   const parsed = parseNumericalHealth({
     route: "generic",
     verdict_only: false,
-    cases: Object.entries(cases).map(([caseId, state]) => ({ case_id: caseId, state, code: null, integrity_diagnostic_id: null, rcond: null, digits: null, conditioning_sensitive: false, causes: [] })),
+    cases: Object.entries(cases).map(([caseId, state]) => ({ case_id: caseId, state, code: null, integrity_diagnostic_id: null, rcond: null, digits: null, conditioning_sensitive: false, causes: [], record_eligible: state === "checks_passed" })),
     combinations: Object.entries(combinations).map(([id, state]) => ({ combination_id: id, state, cases: Object.keys(cases), withheld: false }))
   });
   return { eligible, health: numericalHealthView(parsed, { eligible, verdictHold: false, findings }) };
@@ -71,8 +71,8 @@ describe("summaryStanding: which standing applies", () => {
     // That the values are the producer's recovery is said only of a load case the health view holds
     // as recovered; an ordinary companion of a mixed run, and a combination, take the result's standing alone.
     const parsedSensitive = parseNumericalHealth({ route: "pressure_source", verdict_only: false, combinations: [], cases: [
-      { case_id: "load:L-1", state: "sensitive", code: null, integrity_diagnostic_id: null, rcond: null, digits: null, conditioning_sensitive: false, causes: [] },
-      { case_id: "load:L-2", state: "checks_passed", code: null, integrity_diagnostic_id: null, rcond: null, digits: null, conditioning_sensitive: false, causes: [] }
+      { case_id: "load:L-1", state: "sensitive", code: null, integrity_diagnostic_id: null, rcond: null, digits: null, conditioning_sensitive: false, causes: [], record_eligible: false },
+      { case_id: "load:L-2", state: "checks_passed", code: null, integrity_diagnostic_id: null, rcond: null, digits: null, conditioning_sensitive: false, causes: [], record_eligible: true }
     ] });
     const mixed = { eligible: true, health: numericalHealthView(parsedSensitive, { eligible: true, verdictHold: false, recoveredCases: new Set(["load:L-1"]) }) };
     expect(summaryStanding(mixed, L1)).toEqual({ basis: "result_standing", state: null, checksPassed: true, text: SUMMARY_RESULT_ELIGIBLE, short: "result numerically eligible" });

@@ -149,7 +149,7 @@ describe("the rendered indicator", () => {
     const variants = CAUSES[state];
     const health = parseNumericalHealth({
       route, verdict_only: !eligible && route === "generic",
-      cases: caseIds.map((case_id, index) => ({ case_id, state, code: variants[index % variants.length].code, integrity_diagnostic_id: `diagnostic:numerical-integrity:${case_id}`, rcond: state === "checks_passed" || state === "sensitive" ? 1e-11 : null, digits: state === "checks_passed" || state === "sensitive" ? 11 : null, conditioning_sensitive: state === "sensitive", causes: variants[index % variants.length].causes })),
+      cases: caseIds.map((case_id, index) => ({ case_id, state, code: variants[index % variants.length].code, integrity_diagnostic_id: `diagnostic:numerical-integrity:${case_id}`, rcond: state === "checks_passed" || state === "sensitive" ? 1e-11 : null, digits: state === "checks_passed" || state === "sensitive" ? 11 : null, conditioning_sensitive: state === "sensitive", record_eligible: state === "checks_passed", causes: variants[index % variants.length].causes })),
       combinations: []
     });
     expect(health, `${route} ${state}`).not.toBeNull();
