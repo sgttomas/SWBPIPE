@@ -2,8 +2,8 @@
 
 Invented closed-form references for two or more nonlinear supports (gap, one-way, lift-off, friction) acting on
 one node and one degree of freedom (DOF). Under the rule they test, each support is judged, and its load
-published, on its own force. They are the reference for the repair of
-[LIM-048](../../../docs/RELEASE_LIMITATIONS_v1.0.md).
+published, on its own force. They are the reference for the repair of the defect that LIM-048 recorded as it
+stood at main `68ff7e780c` (`docs/RELEASE_LIMITATIONS_v1.0.md` there).
 
 **Status: frozen analytical reference.** It was derived without product code, and frozen before the repair it
 judges was written. Family H was added after the repair, by its implementer, through this generator and without
@@ -46,7 +46,7 @@ The support laws are DEL-04-04's ([scope](../../../execution/PKG-04/DEL-04-04/Sc
   state is unique, by linear complementarity theory … With friction, a converged state is one admissible state:
   it may depend on the starting states …"
 
-**The rule under test**, decided by the SWBPIPE Agent 0 and recorded in LIM-048, applies on both routes. Each
+**The rule under test**, decided by the SWBPIPE Agent 0 and stated in DEL-04-04 REQ-014, applies on both routes. Each
 support at a shared DOF is judged and published on its own force:
 
 - each sliding friction support carries its own force, of magnitude μ·N, opposing its slip;
@@ -129,7 +129,7 @@ input to binary64 changes no state in any unique case. The boundary witnesses th
   W/k_z > 0 for any transverse stiffness k_z > 0, which penetrates its ground. So N = W in every state that can be
   admitted.
 
-**TR (LIM-048's own arrangement, transverse).**
+**TR (the arrangement of LIM-048 as it stood at main `68ff7e780c`, transverse).**
 
 - **Geometry.** One straight member A(0,0,0) → S(12,0,0) m.
 - **Supports at S.** A one-way rest on UZ carrying W, friction on UY taking the rest's reaction as its normal,
@@ -225,7 +225,7 @@ Uniqueness is as in A.
 
 Model AX. A friction support with coefficient μ and normal N stands with two opposed gaps of clearance g on UX at
 S. The normal is either entered (D-N) or derived from the rest carrying W (D-W, where N = W by the argument under
-Models). The capacity is c = μN, and k·g = 766.990 N. The cases use LIM-048's own numbers: N = W = 10 000 N,
+Models). The capacity is c = μN, and k·g = 766.990 N. The cases use the numbers of LIM-048 as it stood at main `68ff7e780c`: N = W = 10 000 N,
 μ = 0.3 (c = 3000 N), g = 1 mm, and loads of 1000 N and 5000 N across. The loads are applied axially here, plus
 3500 N for regime (ii).
 
@@ -244,7 +244,7 @@ gap− closed.
 
 - **stick, open, open:** u = 0, T = −F, |T| = F < c. Both gaps are free (−g < 0 < g). **Admitted.**
 - **slide+, open, open:** k·u = F − c < 0, so u < 0. This contradicts slide+.
-- **slide+, gap+ closed:** u = g and R₊ = k·g − F + c > 0. The gap pulls. *This is the inadmissible state LIM-048
+- **slide+, gap+ closed:** u = g and R₊ = k·g − F + c > 0. The gap pulls. *This is the inadmissible state LIM-048 (at main `68ff7e780c`)
   reports from a sliding start: "the closed guide would have to pull."*
 - **slide+, gap− closed:** u = −g < 0, which contradicts slide+.
 - **slide−, open, open:** k·u = F + c > 0, so u > 0. This contradicts slide−.
@@ -309,7 +309,7 @@ tested from.
   FY = −k·u and its MZ = −L·k·u differ, and they are given for k_EB.
 - With Timoshenko members, substitute k_T. With 5000 N across, the closed side carries 2000 − k·(1 mm) N:
   1972.448 N for k_EB.
-- In LIM-048's own probe the closed side carries 1992.8 N for its member, whose k·g ≈ 7.2 N: the same law with
+- In the probe of LIM-048 as it stood at main `68ff7e780c` the closed side carries 1992.8 N for its member, whose k·g ≈ 7.2 N: the same law with
   another member. That is the correct closed-side magnitude, not what was published: the exact route published
   4992.8 N on the friction support and on each gap, and the pressure-free route published none of these loads.
 - The tip's rotation depends on the beam theory and is not referenced.

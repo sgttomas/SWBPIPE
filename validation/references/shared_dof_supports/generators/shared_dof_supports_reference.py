@@ -1184,6 +1184,8 @@ def build():
                       "model was invented for this package",
         "governing_text": [
             "execution/PKG-04/DEL-04-04/ScopeOfWork.md (state, state-switched test, friction law, REQ-009, REQ-013)",
+            # LIM-048 as it stood at main 68ff7e780c; the rule is now stated in DEL-04-04 REQ-014. The
+            # string below is frozen in references.json and is kept as written.
             "docs/RELEASE_LIMITATIONS_v1.0.md LIM-048 (the defect, and the repair's rule decided by Agent 0)"],
         "rule": "each support at a shared degree of freedom is judged and published on its own force: each sliding "
                 "friction support carries its own force, of magnitude mu*N, opposing its slip; the one support that "
