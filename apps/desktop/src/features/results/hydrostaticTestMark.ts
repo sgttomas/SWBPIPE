@@ -96,7 +96,6 @@ export function testCaseMarkFor(contractEvidence: unknown, basis: ResultBasisRef
 // Ids are shown as the result record gives them: stripping a prefix can make distinct ids look alike.
 const NOT_STATED = "is not stated in the result record";
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
-const HELD_EXPLAINED = "each a rigid restraint at zero displacement on the degree of freedom it acts on, with neither its stiffness nor its force acting";
 
 /** The ids a list names more than once, said as the record lists them. */
 function repeatedText(ids: readonly string[]): string {
@@ -118,14 +117,14 @@ function heldText(mark: TestCaseMark): string {
     return `${choice}; ${refsSaid}`;
   }
   if (held.value === "none") {
-    if (refs.state === "value" && refs.value.length === 0) return "No supports held: every support acts as in any other case.";
+    if (refs.state === "value" && refs.value.length === 0) return "No supports held.";
     if (refs.state === "value") return `The result record states that no support is held, yet lists ${[...new Set(refs.value)].join(", ")} as held; the record does not state its held supports consistently.${repeatedText(refs.value)}`;
     return `The result record states that no support is held; ${refsSaid}`;
   }
   if (refs.state === "value") {
     return refs.value.length === 0
       ? "Springs and constant-effort supports are to be held; the result record lists no support held."
-      : `Held during the test: ${[...new Set(refs.value)].join(", ")} (springs and constant-effort supports), ${HELD_EXPLAINED}.${repeatedText(refs.value)}`;
+      : `Held during the test: ${[...new Set(refs.value)].join(", ")} (springs and constant-effort supports).${repeatedText(refs.value)}`;
   }
   return refs.state === "absent"
     ? `Springs and constant-effort supports are to be held; which supports were held ${NOT_STATED}.`

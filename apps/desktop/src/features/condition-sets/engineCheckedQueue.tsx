@@ -75,14 +75,7 @@ export function useEngineCheckedQueue(props: EngineCheckedQueueProps, canonicali
   return { busy: busy || Boolean(props.operationBusy), error, notice, diagnostics, submit, setError, reset };
 }
 
-const SEVERITY_TEXT: Record<string, string> = {
-  blocking: "Refused",
-  error: "Refused",
-  warning: "Staged (the solve refuses this case until it is resolved)",
-  info: "Carried (already refused before this edit, outside its scope; the solve still refuses it)"
-};
-
-/** The engine's outcome in place: each finding with its severity, code, message and references. */
+/** The engine's outcome in place: each finding with the engine's own severity, code, message and references. */
 export function EngineFeedback({ error, notice, diagnostics, testId }: { error: string; notice: string; diagnostics: readonly OperationOutcomeDiagnostic[]; testId: string }) {
   return <>
     {error ? <p role="alert" data-testid={`${testId}-error`}>{error}</p> : null}
@@ -90,7 +83,7 @@ export function EngineFeedback({ error, notice, diagnostics, testId }: { error: 
       <ul aria-label="Operation engine findings" data-testid={`${testId}-diagnostics`}>
         {diagnostics.map((item, index) => (
           <li key={`${item.id}:${index}`} data-testid={`${testId}-diagnostic-${item.code}`} data-severity={item.severity}>
-            <strong>{SEVERITY_TEXT[item.severity] ?? item.severity}: {item.code}</strong> — {item.message}
+            <strong>{item.severity}: {item.code}</strong> — {item.message}
             {item.affected_refs?.length ? <> <span>(refers to {item.affected_refs.join(", ")})</span></> : null}
           </li>
         ))}

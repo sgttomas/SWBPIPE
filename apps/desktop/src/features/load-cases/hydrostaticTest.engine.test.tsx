@@ -13,7 +13,7 @@ import { applyModelOperation } from "../../services/operationService";
 import { computeModelHash } from "../../services/hashService";
 import { loadWasmEngine } from "../../services/wasmEngine/loadWasmEngine";
 import { runModelChecks, type ModelCheckRun } from "../diagnostics/modelChecks";
-import { ConditionUseControl } from "../condition-sets/ConditionUseControl";
+import { ConditionUseControl, describeUse } from "../condition-sets/ConditionUseControl";
 import { HydrostaticTestControl, PRESSURE_FREE_TEST, TestCaseNeeds } from "./HydrostaticTestControl";
 import { caseFindings, contentsConditionKeys, contentsOptionText } from "./hydrostaticTest";
 import { corpusBase } from "../../test-support/conditionSetCorpus";
@@ -163,7 +163,7 @@ describe("the model check findings for a test case", () => {
     expect(run.solve.kind).toBe("checked");
     expect(blockingIn(run)).toBe(0);
     expect(run.notShown).toEqual({ solve: 0, slots: 0, library: 0 });
-    expect(screen.getByTestId("load-hydrostatic-test-needs").textContent).toBe(`${HEADING}No finding of the model checks names this case.`);
+    expect(screen.getByTestId("load-hydrostatic-test-needs").textContent).toBe(`${HEADING}No finding listed by the model checks names this case.`);
   }, 120000);
 
   it("lists every finding that names the case as the engine gives it, ungrouped, and nothing of the desktop's own", async () => {
@@ -184,6 +184,28 @@ describe("the model check findings for a test case", () => {
     // do not name the case, the one sentence that says so.
     const blocked = screen.queryByTestId("load-hydrostatic-test-needs-blocked")?.textContent ?? "";
     expect(screen.getByTestId("load-hydrostatic-test-needs").textContent).toBe(`${HEADING}${named.map(lineOf).join("")}${blocked}`);
+  }, 120000);
+
+  it("shows one line for each generated weight load the case's load sources do not list, as the engine gives each", async () => {
+    // RS-HYD as the fixture holds it, its test contents chosen, with its generated weight taken out of its
+    // analysis state's load sources: the engine reports each unlisted load once.
+    const model = structuredClone(FIXTURE);
+    const hyd = caseOf(model, HYD);
+    const state = hyd.analysis_state as { load_sources: Array<{ source_ref: string }> };
+    const dropped = state.load_sources.filter((source) => source.source_ref.startsWith("load:self-weight:")).map((source) => source.source_ref);
+    expect(dropped.length).toBeGreaterThan(1);
+    state.load_sources = state.load_sources.filter((source) => !dropped.includes(source.source_ref));
+    const run = await needsFor(model);
+    expect(run.solve.kind).toBe("checked");
+    const unlisted = run.findings.map((item) => item.diagnostic).filter((item) => item.code === "LOAD_CASE_TEST_CONTENTS_SELF_WEIGHT_INVALID");
+    // The engine checks the case's own generated weight on its pipes (hydrostatic.rs, the contents' ledger
+    // check); the ledger's other generated loads, the components' weights, are not the contents' to enter.
+    const pipeWeights = (hyd.primitive_loads ?? []).filter((load) => (load as { target?: { type?: string } }).target?.type === "element" && dropped.includes(String(load.id))).map((load) => String(load.id));
+    expect(pipeWeights).toHaveLength(21);
+    expect(unlisted.map((item) => item.affected_refs)).toEqual(pipeWeights.map((id) => [HYD, id]));
+    const lines = screen.getAllByTestId("load-hydrostatic-test-finding").filter((item) => item.getAttribute("data-code") === "LOAD_CASE_TEST_CONTENTS_SELF_WEIGHT_INVALID");
+    expect(lines.map((item) => item.textContent)).toEqual(unlisted.map(lineOf));
+    for (const [index, id] of pipeWeights.entries()) expect(lines[index]).toHaveTextContent(id);
   }, 120000);
 
   it("shows the finding for a test case with no generated weight of its own as the engine gives it", async () => {
@@ -219,7 +241,7 @@ describe("the model check findings for a test case", () => {
       const blocking = run.findings.map((item) => item.diagnostic).filter((item) => item.severity === "blocking");
       expect(blocking.map((item) => item.code)).toContain(code);
       expect(caseFindings(blocking, HYD, model)).toEqual({ named: [], unread: [] });
-      expect(screen.getByTestId("load-hydrostatic-test-needs-none")).toHaveTextContent("No finding of the model checks names this case.");
+      expect(screen.getByTestId("load-hydrostatic-test-needs-none")).toHaveTextContent("No finding listed by the model checks names this case.");
       const n = blocking.length;
       expect(screen.getByTestId("load-hydrostatic-test-needs-blocked").textContent).toBe(
         `The report holds ${n} blocking finding${n === 1 ? "" : "s"} that ${n === 1 ? "does" : "do"} not name this case. A blocking finding can stop the checks before they judge a case. ${n === 1 ? "It is" : "They are"} listed in Issues.`
@@ -234,9 +256,83 @@ describe("the model check findings for a test case", () => {
       modelCheckBusy: false, handleRunModelChecks: async () => undefined
     };
     render(<TestCaseNeeds model={model} caseId={HYD} />);
-    expect(screen.getByTestId("load-hydrostatic-test-needs-none")).toHaveTextContent("No finding of the model checks names this case.");
+    expect(screen.getByTestId("load-hydrostatic-test-needs-none")).toHaveTextContent("No finding listed by the model checks names this case.");
     expect(screen.getByTestId("load-hydrostatic-test-needs-not-shown").textContent).toBe("The report did not list 3 findings (1 of them blocking); whether any of them names this case is not known.");
     expect(screen.queryByTestId("load-hydrostatic-test-needs-blocked")).toBeNull();
+  });
+
+  // The states of a report the engine does not produce on demand, built as the session holds them.
+  const reportOf = (model: PreviewModel, extra: Partial<ModelCheckRun> = {}, findings: Diagnostic[] = []): ModelCheckRun => ({
+    model, solve: { kind: "checked" }, findings: findings.map((diagnostic) => ({ group: "solve", diagnostic, entity: null }) as unknown as ModelCheckRun["findings"][number]),
+    notShown: { solve: 0, slots: 0, library: 0 }, notShownBlocking: 0, notShownBlockingByGroup: { solve: 0, slots: 0, library: 0 }, ...extra
+  });
+  const show = (model: PreviewModel, run: ModelCheckRun | null, busy = false) => {
+    checks.value = { modelCheckRun: run, modelCheckBusy: busy, handleRunModelChecks: async () => undefined };
+    render(<TestCaseNeeds model={model} caseId={HYD} />);
+  };
+  const finding = (code: string, refs: string[]): Diagnostic => ({ id: `diagnostic:review:${code}:${refs.join(",")}`, code, severity: "blocking", message: `${code} as the engine words it`, affected_refs: refs });
+
+  it("lists, under its own lead, a finding whose references hold the case's id in no case role the form reads", () => {
+    const model = structuredClone(FIXTURE);
+    // An unknown code naming the case, and a known code whose references fit none of its row's shapes.
+    const unknown = finding("LOAD_CASE_TEST_FUTURE", [HYD, "support:RS-VS1"]);
+    const unplaced = finding("LOAD_CASE_TEST_CONTENTS_UNSELECTED", [HYD, "an extra reference"]);
+    const other = finding("LOAD_CASE_TEST_FUTURE", ["load:RS-SUS"]);
+    show(model, reportOf(model, {}, [unknown, other, unplaced]));
+    expect(screen.getByTestId("load-hydrostatic-test-needs-other-lead").textContent).toBe("Findings whose references include this case's id, with no case role this form reads:");
+    expect([...screen.getByTestId("load-hydrostatic-test-needs-other").querySelectorAll("li")].map((item) => item.textContent)).toEqual([unknown, unplaced].map(lineOf));
+    expect(screen.queryByTestId("load-hydrostatic-test-needs-none")).toBeNull();
+    expect(screen.queryByTestId("load-hydrostatic-test-needs-list")).toBeNull();
+  });
+
+  it("says one omitted finding in the singular", () => {
+    const model = structuredClone(FIXTURE);
+    show(model, reportOf(model, { notShown: { solve: 0, slots: 1, library: 0 } }));
+    expect(screen.getByTestId("load-hydrostatic-test-needs-not-shown").textContent).toBe("The report did not list 1 finding (0 of them blocking); whether it names this case is not known.");
+  });
+
+  it("says the checks are running, with the run action disabled and its reason as text", () => {
+    const model = structuredClone(FIXTURE);
+    show(model, null, true);
+    expect(screen.getByTestId("load-hydrostatic-test-needs-pending").textContent).toBe("The model checks are running on the model as it stands.");
+    expect(screen.getByTestId("load-hydrostatic-test-needs-run")).toBeDisabled();
+    expect(screen.getByTestId("load-hydrostatic-test-needs-run-reason").textContent).toBe("The model checks are running.");
+  });
+
+  it("says the model checks are not available where the session offers none", () => {
+    const model = structuredClone(FIXTURE);
+    render(<TestCaseNeeds model={model} caseId={HYD} />);
+    expect(screen.getByTestId("load-hydrostatic-test-needs").textContent).toBe(`${HEADING}The model checks are not available here.`);
+  });
+
+  it("says the checks could not be read, with the reason, where the run is unavailable", () => {
+    const model = structuredClone(FIXTURE);
+    show(model, reportOf(model, { solve: { kind: "unavailable", reason: "the operation engine is not loaded" } }));
+    expect(screen.getByTestId("load-hydrostatic-test-needs-not-checked").textContent).toBe("The model checks could not be read: the operation engine is not loaded");
+    expect(screen.queryByTestId("load-hydrostatic-test-needs-none")).toBeNull();
+  });
+
+  it("says the library-reference findings were not collected, with the reason", () => {
+    const model = structuredClone(FIXTURE);
+    show(model, reportOf(model, { libraryNotCompleted: "the library index could not be read" }));
+    expect(screen.getByTestId("load-hydrostatic-test-needs-none").textContent).toBe("No finding listed by the model checks names this case.");
+    expect(screen.getByTestId("load-hydrostatic-test-needs-library-incomplete").textContent).toBe("The library-reference findings were not collected (the library index could not be read).");
+  });
+
+  it("says a later run did not complete where the session keeps the last report that did, with its findings or its refusal", () => {
+    const model = structuredClone(FIXTURE);
+    const named = finding("LOAD_CASE_TEST_CONTENTS_UNSELECTED", [HYD]);
+    show(model, reportOf(model, { laterCheckNotCompleted: "the checks' worker stopped" }, [named]));
+    const later = "A later run of the model checks did not complete (the checks' worker stopped); what is shown here is from the last report that did.";
+    expect(screen.getByTestId("load-hydrostatic-test-needs-later-not-completed").textContent).toBe(later);
+    expect(shownLines()).toEqual([lineOf(named)]);
+    cleanup();
+    show(model, reportOf(model, { solve: { kind: "refused", refusal: "request: invalid type" }, laterCheckNotCompleted: "the checks' worker stopped" }));
+    expect(screen.getByTestId("load-hydrostatic-test-needs-later-not-completed").textContent).toBe(later);
+    expect(screen.getByTestId("load-hydrostatic-test-needs-not-checked").textContent).toBe("The model checks could not be read: request: invalid type");
+    cleanup();
+    show(model, reportOf(model));
+    expect(screen.queryByTestId("load-hydrostatic-test-needs-later-not-completed")).toBeNull();
   });
 
   it("says the checks could not be read, with the engine's refusal, for a contents key the solve refuses to parse", async () => {
@@ -298,17 +394,17 @@ describe("the test contents' options", () => {
     return texts;
   };
   it("says the densities differ by set, each with its own, in both orders", () => {
-    expect(optionsOf(twoSets(1000, 1015))).toEqual(["not chosen", "RS-HYD-TEST: differs by condition set, each pipe takes its own set's: 1000 kg/m^3 in condition_set:RS-CS1; 1015 kg/m^3 in condition_set:RS-CS2"]);
-    expect(optionsOf(twoSets(1015, 1000))).toEqual(["not chosen", "RS-HYD-TEST: differs by condition set, each pipe takes its own set's: 1015 kg/m^3 in condition_set:RS-CS1; 1000 kg/m^3 in condition_set:RS-CS2"]);
+    expect(optionsOf(twoSets(1000, 1015))).toEqual(["not chosen", "RS-HYD-TEST: differs by condition set: 1000 kg/m^3 in condition_set:RS-CS1; 1015 kg/m^3 in condition_set:RS-CS2"]);
+    expect(optionsOf(twoSets(1015, 1000))).toEqual(["not chosen", "RS-HYD-TEST: differs by condition set: 1015 kg/m^3 in condition_set:RS-CS1; 1000 kg/m^3 in condition_set:RS-CS2"]);
   });
   it("states one density only where every set states it, and names a set no pipe names", () => {
     expect(optionsOf(twoSets(1000, 1000))).toEqual(["not chosen", "RS-HYD-TEST: 1000 kg/m^3 in each of condition_set:RS-CS1, condition_set:RS-CS2"]);
-    expect(optionsOf(twoSets(1000, 1000, true))).toEqual(["not chosen", "RS-HYD-TEST: differs by condition set, each pipe takes its own set's: 900 kg/m^3 in condition_set:RS-UNUSED (named by no pipe); 1000 kg/m^3 in condition_set:RS-CS1; 1000 kg/m^3 in condition_set:RS-CS2"]);
+    expect(optionsOf(twoSets(1000, 1000, true))).toEqual(["not chosen", "RS-HYD-TEST: differs by condition set: 900 kg/m^3 in condition_set:RS-UNUSED (named by no pipe); 1000 kg/m^3 in condition_set:RS-CS1; 1000 kg/m^3 in condition_set:RS-CS2"]);
     const single = structuredClone(FIXTURE);
     const unused = { ...structuredClone(single.condition_sets![0]), id: "condition_set:RS-UNUSED" };
     unused.conditions![0].contents_density = { value: 900, unit: "kg/m^3" };
     single.condition_sets = [unused, single.condition_sets![0]];
-    expect(contentsOptionText(contentsConditionKeys(single)[0])).toBe("RS-HYD-TEST: differs by condition set, each pipe takes its own set's: 900 kg/m^3 in condition_set:RS-UNUSED (named by no pipe); 1000 kg/m^3 in condition_set:RS-CS1");
+    expect(contentsOptionText(contentsConditionKeys(single)[0])).toBe("RS-HYD-TEST: differs by condition set: 900 kg/m^3 in condition_set:RS-UNUSED (named by no pipe); 1000 kg/m^3 in condition_set:RS-CS1");
   });
 });
 
@@ -399,5 +495,20 @@ describe("the preview of conditions the engine refuses", () => {
     await waitFor(() => expect(screen.getByTestId("condition-resolution-preview-status")).toHaveTextContent("Not resolved by the engine."), { timeout: 20000 });
     expect(screen.getByTestId("condition-resolution-preview-none-here")).toHaveTextContent(/^None of the preview's (finding names|\d+ findings name) this case\.$/);
     expect(screen.queryByTestId("condition-resolution-preview-findings")).toBeNull();
+  }, 120000);
+});
+
+// A stored condition use with no member is the engine's LOAD_CASE_CONDITION_USE_EMPTY: it is shown as stored.
+describe("a stored condition use with no member", () => {
+  it("is shown as stored, {}, and on a test case with nothing chosen the action asks for the condition", async () => {
+    const model = structuredClone(FIXTURE);
+    caseOf(model, HYD).condition_use = {};
+    render(<ConditionUseControl model={model} onQueueIntent={() => undefined} loadCase={caseOf(model, HYD)} />);
+    expect(screen.getByTestId("load-condition-use-current").textContent).toBe("Stored use: {}.");
+    expect(describeUse({})).toBe("{}");
+    expect(screen.getByTestId("load-condition-use-queue")).toBeDisabled();
+    expect(screen.getByTestId("load-condition-use-queue-reason").textContent).toBe("Choose the condition whose contents density the test uses.");
+    expect(screen.getByTestId("load-condition-use-clear")).toBeEnabled();
+    await waitFor(() => expect(screen.getByTestId("condition-resolution-preview-findings")).toHaveTextContent("LOAD_CASE_CONDITION_USE_EMPTY"), { timeout: 20000 });
   }, 120000);
 });

@@ -127,7 +127,7 @@ function ExactConditionUse(props: EngineCheckedQueueProps & { loadCase: LoadCase
         </select>
       </label>
       <p className="muted" data-testid="load-condition-use-contents-note">
-        The contents density of the chosen condition, from each pipe's own condition set, replaces the pipes' own contents in this case's generated weight, once. It implies no hydrostatic pressure head.
+        In a solved test, each pipe whose generated self-weight takes test contents uses the chosen condition's density from its own condition set, once. It implies no hydrostatic pressure head.
       </p>
       {offered.length === 0 ? <p data-testid="load-condition-use-no-contents">No condition in the condition sets states a contents density.</p> : null}
       <div data-testid="load-condition-use-refused-exact-members">
@@ -136,8 +136,8 @@ function ExactConditionUse(props: EngineCheckedQueueProps & { loadCase: LoadCase
       </div>
       <QueueButton testId="load-condition-use-queue"
         state={disabledBy(queue.busy,
-          [!chosen && stored === undefined, "Choose the condition whose contents density the test uses."],
-          [!chosen && stored !== undefined, "To stop using the test contents, clear the use; clearing removes the whole use, every member of it."],
+          [!chosen && !storedKey, "Choose the condition whose contents density the test uses."],
+          [!chosen && Boolean(storedKey), "To stop using the test contents, clear the use; clearing removes the whole use, every member of it."],
           [unchanged, "The stored use is already this."],
           [alreadyQueued(props, loadCase.id), QUEUED_REASON])}
         onClick={() => void queue.submit((canonicalize) => conditionUseIntent(canonicalize, loadCase, next))}>
@@ -227,12 +227,13 @@ export function ConditionUseControl(props: EngineCheckedQueueProps & { loadCase:
   );
 }
 
-/** A stored use in words: each member and its value as stored (a string quoted where it would not read). */
+/** A stored use in words: each member and its value as stored (a string quoted where it would not read); a
+ * stored use with no member is shown as stored, `{}`. */
 export function describeUse(use: unknown): string {
   const read = readConditionUse(use);
   if (read.state === "absent") return "none";
   if (read.state === "not-form") return `stored as ${read.json}, which this form does not read`;
-  return Object.entries(read.value).map(([key, value]) => `${key} ${typeof value === "string" ? value : storedJson(value)}`).join(", ") || "empty";
+  return Object.entries(read.value).map(([key, value]) => `${key} ${typeof value === "string" ? value : storedJson(value)}`).join(", ") || storedJson(read.value);
 }
 
 /** On a document with a pressure contract, what the preview does not return for a test case's
@@ -270,7 +271,7 @@ export function ConditionResolutionPreview({ model, caseId, loadCase, state }: {
   return (
     <section aria-label="Engine resolution preview" data-testid="condition-resolution-preview">
       <h4>Engine resolution (stored model)</h4>
-      <p className="muted">The operation engine's own resolution of the stored conditions for this case. It states what the solve would generate; it does not say the model solves.</p>
+      <p className="muted">The operation engine's own resolution of the stored conditions for this case. It does not say the model solves.</p>
       {!current ? <p role="status">Resolving through the engine…</p> : null}
       {current?.error ? <p role="alert" data-testid="condition-resolution-preview-error">The engine's preview could not be obtained: {current.error}</p> : null}
       {preview?.refusal ? <p role="alert" data-testid="condition-resolution-preview-refusal">The engine could not read this document: {preview.refusal}</p> : null}

@@ -24,7 +24,7 @@ export const HELD_SUPPORTS_TEXT: Readonly<Record<HeldSupportsChoice, string>> = 
 export const HELD_SUPPORTS_EXPLANATION: Readonly<Record<HeldSupportsChoice, string>> = Object.freeze({
   springs_and_constant_effort:
     "Each spring, variable spring and constant-effort support is held: on the degree of freedom it acts on it becomes a rigid restraint at zero displacement from the entered geometry, with neither its stiffness nor its force acting. Its reaction is reported under its own name.",
-  none: "Every support acts as it does in any other case."
+  none: "The test changes the action of no support."
 });
 
 const SOURCE = { source_ref: "apps/desktop/src/features/load-cases", source_channel: "local_desktop_preview", source_role: "gui_editor" } as const;
@@ -88,12 +88,12 @@ export function contentsConditionKeys(model: PreviewModel): Array<{ key: string;
 }
 
 /** An option's words: the key, then each set's own density. Where the sets state different
- * densities the option says that each pipe takes its own set's; a set no pipe names is said so. */
+ * densities the option says that they differ by condition set; a set no pipe names is said so. */
 export function contentsOptionText(item: { key: string; sets: readonly SetDensity[] }): string {
   const named = (entry: SetDensity) => `${entry.set}${entry.pipes === 0 ? " (named by no pipe)" : ""}`;
   const shown = (entry: SetDensity) => entry.density ?? "a density not stated as a quantity";
   const densities = new Set(item.sets.map(shown));
   if (item.sets.length === 1) return `${item.key}: ${shown(item.sets[0])} (${named(item.sets[0])})`;
   if (densities.size === 1) return `${item.key}: ${shown(item.sets[0])} in each of ${item.sets.map(named).join(", ")}`;
-  return `${item.key}: differs by condition set, each pipe takes its own set's: ${item.sets.map((entry) => `${shown(entry)} in ${named(entry)}`).join("; ")}`;
+  return `${item.key}: differs by condition set: ${item.sets.map((entry) => `${shown(entry)} in ${named(entry)}`).join("; ")}`;
 }

@@ -106,7 +106,7 @@ export function HydrostaticTestControl(props: EngineCheckedQueueProps & { loadCa
             ))}
           </fieldset>
           <p className="muted" data-testid="load-hydrostatic-test-scope">
-            The case's own pressure regions carry the test pressure, and its test contents are chosen in Conditions. A test case is solved and reported on its own; a combination that includes it is withheld. Its results are the mechanics of the case under the test condition.
+            A test case uses its own pressure regions, and its test contents are chosen in Conditions. The engine withholds a combination that includes a test case (COMBINATION_HYDROSTATIC_TEST_WITHHELD), and then nothing is solved. A test case's results are the mechanics of the case under the test condition.
           </p>
           <QueueButton testId="load-hydrostatic-test-queue"
             state={disabledBy(queue.busy,
@@ -130,7 +130,8 @@ const isBlocking = (finding: Diagnostic) => finding.severity === "blocking" || f
 
 /** The model checks' findings that name this case, from a run of the checks on the model as it stands, each
  * with the engine's code and its own message, in the report's order. Beside them, what is true of the report:
- * whether it holds blocking findings, omitted findings, or could not be read. Nothing is judged or advised. */
+ * whether it holds blocking findings, omitted findings, or could not be read, and whether a later run did not
+ * complete. Nothing is judged or advised. */
 export function TestCaseNeeds({ model, caseId }: { model: PreviewModel; caseId: string }) {
   const checks = useOptionalModelChecks();
   const run = checks?.modelCheckRun ?? null;
@@ -150,10 +151,18 @@ export function TestCaseNeeds({ model, caseId }: { model: PreviewModel; caseId: 
       </section>
     );
   }
+  // The session keeps a report over a later run on the same model that did not complete, and says why
+  // (laterCheckNotCompleted, as Issues shows it); the section says so too.
+  const later = run.laterCheckNotCompleted !== undefined ? (
+    <p role="status" data-testid="load-hydrostatic-test-needs-later-not-completed">
+      A later run of the model checks did not complete ({run.laterCheckNotCompleted}); what is shown here is from the last report that did.
+    </p>
+  ) : null;
   if (run.solve.kind !== "checked") {
     return (
       <section aria-label="Model check findings for this case" data-testid="load-hydrostatic-test-needs">
         {heading}
+        {later}
         <p role="status" data-testid="load-hydrostatic-test-needs-not-checked">
           The model checks could not be read: {run.solve.kind === "refused" ? run.solve.refusal : run.solve.reason}
         </p>
@@ -171,11 +180,12 @@ export function TestCaseNeeds({ model, caseId }: { model: PreviewModel; caseId: 
   return (
     <section aria-label="Model check findings for this case" data-testid="load-hydrostatic-test-needs">
       {heading}
-      {named.length === 0 && unread.length === 0 ? <p data-testid="load-hydrostatic-test-needs-none">No finding of the model checks names this case.</p> : null}
+      {later}
+      {named.length === 0 && unread.length === 0 ? <p data-testid="load-hydrostatic-test-needs-none">No finding listed by the model checks names this case.</p> : null}
       {named.length ? <ul data-testid="load-hydrostatic-test-needs-list">{named.map(line)}</ul> : null}
       {unread.length ? (
         <>
-          <p data-testid="load-hydrostatic-test-needs-other-lead">Findings whose references include this case's id, under codes this form does not read for roles:</p>
+          <p data-testid="load-hydrostatic-test-needs-other-lead">Findings whose references include this case's id, with no case role this form reads:</p>
           <ul data-testid="load-hydrostatic-test-needs-other">{unread.map(line)}</ul>
         </>
       ) : null}

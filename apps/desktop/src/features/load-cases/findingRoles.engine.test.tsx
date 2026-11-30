@@ -5,7 +5,9 @@
 //     for it, read in its roles and checked against the row, each identity read at its own role;
 // (b) the engine's source: every diagnostic code `hydrostatic.rs`, `operating_conditions.rs` and its
 //     `resolution.rs` emit is either in the table or in the list of codes said only to exist;
-// (c) the reviewers' witness: another case using this case's id as its condition key. Invented data throughout.
+// (c) the reviewers' witnesses: another case using this case's id as its condition key; a temperature lookup
+//     failing on a condition that states only a contents density, read in its final `temperature` role.
+//     Invented data throughout.
 import { cleanup, render, screen } from "@testing-library/react";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -147,7 +149,7 @@ describe("rule R2 (b): the engine's source", () => {
   });
 });
 
-describe("rule R2 (c): the reviewers' witness", () => {
+describe("rule R2 (c): the reviewers' witnesses", () => {
   it("does not read another case's finding as this case's when that case uses this case's id as its condition key", async () => {
     const model = FOUR_SPAN() as Json;
     const a = model.load_cases[0], b = structuredClone(a);
@@ -164,5 +166,28 @@ describe("rule R2 (c): the reviewers' witness", () => {
     checks.value = { modelCheckRun: run, modelCheckBusy: false, handleRunModelChecks: async () => undefined };
     render(<TestCaseNeeds model={model} caseId={a.id} />);
     expect(screen.queryAllByTestId("load-hydrostatic-test-finding").map((item) => item.getAttribute("data-code"))).not.toContain("LOAD_CASE_TEST_SELF_WEIGHT_MISSING");
+  }, 120000);
+
+  it("reads a failed temperature lookup on a condition that states only a contents density in its temperature role, as the case's", async () => {
+    const model = pressureFree() as Json;
+    model.components = [];
+    model.condition_sets[0].conditions.push({ key: "C_ONLY_DENSITY", contents_density: { value: 1000, unit: "kg/m^3" } });
+    caseOf(model, "SUS").condition_use = { temperature: "C_ONLY_DENSITY" };
+    const run = await runModelChecks(model);
+    const findings = run.findings.map((item) => item.diagnostic);
+    const missing = findings.filter((item) => item.code === "OPERATING_CONDITION_VALUE_MISSING");
+    expect(missing.length).toBeGreaterThan(0);
+    for (const item of missing) {
+      expect(item.affected_refs?.at(-1)).toBe("temperature");
+      const read = readFinding(item, model);
+      expect(read?.member).toBe("temperature");
+      expect(read?.case).toBe("SUS");
+      expect(refsOf(read!)).toEqual(item.affected_refs);
+    }
+    expect(caseFindings(findings, "SUS", model).named).toEqual(expect.arrayContaining(missing));
+    checks.value = { modelCheckRun: run, modelCheckBusy: false, handleRunModelChecks: async () => undefined };
+    render(<TestCaseNeeds model={model} caseId="SUS" />);
+    expect(screen.getAllByTestId("load-hydrostatic-test-finding").filter((item) => item.getAttribute("data-code") === "OPERATING_CONDITION_VALUE_MISSING").map((item) => item.textContent))
+      .toEqual(missing.map((item) => `${item.code}: ${item.message}`));
   }, 120000);
 });

@@ -227,7 +227,7 @@ describe("refusals, staged findings and carried refusals shown in place", () => 
     const carried = screen.getAllByTestId(/^pipe-condition-set-diagnostic-/);
     expect(carried.length).toBeGreaterThan(0);
     for (const item of carried) expect(item).toHaveAttribute("data-severity", "info");
-    expect(carried[0]).toHaveTextContent("Carried");
+    expect(carried[0]).toHaveTextContent(/^info: /);
   });
 });
 

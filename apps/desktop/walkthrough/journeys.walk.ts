@@ -870,7 +870,7 @@ test("12 hydrotest: a load case set up as a hydrostatic test through the forms (
     await expect(page.locator('[data-testid^="apply-intent-"]').first()).toBeVisible({ timeout: 60000 });
   });
   await journey.step("applied-contents", "Applied in Review changes: the test contents applied, nothing left queued", applyInReview);
-  await journey.step("needs-none", "RS-HYD chosen again: no finding of the model checks names the test case, and the Conditions' engine resolution under it says what the preview does not return", async () => {
+  await journey.step("needs-none", "RS-HYD chosen again: no finding listed by the model checks names the test case, and the Conditions' engine resolution under it says what the preview does not return", async () => {
     await chooseHyd();
     await openSection("hydrostatic-test");
     await openSection("conditions");

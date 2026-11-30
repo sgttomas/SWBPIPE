@@ -136,9 +136,16 @@ describe("the Conditions control over the matrix of stored uses", () => {
       const queue = screen.queryByTestId("load-hydrostatic-test-queue");
       if (queue) expectReasonReachable(queue);
       const shown = new Set((screen.getByTestId("load-hydrostatic-test").textContent ?? "").match(CODE) ?? []);
-      // The code beside a test shown as not available is the engine's for marking this case on this document.
+      // The code beside a test shown as not available is the engine's for marking this case on this document;
+      // the code the scope line names is the engine's for a combination that includes a marked case.
       const marking = await validateModelOperation(model, await testConditionIntent(canonicalJsonString, loadCase, { kind: "hydrostatic", held_supports: "none" }), await computeModelHash(model));
       const allowed = new Set(marking.diagnostics.map((item) => item.code));
+      if (exact) {
+        const combined = document(true);
+        combined.load_cases[0].test_condition = { kind: "hydrostatic", held_supports: "none" };
+        combined.combinations = [{ id: "combination:REVIEW-WITH-TEST", label: "invented", basis: "mechanics", terms: [{ load_case: combined.load_cases[0].id, factor: 1 }], provenance: "invented review input" }];
+        for (const item of (await previewOperatingConditions(combined)).diagnostics ?? []) allowed.add(item.code);
+      }
       expect([...shown].filter((code) => !allowed.has(code)), exact ? "exact" : "pressure-free").toEqual([]);
       cleanup();
     }
