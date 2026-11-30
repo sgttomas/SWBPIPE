@@ -813,14 +813,19 @@ test("12 support direction and a hanger: no entry path stores a direction on a h
   const form = page.locator("#rich-support-form");
   const hangerBox = form.getByLabel("Include hanger data");
   const directionAxes = ["x", "y", "z"] as const;
+  // The inspector's support form sits in its own disclosure ("Add a support here" on a node, "Edit this
+  // support" on a support), closed until opened.
+  const openSupportFormDetails = async () => {
+    const details = page.getByTestId("inspector-support-form-details");
+    if (!(await details.evaluate(element => (element as HTMLDetailsElement).open))) await details.locator("summary").click();
+    await expect(details).toHaveAttribute("open", "");
+  };
   await journey.step("create-form", "A node selected; the support form, creating, with the hanger box unticked and the direction fields offered", async () => {
     await showModelTree(page);
     await selectTreeEntity(page, "node", "node:N-110");
     await ensureInspectorExpanded(page);
     await page.getByTestId("property-inspector").getByRole("tab", { name: "Properties", exact: true }).click();
-    const details = page.locator("details.inspector-details", { has: page.locator("summary", { hasText: "New support configuration" }) });
-    if (!(await details.evaluate(element => (element as HTMLDetailsElement).open))) await details.locator("summary").click();
-    await expect(details).toHaveAttribute("open", "");
+    await openSupportFormDetails();
     await expect(form.getByTestId("support-direction-fields")).toBeVisible();
     await form.getByTestId("support-direction-fields").scrollIntoViewIfNeeded();
   });
@@ -860,6 +865,7 @@ test("12 support direction and a hanger: no entry path stores a direction on a h
     await selectTreeEntity(page, "support", supportId);
     await ensureInspectorExpanded(page);
     await page.getByTestId("property-inspector").getByRole("tab", { name: "Properties", exact: true }).click();
+    await openSupportFormDetails();
     await expect(form.getByTestId("support-direction-stored")).toBeVisible();
     await form.getByTestId("support-direction-stored").scrollIntoViewIfNeeded();
   });
@@ -875,6 +881,7 @@ test("12 support direction and a hanger: no entry path stores a direction on a h
     await selectTreeEntity(page, "support", supportId);
     await ensureInspectorExpanded(page);
     await page.getByTestId("property-inspector").getByRole("tab", { name: "Properties", exact: true }).click();
+    await openSupportFormDetails();
     await expect(form).toBeVisible();
   };
   await journey.step("review-batch", "Queued as one batch of two changes: Batch review, its submitted changes opened to the removal's rationale", async () => {
