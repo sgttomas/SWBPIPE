@@ -151,6 +151,11 @@ pub struct GateCall {
     pub bounds: Vec<(String, Option<f64>)>,
     /// Each node total the gate judged against: node, DOF token, value (`None` not formable).
     pub totals: Vec<(String, &'static str, Option<f64>)>,
+    /// Each judged support: id, node, DOF token, state, friction capacity (where its
+    /// normal is published) and free-row bound.
+    pub supports: Vec<(String, String, &'static str, &'static str, Option<f64>, Option<f64>)>,
+    /// The case's published scale per family (force, moment, translation, rotation).
+    pub scale: [f64; 4],
 }
 
 #[cfg(any(test, feature = "support-law-probe"))]
@@ -322,6 +327,18 @@ pub(crate) fn gate(formed: &Formed<'_>) -> Option<Diagnostic> {
                 .iter()
                 .map(|t| (t.node.to_string(), t.dof.token(), match t.total { law::Total::Formed(v) => Some(v), law::Total::NotFormable => None }))
                 .collect(),
+            supports: case
+                .supports
+                .iter()
+                .map(|s| {
+                    let capacity = match (s.kind, s.normal) {
+                        (law::Kind::Friction { coefficient, .. }, Some(n)) => Some(law::capacity(coefficient, n)),
+                        _ => None,
+                    };
+                    (s.id.to_string(), s.node.to_string(), s.dof.token(), s.state.token(), capacity, s.free_row_bound)
+                })
+                .collect(),
+            scale: [case.scale.force, case.scale.moment, case.scale.translation, case.scale.rotation],
         })
     });
     let first = findings.first()?;

@@ -626,3 +626,48 @@ mod second {
         }
     }
 }
+
+/// What round two's reviewers are asked to show through the probe, shown here:
+/// a group whose total the gate cannot form (the reaction vector emptied: no total
+/// at the DOF) is refused in an ordinary solve; a judged fact set to NaN is refused.
+#[test]
+fn review_the_probe_can_express_a_group_it_cannot_judge_and_a_fact_that_is_not_a_number() {
+    for exact in [false, true] {
+        for mode in MODES {
+            let doc = document(exact, [2.4, 0.0, 0.0], vec![gap("open", "UY", "negative_displacement", 0.02)], &[("global_y", 730.0)]);
+            let (out, calls) = run(&doc, mode, Some(Box::new(|_, reactions| reactions.clear())));
+            refused(&out, "no total");
+            assert_eq!(calls[0].laws, [Law::TotalNotFormable]);
+            assert_eq!(calls[0].totals[0].2, None);
+            let (out, calls) = run(&doc, mode, Some(Box::new(|rows, _| set(rows, MOTION, "open", f64::NAN))));
+            refused(&out, "NaN displacement");
+            assert_eq!(calls[0].laws, [Law::NotFinite]);
+        }
+    }
+}
+
+/// The gate's scale is the scale of what is published: on both routes, the force
+/// family's largest published magnitude (on the pressure-free route the withheld
+/// shared rows do not enter; the magnitudes its render publishes do). A two-sided
+/// clearance of 1 mm with 50,000 N across: the closed gap's 49,992.8 N is withheld on
+/// the pressure-free route, and the scale there is the anchor's published force.
+#[test]
+fn review_the_gate_s_scale_is_the_published_scale() {
+    let clearance = |exact: bool| document(exact, [1.0, 0.0, 0.0], vec![gap("gap-neg", "UZ", "negative_displacement", 0.001), gap("gap-pos", "UZ", "positive_displacement", 0.001)], &[("global_z", 50_000.0)]);
+    let released = |exact: bool| document(exact, [1.1, 0.0, 0.0], vec![gap("open", "UX", "negative_displacement", 0.01)], &[("global_y", 2000.0), ("global_z", 2000.0)]);
+    for exact in [false, true] {
+        for mode in MODES {
+            for (label, doc) in [("two-sided clearance", clearance(exact)), ("released UX gap", released(exact))] {
+                let (out, calls) = run(&doc, mode, None);
+                if out["status"]["mechanics"] != "MECHANICS_SOLVED" {
+                    // The exact route refuses the loaded two-sided clearance (LIM-048).
+                    assert!(exact && label == "two-sided clearance", "{label} exact={exact}: {}", out["diagnostics"]);
+                    continue;
+                }
+                let published = scale_of(&out, "N");
+                eprintln!("scale {label} exact={exact} {mode:?}: gate {:.9e}, published {published:.9e}", calls[0].scale[0]);
+                assert_eq!(calls[0].scale[0], published, "{label} exact={exact} {mode:?}");
+            }
+        }
+    }
+}

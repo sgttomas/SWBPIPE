@@ -1322,13 +1322,13 @@
    "severity": "info",
    "first_site": {
     "file": "core/product_physics/src/lib.rs",
-    "line": 14810,
+    "line": 14807,
     "via": "diag()"
    },
    "sites": [
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 14810,
+     "line": 14807,
      "via": "diag()",
      "severity": "info"
     }
@@ -1760,13 +1760,13 @@
    "severity": "blocking",
    "first_site": {
     "file": "core/product_physics/src/lib.rs",
-    "line": 10002,
+    "line": 9999,
     "via": "diag()"
    },
    "sites": [
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 10002,
+     "line": 9999,
      "via": "diag()",
      "severity": "blocking"
     }
@@ -1790,13 +1790,13 @@
    "severity": "blocking",
    "first_site": {
     "file": "core/product_physics/src/lib.rs",
-    "line": 9948,
+    "line": 9945,
     "via": "diag()"
    },
    "sites": [
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 9948,
+     "line": 9945,
      "via": "diag()",
      "severity": "blocking"
     }
@@ -1820,13 +1820,13 @@
    "severity": "blocking",
    "first_site": {
     "file": "core/product_physics/src/lib.rs",
-    "line": 9985,
+    "line": 9982,
     "via": "diag()"
    },
    "sites": [
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 9985,
+     "line": 9982,
      "via": "diag()",
      "severity": "blocking"
     }
@@ -1850,13 +1850,13 @@
    "severity": "blocking",
    "first_site": {
     "file": "core/product_physics/src/lib.rs",
-    "line": 9968,
+    "line": 9965,
     "via": "diag()"
    },
    "sites": [
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 9968,
+     "line": 9965,
      "via": "diag()",
      "severity": "blocking"
     }
@@ -1946,13 +1946,13 @@
    "severity": "warning",
    "first_site": {
     "file": "core/product_physics/src/lib.rs",
-    "line": 7669,
+    "line": 7666,
     "via": "diag()"
    },
    "sites": [
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 7669,
+     "line": 7666,
      "via": "diag()",
      "severity": "warning"
     }
@@ -1992,7 +1992,7 @@
     },
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 16199,
+     "line": 16196,
      "via": "diag()",
      "severity": "warning"
     }
@@ -2092,85 +2092,85 @@
    "severity": "blocking",
    "first_site": {
     "file": "core/product_physics/src/lib.rs",
-    "line": 5130,
+    "line": 5127,
     "via": "diag()"
    },
    "sites": [
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 5130,
+     "line": 5127,
      "via": "diag()",
      "severity": "blocking"
     },
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 5150,
+     "line": 5147,
      "via": "diag()",
      "severity": "blocking"
     },
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 6804,
+     "line": 6801,
      "via": "diag()",
      "severity": "blocking"
     },
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 6839,
+     "line": 6836,
      "via": "diag()",
      "severity": "blocking"
     },
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 6858,
+     "line": 6855,
      "via": "diag()",
      "severity": "blocking"
     },
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 6873,
+     "line": 6870,
      "via": "diag()",
      "severity": "blocking"
     },
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 6992,
+     "line": 6989,
      "via": "diag()",
      "severity": "blocking"
     },
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 7027,
+     "line": 7024,
      "via": "diag()",
      "severity": "blocking"
     },
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 7058,
+     "line": 7055,
      "via": "diag()",
      "severity": "blocking"
     },
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 7090,
+     "line": 7087,
      "via": "diag()",
      "severity": "blocking"
     },
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 7318,
+     "line": 7315,
      "via": "diag()",
      "severity": "blocking"
     },
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 7552,
+     "line": 7549,
      "via": "diag()",
      "severity": "blocking"
     },
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 14602,
+     "line": 14599,
      "via": "diag()",
      "severity": "blocking"
     },
@@ -2305,25 +2305,25 @@
    "severity": "blocking",
    "first_site": {
     "file": "core/product_physics/src/lib.rs",
-    "line": 11907,
+    "line": 11904,
     "via": "diag()"
    },
    "sites": [
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 11907,
+     "line": 11904,
      "via": "diag()",
      "severity": "blocking"
     },
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 11974,
+     "line": 11971,
      "via": "diag()",
      "severity": "blocking"
     },
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 12025,
+     "line": 12022,
      "via": "diag()",
      "severity": "blocking"
     }
@@ -2348,97 +2348,97 @@
    "severity": "blocking",
    "first_site": {
     "file": "core/product_physics/src/lib.rs",
-    "line": 11267,
+    "line": 11264,
     "via": "diag()"
    },
    "sites": [
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 11267,
+     "line": 11264,
      "via": "diag()",
      "severity": "blocking"
     },
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 11295,
+     "line": 11292,
      "via": "diag()",
      "severity": "blocking"
     },
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 11314,
+     "line": 11311,
      "via": "diag()",
      "severity": "blocking"
     },
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 11331,
+     "line": 11328,
      "via": "diag()",
      "severity": "blocking"
     },
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 11357,
+     "line": 11354,
      "via": "diag()",
      "severity": "blocking"
     },
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 11411,
+     "line": 11408,
      "via": "diag()",
      "severity": "blocking"
     },
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 11578,
+     "line": 11575,
      "via": "diag()",
      "severity": "blocking"
     },
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 11706,
+     "line": 11703,
      "via": "diag()",
      "severity": "blocking"
     },
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 11727,
+     "line": 11724,
      "via": "diag()",
      "severity": "blocking"
     },
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 11746,
+     "line": 11743,
      "via": "diag()",
      "severity": "blocking"
     },
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 11776,
+     "line": 11773,
      "via": "diag()",
      "severity": "blocking"
     },
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 11795,
+     "line": 11792,
      "via": "diag()",
      "severity": "blocking"
     },
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 11813,
+     "line": 11810,
      "via": "diag()",
      "severity": "blocking"
     },
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 11853,
+     "line": 11850,
      "via": "diag()",
      "severity": "blocking"
     },
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 11877,
+     "line": 11874,
      "via": "diag()",
      "severity": "blocking"
     }
@@ -2465,49 +2465,49 @@
    "severity": "blocking",
    "first_site": {
     "file": "core/product_physics/src/lib.rs",
-    "line": 11281,
+    "line": 11278,
     "via": "diag()"
    },
    "sites": [
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 11281,
+     "line": 11278,
      "via": "diag()",
      "severity": "blocking"
     },
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 11374,
+     "line": 11371,
      "via": "diag()",
      "severity": "blocking"
     },
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 11520,
+     "line": 11517,
      "via": "diag()",
      "severity": "blocking"
     },
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 11530,
+     "line": 11527,
      "via": "diag()",
      "severity": "blocking"
     },
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 11620,
+     "line": 11617,
      "via": "diag()",
      "severity": "blocking"
     },
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 11666,
+     "line": 11663,
      "via": "diag()",
      "severity": "blocking"
     },
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 11683,
+     "line": 11680,
      "via": "diag()",
      "severity": "blocking"
     }
@@ -2633,13 +2633,13 @@
    "severity": "blocking",
    "first_site": {
     "file": "core/product_physics/src/lib.rs",
-    "line": 12122,
+    "line": 12119,
     "via": "diag()"
    },
    "sites": [
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 12122,
+     "line": 12119,
      "via": "diag()",
      "severity": "blocking"
     }
@@ -3182,31 +3182,31 @@
     },
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 6911,
+     "line": 6908,
      "via": "diag()",
      "severity": "blocking"
     },
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 14344,
+     "line": 14341,
      "via": "diag()",
      "severity": "blocking"
     },
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 14426,
+     "line": 14423,
      "via": "diag()",
      "severity": "blocking"
     },
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 14443,
+     "line": 14440,
      "via": "diag()",
      "severity": "blocking"
     },
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 14457,
+     "line": 14454,
      "via": "diag()",
      "severity": "blocking"
     }
@@ -3476,13 +3476,13 @@
    "severity": "blocking",
    "first_site": {
     "file": "core/product_physics/src/lib.rs",
-    "line": 9363,
+    "line": 9360,
     "via": "diag()"
    },
    "sites": [
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 9363,
+     "line": 9360,
      "via": "diag()",
      "severity": "blocking"
     }
@@ -3536,13 +3536,13 @@
    "severity": "blocking",
    "first_site": {
     "file": "core/product_physics/src/lib.rs",
-    "line": 9296,
+    "line": 9293,
     "via": "diag()"
    },
    "sites": [
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 9296,
+     "line": 9293,
      "via": "diag()",
      "severity": "blocking"
     }
@@ -3566,19 +3566,19 @@
    "severity": "warning",
    "first_site": {
     "file": "core/product_physics/src/lib.rs",
-    "line": 7463,
+    "line": 7460,
     "via": "diag()"
    },
    "sites": [
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 7463,
+     "line": 7460,
      "via": "diag()",
      "severity": "warning"
     },
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 7642,
+     "line": 7639,
      "via": "diag()",
      "severity": "warning"
     }
@@ -5476,13 +5476,13 @@
    "severity": "warning",
    "first_site": {
     "file": "core/product_physics/src/lib.rs",
-    "line": 3558,
+    "line": 3555,
     "via": "diag()"
    },
    "sites": [
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 3558,
+     "line": 3555,
      "via": "diag()",
      "severity": "warning"
     }
@@ -6723,7 +6723,7 @@
     },
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 5405,
+     "line": 5402,
      "via": "diag()",
      "severity": "blocking",
      "through": [
@@ -7522,13 +7522,13 @@
    "severity": "warning",
    "first_site": {
     "file": "core/product_physics/src/lib.rs",
-    "line": 11175,
+    "line": 11172,
     "via": "diag()"
    },
    "sites": [
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 11175,
+     "line": 11172,
      "via": "diag()",
      "severity": "warning"
     }
@@ -8237,13 +8237,13 @@
    "severity": "warning",
    "first_site": {
     "file": "core/product_physics/src/lib.rs",
-    "line": 15830,
+    "line": 15827,
     "via": "combination_diag()"
    },
    "sites": [
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 15830,
+     "line": 15827,
      "via": "combination_diag()",
      "severity": "warning"
     }
@@ -8267,13 +8267,13 @@
    "severity": "warning",
    "first_site": {
     "file": "core/product_physics/src/lib.rs",
-    "line": 15837,
+    "line": 15834,
     "via": "combination_diag()"
    },
    "sites": [
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 15837,
+     "line": 15834,
      "via": "combination_diag()",
      "severity": "warning"
     }
@@ -8327,37 +8327,37 @@
    "severity": "blocking",
    "first_site": {
     "file": "core/product_physics/src/lib.rs",
-    "line": 5606,
+    "line": 5603,
     "via": "diag()"
    },
    "sites": [
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 5606,
+     "line": 5603,
      "via": "diag()",
      "severity": "blocking"
     },
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 11234,
+     "line": 11231,
      "via": "diag()",
      "severity": "blocking"
     },
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 13144,
+     "line": 13141,
      "via": "diag()",
      "severity": "blocking"
     },
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 13218,
+     "line": 13215,
      "via": "diag()",
      "severity": "blocking"
     },
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 13272,
+     "line": 13269,
      "via": "diag()",
      "severity": "blocking"
     },
@@ -8427,13 +8427,13 @@
    "severity": "blocking",
    "first_site": {
     "file": "core/product_physics/src/lib.rs",
-    "line": 11190,
+    "line": 11187,
     "via": "diag()"
    },
    "sites": [
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 11190,
+     "line": 11187,
      "via": "diag()",
      "severity": "blocking"
     }
@@ -8457,13 +8457,13 @@
    "severity": "blocking",
    "first_site": {
     "file": "core/product_physics/src/lib.rs",
-    "line": 11202,
+    "line": 11199,
     "via": "diag()"
    },
    "sites": [
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 11202,
+     "line": 11199,
      "via": "diag()",
      "severity": "blocking"
     }
@@ -8487,13 +8487,13 @@
    "severity": "blocking",
    "first_site": {
     "file": "core/product_physics/src/lib.rs",
-    "line": 11217,
+    "line": 11214,
     "via": "diag()"
    },
    "sites": [
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 11217,
+     "line": 11214,
      "via": "diag()",
      "severity": "blocking"
     }
@@ -8559,7 +8559,7 @@
     },
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 16286,
+     "line": 16283,
      "via": "diag()",
      "severity": "blocking"
     }
@@ -8749,7 +8749,7 @@
     },
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 5839,
+     "line": 5836,
      "via": "diag()",
      "severity": "blocking"
     }
@@ -9649,13 +9649,13 @@
    "severity": "blocking",
    "first_site": {
     "file": "core/product_physics/src/lib.rs",
-    "line": 9322,
+    "line": 9319,
     "via": "diag()"
    },
    "sites": [
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 9322,
+     "line": 9319,
      "via": "diag()",
      "severity": "blocking"
     },
@@ -9686,13 +9686,13 @@
    "severity": "blocking",
    "first_site": {
     "file": "core/product_physics/src/lib.rs",
-    "line": 5649,
+    "line": 5646,
     "via": "diag()"
    },
    "sites": [
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 5649,
+     "line": 5646,
      "via": "diag()",
      "severity": "blocking"
     }
@@ -10205,13 +10205,13 @@
    "severity": "info",
    "first_site": {
     "file": "core/product_physics/src/lib.rs",
-    "line": 4640,
+    "line": 4637,
     "via": "json code"
    },
    "sites": [
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 4640,
+     "line": 4637,
      "via": "json code",
      "severity": null,
      "through": [
@@ -10220,7 +10220,7 @@
     },
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 6040,
+     "line": 6037,
      "via": "diag()",
      "severity": "info",
      "through": [
@@ -10541,13 +10541,13 @@
    "severity": "blocking",
    "first_site": {
     "file": "core/product_physics/src/lib.rs",
-    "line": 9257,
+    "line": 9254,
     "via": "diag()"
    },
    "sites": [
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 9257,
+     "line": 9254,
      "via": "diag()",
      "severity": "blocking"
     },
@@ -12446,43 +12446,43 @@
    "severity": "blocking",
    "first_site": {
     "file": "core/product_physics/src/lib.rs",
-    "line": 12159,
+    "line": 12156,
     "via": "diag()"
    },
    "sites": [
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 12159,
+     "line": 12156,
      "via": "diag()",
      "severity": "blocking"
     },
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 12308,
+     "line": 12305,
      "via": "diag()",
      "severity": "blocking"
     },
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 12390,
+     "line": 12387,
      "via": "diag()",
      "severity": "blocking"
     },
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 12449,
+     "line": 12446,
      "via": "diag()",
      "severity": "blocking"
     },
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 12467,
+     "line": 12464,
      "via": "diag()",
      "severity": "blocking"
     },
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 12488,
+     "line": 12485,
      "via": "diag()",
      "severity": "blocking"
     },
@@ -12521,25 +12521,25 @@
    "severity": "blocking",
    "first_site": {
     "file": "core/product_physics/src/lib.rs",
-    "line": 12239,
+    "line": 12236,
     "via": "diag()"
    },
    "sites": [
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 12239,
+     "line": 12236,
      "via": "diag()",
      "severity": "blocking"
     },
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 12257,
+     "line": 12254,
      "via": "diag()",
      "severity": "blocking"
     },
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 12364,
+     "line": 12361,
      "via": "diag()",
      "severity": "blocking"
     },
@@ -12578,13 +12578,13 @@
    "severity": "blocking",
    "first_site": {
     "file": "core/product_physics/src/lib.rs",
-    "line": 12141,
+    "line": 12138,
     "via": "diag()"
    },
    "sites": [
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 12141,
+     "line": 12138,
      "via": "diag()",
      "severity": "blocking"
     }
@@ -12608,19 +12608,19 @@
    "severity": "blocking",
    "first_site": {
     "file": "core/product_physics/src/lib.rs",
-    "line": 12221,
+    "line": 12218,
     "via": "diag()"
    },
    "sites": [
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 12221,
+     "line": 12218,
      "via": "diag()",
      "severity": "blocking"
     },
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 12329,
+     "line": 12326,
      "via": "diag()",
      "severity": "blocking"
     },
@@ -13001,13 +13001,13 @@
    "severity": "blocking",
    "first_site": {
     "file": "core/product_physics/src/lib.rs",
-    "line": 9204,
+    "line": 9201,
     "via": "diag()"
    },
    "sites": [
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 9204,
+     "line": 9201,
      "via": "diag()",
      "severity": "blocking"
     }
@@ -13192,13 +13192,13 @@
    "severity": "blocking",
    "first_site": {
     "file": "core/product_physics/src/lib.rs",
-    "line": 9069,
+    "line": 9066,
     "via": "diag()"
    },
    "sites": [
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 9069,
+     "line": 9066,
      "via": "diag()",
      "severity": "blocking"
     }
@@ -13222,13 +13222,13 @@
    "severity": "blocking",
    "first_site": {
     "file": "core/product_physics/src/lib.rs",
-    "line": 9085,
+    "line": 9082,
     "via": "diag()"
    },
    "sites": [
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 9085,
+     "line": 9082,
      "via": "diag()",
      "severity": "blocking"
     }
@@ -13252,13 +13252,13 @@
    "severity": "blocking",
    "first_site": {
     "file": "core/product_physics/src/lib.rs",
-    "line": 9112,
+    "line": 9109,
     "via": "diag()"
    },
    "sites": [
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 9112,
+     "line": 9109,
      "via": "diag()",
      "severity": "blocking"
     }
@@ -13282,19 +13282,19 @@
    "severity": "blocking",
    "first_site": {
     "file": "core/product_physics/src/lib.rs",
-    "line": 8830,
+    "line": 8827,
     "via": "diag()"
    },
    "sites": [
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 8830,
+     "line": 8827,
      "via": "diag()",
      "severity": "blocking"
     },
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 8842,
+     "line": 8839,
      "via": "diag()",
      "severity": "blocking"
     }
@@ -13326,13 +13326,13 @@
    "severity": "blocking",
    "first_site": {
     "file": "core/product_physics/src/lib.rs",
-    "line": 8863,
+    "line": 8860,
     "via": "diag()"
    },
    "sites": [
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 8863,
+     "line": 8860,
      "via": "diag()",
      "severity": "blocking"
     }
@@ -13356,19 +13356,19 @@
    "severity": "blocking",
    "first_site": {
     "file": "core/product_physics/src/lib.rs",
-    "line": 8817,
+    "line": 8814,
     "via": "diag()"
    },
    "sites": [
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 8817,
+     "line": 8814,
      "via": "diag()",
      "severity": "blocking"
     },
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 8901,
+     "line": 8898,
      "via": "diag()",
      "severity": "blocking"
     }
@@ -13400,13 +13400,13 @@
    "severity": "blocking",
    "first_site": {
     "file": "core/product_physics/src/lib.rs",
-    "line": 8879,
+    "line": 8876,
     "via": "diag()"
    },
    "sites": [
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 8879,
+     "line": 8876,
      "via": "diag()",
      "severity": "blocking"
     }
@@ -13430,13 +13430,13 @@
    "severity": "blocking",
    "first_site": {
     "file": "core/product_physics/src/lib.rs",
-    "line": 8795,
+    "line": 8792,
     "via": "diag()"
    },
    "sites": [
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 8795,
+     "line": 8792,
      "via": "diag()",
      "severity": "blocking"
     }
@@ -13520,13 +13520,13 @@
    "severity": "blocking",
    "first_site": {
     "file": "core/product_physics/src/lib.rs",
-    "line": 9142,
+    "line": 9139,
     "via": "diag()"
    },
    "sites": [
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 9142,
+     "line": 9139,
      "via": "diag()",
      "severity": "blocking"
     }
@@ -13550,13 +13550,13 @@
    "severity": "blocking",
    "first_site": {
     "file": "core/product_physics/src/lib.rs",
-    "line": 8942,
+    "line": 8939,
     "via": "diag()"
    },
    "sites": [
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 8942,
+     "line": 8939,
      "via": "diag()",
      "severity": "blocking"
     }
@@ -13580,13 +13580,13 @@
    "severity": "blocking",
    "first_site": {
     "file": "core/product_physics/src/lib.rs",
-    "line": 8971,
+    "line": 8968,
     "via": "diag()"
    },
    "sites": [
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 8971,
+     "line": 8968,
      "via": "diag()",
      "severity": "blocking"
     }
@@ -13610,13 +13610,13 @@
    "severity": "blocking",
    "first_site": {
     "file": "core/product_physics/src/lib.rs",
-    "line": 8956,
+    "line": 8953,
     "via": "diag()"
    },
    "sites": [
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 8956,
+     "line": 8953,
      "via": "diag()",
      "severity": "blocking"
     }
@@ -13640,25 +13640,25 @@
    "severity": "blocking",
    "first_site": {
     "file": "core/product_physics/src/lib.rs",
-    "line": 9028,
+    "line": 9025,
     "via": "diag()"
    },
    "sites": [
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 9028,
+     "line": 9025,
      "via": "diag()",
      "severity": "blocking"
     },
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 9127,
+     "line": 9124,
      "via": "diag()",
      "severity": "blocking"
     },
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 16587,
+     "line": 16584,
      "via": "diag()",
      "severity": "blocking"
     }
@@ -13683,13 +13683,13 @@
    "severity": "blocking",
    "first_site": {
     "file": "core/product_physics/src/lib.rs",
-    "line": 16568,
+    "line": 16565,
     "via": "diag()"
    },
    "sites": [
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 16568,
+     "line": 16565,
      "via": "diag()",
      "severity": "blocking"
     }
@@ -13713,13 +13713,13 @@
    "severity": "blocking",
    "first_site": {
     "file": "core/product_physics/src/support_law_gate.rs",
-    "line": 328,
+    "line": 345,
     "via": "diag()"
    },
    "sites": [
     {
      "file": "core/product_physics/src/support_law_gate.rs",
-     "line": 328,
+     "line": 345,
      "via": "diag()",
      "severity": "blocking",
      "through": [
@@ -13746,13 +13746,13 @@
    "severity": "blocking",
    "first_site": {
     "file": "core/product_physics/src/lib.rs",
-    "line": 8720,
+    "line": 8717,
     "via": "diag()"
    },
    "sites": [
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 8720,
+     "line": 8717,
      "via": "diag()",
      "severity": "blocking"
     }
@@ -13779,13 +13779,13 @@
    "severity": "varies",
    "first_site": {
     "file": "core/product_physics/src/lib.rs",
-    "line": 8286,
+    "line": 8283,
     "via": "diag()"
    },
    "sites": [
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 8286,
+     "line": 8283,
      "via": "diag()",
      "severity": "varies"
     }
@@ -13809,13 +13809,13 @@
    "severity": "varies",
    "first_site": {
     "file": "core/product_physics/src/lib.rs",
-    "line": 8286,
+    "line": 8283,
     "via": "diag()"
    },
    "sites": [
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 8286,
+     "line": 8283,
      "via": "diag()",
      "severity": "varies"
     }
@@ -13850,27 +13850,27 @@
      "severity": null,
      "any_arm": true,
      "through": [
-      "returned by solver_diag_code() [any arm] (core/product_physics/src/lib.rs:8764)"
+      "returned by solver_diag_code() [any arm] (core/product_physics/src/lib.rs:8761)"
      ]
     },
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 8742,
+     "line": 8739,
      "via": "diag()",
      "severity": "varies",
      "any_arm": true,
      "through": [
-      "returned by solver_diag_code() [any arm] (core/product_physics/src/lib.rs:8764)"
+      "returned by solver_diag_code() [any arm] (core/product_physics/src/lib.rs:8761)"
      ]
     },
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 8749,
+     "line": 8746,
      "via": "field code",
      "severity": null,
      "any_arm": true,
      "through": [
-      "returned by solver_diag_code() [any arm] (core/product_physics/src/lib.rs:8764)"
+      "returned by solver_diag_code() [any arm] (core/product_physics/src/lib.rs:8761)"
      ]
     }
    ],
@@ -13894,13 +13894,13 @@
    "severity": "info",
    "first_site": {
     "file": "core/product_physics/src/lib.rs",
-    "line": 8267,
+    "line": 8264,
     "via": "diag()"
    },
    "sites": [
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 8267,
+     "line": 8264,
      "via": "diag()",
      "severity": "info"
     }
@@ -14256,19 +14256,19 @@
    "severity": "warning",
    "first_site": {
     "file": "core/product_physics/src/lib.rs",
-    "line": 6311,
+    "line": 6308,
     "via": "diag()"
    },
    "sites": [
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 6311,
+     "line": 6308,
      "via": "diag()",
      "severity": "warning"
     },
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 6322,
+     "line": 6319,
      "via": "diag()",
      "severity": "warning"
     }
@@ -14663,7 +14663,7 @@
     },
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 5356,
+     "line": 5353,
      "via": "diag()",
      "severity": "blocking"
     }
@@ -14719,13 +14719,13 @@
    "severity": "blocking",
    "first_site": {
     "file": "core/product_physics/src/lib.rs",
-    "line": 5290,
+    "line": 5287,
     "via": "diag()"
    },
    "sites": [
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 5290,
+     "line": 5287,
      "via": "diag()",
      "severity": "blocking"
     }
@@ -15331,25 +15331,25 @@
    "severity": "blocking",
    "first_site": {
     "file": "core/product_physics/src/lib.rs",
-    "line": 12666,
+    "line": 12663,
     "via": "diag()"
    },
    "sites": [
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 12666,
+     "line": 12663,
      "via": "diag()",
      "severity": "blocking"
     },
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 12677,
+     "line": 12674,
      "via": "diag()",
      "severity": "blocking"
     },
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 12694,
+     "line": 12691,
      "via": "diag()",
      "severity": "blocking"
     }
@@ -15375,13 +15375,13 @@
    "severity": "blocking",
    "first_site": {
     "file": "core/product_physics/src/lib.rs",
-    "line": 9442,
+    "line": 9439,
     "via": "diag()"
    },
    "sites": [
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 9442,
+     "line": 9439,
      "via": "diag()",
      "severity": "blocking"
     }
@@ -15405,19 +15405,19 @@
    "severity": "blocking",
    "first_site": {
     "file": "core/product_physics/src/lib.rs",
-    "line": 9237,
+    "line": 9234,
     "via": "diag()"
    },
    "sites": [
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 9237,
+     "line": 9234,
      "via": "diag()",
      "severity": "blocking"
     },
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 9247,
+     "line": 9244,
      "via": "diag()",
      "severity": "blocking"
     }
@@ -15472,13 +15472,13 @@
    "severity": "blocking",
    "first_site": {
     "file": "core/product_physics/src/lib.rs",
-    "line": 9310,
+    "line": 9307,
     "via": "diag()"
    },
    "sites": [
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 9310,
+     "line": 9307,
      "via": "diag()",
      "severity": "blocking"
     }
@@ -15502,19 +15502,19 @@
    "severity": "blocking",
    "first_site": {
     "file": "core/product_physics/src/lib.rs",
-    "line": 9388,
+    "line": 9385,
     "via": "diag()"
    },
    "sites": [
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 9388,
+     "line": 9385,
      "via": "diag()",
      "severity": "blocking"
     },
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 9427,
+     "line": 9424,
      "via": "diag()",
      "severity": "blocking"
     }
@@ -16512,13 +16512,13 @@
    "severity": "blocking",
    "first_site": {
     "file": "core/product_physics/src/lib.rs",
-    "line": 3732,
+    "line": 3729,
     "via": "diag()"
    },
    "sites": [
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 3732,
+     "line": 3729,
      "via": "diag()",
      "severity": "blocking"
     },
@@ -16584,13 +16584,13 @@
    "severity": "blocking",
    "first_site": {
     "file": "core/product_physics/src/lib.rs",
-    "line": 3741,
+    "line": 3738,
     "via": "diag()"
    },
    "sites": [
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 3741,
+     "line": 3738,
      "via": "diag()",
      "severity": "blocking"
     },
@@ -16799,13 +16799,13 @@
    "severity": "info",
    "first_site": {
     "file": "core/product_physics/src/lib.rs",
-    "line": 4024,
+    "line": 4021,
     "via": "field code"
    },
    "sites": [
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 4024,
+     "line": 4021,
      "via": "field code",
      "severity": "info",
      "through": [
@@ -17430,13 +17430,13 @@
    "severity": "warning",
    "first_site": {
     "file": "core/product_physics/src/lib.rs",
-    "line": 3567,
+    "line": 3564,
     "via": "diag()"
    },
    "sites": [
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 3567,
+     "line": 3564,
      "via": "diag()",
      "severity": "warning"
     }
@@ -17460,13 +17460,13 @@
    "severity": "blocking",
    "first_site": {
     "file": "core/product_physics/src/lib.rs",
-    "line": 10060,
+    "line": 10057,
     "via": "diag()"
    },
    "sites": [
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 10060,
+     "line": 10057,
      "via": "diag()",
      "severity": "blocking"
     }
@@ -17490,13 +17490,13 @@
    "severity": "blocking",
    "first_site": {
     "file": "core/product_physics/src/lib.rs",
-    "line": 10103,
+    "line": 10100,
     "via": "diag()"
    },
    "sites": [
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 10103,
+     "line": 10100,
      "via": "diag()",
      "severity": "blocking"
     }
@@ -17520,25 +17520,25 @@
    "severity": "blocking",
    "first_site": {
     "file": "core/product_physics/src/lib.rs",
-    "line": 10030,
+    "line": 10027,
     "via": "diag()"
    },
    "sites": [
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 10030,
+     "line": 10027,
      "via": "diag()",
      "severity": "blocking"
     },
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 10044,
+     "line": 10041,
      "via": "diag()",
      "severity": "blocking"
     },
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 10068,
+     "line": 10065,
      "via": "diag()",
      "severity": "blocking"
     }
@@ -18365,27 +18365,27 @@
      "severity": null,
      "any_arm": true,
      "through": [
-      "returned by solver_diag_code() [any arm] (core/product_physics/src/lib.rs:8760)"
+      "returned by solver_diag_code() [any arm] (core/product_physics/src/lib.rs:8757)"
      ]
     },
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 8742,
+     "line": 8739,
      "via": "diag()",
      "severity": "varies",
      "any_arm": true,
      "through": [
-      "returned by solver_diag_code() [any arm] (core/product_physics/src/lib.rs:8760)"
+      "returned by solver_diag_code() [any arm] (core/product_physics/src/lib.rs:8757)"
      ]
     },
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 8749,
+     "line": 8746,
      "via": "field code",
      "severity": null,
      "any_arm": true,
      "through": [
-      "returned by solver_diag_code() [any arm] (core/product_physics/src/lib.rs:8760)"
+      "returned by solver_diag_code() [any arm] (core/product_physics/src/lib.rs:8757)"
      ]
     }
    ],
@@ -18420,27 +18420,27 @@
      "severity": null,
      "any_arm": true,
      "through": [
-      "returned by solver_diag_code() [any arm] (core/product_physics/src/lib.rs:8759)"
+      "returned by solver_diag_code() [any arm] (core/product_physics/src/lib.rs:8756)"
      ]
     },
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 8742,
+     "line": 8739,
      "via": "diag()",
      "severity": "varies",
      "any_arm": true,
      "through": [
-      "returned by solver_diag_code() [any arm] (core/product_physics/src/lib.rs:8759)"
+      "returned by solver_diag_code() [any arm] (core/product_physics/src/lib.rs:8756)"
      ]
     },
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 8749,
+     "line": 8746,
      "via": "field code",
      "severity": null,
      "any_arm": true,
      "through": [
-      "returned by solver_diag_code() [any arm] (core/product_physics/src/lib.rs:8759)"
+      "returned by solver_diag_code() [any arm] (core/product_physics/src/lib.rs:8756)"
      ]
     }
    ],
@@ -18475,27 +18475,27 @@
      "severity": null,
      "any_arm": true,
      "through": [
-      "returned by solver_diag_code() [any arm] (core/product_physics/src/lib.rs:8762)"
+      "returned by solver_diag_code() [any arm] (core/product_physics/src/lib.rs:8759)"
      ]
     },
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 8742,
+     "line": 8739,
      "via": "diag()",
      "severity": "varies",
      "any_arm": true,
      "through": [
-      "returned by solver_diag_code() [any arm] (core/product_physics/src/lib.rs:8762)"
+      "returned by solver_diag_code() [any arm] (core/product_physics/src/lib.rs:8759)"
      ]
     },
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 8749,
+     "line": 8746,
      "via": "field code",
      "severity": null,
      "any_arm": true,
      "through": [
-      "returned by solver_diag_code() [any arm] (core/product_physics/src/lib.rs:8762)"
+      "returned by solver_diag_code() [any arm] (core/product_physics/src/lib.rs:8759)"
      ]
     }
    ],
@@ -18530,27 +18530,27 @@
      "severity": null,
      "any_arm": true,
      "through": [
-      "returned by solver_diag_code() [any arm] (core/product_physics/src/lib.rs:8763)"
+      "returned by solver_diag_code() [any arm] (core/product_physics/src/lib.rs:8760)"
      ]
     },
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 8742,
+     "line": 8739,
      "via": "diag()",
      "severity": "varies",
      "any_arm": true,
      "through": [
-      "returned by solver_diag_code() [any arm] (core/product_physics/src/lib.rs:8763)"
+      "returned by solver_diag_code() [any arm] (core/product_physics/src/lib.rs:8760)"
      ]
     },
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 8749,
+     "line": 8746,
      "via": "field code",
      "severity": null,
      "any_arm": true,
      "through": [
-      "returned by solver_diag_code() [any arm] (core/product_physics/src/lib.rs:8763)"
+      "returned by solver_diag_code() [any arm] (core/product_physics/src/lib.rs:8760)"
      ]
     }
    ],
@@ -18585,27 +18585,27 @@
      "severity": null,
      "any_arm": true,
      "through": [
-      "returned by solver_diag_code() [any arm] (core/product_physics/src/lib.rs:8761)"
+      "returned by solver_diag_code() [any arm] (core/product_physics/src/lib.rs:8758)"
      ]
     },
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 8742,
+     "line": 8739,
      "via": "diag()",
      "severity": "varies",
      "any_arm": true,
      "through": [
-      "returned by solver_diag_code() [any arm] (core/product_physics/src/lib.rs:8761)"
+      "returned by solver_diag_code() [any arm] (core/product_physics/src/lib.rs:8758)"
      ]
     },
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 8749,
+     "line": 8746,
      "via": "field code",
      "severity": null,
      "any_arm": true,
      "through": [
-      "returned by solver_diag_code() [any arm] (core/product_physics/src/lib.rs:8761)"
+      "returned by solver_diag_code() [any arm] (core/product_physics/src/lib.rs:8758)"
      ]
     }
    ],
@@ -18640,27 +18640,27 @@
      "severity": null,
      "any_arm": true,
      "through": [
-      "returned by solver_diag_code() [any arm] (core/product_physics/src/lib.rs:8765)"
+      "returned by solver_diag_code() [any arm] (core/product_physics/src/lib.rs:8762)"
      ]
     },
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 8742,
+     "line": 8739,
      "via": "diag()",
      "severity": "varies",
      "any_arm": true,
      "through": [
-      "returned by solver_diag_code() [any arm] (core/product_physics/src/lib.rs:8765)"
+      "returned by solver_diag_code() [any arm] (core/product_physics/src/lib.rs:8762)"
      ]
     },
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 8749,
+     "line": 8746,
      "via": "field code",
      "severity": null,
      "any_arm": true,
      "through": [
-      "returned by solver_diag_code() [any arm] (core/product_physics/src/lib.rs:8765)"
+      "returned by solver_diag_code() [any arm] (core/product_physics/src/lib.rs:8762)"
      ]
     }
    ],
@@ -18695,27 +18695,27 @@
      "severity": null,
      "any_arm": true,
      "through": [
-      "returned by solver_diag_code() [any arm] (core/product_physics/src/lib.rs:8758)"
+      "returned by solver_diag_code() [any arm] (core/product_physics/src/lib.rs:8755)"
      ]
     },
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 8742,
+     "line": 8739,
      "via": "diag()",
      "severity": "varies",
      "any_arm": true,
      "through": [
-      "returned by solver_diag_code() [any arm] (core/product_physics/src/lib.rs:8758)"
+      "returned by solver_diag_code() [any arm] (core/product_physics/src/lib.rs:8755)"
      ]
     },
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 8749,
+     "line": 8746,
      "via": "field code",
      "severity": null,
      "any_arm": true,
      "through": [
-      "returned by solver_diag_code() [any arm] (core/product_physics/src/lib.rs:8758)"
+      "returned by solver_diag_code() [any arm] (core/product_physics/src/lib.rs:8755)"
      ]
     }
    ],
@@ -18742,31 +18742,31 @@
    "severity": "blocking",
    "first_site": {
     "file": "core/product_physics/src/lib.rs",
-    "line": 4741,
+    "line": 4738,
     "via": "diag()"
    },
    "sites": [
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 4741,
+     "line": 4738,
      "via": "diag()",
      "severity": "blocking"
     },
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 4877,
+     "line": 4874,
      "via": "diag()",
      "severity": "blocking"
     },
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 6250,
+     "line": 6247,
      "via": "diag()",
      "severity": "blocking"
     },
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 16083,
+     "line": 16080,
      "via": "diag()",
      "severity": "blocking"
     },
@@ -18871,13 +18871,13 @@
     },
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 3941,
+     "line": 3938,
      "via": "error value",
      "severity": null
     },
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 3946,
+     "line": 3943,
      "via": "error value",
      "severity": null
     }
@@ -18899,13 +18899,13 @@
    "severity": "blocking",
    "first_site": {
     "file": "core/product_physics/src/lib.rs",
-    "line": 6718,
+    "line": 6715,
     "via": "diag()"
    },
    "sites": [
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 6718,
+     "line": 6715,
      "via": "diag()",
      "severity": "blocking"
     }
@@ -18929,25 +18929,25 @@
    "severity": "blocking",
    "first_site": {
     "file": "core/product_physics/src/lib.rs",
-    "line": 3598,
+    "line": 3595,
     "via": "diag()"
    },
    "sites": [
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 3598,
+     "line": 3595,
      "via": "diag()",
      "severity": "blocking"
     },
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 3682,
+     "line": 3679,
      "via": "diag()",
      "severity": "blocking"
     },
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 7854,
+     "line": 7851,
      "via": "diag()",
      "severity": "blocking"
     }
@@ -18972,13 +18972,13 @@
    "severity": "info",
    "first_site": {
     "file": "core/product_physics/src/lib.rs",
-    "line": 6214,
+    "line": 6211,
     "via": "diag()"
    },
    "sites": [
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 6214,
+     "line": 6211,
      "via": "diag()",
      "severity": "info"
     }
@@ -19002,13 +19002,13 @@
    "severity": "info",
    "first_site": {
     "file": "core/product_physics/src/lib.rs",
-    "line": 6022,
+    "line": 6019,
     "via": "diag()"
    },
    "sites": [
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 6022,
+     "line": 6019,
      "via": "diag()",
      "severity": "info"
     }
@@ -19032,13 +19032,13 @@
    "severity": "warning",
    "first_site": {
     "file": "core/product_physics/src/lib.rs",
-    "line": 7379,
+    "line": 7376,
     "via": "diag()"
    },
    "sites": [
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 7379,
+     "line": 7376,
      "via": "diag()",
      "severity": "warning"
     }
@@ -19062,13 +19062,13 @@
    "severity": "warning",
    "first_site": {
     "file": "core/product_physics/src/lib.rs",
-    "line": 7842,
+    "line": 7839,
     "via": "diag()"
    },
    "sites": [
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 7842,
+     "line": 7839,
      "via": "diag()",
      "severity": "warning"
     }
@@ -19103,27 +19103,27 @@
      "severity": null,
      "any_arm": true,
      "through": [
-      "returned by solver_diag_code() [any arm] (core/product_physics/src/lib.rs:8766)"
+      "returned by solver_diag_code() [any arm] (core/product_physics/src/lib.rs:8763)"
      ]
     },
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 8742,
+     "line": 8739,
      "via": "diag()",
      "severity": "varies",
      "any_arm": true,
      "through": [
-      "returned by solver_diag_code() [any arm] (core/product_physics/src/lib.rs:8766)"
+      "returned by solver_diag_code() [any arm] (core/product_physics/src/lib.rs:8763)"
      ]
     },
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 8749,
+     "line": 8746,
      "via": "field code",
      "severity": null,
      "any_arm": true,
      "through": [
-      "returned by solver_diag_code() [any arm] (core/product_physics/src/lib.rs:8766)"
+      "returned by solver_diag_code() [any arm] (core/product_physics/src/lib.rs:8763)"
      ]
     }
    ],
@@ -19563,19 +19563,19 @@
    "severity": "warning",
    "first_site": {
     "file": "core/product_physics/src/lib.rs",
-    "line": 7231,
+    "line": 7228,
     "via": "diag()"
    },
    "sites": [
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 7231,
+     "line": 7228,
      "via": "diag()",
      "severity": "warning"
     },
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 7310,
+     "line": 7307,
      "via": "diag()",
      "severity": "warning"
     }
@@ -19636,13 +19636,13 @@
    "severity": "warning",
    "first_site": {
     "file": "core/product_physics/src/lib.rs",
-    "line": 15247,
+    "line": 15244,
     "via": "diag()"
    },
    "sites": [
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 15247,
+     "line": 15244,
      "via": "diag()",
      "severity": "warning"
     }
@@ -19666,13 +19666,13 @@
    "severity": "warning",
    "first_site": {
     "file": "core/product_physics/src/lib.rs",
-    "line": 15354,
+    "line": 15351,
     "via": "diag()"
    },
    "sites": [
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 15354,
+     "line": 15351,
      "via": "diag()",
      "severity": "warning"
     }
@@ -20232,13 +20232,13 @@
    "severity": "blocking",
    "first_site": {
     "file": "core/product_physics/src/lib.rs",
-    "line": 9527,
+    "line": 9524,
     "via": "diag()"
    },
    "sites": [
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 9527,
+     "line": 9524,
      "via": "diag()",
      "severity": "blocking"
     }
@@ -20292,13 +20292,13 @@
    "severity": "blocking",
    "first_site": {
     "file": "core/product_physics/src/lib.rs",
-    "line": 9600,
+    "line": 9597,
     "via": "diag()"
    },
    "sites": [
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 9600,
+     "line": 9597,
      "via": "diag()",
      "severity": "blocking"
     }
@@ -20334,13 +20334,13 @@
     },
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 4768,
+     "line": 4765,
      "via": "diag()",
      "severity": "blocking"
     },
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 4786,
+     "line": 4783,
      "via": "diag()",
      "severity": "blocking"
     },
@@ -20383,13 +20383,13 @@
    "severity": "blocking",
    "first_site": {
     "file": "core/product_physics/src/lib.rs",
-    "line": 4714,
+    "line": 4711,
     "via": "diag()"
    },
    "sites": [
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 4714,
+     "line": 4711,
      "via": "diag()",
      "severity": "blocking"
     },
@@ -20449,19 +20449,19 @@
    "severity": "blocking",
    "first_site": {
     "file": "core/product_physics/src/lib.rs",
-    "line": 8930,
+    "line": 8927,
     "via": "diag()"
    },
    "sites": [
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 8930,
+     "line": 8927,
      "via": "diag()",
      "severity": "blocking"
     },
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 9512,
+     "line": 9509,
      "via": "diag()",
      "severity": "blocking"
     }
@@ -20774,13 +20774,13 @@
    "severity": "blocking",
    "first_site": {
     "file": "core/product_physics/src/lib.rs",
-    "line": 13338,
+    "line": 13335,
     "via": "diag()"
    },
    "sites": [
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 13338,
+     "line": 13335,
      "via": "diag()",
      "severity": "blocking"
     },
@@ -20836,27 +20836,27 @@
      "severity": null,
      "any_arm": true,
      "through": [
-      "returned by solver_diag_code() [any arm] (core/product_physics/src/lib.rs:8767)"
+      "returned by solver_diag_code() [any arm] (core/product_physics/src/lib.rs:8764)"
      ]
     },
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 8742,
+     "line": 8739,
      "via": "diag()",
      "severity": "varies",
      "any_arm": true,
      "through": [
-      "returned by solver_diag_code() [any arm] (core/product_physics/src/lib.rs:8767)"
+      "returned by solver_diag_code() [any arm] (core/product_physics/src/lib.rs:8764)"
      ]
     },
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 8749,
+     "line": 8746,
      "via": "field code",
      "severity": null,
      "any_arm": true,
      "through": [
-      "returned by solver_diag_code() [any arm] (core/product_physics/src/lib.rs:8767)"
+      "returned by solver_diag_code() [any arm] (core/product_physics/src/lib.rs:8764)"
      ]
     }
    ],
@@ -20913,13 +20913,13 @@
    "severity": "blocking",
    "first_site": {
     "file": "core/product_physics/src/lib.rs",
-    "line": 11132,
+    "line": 11129,
     "via": "diag()"
    },
    "sites": [
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 11132,
+     "line": 11129,
      "via": "diag()",
      "severity": "blocking"
     }
@@ -20943,19 +20943,19 @@
    "severity": "blocking",
    "first_site": {
     "file": "core/product_physics/src/lib.rs",
-    "line": 10126,
+    "line": 10123,
     "via": "diag()"
    },
    "sites": [
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 10126,
+     "line": 10123,
      "via": "diag()",
      "severity": "blocking"
     },
     {
      "file": "core/product_physics/src/lib.rs",
-     "line": 10138,
+     "line": 10135,
      "via": "diag()",
      "severity": "blocking"
     },
@@ -22268,7 +22268,7 @@
   },
   {
    "file": "core/product_physics/src/lib.rs",
-   "line": 4392,
+   "line": 4389,
    "at": "field code",
    "why": "the code field of error, whose record type the scanner cannot prove is built only at code positions it reads",
    "expression": "error.code",
@@ -22340,14 +22340,14 @@
   {
    "literal": "CARGO_PKG_NAME",
    "sites": [
-    "core/product_physics/src/lib.rs:16624",
+    "core/product_physics/src/lib.rs:16621",
     "core/solver/nonlinear_integration/src/lib.rs:1398"
    ]
   },
   {
    "literal": "CARGO_PKG_VERSION",
    "sites": [
-    "core/product_physics/src/lib.rs:16630",
+    "core/product_physics/src/lib.rs:16627",
     "core/solver/nonlinear_integration/src/lib.rs:1404",
     "core/solver/release_timing/src/main.rs:539"
    ]
@@ -22355,7 +22355,7 @@
   {
    "literal": "DEC-046",
    "sites": [
-    "core/product_physics/src/lib.rs:8308"
+    "core/product_physics/src/lib.rs:8305"
    ]
   },
   {
@@ -22471,7 +22471,7 @@
   {
    "literal": "MECHANICS_SOLVED",
    "sites": [
-    "core/product_physics/src/lib.rs:3636",
+    "core/product_physics/src/lib.rs:3633",
     "core/product_physics/src/retained_product.rs:4852",
     "core/solver/diagnostics/src/lib.rs:113",
     "core/solver/diagnostics/src/lib.rs:114",
@@ -22494,7 +22494,7 @@
   {
    "literal": "MODEL_INCOMPLETE",
    "sites": [
-    "core/product_physics/src/lib.rs:16048",
+    "core/product_physics/src/lib.rs:16045",
     "core/solver/diagnostics/src/lib.rs:103",
     "core/solver/diagnostics/src/lib.rs:104"
    ]
@@ -22502,13 +22502,13 @@
   {
    "literal": "NEGATIVE_DISPLACEMENT",
    "sites": [
-    "core/product_physics/src/lib.rs:16438"
+    "core/product_physics/src/lib.rs:16435"
    ]
   },
   {
    "literal": "NEGATIVE_REACTION",
    "sites": [
-    "core/product_physics/src/lib.rs:16424"
+    "core/product_physics/src/lib.rs:16421"
    ]
   },
   {
@@ -22520,8 +22520,8 @@
   {
    "literal": "NOT_PROVIDED",
    "sites": [
-    "core/product_physics/src/lib.rs:16050",
-    "core/product_physics/src/lib.rs:3638"
+    "core/product_physics/src/lib.rs:16047",
+    "core/product_physics/src/lib.rs:3635"
    ]
   },
   {
@@ -22541,13 +22541,13 @@
   {
    "literal": "POSITIVE_DISPLACEMENT",
    "sites": [
-    "core/product_physics/src/lib.rs:16435"
+    "core/product_physics/src/lib.rs:16432"
    ]
   },
   {
    "literal": "POSITIVE_REACTION",
    "sites": [
-    "core/product_physics/src/lib.rs:16421"
+    "core/product_physics/src/lib.rs:16418"
    ]
   },
   {
@@ -22565,8 +22565,8 @@
   {
    "literal": "RULE_INPUTS_INCOMPLETE",
    "sites": [
-    "core/product_physics/src/lib.rs:16049",
-    "core/product_physics/src/lib.rs:3637"
+    "core/product_physics/src/lib.rs:16046",
+    "core/product_physics/src/lib.rs:3634"
    ]
   },
   {
@@ -22844,8 +22844,8 @@
   {
    "literal": "arc_maximum_station_rows_unavailable",
    "sites": [
-    "core/product_physics/src/lib.rs:7610",
-    "core/product_physics/src/lib.rs:7654"
+    "core/product_physics/src/lib.rs:7607",
+    "core/product_physics/src/lib.rs:7651"
    ]
   },
   {
@@ -22929,7 +22929,7 @@
   {
    "literal": "recovered_from_local_element_stiffness",
    "sites": [
-    "core/product_physics/src/lib.rs:7110"
+    "core/product_physics/src/lib.rs:7107"
    ]
   },
   {

@@ -3369,19 +3369,16 @@ fn run_linear_static_preview_observed_inner(
                     None,
                     held_status::CaseRole::Held(request),
                 );
-                let mut solve = match solve {
-                    Ok(solve) if !has_blocking(&local) => solve,
-                    _ => {
-                        held_status::record_blocked(request, &target.id, &local);
-                        return None;
-                    }
-                };
-                preview_physics::render(&model, built, &boundary.restrained_dofs, std::slice::from_mut(&mut solve), &mut local);
-                if has_blocking(&local) {
+                // A blocked held solve (by its own diagnostics, or its render's) records why.
+                let mut solve = solve.ok().filter(|_| !has_blocking(&local));
+                if let Some(solve) = solve.as_mut() {
+                    preview_physics::render(&model, built, &boundary.restrained_dofs, std::slice::from_mut(solve), &mut local);
+                }
+                if solve.is_none() || has_blocking(&local) {
                     held_status::record_blocked(request, &target.id, &local);
                     return None;
                 }
-                Some(solve)
+                solve
             },
         )
     } else {

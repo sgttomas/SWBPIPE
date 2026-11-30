@@ -619,3 +619,31 @@ fn review_the_row_bound_at_a_group_holds_only_without_a_holder() {
     let off = Support { free_row_bound: bound, ..friction("f", Normal::Entered(1000.0), 1000.0, State::Sliding, 0.4, Some(-300.0 - 2.0 * TOL_F)) };
     assert_eq!(one(off), [Law::SlidingNotAtCapacity]);
 }
+
+/// A normal alone that is not a number is named [`Law::NotFinite`] (the displacement
+/// and force finite).
+#[test]
+fn review_a_normal_alone_that_is_not_finite_is_a_finding() {
+    let s = friction("f", Normal::Entered(1000.0), f64::NAN, State::Sliding, 0.4, Some(-300.0));
+    assert_eq!(one(s), [Law::NotFinite]);
+    let s = friction("f", Normal::Entered(1000.0), f64::INFINITY, State::Sticking, 0.0, Some(0.0));
+    assert_eq!(one(s), [Law::NotFinite]);
+}
+
+/// A support that cannot be judged leaves its group unjudged: only its own finding
+/// is named, though the total breaks the balance.
+#[test]
+fn review_an_unjudged_member_leaves_its_group_unjudged() {
+    assert_eq!(laws(&with_total(case(vec![support("g", GAP_UP, State::Unknown, 0.0, Some(-3.0))]), Total::Formed(5.0))), [Law::StateUnknown]);
+    assert_eq!(laws(&with_total(case(vec![support("g", GAP_UP, State::Inactive, f64::NAN, Some(0.0))]), Total::Formed(5.0))), [Law::NotFinite]);
+}
+
+/// A held-status solve's message ends with what it withholds; an ordinary one's with
+/// the blocked document.
+#[test]
+fn review_the_held_message_says_what_it_withholds() {
+    let c = case(vec![support("support:rest", UP, State::Inactive, 0.0, Some(-5000.0))]);
+    let findings = check(&c);
+    assert!(message_held("case:S", &findings[0], 0).ends_with("Further findings in this case: 0. The combination it serves is withheld"));
+    assert!(message("case:S", &findings[0], 0).ends_with("Further findings in this case: 0. No result of this document is published."));
+}
