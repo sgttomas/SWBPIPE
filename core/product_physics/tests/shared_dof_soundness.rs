@@ -23,6 +23,9 @@
 //!   group judges is what its nonlinear supports carry, whether the spring carries nothing
 //!   (the shoe sticks at u = 0) or carries force beside a sliding shoe and a gap at its seat
 //!   (the independent check's reviews).
+//! - free groups the independent check's second round brought (two opposite open gaps; a shoe of
+//!   0.002 N beside an open gap): each open member carries exact zero and the slider -mu N;
+//! - a lone shoe beside a stiff stub publishes as main does, its rows bit for bit.
 //!
 //! The expected values are statics of the model, or the first review's independent
 //! derivation (its `rigid-normal.py`), stated beside each.
@@ -455,5 +458,100 @@ fn a_spring_carrying_force_beside_the_group_is_part_of_the_structure() {
                 }
             }
         }
+    }
+}
+
+/// A review model committed under `tests/fixtures/shared_dof_reviews` (ids and numbers as the
+/// reviews entered them; provenance neutral).
+fn review_model(name: &str) -> Value {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/shared_dof_reviews").join(name);
+    serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap()
+}
+
+/// Every row of `kind` for `entity` (and `component`, if given) in `case`.
+fn rows_of<'a>(envelope: &'a Value, case: &str, kind: &str, entity: &str, component: Option<&str>) -> Vec<&'a Value> {
+    envelope["results"].as_array().unwrap().iter()
+        .filter(|r| r["kind"] == kind && r["entity_ref"] == entity && r["basis_ref"]["ref_id"] == case && component.is_none_or(|c| r["metadata"]["component"] == c))
+        .collect()
+}
+
+fn one(envelope: &Value, case: &str, kind: &str, entity: &str, component: Option<&str>) -> Value {
+    let rows = rows_of(envelope, case, kind, entity, component);
+    assert_eq!(rows.len(), 1, "{kind} {entity} {component:?}");
+    rows[0].clone()
+}
+
+/// A lone friction shoe beside a stiff stub (a 10 m pipe, a 0.05 m stub of OD 0.5 m, the shoe of
+/// capacity 0.3 x 1000 = 300 N on UX at the pipe's end, 1000 N along and 100 N across at the
+/// stub's end): a support alone on its degree of freedom takes main's path, so this change
+/// publishes it as main does. Pinned against main 68ff7e780c's release runner on both routes and
+/// in both modes: the status, the number of result rows, and every support, nonlinear-support and
+/// nodal-displacement row with its value bit for bit. (The whole replies were compared byte for
+/// byte, head against main, when this was captured; a whole-reply fixture would be 3 to 4 MB.)
+#[test]
+fn a_lone_shoe_beside_a_stiff_stub_publishes_as_main_does() {
+    let expected: Value = review_model("lone_shoe_beside_stiff_stub_main_rows.json");
+    for route in ["pf", "exact"] {
+        let doc = review_model(&format!("lone_shoe_beside_stiff_stub_{route}.json"));
+        for (mode, name) in [(PreviewSolverMode::SparseInteractive, "sparse_interactive"), (PreviewSolverMode::DenseScrutiny, "dense_scrutiny")] {
+            let at = format!("{route}/{name}");
+            let want = &expected["cases"][&at];
+            let env = solve(&doc, mode);
+            assert_eq!(env["status"]["mechanics"], want["status"], "{at}");
+            assert_eq!(env["results"].as_array().unwrap().len(), want["total_rows"].as_u64().unwrap() as usize, "{at}: the number of result rows");
+            for row in want["rows"].as_array().unwrap() {
+                let component = row["component"].as_str();
+                let got = rows_of(&env, row["basis"].as_str().unwrap(), row["kind"].as_str().unwrap(), row["entity_ref"].as_str().unwrap(), component);
+                assert_eq!(got.len(), 1, "{at}: {row}");
+                let (g, w) = (got[0]["value"].as_f64().unwrap(), row["value"].as_f64().unwrap());
+                assert_eq!(g.to_bits(), w.to_bits(), "{at}: {row}: {g:e}");
+            }
+        }
+    }
+}
+
+/// Free groups from the independent check's second round, on which main publishes the row's total
+/// under each member: two opposite gaps open at one tip's UX (clearances 61 and 72 mm, a load of
+/// 8.1e-7 N across), on both routes; and a shoe of capacity 0.3 x 0.0066667 = 0.002 N beside a
+/// gap open by 50 mm at a pipe's end, 1000 N along it (u = PL/EA = 1.45e-5 m). By REQ-014 each
+/// open member carries exact zero and the slider -mu N against its slip; the anchor carries the
+/// rest. Both modes, the reviews' start.
+#[test]
+fn open_members_of_a_free_group_carry_exact_zero_and_a_slider_mu_n() {
+    for (file, case) in [("two_open_gaps_exact.json", "case:r2"), ("two_open_gaps_pf.json", "case:r2")] {
+        let doc = review_model(file);
+        for mode in MODES {
+            let at = format!("{file} {mode:?}");
+            let env = solve(&doc, mode);
+            solved(&env, &at);
+            for id in ["near", "far"] {
+                let state = one(&env, case, "nonlinear_support_active_set_state_code", id, None);
+                assert!(state["metadata"]["basis"].as_str().unwrap().contains("final_state=inactive"), "{at}: {id}");
+                assert_eq!(one(&env, case, "nonlinear_support_final_reaction", id, None)["value"].as_f64().unwrap().to_bits(), 0.0f64.to_bits(), "{at}: {id}");
+                for row in rows_of(&env, case, "support_reaction_component_v2", id, Some("Fx")) {
+                    assert_eq!(row["value"].as_f64().unwrap(), 0.0, "{at}: {id}'s action");
+                }
+            }
+        }
+    }
+    let doc = review_model("small_shoe_beside_open_gap_exact.json");
+    let mu_n = 0.3 * doc["model"]["supports"].as_array().unwrap().iter().find(|s| s["id"] == "support:shoe").unwrap()["nonlinear"]["normal_reaction"]["value"].as_f64().unwrap();
+    for mode in MODES {
+        let at = format!("small shoe {mode:?}");
+        let env = solve(&doc, mode);
+        solved(&env, &at);
+        let state = |id: &str| one(&env, "case:c", "nonlinear_support_active_set_state_code", id, None)["metadata"]["basis"].as_str().unwrap().to_string();
+        assert!(state("support:shoe").contains("final_state=sliding"), "{at}");
+        assert!(state("support:gap").contains("final_state=inactive"), "{at}");
+        assert_eq!(one(&env, "case:c", "nonlinear_support_final_reaction", "support:shoe", None)["value"].as_f64().unwrap(), -mu_n, "{at}");
+        assert_eq!(one(&env, "case:c", "support_reaction_component_v2", "support:shoe", Some("Fx"))["value"].as_f64().unwrap(), -mu_n, "{at}");
+        assert_eq!(one(&env, "case:c", "nonlinear_support_final_reaction", "support:gap", None)["value"].as_f64().unwrap().to_bits(), 0.0f64.to_bits(), "{at}");
+        for row in rows_of(&env, "case:c", "support_reaction_component_v2", "support:gap", Some("Fx")) {
+            assert_eq!(row["value"].as_f64().unwrap(), 0.0, "{at}: the gap's action");
+        }
+        let anchor = one(&env, "case:c", "support_reaction_component_v2", "support:root", Some("Fx"))["value"].as_f64().unwrap();
+        assert!((anchor - mu_n + 1000.0).abs() <= 1e-6 * 1000.0, "{at}: the anchor carries the rest: {anchor}");
+        let u = one(&env, "case:c", "global_nodal_displacement_x", "node:1", None)["value"].as_f64().unwrap();
+        assert!(u > 0.0 && u < 50.0, "{at}: u = {u} mm, inside the gap");
     }
 }
