@@ -3687,7 +3687,7 @@
         ]
       },
       "core/runner/headless/src/bin/openpipestress-runner.rs": {
-        "sha256": "f1a3d04552709b210dcbba7986c97f3beefae5f09cec411e5ab9f754b3597faa",
+        "sha256": "1b1e33a04221d1a5bc6ad7a5f1cbcf10a85c7113646c51102f3d161dba931d52",
         "source_trees": [
           "core/runner/headless/Cargo.toml"
         ],
