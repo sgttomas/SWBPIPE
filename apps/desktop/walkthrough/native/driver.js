@@ -746,8 +746,12 @@
     const box = document.querySelector(".support-load-table-scroll");
     const target = document.querySelector('[data-testid^="support-load-extreme-"][data-testid$="-checks-passed"]') ?? byTestId("support-load-extreme-max");
     if (box && target) {
+      // Down: the maximum row's top just under the sticky column headings, so the maximum and the
+      // minimum below it are seen together. Across: the column of the target's cell, centred.
       const boxRect = box.getBoundingClientRect(), cell = (target.closest("td") ?? target).getBoundingClientRect();
-      box.scrollTop += cell.top - boxRect.top - box.clientHeight / 2 + cell.height / 2;
+      const first = byTestId("support-load-extreme-max")?.getBoundingClientRect();
+      const heading = box.querySelector("thead")?.getBoundingClientRect().height ?? 0;
+      if (first) box.scrollTop += first.top - boxRect.top - heading;
       box.scrollLeft += cell.left - boxRect.left - box.clientWidth / 2 + cell.width / 2;
     }
     // The panel's own top: its heading and the support's name are seen whole, the table's box below them.
