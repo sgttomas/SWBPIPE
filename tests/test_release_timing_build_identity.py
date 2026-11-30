@@ -88,8 +88,9 @@ def run_git(root: Path, *args: str, bound: bool = True) -> str:
     otherwise starts it detached, and it holds `.git/objects/maintenance.lock` for a moment after
     the commit has returned: a snapshot of the other repository taken while its own fixture's
     maintenance still held that lock differed from the next one, and the test failed with nothing
-    having reached across. A call that did reach another repository still shows there, in its
-    refs, its index and its objects."""
+    having reached across. A call that WROTE to another repository still shows there, in its refs,
+    its index or its objects; a call that only read it (a `status` with no optional locks) leaves
+    nothing to see, before this change as after it."""
     binding = ["--git-dir", str(root / ".git"), "--work-tree", str(root)] if bound else []
     done = subprocess.run(["git", "--no-optional-locks", "-C", str(root), *binding,
                            "-c", "user.name=release-timing-test", "-c", "user.email=release-timing-test@invalid",
