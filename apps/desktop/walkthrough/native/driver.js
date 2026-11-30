@@ -1255,19 +1255,31 @@
       await sleep(400);
       return `the toolbar: ${toolbarSays()}`;
     });
-    await journey.step("apply-then-quit", "Apply pressed on the queued change and Quit asked at once: what the prompt said first", async () => {
+    // DEL-07-11 L1: an Apply is work in hand from its press until the model holds the change. Quit while it runs asks
+    // whether to keep waiting, and that question closes as Keep waiting when the apply lands; an apply that landed
+    // before the request is asked about as the model's unsaved edits.
+    const waitingAsked = () => { const question = byTestId("quit-while-busy-prompt"); return visible(question) ? question : null; };
+    let askedToWait = false;
+    await journey.step("apply-then-quit", "Apply pressed on the queued change and Quit asked at once: what the window asked first", async () => {
       if (!queuedNode) return "skipped: nothing was queued";
       const apply = [...document.querySelectorAll('[data-testid^="apply-intent-editor-intent-"]')].find(visible);
       if (!apply || apply.disabled) return `Apply is not available: ${apply ? disabledReason(apply) : "no Apply shown"}`;
       acting(apply, apply.getAttribute("data-testid")).click();
       await call("native_smoke_request_close", { kind: "quit" });
-      const prompt = await waitFor("the prompt", prompted, 15000);
-      return `read when the prompt first showed, and not in the picture, which is made later and may show it already changed: ${promptSays(prompt)}`;
+      const asked = await waitFor("a question", () => waitingAsked() ?? prompted(), 15000);
+      askedToWait = asked === waitingAsked();
+      return `read when it first showed, and not in the picture, which is made later and may show it already closed: ${askedToWait ? "while the apply ran, whether to keep waiting: " : "the apply had landed: "}${promptSays(asked)}`;
     });
-    await journey.step("prompt-updated", "The same prompt, still open, once the apply landed: it names the model's unsaved edits", async () => {
+    await journey.step("prompt-updated", "Once the apply landed, Quit asks about the model's unsaved edits", async () => {
       if (!queuedNode) return "skipped: nothing was queued";
+      let said = "";
+      if (askedToWait) {
+        await waitFor("the keep-waiting question closed when the apply landed", () => !waitingAsked(), T.ui);
+        said = `the keep-waiting question closed, and the Project page says: ${projectMessage()}; Quit asked again: `;
+        await call("native_smoke_request_close", { kind: "quit" });
+      }
       const prompt = await waitFor("the prompt naming unsaved edits", () => { const open = prompted(); return open && !byTestId("unsaved-changes-queued", open) && /unsaved edits/.test(open.textContent) ? open : null; }, T.ui).catch(() => prompted());
-      return prompt ? promptSays(prompt) : "the prompt is no longer open";
+      return `${said}${prompt ? promptSays(prompt) : "the prompt is not open"}`;
     });
     await journey.step("quit-cancelled-again", "Cancel: the application stays open with the applied edit", async () => {
       if (prompted()) await press("unsaved-changes-cancel", { root: prompted() });
