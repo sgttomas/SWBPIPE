@@ -951,6 +951,11 @@ mod table {
             ("friction sticking", |f| json!({"behavior": "friction", "initial_state": "sticking", "friction_coefficient": q(0.3, "1"), "normal_reaction": q(2.0 * f / 0.3, "N")}), 1.0, 2.0),
             ("friction sliding", |f| json!({"behavior": "friction", "initial_state": "sliding", "friction_coefficient": q(0.3, "1"), "normal_reaction": q(0.5 * f / 0.3, "N")}), 1.0, 3.0),
         ];
+        // The node's balance, recorded per document (Agent 0, round two): the lone
+        // support's published force against the reaction total at node:1 UX, in units
+        // of the balance law's own tolerance, so that a stiff neighbour moving it toward
+        // its tolerance shows as a number and not first as a refusal.
+        let mut balance: Vec<(String, f64)> = Vec::new();
         for route in ROUTES {
             for mode in MODES {
                 for stub in stubs {
@@ -963,6 +968,7 @@ mod table {
                             assert!(calls[0].laws.is_empty(), "{label}: {:?}", calls[0].laws);
                             let published = envelope["results"].as_array().unwrap().iter().find(|r| r["kind"] == STATE && r["entity_ref"] == "support:s").unwrap()["value"].as_f64().unwrap();
                             assert_eq!(published, state, "{label}");
+                            balance.push((label, balance_margin(&envelope, &calls[0])));
                         }
                     }
                 }
@@ -982,9 +988,34 @@ mod table {
                     let published = envelope["results"].as_array().unwrap().iter().find(|r| r["kind"] == STATE && r["entity_ref"] == "support:s").unwrap()["value"].as_f64().unwrap();
                     let state = if mode == PreviewSolverMode::SparseInteractive { sparse } else { dense };
                     assert_eq!(published, state, "{label}");
+                    balance.push((label, balance_margin(&envelope, &calls[0])));
                 }
             }
         }
+        balance.sort_by(|a, b| b.1.total_cmp(&a.1));
+        for (label, margin) in &balance {
+            eprintln!("node balance, in units of its tolerance: {margin:.3e}  {label}");
+        }
+        let (worst, margin) = &balance[0];
+        assert!(*margin < BALANCE_CEILING, "the node's balance at {margin:.3e} of its tolerance: {worst}");
+    }
+
+    /// The ceiling the lone family's largest node-balance margin is held below: a tenth
+    /// of the balance law's tolerance (proposed to Agent 0, round two).
+    const BALANCE_CEILING: f64 = 0.1;
+
+    /// The lone support's published force at node:1 UX against the reaction total the
+    /// gate judged there, in units of the balance law's tolerance (the column's: the
+    /// case's force tolerance, or the free row's bound where no member holds the row).
+    fn balance_margin(envelope: &Value, call: &GateCall) -> f64 {
+        use open_pipe_stress_result_export::support_law as law;
+        let total = call.totals.iter().find(|t| t.0 == "node:1" && t.1 == "UX").and_then(|t| t.2).expect("the node's total");
+        let force = envelope["results"].as_array().unwrap().iter().find(|r| r["kind"] == "nonlinear_support_final_reaction" && r["entity_ref"] == "support:s").unwrap()["value"].as_f64().unwrap();
+        let support = call.supports.iter().find(|s| s.0 == "support:s").expect("the judged support");
+        let holder = matches!(support.3, "active" | "sticking");
+        let scale = law::Scale { force: call.scale[0], moment: call.scale[1], translation: call.scale[2], rotation: call.scale[3] };
+        let tol = law::tolerance(&scale, law::Fact::Total, law::Dof::Ux, law::free_row_total(law::Fact::Total, law::State::Active, support.5.is_some(), holder), support.5);
+        (force - total).abs() / tol
     }
 
     /// Agent 0's rule on c7 (validation/references/w16_nonlinear_motion, re-versioned
