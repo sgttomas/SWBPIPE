@@ -520,9 +520,11 @@ function LoadCaseManagerPanelForDocument({
       const combinationId = model.combinations?.some((combination) => combination.id === draft.combinationId)
         ? draft.combinationId
         : selectedCombination?.id ?? model.combinations?.[0]?.id ?? "";
-      // Nothing is proposed: a case that is no longer present is cleared.
-      const loadCaseId = model.load_cases.some((loadCase) => loadCase.id === draft.loadCaseId) ? draft.loadCaseId : "";
-      const combinationRef = model.combinations?.some((combination) => combination.id === draft.combinationRef) ? draft.combinationRef : "";
+      // Nothing is proposed: a case that is no longer present is cleared, and so is the operand when the
+      // combination it was chosen for is gone, as an explicit change of target clears it; the factor stays.
+      const retargeted = combinationId !== draft.combinationId;
+      const loadCaseId = !retargeted && model.load_cases.some((loadCase) => loadCase.id === draft.loadCaseId) ? draft.loadCaseId : "";
+      const combinationRef = !retargeted && model.combinations?.some((combination) => combination.id === draft.combinationRef) ? draft.combinationRef : "";
       if (combinationId === draft.combinationId && loadCaseId === draft.loadCaseId && combinationRef === draft.combinationRef) return draft;
       return { ...draft, combinationId, loadCaseId, combinationRef };
     });

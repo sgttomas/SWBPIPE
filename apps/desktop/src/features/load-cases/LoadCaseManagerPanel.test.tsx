@@ -696,6 +696,34 @@ describe("LoadCaseManagerPanel combination editing", () => {
     expect(pickerValue("load-manager-create-combination-term-combination")).toHaveTextContent("Range (combo:range)");
     expect(pickerValue("load-manager-create-combination-term-load-case")).toHaveTextContent("No target selected");
   });
+
+  // The readers of pull request 639: when the combination the draft was opened for left the model, the draft
+  // moved to another combination with its operand, and Queue offered load:hot × 7.125 there.
+  it("clears the operand when the combination the term draft was opened for leaves the model", () => {
+    const model = inventedModel();
+    const { queue, rerender } = mount(model, { type: "combination", id: "combo:ops" });
+    open("load-manager-add-term");
+    chooseVirtualTarget("load-manager-create-combination-term-load-case", "load:hot");
+    type("load-manager-create-combination-term-factor", "7.125");
+    expect(byId("queue-create-combination-term-intent")).toBeEnabled();
+    // Deleted and applied, or undone: combo:ops is gone, and the selection still names it.
+    rerender({ ...model, combinations: model.combinations!.filter((combination) => combination.id !== "combo:ops") }, { type: "combination", id: "combo:ops" });
+    open("load-manager-add-term");
+    expect(pickerValue("load-manager-create-combination-term-combination")).toHaveTextContent("Legacy (combo:legacy)");
+    expect(pickerValue("load-manager-create-combination-term-load-case")).toHaveTextContent("No target selected");
+    // The factor stays as typed, as an explicit change of target keeps it.
+    expect(byId("load-manager-create-combination-term-factor")).toHaveValue("7.125");
+    expect(byId("queue-create-combination-term-intent")).toBeDisabled();
+    expect(byId("load-manager-create-combination-term-preview")).toHaveTextContent("not chosen: the load case the new term names");
+    expect(queue).not.toHaveBeenCalled();
+    chooseVirtualTarget("load-manager-create-combination-term-load-case", "load:dead");
+    fireEvent.click(byId("queue-create-combination-term-intent"));
+    expect(queue).toHaveBeenCalledTimes(1);
+    expect(lastIntent(queue)).toMatchObject({
+      target: { object_type: "Combination", ref: "combo:legacy" },
+      change: { change_kind: "create_combination_term", after: JSON.stringify({ load_case: "load:dead", factor: 7.125 }) }
+    });
+  });
 });
 
 describe("LoadCaseManagerPanel layout", () => {
