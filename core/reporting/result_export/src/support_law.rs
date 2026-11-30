@@ -162,6 +162,16 @@
 //! released force on the case scale alone (stricter), unless a later contract
 //! publishes the per-row bound.
 //!
+//! A sliding support's force against its capacity takes the same form: the larger
+//! of `tolF` and a term in the capacity. For an entered normal on a free row the
+//! term is the smaller of that row's `B` and a hundredth of the capacity
+//! ([`entered_capacity_tolerance`], [`CAPACITY_CEILING`]): a coefficient is not
+//! known to one part in a hundred, so the row's bound is added only up to that,
+//! and never below `tolF` (a frictionless slider keeps `tolF`). The stiff-neighbour
+//! family's worst entered slider is 2.42 N on a capacity of 50,000 N (4.8e-5)
+//! against a bound of 1,190 N. For a derived normal the term is, for now, the
+//! column's (`B` on a free row); its own form waits for the engine's repair.
+//!
 //! `tolF = 1e-9 · scale` in the support's force family (N for a
 //! translational DOF and for every friction normal, N·m for a rotational DOF) and
 //! `tolU = 1e-9 · scale` in its motion family (mm or rad). 1e-9 is the relative
@@ -633,6 +643,27 @@ pub fn tolerance(scale: &Scale, fact: Fact, dof: Dof, total_of_free_row: bool, b
     let case = RELATIVE * family;
     match (total_of_free_row, bound) {
         (true, Some(bound)) => case.max(bound),
+        _ => case,
+    }
+}
+
+/// The ceiling, as a fraction of the capacity, on what a free row's stated bound
+/// adds to the case tolerance of an entered normal's sliding force against its
+/// capacity (Agent 0, round two): a coefficient is not known to one part in a
+/// hundred for any pipe support, so a published sliding force that far from its
+/// capacity is not the friction law's answer for anyone who will use the row.
+pub const CAPACITY_CEILING: f64 = 1e-2;
+
+/// The tolerance of an entered normal's sliding force against its capacity
+/// (module docs, "Tolerance"): the larger of the case tolerance and, where the
+/// force is a free row's total ([`free_row_total`]), the smaller of the row's
+/// stated bound and [`CAPACITY_CEILING`] of the capacity. The ceiling limits only
+/// what the row's bound adds, never the case's own tolerance, so a capacity of
+/// zero (a coefficient of zero) keeps the case tolerance.
+pub fn entered_capacity_tolerance(scale: &Scale, dof: Dof, total_of_free_row: bool, bound: Option<f64>, capacity: f64) -> f64 {
+    let case = tolerance(scale, Fact::Force, dof, false, None);
+    match (total_of_free_row, bound) {
+        (true, Some(bound)) => case.max(bound.min(CAPACITY_CEILING * capacity.abs())),
         _ => case,
     }
 }
@@ -1443,8 +1474,15 @@ pub fn check<'a>(case: &Case<'a>) -> Vec<Finding<'a>> {
                             push(Law::SlidingWithoutSlip, Quantity::Slip, j.delta, Bound::Value(0.0), 0.0, motion_unit(s.dof));
                         }
                         if let Some(f) = j.force {
-                            if !((f.abs() - capacity).abs() <= tf) {
-                                push(Law::SlidingNotAtCapacity, Quantity::Force, f, Bound::Value(capacity), tf, force_unit(s.dof));
+                            // An entered normal's capacity is a model value: a free row's bound
+                            // is added only up to a hundredth of it. A derived normal's keeps
+                            // the column's tolerance (its form is decided for after the repair).
+                            let tc = match normal {
+                                Normal::Entered(_) => entered_capacity_tolerance(&scale, s.dof, free_row_total(Fact::Force, j.state, j.bound.is_some(), false), j.bound, capacity),
+                                Normal::Linear { .. } | Normal::Bearing(_) => tf,
+                            };
+                            if !((f.abs() - capacity).abs() <= tc) {
+                                push(Law::SlidingNotAtCapacity, Quantity::Force, f, Bound::Value(capacity), tc, force_unit(s.dof));
                             }
                             if !(f.abs() <= tf) && !opposes(f, j.delta) {
                                 push(Law::SlidingWithSlip, Quantity::Force, f, Bound::Value(j.delta), tf, force_unit(s.dof));

@@ -678,12 +678,56 @@ fn review_the_row_bound_at_a_group_holds_only_without_a_holder() {
     assert_eq!(one(off(-300.0 - 2.0 * TOL_F)), Vec::<Law>::new());
     assert_eq!(one(off(-300.0 - 2e-3)), [Law::SlidingNotAtCapacity]);
     let small = |f: f64| Support { free_row_bound: bound.map_or(Read::Absent, Read::One), ..friction("f", Normal::Entered(Read::One(1e-4)), 1e-4, State::Sliding, 0.4, Some(f)) };
-    assert_eq!(one(small(5e-4)), Vec::<Law>::new(), "a capacity inside the bound: the sign is the row's rounding");
+    // A capacity inside the bound: the sign is the row's rounding, but an entered
+    // normal's capacity takes the bound only up to a hundredth of itself (Agent 0,
+    // round two), so a force that far from it is refused.
+    assert_eq!(one(small(5e-4)), [Law::SlidingNotAtCapacity], "a capacity inside the bound");
     assert_eq!(one(small(2e-3)), [Law::SlidingNotAtCapacity, Law::SlidingWithSlip]);
     // The reviewer's M2: a group with a sticking member is judged on the case scale.
     let sticker = Support { free_row_bound: bound.map_or(Read::Absent, Read::One), ..friction("f", Normal::Entered(Read::One(1000.0)), 1000.0, State::Sticking, 0.0, None) };
     let open = Support { free_row_bound: bound.map_or(Read::Absent, Read::One), ..support("g", GAP_UP, State::Inactive, 0.0, None) };
     assert_eq!(laws(&with_total(case(vec![sticker, open]), Read::One(400.0))), [Law::HolderOnFreeRow, Law::GroupInfeasible]);
+}
+
+/// Agent 0, round two: an entered normal's sliding force against its capacity is
+/// refused beyond the larger of the case tolerance and the smaller of its free
+/// row's bound and a hundredth of the capacity. The family's own figure (2.42 N on
+/// a capacity of 50,000 N against a bound of 1,190 N) passes; a force 600 N off
+/// (beyond 500 N, inside the bound) is refused. Below the ceiling the bound governs;
+/// off a free row, or at a capacity of zero, the case tolerance alone. A derived
+/// normal keeps the column's tolerance until its own form is built.
+#[test]
+fn round_two_an_entered_slider_s_bound_is_capped_at_a_hundredth_of_its_capacity() {
+    let big = Scale { force: 200_000.0, ..scale() };
+    let tol_f = 1e-9 * big.force;
+    // N = 1e5 N, mu 0.5: capacity 50,000 N; a bound of 1,190 N above its hundredth (500 N).
+    let slider = |f: f64, bound: Read, mu: f64| Support {
+        free_row_bound: bound,
+        normal: Read::One(1e5),
+        ..support("f", Kind::Friction { coefficient: Read::One(mu), normal: Normal::Entered(Read::One(1e5)) }, State::Sliding, 0.4, Some(f))
+    };
+    let judge = |s: Support<'static>| laws(&Case { scale: big, ..case(vec![s]) });
+    assert_eq!(judge(slider(-50_000.0 - 2.42, Read::One(1190.0), 0.5)), Vec::<Law>::new(), "the family's figure");
+    assert_eq!(judge(slider(-50_000.0 - 499.0, Read::One(1190.0), 0.5)), Vec::<Law>::new(), "inside a hundredth");
+    assert_eq!(judge(slider(-50_000.0 - 600.0, Read::One(1190.0), 0.5)), [Law::SlidingNotAtCapacity], "inside the bound, beyond a hundredth");
+    // A bound below the hundredth governs.
+    assert_eq!(judge(slider(-50_000.0 - 9.0, Read::One(10.0), 0.5)), Vec::<Law>::new());
+    assert_eq!(judge(slider(-50_000.0 - 11.0, Read::One(10.0), 0.5)), [Law::SlidingNotAtCapacity]);
+    // No free row: the case tolerance alone.
+    assert_eq!(judge(slider(-50_000.0 - 2.0 * tol_f, Read::Absent, 0.5)), [Law::SlidingNotAtCapacity]);
+    // A coefficient of zero: the ceiling is zero and the case tolerance holds.
+    assert_eq!(judge(slider(-tol_f, Read::One(1190.0), 0.0)), Vec::<Law>::new());
+    assert_eq!(judge(slider(-2.0 * tol_f, Read::One(1190.0), 0.0)), [Law::SlidingNotAtCapacity]);
+    assert_eq!(entered_capacity_tolerance(&big, Dof::Uy, true, Some(1190.0), 50_000.0), 500.0);
+    assert_eq!(entered_capacity_tolerance(&big, Dof::Uy, true, Some(1190.0), 0.0), tol_f);
+    assert_eq!(entered_capacity_tolerance(&big, Dof::Uy, false, Some(1190.0), 50_000.0), tol_f);
+    // A derived (linear-source) normal keeps the row's bound for now.
+    let derived = Support {
+        free_row_bound: Read::One(1190.0),
+        normal: Read::One(1e5),
+        ..support("f", Kind::Friction { coefficient: Read::One(0.5), normal: Normal::Linear { source: "guide", dof: Dof::Uz, published: Read::One(-1e5), withheld: false } }, State::Sliding, 0.4, Some(-50_600.0))
+    };
+    assert_eq!(judge(derived), Vec::<Law>::new());
 }
 
 /// The reviewer's M8: a sliding support's admissible set is the point opposing its
