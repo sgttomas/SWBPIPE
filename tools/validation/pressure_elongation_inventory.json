@@ -28,11 +28,11 @@
    ".json",
    ".jsonl"
   ],
-  "files": 570,
+  "files": 571,
   "claimed_by": {
    "group": 147,
    "in_code": 71,
-   "exemption": 352
+   "exemption": 353
   }
  },
  "counts": {
@@ -12164,6 +12164,7 @@
     "core/product_physics/tests/rt_a3_reducer_2b_pf_controls.rs",
     "core/product_physics/tests/rt_a4_combinations.rs",
     "core/product_physics/tests/shared_dof_convention.rs",
+    "core/product_physics/tests/shared_dof_lines.rs",
     "core/product_physics/tests/shared_dof_soundness.rs",
     "core/product_physics/tests/shared_dof_supports_family.rs",
     "core/product_physics/tests/shared_dof_supports_references.rs",
@@ -12202,6 +12203,7 @@
     "core/product_physics/tests/rt_a3_reducer_2b_pf_controls.rs",
     "core/product_physics/tests/rt_a4_combinations.rs",
     "core/product_physics/tests/shared_dof_convention.rs",
+    "core/product_physics/tests/shared_dof_lines.rs",
     "core/product_physics/tests/shared_dof_soundness.rs",
     "core/product_physics/tests/shared_dof_supports_family.rs",
     "core/product_physics/tests/shared_dof_supports_references.rs",

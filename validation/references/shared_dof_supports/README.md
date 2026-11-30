@@ -6,7 +6,8 @@ published, on its own force. They are the reference for the repair of
 [LIM-048](../../../docs/RELEASE_LIMITATIONS_v1.0.md).
 
 **Status: frozen analytical reference.** It was derived without product code, and frozen before the repair it
-judges was written. No product comparison has been made. Self-consistency establishes no product conformance,
+judges was written. Family H was added after the repair, by its implementer, through this generator and without
+product code; its records are read by a reviewer who did not make them. No product comparison has been made. Self-consistency establishes no product conformance,
 acceptance or release (F-PIP-3). All model data are invented and are not engineering data. Nothing in this
 package comes from any private evaluation.
 
@@ -405,6 +406,49 @@ load below capacity gives the unique regime (i) of D: stick, u = 0, both gaps op
 under a reduced load needs a loading history, which the law excludes. The indeterminate version that exists under
 this law is the zero-clearance stop above.
 
+### H. Added after the repair: opposed stops at one position, and a normal from a rigid restraint
+
+**A rest and a hold-down at one position** (H-OPP-NEG, H-OPP-POS: a one-way + and a lift-off − on S's UX, both at
+the ground, F = ∓20 000 N). Both are held at u = 0, so they carry the tip's whole reaction together, S = −F. These
+are determined: u = 0, R_rest + R_hold = −F, and the anchor carries 0. The split is not: the two can push against
+each other by any amount, R_rest ≥ 0 and R_hold ≤ 0, so R_rest ∈ [max(0, S), +∞) and R_hold ∈ (−∞, min(0, S)].
+The combination in which only the stop whose sense S has bears, carrying S, and the other is free with exactly 0,
+is admitted under every reading but strict; both bearing is admitted under every reading.
+
+**A shoe whose normal is a rigid restraint's reaction** (H-RIGID-POS, H-RIGID-NEG). The shoe (μ 0.3) and a gap
+closing + (1 mm) share S's UX; the shoe's normal is the reaction of a rigid guide on S's UZ (`normal_reaction_source`,
+family `guide`), and the weight W = 10 000 N acts on UZ. The guide carries the weight whatever the structure, so
+N = W = 10 000 N by statics and the capacity is c = 3000 N. Then the shoe is case D's with an entered normal:
+
+- *+10 000 N.* Above c + k·g, so the shoe slides + carrying −3000 N and the gap closes: u = 0.001 m, the gap carries
+  −(7000 − k·g) = −7000 + (15625/64)·π = −6233.010 N, the anchor −k·g.
+- *−10 000 N.* Away from the gap: the shoe slides − carrying +3000 N with the gap open, u = −7000/k =
+  −(448/15625)/π = −9.127e-3 m, the anchor +7000 N.
+
+Each is unique from every start (the guide has no state).
+
+## Coverage
+
+What this package's cases reach, and where each arrangement of the repair is pinned beyond it:
+
+- two opposed gaps, the single-gap control and same-sense gaps (A); a guide closed on either side (B);
+- a one-way or lift-off support with a gap (C);
+- a shoe beside a guide, with an entered normal, a normal derived from a rest, and LIM-048's lateral arrangement,
+  in each regime and at the boundary (D);
+- the sweep's smallest failing model (E);
+- two frictions, a gap with a sliding friction, a gap with a linear spring (F);
+- the cases that are not unique: two frictions holding together, two stops of one sense, two equal gaps, a shoe at
+  a zero-clearance stop (G);
+- opposed stops at one position, and a shoe on a rigid restraint's normal (H).
+
+Not in the package, and pinned by product tests (`core/product_physics/tests/shared_dof_soundness.rs`):
+
+- a friction normal taken from one of two opposed stops at one position. The source's own force is not determined
+  by statics (the stops can preload each other), so only the decided convention fixes the normal; the reference
+  cannot carry it without that convention, and the product test pins the convention's value;
+- a grouped shoe on a zero derived normal, and a normal that changes in the pass that formed it (the stale applied
+  force).
+
 ## Cases
 
 The full records are in `references.json`. Each holds:
@@ -452,6 +496,8 @@ do not). A value in π is also given to 40 digits.
 | G-OW-OW-AWAY | same | 500 | 4 | 6.519e-4 | both inactive 0 | yes |
 | G-GG-SAME | two gaps + at 1 mm (AX) | 50000 | 4 | 0.001 | sum −49233.010; which bears not determined | no |
 | G-STOP0-BELOW / -ABOVE | friction 3000 with a stop + of zero clearance (AX) | 1000 / 5000 | 6 | 0 | T ∈ [−1000, 3000] / [−3000, 3000], T + R = −F | no |
+| H-OPP-NEG / -POS | rest (one-way +) and hold-down (lift-off −) at one position (AX) | ∓20000 | 4 | 0 | sum ±20000; rest in [max(0, S), +∞), hold in (−∞, min(0, S)] | no |
+| H-RIGID-POS / -NEG | shoe μ 0.3 on a rigid guide's normal (W 10000) with gap + 1 mm (AX) | ±10000 | 6 | 0.001 / −9.127e-3 | slide+ −3000, gap −6233.010 / slide− +3000, gap 0; guide 10000 | yes |
 
 **Exact values** (k = (1953125/8)·π N/m for AX):
 

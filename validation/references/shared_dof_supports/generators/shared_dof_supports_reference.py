@@ -477,18 +477,25 @@ def enumerate_case(case, rd):
     sups = case["dof_supports"]
     rest = case.get("rest")
     nl = [s for s in sups if s["kind"] != "spring"]
-    rest_states = STATES[rest["kind"]] if rest else (None,)
+    rest_states = STATES[rest["kind"]] if rest and rest["kind"] != "rigid" else (None,)
     out = []
     for rs in rest_states:
         rest_res = None
-        if rest:
+        if rest and rest["kind"] == "rigid":
+            # a rigid restraint on the rest DOF carries that DOF's load whatever the structure: its own force on
+            # the pipe is +W against the weight -W (statics); it has no state
+            rest_res = {"u": Q(), "forces": {rest["id"]: Q.lift(case["W"])}, "ranges": {}, "rigid_total": None}
+        elif rest:
             r, why = solve_dof(-case["W"], case["k_rest"], [rest], {rest["id"]: rs}, rd, None)
             if r is None:
                 out.append(({rest["id"]: rs}, None, "rest: " + why))
                 continue
             rest_res = r
-        R_rest = None if rest is None else rest_res["ranges"].get(rest["id"])
-        N_rest = None if R_rest is None else R_rest.point()
+        if rest and rest["kind"] == "rigid":
+            N_rest = rest_res["forces"][rest["id"]]
+        else:
+            R_rest = None if rest is None else rest_res["ranges"].get(rest["id"])
+            N_rest = None if R_rest is None else R_rest.point()
 
         def normal(s):
             if "N" in s:
@@ -497,7 +504,7 @@ def enumerate_case(case, rd):
         for combo in itertools.product(*(STATES[s["kind"]] for s in nl)):
             st = {s["id"]: x for s, x in zip(nl, combo)}
             key = dict(st)
-            if rest:
+            if rest and rest["kind"] != "rigid":
                 key = {rest["id"]: rs, **st}
             r, why = solve_dof(case["F"], case["k"], sups, st, rd, normal)
             if r is not None and rest:
@@ -568,6 +575,11 @@ def friction(sid, mu, N=None, source=None):
     else:
         s["source"] = source
     return s
+
+
+def rigid(sid):
+    """A rigid restraint on the rest DOF (family guide, restraint UZ), the source of a derived normal."""
+    return {"id": sid, "kind": "rigid"}
 
 
 def spring(sid, ks):
@@ -679,6 +691,18 @@ def case_defs():
         "capacity", "AX", [friction("friction", MU, N=10000), gap("stop+", +1, 0)], 1000, unique=False)
     add("G-STOP0-ABOVE", "G", "A shoe (capacity 3000 N) against a stop of zero clearance closing +: load +5000 N, above "
         "capacity", "AX", [friction("friction", MU, N=10000), gap("stop+", +1, 0)], 5000, unique=False)
+    # H. added after the repair (by its implementer, derived here without product code): opposed stops at one
+    # position, and a shoe whose normal is a rigid restraint's reaction
+    opp = lambda: [one_way("rest", +1), one_way("hold", -1, "lift_off")]
+    add("H-OPP-NEG", "H", "A rest (one-way +) and a hold-down (lift-off -) at one position: load -20000 N", "AX", opp(),
+        -20000, unique=False)
+    add("H-OPP-POS", "H", "A rest (one-way +) and a hold-down (lift-off -) at one position: load +20000 N", "AX", opp(),
+        20000, unique=False)
+    shoe_r = lambda: [friction("shoe", MU, source="guide-z"), gap("gap+", +1, G1)]
+    add("H-RIGID-POS", "H", "A shoe (mu 0.3) on a rigid guide's normal (10000 N) beside a gap closing + (1 mm): load "
+        "+10000 N, the shoe slides and the gap closes", "AX", shoe_r(), 10000, rest=rigid("guide-z"), W=10000)
+    add("H-RIGID-NEG", "H", "The same: load -10000 N, away from the gap, the shoe slides with the gap open", "AX",
+        shoe_r(), -10000, rest=rigid("guide-z"), W=10000)
     return cs
 
 
@@ -785,6 +809,8 @@ NODE_OF = {"AX": "S", "TR": "S", "E": "C"}
 
 def support_record(s, model):
     dof = DOF_OF[model]
+    if s["kind"] == "rigid":
+        return {"id": s["id"], "family": "guide", "node": NODE_OF[model], "restraints": ["UZ"]}
     if s["kind"] == "gap":
         return {"id": s["id"], "behavior": "gap", "node": NODE_OF[model], "dof": dof,
                 "closes_when": "positive_displacement" if s["sense"] > 0 else "negative_displacement",
@@ -808,7 +834,7 @@ def support_record(s, model):
 
 def starts_of(case):
     nl = [s for s in case["dof_supports"] if s["kind"] != "spring"]
-    if case["rest"]:
+    if case["rest"] and case["rest"]["kind"] != "rigid":
         nl = [case["rest"]] + nl
     return [dict(zip([s["id"] for s in nl], combo))
             for combo in itertools.product(*(START_TOKENS[s["kind"]] for s in nl))]
@@ -869,11 +895,13 @@ def expected_record(case, u, res, rest_res):
            "states": {}, "support_forces": {}}
     rest_N = None
     if case["rest"]:
-        R = rest_res["ranges"]["rest"].point()
+        rid = case["rest"]["id"]
+        R = rest_res["forces"][rid] if case["rest"]["kind"] == "rigid" else rest_res["ranges"][rid].point()
         rest_N = R
         rec["displacement"][f"UZ({node})"] = num(Q(), "m")
-        rec["states"]["rest"] = "active"
-        rec["support_forces"]["rest"] = {"dof": "UZ", **num(R, "N")}
+        if case["rest"]["kind"] != "rigid":
+            rec["states"][rid] = "active"
+        rec["support_forces"][rid] = {"dof": "UZ", **num(R, "N")}
     for s in case["dof_supports"]:
         state, force = res[s["id"]]
         rec["states"][s["id"]] = state
@@ -892,7 +920,7 @@ def expected_record(case, u, res, rest_res):
         eq["vertical: weight + rest + anchor FZ"] = num(rz, "N")
     rec["equilibrium"] = eq
     rec["margins"] = margins(case, u, res, rest_N)
-    if case["rest"]:
+    if case["rest"] and case["rest"]["kind"] != "rigid":
         rec["margins"]["rest"] = {"bearing force (sense x force), > 0": num(rest_N, "N")}
     if model == "E":
         rec["every displacement and rotation of the model"] = "0: the shared DOF is held at zero with the load on it, " \
@@ -956,7 +984,7 @@ def build_one(c):
     # released rest stands for every tuple beneath it, which it rejects at once)
     allc = enumerate_case(case, READINGS[0])
     tuples = 1
-    for sup in ([case["rest"]] if case["rest"] else []) + [x for x in case["dof_supports"] if x["kind"] != "spring"]:
+    for sup in ([case["rest"]] if case["rest"] and case["rest"]["kind"] != "rigid" else []) + [x for x in case["dof_supports"] if x["kind"] != "spring"]:
         tuples *= len(STATES[sup["kind"]])
     rec["complete_final_state_tuples"] = tuples
     rec["enumeration_records_visited"] = len(allc)
@@ -1145,7 +1173,8 @@ def build():
            len(s[READINGS[0].name]), 3)
     out = {
         "schema": "swbpipe.validation_reference/shared_dof_supports/1",
-        "status": "frozen analytical reference, derived without product code and before the repair of LIM-048; no "
+        "status": "frozen analytical reference, derived without product code and before the repair of LIM-048 "
+                  "(family H added after it, by its implementer, through this generator and without product code); no "
                   "product comparison, acceptance or release is asserted",
         "independence": "Python standard library only; no product code, product output, fixture or schema read, "
                         "imported or run",

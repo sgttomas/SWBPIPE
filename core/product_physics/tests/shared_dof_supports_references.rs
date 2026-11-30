@@ -88,6 +88,9 @@ fn section_material(references: &Value, model: &str) -> (f64, f64, f64, f64) {
 /// A support record of the case, in the product's tokens, started at `start`.
 fn support_record(s: &Value, start: &str) -> Value {
     let node = format!("node:{}", s["node"].as_str().unwrap());
+    if s["family"] == "guide" {
+        return json!({"id": sid(s["id"].as_str().unwrap()), "node": node, "family": "guide", "restraints": s["restraints"], "provenance": PROVENANCE});
+    }
     if s["family"] == "spring" {
         let k = &s["stiffness"];
         return json!({"id": sid(s["id"].as_str().unwrap()), "node": node, "family": "spring", "restraints": [k["dof"]],
@@ -323,7 +326,7 @@ fn findings(case: &Value, envelope: &Value, route: Route) -> Vec<String> {
             let (mut lo, mut hi) = (f64::INFINITY, f64::NEG_INFINITY);
             for item in determined[&hull_key][id].as_array().unwrap() {
                 let (a, b) = if item.get("interval").is_some() {
-                    (item["lower"]["value"].as_f64().unwrap(), item["upper"]["value"].as_f64().unwrap())
+                    (bound(&item["lower"], f64::NEG_INFINITY), bound(&item["upper"], f64::INFINITY))
                 } else {
                     (item["value"].as_f64().unwrap(), item["value"].as_f64().unwrap())
                 };
@@ -348,6 +351,11 @@ fn findings(case: &Value, envelope: &Value, route: Route) -> Vec<String> {
 }
 
 /// The reference's holders with a non-degenerate determined interval: (support, lower, upper).
+/// An interval's bound: null where it is unbounded (the generator's `Iv.record`).
+fn bound(record: &Value, unbounded: f64) -> f64 {
+    if record.is_null() { unbounded } else { record["value"].as_f64().unwrap() }
+}
+
 fn determined_intervals(case: &Value) -> Vec<(String, f64, f64)> {
     let determined = &case["determined"];
     let Some(hull_key) = determined.as_object().and_then(|d| d.keys().find(|k| k.starts_with("each support's force over the admissible combinations")).cloned()) else {
@@ -357,7 +365,7 @@ fn determined_intervals(case: &Value) -> Vec<(String, f64, f64)> {
     for (id, items) in determined[&hull_key].as_object().unwrap() {
         for item in items.as_array().unwrap() {
             if item.get("interval").is_some() {
-                out.push((id.clone(), item["lower"]["value"].as_f64().unwrap(), item["upper"]["value"].as_f64().unwrap()));
+                out.push((id.clone(), bound(&item["lower"], f64::NEG_INFINITY), bound(&item["upper"], f64::INFINITY)));
             }
         }
     }
@@ -377,6 +385,14 @@ fn every_listed_start_reaches_the_reference_on_both_routes_and_modes() {
                     solves += 1;
                     for finding in findings(case, &envelope, route) {
                         failures.push(format!("{} {route:?} {mode:?} {start}: {finding}", case["id"].as_str().unwrap()));
+                    }
+                    // DEL-04-04 REQ-015: every listed start reaches the reference within the
+                    // cap of twelve, without the walk past it (at most 5 passes when this was added).
+                    if blocking(&envelope).is_empty() {
+                        let passes = one(&envelope, "nonlinear_support_active_set_iteration_count", "nonlinear_supports", None);
+                        if passes > 12.0 {
+                            failures.push(format!("{} {route:?} {mode:?} {start}: {passes} passes, beyond the cap", case["id"].as_str().unwrap()));
+                        }
                     }
                 }
             }
@@ -427,8 +443,9 @@ fn shares_not_determined_are_warned_with_the_reference_ranges() {
                 match range.as_deref().and_then(|r| r.split_once("..")) {
                     Some((a, b)) => {
                         let (a, b) = (parse(a), parse(b));
-                        let tol = 1e-9 * lo.abs().max(hi.abs()).max(1.0);
-                        if (a - lo).abs() > tol || (b - hi).abs() > tol {
+                        let tol = 1e-9 * [lo, hi].iter().filter(|v| v.is_finite()).fold(1.0_f64, |m, v| m.max(v.abs()));
+                        let differs = |x: f64, r: f64| if r.is_finite() { (x - r).abs() > tol } else { x != r };
+                        if differs(a, *lo) || differs(b, *hi) {
                             failures.push(format!("{id} {route:?}: {support} range [{a}, {b}] != reference [{lo}, {hi}]"));
                         }
                     }
@@ -535,8 +552,9 @@ fn the_published_split_is_the_convention_and_the_warning_states_the_reference_bo
                             continue;
                         };
                         let expected = split.iter().find(|(s, _)| s == holder).unwrap().1;
-                        let tol = 1e-9 * rlo.abs().max(rhi.abs()).max(1.0);
-                        if !close(force, expected, 1.0) || (lo - rlo).abs() > tol || (hi - rhi).abs() > tol {
+                        let tol = 1e-9 * [rlo, rhi].iter().filter(|v| v.is_finite()).fold(1.0_f64, |m, v| m.max(v.abs()));
+                        let differs = |x: f64, r: f64| if r.is_finite() { (x - r).abs() > tol } else { x != r };
+                        if !close(force, expected, 1.0) || differs(lo, *rlo) || differs(hi, *rhi) {
                             failures.push(format!("{at}: {holder} carries {force} range [{lo}, {hi}]; expected {expected} within [{rlo}, {rhi}]"));
                         }
                         if force == 0.0 {

@@ -1,6 +1,6 @@
 {
  "schema": "swbpipe.validation_reference/shared_dof_supports/1",
- "status": "frozen analytical reference, derived without product code and before the repair of LIM-048; no product comparison, acceptance or release is asserted",
+ "status": "frozen analytical reference, derived without product code and before the repair of LIM-048 (family H added after it, by its implementer, through this generator and without product code); no product comparison, acceptance or release is asserted",
  "independence": "Python standard library only; no product code, product output, fixture or schema read, imported or run",
  "provenance": "all model data invented; not engineering data. Case E's geometry, section, material, supports and load are the inputs of an invented model of the earlier independent admissibility sweep, reused as data (its checker and results were not used); E-GUIDE adds a stop to it. Every other model was invented for this package",
  "governing_text": [
@@ -15280,6 +15280,1274 @@
    }
   },
   {
+   "id": "H-OPP-NEG",
+   "family": "H",
+   "title": "A rest (one-way +) and a hold-down (lift-off -) at one position: load -20000 N",
+   "model": "AX",
+   "shared_dof": "UX at node S",
+   "supports": [
+    {
+     "id": "rest",
+     "behavior": "one_way",
+     "node": "S",
+     "dof": "UX",
+     "active_when": "positive_reaction",
+     "ground": "at the undisplaced position (no imposed support movement)"
+    },
+    {
+     "id": "hold",
+     "behavior": "lift_off",
+     "node": "S",
+     "dof": "UX",
+     "contact_when": "negative_reaction",
+     "ground": "at the undisplaced position (no imposed support movement)"
+    }
+   ],
+   "loads": [
+    {
+     "node": "S",
+     "component": "FX",
+     "exact": "-20000",
+     "value": -20000.0,
+     "unit": "N"
+    }
+   ],
+   "unique": false,
+   "starts": {
+    "count": 4,
+    "each": [
+     {
+      "rest": "active",
+      "hold": "active"
+     },
+     {
+      "rest": "active",
+      "hold": "inactive"
+     },
+     {
+      "rest": "inactive",
+      "hold": "active"
+     },
+     {
+      "rest": "inactive",
+      "hold": "inactive"
+     }
+    ],
+    "expected": "the determined quantities below from every start"
+   },
+   "complete_final_state_tuples": 4,
+   "enumeration_records_visited": 4,
+   "admissible": {
+    "as written; a zero reaction does not bear": [
+     {
+      "states": {
+       "rest": "active",
+       "hold": "active"
+      },
+      "displacement": {
+       "exact": "0",
+       "value": 0.0,
+       "unit": "m"
+      },
+      "forces": {
+       "rest": {
+        "interval": "(20000, +inf)",
+        "lower": {
+         "exact": "20000",
+         "value": 20000.0,
+         "unit": "N"
+        },
+        "upper": null
+       },
+       "hold": {
+        "interval": "(-inf, 0)",
+        "lower": null,
+        "upper": {
+         "exact": "0",
+         "value": 0.0,
+         "unit": "N"
+        }
+       }
+      },
+      "sum of the rigid restraints' forces": {
+       "exact": "20000",
+       "value": 20000.0,
+       "unit": "N"
+      }
+     },
+     {
+      "states": {
+       "rest": "active",
+       "hold": "inactive"
+      },
+      "displacement": {
+       "exact": "0",
+       "value": 0.0,
+       "unit": "m"
+      },
+      "forces": {
+       "hold": {
+        "exact": "0",
+        "value": 0.0,
+        "unit": "N"
+       },
+       "rest": {
+        "exact": "20000",
+        "value": 20000.0,
+        "unit": "N"
+       }
+      },
+      "sum of the rigid restraints' forces": {
+       "exact": "20000",
+       "value": 20000.0,
+       "unit": "N"
+      }
+     }
+    ],
+    "as written; a zero reaction bears": [
+     {
+      "states": {
+       "rest": "active",
+       "hold": "active"
+      },
+      "displacement": {
+       "exact": "0",
+       "value": 0.0,
+       "unit": "m"
+      },
+      "forces": {
+       "rest": {
+        "interval": "[20000, +inf)",
+        "lower": {
+         "exact": "20000",
+         "value": 20000.0,
+         "unit": "N"
+        },
+        "upper": null
+       },
+       "hold": {
+        "interval": "(-inf, 0]",
+        "lower": null,
+        "upper": {
+         "exact": "0",
+         "value": 0.0,
+         "unit": "N"
+        }
+       }
+      },
+      "sum of the rigid restraints' forces": {
+       "exact": "20000",
+       "value": 20000.0,
+       "unit": "N"
+      }
+     },
+     {
+      "states": {
+       "rest": "active",
+       "hold": "inactive"
+      },
+      "displacement": {
+       "exact": "0",
+       "value": 0.0,
+       "unit": "m"
+      },
+      "forces": {
+       "hold": {
+        "exact": "0",
+        "value": 0.0,
+        "unit": "N"
+       },
+       "rest": {
+        "exact": "20000",
+        "value": 20000.0,
+        "unit": "N"
+       }
+      },
+      "sum of the rigid restraints' forces": {
+       "exact": "20000",
+       "value": 20000.0,
+       "unit": "N"
+      }
+     }
+    ],
+    "lax: a zero reaction bears and a zero slip may slide": [
+     {
+      "states": {
+       "rest": "active",
+       "hold": "active"
+      },
+      "displacement": {
+       "exact": "0",
+       "value": 0.0,
+       "unit": "m"
+      },
+      "forces": {
+       "rest": {
+        "interval": "[20000, +inf)",
+        "lower": {
+         "exact": "20000",
+         "value": 20000.0,
+         "unit": "N"
+        },
+        "upper": null
+       },
+       "hold": {
+        "interval": "(-inf, 0]",
+        "lower": null,
+        "upper": {
+         "exact": "0",
+         "value": 0.0,
+         "unit": "N"
+        }
+       }
+      },
+      "sum of the rigid restraints' forces": {
+       "exact": "20000",
+       "value": 20000.0,
+       "unit": "N"
+      }
+     },
+     {
+      "states": {
+       "rest": "active",
+       "hold": "inactive"
+      },
+      "displacement": {
+       "exact": "0",
+       "value": 0.0,
+       "unit": "m"
+      },
+      "forces": {
+       "hold": {
+        "exact": "0",
+        "value": 0.0,
+        "unit": "N"
+       },
+       "rest": {
+        "exact": "20000",
+        "value": 20000.0,
+        "unit": "N"
+       }
+      },
+      "sum of the rigid restraints' forces": {
+       "exact": "20000",
+       "value": 20000.0,
+       "unit": "N"
+      }
+     }
+    ],
+    "strict confirmation (every deciding quantity strictly on its state's side)": [
+     {
+      "states": {
+       "rest": "active",
+       "hold": "active"
+      },
+      "displacement": {
+       "exact": "0",
+       "value": 0.0,
+       "unit": "m"
+      },
+      "forces": {
+       "rest": {
+        "interval": "(20000, +inf)",
+        "lower": {
+         "exact": "20000",
+         "value": 20000.0,
+         "unit": "N"
+        },
+        "upper": null
+       },
+       "hold": {
+        "interval": "(-inf, 0)",
+        "lower": null,
+        "upper": {
+         "exact": "0",
+         "value": 0.0,
+         "unit": "N"
+        }
+       }
+      },
+      "sum of the rigid restraints' forces": {
+       "exact": "20000",
+       "value": 20000.0,
+       "unit": "N"
+      }
+     }
+    ]
+   },
+   "determined": {
+    "displacement": {
+     "exact": "0",
+     "value": 0.0,
+     "unit": "m"
+    },
+    "sum of the nonlinear supports' forces on the DOF": {
+     "exact": "20000",
+     "value": 20000.0,
+     "unit": "N"
+    },
+    "anchor_A": {
+     "FX": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "N"
+     },
+     "FY": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "N"
+     },
+     "FZ": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "N"
+     },
+     "MX": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "N*m"
+     },
+     "MY": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "N*m"
+     },
+     "MZ": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "N*m"
+     }
+    },
+    "each support's force over the admissible combinations (as written, a zero reaction bears)": {
+     "rest": [
+      {
+       "interval": "[20000, +inf)",
+       "lower": {
+        "exact": "20000",
+        "value": 20000.0,
+        "unit": "N"
+       },
+       "upper": null
+      },
+      {
+       "exact": "20000",
+       "value": 20000.0,
+       "unit": "N"
+      }
+     ],
+     "hold": [
+      {
+       "interval": "(-inf, 0]",
+       "lower": null,
+       "upper": {
+        "exact": "0",
+        "value": 0.0,
+        "unit": "N"
+       }
+      },
+      {
+       "exact": "0",
+       "value": 0.0,
+       "unit": "N"
+      }
+     ]
+    },
+    "states admitted, by reading": {
+     "as written; a zero reaction does not bear": [
+      {
+       "rest": "active",
+       "hold": "active"
+      },
+      {
+       "rest": "active",
+       "hold": "inactive"
+      }
+     ],
+     "as written; a zero reaction bears": [
+      {
+       "rest": "active",
+       "hold": "active"
+      },
+      {
+       "rest": "active",
+       "hold": "inactive"
+      }
+     ],
+     "lax: a zero reaction bears and a zero slip may slide": [
+      {
+       "rest": "active",
+       "hold": "active"
+      },
+      {
+       "rest": "active",
+       "hold": "inactive"
+      }
+     ],
+     "strict confirmation (every deciding quantity strictly on its state's side)": [
+      {
+       "rest": "active",
+       "hold": "active"
+      }
+     ]
+    },
+    "strict confirmation, read with care": "a combination listed under strict confirmation is one whose determined total lies strictly inside what its coincident rigid restraints admit together; the split among them stays undetermined, so no single support's force is established by it"
+   }
+  },
+  {
+   "id": "H-OPP-POS",
+   "family": "H",
+   "title": "A rest (one-way +) and a hold-down (lift-off -) at one position: load +20000 N",
+   "model": "AX",
+   "shared_dof": "UX at node S",
+   "supports": [
+    {
+     "id": "rest",
+     "behavior": "one_way",
+     "node": "S",
+     "dof": "UX",
+     "active_when": "positive_reaction",
+     "ground": "at the undisplaced position (no imposed support movement)"
+    },
+    {
+     "id": "hold",
+     "behavior": "lift_off",
+     "node": "S",
+     "dof": "UX",
+     "contact_when": "negative_reaction",
+     "ground": "at the undisplaced position (no imposed support movement)"
+    }
+   ],
+   "loads": [
+    {
+     "node": "S",
+     "component": "FX",
+     "exact": "20000",
+     "value": 20000.0,
+     "unit": "N"
+    }
+   ],
+   "unique": false,
+   "starts": {
+    "count": 4,
+    "each": [
+     {
+      "rest": "active",
+      "hold": "active"
+     },
+     {
+      "rest": "active",
+      "hold": "inactive"
+     },
+     {
+      "rest": "inactive",
+      "hold": "active"
+     },
+     {
+      "rest": "inactive",
+      "hold": "inactive"
+     }
+    ],
+    "expected": "the determined quantities below from every start"
+   },
+   "complete_final_state_tuples": 4,
+   "enumeration_records_visited": 4,
+   "admissible": {
+    "as written; a zero reaction does not bear": [
+     {
+      "states": {
+       "rest": "active",
+       "hold": "active"
+      },
+      "displacement": {
+       "exact": "0",
+       "value": 0.0,
+       "unit": "m"
+      },
+      "forces": {
+       "rest": {
+        "interval": "(0, +inf)",
+        "lower": {
+         "exact": "0",
+         "value": 0.0,
+         "unit": "N"
+        },
+        "upper": null
+       },
+       "hold": {
+        "interval": "(-inf, -20000)",
+        "lower": null,
+        "upper": {
+         "exact": "-20000",
+         "value": -20000.0,
+         "unit": "N"
+        }
+       }
+      },
+      "sum of the rigid restraints' forces": {
+       "exact": "-20000",
+       "value": -20000.0,
+       "unit": "N"
+      }
+     },
+     {
+      "states": {
+       "rest": "inactive",
+       "hold": "active"
+      },
+      "displacement": {
+       "exact": "0",
+       "value": 0.0,
+       "unit": "m"
+      },
+      "forces": {
+       "rest": {
+        "exact": "0",
+        "value": 0.0,
+        "unit": "N"
+       },
+       "hold": {
+        "exact": "-20000",
+        "value": -20000.0,
+        "unit": "N"
+       }
+      },
+      "sum of the rigid restraints' forces": {
+       "exact": "-20000",
+       "value": -20000.0,
+       "unit": "N"
+      }
+     }
+    ],
+    "as written; a zero reaction bears": [
+     {
+      "states": {
+       "rest": "active",
+       "hold": "active"
+      },
+      "displacement": {
+       "exact": "0",
+       "value": 0.0,
+       "unit": "m"
+      },
+      "forces": {
+       "rest": {
+        "interval": "[0, +inf)",
+        "lower": {
+         "exact": "0",
+         "value": 0.0,
+         "unit": "N"
+        },
+        "upper": null
+       },
+       "hold": {
+        "interval": "(-inf, -20000]",
+        "lower": null,
+        "upper": {
+         "exact": "-20000",
+         "value": -20000.0,
+         "unit": "N"
+        }
+       }
+      },
+      "sum of the rigid restraints' forces": {
+       "exact": "-20000",
+       "value": -20000.0,
+       "unit": "N"
+      }
+     },
+     {
+      "states": {
+       "rest": "inactive",
+       "hold": "active"
+      },
+      "displacement": {
+       "exact": "0",
+       "value": 0.0,
+       "unit": "m"
+      },
+      "forces": {
+       "rest": {
+        "exact": "0",
+        "value": 0.0,
+        "unit": "N"
+       },
+       "hold": {
+        "exact": "-20000",
+        "value": -20000.0,
+        "unit": "N"
+       }
+      },
+      "sum of the rigid restraints' forces": {
+       "exact": "-20000",
+       "value": -20000.0,
+       "unit": "N"
+      }
+     }
+    ],
+    "lax: a zero reaction bears and a zero slip may slide": [
+     {
+      "states": {
+       "rest": "active",
+       "hold": "active"
+      },
+      "displacement": {
+       "exact": "0",
+       "value": 0.0,
+       "unit": "m"
+      },
+      "forces": {
+       "rest": {
+        "interval": "[0, +inf)",
+        "lower": {
+         "exact": "0",
+         "value": 0.0,
+         "unit": "N"
+        },
+        "upper": null
+       },
+       "hold": {
+        "interval": "(-inf, -20000]",
+        "lower": null,
+        "upper": {
+         "exact": "-20000",
+         "value": -20000.0,
+         "unit": "N"
+        }
+       }
+      },
+      "sum of the rigid restraints' forces": {
+       "exact": "-20000",
+       "value": -20000.0,
+       "unit": "N"
+      }
+     },
+     {
+      "states": {
+       "rest": "inactive",
+       "hold": "active"
+      },
+      "displacement": {
+       "exact": "0",
+       "value": 0.0,
+       "unit": "m"
+      },
+      "forces": {
+       "rest": {
+        "exact": "0",
+        "value": 0.0,
+        "unit": "N"
+       },
+       "hold": {
+        "exact": "-20000",
+        "value": -20000.0,
+        "unit": "N"
+       }
+      },
+      "sum of the rigid restraints' forces": {
+       "exact": "-20000",
+       "value": -20000.0,
+       "unit": "N"
+      }
+     }
+    ],
+    "strict confirmation (every deciding quantity strictly on its state's side)": [
+     {
+      "states": {
+       "rest": "active",
+       "hold": "active"
+      },
+      "displacement": {
+       "exact": "0",
+       "value": 0.0,
+       "unit": "m"
+      },
+      "forces": {
+       "rest": {
+        "interval": "(0, +inf)",
+        "lower": {
+         "exact": "0",
+         "value": 0.0,
+         "unit": "N"
+        },
+        "upper": null
+       },
+       "hold": {
+        "interval": "(-inf, -20000)",
+        "lower": null,
+        "upper": {
+         "exact": "-20000",
+         "value": -20000.0,
+         "unit": "N"
+        }
+       }
+      },
+      "sum of the rigid restraints' forces": {
+       "exact": "-20000",
+       "value": -20000.0,
+       "unit": "N"
+      }
+     }
+    ]
+   },
+   "determined": {
+    "displacement": {
+     "exact": "0",
+     "value": 0.0,
+     "unit": "m"
+    },
+    "sum of the nonlinear supports' forces on the DOF": {
+     "exact": "-20000",
+     "value": -20000.0,
+     "unit": "N"
+    },
+    "anchor_A": {
+     "FX": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "N"
+     },
+     "FY": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "N"
+     },
+     "FZ": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "N"
+     },
+     "MX": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "N*m"
+     },
+     "MY": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "N*m"
+     },
+     "MZ": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "N*m"
+     }
+    },
+    "each support's force over the admissible combinations (as written, a zero reaction bears)": {
+     "rest": [
+      {
+       "interval": "[0, +inf)",
+       "lower": {
+        "exact": "0",
+        "value": 0.0,
+        "unit": "N"
+       },
+       "upper": null
+      },
+      {
+       "exact": "0",
+       "value": 0.0,
+       "unit": "N"
+      }
+     ],
+     "hold": [
+      {
+       "interval": "(-inf, -20000]",
+       "lower": null,
+       "upper": {
+        "exact": "-20000",
+        "value": -20000.0,
+        "unit": "N"
+       }
+      },
+      {
+       "exact": "-20000",
+       "value": -20000.0,
+       "unit": "N"
+      }
+     ]
+    },
+    "states admitted, by reading": {
+     "as written; a zero reaction does not bear": [
+      {
+       "rest": "active",
+       "hold": "active"
+      },
+      {
+       "rest": "inactive",
+       "hold": "active"
+      }
+     ],
+     "as written; a zero reaction bears": [
+      {
+       "rest": "active",
+       "hold": "active"
+      },
+      {
+       "rest": "inactive",
+       "hold": "active"
+      }
+     ],
+     "lax: a zero reaction bears and a zero slip may slide": [
+      {
+       "rest": "active",
+       "hold": "active"
+      },
+      {
+       "rest": "inactive",
+       "hold": "active"
+      }
+     ],
+     "strict confirmation (every deciding quantity strictly on its state's side)": [
+      {
+       "rest": "active",
+       "hold": "active"
+      }
+     ]
+    },
+    "strict confirmation, read with care": "a combination listed under strict confirmation is one whose determined total lies strictly inside what its coincident rigid restraints admit together; the split among them stays undetermined, so no single support's force is established by it"
+   }
+  },
+  {
+   "id": "H-RIGID-POS",
+   "family": "H",
+   "title": "A shoe (mu 0.3) on a rigid guide's normal (10000 N) beside a gap closing + (1 mm): load +10000 N, the shoe slides and the gap closes",
+   "model": "AX",
+   "shared_dof": "UX at node S",
+   "supports": [
+    {
+     "id": "guide-z",
+     "family": "guide",
+     "node": "S",
+     "restraints": [
+      "UZ"
+     ],
+     "dof": "UZ"
+    },
+    {
+     "id": "shoe",
+     "behavior": "friction",
+     "node": "S",
+     "dof": "UX",
+     "friction_coefficient": {
+      "exact": "3/10",
+      "value": 0.3,
+      "unit": "1"
+     },
+     "normal_reaction_source": {
+      "support_ref": "guide-z",
+      "dof": "UZ"
+     }
+    },
+    {
+     "id": "gap+",
+     "behavior": "gap",
+     "node": "S",
+     "dof": "UX",
+     "closes_when": "positive_displacement",
+     "gap": {
+      "exact": "1/1000",
+      "value": 0.001,
+      "unit": "m"
+     }
+    }
+   ],
+   "loads": [
+    {
+     "node": "S",
+     "component": "FX",
+     "exact": "10000",
+     "value": 10000.0,
+     "unit": "N"
+    },
+    {
+     "node": "S",
+     "component": "FZ",
+     "exact": "-10000",
+     "value": -10000.0,
+     "unit": "N"
+    }
+   ],
+   "unique": true,
+   "starts": {
+    "count": 6,
+    "each": [
+     {
+      "shoe": "sticking",
+      "gap+": "inactive"
+     },
+     {
+      "shoe": "sticking",
+      "gap+": "active"
+     },
+     {
+      "shoe": "sliding",
+      "gap+": "inactive"
+     },
+     {
+      "shoe": "sliding",
+      "gap+": "active"
+     },
+     {
+      "shoe": "inactive",
+      "gap+": "inactive"
+     },
+     {
+      "shoe": "inactive",
+      "gap+": "active"
+     }
+    ],
+    "expected": "the same result from every start"
+   },
+   "complete_final_state_tuples": 8,
+   "enumeration_records_visited": 8,
+   "expected": {
+    "displacement": {
+     "UX(S)": {
+      "exact": "1/1000",
+      "value": 0.001,
+      "unit": "m"
+     },
+     "UZ(S)": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "m"
+     }
+    },
+    "states": {
+     "shoe": "slide+",
+     "gap+": "active"
+    },
+    "support_forces": {
+     "guide-z": {
+      "dof": "UZ",
+      "exact": "10000",
+      "value": 10000.0,
+      "unit": "N"
+     },
+     "shoe": {
+      "dof": "UX",
+      "exact": "-3000",
+      "value": -3000.0,
+      "unit": "N"
+     },
+     "gap+": {
+      "dof": "UX",
+      "exact": "-7000 + (15625/64)*pi",
+      "decimal": "-6233.009606057179385140956205254027616163",
+      "value": -6233.00960605718,
+      "unit": "N"
+     }
+    },
+    "anchor_A": {
+     "FX": {
+      "exact": "-(15625/64)*pi",
+      "decimal": "-766.9903939428206148590437947459723838372",
+      "value": -766.9903939428206,
+      "unit": "N"
+     },
+     "FY": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "N"
+     },
+     "FZ": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "N"
+     },
+     "MX": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "N*m"
+     },
+     "MY": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "N*m"
+     },
+     "MZ": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "N*m"
+     }
+    },
+    "equilibrium": {
+     "applied": {
+      "exact": "10000",
+      "value": 10000.0,
+      "unit": "N"
+     },
+     "sum of the supports' own forces on the DOF": {
+      "exact": "-10000 + (15625/64)*pi",
+      "decimal": "-9233.009606057179385140956205254027616163",
+      "value": -9233.00960605718,
+      "unit": "N"
+     },
+     "anchor on the DOF": {
+      "exact": "-(15625/64)*pi",
+      "decimal": "-766.9903939428206148590437947459723838372",
+      "value": -766.9903939428206,
+      "unit": "N"
+     },
+     "residual": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "N"
+     },
+     "vertical: weight + rest + anchor FZ": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "N"
+     }
+    },
+    "margins": {
+     "shoe": {
+      "slip in the sliding direction (d x u), > 0": {
+       "exact": "1/1000",
+       "value": 0.001,
+       "unit": "m"
+      }
+     },
+     "gap+": {
+      "bearing force (-sense x force), > 0": {
+       "exact": "7000 - (15625/64)*pi",
+       "decimal": "6233.009606057179385140956205254027616163",
+       "value": 6233.00960605718,
+       "unit": "N"
+      }
+     }
+    }
+   },
+   "why_other_combinations_fail": {
+    "{\"gap+\": \"inactive\", \"shoe\": \"inactive\"}": "shoe: its normal bears (10000 N), so it is not inactive",
+    "{\"gap+\": \"active\", \"shoe\": \"inactive\"}": "shoe: its normal bears (10000 N), so it is not inactive",
+    "{\"gap+\": \"inactive\", \"shoe\": \"stick\"}": "shoe: the force it must carry, -10000 N, is outside what its law admits",
+    "{\"gap+\": \"active\", \"shoe\": \"stick\"}": "rigid restraints held at different positions: shoe at 0 m, gap+ at 1/1000 m",
+    "{\"gap+\": \"inactive\", \"shoe\": \"slide+\"}": "gap+: open, but the node at (448/15625)/pi m passes its clearance",
+    "{\"gap+\": \"inactive\", \"shoe\": \"slide-\"}": "shoe: slide-, but the node does not move in that direction (u = (832/15625)/pi m)",
+    "{\"gap+\": \"active\", \"shoe\": \"slide-\"}": "shoe: slide-, but the node does not move in that direction (u = 1/1000 m)"
+   }
+  },
+  {
+   "id": "H-RIGID-NEG",
+   "family": "H",
+   "title": "The same: load -10000 N, away from the gap, the shoe slides with the gap open",
+   "model": "AX",
+   "shared_dof": "UX at node S",
+   "supports": [
+    {
+     "id": "guide-z",
+     "family": "guide",
+     "node": "S",
+     "restraints": [
+      "UZ"
+     ],
+     "dof": "UZ"
+    },
+    {
+     "id": "shoe",
+     "behavior": "friction",
+     "node": "S",
+     "dof": "UX",
+     "friction_coefficient": {
+      "exact": "3/10",
+      "value": 0.3,
+      "unit": "1"
+     },
+     "normal_reaction_source": {
+      "support_ref": "guide-z",
+      "dof": "UZ"
+     }
+    },
+    {
+     "id": "gap+",
+     "behavior": "gap",
+     "node": "S",
+     "dof": "UX",
+     "closes_when": "positive_displacement",
+     "gap": {
+      "exact": "1/1000",
+      "value": 0.001,
+      "unit": "m"
+     }
+    }
+   ],
+   "loads": [
+    {
+     "node": "S",
+     "component": "FX",
+     "exact": "-10000",
+     "value": -10000.0,
+     "unit": "N"
+    },
+    {
+     "node": "S",
+     "component": "FZ",
+     "exact": "-10000",
+     "value": -10000.0,
+     "unit": "N"
+    }
+   ],
+   "unique": true,
+   "starts": {
+    "count": 6,
+    "each": [
+     {
+      "shoe": "sticking",
+      "gap+": "inactive"
+     },
+     {
+      "shoe": "sticking",
+      "gap+": "active"
+     },
+     {
+      "shoe": "sliding",
+      "gap+": "inactive"
+     },
+     {
+      "shoe": "sliding",
+      "gap+": "active"
+     },
+     {
+      "shoe": "inactive",
+      "gap+": "inactive"
+     },
+     {
+      "shoe": "inactive",
+      "gap+": "active"
+     }
+    ],
+    "expected": "the same result from every start"
+   },
+   "complete_final_state_tuples": 8,
+   "enumeration_records_visited": 8,
+   "expected": {
+    "displacement": {
+     "UX(S)": {
+      "exact": "-(448/15625)/pi",
+      "decimal": "-0.009126581056661646134330870526833463576504",
+      "value": -0.009126581056661646,
+      "unit": "m"
+     },
+     "UZ(S)": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "m"
+     }
+    },
+    "states": {
+     "shoe": "slide-",
+     "gap+": "inactive"
+    },
+    "support_forces": {
+     "guide-z": {
+      "dof": "UZ",
+      "exact": "10000",
+      "value": 10000.0,
+      "unit": "N"
+     },
+     "shoe": {
+      "dof": "UX",
+      "exact": "3000",
+      "value": 3000.0,
+      "unit": "N"
+     },
+     "gap+": {
+      "dof": "UX",
+      "exact": "0",
+      "value": 0.0,
+      "unit": "N"
+     }
+    },
+    "anchor_A": {
+     "FX": {
+      "exact": "7000",
+      "value": 7000.0,
+      "unit": "N"
+     },
+     "FY": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "N"
+     },
+     "FZ": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "N"
+     },
+     "MX": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "N*m"
+     },
+     "MY": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "N*m"
+     },
+     "MZ": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "N*m"
+     }
+    },
+    "equilibrium": {
+     "applied": {
+      "exact": "-10000",
+      "value": -10000.0,
+      "unit": "N"
+     },
+     "sum of the supports' own forces on the DOF": {
+      "exact": "3000",
+      "value": 3000.0,
+      "unit": "N"
+     },
+     "anchor on the DOF": {
+      "exact": "7000",
+      "value": 7000.0,
+      "unit": "N"
+     },
+     "residual": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "N"
+     },
+     "vertical: weight + rest + anchor FZ": {
+      "exact": "0",
+      "value": 0.0,
+      "unit": "N"
+     }
+    },
+    "margins": {
+     "shoe": {
+      "slip in the sliding direction (d x u), > 0": {
+       "exact": "(448/15625)/pi",
+       "decimal": "0.009126581056661646134330870526833463576504",
+       "value": 0.009126581056661646,
+       "unit": "m"
+      }
+     },
+     "gap+": {
+      "remaining clearance (g - sense x u), > 0": {
+       "exact": "1/1000 + (448/15625)/pi",
+       "decimal": "0.01012658105666164613433087052683346357650",
+       "value": 0.010126581056661647,
+       "unit": "m"
+      }
+     }
+    }
+   },
+   "why_other_combinations_fail": {
+    "{\"gap+\": \"inactive\", \"shoe\": \"inactive\"}": "shoe: its normal bears (10000 N), so it is not inactive",
+    "{\"gap+\": \"active\", \"shoe\": \"inactive\"}": "shoe: its normal bears (10000 N), so it is not inactive",
+    "{\"gap+\": \"inactive\", \"shoe\": \"stick\"}": "shoe: the force it must carry, 10000 N, is outside what its law admits",
+    "{\"gap+\": \"active\", \"shoe\": \"stick\"}": "rigid restraints held at different positions: shoe at 0 m, gap+ at 1/1000 m",
+    "{\"gap+\": \"inactive\", \"shoe\": \"slide+\"}": "shoe: slide+, but the node does not move in that direction (u = -(832/15625)/pi m)",
+    "{\"gap+\": \"active\", \"shoe\": \"slide+\"}": "gap+: the force it must carry, 13000 + (15625/64)*pi N, is outside what its law admits",
+    "{\"gap+\": \"active\", \"shoe\": \"slide-\"}": "gap+: the force it must carry, 7000 + (15625/64)*pi N, is outside what its law admits"
+   }
+  },
+  {
    "id": "D-NEAR-II",
    "family": "D",
    "title": "Just below mu N + k g (multiple of 1/256 N): sliding, guide open by a hair",
@@ -15800,13 +17068,13 @@
   }
  ],
  "checks": {
-  "count": 1152,
+  "count": 1214,
   "all_pass": true,
   "by_kind": {
-   "A = B: displacement": 45,
-   "A = B: own force": 105,
-   "A = B: state": 105,
-   "A gives a closed form for every unique case": 45,
+   "A = B: displacement": 47,
+   "A = B: own force": 109,
+   "A = B: state": 109,
+   "A gives a closed form for every unique case": 47,
    "D-BND1: as written (either zero reading): stick only": 1,
    "D-BND1: as written, zero bears: stick only": 1,
    "D-BND1: lax: stick and slide+": 1,
@@ -15816,22 +17084,22 @@
    "E: no movement": 1,
    "E: the shared DOF is held at zero, so the structure is unloaded": 2,
    "G-OW-OW: as written, a zero reaction does not bear: three combinations": 1,
-   "equilibrium along the shared DOF (applied + supports + anchor = 0)": 45,
+   "equilibrium along the shared DOF (applied + supports + anchor = 0)": 47,
    "mirror: the negative load gives the negated displacement and forces": 5,
-   "not unique: some combination is admissible": 11,
-   "not unique: the displacement is determined": 11,
-   "not unique: the sum of the supports' forces is determined": 66,
-   "robust: the state is unchanged with every input rounded to binary64 (strict reading)": 45,
+   "not unique: some combination is admissible": 13,
+   "not unique: the displacement is determined": 13,
+   "not unique: the sum of the supports' forces is determined": 78,
+   "robust: the state is unchanged with every input rounded to binary64 (strict reading)": 47,
    "the family's stated state": 18,
-   "the records visited cover every complete tuple": 56,
+   "the records visited cover every complete tuple": 60,
    "the rest's force is determined in every combination that includes it": 5,
    "the straddling pair brackets mu N + k g": 1,
    "transverse: the state is the same for any tip stiffness up to the Euler-Bernoulli value (checked at 1/4 and 1/1000 of it)": 10,
    "two friction supports below the sum: both stick, as written": 3,
-   "unique: exactly one admissible combination under every reading": 180,
-   "unique: the combination's forces are determined": 180,
-   "unique: the same combination under every reading": 180,
-   "vertical equilibrium (weight + rest + anchor = 0)": 9
+   "unique: exactly one admissible combination under every reading": 188,
+   "unique: the combination's forces are determined": 188,
+   "unique: the same combination under every reading": 188,
+   "vertical equilibrium (weight + rest + anchor = 0)": 11
   }
  }
 }
