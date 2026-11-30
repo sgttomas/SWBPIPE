@@ -32,6 +32,9 @@
 use open_pipe_stress_product_physics::{run_linear_static_preview_value_with_mode, PreviewSolverMode, MODEL_SCHEMA_VERSION};
 use serde_json::{json, Value};
 
+#[path = "common/iteration_cap_chain.rs"]
+mod iteration_cap_chain;
+
 const MODES: [PreviewSolverMode; 2] = [PreviewSolverMode::SparseInteractive, PreviewSolverMode::DenseScrutiny];
 const PROV: &str = "invented shared-DOF soundness model";
 const CASE: &str = "case:sound";
@@ -553,5 +556,103 @@ fn open_members_of_a_free_group_carry_exact_zero_and_a_slider_mu_n() {
         assert!((anchor - mu_n + 1000.0).abs() <= 1e-6 * 1000.0, "{at}: the anchor carries the rest: {anchor}");
         let u = one(&env, "case:c", "global_nodal_displacement_x", "node:1", None)["value"].as_f64().unwrap();
         assert!(u > 0.0 && u < 50.0, "{at}: u = {u} mm, inside the gap");
+    }
+}
+
+/// The model, every material and section put on the exact route (a material's shear modulus
+/// read as its Poisson ratio, E/(2G) - 1; no mill tolerance or corrosion; no pressure region).
+fn on_the_exact_route(mut doc: Value) -> Value {
+    let model = &mut doc["model"];
+    model["pressure_contract"] = json!({"version": "3.0.0", "mode": "exact_pressure_v3", "shear_model": "euler_bernoulli"});
+    for material in model["materials"].as_array_mut().unwrap() {
+        if let Some(g) = material.as_object_mut().unwrap().remove("shear_modulus") {
+            let e = material["elastic_modulus"]["value"].as_f64().unwrap();
+            material["poisson_ratio"] = q(e / (2.0 * g["value"].as_f64().unwrap()) - 1.0, "1");
+            material["constitutive_basis"] = json!("homogeneous_isotropic_E_nu_v1");
+        }
+    }
+    for segment in model["pipe_segments"].as_array_mut().unwrap() {
+        segment["section"]["mill_tolerance"] = q(0.0, "m");
+        segment["section"]["corrosion_allowance"] = q(0.0, "m");
+    }
+    for case in model["load_cases"].as_array_mut().unwrap() {
+        case["pressure_regions"] = json!([]);
+    }
+    doc
+}
+
+/// The blocking codes of a refused case, and its non-convergence message.
+fn refusal(envelope: &Value, at: &str) -> (Vec<String>, String) {
+    assert_eq!(envelope["status"]["mechanics"], "MODEL_INCOMPLETE", "{at}");
+    assert!(envelope["results"].as_array().is_none_or(|r| r.is_empty()), "{at}: a refused case publishes no row");
+    let diagnostics = envelope["diagnostics"].as_array().unwrap();
+    let mut codes: Vec<String> = diagnostics.iter().filter(|d| d["severity"] == "blocking").map(|d| d["code"].as_str().unwrap().to_string()).collect();
+    codes.sort();
+    let message = diagnostics.iter().find(|d| d["code"] == "NONLINEAR_SUPPORT_NONCONVERGENCE").map_or(String::new(), |d| d["message"].as_str().unwrap().to_string());
+    (codes, message)
+}
+
+/// What a person meets when a case with a group is refused for not settling, on both routes
+/// and in both modes: `NONLINEAR_SUPPORT_NONCONVERGENCE` with the refusal's own message, beside
+/// `SOLVER_SYSTEM_BLOCKED`, and never `NONLINEAR_SUPPORT_LOOP_BLOCKED`. With no repeat of any
+/// kind by the twelfth pass: a model with a group (two opposed gaps that stay open) and the
+/// active-set cap chain (`common/iteration_cap_chain.rs`, one gap opening per pass, so no state
+/// repeats) is refused at twelve with the cap's message. A cycle in the walk: the seat tie one
+/// unit in the last place above the second review's load, on the exact route (measured; see
+/// `a_spring_carrying_force_beside_the_group_is_part_of_the_structure`). The walk's bound is
+/// pinned in `shared_dof_walk.rs`.
+#[test]
+fn a_group_that_does_not_settle_is_refused_with_the_non_convergence_code() {
+    let gaps = vec![
+        nonlinear("g-pos", json!({"behavior": "gap", "dof": "UY", "initial_state": "inactive", "closes_when": "positive_displacement", "gap": q(0.002, "m")})),
+        nonlinear("g-neg", json!({"behavior": "gap", "dof": "UY", "initial_state": "inactive", "closes_when": "negative_displacement", "gap": q(0.002, "m")})),
+    ];
+    let mut doc = document(false, 6.0, 0.12, 0.01, 0.25, gaps, &[("global_y", 10.0)]);
+    iteration_cap_chain::add_cap_chain(&mut doc, &[CASE]);
+    for (route, doc) in [("pressure-free", doc.clone()), ("exact", on_the_exact_route(doc))] {
+        for mode in MODES {
+            let at = format!("no repeat by twelve, {route} {mode:?}");
+            let (codes, message) = refusal(&solve(&doc, mode), &at);
+            assert_eq!(codes, ["NONLINEAR_SUPPORT_NONCONVERGENCE", "SOLVER_SYSTEM_BLOCKED"], "{at}");
+            assert!(message.contains(&iteration_cap_chain::non_convergence_message()), "{at}: {message}");
+        }
+    }
+    let tie = f64::from_bits(6163.013_005_838_125_5_f64.to_bits() + 1);
+    let supports = vec![
+        spring("UY", 1000.0, false),
+        nonlinear("stop", json!({"behavior": "gap", "dof": "UY", "initial_state": "active", "closes_when": "positive_displacement", "gap": q(0.001, "m")})),
+        nonlinear("shoe", json!({"behavior": "friction", "dof": "UY", "initial_state": "sliding", "friction_coefficient": q(0.3, "1"), "normal_reaction": q(10000.0, "N")})),
+    ];
+    let doc = document(true, 1.0, 0.12, 0.01, 0.25, supports, &[("global_y", tie)]);
+    for mode in MODES {
+        let at = format!("a cycle in the walk, exact {mode:?}");
+        let (codes, message) = refusal(&solve(&doc, mode), &at);
+        assert_eq!(codes, ["NONLINEAR_SUPPORT_NONCONVERGENCE", "SOLVER_SYSTEM_BLOCKED"], "{at}");
+        assert!(message.contains("a state repeated again, a cycle; from this starting state the iteration cannot end"), "{at}: {message}");
+    }
+}
+
+/// The numerical standing of a case with supports that share a degree of freedom, on the exact
+/// route: the confirmation of support states declines a support that shares its degree of
+/// freedom ("shares its DOF with another restraint"), so a group without a gap reads `sensitive`
+/// (`NUMERICAL_INTEGRITY_SENSITIVE`) where the same rest alone reads `checks_passed`; a group of
+/// gaps reads `unresolved` (LIM-017). Both modes.
+#[test]
+fn a_shared_degree_of_freedom_keeps_the_case_short_of_checks_passed() {
+    let rest = || nonlinear("rest", json!({"behavior": "one_way", "dof": "UY", "initial_state": "active", "active_when": "positive_reaction"}));
+    let hold = nonlinear("hold", json!({"behavior": "lift_off", "dof": "UY", "initial_state": "active", "contact_when": "negative_reaction"}));
+    let quality = |env: &Value| env["numerical_quality"]["status"].as_str().unwrap().to_string();
+    for mode in MODES {
+        let alone = solve(&document(true, 1.0, 0.12, 0.01, 0.25, vec![rest()], &[("global_y", -5000.0)]), mode);
+        solved(&alone, "rest alone");
+        assert_eq!(quality(&alone), "checks_passed", "{mode:?}: the rest alone");
+        let shared = solve(&document(true, 1.0, 0.12, 0.01, 0.25, vec![rest(), hold.clone()], &[("global_y", -5000.0)]), mode);
+        solved(&shared, "rest beside a hold-down");
+        assert_eq!(quality(&shared), "sensitive", "{mode:?}: the rest beside a hold-down");
+        let text = shared["diagnostics"].to_string();
+        assert!(text.contains("NUMERICAL_INTEGRITY_SENSITIVE") && text.contains("shares its DOF with another restraint"), "{mode:?}: {text}");
+        let gaps = solve(&review_model("two_open_gaps_exact.json"), mode);
+        solved(&gaps, "two open gaps");
+        assert_eq!(quality(&gaps), "unresolved", "{mode:?}: a group of gaps");
     }
 }

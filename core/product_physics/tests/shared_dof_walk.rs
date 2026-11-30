@@ -150,3 +150,37 @@ fn the_walk_stops_at_its_bound_with_its_message() {
         )], "{mode:?}");
     }
 }
+
+/// The same start of margin-4-1 on the exact route (each material's shear modulus read as its
+/// Poisson ratio, E/(2G) - 1, no mill tolerance, corrosion or pressure region): refused at the
+/// walk's bound with `NONLINEAR_SUPPORT_NONCONVERGENCE` and the bound's message, beside
+/// `SOLVER_SYSTEM_BLOCKED`, in both modes; never `NONLINEAR_SUPPORT_LOOP_BLOCKED`.
+#[test]
+fn the_walk_stops_at_its_bound_on_the_exact_route_too() {
+    let mut doc = margin(4, &["inactive", "inactive", "active", "inactive", "inactive", "sticking", "inactive", "sticking"]);
+    let model = &mut doc["model"];
+    model["pressure_contract"] = json!({"version": "3.0.0", "mode": "exact_pressure_v3", "shear_model": "euler_bernoulli"});
+    for material in model["materials"].as_array_mut().unwrap() {
+        let g = material.as_object_mut().unwrap().remove("shear_modulus").unwrap()["value"].as_f64().unwrap();
+        let e = material["elastic_modulus"]["value"].as_f64().unwrap();
+        material["poisson_ratio"] = q(e / (2.0 * g) - 1.0, "1");
+        material["constitutive_basis"] = json!("homogeneous_isotropic_E_nu_v1");
+    }
+    for segment in model["pipe_segments"].as_array_mut().unwrap() {
+        segment["section"]["mill_tolerance"] = q(0.0, "m");
+        segment["section"]["corrosion_allowance"] = q(0.0, "m");
+    }
+    for case in model["load_cases"].as_array_mut().unwrap() {
+        case["pressure_regions"] = json!([]);
+    }
+    for mode in MODES {
+        let env = solve(&doc, mode);
+        assert_eq!(env["status"]["mechanics"], "MODEL_INCOMPLETE", "{mode:?}");
+        let mut codes: Vec<&str> = env["diagnostics"].as_array().unwrap().iter().filter(|d| d["severity"] == "blocking").map(|d| d["code"].as_str().unwrap()).collect();
+        codes.sort();
+        assert_eq!(codes, ["NONLINEAR_SUPPORT_NONCONVERGENCE", "SOLVER_SYSTEM_BLOCKED"], "{mode:?}");
+        let message = env["diagnostics"].as_array().unwrap().iter().find(|d| d["code"] == "NONLINEAR_SUPPORT_NONCONVERGENCE").unwrap()["message"].as_str().unwrap();
+        assert!(message.contains("it changed one support at a time and reached its bound of 32 iterations (four per nonlinear support, 8 supports)"), "{mode:?}: {message}");
+        assert!(message.contains("another starting state may settle"), "{mode:?}: {message}");
+    }
+}

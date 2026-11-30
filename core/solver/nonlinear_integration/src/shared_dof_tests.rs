@@ -519,3 +519,41 @@ fn where_the_clause_acts_at_the_first_whole_repeat_the_iteration_settles_without
         }
     }
 }
+
+/// DEL-04-04: the supports that share a DOF are checked against their group's law once
+/// more before anything is published (`recheck_groups`, inside both the qualification of a
+/// converged state and the inspection of an unqualified gap state, the two ways a converged
+/// nonlinear case is published). A converged group passes; the same result with one
+/// member's published force moved, with one member's final state changed, or with the total
+/// at the DOF moved off what the group carries, passes neither, so the product refuses it.
+#[test]
+fn a_group_its_law_does_not_accept_at_publication_is_not_published() {
+    let cases = [
+        ("guide", guide_input(&[("g+", I), ("g-", I), ("f", St)])),
+        ("coupled lift-off", liftoff_repeat_input(&[("lo", A), ("f", St), ("g+", I), ("g-", I)])),
+    ];
+    for mode in MODES {
+        for (name, input) in &cases {
+            let at = format!("{name} {mode:?}");
+            let solved = solve(input, mode);
+            assert!(solved.converged, "{at}");
+            assert_eq!(solved.shared_dof.len(), 1, "{at}");
+            let published = |s: &NonlinearFrameSolveResult| {
+                product_selected_state_is_qualified(input, &[], s).unwrap() || product_unsupported_gap_state_is_inspectable(input, &[], s).unwrap()
+            };
+            assert!(published(&solved), "{at}: the converged group is published");
+            let mut force = solved.clone();
+            force.shared_dof[0].shares[0].own_force += 1.0;
+            assert!(!published(&force), "{at}: a member's published force moved");
+            let mut state = solved.clone();
+            let id = state.shared_dof[0].shares[0].support_id.clone();
+            let record = state.final_states.iter_mut().find(|r| r.support_id == id).unwrap();
+            record.state = if record.state == ActiveSetState::Inactive { ActiveSetState::Active } else { ActiveSetState::Inactive };
+            assert!(!published(&state), "{at}: a member's final state changed");
+            let mut total = solved.clone();
+            let dof = total.shared_dof[0].global_dof;
+            total.reactions[dof] += 1.0e6;
+            assert!(!published(&total), "{at}: the total at the DOF moved");
+        }
+    }
+}
