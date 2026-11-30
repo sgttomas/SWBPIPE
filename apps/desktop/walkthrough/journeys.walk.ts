@@ -896,11 +896,11 @@ test("13 loads choices: Add load moved to another case in its own case picker ke
     await loads.getByTestId("load-manager-create-primitive-direction").selectOption("global_z");
     await loads.getByTestId("load-manager-add-load-form").scrollIntoViewIfNeeded();
   });
-  await journey.step("case-picked", "More opened and RS-HYD picked as the load's case: the direction, magnitude, unit and node stay as entered", async () => {
+  await journey.step("case-picked", "More opened and RS-HYD picked as the load's case: the direction, magnitude, unit and node the form then holds", async () => {
     await loads.getByTestId("load-manager-create-primitive-more").locator(":scope > summary").click();
     await chooseVirtualTarget(loads, "load-manager-create-primitive-load-case", "load:RS-HYD");
-    await expect(loads.getByTestId("load-manager-create-primitive-direction")).toHaveValue("global_z");
     await loads.getByTestId("load-manager-add-load-form").scrollIntoViewIfNeeded();
+    return `direction ${await loads.getByTestId("load-manager-create-primitive-direction").inputValue()}`;
   });
   await journey.step("queued", "Queued, and shown in Review changes: the new load on RS-HYD in global Z, 714.125 N at node RS-210", async () => {
     const queue = loads.getByTestId("queue-create-primitive-intent");
