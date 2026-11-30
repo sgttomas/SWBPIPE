@@ -40,9 +40,21 @@
 //! ground does not move, and no relative row is read), the free-row bound
 //! (absent: the DOF is no free row), a held-status solve's friction normal
 //! (absent: the entered normal, or none for a derived one) and a held-status
-//! solve's total. One open case is not judged, pending a decision: a derived
-//! normal whose source's force the route withholds, from a linear source
-//! ([`Normal::Linear`] `withheld`) or a one-way or lift-off source.
+//! solve's total.
+//!
+//! **A source whose force the route withholds.** A derived normal is compared
+//! with its source's force; where the route withholds that force, with the
+//! reaction total at the source's degree of freedom, where the source is the only
+//! support whose force is in that total. That is decided from the model (the third
+//! list: [`Case::holders`], the model's rigid restraints, and the case's nonlinear
+//! supports), never from which rows are published: every other support there acts
+//! through the stiffness or the loads (a spring, a variable spring hanger, a
+//! constant-effort support). A linear source ([`Normal::Linear`] `withheld`) is
+//! compared with that total on its column's tolerance; a one-way or lift-off source
+//! published active with its group's total less every other member's determined
+//! share. Where another rigid holder or another member that holds shares the
+//! degree of freedom, the source's share is not determined (REQ-014's stated
+//! limit): its state and its group's feasibility are judged.
 //!
 //! **Where a row belongs** ([`belongs`]). Every published row that names a
 //! nonlinear support is one its kind publishes: its state, displacement and force
@@ -257,10 +269,11 @@ pub enum Normal<'a> {
     Entered(Read),
     /// A one-way or lift-off support of the same case, by id.
     Bearing(&'a str),
-    /// A linear support's restrained DOF: its published component there, in N,
-    /// unless the route withholds the source's force (`withheld`: not judged,
-    /// as a withheld one-way or lift-off source is not; a decision pending).
-    Linear { source: &'a str, published: Read, withheld: bool },
+    /// A linear support's restrained DOF `dof`: its published component there, in
+    /// N; where the route withholds the source's force (`withheld`), the reaction
+    /// total at that DOF, where the model's third list makes the source the only
+    /// support whose force is in it ([`check`]).
+    Linear { source: &'a str, dof: Dof, published: Read, withheld: bool },
 }
 
 /// A nonlinear support's class, with what defines its law (model).
@@ -589,8 +602,8 @@ pub fn restates(fact: Fact, s: &Support<'_>, held: bool) -> Option<Law> {
         // published component, or the bearing source's published force.
         Fact::Normal => match s.kind {
             Kind::Friction { normal: Normal::Entered(_), .. } => read.then_some(Law::NormalNotEntered),
-            Kind::Friction { normal: Normal::Linear { withheld: false, .. } | Normal::Bearing(_), .. } => read.then_some(Law::NormalNotSourceForce),
-            Kind::Friction { normal: Normal::Linear { withheld: true, .. }, .. } | Kind::OneWay(_) | Kind::LiftOff(_) | Kind::Gap { .. } => None,
+            Kind::Friction { normal: Normal::Linear { .. } | Normal::Bearing(_), .. } => read.then_some(Law::NormalNotSourceForce),
+            Kind::OneWay(_) | Kind::LiftOff(_) | Kind::Gap { .. } => None,
         },
         Fact::State
         | Fact::Displacement
@@ -731,6 +744,18 @@ impl Support<'_> {
     }
 }
 
+/// A rigid restraint of the model (the third list): a linear record's rigidly
+/// restrained degree of freedom (an anchor's, guide's, line stop's, vertical
+/// support's or imposed displacement's), or a nonlinear record's own rigid one.
+/// A spring, a variable spring hanger or a constant-effort support is none: it acts
+/// through the stiffness or the loads.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Holder<'a> {
+    pub support: &'a str,
+    pub node: &'a str,
+    pub dof: Dof,
+}
+
 /// The total reaction at one node and degree of freedom ([`Fact::Total`]);
 /// absent where it cannot be formed.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -839,6 +864,8 @@ pub struct Case<'a> {
     /// A held-status solve, which publishes no derived friction normal.
     pub held: bool,
     pub supports: Vec<Support<'a>>,
+    /// The model's rigid restraints (the third list; [`Holder`]).
+    pub holders: Vec<Holder<'a>>,
     pub totals: Vec<NodeTotal<'a>>,
     /// The published rows' scale; [`check`] adds `|muN|` and the clearances.
     pub scale: Scale,
@@ -1192,6 +1219,10 @@ pub fn check<'a>(case: &Case<'a>) -> Vec<Finding<'a>> {
     // slip); `None` where another member holds, or a share or the total is unknown.
     let withheld_share = |at: usize| -> Option<f64> {
         let s = &case.supports[at];
+        // A rigid restraint of the model at the same degree of freedom holds there too.
+        if case.holders.iter().any(|h| h.node == s.node && h.dof == s.dof) {
+            return None;
+        }
         let total = case.totals.iter().find(|t| t.node == s.node && t.dof == s.dof)?.total.one().filter(|v| v.is_finite())?;
         let mut others = 0.0;
         for (other, j) in case.supports.iter().zip(&judged).enumerate().filter(|(i, (o, _))| *i != at && o.node == s.node && o.dof == s.dof).map(|(_, x)| x) {
@@ -1351,8 +1382,24 @@ pub fn check<'a>(case: &Case<'a>) -> Vec<Finding<'a>> {
                             }
                         }
                     },
-                    // A source whose force the route withholds is not judged (pending).
-                    Normal::Linear { withheld: true, .. } => {}
+                    // A linear source whose force the route withholds: the reaction total
+                    // at its degree of freedom, where the model makes it the only support
+                    // whose force is in that total; otherwise its share is not determined
+                    // (REQ-014's stated limit).
+                    Normal::Linear { source, dof, withheld: true, .. } => {
+                        let at = case.holders.iter().find(|h| h.support == source && h.dof == dof).map(|h| h.node);
+                        let alone = at.is_some_and(|node| {
+                            case.holders.iter().all(|h| !(h.node == node && h.dof == dof) || h.support == source) && !case.supports.iter().any(|x| x.node == node && x.dof == dof)
+                        });
+                        let total = at.and_then(|node| case.totals.iter().find(|t| t.node == node && t.dof == dof)).and_then(|t| t.total.one()).filter(|v| v.is_finite());
+                        if let (true, Some(n), Some(r)) = (alone, j.normal, total) {
+                            // The total's tolerance from the column: a rigidly held row's total.
+                            let te = tolerance(&scale, Fact::Total, dof, free_row_total(Fact::Total, State::Active, false, true), None).max(tol_normal);
+                            if !((n - r.abs()).abs() <= te) {
+                                push(Law::NormalNotSourceForce, Quantity::Normal, n, Bound::Value(r.abs()), te, Unit::Newton);
+                            }
+                        }
+                    }
                     Normal::Linear { published, withheld: false, .. } => {
                         let Read::One(r) = published else { unreachable!("obtain requires the source's component") };
                         if let Some(n) = j.normal {

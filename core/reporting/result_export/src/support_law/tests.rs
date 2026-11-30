@@ -56,7 +56,7 @@ fn friction<'a>(id: &'a str, normal_source: Normal<'a>, normal: f64, state: Stat
 }
 
 fn case<'a>(supports: Vec<Support<'a>>) -> Case<'a> {
-    Case { id: "case:c", held: false, supports, totals: Vec::new(), scale: scale(), rows: Vec::new(), free_row_report: Read::One(0.0) }
+    Case { id: "case:c", held: false, supports, holders: Vec::new(), totals: Vec::new(), scale: scale(), rows: Vec::new(), free_row_report: Read::One(0.0) }
 }
 
 fn with_total<'a>(mut c: Case<'a>, total: Read) -> Case<'a> {
@@ -217,7 +217,7 @@ fn a_normal_from_a_bearing_source_is_its_own_force() {
 
 #[test]
 fn a_normal_from_a_linear_source_is_its_published_component() {
-    let shoe = |n: f64, published: Option<f64>| friction("f", Normal::Linear { source: "guide", published: published.map_or(Read::Absent, Read::One), withheld: false }, n, State::Sticking, 0.0, Some(0.0));
+    let shoe = |n: f64, published: Option<f64>| friction("f", Normal::Linear { source: "guide", dof: Dof::Uz, published: published.map_or(Read::Absent, Read::One), withheld: false }, n, State::Sticking, 0.0, Some(0.0));
     assert_eq!(one(shoe(800.0, Some(-800.0))), Vec::<Law>::new());
     assert_eq!(one(shoe(800.0, Some(800.0))), Vec::<Law>::new());
     assert_eq!(one(shoe(800.0 + 2.0 * TOL_F, Some(-800.0))), [Law::NormalNotSourceForce]);
@@ -340,7 +340,7 @@ fn a_held_status_solve_suspends_admissibility_only_for_the_supports_it_names() {
 fn the_tolerance_is_relative_to_the_family_scale() {
     // A rotational stop is judged in N*m and rad, not in N and mm.
     let rot = |delta, force| Support { dof: Dof::Ry, ..support("r", UP, State::Inactive, delta, force) };
-    let scaled = |s: Support<'static>, sc: Scale| laws(&Case { id: "c", held: false, supports: vec![s], totals: Vec::new(), scale: sc, rows: Vec::new(), free_row_report: Read::One(0.0) });
+    let scaled = |s: Support<'static>, sc: Scale| laws(&Case { id: "c", held: false, supports: vec![s], holders: Vec::new(), totals: Vec::new(), scale: sc, rows: Vec::new(), free_row_report: Read::One(0.0) });
     let small_moment = Scale { force: 1e12, moment: 1.0, translation: 1e12, rotation: 1.0 };
     assert_eq!(scaled(rot(0.0, Some(1e-9)), small_moment), Vec::<Law>::new());
     assert_eq!(scaled(rot(0.0, Some(2e-9)), small_moment), [Law::ReleasedCarriesForce]);
@@ -554,7 +554,7 @@ fn review_a_fact_that_is_not_finite_is_a_finding() {
         Support { normal: Read::One(f64::NAN), ..nan(friction("s", Normal::Entered(Read::One(1000.0)), 0.0, State::Sliding, 0.0, Some(0.0))) },
     ];
     for s in cases {
-        let c = Case { id: "c", held: false, supports: vec![s], totals: vec![NodeTotal { node: "n", dof: Dof::Uy, total: Read::One(f64::NAN) }], scale: sc, rows: Vec::new(), free_row_report: Read::One(0.0) };
+        let c = Case { id: "c", held: false, supports: vec![s], holders: Vec::new(), totals: vec![NodeTotal { node: "n", dof: Dof::Uy, total: Read::One(f64::NAN) }], scale: sc, rows: Vec::new(), free_row_report: Read::One(0.0) };
         // The support's facts, then the group's total.
         assert_eq!(laws(&c), [Law::NotFinite, Law::NotFinite]);
     }
@@ -563,7 +563,7 @@ fn review_a_fact_that_is_not_finite_is_a_finding() {
     let base = || support("a", UP, State::Active, 0.0, Some(5.0));
     for s in [Support { displacement: Read::One(f64::INFINITY), ..base() }, Support { force: Read::One(f64::NEG_INFINITY), ..base() }, Support { free_row_bound: Read::One(f64::NAN), ..support("g", GAP_UP, State::Inactive, 0.0, Some(0.0)) },
               support("g", Kind::Gap { sense: Sense::Positive, clearance: Read::One(f64::NAN) }, State::Inactive, 0.0, Some(0.0)),
-              friction("f", Normal::Entered(Read::One(f64::NAN)), 100.0, State::Sticking, 0.0, Some(0.0)), friction("f", Normal::Linear { source: "guide", published: Read::One(f64::NAN), withheld: false }, 100.0, State::Sticking, 0.0, Some(0.0)),
+              friction("f", Normal::Entered(Read::One(f64::NAN)), 100.0, State::Sticking, 0.0, Some(0.0)), friction("f", Normal::Linear { source: "guide", dof: Dof::Uz, published: Read::One(f64::NAN), withheld: false }, 100.0, State::Sticking, 0.0, Some(0.0)),
               Support { kind: Kind::Friction { coefficient: Read::One(f64::NAN), normal: Normal::Entered(Read::One(100.0)) }, ..friction("f", Normal::Entered(Read::One(100.0)), 100.0, State::Sticking, 0.0, Some(0.0)) }] {
         assert_eq!(one(s.clone()), [Law::NotFinite], "{s:?}");
         let c = Case { held: true, ..case(vec![Support { held_against_solution: true, ..s }]) };
@@ -731,7 +731,7 @@ fn round_two_an_entered_or_linear_normal_bears_above_zero() {
         assert_eq!(one(entered(100.0, state, 0.0)), Vec::<Law>::new(), "{state:?}, a coefficient of zero");
     }
     assert_eq!(one(entered(0.0, State::Inactive, 0.3)), Vec::<Law>::new());
-    let linear = |n: f64, state| friction("f", Normal::Linear { source: "guide", published: Read::One(-n), withheld: false }, n, state, if state == State::Sliding { 0.4 } else { 0.0 }, Some(0.0));
+    let linear = |n: f64, state| friction("f", Normal::Linear { source: "guide", dof: Dof::Uz, published: Read::One(-n), withheld: false }, n, state, if state == State::Sliding { 0.4 } else { 0.0 }, Some(0.0));
     assert_eq!(one(linear(0.0, State::Sliding)), [Law::FrictionWithoutBearingNormal]);
     assert_eq!(one(linear(1e-12, State::Sliding)), Vec::<Law>::new());
 }
@@ -785,7 +785,7 @@ fn round_two_every_fact_absent_or_not_finite_is_a_finding() {
         support("gap", GAP_UP, State::Inactive, 0.5, Some(0.0)),
         friction("entered", Normal::Entered(Read::One(1000.0)), 1000.0, State::Sticking, 0.0, Some(100.0)),
         friction("bearing", Normal::Bearing("rest"), 1000.0, State::Sticking, 0.0, Some(100.0)),
-        friction("linear", Normal::Linear { source: "guide", published: Read::One(-1000.0), withheld: false }, 1000.0, State::Sticking, 0.0, Some(100.0)),
+        friction("linear", Normal::Linear { source: "guide", dof: Dof::Uz, published: Read::One(-1000.0), withheld: false }, 1000.0, State::Sticking, 0.0, Some(100.0)),
     ];
     let faults = [Read::Absent, Read::One(f64::NAN), Read::One(f64::INFINITY), Read::One(f64::NEG_INFINITY), Read::Several(2)];
     let mut refused: std::collections::HashSet<Fact> = std::collections::HashSet::new();

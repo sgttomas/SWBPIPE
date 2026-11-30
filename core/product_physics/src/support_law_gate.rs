@@ -267,6 +267,18 @@ fn read(judged: &[Cow<'_, ResultItem>], reactions: &[f64], source: Option<&Sourc
     }
 }
 
+/// A friction support's derived normal source where it is a linear support (no
+/// nonlinear support of the model by that id).
+fn linear_source<'f>(p: &Placed<'f>, formed: &Formed<'f>) -> Option<&'f DerivedFrictionNormalReaction> {
+    p.friction_source.filter(|d| !formed.built.nonlinear_supports.iter().any(|n| n.support_id == d.source_ref))
+}
+
+/// Where a linear normal source's reaction total is read: the reaction vector at
+/// the source's degree of freedom ([`linear_source`]).
+fn source_total(p: &Placed<'_>, formed: &Formed<'_>) -> Option<Source> {
+    linear_source(p, formed).map(|d| Source::Reaction(d.source_node_index * DOF_PER_NODE + dof_index(d.source_dof)))
+}
+
 /// A published row of a nonlinear support's kind, or a component of a nonlinear
 /// support or of an id that is no support of the model, as the law module's
 /// [`law::Row`]; `None` for any other row (a linear support's component).
@@ -395,7 +407,7 @@ pub(crate) fn gate(formed: &Formed<'_>) -> Option<Diagnostic> {
                     if formed.built.nonlinear_supports.iter().any(|n| n.support_id == derived.source_ref) {
                         law::Normal::Bearing(derived.source_ref.as_str())
                     } else {
-                        law::Normal::Linear { source: derived.source_ref.as_str(), published: fact(law::Fact::SourceComponent, p), withheld: withheld.contains(&derived.source_ref) }
+                        law::Normal::Linear { source: derived.source_ref.as_str(), dof: law_dof(derived.source_dof), published: fact(law::Fact::SourceComponent, p), withheld: withheld.contains(&derived.source_ref) }
                     }
                 } else {
                     // No normal record: the law module names its source as absent.
@@ -433,12 +445,37 @@ pub(crate) fn gate(formed: &Formed<'_>) -> Option<Diagnostic> {
         }
         totals.push(law::NodeTotal { node: p.node, dof, total: fact(law::Fact::Total, p) });
     }
+    // A linear normal source's reaction total at its degree of freedom: what its
+    // derived normal is compared with where the route withholds the source's force
+    // and the model makes it the only support whose force is in that total.
+    for p in &placed {
+        let Some(src) = linear_source(p, formed) else { continue };
+        let node = formed.model.nodes.get(src.source_node_index).map_or("", |n| n.id.as_str());
+        let dof = law_dof(src.source_dof);
+        if !totals.iter().any(|t| t.node == node && t.dof == dof) {
+            totals.push(law::NodeTotal { node, dof, total: read(&judged, &reactions, source_total(p, formed).as_ref()) });
+        }
+    }
+    // The model's rigid restraints (the third list): each rigidly restrained degree of
+    // freedom of an anchor, guide, line stop, vertical support or imposed displacement
+    // record (a nonlinear record's own rigid restraints are guides there); a spring
+    // record acts through the stiffness and is none.
+    let holders: Vec<law::Holder<'_>> = formed
+        .built
+        .supports
+        .iter()
+        .filter(|l| !matches!(l.family, SupportFamily::Spring))
+        .flat_map(|l| {
+            let node = formed.model.nodes.get(l.node_index).map_or("", |n| n.id.as_str());
+            l.restrained_dofs.iter().map(move |d| law::Holder { support: l.support_id.as_str(), node, dof: law_dof(*d) })
+        })
+        .collect();
     let nonlinear: HashSet<&str> = placed.iter().map(|p| p.support.support_id.as_str()).collect();
     let model_supports: HashSet<&str> = formed.model.supports.iter().map(|s| s.id.as_str()).collect();
     let rows: Vec<law::Row<'_>> = judged.iter().filter_map(|r| published_row(r, &nonlinear, &model_supports)).collect();
     // The case's free-row report, read as every other fact (any support places it).
     let free_row_report = placed.first().map_or(law::Read::Absent, |p| fact(law::Fact::FreeRowReport, p));
-    let case = law::Case { id: formed.case_id, held: formed.held, supports, totals, scale, rows, free_row_report };
+    let case = law::Case { id: formed.case_id, held: formed.held, supports, holders, totals, scale, rows, free_row_report };
     let findings = law::check(&case);
     #[cfg(any(test, feature = "support-law-probe"))]
     RECORD.with(|r| {
