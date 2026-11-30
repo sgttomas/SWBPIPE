@@ -160,6 +160,13 @@ code_paths:
 - fixtures/results/health_one_rule_mixed-sparse_interactive.raw.json
 - core/model_operations/operation_applier/tests/health_one_rule_mixed.rs
 - fixtures/results/native_summary_before_req023.json
+# REQ-023's before-and-after: what the Results stage and the native summary command stated of every
+# committed document, read with its model and reopened, at main before the rule; and the source scan
+# that holds every surface to the one rule.
+- fixtures/results/stated_states_before_req023.json
+- fixtures/results/native_summary_corpus_before_req023.json
+- apps/desktop/src/features/results/statedStatesBeforeAfter.test.tsx
+- apps/desktop/src/features/results/healthOneRuleScan.test.ts
 # A reference module with its own contract test; the desktop does not call it.
 - core/gui/results_viewer/**
 # The boundary helper the GUI reference modules of DEL-07-03, DEL-07-04, DEL-07-05, DEL-07-07 and
@@ -241,3 +248,5 @@ checks:
 - apps/desktop/src/features/results/hydrostaticTestCaseCell.test.tsx
 - apps/desktop/src/features/results/healthOneRule.test.tsx
 - apps/desktop/src/features/results/numericalReadingCorpus.test.ts
+- apps/desktop/src/features/results/statedStatesBeforeAfter.test.tsx
+- apps/desktop/src/features/results/healthOneRuleScan.test.ts

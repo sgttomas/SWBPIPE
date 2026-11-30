@@ -27,6 +27,24 @@ fn beyond(without: &[String], with: &[String]) -> BTreeSet<String> {
     without.iter().filter(|f| !with.contains(f)).cloned().collect()
 }
 
+/// A corpus entry's model: the committed one with the members its `set` names, or one naming exactly
+/// the document's own load cases.
+fn corpus_model(entry: &Value, source: &Value) -> Value {
+    let mut model = match &entry["model"] {
+        Value::Null => json!({"load_cases": source["numerical_quality"]["cases"].as_array().unwrap().iter()
+            .map(|c| json!({"id": c["basis_ref"]["ref_id"]})).collect::<Vec<_>>()}),
+        m => {
+            let whole: Value = serde_json::from_str(&read(m["path"].as_str().unwrap())).unwrap();
+            let pointer = m["pointer"].as_str().unwrap();
+            if pointer.is_empty() { whole } else { whole.pointer(pointer).unwrap().clone() }
+        }
+    };
+    if let Some(set) = entry.get("set").and_then(Value::as_object) {
+        for (key, value) in set { model[key] = value.clone(); }
+    }
+    model
+}
+
 #[test]
 fn a_reading_without_a_model_raises_exactly_two_findings_of_itself() {
     let corpus: Value = serde_json::from_str(&read("fixtures/results/numerical_reading_corpus.json")).unwrap();
@@ -37,15 +55,7 @@ fn a_reading_without_a_model_raises_exactly_two_findings_of_itself() {
         let path = entry["result"].as_str().unwrap();
         let text = read(path);
         let source: Value = serde_json::from_str(&text).unwrap();
-        let model: Value = match &entry["model"] {
-            Value::Null => json!({"load_cases": source["numerical_quality"]["cases"].as_array().unwrap().iter()
-                .map(|c| json!({"id": c["basis_ref"]["ref_id"]})).collect::<Vec<_>>()}),
-            m => {
-                let whole: Value = serde_json::from_str(&read(m["path"].as_str().unwrap())).unwrap();
-                let pointer = m["pointer"].as_str().unwrap();
-                if pointer.is_empty() { whole } else { whole.pointer(pointer).unwrap().clone() }
-            }
-        };
+        let model = corpus_model(entry, &source);
         let model_text = serde_json::to_string(&model).unwrap();
         let dispatch = |model: Option<&str>| -> Value { serde_json::from_str(&reader_dispatch_json(&text, model, None).unwrap()).unwrap() };
         let (with, without) = (dispatch(Some(&model_text)), dispatch(None));
@@ -103,15 +113,7 @@ fn the_native_reader_and_projection_are_the_committed_parity_record() {
         let path = entry["result"].as_str().unwrap();
         let text = read(path);
         let source: Value = serde_json::from_str(&text).unwrap();
-        let model: Value = match &entry["model"] {
-            Value::Null => json!({"load_cases": source["numerical_quality"]["cases"].as_array().unwrap().iter()
-                .map(|c| json!({"id": c["basis_ref"]["ref_id"]})).collect::<Vec<_>>()}),
-            m => {
-                let whole: Value = serde_json::from_str(&read(m["path"].as_str().unwrap())).unwrap();
-                let pointer = m["pointer"].as_str().unwrap();
-                if pointer.is_empty() { whole } else { whole.pointer(pointer).unwrap().clone() }
-            }
-        };
+        let model = corpus_model(entry, &source);
         readings.push((path.to_string(), text, serde_json::to_string(&model).unwrap()));
     }
     for (name, document) in given_documents() {

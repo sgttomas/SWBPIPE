@@ -1393,4 +1393,95 @@ mod without_model_flag {
         }
         println!("{}", report.join("\n"));
     }
+
+    const CORPUS: &str = "fixtures/results/numerical_reading_corpus.json";
+    const CORPUS_BEFORE: &str = "fixtures/results/native_summary_corpus_before_req023.json";
+
+    /// A corpus entry's model, as `numerical_reading_corpus.rs` builds it: the committed one with the
+    /// members its `set` names, or one naming exactly the document's own load cases.
+    fn corpus_model(entry: &Value, source: &Value) -> Value {
+        let mut model = match &entry["model"] {
+            Value::Null => json!({"load_cases": source["numerical_quality"]["cases"].as_array().unwrap().iter()
+                .map(|c| json!({"id": c["basis_ref"]["ref_id"]})).collect::<Vec<_>>()}),
+            m => {
+                let whole: Value = serde_json::from_str(&read_text(m["path"].as_str().unwrap())).unwrap();
+                let pointer = m["pointer"].as_str().unwrap();
+                if pointer.is_empty() { whole } else { whole.pointer(pointer).unwrap().clone() }
+            }
+        };
+        if let Some(set) = entry.get("set").and_then(Value::as_object) {
+            for (key, value) in set { model[key] = value.clone(); }
+        }
+        model
+    }
+
+    /// A reply's digest as the corpus baseline holds it: the planes' digest, and the tables' numbers
+    /// and passes as their count and the digest of their sorted list (a difference names the part
+    /// that differs; rewriting the baseline on a branch and comparing shows each).
+    fn held(digest: Value) -> Value {
+        let list = |key: &str| {
+            let mut items: Vec<String> = digest[key].as_array().unwrap().iter().map(|v| v.as_str().unwrap().to_string()).collect();
+            items.sort();
+            json!({"count": items.len(), "sha256": format!("{:x}", Sha256::digest(items.join("\n").as_bytes()))})
+        };
+        json!({"planes": digest["planes"], "numbers": list("numbers"), "passes": list("passes")})
+    }
+
+    /// The native store's half of the before-and-after (`statedStatesBeforeAfter.test.tsx` is the
+    /// session's): every committed result document on the ordinary routes, read with its model and
+    /// reopened (the model "null"), with the reader's findings as the app sends them, a recorded run
+    /// held under its recorded table and read under it (`recorded_binding`), gives every row's values,
+    /// every number and every pass the tables stated at main 53040ed755. The reopened request carries
+    /// `withoutModel: true` as the app now sends it; main's carried nothing. Written on main with
+    /// NATIVE_SUMMARY_CORPUS_BEFORE_WRITE=1 (this test, the corpus and its mixed result copied in).
+    #[test]
+    fn every_committed_document_states_what_it_stated() {
+        let write = std::env::var_os("NATIVE_SUMMARY_CORPUS_BEFORE_WRITE").is_some();
+        let corpus: Value = serde_json::from_str(&read_text(CORPUS)).unwrap();
+        let mut now = Vec::new();
+        for entry in corpus["documents"].as_array().unwrap() {
+            let path = entry["result"].as_str().unwrap();
+            let text = read_text(path);
+            let source: Value = serde_json::from_str(&text).unwrap();
+            let model = corpus_model(entry, &source);
+            let binding = entry.get("recorded_binding").filter(|b| !b.is_null());
+            for (way, model) in [("with its model", Some(&model)), ("reopened", None)] {
+                let dispatched = match binding {
+                    Some(b) => open_pipe_stress_result_export::reader_verdict::dispatch_recorded(&source, b, model, None),
+                    None => open_pipe_stress_result_export::reader_verdict::dispatch(&source, model, None),
+                };
+                let mut standing = json!({"eligible": dispatched["standing"]["eligible"], "findings": dispatched["standing"]["findings"]});
+                if model.is_none() && !write {
+                    standing["withoutModel"] = json!(true);
+                }
+                let host = ScriptedHost::normal();
+                let (registry, gate) = gated(&host);
+                let job = match binding {
+                    Some(b) => crate::native_replay_tests::restored(&registry, &text, b),
+                    None => retained(&registry, &gate, &text),
+                };
+                let model_text = model.map_or_else(|| "null".to_string(), |m| serde_json::to_string(m).unwrap());
+                let bytes = read_summary(&registry, &args(&job, &model_text, standing)).unwrap();
+                registry.dispose_result(&job).unwrap();
+                now.push(json!({"reading": format!("{path}, {way}"), "digest": held(digest(&bytes))}));
+            }
+        }
+        if write {
+            let record = json!({"document_kind": "swbpipe.desktop.native_summary_corpus_before_req023",
+                "note": "The native summary command's replies for every committed result document on the ordinary routes (numerical_reading_corpus.json), read with its model and reopened, before DEL-07-05 REQ-023's one rule (main 53040ed755): written by result_summary_tests.rs without_model_flag every_committed_document_states_what_it_stated with NATIVE_SUMMARY_CORPUS_BEFORE_WRITE=1 on that commit. Per reading, a digest of the planes, every number the tables carry and the paths of every standing they state as a pass.",
+                "readings": now});
+            std::fs::write(root().join(CORPUS_BEFORE), format!("{}\n", serde_json::to_string_pretty(&record).unwrap())).unwrap();
+            return;
+        }
+        let before: Value = serde_json::from_str(&read_text(CORPUS_BEFORE)).unwrap();
+        let before = before["readings"].as_array().unwrap();
+        assert_eq!(before.len(), now.len());
+        let mut passes = 0;
+        for (was, now) in before.iter().zip(&now) {
+            assert_eq!(was["reading"], now["reading"]);
+            assert_eq!(was["digest"], now["digest"], "{}: the planes, numbers and passes are what they were", now["reading"]);
+            passes += now["digest"]["passes"]["count"].as_u64().unwrap();
+        }
+        println!("{} readings, {passes} passes stated, all as at main", now.len());
+    }
 }

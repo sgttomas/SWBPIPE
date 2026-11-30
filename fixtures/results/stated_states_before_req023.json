@@ -1,0 +1,2302 @@
+{
+ "document_kind": "swbpipe.desktop.stated_states_before_req023",
+ "note": "What the Results stage stated of each committed result document on the ordinary routes, read with its model and reopened, at main 53040ed755 before DEL-07-05 REQ-023's one rule: written by apps/desktop/src/features/results/statedStatesBeforeAfter.test.tsx with STATED_STATES_BEFORE_WRITE=1 on that commit.",
+ "readings": {
+  "core/reporting/result_export/tests/fixtures/load_reference_fallback_uz-dense_scrutiny.raw.json": {
+   "withModel": {
+    "indicator": {
+     "header": "Numerical health: 1 sensitive",
+     "cases": [
+      [
+       "case:join",
+       "Numerical health: sensitive",
+       "The solver's checks flagged case:join as numerically sensitive. Its values are kept for inspection. The scaled stiffness is poorly conditioned. Solving the unchanged model again in the same solver mode gives the same result. A very short or very stiff element next to flexible ones, stiffnesses that differ by many orders of magnitude, or a weakly restrained direction are common causes."
+      ]
+     ],
+     "resultsLine": "Numerical health: sensitive"
+    },
+    "rows": {
+     "count": 81,
+     "sha256": "db5440eaaa8b231bdc69e4d786e7bb822da994811ed3a5ee9bcfe5facd273de7"
+    },
+    "summaries": {
+     "count": 136,
+     "sha256": "3c660726930809a2a2591f0966b81fc4b1b45b61dbcf92c0ec3896f84a64dae9"
+    }
+   },
+   "reopened": {
+    "indicator": {
+     "header": "Numerical health: 1 sensitive",
+     "cases": [
+      [
+       "case:join",
+       "Numerical health: sensitive",
+       "The solver's checks flagged case:join as numerically sensitive. Its values are kept for inspection. The scaled stiffness is poorly conditioned. Solving the unchanged model again in the same solver mode gives the same result. A very short or very stiff element next to flexible ones, stiffnesses that differ by many orders of magnitude, or a weakly restrained direction are common causes."
+      ]
+     ],
+     "resultsLine": "Numerical health: sensitive"
+    },
+    "rows": {
+     "count": 81,
+     "sha256": "db5440eaaa8b231bdc69e4d786e7bb822da994811ed3a5ee9bcfe5facd273de7"
+    },
+    "summaries": {
+     "count": 136,
+     "sha256": "3c660726930809a2a2591f0966b81fc4b1b45b61dbcf92c0ec3896f84a64dae9"
+    }
+   }
+  },
+  "core/reporting/result_export/tests/fixtures/load_reference_fallback_uz-sparse_interactive.raw.json": {
+   "withModel": {
+    "indicator": {
+     "header": "Numerical health: 1 sensitive",
+     "cases": [
+      [
+       "case:join",
+       "Numerical health: sensitive",
+       "The solver's checks flagged case:join as numerically sensitive. Its values are kept for inspection. The scaled stiffness is poorly conditioned. Solving the unchanged model again in the same solver mode gives the same result. A very short or very stiff element next to flexible ones, stiffnesses that differ by many orders of magnitude, or a weakly restrained direction are common causes."
+      ]
+     ],
+     "resultsLine": "Numerical health: sensitive"
+    },
+    "rows": {
+     "count": 81,
+     "sha256": "db5440eaaa8b231bdc69e4d786e7bb822da994811ed3a5ee9bcfe5facd273de7"
+    },
+    "summaries": {
+     "count": 136,
+     "sha256": "3c660726930809a2a2591f0966b81fc4b1b45b61dbcf92c0ec3896f84a64dae9"
+    }
+   },
+   "reopened": {
+    "indicator": {
+     "header": "Numerical health: 1 sensitive",
+     "cases": [
+      [
+       "case:join",
+       "Numerical health: sensitive",
+       "The solver's checks flagged case:join as numerically sensitive. Its values are kept for inspection. The scaled stiffness is poorly conditioned. Solving the unchanged model again in the same solver mode gives the same result. A very short or very stiff element next to flexible ones, stiffnesses that differ by many orders of magnitude, or a weakly restrained direction are common causes."
+      ]
+     ],
+     "resultsLine": "Numerical health: sensitive"
+    },
+    "rows": {
+     "count": 81,
+     "sha256": "db5440eaaa8b231bdc69e4d786e7bb822da994811ed3a5ee9bcfe5facd273de7"
+    },
+    "summaries": {
+     "count": 136,
+     "sha256": "3c660726930809a2a2591f0966b81fc4b1b45b61dbcf92c0ec3896f84a64dae9"
+    }
+   }
+  },
+  "fixtures/persistence/recorded_pre_rt_a4_pf/preview_physics_2/invented_demo_result_preview_physics_1_sparse.json": {
+   "withModel": {
+    "indicator": {
+     "header": "Numerical health: solver checks found no problem",
+     "cases": [
+      [
+       "load:L-100",
+       "Numerical health: solver checks found no problem",
+       "The solver's residual and conditioning checks found no problem with load:L-100."
+      ],
+      [
+       "load:L-200",
+       "Numerical health: solver checks found no problem",
+       "The solver's residual and conditioning checks found no problem with load:L-200."
+      ]
+     ],
+     "resultsLine": "As recorded under openpipestress.result_semantics/0.3.0/preview-physics-2 (sha256 1ccc9561cb4ce59d047f3dab7927a927c44a707efb3acb90e7b07a21b3bad0a2); historical evidence only, not a current standing"
+    },
+    "rows": {
+     "count": 209,
+     "sha256": "1478d4c5910069cb0d132a766dfa9c9eda5d866f2a561ce77be27ab559fd2397"
+    },
+    "summaries": {
+     "count": 340,
+     "sha256": "76c7a9f95779a15705611169521440b5a229f765a4877dff6782df40ed8c6e69"
+    }
+   },
+   "reopened": {
+    "indicator": {
+     "header": "Numerical health: solver checks found no problem",
+     "cases": [
+      [
+       "load:L-100",
+       "Numerical health: solver checks found no problem",
+       "The solver's residual and conditioning checks found no problem with load:L-100."
+      ],
+      [
+       "load:L-200",
+       "Numerical health: solver checks found no problem",
+       "The solver's residual and conditioning checks found no problem with load:L-200."
+      ]
+     ],
+     "resultsLine": "As recorded under openpipestress.result_semantics/0.3.0/preview-physics-2 (sha256 1ccc9561cb4ce59d047f3dab7927a927c44a707efb3acb90e7b07a21b3bad0a2); historical evidence only, not a current standing"
+    },
+    "rows": {
+     "count": 209,
+     "sha256": "1478d4c5910069cb0d132a766dfa9c9eda5d866f2a561ce77be27ab559fd2397"
+    },
+    "summaries": {
+     "count": 340,
+     "sha256": "76c7a9f95779a15705611169521440b5a229f765a4877dff6782df40ed8c6e69"
+    }
+   }
+  },
+  "fixtures/persistence/recorded_pre_rt_a4_pf/preview_physics_2/preview_physics_connected_sparse.json": {
+   "withModel": {
+    "indicator": {
+     "header": "Numerical health: solver checks found no problem",
+     "cases": [
+      [
+       "case:six-component-load",
+       "Numerical health: solver checks found no problem",
+       "The solver's residual and conditioning checks found no problem with case:six-component-load."
+      ]
+     ],
+     "resultsLine": "As recorded under openpipestress.result_semantics/0.3.0/preview-physics-2 (sha256 1ccc9561cb4ce59d047f3dab7927a927c44a707efb3acb90e7b07a21b3bad0a2); historical evidence only, not a current standing"
+    },
+    "rows": {
+     "count": 53,
+     "sha256": "f861d046c7d45918805fb9981e1166d39b7b6547ee7d362a6f4f3f204374b38d"
+    },
+    "summaries": {
+     "count": 108,
+     "sha256": "a5c772563b46de5939dac8a1b5bd84fa23dd12c38cb320251ad7d17a5187a96c"
+    }
+   },
+   "reopened": {
+    "indicator": {
+     "header": "Numerical health: solver checks found no problem",
+     "cases": [
+      [
+       "case:six-component-load",
+       "Numerical health: solver checks found no problem",
+       "The solver's residual and conditioning checks found no problem with case:six-component-load."
+      ]
+     ],
+     "resultsLine": "As recorded under openpipestress.result_semantics/0.3.0/preview-physics-2 (sha256 1ccc9561cb4ce59d047f3dab7927a927c44a707efb3acb90e7b07a21b3bad0a2); historical evidence only, not a current standing"
+    },
+    "rows": {
+     "count": 53,
+     "sha256": "f861d046c7d45918805fb9981e1166d39b7b6547ee7d362a6f4f3f204374b38d"
+    },
+    "summaries": {
+     "count": 108,
+     "sha256": "a5c772563b46de5939dac8a1b5bd84fa23dd12c38cb320251ad7d17a5187a96c"
+    }
+   }
+  },
+  "fixtures/persistence/recorded_pre_rt_a4_pf/preview_physics_timoshenko_1/preview_physics_timoshenko_straight_sparse.json": {
+   "withModel": {
+    "indicator": {
+     "header": "Numerical health: solver checks found no problem",
+     "cases": [
+      [
+       "case:tip_y",
+       "Numerical health: solver checks found no problem",
+       "The solver's residual and conditioning checks found no problem with case:tip_y."
+      ],
+      [
+       "case:tip_y_reversed",
+       "Numerical health: solver checks found no problem",
+       "The solver's residual and conditioning checks found no problem with case:tip_y_reversed."
+      ],
+      [
+       "case:tip_z",
+       "Numerical health: solver checks found no problem",
+       "The solver's residual and conditioning checks found no problem with case:tip_z."
+      ],
+      [
+       "case:tip_couple_z",
+       "Numerical health: solver checks found no problem",
+       "The solver's residual and conditioning checks found no problem with case:tip_couple_z."
+      ]
+     ],
+     "resultsLine": "As recorded under openpipestress.result_semantics/0.3.0/preview-physics-timoshenko-1 (sha256 a7b83c37a4af9bf70f56513f80883003a2a3860387319311ea2e967dd0cf764b); historical evidence only, not a current standing"
+    },
+    "rows": {
+     "count": 260,
+     "sha256": "d03ebe871269738f592d024e73a5b48a21038281ae2abf2c6ac98bd4f0fb3f14"
+    },
+    "summaries": {
+     "count": 192,
+     "sha256": "a693285a1a549eae491c702f9c7af2384b8e3005592c3520fc26de82c08fd0a2"
+    }
+   },
+   "reopened": {
+    "indicator": {
+     "header": "Numerical health: solver checks found no problem",
+     "cases": [
+      [
+       "case:tip_y",
+       "Numerical health: solver checks found no problem",
+       "The solver's residual and conditioning checks found no problem with case:tip_y."
+      ],
+      [
+       "case:tip_y_reversed",
+       "Numerical health: solver checks found no problem",
+       "The solver's residual and conditioning checks found no problem with case:tip_y_reversed."
+      ],
+      [
+       "case:tip_z",
+       "Numerical health: solver checks found no problem",
+       "The solver's residual and conditioning checks found no problem with case:tip_z."
+      ],
+      [
+       "case:tip_couple_z",
+       "Numerical health: solver checks found no problem",
+       "The solver's residual and conditioning checks found no problem with case:tip_couple_z."
+      ]
+     ],
+     "resultsLine": "As recorded under openpipestress.result_semantics/0.3.0/preview-physics-timoshenko-1 (sha256 a7b83c37a4af9bf70f56513f80883003a2a3860387319311ea2e967dd0cf764b); historical evidence only, not a current standing"
+    },
+    "rows": {
+     "count": 260,
+     "sha256": "d03ebe871269738f592d024e73a5b48a21038281ae2abf2c6ac98bd4f0fb3f14"
+    },
+    "summaries": {
+     "count": 192,
+     "sha256": "a693285a1a549eae491c702f9c7af2384b8e3005592c3520fc26de82c08fd0a2"
+    }
+   }
+  },
+  "fixtures/persistence/recorded_pre_rt_a5_1b_pf/preview_physics_2/preview_physics_connected_sparse.json": {
+   "withModel": {
+    "indicator": {
+     "header": "Numerical health: solver checks found no problem",
+     "cases": [
+      [
+       "case:six-component-load",
+       "Numerical health: solver checks found no problem",
+       "The solver's residual and conditioning checks found no problem with case:six-component-load."
+      ]
+     ],
+     "resultsLine": "As recorded under openpipestress.result_semantics/0.3.0/preview-physics-2 (sha256 e7b93f416f700f8efdb31bf1ba26dedde52963d768d6ead5a73dbf1c645a360c); historical evidence only, not a current standing"
+    },
+    "rows": {
+     "count": 53,
+     "sha256": "f861d046c7d45918805fb9981e1166d39b7b6547ee7d362a6f4f3f204374b38d"
+    },
+    "summaries": {
+     "count": 108,
+     "sha256": "a5c772563b46de5939dac8a1b5bd84fa23dd12c38cb320251ad7d17a5187a96c"
+    }
+   },
+   "reopened": {
+    "indicator": {
+     "header": "Numerical health: solver checks found no problem",
+     "cases": [
+      [
+       "case:six-component-load",
+       "Numerical health: solver checks found no problem",
+       "The solver's residual and conditioning checks found no problem with case:six-component-load."
+      ]
+     ],
+     "resultsLine": "As recorded under openpipestress.result_semantics/0.3.0/preview-physics-2 (sha256 e7b93f416f700f8efdb31bf1ba26dedde52963d768d6ead5a73dbf1c645a360c); historical evidence only, not a current standing"
+    },
+    "rows": {
+     "count": 53,
+     "sha256": "f861d046c7d45918805fb9981e1166d39b7b6547ee7d362a6f4f3f204374b38d"
+    },
+    "summaries": {
+     "count": 108,
+     "sha256": "a5c772563b46de5939dac8a1b5bd84fa23dd12c38cb320251ad7d17a5187a96c"
+    }
+   }
+  },
+  "fixtures/persistence/recorded_pre_rt_a5_1b_pf/preview_physics_timoshenko_1/preview_physics_timoshenko_straight_sparse.json": {
+   "withModel": {
+    "indicator": {
+     "header": "Numerical health: solver checks found no problem",
+     "cases": [
+      [
+       "case:tip_y",
+       "Numerical health: solver checks found no problem",
+       "The solver's residual and conditioning checks found no problem with case:tip_y."
+      ],
+      [
+       "case:tip_y_reversed",
+       "Numerical health: solver checks found no problem",
+       "The solver's residual and conditioning checks found no problem with case:tip_y_reversed."
+      ],
+      [
+       "case:tip_z",
+       "Numerical health: solver checks found no problem",
+       "The solver's residual and conditioning checks found no problem with case:tip_z."
+      ],
+      [
+       "case:tip_couple_z",
+       "Numerical health: solver checks found no problem",
+       "The solver's residual and conditioning checks found no problem with case:tip_couple_z."
+      ]
+     ],
+     "resultsLine": "As recorded under openpipestress.result_semantics/0.3.0/preview-physics-timoshenko-1 (sha256 ce49ebe07bc05431ea1f770c1933b5bf58f4b1c8b66fb6f36810f2ef7a58cd43); historical evidence only, not a current standing"
+    },
+    "rows": {
+     "count": 260,
+     "sha256": "d03ebe871269738f592d024e73a5b48a21038281ae2abf2c6ac98bd4f0fb3f14"
+    },
+    "summaries": {
+     "count": 192,
+     "sha256": "a693285a1a549eae491c702f9c7af2384b8e3005592c3520fc26de82c08fd0a2"
+    }
+   },
+   "reopened": {
+    "indicator": {
+     "header": "Numerical health: solver checks found no problem",
+     "cases": [
+      [
+       "case:tip_y",
+       "Numerical health: solver checks found no problem",
+       "The solver's residual and conditioning checks found no problem with case:tip_y."
+      ],
+      [
+       "case:tip_y_reversed",
+       "Numerical health: solver checks found no problem",
+       "The solver's residual and conditioning checks found no problem with case:tip_y_reversed."
+      ],
+      [
+       "case:tip_z",
+       "Numerical health: solver checks found no problem",
+       "The solver's residual and conditioning checks found no problem with case:tip_z."
+      ],
+      [
+       "case:tip_couple_z",
+       "Numerical health: solver checks found no problem",
+       "The solver's residual and conditioning checks found no problem with case:tip_couple_z."
+      ]
+     ],
+     "resultsLine": "As recorded under openpipestress.result_semantics/0.3.0/preview-physics-timoshenko-1 (sha256 ce49ebe07bc05431ea1f770c1933b5bf58f4b1c8b66fb6f36810f2ef7a58cd43); historical evidence only, not a current standing"
+    },
+    "rows": {
+     "count": 260,
+     "sha256": "d03ebe871269738f592d024e73a5b48a21038281ae2abf2c6ac98bd4f0fb3f14"
+    },
+    "summaries": {
+     "count": 192,
+     "sha256": "a693285a1a549eae491c702f9c7af2384b8e3005592c3520fc26de82c08fd0a2"
+    }
+   }
+  },
+  "fixtures/persistence/recorded_pre_rt_a5_mf_pf/preview_physics_2/preview_physics_connected_sparse.json": {
+   "withModel": {
+    "indicator": {
+     "header": "Numerical health: solver checks found no problem",
+     "cases": [
+      [
+       "case:six-component-load",
+       "Numerical health: solver checks found no problem",
+       "The solver's residual and conditioning checks found no problem with case:six-component-load."
+      ]
+     ],
+     "resultsLine": "As recorded under openpipestress.result_semantics/0.3.0/preview-physics-2 (sha256 f41b9d3ed0c1b7abaee0b98ca1a28aa1a2d109bce443b98d53a2080c1c504ce9); historical evidence only, not a current standing"
+    },
+    "rows": {
+     "count": 53,
+     "sha256": "f861d046c7d45918805fb9981e1166d39b7b6547ee7d362a6f4f3f204374b38d"
+    },
+    "summaries": {
+     "count": 108,
+     "sha256": "a5c772563b46de5939dac8a1b5bd84fa23dd12c38cb320251ad7d17a5187a96c"
+    }
+   },
+   "reopened": {
+    "indicator": {
+     "header": "Numerical health: solver checks found no problem",
+     "cases": [
+      [
+       "case:six-component-load",
+       "Numerical health: solver checks found no problem",
+       "The solver's residual and conditioning checks found no problem with case:six-component-load."
+      ]
+     ],
+     "resultsLine": "As recorded under openpipestress.result_semantics/0.3.0/preview-physics-2 (sha256 f41b9d3ed0c1b7abaee0b98ca1a28aa1a2d109bce443b98d53a2080c1c504ce9); historical evidence only, not a current standing"
+    },
+    "rows": {
+     "count": 53,
+     "sha256": "f861d046c7d45918805fb9981e1166d39b7b6547ee7d362a6f4f3f204374b38d"
+    },
+    "summaries": {
+     "count": 108,
+     "sha256": "a5c772563b46de5939dac8a1b5bd84fa23dd12c38cb320251ad7d17a5187a96c"
+    }
+   }
+  },
+  "fixtures/persistence/recorded_pre_rt_a5_mf_pf/preview_physics_timoshenko_1/preview_physics_timoshenko_straight_sparse.json": {
+   "withModel": {
+    "indicator": {
+     "header": "Numerical health: solver checks found no problem",
+     "cases": [
+      [
+       "case:tip_y",
+       "Numerical health: solver checks found no problem",
+       "The solver's residual and conditioning checks found no problem with case:tip_y."
+      ],
+      [
+       "case:tip_y_reversed",
+       "Numerical health: solver checks found no problem",
+       "The solver's residual and conditioning checks found no problem with case:tip_y_reversed."
+      ],
+      [
+       "case:tip_z",
+       "Numerical health: solver checks found no problem",
+       "The solver's residual and conditioning checks found no problem with case:tip_z."
+      ],
+      [
+       "case:tip_couple_z",
+       "Numerical health: solver checks found no problem",
+       "The solver's residual and conditioning checks found no problem with case:tip_couple_z."
+      ]
+     ],
+     "resultsLine": "As recorded under openpipestress.result_semantics/0.3.0/preview-physics-timoshenko-1 (sha256 6f6494907e3ead979ea27e5ff85f54617589c9195dc84d40a02752a0b006ef44); historical evidence only, not a current standing"
+    },
+    "rows": {
+     "count": 260,
+     "sha256": "d03ebe871269738f592d024e73a5b48a21038281ae2abf2c6ac98bd4f0fb3f14"
+    },
+    "summaries": {
+     "count": 192,
+     "sha256": "a693285a1a549eae491c702f9c7af2384b8e3005592c3520fc26de82c08fd0a2"
+    }
+   },
+   "reopened": {
+    "indicator": {
+     "header": "Numerical health: solver checks found no problem",
+     "cases": [
+      [
+       "case:tip_y",
+       "Numerical health: solver checks found no problem",
+       "The solver's residual and conditioning checks found no problem with case:tip_y."
+      ],
+      [
+       "case:tip_y_reversed",
+       "Numerical health: solver checks found no problem",
+       "The solver's residual and conditioning checks found no problem with case:tip_y_reversed."
+      ],
+      [
+       "case:tip_z",
+       "Numerical health: solver checks found no problem",
+       "The solver's residual and conditioning checks found no problem with case:tip_z."
+      ],
+      [
+       "case:tip_couple_z",
+       "Numerical health: solver checks found no problem",
+       "The solver's residual and conditioning checks found no problem with case:tip_couple_z."
+      ]
+     ],
+     "resultsLine": "As recorded under openpipestress.result_semantics/0.3.0/preview-physics-timoshenko-1 (sha256 6f6494907e3ead979ea27e5ff85f54617589c9195dc84d40a02752a0b006ef44); historical evidence only, not a current standing"
+    },
+    "rows": {
+     "count": 260,
+     "sha256": "d03ebe871269738f592d024e73a5b48a21038281ae2abf2c6ac98bd4f0fb3f14"
+    },
+    "summaries": {
+     "count": 192,
+     "sha256": "a693285a1a549eae491c702f9c7af2384b8e3005592c3520fc26de82c08fd0a2"
+    }
+   }
+  },
+  "fixtures/product_preview/invented_demo_result_preview_physics_1_dense.json": {
+   "withModel": {
+    "indicator": {
+     "header": "Numerical health: solver checks found no problem",
+     "cases": [
+      [
+       "load:L-100",
+       "Numerical health: solver checks found no problem",
+       "The solver's residual and conditioning checks found no problem with load:L-100."
+      ],
+      [
+       "load:L-200",
+       "Numerical health: solver checks found no problem",
+       "The solver's residual and conditioning checks found no problem with load:L-200."
+      ]
+     ],
+     "resultsLine": "Numerical health: solver checks found no problem"
+    },
+    "rows": {
+     "count": 209,
+     "sha256": "1478d4c5910069cb0d132a766dfa9c9eda5d866f2a561ce77be27ab559fd2397"
+    },
+    "summaries": {
+     "count": 340,
+     "sha256": "76c7a9f95779a15705611169521440b5a229f765a4877dff6782df40ed8c6e69"
+    }
+   },
+   "reopened": {
+    "indicator": {
+     "header": "Numerical health: solver checks found no problem",
+     "cases": [
+      [
+       "load:L-100",
+       "Numerical health: solver checks found no problem",
+       "The solver's residual and conditioning checks found no problem with load:L-100."
+      ],
+      [
+       "load:L-200",
+       "Numerical health: solver checks found no problem",
+       "The solver's residual and conditioning checks found no problem with load:L-200."
+      ]
+     ],
+     "resultsLine": "Numerical health: solver checks found no problem"
+    },
+    "rows": {
+     "count": 209,
+     "sha256": "1478d4c5910069cb0d132a766dfa9c9eda5d866f2a561ce77be27ab559fd2397"
+    },
+    "summaries": {
+     "count": 340,
+     "sha256": "76c7a9f95779a15705611169521440b5a229f765a4877dff6782df40ed8c6e69"
+    }
+   }
+  },
+  "fixtures/product_preview/invented_demo_result_preview_physics_1_sparse.json": {
+   "withModel": {
+    "indicator": {
+     "header": "Numerical health: solver checks found no problem",
+     "cases": [
+      [
+       "load:L-100",
+       "Numerical health: solver checks found no problem",
+       "The solver's residual and conditioning checks found no problem with load:L-100."
+      ],
+      [
+       "load:L-200",
+       "Numerical health: solver checks found no problem",
+       "The solver's residual and conditioning checks found no problem with load:L-200."
+      ]
+     ],
+     "resultsLine": "Numerical health: solver checks found no problem"
+    },
+    "rows": {
+     "count": 209,
+     "sha256": "1478d4c5910069cb0d132a766dfa9c9eda5d866f2a561ce77be27ab559fd2397"
+    },
+    "summaries": {
+     "count": 340,
+     "sha256": "76c7a9f95779a15705611169521440b5a229f765a4877dff6782df40ed8c6e69"
+    }
+   },
+   "reopened": {
+    "indicator": {
+     "header": "Numerical health: solver checks found no problem",
+     "cases": [
+      [
+       "load:L-100",
+       "Numerical health: solver checks found no problem",
+       "The solver's residual and conditioning checks found no problem with load:L-100."
+      ],
+      [
+       "load:L-200",
+       "Numerical health: solver checks found no problem",
+       "The solver's residual and conditioning checks found no problem with load:L-200."
+      ]
+     ],
+     "resultsLine": "Numerical health: solver checks found no problem"
+    },
+    "rows": {
+     "count": 209,
+     "sha256": "1478d4c5910069cb0d132a766dfa9c9eda5d866f2a561ce77be27ab559fd2397"
+    },
+    "summaries": {
+     "count": 340,
+     "sha256": "76c7a9f95779a15705611169521440b5a229f765a4877dff6782df40ed8c6e69"
+    }
+   }
+  },
+  "fixtures/product_preview/pressure/load_reference/connected-dense_scrutiny.raw.json": {
+   "withModel": {
+    "indicator": {
+     "header": "Numerical health: solver checks found no problem",
+     "cases": [
+      [
+       "case:cold",
+       "Numerical health: solver checks found no problem",
+       "The solver's residual and conditioning checks found no problem with case:cold."
+      ],
+      [
+       "case:hot",
+       "Numerical health: solver checks found no problem",
+       "The solver's residual and conditioning checks found no problem with case:hot."
+      ]
+     ],
+     "resultsLine": "Numerical health: solver checks found no problem"
+    },
+    "rows": {
+     "count": 244,
+     "sha256": "2499ff723a03fdd99fdb0d62e5832fb414c96028cd0b14010c420a36cb8891a8"
+    },
+    "summaries": {
+     "count": 176,
+     "sha256": "7f8746dafd179a4ac8df49b3a046ff0e0ffddb0c6e89df94e5d4a257f402d899"
+    }
+   },
+   "reopened": {
+    "indicator": {
+     "header": "Numerical health: solver checks found no problem",
+     "cases": [
+      [
+       "case:cold",
+       "Numerical health: solver checks found no problem",
+       "The solver's residual and conditioning checks found no problem with case:cold."
+      ],
+      [
+       "case:hot",
+       "Numerical health: solver checks found no problem",
+       "The solver's residual and conditioning checks found no problem with case:hot."
+      ]
+     ],
+     "resultsLine": "Numerical health: solver checks found no problem"
+    },
+    "rows": {
+     "count": 244,
+     "sha256": "2499ff723a03fdd99fdb0d62e5832fb414c96028cd0b14010c420a36cb8891a8"
+    },
+    "summaries": {
+     "count": 176,
+     "sha256": "7f8746dafd179a4ac8df49b3a046ff0e0ffddb0c6e89df94e5d4a257f402d899"
+    }
+   }
+  },
+  "fixtures/product_preview/pressure/load_reference/connected-sparse_interactive.raw.json": {
+   "withModel": {
+    "indicator": {
+     "header": "Numerical health: solver checks found no problem",
+     "cases": [
+      [
+       "case:cold",
+       "Numerical health: solver checks found no problem",
+       "The solver's residual and conditioning checks found no problem with case:cold."
+      ],
+      [
+       "case:hot",
+       "Numerical health: solver checks found no problem",
+       "The solver's residual and conditioning checks found no problem with case:hot."
+      ]
+     ],
+     "resultsLine": "Numerical health: solver checks found no problem"
+    },
+    "rows": {
+     "count": 244,
+     "sha256": "2499ff723a03fdd99fdb0d62e5832fb414c96028cd0b14010c420a36cb8891a8"
+    },
+    "summaries": {
+     "count": 176,
+     "sha256": "7f8746dafd179a4ac8df49b3a046ff0e0ffddb0c6e89df94e5d4a257f402d899"
+    }
+   },
+   "reopened": {
+    "indicator": {
+     "header": "Numerical health: solver checks found no problem",
+     "cases": [
+      [
+       "case:cold",
+       "Numerical health: solver checks found no problem",
+       "The solver's residual and conditioning checks found no problem with case:cold."
+      ],
+      [
+       "case:hot",
+       "Numerical health: solver checks found no problem",
+       "The solver's residual and conditioning checks found no problem with case:hot."
+      ]
+     ],
+     "resultsLine": "Numerical health: solver checks found no problem"
+    },
+    "rows": {
+     "count": 244,
+     "sha256": "2499ff723a03fdd99fdb0d62e5832fb414c96028cd0b14010c420a36cb8891a8"
+    },
+    "summaries": {
+     "count": 176,
+     "sha256": "7f8746dafd179a4ac8df49b3a046ff0e0ffddb0c6e89df94e5d4a257f402d899"
+    }
+   }
+  },
+  "fixtures/product_preview/pressure/load_reference/pressure-dense_scrutiny.raw.json": {
+   "withModel": {
+    "indicator": {
+     "header": "Numerical health: solver checks found no problem",
+     "cases": [
+      [
+       "case:cold-pressure",
+       "Numerical health: solver checks found no problem",
+       "The solver's residual and conditioning checks found no problem with case:cold-pressure."
+      ],
+      [
+       "case:hot-pressure",
+       "Numerical health: solver checks found no problem",
+       "The solver's residual and conditioning checks found no problem with case:hot-pressure."
+      ]
+     ],
+     "resultsLine": "Numerical health: solver checks found no problem"
+    },
+    "rows": {
+     "count": 160,
+     "sha256": "532f9d241dec467af98ca885b8eec873fe50186f2dde1f1a9e08538a9c03eba7"
+    },
+    "summaries": {
+     "count": 164,
+     "sha256": "71616f5c75bf0f863ae136c20d4d10a9c279688bba1c22d67b6a592b4e53eeb1"
+    }
+   },
+   "reopened": {
+    "indicator": {
+     "header": "Numerical health: solver checks found no problem",
+     "cases": [
+      [
+       "case:cold-pressure",
+       "Numerical health: solver checks found no problem",
+       "The solver's residual and conditioning checks found no problem with case:cold-pressure."
+      ],
+      [
+       "case:hot-pressure",
+       "Numerical health: solver checks found no problem",
+       "The solver's residual and conditioning checks found no problem with case:hot-pressure."
+      ]
+     ],
+     "resultsLine": "Numerical health: solver checks found no problem"
+    },
+    "rows": {
+     "count": 160,
+     "sha256": "532f9d241dec467af98ca885b8eec873fe50186f2dde1f1a9e08538a9c03eba7"
+    },
+    "summaries": {
+     "count": 164,
+     "sha256": "71616f5c75bf0f863ae136c20d4d10a9c279688bba1c22d67b6a592b4e53eeb1"
+    }
+   }
+  },
+  "fixtures/product_preview/pressure/load_reference/pressure-sparse_interactive.raw.json": {
+   "withModel": {
+    "indicator": {
+     "header": "Numerical health: solver checks found no problem",
+     "cases": [
+      [
+       "case:cold-pressure",
+       "Numerical health: solver checks found no problem",
+       "The solver's residual and conditioning checks found no problem with case:cold-pressure."
+      ],
+      [
+       "case:hot-pressure",
+       "Numerical health: solver checks found no problem",
+       "The solver's residual and conditioning checks found no problem with case:hot-pressure."
+      ]
+     ],
+     "resultsLine": "Numerical health: solver checks found no problem"
+    },
+    "rows": {
+     "count": 160,
+     "sha256": "532f9d241dec467af98ca885b8eec873fe50186f2dde1f1a9e08538a9c03eba7"
+    },
+    "summaries": {
+     "count": 164,
+     "sha256": "71616f5c75bf0f863ae136c20d4d10a9c279688bba1c22d67b6a592b4e53eeb1"
+    }
+   },
+   "reopened": {
+    "indicator": {
+     "header": "Numerical health: solver checks found no problem",
+     "cases": [
+      [
+       "case:cold-pressure",
+       "Numerical health: solver checks found no problem",
+       "The solver's residual and conditioning checks found no problem with case:cold-pressure."
+      ],
+      [
+       "case:hot-pressure",
+       "Numerical health: solver checks found no problem",
+       "The solver's residual and conditioning checks found no problem with case:hot-pressure."
+      ]
+     ],
+     "resultsLine": "Numerical health: solver checks found no problem"
+    },
+    "rows": {
+     "count": 160,
+     "sha256": "532f9d241dec467af98ca885b8eec873fe50186f2dde1f1a9e08538a9c03eba7"
+    },
+    "summaries": {
+     "count": 164,
+     "sha256": "71616f5c75bf0f863ae136c20d4d10a9c279688bba1c22d67b6a592b4e53eeb1"
+    }
+   }
+  },
+  "fixtures/product_preview/rf_skew_t_cant_off_122_r1e-04.desktop_result_dense_scrutiny.json": {
+   "withModel": {
+    "indicator": {
+     "header": "Numerical health: 1 sensitive",
+     "cases": [
+      [
+       "case",
+       "Numerical health: sensitive",
+       "The solver's checks flagged case as numerically sensitive. Its values are kept for inspection. The solver's formation check could not confirm some stiffness or load terms at full precision (node N1, RX). Solving the unchanged model again in the same solver mode gives the same result. A very short or very stiff element next to flexible ones, stiffnesses that differ by many orders of magnitude, or a weakly restrained direction are common causes."
+      ]
+     ],
+     "resultsLine": "Numerical health: sensitive"
+    },
+    "rows": {
+     "count": 68,
+     "sha256": "b6d4ae9c93b85adf593464fa198c04ae23cfe4855984cc390f191456765b4775"
+    },
+    "summaries": {
+     "count": 150,
+     "sha256": "ec96a3af2e960a6dd77aa578eb9dd444198c0016b512a265a46df1aa4fa5ca67"
+    }
+   },
+   "reopened": {
+    "indicator": {
+     "header": "Numerical health: 1 sensitive",
+     "cases": [
+      [
+       "case",
+       "Numerical health: sensitive",
+       "The solver's checks flagged case as numerically sensitive. Its values are kept for inspection. The solver's formation check could not confirm some stiffness or load terms at full precision (node N1, RX). Solving the unchanged model again in the same solver mode gives the same result. A very short or very stiff element next to flexible ones, stiffnesses that differ by many orders of magnitude, or a weakly restrained direction are common causes."
+      ]
+     ],
+     "resultsLine": "Numerical health: sensitive"
+    },
+    "rows": {
+     "count": 68,
+     "sha256": "b6d4ae9c93b85adf593464fa198c04ae23cfe4855984cc390f191456765b4775"
+    },
+    "summaries": {
+     "count": 150,
+     "sha256": "ec96a3af2e960a6dd77aa578eb9dd444198c0016b512a265a46df1aa4fa5ca67"
+    }
+   }
+  },
+  "fixtures/product_preview/rf_skew_t_cant_off_122_r1e-04.desktop_result_sparse_interactive.json": {
+   "withModel": {
+    "indicator": {
+     "header": "Numerical health: 1 sensitive",
+     "cases": [
+      [
+       "case",
+       "Numerical health: sensitive",
+       "The solver's checks flagged case as numerically sensitive. Its values are kept for inspection. The solver's formation check could not confirm some stiffness or load terms at full precision (node N1, RX). Solving the unchanged model again in the same solver mode gives the same result. A very short or very stiff element next to flexible ones, stiffnesses that differ by many orders of magnitude, or a weakly restrained direction are common causes."
+      ]
+     ],
+     "resultsLine": "Numerical health: sensitive"
+    },
+    "rows": {
+     "count": 68,
+     "sha256": "b6d4ae9c93b85adf593464fa198c04ae23cfe4855984cc390f191456765b4775"
+    },
+    "summaries": {
+     "count": 150,
+     "sha256": "ec96a3af2e960a6dd77aa578eb9dd444198c0016b512a265a46df1aa4fa5ca67"
+    }
+   },
+   "reopened": {
+    "indicator": {
+     "header": "Numerical health: 1 sensitive",
+     "cases": [
+      [
+       "case",
+       "Numerical health: sensitive",
+       "The solver's checks flagged case as numerically sensitive. Its values are kept for inspection. The solver's formation check could not confirm some stiffness or load terms at full precision (node N1, RX). Solving the unchanged model again in the same solver mode gives the same result. A very short or very stiff element next to flexible ones, stiffnesses that differ by many orders of magnitude, or a weakly restrained direction are common causes."
+      ]
+     ],
+     "resultsLine": "Numerical health: sensitive"
+    },
+    "rows": {
+     "count": 68,
+     "sha256": "b6d4ae9c93b85adf593464fa198c04ae23cfe4855984cc390f191456765b4775"
+    },
+    "summaries": {
+     "count": 150,
+     "sha256": "ec96a3af2e960a6dd77aa578eb9dd444198c0016b512a265a46df1aa4fa5ca67"
+    }
+   }
+  },
+  "fixtures/product_preview/w1_controls/ui/multicase-dense_scrutiny.raw.json": {
+   "withModel": {
+    "indicator": {
+     "header": "Numerical health: 2 sensitive",
+     "cases": [
+      [
+       "case",
+       "Numerical health: sensitive",
+       "The solver's checks flagged case as numerically sensitive. Its values are kept for inspection. The scaled stiffness is poorly conditioned. Solving the unchanged model again in the same solver mode gives the same result. A very short or very stiff element next to flexible ones, stiffnesses that differ by many orders of magnitude, or a weakly restrained direction are common causes."
+      ],
+      [
+       "case:signed-companion",
+       "Numerical health: sensitive",
+       "The solver's checks flagged case:signed-companion as numerically sensitive. Its values are kept for inspection. The scaled stiffness is poorly conditioned. Solving the unchanged model again in the same solver mode gives the same result. A very short or very stiff element next to flexible ones, stiffnesses that differ by many orders of magnitude, or a weakly restrained direction are common causes."
+      ]
+     ],
+     "resultsLine": "Numerical health: sensitive"
+    },
+    "rows": {
+     "count": 146,
+     "sha256": "0163e0e28f26f975c8c1915dcf7ffebd3f3acb304fe7aadfa9a85bac3aea3973"
+    },
+    "summaries": {
+     "count": 164,
+     "sha256": "ce3563d840d9a69730b4947add6689041d2188ebaf2212a176e076093f0813b3"
+    }
+   },
+   "reopened": {
+    "indicator": {
+     "header": "Numerical health: 2 sensitive",
+     "cases": [
+      [
+       "case",
+       "Numerical health: sensitive",
+       "The solver's checks flagged case as numerically sensitive. Its values are kept for inspection. The scaled stiffness is poorly conditioned. Solving the unchanged model again in the same solver mode gives the same result. A very short or very stiff element next to flexible ones, stiffnesses that differ by many orders of magnitude, or a weakly restrained direction are common causes."
+      ],
+      [
+       "case:signed-companion",
+       "Numerical health: sensitive",
+       "The solver's checks flagged case:signed-companion as numerically sensitive. Its values are kept for inspection. The scaled stiffness is poorly conditioned. Solving the unchanged model again in the same solver mode gives the same result. A very short or very stiff element next to flexible ones, stiffnesses that differ by many orders of magnitude, or a weakly restrained direction are common causes."
+      ]
+     ],
+     "resultsLine": "Numerical health: sensitive"
+    },
+    "rows": {
+     "count": 146,
+     "sha256": "0163e0e28f26f975c8c1915dcf7ffebd3f3acb304fe7aadfa9a85bac3aea3973"
+    },
+    "summaries": {
+     "count": 164,
+     "sha256": "ce3563d840d9a69730b4947add6689041d2188ebaf2212a176e076093f0813b3"
+    }
+   }
+  },
+  "fixtures/product_preview/w1_controls/ui/multicase-sparse_interactive.raw.json": {
+   "withModel": {
+    "indicator": {
+     "header": "Numerical health: 2 sensitive",
+     "cases": [
+      [
+       "case",
+       "Numerical health: sensitive",
+       "The solver's checks flagged case as numerically sensitive. Its values are kept for inspection. The scaled stiffness is poorly conditioned. Solving the unchanged model again in the same solver mode gives the same result. A very short or very stiff element next to flexible ones, stiffnesses that differ by many orders of magnitude, or a weakly restrained direction are common causes."
+      ],
+      [
+       "case:signed-companion",
+       "Numerical health: sensitive",
+       "The solver's checks flagged case:signed-companion as numerically sensitive. Its values are kept for inspection. The scaled stiffness is poorly conditioned. Solving the unchanged model again in the same solver mode gives the same result. A very short or very stiff element next to flexible ones, stiffnesses that differ by many orders of magnitude, or a weakly restrained direction are common causes."
+      ]
+     ],
+     "resultsLine": "Numerical health: sensitive"
+    },
+    "rows": {
+     "count": 146,
+     "sha256": "0163e0e28f26f975c8c1915dcf7ffebd3f3acb304fe7aadfa9a85bac3aea3973"
+    },
+    "summaries": {
+     "count": 164,
+     "sha256": "ce3563d840d9a69730b4947add6689041d2188ebaf2212a176e076093f0813b3"
+    }
+   },
+   "reopened": {
+    "indicator": {
+     "header": "Numerical health: 2 sensitive",
+     "cases": [
+      [
+       "case",
+       "Numerical health: sensitive",
+       "The solver's checks flagged case as numerically sensitive. Its values are kept for inspection. The scaled stiffness is poorly conditioned. Solving the unchanged model again in the same solver mode gives the same result. A very short or very stiff element next to flexible ones, stiffnesses that differ by many orders of magnitude, or a weakly restrained direction are common causes."
+      ],
+      [
+       "case:signed-companion",
+       "Numerical health: sensitive",
+       "The solver's checks flagged case:signed-companion as numerically sensitive. Its values are kept for inspection. The scaled stiffness is poorly conditioned. Solving the unchanged model again in the same solver mode gives the same result. A very short or very stiff element next to flexible ones, stiffnesses that differ by many orders of magnitude, or a weakly restrained direction are common causes."
+      ]
+     ],
+     "resultsLine": "Numerical health: sensitive"
+    },
+    "rows": {
+     "count": 146,
+     "sha256": "0163e0e28f26f975c8c1915dcf7ffebd3f3acb304fe7aadfa9a85bac3aea3973"
+    },
+    "summaries": {
+     "count": 164,
+     "sha256": "ce3563d840d9a69730b4947add6689041d2188ebaf2212a176e076093f0813b3"
+    }
+   }
+  },
+  "fixtures/reports/invented/exact_report_witness_inputs/pressure_2_connector-sparse_interactive.raw.json": {
+   "withModel": {
+    "indicator": {
+     "header": "Numerical health: solver checks found no problem",
+     "cases": [
+      [
+       "load:U5A",
+       "Numerical health: solver checks found no problem",
+       "The solver's residual and conditioning checks found no problem with load:U5A."
+      ]
+     ],
+     "resultsLine": "Numerical health: solver checks found no problem"
+    },
+    "rows": {
+     "count": 162,
+     "sha256": "e1717d20a04a43a544485014bd58801a7ed99555ee8b3ffa78a5b769c0dc7a5a"
+    },
+    "summaries": {
+     "count": 132,
+     "sha256": "740561446a5a42f72986ae17237a807437ea74bc124ea5b134ddb3b427554448"
+    }
+   },
+   "reopened": {
+    "indicator": {
+     "header": "Numerical health: solver checks found no problem",
+     "cases": [
+      [
+       "load:U5A",
+       "Numerical health: solver checks found no problem",
+       "The solver's residual and conditioning checks found no problem with load:U5A."
+      ]
+     ],
+     "resultsLine": "Numerical health: solver checks found no problem"
+    },
+    "rows": {
+     "count": 162,
+     "sha256": "e1717d20a04a43a544485014bd58801a7ed99555ee8b3ffa78a5b769c0dc7a5a"
+    },
+    "summaries": {
+     "count": 132,
+     "sha256": "740561446a5a42f72986ae17237a807437ea74bc124ea5b134ddb3b427554448"
+    }
+   }
+  },
+  "fixtures/reports/invented/exact_report_witness_inputs/pressure_2_connector_combinations-sparse_interactive.raw.json": {
+   "withModel": {
+    "indicator": {
+     "header": "Numerical health: solver checks found no problem",
+     "cases": [
+      [
+       "case:1",
+       "Numerical health: solver checks found no problem",
+       "The solver's residual and conditioning checks found no problem with case:1."
+      ],
+      [
+       "case:2",
+       "Numerical health: solver checks found no problem",
+       "The solver's residual and conditioning checks found no problem with case:2."
+      ]
+     ],
+     "resultsLine": "Numerical health: solver checks found no problem"
+    },
+    "rows": {
+     "count": 416,
+     "sha256": "35a15f21ac1430521fbf9363f88ef6a476b75aebb5f2fa5798facea50eb9a287"
+    },
+    "summaries": {
+     "count": 260,
+     "sha256": "30b60cb8a5e990d9ce70e65ca03717b2ec68633fd77254fd6c12ba768b242f3a"
+    }
+   },
+   "reopened": {
+    "indicator": {
+     "header": "Numerical health: solver checks found no problem",
+     "cases": [
+      [
+       "case:1",
+       "Numerical health: solver checks found no problem",
+       "The solver's residual and conditioning checks found no problem with case:1."
+      ],
+      [
+       "case:2",
+       "Numerical health: solver checks found no problem",
+       "The solver's residual and conditioning checks found no problem with case:2."
+      ]
+     ],
+     "resultsLine": "Numerical health: solver checks found no problem"
+    },
+    "rows": {
+     "count": 416,
+     "sha256": "35a15f21ac1430521fbf9363f88ef6a476b75aebb5f2fa5798facea50eb9a287"
+    },
+    "summaries": {
+     "count": 260,
+     "sha256": "30b60cb8a5e990d9ce70e65ca03717b2ec68633fd77254fd6c12ba768b242f3a"
+    }
+   }
+  },
+  "fixtures/reports/invented/exact_report_witness_inputs/pressure_2_realized_bend-sparse_interactive.raw.json": {
+   "withModel": {
+    "indicator": {
+     "header": "Numerical health: solver checks found no problem",
+     "cases": [
+      [
+       "case:u2",
+       "Numerical health: solver checks found no problem",
+       "The solver's residual and conditioning checks found no problem with case:u2."
+      ]
+     ],
+     "resultsLine": "Numerical health: solver checks found no problem"
+    },
+    "rows": {
+     "count": 193,
+     "sha256": "46a447360305cf9e5c4497c575116f313f48b9115fd2e6dc5fab2294543dd832"
+    },
+    "summaries": {
+     "count": 146,
+     "sha256": "f08abdb52e55ee91eeb317ffbdd08e29a7a34297e5a0f59ae0a8f42fe1d03bfc"
+    }
+   },
+   "reopened": {
+    "indicator": {
+     "header": "Numerical health: solver checks found no problem",
+     "cases": [
+      [
+       "case:u2",
+       "Numerical health: solver checks found no problem",
+       "The solver's residual and conditioning checks found no problem with case:u2."
+      ]
+     ],
+     "resultsLine": "Numerical health: solver checks found no problem"
+    },
+    "rows": {
+     "count": 193,
+     "sha256": "46a447360305cf9e5c4497c575116f313f48b9115fd2e6dc5fab2294543dd832"
+    },
+    "summaries": {
+     "count": 146,
+     "sha256": "f08abdb52e55ee91eeb317ffbdd08e29a7a34297e5a0f59ae0a8f42fe1d03bfc"
+    }
+   }
+  },
+  "fixtures/reports/invented/report_standing_witnesses/pressure_3_coupled_friction_sensitive-sparse_interactive.raw.json": {
+   "withModel": {
+    "indicator": {
+     "header": "Numerical health: 1 sensitive",
+     "cases": [
+      [
+       "load:RS-SUS",
+       "Numerical health: sensitive",
+       "The solver's checks flagged load:RS-SUS as numerically sensitive. Its values are kept for inspection. The solver could not confirm some recovered member or support quantities at full precision (support:RS-B.node.support_force; support:RS-B.node.support_moment; support:RS-B.node.support_force_magnitude; support:RS-B.node.support_moment_magnitude; support:RS-G3.node.support_force; support:RS-G3.node.support_force_magnitude). Solving the unchanged model again in the same solver mode gives the same result. A very short or very stiff element next to flexible ones, stiffnesses that differ by many orders of magnitude, or a weakly restrained direction are common causes."
+      ]
+     ],
+     "resultsLine": "Numerical health: sensitive"
+    },
+    "rows": {
+     "count": 336,
+     "sha256": "26d46127ad96f84a5c1b807bf1fe134628aeb3a6c457f1ea381729e5f4e50146"
+    },
+    "summaries": {
+     "count": 590,
+     "sha256": "046e227ebb072f3535c8b86f28ebdea5d0b9ace3df149767a4814a137484eac6"
+    }
+   },
+   "reopened": {
+    "indicator": {
+     "header": "Numerical health: 1 sensitive",
+     "cases": [
+      [
+       "load:RS-SUS",
+       "Numerical health: sensitive",
+       "The solver's checks flagged load:RS-SUS as numerically sensitive. Its values are kept for inspection. The solver could not confirm some recovered member or support quantities at full precision (support:RS-B.node.support_force; support:RS-B.node.support_moment; support:RS-B.node.support_force_magnitude; support:RS-B.node.support_moment_magnitude; support:RS-G3.node.support_force; support:RS-G3.node.support_force_magnitude). Solving the unchanged model again in the same solver mode gives the same result. A very short or very stiff element next to flexible ones, stiffnesses that differ by many orders of magnitude, or a weakly restrained direction are common causes."
+      ]
+     ],
+     "resultsLine": "Numerical health: sensitive"
+    },
+    "rows": {
+     "count": 336,
+     "sha256": "26d46127ad96f84a5c1b807bf1fe134628aeb3a6c457f1ea381729e5f4e50146"
+    },
+    "summaries": {
+     "count": 590,
+     "sha256": "046e227ebb072f3535c8b86f28ebdea5d0b9ace3df149767a4814a137484eac6"
+    }
+   }
+  },
+  "fixtures/reports/invented/report_standing_witnesses/pressure_3_gap_unresolved-sparse_interactive.raw.json": {
+   "withModel": {
+    "indicator": {
+     "header": "Numerical health: 2 quality unresolved",
+     "cases": [
+      [
+       "load:PRESSURE",
+       "Numerical health: quality unresolved",
+       "The solver could not confirm the numerical quality of load:PRESSURE at working precision. Its support-state solution is kept for inspection, but its numerical quality could not be confirmed. See the solver diagnostic for the reason. A near-mechanism or extreme stiffness contrast are common causes."
+      ],
+      [
+       "load:VACUUM",
+       "Numerical health: quality unresolved",
+       "The solver could not confirm the numerical quality of load:VACUUM at working precision. Its support-state solution is kept for inspection, but its numerical quality could not be confirmed. See the solver diagnostic for the reason. A near-mechanism or extreme stiffness contrast are common causes."
+      ]
+     ],
+     "resultsLine": "Numerical health: quality unresolved"
+    },
+    "rows": {
+     "count": 140,
+     "sha256": "eae41a1130284260b4abc563a027ae1752c6b727255ea9db3ebbd044f130c2f0"
+    },
+    "summaries": {
+     "count": 0,
+     "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+   },
+   "reopened": {
+    "indicator": {
+     "header": "Numerical health: 2 quality unresolved",
+     "cases": [
+      [
+       "load:PRESSURE",
+       "Numerical health: quality unresolved",
+       "The solver could not confirm the numerical quality of load:PRESSURE at working precision. Its support-state solution is kept for inspection, but its numerical quality could not be confirmed. See the solver diagnostic for the reason. A near-mechanism or extreme stiffness contrast are common causes."
+      ],
+      [
+       "load:VACUUM",
+       "Numerical health: quality unresolved",
+       "The solver could not confirm the numerical quality of load:VACUUM at working precision. Its support-state solution is kept for inspection, but its numerical quality could not be confirmed. See the solver diagnostic for the reason. A near-mechanism or extreme stiffness contrast are common causes."
+      ]
+     ],
+     "resultsLine": "Numerical health: quality unresolved"
+    },
+    "rows": {
+     "count": 140,
+     "sha256": "eae41a1130284260b4abc563a027ae1752c6b727255ea9db3ebbd044f130c2f0"
+    },
+    "summaries": {
+     "count": 0,
+     "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+   }
+  },
+  "fixtures/results/health_one_rule_mixed-sparse_interactive.raw.json": {
+   "withModel": {
+    "indicator": {
+     "header": "Numerical health: 1 sensitive, 1 no problem found",
+     "cases": [
+      [
+       "load:A",
+       "Numerical health: sensitive",
+       "The solver's checks flagged load:A as numerically sensitive. Its values are kept for inspection. The solver could not confirm that every applied load was carried at full precision (A0; A1; A2). Solving the unchanged model again in the same solver mode gives the same result. A very short or very stiff element next to flexible ones, stiffnesses that differ by many orders of magnitude, or a weakly restrained direction are common causes."
+      ],
+      [
+       "load:B",
+       "Numerical health: solver checks found no problem",
+       "The solver's residual and conditioning checks found no problem with load:B."
+      ]
+     ],
+     "resultsLine": "Numerical health: sensitive"
+    },
+    "rows": {
+     "count": 130,
+     "sha256": "8b42d00f8b4c22298ab89d07a9936f0c24191bfc9c360e8530c1eebe66b7ee53"
+    },
+    "summaries": {
+     "count": 136,
+     "sha256": "6c7a7bef41bfbfa78193304729241661ee51692131728c2d565b7d879cccea90"
+    }
+   },
+   "reopened": {
+    "indicator": {
+     "header": "Numerical health: 1 sensitive, 1 no problem found",
+     "cases": [
+      [
+       "load:A",
+       "Numerical health: sensitive",
+       "The solver's checks flagged load:A as numerically sensitive. Its values are kept for inspection. The solver could not confirm that every applied load was carried at full precision (A0; A1; A2). Solving the unchanged model again in the same solver mode gives the same result. A very short or very stiff element next to flexible ones, stiffnesses that differ by many orders of magnitude, or a weakly restrained direction are common causes."
+      ],
+      [
+       "load:B",
+       "Numerical health: solver checks found no problem",
+       "The solver's residual and conditioning checks found no problem with load:B."
+      ]
+     ],
+     "resultsLine": "Numerical health: sensitive"
+    },
+    "rows": {
+     "count": 130,
+     "sha256": "8b42d00f8b4c22298ab89d07a9936f0c24191bfc9c360e8530c1eebe66b7ee53"
+    },
+    "summaries": {
+     "count": 136,
+     "sha256": "6c7a7bef41bfbfa78193304729241661ee51692131728c2d565b7d879cccea90"
+    }
+   }
+  },
+  "fixtures/results/hydrostatic_test_journey-sparse_interactive.raw.json": {
+   "withModel": {
+    "indicator": {
+     "header": "Numerical health: solver checks found no problem",
+     "cases": [
+      [
+       "HT-4S-TEST",
+       "Numerical health: solver checks found no problem",
+       "The solver's residual and conditioning checks found no problem with HT-4S-TEST."
+      ]
+     ],
+     "resultsLine": "Numerical health: solver checks found no problem"
+    },
+    "rows": {
+     "count": 83,
+     "sha256": "0e4de7b28ed3e7d39c1d71f21fe96e1c4eb0a0f3867335c9d16a32cb01b6e97d"
+    },
+    "summaries": {
+     "count": 200,
+     "sha256": "6a7a27005cb552637605405be5e1b8aa2db45319b47ec78eca54518fa790436f"
+    }
+   },
+   "reopened": {
+    "indicator": {
+     "header": "Numerical health: solver checks found no problem",
+     "cases": [
+      [
+       "HT-4S-TEST",
+       "Numerical health: solver checks found no problem",
+       "The solver's residual and conditioning checks found no problem with HT-4S-TEST."
+      ]
+     ],
+     "resultsLine": "Numerical health: solver checks found no problem"
+    },
+    "rows": {
+     "count": 83,
+     "sha256": "0e4de7b28ed3e7d39c1d71f21fe96e1c4eb0a0f3867335c9d16a32cb01b6e97d"
+    },
+    "summaries": {
+     "count": 200,
+     "sha256": "6a7a27005cb552637605405be5e1b8aa2db45319b47ec78eca54518fa790436f"
+    }
+   }
+  },
+  "fixtures/results/hydrostatic_test_load_state_twin-sparse_interactive.raw.json": {
+   "withModel": {
+    "indicator": {
+     "header": "Numerical health: solver checks found no problem",
+     "cases": [
+      [
+       "HT-4S-TEST",
+       "Numerical health: solver checks found no problem",
+       "The solver's residual and conditioning checks found no problem with HT-4S-TEST."
+      ],
+      [
+       "HT-4S-OPERATING",
+       "Numerical health: solver checks found no problem",
+       "The solver's residual and conditioning checks found no problem with HT-4S-OPERATING."
+      ]
+     ],
+     "resultsLine": "Numerical health: solver checks found no problem"
+    },
+    "rows": {
+     "count": 160,
+     "sha256": "6473b13b2c232a1bb695c51aeb20e8816eb3d3d1d631817868ea0ab637ef636c"
+    },
+    "summaries": {
+     "count": 284,
+     "sha256": "b6db9c21e306dc3dac3d300d318cee34caf47103fd5657e1906e422439c6653c"
+    }
+   },
+   "reopened": {
+    "indicator": {
+     "header": "Numerical health: solver checks found no problem",
+     "cases": [
+      [
+       "HT-4S-TEST",
+       "Numerical health: solver checks found no problem",
+       "The solver's residual and conditioning checks found no problem with HT-4S-TEST."
+      ],
+      [
+       "HT-4S-OPERATING",
+       "Numerical health: solver checks found no problem",
+       "The solver's residual and conditioning checks found no problem with HT-4S-OPERATING."
+      ]
+     ],
+     "resultsLine": "Numerical health: solver checks found no problem"
+    },
+    "rows": {
+     "count": 160,
+     "sha256": "6473b13b2c232a1bb695c51aeb20e8816eb3d3d1d631817868ea0ab637ef636c"
+    },
+    "summaries": {
+     "count": 284,
+     "sha256": "b6db9c21e306dc3dac3d300d318cee34caf47103fd5657e1906e422439c6653c"
+    }
+   }
+  },
+  "fixtures/results/pressure_connected_mechanics_dense.json": {
+   "withModel": {
+    "indicator": {
+     "header": "Numerical health: solver checks found no problem",
+     "cases": [
+      [
+       "case:closed-pressure",
+       "Numerical health: solver checks found no problem",
+       "The solver's residual and conditioning checks found no problem with case:closed-pressure."
+      ],
+      [
+       "case:six-component-load",
+       "Numerical health: solver checks found no problem",
+       "The solver's residual and conditioning checks found no problem with case:six-component-load."
+      ]
+     ],
+     "resultsLine": "Numerical health: solver checks found no problem"
+    },
+    "rows": {
+     "count": 321,
+     "sha256": "f23a366d12c2155ff5cb7e92cd1e7c2b38f6d703ed616e11ff8b794628863517"
+    },
+    "summaries": {
+     "count": 136,
+     "sha256": "cc6d4c9887a69f2acfe2d3b25c3c9db8c7ecf37406fc828ed78bba15d5a78d6b"
+    }
+   },
+   "reopened": {
+    "indicator": {
+     "header": "Numerical health: solver checks found no problem",
+     "cases": [
+      [
+       "case:closed-pressure",
+       "Numerical health: solver checks found no problem",
+       "The solver's residual and conditioning checks found no problem with case:closed-pressure."
+      ],
+      [
+       "case:six-component-load",
+       "Numerical health: solver checks found no problem",
+       "The solver's residual and conditioning checks found no problem with case:six-component-load."
+      ]
+     ],
+     "resultsLine": "Numerical health: solver checks found no problem"
+    },
+    "rows": {
+     "count": 321,
+     "sha256": "f23a366d12c2155ff5cb7e92cd1e7c2b38f6d703ed616e11ff8b794628863517"
+    },
+    "summaries": {
+     "count": 136,
+     "sha256": "cc6d4c9887a69f2acfe2d3b25c3c9db8c7ecf37406fc828ed78bba15d5a78d6b"
+    }
+   }
+  },
+  "fixtures/results/pressure_connected_mechanics_sparse.json": {
+   "withModel": {
+    "indicator": {
+     "header": "Numerical health: solver checks found no problem",
+     "cases": [
+      [
+       "case:closed-pressure",
+       "Numerical health: solver checks found no problem",
+       "The solver's residual and conditioning checks found no problem with case:closed-pressure."
+      ],
+      [
+       "case:six-component-load",
+       "Numerical health: solver checks found no problem",
+       "The solver's residual and conditioning checks found no problem with case:six-component-load."
+      ]
+     ],
+     "resultsLine": "Numerical health: solver checks found no problem"
+    },
+    "rows": {
+     "count": 321,
+     "sha256": "f23a366d12c2155ff5cb7e92cd1e7c2b38f6d703ed616e11ff8b794628863517"
+    },
+    "summaries": {
+     "count": 136,
+     "sha256": "cc6d4c9887a69f2acfe2d3b25c3c9db8c7ecf37406fc828ed78bba15d5a78d6b"
+    }
+   },
+   "reopened": {
+    "indicator": {
+     "header": "Numerical health: solver checks found no problem",
+     "cases": [
+      [
+       "case:closed-pressure",
+       "Numerical health: solver checks found no problem",
+       "The solver's residual and conditioning checks found no problem with case:closed-pressure."
+      ],
+      [
+       "case:six-component-load",
+       "Numerical health: solver checks found no problem",
+       "The solver's residual and conditioning checks found no problem with case:six-component-load."
+      ]
+     ],
+     "resultsLine": "Numerical health: solver checks found no problem"
+    },
+    "rows": {
+     "count": 321,
+     "sha256": "f23a366d12c2155ff5cb7e92cd1e7c2b38f6d703ed616e11ff8b794628863517"
+    },
+    "summaries": {
+     "count": 136,
+     "sha256": "cc6d4c9887a69f2acfe2d3b25c3c9db8c7ecf37406fc828ed78bba15d5a78d6b"
+    }
+   }
+  },
+  "fixtures/results/pressure_connected_ui_mechanics_dense.json": {
+   "withModel": {
+    "indicator": {
+     "header": "Numerical health: solver checks found no problem",
+     "cases": [
+      [
+       "case:closed-pressure",
+       "Numerical health: solver checks found no problem",
+       "The solver's residual and conditioning checks found no problem with case:closed-pressure."
+      ],
+      [
+       "case:six-component-load",
+       "Numerical health: solver checks found no problem",
+       "The solver's residual and conditioning checks found no problem with case:six-component-load."
+      ]
+     ],
+     "resultsLine": "Numerical health: solver checks found no problem"
+    },
+    "rows": {
+     "count": 321,
+     "sha256": "f23a366d12c2155ff5cb7e92cd1e7c2b38f6d703ed616e11ff8b794628863517"
+    },
+    "summaries": {
+     "count": 136,
+     "sha256": "cc6d4c9887a69f2acfe2d3b25c3c9db8c7ecf37406fc828ed78bba15d5a78d6b"
+    }
+   },
+   "reopened": {
+    "indicator": {
+     "header": "Numerical health: solver checks found no problem",
+     "cases": [
+      [
+       "case:closed-pressure",
+       "Numerical health: solver checks found no problem",
+       "The solver's residual and conditioning checks found no problem with case:closed-pressure."
+      ],
+      [
+       "case:six-component-load",
+       "Numerical health: solver checks found no problem",
+       "The solver's residual and conditioning checks found no problem with case:six-component-load."
+      ]
+     ],
+     "resultsLine": "Numerical health: solver checks found no problem"
+    },
+    "rows": {
+     "count": 321,
+     "sha256": "f23a366d12c2155ff5cb7e92cd1e7c2b38f6d703ed616e11ff8b794628863517"
+    },
+    "summaries": {
+     "count": 136,
+     "sha256": "cc6d4c9887a69f2acfe2d3b25c3c9db8c7ecf37406fc828ed78bba15d5a78d6b"
+    }
+   }
+  },
+  "fixtures/results/pressure_connected_ui_mechanics_sparse.json": {
+   "withModel": {
+    "indicator": {
+     "header": "Numerical health: solver checks found no problem",
+     "cases": [
+      [
+       "case:closed-pressure",
+       "Numerical health: solver checks found no problem",
+       "The solver's residual and conditioning checks found no problem with case:closed-pressure."
+      ],
+      [
+       "case:six-component-load",
+       "Numerical health: solver checks found no problem",
+       "The solver's residual and conditioning checks found no problem with case:six-component-load."
+      ]
+     ],
+     "resultsLine": "Numerical health: solver checks found no problem"
+    },
+    "rows": {
+     "count": 321,
+     "sha256": "f23a366d12c2155ff5cb7e92cd1e7c2b38f6d703ed616e11ff8b794628863517"
+    },
+    "summaries": {
+     "count": 136,
+     "sha256": "cc6d4c9887a69f2acfe2d3b25c3c9db8c7ecf37406fc828ed78bba15d5a78d6b"
+    }
+   },
+   "reopened": {
+    "indicator": {
+     "header": "Numerical health: solver checks found no problem",
+     "cases": [
+      [
+       "case:closed-pressure",
+       "Numerical health: solver checks found no problem",
+       "The solver's residual and conditioning checks found no problem with case:closed-pressure."
+      ],
+      [
+       "case:six-component-load",
+       "Numerical health: solver checks found no problem",
+       "The solver's residual and conditioning checks found no problem with case:six-component-load."
+      ]
+     ],
+     "resultsLine": "Numerical health: solver checks found no problem"
+    },
+    "rows": {
+     "count": 321,
+     "sha256": "f23a366d12c2155ff5cb7e92cd1e7c2b38f6d703ed616e11ff8b794628863517"
+    },
+    "summaries": {
+     "count": 136,
+     "sha256": "cc6d4c9887a69f2acfe2d3b25c3c9db8c7ecf37406fc828ed78bba15d5a78d6b"
+    }
+   }
+  },
+  "fixtures/results/pressure_thermal_ui_mechanics_dense.json": {
+   "withModel": {
+    "indicator": {
+     "header": "Numerical health: solver checks found no problem",
+     "cases": [
+      [
+       "case:closed-pressure",
+       "Numerical health: solver checks found no problem",
+       "The solver's residual and conditioning checks found no problem with case:closed-pressure."
+      ],
+      [
+       "case:six-component-load",
+       "Numerical health: solver checks found no problem",
+       "The solver's residual and conditioning checks found no problem with case:six-component-load."
+      ]
+     ],
+     "resultsLine": "Numerical health: solver checks found no problem"
+    },
+    "rows": {
+     "count": 321,
+     "sha256": "f23a366d12c2155ff5cb7e92cd1e7c2b38f6d703ed616e11ff8b794628863517"
+    },
+    "summaries": {
+     "count": 136,
+     "sha256": "cc6d4c9887a69f2acfe2d3b25c3c9db8c7ecf37406fc828ed78bba15d5a78d6b"
+    }
+   },
+   "reopened": {
+    "indicator": {
+     "header": "Numerical health: solver checks found no problem",
+     "cases": [
+      [
+       "case:closed-pressure",
+       "Numerical health: solver checks found no problem",
+       "The solver's residual and conditioning checks found no problem with case:closed-pressure."
+      ],
+      [
+       "case:six-component-load",
+       "Numerical health: solver checks found no problem",
+       "The solver's residual and conditioning checks found no problem with case:six-component-load."
+      ]
+     ],
+     "resultsLine": "Numerical health: solver checks found no problem"
+    },
+    "rows": {
+     "count": 321,
+     "sha256": "f23a366d12c2155ff5cb7e92cd1e7c2b38f6d703ed616e11ff8b794628863517"
+    },
+    "summaries": {
+     "count": 136,
+     "sha256": "cc6d4c9887a69f2acfe2d3b25c3c9db8c7ecf37406fc828ed78bba15d5a78d6b"
+    }
+   }
+  },
+  "fixtures/results/pressure_thermal_ui_mechanics_sparse.json": {
+   "withModel": {
+    "indicator": {
+     "header": "Numerical health: solver checks found no problem",
+     "cases": [
+      [
+       "case:closed-pressure",
+       "Numerical health: solver checks found no problem",
+       "The solver's residual and conditioning checks found no problem with case:closed-pressure."
+      ],
+      [
+       "case:six-component-load",
+       "Numerical health: solver checks found no problem",
+       "The solver's residual and conditioning checks found no problem with case:six-component-load."
+      ]
+     ],
+     "resultsLine": "Numerical health: solver checks found no problem"
+    },
+    "rows": {
+     "count": 321,
+     "sha256": "f23a366d12c2155ff5cb7e92cd1e7c2b38f6d703ed616e11ff8b794628863517"
+    },
+    "summaries": {
+     "count": 136,
+     "sha256": "cc6d4c9887a69f2acfe2d3b25c3c9db8c7ecf37406fc828ed78bba15d5a78d6b"
+    }
+   },
+   "reopened": {
+    "indicator": {
+     "header": "Numerical health: solver checks found no problem",
+     "cases": [
+      [
+       "case:closed-pressure",
+       "Numerical health: solver checks found no problem",
+       "The solver's residual and conditioning checks found no problem with case:closed-pressure."
+      ],
+      [
+       "case:six-component-load",
+       "Numerical health: solver checks found no problem",
+       "The solver's residual and conditioning checks found no problem with case:six-component-load."
+      ]
+     ],
+     "resultsLine": "Numerical health: solver checks found no problem"
+    },
+    "rows": {
+     "count": 321,
+     "sha256": "f23a366d12c2155ff5cb7e92cd1e7c2b38f6d703ed616e11ff8b794628863517"
+    },
+    "summaries": {
+     "count": 136,
+     "sha256": "cc6d4c9887a69f2acfe2d3b25c3c9db8c7ecf37406fc828ed78bba15d5a78d6b"
+    }
+   }
+  },
+  "fixtures/results/pressure_u4b_arc_sparse.json": {
+   "withModel": {
+    "indicator": {
+     "header": "Numerical health: solver checks found no problem",
+     "cases": [
+      [
+       "case:u4b",
+       "Numerical health: solver checks found no problem",
+       "The solver's residual and conditioning checks found no problem with case:u4b."
+      ]
+     ],
+     "resultsLine": "Numerical health: solver checks found no problem"
+    },
+    "rows": {
+     "count": 185,
+     "sha256": "e7b7ace45907634bbef4e4ef9c56ec0f13f1c661c092a4a2402df9a8f445a5bf"
+    },
+    "summaries": {
+     "count": 132,
+     "sha256": "740561446a5a42f72986ae17237a807437ea74bc124ea5b134ddb3b427554448"
+    }
+   },
+   "reopened": {
+    "indicator": {
+     "header": "Numerical health: solver checks found no problem",
+     "cases": [
+      [
+       "case:u4b",
+       "Numerical health: solver checks found no problem",
+       "The solver's residual and conditioning checks found no problem with case:u4b."
+      ]
+     ],
+     "resultsLine": "Numerical health: solver checks found no problem"
+    },
+    "rows": {
+     "count": 185,
+     "sha256": "e7b7ace45907634bbef4e4ef9c56ec0f13f1c661c092a4a2402df9a8f445a5bf"
+    },
+    "summaries": {
+     "count": 132,
+     "sha256": "740561446a5a42f72986ae17237a807437ea74bc124ea5b134ddb3b427554448"
+    }
+   }
+  },
+  "fixtures/results/preview_physics_connected_dense.json": {
+   "withModel": {
+    "indicator": {
+     "header": "Numerical health: solver checks found no problem",
+     "cases": [
+      [
+       "case:six-component-load",
+       "Numerical health: solver checks found no problem",
+       "The solver's residual and conditioning checks found no problem with case:six-component-load."
+      ]
+     ],
+     "resultsLine": "Numerical health: solver checks found no problem"
+    },
+    "rows": {
+     "count": 53,
+     "sha256": "f861d046c7d45918805fb9981e1166d39b7b6547ee7d362a6f4f3f204374b38d"
+    },
+    "summaries": {
+     "count": 108,
+     "sha256": "a5c772563b46de5939dac8a1b5bd84fa23dd12c38cb320251ad7d17a5187a96c"
+    }
+   },
+   "reopened": {
+    "indicator": {
+     "header": "Numerical health: solver checks found no problem",
+     "cases": [
+      [
+       "case:six-component-load",
+       "Numerical health: solver checks found no problem",
+       "The solver's residual and conditioning checks found no problem with case:six-component-load."
+      ]
+     ],
+     "resultsLine": "Numerical health: solver checks found no problem"
+    },
+    "rows": {
+     "count": 53,
+     "sha256": "f861d046c7d45918805fb9981e1166d39b7b6547ee7d362a6f4f3f204374b38d"
+    },
+    "summaries": {
+     "count": 108,
+     "sha256": "a5c772563b46de5939dac8a1b5bd84fa23dd12c38cb320251ad7d17a5187a96c"
+    }
+   }
+  },
+  "fixtures/results/preview_physics_connected_sparse.json": {
+   "withModel": {
+    "indicator": {
+     "header": "Numerical health: solver checks found no problem",
+     "cases": [
+      [
+       "case:six-component-load",
+       "Numerical health: solver checks found no problem",
+       "The solver's residual and conditioning checks found no problem with case:six-component-load."
+      ]
+     ],
+     "resultsLine": "Numerical health: solver checks found no problem"
+    },
+    "rows": {
+     "count": 53,
+     "sha256": "f861d046c7d45918805fb9981e1166d39b7b6547ee7d362a6f4f3f204374b38d"
+    },
+    "summaries": {
+     "count": 108,
+     "sha256": "a5c772563b46de5939dac8a1b5bd84fa23dd12c38cb320251ad7d17a5187a96c"
+    }
+   },
+   "reopened": {
+    "indicator": {
+     "header": "Numerical health: solver checks found no problem",
+     "cases": [
+      [
+       "case:six-component-load",
+       "Numerical health: solver checks found no problem",
+       "The solver's residual and conditioning checks found no problem with case:six-component-load."
+      ]
+     ],
+     "resultsLine": "Numerical health: solver checks found no problem"
+    },
+    "rows": {
+     "count": 53,
+     "sha256": "f861d046c7d45918805fb9981e1166d39b7b6547ee7d362a6f4f3f204374b38d"
+    },
+    "summaries": {
+     "count": 108,
+     "sha256": "a5c772563b46de5939dac8a1b5bd84fa23dd12c38cb320251ad7d17a5187a96c"
+    }
+   }
+  },
+  "fixtures/results/preview_physics_invented_dense.json": {
+   "withModel": {
+    "indicator": {
+     "header": "Numerical health: solver checks found no problem",
+     "cases": [
+      [
+       "load:L-100",
+       "Numerical health: solver checks found no problem",
+       "The solver's residual and conditioning checks found no problem with load:L-100."
+      ],
+      [
+       "load:L-200",
+       "Numerical health: solver checks found no problem",
+       "The solver's residual and conditioning checks found no problem with load:L-200."
+      ]
+     ],
+     "resultsLine": "Numerical health: solver checks found no problem"
+    },
+    "rows": {
+     "count": 209,
+     "sha256": "1478d4c5910069cb0d132a766dfa9c9eda5d866f2a561ce77be27ab559fd2397"
+    },
+    "summaries": {
+     "count": 340,
+     "sha256": "76c7a9f95779a15705611169521440b5a229f765a4877dff6782df40ed8c6e69"
+    }
+   },
+   "reopened": {
+    "indicator": {
+     "header": "Numerical health: solver checks found no problem",
+     "cases": [
+      [
+       "load:L-100",
+       "Numerical health: solver checks found no problem",
+       "The solver's residual and conditioning checks found no problem with load:L-100."
+      ],
+      [
+       "load:L-200",
+       "Numerical health: solver checks found no problem",
+       "The solver's residual and conditioning checks found no problem with load:L-200."
+      ]
+     ],
+     "resultsLine": "Numerical health: solver checks found no problem"
+    },
+    "rows": {
+     "count": 209,
+     "sha256": "1478d4c5910069cb0d132a766dfa9c9eda5d866f2a561ce77be27ab559fd2397"
+    },
+    "summaries": {
+     "count": 340,
+     "sha256": "76c7a9f95779a15705611169521440b5a229f765a4877dff6782df40ed8c6e69"
+    }
+   }
+  },
+  "fixtures/results/preview_physics_invented_sparse.json": {
+   "withModel": {
+    "indicator": {
+     "header": "Numerical health: solver checks found no problem",
+     "cases": [
+      [
+       "load:L-100",
+       "Numerical health: solver checks found no problem",
+       "The solver's residual and conditioning checks found no problem with load:L-100."
+      ],
+      [
+       "load:L-200",
+       "Numerical health: solver checks found no problem",
+       "The solver's residual and conditioning checks found no problem with load:L-200."
+      ]
+     ],
+     "resultsLine": "Numerical health: solver checks found no problem"
+    },
+    "rows": {
+     "count": 209,
+     "sha256": "1478d4c5910069cb0d132a766dfa9c9eda5d866f2a561ce77be27ab559fd2397"
+    },
+    "summaries": {
+     "count": 340,
+     "sha256": "76c7a9f95779a15705611169521440b5a229f765a4877dff6782df40ed8c6e69"
+    }
+   },
+   "reopened": {
+    "indicator": {
+     "header": "Numerical health: solver checks found no problem",
+     "cases": [
+      [
+       "load:L-100",
+       "Numerical health: solver checks found no problem",
+       "The solver's residual and conditioning checks found no problem with load:L-100."
+      ],
+      [
+       "load:L-200",
+       "Numerical health: solver checks found no problem",
+       "The solver's residual and conditioning checks found no problem with load:L-200."
+      ]
+     ],
+     "resultsLine": "Numerical health: solver checks found no problem"
+    },
+    "rows": {
+     "count": 209,
+     "sha256": "1478d4c5910069cb0d132a766dfa9c9eda5d866f2a561ce77be27ab559fd2397"
+    },
+    "summaries": {
+     "count": 340,
+     "sha256": "76c7a9f95779a15705611169521440b5a229f765a4877dff6782df40ed8c6e69"
+    }
+   }
+  },
+  "fixtures/results/preview_physics_range_envelope_sparse.json": {
+   "withModel": {
+    "indicator": {
+     "header": "Numerical health: solver checks found no problem",
+     "cases": [
+      [
+       "load:L-100",
+       "Numerical health: solver checks found no problem",
+       "The solver's residual and conditioning checks found no problem with load:L-100."
+      ],
+      [
+       "load:L-200",
+       "Numerical health: solver checks found no problem",
+       "The solver's residual and conditioning checks found no problem with load:L-200."
+      ]
+     ],
+     "resultsLine": "Numerical health: solver checks found no problem"
+    },
+    "rows": {
+     "count": 294,
+     "sha256": "58f91c93974a51972155d9b239b0b14f261a100c7de4df04b1d1a132081d5298"
+    },
+    "summaries": {
+     "count": 452,
+     "sha256": "2462860b034b6b31153fd5101321692f4444deb55ed85c230cfea23256364b91"
+    }
+   },
+   "reopened": {
+    "indicator": {
+     "header": "Numerical health: solver checks found no problem",
+     "cases": [
+      [
+       "load:L-100",
+       "Numerical health: solver checks found no problem",
+       "The solver's residual and conditioning checks found no problem with load:L-100."
+      ],
+      [
+       "load:L-200",
+       "Numerical health: solver checks found no problem",
+       "The solver's residual and conditioning checks found no problem with load:L-200."
+      ]
+     ],
+     "resultsLine": "Numerical health: solver checks found no problem"
+    },
+    "rows": {
+     "count": 294,
+     "sha256": "58f91c93974a51972155d9b239b0b14f261a100c7de4df04b1d1a132081d5298"
+    },
+    "summaries": {
+     "count": 452,
+     "sha256": "2462860b034b6b31153fd5101321692f4444deb55ed85c230cfea23256364b91"
+    }
+   }
+  },
+  "fixtures/results/preview_physics_timoshenko_arc_sparse.json": {
+   "withModel": {
+    "indicator": {
+     "header": "Numerical health: solver checks found no problem",
+     "cases": [
+      [
+       "case:tip",
+       "Numerical health: solver checks found no problem",
+       "The solver's residual and conditioning checks found no problem with case:tip."
+      ],
+      [
+       "case:uniform_z",
+       "Numerical health: solver checks found no problem",
+       "The solver's residual and conditioning checks found no problem with case:uniform_z."
+      ]
+     ],
+     "resultsLine": "Numerical health: solver checks found no problem"
+    },
+    "rows": {
+     "count": 327,
+     "sha256": "7556f1eb5c06fa207816c8a5bf4923628b1473e7a6d52735a885cb6e03047a1e"
+    },
+    "summaries": {
+     "count": 160,
+     "sha256": "13f542091e76e0e75e7467d631fa2bb17b1a15c150559deec9d4d93afd5bfbf2"
+    }
+   },
+   "reopened": {
+    "indicator": {
+     "header": "Numerical health: solver checks found no problem",
+     "cases": [
+      [
+       "case:tip",
+       "Numerical health: solver checks found no problem",
+       "The solver's residual and conditioning checks found no problem with case:tip."
+      ],
+      [
+       "case:uniform_z",
+       "Numerical health: solver checks found no problem",
+       "The solver's residual and conditioning checks found no problem with case:uniform_z."
+      ]
+     ],
+     "resultsLine": "Numerical health: solver checks found no problem"
+    },
+    "rows": {
+     "count": 327,
+     "sha256": "7556f1eb5c06fa207816c8a5bf4923628b1473e7a6d52735a885cb6e03047a1e"
+    },
+    "summaries": {
+     "count": 160,
+     "sha256": "13f542091e76e0e75e7467d631fa2bb17b1a15c150559deec9d4d93afd5bfbf2"
+    }
+   }
+  },
+  "fixtures/results/preview_physics_timoshenko_sensitive_torsion_sparse.json": {
+   "withModel": {
+    "indicator": {
+     "header": "Numerical health: 1 sensitive",
+     "cases": [
+      [
+       "case",
+       "Numerical health: sensitive",
+       "The solver's checks flagged case as numerically sensitive. Its values are kept for inspection. The scaled stiffness is poorly conditioned. Solving the unchanged model again in the same solver mode gives the same result. A very short or very stiff element next to flexible ones, stiffnesses that differ by many orders of magnitude, or a weakly restrained direction are common causes."
+      ]
+     ],
+     "resultsLine": "Numerical health: sensitive"
+    },
+    "rows": {
+     "count": 73,
+     "sha256": "afc11d16a82e95be4da6da2419be48123bff7b400ac89b2f50cbdd50c6f1fe97"
+    },
+    "summaries": {
+     "count": 122,
+     "sha256": "e0f468c46914a0e12d8ea4dc08289a3976df270d7e587083c9869ed6b2a28b4c"
+    }
+   },
+   "reopened": {
+    "indicator": {
+     "header": "Numerical health: 1 sensitive",
+     "cases": [
+      [
+       "case",
+       "Numerical health: sensitive",
+       "The solver's checks flagged case as numerically sensitive. Its values are kept for inspection. The scaled stiffness is poorly conditioned. Solving the unchanged model again in the same solver mode gives the same result. A very short or very stiff element next to flexible ones, stiffnesses that differ by many orders of magnitude, or a weakly restrained direction are common causes."
+      ]
+     ],
+     "resultsLine": "Numerical health: sensitive"
+    },
+    "rows": {
+     "count": 73,
+     "sha256": "afc11d16a82e95be4da6da2419be48123bff7b400ac89b2f50cbdd50c6f1fe97"
+    },
+    "summaries": {
+     "count": 122,
+     "sha256": "e0f468c46914a0e12d8ea4dc08289a3976df270d7e587083c9869ed6b2a28b4c"
+    }
+   }
+  },
+  "fixtures/results/preview_physics_timoshenko_straight_sparse.json": {
+   "withModel": {
+    "indicator": {
+     "header": "Numerical health: solver checks found no problem",
+     "cases": [
+      [
+       "case:tip_y",
+       "Numerical health: solver checks found no problem",
+       "The solver's residual and conditioning checks found no problem with case:tip_y."
+      ],
+      [
+       "case:tip_y_reversed",
+       "Numerical health: solver checks found no problem",
+       "The solver's residual and conditioning checks found no problem with case:tip_y_reversed."
+      ],
+      [
+       "case:tip_z",
+       "Numerical health: solver checks found no problem",
+       "The solver's residual and conditioning checks found no problem with case:tip_z."
+      ],
+      [
+       "case:tip_couple_z",
+       "Numerical health: solver checks found no problem",
+       "The solver's residual and conditioning checks found no problem with case:tip_couple_z."
+      ]
+     ],
+     "resultsLine": "Numerical health: solver checks found no problem"
+    },
+    "rows": {
+     "count": 260,
+     "sha256": "d03ebe871269738f592d024e73a5b48a21038281ae2abf2c6ac98bd4f0fb3f14"
+    },
+    "summaries": {
+     "count": 192,
+     "sha256": "a693285a1a549eae491c702f9c7af2384b8e3005592c3520fc26de82c08fd0a2"
+    }
+   },
+   "reopened": {
+    "indicator": {
+     "header": "Numerical health: solver checks found no problem",
+     "cases": [
+      [
+       "case:tip_y",
+       "Numerical health: solver checks found no problem",
+       "The solver's residual and conditioning checks found no problem with case:tip_y."
+      ],
+      [
+       "case:tip_y_reversed",
+       "Numerical health: solver checks found no problem",
+       "The solver's residual and conditioning checks found no problem with case:tip_y_reversed."
+      ],
+      [
+       "case:tip_z",
+       "Numerical health: solver checks found no problem",
+       "The solver's residual and conditioning checks found no problem with case:tip_z."
+      ],
+      [
+       "case:tip_couple_z",
+       "Numerical health: solver checks found no problem",
+       "The solver's residual and conditioning checks found no problem with case:tip_couple_z."
+      ]
+     ],
+     "resultsLine": "Numerical health: solver checks found no problem"
+    },
+    "rows": {
+     "count": 260,
+     "sha256": "d03ebe871269738f592d024e73a5b48a21038281ae2abf2c6ac98bd4f0fb3f14"
+    },
+    "summaries": {
+     "count": 192,
+     "sha256": "a693285a1a549eae491c702f9c7af2384b8e3005592c3520fc26de82c08fd0a2"
+    }
+   }
+  },
+  "fixtures/results/preview_physics_u4b_arc_sparse.json": {
+   "withModel": {
+    "indicator": {
+     "header": "Numerical health: solver checks found no problem",
+     "cases": [
+      [
+       "case:u4b",
+       "Numerical health: solver checks found no problem",
+       "The solver's residual and conditioning checks found no problem with case:u4b."
+      ]
+     ],
+     "resultsLine": "Numerical health: solver checks found no problem"
+    },
+    "rows": {
+     "count": 53,
+     "sha256": "cd71a4ef17319aeb209471d17142a0c5928e0d9b6653db690caeb4866e0052b2"
+    },
+    "summaries": {
+     "count": 156,
+     "sha256": "f1f3e9ffe1dea30df29fe0d8b873fedd9cc33719536951d76a39064519f43420"
+    }
+   },
+   "reopened": {
+    "indicator": {
+     "header": "Numerical health: solver checks found no problem",
+     "cases": [
+      [
+       "case:u4b",
+       "Numerical health: solver checks found no problem",
+       "The solver's residual and conditioning checks found no problem with case:u4b."
+      ]
+     ],
+     "resultsLine": "Numerical health: solver checks found no problem"
+    },
+    "rows": {
+     "count": 53,
+     "sha256": "cd71a4ef17319aeb209471d17142a0c5928e0d9b6653db690caeb4866e0052b2"
+    },
+    "summaries": {
+     "count": 156,
+     "sha256": "f1f3e9ffe1dea30df29fe0d8b873fedd9cc33719536951d76a39064519f43420"
+    }
+   }
+  },
+  "fixtures/results/preview_physics_unicode_ids_sparse.json": {
+   "withModel": {
+    "indicator": {
+     "header": "Numerical health: solver checks found no problem",
+     "cases": [
+      [
+       "load:é",
+       "Numerical health: solver checks found no problem",
+       "The solver's residual and conditioning checks found no problem with load:é."
+      ],
+      [
+       "load:𝔫",
+       "Numerical health: solver checks found no problem",
+       "The solver's residual and conditioning checks found no problem with load:𝔫."
+      ]
+     ],
+     "resultsLine": "Numerical health: solver checks found no problem"
+    },
+    "rows": {
+     "count": 343,
+     "sha256": "ff9721eb9ad95e53868bb496cedbf2e3c6b1d2486d61b7a2fadc0e8ef44b2ec0"
+    },
+    "summaries": {
+     "count": 218,
+     "sha256": "dd186417ae05fa46bb67e5ad1817ce6c7546454c5f29bc046b5d6cba6b458df7"
+    }
+   },
+   "reopened": {
+    "indicator": {
+     "header": "Numerical health: solver checks found no problem",
+     "cases": [
+      [
+       "load:é",
+       "Numerical health: solver checks found no problem",
+       "The solver's residual and conditioning checks found no problem with load:é."
+      ],
+      [
+       "load:𝔫",
+       "Numerical health: solver checks found no problem",
+       "The solver's residual and conditioning checks found no problem with load:𝔫."
+      ]
+     ],
+     "resultsLine": "Numerical health: solver checks found no problem"
+    },
+    "rows": {
+     "count": 343,
+     "sha256": "ff9721eb9ad95e53868bb496cedbf2e3c6b1d2486d61b7a2fadc0e8ef44b2ec0"
+    },
+    "summaries": {
+     "count": 218,
+     "sha256": "dd186417ae05fa46bb67e5ad1817ce6c7546454c5f29bc046b5d6cba6b458df7"
+    }
+   }
+  }
+ }
+}

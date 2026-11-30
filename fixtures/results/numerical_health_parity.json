@@ -216,10 +216,8 @@
     },
     {
       "document": "fixtures/persistence/recorded_pre_rt_a5_1b_pf/preview_physics_timoshenko_1/preview_physics_timoshenko_straight_sparse.json",
-      "eligible": false,
-      "findings": [
-        "SOURCE_PREVIEW_PHYSICS_SHEAR_MODEL_IDENTITY: the result's semantic contract is not the one the model's shear model selects (openpipestress.result_semantics/0.3.0/preview-physics-2)"
-      ],
+      "eligible": true,
+      "findings": [],
       "health": {
         "cases": [
           {
@@ -297,10 +295,8 @@
     },
     {
       "document": "fixtures/persistence/recorded_pre_rt_a5_mf_pf/preview_physics_timoshenko_1/preview_physics_timoshenko_straight_sparse.json",
-      "eligible": false,
-      "findings": [
-        "SOURCE_PREVIEW_PHYSICS_SHEAR_MODEL_IDENTITY: the result's semantic contract is not the one the model's shear model selects (openpipestress.result_semantics/0.3.0/preview-physics-2)"
-      ],
+      "eligible": true,
+      "findings": [],
       "health": {
         "cases": [
           {
@@ -1008,10 +1004,8 @@
     },
     {
       "document": "fixtures/results/hydrostatic_test_journey-sparse_interactive.raw.json",
-      "eligible": false,
-      "findings": [
-        "SOURCE_PHYSICS_MODEL_TEST_CONDITION"
-      ],
+      "eligible": true,
+      "findings": [],
       "health": {
         "cases": [
           {
@@ -1033,10 +1027,8 @@
     },
     {
       "document": "fixtures/results/hydrostatic_test_load_state_twin-sparse_interactive.raw.json",
-      "eligible": false,
-      "findings": [
-        "SOURCE_PHYSICS_MODEL_TEST_CONDITION"
-      ],
+      "eligible": true,
+      "findings": [],
       "health": {
         "cases": [
           {
@@ -1510,7 +1502,6 @@
       "document": "fixtures/results/preview_physics_timoshenko_sensitive_torsion_sparse.json",
       "eligible": false,
       "findings": [
-        "SOURCE_PREVIEW_PHYSICS_SHEAR_MODEL_IDENTITY: the result's semantic contract is not the one the model's shear model selects (openpipestress.result_semantics/0.3.0/preview-physics-2)",
         "NUMERICAL_INTEGRITY_NOT_QUALIFIED",
         "NUMERICAL_CASE_EVIDENCE_INCOMPLETE"
       ],
@@ -1536,15 +1527,13 @@
         ],
         "combinations": [],
         "route": "generic",
-        "verdict_only": false
+        "verdict_only": true
       }
     },
     {
       "document": "fixtures/results/preview_physics_timoshenko_straight_sparse.json",
-      "eligible": false,
-      "findings": [
-        "SOURCE_PREVIEW_PHYSICS_SHEAR_MODEL_IDENTITY: the result's semantic contract is not the one the model's shear model selects (openpipestress.result_semantics/0.3.0/preview-physics-2)"
-      ],
+      "eligible": true,
+      "findings": [],
       "health": {
         "cases": [
           {

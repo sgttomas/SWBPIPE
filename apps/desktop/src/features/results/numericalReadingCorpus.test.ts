@@ -17,7 +17,7 @@ import { readerDispatch, recordedReaderDispatch, rememberReceivedText } from "./
 import { numericalResultStanding, recordedResultStanding } from "./resultStanding";
 
 const ROOT = resolve(__dirname, "../../../../..");
-type Entry = { result: string; contract: string; model: { path: string; pointer: string } | null };
+type Entry = { result: string; contract: string; model: { path: string; pointer: string } | null; set?: Record<string, unknown> };
 const CORPUS = JSON.parse(readFileSync(resolve(ROOT, "fixtures/results/numerical_reading_corpus.json"), "utf8")) as { documents: Entry[]; recorded_bindings: { id: string; sha256: string }[] };
 const ORDINARY = new Set(["preview-physics-2", "preview-physics-timoshenko-1", "pressure-3"]);
 
@@ -31,9 +31,9 @@ function document(path: string): MechanicsResult {
   rememberReceivedText(result, text);
   return result;
 }
-/** Its model: the committed one, or one naming exactly its own load cases. */
+/** Its model: the committed one with the members its `set` names, or one naming exactly its own load cases. */
 function corpusModel(entry: Entry, result: MechanicsResult): PreviewModel {
-  if (entry.model) return pointer(JSON.parse(readFileSync(resolve(ROOT, entry.model.path), "utf8")), entry.model.pointer) as PreviewModel;
+  if (entry.model) return { ...pointer(JSON.parse(readFileSync(resolve(ROOT, entry.model.path), "utf8")), entry.model.pointer) as object, ...entry.set } as PreviewModel;
   return { load_cases: (result.numerical_quality?.cases ?? []).map((c) => ({ id: c.basis_ref.ref_id })) } as unknown as PreviewModel;
 }
 const beyond = (without: readonly string[], withModel: readonly string[]) => [...new Set(without.filter((f) => !withModel.includes(f)))].sort();
