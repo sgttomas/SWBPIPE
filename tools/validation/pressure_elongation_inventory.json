@@ -28,11 +28,11 @@
    ".json",
    ".jsonl"
   ],
-  "files": 575,
+  "files": 579,
   "claimed_by": {
    "group": 147,
    "in_code": 71,
-   "exemption": 357
+   "exemption": 361
   }
  },
  "counts": {
@@ -12176,6 +12176,7 @@
     "core/product_physics/tests/shared_dof_soundness.rs",
     "core/product_physics/tests/shared_dof_supports_family.rs",
     "core/product_physics/tests/shared_dof_supports_references.rs",
+    "core/product_physics/tests/shared_dof_walk.rs",
     "core/product_physics/tests/silent_zero_guard_runtime.rs",
     "core/product_physics/tests/stress_maximum_coverage.rs",
     "core/product_physics/tests/support_reactions_runtime.rs",
@@ -12215,6 +12216,7 @@
     "core/product_physics/tests/shared_dof_soundness.rs",
     "core/product_physics/tests/shared_dof_supports_family.rs",
     "core/product_physics/tests/shared_dof_supports_references.rs",
+    "core/product_physics/tests/shared_dof_walk.rs",
     "core/product_physics/tests/silent_zero_guard_runtime.rs",
     "core/product_physics/tests/stress_maximum_coverage.rs",
     "core/product_physics/tests/support_reactions_runtime.rs",
@@ -12541,7 +12543,10 @@
     "validation/references/t4_i12/u3_reference_cases.json",
     "validation/references/t4_u8/requests/LOAD-STATE-PER-CASE-NU-*.request.json",
     "validation/references/t4_u8/requests/S-*.request.json",
-    "fixtures/model_operations/condition_set_contract_corpus.json"
+    "fixtures/model_operations/condition_set_contract_corpus.json",
+    "core/product_physics/tests/fixtures/shared_dof_reviews/lone_shoe_beside_stiff_stub_exact.json",
+    "core/product_physics/tests/fixtures/shared_dof_reviews/small_shoe_beside_open_gap_exact.json",
+    "core/product_physics/tests/fixtures/shared_dof_reviews/two_open_gaps_exact.json"
    ],
    "files": [
     "core/product_physics/src/source_recovery/j7_i12_request.json",
@@ -12549,6 +12554,9 @@
     "core/product_physics/tests/fixtures/pre04_failure_unification/pexact_a_r1e-08_zero_timo.request.json",
     "core/product_physics/tests/fixtures/rf_source_method/order_four_sensitive.request.json",
     "core/product_physics/tests/fixtures/rt_a3_nonlinear/b1_loaded_inactive_reaction.json",
+    "core/product_physics/tests/fixtures/shared_dof_reviews/lone_shoe_beside_stiff_stub_exact.json",
+    "core/product_physics/tests/fixtures/shared_dof_reviews/small_shoe_beside_open_gap_exact.json",
+    "core/product_physics/tests/fixtures/shared_dof_reviews/two_open_gaps_exact.json",
     "core/product_physics/tests/fixtures/silent_zero/load_state_prestressed_connector_unlisted.request.json",
     "core/product_physics/tests/fixtures/silent_zero/stress_free_connector_empty.request.json",
     "core/reporting/result_export/tests/fixtures/generated_identities.json",

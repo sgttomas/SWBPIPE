@@ -467,7 +467,7 @@ fn a_spring_carrying_force_beside_the_group_is_part_of_the_structure() {
 /// A review model committed under `tests/fixtures/shared_dof_reviews` (ids and numbers as the
 /// reviews entered them; provenance neutral).
 fn review_model(name: &str) -> Value {
-    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/shared_dof_reviews").join(name);
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("tests/fixtures/shared_dof_reviews/{name}"));
     serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap()
 }
 

@@ -1874,6 +1874,7 @@
     "core/product_physics/tests/shared_dof_soundness.rs",
     "core/product_physics/tests/shared_dof_supports_family.rs",
     "core/product_physics/tests/shared_dof_supports_references.rs",
+    "core/product_physics/tests/shared_dof_walk.rs",
     "core/product_physics/tests/silent_zero_guard_runtime.rs",
     "core/product_physics/tests/stress_maximum_coverage.rs",
     "core/product_physics/tests/support_reactions_runtime.rs",
@@ -2048,7 +2049,10 @@
     "validation/references/t4_i12/u3_reference_cases.json",
     "validation/references/t4_u8/requests/LOAD-STATE-PER-CASE-NU-*.request.json",
     "validation/references/t4_u8/requests/S-*.request.json",
-    "fixtures/model_operations/condition_set_contract_corpus.json"
+    "fixtures/model_operations/condition_set_contract_corpus.json",
+    "core/product_physics/tests/fixtures/shared_dof_reviews/lone_shoe_beside_stiff_stub_exact.json",
+    "core/product_physics/tests/fixtures/shared_dof_reviews/small_shoe_beside_open_gap_exact.json",
+    "core/product_physics/tests/fixtures/shared_dof_reviews/two_open_gaps_exact.json"
    ]
   },
   {
