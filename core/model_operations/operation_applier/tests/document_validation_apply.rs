@@ -191,3 +191,115 @@ fn every_slot_document_survives_an_operation_and_its_undo() {
     assert_eq!(outcome["applied_model"], model);
     assert_eq!(outcome["applied_model_backend_hash"], json!(original_hash));
 }
+
+// ---- entity ids carry no surrounding white space --------------------------
+
+fn id_refusal(outcome: &OperationOutcome) -> Option<&str> {
+    outcome
+        .diagnostics
+        .iter()
+        .find(|item| item.code == "MODEL-ID-SURROUNDING-WHITESPACE")
+        .inspect(|item| assert_eq!(item.severity, "blocking"))
+        .map(|item| item.message.as_str())
+}
+
+#[track_caller]
+fn refused_for_padded_id(outcome: &OperationOutcome, at: &str) {
+    assert!(outcome.applied_model.is_none(), "{:?}", codes(outcome));
+    assert!(outcome.applied_model_backend_hash.is_none());
+    assert_eq!(outcome.validation.application_status, "blocked");
+    assert_eq!(outcome.validation.schema_validation, "blocked");
+    let message = id_refusal(outcome).unwrap_or_else(|| panic!("named refusal; found {:?}", codes(outcome)));
+    assert!(message.contains(&format!("(at {at})")), "{message}");
+}
+
+fn add_load(target_node: &str) -> Value {
+    let record = json!({"id": "load:L-1-ALT", "category": "concentrated_force", "target": {"type": "node", "node": target_node},
+        "direction": "global_z", "magnitude": {"value": 714.125, "unit": "N"}, "dimension": "force", "provenance": "invented_example"});
+    let mut op = intent("add-load", "create", "Load", "load:L-1", "create_primitive_load", "primitive_loads", "not_present", &canonical_json(&record));
+    op["change"]["unit"] = json!("N");
+    op["change"]["dimension"] = json!("force");
+    op
+}
+
+fn add_term(load_case: &str, factor: f64) -> Value {
+    let term = json!({"load_case": load_case, "factor": factor});
+    intent("add-term", "create", "Combination", "combination:C-OP", "create_combination_term", "terms.0", "not_present", &canonical_json(&term))
+}
+
+/// The reproduced Add load: a node `node:N-2 ` beside `node:N-2`. Without the
+/// rule the applier trims the target and stores the force on the other node;
+/// with it, the document is refused, and so is every operation on it, singly
+/// or in a batch.
+#[test]
+fn add_load_on_a_padded_node_twin_is_refused() {
+    let mut model = every_slot();
+    model["nodes"].as_array_mut().unwrap().push(json!({"id": "node:N-2 ", "label": "Invented alternate target",
+        "position": {"x": 9.0, "y": 0.0, "z": 0.0}, "provenance": "invented_example"}));
+    let admission = open_pipe_stress_operation_applier::validate_model_document(&model);
+    assert!(admission.iter().any(|item| item.code == "MODEL-ID-SURROUNDING-WHITESPACE" && item.path == "nodes[3].id" && item.is_blocking()));
+
+    refused_for_padded_id(&apply_operation(&model, &add_load("node:N-2 "), None), "nodes[3].id");
+    refused_for_padded_id(&apply_operation(&model, &add_load("node:N-2"), None), "nodes[3].id");
+    let batch = json!({"batch_id": "batch:padded", "operations": [add_load("node:N-2 ")]});
+    let outcome = apply_operation_batch(&model, &batch, Some(&claim(&model)));
+    assert!(outcome["applied_model"].is_null());
+    assert!(outcome["diagnostics"].as_array().unwrap().iter().any(|item| item["code"] == json!("MODEL-ID-SURROUNDING-WHITESPACE")));
+
+    // The same operation on the document without the twin applies as before.
+    let clean = every_slot();
+    let outcome = apply_operation(&clean, &add_load("node:N-2"), None);
+    assert_eq!(outcome.validation.application_status, "applied_to_session_model", "{:?}", codes(&outcome));
+}
+
+/// The reproduced Add term: a load case `load:L-1 ` beside `load:L-1`.
+/// Without the rule the padded operand is trimmed into a duplicate of the
+/// unpadded one; with it, the document and the operation are refused.
+#[test]
+fn add_term_on_a_padded_load_case_twin_is_refused() {
+    let mut model = every_slot();
+    model["load_cases"].as_array_mut().unwrap().push(json!({"id": "load:L-1 ", "label": "Invented distinct operand",
+        "kind": "primitive_user_load", "status": "preview_only", "provenance": "invented_example", "primitive_loads": []}));
+    refused_for_padded_id(&apply_operation(&model, &add_term("load:L-1 ", 7.125), None), "load_cases[3].id");
+
+    let clean = every_slot();
+    let outcome = apply_operation(&clean, &add_term("load:L-1", 7.125), None);
+    assert_eq!(outcome.validation.application_status, "applied_to_session_model", "{:?}", codes(&outcome));
+}
+
+/// An operation that would write a record with a padded id never stores it.
+/// A family that copies the record as written (a material's temperature
+/// points) is refused by the rule at the record's path; the same table without
+/// the padding applies. Families with their own id handling keep it: a line's
+/// id is refused by the line family's pattern, and a primitive load's payload
+/// id is written as the trim of what it names.
+#[test]
+fn a_write_with_a_padded_id_never_stores_it() {
+    let model = every_slot();
+
+    let padded = apply_operation(&model, &temperature_points("point:T-20 "), None);
+    refused_for_padded_id(&padded, "materials[0].temperature_points[0].id");
+    let message = id_refusal(&padded).unwrap();
+    assert!(message.contains("\"point:T-20 \""), "{message}");
+    let clean = apply_operation(&model, &temperature_points("point:T-20"), None);
+    assert_eq!(clean.validation.application_status, "applied_to_session_model", "{:?}", codes(&clean));
+
+    let line = apply_operation(&model, &create_line("line:L-300 ", &["pipe:P-2"]), None);
+    assert!(line.applied_model.is_none());
+    assert_eq!(codes(&line), vec![("OP-DATA-ID-INVALID", "blocking")]);
+
+    let record = json!({"id": "load:L-1-PAD ", "category": "concentrated_force", "target": {"type": "node", "node": "node:N-2"},
+        "direction": "global_z", "magnitude": {"value": 1.0, "unit": "N"}, "dimension": "force", "provenance": "invented_example"});
+    let mut op = intent("pad", "create", "Load", "load:L-1", "create_primitive_load", "primitive_loads", "not_present", &canonical_json(&record));
+    op["change"]["unit"] = json!("N");
+    op["change"]["dimension"] = json!("force");
+    let load = apply_operation(&model, &op, None);
+    let applied = load.applied_model.expect("applied");
+    assert_eq!(applied["load_cases"][0]["primitive_loads"][1]["id"], json!("load:L-1-PAD"));
+}
+
+fn temperature_points(id: &str) -> Value {
+    let points = json!([{"id": id, "temperature": {"value": 20, "unit": "degC"}, "elastic_modulus": {"value": 200, "unit": "GPa"},
+        "poisson_ratio": {"value": 0.3, "unit": "1"}, "provenance": "invented_example"}]);
+    intent("points", "modify", "Material", "material:steel", "set_field", "temperature_points", "not_present", &canonical_json(&points))
+}
