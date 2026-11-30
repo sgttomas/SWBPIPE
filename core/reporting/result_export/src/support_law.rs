@@ -575,18 +575,21 @@ pub fn obtain(read: Read, need: Need) -> Result<Option<f64>, Fault> {
 /// published in `state` states it, is the total of a row the final solve left free
 /// (`free_row`: the support's DOF is a free row of that solve; `holder`: a member of
 /// its group is published active or sticking). A released or sliding support's
-/// force, and the component restating it, is that row's total (a sliding support's
-/// capacity is applied as a load and its published force is the row's total); an
-/// active or sticking support's force is a fixed DOF's reaction; a group's total is
-/// the row's total where no member holds the row. No other fact is a row's total:
-/// a derived normal's source is active (a fixed DOF), linear (rigid) or released
-/// (its normal is published as +0, not as the row's total). Every comparison's
-/// tolerance follows from this column alone ([`tolerance`]).
+/// force is that row's total (a sliding support's capacity is applied as a load and
+/// its published force is the row's total); an active or sticking support's force is
+/// a fixed DOF's reaction; a group's total is the row's total where no member holds
+/// the row. No other fact is a row's total: the action component states the force
+/// row's number a second time, so it is compared with it on the case scale (REQ-014:
+/// a support's own published numbers compared with each other stay on the case
+/// scale); a derived normal's source is active (a fixed DOF), linear (rigid) or
+/// released (its normal is published as +0, not as the row's total). Every
+/// comparison's tolerance follows from this column alone ([`tolerance`]).
 pub fn free_row_total(fact: Fact, state: State, free_row: bool, holder: bool) -> bool {
     match fact {
-        Fact::Force | Fact::Component => free_row && matches!(state, State::Inactive | State::Sliding),
+        Fact::Force => free_row && matches!(state, State::Inactive | State::Sliding),
         Fact::Total => free_row && !holder,
-        Fact::State
+        Fact::Component
+        | Fact::State
         | Fact::Displacement
         | Fact::NodalDisplacement
         | Fact::Ground

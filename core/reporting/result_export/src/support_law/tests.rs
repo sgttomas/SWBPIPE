@@ -639,6 +639,30 @@ fn review_every_row_of_a_support_s_own_force_agrees() {
     assert_eq!(laws(&stranger), [Law::RowOutOfPlace]);
 }
 
+/// Round two: the action component states the force row's number a second time, so
+/// the two agree within the case tolerance even where the force is the total of a
+/// row the final solve left free (REQ-014: a support's own published numbers
+/// compared with each other stay on the case scale). The row's bound, 1e-3 N here,
+/// never widens the comparison: a released and a sliding support on a free row pass
+/// at the case tolerance and are refused just beyond it and inside the bound.
+#[test]
+fn round_two_the_component_agrees_with_the_force_row_on_the_case_scale_on_a_free_row() {
+    let released = |c: f64| Support { free_row_bound: Read::One(1e-3), component: Read::One(c), ..support("g", GAP_UP, State::Inactive, 0.0, Some(0.0)) };
+    assert_eq!(one(released(TOL_F)), Vec::<Law>::new());
+    assert_eq!(one(released(-TOL_F)), Vec::<Law>::new());
+    assert_eq!(one(released(2.0 * TOL_F)), [Law::ForceRowsDisagree]);
+    assert_eq!(one(released(-2.0 * TOL_F)), [Law::ForceRowsDisagree]);
+    assert_eq!(one(released(5e-4)), [Law::ForceRowsDisagree], "inside the row's bound");
+    // Capacity 300 N against the slip, published at it; the component off by c.
+    let slider = |c: f64| Support { free_row_bound: Read::One(1e-3), component: Read::One(-300.0 + c), ..friction("f", Normal::Entered(Read::One(1000.0)), 1000.0, State::Sliding, 0.4, Some(-300.0)) };
+    assert_eq!(one(slider(0.0)), Vec::<Law>::new());
+    assert_eq!(one(slider(0.9 * TOL_F)), Vec::<Law>::new());
+    assert_eq!(one(slider(-0.9 * TOL_F)), Vec::<Law>::new());
+    assert_eq!(one(slider(1.1 * TOL_F)), [Law::ForceRowsDisagree]);
+    assert_eq!(one(slider(-1.1 * TOL_F)), [Law::ForceRowsDisagree]);
+    assert_eq!(one(slider(5e-4)), [Law::ForceRowsDisagree], "inside the row's bound");
+}
+
 /// A support published active or sticking on a degree of freedom the final solve
 /// left free is a finding of its own (a holder fixes its DOF); a sliding or released
 /// one there is not.
@@ -912,8 +936,9 @@ fn round_two_every_fact_absent_or_not_finite_is_a_finding() {
 
 /// Round two, D1: the declared column (is this fact a free row's total) for every
 /// fact, state, free or fixed row and group with or without a holder, against the
-/// statement of it here: a released or sliding support's force and its component,
-/// and a group's total with no holder, on a free row; nothing else. The tolerance of
+/// statement of it here: a released or sliding support's force, and a group's total
+/// with no holder, on a free row; nothing else (the action component restating the
+/// force is not: it is compared with the force row on the case scale). The tolerance of
 /// every comparison follows from it: the row's bound where the column says so, the
 /// case's tolerance elsewhere.
 #[test]
@@ -925,7 +950,7 @@ fn round_two_the_free_row_column_decides_every_tolerance() {
             for free in [false, true] {
                 for holder in [false, true] {
                     let expected = match fact {
-                        Fact::Force | Fact::Component => free && matches!(state, State::Inactive | State::Sliding),
+                        Fact::Force => free && matches!(state, State::Inactive | State::Sliding),
                         Fact::Total => free && !holder,
                         _ => false,
                     };
