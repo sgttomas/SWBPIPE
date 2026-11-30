@@ -232,12 +232,17 @@ describe("saving onto a stored project id asks first", () => {
       project_envelope_hash: { value: storedBase } as LocalProjectEnvelope["project_envelope_hash"]
     };
     await renderNativeApp((command, args) => {
-      const request = (args as { request?: { confirmed_revision?: string | null; expected_base?: string | null; model: PreviewModel } }).request;
+      const request = (args as { request?: { confirmed_revision?: string | null; expected_base?: string | null; model: PreviewModel; editor_intents?: unknown[] } }).request;
       if (command === "save_local_project") {
         if (request!.confirmed_revision !== STORED.revision && request!.expected_base !== storedBase) {
           throw request!.expected_base == null ? REFUSAL : REFUSAL.replace("PROJECT-ID-EXISTS", "PROJECT-BASE-MOVED");
         }
-        return { ...stored({ model: request!.model }, "Saved local SQLite project snapshot."), project_envelope_hash: { value: storedBase } };
+        // A correct store's reply, which the session verifies (C3: the stored base moves only on a verified reply,
+        // and an unverified write in place retires it); the store's revision is the envelope hash it computed.
+        return verifiedSaveReply(request!.model, request!.editor_intents ?? [], "Saved local SQLite project snapshot.").then((reply) => {
+          storedBase = reply.project_envelope_hash!.value;
+          return reply;
+        });
       }
       if (command === "find_local_project") return STORED;
       if (command === "open_local_project") return openedEnvelope;
@@ -254,6 +259,8 @@ describe("saving onto a stored project id asks first", () => {
     act(() => nativeMenuCommand("file.save-local"));
     await waitFor(() => expect(message()).toHaveTextContent("Saved local SQLite project snapshot."));
     expect(screen.queryByTestId("replace-project-prompt")).not.toBeInTheDocument();
+    // The revision this session's verified save in place produced: its base from now on.
+    const savedHere = storedBase;
     // Another window saves that id: the session's base is no longer the stored revision.
     storedBase = "sha256:stored-revision-2";
     act(() => nativeMenuCommand("file.save-local"));
@@ -267,7 +274,7 @@ describe("saving onto a stored project id asks first", () => {
     expect(saves.map((request) => [request.confirmed_revision, request.expected_base])).toEqual([
       [null, null],
       [null, "sha256:stored-revision-1"],
-      [null, "sha256:stored-revision-1"]
+      [null, savedHere]
     ]);
   });
 

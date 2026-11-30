@@ -649,7 +649,11 @@ export function useWorkspaceSession() {
     if (renderWaiters.current.length === 0) return;
     for (const resolve of renderWaiters.current.splice(0)) resolve();
   });
-  const afterRender = () => new Promise<void>((resolve) => { renderWaiters.current.push(resolve); setRenderTick((tick) => tick + 1); });
+  // Resolves at once when no model was published since the last render (the rendered notion is then exact), else
+  // once the session has rendered it.
+  const afterRender = () => currentModel.current === renderedModel.current
+    ? Promise.resolve()
+    : new Promise<void>((resolve) => { renderWaiters.current.push(resolve); setRenderTick((tick) => tick + 1); });
   const modelEditedRef = useMemo<MutableRefObject<boolean>>(() => ({
     get current() { return renderedEdited.current || currentModel.current !== renderedModel.current; },
     set current(_ignored: boolean) { /* derived; set by rendering */ }
@@ -809,7 +813,10 @@ export function useWorkspaceSession() {
   /** Why a guarded command did not go ahead, said once the session has rendered what the guard and its save did
    * (rule b): the work kept, as it then stands. */
   function sayRefusal(outcome: Exclude<UnsavedChangesOutcome, "proceed">, refused: string, detail?: string) {
-    void afterRender().then(() => setProjectMessage(unsavedChangesRefusal(outcome, refused, { edited: modelEditedRef.current, unapplied: unappliedWork() }, detail)));
+    const say = () => setProjectMessage(unsavedChangesRefusal(outcome, refused, { edited: modelEditedRef.current, unapplied: unappliedWork() }, detail));
+    // Said at once unless a model was published since the last render (a copy just adopted).
+    if (currentModel.current === renderedModel.current) say();
+    else void afterRender().then(say);
   }
   function saveContinuation(stake: WorkStake, landed: LandedProjectSave | null): SaveContinuation {
     if (!landed) return { proceed: false, outcome: "not-saved" };
@@ -5116,7 +5123,7 @@ export function useWorkspaceSession() {
       // The write is known to have landed: recorded here, before any return for a superseded interface,
       // so that a continuation (the guard's Save first, Save Model State's prerequisite save) decides
       // from the write itself (`saveContinuation`, C5), never from whether the interface was still current.
-      projectSaveLanded.current = { projectId: saved.summary.project_id, base: !plainKept || keptClaimAccepted ? saved.project_envelope_hash?.value ?? null : null, model: requestModel, verified: Boolean(verifiedBasis) && confirmed, written: writtenIds, withdrawn: withdrawnLabels, adopted };
+      projectSaveLanded.current = { projectId: saved.summary.project_id, base: !plainKept || keptClaimAccepted ? saved.project_envelope_hash?.value ?? null : null, model: requestModel, verified: Boolean(verifiedBasis) && confirmed, written: writtenIds, withdrawn: withdrawnLabels, ...(copy ? { adopted } : {}) };
       // An edit landed while this save was written and verified (or while its history was read), and
       // no other project operation followed: the write stands, so the session stays bound to the
       // stored project, and the newer working model (with its unsaved edits) is kept as it is.

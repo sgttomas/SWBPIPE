@@ -384,18 +384,19 @@ describe("Rule 2, attacked: no replacing command, Quit, close or reload gets pas
     expect(session.operations.queuedBatches).toHaveLength(1);
   }, 30_000);
 
-  it("a batch that waited at the gate while its model was replaced is not queued on the new one", async () => {
+  it("a batch submitted while the open's question is open waits at the gate; Discard does not go on past it, so the model is not replaced and the batch joins its own model (C1, C2)", async () => {
     await renderSheet();
     queueChange(1);
     native(true);
     menu("file.open-local");
     await screen.findByTestId("unsaved-changes-prompt");
-    let registered: Promise<boolean> = Promise.resolve(true);
+    let registered: Promise<boolean> = Promise.resolve(false);
     act(() => { registered = session.operations.handleQueueOperationBatch(agentBatch("batch:old-model", 9)); });
     fireEvent.click(screen.getByTestId("unsaved-changes-discard"));
-    await waitFor(() => expect(session.model.model!.project.id).toBe(OTHER.project.id));
-    await act(async () => { expect(await registered).toBe(false); });
-    expect(session.operations.queuedBatches).toHaveLength(0);
+    await act(async () => { expect(await registered).toBe(true); });
+    expect(session.model.model!.project.id).toBe(fixture.basis_model.project.id);
+    expect(session.operations.queuedBatches.map((entry) => entry.batch.batch_id)).toEqual(["batch:old-model"]);
+    expect(projectMessage()).toBe("Not opened: a change was submitted while the question was open. It is added to the review queue now, and nothing was closed or replaced.");
   }, 30_000);
 });
 
@@ -444,7 +445,7 @@ describe("Reproductions of PR 631's third and fourth rounds", () => {
     expect(session.operations.editorIntents).toHaveLength(1);
   }, 30_000);
 
-  it("E3 / F5: a generated plan submitted while the copy dialog is open waits at the gate; Save as a new project writes what the dialog showed; the plan prepared on the old model is not queued on the copy", async () => {
+  it("E3 / F5: a generated plan submitted while the copy dialog is open waits at the gate; Save as a new project writes what the dialog showed; with the plan waiting the session does not switch to the copy, and the plan joins the model it was prepared on (C3)", async () => {
     await renderSheet();
     native(true);
     collideOnSave();
@@ -457,10 +458,13 @@ describe("Reproductions of PR 631's third and fourth rounds", () => {
     expect(session.operations.queuedBatches).toHaveLength(0);
     expect(screen.queryByTestId("replace-project-save-as-new-withdraws")).not.toBeInTheDocument();
     fireEvent.click(screen.getByTestId("replace-project-save-as-new"));
-    await waitFor(() => expect(session.project.projectOperation).toBe("save"));
+    await waitFor(() => expect(session.project.projectOperation).toBe("save_as_new_not_adopted"));
+    // The copy holds what the dialog showed; the plan, entered while the copy was chosen and written, is kept here.
     expect(host.saves.at(-1)).toHaveLength(0);
-    await act(async () => { expect(await registered).toBe(false); });
-    expect(session.operations.queuedBatches).toHaveLength(0);
+    expect(projectMessage()).toMatch(/this session did not switch to it: work was entered while it was written/);
+    await act(async () => { expect(await registered).toBe(true); });
+    expect(session.model.model!.project.id).toBe(fixture.basis_model.project.id);
+    expect(session.operations.queuedBatches.map((entry) => entry.batch.batch_id)).toEqual(["batch:plan-while-dialog"]);
   }, 30_000);
 
   it("E3 (C1): a hand-over begun before the save ends before the copy dialog opens, so the dialog says its withdrawal from the start", async () => {
