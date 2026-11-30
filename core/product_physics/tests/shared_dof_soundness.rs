@@ -382,26 +382,42 @@ fn a_spring_on_the_groups_dof_leaves_the_shoe_sticking() {
 /// A spring that carries force beside the group (the independent check's second review): a 1 m
 /// cantilever (I as above, k_b = 3EI/L^3 = 3 162 013.0 N/m) with a 1000 N/m spring, a gap
 /// closing on positive displacement (1 mm) and a friction shoe (mu 0.3 on 10 000 N, capacity
-/// 3000 N) at the tip's UY, under P = 3000 + (k_b + k_s) x 1 mm (6163.013 N) and P -/+ 50 N.
-/// Sticking would need the shoe to carry -P, beyond its capacity, so the shoe slides on
-/// positive u and carries -3000 N. Then (k_b + k_s) u = P - 3000 while the gap is open:
+/// 3000 N) at the tip's UY. Sticking would need the shoe to carry the whole load, beyond its
+/// capacity, so the shoe slides on positive u and carries -3000 N; then (k_b + k_s) u = P - 3000
+/// while the gap is open. The tie load is the review's, P = 3000 + (k_b + k_s) x 1 mm =
+/// 6163.0130058381255 N, at which u is the seat itself:
 /// - P - 50: u = 3113.013 / 3 163 013 m = 0.984192 mm < 1 mm, the gap open with 0, the spring
 ///   -k_s u = -0.984192 N, the anchor -k_b u = -3112.0288 N;
 /// - P + 50: u would pass the seat, so the gap is closed at u = 1 mm carrying -50 N, the spring
 ///   -1 N and the anchor -3162.013 N;
-/// - P itself: u = 1 mm exactly, at the gap's seat, which carries 0 in either state; the spring
-///   -1 N, the anchor -3162.013 N. The reaction the group judges here is the nonlinear
-///   supports' -3000 N; the beam and the spring carry the rest.
-/// At P - 50 and P + 50 every start publishes that state on both routes and in both modes. At
-/// the tie itself a published state is that one; at this head the sparse mode publishes it
-/// from every start on both routes, and the dense mode on the exact route is refused
-/// (NONLINEAR_SUPPORT_NONCONVERGENCE: the rounding of u about the seat rejects both pieces),
-/// which the law permits as a refusal.
+/// - P and the loads within a few units in its last place: u = 1 mm at the seat, the gap
+///   carrying 0 to rounding in either state, the spring -1 N, the anchor -3162.013 N. The
+///   reaction the group judges is the nonlinear supports' -3000 N; the beam and the spring
+///   carry the rest.
+/// At the tie the tests are exact (DEL-04-04, the classification paragraph): where u equals the
+/// seat and the total at the seat exceeds -3000 N by rounding, neither state is accepted and the
+/// case is refused as a cycle. Measured at this head, every start refusing alike, by units in the
+/// last place of P: on the exact route the dense mode refuses at 0 and both modes at +1; on the
+/// pressure-free route the sparse mode refuses at +3 and the dense mode at +4 and +5. A refusal is
+/// allowed exactly there, as a cycle with no rows; at -1 to +7 elsewhere, and at P -/+ 50, every
+/// start publishes the state above, on both routes and in both modes.
 #[test]
 fn a_spring_carrying_force_beside_the_group_is_part_of_the_structure() {
     let k_b = 3.0 * 2.0e11 * std::f64::consts::PI / 64.0 * (0.12f64.powi(4) - 0.10f64.powi(4));
-    let tie = 3000.0 + (k_b + 1000.0) * 0.001;
-    for (load, gap_force) in [(tie - 50.0, 0.0), (tie + 50.0, -50.0), (tie, 0.0)] {
+    let tie = 6163.013_005_838_125_5_f64;
+    let ulps = |n: i64| f64::from_bits((tie.to_bits() as i64 + n) as u64);
+    // (load, the gap's force by statics, units in the last place from the tie or None away from it)
+    let mut loads = vec![(tie - 50.0, 0.0, None), (tie + 50.0, -50.0, None)];
+    loads.extend((-1..=7).map(|n| (ulps(n), 0.0, Some(n))));
+    // Where the measured refusals are: (exact route, units in the last place, dense mode).
+    let refused_at = |exact: bool, n: i64, dense: bool| match (exact, n) {
+        (true, 0) => dense,
+        (true, 1) => true,
+        (false, 3) => !dense,
+        (false, 4 | 5) => dense,
+        _ => false,
+    };
+    for (load, gap_force, at_tie) in loads {
         let u = ((load - 3000.0) / (k_b + 1000.0)).min(0.001);
         for exact in [true, false] {
             for (gap0, shoe0) in STARTS {
@@ -412,12 +428,13 @@ fn a_spring_carrying_force_beside_the_group_is_part_of_the_structure() {
                 ];
                 let doc = document(exact, 1.0, 0.12, 0.01, 0.25, supports, &[("global_y", load)]);
                 for mode in MODES {
-                    let at = format!("P={load} exact={exact} start={gap0}/{shoe0} {mode:?}");
+                    let at = format!("P={load:?} exact={exact} start={gap0}/{shoe0} {mode:?}");
                     let env = solve(&doc, mode);
-                    if load == tie && env["status"]["mechanics"] != "MECHANICS_SOLVED" {
-                        assert!(exact && matches!(mode, PreviewSolverMode::DenseScrutiny), "{at}: {}", env["diagnostics"]);
-                        let codes: Vec<&str> = env["diagnostics"].as_array().unwrap().iter().filter(|d| d["severity"] == "blocking").map(|d| d["code"].as_str().unwrap()).collect();
-                        assert!(codes.contains(&"NONLINEAR_SUPPORT_NONCONVERGENCE"), "{at}: {codes:?}");
+                    if env["status"]["mechanics"] != "MECHANICS_SOLVED" {
+                        let dense = matches!(mode, PreviewSolverMode::DenseScrutiny);
+                        assert!(at_tie.is_some_and(|n| refused_at(exact, n, dense)), "{at}: refused away from the measured tie: {}", env["diagnostics"]);
+                        let cycle = env["diagnostics"].as_array().unwrap().iter().any(|d| d["code"] == "NONLINEAR_SUPPORT_NONCONVERGENCE" && d["message"].as_str().unwrap().contains("a state repeated again, a cycle"));
+                        assert!(cycle, "{at}: refused, but not as a cycle: {}", env["diagnostics"]);
                         assert!(env["results"].as_array().is_none_or(|r| r.is_empty()), "{at}: a refused case publishes no row");
                         continue;
                     }
@@ -425,7 +442,7 @@ fn a_spring_carrying_force_beside_the_group_is_part_of_the_structure() {
                     assert_eq!(state(&env, "shoe"), "sliding", "{at}");
                     close(force(&env, "shoe"), -3000.0, &at);
                     close(component(&env, "support:shoe", "Fy"), -3000.0, &at);
-                    if load == tie {
+                    if at_tie.is_some() {
                         assert!(force(&env, "stop").abs() <= 1e-6, "{at}: the gap at its seat carries 0");
                     } else {
                         assert_eq!(state(&env, "stop"), if gap_force == 0.0 { "inactive" } else { "active" }, "{at}");
