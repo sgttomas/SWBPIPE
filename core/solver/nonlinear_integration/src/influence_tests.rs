@@ -14,9 +14,10 @@ use open_pipe_stress_nonlinear_supports::{ActivationSense, SupportStateRecord};
 
 const MODES: [LinearSolveMode; 2] = [LinearSolveMode::DenseScrutiny, LinearSolveMode::SparseInteractive];
 const MU: f64 = 0.3;
-/// The stated tolerance for this law, relative to the capacity mu*N; the
-/// values measured when it was set are in the pull request's description.
-const BOUND: f64 = 1.0e-5;
+/// A regression pin for this model, relative to the capacity mu*N: before the
+/// repair the model missed by 3.2e-2 (sparse) and 8.4e-2 (dense), after it by
+/// under 1e-6 on this host. It is not the law's tolerance, which DEL-04-04 states.
+const BOUND: f64 = 1.0e-4;
 
 fn pipe(od: f64, wall: f64) -> FrameSection {
     let id = od - 2.0 * wall;

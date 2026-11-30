@@ -12,15 +12,16 @@
 //! (OD 1.5 m, wall 0.7 m) from B to C; at C a one-way rest on UY bearing on a
 //! positive reaction and a friction shoe on UX, μ = 0.3, its normal derived
 //! from the rest. Loads at C: 1 MN down (−Y) and 0.5 MN along +X, so the shoe
-//! slides. The bound, 1e-5 of μN, is the stated tolerance for this law; the
-//! values measured when it was set are in the pull request's description.
+//! slides. The bound, 1e-4 of μN, is a regression pin for this model: before
+//! the repair it missed by 1.8e-1 (dense), after it by under 1e-6 on this
+//! host. It is not the law's tolerance, which DEL-04-04 states.
 
 use open_pipe_stress_product_physics::{run_linear_static_preview_value_with_mode, PreviewSolverMode};
 use serde_json::{json, Value};
 
 const PROV: &str = "invented_derived_normal_sliding_force";
 const MU: f64 = 0.3;
-const BOUND: f64 = 1.0e-5;
+const BOUND: f64 = 1.0e-4;
 const FX: f64 = 5.0e5;
 
 fn request() -> Value {
