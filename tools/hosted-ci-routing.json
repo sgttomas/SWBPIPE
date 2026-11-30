@@ -767,6 +767,107 @@
           }
         ]
       },
+      "core/model_operations/operation_applier/tests/numerical_reading_corpus.rs": {
+        "sha256": "c2f232f620cf27538605c7da617b7e5bcfb06352c387feef4036f2441094e72a",
+        "source_trees": [
+          "core/model_operations/operation_applier/Cargo.toml"
+        ],
+        "inputs": [
+          {
+            "anchor": "../../..",
+            "base": "manifest",
+            "files": [
+              "core/product_physics/tests/fixtures/exact_pressure_connected_request.json",
+              "core/product_physics/tests/fixtures/preview_physics_invented_model.json",
+              "core/product_physics/tests/fixtures/preview_physics_range_envelope_model.json",
+              "core/product_physics/tests/fixtures/preview_physics_unicode_ids_model.json",
+              "core/product_physics/tests/fixtures/u4b_l90_p_model.json",
+              "core/product_physics/tests/fixtures/u4b_z_preview_rev_model.json",
+              "core/reporting/result_export/tests/fixtures/load_reference_fallback_uz-dense_scrutiny.raw.json",
+              "core/reporting/result_export/tests/fixtures/load_reference_fallback_uz-sparse_interactive.raw.json",
+              "core/reporting/result_export/tests/fixtures/load_reference_fallback_uz.request.json",
+              "fixtures/hydrostatic_test/four_span_reader_models.json",
+              "fixtures/model_operations/exact_pressure_authoring_model.json",
+              "fixtures/model_operations/physics_thermal_ui_model.json",
+              "fixtures/model_operations/precision_connected_ui_model.json",
+              "fixtures/persistence/recorded_pre_rt_a4_pf/preview_physics_2/invented_demo_result_preview_physics_1_sparse.json",
+              "fixtures/persistence/recorded_pre_rt_a4_pf/preview_physics_2/preview_physics_connected_sparse.json",
+              "fixtures/persistence/recorded_pre_rt_a4_pf/preview_physics_timoshenko_1/preview_physics_timoshenko_straight_sparse.json",
+              "fixtures/persistence/recorded_pre_rt_a5_1b_pf/preview_physics_2/preview_physics_connected_sparse.json",
+              "fixtures/persistence/recorded_pre_rt_a5_1b_pf/preview_physics_timoshenko_1/preview_physics_timoshenko_straight_sparse.json",
+              "fixtures/persistence/recorded_pre_rt_a5_mf_pf/preview_physics_2/preview_physics_connected_sparse.json",
+              "fixtures/persistence/recorded_pre_rt_a5_mf_pf/preview_physics_timoshenko_1/preview_physics_timoshenko_straight_sparse.json",
+              "fixtures/product_preview/invented_demo_model.json",
+              "fixtures/product_preview/invented_demo_result_preview_physics_1_dense.json",
+              "fixtures/product_preview/invented_demo_result_preview_physics_1_sparse.json",
+              "fixtures/product_preview/numerical_sensitive_torsion_model.json",
+              "fixtures/product_preview/pressure/load_reference/connected-dense_scrutiny.raw.json",
+              "fixtures/product_preview/pressure/load_reference/connected-sparse_interactive.raw.json",
+              "fixtures/product_preview/pressure/load_reference/connected.request.json",
+              "fixtures/product_preview/pressure/load_reference/pressure-dense_scrutiny.raw.json",
+              "fixtures/product_preview/pressure/load_reference/pressure-sparse_interactive.raw.json",
+              "fixtures/product_preview/pressure/load_reference/pressure.request.json",
+              "fixtures/product_preview/rf_skew_t_cant_off_122_r1e-04.desktop_result_dense_scrutiny.json",
+              "fixtures/product_preview/rf_skew_t_cant_off_122_r1e-04.desktop_result_sparse_interactive.json",
+              "fixtures/product_preview/rf_skew_t_cant_off_122_r1e-04.request.json",
+              "fixtures/product_preview/w1_controls/ui/multicase-dense_scrutiny.raw.json",
+              "fixtures/product_preview/w1_controls/ui/multicase-dense_scrutiny.request.json",
+              "fixtures/product_preview/w1_controls/ui/multicase-sparse_interactive.raw.json",
+              "fixtures/product_preview/w1_controls/ui/multicase-sparse_interactive.request.json",
+              "fixtures/reports/invented/exact_report_witness_inputs/pressure_2_connector-sparse_interactive.raw.json",
+              "fixtures/reports/invented/exact_report_witness_inputs/pressure_2_connector.request.json",
+              "fixtures/reports/invented/exact_report_witness_inputs/pressure_2_connector_combinations-sparse_interactive.raw.json",
+              "fixtures/reports/invented/exact_report_witness_inputs/pressure_2_connector_combinations.request.json",
+              "fixtures/reports/invented/exact_report_witness_inputs/pressure_2_realized_bend-sparse_interactive.raw.json",
+              "fixtures/reports/invented/exact_report_witness_inputs/pressure_2_realized_bend.request.json",
+              "fixtures/reports/invented/report_standing_witnesses/coupled_friction.request.json",
+              "fixtures/reports/invented/report_standing_witnesses/pressure_3_coupled_friction_sensitive-sparse_interactive.raw.json",
+              "fixtures/reports/invented/report_standing_witnesses/pressure_3_gap_unresolved-sparse_interactive.raw.json",
+              "fixtures/results/health_one_rule_mixed-sparse_interactive.raw.json",
+              "fixtures/results/health_one_rule_mixed.request.json",
+              "fixtures/results/hydrostatic_test_journey-sparse_interactive.raw.json",
+              "fixtures/results/hydrostatic_test_load_state_twin-sparse_interactive.raw.json",
+              "fixtures/results/numerical_health_parity.json",
+              "fixtures/results/numerical_reading_corpus.json",
+              "fixtures/results/pressure_connected_mechanics_dense.json",
+              "fixtures/results/pressure_connected_mechanics_sparse.json",
+              "fixtures/results/pressure_connected_ui_mechanics_dense.json",
+              "fixtures/results/pressure_connected_ui_mechanics_sparse.json",
+              "fixtures/results/pressure_thermal_ui_mechanics_dense.json",
+              "fixtures/results/pressure_thermal_ui_mechanics_sparse.json",
+              "fixtures/results/pressure_u4b_arc_sparse.json",
+              "fixtures/results/preview_physics_connected_dense.json",
+              "fixtures/results/preview_physics_connected_sparse.json",
+              "fixtures/results/preview_physics_invented_dense.json",
+              "fixtures/results/preview_physics_invented_sparse.json",
+              "fixtures/results/preview_physics_range_envelope_sparse.json",
+              "fixtures/results/preview_physics_timoshenko_arc_sparse.json",
+              "fixtures/results/preview_physics_timoshenko_sensitive_torsion_sparse.json",
+              "fixtures/results/preview_physics_timoshenko_straight_sparse.json",
+              "fixtures/results/preview_physics_u4b_arc_sparse.json",
+              "fixtures/results/preview_physics_unicode_ids_sparse.json",
+              "validation/references/pf_timoshenko/requests/PFT-ARC-TIP-TIMOSHENKO.request.json",
+              "validation/references/pf_timoshenko/requests/PFT-SB-L1-CM0-TIMOSHENKO.request.json"
+            ]
+          }
+        ]
+      },
+      "core/model_operations/operation_applier/tests/health_one_rule_mixed.rs": {
+        "sha256": "b7d006d5fa9a28a819a0ea39979b4709331e810e133ae3742938dd37a065affb",
+        "source_trees": [
+          "core/model_operations/operation_applier/Cargo.toml"
+        ],
+        "inputs": [
+          {
+            "anchor": "../../..",
+            "base": "manifest",
+            "files": [
+              "fixtures/results/health_one_rule_mixed-sparse_interactive.raw.json",
+              "fixtures/results/health_one_rule_mixed.request.json"
+            ]
+          }
+        ]
+      },
       "core/product_physics/build.rs": {
         "sha256": "c824bb1ea153223ec3d297cb2347afc97d2c80ed4a1190cf8fc901c966684c7f",
         "source_trees": [

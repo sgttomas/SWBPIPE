@@ -165,6 +165,7 @@ code_paths:
 # that holds every surface to the one rule.
 - fixtures/results/stated_states_before_req023.json
 - fixtures/results/native_summary_corpus_before_req023.json
+- fixtures/results/stated_states_pressure_source_before_req023.json
 - apps/desktop/src/features/results/statedStatesBeforeAfter.test.tsx
 - apps/desktop/src/features/results/healthOneRuleScan.test.ts
 # REQ-023's evidence by use: the store of the given documents that walkthrough journey 34 reopens, written

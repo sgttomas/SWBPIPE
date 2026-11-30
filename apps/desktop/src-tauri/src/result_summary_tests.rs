@@ -1440,7 +1440,10 @@ mod without_model_flag {
             more["load_cases"].as_array_mut().unwrap().push(extra);
             serde_json::to_string(&more).unwrap()
         };
+        const PS: &str = "fixtures/product_preview/pressure_source/physics_source/n05-sparse_interactive.raw.json";
+        let ps_model = serde_json::to_string(&serde_json::from_str::<Value>(&read_text("fixtures/product_preview/pressure_source/physics_source/n05.request.json")).unwrap()["model"]).unwrap();
         vec![
+            ("pressure-source n05", read_text(PS), ps_model),
             ("demo", text(&demo), model.clone()),
             ("demo, a model naming one more case,", text(&demo), more),
             ("C1", text(&c1), model.clone()),
@@ -1504,7 +1507,18 @@ mod without_model_flag {
         }
         let mut positions = Vec::new();
         place(&decoded.header["tables"], String::new(), &mut positions);
-        json!({"planes": format!("{:x}", planes.finalize()), "plane_values": plane_values, "numbers": numbers, "passes": passes, "positions": positions})
+        // Every member at its place, strings included (support_state_row_standings and every
+        // standing's text, a pass or not): its JSON path and its value.
+        fn leaf(value: &Value, path: String, out: &mut Vec<String>) {
+            match value {
+                Value::Object(map) => map.iter().for_each(|(k, v)| leaf(v, format!("{path}/{k}"), out)),
+                Value::Array(items) if !items.is_empty() => items.iter().enumerate().for_each(|(i, v)| leaf(v, format!("{path}/{i}"), out)),
+                other => out.push(format!("{path}={other}")),
+            }
+        }
+        let mut leaves = Vec::new();
+        leaf(&decoded.header["tables"], String::new(), &mut leaves);
+        json!({"planes": format!("{:x}", planes.finalize()), "plane_values": plane_values, "numbers": numbers, "passes": passes, "positions": positions, "leaves": leaves})
     }
     fn readings() -> Vec<(String, String, String, Value)> {
         let mut out = Vec::new();
@@ -1534,6 +1548,65 @@ mod without_model_flag {
         let split = |v: &Value| -> BTreeMap<String, String> { v.as_array().unwrap().iter().map(|p| { let (k, b) = p.as_str().unwrap().rsplit_once('=').unwrap(); (k.to_string(), b.to_string()) }).collect() };
         let (was, now) = (split(was), split(now));
         was.keys().chain(now.keys()).filter(|k| was.get(*k) != now.get(*k)).cloned().collect()
+    }
+    /// Every member of the tables whose value differs from main's, by place: path -> (main's, now).
+    fn leaf_differences(was: &Value, now: &Value) -> BTreeMap<String, (Option<String>, Option<String>)> {
+        let split = |v: &Value| -> BTreeMap<String, String> { v.as_array().unwrap().iter().map(|p| { let (k, b) = p.as_str().unwrap().split_once('=').unwrap(); (k.to_string(), b.to_string()) }).collect() };
+        let (was, now) = (split(was), split(now));
+        was.keys().chain(now.keys()).filter(|k| was.get(*k) != now.get(*k)).map(|k| (k.clone(), (was.get(k).cloned(), now.get(k).cloned()))).collect()
+    }
+    /// Each reading's differences from main's reply, every member by position, LISTED with its reason;
+    /// any other difference fails.
+    fn listed_differences(name: &str, variant: &str, found: &BTreeMap<String, (Option<String>, Option<String>)>) {
+        const ROWS: [&str; 4] = [
+            "/support_state_row_standings/result:loadcase:load-L-200:nonlinear-support:support-NL-130-FRIC:state-code",
+            "/support_state_row_standings/result:loadcase:load-L-200:nonlinear-support:support-NL-140:state-code",
+            "/support_state_row_standings/result:nonlinear-support:support-NL-130-FRIC:state-code",
+            "/support_state_row_standings/result:nonlinear-support:support-NL-140:state-code",
+        ];
+        let words = |findings: &str| Some(format!("\"Result standing: not numerically eligible ({findings}).\""));
+        let record = Some("\"Numerical standing: this case's record is not numerically eligible (NUMERICAL_CASE_EVIDENCE_INCOMPLETE).\"".to_string());
+        let rows = |rows: &[&str], was: Option<String>, now: Option<String>| -> BTreeMap<String, (Option<String>, Option<String>)> { rows.iter().map(|r| (r.to_string(), (was.clone(), now.clone()))).collect() };
+        let stricter = matches!(variant, "absent" | "false");
+        let expected = match name {
+            // Reopened: the four support-state rows' standings. A caller that says nothing (absent, false)
+            // gets the stricter reading, the result's standing with the reading's own two findings; the app
+            // sends true, which sets them aside: the demo then states what main stated (no row standing),
+            // C1 its own findings without the reading's, C2 every row's and M load:L-100's rows the record's.
+            "demo reopened" | "demo, a model naming one more case, reopened" if stricter => rows(&ROWS, None, words("REQUESTED_NUMERICAL_BASIS_UNAVAILABLE, NUMERICAL_CASE_COVERAGE_INCOMPLETE")),
+            "C1 reopened" if !stricter => rows(&ROWS, words("NUMERICAL_INTEGRITY_NOT_QUALIFIED, REQUESTED_NUMERICAL_BASIS_UNAVAILABLE, NUMERICAL_CASE_COVERAGE_INCOMPLETE, NUMERICAL_AGGREGATE_CONTRADICTION"), words("NUMERICAL_INTEGRITY_NOT_QUALIFIED, NUMERICAL_AGGREGATE_CONTRADICTION")),
+            "C2 reopened" | "M reopened" if stricter => rows(&ROWS, None, words("REQUESTED_NUMERICAL_BASIS_UNAVAILABLE, NUMERICAL_CASE_COVERAGE_INCOMPLETE, NUMERICAL_CASE_EVIDENCE_INCOMPLETE")),
+            "C2 reopened" => rows(&ROWS, None, record.clone()),
+            "M reopened" => rows(&ROWS[2..], None, record.clone()),
+            // Read with its model, where the rule changes the summaries (REQ-019, REQ-023): only the support
+            // load summaries (their second values, standings and line), the displacement extremes' case
+            // standings, and the support-state rows' standings differ, in these counts; each standing text
+            // that differs is the record's words, the result's or a summary's line. A caller that lies about
+            // the extra-case demo gets main's reply.
+            "C2 with its model" | "M with its model" | "demo, a model naming one more case, with its model" => {
+                if name.starts_with("demo") && variant == "true" {
+                    BTreeMap::new()
+                } else {
+                    let count = match name { "C2 with its model" => 2703, "M with its model" => 1085, _ => 2899 };
+                    assert_eq!(found.len(), count, "{name}, {variant}: the members that differ from main's");
+                    for (path, (_, now)) in found {
+                        assert!(path.starts_with("/support_load_summaries/") || (path.starts_with("/displacement_extremes/cases/") && path.contains("/standing/")) || path.starts_with("/support_state_row_standings/"),
+                            "{name}, {variant}: {path} differs, outside the summaries and the row standings");
+                        if now.is_none() {
+                            // Only a second value no longer given is gone.
+                            assert!(path.contains("/checksPassed/"), "{name}, {variant}: {path} is gone, outside a second value");
+                        } else if path.ends_with("/text") || path.starts_with("/support_state_row_standings/") {
+                            let now = now.as_deref().unwrap_or("");
+                            assert!(now.starts_with("\"Numerical standing: this case's record") || now.starts_with("\"Result standing: not numerically eligible (NUMERICAL_CASE_COVERAGE_INCOMPLETE)") || now.starts_with("\"Numerical health:"),
+                                "{name}, {variant}: {path} now {now}");
+                        }
+                    }
+                    return;
+                }
+            }
+            _ => BTreeMap::new(),
+        };
+        assert_eq!(found, &expected, "{name}, {variant}: the members that differ from main's, by position");
     }
     /// The place of a support load summary's second value: (support, column, which) -> its value's path.
     fn second_value_place(tables: &Value, support: &str, column: &str, which: &str) -> String {
@@ -1602,6 +1675,9 @@ mod without_model_flag {
                 let places = differing_places(&was["positions"], &digest(bytes)["positions"]);
                 let lies = variant == "true" && name == "demo, a model naming one more case, with its model";
                 assert_eq!(places, if lies { BTreeSet::new() } else { expected.clone() }, "{name}, {variant}: the cells that differ from main's, by position");
+                // Every member, strings included (support_state_row_standings and every standing's text,
+                // a pass or not), by position: each difference from main is listed below with its reason.
+                listed_differences(&name, variant, &leaf_differences(&was["leaves"], &digest(bytes)["leaves"]));
                 let now = digest(bytes);
                 assert_eq!(now["planes"], was["planes"], "{name}, {variant}: every row's values are what they were");
                 for n in now["numbers"].as_array().unwrap() {
@@ -1718,5 +1794,51 @@ mod without_model_flag {
             passes += now["digest"]["passes"]["count"].as_u64().unwrap();
         }
         println!("{} readings, {passes} passes stated, all as at main", now.len());
+    }
+}
+
+/// DEL-07-05 REQ-023, the argument off the ordinary routes: the reader raises the two findings a reading
+/// without a model raises of itself (REQUESTED_NUMERICAL_BASIS_UNAVAILABLE, NUMERICAL_CASE_COVERAGE_INCOMPLETE)
+/// only on the ordinary routes (`reader_verdict::ordinary_findings`). Every committed pressure-source result
+/// document, read natively with the model it was solved from and without one, carries neither, so the
+/// argument, set for every reopened run whatever its route, has nothing to set aside there; a finding added
+/// there later fails this test. The browser's twin is `numericalReadingCorpus.test.ts`.
+#[cfg(test)]
+mod pressure_source_route {
+    use super::*;
+
+    /// The committed pressure-source result documents (`*.raw.json` under the pressure-source fixtures),
+    /// each with the request it was solved from (`<name>.request.json` beside it).
+    pub(crate) fn documents() -> Vec<(String, String)> {
+        let mut out = Vec::new();
+        for dir in ["fixtures/product_preview/pressure_source/physics_source", "fixtures/product_preview/pressure_source/load_reference_source"] {
+            let mut names: Vec<String> = std::fs::read_dir(root().join(dir)).unwrap().map(|e| e.unwrap().file_name().into_string().unwrap()).filter(|n| n.ends_with(".raw.json")).collect();
+            names.sort();
+            for name in names {
+                let request = format!("{dir}/{}.request.json", name.split('-').next().unwrap());
+                out.push((format!("{dir}/{name}"), request));
+            }
+        }
+        out
+    }
+
+    #[test]
+    fn the_reader_raises_neither_reading_own_finding_on_the_pressure_source_route() {
+        let documents = documents();
+        assert_eq!(documents.len(), 24);
+        for (path, request) in documents {
+            let source = read_text(&path);
+            let parsed: Value = serde_json::from_str(&source).unwrap();
+            assert!(parsed["producer"]["semantic_contract_id"].as_str().unwrap().ends_with("pressure-source-1"), "{path}");
+            let model = serde_json::to_string(&serde_json::from_str::<Value>(&read_text(&request)).unwrap()["model"]).unwrap();
+            for model in [Some(model.as_str()), None] {
+                let dispatched: Value = serde_json::from_str(&open_pipe_stress_operation_applier::reader_dispatch_json(&source, model, None).unwrap()).unwrap();
+                assert_eq!(dispatched["route"], "pressure_source", "{path}");
+                let findings = dispatched["standing"]["findings"].to_string();
+                for code in ["REQUESTED_NUMERICAL_BASIS_UNAVAILABLE", "NUMERICAL_CASE_COVERAGE_INCOMPLETE"] {
+                    assert!(!findings.contains(code), "{path}, model {}: {findings}", model.is_some());
+                }
+            }
+        }
     }
 }

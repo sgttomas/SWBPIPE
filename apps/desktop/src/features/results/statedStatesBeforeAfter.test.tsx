@@ -21,7 +21,7 @@
 // (`healthOneRule.test.tsx`), which no committed document is.
 import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import { createHash } from "node:crypto";
-import { readFileSync, writeFileSync } from "node:fs";
+import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { MechanicsResult, PreviewModel } from "../../types";
@@ -156,5 +156,37 @@ describe("every state the Results stage states of a committed document, read bot
       return;
     }
     expect(Object.keys(before!.readings).sort()).toEqual(CORPUS.documents.map((e) => e.result).sort());
+  });
+});
+
+// The pressure-source route, reopened: the argument and the browser's flag are set for every reopened run
+// whatever its route, and the reader raises neither of the reading's own findings there
+// (numericalReadingCorpus.test.ts), so every one of the 24 committed pressure-source result documents,
+// reopened, states what main 53040ed755 stated: the indicator's header, each case's badge and sentence,
+// the results line and every row group's Numerical health and Standing cells. Its baseline,
+// fixtures/results/stated_states_pressure_source_before_req023.json, is written by the same command on main.
+const PRESSURE_SOURCE_BASELINE = resolve(ROOT, "fixtures/results/stated_states_pressure_source_before_req023.json");
+const PRESSURE_SOURCE = ["fixtures/product_preview/pressure_source/physics_source", "fixtures/product_preview/pressure_source/load_reference_source"]
+  .flatMap((dir) => readdirSync(resolve(ROOT, dir)).filter((name) => name.endsWith(".raw.json")).sort().map((name) => `${dir}/${name}`));
+
+describe("every committed pressure-source result document, reopened, states what main stated", () => {
+  const write = process.env.STATED_STATES_BEFORE_WRITE === "1";
+  const before = write ? null : JSON.parse(readFileSync(PRESSURE_SOURCE_BASELINE, "utf8")) as { readings: Record<string, unknown> };
+  const readings: Record<string, unknown> = {};
+  it.each(PRESSURE_SOURCE)("%s", async (path) => {
+    const { result, model } = load({ result: path, model: null });
+    const now = await stated(result, model, standaloneNumericalHealth(result, null), true, null);
+    if (write) { readings[path] = now; return; }
+    expect(now).toEqual(before!.readings[path]);
+  }, 120_000);
+  it("names the 24 documents in the baseline", () => {
+    expect(PRESSURE_SOURCE).toHaveLength(24);
+    if (write) {
+      writeFileSync(PRESSURE_SOURCE_BASELINE, `${JSON.stringify({ document_kind: "swbpipe.desktop.stated_states_pressure_source_before_req023",
+        note: "What the Results stage stated of each committed pressure-source result document, reopened, at main 53040ed755: written by apps/desktop/src/features/results/statedStatesBeforeAfter.test.tsx with STATED_STATES_BEFORE_WRITE=1 on that commit.",
+        readings }, null, 1)}\n`);
+      return;
+    }
+    expect(Object.keys(before!.readings).sort()).toEqual([...PRESSURE_SOURCE].sort());
   });
 });

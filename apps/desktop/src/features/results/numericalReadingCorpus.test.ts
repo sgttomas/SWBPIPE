@@ -129,3 +129,29 @@ describe("the wasm build against the native reader (form A's parity)", () => {
     expect(JSON.parse(loadedWasmEngine()!.numericalHealthJson(text, JSON.stringify(standing.findings)))).toEqual(reading.health);
   });
 });
+
+/** The committed pressure-source result documents (`*.raw.json` under the pressure-source fixtures), each
+ * with the request it was solved from (`<name>.request.json` beside it). */
+function pressureSourceDocuments(): { path: string; request: string }[] {
+  return ["fixtures/product_preview/pressure_source/physics_source", "fixtures/product_preview/pressure_source/load_reference_source"].flatMap((dir) =>
+    readdirSync(resolve(ROOT, dir)).filter((name) => name.endsWith(".raw.json")).sort().map((name) => ({ path: `${dir}/${name}`, request: `${dir}/${name.split("-")[0]}.request.json` })));
+}
+
+describe("REQ-023, the reading-own findings off the ordinary routes: the reader raises neither on the pressure-source route", () => {
+  // The argument and the browser's flag are set for every reopened run whatever its route; on the
+  // pressure-source route they set nothing aside, because the reader raises neither finding there (it
+  // raises them only in its ordinary checks). A finding added there later fails this test. The native twin
+  // is result_summary_tests.rs `pressure_source_route`.
+  it("finds the 24 committed pressure-source documents", () => {
+    expect(pressureSourceDocuments()).toHaveLength(24);
+  });
+  it.each(pressureSourceDocuments())("$path, read with the model it was solved from and without one", ({ path, request }) => {
+    const result = document(path);
+    expect(result.producer?.semantic_contract_id).toMatch(/pressure-source-1$/u);
+    const model = (JSON.parse(readFileSync(resolve(ROOT, request), "utf8")) as { model: PreviewModel }).model;
+    for (const reading of [numericalResultStanding(result, model), numericalResultStanding(result)]) {
+      expect(reading.findings.filter((f) => READING_WITHOUT_MODEL_FINDINGS.includes(f as never))).toEqual([]);
+    }
+    expect(readerDispatch(result).route).toBe("pressure_source");
+  });
+});

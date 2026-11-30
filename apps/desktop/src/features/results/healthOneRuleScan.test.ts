@@ -5,32 +5,45 @@
 // left outside the rule (the report's lines and package, the pressure-source panel, the viewport's
 // withheld reason). Comments are not read. A new place fails the test, and so does a named place that
 // no longer has a match, or whose count of matching lines is not the pinned one (the list is kept
-// exact). The count does not name the lines: a bypass that replaces an allowed line with another is
-// not seen; the before-and-after and the given documents' rows hold that.
+// exact). The state is matched in any quoting, and a call of the raw accessors and word-makers
+// (checksPassedText, caseState, rowHealthState, leadStateText, numericalHealthLead,
+// numericalHealthCountText, numericalHealthCountHeadline; natively row_health_state and state_text) is a
+// match. What stays unseen: the count does not name the lines, so a bypass that replaces an allowed line
+// with another in an allowed file is not seen; nor is a state compared through a name the patterns do
+// not list (a variable holding the token, or another accessor). The before-and-after and the given
+// documents' rows hold those.
 import { readdirSync, readFileSync } from "node:fs";
 import { relative, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
 const DESKTOP = resolve(__dirname, "../../..");
 /** A case's state compared with checks passed, or a state turned into words. */
-const TS_PATTERNS = [/"checks_passed"/u, /\bNUMERICAL_HEALTH_STATE_TEXT\b/u, /\bSTATED_HEALTH_STATE_TEXT\b/u, /\bnumericalHealthHeadline\s*\(/u, /\breportLineText\s*\(/u, /solver checks found no problem/u];
-const RS_PATTERNS = [/"checks_passed"/u, /solver checks found no problem/u];
+const TS_PATTERNS = [
+  // The state in any quoting: double, single or a template literal.
+  /["'`]checks_passed["'`]/u,
+  /\bNUMERICAL_HEALTH_STATE_TEXT\b/u, /\bSTATED_HEALTH_STATE_TEXT\b/u, /\bnumericalHealthHeadline\s*\(/u, /\breportLineText\s*\(/u, /solver checks found no problem/u,
+  // A call of the raw accessors and word-makers, which state a case's state without the one rule.
+  /\b(?:checksPassedText|caseState|rowHealthState|leadStateText|numericalHealthLead|numericalHealthCountText|numericalHealthCountHeadline)\s*\(/u
+];
+const RS_PATTERNS = [/"checks_passed"/u, /solver checks found no problem/u, /\b(?:row_health_state|state_text)\s*\(/u];
 
 /** Every place allowed, with the number of its matching lines (pinned: one more raw comparison or
  * raw state turned into words in an allowed file fails the scan, and must be allowed here by count,
  * with its reason) and its reason. */
 const ALLOWED: Readonly<Record<string, readonly [number, string]>> = {
   "src/types.ts": [1, "the result document's own vocabulary (a type)"],
-  "src/features/results/numericalHealthText.ts": [11, "the text module: every state's words"],
-  "src/features/results/numericalHealth.ts": [19, "the parser of the projection, the one rule (`statedCase`), and the viewport's own rule (REQ-016)"],
-  "src/features/results/integrityStatus.ts": [5, "the parser of a document's status token and the results line's ranking of stated states"],
+  "src/features/results/numericalHealthText.ts": [15, "the text module: every state's words"],
+  "src/features/results/numericalHealth.ts": [22, "the parser of the projection, the one rule (`statedCase`), and the viewport's own rule (REQ-016)"],
+  "src/features/results/ResultsPanel.tsx": [1, "the results line: `numericalHealthLead` given `gatedState`, the one rule's worst stated state"],
+  "src/features/results/NativeResultsPanel.tsx": [1, "the results line: `numericalHealthLead` given `gatedState`, the one rule's worst stated state"],
+  "src/features/results/integrityStatus.ts": [9, "the parser of a document's status token and the results line's ranking of stated states"],
   "src/features/results/summaryStanding.ts": [5, "the summaries' and row cells' words for the one rule's stated case, and the names of the state in their lines"],
-  "src/features/results/supportLoadSummary.ts": [3, "the withheld reason of the viewport's and stress table's own rule (REQ-016), which never states a pass"],
-  "src/features/results/PhysicsSourceEvidencePanel.tsx": [2, "the pressure-source panel's \"Ordinary case attempt\", left outside the rule by Agent 0 (c)"],
+  "src/features/results/supportLoadSummary.ts": [4, "the withheld reason of the viewport's and stress table's own rule (REQ-016), which never states a pass"],
+  "src/features/results/PhysicsSourceEvidencePanel.tsx": [4, "the pressure-source panel's \"Ordinary case attempt\", left outside the rule by Agent 0 (c)"],
   "src/features/report/ReportPanel.tsx": [1, "the report preview's lines, left outside the rule by Agent 0 (a): DEL-08-01's format"],
   "src/features/report/renderableReportInput.ts": [1, "the rendered report's lines, left outside the rule by Agent 0 (a): DEL-08-01's format"],
   "src/features/report/reportPackageRequest.ts": [1, "the report package's refusal ground, left outside the rule by Agent 0 (a)"],
-  "src-tauri/src/result_summary_tables.rs": [9, "the native twin of the one rule and its words"],
+  "src-tauri/src/result_summary_tables.rs": [13, "the native twin of the one rule and its words"],
   "src-tauri/src/lib.rs": [2, "test modules only (every match follows the file's first #[cfg(test)])"]
 };
 

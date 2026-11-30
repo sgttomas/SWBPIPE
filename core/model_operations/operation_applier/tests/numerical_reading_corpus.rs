@@ -136,5 +136,28 @@ fn the_native_reader_and_projection_are_the_committed_parity_record() {
     if std::env::var_os("NUMERICAL_HEALTH_PARITY_WRITE").is_some() {
         std::fs::write(&target, &written).unwrap();
     }
-    assert!(std::fs::read_to_string(&target).unwrap_or_default() == written, "the committed parity record is the native reader's (NUMERICAL_HEALTH_PARITY_WRITE=1 rewrites it)");
+    let committed = std::fs::read_to_string(&target).unwrap_or_default();
+    if committed != written {
+        // Name the first difference: the document, the JSON path, the committed value and the value got
+        // (a number with its bits, so a difference in the last place shows).
+        fn first_difference(path: String, committed: &Value, got: &Value) -> Option<String> {
+            match (committed, got) {
+                (Value::Object(a), Value::Object(b)) => a.keys().chain(b.keys().filter(|k| !a.contains_key(*k))).find_map(|k| match (a.get(k), b.get(k)) {
+                    (Some(x), Some(y)) => first_difference(format!("{path}/{k}"), x, y),
+                    (x, y) => Some(format!("{path}/{k}: committed {x:?}, got {y:?}")),
+                }),
+                (Value::Array(a), Value::Array(b)) if a.len() == b.len() => a.iter().zip(b).enumerate().find_map(|(i, (x, y))| first_difference(format!("{path}/{i}"), x, y)),
+                (Value::Number(x), Value::Number(y)) if x != y => Some(format!("{path}: committed {x} (bits {:016x}), got {y} (bits {:016x})", x.as_f64().unwrap().to_bits(), y.as_f64().unwrap().to_bits())),
+                (x, y) if x != y => Some(format!("{path}: committed {x}, got {y}")),
+                _ => None,
+            }
+        }
+        let committed_record: Value = serde_json::from_str(&committed).unwrap_or(Value::Null);
+        let differences: Vec<String> = record["documents"].as_array().unwrap().iter().enumerate().filter_map(|(i, got)| {
+            let was = &committed_record["documents"][i];
+            first_difference(String::new(), was, got).map(|d| format!("{}: {d}", got["document"]))
+        }).collect();
+        panic!("the committed parity record is the native reader's (NUMERICAL_HEALTH_PARITY_WRITE=1 rewrites it); {} document(s) differ; the first difference of each: {}",
+            differences.len(), if differences.is_empty() { "none in the documents (the record's text differs)".to_string() } else { differences.join("; ") });
+    }
 }
