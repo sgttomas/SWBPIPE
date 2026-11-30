@@ -511,3 +511,8 @@ mod held {
     }
 }
 
+
+#[test]
+fn the_producer_raises_the_module_s_code() {
+    assert_eq!(crate::support_law_gate::CODE, CODE);
+}

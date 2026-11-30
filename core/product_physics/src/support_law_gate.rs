@@ -32,6 +32,8 @@ use super::*;
 use open_pipe_stress_result_export::support_law as law;
 use std::borrow::Cow;
 
+/// The refusal's code, raised here (`law::CODE`; a test holds them equal).
+pub(crate) const CODE: &str = "NONLINEAR_SUPPORT_LAW_UNMET";
 const STATE: &str = "nonlinear_support_active_set_state_code";
 const DISPLACEMENT: &str = "nonlinear_support_final_displacement";
 const RELATIVE: &str = "nonlinear_support_final_relative_displacement";
@@ -279,7 +281,7 @@ pub(crate) fn gate(formed: &Formed<'_>) -> Option<Diagnostic> {
     let first = findings.first()?;
     Some(diag(
         &format!("diagnostic:nonlinear-support-law:{}", stable_suffix(formed.case_id)),
-        law::CODE,
+        CODE,
         "blocking",
         law::message(formed.case_id, first, findings.len() - 1),
         law::references(formed.case_id, &findings),
