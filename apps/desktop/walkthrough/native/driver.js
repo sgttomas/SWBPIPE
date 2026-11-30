@@ -750,8 +750,9 @@
       box.scrollTop += cell.top - boxRect.top - box.clientHeight / 2 + cell.height / 2;
       box.scrollLeft += cell.left - boxRect.left - box.clientWidth / 2 + cell.width / 2;
     }
-    const stepper = document.querySelector(".support-load-stepper");
-    if (stepper) await scrollTo(stepper, "start");
+    // The panel's own top: its heading and the support's name are seen whole, the table's box below them.
+    const panel = byTestId("support-load-summary");
+    if (panel) await scrollTo(panel, "start");
     await sleep(100);
   }
 
@@ -789,8 +790,9 @@
       await sleep(800);
       // The panel is closed so the table's rows are seen; the kind filter it set stays until cleared below.
       await closeOverlays();
-      const row = document.querySelector('tr[data-testid^="result-row-"]');
-      if (row) await scrollTo(row, "start");
+      // The kind filter's line, with the rows it shows below it.
+      const shown = byTestId("results-kind-filter") ?? document.querySelector('tr[data-testid^="result-row-"]');
+      if (shown) await scrollTo(shown, "start");
       const marks = [...document.querySelectorAll('[data-testid^="result-row-standing-"], [data-testid^="result-row-withheld-"]')];
       return `${marks.length} rows marked; first: ${marks[0] ? marks[0].textContent.trim() : "none"}; ${text("results-kind-filter") ?? ""}`;
     });
