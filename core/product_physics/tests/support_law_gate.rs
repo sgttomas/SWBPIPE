@@ -183,6 +183,40 @@ fn nl(id: &str, spec: Value) -> Value {
     json!({"id": id, "nonlinear": spec})
 }
 
+/// The withheld linear source's guard (core/reporting/result_export/src/support_law.rs:
+/// a second rigid or nonlinear holder on the source's degree of freedom is a case the
+/// check cannot judge, and is refused) is reachable by no model while the model build
+/// refuses both arrangements that would give it. This pins both refusals through the
+/// product, on both routes and in both modes, so that if validation ever admits either
+/// a test fails and the guard's reach is known: two rigid guides on one degree of
+/// freedom (SUPPORT_INPUT_INVALID, "restrained DOF ... is repeated"), and a rigid guide
+/// beside a one-way support on it (SUPPORT_LINEAR_NONLINEAR_DOF_CONFLICT), each with a
+/// friction support whose normal is derived from the guide.
+#[test]
+fn the_model_build_refuses_what_the_linear_source_guard_judges() {
+    let shoe = nl("support:shoe", json!({"behavior": "friction", "dof": "UX", "initial_state": "sticking", "friction_coefficient": q(0.3, "1"), "normal_reaction_source": {"support_ref": "support:guide-1", "dof": "UY"}}));
+    let rest = nl("support:rest", json!({"behavior": "one_way", "dof": "UY", "initial_state": "active", "active_when": "positive_reaction"}));
+    let guide = |id: &str| json!({"id": id, "node": "node:1", "family": "guide", "restraints": ["UY"], "provenance": PROV});
+    let loads = [("y", -1000.0), ("x", 100.0)];
+    for exact in [false, true] {
+        for mode in MODES {
+            let codes = |doc: &Value| -> Vec<(String, String)> {
+                let out = solve(doc, mode);
+                assert_ne!(out["status"]["mechanics"], "MECHANICS_SOLVED", "{doc}");
+                out["diagnostics"].as_array().unwrap().iter().filter(|d| d["severity"] == "blocking").map(|d| (d["code"].as_str().unwrap().to_string(), d["message"].as_str().unwrap().to_string())).collect()
+            };
+            let mut two = document(exact, 1.0, vec![shoe.clone()], &loads);
+            two["model"]["supports"].as_array_mut().unwrap().extend([guide("support:guide-1"), guide("support:guide-2")]);
+            let found = codes(&two);
+            assert!(found.iter().any(|(c, m)| c == "SUPPORT_INPUT_INVALID" && m.contains("is repeated")), "two guides [exact {exact}, {mode:?}]: {found:?}");
+            let mut beside = document(exact, 1.0, vec![shoe.clone(), rest.clone()], &loads);
+            beside["model"]["supports"].as_array_mut().unwrap().push(guide("support:guide-1"));
+            let found = codes(&beside);
+            assert!(found.iter().any(|(c, _)| c == "SUPPORT_LINEAR_NONLINEAR_DOF_CONFLICT"), "a guide beside a one-way [exact {exact}, {mode:?}]: {found:?}");
+        }
+    }
+}
+
 /// LIM-048's arrangements: a rest and a hold-down on one DOF; a two-sided
 /// clearance (two opposed 1 mm gaps) with 50 kN across, as its entry gives it; and
 /// a shoe beside a gap, the admissibility sweep's smallest wrong state, started

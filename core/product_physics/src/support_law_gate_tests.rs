@@ -1022,9 +1022,15 @@ mod table {
     /// to 0.9.0): the pressure-free route withholds the guide support:N's force (a
     /// spring shares its UY), so the friction support's derived normal is compared with
     /// the reaction total at node:T UY, the guide being the only rigid holder there.
-    /// Its hand value: the whole model's Y balance, anchor + guide + spring + P_y = 0,
-    /// the spring carrying k (g - u_y) with u_y = 0: guide = -(P_y + anchor F_y) - k g
-    /// = N/4. It publishes, in both modes, the normal at the hand value and equal to the
+    /// Its hand working (N/4 = 35,330.281 N): the whole model's Y balance, anchor +
+    /// guide + spring + P_y = 0, the spring support:KY standing on a base moved by
+    /// g = 0.0009765625 m and so carrying k (g - u_y), with u_y = 0 at the guided node:
+    /// guide = -(P_y + anchor F_y) - k g = 141,321.122 - 105,990.842 = 35,330.281 N.
+    /// What is compared is the reaction vector at node:T UY, the rigidly held row's own
+    /// total, which the guide alone carries (the spring acts through the stiffness and
+    /// its base's load). The total of ALL supports at node:T in Y (guide and spring
+    /// together, 141,321.122 N) is not that row's total and is not what is compared.
+    /// It publishes, in both modes, the normal at the hand value and equal to the
     /// total bit for bit; a normal altered by 1 N is refused by the comparison.
     #[test]
     fn round_two_c7_s_withheld_guide_is_compared_with_its_total() {
