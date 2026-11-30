@@ -963,5 +963,17 @@ test("14 loads choices: Add term's operand when its combination is removed from 
     }
     await loads.getByTestId("load-manager-create-combination-term-preview").scrollIntoViewIfNeeded();
   });
+  // Where Queue was not offered, the operand is chosen again (load:RS-SUS) and the term queued, so Review changes
+  // shows what the person chose; where a term was already queued, nothing more is done.
+  await journey.step("operand-chosen-again", "Where Queue was not offered: load:RS-SUS chosen as the operand, queued, and Review changes shows the queued term", async () => {
+    if (await page.locator('[data-testid^="apply-intent-"]').count()) return "a term was already queued in the step before; nothing more is done";
+    await page.getByTestId("rail-stage-loads").click();
+    await chooseVirtualTarget(loads, "load-manager-create-combination-term-load-case", "load:RS-SUS");
+    const queue = loads.getByTestId("queue-create-combination-term-intent");
+    await expect(queue).toBeEnabled();
+    await queue.click();
+    await openWorkspaceSection(page, "operations");
+    await expect(page.locator('[data-testid^="apply-intent-"]').first()).toBeVisible({ timeout: 60000 });
+  });
   journey.finish();
 });
