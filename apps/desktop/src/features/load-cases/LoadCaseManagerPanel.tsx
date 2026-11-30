@@ -285,12 +285,11 @@ function LoadCaseManagerPanelForDocument({
     defaultPrimitiveLoadDraft(model, model.load_cases[0]?.id ?? "")
   );
   const [unitCatalogRoute, setUnitCatalogRoute] = useState<UnitCatalogRoute | null>(null);
-  // A default-sourced unit is never retained across a model, project-unit or catalog
-  // change: it is the current rule's default, so a replaced project or a catalog that
-  // arrives later can only clear it, never leave an inherited unit queueable.
-  const primitiveLoadDraft: PrimitiveLoadDraft = primitiveLoadDraftState.unitSource === "default"
-    ? { ...primitiveLoadDraftState, unit: primitiveLoadDefaultUnit(model, primitiveLoadDraftState.category, primitiveLoadDraftState.direction, unitCatalogRoute) }
-    : primitiveLoadDraftState;
+  // The unit the Unit control shows, the Magnitude label names and the queue carries: one value
+  // (primitiveUnitField). A default-sourced unit is never retained across a model, project-unit or
+  // catalog change: it is the current rule's default.
+  const createUnit = primitiveUnitField(model, primitiveLoadDraftState, unitCatalogRoute);
+  const primitiveLoadDraft: PrimitiveLoadDraft = createUnit.draft;
   const primitiveUnitSymbol = primitiveLoadDraft.unit.trim();
   const primitiveDimensionId = primitiveLoadDraftDimension(primitiveLoadDraft.category, primitiveLoadDraft.direction);
   // Request identity also changes for A → B → A, so an earlier success for A
@@ -432,19 +431,18 @@ function LoadCaseManagerPanelForDocument({
         draft: loadCaseDraft
       })
     : null;
-  const createPrimitiveLoadIntent = primitiveUnitReady && isPrimitiveLoadDraftReady(model, primitiveLoadDraft)
+  const createPrimitiveLoadIntent = createUnit.offered && primitiveUnitReady && isPrimitiveLoadDraftReady(model, primitiveLoadDraft)
     ? buildCreatePrimitiveLoadIntent({
         model,
         draft: primitiveLoadDraft,
         unitCatalogRoute
       })
     : null;
-  const primitiveDraftDimension = primitiveLoadDraftDimension(primitiveLoadDraft.category, primitiveLoadDraft.direction);
+  const primitiveDraftDimension = createUnit.dimension;
   const primitiveDraftUnitBasis = describeUnitBasis(unitCatalogRoute, primitiveLoadDraft.unit, primitiveDraftDimension);
-  const primitiveDefaultUnitChoice = primitiveLoadDefaultUnitChoice(model, primitiveLoadDraft.category, primitiveLoadDraft.direction, unitCatalogRoute);
-  const primitiveDraftUnitOptions = unitOptions(unitCatalogRoute, primitiveDraftDimension, primitiveDefaultUnitChoice.symbol);
+  const primitiveDraftUnitOptions = createUnit.options;
   // a composed default the catalog lacks leaves the unit unselected, and says why.
-  const primitiveUnitNotice = primitiveLoadDraft.unit === "" ? primitiveDefaultUnitChoice.notice : null;
+  const primitiveUnitNotice = primitiveLoadDraft.unit === "" ? createUnit.defaultNotice : null;
   const selectedPrimitiveUnitOptions = selectedPrimitive
     ? unitOptions(unitCatalogRoute, primitiveDimension(selectedPrimitive.load), currentMagnitudeUnit)
     : [];
@@ -585,7 +583,8 @@ function LoadCaseManagerPanelForDocument({
   function updatePrimitiveLoadDraft(field: keyof PrimitiveLoadDraft, value: string) {
     setPrimitiveLoadDraft((draft) => {
       const nextDraft = { ...draft, [field]: value } as PrimitiveLoadDraft;
-      if (field === "unit") nextDraft.unitSource = "user";
+      // Choosing the placeholder ("Choose a unit") is not a choice of no unit: the unit follows the project's default again.
+      if (field === "unit") nextDraft.unitSource = value === "" ? "default" : "user";
       if (field === "category") nextDraft.category = primitiveLoadCategoryFromValue(value);
       // Another case moves the shown draft there: only its id follows the case, and the direction,
       // magnitude, unit and target stay as the person set them. Another category has its own
@@ -599,7 +598,7 @@ function LoadCaseManagerPanelForDocument({
       const dimensionChanged =
         primitiveLoadDraftDimension(draft.category, draft.direction) !== primitiveLoadDraftDimension(nextDraft.category, nextDraft.direction);
       if (field === "category" || (field === "direction" && dimensionChanged)) {
-        nextDraft.unit =primitiveLoadDefaultUnit(model, nextDraft.category, nextDraft.direction, unitCatalogRoute);
+        nextDraft.unit = primitiveLoadDefaultUnit(model, nextDraft.category, nextDraft.direction, unitCatalogRoute);
         nextDraft.unitSource = "default";
       }
       return nextDraft;
@@ -711,7 +710,7 @@ function LoadCaseManagerPanelForDocument({
     : loadCaseDraft.id.trim() && model.load_cases.some((loadCase) => loadCase.id === loadCaseDraft.id.trim())
       ? `id=${loadCaseDraft.id.trim()} already exists; no load case queued`
       : "complete id/label/kind/status/provenance to queue an empty load case";
-  const createPrimitiveStatus = createPrimitiveLoadIntent
+  const createPrimitiveStatus = createPrimitiveLoadIntent || createUnit.notOfferedReason
     ? null
     : primitiveLoadDraft.id.trim() && primitiveLoadExists(model, primitiveLoadDraft.id.trim())
       ? `id=${primitiveLoadDraft.id.trim()} already exists; no primitive load queued`
@@ -1140,12 +1139,16 @@ function LoadCaseManagerPanelForDocument({
                     setAddLoadOpen(false);
                   }}
                   title="Queue primitive load operation"
+                  aria-describedby={createUnit.notOfferedReason ? "queue-create-primitive-intent-reason" : undefined}
                   type="button"
                 >
                   <ListPlus size={14} aria-hidden="true" />
                   Queue load
                 </button>
               </div>
+              {createUnit.notOfferedReason ? (
+                <p className="muted queue-disabled-reason" id="queue-create-primitive-intent-reason" data-testid="queue-create-primitive-intent-reason">{createUnit.notOfferedReason}</p>
+              ) : null}
             </section>
           </CreateForm>
         </>
@@ -3166,6 +3169,42 @@ function primitiveUnit(load: PrimitiveLoad): string {
   const magnitude = load.magnitude;
   if (!magnitude || typeof magnitude !== "object" || Array.isArray(magnitude)) return "TBD";
   return optionalString((magnitude as Record<string, unknown>).unit) ?? "TBD";
+}
+
+/**
+ * The Add load form's unit, read once: the draft with the unit it holds (the project's default while it follows
+ * the default, otherwise the person's choice), the Unit control's options and whether that unit is one the form
+ * offers for the load's dimension. The options always hold the draft's own unit, shown as itself, so the control
+ * can never fall back to another option; a unit the form does not offer is marked so and cannot be queued.
+ * A held unit is matched to an option as the operation engine reads a unit symbol: surrounding spaces trimmed,
+ * then the exact symbol (core/model_operations/operation_applier reads `magnitude.unit` with `.trim()`, and
+ * core/units `unit_by_symbol` compares symbols exactly); a match takes that option's own spelling, the one
+ * without surrounding spaces where there is one. The queued change carries the unit trimmed, as it always has.
+ */
+export function primitiveUnitField(model: PreviewModel, state: PrimitiveLoadDraft, route: UnitCatalogRoute | null): {
+  draft: PrimitiveLoadDraft;
+  dimension: string;
+  options: UnitOption[];
+  offered: boolean;
+  notOfferedReason: string | null;
+  defaultNotice: string | null;
+} {
+  const dimension = primitiveLoadDraftDimension(state.category, state.direction);
+  const defaultChoice = primitiveLoadDefaultUnitChoice(model, state.category, state.direction, route);
+  const offeredOptions = unitOptions(route, dimension, defaultChoice.symbol);
+  const held = state.unitSource === "default" ? defaultChoice.symbol : state.unit;
+  const match = offeredOptions.find((option) => option.symbol === held.trim())
+    ?? offeredOptions.find((option) => option.symbol === held)
+    ?? offeredOptions.find((option) => option.symbol.trim() === held.trim());
+  const unit = match ? match.symbol : held;
+  const offered = Boolean(match) && unit.trim() !== "";
+  const options = match
+    ? offeredOptions
+    : [{ symbol: held, label: held === "" ? "Choose a unit" : `${held} (not among the units offered for this load)` }, ...offeredOptions];
+  const notOfferedReason = !match && held.trim() !== ""
+    ? `${held} is not among the units this form offers for a ${dimension.replace(/_/g, " ")} load; choose one of them to queue the load.`
+    : null;
+  return { draft: unit === state.unit ? state : { ...state, unit }, dimension, options, offered, notOfferedReason, defaultNotice: defaultChoice.notice };
 }
 
 function unitOptions(route: UnitCatalogRoute | null, dimensionId: string, fallbackSymbol: string): UnitOption[] {

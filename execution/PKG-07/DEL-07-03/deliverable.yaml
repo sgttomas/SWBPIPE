@@ -194,6 +194,8 @@ checks:
 - apps/desktop/src/features/rich-authoring/richForms.test.tsx
 - apps/desktop/src/features/rich-authoring/formSupport.test.tsx
 - apps/desktop/src/features/load-cases/LoadCaseManagerPanel.test.tsx
+# Add load's unit: the control shows, the label names and the queue carries one unit (round one of #649).
+- apps/desktop/src/features/load-cases/addLoadUnit.family.test.tsx
 # The templates menu marks its Escape handled, so focus stays with Templates (also DEL-07-07).
 - apps/desktop/src/features/solve/solveProgressEscape.app.test.tsx
 - apps/desktop/src/features/self-weight-authoring/SelfWeightRefresh.test.tsx
