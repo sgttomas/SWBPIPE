@@ -5256,6 +5256,10 @@ body { min-width: 760px; min-height: 540px; }
 .app-shell :is(.support-load-table-scroll, .displacement-extremes-table-scroll) { max-height: min(420px, 45vh); }
 .app-shell .displacement-extremes-table-scroll thead tr + tr th { top: 2.2em; }
 .app-shell :is(.support-load-summary, .displacement-extremes) thead th:first-child { z-index: 3; }
+/* A summary's number and its unit never wrap apart, in a cell or a second value (DEL-07-05). */
+.summary-quantity { white-space: nowrap; }
+/* A headline value's standing is a line of its own, so no punctuation sits beside its badge. */
+.app-shell .results-headline-standing { display: block; }
 /* An identifier or name kept whole except at its spaces or the breaks it offers (BreakableRef). */
 .result-ref-part { white-space: nowrap; }
 /* A selected row reads plainly in every theme: the selection band with its own text colour (the

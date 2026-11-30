@@ -21,7 +21,7 @@ import {
   keyResultsKeyAction,
   type KeyResultsActionId
 } from "./keyResults";
-import { SUPPORT_LOAD_WITHHELD_NOT_ELIGIBLE } from "./supportLoadSummary";
+import { SUMMARY_STANDING_UNAVAILABLE } from "./summaryStanding";
 
 // A6, the key-results panel's contents. All data
 // are invented (`keyResultsFixtures`); no value has engineering meaning.
@@ -118,8 +118,9 @@ describe("key results: cases, supports and support states", () => {
   });
 
   it("states the result's standing as the results panel words it", () => {
-    expect(buildKeyResults({ model: keyModel(), result: keyResult(), standing: { eligible: false, health: null } }).standingText).toBe(SUPPORT_LOAD_WITHHELD_NOT_ELIGIBLE);
-    expect(buildKeyResults({ model: keyModel(), result: keyResult(), standing: { eligible: true, health: null } }).standingText).toBeNull();
+    expect(buildKeyResults({ model: keyModel(), result: keyResult(), standing: { eligible: false, health: null } }).standingText).toBe(SUMMARY_STANDING_UNAVAILABLE);
+    // An eligible result with no health view states the standing unavailable too, as the summaries do.
+    expect(buildKeyResults({ model: keyModel(), result: keyResult(), standing: { eligible: true, health: null } }).standingText).toBe(SUMMARY_STANDING_UNAVAILABLE);
   });
 
   it("offers no view without a result, for a reopened run, or when mechanics are not solved", () => {

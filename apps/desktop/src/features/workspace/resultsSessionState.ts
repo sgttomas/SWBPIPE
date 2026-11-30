@@ -199,8 +199,8 @@ export function useResultsSessionState(advanceReportSource?: () => number) {
   // result records for each case); an ordinary companion's do not.
   const recoveredCases = useMemo(() => recoveredCaseIds(result as MechanicsResult | null), [result]);
   const numericalHealthPresentation = useMemo(
-    () => numericalHealthView(numericalHealth, { eligible: numericallyEligible, verdictHold, supportStates, recoveredCases, documentStatus: (result as MechanicsResult | null)?.numerical_quality?.status }),
-    [numericalHealth, numericallyEligible, verdictHold, supportStates, recoveredCases, result]
+    () => numericalHealthView(numericalHealth, { eligible: numericallyEligible, verdictHold, supportStates, recoveredCases, documentStatus: (result as MechanicsResult | null)?.numerical_quality?.status, findings: standingFindingsKey === null ? [] : JSON.parse(standingFindingsKey) as string[] }),
+    [numericalHealth, numericallyEligible, verdictHold, supportStates, recoveredCases, result, standingFindingsKey]
   );
   const numericalHealthHoldView: NumericalHealthHold | null = verdictHold && numericalHealthPresentation
     ? { headline: numericalHealthPresentation.headline, shortHeadline: numericalHealthPresentation.shortHeadline, outputSentence: numericalHealthPresentation.outputSentence }
