@@ -320,10 +320,10 @@ def test_both_runner_exposure_paths_are_controlled_before_stdout_or_file_write()
     compat_source = COMPAT_RUNNER_PATH.read_text(encoding="utf-8")
 
     assert final_source.index("control_local_private(") < final_source.index(
-        'println!("{rendered}")'
+        "write_reply(io::stdout()"
     )
     assert final_source.index("control_local_private(") < final_source.index(
-        "std::fs::write(output_path"
+        "write_reply_file(output_path"
     )
     assert 'args.verb != "export-results" || code == 0' in final_source
     assert "&& !controlled.blocked" in final_source
