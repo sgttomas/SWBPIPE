@@ -8,7 +8,7 @@
 import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { MechanicsResult, PreviewModel } from "../../types";
 import { readCsv, textField, type ReadCsv } from "../../test/csvRead";
 import { DisplacementExtremesPanel } from "./DisplacementExtremesPanel";
@@ -21,6 +21,18 @@ import { ResultsPanel, resultViewIdentity, standaloneNumericalHealth } from "./R
 import { rememberReceivedText } from "./resultReader";
 import { numericalResultStanding } from "./resultStanding";
 import { SupportLoadSummaryPanel } from "./SupportLoadSummaryPanel";
+
+// The native store's reopen (`nativeResultsLead.test.tsx`'s route): the actual commands' replies
+// (`nativeReplayStore.ts`), the saved project opened by `openLocalProjectNative`.
+type Json = any; // eslint-disable-line @typescript-eslint/no-explicit-any
+const invokeMock = vi.hoisted(() => vi.fn());
+vi.mock("@tauri-apps/api/core", async () => ({ invoke: (await import("../../test/nativeIngress")).ingressDecodingInvoke(invokeMock) }));
+import { computeModelHash, computeProjectEnvelopeHash } from "../../services/hashService";
+import { openLocalProjectNative } from "../../services/nativeReopen";
+import { resetNativeResultsForTests } from "../../services/nativeResult";
+import { resetSessionResultCustodyForTests } from "../../services/previewService";
+import { resetNativeReopenEmulation } from "../../test/nativeReopenEmulation";
+import { buildNativeHistoricalRunContext, HistoricalRunPanel } from "./HistoricalRunContext";
 
 const saved: string[] = [];
 vi.mock("../result-export/csvSave", () => ({
@@ -38,6 +50,10 @@ const PASSED_COUNT = "no problem found";
 const NQ = "NUMERICAL_INTEGRITY_NOT_QUALIFIED";
 const CONTRADICTION = "NUMERICAL_AGGREGATE_CONTRADICTION";
 const CASES = ["load:L-100", "load:L-200"] as const;
+/** A case's sentence where the reader's finding is of the whole result (its records accepted). */
+const WHOLE_RESULT_SENTENCE = (caseId: string) => `The result reader does not find this result numerically eligible (${NQ}, ${CONTRADICTION}): the finding is of the whole result, so no case of it reads as checked. The values of ${caseId} are kept for inspection.`;
+/** The sentence that says a case's own record is not eligible: never C1's, whose records the reader accepts. */
+const RECORD_SENTENCE_LEAD = "does not find the numerical record of";
 /** Reader C's four support-state rows: state codes 3 and 1 at NL-130-FRIC and NL-140, in L-100 and L-200. */
 const CONTACT_ROWS = [
   "result:nonlinear-support:support-NL-130-FRIC:state-code",
@@ -128,7 +144,7 @@ describe("REQ-023: a finding of the whole result", () => {
     for (const caseId of CASES) {
       expect(ui.getByTestId(`numerical-health-case-badge-${caseId}`)).toHaveTextContent(`Numerical health: not numerically eligible (${NQ}, ${CONTRADICTION})`);
       expect(ui.getByTestId(`numerical-health-case-badge-${caseId}`)).toHaveAttribute("data-badge", "grey");
-      expect(ui.getByTestId(`numerical-health-case-text-${caseId}`)).toHaveTextContent(`The result reader does not find the numerical record of ${caseId} eligible (${NQ}, ${CONTRADICTION}). Its values are kept for inspection.`);
+      expect(ui.getByTestId(`numerical-health-case-text-${caseId}`)).toHaveTextContent(WHOLE_RESULT_SENTENCE(caseId));
     }
     expect(ui.getByTestId("numerical-result-standing")).toHaveTextContent("Numerical health: sensitive.");
     // The row tables, under the contact filter: each row's badge, and both cells in the export.
@@ -232,6 +248,44 @@ async function rowCellsByCase(result: MechanicsResult, health: NumericalHealthVi
   }
   return byCase;
 }
+
+describe("REQ-023: C1's cases state the whole result's finding, never their own record's, on both stores", () => {
+  const caseTexts = (root: HTMLElement) => CASES.map((caseId) => within(root).getByTestId(`numerical-health-case-text-${caseId}`).textContent ?? "");
+  it.each([["with its model", false], ["reopened (read without a model)", true]] as const)("the browser's view, %s", (_, reopened) => {
+    const result = readerE();
+    const health = reopened ? standaloneNumericalHealth(result, null)! : read(result, demoModel()).health;
+    const view = render(<ResultsPanel result={result} knowledge={null} analysisRun={null} selectedResultId={null} onSelectResult={() => undefined} numericalHealth={health} />);
+    expect(caseTexts(view.container)).toEqual(CASES.map(WHOLE_RESULT_SENTENCE));
+    expect(view.container.textContent).not.toContain(RECORD_SENTENCE_LEAD);
+  });
+  describe("the native store: the saved project reopened natively", () => {
+    let envelope: Json = null;
+    beforeEach(() => {
+      resetSessionResultCustodyForTests();
+      resetNativeResultsForTests();
+      resetNativeReopenEmulation();
+      invokeMock.mockImplementation(async (command: string) => {
+        if (command === "open_local_project") return structuredClone(envelope);
+        throw new Error(`UNEXPECTED_COMMAND: ${command}`);
+      });
+    });
+    afterEach(() => { invokeMock.mockReset(); delete (window as Json).__TAURI_INTERNALS__; });
+    it("states the whole result's sentence, and not the record's", async () => {
+      const model = demoModel();
+      const source = JSON.parse(readFileSync(resolve(ROOT, "fixtures/product_preview/invented_demo_result_preview_physics_1_sparse.json"), "utf8")) as MechanicsResult;
+      source.numerical_quality = { ...source.numerical_quality!, status: "sensitive" };
+      const payload = { model, mechanics_result: source, analysis_run: null, model_hash: await computeModelHash(model), editor_intents: [], proposal: null, selected_review_target: null };
+      envelope = { ...payload, project_envelope_hash: await computeProjectEnvelopeHash(payload as never), summary: { project_id: (model as Json).project?.id ?? "", message: "Opened the invented stored project." } };
+      (window as Json).__TAURI_INTERNALS__ = {};
+      const context = (await buildNativeHistoricalRunContext((await openLocalProjectNative(null))!))!;
+      const view = render(<HistoricalRunPanel context={context} />);
+      await within(view.container).findByTestId("numerical-result-standing");
+      await waitFor(() => expect(within(view.container).getByTestId("historical-run-context").textContent).not.toContain("Reading"));
+      expect(caseTexts(view.container)).toEqual(CASES.map(WHOLE_RESULT_SENTENCE));
+      expect(view.container.textContent).not.toContain(RECORD_SENTENCE_LEAD);
+    });
+  });
+});
 
 describe("REQ-023: a case whose own record the reader does not find eligible", () => {
   it.each([["with its model", false], ["reopened (read without a model)", true]] as const)("C2, every case's record rejected, %s: each case states the record's finding, on every surface and export", async (_, reopened) => {

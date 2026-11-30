@@ -487,7 +487,7 @@ export function numericalHealthView(health: NumericalHealth | null, options: { e
       notEligibleFindings: s.notEligible ? s.findings : null,
       badge: s.badge,
       headline: s.headline,
-      sentences: s.notEligible ? [notEligibleCaseText(c.case_id, s.findings)] : caseDetailSentences(c, route, options.eligible, options.recoveredCases?.has(c.case_id) ?? false),
+      sentences: s.notEligible ? [notEligibleCaseText(c.case_id, s.findings, s.notEligible)] : caseDetailSentences(c, route, options.eligible, options.recoveredCases?.has(c.case_id) ?? false),
       conditioning: c.digits !== null && (c.state === "checks_passed" || c.state === "sensitive") ? conditioningDetailText(formatDigits(c.digits)) : null,
       locations: c.causes.flatMap((x) => x.locations),
       integrityDiagnosticId: c.integrity_diagnostic_id,

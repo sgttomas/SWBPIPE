@@ -111,7 +111,8 @@ describe("numerical health text pins", () => {
     expect(text.findingsText(["A", "B"])).toBe("A, B");
     expect(text.notEligibleHeadline(["NUMERICAL_CASE_EVIDENCE_INCOMPLETE"])).toBe("Numerical health: not numerically eligible (NUMERICAL_CASE_EVIDENCE_INCOMPLETE)");
     expect(text.notEligibleHeadline(["F"], true)).toBe("Ordinary solve — Numerical health: not numerically eligible (F)");
-    expect(text.notEligibleCaseText("load:L-100", ["F", "G"])).toBe("The result reader does not find the numerical record of load:L-100 eligible (F, G). Its values are kept for inspection.");
+    expect(text.notEligibleCaseText("load:L-100", ["F", "G"], "record")).toBe("The result reader does not find the numerical record of load:L-100 eligible (F, G). Its values are kept for inspection.");
+    expect(text.notEligibleCaseText("load:L-100", ["F", "G"], "result")).toBe("The result reader does not find this result numerically eligible (F, G): the finding is of the whole result, so no case of it reads as checked. The values of load:L-100 are kept for inspection.");
     expect(text.numericalHealthCountText("not_eligible")).toBe("not numerically eligible");
     expect(text.numericalHealthCountHeadline([["not_eligible", 2]])).toBe("Numerical health: 2 not numerically eligible");
   });

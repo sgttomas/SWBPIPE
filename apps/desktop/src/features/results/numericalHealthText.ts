@@ -80,10 +80,13 @@ export function checksPassedText(caseId: string): string {
   return `The solver's residual and conditioning checks found no problem with ${caseId}.`;
 }
 
-/** The sentence of a case the verdict reports checks passed for that is not numerically eligible:
- * the reader's findings, the case's own or the result's. */
-export function notEligibleCaseText(caseId: string, findings: readonly string[]): string {
-  return `The result reader does not find the numerical record of ${caseId} eligible (${findingsText(findings)}). ${KEPT_FOR_INSPECTION_TEXT}`;
+/** The sentence of a case the verdict reports checks passed for that is not numerically eligible,
+ * by what the reader's findings are against: the case's own record ("record"), or the whole result
+ * ("result"), whose records the reader may accept. */
+export function notEligibleCaseText(caseId: string, findings: readonly string[], kind: "result" | "record"): string {
+  return kind === "result"
+    ? `The result reader does not find this result numerically eligible (${findingsText(findings)}): the finding is of the whole result, so no case of it reads as checked. The values of ${caseId} are kept for inspection.`
+    : `The result reader does not find the numerical record of ${caseId} eligible (${findingsText(findings)}). ${KEPT_FOR_INSPECTION_TEXT}`;
 }
 
 export function sensitiveLeadText(caseId: string): string {
