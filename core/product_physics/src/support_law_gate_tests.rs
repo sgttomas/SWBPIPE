@@ -743,6 +743,35 @@ mod table {
         assert!(held_state, "no held-status solve's held state");
     }
 
+    /// F4 of the first round-two review: the pressure-free scale is the magnitude the
+    /// renderer publishes (a certified or correctly rounded norm), never formed again.
+    /// Over the reviewer's sweep of orthogonal tip loads (2,000 N and 3,000.1 to
+    /// 3,002.4 N), a released gap carrying exactly 1e-9 of the published largest
+    /// magnitude publishes and 1.01 times it is refused, in every case: before the
+    /// repair the gate formed the norm by square, sum and square root, one last bit
+    /// apart, and refused the inclusive boundary.
+    #[test]
+    fn round_two_the_pressure_free_scale_is_the_published_magnitude() {
+        let mode = PreviewSolverMode::SparseInteractive;
+        for offset in 1..25 {
+            let doc = document_at(Route::PressureFree, (1.56, 0.0, 0.0), vec![gap("support:gap", "UX", "positive", 0.003)], &[("y", 2000.0), ("z", 3000.0 + f64::from(offset) / 10.0)]);
+            let (envelope, calls) = solve_recorded(&doc, mode, None);
+            assert_eq!(envelope["status"]["mechanics"], "MECHANICS_SOLVED");
+            let published = envelope["results"].as_array().unwrap().iter().filter(|r| r["unit"] == "N").map(|r| r["value"].as_f64().unwrap().abs()).fold(0.0, f64::max);
+            assert_eq!(calls[0].scale[0].to_bits(), published.to_bits(), "offset {offset}: the gate's scale is the published largest force");
+            for (factor, refused) in [(1.0, false), (1.01, true)] {
+                let f = factor * 1e-9 * published;
+                let altered = solve_altering(&doc, mode, "case:c", false, move |rows, reactions| {
+                    for r in rows.iter_mut().filter(|r| r.entity_ref == "support:gap" && (r.kind == REACTION || (r.kind == "support_reaction_component_v2" && r.metadata.as_ref().is_some_and(|m| m.component == "Fx")))) {
+                        r.value = f;
+                    }
+                    reactions[6] = f;
+                });
+                assert_eq!(!altered[0].laws.is_empty(), refused, "offset {offset}, {factor} x: {:?}", altered[0].laws);
+            }
+        }
+    }
+
     /// Part 3: a row the support's kind does not publish, through the gate, on
     /// both routes: a force on an axis it does not have, a normal row of a kind
     /// with no normal, a relative row with no moved ground, a state row on another

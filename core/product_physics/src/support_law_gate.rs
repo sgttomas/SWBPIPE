@@ -73,27 +73,6 @@ static NODAL: [&str; 6] = [
     "global_nodal_rotation_z",
 ];
 
-/// A pressure-free support vector's component as the row its render publishes.
-fn component_row(support: &str, slot: usize, value: f64) -> ResultItem {
-    ResultItem {
-        component_body: None,
-        id: format!("support-law-gate:{support}:{}", COMPONENTS[slot]),
-        kind: COMPONENT.to_string(),
-        value,
-        unit: if slot < 3 { "N" } else { "N*m" }.to_string(),
-        entity_ref: support.to_string(),
-        basis_ref: None,
-        source_result_refs: Vec::new(),
-        metadata: Some(ResultMetadata {
-            component: COMPONENTS[slot].to_string(),
-            coordinate_system: "global".to_string(),
-            location: "node".to_string(),
-            basis: "support vector".to_string(),
-            sign_convention: "support on pipe".to_string(),
-        }),
-    }
-}
-
 /// What the gate reads of one formed case.
 pub(crate) struct Formed<'a> {
     pub model: &'a PreviewModel,
@@ -101,8 +80,12 @@ pub(crate) struct Formed<'a> {
     pub restrained_dofs: &'a [usize],
     pub case_id: &'a str,
     pub results: &'a [ResultItem],
-    /// The pressure-free route's side record (its support vectors).
-    pub support_vectors: Option<&'a [(String, [f64; 6])]>,
+    /// The case.
+    pub load_case: &'a PreviewLoadCase,
+    /// The pressure-free route's side record (its support vectors), from which its
+    /// renderer forms the support rows it publishes; `None` on the exact route,
+    /// whose support rows are among `results`.
+    pub preview: Option<&'a preview_physics::CaseRecord>,
     /// The reaction vector the case's rows were published from.
     pub reactions: &'a [f64],
     /// Whether this is a held-status solve, and the supports its report names as
@@ -302,14 +285,14 @@ pub(crate) fn gate(formed: &Formed<'_>) -> Option<Diagnostic> {
     if formed.built.nonlinear_supports.is_empty() {
         return None;
     }
-    let exact = pressure_runtime::is_exact(formed.model);
-    let withheld: HashSet<String> = if exact {
-        HashSet::new()
-    } else {
-        let restrained: HashSet<usize> = formed.restrained_dofs.iter().copied().collect();
-        preview_physics::ambiguous_supports(&formed.built.supports, &formed.built.nonlinear_supports, &restrained)
-    };
-    let is_withheld_row = |row: &ResultItem| row.kind == REACTION && withheld.contains(&row.entity_ref);
+    // On the pressure-free route, the support rows its renderer publishes, formed
+    // by the renderer's own formation: the gate reads the published magnitudes and
+    // which supports' forces are published, and forms neither again.
+    let rendered = formed.preview.map(|record| preview_physics::published_support_rows(formed.model, formed.built, formed.restrained_dofs, formed.load_case, record));
+    let withheld: HashSet<String> = rendered.iter().flat_map(|r| r.withheld.iter().map(|(id, _)| id.clone())).collect();
+    let removed: HashSet<String> = rendered.as_ref().map(|r| r.withheld_nonlinear.clone()).unwrap_or_default();
+    let is_withheld_row = |row: &ResultItem| row.kind == REACTION && removed.contains(&row.entity_ref);
+    let published_support_rows: Vec<&ResultItem> = rendered.iter().flat_map(|r| r.rows.values().flatten()).collect();
     let placed: Vec<Placed<'_>> = formed
         .built
         .nonlinear_supports
@@ -326,17 +309,15 @@ pub(crate) fn gate(formed: &Formed<'_>) -> Option<Diagnostic> {
         })
         .collect();
     // The judged rows: each nonlinear support's rows, the nodal displacements, every
-    // support component, on the pressure-free route each published support vector's
-    // components as the rows its render forms from them, and the inputs.
+    // support component (on the pressure-free route, the rows its renderer
+    // publishes), and the inputs.
     let mut judged: Vec<Cow<'_, ResultItem>> = formed
         .results
         .iter()
         .filter(|r| (matches!(r.kind.as_str(), STATE | DISPLACEMENT | RELATIVE | REACTION | NORMAL_INPUT | NORMAL_DERIVED | COMPONENT) || NODAL.contains(&r.kind.as_str())) && !is_withheld_row(r))
         .map(Cow::Borrowed)
         .collect();
-    for (id, vector) in formed.support_vectors.unwrap_or(&[]).iter().filter(|(id, _)| !withheld.contains(id)) {
-        judged.extend(vector.iter().enumerate().map(|(slot, value)| Cow::Owned(component_row(id, slot, *value))));
-    }
+    judged.extend(published_support_rows.iter().filter(|r| r.kind == COMPONENT).map(|r| Cow::Owned((*r).clone())));
     for p in &placed {
         let s = p.support;
         let id = s.support_id.as_str();
@@ -377,16 +358,11 @@ pub(crate) fn gate(formed: &Formed<'_>) -> Option<Diagnostic> {
         }
     });
     // The scale is taken from what is published, never from a row as altered: every
-    // published row, and on the pressure-free route each published vector's
-    // components and the force and moment magnitudes its render publishes from it
-    // (a magnitude bounds its components, which the render also publishes).
+    // published row of the case, and on the pressure-free route every support row
+    // its renderer publishes (components and magnitudes, as published).
     let mut scale = law::Scale::default();
-    for row in formed.results.iter().filter(|r| !is_withheld_row(r)) {
+    for row in formed.results.iter().filter(|r| !is_withheld_row(r)).chain(published_support_rows.iter().copied()) {
         scale.admit(&row.unit, row.value);
-    }
-    for (_, v) in formed.support_vectors.unwrap_or(&[]).iter().filter(|(id, _)| !withheld.contains(id)) {
-        scale.admit("N", (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt());
-        scale.admit("N*m", (v[3] * v[3] + v[4] * v[4] + v[5] * v[5]).sqrt());
     }
     let rigid = |p: &Placed<'_>| formed.restrained_dofs.contains(&p.global);
     let fact = |fact: law::Fact, p: &Placed<'_>| read(&judged, &reactions, source(fact, p, formed.held, formed.case_id, rigid(p)).as_ref());
