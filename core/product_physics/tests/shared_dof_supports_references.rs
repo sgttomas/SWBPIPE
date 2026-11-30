@@ -438,7 +438,7 @@ fn shares_not_determined_are_warned_with_the_reference_ranges() {
                     failures.push(format!("{id} {route:?}: warning does not name {support}"));
                 }
                 let basis = reaction_basis(&envelope, &sid(support));
-                let range = basis.split("share_range_n=").nth(1).map(|r| r.split(';').next().unwrap().to_string());
+                let range = basis.split("share_range=").nth(1).map(|r| r.split(';').next().unwrap().to_string());
                 let parse = |t: &str| match t { "inf" => f64::INFINITY, "-inf" => f64::NEG_INFINITY, v => v.parse::<f64>().unwrap() };
                 match range.as_deref().and_then(|r| r.split_once("..")) {
                     Some((a, b)) => {

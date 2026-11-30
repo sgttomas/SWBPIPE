@@ -8181,7 +8181,7 @@ fn append_nonlinear_support_loop_results(
                     let range = share
                         .filter(|share| warned.contains(share.support_id.as_str()))
                         .and_then(|share| share.share_range)
-                        .map(|(lo, hi)| format!("; share_range_n={}..{}", range_bound(lo), range_bound(hi)))
+                        .map(|(lo, hi)| format!("; share_range={}..{}", range_bound(lo), range_bound(hi)))
                         .unwrap_or_default();
                     append_nonlinear_scalar_result(
                         results,

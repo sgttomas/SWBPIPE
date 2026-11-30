@@ -96,7 +96,7 @@ fn check(name: &str, supports: Vec<Value>, load_y: f64, expected: &Expected) {
             }
             for (id, range) in expected.ranges {
                 let basis = reaction(&env, id).1;
-                assert!(basis.contains(&format!("share_range_n={range}")), "{at}: {id}'s row states its range {range}: {basis}");
+                assert!(basis.contains(&format!("share_range={range}")), "{at}: {id}'s row states its range {range}: {basis}");
             }
             let w = warnings(&env);
             assert_eq!(w.len(), 1, "{at}: one warning");
@@ -179,4 +179,38 @@ fn a_zero_capacity_holder_named_by_the_warning_has_its_range_on_its_row() {
             "support support:rest carries 5000 N, range 2000 to 8000; support support:idle carries 0 N, range 0 to 0; support support:shoe carries 0 N, range -3000 to 3000. 0 more supports hold there. ",
             "Convention: a stop bearing in its direction carries the whole, a friction support beside it none; friction supports holding together share by capacity; of two stops of one direction, the first in model order. Each support's range is on its reaction row for this case, node and direction."),
     });
+}
+
+/// A group on a rotational degree of freedom (friction there is refused, so stops): two
+/// one-way supports of one sense on the tip's RZ, both bearing, under a moment of -3000 N*m
+/// about Z, so the tip's RZ is held and R = +3000 N*m. Each may carry [0, 3000]; the first in
+/// the model's order carries the whole. The rows, the ranges and the warning are in newton
+/// metres, the row's own unit.
+#[test]
+fn a_rotational_group_states_its_ranges_in_newton_metres() {
+    let stop = |id: &str| json!({"id": format!("support:{id}"), "node": "node:S", "family": "nonlinear", "restraints": [], "provenance": PROV,
+        "nonlinear": {"behavior": "one_way", "dof": "RZ", "initial_state": "active", "active_when": "positive_reaction"}});
+    for exact in [true, false] {
+        let mut doc = document(exact, vec![stop("m1"), stop("m2")], 0.0);
+        doc["model"]["load_cases"][0]["primitive_loads"] = json!([{"id": "load:mz", "category": "concentrated_moment", "target": {"type": "node", "node": "node:S"},
+            "direction": "rotation_z", "magnitude": q(-3000.0, "N*m"), "dimension": "moment", "provenance": PROV}]);
+        for mode in MODES {
+            let at = format!("exact={exact} {mode:?}");
+            let env = solve(&doc, mode);
+            assert_eq!(env["status"]["mechanics"], "MECHANICS_SOLVED", "{at}: {}", env["diagnostics"]);
+            let rows: Vec<&Value> = env["results"].as_array().unwrap().iter()
+                .filter(|r| r["kind"] == "nonlinear_support_final_reaction" && r["basis_ref"]["ref_id"] == CASE).collect();
+            for (id, force, range) in [("m1", 3000.0, "0..3000"), ("m2", 0.0, "0..3000")] {
+                let row = rows.iter().find(|r| r["entity_ref"] == format!("support:{id}")).unwrap_or_else(|| panic!("{at}: {id}"));
+                assert_eq!(row["value"].as_f64().unwrap(), force, "{at}: {id}");
+                assert_eq!(row["unit"], "N*m", "{at}: {id}'s row is in newton metres");
+                assert!(row["metadata"]["basis"].as_str().unwrap().contains(&format!("share_range={range}")), "{at}: {id}: {}", row["metadata"]["basis"]);
+            }
+            let w = warnings(&env);
+            assert_eq!(w.len(), 1, "{at}");
+            assert_eq!(w[0]["message"], concat!("Load case case:conv: 2 supports hold node node:S direction RZ at one position; statics without loading history does not determine how they share the total reaction 3000 N*m. ",
+                "support support:m1 carries 3000 N*m, range 0 to 3000; support support:m2 carries 0 N*m, range 0 to 3000. 0 more supports hold there. ",
+                "Convention: a stop bearing in its direction carries the whole, a friction support beside it none; friction supports holding together share by capacity; of two stops of one direction, the first in model order. Each support's range is on its reaction row for this case, node and direction."), "{at}");
+        }
+    }
 }
