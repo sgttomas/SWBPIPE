@@ -1236,17 +1236,17 @@
     },
     {
      "filter": {},
-     "offset": 840,
+     "offset": 842,
      "limit": 50
     },
     {
      "filter": {},
-     "offset": 841,
+     "offset": 843,
      "limit": 5
     },
     {
      "filter": {},
-     "offset": 851,
+     "offset": 853,
      "limit": 5
     },
     {
@@ -1805,9 +1805,9 @@
     {
      "ordinals": [
       0,
-      420,
-      840,
-      841,
+      421,
+      842,
+      843,
       1000000000000000
      ],
      "match": "first"
@@ -5640,17 +5640,17 @@
     },
     {
      "filter": {},
-     "offset": 1173,
+     "offset": 1176,
      "limit": 50
     },
     {
      "filter": {},
-     "offset": 1174,
+     "offset": 1177,
      "limit": 5
     },
     {
      "filter": {},
-     "offset": 1184,
+     "offset": 1187,
      "limit": 5
     },
     {
@@ -5936,7 +5936,7 @@
     },
     {
      "filter": {
-      "text": "result:loadcase:load-L-200:stress:pipe-P-100:quarter-1:sigma-plus"
+      "text": "result:loadcase:load-L-200:stress:pipe-P-100:end-j:transverse-shear-max"
      },
      "offset": 0,
      "limit": 200
@@ -5957,7 +5957,7 @@
     },
     {
      "filter": {
-      "text": "1.1794622333496558"
+      "text": "0.028769561059229655"
      },
      "offset": 0,
      "limit": 200
@@ -5978,7 +5978,7 @@
     },
     {
      "filter": {
-      "text": "quarter_1"
+      "text": "end_j"
      },
      "offset": 0,
      "limit": 200
@@ -6052,7 +6052,7 @@
      "filter": {
       "kinds": [
        "linear_solver_mode_basis",
-       "element_local_normal_stress_extreme",
+       "element_local_transverse_shear_stress_maximum",
        "constant_effort_user_input_review"
       ]
      },
@@ -6203,7 +6203,7 @@
      "filter": {
       "kinds": [
        "linear_solver_mode_basis",
-       "element_local_normal_stress_extreme",
+       "element_local_transverse_shear_stress_maximum",
        "constant_effort_user_input_review"
       ],
       "entities": [
@@ -6230,9 +6230,9 @@
     {
      "ordinals": [
       0,
-      587,
-      1173,
-      1174,
+      588,
+      1176,
+      1177,
       1000000000000000
      ],
      "match": "first"
