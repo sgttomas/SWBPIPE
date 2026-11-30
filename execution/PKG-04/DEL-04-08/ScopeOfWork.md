@@ -144,6 +144,15 @@ In these commitments, "exact solution" means the exact solution of the recorded 
 
 ### Memory-pricing law
 
+**Suspended for v1.0.** The owner decided on 29 November 2026: "yes suspend pricing for v1.0." Until pricing is resumed, after v1.0:
+
+- No registration is made, at the solver freeze or on a release candidate. No build is treated as registered: the one profile the source holds, for a debug build, is not maintained, and every build takes the ordinary route as an unregistered build does.
+- No change owes a pricing run, a re-pricing or a drift check, and none is a condition of a merge. No exclusive measurement window is taken for pricing.
+- Engine source is not written to keep priced line keys, priced sizes or the pricing models' premises. Code already written that way is not reopened for this.
+- The pricing tool, the retained-precision code and the tests that assert the stale verdict and the ordinary route stay as they are. Removing or redesigning the law is decided after v1.0.
+
+REQ-004 and AC-004 state the law as it applies when pricing is resumed. In v1.0 the part of AC-004 that needs a registered build, the pricing tool's maintained test on the priced source, and the drift check are not met and not checked. That removes nothing a v1.0 build did: no release build was ever registered, the desktop calls neither retained entry, and the release target does not require retained-precision production to be active on the desktop. The suspension leaves PRD §12.8's verified result bounds undelivered in v1.0, as REQ-009 and `docs/RELEASE_LIMITATIONS_v1.0.md` LIM-026 already state.
+
 - **REQ-004** — Retained-precision invocations are admitted only within the registered memory profile.
   - **Admission.** An invocation is admitted only through the Direct entry, and only in a build whose exact compiled identity, reviewed-input digests and reader layouts match a registered profile. The caller supplies an immutable byte limit L. The invocation is admitted only when its priced requirement is within L and L ≤ M.
   - **M and its margins.** The registered profile's M is 12 GiB (12,884,901,888 bytes). A profile is registered only if every priced phase, in both modes, satisfies requested + moving + R + ⌈TEXT/20⌉ ≤ ⌊0.9 M⌋ = 11,596,411,699 bytes. Here R = 64 MiB of reserved stack, and ⌈TEXT/20⌉ is the 5 % TEXT reserve.
@@ -152,7 +161,7 @@ In these commitments, "exact solution" means the exact solution of the recorded 
   - **Fixed D1 domain.** At most 32 nodes, 32 members, 32 supports and 4 materials; at most 3 load cases, each with at most 128 primitive loads; a pressure elongation setting, where the document has one, naming no more cases than the document has load cases; at most 2 combinations; and at most 3 result sets per invocation. A document outside that bound is declined by the retained admission before the model is validated and takes the ordinary route, whose validation reports the setting's faults as it does for any document. A larger M admits no larger domain.
   - **Held by the owner.** A per-invocation M above 12 GiB, a larger numerical domain than D1, and acceptance of any risk the margins above guard against are the owner's choices; work on this deliverable does not make them.
   - **What the margins mean.** They are qualification accounting. They are not measured resident memory, and they do not bound the whole desktop process.
-- **AC-004** — The memory-pricing law holds:
+- **AC-004** — The memory-pricing law holds (suspended for v1.0, above: in v1.0 only the unregistered-build bullet is checked, in every build):
   - **In the registered build identity:**
     - M = 12,884,901,888 B and ⌊0.9 M⌋ = 11,596,411,699 B;
     - in both modes, every priced phase fits requested + moving + R, plus the 5 % TEXT reserve, within ⌊0.9 M⌋;
