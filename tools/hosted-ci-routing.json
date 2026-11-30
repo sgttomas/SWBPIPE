@@ -622,7 +622,7 @@
         ]
       },
       "core/model_operations/operation_applier/tests/numerical_health.rs": {
-        "sha256": "1c30a3f8cd1512b52fbd71d3cf1d0ebbfd5dd32318cb933b9b32eed7a7569a8c",
+        "sha256": "6d9c67b12294ed51c7771072d27fa06670823ac877d3df40e78931ee2099f39a",
         "source_trees": [
           "core/model_operations/operation_applier/Cargo.toml"
         ],

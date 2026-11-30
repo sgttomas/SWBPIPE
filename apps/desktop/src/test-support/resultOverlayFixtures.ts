@@ -87,7 +87,7 @@ export function healthStanding(options: {
     route: options.route ?? "generic",
     verdict_only: false,
     cases: Object.entries(states).map(([caseId, state]) => ({
-      case_id: caseId, state, code: null, integrity_diagnostic_id: null, rcond: null, digits: null, conditioning_sensitive: false, causes: []
+      case_id: caseId, state, code: null, integrity_diagnostic_id: null, rcond: null, conditioning_sensitive: false, causes: []
     })),
     combinations: []
   });

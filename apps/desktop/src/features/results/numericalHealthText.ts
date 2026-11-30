@@ -111,11 +111,11 @@ export function combinationText(cases: ReadonlyArray<readonly [string, Numerical
   return `Inherited from its load cases: ${cases.map(([caseId, state]) => `${caseId}: ${NUMERICAL_HEALTH_STATE_TEXT[state]}`).join("; ")}.`;
 }
 
-/** The conditioning detail; `digits` is already formatted (`formatDigits`). */
+/** The conditioning detail; `digits` is already formatted (`formatConditioningFigure`). */
 export function conditioningDetailText(digits: string): string {
   return `Estimated sensitivity of the scaled linear solve: rounding can be magnified by roughly ${digits} of the about 16 decimal digits the computer carries (the solver marks a case sensitive at about 7.8). This is an estimate; it does not estimate the error in individual results.`;
 }
-/** The figure printed for d below 0.05 (including rcond = 1). */
+/** The figure printed for d = −log10(rcond) below 0.05 (including rcond = 1). */
 export const DIGITS_BELOW_FIRST_DECIMAL = "below 0.1";
 
 /** A K-D5 or S11-G row label, "node {id}, {direction}". */
