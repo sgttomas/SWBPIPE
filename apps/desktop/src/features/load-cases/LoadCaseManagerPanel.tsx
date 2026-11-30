@@ -585,8 +585,11 @@ function LoadCaseManagerPanelForDocument({
       const nextDraft = { ...draft, [field]: value } as PrimitiveLoadDraft;
       if (field === "unit") nextDraft.unitSource = "user";
       if (field === "category") nextDraft.category = primitiveLoadCategoryFromValue(value);
+      // Another case moves the shown draft there: only its id follows the case, and the direction,
+      // magnitude, unit and target stay as the person set them. Another category has its own
+      // directions, so it alone sets the category's default direction.
+      if (field === "category") nextDraft.direction = defaultPrimitiveLoadDirection(nextDraft.category);
       if (field === "loadCaseId" || field === "category") {
-        nextDraft.direction = defaultPrimitiveLoadDirection(nextDraft.category);
         nextDraft.id = nextPrimitiveLoadIdentifier(model, nextDraft.loadCaseId, nextDraft.category);
       }
       if (field === "category" || field === "direction") {

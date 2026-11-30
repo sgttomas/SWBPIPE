@@ -809,4 +809,45 @@ describe("LoadCaseManagerPanel Add load under another case", () => {
     open("load-manager-add-load");
     expect(byId("load-manager-create-primitive-magnitude")).toHaveValue("33.5");
   });
+
+  // The readers of pull request 639: the form's own case picker moved the draft to RS-HYD and reset its
+  // direction to the category's default, so a force entered in global Z was queued in global Y.
+  it("moves the draft to the case picked in the form and keeps its direction, magnitude, unit and target", async () => {
+    const model = reference();
+    const { queue } = mount(model, { type: "load", id: "load:RS-SUS" });
+    open("load-manager-add-load");
+    chooseVirtualTarget("load-manager-create-primitive-node", "node:RS-210");
+    type("load-manager-create-primitive-magnitude", "714.125");
+    type("load-manager-create-primitive-direction", "global_z");
+    open("load-manager-create-primitive-more");
+    chooseVirtualTarget("load-manager-create-primitive-load-case", "load:RS-HYD");
+    expect(pickerValue("load-manager-create-primitive-load-case")).toHaveTextContent("(load:RS-HYD)");
+    expect(byId("load-manager-create-primitive-direction")).toHaveValue("global_z");
+    expect(byId("load-manager-create-primitive-magnitude")).toHaveValue("714.125");
+    expect(byId("load-manager-create-primitive-id")).toHaveValue("load:RS-HYD-F300");
+    await waitFor(() => expect(byId("queue-create-primitive-intent")).toBeEnabled());
+    fireEvent.click(byId("queue-create-primitive-intent"));
+    const intent = lastIntent(queue);
+    expect(intent.target).toEqual({ object_type: "Load", ref: "load:RS-HYD" });
+    expect(intent.change).toMatchObject({ unit: "N", dimension: "force" });
+    expect(JSON.parse(intent.change.after)).toEqual({
+      id: "load:RS-HYD-F300", category: "concentrated_force", target: { type: "node", node: "node:RS-210" }, direction: "global_z",
+      magnitude: { value: 714.125, unit: "N" }, dimension: "force", provenance: "user_entered_local_preview"
+    });
+  });
+
+  it("still sets the category's default direction and unit when the category changes", () => {
+    mount(inventedModel(), { type: "load", id: "load:dead" });
+    open("load-manager-add-load");
+    type("load-manager-create-primitive-direction", "global_z");
+    chooseVirtualTarget("load-manager-create-primitive-load-case", "load:hot");
+    expect(byId("load-manager-create-primitive-direction")).toHaveValue("global_z");
+    type("load-manager-create-primitive-category", "concentrated_moment");
+    expect(byId("load-manager-create-primitive-direction")).toHaveValue("rotation_z");
+    expect(byId("load-manager-create-primitive-unit")).toHaveValue("kN*m");
+    expect(byId("load-manager-create-primitive-id")).toHaveValue("load:hot-M300");
+    type("load-manager-create-primitive-category", "concentrated_force");
+    expect(byId("load-manager-create-primitive-direction")).toHaveValue("global_y");
+    expect(byId("load-manager-create-primitive-unit")).toHaveValue("kN");
+  });
 });
