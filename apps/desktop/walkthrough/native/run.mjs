@@ -40,6 +40,10 @@
 //                          rules at a revision this version does not read: File > Open Most Recent Local Project,
 //                          the Project page, the Results stage, File > Save Local Project, and whether the stored run's texts
 //                          are still the placed ones in copies of the store taken after the open and the save.
+//   health-one-rule-mixed 33  The solver-written mixed result's model as a model document, Run,
+//                          read as mixed-standing reads its result (DEL-07-05 REQ-023).
+//   health-one-rule-stored 34  A local project store placed before launch holding the given documents C1, C2 and M,
+//                          each opened from the Project page and read where the one rule states its cases.
 //
 // Each launch reads the menu the app built once (`native_smoke_menu_items`, a command of the scripted-run build), and
 // the index records it (`native_menus`). --show-window, off by default, has the app bring its own window to the front
@@ -202,6 +206,18 @@ export const JOURNEYS = Object.freeze({
     // the launch (storedRecordEvidence).
     store_copies: ["after-first-save", "saved-asked", "after-empty-save", "after-asked", "after-copy"],
     store_records: true
+  },
+  "health-one-rule-mixed": {
+    number: 33, title: "One rule on a result the product solves into a mixed state (launched app): the mixed result's model solved, load:A sensitive and load:B with solver checks found no problem, on the indicator, the rows and the summaries",
+    use_case: "DEL-07-05 AC-008, VER-007, in part: the solver-written mixed result's model (fixtures/results/health_one_rule_mixed.model.json: the request's /model member with only the members a model document requires added), solved in the launched application, read as mixed-standing reads its result",
+    place: [{ key: "model", at: "chooser/models/health_one_rule_mixed.json", from: "fixtures/results/health_one_rule_mixed.model.json" }],
+    open: { by: "model-document", file: "model" }
+  },
+  "health-one-rule-stored": {
+    number: 34, title: "One rule on stored results reopened (launched app): the given documents C1, C2 and M, each a saved project, opened from the Project page; the indicator with its detail open, the results line, Key results alone and its Results table action, the rows under the contact filter and after Show all kinds, the three summaries and the Analyze badge",
+    use_case: "DEL-07-05 AC-008, VER-007, in part: the given documents as a person meets them, a saved project's stored run reopened (read with its saved model); the store is written by the product's own writers (stored_custody_tests.rs the_health_one_rule_walkthrough_store_opens_each_given_document) and built from its SQL text",
+    place: [{ key: "store", at: "{app-data}/openpipestress-projects.sqlite3", from: "fixtures/persistence/health_one_rule_stored/openpipestress-projects.sql", build: "sqlite3-from-sql" }],
+    open: { by: "local-project", project_id: "project:health-one-rule-c1" }
   }
 });
 export const DEFAULT_JOURNEYS = Object.freeze(["solve-and-results", "report", "exports"]);

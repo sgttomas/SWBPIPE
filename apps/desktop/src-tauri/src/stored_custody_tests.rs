@@ -1539,6 +1539,10 @@ fn store_content(path: &Path) -> Vec<(String, String)> {
 /// triggers do not see them as new writes), in one transaction. Deterministic for a deterministic
 /// store.
 fn store_sql(path: &Path) -> String {
+    store_sql_for(path, REFUSED_STORED_RUN_SQL, REFUSED_STORED_RUN_WRITE)
+}
+/// [`store_sql`] for the committed text `file`, which `write`=1 rewrites.
+fn store_sql_for(path: &Path, file: &str, write: &str) -> String {
     let connection = Connection::open(path).unwrap();
     let identifier = |name: &str| {
         assert!(!name.is_empty() && name.bytes().all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'_'), "an identifier of the store: {name}");
@@ -1546,8 +1550,8 @@ fn store_sql(path: &Path) -> String {
     };
     let version: i64 = connection.query_row("PRAGMA user_version", [], |row| row.get(0)).unwrap();
     let mut text = format!(
-        "-- {REFUSED_STORED_RUN_SQL}: written by stored_custody_tests.rs from the store the product's writers make \
-         ({REFUSED_STORED_RUN_WRITE}=1 rewrites it). Invented data. Build: /usr/bin/sqlite3 <store> < this file.\n\
+        "-- {file}: written by stored_custody_tests.rs from the store the product's writers make \
+         ({write}=1 rewrites it). Invented data. Build: /usr/bin/sqlite3 <store> < this file.\n\
          PRAGMA journal_mode = WAL;\nPRAGMA user_version = {version};\nBEGIN TRANSACTION;\n"
     );
     let objects = |kind: &str| -> Vec<(String, String)> {
@@ -1630,6 +1634,147 @@ fn the_walkthrough_store_opens_to_the_unread_revision_refusal() {
     assert_eq!(registry.pool_status().retained_results, 0, "nothing is held");
     assert_eq!(registry.pool().reserved_total(), 0, "every lease ended");
     assert!(run_texts() == before, "the stored run is unchanged by the open");
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// The native walkthrough's `health-one-rule-stored` store (`apps/desktop/walkthrough/native/run.mjs`,
+/// journey 34), as SQL text: the given documents of DEL-07-05 REQ-023 (C1, C2 and M, the invented demo's
+/// result altered in one way each, as `result_summary_tests.rs` and `healthOneRule.test.tsx` build them),
+/// each saved as its own local project with its run, so that File > Open Local Project… and the Project
+/// page reopen them as a person reopens a stored result. Test code: the store is written by the
+/// product's own writers (the native solve's custody, the run preview's record and the native Save
+/// Project), never by hand.
+const HEALTH_ONE_RULE_STORE_SQL: &str = "fixtures/persistence/health_one_rule_stored/openpipestress-projects.sql";
+const HEALTH_ONE_RULE_STORE_WRITE: &str = "NATIVE_WALKTHROUGH_HEALTH_STORE_WRITE";
+const DEMO_RESULT: &str = "fixtures/product_preview/invented_demo_result_preview_physics_1_sparse.json";
+const DEMO_MODEL_DOCUMENT: &str = "fixtures/product_preview/invented_demo_model.json";
+
+/// The given documents, each with its project's id and name: (id, name, result).
+fn given_projects() -> Vec<(&'static str, &'static str, Value)> {
+    let demo: Value = serde_json::from_str(&read_text(DEMO_RESULT)).unwrap();
+    let mut c1 = demo.clone();
+    c1["numerical_quality"]["status"] = json!("sensitive");
+    let mut c2 = demo.clone();
+    for case in c2["numerical_quality"]["cases"].as_array_mut().unwrap() {
+        case["evidence_refs"] = json!(["diagnostic:absent"]);
+    }
+    let mut m = demo;
+    m["numerical_quality"]["cases"][0]["evidence_refs"] = json!(["diagnostic:absent"]);
+    vec![
+        ("project:health-one-rule-c1", "Given document C1: status sensitive, every case passed", c1),
+        ("project:health-one-rule-c2", "Given document C2: no case's evidence emitted", c2),
+        ("project:health-one-rule-m", "Given document M: the first case's evidence not emitted", m),
+    ]
+}
+
+/// Makes the walkthrough's store at `path`: for each given document, the demo model under the
+/// project's id and name, a native-custody solve holding the document (its `model_ref` the project's),
+/// the session's input manifest of that model (as `after_worker_perf_tests.rs` builds it), the run
+/// preview's record, and the native Save Project (`create`) with that record expected. Times are
+/// frozen and the store vacuumed, so each run writes the same content. Returns the project ids.
+fn health_one_rule_store(path: &Path) -> Vec<String> {
+    use crate::analysis_runs::input_manifest_ref;
+    let host = ScriptedHost::normal();
+    let (registry, gate) = gated(&host);
+    let mut ids = Vec::new();
+    for (id, name, mut result) in given_projects() {
+        let mut model: Value = serde_json::from_str(&read_text(DEMO_MODEL_DOCUMENT)).unwrap();
+        model["project"]["id"] = json!(id);
+        model["project"]["name"] = json!(name);
+        result["model_ref"] = json!(id);
+        let text = serde_json::to_string(&result).unwrap();
+        let intake = serde_json::to_string(&model).unwrap();
+        let mode = "sparse_interactive";
+        let job = held(&registry, &gate, &text, &intake, mode, ResultCustody::Native);
+        let producer = &result["producer"];
+        let (solver, version) = (producer["component_name"].as_str().unwrap(), producer["component_version"].as_str().unwrap());
+        let manifest = json!({
+            "schema_version": "1.0.0",
+            "document_kind": "openpipestress.current_session_input_manifest",
+            "model_basis": {"model_ref": id, "model_payload": model},
+            "unit_basis": {"project_units": model["project"]["units"]},
+            "solver_basis": {"solver_name": solver, "solver_version": version, "solver_build_ref": format!("{solver}@{version}"), "solver_mode": mode,
+                "settings": {"nonlinear_iteration_policy": "DEC-046-CV-B-product-preview-active-set-count-v1", "sparse_evidence_lane": true}},
+            "load_basis": {"load_cases": model["load_cases"], "combinations": if model["combinations"].is_null() { json!([]) } else { model["combinations"].clone() }},
+            "active_rule_packs": [],
+            "external_assets": [],
+            "identity_policy": {"canonicalization": "rfc8785_jcs", "hash_algorithm": "sha256", "canonical_bytes_scope": "entire_input_manifest_object"},
+            "replay_boundary": {"included_as_package_member": false, "portable_replay_claimed": false, "current_session_ref_hash_integrity_only": true},
+        });
+        let canonical = open_pipe_stress_operation_applier::canonical_json(&manifest);
+        let sha256 = hex(&sha256_in_place(canonical.as_bytes()));
+        let input_manifest = json!({"manifest_ref": input_manifest_ref(id, &sha256), "manifest_sha256": sha256, "canonical_bytes": canonical});
+        // The record the session previews (`run_preview`), which the save rebuilds and must equal.
+        let preview_args = json!({"jobId": job, "inputManifest": input_manifest, "ruleCheckAggregate": null, "rulePackExclusions": []});
+        let (raw, lease) = crate::analysis_run_v03_build::reserve(&registry, &InvokeBody::Raw(serde_json::to_vec(&preview_args).unwrap()), &headers(Some(INGRESS_ARGS_JSON_V1))).unwrap();
+        let preview: Value = serde_json::from_slice(&crate::analysis_run_v03_build::run(registry.clone(), raw, lease).unwrap()).unwrap();
+        let record = &preview["record"];
+        let claimed = |scope: &str| record["analysis_run"]["hashes"].as_array().unwrap().iter().find(|h| h["payload_scope"] == scope).unwrap()["value"].clone();
+        let model_canonical = open_pipe_stress_operation_applier::canonical_json(&model);
+        let args = json!({
+            "jobId": job, "inputManifest": input_manifest, "ruleCheckAggregate": null, "rulePackExclusions": [],
+            "expectedRecord": {"run_id": record["analysis_run"]["run_id"], "record_sha256": claimed("analysis_run_record"), "received_sha256": claimed("received_result")},
+            "intakeText": intake, "mode": "create", "projectId": id, "projectName": name, "model": model,
+            "editorIntents": [], "proposal": null, "selectedReviewTarget": null,
+            "modelHash": {"algorithm": "sha256", "canonicalization": "rfc8785_jcs", "payload_scope": "model_payload", "payload_ref": id,
+                "value": format!("sha256:{}", hex(&sha256_in_place(model_canonical.as_bytes()))), "hash_status": "computed_local_preview"},
+            "confirmedRevision": null, "expectedBase": null,
+        });
+        let saved = native_save(&registry, path, &args, &unlimited()).unwrap_or_else(|error| panic!("{id}: {error}"));
+        assert_eq!(saved["result"]["outcome"], "saved", "{id}: {saved}");
+        registry.dispose_all_results();
+        ids.push(id.to_string());
+    }
+    assert_eq!(registry.pool().reserved_total(), 0);
+    let connection = Connection::open(path).unwrap();
+    connection.execute_batch("VACUUM").unwrap();
+    drop(connection);
+    ids
+}
+
+/// The committed SQL text of the `health-one-rule-stored` walkthrough is what [`store_sql_for`] writes
+/// from the store this build's writers make now ([`health_one_rule_store`]); the store it builds holds
+/// the same content; and each of its projects opens, as the Project page opens it, to its model and its
+/// stored run, held for reading, not refused, its document the given one. Rewrite with
+/// `NATIVE_WALKTHROUGH_HEALTH_STORE_WRITE=1 cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml
+/// --lib the_health_one_rule_walkthrough_store_opens_each_given_document`.
+#[test]
+fn the_health_one_rule_walkthrough_store_opens_each_given_document() {
+    let dir = scratch("health-one-rule-stored");
+    let fresh = dir.join("fresh.sqlite3");
+    let ids = health_one_rule_store(&fresh);
+    let written = store_sql_for(&fresh, HEALTH_ONE_RULE_STORE_SQL, HEALTH_ONE_RULE_STORE_WRITE);
+    let committed = root().join(HEALTH_ONE_RULE_STORE_SQL);
+    if std::env::var_os(HEALTH_ONE_RULE_STORE_WRITE).is_some() {
+        std::fs::create_dir_all(committed.parent().unwrap()).unwrap();
+        std::fs::write(&committed, &written).unwrap();
+    }
+    let stale = format!("{HEALTH_ONE_RULE_STORE_SQL} is stale: rewrite it with {HEALTH_ONE_RULE_STORE_WRITE}=1");
+    let text = std::fs::read_to_string(&committed).unwrap_or_else(|error| panic!("{stale} ({error})"));
+    assert!(text == written, "{stale}: the text is not what the product's writers make now");
+    let built = dir.join("built.sqlite3");
+    Connection::open(&built).unwrap().execute_batch(&text).unwrap();
+    let (expected, found) = (store_content(&fresh), store_content(&built));
+    assert_eq!(found, expected, "the store built from the text is the product's store");
+    let given: Vec<String> = given_projects().into_iter().map(|(id, _, result)| {
+        let mut result = result;
+        result["model_ref"] = json!(id);
+        serde_json::to_string(&result).unwrap()
+    }).collect();
+    for (id, text) in ids.iter().zip(&given) {
+        let host = ScriptedHost::normal();
+        let (registry, _gate) = gated(&host);
+        let opened = native_open(&registry, &built, Some(id)).unwrap();
+        let run = &opened["stored_run"];
+        assert_ne!(run["state"], "refused", "{id}: {run}");
+        assert_eq!(opened["model"]["project"]["id"], id.as_str(), "{id}");
+        // The store keeps the result as the web view's text of it (`result_js_text`): the same data as
+        // JavaScript reads it.
+        let stored: Value = serde_json::from_str(&column_text(&built, &format!("SELECT mechanics_result_json FROM local_projects WHERE project_id = '{id}'"))).unwrap();
+        assert!(crate::native_persistence::same_js_data(&stored, &serde_json::from_str::<Value>(text).unwrap()), "{id}: the stored result is the given document");
+        registry.dispose_all_results();
+        assert_eq!(registry.pool().reserved_total(), 0, "{id}: every lease ended");
+    }
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
