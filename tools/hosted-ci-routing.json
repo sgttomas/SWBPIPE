@@ -275,7 +275,7 @@
       "core/reporting/report_sections/Cargo.toml": "44acb66312edbc9bfd77aa2980a898511ac34de67fba0fc773b70007a3aad0f1",
       "core/reporting/report_standing/Cargo.toml": "3d830d802c95886271b89c87527fe7f1d9d927c3689d098a96b5573bac7202e4",
       "core/reporting/result_document_stream/Cargo.toml": "1f2bce3a7621d3a43bb1a66881df4e665dcd2f1b06f40af96c9367f9a17551b7",
-      "core/reporting/result_export/Cargo.toml": "94857873f6d849d8aa7966d12d0409571b24a282c10fc5cf3a5dd8d6214d5827",
+      "core/reporting/result_export/Cargo.toml": "164a4421a50f0b587b9168ccb290a4f8fd950c7410e9e2a41ea7b91673329d9f",
       "core/rules/completeness_checker/Cargo.toml": "95cf7430d70fffc65a984a6841980f2c65f12000e28004da89efc092f1152737",
       "core/rules/expression_evaluator/Cargo.toml": "e407cc7c71142212a0f518856e33c826b1a2ceaeeaf0fc96ba6d50dc3f49fa6b",
       "core/rules/rule_check_runner/Cargo.toml": "b433d3eec2112c518f51ac9f83cfdc6469fef33cdaa9e1020bd8b814e5e15c85",
@@ -2183,7 +2183,7 @@
         ]
       },
       "core/reporting/result_export/tests/preview_physics_contract.rs": {
-        "sha256": "0d80b01711db571339fc1ad58f6bccb8e47e789570ac96abc80f246110654e2b",
+        "sha256": "da083c1f3f4ec4b46b3c54acaca0f658605fbabafff5f165beb30f25feded3c1",
         "source_trees": [
           "core/reporting/result_export/Cargo.toml"
         ],
