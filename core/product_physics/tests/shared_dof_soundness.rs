@@ -19,6 +19,10 @@
 //! - a pass whose applied sliding force was formed from a source's record that the pass
 //!   then changed is no evidence against the group's piece: the case goes on to the
 //!   lawful state (the six starts the first soundness commit refused).
+//! - a spring on the group's degree of freedom is part of the structure: the reaction the
+//!   group judges is what its nonlinear supports carry, whether the spring carries nothing
+//!   (the shoe sticks at u = 0) or carries force beside a sliding shoe and a gap at its seat
+//!   (the independent check's reviews).
 //!
 //! The expected values are statics of the model, or the first review's independent
 //! derivation (its `rigid-normal.py`), stated beside each.
@@ -301,6 +305,138 @@ fn a_negative_gap_clearance_is_refused_naming_the_support() {
         let zero = document(exact, 1.0, 0.12, 0.01, 0.3, vec![gap("zero", 0.0, "positive_displacement")], &[("global_y", 1000.0)]);
         for mode in MODES {
             assert_eq!(solve(&zero, mode)["status"]["mechanics"], "MECHANICS_SOLVED", "a zero clearance is admitted, exact={exact} {mode:?}");
+        }
+    }
+}
+
+/// A spring's reaction row at the tip, in the case's basis.
+fn component(envelope: &Value, id: &str, comp: &str) -> f64 {
+    let rows: Vec<&Value> = envelope["results"].as_array().unwrap().iter()
+        .filter(|r| r["kind"] == "support_reaction_component_v2" && r["entity_ref"] == id && r["metadata"]["component"] == comp && r["basis_ref"]["ref_id"] == CASE).collect();
+    assert_eq!(rows.len(), 1, "{id} {comp}");
+    rows[0]["value"].as_f64().unwrap()
+}
+
+/// A spring at the tip on `dof`, in either form a record may take (its DOF named among its
+/// restraints, or not).
+fn spring(dof: &str, k: f64, named: bool) -> Value {
+    let restraints = if named { json!([dof]) } else { json!([]) };
+    json!({"id": "support:spring", "node": "node:S", "family": "spring", "restraints": restraints, "stiffness": {"dof": dof, "value": q(k, "N/m")}, "provenance": PROV})
+}
+
+const STARTS: [(&str, &str); 4] = [("inactive", "sliding"), ("inactive", "sticking"), ("active", "sliding"), ("active", "sticking")];
+
+/// A soft spring on the group's DOF (the independent check's reviews): a 6 m cantilever
+/// (OD 0.12 m, wall 0.01 m, E 200 GPa, so I = pi/64 (0.12^4 - 0.10^4) = 5.2700e-6 m^4 and the
+/// tip stiffness k_b = 3EI/L^3 = 14 638.95 N/m), +500 N on the tip's UZ, where a gap closing on
+/// positive displacement (2 mm), a friction shoe and a spring act: mu 0.25 on 12 000 N (capacity
+/// 3000 N) beside 125 N/m, and mu 0.3 on 10 000 N (capacity 3000 N) beside 100 N/m with the
+/// spring's DOF not named among its restraints. By statics the shoe sticks at u = 0 and carries
+/// -500 N (|500| <= 3000), the gap is open with 0, the spring carries 0 and the anchor 0. Sliding
+/// either way would need u of the wrong sign ((500 -/+ 3000)/(k_b + k_s)); the gap closed at
+/// +2 mm with the shoe sliding would need the gap to pull about +2530 N, which a gap closing on
+/// positive displacement cannot. The spring is in the structure's stiffness, so the reaction
+/// the group judges is what the nonlinear supports carry. Every start of the gap and the shoe
+/// (the reviews' is the gap inactive, the shoe sliding), both routes and modes; the same
+/// without the spring.
+#[test]
+fn a_spring_on_the_groups_dof_leaves_the_shoe_sticking() {
+    for (mu, normal, k, named) in [(0.25, 12000.0, 125.0, true), (0.3, 10000.0, 100.0, false)] {
+        for exact in [true, false] {
+            for with_spring in [true, false] {
+                for (gap0, shoe0) in STARTS {
+                    let mut supports = vec![
+                        nonlinear("stop", json!({"behavior": "gap", "dof": "UZ", "initial_state": gap0, "closes_when": "positive_displacement", "gap": q(0.002, "m")})),
+                        nonlinear("shoe", json!({"behavior": "friction", "dof": "UZ", "initial_state": shoe0, "friction_coefficient": q(mu, "1"), "normal_reaction": q(normal, "N")})),
+                    ];
+                    if with_spring {
+                        supports.push(spring("UZ", k, named));
+                    }
+                    let doc = document(exact, 6.0, 0.12, 0.01, 0.25, supports, &[("global_z", 500.0)]);
+                    let passes = match (gap0, shoe0) {
+                        ("inactive", "sliding") => 3.0,
+                        ("active", "sliding") => 2.0,
+                        _ => 1.0,
+                    };
+                    for mode in MODES {
+                        let at = format!("mu={mu} k={k} exact={exact} spring={with_spring} start={gap0}/{shoe0} {mode:?}");
+                        let env = solve(&doc, mode);
+                        solved(&env, &at);
+                        assert_eq!(row(&env, "nonlinear_support_active_set_iteration_count", "nonlinear_supports"), passes, "{at}");
+                        assert_eq!(state(&env, "shoe"), "sticking", "{at}");
+                        close(force(&env, "shoe"), -500.0, &at);
+                        assert_eq!(state(&env, "stop"), "inactive", "{at}");
+                        assert_eq!(force(&env, "stop"), 0.0, "{at}");
+                        assert!(row(&env, "global_nodal_displacement_z", "node:S").abs() <= 1e-9, "{at}");
+                        if with_spring {
+                            assert_eq!(component(&env, "support:spring", "Fz").abs(), 0.0, "{at}: the spring carries nothing at u = 0");
+                        }
+                        assert!(component(&env, "support:anchor", "Fz").abs() <= 1e-6, "{at}: the anchor carries nothing");
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// A spring that carries force beside the group (the independent check's second review): a 1 m
+/// cantilever (I as above, k_b = 3EI/L^3 = 3 162 013.0 N/m) with a 1000 N/m spring, a gap
+/// closing on positive displacement (1 mm) and a friction shoe (mu 0.3 on 10 000 N, capacity
+/// 3000 N) at the tip's UY, under P = 3000 + (k_b + k_s) x 1 mm (6163.013 N) and P -/+ 50 N.
+/// Sticking would need the shoe to carry -P, beyond its capacity, so the shoe slides on
+/// positive u and carries -3000 N. Then (k_b + k_s) u = P - 3000 while the gap is open:
+/// - P - 50: u = 3113.013 / 3 163 013 m = 0.984192 mm < 1 mm, the gap open with 0, the spring
+///   -k_s u = -0.984192 N, the anchor -k_b u = -3112.0288 N;
+/// - P + 50: u would pass the seat, so the gap is closed at u = 1 mm carrying -50 N, the spring
+///   -1 N and the anchor -3162.013 N;
+/// - P itself: u = 1 mm exactly, at the gap's seat, which carries 0 in either state; the spring
+///   -1 N, the anchor -3162.013 N. The reaction the group judges here is the nonlinear
+///   supports' -3000 N; the beam and the spring carry the rest.
+/// At P - 50 and P + 50 every start publishes that state on both routes and in both modes. At
+/// the tie itself a published state is that one; at this head the sparse mode publishes it
+/// from every start on both routes, and the dense mode on the exact route is refused
+/// (NONLINEAR_SUPPORT_NONCONVERGENCE: the rounding of u about the seat rejects both pieces),
+/// which the law permits as a refusal.
+#[test]
+fn a_spring_carrying_force_beside_the_group_is_part_of_the_structure() {
+    let k_b = 3.0 * 2.0e11 * std::f64::consts::PI / 64.0 * (0.12f64.powi(4) - 0.10f64.powi(4));
+    let tie = 3000.0 + (k_b + 1000.0) * 0.001;
+    for (load, gap_force) in [(tie - 50.0, 0.0), (tie + 50.0, -50.0), (tie, 0.0)] {
+        let u = ((load - 3000.0) / (k_b + 1000.0)).min(0.001);
+        for exact in [true, false] {
+            for (gap0, shoe0) in STARTS {
+                let supports = vec![
+                    spring("UY", 1000.0, false),
+                    nonlinear("stop", json!({"behavior": "gap", "dof": "UY", "initial_state": gap0, "closes_when": "positive_displacement", "gap": q(0.001, "m")})),
+                    nonlinear("shoe", json!({"behavior": "friction", "dof": "UY", "initial_state": shoe0, "friction_coefficient": q(0.3, "1"), "normal_reaction": q(10000.0, "N")})),
+                ];
+                let doc = document(exact, 1.0, 0.12, 0.01, 0.25, supports, &[("global_y", load)]);
+                for mode in MODES {
+                    let at = format!("P={load} exact={exact} start={gap0}/{shoe0} {mode:?}");
+                    let env = solve(&doc, mode);
+                    if load == tie && env["status"]["mechanics"] != "MECHANICS_SOLVED" {
+                        assert!(exact && matches!(mode, PreviewSolverMode::DenseScrutiny), "{at}: {}", env["diagnostics"]);
+                        let codes: Vec<&str> = env["diagnostics"].as_array().unwrap().iter().filter(|d| d["severity"] == "blocking").map(|d| d["code"].as_str().unwrap()).collect();
+                        assert!(codes.contains(&"NONLINEAR_SUPPORT_NONCONVERGENCE"), "{at}: {codes:?}");
+                        assert!(env["results"].as_array().is_none_or(|r| r.is_empty()), "{at}: a refused case publishes no row");
+                        continue;
+                    }
+                    solved(&env, &at);
+                    assert_eq!(state(&env, "shoe"), "sliding", "{at}");
+                    close(force(&env, "shoe"), -3000.0, &at);
+                    close(component(&env, "support:shoe", "Fy"), -3000.0, &at);
+                    if load == tie {
+                        assert!(force(&env, "stop").abs() <= 1e-6, "{at}: the gap at its seat carries 0");
+                    } else {
+                        assert_eq!(state(&env, "stop"), if gap_force == 0.0 { "inactive" } else { "active" }, "{at}");
+                        close(force(&env, "stop"), gap_force, &at);
+                    }
+                    close(component(&env, "support:stop", "Fy"), gap_force, &at);
+                    close(row(&env, "global_nodal_displacement_y", "node:S"), u * 1000.0, &at);
+                    close(component(&env, "support:spring", "Fy"), -1000.0 * u, &at);
+                    close(component(&env, "support:anchor", "Fy"), -k_b * u, &at);
+                }
+            }
         }
     }
 }
