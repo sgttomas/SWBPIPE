@@ -1296,6 +1296,19 @@
    "source_sha256": "50611fee9ab911c1813305b0aa06c38811dd3fbf9456c63882dfb41b6cad0e69"
   },
   {
+   "key": "0fd92e9b6e72865b1b72a3bc2e6aa31da269651545642be66a0277ac2e78b7cf",
+   "command": "lookup_preview_mechanics_job_rows",
+   "args": {
+    "jobId": "$JOB",
+    "ids": [
+     "result:elastic-maximum:23:case:six-component-load:17:pipe:fixture-span:nominal_section"
+    ],
+    "match": "first"
+   },
+   "source_sha256": "e1ab517cf8bda71fd560d5c2f621e071b53c26990f73623051c54431b7c7dfd5",
+   "source_path": "fixtures/results/pressure_connected_ui_mechanics_dense.json"
+  },
+  {
    "key": "103c5b93af631a7d656567515ff96a1dade85cc55a9048e8c3c2a35fd4db6258",
    "command": "query_preview_mechanics_job_rows",
    "args": {
@@ -2858,6 +2871,34 @@
    "source_path": "fixtures/results/pressure_connected_ui_mechanics_sparse.json"
   },
   {
+   "key": "1fe65fede727d5321c0bba7f792c5e7bb0b30aff52ac7cc98885d514d773cfe1",
+   "command": "lookup_preview_mechanics_job_rows",
+   "args": {
+    "jobId": "$JOB",
+    "ids": [
+     "result:elastic-maximum:8:case:hot:10:pipe:first:reduced_section"
+    ],
+    "match": "first"
+   },
+   "source_sha256": "2cd25462217f585e2e6bbf59073abb20107ed58b8ded42f5f43cab94bda38e3d",
+   "source_path": "fixtures/product_preview/pressure/load_reference/connected-sparse_interactive.raw.json"
+  },
+  {
+   "key": "204da5e4374722f0b4bd92b08bdef92206d1601c58acdf21625fb9ec81b4a724",
+   "command": "lookup_preview_mechanics_job_rows",
+   "args": {
+    "jobId": "$JOB",
+    "ids": [
+     "result:loadcase:case-six-component-load:disp:node-fixture-tip:uy",
+     "result:support-action:23:case:six-component-load:20:support:fixture-root:Fz",
+     "result:support-action:23:case:six-component-load:20:support:fixture-root:Mz"
+    ],
+    "match": "first"
+   },
+   "source_sha256": "6ed191dc109cb3bb08c9401ef033635c8ef04d1aa0f0bb946da31b0264908f97",
+   "source_path": "fixtures/results/pressure_connected_ui_mechanics_sparse.json"
+  },
+  {
    "key": "215fe377261fa295fb3cbb4663cf2dc8ab34fdd116a5f0350e275a2834807801",
    "command": "lookup_preview_mechanics_job_rows",
    "args": {
@@ -3077,6 +3118,21 @@
    "source_path": "fixtures/results/preview_physics_connected_sparse.json"
   },
   {
+   "key": "24ab67e541dc6ced03b20d477b8dcc5529ef77ece8950c89f200afae3b56bfc3",
+   "command": "lookup_preview_mechanics_job_rows",
+   "args": {
+    "jobId": "$JOB",
+    "ids": [
+     "result:disp:node-fixture-root:ux",
+     "result:support-action:23:case:six-component-load:20:support:fixture-root:Fz",
+     "result:support-action:23:case:six-component-load:20:support:fixture-root:Mz"
+    ],
+    "match": "first"
+   },
+   "source_sha256": "34862037bcf42e42fca7d9772f6b1ad79d7961aadadbbba7fe3cc0a7351739d1",
+   "source_path": "fixtures/results/preview_physics_connected_sparse.json"
+  },
+  {
    "key": "24e3343c1fbb62cb87342c1e2a9ad91b494e549added3936be40e826ff902570",
    "command": "read_preview_mechanics_job_summary",
    "args": {
@@ -3255,6 +3311,35 @@
     "limit": 1000
    },
    "source_sha256": "5a6809cafe47adff4e951f9a7b241ab82dd4b28d07020a2cb500c49ed5293a2f"
+  },
+  {
+   "key": "278946c47f9feebbd0ddae31d7aed59477c3584b7635b0b77a81890427b7c753",
+   "command": "lookup_preview_mechanics_job_rows",
+   "args": {
+    "jobId": "$JOB",
+    "ordinals": [
+     15
+    ],
+    "match": "first"
+   },
+   "source_sha256": "34862037bcf42e42fca7d9772f6b1ad79d7961aadadbbba7fe3cc0a7351739d1",
+   "source_path": "fixtures/results/preview_physics_connected_sparse.json"
+  },
+  {
+   "key": "27b18042bebb3796770615a9ec25fdc61876798ea6084c14db428f30ec492026",
+   "command": "lookup_preview_mechanics_job_rows",
+   "args": {
+    "jobId": "$JOB",
+    "ids": [
+     "result:elastic-maximum:4:case:2:M1:nominal_section"
+    ],
+    "match": "first"
+   },
+   "recorded_table": {
+    "id": "openpipestress.result_semantics/0.3.0/physics-retained-1",
+    "sha256": "cf29fd5fc5d61de0f1133e9668b05f3d62ae8f696944fe04de7470029f5357dd"
+   },
+   "source_sha256": "f7810dd89810b7b8a7892ea189a71e73e9b3f25f479acf33ef3081b7f9cda0d8"
   },
   {
    "key": "27b7341a5c5fbc1f16f1038e93e63c42e40effa15cbb255a8fb8f049005d4500",
@@ -4460,6 +4545,19 @@
    "source_sha256": "088c8aa01ffb3be30daedcbf17538e96c4dcd2ff8eb60643f4ac72cf84286c69"
   },
   {
+   "key": "34c08cd881aacf4b3c7a7bd6c04c84fb087d5e47cb14376584d5ada46759f270",
+   "command": "lookup_preview_mechanics_job_rows",
+   "args": {
+    "jobId": "$JOB",
+    "ids": [
+     "result:elastic-maximum:8:case:hot:10:pipe:first:reduced_section"
+    ],
+    "match": "first"
+   },
+   "source_sha256": "d96cf64b19868a7bdb671bf0cadd8d25765decedf09a1d947531209ad6d17e47",
+   "source_path": "fixtures/product_preview/pressure/load_reference/connected-dense_scrutiny.raw.json"
+  },
+  {
    "key": "34dfdc60cf69ffa3de846f3aee282619c4ce91a2fcb2d4d69e5186e0354b7ff9",
    "command": "query_preview_mechanics_job_rows",
    "args": {
@@ -4929,6 +5027,21 @@
    "source_sha256": "76cb429be9d4557ca4b08467853a5d0f054cc5152438ecc7b13917621c680431"
   },
   {
+   "key": "3a0c8a96f5ca882cad237481a6a5f104ac843a280a8146ce2383a536b3fa342b",
+   "command": "lookup_preview_mechanics_job_rows",
+   "args": {
+    "jobId": "$JOB",
+    "ids": [
+     "result:disp:node-fixture-tip:uy",
+     "result:support-action:23:case:six-component-load:20:support:fixture-root:Fz",
+     "result:support-action:23:case:six-component-load:20:support:fixture-root:Mz"
+    ],
+    "match": "first"
+   },
+   "source_sha256": "34862037bcf42e42fca7d9772f6b1ad79d7961aadadbbba7fe3cc0a7351739d1",
+   "source_path": "fixtures/results/preview_physics_connected_sparse.json"
+  },
+  {
    "key": "3a54751ece96b5c6ab98ded64578d4220dad0a9c95306fbed6104ebd9c7ad14d",
    "command": "lookup_preview_mechanics_job_rows",
    "args": {
@@ -5183,6 +5296,22 @@
     "match": "first"
    },
    "source_sha256": "9ea51d9762955f22ec4a4b7f12e0a1c154df487b7d95cfba1f57e0c51438b52f"
+  },
+  {
+   "key": "3deeee567816e6059b564619c66e8dcd1bc52f6094f3146810122f623dcc2371",
+   "command": "query_preview_mechanics_job_rows",
+   "args": {
+    "jobId": "$JOB",
+    "filter": {
+     "entities": [
+      "pipe:P-120"
+     ],
+     "station": "end_j"
+    },
+    "offset": 0,
+    "limit": 1000
+   },
+   "source_sha256": "eb0f87f927fe80cb1328658214e9ac36deeeb183a8e4e6b277486a170a209b1b"
   },
   {
    "key": "3e2f6f8effbfb518e4dffe09e07034352e6fa4fb582e180f87e8e5e28e8c6a2b",
@@ -9328,6 +9457,22 @@
    "source_path": "fixtures/product_preview/pressure/load_reference/pressure-sparse_interactive.raw.json"
   },
   {
+   "key": "7098d7fa118c2ddce47c0e79feeafb4f1cba0b04e0d92ec991f5565323f17318",
+   "command": "lookup_preview_mechanics_job_rows",
+   "args": {
+    "jobId": "$JOB",
+    "ids": [
+     "result:elastic-maximum:4:case:2:M1:reduced_section"
+    ],
+    "match": "first"
+   },
+   "recorded_table": {
+    "id": "openpipestress.result_semantics/0.3.0/physics-retained-1",
+    "sha256": "045f6f0d8ce350246b21fb712d2dd14bf3a7f7f3690e66e062cbbf77d3696a3b"
+   },
+   "source_sha256": "a315821203adfe6b48f83b072683ee4d35d8ed5de269a7254ce3f05f968c478f"
+  },
+  {
    "key": "70c084827f3a71c8ccc673b3fd5afa117d0ea9cd990af89ddfc3e9415fc6448c",
    "command": "query_preview_mechanics_job_rows",
    "args": {
@@ -9557,6 +9702,21 @@
    "source_sha256": "9c8ffd644882918dc8d00a03dcaf0f84f51442d537e5a56f1ae8f9184c57d079"
   },
   {
+   "key": "73395ecabc290eca002a21b47b10bcedb1eb6b6fe5b6275abd5fd575c2b69928",
+   "command": "lookup_preview_mechanics_job_rows",
+   "args": {
+    "jobId": "$JOB",
+    "ids": [
+     "result:disp:node-N-130:uz",
+     "result:support-action:10:load:L-100:13:support:S-120:Fz",
+     "result:support-action:10:load:L-100:13:support:S-100:My"
+    ],
+    "match": "first"
+   },
+   "source_sha256": "4e849f0b2888412e149a759c03109f9877cb0aaa1380134cf73524d6e2a4ccf2",
+   "source_path": "fixtures/results/preview_physics_range_envelope_sparse.json"
+  },
+  {
    "key": "737097cbf41e5919ef65fb768dccfce060d00f74fc962718cf41110302e17d5e",
    "command": "read_preview_mechanics_job_verdict",
    "args": {
@@ -9659,6 +9819,22 @@
     "limit": 50
    },
    "source_sha256": "e05cf9b2455ff78456f3ed5b1c84bc160d925775a0e366262e2b2d2026278f70"
+  },
+  {
+   "key": "74ae68941d4bd3c89e6d2e76a24ea7c082fe796b0a02b3e7b2e6ec645f1887c4",
+   "command": "lookup_preview_mechanics_job_rows",
+   "args": {
+    "jobId": "$JOB",
+    "ids": [
+     "result:elastic-maximum:4:case:2:M1:nominal_section"
+    ],
+    "match": "first"
+   },
+   "recorded_table": {
+    "id": "openpipestress.result_semantics/0.3.0/physics-retained-1",
+    "sha256": "045f6f0d8ce350246b21fb712d2dd14bf3a7f7f3690e66e062cbbf77d3696a3b"
+   },
+   "source_sha256": "a315821203adfe6b48f83b072683ee4d35d8ed5de269a7254ce3f05f968c478f"
   },
   {
    "key": "74c459f8a0eeaa6cd51f676f1795edd43d28b05d125ae7b38354d5dc79d2d446",
@@ -10208,6 +10384,19 @@
    "source_path": "fixtures/results/preview_physics_connected_sparse.json"
   },
   {
+   "key": "7c4d20a5d627df9045c4dbd48005d1fc91a8ef17ac63ace1b556b69a2646a018",
+   "command": "lookup_preview_mechanics_job_rows",
+   "args": {
+    "jobId": "$JOB",
+    "ids": [
+     "result:elastic-maximum:23:case:six-component-load:17:pipe:fixture-span:reduced_section"
+    ],
+    "match": "first"
+   },
+   "source_sha256": "e1ab517cf8bda71fd560d5c2f621e071b53c26990f73623051c54431b7c7dfd5",
+   "source_path": "fixtures/results/pressure_connected_ui_mechanics_dense.json"
+  },
+  {
    "key": "7cdad5d17b90358d3b8d09760ab83b5822a404b78dda06e1e583f5df9c70794e",
    "command": "read_preview_mechanics_job_summary",
    "args": {
@@ -10298,6 +10487,19 @@
     "limit": 1000
    },
    "source_sha256": "76cb429be9d4557ca4b08467853a5d0f054cc5152438ecc7b13917621c680431"
+  },
+  {
+   "key": "7d9d0783acc7b35fa9ea5736cfe8b0e13d739e07822fb0f0823bd5fe8c4c6368",
+   "command": "lookup_preview_mechanics_job_rows",
+   "args": {
+    "jobId": "$JOB",
+    "ids": [
+     "result:elastic-maximum:23:case:six-component-load:17:pipe:fixture-span:reduced_section"
+    ],
+    "match": "first"
+   },
+   "source_sha256": "6ed191dc109cb3bb08c9401ef033635c8ef04d1aa0f0bb946da31b0264908f97",
+   "source_path": "fixtures/results/pressure_connected_ui_mechanics_sparse.json"
   },
   {
    "key": "7da24a2423afe7528cbb387757b9a55a7320573af1294374c834cc476891f3f7",
@@ -11723,6 +11925,22 @@
    },
    "source_sha256": "de87a163e2c2c9639299d86c403441df56f4eb36718398384510ae169caea836",
    "source_path": "fixtures/reports/invented/report_standing_witnesses/pressure_3_coupled_friction_sensitive-sparse_interactive.raw.json"
+  },
+  {
+   "key": "90ddc8fcb0bdbd469bfbefa3b6c93e23314ebc43beaac70f1202d8a8dee719ec",
+   "command": "query_preview_mechanics_job_rows",
+   "args": {
+    "jobId": "$JOB",
+    "filter": {
+     "entities": [
+      "pipe:P-120"
+     ],
+     "station": "end_j"
+    },
+    "offset": 38,
+    "limit": 1000
+   },
+   "source_sha256": "eb0f87f927fe80cb1328658214e9ac36deeeb183a8e4e6b277486a170a209b1b"
   },
   {
    "key": "90df33d64051b99c0570dc6d3054b99e83fc9e3583195b88de74c04bb9d70d8b",
@@ -15306,6 +15524,19 @@
    "source_sha256": "eb0f87f927fe80cb1328658214e9ac36deeeb183a8e4e6b277486a170a209b1b"
   },
   {
+   "key": "baf933f1a2907f9695d79d1348e209df8a16184e77e8d8b78c3d2428189ec615",
+   "command": "lookup_preview_mechanics_job_rows",
+   "args": {
+    "jobId": "$JOB",
+    "ids": [
+     "result:elastic-maximum:8:case:hot:10:pipe:first:nominal_section"
+    ],
+    "match": "first"
+   },
+   "source_sha256": "d96cf64b19868a7bdb671bf0cadd8d25765decedf09a1d947531209ad6d17e47",
+   "source_path": "fixtures/product_preview/pressure/load_reference/connected-dense_scrutiny.raw.json"
+  },
+  {
    "key": "bb130c8c85956ecc8bdc070864739866fc2b7f639516a825b834c56a41cd0c29",
    "command": "lookup_preview_mechanics_job_rows",
    "args": {
@@ -15489,6 +15720,22 @@
     "sha256": "b001070e5fedeeb101522b22ce0d61bb7cf85f82e86b8d851713f8d9fc8c4c46"
    },
    "source_sha256": "7492f53d61f82682388a8926c23bc8036172f25ef269ccc8340f65ef6b221199"
+  },
+  {
+   "key": "bdf92e5086697213646f098fa49d25d72bd9e96a82349b780f5041ec43dfab6b",
+   "command": "lookup_preview_mechanics_job_rows",
+   "args": {
+    "jobId": "$JOB",
+    "ids": [
+     "result:elastic-maximum:4:case:2:M1:reduced_section"
+    ],
+    "match": "first"
+   },
+   "recorded_table": {
+    "id": "openpipestress.result_semantics/0.3.0/physics-retained-1",
+    "sha256": "cf29fd5fc5d61de0f1133e9668b05f3d62ae8f696944fe04de7470029f5357dd"
+   },
+   "source_sha256": "f7810dd89810b7b8a7892ea189a71e73e9b3f25f479acf33ef3081b7f9cda0d8"
   },
   {
    "key": "bdf963583a4590b1f3033915286be396d816ef0d62d0c16b07e90839762f2540",
@@ -16923,6 +17170,19 @@
    },
    "source_sha256": "34862037bcf42e42fca7d9772f6b1ad79d7961aadadbbba7fe3cc0a7351739d1",
    "source_path": "fixtures/results/preview_physics_connected_sparse.json"
+  },
+  {
+   "key": "cf273d02c93452c5002713467eb0bef9badf2acc3a2c266ccefac0efa126df7d",
+   "command": "lookup_preview_mechanics_job_rows",
+   "args": {
+    "jobId": "$JOB",
+    "ids": [
+     "result:elastic-maximum:23:case:six-component-load:17:pipe:fixture-span:nominal_section"
+    ],
+    "match": "first"
+   },
+   "source_sha256": "6ed191dc109cb3bb08c9401ef033635c8ef04d1aa0f0bb946da31b0264908f97",
+   "source_path": "fixtures/results/pressure_connected_ui_mechanics_sparse.json"
   },
   {
    "key": "cf6e4d11031fdef6c3e2f76d5900c60f87d9816a94e765fba043f49db4bb2a40",
@@ -18488,6 +18748,22 @@
    "source_path": "fixtures/product_preview/pressure_source/physics_source/n05_unicode-dense_scrutiny.raw.json"
   },
   {
+   "key": "e0514b01e0e2a91150c24e88922b3ae9ec06cf55651331164ea6b6f2f427ca3d",
+   "command": "lookup_preview_mechanics_job_rows",
+   "args": {
+    "jobId": "$JOB",
+    "ids": [
+     "result:elastic-maximum:4:case:2:M1:reduced_section"
+    ],
+    "match": "first"
+   },
+   "recorded_table": {
+    "id": "openpipestress.result_semantics/0.3.0/physics-retained-1",
+    "sha256": "85c2678a78e794b44761c11efb73c215645c7e2560d802ac8ad6075e7804c691"
+   },
+   "source_sha256": "9f980d9a04e113fcb6221bf5ee4ac442220117384924671ecefd1c1aa97e268e"
+  },
+  {
    "key": "e05209761ddd8519dbbcfa37ec7768a90d8c4770b9f32e02d154fbf6e1670d68",
    "command": "query_preview_mechanics_job_rows",
    "args": {
@@ -18840,6 +19116,22 @@
    "source_sha256": "4b63f9d7fb99be5b3c0f42ad54f91cdf91ed2cf2ae4c5691d7d9c131110bcb85"
   },
   {
+   "key": "e5ef979cd4584f3aa8b2658c45eb42fc1d0a614caa81c5c28d0d608f1211c3d8",
+   "command": "lookup_preview_mechanics_job_rows",
+   "args": {
+    "jobId": "$JOB",
+    "ids": [
+     "result:elastic-maximum:4:case:2:M1:nominal_section"
+    ],
+    "match": "first"
+   },
+   "recorded_table": {
+    "id": "openpipestress.result_semantics/0.3.0/physics-retained-1",
+    "sha256": "85c2678a78e794b44761c11efb73c215645c7e2560d802ac8ad6075e7804c691"
+   },
+   "source_sha256": "9f980d9a04e113fcb6221bf5ee4ac442220117384924671ecefd1c1aa97e268e"
+  },
+  {
    "key": "e5f2e5d92e7b0d3dc4946ce43dfcf03d8c7abd66efb90068f579d38c9f73ec88",
    "command": "query_preview_mechanics_job_rows",
    "args": {
@@ -18865,6 +19157,19 @@
     "match": "first"
    },
    "source_sha256": "180cdcac7af02b9383aa065eddd72f802c503db93ccd023c51099c805f850d39"
+  },
+  {
+   "key": "e631b1ee580b1b057bd26e44777c10582e1006365c62f51ecd065439256a9d2e",
+   "command": "lookup_preview_mechanics_job_rows",
+   "args": {
+    "jobId": "$JOB",
+    "ids": [
+     "result:elastic-maximum:8:case:hot:10:pipe:first:nominal_section"
+    ],
+    "match": "first"
+   },
+   "source_sha256": "2cd25462217f585e2e6bbf59073abb20107ed58b8ded42f5f43cab94bda38e3d",
+   "source_path": "fixtures/product_preview/pressure/load_reference/connected-sparse_interactive.raw.json"
   },
   {
    "key": "e63ee008d4bf69e8aad45837d58a5a2192d4ff5a745a24addf4bb414a04c2a1f",
