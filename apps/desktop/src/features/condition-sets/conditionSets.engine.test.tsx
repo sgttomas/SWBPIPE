@@ -273,6 +273,32 @@ describe("the engine's remediation under each finding, verbatim, where the reply
     }
   });
 
+  // Round one of #649 (reader A, finding 3): the outcome outlived its model, so a remediation said in the present
+  // tense that the solve refuses a record the model no longer had. It now belongs to the model and the record.
+  it("drops the outcome when the model it was checked on changes, or the form's record changes", async () => {
+    const model = corpusBase("s3a_19"); // an unrelated snubber the solve refuses
+    const list: EditorOperationIntent[] = [];
+    const props = { onQueueIntent: (intent: EditorOperationIntent) => list.push(intent) };
+    const view = render(<PipeConditionSetField model={model} selection={{ type: "pipe", id: "P2" }} {...props} />);
+    fireEvent.change(screen.getByTestId("pipe-condition-set-select"), { target: { value: "cs:a" } });
+    fireEvent.click(screen.getByTestId("pipe-condition-set-assign"));
+    await queuedAt(list, 1);
+    expect(screen.getAllByTestId(/^pipe-condition-set-diagnostic-/).map((row) => row.textContent).join(" ")).toContain("the solve refuses the document until the named member is resolved");
+    expect(screen.getByTestId("pipe-condition-set-notice")).toBeInTheDocument();
+    const cleared = { ...model, supports: model.supports.filter((support) => support.id !== "snub") };
+    view.rerender(<PipeConditionSetField model={cleared} selection={{ type: "pipe", id: "P2" }} {...props} />);
+    expect(screen.queryByTestId("pipe-condition-set-diagnostics")).toBeNull();
+    expect(screen.queryByTestId("pipe-condition-set-notice")).toBeNull();
+    // Another record of the form, on the same model: checked again, then another pipe chosen.
+    fireEvent.change(screen.getByTestId("pipe-condition-set-select"), { target: { value: "cs:a" } });
+    fireEvent.click(screen.getByTestId("pipe-condition-set-assign"));
+    await queuedAt(list, 2);
+    expect(screen.getByTestId("pipe-condition-set-notice")).toBeInTheDocument();
+    const other = cleared.pipe_segments.find((pipe) => pipe.id !== "P2")!.id;
+    view.rerender(<PipeConditionSetField model={cleared} selection={{ type: "pipe", id: other }} {...props} />);
+    expect(screen.queryByTestId("pipe-condition-set-notice")).toBeNull();
+  });
+
   it("prints nothing under a finding whose reply carries no remediation", async () => {
     const model = corpusBase("s3a_19");
     const outcome = await validateModelOperation(model, await assignConditionSetIntent(canonicalJsonString, model.pipe_segments.find((pipe) => pipe.id === "P2")!, "cs:a"), await computeModelHash(model));

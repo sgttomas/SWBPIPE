@@ -325,6 +325,11 @@ describe("the three-axis static seismic template", () => {
     await waitFor(() => expect(panel.queued).toHaveLength(4));
     expect(byId("seismic-template-engine-notice")).toHaveTextContent("Checked by the operation engine as one sequence and queued as four changes");
     expect(screen.queryByTestId("seismic-template-engine-error")).toBeNull();
+    // The outcome belongs to the model it was checked on (round one of #649): another model drops it.
+    const checkedOn = panel.model;
+    panel.set(structuredClone(checkedOn));
+    expect(screen.queryByTestId("seismic-template-engine-notice")).toBeNull();
+    panel.set(checkedOn);
     const afters = panel.queued.map((intent) => intent.change.after);
     const difference = (axis: string) => JSON.stringify({ id: `combination:SEISMIC-${axis}-300`, label: `${axis} axis state minus base (static seismic difference)`, basis: "result_state_subtraction",
       provenance: "user_entered_three_axis_static_seismic_template", minuend_id: `load:EQ-${axis}`, subtrahend_id: "load:L-100", terms: [] });

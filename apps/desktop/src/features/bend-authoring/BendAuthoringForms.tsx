@@ -119,6 +119,8 @@ export function InsertBendAtCornerForm(props: RichFormProps & { node: string }) 
   // The operation engine's findings on the last Queue: a check the engine makes is made by the engine,
   // before queueing, and shown by its own code; nothing it refuses is queued.
   const [findings, setFindings] = useState<OperationOutcomeDiagnostic[]>([]);
+  // As the shared queue does: the findings belong to the model and the corner they were checked on.
+  useEffect(() => { setFindings([]); }, [model, node]);
   async function submit() { setFindings([]); try {
     if (context.pipes.length !== 2) throw new Error("A corner joins exactly two pipes.");
     const radius = draft.radius as DraftRecord;

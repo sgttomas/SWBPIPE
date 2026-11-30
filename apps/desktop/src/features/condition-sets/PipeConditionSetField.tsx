@@ -13,7 +13,7 @@ export function PipeConditionSetField(props: EngineCheckedQueueProps & { selecti
   const current = pipe?.condition_set_ref ?? "";
   const [chosen, setChosen] = useState(current);
   useReseed([selection.id, current], () => setChosen(current));
-  const queue = useEngineCheckedQueue(props);
+  const queue = useEngineCheckedQueue(props, undefined, selection.id);
   if (!pipe) return null;
   const sets = model.condition_sets ?? [];
   const unresolved = current && !sets.some((set) => set.id === current);

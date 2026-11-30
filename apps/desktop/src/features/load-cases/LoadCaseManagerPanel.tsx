@@ -415,8 +415,8 @@ function LoadCaseManagerPanelForDocument({
         })
       : null;
   const queueProps = { model, queuedIntents, onQueueIntent, operationBusy, preparationEpoch, getPreparationEpoch };
-  const entityDeleteQueue = useEngineCheckedQueue(queueProps);
-  const termDeleteQueue = useEngineCheckedQueue(queueProps);
+  const entityDeleteQueue = useEngineCheckedQueue(queueProps, undefined, selectedCombination?.id);
+  const termDeleteQueue = useEngineCheckedQueue(queueProps, undefined, selectedCombinationTerm ? combinationTermKey(selectedCombinationTerm) : undefined);
   const entityDeleteReferences = selectedCombination ? combinationReferencePaths(model, selectedCombination.id) : [];
   const createCombinationTermIntent = isCombinationTermDraftReady(model, combinationTermDraft)
     ? buildCreateCombinationTermIntent({

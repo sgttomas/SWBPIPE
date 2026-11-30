@@ -23,7 +23,9 @@ export type EngineCheckedQueueProps = {
 
 export const isBlocking = (item: Pick<OperationOutcomeDiagnostic, "severity">) => item.severity === "blocking" || item.severity === "error";
 
-export function useEngineCheckedQueue(props: EngineCheckedQueueProps, canonicalize: Canonicalize = canonicalJsonString) {
+/** `record` names the record the form edits (a pipe, a set, a case, a support, a combination): its outcome is dropped
+ * when that record or the working model changes. */
+export function useEngineCheckedQueue(props: EngineCheckedQueueProps, canonicalize: Canonicalize = canonicalJsonString, record?: string) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -36,6 +38,8 @@ export function useEngineCheckedQueue(props: EngineCheckedQueueProps, canonicali
   const epoch = (current: EngineCheckedQueueProps) => current.getPreparationEpoch?.() ?? current.preparationEpoch ?? 0;
 
   function reset() { setError(""); setNotice(""); setDiagnostics([]); }
+  // The outcome belongs to the model and the record it was checked on: no finding or remediation outlives them.
+  useEffect(() => { reset(); }, [props.model, record]);
 
   /** Build, check and queue. Returns true when the intent was queued. */
   async function submit(build: (canonicalize: Canonicalize) => Promise<EditorOperationIntent> | EditorOperationIntent): Promise<boolean> {

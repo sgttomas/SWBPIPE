@@ -57,6 +57,8 @@ export function SeismicTemplateSection(props: Props) {
   latestDraft.current = draft;
   const live = useRef(false);
   useEffect(() => { live.current = true; return () => { live.current = false; }; }, []);
+  // As the shared queue does: the engine's outcome belongs to the model it was checked on.
+  useEffect(() => { setDiagnostics([]); setError(""); setNotice(""); }, [props.model]);
 
   // As the create-combination draft does: a model update that takes a drafted id re-proposes
   // the four; a chosen case that is no longer present is cleared, never replaced.
