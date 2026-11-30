@@ -6924,7 +6924,7 @@
         ]
       },
       "core/product_physics/src/rt_a3_s6_tests.rs": {
-        "sha256": "4a03fcb1977cffa808cb50f87f7705ebb7e33069ddaec9d04622d1be7e678e17",
+        "sha256": "eddc7d330e743c1cb89858e5dde589b48c1d1939fe8f0dcd056041a2a9ca133f",
         "source_trees": [
           "core/analysis/hanger_sizing/Cargo.toml",
           "core/loads/self_weight_wasm/Cargo.toml",
