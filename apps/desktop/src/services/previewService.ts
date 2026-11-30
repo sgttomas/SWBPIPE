@@ -967,6 +967,8 @@ export function declaredSourceResultDimension(
     element_global_end_moment_v1: "moment",
     // R-6/R-7 S-K1: a skewed support's reaction along its stored direction (one signed force).
     support_reaction_along_direction_v1: "force",
+    // DEL-04-11 REQ-014: a variable spring hanger's applied cold load (one signed force per state).
+    variable_spring_hanger_applied_load: "force",
     element_local_axial_force: "force",
     element_local_axial_normal_stress: "stress",
     element_local_bending_moment_y: "moment",
