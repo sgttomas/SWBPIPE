@@ -151,6 +151,13 @@ use std::f64::consts::PI;
 
 mod topology;
 mod validation; pub use validation::{solve_input_missing_codes, SolveInputChecks, SOLVE_INPUT_MISSING_CODES_JSON}; // DEL-04-06 REQ-013, on this line so that no line moves.
+mod support_law_gate;
+#[cfg(test)]
+mod support_law_gate_tests;
+#[cfg(feature = "support-law-probe")]
+pub use support_law_gate::probe as support_law_probe;
+/// Whether this build carries the support law gate's reviewer entry (`support-law-probe`).
+pub const SUPPORT_LAW_PROBE: bool = cfg!(feature = "support-law-probe");
 mod imposed_motion; mod held_status; mod skew; pub mod hydrostatic; // RT-A5 `minuend_final` (DEL-05-02 `operating-case.md` §7) and R-6/R-7 S-K1 (DEL-04-03 `skew-restraints.md`), on this line so that no line moves.
 use validation::validate_model_inputs;
 mod rigid_component; mod seismic_component; mod seismic_warning; // DEL-05-01 static-equivalent seismic component force (LIM-028) and REQ-008's seismic model-check warning, on this line so that no line moves.
@@ -6376,6 +6383,11 @@ fn solve_prepared_load_case(
             });
         }
     });
+    // The nonlinear support law gate's node totals: the reaction vector the case's
+    // nonlinear rows are published from (`support_law_gate`).
+    let published_reactions: Option<Vec<f64>> = selected_nonlinear.as_ref().map(|solve| {
+        nonlinear_staged.as_ref().filter(|_| released).map_or_else(|| solve.reactions.clone(), |staged| staged.reactions.clone())
+    });
     if let Some(staged) = nonlinear_staged.filter(|_| released) {
         release_confirmed_rows(&mut results, staged);
     }
@@ -6392,6 +6404,30 @@ fn solve_prepared_load_case(
         .as_ref()
         .map(|failure| displacement_correction_sentence(model, failure))
         .or(nonlinear_sentence);
+    // A held-status solve's report: the supports it names as held against their own solution.
+    let (held_named, held_states): (Vec<String>, Vec<(String, open_pipe_stress_result_export::support_law::State)>) = match &role {
+        held_status::CaseRole::Held(request) => match &request.outcome {
+            Some(Ok(run)) => (
+                run.evidence.released.iter().map(|r| r.support_id.clone()).collect(),
+                run.evidence
+                    .supports
+                    .iter()
+                    .filter_map(|entry| {
+                        let state = match entry["held_state"].as_str()? {
+                            "inactive" => open_pipe_stress_result_export::support_law::State::Inactive,
+                            "active" => open_pipe_stress_result_export::support_law::State::Active,
+                            "sticking" => open_pipe_stress_result_export::support_law::State::Sticking,
+                            "sliding" => open_pipe_stress_result_export::support_law::State::Sliding,
+                            _ => return None,
+                        };
+                        Some((entry["support_id"].as_str()?.to_string(), state))
+                    })
+                    .collect(),
+            ),
+            _ => (Vec::new(), Vec::new()),
+        },
+        held_status::CaseRole::Own(_) => (Vec::new(), Vec::new()),
+    };
     let nonlinear_state = capture_nonlinear_state_evidence(
         &load_case.id,
         solver_mode,
@@ -7816,6 +7852,26 @@ fn solve_prepared_load_case(
     if let Some(observer) = product.as_deref_mut() {
         observer.prepared_case_source(source_selected, model, built, materials, load_case,
             restrained_dofs, spring_entries, &load_application, &thermal_loads);
+    }
+    // DEL-04-07: every published nonlinear support meets its own law and the node
+    // balances, or nothing of the document is published (`support_law_gate`).
+    if let Some(reactions) = published_reactions.as_deref() {
+        let formed = support_law_gate::Formed {
+            model,
+            built,
+            restrained_dofs,
+            case_id: &load_case.id,
+            results: &results,
+            support_vectors: preview_record.as_ref().map(|record| record.support_vectors.as_slice()),
+            reactions,
+            held,
+            held_named: &held_named,
+            held_states: &held_states,
+            grounds: &ground_motion,
+        };
+        if let Some(refusal) = support_law_gate::gate(&formed) {
+            diagnostics.push(refusal);
+        }
     }
     Ok(LoadCaseSolve {
         load_state_evidence,

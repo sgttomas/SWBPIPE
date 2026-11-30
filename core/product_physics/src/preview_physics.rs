@@ -187,7 +187,7 @@ fn final_id(case_index: usize, case_id: &str, row: &ResultItem) -> String {
 
 /// Residual-determined devices on one node-DOF are ambiguous when there are
 /// two or more of them (rigid + nonlinear, nonlinear + nonlinear).
-fn ambiguous_supports(
+pub(crate) fn ambiguous_supports(
     linear: &[LinearSupport],
     nonlinear: &[NonlinearSupport],
     restrained: &HashSet<usize>,

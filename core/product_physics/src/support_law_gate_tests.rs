@@ -1,0 +1,412 @@
+//! The nonlinear support law gate on solved documents (DEL-04-07; C4 of the gate's
+//! brief). Every test here is of the first kind: it runs a real document solve,
+//! on both routes and in both solver modes, and alters one judged row or the node
+//! total of the case before the same gate the case loop calls reads them
+//! (`support_law_gate::ALTERATION`). The unaltered solve must publish; the altered
+//! one must be refused with `NONLINEAR_SUPPORT_LAW_UNMET` and publish nothing
+//! (the blocked document: `MODEL_INCOMPLETE`, no row of any case). They need no
+//! product path that publishes a broken row, so they keep working after the
+//! shared-DOF repair. The second kind, main's own shared-DOF rows, is in
+//! `tests/support_law_gate.rs`.
+use crate::support_law_gate::{ALTERATION, FINDINGS};
+use crate::{run_linear_static_preview_value_with_mode, PreviewSolverMode, ResultItem};
+use open_pipe_stress_result_export::support_law::{Law, CODE};
+use serde_json::{json, Value};
+
+const MODES: [PreviewSolverMode; 2] = [PreviewSolverMode::SparseInteractive, PreviewSolverMode::DenseScrutiny];
+const PROV: &str = "support_law_gate_test_invented";
+const STATE: &str = "nonlinear_support_active_set_state_code";
+const DISPLACEMENT: &str = "nonlinear_support_final_displacement";
+const REACTION: &str = "nonlinear_support_final_reaction";
+const NORMAL_INPUT: &str = "nonlinear_support_friction_normal_reaction_input";
+const NORMAL_DERIVED: &str = "nonlinear_support_friction_normal_reaction_derived";
+/// The tip node's global DOF indices (node index 1, six per node).
+const TIP_UY: usize = 7;
+const TIP_UZ: usize = 8;
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Route {
+    Exact,
+    PressureFree,
+}
+const ROUTES: [Route; 2] = [Route::Exact, Route::PressureFree];
+
+fn q(value: f64, unit: &str) -> Value {
+    json!({"value": value, "unit": unit})
+}
+
+fn nonlinear(id: &str, spec: Value) -> Value {
+    json!({"id": id, "node": "node:1", "family": "nonlinear", "restraints": [], "provenance": PROV, "nonlinear": spec})
+}
+fn one_way(id: &str, dof: &str, sense: &str, start: &str) -> Value {
+    nonlinear(id, json!({"behavior": "one_way", "dof": dof, "initial_state": start, "active_when": format!("{sense}_reaction")}))
+}
+fn lift_off(id: &str, dof: &str, sense: &str, start: &str) -> Value {
+    nonlinear(id, json!({"behavior": "lift_off", "dof": dof, "initial_state": start, "contact_when": format!("{sense}_reaction")}))
+}
+fn gap(id: &str, dof: &str, closes: &str, clearance_m: f64) -> Value {
+    nonlinear(id, json!({"behavior": "gap", "dof": dof, "initial_state": "inactive", "closes_when": format!("{closes}_displacement"), "gap": q(clearance_m, "m")}))
+}
+fn shoe(id: &str, dof: &str, mu: f64, normal: Value) -> Value {
+    let mut spec = json!({"behavior": "friction", "dof": dof, "initial_state": "sticking", "friction_coefficient": q(mu, "1")});
+    match normal {
+        Value::Number(_) => spec["normal_reaction"] = q(normal.as_f64().unwrap(), "N"),
+        source => spec["normal_reaction_source"] = source,
+    }
+    nonlinear(id, spec)
+}
+
+/// An invented 1 m cantilever along X (OD 120 mm, wall 10 mm, E 200 GPa), anchored at
+/// node:0, its nonlinear supports and loads at the tip node:1; one load case.
+fn document(route: Route, supports: Vec<Value>, loads: &[(&str, f64)]) -> Value {
+    let exact = route == Route::Exact;
+    let mut section = json!({"outside_diameter": q(0.12, "m"), "wall_thickness": q(0.01, "m")});
+    let mut material = json!({"id": "material:m", "elastic_modulus": q(200e9, "Pa"), "provenance": PROV});
+    if exact {
+        section["mill_tolerance"] = q(0.0, "m");
+        section["corrosion_allowance"] = q(0.0, "m");
+        material["constitutive_basis"] = json!("homogeneous_isotropic_E_nu_v1");
+        material["poisson_ratio"] = q(0.25, "1");
+    } else {
+        material["shear_modulus"] = q(80e9, "Pa");
+    }
+    let mut all = vec![json!({"id": "support:root", "node": "node:0", "family": "anchor", "restraints": ["UX", "UY", "UZ", "RX", "RY", "RZ"], "provenance": PROV})];
+    all.extend(supports);
+    let loads: Vec<Value> = loads
+        .iter()
+        .enumerate()
+        .map(|(i, (axis, f))| json!({"id": format!("load:{i}"), "category": "concentrated_force", "target": {"type": "node", "node": "node:1"},
+            "direction": format!("global_{axis}"), "magnitude": q(*f, "N"), "dimension": "force", "provenance": PROV}))
+        .collect();
+    let mut case = json!({"id": "case:c", "primitive_loads": loads, "provenance": PROV});
+    let mut model = json!({"schema_version": "0.9.0", "document_kind": "openpipestress.product_preview.model",
+        "project": {"id": "project:law", "units": {"length": "m", "force": "N", "angle": "rad", "pressure": "Pa", "stress": "Pa", "temperature": "degC"}},
+        "analysis_status": {"mechanics": "ready_for_preview_diagnostics", "rule_check": "not_performed_user_rule_inputs_missing", "professional_acceptance": "not_provided"},
+        "nodes": [{"id": "node:0", "position": {"x": 0.0, "y": 0.0, "z": 0.0}, "provenance": PROV}, {"id": "node:1", "position": {"x": 1.0, "y": 0.0, "z": 0.0}, "provenance": PROV}],
+        "pipe_segments": [{"id": "pipe:0-1", "from": "node:0", "to": "node:1", "section": section, "material": "material:m", "y_reference": {"x": 0.0, "y": 1.0, "z": 0.0}, "provenance": PROV}],
+        "materials": [material], "supports": all, "components": [], "load_cases": [], "combinations": []});
+    if exact {
+        model["pressure_contract"] = json!({"version": "3.0.0", "mode": "exact_pressure_v3", "shear_model": "euler_bernoulli"});
+        case["pressure_regions"] = json!([]);
+    }
+    model["load_cases"] = json!([case]);
+    json!({"model": model, "materials": []})
+}
+
+type Alter = fn(&str, bool, &mut Vec<ResultItem>, &mut Vec<f64>);
+
+/// Solves `doc` with `alter` (if any) installed on the gate; the envelope and the
+/// gate's findings, per call.
+pub(crate) fn solve(doc: &Value, mode: PreviewSolverMode, alter: Option<Alter>) -> (Value, Vec<(String, bool, Vec<Law>)>) {
+    FINDINGS.with(|f| f.borrow_mut().clear());
+    ALTERATION.with(|a| *a.borrow_mut() = alter.map(|f| Box::new(f) as crate::support_law_gate::Alteration));
+    let envelope = run_linear_static_preview_value_with_mode(doc.clone(), mode).expect("the entry accepts the document");
+    ALTERATION.with(|a| *a.borrow_mut() = None);
+    let findings = FINDINGS.with(|f| std::mem::take(&mut *f.borrow_mut()));
+    (serde_json::to_value(envelope).unwrap(), findings)
+}
+
+fn set(rows: &mut [ResultItem], kind: &str, entity: &str, value: f64) {
+    let row = rows.iter_mut().find(|r| r.kind == kind && r.entity_ref == entity).unwrap_or_else(|| panic!("no {kind} row of {entity}"));
+    row.value = value;
+}
+
+fn set_component(rows: &mut [ResultItem], support: &str, component: &str, value: f64) {
+    let row = rows
+        .iter_mut()
+        .find(|r| r.kind == "support_reaction_component_v2" && r.entity_ref == support && r.metadata.as_ref().is_some_and(|m| m.component == component))
+        .unwrap_or_else(|| panic!("no {component} component of {support}"));
+    row.value = value;
+}
+
+fn law_diagnostics(envelope: &Value) -> Vec<&Value> {
+    envelope["diagnostics"].as_array().unwrap().iter().filter(|d| d["code"] == CODE).collect()
+}
+
+fn assert_published(envelope: &Value, label: &str) {
+    assert_eq!(envelope["status"]["mechanics"], "MECHANICS_SOLVED", "{label}: {}", envelope["diagnostics"]);
+    assert!(law_diagnostics(envelope).is_empty(), "{label}");
+    assert!(!envelope["results"].as_array().unwrap().is_empty(), "{label}");
+}
+
+/// The refusal: one blocking law diagnostic naming the case and the support, the
+/// blocked document, and nothing of any case published.
+fn assert_refused(envelope: &Value, support: &str, law_sentence: &str, label: &str) {
+    assert_eq!(envelope["status"]["mechanics"], "MODEL_INCOMPLETE", "{label}");
+    assert!(envelope["results"].as_array().unwrap().is_empty(), "{label}");
+    let found = law_diagnostics(envelope);
+    assert_eq!(found.len(), 1, "{label}: {}", envelope["diagnostics"]);
+    let d = found[0];
+    assert_eq!(d["severity"], "blocking", "{label}");
+    assert_eq!(d["id"], "diagnostic:nonlinear-support-law:case-c", "{label}");
+    let message = d["message"].as_str().unwrap();
+    assert!(message.starts_with("Load case case:c: "), "{label}: {message}");
+    assert!(message.contains(law_sentence), "{label}: {message}");
+    assert!(message.ends_with("No result of this document is published."), "{label}: {message}");
+    assert!(message.len() <= open_pipe_stress_result_export::support_law::MESSAGE_BOUND, "{label}");
+    let refs: Vec<&str> = d["affected_refs"].as_array().unwrap().iter().map(|r| r.as_str().unwrap()).collect();
+    assert_eq!(refs.first(), Some(&"case:c"), "{label}");
+    assert!(refs.contains(&support) && refs.contains(&"node:1"), "{label}: {refs:?}");
+}
+
+struct Alteration {
+    name: &'static str,
+    supports: fn() -> Vec<Value>,
+    loads: &'static [(&'static str, f64)],
+    alter: Alter,
+    /// The laws the altered case breaks, in the gate's order.
+    laws: &'static [Law],
+    /// The support the first finding names.
+    support: &'static str,
+}
+
+fn rest() -> Vec<Value> {
+    vec![one_way("support:rest", "UY", "positive", "active")]
+}
+fn gap_up() -> Vec<Value> {
+    vec![gap("support:gap", "UY", "positive", 0.001)]
+}
+fn entered_shoe() -> Vec<Value> {
+    vec![shoe("support:shoe", "UY", 0.3, json!(10000.0))]
+}
+fn derived_shoe() -> Vec<Value> {
+    vec![one_way("support:rest", "UZ", "positive", "active"), shoe("support:shoe", "UY", 0.3, json!({"support_ref": "support:rest", "dof": "UZ"}))]
+}
+
+/// One altered row per law, each on a model whose own rows meet every law.
+const ALTERATIONS: &[Alteration] = &[
+    // Load down onto the rest: active, +5,000 N.
+    Alteration { name: "a stop pulling", supports: rest, loads: &[("y", -5000.0)], alter: |_, _, rows, total| { set(rows, REACTION, "support:rest", -5000.0); total[TIP_UY] = -5000.0; }, laws: &[Law::StopPulls, Law::GroupInfeasible], support: "support:rest" },
+    Alteration { name: "an active stop off its seat", supports: rest, loads: &[("y", -5000.0)], alter: |_, _, rows, _| set(rows, DISPLACEMENT, "support:rest", 1.0), laws: &[Law::ActiveNotAtSeat], support: "support:rest" },
+    Alteration { name: "a state not of its class", supports: rest, loads: &[("y", -5000.0)], alter: |_, _, rows, _| set(rows, STATE, "support:rest", 2.0), laws: &[Law::StateNotOfClass], support: "support:rest" },
+    Alteration { name: "a node out of balance", supports: rest, loads: &[("y", -5000.0)], alter: |_, _, _, total| total[TIP_UY] += 10.0, laws: &[Law::NodeOutOfBalance], support: "support:rest" },
+    // Load up, away from the rest: released.
+    Alteration { name: "a released support with 1 N", supports: rest, loads: &[("y", 5000.0)], alter: |_, _, rows, _| set(rows, REACTION, "support:rest", 1.0), laws: &[Law::ReleasedCarriesForce, Law::NodeOutOfBalance], support: "support:rest" },
+    Alteration { name: "a released support past its seat", supports: rest, loads: &[("y", 5000.0)], alter: |_, _, rows, _| set(rows, DISPLACEMENT, "support:rest", -1.0), laws: &[Law::ReleasedPenetrates], support: "support:rest" },
+    // A 1 mm gap closed by 20 kN.
+    Alteration { name: "a closed gap not at its clearance", supports: gap_up, loads: &[("y", 20000.0)], alter: |_, _, rows, _| set(rows, DISPLACEMENT, "support:gap", 1.5), laws: &[Law::GapClosedNotAtClearance], support: "support:gap" },
+    Alteration { name: "a closed gap pulling", supports: gap_up, loads: &[("y", 20000.0)], alter: |_, _, rows, total| { set(rows, REACTION, "support:gap", 100.0); total[TIP_UY] = 100.0; }, laws: &[Law::GapClosedPulls, Law::GroupInfeasible], support: "support:gap" },
+    // The same gap open under 1 kN.
+    Alteration { name: "an open gap past its clearance", supports: gap_up, loads: &[("y", 1000.0)], alter: |_, _, rows, _| set(rows, DISPLACEMENT, "support:gap", 2.0), laws: &[Law::GapOpenPastClearance], support: "support:gap" },
+    // A shoe of capacity 0.3 x 10,000 N sticking under 1 kN.
+    Alteration { name: "a sticking support that slipped", supports: entered_shoe, loads: &[("y", 1000.0)], alter: |_, _, rows, _| set(rows, DISPLACEMENT, "support:shoe", 0.5), laws: &[Law::StickingSlipped], support: "support:shoe" },
+    Alteration { name: "friction beyond capacity", supports: entered_shoe, loads: &[("y", 1000.0)], alter: |_, _, rows, total| { set(rows, REACTION, "support:shoe", -3001.0); total[TIP_UY] = -3001.0; }, laws: &[Law::StickingBeyondCapacity, Law::GroupInfeasible], support: "support:shoe" },
+    Alteration { name: "a normal not as entered", supports: entered_shoe, loads: &[("y", 1000.0)], alter: |_, _, rows, _| set(rows, NORMAL_INPUT, "support:shoe", 9000.0), laws: &[Law::NormalNotEntered], support: "support:shoe" },
+    // The same shoe sliding under 5 kN.
+    Alteration { name: "a slider below its capacity", supports: entered_shoe, loads: &[("y", 5000.0)], alter: |_, _, rows, total| { set(rows, REACTION, "support:shoe", -2000.0); total[TIP_UY] = -2000.0; }, laws: &[Law::SlidingNotAtCapacity, Law::GroupInfeasible], support: "support:shoe" },
+    Alteration { name: "a slider of the wrong sign", supports: entered_shoe, loads: &[("y", 5000.0)], alter: |_, _, rows, total| { set(rows, REACTION, "support:shoe", 3000.0); total[TIP_UY] = 3000.0; }, laws: &[Law::SlidingWithSlip, Law::GroupInfeasible], support: "support:shoe" },
+    Alteration { name: "a slider with no slip", supports: entered_shoe, loads: &[("y", 5000.0)], alter: |_, _, rows, _| set(rows, DISPLACEMENT, "support:shoe", 0.0), laws: &[Law::SlidingWithoutSlip, Law::SlidingWithSlip], support: "support:shoe" },
+    // A shoe whose normal is a rest's bearing force, the rest pressed by 10 kN.
+    Alteration { name: "a normal that is not its source's force", supports: derived_shoe, loads: &[("z", -10000.0), ("y", 1000.0)], alter: |_, _, rows, _| set(rows, NORMAL_DERIVED, "support:shoe", 9000.0), laws: &[Law::NormalNotSourceForce], support: "support:shoe" },
+    Alteration { name: "a normal whose source is not published", supports: derived_shoe, loads: &[("z", -10000.0), ("y", 1000.0)], alter: |_, _, rows, _| rows.retain(|r| !(r.kind == STATE && r.entity_ref == "support:rest")), laws: &[Law::NormalSourceAbsent], support: "support:shoe" },
+    // The rest lifted by 10 kN: released, and the shoe inactive with no normal.
+    Alteration { name: "a normal taken from a released source", supports: derived_shoe, loads: &[("z", 10000.0), ("y", 1000.0)], alter: |_, _, rows, _| set(rows, NORMAL_DERIVED, "support:shoe", 1000.0), laws: &[Law::NormalNotSourceForce, Law::FrictionInactiveWithNormal], support: "support:shoe" },
+];
+
+#[test]
+fn each_law_refuses_its_altered_row_on_both_routes_and_publishes_the_unaltered_case() {
+    for a in ALTERATIONS {
+        for route in ROUTES {
+            let doc = document(route, (a.supports)(), a.loads);
+            for mode in MODES {
+                let label = format!("{} [{route:?}, {mode:?}]", a.name);
+                let (envelope, findings) = solve(&doc, mode, None);
+                assert_published(&envelope, &label);
+                assert!(findings.iter().all(|(_, _, laws)| laws.is_empty()), "{label}: {findings:?}");
+                let (envelope, findings) = solve(&doc, mode, Some(a.alter));
+                assert_eq!(findings, [("case:c".to_string(), false, a.laws.to_vec())], "{label}");
+                assert_refused(&envelope, a.support, a.laws[0].sentence(), &label);
+            }
+        }
+    }
+}
+
+/// Decision 6: the case that would break a narrow scale. Every nonlinear support
+/// is released and the anchor carries the load, so the supports' own rows are
+/// binary64 noise beside it; it publishes, and 1 N on a released support is refused.
+#[test]
+fn a_case_whose_nonlinear_supports_are_all_released_passes_and_one_newton_is_refused() {
+    let supports = || vec![one_way("support:rest", "UY", "positive", "active"), gap("support:stop", "UZ", "positive", 0.002), lift_off("support:hold", "UX", "positive", "active")];
+    for route in ROUTES {
+        let doc = document(route, supports(), &[("y", 25000.0), ("z", 50.0), ("x", 100.0)]);
+        for mode in MODES {
+            let label = format!("all released [{route:?}, {mode:?}]");
+            let (envelope, findings) = solve(&doc, mode, None);
+            assert_published(&envelope, &label);
+            assert_eq!(findings, [("case:c".to_string(), false, vec![])], "{label}");
+            let states: Vec<f64> = envelope["results"].as_array().unwrap().iter().filter(|r| r["kind"] == STATE).map(|r| r["value"].as_f64().unwrap()).collect();
+            assert_eq!(states, [0.0, 0.0, 0.0], "{label}");
+            let (envelope, findings) = solve(&doc, mode, Some(|_, _, rows, _| set(rows, REACTION, "support:stop", 1.0)));
+            assert_eq!(findings, [("case:c".to_string(), false, vec![Law::ReleasedCarriesForce, Law::NodeOutOfBalance])], "{label}");
+            assert_refused(&envelope, "support:stop", Law::ReleasedCarriesForce.sentence(), &label);
+        }
+    }
+}
+
+/// The pressure-free route withholds the shares of supports on one degree of
+/// freedom: their states are judged against the node total, and a right state
+/// publishes (LIM-048's pressure-free behaviour).
+#[test]
+fn withheld_shares_are_judged_by_the_states_against_the_node_total() {
+    let pair = || vec![one_way("support:rest", "UY", "positive", "active"), lift_off("support:hold-down", "UY", "negative", "inactive")];
+    let two_stops = || vec![gap("support:near", "UY", "positive", 0.001), one_way("support:far", "UY", "positive", "active")];
+    for mode in MODES {
+        let doc = document(Route::PressureFree, pair(), &[("y", 5000.0)]);
+        let (envelope, findings) = solve(&doc, mode, None);
+        assert_published(&envelope, "rest and hold-down");
+        assert_eq!(findings, [("case:c".to_string(), false, vec![])]);
+        assert!(!envelope["results"].as_array().unwrap().iter().any(|r| r["kind"] == REACTION), "the pair's force rows are withheld");
+        // The hold-down published released: no admissible shares sum to the total.
+        let (envelope, findings) = solve(&doc, mode, Some(|_, _, rows, _| set(rows, STATE, "support:hold-down", 0.0)));
+        assert_eq!(findings, [("case:c".to_string(), false, vec![Law::GroupInfeasible])]);
+        assert_refused(&envelope, "support:hold-down", Law::GroupInfeasible.sentence(), "hold-down released");
+        // Two holders at different positions: the seat at 0 cannot hold where the gap closes at 1 mm.
+        let doc = document(Route::PressureFree, two_stops(), &[("y", 20000.0)]);
+        let (envelope, findings) = solve(&doc, mode, None);
+        assert_published(&envelope, "two stops");
+        assert_eq!(findings, [("case:c".to_string(), false, vec![])]);
+        let (envelope, findings) = solve(&doc, mode, Some(|_, _, rows, _| set(rows, STATE, "support:far", 1.0)));
+        assert_eq!(findings, [("case:c".to_string(), false, vec![Law::ActiveNotAtSeat])]);
+        assert_refused(&envelope, "support:far", Law::ActiveNotAtSeat.sentence(), "two holders");
+    }
+}
+
+/// The shapes PR 646's reviewer found at its head (B1, B3), written as altered
+/// shares over main's own solve of the same model, so that the test needs no
+/// product path that publishes them. On the exact route the right shares publish
+/// and the reviewer's are refused; on the pressure-free route the shares are
+/// withheld and B1's labels are refused by the states against the node total.
+fn shares(rows: &mut [ResultItem], entries: &[(&str, f64, f64)]) {
+    for (id, state, force) in entries {
+        set(rows, STATE, id, *state);
+        if rows.iter().any(|r| r.kind == REACTION && r.entity_ref == *id) {
+            set(rows, REACTION, id, *force);
+            if let Some(c) = rows.iter_mut().find(|r| r.kind == "support_reaction_component_v2" && r.entity_ref == *id && r.metadata.as_ref().is_some_and(|m| m.component == "Fy")) {
+                c.value = *force;
+            }
+        }
+    }
+}
+
+#[test]
+fn the_reviewer_s_wrong_shares_are_refused_and_right_shares_publish() {
+    let pair = || vec![one_way("support:rest", "UY", "positive", "active"), lift_off("support:hold-down", "UY", "negative", "inactive")];
+    for mode in MODES {
+        // B1 at +5,000 N: the right shares are the rest released at 0 and the hold-down bearing.
+        let doc = document(Route::Exact, pair(), &[("y", 5000.0)]);
+        let (envelope, findings) = solve(&doc, mode, Some(|_, _, rows, total| { total[TIP_UY] = -5000.0; shares(rows, &[("support:rest", 0.0, 0.0), ("support:hold-down", 1.0, -5000.0)]) }));
+        assert_eq!(findings, [("case:c".to_string(), false, vec![])], "B1 right");
+        assert_published(&envelope, "B1 right shares");
+        let (envelope, findings) = solve(&doc, mode, Some(|_, _, rows, total| { total[TIP_UY] = -5000.0; shares(rows, &[("support:rest", 1.0, 0.0), ("support:hold-down", 0.0, -5000.0)]) }));
+        assert_eq!(findings, [("case:c".to_string(), false, vec![Law::ReleasedCarriesForce, Law::GroupInfeasible])], "B1 exact");
+        assert_refused(&envelope, "support:hold-down", Law::ReleasedCarriesForce.sentence(), "B1 exact");
+        let doc = document(Route::PressureFree, pair(), &[("y", 5000.0)]);
+        let (envelope, findings) = solve(&doc, mode, Some(|_, _, rows, _| shares(rows, &[("support:rest", 1.0, 0.0), ("support:hold-down", 0.0, -5000.0)])));
+        assert_eq!(findings, [("case:c".to_string(), false, vec![Law::GroupInfeasible])], "B1 pressure-free");
+        assert_refused(&envelope, "support:rest", Law::GroupInfeasible.sentence(), "B1 pressure-free");
+        // B3: a closed 1 mm gap and a shoe sliding at 0.3 x 10 kN (its normal from a guide),
+        // 10 kN across. Right shares: the shoe at -3,000 N and the gap at the rest.
+        let doc = document(Route::Exact, vec![
+            json!({"id": "support:guide", "node": "node:1", "family": "guide", "restraints": ["UZ"], "provenance": PROV}),
+            gap("support:gap", "UY", "positive", 0.001),
+            shoe("support:shoe", "UY", 0.3, json!({"support_ref": "support:guide", "dof": "UZ"})),
+        ], &[("z", -10000.0), ("y", 10000.0)]);
+        let (envelope, findings) = solve(&doc, mode, Some(|_, _, rows, total| { let t = total[TIP_UY]; shares(rows, &[("support:gap", 1.0, t + 3000.0), ("support:shoe", 3.0, -3000.0)]) }));
+        assert_eq!(findings, [("case:c".to_string(), false, vec![])], "B3 right");
+        assert_published(&envelope, "B3 right shares");
+        let (envelope, findings) = solve(&doc, mode, Some(|_, _, rows, total| { let t = total[TIP_UY]; shares(rows, &[("support:gap", 1.0, t), ("support:shoe", 3.0, 0.0)]) }));
+        assert_eq!(findings, [("case:c".to_string(), false, vec![Law::SlidingNotAtCapacity])], "B3");
+        assert_refused(&envelope, "support:shoe", Law::SlidingNotAtCapacity.sentence(), "B3");
+    }
+}
+
+/// The held-status solve: the accounting laws hold for every support; the
+/// admissibility of a state is suspended only for a support its report names.
+/// The document's own cases publish; a refused held solve withholds its
+/// combination by the existing held gate.
+mod held {
+    use super::*;
+
+    const L: f64 = 4.0;
+    const K: f64 = 1_048_576.0;
+    const COMB: &str = "comb:o-s-held";
+
+    fn modulus() -> f64 {
+        let inner: f64 = 0.12 - 0.02;
+        4.0 * K / (std::f64::consts::PI / 4.0 * (0.12 * 0.12 - inner * inner))
+    }
+    fn fx(id: &str, f: f64) -> Value {
+        json!({"id": id, "category": "concentrated_force", "target": {"type": "node", "node": "node:b"}, "direction": "global_x", "magnitude": q(f, "N"), "dimension": "force", "provenance": PROV})
+    }
+    fn fz(id: &str, f: f64) -> Value {
+        json!({"id": id, "category": "concentrated_force", "target": {"type": "node", "node": "node:b"}, "direction": "global_z", "magnitude": q(f, "N"), "dimension": "force", "provenance": PROV})
+    }
+    fn thermal(id: &str, dt: f64) -> Value {
+        json!({"id": id, "category": "thermal", "target": {"type": "element", "pipe": "pipe:a-b"}, "direction": "global_x", "magnitude": q(dt, "degC"), "dimension": "temperature_interval", "provenance": PROV})
+    }
+    /// op_mf H-2 (validation/references/op_mf_held_status): a 4 m bar with a one-way
+    /// support at its tip, held in S at O's state against S's own solution; and a
+    /// second one-way support at the tip on UZ, pressed in both cases, which S's
+    /// solution does not release.
+    fn document() -> Value {
+        let tip = |id: &str, dof: &str| json!({"id": id, "node": "node:b", "family": "nonlinear", "restraints": [], "provenance": PROV,
+            "nonlinear": {"behavior": "one_way", "dof": dof, "initial_state": "active", "active_when": "positive_reaction"}});
+        let case = |id: &str, loads: Vec<Value>| json!({"id": id, "primitive_loads": loads, "provenance": PROV});
+        json!({"model": {"schema_version": "0.9.0", "document_kind": "openpipestress.product_preview.model",
+            "project": {"id": "project:held", "units": {"length": "m", "force": "N", "angle": "rad", "pressure": "Pa", "stress": "Pa", "temperature": "degC"}},
+            "analysis_status": {"mechanics": "ready_for_preview_diagnostics", "rule_check": "not_performed_user_rule_inputs_missing", "professional_acceptance": "not_provided"},
+            "nodes": [{"id": "node:a", "position": {"x": 0.0, "y": 0.0, "z": 0.0}, "provenance": PROV}, {"id": "node:b", "position": {"x": L, "y": 0.0, "z": 0.0}, "provenance": PROV}],
+            "pipe_segments": [{"id": "pipe:a-b", "from": "node:a", "to": "node:b", "section": {"outside_diameter": q(0.12, "m"), "wall_thickness": q(0.01, "m")},
+                "material": "material:m", "y_reference": {"x": 0.0, "y": 1.0, "z": 0.0}, "provenance": PROV}],
+            "supports": [json!({"id": "support:a", "node": "node:a", "family": "anchor", "restraints": ["UX", "UY", "UZ", "RX", "RY", "RZ"], "provenance": PROV}), tip("support:t", "UX"), tip("support:v", "UZ")],
+            "components": [],
+            "materials": [{"id": "material:m", "elastic_modulus": q(modulus(), "Pa"), "shear_modulus": q(modulus() / 2.6, "Pa"),
+                "thermal_expansion_coefficient": q(1.0 / 65_536.0, "1/degC"), "provenance": PROV}],
+            "load_cases": [case("case:S", vec![fx("f-s", 512.0), fz("v-s", -1000.0)]), case("case:O", vec![fx("f-o", 512.0), fz("v-o", -1000.0), thermal("t-o", -16.0)])],
+            "combinations": [{"id": COMB, "basis": "result_state_subtraction", "minuend_id": "case:O", "subtrahend_id": "case:S",
+                "difference_basis": "operating_minus_sustained", "subtrahend_support_state": "minuend_final", "provenance": PROV}]}, "materials": []})
+    }
+
+    fn text(envelope: &Value) -> String {
+        envelope.to_string()
+    }
+
+    #[test]
+    fn the_report_names_supports_and_the_gate_suspends_only_their_admissibility() {
+        for mode in MODES {
+            let doc = document();
+            let (envelope, findings) = solve(&doc, mode, None);
+            assert_published(&envelope, "held");
+            // Own cases S and O, then S's held solve, every call clean.
+            let held: Vec<_> = findings.iter().filter(|(_, held, _)| *held).collect();
+            assert_eq!(held.len(), 1, "{findings:?}");
+            assert!(findings.iter().all(|(_, _, laws)| laws.is_empty()), "{findings:?}");
+            // The report names support:t, held active against S's solution, and not support:v.
+            let all = text(&envelope);
+            assert!(all.contains("HELD_STATUS_RELEASED"), "{all}");
+            assert!(all.contains("support:t held active, classified inactive"), "the report names the support");
+            assert!(!all.contains("support:v held"), "support:v is not named");
+            assert!(!all.contains("HELD_STATUS_SOLVE_FAILED"));
+
+            // A named support's admissibility is suspended: its held state off its seat passes.
+            let (envelope, findings) = solve(&doc, mode, Some(|_, held, rows, _| if held { set(rows, "global_nodal_displacement_x", "node:b", 1.0) }));
+            assert!(findings.iter().all(|(_, _, laws)| laws.is_empty()), "{findings:?}");
+            assert!(!text(&envelope).contains("HELD_STATUS_SOLVE_FAILED"));
+
+            // An unnamed support's admissibility is not: support:v pulling is refused, and
+            // the held operand is withheld while the document's own cases publish.
+            let (envelope, findings) = solve(&doc, mode, Some(|_, held, rows, total| if held { set_component(rows, "support:v", "Fz", -1000.0); total[8] = -1000.0; }));
+            let held_laws: Vec<_> = findings.iter().filter(|(_, h, _)| *h).map(|(_, _, l)| l.clone()).collect();
+            assert_eq!(held_laws, [vec![Law::StopPulls, Law::GroupInfeasible]]);
+            assert_eq!(envelope["status"]["mechanics"], "MECHANICS_SOLVED");
+            assert!(text(&envelope).contains("HELD_STATUS_SOLVE_FAILED"), "the combination is withheld by the held gate");
+
+            // The accounting laws hold for a named support: out of balance at its node.
+            let (envelope, findings) = solve(&doc, mode, Some(|_, held, _, total| if held { total[6] += 10.0 }));
+            let held_laws: Vec<_> = findings.iter().filter(|(_, h, _)| *h).map(|(_, _, l)| l.clone()).collect();
+            assert_eq!(held_laws, [vec![Law::NodeOutOfBalance]]);
+            assert!(text(&envelope).contains("HELD_STATUS_SOLVE_FAILED"));
+        }
+    }
+}
+
