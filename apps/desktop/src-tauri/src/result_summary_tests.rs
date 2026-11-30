@@ -46,7 +46,7 @@ fn read_text(path: &str) -> String {
 enum StandingSpec {
     None,
     Findings { eligible: bool, findings: Vec<String> },
-    Health { eligible: bool, health: Value },
+    Health { eligible: bool, health: Value, findings: Vec<String> },
 }
 
 struct SummaryCase {
@@ -81,7 +81,11 @@ fn cases() -> Vec<SummaryCase> {
         .map(|case| {
             let standing = match &case["standing"] {
                 Value::Null => StandingSpec::None,
-                s if s.get("health").is_some() => StandingSpec::Health { eligible: s["eligible"].as_bool().unwrap(), health: s["health"].clone() },
+                s if s.get("health").is_some() => StandingSpec::Health {
+                    eligible: s["eligible"].as_bool().unwrap(),
+                    health: s["health"].clone(),
+                    findings: s.get("findings").and_then(Value::as_array).map_or_else(Vec::new, |f| f.iter().map(|f| f.as_str().unwrap().to_string()).collect()),
+                },
                 s => StandingSpec::Findings {
                     eligible: s["eligible"].as_bool().unwrap(),
                     findings: s["findings"].as_array().unwrap().iter().map(|f| f.as_str().unwrap().to_string()).collect(),
@@ -99,13 +103,14 @@ fn built(case: &SummaryCase) -> Vec<u8> {
     let (health, standing) = match &case.standing {
         StandingSpec::None => (Value::Null, None),
         StandingSpec::Findings { eligible, findings } => {
+            let findings_list = findings.clone();
             let findings = serde_json::to_string(findings).unwrap();
             let text = open_pipe_stress_operation_applier::numerical_health_json(&case.source, Some(&findings)).unwrap();
             let health: Value = serde_json::from_str(&text).unwrap();
             let view = tables::health_view(&health);
-            (health, Some(Standing { eligible: *eligible, health: view }))
+            (health, Some(Standing { eligible: *eligible, health: view, findings: findings_list }))
         }
-        StandingSpec::Health { eligible, health } => (health.clone(), Some(Standing { eligible: *eligible, health: tables::health_view(health) })),
+        StandingSpec::Health { eligible, health, findings } => (health.clone(), Some(Standing { eligible: *eligible, health: tables::health_view(health), findings: findings.clone() })),
     };
     let presentation = crate::diagnostics_presentation::facts(&case.source, &source, None, None);
     build(&case.name, &source, &model, standing.as_ref(), &health, None, &presentation, |_| Ok::<(), ()>(())).unwrap().0
@@ -435,7 +440,7 @@ fn rack(pipes: usize, kinds: usize) -> (Value, Value, Value) {
 
 fn rack_summary(pipes: usize, kinds: usize) -> (usize, usize, usize) {
     let (source, model, health) = rack(pipes, kinds);
-    let standing = Standing { eligible: true, health: tables::health_view(&health) };
+    let standing = Standing { eligible: true, health: tables::health_view(&health), findings: Vec::new() };
     let presentation = crate::diagnostics_presentation::facts(&serde_json::to_string(&source).unwrap(), &source, None, None);
     let bytes = build("rack", &source, &model, Some(&standing), &health, None, &presentation, |_| Ok::<(), ()>(())).unwrap().0;
     let header_len = u64::from_le_bytes(bytes[8..16].try_into().unwrap()) as usize;
@@ -635,7 +640,7 @@ fn combination_evidence_is_filtered_before_it_is_copied() {
 #[test]
 fn the_response_is_admitted_at_its_exact_length_before_it_is_allocated() {
     let (source, model, health) = rack(10, 18);
-    let standing = Standing { eligible: true, health: tables::health_view(&health) };
+    let standing = Standing { eligible: true, health: tables::health_view(&health), findings: Vec::new() };
     // The diagnostics presentation facts are read in the same pass before admission
     // (`result_summary::run`): measured with it below.
     let text = serde_json::to_string(&source).unwrap();
@@ -842,14 +847,18 @@ fn along_direction_rows_are_listed_per_case_and_never_a_column() {
         along("a5", "S3", "L1", Value::Null, md.clone())
     ]});
     let cases = support_load_cases(&model, &source);
-    // Without a numerical standing every case is withheld: no along value is listed.
-    let withheld = support_load_summaries(&model, &source, &cases, None);
-    assert!(withheld["supports"].as_array().unwrap().iter().flat_map(|s| s["rows"].as_array().unwrap())
-        .all(|r| r["standing"] == "withheld" && r["along"].is_null() && r["alongDetail"].is_null()));
+    // DEL-07-05 REQ-019: without a numerical standing no case is withheld: each lists its along value,
+    // with the standing unavailable (the values historical).
+    let unavailable = support_load_summaries(&model, &source, &cases, None);
+    let first = &unavailable["supports"][0]["rows"][0];
+    assert_eq!(first["standing"]["basis"], "unavailable");
+    assert_eq!(first["standing"]["checksPassed"], false);
+    assert_eq!(first["along"]["resultId"], "a1");
+    assert_eq!(unavailable["standingLine"], first["standing"]["text"]);
     let health_cases: Vec<Value> = ["L1", "L2"].iter().map(|id| json!({"case_id": id, "state": "checks_passed",
         "code": null, "integrity_diagnostic_id": null, "rcond": null, "digits": null, "conditioning_sensitive": false, "causes": []})).collect();
     let health = json!({"route": "generic", "verdict_only": false, "combinations": [], "cases": health_cases});
-    let standing = Standing { eligible: true, health: tables::health_view(&health) };
+    let standing = Standing { eligible: true, health: tables::health_view(&health), findings: Vec::new() };
     let summaries = support_load_summaries(&model, &source, &cases, Some(&standing));
     let supports = summaries["supports"].as_array().unwrap();
     let row = |s: usize, case: &str| supports[s]["rows"].as_array().unwrap().iter().find(|r| r["case"]["basis"]["ref_id"] == case).unwrap().clone();
@@ -880,7 +889,7 @@ fn the_header_carries_each_cases_support_confirmation() {
     let (source, model): (Value, Value) = (serde_json::from_str(&source_text).unwrap(), serde_json::from_str(&model_text).unwrap());
     let findings = serde_json::to_string(&Vec::<String>::new()).unwrap();
     let health: Value = serde_json::from_str(&open_pipe_stress_operation_applier::numerical_health_json(&source_text, Some(&findings)).unwrap()).unwrap();
-    let standing = Standing { eligible: true, health: tables::health_view(&health) };
+    let standing = Standing { eligible: true, health: tables::health_view(&health), findings: Vec::new() };
     let presentation = crate::diagnostics_presentation::facts(&source_text, &source, None, None);
     let header = |standing: Option<&Standing>| decode(&build("demo", &source, &model, standing, &health, None, &presentation, |_| Ok::<(), ()>(())).unwrap().0).unwrap().header;
     let confirmations = header(Some(&standing))["support_confirmations"].clone();
@@ -901,7 +910,7 @@ fn the_header_carries_a_quoted_confirmation_detail() {
     let (source, model) = (entry["document"].clone(), entry["model"].clone());
     let findings = serde_json::to_string(&Vec::<String>::new()).unwrap();
     let health: Value = serde_json::from_str(&open_pipe_stress_operation_applier::numerical_health_json(&source_text, Some(&findings)).unwrap()).unwrap();
-    let standing = Standing { eligible: false, health: tables::health_view(&health) };
+    let standing = Standing { eligible: false, health: tables::health_view(&health), findings: Vec::new() };
     let presentation = crate::diagnostics_presentation::facts(&source_text, &source, None, None);
     let header = decode(&build("held", &source, &model, Some(&standing), &health, None, &presentation, |_| Ok::<(), ()>(())).unwrap().0).unwrap().header;
     let confirmations = header["support_confirmations"].as_array().unwrap().clone();

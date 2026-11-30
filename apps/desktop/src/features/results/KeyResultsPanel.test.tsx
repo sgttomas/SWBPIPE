@@ -204,9 +204,10 @@ describe("KeyResultsPanel: absent, incomplete and unavailable", () => {
     expect(spies.onOpenTable).toHaveBeenCalledWith("results");
   });
 
-  it("states a withheld result's standing and leaves the withholding to the views", () => {
+  it("states that the standing is unavailable where there is no health view, and withholds nothing itself", () => {
     const { spies } = renderPanel({ standing: { eligible: false, health: null } });
-    expect(screen.getByTestId("key-results-standing")).toHaveTextContent("Withheld: the result's numerical standing does not admit it.");
+    expect(screen.getByTestId("key-results-standing")).toHaveTextContent("Numerical standing unavailable: no numerical health is available for this result, so its values are historical.");
+    expect(screen.getByTestId("key-results-standing")).not.toHaveTextContent("Withheld");
     fireEvent.click(button("deflection"));
     expect(spies.onShowDeflectedShape).toHaveBeenCalledWith("load_case:load:L-1");
   });

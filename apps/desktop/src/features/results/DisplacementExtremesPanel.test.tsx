@@ -6,7 +6,7 @@ import { Activity, Profiler, StrictMode, type ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { healthStanding, overlayModel, overlayResult, row } from "../../test-support/resultOverlayFixtures";
 import type { MechanicsResult, PreviewModel } from "../../types";
-import { supportLoadWithheldStateText } from "./supportLoadSummary";
+import { SUMMARY_NO_CASE_PASSED, checksPassedValueName, summarySomeCasesNotPassedText } from "./summaryStanding";
 import {
   DISPLACEMENT_EXTREMES_BOUNDARY_TEXT,
   DISPLACEMENT_EXTREMES_NO_CASE,
@@ -21,6 +21,9 @@ type Row = MechanicsResult["results"][number];
 const L1 = { ref_type: "load_case", ref_id: "load:L-1" } as const;
 const L2 = { ref_type: "load_case", ref_id: "load:L-2" } as const;
 const PASSING = healthStanding({ eligible: true });
+/** A standing note's text in a cell: its short form, then its whole statement for a screen reader. */
+const note = (short: string, text: string) => `${short}${text}`;
+const PASSED_NOTE = note("solver checks found no problem", "Numerical health: solver checks found no problem");
 
 function model(): PreviewModel {
   const base = overlayModel();
@@ -53,11 +56,12 @@ describe("displacement extremes panel: display rule", () => {
     expect(screen.getByTestId("displacement-extremes-column-ux").textContent).toBe("ux (mm)");
     expect(screen.getByTestId("displacement-extremes-column-rz").textContent).toBe("rz (rad)");
     const max = screen.getByTestId("displacement-extremes-cell-node:A-ux-max");
-    expect(max.textContent).toBe("1234.57Invented one (load:L-1)");
+    expect(max.textContent).toBe(`1234.57load:L-1Invented one (load:L-1)${PASSED_NOTE}`);
     expect(max.querySelector("span[title]")?.getAttribute("title")).toBe("1234.57 mm, Invented one (load:L-1) (ux:A:1)");
-    expect(screen.getByTestId("displacement-extremes-cell-node:A-ux-min").textContent).toBe("-2345.68Invented two (load:L-2)");
-    expect(screen.getByTestId("displacement-extremes-cell-node:B-uy-max").textContent).toBe("0.000123457Invented one (load:L-1)");
-    expect(screen.getByTestId("displacement-extremes-cell-node:C-rz-max").textContent).toBe("0.0123457Invented one (load:L-1)");
+    expect(screen.getByTestId("displacement-extremes-cell-node:A-ux-min").textContent).toBe(`-2345.68load:L-2Invented two (load:L-2)${PASSED_NOTE}`);
+    expect(screen.getByTestId("displacement-extremes-cell-node:B-uy-max").textContent).toBe(`0.000123457load:L-1Invented one (load:L-1)${PASSED_NOTE}`);
+    expect(screen.getByTestId("displacement-extremes-cell-node:C-rz-max").textContent).toBe(`0.0123457load:L-1Invented one (load:L-1)${PASSED_NOTE}`);
+    expect(screen.queryByTestId("displacement-extremes-standing-line")).toBeNull();
     expect(screen.getByTestId("displacement-extremes-cell-node:D-ux-max").textContent).toBe("—none");
     const markup = view.container.innerHTML;
     for (const stored of ["1234.5678", "2345.6789", "0.000123456789", "0.0123456789"]) expect(markup).not.toContain(stored);
@@ -68,47 +72,57 @@ describe("displacement extremes panel: display rule", () => {
   it("puts the unit in each cell when a column's units differ, and states a node's mixed units", () => {
     render(<DisplacementExtremesPanel model={model()} result={overlayResult([...rows(), move("ux:B:m", "x", "node:B", 0.5, "m"), move("ux:C:mm", "x", "node:C", 3), move("ux:A:m", "x", "node:A", 2, "m", L2)].filter((item) => item.id !== "ux:A:2"))} standing={PASSING} />);
     expect(screen.getByTestId("displacement-extremes-column-ux").textContent).toBe("ux");
-    expect(screen.getByTestId("displacement-extremes-cell-node:B-ux-max").textContent).toBe("0.5 mInvented one (load:L-1)");
+    expect(screen.getByTestId("displacement-extremes-cell-node:B-ux-max").textContent).toBe(`0.5 mload:L-1Invented one (load:L-1)${PASSED_NOTE}`);
     expect(screen.getByTestId("displacement-extremes-cell-node:A-ux-max").textContent).toBe("Units differ (m, mm); no extreme is formed");
   });
 });
 
 describe("displacement extremes panel: cases, standing and filter", () => {
-  it("chooses cases, disables withheld and envelope cases with their reasons, and counts them", () => {
+  it("lets every solved case be chosen with its standing, disables only an envelope, and gives the checks-passed value (REQ-019)", () => {
     const envelope = move("env", "x", "node:A", 99, "mm", { ref_type: "combination", ref_id: "combination:ENV" });
     envelope.metadata = { ...META, basis: "explicit_user_range_envelope" };
-    const standing = healthStanding({ eligible: true, states: { "load:L-1": "checks_passed", "load:L-2": "sensitive" } });
+    const standing = healthStanding({ eligible: false, states: { "load:L-1": "checks_passed", "load:L-2": "sensitive" } });
     render(<DisplacementExtremesPanel model={model()} result={overlayResult([...rows(), envelope])} standing={standing} />);
     const l2 = screen.getByTestId("displacement-extremes-case-load_case:load:L-2") as HTMLInputElement;
-    expect(l2.disabled).toBe(true);
-    expect(l2.checked).toBe(false);
-    expect(screen.getByTestId("displacement-extremes-case-reason-load_case:load:L-2").textContent).toBe(` ${supportLoadWithheldStateText("sensitive")} (2 rows)`);
-    expect(l2.getAttribute("aria-describedby")).toBe("displacement-extremes-case-reason-load_case:load:L-2");
-    // The envelope combination has no combination state in this standing, so it is withheld first.
+    expect(l2.disabled).toBe(false);
+    expect(l2.checked).toBe(true);
+    expect(screen.getByTestId("displacement-extremes-case-standing-load_case:load:L-2").textContent).toBe(note("sensitive", "Numerical health: sensitive"));
+    expect(screen.queryByTestId("displacement-extremes-case-reason-load_case:load:L-2")).toBeNull();
     expect((screen.getByTestId("displacement-extremes-case-combination:combination:ENV") as HTMLInputElement).disabled).toBe(true);
-    expect(screen.getByTestId("displacement-extremes-exclusions").textContent).toBe("Maximum and minimum over 1 of 3 cases; not included: 2 withheld by numerical standing (3 rows).");
-    expect(screen.getByTestId("displacement-extremes-cell-node:A-ux-min").textContent).toBe("1234.57Invented one (load:L-1)");
+    expect(screen.getByTestId("displacement-extremes-case-reason-combination:combination:ENV").textContent).toBe(` ${DISPLACEMENT_ENVELOPE_REASON}`);
+    expect(screen.getByTestId("displacement-extremes-exclusions").textContent).toBe("Maximum and minimum over 2 of 3 cases; not included: 1 range envelope.");
+    expect(screen.getByTestId("displacement-extremes-standing-line").textContent).toBe(summarySomeCasesNotPassedText(1, 2));
+    // ux at node A: the minimum is L-2's (sensitive); beside it, the smallest over L-1.
+    expect(screen.getByTestId("displacement-extremes-cell-node:A-ux-min-standing").textContent).toBe(note("sensitive", "Numerical health: sensitive"));
+    expect(screen.getByTestId("displacement-extremes-cell-node:A-ux-min-checks-passed").textContent).toBe(`${checksPassedValueName("min")}: 1234.57 mm, load:L-1Invented one (load:L-1)`);
+    expect(screen.queryByTestId("displacement-extremes-cell-node:A-ux-max-checks-passed")).toBeNull();
+    // uy at node C: only L-2 states it, so none among the checks-passed cases.
+    expect(screen.getByTestId("displacement-extremes-cell-node:C-uy-max-checks-passed").textContent).toBe(`${checksPassedValueName("max")}: none`);
+    expect(document.body.textContent).not.toContain("Withheld");
     const l1 = screen.getByTestId("displacement-extremes-case-load_case:load:L-1") as HTMLInputElement;
     fireEvent.click(l1);
+    fireEvent.click(l2);
     expect(screen.getByTestId("displacement-extremes-no-case").textContent).toBe(DISPLACEMENT_EXTREMES_NO_CASE);
     expect(screen.queryByTestId("displacement-extremes-table")).toBeNull();
     fireEvent.click(screen.getByTestId("displacement-extremes-cases-all"));
     expect(screen.getByTestId("displacement-extremes-table")).toBeTruthy();
   });
 
-  it("labels an admitted range envelope and keeps it out", () => {
+  it("labels a range envelope and keeps it out; states the result's standing on the pressure-source route", () => {
     const envelope = move("env", "x", "node:A", 99, "mm", { ref_type: "combination", ref_id: "combination:ENV" });
     envelope.metadata = { ...META, basis: "explicit_user_range_envelope" };
     render(<DisplacementExtremesPanel model={model()} result={overlayResult([...rows(), envelope])} standing={healthStanding({ eligible: true, route: "pressure_source" })} />);
     expect(screen.getByTestId("displacement-extremes-case-reason-combination:combination:ENV").textContent).toBe(` ${DISPLACEMENT_ENVELOPE_REASON}`);
     expect(screen.getByTestId("displacement-extremes-envelope-note")).toBeTruthy();
     expect(screen.getByTestId("displacement-extremes-exclusions").textContent).toBe("Maximum and minimum over 2 of 3 cases; not included: 1 range envelope.");
-    expect(screen.getByTestId("displacement-extremes-cell-node:A-ux-max").textContent).toBe("1234.57Invented one (load:L-1)");
+    expect(screen.getByTestId("displacement-extremes-cell-node:A-ux-max").textContent).toBe(`1234.57load:L-1Invented one (load:L-1)${note("result numerically eligible", "Result standing: numerically eligible.")}`);
   });
 
-  it("withholds everything for an ineligible result and says no case is admitted", () => {
-    render(<DisplacementExtremesPanel model={model()} result={overlayResult(rows())} standing={healthStanding({ eligible: false })} />);
-    expect(screen.getByTestId("displacement-extremes-no-case").textContent).toBe(DISPLACEMENT_EXTREMES_NO_CASE);
+  it("where no case is checks passed, shows the extremes with their standing and one line that says so", () => {
+    render(<DisplacementExtremesPanel model={model()} result={overlayResult(rows())} standing={healthStanding({ eligible: false, states: { "load:L-1": "quality_unresolved", "load:L-2": "quality_unresolved" } })} />);
+    expect(screen.queryByTestId("displacement-extremes-no-case")).toBeNull();
+    expect(screen.getByTestId("displacement-extremes-standing-line").textContent).toBe(SUMMARY_NO_CASE_PASSED);
+    expect(screen.getByTestId("displacement-extremes-cell-node:A-ux-max").textContent).toBe(`1234.57load:L-1Invented one (load:L-1)${note("quality unresolved", "Numerical health: quality unresolved")}`);
     expect(screen.getByTestId("displacement-extremes-standing")).toBeTruthy();
   });
 

@@ -332,6 +332,14 @@ export type NumericalHealthView = Readonly<{
   combinations: readonly NumericalHealthCombinationView[];
   caseState: (caseId: string) => NumericalHealthState | null;
   combinationState: (combinationId: string) => NumericalHealthCombinationView | null;
+  /** The reader's standing findings the health was read with (empty where the caller states none):
+   * on the pressure-source route the derived summaries state them with the result's standing
+   * (`summaryStanding.ts`). */
+  findings: readonly string[];
+  /** Whether the load case's published values are the producer's recovery (the `recoveredCases` the
+   * view was read with): on the pressure-source route the case's detail says so, and the derived
+   * summaries say so of that case's values and no other's. */
+  caseRecovered: (caseId: string) => boolean;
 }>;
 
 /** The presentation of the generic and pressure-source routes; null for the retained and
@@ -340,7 +348,7 @@ export type NumericalHealthView = Readonly<{
  * document's own `numerical_quality.status` (undefined where it has none): where it is worse than
  * every case's state, the header, its short form and its badge state it, so the result's overall
  * state never reads better than the document says; each case keeps its own record's state. */
-export function numericalHealthView(health: NumericalHealth | null, options: { eligible: boolean; verdictHold: boolean; supportStates?: SupportStates; recoveredCases?: ReadonlySet<string>; documentStatus?: unknown }): NumericalHealthView | null {
+export function numericalHealthView(health: NumericalHealth | null, options: { eligible: boolean; verdictHold: boolean; supportStates?: SupportStates; recoveredCases?: ReadonlySet<string>; documentStatus?: unknown; findings?: readonly string[] }): NumericalHealthView | null {
   if (!health || (health.route !== "generic" && health.route !== "pressure_source")) return null;
   const route = health.route;
   const prefix = route === "pressure_source";
@@ -384,7 +392,9 @@ export function numericalHealthView(health: NumericalHealth | null, options: { e
     cases,
     combinations,
     caseState: (caseId: string) => caseStates.get(caseId) ?? null,
-    combinationState: (combinationId: string) => byCombination.get(combinationId) ?? null
+    combinationState: (combinationId: string) => byCombination.get(combinationId) ?? null,
+    findings: Object.freeze([...(options.findings ?? [])]),
+    caseRecovered: (caseId: string) => options.recoveredCases?.has(caseId) ?? false
   });
 }
 

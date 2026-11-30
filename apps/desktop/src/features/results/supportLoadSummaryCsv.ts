@@ -1,17 +1,25 @@
 // RT-R6 CSV adapter of the support load summary (DEL-08-04-R14). It
 // reads the summaries the panel renders (`buildSupportLoadSummaries`): the shown support, with
 // its maximum and minimum rows (`support-loads`), or every support with one row per support and
-// case (`support-loads-all`). It recomputes nothing and reads nothing from the page.
+// case (`support-loads-all`). It recomputes nothing and reads nothing from the page. Each case row
+// states its numerical standing (REQ-019); each maximum and minimum states its case's standing, and
+// where that case is not one whose solver checks found no problem and some case is, the lines of
+// the extremes over those cases follow (`checksPassed`), as the panel gives them: both read
+// `supportSecondValue`, the one rule (`summaryStanding.ts` `secondValue`).
 import type { CsvExport } from "../result-export/CsvExportControl";
 import { csvExportFileName, type CsvProvenance } from "../result-export/csvTable";
 import { joinColumnGroups, quantityColumns, textColumn, type CsvQuantityEntry } from "../result-export/csvValues";
 import {
   SUPPORT_LOAD_COLUMNS,
+  type SupportLoadExtreme,
+  type SupportLoadExtremeValue,
   type SupportLoadRow,
   type SupportLoadSummaries,
   type SupportLoadSummary,
-  type SupportLoadValue
+  type SupportLoadValue,
+  supportSecondValue
 } from "./supportLoadSummary";
+import { checksPassedValueName } from "./summaryStanding";
 
 export const SUPPORT_LOADS_CSV_KIND = "support-loads";
 export const SUPPORT_LOADS_ALL_CSV_KIND = "support-loads-all";
@@ -32,40 +40,64 @@ export function supportLoadAbsenceText(row: SupportLoadRow): string | null {
 
 type Line = Readonly<{
   summary: SupportLoadSummary;
-  row: "case" | "maximum" | "minimum";
+  row: "case" | "maximum" | "minimum" | "maximum, checks passed" | "minimum, checks passed";
   caseKey: string;
   caseLabel: string;
   envelope: string;
   standing: string;
   status: string;
-  values: ReadonlyArray<Readonly<{ value: SupportLoadValue | null; caseKey: string; caseLabel: string; absent: string }>>;
+  /** Each value with its case and, on an extreme line, its case's standing. */
+  values: ReadonlyArray<Readonly<{ value: SupportLoadValue | null; caseKey: string; caseLabel: string; standing: string; absent: string }>>;
 }>;
 
 function caseLine(summary: SupportLoadSummary, row: SupportLoadRow): Line {
   const absence = supportLoadAbsenceText(row);
   return {
     summary, row: "case", caseKey: row.case.key, caseLabel: row.case.label, envelope: row.case.envelope ? "range envelope" : "",
-    standing: row.standing, status: row.standing === "withheld" ? row.withheldReason ?? "" : absence ?? "",
+    standing: row.standing.text, status: absence ?? "",
     values: SUPPORT_LOAD_COLUMNS.map((item) => {
       const value = row.values[item.id] ?? null;
-      const absent = row.standing === "withheld" ? row.withheldReason ?? "withheld"
-        : item.of === "support" && absence ? absence : SUPPORT_LOAD_NOT_EMITTED;
-      return { value: row.standing === "withheld" || (item.of === "support" && absence) ? null : value, caseKey: row.case.key, caseLabel: row.case.label, absent };
+      const absent = item.of === "support" && absence ? absence : SUPPORT_LOAD_NOT_EMITTED;
+      // A case line's values take the line's own Standing.
+      return { value: item.of === "support" && absence ? null : value, caseKey: row.case.key, caseLabel: row.case.label, standing: "", absent };
     })
   };
 }
 
+const extremeEntry = (value: SupportLoadExtremeValue | null, absent: string) =>
+  ({ value, caseKey: value?.caseKey ?? "", caseLabel: value?.caseLabel ?? "", standing: value?.standing.text ?? "", absent });
+
+/** Whether `extreme`'s `which` is given a second value on screen (`supportSecondValue`'s `shown`). */
+export function showsChecksPassed(extreme: SupportLoadExtreme | undefined, which: "max" | "min"): boolean {
+  return supportSecondValue(extreme, which)?.shown ?? false;
+}
+
+/** The maximum and minimum lines, then always the lines of the values among the cases whose solver
+ * checks found no problem: each column gives the value, or why none is given (`supportSecondValue`'s
+ * words), as the displacement extremes' CSV does in every state. */
 function extremeLines(summary: SupportLoadSummary): Line[] {
   const extremes = new Map(summary.extremes.map((item) => [item.column, item] as const));
-  return (["max", "min"] as const).map((which) => ({
+  const lines: Line[] = (["max", "min"] as const).map((which) => ({
     summary, row: which === "max" ? "maximum" : "minimum", caseKey: "", caseLabel: which === "max" ? "Maximum" : "Minimum",
     envelope: "", standing: "", status: "",
     values: SUPPORT_LOAD_COLUMNS.map((item) => {
       const extreme = extremes.get(item.id);
-      const value = extreme?.[which] ?? null;
-      return { value, caseKey: value?.caseKey ?? "", caseLabel: value?.caseLabel ?? "", absent: extreme?.note ?? SUPPORT_LOAD_NO_EXTREME };
+      return extremeEntry(extreme?.[which] ?? null, extreme?.note ?? SUPPORT_LOAD_NO_EXTREME);
     })
   }));
+  for (const which of ["max", "min"] as const) {
+    lines.push({
+      summary, row: which === "max" ? "maximum, checks passed" : "minimum, checks passed", caseKey: "", caseLabel: checksPassedValueName(which),
+      envelope: "", standing: "", status: "",
+      values: SUPPORT_LOAD_COLUMNS.map((item) => {
+        const extreme = extremes.get(item.id);
+        const second = supportSecondValue(extreme, which);
+        if (!second) return extremeEntry(null, extreme?.note ?? SUPPORT_LOAD_NO_EXTREME);
+        return extremeEntry(second.value, second.text ?? "");
+      })
+    });
+  }
+  return lines;
 }
 
 function table(lines: readonly Line[]) {
@@ -89,6 +121,7 @@ function table(lines: readonly Line[]) {
     groups.push(quantityColumns(item.label, entries));
     groups.push(textColumn(`${item.label} result id`, lines.map((line) => line.values[index].value?.resultId ?? "")));
     groups.push(textColumn(`${item.label} case key`, lines.map((line) => (line.values[index].value ? line.values[index].caseKey : ""))));
+    groups.push(textColumn(`${item.label} standing`, lines.map((line) => line.values[index].standing)));
   });
   return joinColumnGroups(lines.length, groups);
 }

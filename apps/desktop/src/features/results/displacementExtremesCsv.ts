@@ -1,18 +1,30 @@
 // RT-R6 CSV adapter of the displacement extremes table (DEL-08-04-R14; Design `csv-export.md`
 // §2). It reads the view the panel renders (`displacementExtremesView`): every page of the
-// current filter, in the view's order. It recomputes nothing and reads nothing from the page.
+// current filter, in the view's order. It recomputes nothing and reads nothing from the page. Each
+// extreme states its case's numerical standing (REQ-019) and, where that case is not one whose solver
+// checks found no problem and some chosen case is, the extreme over those cases, as the panel gives it;
+// where no second value is given, the column states why. Both read `displacementSecondValue`, the one
+// rule (`summaryStanding.ts` `secondValue`).
 import type { CsvExport } from "../result-export/CsvExportControl";
 import { csvExportFileName, type CsvProvenance } from "../result-export/csvTable";
 import { joinColumnGroups, quantityColumns, textColumn } from "../result-export/csvValues";
 import {
   DISPLACEMENT_COMPONENTS,
+  displacementSecondValue,
+  type DisplacementExtreme,
   type DisplacementExtremesView
 } from "./displacementExtremes";
+import { checksPassedValueName } from "./summaryStanding";
 
 export const DISPLACEMENT_EXTREMES_CSV_KIND = "displacement-extremes";
 /** The panel's text for a cell with no extreme and no note, and a node without supports. */
 export const DISPLACEMENT_NO_EXTREME = "none";
 export const DISPLACEMENT_NO_SUPPORT = "no support";
+
+/** Whether `extreme`'s `which` is given a second value on screen (`displacementSecondValue`'s `shown`). */
+export function displacementShowsChecksPassed(extreme: DisplacementExtreme, which: "max" | "min"): boolean {
+  return displacementSecondValue(extreme, which)?.shown ?? false;
+}
 
 export function displacementExtremesCsv(input: {
   view: DisplacementExtremesView;
@@ -38,6 +50,19 @@ export function displacementExtremesCsv(input: {
       groups.push(textColumn(`${label} case key`, extremes.map((extreme) => extreme[which]?.caseKey ?? "")));
       groups.push(textColumn(`${label} case`, extremes.map((extreme) => extreme[which]?.caseLabel ?? "")));
       groups.push(textColumn(`${label} result id`, extremes.map((extreme) => extreme[which]?.resultId ?? "")));
+      groups.push(textColumn(`${label} standing`, extremes.map((extreme) => extreme[which]?.standing.text ?? "")));
+      // The second value: where the extreme's case is not one whose solver checks found no problem.
+      const second = `${label}, ${checksPassedValueName(which).toLowerCase()}`;
+      const seconds = extremes.map((extreme) => displacementSecondValue(extreme, which));
+      const passed = seconds.map((item) => item?.value ?? null);
+      groups.push(quantityColumns(second, extremes.map((extreme, index) => {
+        const item = seconds[index];
+        if (!item) return { absent: extreme.note ?? DISPLACEMENT_NO_EXTREME };
+        return item.value ? { value: item.value.value, unit: item.value.unit } : { absent: item.text ?? "" };
+      })));
+      groups.push(textColumn(`${second} case key`, passed.map((value) => value?.caseKey ?? "")));
+      groups.push(textColumn(`${second} case`, passed.map((value) => value?.caseLabel ?? "")));
+      groups.push(textColumn(`${second} result id`, passed.map((value) => value?.resultId ?? "")));
     }
   }
   const { columns, rows: cells } = joinColumnGroups(rows.length, groups);

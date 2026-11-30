@@ -4,13 +4,14 @@ import { healthStanding, row } from "../../test-support/resultOverlayFixtures";
 import { COMBINED, keyResult, keyRows } from "../../test-support/keyResultsFixtures";
 import { createNativeResult, type NativeCustody, type SessionResult } from "../../services/nativeResult";
 import type { ResultOverlayStanding } from "./numericalHealth";
-import { SUPPORT_LOAD_WITHHELD_NO_STATE, supportLoadWithheldStateText } from "./supportLoadSummary";
+import { SUMMARY_COMBINATION_NOT_ASSESSED } from "./summaryStanding";
+import { numericalHealthHeadline } from "./numericalHealthText";
 import { SUPPORT_STATE_ROW_KIND } from "./keyResults";
 import { useKeyResultsSession } from "./useKeyResultsSession";
 
 // A6's session wiring: each "Show support load
 // summary" is a new request for A2, and "Show contact and lift-off state" asks the results table for
-// the exact kind with the standing's withheld rows marked. Invented data only.
+// the exact kind with each row that is not checks passed marked with its standing. Invented data only.
 
 function mount(result = keyResult()) {
   const setActiveSection = vi.fn();
@@ -44,15 +45,15 @@ function mountSession(first: { result: SessionResult | null; standing: ResultOve
 
 // Every solve publishes the same run id ("run:preview-linear-static-001" in the producer); the
 // invented results here share "run:invented" in the same way. A and B are two solves of the same
-// run id under different standings: A withholds the combination's row, B the L-1 row.
+// run id under different standings: A marks the combination's row, B the L-1 row.
 const COMBINED_ROW = row("state:support:S-D:comb:C", SUPPORT_STATE_ROW_KIND, "support:S-D", 1, "state_code", { basis_ref: COMBINED });
 const SOLVE_A = () => ({ result: keyResult([...keyRows(), COMBINED_ROW]), standing: healthStanding({ eligible: true }) });
 const SOLVE_B = () => ({ result: keyResult(keyRows()), standing: healthStanding({ eligible: true, states: { "load:L-1": "sensitive", "load:L-2": "checks_passed" } }) });
 
-/** A native handle carrying only what the hook reads: S's envelope and its withheld rows table. */
-function nativeSolve(withheld: Record<string, string>): SessionResult {
+/** A native handle carrying only what the hook reads: S's envelope and its support-state standings table. */
+function nativeSolve(standings: Record<string, string>): SessionResult {
   const envelope = { run_id: "run:preview-linear-static-001", status: { mechanics: "MECHANICS_SOLVED", rule_check: "not_run", professional_acceptance: "not_claimed" } };
-  return createNativeResult({ summary: { header: { envelope, tables: { withheld_support_state_rows: withheld } } } } as unknown as NativeCustody);
+  return createNativeResult({ summary: { header: { envelope, tables: { support_state_row_standings: standings } } } } as unknown as NativeCustody);
 }
 
 describe("useKeyResultsSession", () => {
@@ -67,13 +68,13 @@ describe("useKeyResultsSession", () => {
     expect(setActiveSection).toHaveBeenCalledWith("results");
   });
 
-  it("asks the results table for exactly the support-state kind, with the withheld rows and their reasons", () => {
+  it("asks the results table for exactly the support-state kind, with each row that is not checks passed and its standing", () => {
     const { hook } = mount(keyResult([...keyRows(), row("state:support:S-D:comb:C", SUPPORT_STATE_ROW_KIND, "support:S-D", 1, "state_code", { basis_ref: COMBINED })]));
     act(() => hook.result.current.actions.onShowContactStatus());
     expect(hook.result.current.resultsRequest).toMatchObject({
       runId: "run:invented",
       kind: SUPPORT_STATE_ROW_KIND,
-      withheld: { "state:support:S-D:comb:C": SUPPORT_LOAD_WITHHELD_NO_STATE }
+      standings: { "state:support:S-D:comb:C": SUMMARY_COMBINATION_NOT_ASSESSED }
     });
   });
 
@@ -82,7 +83,7 @@ describe("useKeyResultsSession", () => {
     const hook = mountSession(a);
     act(() => hook.result.current.actions.onShowContactStatus());
     const request = hook.result.current.resultsRequest;
-    expect(request).toMatchObject({ withheld: { [COMBINED_ROW.id]: SUPPORT_LOAD_WITHHELD_NO_STATE } });
+    expect(request).toMatchObject({ standings: { [COMBINED_ROW.id]: SUMMARY_COMBINATION_NOT_ASSESSED } });
     hook.rerender({ ...a });
     expect(hook.result.current.resultsRequest).toBe(request);
   });
@@ -99,10 +100,10 @@ describe("useKeyResultsSession", () => {
     // Returning to A's object does not bring the dropped request back: it was released, not hidden.
     hook.rerender(a);
     expect(hook.result.current.resultsRequest).toBeNull();
-    // B's own request carries B's withheld rows only.
+    // B's own request carries B's marks only.
     hook.rerender(b);
     act(() => hook.result.current.actions.onShowContactStatus());
-    expect(hook.result.current.resultsRequest?.withheld).toEqual({ "state:support:S-D:load:L-1": supportLoadWithheldStateText("sensitive") });
+    expect(hook.result.current.resultsRequest?.standings).toEqual({ "state:support:S-D:load:L-1": numericalHealthHeadline("sensitive") });
   });
 
   it("drops the request when the result is cleared, as by an edit or the next solve's start", () => {
@@ -115,11 +116,11 @@ describe("useKeyResultsSession", () => {
   });
 
   it("binds a native result's request to its handle in the same way", () => {
-    const first = nativeSolve({ [COMBINED_ROW.id]: SUPPORT_LOAD_WITHHELD_NO_STATE });
-    const second = nativeSolve({ "state:support:S-D:load:L-1": supportLoadWithheldStateText("sensitive") });
+    const first = nativeSolve({ [COMBINED_ROW.id]: SUMMARY_COMBINATION_NOT_ASSESSED });
+    const second = nativeSolve({ "state:support:S-D:load:L-1": numericalHealthHeadline("sensitive") });
     const hook = mountSession({ result: first, standing: null });
     act(() => hook.result.current.actions.onShowContactStatus());
-    expect(hook.result.current.resultsRequest).toMatchObject({ runId: "run:preview-linear-static-001", withheld: { [COMBINED_ROW.id]: SUPPORT_LOAD_WITHHELD_NO_STATE } });
+    expect(hook.result.current.resultsRequest).toMatchObject({ runId: "run:preview-linear-static-001", standings: { [COMBINED_ROW.id]: SUMMARY_COMBINATION_NOT_ASSESSED } });
     hook.rerender({ result: first, standing: null });
     expect(hook.result.current.resultsRequest).not.toBeNull();
     hook.rerender({ result: second, standing: null });

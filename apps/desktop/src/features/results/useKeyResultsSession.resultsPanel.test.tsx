@@ -1,5 +1,5 @@
 // The key-results session and the results table together (DEL-07-05 REQ-013): "Show contact and
-// lift-off state" marks the rows the standing of THAT result withholds, and nothing it asked for
+// lift-off state" marks each row that is not checks passed with the standing of THAT result, and nothing it asked for
 // reaches a later result. Every solve publishes the same run id, so two solves are told apart by
 // the result object only. The Results section is remounted for each new result, as App's keyed
 // section is, and the result passes through null between them, as a solve's start and an edit
@@ -11,8 +11,8 @@ import { keyResult } from "../../test-support/keyResultsFixtures";
 import type { SessionResult } from "../../services/nativeResult";
 import type { MechanicsResult } from "../../types";
 import type { ResultOverlayStanding } from "./numericalHealth";
-import { supportLoadWithheldStateText } from "./supportLoadSummary";
-import { SUPPORT_STATE_ROW_KIND, withheldSupportStateRows } from "./keyResults";
+import { numericalHealthHeadline } from "./numericalHealthText";
+import { SUPPORT_STATE_ROW_KIND, supportStateRowStandings } from "./keyResults";
 import { ResultsPanel } from "./ResultsPanel";
 import { useKeyResultsSession } from "./useKeyResultsSession";
 
@@ -28,7 +28,7 @@ afterEach(() => { cleanup(); saved.length = 0; });
 const RUN_ID = "run:preview-linear-static-001";
 const L1_ROW = "state:support:S-D:load:L-1";
 const L2_ROW = "state:support:S-D:load:L-2";
-const SENSITIVE = supportLoadWithheldStateText("sensitive");
+const SENSITIVE = numericalHealthHeadline("sensitive");
 
 /** A solve of the invented model under `states`: the producer's run id, a new object each time. */
 function solve(states: Record<string, "checks_passed" | "sensitive">): { result: MechanicsResult; standing: ResultOverlayStanding } {
@@ -59,7 +59,7 @@ function Workspace({ result, standing }: Shown) {
   );
 }
 
-const withheldMark = (id: string) => screen.queryByTestId(`result-row-withheld-${id}`);
+const standingMark = (id: string) => screen.queryByTestId(`result-row-standing-${id}`);
 /** The CSV text of every result group the table would export now. */
 async function exportedCsv(): Promise<string> {
   saved.length = 0;
@@ -74,25 +74,25 @@ async function exportedCsv(): Promise<string> {
 }
 
 describe("Show contact and lift-off state across two solves with the same run id", () => {
-  it("marks only the shown result's withheld rows, in the table and its CSV", async () => {
-    // A withholds the L-2 row; B, the next solve under another standing, withholds the L-1 row.
+  it("marks only the shown result's rows with their standing, in the table and its CSV", async () => {
+    // A marks the L-2 row; B, the next solve under another standing, marks the L-1 row.
     const a = solve({ "load:L-1": "checks_passed", "load:L-2": "sensitive" });
     const b = solve({ "load:L-1": "sensitive", "load:L-2": "checks_passed" });
-    expect(withheldSupportStateRows(a.result, a.standing)).toEqual({ [L2_ROW]: SENSITIVE });
-    expect(withheldSupportStateRows(b.result, b.standing)).toEqual({ [L1_ROW]: SENSITIVE });
+    expect(supportStateRowStandings(a.result, a.standing)).toEqual({ [L2_ROW]: SENSITIVE });
+    expect(supportStateRowStandings(b.result, b.standing)).toEqual({ [L1_ROW]: SENSITIVE });
     const view = render(<Workspace {...a} />);
 
     fireEvent.click(screen.getByTestId("show-contact"));
     expect(screen.getByTestId("results-kind-filter")).toHaveTextContent(`Showing only rows of kind ${SUPPORT_STATE_ROW_KIND}.`);
-    expect(withheldMark(L2_ROW)).toHaveTextContent(SENSITIVE);
-    expect(withheldMark(L1_ROW)).toBeNull();
+    expect(standingMark(L2_ROW)).toHaveTextContent(SENSITIVE);
+    expect(standingMark(L1_ROW)).toBeNull();
 
     // The next solve: the result is cleared at its start, then B is published with the same run id.
     view.rerender(<Workspace result={null} standing={null} />);
     view.rerender(<Workspace {...b} />);
-    // No row carries A's mark (the L-2 row B does not withhold), and the table is not narrowed.
-    expect(withheldMark(L2_ROW)).toBeNull();
-    expect(withheldMark(L1_ROW)).toBeNull();
+    // No row carries A's mark (the L-2 row B does not mark), and the table is not narrowed.
+    expect(standingMark(L2_ROW)).toBeNull();
+    expect(standingMark(L1_ROW)).toBeNull();
     expect(screen.queryByTestId("results-kind-filter")).toBeNull();
     const plain = await exportedCsv();
     expect(plain).toContain("kind: any");
@@ -101,8 +101,8 @@ describe("Show contact and lift-off state across two solves with the same run id
     // Asked for on B, the rows are B's, marked with B's standing.
     fireEvent.click(screen.getByTestId("show-contact"));
     expect(screen.getByTestId("results-kind-filter")).toBeInTheDocument();
-    expect(withheldMark(L1_ROW)).toHaveTextContent(SENSITIVE);
-    expect(withheldMark(L2_ROW)).toBeNull();
+    expect(standingMark(L1_ROW)).toHaveTextContent(SENSITIVE);
+    expect(standingMark(L2_ROW)).toBeNull();
     const marked = await exportedCsv();
     expect(marked).toContain(`kind: ${SUPPORT_STATE_ROW_KIND}`);
     const markedLines = marked.split(/\r?\n/u).filter((line) => line.includes(SENSITIVE));

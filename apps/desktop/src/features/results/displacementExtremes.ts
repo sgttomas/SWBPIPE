@@ -8,23 +8,26 @@
  * of one component.
  *
  * Pure post-processing of emitted rows: the extremes are arithmetic over the listed values, not a
- * clearance or travel check, and no limit is supplied. A case the numerical standing withholds
- * (the viewport overlays' rule, `overlayMayShowRow`) keeps no value and is counted; a range
- * envelope is not one solved state and stays out (A2's rule). Stored values and units are kept
- * unchanged for an export (D2). */
+ * clearance or travel check, and no limit is supplied. Every case the result states movement rows
+ * for may be chosen, as the row tables list its rows, and carries the numerical standing that
+ * applies to it (REQ-019, `summaryStanding.ts`); each extreme states its case's standing and, where
+ * some chosen case is one whose solver checks found no problem, the extremes over those cases alone
+ * (`checksPassed`). A range envelope is not one solved state and stays out (A2's rule). Stored
+ * values and units are kept unchanged for an export (D2). */
 
 import type { MechanicsResult, PreviewModel } from "../../types";
 import { isSpringHangerSupport } from "../report/springHangerSupport";
 import { basisKey } from "../viewport/resultColourOverlay";
-import { overlayMayShowRow, type ResultOverlayStanding } from "./numericalHealth";
+import type { ResultOverlayStanding } from "./numericalHealth";
 import {
   SUPPORT_LOAD_COLUMNS,
   SUPPORT_LOAD_FRAME,
-  caseWithheldReason,
+  maxMinOf,
   supportLoadCases,
   type SupportLoadCase,
   type SupportLoadColumn
 } from "./supportLoadSummary";
+import { anyChecksPassed, secondValue, summaryStanding, summaryStandingLine, type SecondValue, type SummaryStanding } from "./summaryStanding";
 
 type ResultRow = MechanicsResult["results"][number];
 type Support = PreviewModel["supports"][number];
@@ -61,14 +64,14 @@ export function familyLabel(family: string | null): string {
 
 /** One emitted value: the stored value and unit, unchanged, and the row it comes from. */
 export type DisplacementValue = Readonly<{ value: number; unit: string; resultId: string }>;
-export type DisplacementExtremeValue = Readonly<DisplacementValue & { caseKey: string; caseLabel: string }>;
+export type DisplacementExtremeValue = Readonly<DisplacementValue & { caseKey: string; caseLabel: string; standing: SummaryStanding }>;
 
 export type DisplacementCase = Readonly<SupportLoadCase & {
-  standing: "admitted" | "withheld";
-  withheldReason: string | null;
+  /** The numerical standing that applies to the case's values (REQ-019). */
+  standing: SummaryStanding;
   /** Finite movement rows of the case (of any node). */
   rowCount: number;
-  /** Admitted and not a range envelope: the case may enter the extremes. */
+  /** Not a range envelope: the case may enter the extremes. */
   choosable: boolean;
 }>;
 
@@ -193,16 +196,12 @@ export function buildDisplacementExtremes(input: {
   }
   const cases: DisplacementCase[] = supportLoadCases(model, result)
     .filter((item) => rowCounts.has(item.key))
-    .map((item) => {
-      const admitted = overlayMayShowRow(standing, { basis_ref: item.basis });
-      return Object.freeze({
-        ...item,
-        standing: admitted ? "admitted" : "withheld",
-        withheldReason: admitted ? null : caseWithheldReason(standing, item.basis),
-        rowCount: rowCounts.get(item.key)!,
-        choosable: admitted && !item.envelope
-      } as const);
-    });
+    .map((item) => Object.freeze({
+      ...item,
+      standing: summaryStanding(standing, item.basis),
+      rowCount: rowCounts.get(item.key)!,
+      choosable: !item.envelope
+    }));
   if (cases.length === 0) return unavailable(DISPLACEMENT_NO_CASES);
 
   const caseIndex = new Map(cases.map((item, index) => [item.key, index] as const));
@@ -254,7 +253,17 @@ export type DisplacementExtreme = Readonly<{
   min: DisplacementExtremeValue | null;
   /** Why no extreme is formed although values exist (the units differ). */
   note: string | null;
+  /** The extremes over the chosen cases whose standing is one whose solver checks found no problem,
+   * where at least one such case is chosen and the extremes are formed; else null. */
+  checksPassed: Readonly<{ max: DisplacementExtremeValue | null; min: DisplacementExtremeValue | null }> | null;
 }>;
+
+/** The second value beside `extreme`'s `which` (`secondValue`, the one rule); null where there is no
+ * governing value. */
+export function displacementSecondValue(extreme: DisplacementExtreme, which: "max" | "min"): SecondValue<DisplacementExtremeValue> | null {
+  const governing = extreme[which];
+  return governing ? secondValue(governing.standing, extreme.checksPassed?.[which] ?? null, extreme.checksPassed !== null, which) : null;
+}
 
 export type DisplacementNodeExtremes = Readonly<{
   nodeId: string;
@@ -270,7 +279,9 @@ export type DisplacementExtremesView = Readonly<{
   filter: DisplacementFilter;
   chosenCases: readonly DisplacementCase[];
   /** Cases listed but not in the extremes. */
-  exclusions: Readonly<{ withheld: number; withheldRows: number; envelope: number; notChosen: number }>;
+  exclusions: Readonly<{ envelope: number; notChosen: number }>;
+  /** The line above the table, from the chosen cases' standings (`summaryStandingLine`). */
+  standingLine: string | null;
   rows: readonly DisplacementNodeExtremes[];
   sort: Readonly<{ component: DisplacementComponentId | null; sorted: boolean; note: string | null; rankedCount: number }>;
   /** Per component, the one stored unit of every extreme listed, or null. */
@@ -284,21 +295,17 @@ export function sortUnitsDifferNote(units: readonly string[]): string {
   return `Units differ (${units.join(", ")}); not sorted`;
 }
 
-function extremeOf(node: DisplacementNode, component: DisplacementComponentId, chosen: readonly { index: number; item: DisplacementCase }[]): DisplacementExtreme {
+function extremeOf(node: DisplacementNode, component: DisplacementComponentId, chosen: readonly { index: number; item: DisplacementCase }[], anyPassed: boolean): DisplacementExtreme {
   const slots = node.values[component];
-  const units = new Set<string>();
-  let max: DisplacementExtremeValue | null = null;
-  let min: DisplacementExtremeValue | null = null;
   // Case order; strict comparisons, so a tie keeps the first case (and 0 ties -0).
-  for (const { index, item } of chosen) {
+  const values = chosen.flatMap(({ index, item }) => {
     const value = slots[index];
-    if (!value) continue;
-    units.add(value.unit);
-    if (max === null || value.value > max.value) max = Object.freeze({ ...value, caseKey: item.key, caseLabel: item.label });
-    if (min === null || value.value < min.value) min = Object.freeze({ ...value, caseKey: item.key, caseLabel: item.label });
-  }
-  if (units.size > 1) return Object.freeze({ max: null, min: null, note: extremeUnitsDifferNote([...units].sort()) });
-  return Object.freeze({ max, min, note: null });
+    return value ? [Object.freeze({ ...value, caseKey: item.key, caseLabel: item.label, standing: item.standing })] : [];
+  });
+  const units = new Set(values.map((value) => value.unit));
+  if (units.size > 1) return Object.freeze({ max: null, min: null, note: extremeUnitsDifferNote([...units].sort()), checksPassed: null });
+  const checksPassed = anyPassed ? Object.freeze(maxMinOf(values.filter((value) => value.standing.checksPassed))) : null;
+  return Object.freeze({ ...maxMinOf(values), note: null, checksPassed });
 }
 
 /** The view of the derivation under the user's case choice, filter and sort. Pure; frozen. */
@@ -310,16 +317,15 @@ export function displacementExtremesView(
     ?? Object.freeze({ id: FILTER_ALL, label: "All nodes", nodeCount: 0 });
   const wanted = options.caseKeys === null ? null : new Set(options.caseKeys);
   const chosen = data.cases.flatMap((item, index) => (item.choosable && (wanted === null || wanted.has(item.key)) ? [{ index, item }] : []));
-  const withheld = data.cases.filter((item) => item.standing === "withheld");
+  // The chosen cases are the cases that can enter the extremes (a range envelope is never chosen).
+  const anyPassed = anyChecksPassed(chosen.map(({ item }) => item.standing));
   const exclusions = Object.freeze({
-    withheld: withheld.length,
-    withheldRows: withheld.reduce((sum, item) => sum + item.rowCount, 0),
-    envelope: data.cases.filter((item) => item.standing === "admitted" && item.envelope).length,
+    envelope: data.cases.filter((item) => item.envelope).length,
     notChosen: data.cases.filter((item) => item.choosable).length - chosen.length
   });
   const component = options.sort === "model" ? null : DISPLACEMENT_COMPONENTS.find((item) => item.id === options.sort)?.id ?? null;
   const listed = data.nodes.filter((node) => nodeMatchesFilter(node, filter.id)).map((node) => {
-    const extremes = Object.fromEntries(DISPLACEMENT_COMPONENTS.map((item) => [item.id, extremeOf(node, item.id, chosen)])) as Record<DisplacementComponentId, DisplacementExtreme>;
+    const extremes = Object.fromEntries(DISPLACEMENT_COMPONENTS.map((item) => [item.id, extremeOf(node, item.id, chosen, anyPassed)])) as Record<DisplacementComponentId, DisplacementExtreme>;
     const sortExtreme = component ? extremes[component] : null;
     const key = sortExtreme?.max && sortExtreme.min ? Math.max(Math.abs(sortExtreme.max.value), Math.abs(sortExtreme.min.value)) : null;
     return { node, extremes: Object.freeze(extremes), key, unit: sortExtreme?.max?.unit ?? null };
@@ -346,6 +352,7 @@ export function displacementExtremesView(
     filter,
     chosenCases: Object.freeze(chosen.map((entry) => entry.item)),
     exclusions,
+    standingLine: summaryStandingLine(chosen.map((entry) => entry.item.standing)),
     rows: Object.freeze(rows),
     sort: Object.freeze({
       component,
