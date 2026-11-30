@@ -793,6 +793,27 @@
       if (table) await scrollTo(table, "start");
       return text("displacement-extremes-exclusions") ?? "no table";
     });
+    // DEL-07-05 REQ-013, REQ-019: Key results' standing line, and its support contact rows with their standing.
+    await journey.step("key-results", "Key results opened: its standing line", async () => {
+      if (!visible(byTestId("key-results-panel"))) await press("key-results-open");
+      await waitFor("the Key results panel", () => visible(byTestId("key-results-panel")), T.ui);
+      return text("key-results-standing") ?? "no standing line";
+    });
+    await journey.step("key-results-contact", "Key results: support contact and lift-off rows in the results table, each with what is written beside it", async () => {
+      if (!visible(byTestId("key-results-panel"))) await press("key-results-open");
+      await press("key-results-contact");
+      await sleep(800);
+      const row = document.querySelector('tr[data-testid^="result-row-"]');
+      if (row) await scrollTo(row, "start");
+      const marks = [...document.querySelectorAll('[data-testid^="result-row-standing-"], [data-testid^="result-row-withheld-"]')];
+      return `${marks.length} rows marked; first: ${marks[0] ? marks[0].textContent.trim() : "none"}; ${text("results-kind-filter") ?? ""}`;
+    });
+    await journey.step("key-results-contact-cleared", "The kind filter cleared, the table as it was", async () => {
+      await closeOverlays();
+      const clear = byTestId("results-kind-filter-clear");
+      if (visible(clear)) { acting(clear, "results-kind-filter-clear").click(); await settle(); }
+      return text("results-kind-filter") ?? "no kind filter";
+    });
     await journey.step("standing", "The result's standing, its disclosure opened", async () => {
       // The disclosure, where the route folds its standing, is opened by its summary, as a person opens it.
       const details = byTestId("result-standing-details");
