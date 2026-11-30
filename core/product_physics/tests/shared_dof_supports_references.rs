@@ -439,3 +439,115 @@ fn shares_not_determined_are_warned_with_the_reference_ranges() {
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
+
+/// The decided convention's split of a non-unique case (REQ-016), from the reference alone:
+/// the holders are the supports whose force the reference gives as an interval; the
+/// remainder is the DOF's total less every other support's determined force. A stop
+/// bearing in the remainder's sense carries the whole, the first such in the model's order;
+/// otherwise the friction supports among the holders share it by capacity (mu*N, entered).
+fn convention_split(case: &Value) -> Vec<(String, f64)> {
+    let determined = &case["determined"];
+    let total = determined["sum of the nonlinear supports' forces on the DOF"]["value"].as_f64().unwrap();
+    let holders: Vec<String> = determined_intervals(case).into_iter().map(|(id, _, _)| id).collect();
+    let hull_key = determined.as_object().unwrap().keys().find(|k| k.starts_with("each support's force over the admissible combinations")).unwrap().clone();
+    let mut remainder = total;
+    for (id, items) in determined[&hull_key].as_object().unwrap() {
+        if !holders.contains(id) {
+            remainder -= items[0]["value"].as_f64().unwrap();
+        }
+    }
+    let supports: Vec<&Value> = case["supports"].as_array().unwrap().iter().filter(|s| holders.iter().any(|h| s["id"] == h.as_str())).collect();
+    let sense = |s: &Value| -> Option<f64> {
+        match s["behavior"].as_str().unwrap() {
+            "gap" => Some(if s["closes_when"] == "positive_displacement" { -1.0 } else { 1.0 }),
+            "one_way" | "lift_off" => {
+                let when = s.get("active_when").or_else(|| s.get("contact_when")).and_then(Value::as_str).unwrap();
+                Some(if when == "positive_reaction" { 1.0 } else { -1.0 })
+            }
+            _ => None,
+        }
+    };
+    if let Some(stop) = supports.iter().find(|s| sense(s).is_some_and(|sign| sign * remainder > 0.0)) {
+        return supports.iter().map(|s| (s["id"].as_str().unwrap().to_string(), if s["id"] == stop["id"] { remainder } else { 0.0 })).collect();
+    }
+    let capacity = |s: &Value| s["friction_coefficient"]["value"].as_f64().unwrap() * s["normal_reaction"]["value"].as_f64().unwrap();
+    let frictions: f64 = supports.iter().filter(|s| s["behavior"] == "friction").map(|s| capacity(s)).sum();
+    supports
+        .iter()
+        .map(|s| (s["id"].as_str().unwrap().to_string(), if s["behavior"] == "friction" && frictions > 0.0 { remainder * capacity(s) / frictions } else { 0.0 }))
+        .collect()
+}
+
+/// B4: the published split of every non-unique case is the decided convention's, apart from
+/// the intervals (a split inside every range but by another rule fails), and the warning's
+/// text states each listed holder's force and the reference's bounds, says how many holders
+/// it does not list, and lists those that bear first: from every listed start, on both
+/// routes and in both modes.
+#[test]
+fn the_published_split_is_the_convention_and_the_warning_states_the_reference_bounds() {
+    let references = references();
+    let mut failures = Vec::new();
+    let parse = |t: &str| match t { "inf" => f64::INFINITY, "-inf" => f64::NEG_INFINITY, v => v.parse::<f64>().unwrap_or_else(|_| panic!("not a number: {t:?}")) };
+    for case in references["cases"].as_array().unwrap() {
+        if case["unique"] == true {
+            continue;
+        }
+        let intervals = determined_intervals(case);
+        if intervals.is_empty() {
+            continue;
+        }
+        let id = case["id"].as_str().unwrap();
+        let split = convention_split(case);
+        for start in case["starts"]["each"].as_array().unwrap() {
+            for route in [Route::Exact, Route::PressureFree] {
+                for mode in MODES {
+                    let at = format!("{id} {start} {route:?} {mode:?}");
+                    let envelope = solve(&document(&references, case, start, route), mode);
+                    for (support, expected) in &split {
+                        let published = one(&envelope, "nonlinear_support_final_reaction", &sid(support), None);
+                        if !close(published, *expected, 1.0) {
+                            failures.push(format!("{at}: {support} publishes {published}, the convention gives {expected}"));
+                        }
+                    }
+                    let warnings = shares_warnings(&envelope);
+                    let Some(message) = warnings.first().and_then(|w| w["message"].as_str()) else {
+                        failures.push(format!("{at}: no warning"));
+                        continue;
+                    };
+                    let listed: Vec<(&str, &str)> = message.split("support support:").skip(1).map(|t| t.split_once(" carries ").unwrap()).collect();
+                    if listed.len() != intervals.len().min(3) {
+                        failures.push(format!("{at}: {} holders listed of {}", listed.len(), intervals.len()));
+                    }
+                    let more = intervals.len().saturating_sub(3);
+                    let says = if more == 1 { " 1 more support holds there.".to_string() } else { format!(" {more} more supports hold there.") };
+                    if !message.contains(&says) || !message.contains(&format!(": {} supports hold node ", intervals.len())) {
+                        failures.push(format!("{at}: the counts are not stated ({message})"));
+                    }
+                    let mut bearing_seen_zero = false;
+                    for (holder, rest) in listed {
+                        let (force, range) = rest.split_once(" N, range ").unwrap();
+                        let end = [range.find("; "), range.find(". ")].into_iter().flatten().min().unwrap_or(range.len());
+                        let range = &range[..end];
+                        let (lo, hi) = range.split_once(" to ").unwrap();
+                        let (force, lo, hi) = (parse(force), parse(lo), parse(hi));
+                        let Some((_, rlo, rhi)) = intervals.iter().find(|(s, _, _)| s == holder) else {
+                            failures.push(format!("{at}: the warning lists {holder}, not a holder"));
+                            continue;
+                        };
+                        let expected = split.iter().find(|(s, _)| s == holder).unwrap().1;
+                        let tol = 1e-9 * rlo.abs().max(rhi.abs()).max(1.0);
+                        if !close(force, expected, 1.0) || (lo - rlo).abs() > tol || (hi - rhi).abs() > tol {
+                            failures.push(format!("{at}: {holder} carries {force} range [{lo}, {hi}]; expected {expected} within [{rlo}, {rhi}]"));
+                        }
+                        if force == 0.0 {
+                            bearing_seen_zero = true;
+                        } else if bearing_seen_zero {
+                            failures.push(format!("{at}: {holder} bears but is listed after one that does not"));
+                        }
+                    }
+                }
+            }
+        }
+    }
+    assert!(failures.is_empty(), "{} failures:\n{}", failures.len(), failures.join("\n"));
+}

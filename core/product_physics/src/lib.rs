@@ -8093,6 +8093,16 @@ fn append_nonlinear_support_loop_results(
             // support keeps the loop's reaction at its DOF. Empty without such a DOF.
             let shares: HashMap<&str, &open_pipe_stress_nonlinear_integration::SharedDofShare> =
                 solve.shared_dof.iter().flat_map(|group| group.shares.iter()).map(|share| (share.support_id.as_str(), share)).collect();
+            // The holders the shares warning names (`shares_not_determined_diag`): each one's
+            // row states its range, a zero-width one included (REQ-016).
+            let warned: HashSet<&str> = solve
+                .shared_dof
+                .iter()
+                .filter(|group| group.shares_not_determined)
+                .flat_map(|group| group.shares.iter())
+                .filter(|share| share.share_range.is_some())
+                .map(|share| share.support_id.as_str())
+                .collect();
             let emit_dependent_rows = |results: &mut Vec<ResultItem>, reactions: &[f64]| {
                 append_nonlinear_friction_normal_evidence(
                     results,
@@ -8169,8 +8179,8 @@ fn append_nonlinear_support_loop_results(
                     // Where statics does not determine the share, the row's basis
                     // states the range it can take (NONLINEAR_SUPPORT_SHARES_NOT_DETERMINED).
                     let range = share
+                        .filter(|share| warned.contains(share.support_id.as_str()))
                         .and_then(|share| share.share_range)
-                        .filter(|(lo, hi)| lo < hi)
                         .map(|(lo, hi)| format!("; share_range_n={}..{}", range_bound(lo), range_bound(hi)))
                         .unwrap_or_default();
                     append_nonlinear_scalar_result(
@@ -8676,7 +8686,10 @@ fn range_bound(value: f64) -> String {
         "inf".to_string()
     } else if value == f64::NEG_INFINITY {
         "-inf".to_string()
-    } else if value == 0.0 || (1e-5..1e16).contains(&value.abs()) {
+    } else if value == 0.0 {
+        // Either zero reads "0": a bound is a value, and -0 and 0 are one.
+        "0".to_string()
+    } else if (1e-5..1e16).contains(&value.abs()) {
         format!("{value}")
     } else {
         format!("{value:e}")
@@ -8715,8 +8728,8 @@ fn shares_message(load_case_id: &str, node: &str, dof: &str, unit: &str, total: 
         .map(|(id, own, (lo, hi))| format!("support {} carries {} {unit}, range {} to {}", shares_message_id(id), range_bound(*own), range_bound(*lo), range_bound(*hi)))
         .collect::<Vec<_>>()
         .join("; ");
+    // How many holders it does not list, always, zero included (REQ-016).
     let more = match holders.len().saturating_sub(SHARES_MESSAGE_SUPPORTS) {
-        0 => String::new(),
         1 => " 1 more support holds there.".to_string(),
         n => format!(" {n} more supports hold there."),
     };
