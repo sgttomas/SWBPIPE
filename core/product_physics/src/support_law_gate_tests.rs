@@ -1028,8 +1028,9 @@ mod table {
     /// guide = -(P_y + anchor F_y) - k g = 141,321.122 - 105,990.842 = 35,330.281 N.
     /// What is compared is the reaction vector at node:T UY, the rigidly held row's own
     /// total, which the guide alone carries (the spring acts through the stiffness and
-    /// its base's load). The total of ALL supports at node:T in Y (guide and spring
-    /// together, 141,321.122 N) is not that row's total and is not what is compared.
+    /// its base's load). The total compared is the guide's row's, not the total of
+    /// every support at that node and direction (guide and spring together at node:T
+    /// in Y, 141,321.122 N).
     /// It publishes, in both modes, the normal at the hand value and equal to the
     /// total bit for bit; a normal altered by 1 N is refused by the comparison.
     #[test]

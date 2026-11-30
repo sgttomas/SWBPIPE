@@ -50,10 +50,14 @@
 //! supports), never from which rows are published: every other support there acts
 //! through the stiffness or the loads (a spring, a variable spring hanger, a
 //! constant-effort support). A linear source ([`Normal::Linear`] `withheld`) is
-//! always compared with that total on its column's tolerance: the build refuses a
-//! second rigid record or a nonlinear support on its degree of freedom, and where
-//! the law's input has one all the same, or no total, the normal cannot be judged
-//! and is refused. A one-way or lift-off source published active is compared with
+//! always compared with that total on its column's tolerance: it is the only
+//! support whose force is in that row's total, because validation refuses a second
+//! rigid support (`SUPPORT_INPUT_INVALID`, a repeated restrained degree of freedom)
+//! or a nonlinear support (`SUPPORT_LINEAR_NONLINEAR_DOF_CONFLICT`) on its degree of
+//! freedom, and a spring, a variable spring hanger or a constant-effort support there
+//! acts through the stiffness or the loads. Where the law's input has a second holder
+//! all the same, or no total (unreachable through the model build today), the normal
+//! cannot be judged and is refused. A one-way or lift-off source published active is compared with
 //! its group's total less every other member's determined share; where another
 //! member that holds shares the degree of freedom, its share is not determined
 //! (REQ-014's stated limit): its state and its group's feasibility are judged.
@@ -1418,9 +1422,10 @@ pub fn check<'a>(case: &Case<'a>) -> Vec<Finding<'a>> {
                     // A linear source whose force the route withholds is always compared:
                     // with the reaction total at its degree of freedom, the model making it
                     // the only support whose force is in that total (Agent 0, round two).
-                    // The build refuses a second rigid record or a nonlinear support there,
-                    // so the guard below is not reached through the product; where it is,
-                    // the normal cannot be judged and the case is refused.
+                    // Validation refuses a second rigid record (SUPPORT_INPUT_INVALID) or a
+                    // nonlinear support (SUPPORT_LINEAR_NONLINEAR_DOF_CONFLICT) there, so the
+                    // guard below is unreachable through the model build today; where it is
+                    // reached, the normal cannot be judged and the case is refused.
                     Normal::Linear { source, dof, withheld: true, .. } => {
                         let at = case.holders.iter().find(|h| h.support == source && h.dof == dof).map(|h| h.node);
                         let alone = at.is_some_and(|node| {

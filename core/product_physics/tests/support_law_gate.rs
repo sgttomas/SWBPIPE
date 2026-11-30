@@ -183,7 +183,8 @@ fn nl(id: &str, spec: Value) -> Value {
     json!({"id": id, "nonlinear": spec})
 }
 
-/// The withheld linear source's guard (core/reporting/result_export/src/support_law.rs:
+/// THE REASON the withheld linear source's guard is UNREACHABLE THROUGH THE MODEL BUILD
+/// TODAY. The guard (core/reporting/result_export/src/support_law.rs:
 /// a second rigid or nonlinear holder on the source's degree of freedom is a case the
 /// check cannot judge, and is refused) is reachable by no model while the model build
 /// refuses both arrangements that would give it. This pins both refusals through the

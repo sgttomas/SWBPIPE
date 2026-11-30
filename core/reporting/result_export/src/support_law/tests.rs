@@ -1056,10 +1056,16 @@ fn round_two_a_moved_ground_s_published_record_is_required() {
 /// derived normal is compared with the reaction total at the source's degree of
 /// freedom where the model's third list makes the source the only support whose
 /// force is in it (a spring is no holder: it acts through the stiffness). It is
-/// always compared: the model build refuses two rigid linear records on one degree
-/// of freedom ("restrained DOF is repeated") and a rigid record beside a nonlinear
-/// support, so where the law's input has a second holder there, or no total, the
-/// normal cannot be judged and is refused (the guard, pinned on the law's own input).
+/// always compared. THE GUARD (a second rigid or nonlinear holder on the source's
+/// degree of freedom, no holder entry, or no total there: refused) is UNREACHABLE
+/// THROUGH THE MODEL BUILD TODAY: validation refuses two rigid records on one degree
+/// of freedom (SUPPORT_INPUT_INVALID, "restrained DOF ... is repeated") and a rigid
+/// record beside a nonlinear support (SUPPORT_LINEAR_NONLINEAR_DOF_CONFLICT). Both
+/// refusals are pinned through the product beside it, in
+/// core/product_physics/tests/support_law_gate.rs
+/// (the_model_build_refuses_what_the_linear_source_guard_judges), so that if
+/// validation is ever loosened this guard is what catches the case. Here it is pinned
+/// on a constructed input.
 #[test]
 fn round_two_a_withheld_linear_source_is_compared_with_its_total_where_it_alone_holds() {
     let withheld = Normal::Linear { source: "guide", dof: Dof::Uz, published: Read::Absent, withheld: true };
