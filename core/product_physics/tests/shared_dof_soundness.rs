@@ -272,3 +272,35 @@ fn a_stale_sliding_force_does_not_move_the_group_and_the_case_solves() {
         }
     }
 }
+
+/// DEL-04-04 AC-005 (and REQ-014's "a group's stops are at their entered clearances, which are
+/// not negative, and its law is never inconsistent"): a gap with a negative clearance is
+/// refused with a blocking finding that names the support, alone on its DOF and in a group,
+/// on both routes and in both modes; nothing is published. A clearance of zero is admitted.
+#[test]
+fn a_negative_gap_clearance_is_refused_naming_the_support() {
+    let gap = |id: &str, clearance: f64, closes: &str| nonlinear(id, json!({"behavior": "gap", "dof": "UY", "initial_state": "inactive", "closes_when": closes, "gap": q(clearance, "m")}));
+    for exact in [true, false] {
+        for (name, supports) in [
+            ("alone", vec![gap("neg", -0.001, "positive_displacement")]),
+            ("in a group", vec![gap("neg", -0.001, "positive_displacement"), gap("other", 0.001, "negative_displacement")]),
+        ] {
+            let doc = document(exact, 1.0, 0.12, 0.01, 0.3, supports, &[("global_y", 1000.0)]);
+            for mode in MODES {
+                let at = format!("{name} exact={exact} {mode:?}");
+                let env = solve(&doc, mode);
+                assert_eq!(env["status"]["mechanics"], "MODEL_INCOMPLETE", "{at}");
+                assert!(env["results"].as_array().unwrap().is_empty(), "{at}: nothing is published");
+                let blocking: Vec<&Value> = env["diagnostics"].as_array().unwrap().iter().filter(|d| d["severity"] == "blocking").collect();
+                assert_eq!(blocking.len(), 1, "{at}: {blocking:?}");
+                assert_eq!(blocking[0]["code"], "NONLINEAR_SUPPORT_INPUT_INVALID", "{at}");
+                assert_eq!(blocking[0]["affected_refs"], json!(["support:neg"]), "{at}: the finding names the support");
+                assert!(blocking[0]["message"].as_str().unwrap().contains("gap clearance must be nonnegative"), "{at}: {}", blocking[0]["message"]);
+            }
+        }
+        let zero = document(exact, 1.0, 0.12, 0.01, 0.3, vec![gap("zero", 0.0, "positive_displacement")], &[("global_y", 1000.0)]);
+        for mode in MODES {
+            assert_eq!(solve(&zero, mode)["status"]["mechanics"], "MECHANICS_SOLVED", "a zero clearance is admitted, exact={exact} {mode:?}");
+        }
+    }
+}
