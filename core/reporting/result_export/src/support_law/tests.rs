@@ -338,18 +338,46 @@ fn the_message_names_the_case_the_first_finding_and_the_count() {
     let text = message("case:review", &findings[0], 2);
     assert_eq!(
         text,
-        "Load case case:review: nonlinear support support:rest (one-way support bearing on a positive reaction, UY at node node:1) is published inactive; a released or open support carries no force: published force -5e3 N against 0e0 N, tolerance 1.0000000000000002e-6 N. Further findings in this case: 2. No result of this document is published."
+        "Load case case:review: nonlinear support support:rest (one-way support bearing on a positive reaction, UY at node node:1) is published inactive; a released or open support carries no force: published force -5000 N against 0 N, tolerance 1.0e-6 N. Further findings in this case: 2. No result of this document is published."
     );
     let pair = with_total(case(vec![support("a", UP, State::Active, 0.0, Some(5.0)), support("b", UP, State::Active, 0.0, Some(5.0))]), Total::Formed(5.0));
     let group = check(&pair);
     assert_eq!(
         message("case:c", &group[0], 0),
-        "Load case case:c: the nonlinear supports sharing UY at node node:1 (first a) are published as a group; the forces published at a node sum to the node's reaction total: published sum of forces 1e1 N against 5e0 N, tolerance 1.0000000000000002e-6 N. Further findings in this case: 0. No result of this document is published."
+        "Load case case:c: the nonlinear supports sharing UY at node node:1 (first a) are published as a group; the forces published at a node sum to the node's reaction total: published sum of forces 10 N against 5 N, tolerance 1.0e-6 N. Further findings in this case: 0. No result of this document is published."
     );
     assert_eq!(references("case:c", &group), ["case:c", "a", "b", "node:1"]);
     let mut both = check(&case(vec![support("x", UP, State::Inactive, 0.0, Some(1.0)), Support { node: "node:9", ..support("y", UP, State::Inactive, 0.0, Some(1.0)) }]));
     both.push(both[0].clone());
     assert_eq!(references("case:c", &both), ["case:c", "x", "y", "node:1", "node:9"]);
+}
+
+#[test]
+fn numbers_are_printed_for_a_person_and_judged_in_full() {
+    for (value, six, two) in [
+        (0.0, "0", "0"),
+        (-0.0, "0", "0"),
+        (-5000.0, "-5000", "-5.0e3"),
+        (300.0000002, "300", "3.0e2"),
+        (1.0000000000000002e-6, "1.00000e-6", "1.0e-6"),
+        (0.0001234567, "0.000123457", "0.00012"),
+        (0.5, "0.5", "0.5"),
+        (99999.95, "99999.9", "1.0e5"),
+        (999999.5, "1.00000e6", "1.0e6"),
+        (123456.7, "123457", "1.2e5"),
+        (1e300, "1.00000e300", "1.0e300"),
+        (f64::INFINITY, "inf", "inf"),
+        (f64::NEG_INFINITY, "-inf", "-inf"),
+    ] {
+        assert_eq!(number(value), six, "{value}");
+        assert_eq!(tolerance_text(value), two, "{value}");
+    }
+    // Refused although the printed value equals the printed bound.
+    let c = case(vec![friction("f", Normal::Entered(1000.0), 1000.0, State::Sticking, 0.0, Some(300.0 + 2.0 * TOL_F))]);
+    let findings = check(&c);
+    assert_eq!(findings.iter().map(|f| f.law).collect::<Vec<_>>(), [Law::StickingBeyondCapacity]);
+    let text = message("case:c", &findings[0], 0);
+    assert!(text.contains("published force 300 N against 300 N, tolerance 1.0e-6 N."), "{text}");
 }
 
 #[test]
@@ -370,8 +398,9 @@ fn identifiers_are_clipped_at_a_character_boundary() {
 #[test]
 fn the_message_is_at_most_its_bound_and_reaches_it() {
     let id: &'static str = Box::leak("i".repeat(ID_BYTES + 40).into_boxed_str());
-    let widest = -2.2250738585072014e-308_f64; // 24 bytes in `{:e}`
-    assert_eq!(number(widest).len(), 24);
+    let widest = -1.2345678901234567e-300_f64;
+    assert_eq!(number(widest), "-1.23457e-300");
+    assert_eq!(tolerance_text(widest), "-1.2e-300");
     let kinds = [UP, DOWN, LIFT_UP, Kind::LiftOff(Sense::Negative), GAP_UP, GAP_DOWN, Kind::Friction { coefficient: 1.0, normal: Normal::Entered(1.0) }];
     let quantities = [Quantity::Force, Quantity::Displacement, Quantity::Slip, Quantity::Normal, Quantity::StateCode, Quantity::SumOfForces, Quantity::ReactionTotal];
     let units = [Unit::Newton, Unit::NewtonMetre, Unit::Millimetre, Unit::Radian, Unit::Code];

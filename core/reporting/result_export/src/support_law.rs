@@ -137,7 +137,7 @@ pub const ID_BYTES: usize = 64;
 
 /// The largest length in bytes of [`message`]'s text, for every finding and
 /// count; a test builds a message of exactly this length.
-pub const MESSAGE_BOUND: usize = 655;
+pub const MESSAGE_BOUND: usize = 607;
 
 /// A degree of freedom of a node.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -738,8 +738,39 @@ pub fn clip(text: &str) -> std::borrow::Cow<'_, str> {
     format!("{}...", &text[..end]).into()
 }
 
+/// `value` to `digits` significant figures for a person: plain decimal, trailing
+/// zeros dropped, where the rounded exponent `e` has `-4 <= e < digits`, else
+/// exponent form with every digit kept (`1.0e-6`); zero as `0`; an infinite
+/// bound as `inf` or `-inf`. Only the message rounds: every verdict is taken on
+/// the full value.
+fn rounded(value: f64, digits: usize) -> String {
+    if value == 0.0 {
+        return "0".to_string();
+    }
+    if !value.is_finite() {
+        return format!("{value}");
+    }
+    let exponent_form = format!("{:.*e}", digits - 1, value);
+    let exponent: i32 = exponent_form.rsplit('e').next().and_then(|e| e.parse().ok()).unwrap_or(0);
+    if (-4..digits as i32).contains(&exponent) {
+        let decimals = (digits as i32 - 1 - exponent).max(0) as usize;
+        let plain = format!("{value:.decimals$}");
+        if plain.contains('.') {
+            plain.trim_end_matches('0').trim_end_matches('.').to_string()
+        } else {
+            plain
+        }
+    } else {
+        exponent_form
+    }
+}
+
 fn number(value: f64) -> String {
-    format!("{value:e}")
+    rounded(value, 6)
+}
+
+fn tolerance_text(value: f64) -> String {
+    rounded(value, 2)
 }
 
 fn kind_text(kind: &Kind<'_>) -> &'static str {
@@ -755,7 +786,10 @@ fn kind_text(kind: &Kind<'_>) -> &'static str {
 }
 
 /// The diagnostic message of a refused case: the case, the first finding in
-/// full and the number of further findings; at most [`MESSAGE_BOUND`] bytes.
+/// full and the number of further findings; at most [`MESSAGE_BOUND`] bytes. The
+/// published value and the bound are printed to six significant figures and the
+/// tolerance to two ([`rounded`]); the verdict was taken on the full values, so a
+/// refused value can print equal to its bound.
 pub fn message(case: &str, first: &Finding<'_>, further: usize) -> String {
     let subject = match &first.subject {
         Subject::Support { id, kind, dof, node } => {
@@ -784,7 +818,7 @@ pub fn message(case: &str, first: &Finding<'_>, further: usize) -> String {
         first.law.sentence(),
         first.quantity.text(),
         number(first.published),
-        number(first.tolerance),
+        tolerance_text(first.tolerance),
     )
 }
 
