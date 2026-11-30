@@ -852,7 +852,7 @@ A new refusal is listed in the same PR that makes it standing. A previously unli
 ### LIM-052 — An existing load case cannot be given generated self-weight in the desktop
 
 - **Affects:** DEL-07-03; exit criteria: none, because the reference system's run sheet makes RS-HYD through the self-weight plan with its weight first and marks it as the test afterwards (`fixtures/reference_system/RUN_SHEET.md`, step weight); DEL-07-03/REQ-017.
-- **What a user meets:** an existing load case cannot be given generated self-weight in the desktop: the self-weight plan refuses an existing case's ID (`SELF_WEIGHT_INPUT_INVALID`). Marked as a hydrostatic test, such a case is reported by the model checks with `LOAD_CASE_TEST_SELF_WEIGHT_MISSING`.
+- **What a user meets:** an existing load case cannot be given generated self-weight in the desktop: the self-weight plan refuses an existing case's ID (`SELF_WEIGHT_INPUT_INVALID`). Marked as a hydrostatic test with its test contents chosen, such a case has no self-weight for the contents to enter, and the model checks report it with `LOAD_CASE_TEST_SELF_WEIGHT_MISSING`.
 - **Why:** the self-weight plan generates weight for a new case only.
 - **Instead:** make the case through the self-weight plan first, then mark it as the test.
 - **Status:** not yet declared. Recorded by PR #639; the self-weight plan's refusal of an existing case was standing before it, and the engine change that would withdraw this entry is in the engine lane's order.

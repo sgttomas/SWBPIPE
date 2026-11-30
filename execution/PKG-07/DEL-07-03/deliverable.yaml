@@ -87,14 +87,15 @@ needs:
 - from: DEL-05-01
   when: Building the load manager
   condition: >-
-    The load engine resolves a case's condition use into ordinary loads before validation and
-    returns that resolution as a preview, generates a self-weight plan only from the selected pipes,
+    The load engine resolves a case's condition use into ordinary loads before validation and,
+    for a document without a pressure contract, returns that resolution as a preview (on a document
+    with one the preview returns no case's resolution), generates a self-weight plan only from the selected pipes,
     their sections and densities and an entered gravity, and reports a load that lacks a required
     value as a finding. A case's hydrostatic test condition, with its held choice, is set and
     cleared by its own operations; on a document with a pressure contract the only condition use
     admitted is a test case's contents density, stated alone; and the solve's model checks report
-    each finding with its code, its message and references that give a case at its code's case
-    position. The checks do not report a finding for every input a test case lacks: a blocking
+    each case-specific finding with its code, its message and references that give the case at its
+    code's case position. The checks do not report a finding for every input a test case lacks: a blocking
     finding elsewhere can stop them before they judge the case, so the desktop shows the findings
     that name the case and says when the report holds blocking findings.
   gating: true
@@ -166,7 +167,7 @@ code_paths:
 - apps/desktop/src/features/model-data/RulePackModelReferences.tsx
 - apps/desktop/src/features/condition-sets/ConditionUseControl.tsx
 # The engine-checked queue the Conditions control and the Hydrostatic test section use: its disabled
-# reasons as text, and the engine's admission of an operation before it is offered.
+# reasons as text.
 - apps/desktop/src/features/condition-sets/engineCheckedQueue.tsx
 - apps/desktop/src/services/operatingConditionPreviewService.ts
 - apps/desktop/src/services/selfWeightPlanService.ts
@@ -204,5 +205,6 @@ checks:
 - apps/desktop/src/features/load-cases/hydrostaticTest.engine.test.tsx
 - apps/desktop/src/features/load-cases/findingRoles.engine.test.tsx
 - apps/desktop/src/features/load-cases/storedValues.engine.test.tsx
+- apps/desktop/src/features/self-weight-authoring/SelfWeightExistingCase.test.tsx
 - apps/desktop/src/features/load-cases/draftsPerDocument.session.test.tsx
 - apps/desktop/src/features/condition-sets/conditionUse.matrix.engine.test.tsx
