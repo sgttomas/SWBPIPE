@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import * as hashing from "../../services/hashService";
 import type { EditorOperationIntent, PreviewModel } from "../../types";
 import { QueueFeedback, useRichQueue } from "./formSupport";
+import { createHandOvers, HandOverContext } from "../workspace/handOvers";
 
 const model = {
   project: { id: "project", name: "Project", description: "", units: { length: "m" } },
@@ -111,17 +112,22 @@ describe("useRichQueue preparation epoch", () => {
     }));
   });
 
-  it("rejects a rendered epoch transition and never publishes after unmount", async () => {
+  it("rejects a rendered epoch transition and never publishes after unmount with its document replaced", async () => {
     let finishFirst!: (value: string) => void;
     let finishSecond!: (value: string) => void;
     vi.spyOn(hashing, "canonicalJsonString")
       .mockImplementationOnce(() => new Promise<string>((resolve) => { finishFirst = resolve; }))
       .mockImplementationOnce(() => new Promise<string>((resolve) => { finishSecond = resolve; }));
     const queued = vi.fn();
-    const view = render(<QueueHarness onQueueIntent={queued} preparationEpoch={1} />);
+    // DEL-07-11 repair d: a closed form's change is refused where the form cannot tell that it still stands (its
+    // document replaced); the session's project generation moves when the form unmounts.
+    let generation = 0;
+    const session = createHandOvers(() => false, () => {}, () => generation, () => null);
+    const inSession = (epoch: number) => <HandOverContext.Provider value={session}><QueueHarness onQueueIntent={queued} preparationEpoch={epoch} /></HandOverContext.Provider>;
+    const view = render(inSession(1));
     fireEvent.click(screen.getByRole("button", { name: "Queue draft" }));
     await waitFor(() => expect(screen.getByRole("button", { name: "Queue draft" })).toBeDisabled());
-    view.rerender(<QueueHarness onQueueIntent={queued} preparationEpoch={2} />);
+    view.rerender(inSession(2));
     await act(async () => { finishFirst('{"provenance":"source"}'); });
     expect(queued).not.toHaveBeenCalled();
     expect(screen.getByRole("alert")).toHaveTextContent("selection, model or pending changes changed");
@@ -129,6 +135,7 @@ describe("useRichQueue preparation epoch", () => {
     fireEvent.click(screen.getByRole("button", { name: "Queue draft" }));
     await waitFor(() => expect(screen.getByRole("button", { name: "Queue draft" })).toBeDisabled());
     view.unmount();
+    generation += 1;
     await act(async () => { finishSecond('{"provenance":"source"}'); });
     expect(queued).not.toHaveBeenCalled();
   });

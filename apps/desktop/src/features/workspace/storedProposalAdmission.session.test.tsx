@@ -752,7 +752,9 @@ describe("stored editor intents that are not a list", () => {
 
 describe("a stored proposal without its members, on the desktop store", () => {
   /** The native open's committed reply with no stored run and `proposal`; the save's request is captured. */
-  async function openedNatively(proposal: unknown) {
+  // `save`: the first save, captured by a store that refuses it. DEL-07-11 repair b: a write that did not verify leaves
+  // no stored base, so a test of a later save takes no first capture.
+  async function openedNatively(proposal: unknown, save = true) {
     const reply = JSON.parse(readFileSync(resolve(__dirname, "../../test-support/native-reopen/native_reopen_replies.json"), "utf8")).open_refused.reply.value;
     reply.stored_run = { state: "none" };
     reply.proposal = proposal;
@@ -776,7 +778,7 @@ describe("a stored proposal without its members, on the desktop store", () => {
     (window as Json).__TAURI_INTERNALS__ = {};
     await act(async () => { await result.current.project.handleOpenProject(reply.model.project.id); });
     expect(result.current.model.model?.project.id).toBe(reply.model.project.id);
-    await act(async () => { await result.current.project.handleSaveProject(); });
+    if (save) await act(async () => { await result.current.project.handleSaveProject(); });
     return { result, reply, saves };
   }
 
@@ -792,14 +794,14 @@ describe("a stored proposal without its members, on the desktop store", () => {
   });
 
   it("asks the store to keep it on the save after Open State of the same project", async () => {
-    const { result, reply, saves } = await openedNatively(UNADMITTED);
-    expect(saves).toHaveLength(1);
+    const { result, reply, saves } = await openedNatively(UNADMITTED, false);
+    expect(saves).toHaveLength(0);
     await openStateOfTheOpenProject(result);
     await act(async () => { await result.current.project.handleSaveProject(); });
-    expect(saves).toHaveLength(2);
-    expect(saves[1].keep_stored_proposal).toBe(true);
-    expect("proposal" in saves[1]).toBe(false);
-    expect(saves[1].expected_base).toBe(reply.project_envelope_hash.value);
+    expect(saves).toHaveLength(1);
+    expect(saves[0].keep_stored_proposal).toBe(true);
+    expect("proposal" in saves[0]).toBe(false);
+    expect(saves[0].expected_base).toBe(reply.project_envelope_hash.value);
   });
 
   it("sends a well-formed stored proposal as before, without the keep member", async () => {
