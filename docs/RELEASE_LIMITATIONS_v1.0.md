@@ -9,14 +9,17 @@ metadata:
 
 **Status:** companion to `docs/RELEASE_TARGET_v1.0.md`, for exit criterion 3:
 "Every remaining refusal of a capability these criteria require is listed in the
-release limitations and declared acceptable by Agent 0. The entry states
-the requirement the refusal affects, what that means in practice for a
-user, and the reason, and the limitations are shown to the owner with the
-request for the verdict. Declaring a refusal acceptable is a limitation
+release limitations and declared acceptable by Agent 0. What is shown to
+the owner with the request for the verdict is one short list: each entry
+names the requirement the refusal affects and says in a few sentences what
+a user meets, the reason, and what the user does instead. An entry
+written earlier at greater length is cut to that form once, before the
+request, when the product's behaviour has settled; what it established in
+detail stays in the pull request and the tests that established it.
+Declaring a refusal acceptable is a limitation
 decision: it does not demonstrate the refused capability, and it does not
-make an unmet criterion met." This is the single list. Each entry is drafted by the
-lane that owns the refusal and names the deliverable that
-governs it. Agent 0 declares whether the refusal is acceptable, under the
+make an unmet criterion met." This is the single list. The lane responsible for the governing
+deliverable drafts the entry and names that deliverable. Agent 0 declares whether the refusal is acceptable, under the
 grant in `AGENTS.md` ("Posture for this phase"), and the entry's status
 records the declaration. Acceptance, issuance and release remain the owner's
 acts (F-PIP-3, release target "Reserved to the owner"). The release notes'
@@ -33,7 +36,46 @@ The list also records known product defects: demonstrated failures to meet state
 
 ## Entry form
 
-Each entry is one subsection:
+Numbers `LIM-nnn` are assigned in order and never reused. An entry numbered
+LIM-050 or later is short. It is one subsection, `### LIM-nnn` with a title
+that says what a user meets, and these lines and no others:
+
+- **Kind:** present only where the entry is not a refusal: `unmet target`, or
+  one of the kinds described below.
+- **Affects:** the governing deliverable; the affected exit criteria by
+  number, or none and why; the affected requirement, by its identifier where
+  one exists; for an omission, why no release-target requirement is affected;
+  and any conflicting PRD section that `AGENTS.md` requires to be named.
+- **What a user meets:** at most three sentences in the user's terms, naming
+  in backticks any refusal, warning or diagnostic code the product emits, or
+  the recorded field that bears on it.
+- **Why:** one sentence.
+- **Instead:** one sentence giving the supported alternative or containment,
+  or that there is none in v1.0.
+- **Status:** as below, and naming the PR that records the entry; where the
+  refusal or method was standing before that PR, it says so.
+
+The paragraphs above say what an entry of each kind states, in the longer
+form's field names. In the short form, "What a user meets" carries what they
+ask of "What is refused" and "Code", "Affects" carries what they ask of "Exit
+criteria" and "Requirement affected", and "Status" carries what the rule on
+adding entries, below, asks of "Basis".
+
+A short entry carries no worked example, no account of how the matter was
+found and no table of values: those stay in the pull request that records the
+entry and in the tests that pin the behaviour. It gives the numbers a user
+needs to act. One entry is excepted: the entry that states exit criterion 9's
+measured series (DEL-04-05 AX-003) keeps the whole series and its outcomes
+for both rack profiles, as a table where it needs one.
+
+Entries LIM-001 to LIM-049 keep the longer form that follows until they are
+cut to the short form, once, before the request for the verdict (exit
+criterion 3). An entry in the longer form is not extended except to keep it
+true. Where a maintained check reads an entry's exact words or values, as the
+annular-bend reference check reads LIM-021's, the cut keeps them or changes
+the check in the same pull request.
+
+In the longer form each entry is one subsection:
 
 - **Id:** `LIM-nnn`, assigned in order and never reused.
 - **Kind:** present only for an applicability limitation: `applicability
@@ -57,7 +99,7 @@ Each entry is one subsection:
   or a known product defect later repaired, by a landed change is marked
   `withdrawn` with the PR; the entry is kept, not deleted.
 
-Entries are added in the same PR that makes the refusal standing. A previously unlisted standing refusal is added when identified; its Basis distinguishes the refusal's existing standing from the PR that records the entry. An unmet-target entry is added in the PR that records the unmet target. An applicability limitation is added when identified; its Basis distinguishes the method's existing standing from the PR that records the entry. The PR names the entry, and the entry names the PR.
+A new refusal is listed in the same PR that makes it standing. A previously unlisted standing refusal is added when identified; the entry distinguishes the refusal's existing standing from the PR that records it, in Basis in the longer form and in Status in the short form. An unmet-target entry is added in the PR that records the unmet target. An applicability limitation is added when identified; the entry distinguishes the method's existing standing from the PR that records it in the same way. An omission outside the exit criteria is added in the PR that decides it for v1.0, or when identified if already standing, and a known product defect is added when the failure to meet a stated product requirement is demonstrated. The PR names the entry, and the entry names the PR.
 
 ## Entries
 
