@@ -713,9 +713,12 @@ fn round_two_an_entered_slider_s_bound_is_capped_at_a_hundredth_of_its_capacity(
     // A bound below the hundredth governs.
     assert_eq!(judge(slider(-50_000.0 - 9.0, Read::One(10.0), 0.5)), Vec::<Law>::new());
     assert_eq!(judge(slider(-50_000.0 - 11.0, Read::One(10.0), 0.5)), [Law::SlidingNotAtCapacity]);
-    // No free row: the case tolerance alone.
+    // No free row: the case tolerance alone, an edge on each side.
+    assert_eq!(judge(slider(-50_000.0 - 0.5 * tol_f, Read::Absent, 0.5)), Vec::<Law>::new());
     assert_eq!(judge(slider(-50_000.0 - 2.0 * tol_f, Read::Absent, 0.5)), [Law::SlidingNotAtCapacity]);
-    // A coefficient of zero: the ceiling is zero and the case tolerance holds.
+    // A coefficient of zero: the ceiling is zero and the case tolerance holds (kd5's
+    // frictionless reference f1_mu0 publishes through the gate on this term:
+    // core/product_physics/tests/support_law_gate.rs, COMMITTED).
     assert_eq!(judge(slider(-tol_f, Read::One(1190.0), 0.0)), Vec::<Law>::new());
     assert_eq!(judge(slider(-2.0 * tol_f, Read::One(1190.0), 0.0)), [Law::SlidingNotAtCapacity]);
     assert_eq!(entered_capacity_tolerance(&big, Dof::Uy, true, Some(1190.0), 50_000.0), 500.0);
