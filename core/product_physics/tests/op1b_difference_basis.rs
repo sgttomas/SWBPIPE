@@ -492,12 +492,16 @@ fn v5_the_member_on_the_exact_route_is_refused_by_name() {
 #[test]
 fn v5_a_blocked_operand_blocks_the_document() {
     let mut wire = v1(2f64.powi(-12), 1536.0);
-    iteration_cap_chain::add_cap_chain(&mut wire, "material:m", &["case:S", "case:O"]);
+    iteration_cap_chain::add_cap_chain(&mut wire, &["case:S", "case:O"]);
     for mode in MODES {
         let v = run(&wire, mode);
         assert_ne!(v["status"]["mechanics"], "MECHANICS_SOLVED", "{:#}", v["diagnostics"]);
         assert!(v["contract_evidence"].get(MEMBER).is_none_or(Value::is_null));
         assert!(rows(&v).is_empty());
+        // The means: the operand cases fail by non-convergence at the cap, not by a
+        // refusal of the document before any case is solved.
+        assert!(v["diagnostics"].as_array().unwrap().iter().any(|d| d["code"] == "NONLINEAR_SUPPORT_NONCONVERGENCE"
+            && d["message"].as_str().is_some_and(|m| m.contains(&iteration_cap_chain::non_convergence_message()))), "{:#}", v["diagnostics"]);
     }
 }
 

@@ -1322,7 +1322,7 @@ fn blocked_envelope_after_a_later_case_fails_keeps_its_reason_and_no_dangling_re
         case("case:small", json!([force("s", "node:c", "global_z", -1.0)])),
         case("case:large", json!([force("l", "node:c", "global_z", -50000.0)])),
     ]), json!([]));
-    iteration_cap_chain::add_cap_chain(&mut wire, "material:m", &["case:large"]);
+    iteration_cap_chain::add_cap_chain(&mut wire, &["case:large"]);
     for mode in MODES {
         let v = solve(&wire, mode);
         assert_eq!(v["status"]["mechanics"], "MODEL_INCOMPLETE");
@@ -1330,6 +1330,10 @@ fn blocked_envelope_after_a_later_case_fails_keeps_its_reason_and_no_dangling_re
         assert_eq!(v["contract_evidence"], json!({"preview_cases": [], "combination_gates": []}));
         let all = v["diagnostics"].as_array().unwrap();
         assert!(all.iter().any(|d| d["severity"] == "blocking"), "blocking reason kept");
+        // The means: the later case fails by non-convergence at the cap, not by a refusal
+        // of the whole document before any case is solved.
+        assert!(all.iter().any(|d| d["code"] == "NONLINEAR_SUPPORT_NONCONVERGENCE"
+            && d["message"].as_str().is_some_and(|m| m.contains(&iteration_cap_chain::non_convergence_message()))), "{all:?}");
         for d in all {
             assert!(!["COMPONENT_STRESS_MULTIPLIER_APPLIED", "COMBINATION_STRESS_SUMMARY_SKIPPED"].contains(&d["code"].as_str().unwrap()));
             assert!(d["affected_refs"].as_array().into_iter().flatten().all(|r| !r.as_str().unwrap().starts_with("result:")), "{d}");
