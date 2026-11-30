@@ -1051,6 +1051,71 @@ describe("C family, browser store: a reopened saved run re-saved, by its stored 
   }, 30_000);
 });
 
+// Reader L's test 6 (review-644-l/questionEPlainNeitherHash.test.tsx), by its own inputs (Agent 0: "a guard with no
+// committed test is a line the next edit removes"): the helper's "one of the two hashes computed and not the other: not
+// this write's own". A plain native save (save_local_project) whose reply carries a native part: the window computed the
+// hash over what it sent, and passes none for the reply's (`saved.native`). Another revision's reply is not taken as own.
+describe("one envelope hash computed and not the other is not the write's own (reader L)", () => {
+  it("a plain native save whose reply carries a native part and is another revision's: not this write's own, no base, the model still edited, the next save asks", async () => {
+    async function anotherRevisionOf(own: LocalProjectEnvelope, targetId: string): Promise<LocalProjectEnvelope> {
+      const target: SelectedReviewTarget = { target_type: "model_entity", id: targetId };
+      const claim = await hashService.computeProjectEnvelopeHash({ model: own.model, editor_intents: own.editor_intents, proposal: own.proposal,
+        selected_review_target: target, mechanics_result: own.mechanics_result, analysis_run: own.analysis_run, model_hash: own.model_hash });
+      return { ...structuredClone(own), selected_review_target: target, project_envelope_hash: claim };
+    }
+    await g.render();
+    await g.applyEdit(14);
+    g.native(true);
+    const stored = new Map<string, { envelope: LocalProjectEnvelope; revision: string }>();
+    const sentBases: Array<string | null> = [];
+    g.overlayHost(async (command, args, next) => {
+      if (command === "find_local_project") {
+        const rec = stored.get(String(args.projectId ?? ""));
+        return rec ? { project_id: args.projectId, project_name: rec.envelope.summary.project_name, storage_mode: "local_sqlite", created_at_unix: 1, updated_at_unix: 2, revision: rec.revision, saved_state_count: 0 } : null;
+      }
+      if (command === "save_local_project") {
+        const req = args.request as { model: PreviewModel; editor_intents: unknown[]; expected_base?: string | null; confirmed_revision?: string | null };
+        sentBases.push(req.expected_base ?? null);
+        const existing = stored.get(req.model.project.id);
+        if (existing && (req.expected_base ?? null) !== existing.revision && (req.confirmed_revision ?? null) !== existing.revision) {
+          throw `PROJECT-ID-EXISTS: already stored`;
+        }
+        const mHash = (await hashService.computeModelHash(req.model))!;
+        const own = await verifiedSaveReply(structuredClone(req.model), structuredClone(req.editor_intents), "Saved current project model snapshot without external file copies.");
+        const other = await anotherRevisionOf(own, "node:B");
+        stored.set(req.model.project.id, { envelope: other, revision: other.project_envelope_hash!.value });
+        // A native part on a plain save_local_project reply.
+        return {
+          ...other,
+          native: {
+            summary: other.summary,
+            model_hash: other.model_hash,
+            stored_model_hash: mHash.value,
+            project_envelope_hash: other.project_envelope_hash,
+            proposal: other.proposal,
+            selected_review_target: other.selected_review_target,
+            model_document_version: other.model_document_version
+          }
+        };
+      }
+      return next();
+    });
+
+    g.menu("file.save-local");
+    await busyEnded();
+    expect(h.session.project.projectOperation).toBe("save_reply_unverified");
+    ends("unverified", notOwn("save"));
+    expect(h.session.project.modelEdited).toBe(true);
+    // No base was recorded: the next save names none and asks.
+    g.menu("file.save-local");
+    expect(await screen.findByTestId("replace-project-prompt")).toBeTruthy();
+    expect(sentBases[1]).toBeNull();
+    fireEvent.click(screen.getByTestId("replace-project-cancel"));
+    await busyEnded();
+    expect(stored.get(FIXTURE_ID)?.envelope.selected_review_target).toEqual({ target_type: "model_entity", id: "node:B" });
+  }, 30_000);
+});
+
 describe("Known limit (REQ-006's premise): for a save that keeps a stored proposal the window computes neither envelope hash", () => {
   // REQ-006: where the window computes neither envelope hash (over what was sent, over what the reply returns), the reply
   // is taken as its own when it is verified and confirms the write.
