@@ -92,7 +92,7 @@ function ConditionSetRow(props: EngineCheckedQueueProps & { set: ConditionSet; r
   const { set, model } = props;
   const [draft, setDraft] = useState<ConditionSetDraft>(() => draftFromSet(set));
   useReseed(set, () => setDraft(draftFromSet(set)));
-  const queue = useEngineCheckedQueue(props);
+  const queue = useEngineCheckedQueue(props, undefined, set.id);
   const users = useMemo(() => pipesUsingSet(model, set.id), [model, set.id]);
   const testId = `condition-set-${set.id}`;
   return (

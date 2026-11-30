@@ -519,6 +519,48 @@
     await journey.scrolled("issues-drawer", "The Issues drawer", 2, '[data-testid="issues-home"]');
   }
 
+  // ---- loads-unit-kept (journey 29), a bounded block: its function and its own table, read by the dispatch below.
+  // On the reference system opened as a model document: Add load under RS-SUS, 714.125 entered, kN chosen in the
+  // unit list (the unit catalog the launched app reads), then the direction turned to global Z; the form, then the
+  // load queued and Review changes. It judges nothing: the pictures show the unit the form and the queued change hold.
+  async function loadsUnitKept(journey, plan) {
+    const flat = (element) => (element?.textContent ?? "").replace(/\s+/g, " ").trim();
+    const field = (id) => byTestId(id)?.value ?? "absent";
+    await openPrepared(journey, plan, "the reference system");
+    await journey.step("entered", "Add load under RS-SUS: 714.125 entered and kN chosen in the unit list, the direction not yet turned", async () => {
+      await openStage("loads");
+      await press("load-manager-case-load:RS-SUS");
+      await press("load-manager-add-load");
+      setValue(await control("load-manager-create-primitive-magnitude"), "714.125");
+      const unit = await control("load-manager-create-primitive-unit");
+      await waitFor("kN among the unit list's options", () => [...unit.options].some((option) => option.value === "kN"), T.ui);
+      setValue(unit, "kN");
+      await settle();
+      await scrollTo(byTestId("load-manager-add-load-form"), "start");
+      return `unit ${field("load-manager-create-primitive-unit")}, direction ${field("load-manager-create-primitive-direction")}`;
+    });
+    await journey.step("direction-turned", "The direction turned to global Z: the unit the form then holds", async () => {
+      setValue(await control("load-manager-create-primitive-direction"), "global_z");
+      await settle();
+      await scrollTo(byTestId("load-manager-add-load-form"), "start");
+      return `unit ${field("load-manager-create-primitive-unit")}, direction ${field("load-manager-create-primitive-direction")}, magnitude ${field("load-manager-create-primitive-magnitude")}`;
+    });
+    await journey.step("queued", "Queued, and shown in Review changes: the unit the queued load holds", async () => {
+      await waitFor("Queue load enabled", () => { const item = byTestId("queue-create-primitive-intent"); return visible(item) && !item.disabled ? item : null; }, T.ui);
+      await press("queue-create-primitive-intent");
+      await openStage("model");
+      if (byTestId("workspace-review")?.getAttribute("aria-pressed") !== "true") await press("workspace-review");
+      const review = byTestId("operation-tab-review");
+      if (visible(review) && review.getAttribute("aria-pressed") !== "true") { acting(review, "operation-tab-review").click(); await settle(); }
+      const queued = await waitFor("the queued load in Review changes", () => { const item = document.querySelector('[data-testid^="apply-intent-"]'); return visible(item) ? item : null; }, T.ui);
+      const card = queued.closest("article");
+      await scrollTo(card ?? queued, "center");
+      return flat(card).slice(0, 400);
+    });
+  }
+  const LOADS_CHOICES_JOURNEYS = { "loads-unit-kept": loadsUnitKept };
+  // ---- end of loads-unit-kept
+
   // Open in a window (report_view.rs), pressed as a person does. The build records what the view window's protocol
   // served it (native_smoke_take_report_views), not what WebKit drew. The step fails unless the window opened and was
   // served the rendered document (its SHA-256 the render's). The window is then closed (native_smoke_close_report_views,
@@ -1041,7 +1083,7 @@
       result.nonce = plan.nonce;
       result.journey = plan.journey;
       if (plan.timeouts) T = { ...T, ...plan.timeouts };
-      const run = plan.attended === true ? attendedStart : JOURNEYS[plan.journey];
+      const run = plan.attended === true ? attendedStart : JOURNEYS[plan.journey] ?? LOADS_CHOICES_JOURNEYS[plan.journey];
       if (!run) throw new Error(`unknown journey ${plan.journey}`);
       // An attended launch's guards, first of all: before the window is brought to the front and before the start.
       if (plan.attended === true) {

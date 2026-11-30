@@ -5,6 +5,8 @@ import { resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { buildBlankLocalModelDocument } from "../../services/projectService";
 import { chooseVirtualMultiTarget, chooseVirtualTarget } from "../../test-support/workspaceTestControls";
+import type { UnitCatalogRoute } from "../../services/unitCatalogService";
+import { unitCatalogFixture } from "../../test-support/unitCatalogFixture";
 import type { EditorOperationIntent, EntityRef, PreviewModel } from "../../types";
 import { LoadCaseManagerPanel } from "./LoadCaseManagerPanel";
 
@@ -13,8 +15,14 @@ import { LoadCaseManagerPanel } from "./LoadCaseManagerPanel";
 // covers the validation request lifecycle itself.
 const convert = vi.hoisted(() => vi.fn());
 vi.mock("../../services/displayQuantityService", () => ({ convertDisplayQuantities: convert }));
+// The browser preview's catalog route unless a case sets the desktop's (which offers units to choose).
+const catalogRoute = vi.hoisted(() => ({ current: null as UnitCatalogRoute | null }));
+vi.mock("../../services/unitCatalogService", async (original) => {
+  const actual = await original<typeof import("../../services/unitCatalogService")>();
+  return { ...actual, loadUnitCatalog: () => (catalogRoute.current ? Promise.resolve(catalogRoute.current) : actual.loadUnitCatalog()) };
+});
 beforeEach(() => convert.mockResolvedValue([{ id: "primitive-unit", status: "converted", value: 1, unit: "N" }]));
-afterEach(() => { cleanup(); convert.mockReset(); });
+afterEach(() => { cleanup(); convert.mockReset(); catalogRoute.current = null; });
 
 /** Invented two-case model: every value is synthetic test input. */
 function inventedModel(): PreviewModel {
@@ -185,6 +193,49 @@ describe("LoadCaseManagerPanel load-case creation", () => {
     rerender(next);
     expect(byId("load-manager-create-load-id")).toHaveValue("load:L-301");
     expect(byId("queue-create-load-case-intent")).toBeEnabled();
+  });
+});
+
+// Round one of #649, the survey of the Loads page's native selects: the Value select showed the case's current
+// value when the proposal was a value no case used any more, while Queue queued the proposal.
+describe("LoadCaseManagerPanel load-case metadata Value: the control shows what is queued", () => {
+  it("keeps a proposal no case uses any more as an option, so the control shows it and Queue carries it", () => {
+    const model = inventedModel();
+    model.load_cases[1].status = "reviewed";
+    const { queue, rerender } = mount(model, { type: "load", id: "load:dead" });
+    type("load-manager-metadata-value", "reviewed");
+    const next = structuredClone(model);
+    next.load_cases[1].status = "draft"; // no case uses "reviewed" any more
+    rerender(next, { type: "load", id: "load:dead" });
+    expect(byId("load-manager-metadata-value")).toHaveValue("reviewed");
+    expect(optionValues("load-manager-metadata-value")).toContain("reviewed");
+    fireEvent.click(byId("queue-load-metadata-intent"));
+    expect(lastIntent(queue).change).toMatchObject({ field_path: "status", before: "draft", after: "reviewed" });
+  });
+
+  // Round two of #649 (reader C, finding 4): an option's text collapses runs of white space, so "draft  local" and
+  // "draft local" read the same while they queue different values.
+  it("gives two values that differ only in their spacing labels a person can tell apart", () => {
+    const model = inventedModel();
+    model.load_cases[0].status = "draft  local";
+    model.load_cases[1].status = "draft local";
+    const { queue } = mount(model, { type: "load", id: "load:dead" });
+    const label = (value: string) => [...(byId("load-manager-metadata-value") as HTMLSelectElement).options].find((option) => option.value === value)!.textContent;
+    expect(label("draft local")).toBe("draft local");
+    expect(label("draft  local")).toBe("draft␣␣local (spacing as stored)");
+    expect(byId("queue-load-metadata-intent")).toBeDisabled();
+    type("load-manager-metadata-value", "draft local");
+    expect((byId("load-manager-metadata-value") as HTMLSelectElement).selectedOptions[0].textContent).toBe("draft local");
+    fireEvent.click(byId("queue-load-metadata-intent"));
+    expect(lastIntent(queue).change).toMatchObject({ field_path: "status", before: "draft  local", after: "draft local" });
+  });
+
+  it("does not offer a stored value with surrounding spaces, shown trimmed, as a change", () => {
+    const model = inventedModel();
+    model.load_cases[0].status = " draft ";
+    mount(model, { type: "load", id: "load:dead" });
+    expect(byId("load-manager-metadata-value")).toHaveValue("draft");
+    expect(byId("queue-load-metadata-intent")).toBeDisabled();
   });
 });
 
@@ -689,12 +740,85 @@ describe("LoadCaseManagerPanel combination editing", () => {
     expect(byId("queue-create-combination-term-intent")).toBeDisabled();
   });
 
+  // Round one of #649 (reader A, finding 2) and DEL-07-03 REQ-016: a load case already a term of the combination is
+  // prevented in place with the reason, as a combination already a term is; the engine's rule counts direct terms.
+  it("prevents a load case already a term of the combination, with the reason, and refuses a held one that becomes a repeat", () => {
+    const model = inventedModel(); // combo:ops has load:dead × 1
+    const { queue, rerender } = mount(model, { type: "combination", id: "combo:ops" });
+    open("load-manager-add-term");
+    const option = (suffix: string) => within(byId("load-manager-create-combination-term-load-case")).getAllByRole("option").find((item) => item.textContent?.endsWith(suffix))!;
+    expect(option("load:dead")).toBeDisabled();
+    expect(option("load:dead")).toHaveTextContent("refused: load:dead is already a term of combo:ops (one factor per operand)");
+    // The option's row can be cut short at the window's width; the reason is read whole in the form (round two of #649).
+    expect(byId("load-manager-create-combination-term-refused")).toHaveTextContent("Not offered as the new term's operand:");
+    expect(byId("load-manager-create-combination-term-refused-load:dead").textContent).toBe("Dead (load:dead): load:dead is already a term of combo:ops (one factor per operand)");
+    expect(screen.queryByTestId("load-manager-create-combination-term-refused-load:hot")).toBeNull();
+    expect(option("load:hot")).toBeEnabled();
+    chooseVirtualTarget("load-manager-create-combination-term-load-case", "load:hot");
+    type("load-manager-create-combination-term-factor", "7.125");
+    expect(byId("queue-create-combination-term-intent")).toBeEnabled();
+    // The held operand becomes a repeat when the model gains that term: Queue is not offered, and the form says why.
+    const next = structuredClone(model);
+    next.combinations![0].terms = [...next.combinations![0].terms!, { load_case: "load:hot", factor: 2 }];
+    rerender(next, { type: "combination", id: "combo:ops" });
+    expect(byId("queue-create-combination-term-intent")).toBeDisabled();
+    expect(byId("load-manager-create-combination-term-preview")).toHaveTextContent("load:hot is already a term of combo:ops (one factor per operand)");
+    expect(queue).not.toHaveBeenCalled();
+  });
+
+  // Round one of #649 (reader A's note): the picker calls back for the option already chosen, and that was taken
+  // as a move: Add load re-proposed a typed id, Add term cleared its operand. Picking it again changes nothing.
+  it("changes nothing when the case or combination already chosen is picked again", () => {
+    mount(inventedModel(), { type: "load", id: "load:dead" });
+    open("load-manager-add-load");
+    type("load-manager-create-primitive-id", "load:dead-typed");
+    open("load-manager-create-primitive-more");
+    chooseVirtualTarget("load-manager-create-primitive-load-case", "load:dead");
+    expect(byId("load-manager-create-primitive-id")).toHaveValue("load:dead-typed");
+    cleanup();
+    mount(inventedModel(), { type: "combination", id: "combo:ops" });
+    open("load-manager-add-term");
+    chooseVirtualTarget("load-manager-create-combination-term-load-case", "load:hot");
+    type("load-manager-create-combination-term-factor", "7.125");
+    chooseVirtualTarget("load-manager-create-combination-term-combination", "combo:ops");
+    expect(pickerValue("load-manager-create-combination-term-load-case")).toHaveTextContent("(load:hot)");
+    expect(byId("queue-create-combination-term-intent")).toBeEnabled();
+  });
+
   it("retargets the term draft when a combination row is selected", () => {
     mount();
     fireEvent.click(byId("load-manager-combination-select-combo:range"));
     open("load-manager-add-term");
     expect(pickerValue("load-manager-create-combination-term-combination")).toHaveTextContent("Range (combo:range)");
     expect(pickerValue("load-manager-create-combination-term-load-case")).toHaveTextContent("No target selected");
+  });
+
+  // The readers of pull request 639: when the combination the draft was opened for left the model, the draft
+  // moved to another combination with its operand, and Queue offered load:hot × 7.125 there.
+  it("clears the operand when the combination the term draft was opened for leaves the model", () => {
+    const model = inventedModel();
+    const { queue, rerender } = mount(model, { type: "combination", id: "combo:ops" });
+    open("load-manager-add-term");
+    chooseVirtualTarget("load-manager-create-combination-term-load-case", "load:hot");
+    type("load-manager-create-combination-term-factor", "7.125");
+    expect(byId("queue-create-combination-term-intent")).toBeEnabled();
+    // Deleted and applied, or undone: combo:ops is gone, and the selection still names it.
+    rerender({ ...model, combinations: model.combinations!.filter((combination) => combination.id !== "combo:ops") }, { type: "combination", id: "combo:ops" });
+    open("load-manager-add-term");
+    expect(pickerValue("load-manager-create-combination-term-combination")).toHaveTextContent("Legacy (combo:legacy)");
+    expect(pickerValue("load-manager-create-combination-term-load-case")).toHaveTextContent("No target selected");
+    // The factor stays as typed, as an explicit change of target keeps it.
+    expect(byId("load-manager-create-combination-term-factor")).toHaveValue("7.125");
+    expect(byId("queue-create-combination-term-intent")).toBeDisabled();
+    expect(byId("load-manager-create-combination-term-preview")).toHaveTextContent("not chosen: the load case the new term names");
+    expect(queue).not.toHaveBeenCalled();
+    chooseVirtualTarget("load-manager-create-combination-term-load-case", "load:dead");
+    fireEvent.click(byId("queue-create-combination-term-intent"));
+    expect(queue).toHaveBeenCalledTimes(1);
+    expect(lastIntent(queue)).toMatchObject({
+      target: { object_type: "Combination", ref: "combo:legacy" },
+      change: { change_kind: "create_combination_term", after: JSON.stringify({ load_case: "load:dead", factor: 7.125 }) }
+    });
   });
 });
 
@@ -808,5 +932,89 @@ describe("LoadCaseManagerPanel Add load under another case", () => {
     open("load-manager-add-load");
     open("load-manager-add-load");
     expect(byId("load-manager-create-primitive-magnitude")).toHaveValue("33.5");
+  });
+
+  // The readers of pull request 639: the form's own case picker moved the draft to RS-HYD and reset its
+  // direction to the category's default, so a force entered in global Z was queued in global Y.
+  it("moves the draft to the case picked in the form and keeps its direction, magnitude, unit and target", async () => {
+    const model = reference();
+    const { queue } = mount(model, { type: "load", id: "load:RS-SUS" });
+    open("load-manager-add-load");
+    chooseVirtualTarget("load-manager-create-primitive-node", "node:RS-210");
+    type("load-manager-create-primitive-magnitude", "714.125");
+    type("load-manager-create-primitive-direction", "global_z");
+    open("load-manager-create-primitive-more");
+    chooseVirtualTarget("load-manager-create-primitive-load-case", "load:RS-HYD");
+    expect(pickerValue("load-manager-create-primitive-load-case")).toHaveTextContent("(load:RS-HYD)");
+    expect(byId("load-manager-create-primitive-direction")).toHaveValue("global_z");
+    expect(byId("load-manager-create-primitive-magnitude")).toHaveValue("714.125");
+    expect(byId("load-manager-create-primitive-id")).toHaveValue("load:RS-HYD-F300");
+    await waitFor(() => expect(byId("queue-create-primitive-intent")).toBeEnabled());
+    fireEvent.click(byId("queue-create-primitive-intent"));
+    const intent = lastIntent(queue);
+    expect(intent.target).toEqual({ object_type: "Load", ref: "load:RS-HYD" });
+    expect(intent.change).toMatchObject({ unit: "N", dimension: "force" });
+    expect(JSON.parse(intent.change.after)).toEqual({
+      id: "load:RS-HYD-F300", category: "concentrated_force", target: { type: "node", node: "node:RS-210" }, direction: "global_z",
+      magnitude: { value: 714.125, unit: "N" }, dimension: "force", provenance: "user_entered_local_preview"
+    });
+  });
+
+  it("still sets the category's default direction and unit when the category changes", () => {
+    mount(inventedModel(), { type: "load", id: "load:dead" });
+    open("load-manager-add-load");
+    type("load-manager-create-primitive-direction", "global_z");
+    type("load-manager-create-primitive-category", "concentrated_moment");
+    expect(byId("load-manager-create-primitive-direction")).toHaveValue("rotation_z");
+    expect(byId("load-manager-create-primitive-unit")).toHaveValue("kN*m");
+    expect(byId("load-manager-create-primitive-id")).toHaveValue("load:dead-M300");
+    type("load-manager-create-primitive-category", "concentrated_force");
+    expect(byId("load-manager-create-primitive-direction")).toHaveValue("global_y");
+    expect(byId("load-manager-create-primitive-unit")).toHaveValue("kN");
+  });
+
+  // A direction change returned a chosen unit to the project's default, so 714.125 kN chosen before the
+  // direction was queued as 714.125 N. Only the desktop's catalog offers a unit to choose.
+  it("keeps a chosen unit across a direction of the same dimension, and returns it to the default across a change of dimension", async () => {
+    catalogRoute.current = { route: "tauri_unit_catalog", catalog: unitCatalogFixture() };
+    const { queue } = mount(reference(), { type: "load", id: "load:RS-SUS" });
+    open("load-manager-add-load");
+    await waitFor(() => expect(optionValues("load-manager-create-primitive-unit")).toContain("kN"));
+    type("load-manager-create-primitive-magnitude", "714.125");
+    type("load-manager-create-primitive-unit", "kN");
+    type("load-manager-create-primitive-direction", "global_z");
+    expect(byId("load-manager-create-primitive-unit")).toHaveValue("kN");
+    open("load-manager-create-primitive-more");
+    chooseVirtualTarget("load-manager-create-primitive-load-case", "load:RS-HYD");
+    expect(byId("load-manager-create-primitive-unit")).toHaveValue("kN");
+    await waitFor(() => expect(byId("queue-create-primitive-intent")).toBeEnabled());
+    fireEvent.click(byId("queue-create-primitive-intent"));
+    expect(lastIntent(queue).change).toMatchObject({ unit: "kN", dimension: "force" });
+    expect(JSON.parse(lastIntent(queue).change.after)).toMatchObject({ direction: "global_z", magnitude: { value: 714.125, unit: "kN" } });
+    // A translation to a rotation changes the dimension: a length unit cannot stand, so the default returns.
+    open("load-manager-add-load");
+    type("load-manager-create-primitive-category", "imposed_displacement");
+    await waitFor(() => expect(optionValues("load-manager-create-primitive-unit")).toContain("mm"));
+    type("load-manager-create-primitive-unit", "mm");
+    type("load-manager-create-primitive-direction", "UX");
+    expect(byId("load-manager-create-primitive-unit")).toHaveValue("mm");
+    type("load-manager-create-primitive-direction", "RX");
+    // The control, the Magnitude label and the queued change all read the draft's unit: a control alone can be
+    // shown another option than the one held (round one of #649, reader B).
+    const magnitudeLabel = () => byId("load-manager-create-primitive-magnitude").closest("label")!.textContent;
+    expect(byId("load-manager-create-primitive-unit")).toHaveValue("rad");
+    expect(magnitudeLabel()).toMatch(/^Magnitude \(rad, /);
+    await waitFor(() => expect(byId("queue-create-primitive-intent")).toBeEnabled());
+    fireEvent.click(byId("queue-create-primitive-intent"));
+    expect(lastIntent(queue).change).toMatchObject({ unit: "rad", dimension: "rotation" });
+    expect(JSON.parse(lastIntent(queue).change.after)).toMatchObject({ direction: "RX", magnitude: { unit: "rad" } });
+    // And back: a rotation to a translation returns the project's length unit.
+    open("load-manager-add-load");
+    type("load-manager-create-primitive-direction", "UX");
+    expect(byId("load-manager-create-primitive-unit")).toHaveValue("m");
+    expect(magnitudeLabel()).toMatch(/^Magnitude \(m, /);
+    await waitFor(() => expect(byId("queue-create-primitive-intent")).toBeEnabled());
+    fireEvent.click(byId("queue-create-primitive-intent"));
+    expect(lastIntent(queue).change).toMatchObject({ unit: "m", dimension: "displacement" });
   });
 });
