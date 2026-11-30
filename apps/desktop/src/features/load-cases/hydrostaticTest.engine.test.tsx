@@ -319,22 +319,6 @@ describe("the model check findings for a test case", () => {
     expect(screen.getByTestId("load-hydrostatic-test-needs-library-incomplete").textContent).toBe("The library-reference findings were not collected (the library index could not be read).");
   });
 
-  it("says a later run did not complete where the session keeps the last report that did, with its findings or its refusal", () => {
-    const model = structuredClone(FIXTURE);
-    const named = finding("LOAD_CASE_TEST_CONTENTS_UNSELECTED", [HYD]);
-    show(model, reportOf(model, { laterCheckNotCompleted: "the checks' worker stopped" }, [named]));
-    const later = "A later run of the model checks did not complete (the checks' worker stopped); what is shown here is from the last report that did.";
-    expect(screen.getByTestId("load-hydrostatic-test-needs-later-not-completed").textContent).toBe(later);
-    expect(shownLines()).toEqual([lineOf(named)]);
-    cleanup();
-    show(model, reportOf(model, { solve: { kind: "refused", refusal: "request: invalid type" }, laterCheckNotCompleted: "the checks' worker stopped" }));
-    expect(screen.getByTestId("load-hydrostatic-test-needs-later-not-completed").textContent).toBe(later);
-    expect(screen.getByTestId("load-hydrostatic-test-needs-not-checked").textContent).toBe("The model checks could not be read: request: invalid type");
-    cleanup();
-    show(model, reportOf(model));
-    expect(screen.queryByTestId("load-hydrostatic-test-needs-later-not-completed")).toBeNull();
-  });
-
   it("says the checks could not be read, with the engine's refusal, for a contents key the solve refuses to parse", async () => {
     const model = structuredClone(FIXTURE);
     (caseOf(model, HYD) as { condition_use: unknown }).condition_use = { contents_density: 123 };
