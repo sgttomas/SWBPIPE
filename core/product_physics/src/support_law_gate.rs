@@ -14,8 +14,10 @@
 //! and the support action components), the model's support definitions (kind,
 //! sense, DOF, node, clearance, coefficient, normal source and its DOF, the
 //! record's own rigid restraints), the case's moved grounds, the pressure-free
-//! route's withholding rule (`preview_physics::ambiguous_supports`, the same
-//! predicate its render applies), the reaction vector the case's rows were
+//! route's published support rows (`preview_physics::published_support_rows`, the
+//! one formation its render publishes: which supports' forces are attributed or
+//! withheld is read from it, and the gate applies no withholding predicate of its
+//! own), the reaction vector the case's rows were
 //! published from, the final solve's free-row report, and the held-status
 //! report's named supports and held states.
 //!
