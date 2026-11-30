@@ -25,7 +25,7 @@ import type { AnalysisRunEnvelope, DesignKnowledge, MechanicsGap, MechanicsResul
 import { buildResultInterpretation, mechanicsGaps } from "./resultInterpretation";
 import type { EntityRef } from "../../types";
 import { numericalResultStanding, recordedResultStanding, reportStanding } from "./resultStanding";
-import { rowStandingWords } from "./summaryStanding";
+import { rowHealthCell, rowStandingWords } from "./summaryStanding";
 import { badgeOf, gatedState, locationText, numericalHealthView, readNumericalHealth, rowHealthState, type NumericalHealthBadge, type NumericalHealthLocation, type NumericalHealthView } from "./numericalHealth";
 import { BOUNDARY_SENTENCE, DETAIL_SECTION_LABEL, LOCATED_CAUSES_LABEL, NUMERICAL_HEALTH_STATE_TEXT, SHOW_SOLVER_DIAGNOSTIC } from "./numericalHealthText";
 import { numericalHealthLead, ordinarySolveLead, recoveredCaseIds, supportStatesFor } from "./integrityStatus";
@@ -278,7 +278,7 @@ function FullResultsPanel({
       id: item.id,
       category: labels!.category(item),
       label: (labelSource && resultRowLabel(item, labelSource, recordedTableRead)) || "",
-      health: state ? NUMERICAL_HEALTH_STATE_TEXT[state] : "",
+      health: rowHealthCell(state, kindFilter?.standings[item.id]),
       standing: kindFilter?.standings[item.id] ?? "",
       componentBody: item.component_body ? `reference section of component body ${item.component_body.component_ref}` : "",
       entity: item.entity_ref,

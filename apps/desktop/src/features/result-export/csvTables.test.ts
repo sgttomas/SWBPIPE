@@ -117,7 +117,7 @@ describe("support load summary CSV (support-loads, support-loads-all)", () => {
     const built = supportLoadCsv({ summary, ...CONTEXT });
     expect(built.fileName).toBe("swbpipe-support-loads-support-s-a.csv");
     const csv = expectBoundary(serializeCsvTable(built.table), "support-loads");
-    expect(csv.rows.map((line) => textField(csv, line, "Row"))).toEqual([...summary.rows.map(() => "case"), "maximum", "minimum"]);
+    expect(csv.rows.map((line) => textField(csv, line, "Row"))).toEqual([...summary.rows.map(() => "case"), "maximum", "minimum", "maximum, checks passed", "minimum, checks passed"]);
     let checked = 0;
     summary.rows.forEach((caseRow, index) => {
       expect(textField(csv, csv.rows[index], "Case key")).toBe(caseRow.case.key);

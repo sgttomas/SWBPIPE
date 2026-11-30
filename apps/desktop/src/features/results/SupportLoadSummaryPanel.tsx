@@ -102,7 +102,7 @@ function columnUnit(rows: readonly SupportLoadRow[], item: SupportLoadColumn): s
  * the result-row id, so no surface of the panel shows a stored value unrounded. */
 function ValueText({ value, shareUnit }: { value: SupportLoadValue; shareUnit: boolean }) {
   const parts = displayQuantityParts(value.value, value.unit);
-  return <span title={`${parts.number} ${parts.unit} (${value.resultId})`}>{shareUnit ? parts.number : `${parts.number} ${parts.unit}`}</span>;
+  return <span className="summary-quantity" title={`${parts.number} ${parts.unit} (${value.resultId})`}>{shareUnit ? parts.number : `${parts.number} ${parts.unit}`}</span>;
 }
 
 function equipmentText(summary: SupportLoadSummary): string | null {

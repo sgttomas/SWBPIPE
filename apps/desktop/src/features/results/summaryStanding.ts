@@ -210,6 +210,16 @@ export function anyChecksPassed(standings: readonly SummaryStanding[]): boolean 
   return standings.some((item) => item.checksPassed);
 }
 
+/** A results-table row's Numerical health cell in its CSV export: the case's own state, but nothing
+ * where the row carries another standing (Key results' mark, `supportStateRowStandings`, that is not
+ * the case's own state): there the row's Standing cell states what applies, and no column of the
+ * export states the case's own state beside it. The browser export and the native stream both read it. */
+export function rowHealthCell(state: NumericalHealthState | null, mark: string | undefined): string {
+  if (!state) return "";
+  if (mark && mark !== numericalHealthHeadline(state)) return "";
+  return NUMERICAL_HEALTH_STATE_TEXT[state];
+}
+
 /** The words a results-table row shows beside its health badge for its standing (Key results' support
  * state rows): none where the badge already says it (the row's own case state), else the words. */
 export function rowStandingWords(words: string | undefined, badgeState: NumericalHealthState | null): string | null {

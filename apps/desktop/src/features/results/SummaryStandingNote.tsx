@@ -55,7 +55,7 @@ export function ChecksPassedValue({ value, which, testId, inCell = false }: { va
   const parts = displayQuantityParts(value.value, value.unit);
   return (
     <small className="summary-checks-passed" data-testid={testId}>
-      {name}: <span title={`${parts.number} ${parts.unit} (${value.resultId})`}>{parts.number} {parts.unit}</span>, {inCell
+      {name}: <span className="summary-quantity" title={`${parts.number} ${parts.unit} (${value.resultId})`}>{parts.number} {parts.unit}</span>, {inCell
         ? <span title={value.caseLabel}><span aria-hidden="true">{caseRefOf(value.caseKey)}</span><span className="visually-hidden">{value.caseLabel}</span></span>
         : value.caseLabel}
     </small>

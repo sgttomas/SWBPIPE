@@ -14,6 +14,7 @@ import { numericalHealthView, overlayMayShowRow, parseNumericalHealth, type Resu
 import { buildSupportLoadSummaries } from "./supportLoadSummary";
 import { supportLoadCsv } from "./supportLoadSummaryCsv";
 import {
+  CHECKS_PASSED_NO_CASE,
   CHECKS_PASSED_VALUE_NONE,
   SUMMARY_COMBINATION_NOT_ASSESSED,
   SUMMARY_NO_CASE_PASSED,
@@ -154,13 +155,15 @@ describe("the support load summary CSV carries the standing the panel states", (
     expect(numericField(csv, passedMax, "Fy").field).toBe(checksPassedNotNeededText("max"));
   });
 
-  it("gives no checks-passed line where no case is checks passed", () => {
+  it("gives the checks-passed lines where no case is checks passed, each saying why none is given", () => {
     const unresolved = generic({ "load:L-1": "quality_unresolved", "load:L-2": "quality_unresolved" }, { "comb:C1": "quality_unresolved" });
     const all = buildSupportLoadSummaries({ model: supportModel(), result: overlayResult(supportRows()), standing: unresolved });
     expect(all.standingLine).toBe(SUMMARY_NO_CASE_PASSED);
     const csv = readCsv(serializeCsvTable(supportLoadCsv({ summary: all.supports.find((item) => item.supportId === "support:S-A")!, ...CONTEXT }).table));
-    expect(csv.rows.map((line) => textField(csv, line, "Row"))).toEqual(["case", "case", "case", "maximum", "minimum"]);
+    expect(csv.rows.map((line) => textField(csv, line, "Row"))).toEqual(["case", "case", "case", "maximum", "minimum", "maximum, checks passed", "minimum, checks passed"]);
     expect(textField(csv, csv.rows[3], "Fx standing")).toBe("Numerical health: quality unresolved");
+    expect(numericField(csv, csv.rows[5], "Fx").field).toBe(CHECKS_PASSED_NO_CASE);
+    expect(numericField(csv, csv.rows[6], "Fx").field).toBe(CHECKS_PASSED_NO_CASE);
   });
 });
 

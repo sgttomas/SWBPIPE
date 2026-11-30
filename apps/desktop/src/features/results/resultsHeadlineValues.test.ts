@@ -163,7 +163,7 @@ describe("the headline numbers", () => {
     const theModel = { ...model(), combinations: [{ id: "combination:ENV", label: "Range", basis: "range_envelope", terms: [], provenance: "invented" }] } as unknown as PreviewModel;
     const summaries = buildSupportLoadSummaries({ model: theModel, result: overlayResult(envelope), standing: standing("checks_passed", ["combination:ENV"]) });
     const force = largestSupportLoad(summaries, "force");
-    expect(force.state === "unavailable" && force.reason).toBe("No solved case: the cases are range envelopes or unsigned combinations, which are not one solved state.");
+    expect(force.state === "unavailable" && force.reason).toBe("No solved case: the cases are range envelopes or unsigned or bounded combinations, which are not one solved state.");
   });
 
   // Second-round review item D: the places left out are named, the first three by label with the

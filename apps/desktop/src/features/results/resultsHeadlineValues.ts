@@ -73,7 +73,7 @@ export type Headline = Readonly<
 >;
 
 export const HEADLINE_BASIS_TEXT =
-  "The largest magnitudes among the emitted global components (each a component, not the resultant) of the solved cases, each with the numerical standing of its case; range envelopes and unsigned combinations are left out. A maximum of values, not a check: no limit is applied.";
+  "The largest magnitudes among the emitted global components (each a component, not the resultant) of the solved cases, each with the numerical standing that applies to it; range envelopes and unsigned or bounded combinations are left out. A maximum of values, not a check: no limit is applied.";
 
 const TRANSLATIONS: readonly DisplacementComponentId[] = ["ux", "uy", "uz"];
 
@@ -185,7 +185,7 @@ function largest(collected: Collected, kind: "node" | "support", what: string, d
  * the rows. */
 function noCaseReason(cases: readonly { envelope: boolean }[], none: string): string {
   if (cases.length > 0 && cases.every((item) => item.envelope)) {
-    return "No solved case: the cases are range envelopes or unsigned combinations, which are not one solved state.";
+    return "No solved case: the cases are range envelopes or unsigned or bounded combinations, which are not one solved state.";
   }
   return none;
 }

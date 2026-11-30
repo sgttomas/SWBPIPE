@@ -71,7 +71,7 @@ export type DisplacementFocusCell = Readonly<{ nodeId: string; caseKey: string; 
 /** A value under the display rule; its title carries the same number and unit, the case and the row id. */
 function ValueText({ value, shareUnit }: { value: DisplacementExtremeValue; shareUnit: boolean }) {
   const parts = displayQuantityParts(value.value, value.unit);
-  return <span title={`${parts.number} ${parts.unit}, ${value.caseLabel} (${value.resultId})`}>{shareUnit ? parts.number : `${parts.number} ${parts.unit}`}</span>;
+  return <span className="summary-quantity" title={`${parts.number} ${parts.unit}, ${value.caseLabel} (${value.resultId})`}>{shareUnit ? parts.number : `${parts.number} ${parts.unit}`}</span>;
 }
 
 /** An empty cell: a dash on screen, a word for a screen reader. */

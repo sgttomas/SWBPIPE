@@ -127,8 +127,8 @@ function HeadlineLine({ label, headline, testId, row, elongation, testCase = fal
         <span data-testid={`${testId}-case`}>{value.caseLabel}</span>
         {testCase ? <strong className="results-test-case-mark" data-testid={`${testId}-test-case`}> ({TEST_CASE_LABEL})</strong> : null}
         {elongation ? <small className="muted" data-testid={`${testId}-elongation`}> ({elongation})</small> : null}
-        {/* The standing set apart from the prose around it: its own clause, ended before the sign. */}
-        {"; standing: "}<SummaryStandingNote standing={value.standing} testId={`${testId}-standing`} />{"."}
+        {/* The standing set apart from the prose around it: a line of its own, no punctuation beside a badge. */}
+        <span className="results-headline-standing">Standing: <SummaryStandingNote standing={value.standing} testId={`${testId}-standing`} /></span>
         {sign ? <small className="muted" data-testid={`${testId}-sign`}> Sign, as its row states it: {sign}.</small> : null}
         {onChoose ? (
           <>

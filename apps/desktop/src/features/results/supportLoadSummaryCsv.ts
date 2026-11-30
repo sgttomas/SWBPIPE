@@ -72,9 +72,9 @@ export function showsChecksPassed(extreme: SupportLoadExtreme | undefined, which
   return supportSecondValue(extreme, which)?.shown ?? false;
 }
 
-/** The maximum and minimum lines, and, where any column gives a second value, the line of the values
- * among the cases whose solver checks found no problem; each other column of that line states why it
- * gives none (`supportSecondValue`'s words). */
+/** The maximum and minimum lines, then always the lines of the values among the cases whose solver
+ * checks found no problem: each column gives the value, or why none is given (`supportSecondValue`'s
+ * words), as the displacement extremes' CSV does in every state. */
 function extremeLines(summary: SupportLoadSummary): Line[] {
   const extremes = new Map(summary.extremes.map((item) => [item.column, item] as const));
   const lines: Line[] = (["max", "min"] as const).map((which) => ({
@@ -86,7 +86,6 @@ function extremeLines(summary: SupportLoadSummary): Line[] {
     })
   }));
   for (const which of ["max", "min"] as const) {
-    if (!SUPPORT_LOAD_COLUMNS.some((item) => showsChecksPassed(extremes.get(item.id), which))) continue;
     lines.push({
       summary, row: which === "max" ? "maximum, checks passed" : "minimum, checks passed", caseKey: "", caseLabel: checksPassedValueName(which),
       envelope: "", standing: "", status: "",

@@ -28,9 +28,9 @@ import { canSurfaceRevealNow } from "../workspace/surfaceReveal";
 import { useDisplayQuantityResolver, type DisplaySourceQuantity } from "../display-units";
 import { ResultQualifications } from "./ResultQualifications";
 import { knownSemanticNotices, PREVIEW_ALONG_DIRECTION_KIND, resultRowLabel } from "./knownSemanticLimitations";
-import { BOUNDARY_SENTENCE, NUMERICAL_HEALTH_STATE_TEXT } from "./numericalHealthText";
+import { BOUNDARY_SENTENCE } from "./numericalHealthText";
 import { nativeSupportStates, numericalHealthLead, ordinarySolveLead, recoveredCaseIds } from "./integrityStatus";
-import { rowStandingWords } from "./summaryStanding";
+import { rowHealthCell, rowStandingWords } from "./summaryStanding";
 import { gatedState, numericalHealthView, parseNumericalHealth, rowHealthState, type NumericalHealthLocation, type NumericalHealthView } from "./numericalHealth";
 import { testCaseMarks, withTestCaseMark } from "./hydrostaticTestMark";
 import { ALL_CASES, isNavigatorExcludedTarget, navigatorKeyStep, rowCaseLabel, stepIndex, type NavigatorAxis, type NavigatorCase } from "./resultsNavigator";
@@ -306,7 +306,7 @@ export function NativeResultsPanel({
           const state = rowHealthState(health, item);
           rows.push({
             id: item.id, category: chunkLabels.category(item), label: (labelSource && resultRowLabel(item, labelSource as never, recordedTableRead)) || "",
-            health: state ? NUMERICAL_HEALTH_STATE_TEXT[state] : "", standing: kindFilter?.standings[item.id] ?? "",
+            health: rowHealthCell(state, kindFilter?.standings[item.id]), standing: kindFilter?.standings[item.id] ?? "",
             componentBody: item.component_body ? `reference section of component body ${item.component_body.component_ref}` : "",
             entity: item.entity_ref, caseLabel: rowCaseLabel(item), location: item.metadata?.location ?? "summary", frame: frameLabel(resultFrame(item)), quantity,
             display: await displayResolver.resolve(quantity)
