@@ -456,7 +456,9 @@ describe("the names the panels show for the known project", () => {
       ["stressNeutralRows"],
       {
         prepare: async (container) => {
-          await waitFor(() => expect(container.querySelector('span[aria-disabled="true"][download][data-testid="stress-neutral-csv-link"]')).not.toBeNull());
+          // The panel shows the link only after it has built and validated the whole package. On a loaded hosted
+          // shard that has taken longer than the default one second (the full run of main at 7b21df27ed).
+          await waitFor(() => expect(container.querySelector('span[aria-disabled="true"][download][data-testid="stress-neutral-csv-link"]')).not.toBeNull(), { timeout: 20_000 });
         },
         allowedExceptions: ["openpipestress-preview-stress-neutral-"],
         withheldControls: [
