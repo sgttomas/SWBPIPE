@@ -903,6 +903,90 @@ mod table {
         }
     }
 
+    /// D1 (v) of round two, the stiff-neighbour family's committed grid (lone half):
+    /// each nonlinear support kind alone on UX at the junction of a 10 m pipe and a
+    /// neighbour (the same pipe, 10 m; N1's stub, OD 0.5 m, wall 0.05 m, 0.05 m; a
+    /// near-solid stub, OD 0.5 m, wall 0.249 m, 9.49 mm, the shortest main solves in
+    /// this family), in each state it can be published in, at 1e-3 and 1e3 N along the
+    /// axis with a tenth of it across, both routes and modes: each publishes, in its
+    /// state, with no finding; and friction's near ties at the shortest neighbour.
+    /// The wide sweep (seven neighbours, five loads, main beside the head) is
+    /// recorded with its commit in the pull request.
+    #[test]
+    fn round_two_a_lone_support_beside_a_stiff_neighbour_publishes() {
+        let stubs = [(10.0, 0.12, 0.01), (0.05, 0.5, 0.05), (0.009488369010721408, 0.5, 0.249)];
+        let doc = |route: Route, (length, od, wall): (f64, f64, f64), spec: Value, f: f64, along: f64| {
+            let exact = route == Route::Exact;
+            let section = |od: f64, wall: f64| {
+                let mut s = json!({"outside_diameter": q(od, "m"), "wall_thickness": q(wall, "m")});
+                if exact {
+                    s["mill_tolerance"] = q(0.0, "m");
+                    s["corrosion_allowance"] = q(0.0, "m");
+                }
+                s
+            };
+            let mut base = document(route, vec![], &[]);
+            let model = &mut base["model"];
+            let norm = (1.0f64 + 0.04).sqrt();
+            model["nodes"].as_array_mut().unwrap()[1]["position"] = json!({"x": 10.0, "y": 0.0, "z": 0.0});
+            model["nodes"].as_array_mut().unwrap().push(json!({"id": "node:2", "position": {"x": 10.0 + length / norm, "y": 0.2 * length / norm, "z": 0.0}, "provenance": PROV}));
+            model["pipe_segments"][0]["section"] = section(0.12, 0.01);
+            let stub = json!({"id": "pipe:stub", "from": "node:1", "to": "node:2", "section": section(od, wall), "material": "material:m", "y_reference": {"x": 0.0, "y": 0.0, "z": 1.0}, "provenance": PROV});
+            model["pipe_segments"].as_array_mut().unwrap().push(stub);
+            let mut spec = spec;
+            spec["dof"] = json!("UX");
+            model["supports"].as_array_mut().unwrap().push(json!({"id": "support:s", "node": "node:1", "family": "nonlinear", "restraints": [], "provenance": PROV, "nonlinear": spec}));
+            let load = |i: usize, axis: &str, v: f64| json!({"id": format!("load:{i}"), "category": "concentrated_force", "target": {"type": "node", "node": "node:2"}, "direction": format!("global_{axis}"), "magnitude": q(v, "N"), "dimension": "force", "provenance": PROV});
+            model["load_cases"][0]["primitive_loads"] = json!([load(0, "x", along * f), load(1, "y", 0.1 * f)]);
+            base
+        };
+        type Config = (&'static str, fn(f64) -> Value, f64, f64);
+        let configs: [Config; 8] = [
+            ("gap open", |_| json!({"behavior": "gap", "initial_state": "inactive", "closes_when": "positive_displacement", "gap": q(10.0, "m")}), 1.0, 0.0),
+            ("gap closed", |_| json!({"behavior": "gap", "initial_state": "inactive", "closes_when": "positive_displacement", "gap": q(0.0, "m")}), 1.0, 1.0),
+            ("one-way bearing", |_| json!({"behavior": "one_way", "initial_state": "active", "active_when": "positive_reaction"}), -1.0, 1.0),
+            ("one-way released", |_| json!({"behavior": "one_way", "initial_state": "active", "active_when": "positive_reaction"}), 1.0, 0.0),
+            ("lift-off bearing", |_| json!({"behavior": "lift_off", "initial_state": "active", "contact_when": "negative_reaction"}), 1.0, 1.0),
+            ("lift-off released", |_| json!({"behavior": "lift_off", "initial_state": "active", "contact_when": "negative_reaction"}), -1.0, 0.0),
+            ("friction sticking", |f| json!({"behavior": "friction", "initial_state": "sticking", "friction_coefficient": q(0.3, "1"), "normal_reaction": q(2.0 * f / 0.3, "N")}), 1.0, 2.0),
+            ("friction sliding", |f| json!({"behavior": "friction", "initial_state": "sliding", "friction_coefficient": q(0.3, "1"), "normal_reaction": q(0.5 * f / 0.3, "N")}), 1.0, 3.0),
+        ];
+        for route in ROUTES {
+            for mode in MODES {
+                for stub in stubs {
+                    for f in [1e-3, 1e3] {
+                        for (name, spec, along, state) in configs {
+                            let doc = doc(route, stub, spec(f), f, along);
+                            let (envelope, calls) = solve_recorded(&doc, mode, None);
+                            let label = format!("{name}, neighbour {stub:?}, {f} N [{route:?} {mode:?}]");
+                            assert_published(&envelope, &label);
+                            assert!(calls[0].laws.is_empty(), "{label}: {:?}", calls[0].laws);
+                            let published = envelope["results"].as_array().unwrap().iter().find(|r| r["kind"] == STATE && r["entity_ref"] == "support:s").unwrap()["value"].as_f64().unwrap();
+                            assert_eq!(published, state, "{label}");
+                        }
+                    }
+                }
+                // The near ties at the shortest neighbour, 1,000 N: the entered capacity
+                // at the tangential load times (1 + 1e-6), (1 + 1e-9), (1 - 1e-9) and
+                // (1 - 1e-6). The state each expects is the one main 53040ed755 publishes
+                // (near a tie either side may be right); each publishes with no finding.
+                let f = 1e3;
+                for (factor, sparse, dense) in [(1.0 + 1e-6, 2.0, 2.0), (1.0 + 1e-9, 2.0, 2.0), (1.0 - 1e-9, 2.0, 3.0), (1.0 - 1e-6, 2.0, 3.0)] {
+                    let start = if factor > 1.0 { "sticking" } else { "sliding" };
+                    let spec = json!({"behavior": "friction", "initial_state": start, "friction_coefficient": q(0.3, "1"), "normal_reaction": q(f * factor / 0.3, "N")});
+                    let doc = doc(route, stubs[2], spec, f, 1.0);
+                    let (envelope, calls) = solve_recorded(&doc, mode, None);
+                    let label = format!("near tie x {factor}, shortest neighbour [{route:?} {mode:?}]");
+                    assert_published(&envelope, &label);
+                    assert!(calls[0].laws.is_empty(), "{label}: {:?}", calls[0].laws);
+                    let published = envelope["results"].as_array().unwrap().iter().find(|r| r["kind"] == STATE && r["entity_ref"] == "support:s").unwrap()["value"].as_f64().unwrap();
+                    let state = if mode == PreviewSolverMode::SparseInteractive { sparse } else { dense };
+                    assert_eq!(published, state, "{label}");
+                }
+            }
+        }
+    }
+
     /// Part 3: a row the support's kind does not publish, through the gate, on
     /// both routes: a force on an axis it does not have, a normal row of a kind
     /// with no normal, a relative row with no moved ground, a state row on another

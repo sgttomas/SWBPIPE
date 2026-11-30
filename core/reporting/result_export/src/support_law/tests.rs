@@ -971,3 +971,35 @@ fn round_two_a_withheld_source_s_share_is_its_group_total_where_it_alone_holds()
     let released = Support { state: code(State::Inactive), ..source };
     assert_eq!(group(vec![shoe(600.0), released, other], 500.0), [Law::FrictionWithoutBearingNormal, Law::NormalNotSourceForce]);
 }
+
+/// The published record of a moved ground is required wherever the record
+/// publishes ground evidence and the model enters a moved ground: its absence is a
+/// finding naming it, held or not (stated here apart from `need`, which the table
+/// above reads its expectation from); where the record publishes none, it is not read.
+#[test]
+fn round_two_a_moved_ground_s_published_record_is_required() {
+    for held in [false, true] {
+        let mut s = support("one-way", UP, State::Active, 0.25, Some(5.0));
+        s.ground = Read::One(0.25);
+        s.relative = if held { Read::Absent } else { Read::One(0.0) };
+        if held {
+            s.component = Read::Absent;
+        }
+        (s.ground_published, s.published_ground) = (true, Read::One(0.25));
+        assert_eq!(laws(&Case { held, ..case(vec![s.clone()]) }), Vec::<Law>::new(), "held {held}");
+        s.published_ground = Read::Absent;
+        let named = check(&Case { held, ..case(vec![s.clone()]) }).iter().any(|f| f.quantity == Quantity::Fact(Fact::PublishedGround));
+        assert!(named, "held {held}");
+        s.ground_published = false;
+        assert_eq!(laws(&Case { held, ..case(vec![s]) }), Vec::<Law>::new(), "held {held}, no ground evidence");
+        // A published ground motion where the model enters none states a motion the
+        // model does not have.
+        let mut s = support("one-way", UP, State::Active, 0.0, Some(5.0));
+        if held {
+            s.component = Read::Absent;
+        }
+        (s.ground_published, s.published_ground) = (true, Read::One(0.25));
+        let found = check(&Case { held, ..case(vec![s]) });
+        assert!(found.iter().any(|f| f.law == Law::DisplacementRowsDisagree && f.quantity == Quantity::Fact(Fact::PublishedGround)), "held {held}: {found:?}");
+    }
+}
