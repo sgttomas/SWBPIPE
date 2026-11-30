@@ -57,6 +57,11 @@ code_paths:
 - core/solver/nonlinear_integration/src/shared_dof_tests.rs
 - core/product_physics/tests/shared_dof_supports_references.rs
 - core/product_physics/tests/shared_dof_supports_family.rs
+- core/product_physics/tests/shared_dof_soundness.rs
+- core/product_physics/tests/shared_dof_convention.rs
+- core/product_physics/tests/shared_dof_walk.rs
+- core/product_physics/tests/shared_dof_lines.rs
+- core/product_physics/tests/fixtures/shared_dof_walk/**
 - tests/test_shared_dof_lone_regression.py
 checks:
 - core/solver/nonlinear_supports/src/lib.rs
