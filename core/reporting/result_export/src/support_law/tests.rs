@@ -951,10 +951,14 @@ fn round_two_a_row_where_it_does_not_belong_is_a_finding() {
     // What a one-way support publishes belongs.
     let own = vec![row("s", RowKind::State, uy, 1.0), row("s", RowKind::Displacement, uy, 0.0), row("s", RowKind::Reaction, uy, 5.0), row("s", RowKind::Component, uy, 5.0), row("s", RowKind::Component, Some(Dof::Ux), 0.0)];
     assert_eq!(with_rows(stop.clone(), own), Vec::<Law>::new());
-    // A force on an axis it does not have, beyond the force tolerance; at it, none.
+    // A force on an axis it does not have is exactly zero (a structural zero, Agent 0,
+    // round two): +0 and -0 belong; the smallest force, even inside the force
+    // tolerance, does not.
     assert_eq!(with_rows(stop.clone(), vec![row("s", RowKind::Component, Some(Dof::Ux), 2.0 * TOL_F)]), [Law::RowOutOfPlace]);
     assert_eq!(with_rows(stop.clone(), vec![row("s", RowKind::Component, Some(Dof::Rz), -1.0)]), [Law::RowOutOfPlace]);
-    assert_eq!(with_rows(stop.clone(), vec![row("s", RowKind::Component, Some(Dof::Ux), TOL_F)]), Vec::<Law>::new());
+    assert_eq!(with_rows(stop.clone(), vec![row("s", RowKind::Component, Some(Dof::Ux), TOL_F)]), [Law::RowOutOfPlace]);
+    assert_eq!(with_rows(stop.clone(), vec![row("s", RowKind::Component, Some(Dof::Ux), 5e-324)]), [Law::RowOutOfPlace]);
+    assert_eq!(with_rows(stop.clone(), vec![row("s", RowKind::Component, Some(Dof::Ux), -0.0)]), Vec::<Law>::new());
     assert_eq!(with_rows(stop.clone(), vec![row("s", RowKind::Component, Some(Dof::Ux), f64::NAN)]), [Law::RowOutOfPlace]);
     assert_eq!(with_rows(stop.clone(), vec![row("s", RowKind::Component, None, 0.0)]), [Law::RowOutOfPlace]);
     // An axis its own record restrains rigidly carries that restraint's force.

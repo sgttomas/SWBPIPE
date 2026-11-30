@@ -64,8 +64,8 @@
 //! relative row only where the case moves its ground; an entered normal row only
 //! for friction with an entered normal, a derived one only for friction with a
 //! derived normal; and action components only at its own DOF and the DOFs its
-//! record restrains, any other component being no force within the force
-//! tolerance. A row that does not belong, or that names no nonlinear support of
+//! record restrains, any other component being exactly no force (a structural
+//! zero has no rounding, so no tolerance is taken). A row that does not belong, or that names no nonlinear support of
 //! the case, is a finding ([`Law::RowOutOfPlace`]).
 //!
 //! **The node total** ([`NodeTotal`]) is the total reaction of the degree of
@@ -869,10 +869,10 @@ pub struct Row<'a> {
 }
 
 /// Whether support `s` publishes such a row (module docs, "Where a row
-/// belongs"): the one statement of what each kind can publish. `tolerance` is
-/// the support's force tolerance: a component on an axis the support neither
-/// acts on nor restrains belongs only as no force.
-pub fn belongs(s: &Support<'_>, row: &Row<'_>, tolerance: f64) -> bool {
+/// belongs"): the one statement of what each kind can publish. A component on
+/// an axis the support neither acts on nor restrains belongs only as exactly no
+/// force (+0 or -0): it is a structural zero, which carries no rounding.
+pub fn belongs(s: &Support<'_>, row: &Row<'_>) -> bool {
     let at_dof = row.dof == Some(s.dof);
     match row.kind {
         RowKind::State | RowKind::Displacement => at_dof,
@@ -884,7 +884,7 @@ pub fn belongs(s: &Support<'_>, row: &Row<'_>, tolerance: f64) -> bool {
         RowKind::Component => match row.dof {
             Some(axis) if axis == s.dof => !s.withheld,
             Some(axis) if s.restrains.contains(&axis) => true,
-            Some(_) => row.value.abs() <= tolerance,
+            Some(_) => row.value == 0.0,
             None => false,
         },
     }
@@ -1510,10 +1510,9 @@ pub fn check<'a>(case: &Case<'a>) -> Vec<Finding<'a>> {
         match case.supports.iter().zip(&judged).find(|(s, _)| s.id == row.support) {
             None => out.push(Finding { law: Law::RowOutOfPlace, subject: Subject::Named { id: row.support }, state: None, quantity, published: row.value, bound: Bound::Codes("a nonlinear support's row"), tolerance: 0.0, unit: Unit::Code }),
             Some((s, j)) => {
-                let tf = tolerance(&scale, Fact::Component, s.dof, false, None);
-                if !belongs(s, row, tf) {
+                if !belongs(s, row) {
                     let state = j.as_ref().map(|j| j.state);
-                    out.push(Finding { law: Law::RowOutOfPlace, subject: Subject::Support { id: s.id, kind: s.kind, dof: s.dof, node: s.node }, state, quantity, published: row.value, bound: Bound::Codes("a row its kind publishes"), tolerance: tf, unit: Unit::Code });
+                    out.push(Finding { law: Law::RowOutOfPlace, subject: Subject::Support { id: s.id, kind: s.kind, dof: s.dof, node: s.node }, state, quantity, published: row.value, bound: Bound::Codes("a row its kind publishes"), tolerance: 0.0, unit: Unit::Code });
                 }
             }
         }
