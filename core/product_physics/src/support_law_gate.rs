@@ -356,11 +356,14 @@ pub(crate) fn gate(formed: &Formed<'_>) -> Option<Diagnostic> {
 /// asserts it is off there). [`with_alteration`] runs a document solve with
 /// `alter` applied, in every case, to the rows the gate judges (each nonlinear
 /// support's state, displacement, relative displacement, final reaction and
-/// normal rows, and the support action components on the exact route; the flag
-/// says whether the solve is a held-status solve) and to the
-/// reaction vector its node totals come from, before the gate reads them. The
-/// published rows are the product's own; a case the gate refuses publishes
-/// nothing, exactly as in an unaltered solve.
+/// normal rows, the nodal displacements, and every support action component, on
+/// the pressure-free route those of its support vectors; the flag says whether
+/// the solve is a held-status solve) and to the reaction vector its node totals
+/// come from, before the gate reads them. A support's force stands in each of
+/// those rows of it and in the node total; to show a law of that force, alter
+/// them all, since rows that disagree are refused first. The published rows are
+/// the product's own; a case the gate refuses publishes nothing, exactly as in an
+/// unaltered solve.
 #[cfg(feature = "support-law-probe")]
 pub mod probe {
     pub use super::GateCall;
