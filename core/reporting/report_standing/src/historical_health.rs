@@ -9,10 +9,11 @@
 //! reader verdict or output admission; it reads the published envelope only.
 //!
 //! - The state follows `numerical_quality.cases[].solve_quality` (§3).
-//! - The conditioning figure is read from the integrity diagnostic's
+//! - The conditioning estimate (rcond) is read from the integrity diagnostic's
 //!   `StructuralReport` text under the exact parse contract of §2.6, for linear
-//!   cases only (§2 decision 4); any clause that fails leaves the figure absent
-//!   and the state unchanged.
+//!   cases only (§2 decision 4); any clause that fails leaves the estimate absent
+//!   and the state unchanged. No figure is formed from it here: the desktop
+//!   prints the figure from rcond by exact comparisons.
 //! - Causes are emitted only where their evidence is present (§3). Evidence
 //!   records appended to the integrity message are recognized only at their
 //!   fixed positions after the base message, never by searching text that

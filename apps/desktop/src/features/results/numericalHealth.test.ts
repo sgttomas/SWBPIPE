@@ -4,9 +4,13 @@
 // wording, the output sentence, the chip/rail hold predicate, the figure's format and
 // the fail-closed reading.
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { loadedWasmEngine, type WasmOperationEngine } from "../../services/wasmEngine/loadWasmEngine";
 import { readerSourceText } from "./resultReader";
 import {
+  CONDITIONING_FIGURE_MAX_COMPARISONS,
+  conditioningFigureComparisons,
   formatConditioningFigure,
   headerBadge,
   numericalHealthHold,
@@ -354,6 +358,39 @@ describe("formatConditioningFigure", () => {
   it("refuses rcond = 0, where the figure is unbounded, and any rcond outside 0 < rcond <= 1", () => {
     for (const rcond of [0, -0, -1e-5, 1 + 2 ** -52, 2, Number.POSITIVE_INFINITY, Number.NaN]) {
       expect(() => formatConditioningFigure(rcond), String(rcond)).toThrow(RangeError);
+    }
+  });
+  it("calls no logarithm or power on a Number: only integer comparisons decide the figure", () => {
+    const source = readFileSync(resolve(__dirname, "numericalHealth.ts"), "utf8");
+    const code = source
+      .slice(source.indexOf("function exactBinary"), source.indexOf("export const CONDITIONING_FIGURE_MAX_COMPARISONS"))
+      .replace(/\/\*[\s\S]*?\*\//g, "")
+      .replace(/\/\/.*$/gm, "");
+    expect(code).toContain("export function formatConditioningFigure");
+    expect(code).not.toMatch(/\bMath\b/);
+    expect(code).not.toMatch(/\blog(?:10|2|1p)?\s*\(/);
+    expect(code).not.toMatch(/\bpow\s*\(/);
+    // `**` only on BigInt operands.
+    expect(code.match(/[^\s=]+\s*\*\*\s*[^\s;]+/g)).toEqual(["m ** BigInt(q)", "10n ** BigInt(k)"]);
+  });
+  it("completes the worst cases by construction within the stated bound and time", () => {
+    // The least subnormal (bits 0000000000000001; d = 323.306…, the largest d and the longest
+    // integers), the largest double below 1 (d = 4.8e-17) and a value in the two-decimal band
+    // (d = 7.8, where the integers are rcond^200: the slowest call). Measured on macOS: about
+    // 0.06 ms, 0.001 ms and 0.2 ms a call; the bound stated here, 5 ms a call, leaves room for a
+    // slow runner.
+    const cases = [
+      [Number.MIN_VALUE, "323.3", CONDITIONING_FIGURE_MAX_COMPARISONS.outsideBand],
+      [1 - 2 ** -53, "below 0.1", 1],
+      [1.5848931924611143e-8, "7.80", CONDITIONING_FIGURE_MAX_COMPARISONS.inBand]
+    ] as const;
+    for (const [rcond, printed, bound] of cases) {
+      expect(formatConditioningFigure(rcond)).toBe(printed);
+      expect(conditioningFigureComparisons(rcond)).toBeLessThanOrEqual(bound);
+      const calls = 200;
+      const t0 = performance.now();
+      for (let i = 0; i < calls; i++) formatConditioningFigure(rcond);
+      expect((performance.now() - t0) / calls, String(rcond)).toBeLessThan(5);
     }
   });
 });

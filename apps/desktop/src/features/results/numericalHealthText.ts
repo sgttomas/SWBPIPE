@@ -1,7 +1,8 @@
 /** Every user-visible literal of the numerical health indicator (DEL-07-05 Design
  * `numerical-health-indicator.md` §3-§5), kept in this one module; values in braces in the
  * design are the parameters here. Nothing here reads a result or decides a state: the states,
- * the conditioning figure and the verdict-only flag come from the Rust `numerical_health_json`.
+ * the conditioning estimate (rcond) and the verdict-only flag come from the Rust
+ * `numerical_health_json`; the printed figure is formed from rcond in `numericalHealth.ts`.
  * The solver's `checks_passed` state is worded as what its checks found ("solver checks found no
  * problem"), not as a pass of an integrity check. */
 

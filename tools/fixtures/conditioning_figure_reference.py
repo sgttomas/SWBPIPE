@@ -14,10 +14,12 @@ of a rounding boundary (none does: an exact tie needs 5^k to divide 1).
 
 Rows (one per line, the rcond's binary64 bits in hex, a tab, the printed figure):
 - rcond = 1;
-- every rounding boundary b of the display over the whole range of binary64 rcond
-  (d up to 323.3): 0.05, each x.x5 outside [7.7, 7.9], 7.7, 7.9 and each x.xx5
-  inside; for each, the binary64 nearest 10^-b and its neighbours one unit in the
-  last place either side;
+- every rounding boundary b of the display: 0.05, each x.x5 outside [7.7, 7.9],
+  7.7, 7.9 and each x.xx5 inside, requested up to 324.25; for each, the binary64
+  nearest 10^-b and its neighbours one unit in the last place either side (rows
+  outside 0 < rcond <= 1 dropped). The largest d of any binary64 rcond is
+  323.306... (the least subnormal), so the boundaries a value can reach on either
+  side end at 323.25;
 - RANDOM rcond with uniformly drawn binary64 bits in (0, 1) (subnormals included),
   from SEED.
 The seed is fixed, so ``--check`` reports whether the committed file is current.
@@ -110,14 +112,16 @@ def rows():
             values.add(v)
             drawn += 1
     ordered = sorted(values, reverse=True)
-    return [f"{bits(v)}\t{printed(v, bounds)}" for v in ordered], len(bounds)
+    reachable = [b for b in bounds if b <= top - 1]
+    return [f"{bits(v)}\t{printed(v, bounds)}" for v in ordered], (len(bounds), max(bounds), len(reachable), max(reachable))
 
 
 def main():
     mode = sys.argv[1] if len(sys.argv) > 1 else "--check"
-    lines, nbounds = rows()
+    lines, (requested, last, reachable, last_reachable) = rows()
     text = "".join(line + "\n" for line in lines)
-    print(f"{len(lines)} rows, {nbounds} boundaries, {RANDOM} random (seed {SEED}), precision {PRECISION}")
+    print(f"{len(lines)} rows; {requested} boundaries requested (up to {last}), {reachable} reachable by a binary64 "
+          f"rcond (up to {last_reachable}); {RANDOM} random (seed {SEED}); precision {PRECISION}")
     if mode == "--write":
         OUT.write_text(text)
     elif mode == "--check":
