@@ -372,12 +372,23 @@ const CAUSE_KINDS: [&str; 8] = [
 ];
 
 /// The parts of `numericalHealthView` the tables read: whether rows carry
-/// badges (the generic route) and each case's and admitted combination's state.
+/// badges (the generic route), each case's and admitted combination's state, and
+/// each admitted combination's load cases.
 #[derive(Debug)]
 pub(crate) struct HealthView {
     row_badges: bool,
     cases: HashMap<String, &'static str>,
     combinations: HashMap<String, &'static str>,
+    combination_cases: HashMap<String, Vec<String>>,
+}
+
+impl HealthView {
+    /// Whether the reader's case check accepts a case's record (`reader_verdict.rs`
+    /// `ordinary_case_eligible`; `numericalHealth.ts` `recordAccepted`): it accepts
+    /// no case whose state is not checks passed.
+    fn record_accepted(&self, case_id: &str) -> bool {
+        self.cases.get(case_id) == Some(&"checks_passed")
+    }
 }
 
 /// `ResultOverlayStanding`: the reader's numerical standing of the result and
@@ -459,6 +470,7 @@ pub(crate) fn health_view(value: &Value) -> Option<HealthView> {
         }
     }
     let mut combinations = HashMap::new();
+    let mut combination_cases = HashMap::new();
     let mut ids = HashSet::new();
     for combination in field(o, "combinations")?.as_array()? {
         let m = combination.as_object()?;
@@ -467,7 +479,7 @@ pub(crate) fn health_view(value: &Value) -> Option<HealthView> {
             Value::Null => None,
             other => Some(state(Some(other))?),
         };
-        field(m, "cases")?.as_array()?.iter().try_for_each(|c| nonempty(Some(c)).map(drop))?;
+        let members = field(m, "cases")?.as_array()?.iter().map(|c| nonempty(Some(c)).map(str::to_string)).collect::<Option<Vec<_>>>()?;
         let withheld = field(m, "withheld")?.as_bool()?;
         if !ids.insert(id.to_string()) {
             return None;
@@ -475,9 +487,10 @@ pub(crate) fn health_view(value: &Value) -> Option<HealthView> {
         // A withheld combination, or one with no state, gets no view entry.
         if let (false, Some(s)) = (withheld, s) {
             combinations.insert(id.to_string(), s);
+            combination_cases.insert(id.to_string(), members);
         }
     }
-    (route == "generic" || route == "pressure_source").then(|| HealthView { row_badges: route == "generic", cases, combinations })
+    (route == "generic" || route == "pressure_source").then(|| HealthView { row_badges: route == "generic", cases, combinations, combination_cases })
 }
 
 /// `rowHealthState(health, { basis_ref })`.
@@ -516,8 +529,18 @@ const SUMMARY_RESULT_ELIGIBLE: &str =
 /// combination.
 const SUMMARY_RESULT_ELIGIBLE_NOT_RECOVERED: &str = "Result standing: numerically eligible.";
 const SUMMARY_RESULT_ELIGIBLE_SHORT: &str = "result numerically eligible";
-/// The reader's finding that the document's aggregate numerical quality contradicts its cases.
-const AGGREGATE_CONTRADICTION_FINDING: &str = "NUMERICAL_AGGREGATE_CONTRADICTION";
+/// The two reader findings a result's cases can account for (DEL-07-05 REQ-023,
+/// `numericalHealth.ts`); every other finding is of the whole result.
+const NOT_QUALIFIED_FINDING: &str = "NUMERICAL_INTEGRITY_NOT_QUALIFIED";
+const CASE_EVIDENCE_INCOMPLETE_FINDING: &str = "NUMERICAL_CASE_EVIDENCE_INCOMPLETE";
+/// The findings a reading made without a model raises of itself (a restored run;
+/// `numericalHealth.ts` `READING_WITHOUT_MODEL_FINDINGS`): the reading's, not the
+/// result's. Written once here, and held by `numericalReadingCorpus.test.ts` and
+/// `core/model_operations/operation_applier/tests/numerical_reading_corpus.rs`: every
+/// committed result document on the ordinary routes read without a model raises
+/// exactly these beyond what it raises read with its model.
+pub(crate) const READING_WITHOUT_MODEL_FINDINGS: [&str; 2] = ["REQUESTED_NUMERICAL_BASIS_UNAVAILABLE", "NUMERICAL_CASE_COVERAGE_INCOMPLETE"];
+const SUMMARY_RECORD_NOT_ELIGIBLE_SHORT: &str = "record not numerically eligible";
 /// `integrityStatus.ts` `SOURCE_RECOVERY_METHOD`.
 const SOURCE_RECOVERY_METHOD: &str = "retained_source_blocks_exact_v1";
 const SUMMARY_RESULT_NOT_ELIGIBLE_SHORT: &str = "result not numerically eligible";
@@ -553,12 +576,46 @@ pub(crate) fn recovered_case_ids(source: &Value) -> HashSet<String> {
         .collect()
 }
 
-/// `summaryStanding(standing, basis)`: the case's own health on the ordinary
-/// routes (a combination's, or not assessed where the health gives none); the
-/// result's standing and findings on the pressure-source route (that the values
-/// are the producer's recovery only of a load case in `recovered`), and on an
-/// ordinary route where the reader's aggregate contradiction is why the result
-/// is not eligible; unavailable with no health view.
+/// `numericalHealthView`'s `wholeResult` (DEL-07-05 REQ-023): on the ordinary route,
+/// the result is not eligible and the reader finds against it what its cases'
+/// own states and records do not account for. NUMERICAL_INTEGRITY_NOT_QUALIFIED is
+/// accounted for only where some case is not checks passed or has a rejected
+/// record, NUMERICAL_CASE_EVIDENCE_INCOMPLETE only where some case's record is
+/// rejected; every other finding is of the whole result. (Why a document cannot
+/// carry either of the two otherwise: `numericalHealth.ts` `unaccountedFindings`.)
+/// `standing.findings` are the result's: a restored run's reading's own are
+/// already taken out (`result_summary.rs`).
+fn whole_result(standing: &Standing, health: &HealthView) -> bool {
+    if !health.row_badges || standing.eligible {
+        return false;
+    }
+    let any_rejected = health.cases.keys().any(|id| !health.record_accepted(id));
+    let any_not_passed = health.cases.values().any(|s| *s != "checks_passed");
+    standing.findings.iter().any(|f| {
+        !((f == NOT_QUALIFIED_FINDING && (any_not_passed || any_rejected)) || (f == CASE_EVIDENCE_INCOMPLETE_FINDING && any_rejected))
+    })
+}
+
+/// A case whose own record the reader does not find eligible (`summaryStanding.ts`
+/// `caseRecordNotEligibleText`).
+fn record_not_eligible() -> SummaryStanding {
+    summary_standing_of(
+        "case_health",
+        Some("not_eligible"),
+        false,
+        format!("Numerical standing: this case's record is not numerically eligible ({CASE_EVIDENCE_INCOMPLETE_FINDING})."),
+        SUMMARY_RECORD_NOT_ELIGIBLE_SHORT,
+    )
+}
+
+/// `summaryStanding(standing, basis)`: the case's stated health on the ordinary
+/// routes (`statedCase`, REQ-023: its own state, a combination's, or not assessed
+/// where the health gives none; "not numerically eligible" where the reader's case
+/// check rejects its record, a combination's taken from any of its load cases); the
+/// result's standing and findings on the pressure-source route (that the values are
+/// the producer's recovery only of a load case in `recovered`), and on an ordinary
+/// route where a finding of the whole result is why the result is not eligible
+/// (`whole_result`); unavailable with no health view.
 pub(crate) fn summary_standing(standing: Option<&Standing>, basis: Option<&Value>, recovered: &HashSet<String>) -> SummaryStanding {
     let Some((standing, health)) = standing.and_then(|s| s.health.as_ref().map(|h| (s, h))) else {
         return summary_standing_of("unavailable", None, false, SUMMARY_STANDING_UNAVAILABLE.into(), SUMMARY_STANDING_UNAVAILABLE_SHORT);
@@ -575,17 +632,23 @@ pub(crate) fn summary_standing(standing: Option<&Standing>, basis: Option<&Value
         let text = if is_recovered { SUMMARY_RESULT_ELIGIBLE } else { SUMMARY_RESULT_ELIGIBLE_NOT_RECOVERED };
         return summary_standing_of("result_standing", None, true, text.into(), SUMMARY_RESULT_ELIGIBLE_SHORT);
     }
-    // The reader's own finding, not a case's state, is why the result is not eligible.
-    if !standing.eligible && standing.findings.iter().any(|f| f == AGGREGATE_CONTRADICTION_FINDING) {
+    // REQ-023: a finding of the whole result is why the result is not eligible; every value carries it.
+    if whole_result(standing, health) {
         return not_eligible();
     }
     let id = basis.and_then(|b| str_of(b.get("ref_id")));
     match basis.and_then(|b| str_of(b.get("ref_type"))) {
-        Some("combination") => match id.and_then(|id| health.combinations.get(id).copied()) {
-            Some(state) => summary_state_standing(state),
+        Some("combination") => match id.and_then(|id| health.combinations.get(id).copied().map(|s| (id, s))) {
+            // A combination takes "not numerically eligible" from any of its load cases.
+            Some((id, "checks_passed")) if health.combination_cases.get(id).is_some_and(|cases| cases.iter().any(|c| health.cases.get(c) == Some(&"checks_passed") && !health.record_accepted(c))) => record_not_eligible(),
+            Some((_, state)) => summary_state_standing(state),
             None => summary_standing_of("case_health", Some("not_assessed"), false, SUMMARY_COMBINATION_NOT_ASSESSED.into(), SUMMARY_COMBINATION_NOT_ASSESSED_SHORT),
         },
-        Some("load_case") => summary_state_standing(id.and_then(|id| health.cases.get(id).copied()).unwrap_or("not_assessed")),
+        Some("load_case") => match id.and_then(|id| health.cases.get(id).copied().map(|s| (id, s))) {
+            Some((id, "checks_passed")) if !health.record_accepted(id) => record_not_eligible(),
+            Some((_, state)) => summary_state_standing(state),
+            None => summary_state_standing("not_assessed"),
+        },
         _ => summary_state_standing("not_assessed"),
     }
 }

@@ -72,7 +72,7 @@ describe("the native results line takes the gated health's state", () => {
     expect(standing).not.toContain("no problem");
   });
 
-  it("a solved document whose status is sensitive while every case passed reads sensitive on the line and the header; each case keeps its own", async () => {
+  it("a solved document whose status is sensitive while every case passed reads sensitive on the line and the header; each case states the result's findings", async () => {
     const source = json<MechanicsResult>(DEMO_RESULT);
     source.numerical_quality = { ...source.numerical_quality!, status: "sensitive" };
     const standing = await shownNatively(json<PreviewModel>(DEMO_MODEL), source);
@@ -80,7 +80,9 @@ describe("the native results line takes the gated health's state", () => {
     expect(screen.getByTestId("numerical-health-header").textContent).toBe("Numerical health: sensitive");
     const caseBadges = screen.getAllByTestId(/^numerical-health-case-badge-/);
     expect(caseBadges.length).toBeGreaterThan(0);
-    for (const badge of caseBadges) expect(badge.textContent).toBe("Numerical health: solver checks found no problem");
+    // REQ-023: the reader's aggregate contradiction is a finding of the whole result (the reopened run's
+    // reading's own findings are not stated), so no case reads as a pass.
+    for (const badge of caseBadges) expect(badge.textContent).toBe("Numerical health: not numerically eligible (NUMERICAL_INTEGRITY_NOT_QUALIFIED, NUMERICAL_AGGREGATE_CONTRADICTION)");
   });
 
   it("with no indicator, the line that stands in its place carries the boundary sentence once", async () => {

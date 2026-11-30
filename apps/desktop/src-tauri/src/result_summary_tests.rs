@@ -1086,3 +1086,95 @@ fn a_refused_confirmations_read_leaves_the_plain_read_and_the_job() {
     registry.dispose_result(&job).unwrap();
     assert_eq!(registry.pool().reserved_total(), 0);
 }
+
+/// DEL-07-05 REQ-023, the one rule on the native store: S's tables state a case as one whose
+/// solver checks found no problem only where the reader (read natively, as the host does,
+/// `reader_dispatch_json`) finds nothing against the result its cases do not account for. The
+/// given case is reader E's: the committed demo result with only its aggregate status set to
+/// sensitive (C1; the reader finds NUMERICAL_INTEGRITY_NOT_QUALIFIED and
+/// NUMERICAL_AGGREGATE_CONTRADICTION). Read with its model, and reopened (no model, its
+/// reading's own findings taken out, `withoutModel`), every stated standing is the result's;
+/// the unaltered demo reopened keeps its pass; read with a model naming one more case, the
+/// coverage finding is the result's and no case reads as a pass.
+mod health_one_rule {
+    use super::*;
+
+    const PASS: &str = "solver checks found no problem";
+
+    fn c1_text() -> String {
+        let mut source: Value = serde_json::from_str(&read_text(DEMO)).unwrap();
+        source["numerical_quality"]["status"] = json!("sensitive");
+        serde_json::to_string(&source).unwrap()
+    }
+    /// The reader's standing, read natively with `model` (none: "null"), as `{eligible, findings}`.
+    fn native_standing(source: &str, model: &str) -> Value {
+        let model = (model != "null").then_some(model);
+        let dispatched: Value = serde_json::from_str(&open_pipe_stress_operation_applier::reader_dispatch_json(source, model, None).unwrap()).unwrap();
+        json!({"eligible": dispatched["standing"]["eligible"], "findings": dispatched["standing"]["findings"]})
+    }
+    /// S's tables, read through the command on a retained job with `standing`.
+    fn tables(source: &str, model: &str, standing: Value) -> Value {
+        let host = ScriptedHost::normal();
+        let (registry, gate) = gated(&host);
+        let job = retained(&registry, &gate, source);
+        let header = decode(&read_summary(&registry, &args(&job, model, standing)).unwrap()).unwrap().header;
+        registry.dispose_result(&job).unwrap();
+        header["tables"].clone()
+    }
+    const ROWS: [&str; 4] = [
+        "result:nonlinear-support:support-NL-130-FRIC:state-code",
+        "result:nonlinear-support:support-NL-140:state-code",
+        "result:loadcase:load-L-200:nonlinear-support:support-NL-130-FRIC:state-code",
+        "result:loadcase:load-L-200:nonlinear-support:support-NL-140:state-code",
+    ];
+    fn row_standings(tables: &Value) -> Vec<Value> {
+        ROWS.iter().map(|id| tables["support_state_row_standings"][id].clone()).collect()
+    }
+
+    #[test]
+    fn reader_e_document_states_the_result_standing_on_every_table() {
+        let (c1, model) = (c1_text(), read_text(DEMO_MODEL));
+        let words = "Result standing: not numerically eligible (NUMERICAL_INTEGRITY_NOT_QUALIFIED, NUMERICAL_AGGREGATE_CONTRADICTION).";
+        let standing = native_standing(&c1, &model);
+        assert_eq!(standing, json!({"eligible": false, "findings": ["NUMERICAL_INTEGRITY_NOT_QUALIFIED", "NUMERICAL_AGGREGATE_CONTRADICTION"]}));
+        let with_model = tables(&c1, &model, standing);
+        assert!(!with_model.to_string().contains(PASS), "{with_model}");
+        assert!(with_model["displacement_extremes"].to_string().contains(words));
+        assert!(with_model["support_load_summaries"].to_string().contains(words));
+        assert_eq!(row_standings(&with_model), vec![json!(words); 4]);
+        // Reopened: read without a model; its reading's own findings are the reading's.
+        let mut reopened = native_standing(&c1, "null");
+        assert_eq!(reopened["findings"], json!(["NUMERICAL_INTEGRITY_NOT_QUALIFIED", "REQUESTED_NUMERICAL_BASIS_UNAVAILABLE", "NUMERICAL_CASE_COVERAGE_INCOMPLETE", "NUMERICAL_AGGREGATE_CONTRADICTION"]));
+        reopened["withoutModel"] = json!(true);
+        let without_model = tables(&c1, "null", reopened);
+        assert!(!without_model.to_string().contains(PASS), "{without_model}");
+        assert_eq!(row_standings(&without_model), vec![json!(words); 4]);
+    }
+
+    #[test]
+    fn a_reading_without_a_model_is_the_calls_and_one_with_a_model_is_the_results() {
+        let (demo, model) = (read_text(DEMO), read_text(DEMO_MODEL));
+        // The unaltered demo reopened: its reading's own findings raise no standing of the result.
+        let mut reopened = native_standing(&demo, "null");
+        assert_eq!(reopened["findings"], json!(["REQUESTED_NUMERICAL_BASIS_UNAVAILABLE", "NUMERICAL_CASE_COVERAGE_INCOMPLETE"]));
+        reopened["withoutModel"] = json!(true);
+        let without_model = tables(&demo, "null", reopened.clone());
+        assert_eq!(row_standings(&without_model), vec![Value::Null; 4], "no row carries another standing");
+        assert!(!without_model.to_string().contains("not numerically eligible"), "{without_model}");
+        // The same findings, not marked as the reading's: of the result, every case carries them.
+        reopened["withoutModel"] = json!(false);
+        let unmarked = tables(&demo, "null", reopened);
+        assert!(!unmarked.to_string().contains(PASS), "{unmarked}");
+        // Read WITH a model that names one more case: the coverage finding is the result's.
+        let mut more: Value = serde_json::from_str(&model).unwrap();
+        let mut extra = more["load_cases"][0].clone();
+        extra["id"] = json!("load:L-999");
+        more["load_cases"].as_array_mut().unwrap().push(extra);
+        let more = serde_json::to_string(&more).unwrap();
+        let standing = native_standing(&demo, &more);
+        assert_eq!(standing, json!({"eligible": false, "findings": ["NUMERICAL_CASE_COVERAGE_INCOMPLETE"]}));
+        let with_more = tables(&demo, &more, standing);
+        assert!(!with_more.to_string().contains(PASS), "{with_more}");
+        assert_eq!(row_standings(&with_more), vec![json!("Result standing: not numerically eligible (NUMERICAL_CASE_COVERAGE_INCOMPLETE)."); 4]);
+    }
+}

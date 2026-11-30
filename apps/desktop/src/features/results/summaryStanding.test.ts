@@ -10,7 +10,7 @@ import { CSV_SOFTWARE_VERSION, CSV_UNIT_BASIS_DISPLAY_RULE } from "../result-exp
 import { numericField, readCsv, textField } from "../../test/csvRead";
 import { buildDisplacementExtremes, displacementExtremesView, FILTER_ALL } from "./displacementExtremes";
 import { displacementExtremesCsv } from "./displacementExtremesCsv";
-import { numericalHealthView, overlayMayShowRow, parseNumericalHealth, type ResultOverlayStanding } from "./numericalHealth";
+import { numericalHealthView, overlayMayShowRow, parseNumericalHealth, statedCaseOf, type ResultOverlayStanding } from "./numericalHealth";
 import { buildSupportLoadSummaries } from "./supportLoadSummary";
 import { supportLoadCsv } from "./supportLoadSummaryCsv";
 import {
@@ -205,11 +205,11 @@ describe("the displacement extremes CSV carries the standing the panel states", 
 
 describe("a results-table row's standing beside its badge", () => {
   it("is said once: by the badge where the badge says it, by the words elsewhere", () => {
-    expect(rowStandingWords("Numerical health: sensitive", "sensitive")).toBeNull();
+    expect(rowStandingWords("Numerical health: sensitive", statedCaseOf("sensitive"))).toBeNull();
     expect(rowStandingWords("Numerical health: not assessed (the numerical health gives this combination no state)", null)).toBe("Numerical health: not assessed (the numerical health gives this combination no state)");
     expect(rowStandingWords("Result standing: not numerically eligible (F).", null)).toBe("Result standing: not numerically eligible (F).");
-    expect(rowStandingWords("Result standing: not numerically eligible (NUMERICAL_AGGREGATE_CONTRADICTION).", "checks_passed")).toBe("Result standing: not numerically eligible (NUMERICAL_AGGREGATE_CONTRADICTION).");
-    expect(rowStandingWords("Result standing: not numerically eligible (NUMERICAL_AGGREGATE_CONTRADICTION).", "sensitive")).toBe("Result standing: not numerically eligible (NUMERICAL_AGGREGATE_CONTRADICTION).");
-    expect(rowStandingWords(undefined, "sensitive")).toBeNull();
+    expect(rowStandingWords("Result standing: not numerically eligible (NUMERICAL_AGGREGATE_CONTRADICTION).", statedCaseOf("checks_passed"))).toBe("Result standing: not numerically eligible (NUMERICAL_AGGREGATE_CONTRADICTION).");
+    expect(rowStandingWords("Result standing: not numerically eligible (NUMERICAL_AGGREGATE_CONTRADICTION).", statedCaseOf("sensitive"))).toBe("Result standing: not numerically eligible (NUMERICAL_AGGREGATE_CONTRADICTION).");
+    expect(rowStandingWords(undefined, statedCaseOf("sensitive"))).toBeNull();
   });
 });

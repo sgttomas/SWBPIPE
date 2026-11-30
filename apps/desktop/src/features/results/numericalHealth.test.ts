@@ -166,9 +166,9 @@ describe("numericalHealthView", () => {
       { combination_id: "C4", state: "sensitive", cases: ["LC1"], withheld: true }
     ]), { eligible: false, verdictHold: false })!;
     expect(view.combinations).toEqual([
-      { combinationId: "C1", state: "sensitive", badge: "red", text: "Inherited from its load cases: LC1: sensitive; LC2: solver checks found no problem." },
+      { combinationId: "C1", state: "sensitive", stated: "sensitive", passed: false, notEligibleFindings: null, badge: "red", words: "sensitive", text: "Inherited from its load cases: LC1: sensitive; LC2: solver checks found no problem." },
       // A case missing from numerical_quality reads "not assessed".
-      { combinationId: "C2", state: "not_assessed", badge: "grey", text: "Inherited from its load cases: LC2: solver checks found no problem; LC9: not assessed." },
+      { combinationId: "C2", state: "not_assessed", stated: "not_assessed", passed: false, notEligibleFindings: null, badge: "grey", words: "not assessed", text: "Inherited from its load cases: LC2: solver checks found no problem; LC9: not assessed." },
     ]);
     // Withheld combinations keep their existing finding: no badge and no detail of their own.
     expect(view.combinationState("C3")).toBeNull();

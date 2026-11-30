@@ -67,7 +67,7 @@ describe("the results line takes the gated health's state", () => {
 });
 
 describe("the results stage never reads better than the document's own status", () => {
-  it("a solved document whose status is sensitive while every case passed reads sensitive on the line and the header; each case keeps its own", () => {
+  it("a solved document whose status is sensitive while every case passed reads sensitive on the line and the header; each case states the result's findings", () => {
     const source = read<MechanicsResult>(DEMO.result), bound = read<PreviewModel>(DEMO.model);
     source.numerical_quality = { ...source.numerical_quality!, status: "sensitive" };
     expect(numericalResultStanding(source, bound).findings).toContain("NUMERICAL_AGGREGATE_CONTRADICTION");
@@ -77,7 +77,9 @@ describe("the results stage never reads better than the document's own status", 
     expect(screen.getByTestId("numerical-health-header").textContent).toBe("Numerical health: sensitive");
     const caseBadges = screen.getAllByTestId(/^numerical-health-case-badge-/);
     expect(caseBadges.length).toBeGreaterThan(0);
-    for (const badge of caseBadges) expect(badge.textContent).toBe("Numerical health: solver checks found no problem");
+    // REQ-023: the reader's aggregate contradiction is a finding of the whole result (read without a
+    // model here, its reading's own findings are not stated), so no case reads as a pass.
+    for (const badge of caseBadges) expect(badge.textContent).toBe("Numerical health: not numerically eligible (NUMERICAL_INTEGRITY_NOT_QUALIFIED, NUMERICAL_AGGREGATE_CONTRADICTION)");
   });
 });
 

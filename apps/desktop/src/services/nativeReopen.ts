@@ -206,7 +206,8 @@ export async function restoredNativeResult(restored: RestoredRun, readModel: unk
   const recordedVerdict = recordedTable ? restored.recorded_dispatch : null;
   const historicalStanding = restoredHistoricalStanding(verdict, recordedVerdict);
   // S's numerical health is read with the historical findings; S itself admits nothing (`eligible: false`).
-  const summaryStanding = historicalStanding ? { eligible: false, findings: historicalStanding.findings } : null;
+  // They were read without a model: the findings that reading raises of itself are the reading's (REQ-023).
+  const summaryStanding = historicalStanding ? { eligible: false, findings: historicalStanding.findings, readWithoutModel: true } : null;
   const knowledge = nonlinearSupportKnowledge(readModel);
   let summary: ResultSummary | null = null;
   if (knowledge === "nonlinear" && summaryStanding) {

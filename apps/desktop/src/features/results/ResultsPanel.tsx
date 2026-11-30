@@ -25,9 +25,9 @@ import type { AnalysisRunEnvelope, DesignKnowledge, MechanicsGap, MechanicsResul
 import { buildResultInterpretation, mechanicsGaps } from "./resultInterpretation";
 import type { EntityRef } from "../../types";
 import { numericalResultStanding, recordedResultStanding, reportStanding } from "./resultStanding";
-import { rowHealthCell, rowStandingWords } from "./summaryStanding";
-import { badgeOf, gatedState, locationText, numericalHealthView, readNumericalHealth, rowHealthState, type NumericalHealthBadge, type NumericalHealthLocation, type NumericalHealthView } from "./numericalHealth";
-import { BOUNDARY_SENTENCE, DETAIL_SECTION_LABEL, LOCATED_CAUSES_LABEL, NUMERICAL_HEALTH_STATE_TEXT, SHOW_SOLVER_DIAGNOSTIC } from "./numericalHealthText";
+import { rowHealthCell, rowStandingCell, rowStandingWords } from "./summaryStanding";
+import { gatedState, locationText, numericalHealthView, readNumericalHealth, rowStatedCase, type NumericalHealthBadge, type NumericalHealthLocation, type NumericalHealthView } from "./numericalHealth";
+import { BOUNDARY_SENTENCE, DETAIL_SECTION_LABEL, LOCATED_CAUSES_LABEL, SHOW_SOLVER_DIAGNOSTIC } from "./numericalHealthText";
 import { numericalHealthLead, ordinarySolveLead, recoveredCaseIds, supportStatesFor } from "./integrityStatus";
 import { SECTION_BASIS_HEADLINES, WITHHELD_SECTION_BASIS_HEADLINE } from "../report/exactReportSections";
 import { canSurfaceRevealNow } from "../workspace/surfaceReveal";
@@ -273,13 +273,13 @@ function FullResultsPanel({
   ].join("; ");
   const csvRows = async (items: MechanicsResult["results"]): Promise<ResultRowsCsvRow[]> => Promise.all(items.map(async (item) => {
     const quantity: DisplaySourceQuantity = { value: item.value, unit: item.unit, dimension_id: labels!.dimension(item) ?? "unknown" };
-    const state = rowHealthState(health, item);
+    const stated = rowStatedCase(health, item);
     return {
       id: item.id,
       category: labels!.category(item),
       label: (labelSource && resultRowLabel(item, labelSource, recordedTableRead)) || "",
-      health: rowHealthCell(state, kindFilter?.standings[item.id]),
-      standing: kindFilter?.standings[item.id] ?? "",
+      health: rowHealthCell(stated, kindFilter?.standings[item.id]),
+      standing: rowStandingCell(stated, kindFilter?.standings[item.id]),
       componentBody: item.component_body ? `reference section of component body ${item.component_body.component_ref}` : "",
       entity: item.entity_ref,
       caseLabel: rowCaseLabel(item),
@@ -562,7 +562,7 @@ function FullResultsPanel({
                           }}
                           tabIndex={0}
                         >
-                          <td className="result-id-cell"><BreakableRef text={item.id} /><small> {labels!.category(item)}</small>{labelSource && resultRowLabel(item, labelSource, recordedTableRead) ? <small data-testid={`result-row-label-${item.id}`}> {resultRowLabel(item, labelSource, recordedTableRead)}</small> : null}<RowHealthBadge health={health} item={item} />{rowStandingWords(kindFilter?.standings[item.id], rowHealthState(health, item)) ? <small data-testid={`result-row-standing-${item.id}`}> {kindFilter!.standings[item.id]}</small> : null}{item.component_body ? <small data-testid={`result-row-component-body-${item.id}`}> reference section of component body {item.component_body.component_ref}</small> : null}</td>
+                          <td className="result-id-cell"><BreakableRef text={item.id} /><small> {labels!.category(item)}</small>{labelSource && resultRowLabel(item, labelSource, recordedTableRead) ? <small data-testid={`result-row-label-${item.id}`}> {resultRowLabel(item, labelSource, recordedTableRead)}</small> : null}<RowHealthBadge health={health} item={item} />{rowStandingWords(kindFilter?.standings[item.id], rowStatedCase(health, item)) ? <small data-testid={`result-row-standing-${item.id}`}> {kindFilter!.standings[item.id]}</small> : null}{item.component_body ? <small data-testid={`result-row-component-body-${item.id}`}> reference section of component body {item.component_body.component_ref}</small> : null}</td>
                           <td className="result-entity-cell"><BreakableRef text={item.entity_ref} /></td>
                           <td className="result-case-cell" data-testid={`result-row-case-${item.id}`}><BreakableRef text={withTestCaseMark(rowCaseLabel(item), testMarks, item.basis_ref)} colons={false} /></td>
                           <td>{item.metadata?.location ?? "summary"}</td>
@@ -1043,13 +1043,14 @@ function kindLabel(kind: ResultFamilyFilter): string {
   return kind === "all" ? "All kinds" : RESULT_FAMILY_OPTIONS.find((option) => option.id === kind)?.label ?? kind;
 }
 
-/** A case's label with its numerical health where the table badges rows and the case has not
- * passed its checks, so a stepped-to case never reads as passed when it is not. */
+/** A case's label with its stated numerical health (`statedCase`, REQ-023) where the table badges
+ * rows and the case is not stated as one whose solver checks found no problem, so a stepped-to case
+ * never reads as passed when it is not. */
 function navigatorCaseText(item: NavigatorCase | null, health: NumericalHealthView | null, marks: ReadonlyMap<string, TestCaseMark> = new Map()): string {
   if (!item) return "All cases";
-  const state = item.basis ? rowHealthState(health, { basis_ref: item.basis }) : null;
+  const stated = item.basis ? rowStatedCase(health, { basis_ref: item.basis }) : null;
   const label = withTestCaseMark(item.label, marks, item.basis);
-  return state && state !== "checks_passed" ? `${label} (numerical health: ${NUMERICAL_HEALTH_STATE_TEXT[state]})` : label;
+  return stated && !stated.passed ? `${label} (numerical health: ${stated.words})` : label;
 }
 
 /** DEL-05-01 REQ-014: under the case selector, the chosen test case's mark in words; with every
@@ -1344,7 +1345,8 @@ export function standaloneNumericalHealth(result: MechanicsResult, recordedTable
     const reading = reportStanding(result, supportModel);
     return reading.readability.readable && reading.readability.solved ? reading.numerical_standing : null;
   });
-  return numericalHealthView(readNumericalHealth(result, findings), { eligible, verdictHold: false, supportStates, recoveredCases: recoveredCaseIds(result), documentStatus: result.numerical_quality?.status, findings: findings ?? [] });
+  // Read without a model: the findings this reading raises of itself are the reading's (REQ-023).
+  return numericalHealthView(readNumericalHealth(result, findings), { eligible, verdictHold: false, supportStates, recoveredCases: recoveredCaseIds(result), documentStatus: result.numerical_quality?.status, findings: findings ?? [], readWithoutModel: true });
 }
 /** The indicator only where its route agrees with the result's route; otherwise none
  * (today's text). */
@@ -1360,11 +1362,12 @@ export function NumericalHealthBadgeText({ badge, text, testId }: { badge: Numer
 
 export function RowHealthBadge({ health, item }: { health: NumericalHealthView | null; item: MechanicsResult["results"][number] }) {
   // No row badge on the pressure-source route: those rows' values are the producer's recovery.
-  // No mark on a row whose case the solver's checks found no problem with; a row whose case is
-  // sensitive, unresolved, failed or not assessed keeps its mark.
-  const state = rowHealthState(health, item);
-  if (!state || state === "checks_passed") return null;
-  return <small> <NumericalHealthBadgeText badge={badgeOf(state)} text={NUMERICAL_HEALTH_STATE_TEXT[state]} testId={`result-row-health-${item.id}`} /></small>;
+  // No mark on a row whose case is stated as one the solver's checks found no problem with; a row
+  // whose case is sensitive, unresolved, failed, not assessed or not numerically eligible keeps its
+  // mark (`statedCase`, REQ-023).
+  const stated = rowStatedCase(health, item);
+  if (!stated || stated.passed) return null;
+  return <small> <NumericalHealthBadgeText badge={stated.badge} text={stated.words} testId={`result-row-health-${item.id}`} /></small>;
 }
 
 export function NumericalHealthDetail({ health, resolveCauseLocation, onSelectCauseLocation, onShowDiagnostic }: {
@@ -1374,8 +1377,8 @@ export function NumericalHealthDetail({ health, resolveCauseLocation, onSelectCa
   onShowDiagnostic?: (diagnosticId: string) => void;
 }) {
   return (
-    // Collapsed when the solver reports checks passed for every load case; open otherwise.
-    <details className="result-detail-panel numerical-health-detail" aria-label={DETAIL_SECTION_LABEL} data-testid="numerical-health-detail" open={health.cases.some((c) => c.state !== "checks_passed") || health.cases.length === 0}>
+    // Collapsed when every load case is stated as one the solver's checks found no problem with; open otherwise.
+    <details className="result-detail-panel numerical-health-detail" aria-label={DETAIL_SECTION_LABEL} data-testid="numerical-health-detail" open={health.cases.some((c) => !c.passed) || health.cases.length === 0}>
       <summary>{DETAIL_SECTION_LABEL}</summary>
       {/* REQ-023: every use carries the boundary sentence, once, whatever the cases' states. */}
       <p data-testid="numerical-health-boundary">{BOUNDARY_SENTENCE}</p>
@@ -1411,7 +1414,7 @@ export function NumericalHealthDetail({ health, resolveCauseLocation, onSelectCa
       ))}
       {health.combinations.map((m) => (
         <article key={m.combinationId} data-testid={`numerical-health-combination-${m.combinationId}`}>
-          <h4>{m.combinationId} <NumericalHealthBadgeText badge={m.badge} text={NUMERICAL_HEALTH_STATE_TEXT[m.state]} testId={`numerical-health-combination-badge-${m.combinationId}`} /></h4>
+          <h4>{m.combinationId} <NumericalHealthBadgeText badge={m.badge} text={m.words} testId={`numerical-health-combination-badge-${m.combinationId}`} /></h4>
           <p>{m.text}</p>
         </article>
       ))}
