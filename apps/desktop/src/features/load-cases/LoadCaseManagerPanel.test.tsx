@@ -213,6 +213,23 @@ describe("LoadCaseManagerPanel load-case metadata Value: the control shows what 
     expect(lastIntent(queue).change).toMatchObject({ field_path: "status", before: "draft", after: "reviewed" });
   });
 
+  // Round two of #649 (reader C, finding 4): an option's text collapses runs of white space, so "draft  local" and
+  // "draft local" read the same while they queue different values.
+  it("gives two values that differ only in their spacing labels a person can tell apart", () => {
+    const model = inventedModel();
+    model.load_cases[0].status = "draft  local";
+    model.load_cases[1].status = "draft local";
+    const { queue } = mount(model, { type: "load", id: "load:dead" });
+    const label = (value: string) => [...(byId("load-manager-metadata-value") as HTMLSelectElement).options].find((option) => option.value === value)!.textContent;
+    expect(label("draft local")).toBe("draft local");
+    expect(label("draft  local")).toBe("draft␣␣local (spacing as stored)");
+    expect(byId("queue-load-metadata-intent")).toBeDisabled();
+    type("load-manager-metadata-value", "draft local");
+    expect((byId("load-manager-metadata-value") as HTMLSelectElement).selectedOptions[0].textContent).toBe("draft local");
+    fireEvent.click(byId("queue-load-metadata-intent"));
+    expect(lastIntent(queue).change).toMatchObject({ field_path: "status", before: "draft  local", after: "draft local" });
+  });
+
   it("does not offer a stored value with surrounding spaces, shown trimmed, as a change", () => {
     const model = inventedModel();
     model.load_cases[0].status = " draft ";

@@ -858,7 +858,7 @@ function LoadCaseManagerPanelForDocument({
               >
                 {metadataOptions.map((value) => (
                   <option key={value} value={value}>
-                    {value}
+                    {metadataOptionLabel(value)}
                   </option>
                 ))}
               </select>
@@ -1973,6 +1973,12 @@ function loadCaseDisplay(loadCase: LoadCase): string {
   return `${loadCase.id}; ${engineMetadataText(loadCase.label)}; ${engineMetadataText(loadCase.kind)}; ${engineMetadataText(loadCase.status)}; primitives=${
     loadCase.primitive_loads?.length ?? 0
   }`;
+}
+
+/** An option's text collapses runs of white space, so a value whose white space is not single spaces between words
+ * shows each white space character as ␣: two distinct values never read the same (round two of #649). */
+function metadataOptionLabel(value: string): string {
+  return value === value.trim().replace(/\s+/g, " ") ? value : `${value.replace(/\s/g, "␣")} (spacing as stored)`;
 }
 
 function loadMetadataOptions(model: PreviewModel, field: LoadMetadataField, currentValue: string): string[] {
