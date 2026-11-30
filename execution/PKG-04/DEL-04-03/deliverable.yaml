@@ -73,6 +73,9 @@ checks:
 - validation/references/skew_restraints/generators/skew_reference.py
 - core/product_physics/tests/w16_imposed_motion.rs
 - core/product_physics/src/w16_nonlinear_motion_tests.rs
+# REQ-013's refusal of a moved ground at a shared degree of freedom in a load state's boundary
+# motion on the exact route (LOAD_STATE_BOUNDARY_MOTION_COINCIDENT); the file is DEL-04-07's.
+- core/product_physics/src/rt_a3_s6_tests.rs
 - validation/references/w16_nonlinear_motion/generators/w16_nl_reference.py
 - validation/references/w16_nonlinear_motion_preload/generators/w16_nl_preload_reference.py
 - core/product_physics/tests/rt_a3_constant_effort_references.rs
