@@ -82,11 +82,19 @@ def isolated_env(ceiling: Path) -> dict[str, str]:
 
 def run_git(root: Path, *args: str, bound: bool = True) -> str:
     """One isolated git call on the repository at `root`, bound to it explicitly: `-C root`, and
-    once it exists `--git-dir root/.git --work-tree root`."""
+    once it exists `--git-dir root/.git --work-tree root`.
+
+    No call starts git's automatic maintenance (`maintenance.auto=false`, `gc.auto=0`). A commit
+    otherwise starts it detached, and it holds `.git/objects/maintenance.lock` for a moment after
+    the commit has returned: a snapshot of the other repository taken while its own fixture's
+    maintenance still held that lock differed from the next one, and the test failed with nothing
+    having reached across. A call that did reach another repository still shows there, in its
+    refs, its index and its objects."""
     binding = ["--git-dir", str(root / ".git"), "--work-tree", str(root)] if bound else []
     done = subprocess.run(["git", "--no-optional-locks", "-C", str(root), *binding,
                            "-c", "user.name=release-timing-test", "-c", "user.email=release-timing-test@invalid",
                            "-c", "commit.gpgsign=false", "-c", "init.defaultBranch=main", "-c", "core.hooksPath=/dev/null",
+                           "-c", "maintenance.auto=false", "-c", "gc.auto=0",
                            *args], capture_output=True, text=True, check=True, env=isolated_env(root.parent))
     return done.stdout.strip()
 
