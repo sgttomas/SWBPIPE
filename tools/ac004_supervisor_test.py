@@ -273,7 +273,7 @@ class Outcomes(Fixture):
         self.assertEqual((rc, t["outcome"], t["payload"]["signal"]), (128 + 9, "payload_failed", 9))
         self.assert_released_and_intact(t)
 
-    def test_payload_sees_all_four_locks_held_and_inherits_none(self):
+    def test_payload_sees_all_six_locks_held_and_inherits_none(self):
         names = list(ac.LOCK_NAMES)
         payload = self.script("fds.py", f"GUARD = {str(self.guard)!r}\nNAMES = {names!r}\n" + FD_REPORT + """
 pid = os.fork()
@@ -293,7 +293,7 @@ open(os.path.join(OUT, "payload"), "w").write(repr((held_lock_fds(), busy)))
 """)
         rc, t, _ = self.run_sup(payload)
         self.assertEqual(rc, 0, t)
-        self.assertEqual((self.out / "payload").read_text(), repr(([], [True] * 4)))
+        self.assertEqual((self.out / "payload").read_text(), repr(([], [True] * 6)))
         self.assertEqual((self.out / "grandchild").read_text(), "[]")
         self.assert_released_and_intact(t)
 
@@ -334,19 +334,19 @@ ac.Supervisor.verify_inodes = delayed_verify
         self.assert_released_and_intact(t)
 
     def test_queue_is_untimed_and_budget_starts_at_final_lock(self):
-        # slot 4 is held longer than the whole budget; the run still succeeds
-        hold = self.spawn(holder_cmd(str(self.guard / ac.LOCK_NAMES[3]), 3.0))
-        self.assertTrue(wait_for(lambda: probe_busy(str(self.guard / ac.LOCK_NAMES[3]))))
+        # slot 6, the final lock, is held longer than the whole budget; the run still succeeds
+        hold = self.spawn(holder_cmd(str(self.guard / ac.LOCK_NAMES[-1]), 3.0))
+        self.assertTrue(wait_for(lambda: probe_busy(str(self.guard / ac.LOCK_NAMES[-1]))))
         marker = self.out / "ran"
         sup = self.start(["sh", "-c", f": > {marker}"], budget="1.5", reserve="0.5")
         pending = self.guard / ac.PENDING_NAME
         # The marker is created with O_EXCL and then written, so wait for its content, not only its existence.
         self.assertTrue(wait_for(lambda: pending.exists() and pending.read_text() != ""))
         self.assertEqual(pending.read_text(), f"{sup.pid}\n", "pending names the live controller")
-        for name in ac.LOCK_NAMES[:3]:
+        for name in ac.LOCK_NAMES[:-1]:
             self.assertTrue(probe_busy(str(self.guard / name)), f"{name} held while queued")
         time.sleep(1.0)
-        self.assertFalse(marker.exists(), "no payload before all four locks")
+        self.assertFalse(marker.exists(), "no payload before all six locks")
         rc, t, _ = self.finish(sup)
         hold.wait(timeout=10)
         self.assertEqual((rc, t["outcome"]), (0, "success"))
@@ -354,7 +354,7 @@ ac.Supervisor.verify_inodes = delayed_verify
         self.assertGreater(t["queue_wait_s"], 1.5, "queue wait exceeded the budget without a timeout")
         self.assertLessEqual(t["armed_to_release_s"], 1.5)
         self.assertLessEqual(t["marks_from_armed_s"]["armed"], 0.0)
-        self.assertGreaterEqual(t["marks_from_armed_s"]["cargo_job.slot4.lock_acquired"], 0.0)
+        self.assertGreaterEqual(t["marks_from_armed_s"]["cargo_job.slot6.lock_acquired"], 0.0)
         self.assert_released_and_intact(t)
 
     def test_hang_is_bounded_through_release_and_contender_reacquires(self):
@@ -425,7 +425,7 @@ class LockfInterop(Fixture):
         started = self.out / "started"
         sup = self.start(["sh", "-c", f": > {started}; sleep 1"], budget="3", reserve="0.6")
         self.assertTrue(wait_for(started.exists))
-        self.assertEqual([probe_busy(str(self.guard / n)) for n in ac.LOCK_NAMES], [True] * 4)
+        self.assertEqual([probe_busy(str(self.guard / n)) for n in ac.LOCK_NAMES], [True] * 6)
         rc, t, _ = self.finish(sup)
         self.assertEqual(rc, 0)
         self.assert_released_and_intact(t)
@@ -649,6 +649,14 @@ class Refusals(Fixture):
         (self.guard / ac.LOCK_NAMES[2]).rmdir()
         os.symlink(self.guard / "foreign.txt", self.guard / ac.LOCK_NAMES[2])
         self.refused(["--guard-dir", str(self.guard)], ac.EX_CONFIG)
+        (self.guard / ac.LOCK_NAMES[2]).unlink()
+        (self.guard / ac.LOCK_NAMES[2]).touch()
+        for name in ("cargo_job.slot5.lock", "cargo_job.slot6.lock"):
+            with self.subTest(missing=name):
+                (self.guard / name).unlink()
+                t = self.refused(["--guard-dir", str(self.guard)], ac.EX_CONFIG)
+                self.assertEqual(t["refusal"], f"lock file {name} is missing")
+                (self.guard / name).touch()
 
     def test_missing_memguard_and_bad_payload_and_trace(self):
         self.refused(["--guard-dir", str(self.guard)], ac.EX_USAGE, payload=[str(self.tmp / "nope")])
@@ -698,6 +706,9 @@ class Units(unittest.TestCase):
 
     def test_production_policy_constants(self):
         self.assertEqual(ac.CEILING_S, 60.0)
+        # The host's six slots, in the order t3_exclusive.sh and t3_exclusive_stage2.sh take them.
+        self.assertEqual(ac.LOCK_NAMES, ("cargo_job.lock", "cargo_job.slot2.lock", "cargo_job.slot3.lock",
+                                         "cargo_job.slot4.lock", "cargo_job.slot5.lock", "cargo_job.slot6.lock"))
         self.assertLess(ac.DEFAULT_TERM_GRACE_S, ac.DEFAULT_RESERVE_S)
         self.assertLessEqual(ac.DEFAULT_BUDGET_S, ac.CEILING_S)
 

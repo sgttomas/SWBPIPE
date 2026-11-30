@@ -1,0 +1,24 @@
+[package]
+name = "open_pipe_stress_export_control"
+version = "0.1.0"
+edition = "2021"
+description = "The DEL-12-02 export control's route rule in Rust: the same rule as the desktop's TypeScript control, over a decoded JSON value or a content source"
+publish = false
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+# The request, content-source and summary types a native caller of the rule uses.
+open_pipe_stress_export_decision = { path = "../export_decision" }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["float_roundtrip"] }
+sha2 = "0.10"
+
+[dev-dependencies]
+# The streamed result document, whose emission is walked as a content source in
+# tests/stream.rs, and the derivation inputs that build one.
+open_pipe_stress_result_document_stream = { path = "../../reporting/result_document_stream" }
+open_pipe_stress_result_export = { path = "../../reporting/result_export" }
+# RFC 8785 canonical JSON, to digest a controlled payload as the vectors do.
+open_pipe_stress_canonical_json = { path = "../../serialization/canonical_json" }
