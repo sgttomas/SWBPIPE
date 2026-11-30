@@ -227,13 +227,14 @@ fn write_reply(stream: impl Write, controlled: &ControlledExport) -> io::Result<
 
 /// `--output`: created or truncated at the caller's path exactly as
 /// `std::fs::write` did (no other file is made, AC-003), then the reply is
-/// streamed into it. If a write fails part way, the file is truncated to empty
-/// so that no partial reply is left where a document could be read.
+/// streamed into it. If a write fails part way, what was written stays, as it
+/// did with `std::fs::write`: the failure is reported and the status is 2.
+/// Nothing is truncated afterwards, because the path can name a file the
+/// runner did not create and must not empty (a descriptor, or standard output
+/// itself already holding the complete reply).
 fn write_reply_file(output_path: &str, controlled: &ControlledExport) -> io::Result<()> {
     let file = std::fs::File::create(output_path)?;
-    write_reply(&file, controlled).inspect_err(|_| {
-        let _ = file.set_len(0);
-    })
+    write_reply(&file, controlled)
 }
 
 const SIZE_HANGERS: &str = "size-hangers";
