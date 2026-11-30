@@ -217,12 +217,19 @@ const REPLY_BUFFER_BYTES: usize = 1 << 20;
 /// Serialize the reply into `stream` as it is written: the same bytes as
 /// `serde_json::to_string_pretty` followed by one newline. The controlled
 /// export holds only JSON values, strings, numbers and booleans, so the only
-/// error is the stream's own.
+/// error is the stream's own. After an error nothing more is written: the
+/// buffer is taken apart and its unwritten bytes are discarded, because a
+/// buffered writer that is merely dropped tries its pending write once more.
 fn write_reply(stream: impl Write, controlled: &ControlledExport) -> io::Result<()> {
     let mut writer = BufWriter::with_capacity(REPLY_BUFFER_BYTES, stream);
-    serde_json::to_writer_pretty(&mut writer, controlled)?;
-    writer.write_all(b"\n")?;
-    writer.flush()
+    let written = serde_json::to_writer_pretty(&mut writer, controlled)
+        .map_err(io::Error::from)
+        .and_then(|()| writer.write_all(b"\n"))
+        .and_then(|()| writer.flush());
+    if written.is_err() {
+        let _unwritten = writer.into_parts();
+    }
+    written
 }
 
 /// `--output`: created or truncated at the caller's path exactly as
