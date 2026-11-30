@@ -21,9 +21,25 @@ Added to it, each on both routes (the pressure-free cantilever and its exact twi
   spring beside a spring, a variable spring hanger and a consuming constant-effort
   support each beside a rigid restraint, and a snubber beside one.
 
+Every model is classified by kind (no nonlinear support; nonlinear supports, no two
+on one node and DOF; two records on one node and DOF that are not a nonlinear pair)
+and by route (exact when it states the exact pressure contract, else pressure-free).
+A model stored at an older schema version that the base refuses is re-authored to
+0.9.0 and compared at that version. The comparison must be capable of failing: for
+each kind and route, at least the floor below of models solve on at least one side.
+Models refused on both sides are compared and reported apart.
+
+The corpus is bounded by model size: a model with more than `MAX_NODES` nodes is not
+solved here (it is listed apart). The bound keeps out
+`apps/desktop/e2e/ui-foundation/fixtures/ui-foundation-10000.model.json` (10,000 nodes,
+some 466 s and 68 GB resident on main), whose solve belongs to the desktop's own
+performance lane. Each runner process is watched: killed past 8 GiB resident or
+120 s, the model named apart (a kill on one side only is a difference).
+
 `SHARED_DOF_REPORT`, when set, names a file for the counts: models and solves
-compared, the models listed as shared, and those not solved as stored with their
-blocking codes.
+compared by kind and route, re-authored models, the models listed as shared, those
+refused on both sides with their blocking codes, those beyond the bound and those
+killed.
 """
 
 from __future__ import annotations
@@ -31,6 +47,10 @@ from __future__ import annotations
 import json
 import os
 import subprocess
+import tempfile
+import time
+from collections import Counter, defaultdict
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pytest
@@ -40,6 +60,20 @@ ROOTS = ("fixtures", "validation", "tests", "examples", "core", "apps")
 BASE = os.environ.get("SHARED_DOF_BASE_RUNNER")
 HEAD = os.environ.get("SHARED_DOF_HEAD_RUNNER")
 MODES = ("sparse_interactive", "dense_scrutiny")
+MAX_NODES = 2000
+RSS_LIMIT = 8 * 2**30
+SECONDS_LIMIT = 120
+# Solved on at least one side, per kind and route: the counts at the head that set them
+# (main a879e710e8 against 32c9e7786e, 917 models compared, 0 differing); a corpus that
+# shrinks below them makes the comparison vacuous, so the test fails instead.
+FLOORS = {
+    ("no nonlinear support", "exact"): 181,
+    ("no nonlinear support", "pressure-free"): 228,
+    ("nonlinear, no shared pair", "exact"): 16,
+    ("nonlinear, no shared pair", "pressure-free"): 66,
+    ("two records on one DOF, not a nonlinear pair", "exact"): 7,
+    ("two records on one DOF, not a nonlinear pair", "pressure-free"): 16,
+}
 
 
 def _models():
@@ -143,13 +177,36 @@ def _constructed():
         yield f"{name} (exact)", _exact(model)
 
 
-def _shared(model) -> bool:
-    by = {}
-    for support in model["supports"]:
-        nonlinear = support.get("nonlinear") if isinstance(support, dict) else None
+def _records_per_dof(model):
+    by = defaultdict(list)
+    for support in model.get("supports", []):
+        if not isinstance(support, dict):
+            continue
+        nonlinear = support.get("nonlinear")
         if isinstance(nonlinear, dict) and nonlinear.get("dof"):
-            by.setdefault((support.get("node"), nonlinear["dof"]), []).append(support.get("id"))
-    return any(len(ids) > 1 for ids in by.values())
+            by[(support.get("node"), nonlinear["dof"].upper())].append(("nonlinear", support.get("id")))
+        for restraint in support.get("restraints") or []:
+            if isinstance(restraint, str):
+                by[(support.get("node"), restraint.upper())].append(("linear", support.get("id")))
+        for stiffness in (support.get("stiffness"), (support.get("hanger") or {}).get("stiffness")):
+            if isinstance(stiffness, dict) and stiffness.get("dof"):
+                by[(support.get("node"), stiffness["dof"].upper())].append(("linear", support.get("id")))
+    return by
+
+
+def _kind(model) -> str:
+    multi = [records for records in _records_per_dof(model).values() if len({i for _, i in records}) > 1]
+    if any(all(k == "nonlinear" for k, _ in records) for records in multi):
+        return "shared nonlinear pair"
+    if multi:
+        return "two records on one DOF, not a nonlinear pair"
+    if any(isinstance(s, dict) and isinstance(s.get("nonlinear"), dict) for s in model.get("supports", [])):
+        return "nonlinear, no shared pair"
+    return "no nonlinear support"
+
+
+def _route(model) -> str:
+    return "exact" if (model.get("pressure_contract") or {}).get("mode") == "exact_pressure_v3" else "pressure-free"
 
 
 def _solve(runner: str, model, mode: str) -> bytes:
@@ -159,7 +216,7 @@ def _solve(runner: str, model, mode: str) -> bytes:
         "request_id": rid, "operation": "solve", "operation_ref": {"ref_type": "api_operation", "ref_id": "solve"},
         "project_ref": {"ref_type": "project", "ref_id": project}, "model_ref": {"ref_type": "model", "ref_id": rid},
         "unit_system_ref": {"ref_type": "unit_system", "ref_id": "invented-si"},
-        "load_basis_refs": [{"ref_type": "load_case", "ref_id": c["id"]} for c in model.get("load_cases", [])],
+        "load_basis_refs": [{"ref_type": "load_case", "ref_id": c["id"]} for c in model.get("load_cases", []) if isinstance(c, dict) and "id" in c],
         "input_manifest_ref": {"ref_type": "audit_manifest", "ref_id": rid},
         "requested_outputs": ["result_envelope", "audit_manifest", "diagnostics"],
         "privacy": {"local_only": True, "telemetry_allowed": False, "private_payload_redacted": True, "classification": "public_metadata"},
@@ -174,9 +231,26 @@ def _solve(runner: str, model, mode: str) -> bytes:
                           "filesystem_mutation_policy": "SETTLED_DEC_065", "ci_provider": "TBD", "release_matrix": "TBD",
                           "public_transport_protocol": "TBD", "external_adapter_formats": "TBD", "physical_project_container": "TBD"}},
         "solve": {"preview_model": {"model": model, "materials": []}}}
-    run = subprocess.run([runner, "solve", "--explicit-local-private-intent", "--input", "-", "--solver-mode", mode],
-                         input=json.dumps(request).encode(), capture_output=True, check=False, timeout=600)
-    return run.stdout
+    with tempfile.TemporaryFile() as out:
+        process = subprocess.Popen([runner, "solve", "--explicit-local-private-intent", "--input", "-", "--solver-mode", mode],
+                                   stdin=subprocess.PIPE, stdout=out, stderr=subprocess.DEVNULL)
+        process.stdin.write(json.dumps(request).encode())
+        process.stdin.close()
+        start, killed = time.monotonic(), None
+        while process.poll() is None:
+            time.sleep(0.02)
+            rss = subprocess.run(["ps", "-o", "rss=", "-p", str(process.pid)], capture_output=True, text=True).stdout.strip()
+            if rss and int(rss) * 1024 > RSS_LIMIT:
+                killed = b"KILLED: resident beyond 8 GiB"
+            elif time.monotonic() - start > SECONDS_LIMIT:
+                killed = b"KILLED: beyond 120 s"
+            if killed:
+                process.kill()
+        process.wait()
+        if killed:
+            return killed
+        out.seek(0)
+        return out.read()
 
 
 def _content(raw: bytes):
@@ -197,31 +271,68 @@ def _content(raw: bytes):
 def _standing(raw: bytes):
     """The mechanics status and the blocking codes of one solve."""
     try:
-        envelope = json.loads(raw)["payload"]["mechanics_envelope"]
+        payload = json.loads(raw)["payload"]
     except (ValueError, KeyError, TypeError):
         return "NO_ENVELOPE", []
+    envelope = payload.get("mechanics_envelope") if isinstance(payload, dict) else None
+    if not isinstance(envelope, dict):
+        codes = sorted({d.get("code") for d in (payload.get("diagnostics") or []) if isinstance(d, dict)} - {None}) if isinstance(payload, dict) else []
+        return "NO_ENVELOPE", codes
     return envelope["status"]["mechanics"], sorted({d["code"] for d in envelope["diagnostics"] if d["severity"] == "blocking"})
+
+
+def _compare(item):
+    rel, model = item
+    nodes = len(model.get("nodes", []))
+    if nodes > MAX_NODES:
+        return {"rel": rel, "beyond_bound": nodes}
+    row = {"rel": rel, "kind": _kind(model), "route": _route(model), "reauthored": False}
+    if row["kind"] == "shared nonlinear pair":
+        return row
+    base = _solve(BASE, model, MODES[0])
+    if _standing(base)[0] != "MECHANICS_SOLVED" and model.get("schema_version") != "0.9.0":
+        upgraded = dict(model, schema_version="0.9.0")
+        upgraded_base = _solve(BASE, upgraded, MODES[0])
+        if _standing(upgraded_base)[0] == "MECHANICS_SOLVED":
+            model, base, row["reauthored"] = upgraded, upgraded_base, True
+    row["differing"], row["killed"], solved = [], [], False
+    for mode in MODES:
+        left = base if mode == MODES[0] else _solve(BASE, model, mode)
+        right = _solve(HEAD, model, mode)
+        for side, raw in (("base", left), ("head", right)):
+            if raw.startswith(b"KILLED"):
+                row["killed"].append(f"{side} {mode}: {raw.decode()}")
+        if left != right and _content(left) != _content(right):
+            row["differing"].append(mode)
+        solved |= "MECHANICS_SOLVED" in (_standing(left)[0], _standing(right)[0])
+    row["solved"] = solved
+    if not solved:
+        row["refused"] = _standing(base)
+    return row
 
 
 @pytest.mark.skipif(not (BASE and HEAD), reason="needs SHARED_DOF_BASE_RUNNER and SHARED_DOF_HEAD_RUNNER")
 def test_a_model_without_a_shared_pair_solves_identically_to_the_base():
-    compared, models, shared, differing, unsolved = 0, 0, [], [], {}
-    for rel, model in [*_models(), *_constructed()]:
-        if _shared(model):
-            shared.append(rel)
-            continue
-        models += 1
-        for mode in MODES:
-            base, head = _solve(BASE, model, mode), _solve(HEAD, model, mode)
-            compared += 1
-            if base != head and _content(base) != _content(head):
-                differing.append(f"{rel} {mode}")
-            status, blocking = _standing(base)
-            if status != "MECHANICS_SOLVED" and mode == MODES[0]:
-                unsolved[rel] = [status, blocking]
+    with ThreadPoolExecutor(4) as pool:
+        rows = list(pool.map(_compare, [*_models(), *_constructed()]))
+    compared = [r for r in rows if "solved" in r]
+    solved = Counter((r["kind"], r["route"]) for r in compared if r["solved"])
+    differing = [f"{r['rel']} {mode}" for r in compared for mode in r["differing"]]
+    report = {
+        "models compared": len(compared),
+        "solves compared": 2 * len(compared),
+        "solved on at least one side, by kind and route": {f"{k} | {route}": n for (k, route), n in sorted(solved.items())},
+        "re-authored to 0.9.0": sorted(r["rel"] for r in compared if r["reauthored"]),
+        "refused on both sides (compared, apart)": {r["rel"]: r["refused"] for r in compared if not r["solved"]},
+        "shared nonlinear pair (listed, not compared)": sorted(r["rel"] for r in rows if r.get("kind") == "shared nonlinear pair"),
+        "beyond the node bound (not solved)": {r["rel"]: r["beyond_bound"] for r in rows if "beyond_bound" in r},
+        "killed": {r["rel"]: r["killed"] for r in compared if r["killed"]},
+        "differing": differing,
+    }
     if os.environ.get("SHARED_DOF_REPORT"):
-        Path(os.environ["SHARED_DOF_REPORT"]).write_text(json.dumps(
-            {"models": models, "solves_compared": compared, "shared_listed": shared, "differing": differing,
-             "not_solved_as_stored": unsolved}, indent=1))
-    assert compared > 0
-    assert not differing, f"{len(differing)} of {compared} solves differ:\n" + "\n".join(differing)
+        Path(os.environ["SHARED_DOF_REPORT"]).write_text(json.dumps(report, indent=1))
+    short = {f"{k} | {route}": (solved[(k, route)], floor) for (k, route), floor in FLOORS.items() if solved[(k, route)] < floor}
+    assert not short, f"fewer solved models than the floor (solved, floor): {short}"
+    assert not differing, f"{len(differing)} of {2 * len(compared)} solves differ:\n" + "\n".join(differing)
+    one_sided = {rel: kills for rel, kills in report["killed"].items() if len({k.split()[0] for k in kills}) == 1}
+    assert not one_sided, f"killed on one side only: {one_sided}"
