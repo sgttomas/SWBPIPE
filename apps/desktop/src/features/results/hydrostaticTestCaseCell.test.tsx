@@ -25,7 +25,7 @@ import { ResultsPanel } from "./ResultsPanel";
 import { ResultsHeadline } from "./ResultsHeadline";
 import { numericalResultStanding } from "./resultStanding";
 import { testCaseMarkText, testCaseMarks } from "./hydrostaticTestMark";
-import { readNumericalHealth } from "./numericalHealth";
+import { numericalHealthView, readNumericalHealth, type ResultOverlayStanding } from "./numericalHealth";
 import type { MechanicsResult } from "../../types";
 
 type Json = any; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -81,10 +81,12 @@ describe("the web view's results table", () => {
 // DEL-07-05 REQ-025: the headline values and the section basis's stress headline name a marked case as a
 // hydrostatic test case, in the web view's panel, and an unmarked record's case without the mark.
 describe("the web view's headlines", () => {
-  // The standing and numerical health the session reads for a web-view result (resultsSessionState.ts).
-  const standingOf = (full: MechanicsResult) => {
+  // The standing and numerical health view the session gives the panels for a web-view result
+  // (resultsSessionState.ts: the health read with the reader's findings, presented by numericalHealthView).
+  const standingOf = (full: MechanicsResult): ResultOverlayStanding => {
     const standing = numericalResultStanding(full, JOURNEY_MODEL);
-    return { eligible: standing.eligible, health: readNumericalHealth(full, standing.findings) } as Json;
+    const health = numericalHealthView(readNumericalHealth(full, standing.findings), { eligible: standing.eligible, verdictHold: false, findings: standing.findings });
+    return { eligible: standing.eligible, health };
   };
   const mountWithHeadline = (text: string) => {
     const full = JSON.parse(text) as MechanicsResult;
