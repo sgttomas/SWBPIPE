@@ -1404,8 +1404,13 @@ fn group_advance(
     for (group, evaluation) in groups.iter().zip(&evaluations) {
         let law = shared_dof::Law { supports: &input.nonlinear_supports, ground_motion: &input.ground_motion, members: &group.members, capacity: &evaluation.capacity };
         let (u, total) = (displacements[group.dof], solved.reactions[group.dof]);
-        let accepted = shared_dof::accepts(&law, group.piece, u, total)
-            && shared_dof::sliding_forces_applied(&law, group.piece, group.dof, &solved.applied_forces);
+        // The piece is judged by its own law. A pass whose applied sliding forces are
+        // not the law's for the state it would publish does not converge, but it is no
+        // evidence against the piece: the force was formed from the records at the
+        // start of the pass (a derived normal's source may change in it), and the next
+        // pass applies the force the state implies (DEL-04-04, own force).
+        let accepted = shared_dof::accepts(&law, group.piece, u, total);
+        let forces_lawful = shared_dof::sliding_forces_applied(&law, group.piece, group.dof, &solved.applied_forces);
         let (piece, entry) = if accepted { (group.piece, group.entry) } else { shared_dof::next_piece(&law, group.piece, group.entry, u, total) };
         // The separation test's "absent" transition: back to the start every pass.
         #[cfg(test)]
@@ -1414,7 +1419,7 @@ fn group_advance(
         if piece != group.piece {
             entry = shared_dof::narrowed_entry(entry, outside_changed);
         }
-        all_accepted &= accepted;
+        all_accepted &= accepted && forces_lawful;
         proposals.push((accepted, piece, entry));
     }
     // Clause 4: after a repeat, a group that moves moves and the supports outside

@@ -430,8 +430,9 @@ pub(crate) fn slip_sense(support: &NonlinearSupport, ground_motion: &[(String, f
 /// own force): each friction member that slides on `piece` carries mu*N against its
 /// slip, and no other member carries an applied force. The law's capacity is this
 /// pass's (the normal the solve formed); a pass that applied something else (a first
-/// pass that could not yet form a derived normal's force, say) is not the law's state
-/// and is not accepted.
+/// pass that could not yet form a derived normal's force, or one whose force was formed
+/// from a source's record that the pass then changed) is not the law's state: it does
+/// not converge, and it is not published. It says nothing against the piece.
 pub(crate) fn sliding_forces_applied(law: &Law<'_>, piece: Piece, global_dof: usize, applied: &[AppliedSlidingFrictionForce]) -> bool {
     law.members.iter().all(|&i| {
         let support = law.member(i);

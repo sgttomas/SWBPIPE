@@ -15,7 +15,10 @@
 //!   carries mu*N against its slip, also from a start that enters it sliding (the first
 //!   review's B3; the second's F-1);
 //! - a grouped friction support whose derived normal is exactly zero is inactive with
-//!   exact zero, and the case solves (the second review's F-4).
+//!   exact zero, and the case solves (the second review's F-4);
+//! - a pass whose applied sliding force was formed from a source's record that the pass
+//!   then changed is no evidence against the group's piece: the case goes on to the
+//!   lawful state (the six starts the first soundness commit refused).
 //!
 //! The expected values are statics of the model, or the first review's independent
 //! derivation (its `rigid-normal.py`), stated beside each.
@@ -216,6 +219,56 @@ fn a_grouped_shoe_on_a_zero_derived_normal_is_inactive_and_the_case_solves() {
             close(row(&env, "global_nodal_displacement_y", "node:S"), 1.0, &at);
             let total = force(&env, "gap-pos");
             assert!(total < 0.0 && total > -5000.0, "{at}: the gap carries the load less the beam's share, {total}");
+        }
+    }
+}
+
+/// The first review's derived-30000-2500 model: a 0.12 m by 0.01 m pipe from the anchor to
+/// a tip at (0.9, 0.4, 0.35) m, +30,000 N in Y and +2,500 N in Z at the tip. On the tip's
+/// UY a +1 mm gap (near), a -1 mm gap (far) and a friction shoe (mu 0.55) whose normal is
+/// the reaction of a lift-off rest on UZ, alone on its DOF. The +2,500 N lifts the tip off
+/// the rest, so the normal is zero and the shoe is inactive; the near gap holds the tip at
+/// +1 mm. From a start with the rest bearing, the second pass's solve still applies the
+/// shoe's sliding force formed from the rest's starting record (mu times about 2,024 N);
+/// that pass does not converge, and the next one applies none. The state and pass counts
+/// are those of the commit before the first soundness repair (3377c693a9), where the law
+/// check accepts the published state; the published solve carries no sliding force.
+#[test]
+fn a_stale_sliding_force_does_not_move_the_group_and_the_case_solves() {
+    let starts: [([&str; 4], f64); 6] = [
+        (["inactive", "inactive", "inactive", "inactive"], 3.0),
+        (["inactive", "inactive", "inactive", "active"], 3.0),
+        (["inactive", "inactive", "sliding", "inactive"], 3.0),
+        (["inactive", "inactive", "sliding", "active"], 3.0),
+        (["active", "inactive", "inactive", "active"], 2.0),
+        (["active", "inactive", "sliding", "active"], 2.0),
+    ];
+    for exact in [true, false] {
+        for ([near, far, shoe, rest], passes) in starts {
+            let mut doc = document(exact, 1.0, 0.12, 0.01, 0.25, vec![
+                nonlinear("near", json!({"behavior": "gap", "dof": "UY", "initial_state": near, "closes_when": "positive_displacement", "gap": q(0.001, "m")})),
+                nonlinear("far", json!({"behavior": "gap", "dof": "UY", "initial_state": far, "closes_when": "negative_displacement", "gap": q(0.001, "m")})),
+                nonlinear("shoe", json!({"behavior": "friction", "dof": "UY", "initial_state": shoe, "friction_coefficient": q(0.55, "1"),
+                    "normal_reaction_source": {"support_ref": "support:rest", "dof": "UZ"}})),
+                nonlinear("rest", json!({"behavior": "lift_off", "dof": "UZ", "initial_state": rest, "contact_when": "positive_reaction"})),
+            ], &[("global_y", 30000.0), ("global_z", 2500.0)]);
+            doc["model"]["nodes"][1]["position"] = json!({"x": 0.9, "y": 0.4, "z": 0.35});
+            for mode in MODES {
+                let at = format!("exact={exact} start=({near},{far},{shoe},{rest}) {mode:?}");
+                let env = solve(&doc, mode);
+                solved(&env, &at);
+                assert_eq!(row(&env, "nonlinear_support_active_set_iteration_count", "nonlinear_supports"), passes, "{at}");
+                assert_eq!(state(&env, "near"), "active", "{at}");
+                assert_eq!(state(&env, "far"), "inactive", "{at}");
+                assert_eq!(state(&env, "shoe"), "inactive", "{at}");
+                assert_eq!(state(&env, "rest"), "inactive", "{at}");
+                close(row(&env, "global_nodal_displacement_y", "node:S"), 1.0, &at);
+                assert_eq!(row(&env, "nonlinear_support_friction_normal_reaction_derived", "support:shoe"), 0.0, "{at}");
+                assert_eq!(force(&env, "shoe"), 0.0, "{at}: the published solve carries no sliding force on the inactive shoe");
+                assert_eq!(force(&env, "far"), 0.0, "{at}");
+                assert!(force(&env, "rest").abs() <= 1e-9 * 30000.0, "{at}: the lifted rest carries nothing");
+                assert!(force(&env, "near") < 0.0, "{at}: the near gap holds the tip against the +Y load");
+            }
         }
     }
 }
