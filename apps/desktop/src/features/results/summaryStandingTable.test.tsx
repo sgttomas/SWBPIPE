@@ -325,6 +325,9 @@ describe.each(TABLE)("$state", (item) => {
     }
     const line = panel.queryByTestId("results-headline-standing-line");
     if (item.line === null) expect(line).toBeNull(); else expect(line).toHaveTextContent(item.line);
+    // What the headline is of, and what it leaves out, in its own words.
+    expect(panel.getByTestId("results-headline-basis").textContent).toBe("The largest magnitudes among the emitted global components (each a component, not the resultant) of the solved cases, "
+      + "each with the numerical standing that applies to it; range envelopes and unsigned or bounded combinations are left out. A maximum of values, not a check: no limit is applied.");
   });
 
   it("Key results' support-state rows: screen and CSV, with the numerical health the application gives the Results panel", async () => {
