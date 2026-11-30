@@ -93,7 +93,8 @@ needs:
     value as a finding. A case's hydrostatic test condition, with its held choice, is set and
     cleared by its own operations; on a document with a pressure contract the only condition use
     admitted is a test case's contents density, stated alone; and the solve's model checks name
-    each thing a test case still lacks as a finding that names the case.
+    each thing a test case still lacks as a finding whose references give the case at its code's
+    case position and each other thing in the role the engine's source gives that position.
   gating: true
 - from: DEL-05-02
   when: Building the combination editor
@@ -127,7 +128,8 @@ needs:
     The workspace shell mounts the editors, holds the session's pending changes and history, and
     announces queue, apply, undo and redo so that a draft surface can follow them. It holds the
     session's latest model-check run with the model it read, so that an editor can show that run's
-    findings for the record it edits.
+    findings for the record it edits, and the generation of the project or model document it
+    holds, advanced each time one is created or opened, so that no unqueued draft outlives it.
   gating: true
 code_paths:
 # The load manager. LoadCaseManagerPanel.tsx and primitiveLoadVocabulary.ts are also listed by the
@@ -159,6 +161,9 @@ code_paths:
 # DEL-07-02's.
 - apps/desktop/src/features/model-data/RulePackModelReferences.tsx
 - apps/desktop/src/features/condition-sets/ConditionUseControl.tsx
+# The engine-checked queue the Conditions control and the Hydrostatic test section use: its disabled
+# reasons as text, and the engine's admission of an operation before it is offered.
+- apps/desktop/src/features/condition-sets/engineCheckedQueue.tsx
 - apps/desktop/src/services/operatingConditionPreviewService.ts
 - apps/desktop/src/services/selfWeightPlanService.ts
 - apps/desktop/src/services/rulePackService.ts
@@ -194,3 +199,7 @@ checks:
 - apps/desktop/src/features/condition-sets/conditionSetSurfaces.engine.test.tsx
 - apps/desktop/src/features/load-cases/hydrostaticTest.engine.test.tsx
 - apps/desktop/src/features/self-weight-authoring/SelfWeightExistingCase.test.tsx
+- apps/desktop/src/features/load-cases/findingRoles.engine.test.tsx
+- apps/desktop/src/features/load-cases/caseHoldings.engine.test.tsx
+- apps/desktop/src/features/load-cases/draftsPerDocument.session.test.tsx
+- apps/desktop/src/features/condition-sets/conditionUse.matrix.engine.test.tsx

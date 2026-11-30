@@ -77,6 +77,7 @@ import {
   type Canonicalize
 } from "./combinationDelete";
 import { EngineFeedback, useEngineCheckedQueue } from "../condition-sets/engineCheckedQueue";
+import { useOptionalProjectSessionGeneration } from "../workspace/WorkspaceSessionContext";
 import { canonicalJsonString } from "../../services/hashService";
 
 type LoadCase = PreviewModel["load_cases"][number];
@@ -161,7 +162,19 @@ type UnitOption = {
 
 type LoadMetadataField = "status" | "kind";
 
-export function LoadCaseManagerPanel({
+type LoadCaseManagerPanelProps = Parameters<typeof LoadCaseManagerPanelForDocument>[0];
+
+/** The Loads page for the document the session holds. Every unqueued draft on the page, the panel's own
+ * and each case section's, and every engine outcome shown beside one, belongs to one document: the page
+ * is formed again whenever a project or model document is created or opened, so nothing typed or chosen
+ * in one document stays on the page of another. Within a document, each form reseeds its draft when its
+ * case, its stored value or its mode changes, and keeps it across unrelated changes. */
+export function LoadCaseManagerPanel(props: LoadCaseManagerPanelProps) {
+  const generation = useOptionalProjectSessionGeneration();
+  return <LoadCaseManagerPanelForDocument key={`document:${generation ?? "none"}`} {...props} />;
+}
+
+function LoadCaseManagerPanelForDocument({
   model,
   onQueueIntent,
   onSelect,

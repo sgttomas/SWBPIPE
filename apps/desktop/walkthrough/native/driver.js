@@ -823,7 +823,7 @@
       await scrollTo(select, "center");
       return `${[...select.options].map((item) => item.textContent).join(" | ").slice(0, 400)}; ${text("results-navigator-case-test") ?? "no test-case note"}`;
     });
-    await journey.step("test-case", "RS-HYD chosen: its test condition stated under the selector, and the Case column", async () => {
+    await journey.step("test-case", "RS-HYD chosen: the selector names it as the hydrostatic test case, and its test condition is stated under the selector", async () => {
       const select = await control("results-navigator-case-select");
       const option = [...select.options].find((item) => /\bRS-HYD\b/.test(item.textContent));
       if (!option) throw new Error("the case list offers no RS-HYD");

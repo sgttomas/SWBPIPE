@@ -21,6 +21,9 @@ import { createNativeResult, nativeCustody, resetNativeResultsForTests } from ".
 import { createSolveJobTransport, nativeMechanicsReplayPair, REPLAY_COMMANDS } from "../../test/nativeMechanicsReplay";
 import { rememberReceivedText } from "./resultReader";
 import { ResultsPanel } from "./ResultsPanel";
+import { ResultsHeadline } from "./ResultsHeadline";
+import { numericalResultStanding } from "./resultStanding";
+import { readNumericalHealth } from "./numericalHealth";
 import type { MechanicsResult } from "../../types";
 
 type Json = any; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -28,6 +31,8 @@ const root = resolve(__dirname, "../../../../../");
 const RAW = readFileSync(resolve(root, "fixtures/results/hydrostatic_test_journey-sparse_interactive.raw.json"), "utf8");
 const MARK = JSON.parse(RAW).contract_evidence.exact_cases.find((item: Json) => item.load_case_id === "HT-4S-TEST").test_condition;
 const MARKED = "Load case HT-4S-TEST (hydrostatic test case)";
+/** The four-span journey's model, whose solve the raw result is (`fixtures/hydrostatic_test/four_span_reader_models.json`). */
+const JOURNEY_MODEL = JSON.parse(readFileSync(resolve(root, "fixtures/hydrostatic_test/four_span_reader_models.json"), "utf8")).models.journey;
 
 const caseCells = () => [...document.querySelectorAll<HTMLElement>("[data-testid^='result-row-case-']")];
 
@@ -68,6 +73,39 @@ describe("the web view's results table", () => {
     const cells = caseCells().filter((cell) => cell.textContent!.startsWith("Load case HT-4S-TEST"));
     expect(cells.length).toBeGreaterThan(0);
     for (const cell of cells) expect(cell.textContent).toBe("Load case HT-4S-TEST");
+  });
+});
+
+// DEL-07-05 REQ-025: the headline values and the section basis's stress headline name a marked case as a
+// hydrostatic test case, in the web view's panel, and an unmarked record's case without the mark.
+describe("the web view's headlines", () => {
+  // The standing and numerical health the session reads for a web-view result (resultsSessionState.ts).
+  const standingOf = (full: MechanicsResult) => {
+    const standing = numericalResultStanding(full, JOURNEY_MODEL);
+    return { eligible: standing.eligible, health: readNumericalHealth(full, standing.findings) } as Json;
+  };
+  const mountWithHeadline = (text: string) => {
+    const full = JSON.parse(text) as MechanicsResult;
+    rememberReceivedText(full, text);
+    render(<ResultsPanel result={full} knowledge={null} analysisRun={null} selectedResultId={null} onSelectResult={() => {}}
+      headline={<ResultsHeadline model={JOURNEY_MODEL} result={full} standing={standingOf(full)} />} />);
+  };
+  it("names the test case as one in each headline value and each section basis's stress headline", () => {
+    mountWithHeadline(RAW);
+    const marks = [...document.querySelectorAll<HTMLElement>("[data-testid^='results-headline-'][data-testid$='-test-case']")];
+    expect(marks.map((item) => item.dataset.testid).sort()).toEqual(["results-headline-displacement-test-case", "results-headline-support-force-test-case", "results-headline-support-moment-test-case"]);
+    for (const item of marks) expect(item).toHaveTextContent("(hydrostatic test case)");
+    for (const basis of ["nominal_section", "reduced_section"]) expect(screen.getByTestId(`section-basis-headline-case-${basis}`)).toHaveTextContent(MARKED);
+  });
+  it("names no headline's case as a test case where the record carries no mark", () => {
+    const unmarked = JSON.parse(RAW);
+    for (const item of unmarked.contract_evidence.exact_cases) delete item.test_condition;
+    mountWithHeadline(JSON.stringify(unmarked));
+    expect(document.querySelectorAll("[data-testid^='results-headline-'][data-testid$='-test-case']")).toHaveLength(0);
+    for (const basis of ["nominal_section", "reduced_section"]) {
+      expect(screen.getByTestId(`section-basis-headline-case-${basis}`)).toHaveTextContent("Load case HT-4S-TEST");
+      expect(screen.getByTestId(`section-basis-headline-case-${basis}`)).not.toHaveTextContent("hydrostatic test case");
+    }
   });
 });
 

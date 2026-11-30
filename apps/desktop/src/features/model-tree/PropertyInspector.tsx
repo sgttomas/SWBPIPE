@@ -1897,7 +1897,8 @@ function unitCatalogStatus(route: UnitCatalogRoute | null): string {
   return `${route.catalog.decision_basis}; ${route.catalog.entry_count} entries; ${route.catalog.storage_convention}`;
 }
 
-function editorFieldOptions(model: PreviewModel, selection: EntityRef, route: UnitCatalogRoute | null = null): EditableField[] {
+/** The fields the property inspector offers for a selection (exported for the test that holds what a new case is offered to what the case editor says of it). */
+export function editorFieldOptions(model: PreviewModel, selection: EntityRef, route: UnitCatalogRoute | null = null): EditableField[] {
   const units = storedProjectUnits(model);
   const material = selection.type === "material" ? model.materials?.find((item) => item.id === selection.id) : undefined;
   if (material) {

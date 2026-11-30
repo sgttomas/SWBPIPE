@@ -95,6 +95,8 @@ describe("setting up the reference system's hydrostatic test case through the fo
     expect(screen.getByTestId("load-condition-use-refused-exact-members")).toHaveTextContent("Temperature, pressure, added weight and wind exposure");
     expect(screen.getByTestId("load-condition-use-queue")).toBeDisabled();
     fireEvent.change(select, { target: { value: "RS-HYD-TEST" } });
+    // The engine is asked first whether it admits the use; the action is enabled once it does.
+    await waitFor(() => expect(screen.getByTestId("load-condition-use-queue")).toBeEnabled(), { timeout: 20000 });
     fireEvent.click(screen.getByTestId("load-condition-use-queue"));
     const use = await queuedAt(list, 2);
     expect(use.change).toMatchObject({ change_kind: "set_load_case_condition_use", field_path: "condition_use", before: "not_present" });
@@ -108,7 +110,7 @@ describe("setting up the reference system's hydrostatic test case through the fo
     // 3. The model checks, run on the set-up model, state nothing further for the test case.
     const run = await runModelChecks(model);
     expect(run.solve.kind).toBe("checked");
-    const found = caseNeeds(run.findings.map((item) => item.diagnostic), HYD);
+    const found = caseNeeds(run.findings.map((item) => item.diagnostic), HYD, model);
     expect(found.needs).toEqual([]);
     expect(found.other).toEqual([]);
     checks.value = { modelCheckRun: run, modelCheckBusy: false, handleRunModelChecks: async () => undefined };
@@ -139,7 +141,7 @@ describe("setting up the reference system's hydrostatic test case through the fo
     const dropped = state.load_sources.filter((source) => source.source_ref.includes(":pipe:")).map((source) => source.source_ref);
     state.load_sources = state.load_sources.filter((source) => !dropped.includes(source.source_ref));
     const second = await runModelChecks(unlisted);
-    const { needs } = caseNeeds(second.findings.map((item) => item.diagnostic), HYD);
+    const { needs } = caseNeeds(second.findings.map((item) => item.diagnostic), HYD, unlisted);
     const group = needs.find((item) => item.key === "LOAD_CASE_TEST_CONTENTS_SELF_WEIGHT_INVALID:unlisted");
     expect(group?.findings).toHaveLength(dropped.length);
     expect(group?.what).toContain("are not among its load sources");
@@ -161,9 +163,10 @@ describe("setting up the reference system's hydrostatic test case through the fo
     checks.value = { modelCheckRun: run, modelCheckBusy: false, handleRunModelChecks: async () => undefined };
     render(<TestCaseNeeds model={model} caseId={HYD} />);
     const need = screen.getByTestId("load-hydrostatic-test-need-LOAD_CASE_TEST_SELF_WEIGHT_MISSING");
-    expect(need).toHaveTextContent("The case has no generated weight of its own for the test contents to enter.");
+    expect(need).toHaveTextContent("The case has no generated weight of its own for the test contents, condition RS-HYD-TEST, to enter.");
     expect(need).toHaveTextContent("The self-weight plan cannot add weight to a case that already exists, so the test case's own weight comes from a new case started in Plan self-weight loads (Model stage, Self weight) under a new case ID.");
-    expect(need).toHaveTextContent("its 5 pressure regions, which Pressure on the new case can copy from load:RS-HYD");
+    expect(need).toHaveTextContent("its 5 pressure regions (");
+    expect(need).toHaveTextContent("which Pressure on the new case can copy from load:RS-HYD");
     expect(need).toHaveTextContent("load:RS-HYD is named by the pressure-elongation setting: change each to name the new case first; the engine refuses the deletion while any names it.");
     expect(need).toHaveTextContent("Deleting load:RS-HYD removes everything it holds.");
     expect(need.querySelector("details")).toHaveTextContent("LOAD_CASE_TEST_SELF_WEIGHT_MISSING");
@@ -209,16 +212,16 @@ describe("caseNeeds", () => {
   const finding = (code: string, refs: string[], id = `diagnostic:load-case:x:test:${code}`): Diagnostic => ({ id, code, severity: "blocking", message: `${code} message`, affected_refs: refs });
   it("keeps only the case's findings, groups those of the test by kind and lists the rest as they are", () => {
     const { needs, other } = caseNeeds([
-      finding("OPERATING_CONDITION_SET_MISSING", ["load:T", "pipe:A", "contents_density"]),
-      finding("OPERATING_CONDITION_SET_MISSING", ["load:T", "pipe:B", "contents_density"]),
-      finding("LOAD_CASE_TEST_HELD_SUPPORT_MOTION", ["load:T", "support:S1"]),
-      finding("LOAD_STATE_ANALYSIS_STATE_REQUIRED", ["load:T"]),
-      finding("LOAD_CASE_TEST_CONTENTS_UNSELECTED", ["load:OTHER"])
-    ], "load:T");
-    expect(needs.map((item) => item.key)).toEqual(["OPERATING_CONDITION_SET_MISSING", "LOAD_CASE_TEST_HELD_SUPPORT_MOTION:diagnostic:load-case:x:test:LOAD_CASE_TEST_HELD_SUPPORT_MOTION"]);
-    expect(needs[0].what).toBe("Pipes pipe:A, pipe:B name no condition set; the test contents are taken from each pipe's own condition set.");
+      finding("OPERATING_CONDITION_SET_MISSING", [HYD, "pipe:RS-P010", "contents_density"]),
+      finding("OPERATING_CONDITION_SET_MISSING", [HYD, "pipe:RS-P020", "contents_density"]),
+      finding("LOAD_CASE_TEST_HELD_SUPPORT_MOTION", [HYD, "support:RS-VS1"]),
+      finding("LOAD_STATE_ANALYSIS_STATE_REQUIRED", [HYD]),
+      finding("LOAD_CASE_TEST_CONTENTS_UNSELECTED", ["load:RS-SUS"])
+    ], HYD, FIXTURE);
+    expect(needs.map((item) => item.key)).toEqual(["OPERATING_CONDITION_SET_MISSING:contents_density", "LOAD_CASE_TEST_HELD_SUPPORT_MOTION:diagnostic:load-case:x:test:LOAD_CASE_TEST_HELD_SUPPORT_MOTION"]);
+    expect(needs[0].what).toBe("Pipes pipe:RS-P010, pipe:RS-P020 name no condition set; the case takes its test contents from each pipe's own condition set.");
     expect(needs[0].findings).toHaveLength(2);
-    expect(needs[1].what).toBe("A movement is prescribed at held support support:S1; a held support stays at zero displacement.");
+    expect(needs[1].what).toBe("A movement is prescribed at held support support:RS-VS1; a held support stays at zero displacement.");
     expect(other.map((item) => item.code)).toEqual(["LOAD_STATE_ANALYSIS_STATE_REQUIRED"]);
   });
 });
@@ -240,13 +243,14 @@ describe("the Conditions control after the test contents are applied", () => {
     expect(screen.getByTestId("load-condition-use")).not.toHaveTextContent("refuses it by name");
   }, 120000);
 
-  it("still says a contents use is retained and refused where the case is not a test case", () => {
+  it("still says a contents use is retained where the case is not a test case, with the engine's own judgement of it", async () => {
     const model = structuredClone(FIXTURE);
     delete caseOf(model, HYD).test_condition;
     render(<ConditionUseControl model={model} onQueueIntent={() => undefined} loadCase={caseOf(model, HYD)} />);
     expect(screen.getByTestId("load-condition-use-retained")).toHaveTextContent('contents_density: "RS-HYD-TEST"');
-    expect(screen.getByTestId("load-condition-use-retained")).toHaveTextContent("the engine refuses these members (LOAD_CASE_CONDITION_USE_EXACT_UNSUPPORTED)");
-  });
+    expect(screen.getByTestId("load-condition-use-retained")).not.toHaveTextContent("choose the test contents again");
+    await waitFor(() => expect(screen.getByTestId("load-condition-use-retained-judgement")).toHaveTextContent("The engine's judgement of the stored use: LOAD_CASE_CONDITION_USE_EXACT_UNSUPPORTED"), { timeout: 20000 });
+  }, 120000);
 });
 
 // Item 2: an option states each set's own density, never one density for several sets.
@@ -349,42 +353,50 @@ describe("an engine refusal after the model changes", () => {
   }, 120000);
 });
 
-// Item 7: a finding's words name what the engine's diagnostic names, in its roles.
+
+// Item 7 of the first review: a finding's words name what the engine's diagnostic names, in its roles.
 describe("the held-support findings' words", () => {
   const finding = (code: string, refs: string[], id: string): Diagnostic => ({ id, code, severity: "blocking", message: `${code} message`, affected_refs: refs });
+  const withExtraSupports = () => {
+    const model = structuredClone(FIXTURE);
+    const spring = model.supports.find((item) => item.id === "support:RS-VS1")!;
+    model.supports.push({ ...structuredClone(spring), id: "support:review-extra-spring" }, { ...structuredClone(spring), id: "support:other" });
+    return model;
+  };
   it("names the duplicate held supports as supports and the node as the node, one line per node", () => {
     const { needs } = caseNeeds([
       finding("LOAD_CASE_TEST_HELD_SUPPORT_DUPLICATE", [HYD, "support:RS-VS1", "support:review-extra-spring", "node:RS-080"], "diagnostic:load-case:load-RS-HYD:test:duplicate:a"),
       finding("LOAD_CASE_TEST_HELD_SUPPORT_DUPLICATE", [HYD, "support:RS-VS2", "support:other", "node:RS-150"], "diagnostic:load-case:load-RS-HYD:test:duplicate:b")
-    ], HYD);
+    ], HYD, withExtraSupports());
     expect(needs.map((need) => need.what)).toEqual([
       "Held supports support:RS-VS1, support:review-extra-spring act on one degree of freedom at node node:RS-080, so the split of the reaction between them is not determined.",
       "Held supports support:RS-VS2, support:other act on one degree of freedom at node node:RS-150, so the split of the reaction between them is not determined."
     ]);
   });
   it("names the restraining support and the condition set and key in their roles", () => {
+    const model = structuredClone(FIXTURE);
+    model.combinations = [...(model.combinations ?? []), { id: "combination:C1", label: "invented", basis: "mechanics", terms: [{ load_case: HYD, factor: 1 }], provenance: "invented review input" } as never];
     const { needs } = caseNeeds([
       finding("LOAD_CASE_TEST_HELD_SUPPORT_RESTRAINED", [HYD, "support:RS-VS1", "support:RS-G2"], "diagnostic:load-case:load-RS-HYD:test:restrained:x"),
       finding("OPERATING_CONDITION_KEY_MISSING", [HYD, "pipe:RS-P010", "condition_set:RS-CS1", "RS-HYD-TEST", "contents_density"], "k1"),
       finding("OPERATING_CONDITION_KEY_MISSING", [HYD, "pipe:RS-P020", "condition_set:RS-CS1", "RS-HYD-TEST", "contents_density"], "k2"),
       finding("COMBINATION_HYDROSTATIC_TEST_WITHHELD", ["combination:C1", HYD], "c1")
-    ], HYD);
+    ], HYD, model);
     expect(needs.map((need) => need.what)).toEqual([
       "Held support support:RS-VS1 acts on a degree of freedom that support support:RS-G2 already restrains.",
       "Condition set condition_set:RS-CS1 has no condition RS-HYD-TEST, which pipes pipe:RS-P010, pipe:RS-P020 take their test contents from.",
       "Combination combination:C1 has this test case among its operands and is withheld; a combination that includes a test case is not defined."
     ]);
   });
-  it("says of a code it does not know only that the checks state a finding", () => {
-    const { needs } = caseNeeds([finding("LOAD_CASE_TEST_FUTURE", [HYD, "support:X"], "f")], HYD);
-    expect(needs[0].what).toBe("The model checks state a finding for this case that this form does not explain.");
-    expect(needs[0].findings[0].message).toBe("LOAD_CASE_TEST_FUTURE message");
+  it("lists a code it does not read with the engine's own message, never as advice", () => {
+    const { needs, other } = caseNeeds([finding("LOAD_CASE_TEST_FUTURE", [HYD, "support:RS-VS1"], "f")], HYD, FIXTURE);
+    expect(needs).toEqual([]);
+    expect(other.map((item) => item.message)).toEqual(["LOAD_CASE_TEST_FUTURE message"]);
   });
 });
 
-// Item 11 of the first review of pull request 639: the guidance for a test case with no generated weight
-// of its own says what the case holds that a new case needs, how each is carried across, and what
-// deleting the case removes, read from the model.
+// Item 11 of the first review: the guidance for a test case with no generated weight of its own says what the
+// case holds that a new case needs, where each is entered again, and what deleting the case removes.
 describe("the guidance for a test case with no weight of its own", () => {
   it("names the case's other load, its pressure regions, its analysis state and the combination that names it", async () => {
     const model = structuredClone(FIXTURE);
@@ -396,10 +408,10 @@ describe("the guidance for a test case with no weight of its own", () => {
     state.load_sources = [...state.load_sources.filter((source) => !generated.includes(source.source_ref)), { source_ref: nodal.id, factor: 1 }];
     model.combinations = [...(model.combinations ?? []), { id: "combination:RS-HYD-PLUS", label: "invented", basis: "mechanics", terms: [{ load_case: HYD, factor: 1 }], provenance: "invented review input" } as never];
     const words = replacementText(model, HYD);
-    expect(words).toContain("its 1 load other than its own generated weight (load:RS-HYD-NODAL), each entered again on the new case with Add load, since no command copies loads between cases");
-    expect(words).toContain("its 5 pressure regions, which Pressure on the new case can copy from load:RS-HYD");
-    expect(words).toContain("its analysis state with 1 load source, which Reference state on the new case can copy from load:RS-HYD");
-    expect(words).toContain("its test contents, condition RS-HYD-TEST, chosen again in Conditions");
+    expect(words).toContain("its 1 load load:RS-HYD-NODAL, each entered again on the new case with Add load, since no command copies loads between cases");
+    expect(words).toContain("which Pressure on the new case can copy from load:RS-HYD");
+    expect(words).toContain("its analysis state with 1 load source, which Reference state on the new case can copy from load:RS-HYD: the copy keeps only the load sources that name loads the new case holds");
+    expect(words).toContain("its test contents, condition RS-HYD-TEST, entered again in Conditions");
     expect(words).toContain("its test mark, springs and constant-effort supports held, set again in Hydrostatic test");
     expect(words).toContain("load:RS-HYD is named by combination combination:RS-HYD-PLUS and the pressure-elongation setting: change each to name the new case first");
     expect(words).toMatch(/Deleting load:RS-HYD removes everything it holds\.$/);
@@ -413,29 +425,33 @@ describe("the guidance for a test case with no weight of its own", () => {
 
   it("tells no one to delete a case without saying what the deletion removes", () => {
     const model = structuredClone(FIXTURE);
-    for (const id of model.load_cases.map((item) => item.id)) {
-      const words = replacementText(model, id);
-      expect(words).toMatch(/removes everything it holds\.$/);
-    }
+    for (const id of model.load_cases.map((item) => item.id)) expect(replacementText(model, id)).toMatch(/removes everything it holds\.$/);
   });
 });
 
-// Second review of pull request 639 (at 21423b3132), each as a rule for its class.
-
-// Item 1: "Retained as authored" is every stored member the control in its present mode does not edit.
+// Second review, item 1: "Retained as authored" is every stored member the control in its present mode does
+// not edit; the engine's own judgement of the stored use is shown beside it, with the engine's code.
 describe("retained members on a document with a pressure contract", () => {
-  it("lists every member a test case's control does not edit, says the engine refuses them, and holds the queue", () => {
+  it("lists every member a test case's control does not edit, gives the engine's judgement, and holds the queue", async () => {
     const model = structuredClone(FIXTURE);
     caseOf(model, HYD).condition_use = { temperature: "T1", contents_density: "RS-HYD-TEST" };
     render(<ConditionUseControl model={model} onQueueIntent={() => undefined} loadCase={caseOf(model, HYD)} />);
     const retained = screen.getByTestId("load-condition-use-retained");
     expect(retained).toHaveTextContent('temperature: "T1"');
     expect(retained).not.toHaveTextContent("contents_density");
-    expect(retained).toHaveTextContent("the engine refuses these members (LOAD_CASE_CONDITION_USE_EXACT_UNSUPPORTED)");
-    expect(retained).toHaveTextContent("clear the use with Check and queue clear, which removes the whole use, every member of it");
-    expect(screen.getByTestId("load-condition-use-queue")).toBeDisabled();
+    expect(retained).toHaveTextContent("Check and queue clear removes the whole use, every member of it; then choose the test contents again");
+    await waitFor(() => expect(screen.getByTestId("load-condition-use-retained-judgement")).toHaveTextContent("LOAD_CASE_CONDITION_USE_EXACT_UNSUPPORTED"), { timeout: 20000 });
     expect(screen.getByTestId("load-condition-use-clear")).toBeEnabled();
-  });
+    cleanup();
+    // With only the retained member stored, choosing the contents asks the engine, which refuses the use that keeps it.
+    caseOf(model, HYD).condition_use = { temperature: "T1" };
+    render(<ConditionUseControl model={model} onQueueIntent={() => undefined} loadCase={caseOf(model, HYD)} />);
+    fireEvent.change(screen.getByTestId("load-condition-use-contents"), { target: { value: "RS-HYD-TEST" } });
+    await waitFor(() => expect(screen.getByTestId("load-condition-use-queue-reason")).toHaveTextContent("The operation engine refuses what this would queue: LOAD_CASE_CONDITION_USE_EXACT_UNSUPPORTED"), { timeout: 20000 });
+    expect(screen.getByTestId("load-condition-use-queue-reason")).toHaveTextContent("The use keeps temperature, which this form does not edit");
+    expect(screen.getByTestId("load-condition-use-queue")).toBeDisabled();
+    expect(screen.getByTestId("load-condition-use-queue")).toHaveAttribute("aria-describedby", screen.getByTestId("load-condition-use-queue-reason").id);
+  }, 120000);
   it("lists every member of an ordinary case's use, since the control edits none there", () => {
     const model = structuredClone(FIXTURE);
     const sus = model.load_cases.find((item) => item.id === "load:RS-SUS")!;
@@ -443,81 +459,49 @@ describe("retained members on a document with a pressure contract", () => {
     render(<ConditionUseControl model={model} onQueueIntent={() => undefined} loadCase={sus} />);
     const retained = screen.getByTestId("load-condition-use-retained");
     for (const member of ['temperature: "T1"', "added_weight: true", "wind_exposure: true"]) expect(retained).toHaveTextContent(member);
+    expect(retained).not.toHaveTextContent("choose the test contents again");
   });
 });
 
-// Item 4: what the preview does not return is said only of a preview that resolved.
+// Second review, item 4, and the second round's preview rule: "Not resolved" is said with what is refused.
 describe("the preview of conditions the engine refuses", () => {
   it("does not say what the preview does not return after the engine refused the conditions", async () => {
     const model = structuredClone(FIXTURE);
     caseOf(model, HYD).condition_use = { temperature: "T1", contents_density: "RS-HYD-TEST" };
     render(<ConditionUseControl model={model} onQueueIntent={() => undefined} loadCase={caseOf(model, HYD)} />);
     await waitFor(() => expect(screen.getByTestId("condition-resolution-preview-status")).toHaveTextContent("Not resolved: the engine refuses the conditions below."), { timeout: 20000 });
+    expect(screen.getByTestId("condition-resolution-preview-findings")).toHaveTextContent("LOAD_CASE_CONDITION_USE_EXACT_UNSUPPORTED");
     expect(screen.queryByTestId("condition-resolution-preview-test-contents")).toBeNull();
+  }, 120000);
+  it("names the other cases where the refusal is theirs, and says nothing is refused of this case", async () => {
+    // Two test cases: RS-HYD complete, RS-SUS marked without contents (reviewer D's witness).
+    const model = structuredClone(FIXTURE);
+    const sus = model.load_cases.find((item) => item.id === "load:RS-SUS")!;
+    sus.test_condition = { kind: "hydrostatic", held_supports: "none" };
+    render(<ConditionUseControl model={model} onQueueIntent={() => undefined} loadCase={caseOf(model, HYD)} />);
+    await waitFor(() => expect(screen.getByTestId("condition-resolution-preview-status")).toHaveTextContent("Not resolved: the engine refuses conditions of case load:RS-SUS; it refuses nothing of this case."), { timeout: 20000 });
+    expect(screen.queryByTestId("condition-resolution-preview-findings")).toBeNull();
   }, 120000);
 });
 
-// Item 2: what a case holds, member by member, held to the model schema's load case.
-describe("what a case holds", () => {
-  it("names every member of the schema's load case, so a new member cannot be left out unnoticed", () => {
-    const schema = JSON.parse(readFileSync(resolve(root, "schemas/model.schema.yaml"), "utf8")) as { $defs: { LoadCase: { properties: Record<string, unknown> } } };
-    expect(Object.keys(hydrostaticTest.HOLDING_MEMBERS ?? {}).sort()).toEqual(Object.keys(schema.$defs.LoadCase.properties).sort());
-  });
-  it("names the test mark only where one is stored, and the test contents only where they are chosen", () => {
-    const model = structuredClone(FIXTURE);
-    const hyd = caseOf(model, HYD);
-    delete hyd.condition_use;
-    const marked = replacementText(model, HYD);
-    expect(marked).toContain("its test mark, springs and constant-effort supports held, set again in Hydrostatic test");
-    expect(marked).not.toContain("test contents");
-    const pressureFree = corpusBase("s3a_01");
-    const ordinary = pressureFree.load_cases[0];
-    ordinary.condition_use = { temperature: "T1" };
-    const words = replacementText(pressureFree, ordinary.id);
-    expect(words).toContain("its condition use (temperature T1), entered again in Conditions");
-    expect(words).not.toContain("test mark");
-    expect(words).not.toContain("test contents");
-  });
-  it("counts a weight load as the case's own generated weight by its method and id, as the engine does, not by its id alone", () => {
-    const model = structuredClone(FIXTURE);
-    const hyd = caseOf(model, HYD);
-    const own = hyd.primitive_loads![0] as { id: string; provenance: string };
-    expect(hydrostaticTest.isOwnGeneratedWeight(own, HYD)).toBe(true);
-    const override = { ...own, id: `${own.id}:override`, provenance: JSON.stringify({ ...JSON.parse(own.provenance), method: "manual_override_of_generated_self_weight/v1" }) };
-    const foreign = { ...own };
-    expect(hydrostaticTest.isOwnGeneratedWeight(override, HYD)).toBe(false);
-    expect(hydrostaticTest.isOwnGeneratedWeight(foreign, "load:RS-SUS")).toBe(false);
-    hyd.primitive_loads = [...hyd.primitive_loads!, override as never];
-    expect(replacementText(model, HYD)).toContain(`its 1 load other than its own generated weight (${override.id})`);
-  });
-  it("names the modulus basis and the wind or seismic generation inputs where the case holds them", () => {
-    const model = structuredClone(FIXTURE);
-    const hyd = caseOf(model, HYD);
-    hyd.modulus_basis_ref = "point:RS-M1-T020";
-    hyd.modulus_basis_temperature = { value: 20, unit: "degC" };
-    hyd.equivalent_static = { wind: { pressure: { value: 0.9, unit: "kPa" } } } as never;
-    const words = replacementText(model, HYD);
-    expect(words).toContain("its modulus basis, point:RS-M1-T020, entered again in its properties");
-    expect(words).toContain("its modulus basis temperature, 20 degC, entered again in its properties");
-    expect(words).toContain("its wind or seismic generation inputs, entered again in its properties");
-  });
-});
-
-// Item 6: each sentence agrees with how many it names.
+// Second review, item 6: each sentence agrees with how many it names.
 describe("the findings' words, one or several", () => {
   const finding = (code: string, refs: string[], id: string): Diagnostic => ({ id, code, severity: "blocking", message: `${code} message`, affected_refs: refs });
   it("says one pipe, one combination and one load in the singular", () => {
+    const model = structuredClone(FIXTURE);
+    model.combinations = [...(model.combinations ?? []), { id: "combination:C1", label: "invented", basis: "mechanics", terms: [{ load_case: HYD, factor: 1 }], provenance: "invented review input" } as never];
+    const own = String(caseOf(model, HYD).primitive_loads![0].id);
     const { needs } = caseNeeds([
       finding("OPERATING_CONDITION_SET_MISSING", [HYD, "pipe:RS-P010", "contents_density"], "s1"),
       finding("OPERATING_CONDITION_KEY_MISSING", [HYD, "pipe:RS-P020", "condition_set:RS-CS1", "RS-HYD-TEST", "contents_density"], "k1"),
       finding("COMBINATION_HYDROSTATIC_TEST_WITHHELD", ["combination:C1", HYD], "c1"),
-      finding("LOAD_CASE_TEST_CONTENTS_SELF_WEIGHT_INVALID", [HYD, "load:W1"], "diagnostic:load-case:load-RS-HYD:test:contents-unlisted:load-W1")
-    ], HYD);
+      finding("LOAD_CASE_TEST_CONTENTS_SELF_WEIGHT_INVALID", [HYD, own], "diagnostic:load-case:load-RS-HYD:test:contents-unlisted:x")
+    ], HYD, model);
     expect(needs.map((need) => need.what)).toEqual([
-      "Pipe pipe:RS-P010 names no condition set; the test contents are taken from each pipe's own condition set.",
+      "Pipe pipe:RS-P010 names no condition set; the case takes its test contents from each pipe's own condition set.",
       "Condition set condition_set:RS-CS1 has no condition RS-HYD-TEST, which pipe pipe:RS-P020 takes its test contents from.",
       "Combination combination:C1 has this test case among its operands and is withheld; a combination that includes a test case is not defined.",
-      "The case's generated weight load load:W1 is not among its load sources, so the case would apply none of that weight."
+      `The case's generated weight load ${own} is not among its load sources, so the case would apply none of that weight.`
     ]);
   });
 });

@@ -8,8 +8,8 @@
 import { useEffect, useState } from "react";
 import type { PreviewModel, TestCondition } from "../../types";
 import { disabledBy, stableJson, useReseed } from "../model-data/modelDataIntents";
-import { isPressureFree } from "../condition-sets/conditionSetIntents";
-import { EngineFeedback, useEngineCheckedQueue, type EngineCheckedQueueProps } from "../condition-sets/engineCheckedQueue";
+import { EngineFeedback, QueueButton, useEngineCheckedQueue, type EngineCheckedQueueProps } from "../condition-sets/engineCheckedQueue";
+import { testMarkOffered } from "./caseInputs";
 import { useOptionalModelChecks } from "../workspace/WorkspaceSessionContext";
 import { HELD_SUPPORTS_EXPLANATION, HELD_SUPPORTS_TEXT, caseNeeds, testConditionIntent, type HeldSupportsChoice } from "./hydrostaticTest";
 
@@ -31,26 +31,30 @@ const draftOf = (stored: TestCondition | undefined): Draft => ({
 /** A one-line statement of a case's test condition, for the section's summary. */
 export function describeTestCondition(stored: TestCondition | undefined): string {
   if (!stored) return "not a test case";
+  if ((stored as { kind?: unknown }).kind !== "hydrostatic") return `a test condition stored as ${storedText(stored)}, which is not a test this form knows`;
   const held = HELD_SUPPORTS_TEXT[stored.held_supports as HeldSupportsChoice];
-  return `hydrostatic test case; ${held ? held.toLowerCase() : `held supports stored as ${JSON.stringify(stored.held_supports)}`}`;
+  return `hydrostatic test case; ${held ? held.toLowerCase() : `held supports stored as ${storedText(stored.held_supports)}, which is not a held choice this form knows`}`;
 }
+
+const storedText = (value: unknown) => JSON.stringify(value) ?? String(value);
 
 export function HydrostaticTestControl(props: EngineCheckedQueueProps & { loadCase: LoadCase | null }) {
   const { model, loadCase } = props;
   const stored = loadCase?.test_condition;
   const [draft, setDraft] = useState<Draft>(() => draftOf(stored));
   const queue = useEngineCheckedQueue(props);
-  // A changed stored record starts the draft again from the record.
-  useReseed([loadCase?.id ?? "", stored ?? null], () => setDraft(draftOf(stored)));
+  const offered = testMarkOffered(model);
+  // The draft belongs to one case, one stored record and one mode of the control (the mark offered or not);
+  // the Loads page is formed again for each document (LoadCaseManagerPanel), so no draft crosses a document.
+  useReseed([loadCase?.id ?? "", stored ?? null, offered], () => setDraft(draftOf(stored)));
   // An engine outcome is shown only while the model it judged is the stored model: any change to
-  // the model (an apply, an undo, a redo, a project opened) or another case drops it. The engine
+  // the model (an apply, an undo, a redo) or another case drops it. The engine
   // judges the edit against the whole document, so a change elsewhere can change its outcome.
   const caseId = loadCase?.id ?? "";
   useEffect(() => { queue.reset(); }, [model, caseId]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!loadCase) return null;
-  const pressureFree = isPressureFree(model);
-  // On a document without a pressure contract a stored test can only be cleared, which the engine admits.
-  const pressureFreeClear = pressureFree && stored !== undefined;
+  // On a document where the mark is not offered a stored test can only be cleared, which the engine admits.
+  const pressureFreeClear = !offered && stored !== undefined;
   const next: TestCondition | null = draft.test && draft.held ? { kind: "hydrostatic", held_supports: draft.held } : null;
   const clearing = !draft.test && stored !== undefined;
   const unchanged = draft.test ? stored !== undefined && next !== null && stableJson(next) === stableJson(stored) : stored === undefined;
@@ -58,18 +62,20 @@ export function HydrostaticTestControl(props: EngineCheckedQueueProps & { loadCa
   return (
     <section className="load-hydrostatic-test" aria-label="Hydrostatic test" data-testid="load-hydrostatic-test">
       <p data-testid="load-hydrostatic-test-current">
-        {stored
-          ? <>{label} is a <strong>hydrostatic test case</strong>. Supports held during the test: {HELD_SUPPORTS_TEXT[stored.held_supports as HeldSupportsChoice] ?? `stored as ${JSON.stringify(stored.held_supports)}`}.</>
-          : <>{label} is not marked as a hydrostatic test case.</>}
+        {!stored
+          ? <>{label} is not marked as a hydrostatic test case.</>
+          : (stored as { kind?: unknown }).kind !== "hydrostatic"
+            ? <>{label} stores a test condition, {storedText(stored)}, which is not a test this form knows.</>
+            : <>{label} is a <strong>hydrostatic test case</strong>. Supports held during the test: {HELD_SUPPORTS_TEXT[stored.held_supports as HeldSupportsChoice] ?? `stored as ${storedText(stored.held_supports)}, which is not a held choice this form knows`}.</>}
       </p>
-      {pressureFree && !stored ? (
+      {!offered && !stored ? (
         <>
           <p role="note" data-testid="load-hydrostatic-test-pressure-free">{PRESSURE_FREE_TEST.text}</p>
           <details data-testid="load-hydrostatic-test-pressure-free-details"><summary>Details</summary><p>{PRESSURE_FREE_TEST.code}: the operation engine refuses a test condition on a document without a pressure contract.</p></details>
         </>
       ) : (
         <>
-          {pressureFree ? <p role="note" data-testid="load-hydrostatic-test-pressure-free">{PRESSURE_FREE_TEST.text} Clear the test from this case; clearing removes the test mark only.</p> : (
+          {!offered ? <p role="note" data-testid="load-hydrostatic-test-pressure-free">{PRESSURE_FREE_TEST.text} Clear the test from this case; clearing removes the test mark only.</p> : (
             <>
               <label className="load-hydrostatic-test-mark">
                 <input type="checkbox" data-testid="load-hydrostatic-test-mark" checked={draft.test}
@@ -93,19 +99,19 @@ export function HydrostaticTestControl(props: EngineCheckedQueueProps & { loadCa
             </>
           )}
           {pressureFreeClear ? (
-            <button type="button" data-testid="load-hydrostatic-test-queue" {...disabledBy(queue.busy)}
+            <QueueButton testId="load-hydrostatic-test-queue" state={disabledBy(queue.busy)}
               onClick={() => void queue.submit((canonicalize) => testConditionIntent(canonicalize, loadCase, null))}>
               Check and queue clearing the test
-            </button>
+            </QueueButton>
           ) : (
-            <button type="button" data-testid="load-hydrostatic-test-queue"
-              {...disabledBy(queue.busy,
+            <QueueButton testId="load-hydrostatic-test-queue"
+              state={disabledBy(queue.busy,
                 [!draft.test && stored === undefined, "Tick Hydrostatic test case to mark this case as a test."],
                 [draft.test && !draft.held, "Choose which supports are held during the test."],
                 [unchanged, draft.test ? "The case is already marked this way." : "The case is not marked as a test."])}
               onClick={() => void queue.submit((canonicalize) => testConditionIntent(canonicalize, loadCase, clearing ? null : next))}>
               {clearing ? "Check and queue clearing the test" : "Check and queue test condition"}
-            </button>
+            </QueueButton>
           )}
         </>
       )}
@@ -133,7 +139,7 @@ export function TestCaseNeeds({ model, caseId }: { model: PreviewModel; caseId: 
         <p role="status" data-testid="load-hydrostatic-test-needs-pending">
           {checks.modelCheckBusy ? "The model checks are running on the model as it stands." : "The model checks have not yet run on the model as it stands; they run by themselves after each applied change."}
         </p>
-        <button type="button" data-testid="load-hydrostatic-test-needs-run" {...disabledBy(checks.modelCheckBusy, [false, ""])} onClick={() => void checks.handleRunModelChecks()}>Run model checks</button>
+        <QueueButton testId="load-hydrostatic-test-needs-run" state={disabledBy(false, [checks.modelCheckBusy, "The model checks are running."])} onClick={() => void checks.handleRunModelChecks()}>Run model checks</QueueButton>
       </section>
     );
   }
@@ -178,7 +184,7 @@ export function TestCaseNeeds({ model, caseId }: { model: PreviewModel; caseId: 
       ) : null}
       {other.length ? (
         <>
-          <p data-testid="load-hydrostatic-test-needs-other-lead">Other findings of the model checks for this case:</p>
+          <p data-testid="load-hydrostatic-test-needs-other-lead">Other findings of the model checks that name this case, in the engine's words:</p>
           <ul data-testid="load-hydrostatic-test-needs-other">
             {other.map((finding, index) => <li key={`${finding.code}:${index}`}><strong>{finding.code}</strong>: {finding.message}</li>)}
           </ul>

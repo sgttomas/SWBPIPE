@@ -14,11 +14,14 @@
 // per-pipe resolution shown is the engine's own (`previewOperatingConditions`); the desktop
 // computes no ΔT.
 import { useEffect, useState } from "react";
-import type { ConditionUse, PreviewModel } from "../../types";
+import type { ConditionUse, Diagnostic, PreviewModel } from "../../types";
 import { previewOperatingConditions, type OperatingConditionPreview } from "../../services/operatingConditionPreviewService";
 import { disabledBy, stableJson, useReseed } from "../model-data/modelDataIntents";
 import { NOT_USED_BY_SOLVE, conditionKeys, conditionUseIntent, isPressureFree } from "./conditionSetIntents";
-import { EngineFeedback, useEngineCheckedQueue, type EngineCheckedQueueProps } from "./engineCheckedQueue";
+import { EngineFeedback, QueueButton, admissionReason, useEngineAdmission, useEngineCheckedQueue, type EngineCheckedQueueProps } from "./engineCheckedQueue";
+import { canonicalJsonString } from "../../services/hashService";
+import { conditionMembersOffered } from "../load-cases/caseInputs";
+import { casesOfFinding, findingFor } from "../load-cases/findingRoles";
 import { loadRowDirection } from "../load-cases/primitiveLoadVocabulary";
 import { contentsConditionKeys, contentsOptionText } from "../load-cases/hydrostaticTest";
 
@@ -41,8 +44,6 @@ export const REFUSED_CONTENTS = {
   text: `Contents density from conditions is refused; its consumer is not built (${NOT_USED_BY_SOLVE}).`
 } as const;
 
-const EDITED = new Set(["temperature", "added_weight", "wind_exposure"]);
-
 type UseDraft = { temperature: string; addedWeight: boolean; windExposure: boolean };
 const draftOf = (use: ConditionUse | undefined): UseDraft => ({
   temperature: typeof use?.temperature === "string" ? use.temperature : "",
@@ -64,45 +65,58 @@ export function useFromDraft(draft: UseDraft, stored: ConditionUse | undefined):
   return use as ConditionUse;
 }
 
-/** The members the control edits in its present mode: on a pressure-free document the temperature key
- * and the two marks; on a document with a pressure contract a test case's contents key, and nothing for
- * any other case (the exact route admits only a test case's contents, stated alone). */
-export function editedMembers(pressureFree: boolean, loadCase: LoadCase): ReadonlySet<string> {
-  if (pressureFree) return EDITED;
-  return loadCase.test_condition !== undefined ? new Set(["contents_density"]) : new Set();
+/** The members the control edits in its present mode (`caseInputs.ts`, the predicate every sentence that
+ * names Conditions also asks). */
+export function editedMembers(model: PreviewModel, loadCase: LoadCase): ReadonlySet<string> {
+  return conditionMembersOffered(model, loadCase.test_condition !== undefined);
 }
 
-/** Every stored member the present mode does not edit, and every member it edits whose stored value it
- * cannot show (on the pressure-free form, a value the engine refuses; on the exact form, a contents key
- * that is not a key). */
+/** "Retained as authored": every stored member the control in its present mode does not edit, and, on the
+ * pressure-free form, every member it edits whose stored value it cannot show (that form writes it back
+ * and the engine judges it). On a document with a pressure contract the member the control edits is its
+ * own entry whatever its stored form: a stored contents key that is not a key is shown as stored and
+ * replaced by choosing one, never retained. */
 export function retainedMembers(stored: ConditionUse | undefined, edited: ReadonlySet<string>, pressureFree: boolean): Array<[string, unknown]> {
   const entries = Object.entries(stored ?? {});
   const unedited = entries.filter(([key]) => !edited.has(key));
-  const unshowable = pressureFree ? refusedUseMembers(stored) : entries.filter(([key, value]) => edited.has(key) && key === "contents_density" && typeof value !== "string");
-  return [...unedited, ...unshowable];
+  return pressureFree ? [...unedited, ...refusedUseMembers(stored)] : unedited;
 }
 
-/** On a document with a pressure contract, what the engine does with a retained member, said before
- * the press, and the one way the desktop removes it (`clear_load_case_condition_use`, which the engine
- * admits on any case; `set_load_case_condition_use` admits only a test case's contents key alone). */
-export const EXACT_RETAINED_TEXT = "On a document with a pressure contract the engine refuses these members (LOAD_CASE_CONDITION_USE_EXACT_UNSUPPORTED), so a use that keeps them is refused when it is queued. To remove them, clear the use with Check and queue clear, which removes the whole use, every member of it; then choose the test contents again.";
-
-/** Stored members the control edits whose stored value it cannot show (the engine refuses it). */
+/** Stored members the pressure-free form edits whose stored value it cannot show. */
 function refusedUseMembers(stored: ConditionUse | undefined): Array<[string, unknown]> {
   const record = (stored ?? {}) as Record<string, unknown>;
   return Object.entries(record).filter(([key, value]) => key === "temperature" ? typeof value !== "string" : (key === "added_weight" || key === "wind_exposure") && value !== true);
 }
 
+const storedText = (value: unknown) => JSON.stringify(value) ?? String(value);
+const isKey = (value: unknown): value is string => typeof value === "string" && value.trim() !== "";
+
+/** The use a test case's form would queue: the stored use with the chosen contents key in place of the
+ * stored one, every other member as stored. */
+export function exactUseFromKey(stored: ConditionUse | undefined, key: string): ConditionUse {
+  const use: Record<string, unknown> = stored ? JSON.parse(JSON.stringify(stored)) : {};
+  if (key) use.contents_density = key; else delete use.contents_density;
+  return use as ConditionUse;
+}
+
 /** The exact route's Conditions, by case: a test case chooses its contents; any other case is told
- * in words why it takes nothing from the sets. The draft keeps every other stored member as stored
- * (the engine judges it), as the pressure-free form does. */
-function ExactConditionUse(props: EngineCheckedQueueProps & { loadCase: LoadCase; queue: ReturnType<typeof useEngineCheckedQueue>; keepsRefused: boolean }) {
-  const { model, loadCase, queue, keepsRefused } = props;
+ * in words why it takes nothing from the sets. */
+function ExactConditionUse(props: EngineCheckedQueueProps & { loadCase: LoadCase; queue: ReturnType<typeof useEngineCheckedQueue> }) {
+  const { model, loadCase, queue } = props;
   const stored = loadCase.condition_use;
-  const storedKey = typeof stored?.contents_density === "string" ? stored.contents_density : "";
+  const storedContents: unknown = (stored as Record<string, unknown> | undefined)?.contents_density;
+  const storedKey = isKey(storedContents) ? storedContents : "";
+  const test = loadCase.test_condition !== undefined;
   const [key, setKey] = useState(storedKey);
-  useReseed([loadCase.id, stored ?? null], () => setKey(storedKey));
-  if (loadCase.test_condition === undefined) {
+  // The draft belongs to one case, one stored use and one mode: clearing and marking the test again
+  // starts it from the stored use.
+  useReseed([loadCase.id, stored ?? null, test], () => setKey(storedKey));
+  const next = exactUseFromKey(stored, key);
+  const unchanged = stored !== undefined && stableJson(next) === stableJson(stored);
+  // The engine is asked whether it admits the use this would queue; the action is disabled exactly when it would not.
+  const candidate = test && key && !unchanged ? next : null;
+  const admission = useEngineAdmission(model, candidate ? () => conditionUseIntent(canonicalJsonString, loadCase, candidate) : null, stableJson(candidate));
+  if (!test) {
     return (
       <div data-testid="load-condition-use-refused-exact">
         <p role="note">{EXACT_NOT_A_TEST_TEXT}</p>
@@ -111,14 +125,14 @@ function ExactConditionUse(props: EngineCheckedQueueProps & { loadCase: LoadCase
     );
   }
   const offered = contentsConditionKeys(model);
-  const next: ConditionUse = (() => {
-    const use: Record<string, unknown> = stored ? JSON.parse(JSON.stringify(stored)) : {};
-    if (key) use.contents_density = key; else delete use.contents_density;
-    return use as ConditionUse;
-  })();
-  const unchanged = stored !== undefined && stableJson(next) === stableJson(stored);
+  const kept = Object.keys(next).filter((member) => member !== "contents_density");
   return (
     <div data-testid="load-condition-use-test-contents">
+      {storedContents !== undefined && !isKey(storedContents) ? (
+        <p data-testid="load-condition-use-contents-stored">
+          Stored contents key: {storedText(storedContents)}, which is not a condition key. Choose the condition whose contents density the test uses to replace it.
+        </p>
+      ) : null}
       <label>Test contents density from condition
         <select aria-label="Test contents density condition key" data-testid="load-condition-use-contents" value={key} onChange={(event) => setKey(event.target.value)}>
           <option value="">not chosen</option>
@@ -134,11 +148,15 @@ function ExactConditionUse(props: EngineCheckedQueueProps & { loadCase: LoadCase
         <p className="muted">{EXACT_OTHER_MEMBERS_TEXT}</p>
         <details><summary>Details</summary><p>{REFUSED_EXACT.code}: {REFUSED_EXACT.text}</p></details>
       </div>
-      <button type="button" data-testid="load-condition-use-queue"
-        {...disabledBy(queue.busy, [keepsRefused, "The stored use keeps members the engine refuses on this document; clear the use first (it removes the whole use), then choose the test contents again."], [!key && stored === undefined, "Choose the condition whose contents density the test uses."], [!key && stored !== undefined, "To stop using the test contents, clear the use; clearing removes the whole use, every member of it."], [unchanged, "The stored use is already this."])}
+      <QueueButton testId="load-condition-use-queue"
+        state={disabledBy(queue.busy,
+          [!key && stored === undefined, "Choose the condition whose contents density the test uses."],
+          [!key && stored !== undefined, "To stop using the test contents, clear the use; clearing removes the whole use, every member of it."],
+          [unchanged, "The stored use is already this."],
+          ...admissionReason(admission).map(([holds, reason]): [boolean, string] => [holds, kept.length && admission.state === "refused" ? `${reason} The use keeps ${kept.join(", ")}, which this form does not edit; Check and queue clear removes the whole use, every member of it, and the test contents are then chosen again.` : reason]))}
         onClick={() => void queue.submit((canonicalize) => conditionUseIntent(canonicalize, loadCase, next))}>
         Check and queue test contents
-      </button>
+      </QueueButton>
     </div>
   );
 }
@@ -148,22 +166,26 @@ export function ConditionUseControl(props: EngineCheckedQueueProps & { loadCase:
   const stored = loadCase?.condition_use;
   const [draft, setDraft] = useState<UseDraft>(() => draftOf(stored));
   const queue = useEngineCheckedQueue(props);
-  // A changed stored use starts the draft again from the record.
-  useReseed([loadCase?.id ?? "", stored ?? null], () => setDraft(draftOf(stored)));
+  const pressureFree = isPressureFree(model);
+  // The draft belongs to one case, one stored use and one mode of the control; the Loads page is formed
+  // again for each document (LoadCaseManagerPanel), so no draft crosses a document.
+  useReseed([loadCase?.id ?? "", stored ?? null, pressureFree], () => setDraft(draftOf(stored)));
   // An engine outcome is shown only while the model it judged is the stored model: any change to the
-  // model (an apply, an undo, a redo, a project opened) or another case drops it.
+  // model (an apply, an undo, a redo) or another case drops it.
   const caseId = loadCase?.id ?? "";
   useEffect(() => { queue.reset(); }, [props.model, caseId]); // eslint-disable-line react-hooks/exhaustive-deps
-  if (!loadCase) return null;
-  const pressureFree = isPressureFree(model);
-  // "Retained as authored" is every stored member the control in its present mode does not edit, and
-  // every member it edits whose stored value it cannot show: computed from what this mode edits.
-  const edited = editedMembers(pressureFree, loadCase);
-  const retained = retainedMembers(stored, edited, pressureFree);
-  const keys = conditionKeys(model);
+  const preview = useConditionPreview(model);
   const next = useFromDraft(draft, stored);
   const empty = Object.keys(next).length === 0;
   const unchanged = stored !== undefined && stableJson(next) === stableJson(stored);
+  // On the pressure-free form the engine is asked whether it admits the use this would queue.
+  const candidate = loadCase && pressureFree && !empty && !unchanged ? next : null;
+  const admission = useEngineAdmission(model, candidate && loadCase ? () => conditionUseIntent(canonicalJsonString, loadCase, candidate) : null, `${caseId}:${stableJson(candidate)}`);
+  if (!loadCase) return null;
+  const edited = editedMembers(model, loadCase);
+  const retained = retainedMembers(stored, edited, pressureFree);
+  const keys = conditionKeys(model);
+  const judged = preview.preview ? previewFindings(preview.preview, model, loadCase.id) : null;
   return (
     <section className="load-condition-use" aria-label="Conditions" data-testid="load-condition-use">
       <h3>Conditions of {loadCase.label || loadCase.id}</h3>
@@ -171,7 +193,7 @@ export function ConditionUseControl(props: EngineCheckedQueueProps & { loadCase:
         {stored ? `Stored use: ${describeUse(stored)}.` : "This case uses no conditions."}
       </p>
       {!pressureFree ? (
-        <ExactConditionUse {...props} loadCase={loadCase} queue={queue} keepsRefused={retained.length > 0} />
+        <ExactConditionUse {...props} loadCase={loadCase} queue={queue} />
       ) : (
         <>
           <label>Temperature from condition key
@@ -197,25 +219,34 @@ export function ConditionUseControl(props: EngineCheckedQueueProps & { loadCase:
             <li data-testid="load-condition-use-refused-pressure"><strong>Pressure: refused, {REFUSED_PRESSURE.code}</strong> — {REFUSED_PRESSURE.text}</li>
             <li data-testid="load-condition-use-refused-contents"><strong>Contents density: refused, {REFUSED_CONTENTS.code}</strong> — {REFUSED_CONTENTS.text}</li>
           </ul>
-          <button type="button" data-testid="load-condition-use-queue"
-            {...disabledBy(queue.busy, [empty, "Choose a temperature key or tick a mark; to stop using conditions, clear the use."], [unchanged, "The stored use is already this."])}
+          <QueueButton testId="load-condition-use-queue"
+            state={disabledBy(queue.busy, [empty, "Choose a temperature key or tick a mark; to stop using conditions, clear the use."], [unchanged, "The stored use is already this."], ...admissionReason(admission))}
             onClick={() => void queue.submit((canonicalize) => conditionUseIntent(canonicalize, loadCase, next))}>
             Check and queue condition use
-          </button>
+          </QueueButton>
         </>
       )}
       {retained.length ? (
-        <p data-testid="load-condition-use-retained">
-          <strong>Retained as authored</strong> (not edited here, or stored as a value the engine refuses): {retained.map(([key, value]) => `${key}: ${JSON.stringify(value)}`).join("; ")}.
-          {pressureFree ? " It is written back with the use, and the engine judges it by name." : ` ${EXACT_RETAINED_TEXT}`}
-        </p>
+        <div data-testid="load-condition-use-retained">
+          <p>
+            <strong>Retained as authored</strong> ({pressureFree ? "not edited here, or stored as a value the engine refuses" : "not edited here"}): {retained.map(([key, value]) => `${key}: ${storedText(value)}`).join("; ")}.
+            {pressureFree ? " It is written back with the use, and the engine judges it by name." : ` This form does not edit ${retained.length === 1 ? "this member" : "these members"} on this document. To remove ${retained.length === 1 ? "it" : "them"}, Check and queue clear removes the whole use, every member of it${edited.has("contents_density") ? "; then choose the test contents again" : ""}.`}
+          </p>
+          {!pressureFree ? (
+            judged === null
+              ? <p role="status" data-testid="load-condition-use-retained-judgement">The engine's judgement of the stored use is being read.</p>
+              : judged.here.length
+                ? <p data-testid="load-condition-use-retained-judgement">The engine's judgement of the stored use: {judged.here.map((item) => `${item.code}: ${item.message}`).join(" ")}</p>
+                : <p data-testid="load-condition-use-retained-judgement">The engine's judgement of the stored use refuses nothing of this case.</p>
+          ) : null}
+        </div>
       ) : null}
-      <button type="button" data-testid="load-condition-use-clear" {...disabledBy(queue.busy, [stored === undefined, "This case uses no conditions."])}
+      <QueueButton testId="load-condition-use-clear" state={disabledBy(queue.busy, [stored === undefined, "This case uses no conditions."])}
         onClick={() => void queue.submit((canonicalize) => conditionUseIntent(canonicalize, loadCase, null))}>
         Check and queue clear
-      </button>
+      </QueueButton>
       <EngineFeedback error={queue.error} notice={queue.notice} diagnostics={queue.diagnostics} testId="load-condition-use" />
-      <ConditionResolutionPreview model={model} caseId={loadCase.id} loadCase={loadCase} />
+      <ConditionResolutionPreview model={model} caseId={loadCase.id} loadCase={loadCase} state={preview} />
     </section>
   );
 }
@@ -226,16 +257,14 @@ export function describeUse(use: ConditionUse): string {
 
 /** On a document with a pressure contract, what the preview does not return for a test case's
  * contents (`preview_operating_conditions` lists the pressure-free plan's cases only; the hydrostatic
- * contents resolution stays inside the solve), and where the person reads instead. */
-export const TEST_CONTENTS_NOT_PREVIEWED = "The engine's condition preview does not return a hydrostatic test case's contents, so before a solve the desktop is not told which pipes take them. The model checks name a pipe that has no condition set, or whose set lacks the chosen condition or its density (What this test case still needs, under Hydrostatic test). After a solve, the Results page states the test contents the pipes took, from the result.";
+ * contents resolution stays inside the solve), and where the person reads instead (DEL-07-03 REQ-017). */
+export const TEST_CONTENTS_NOT_PREVIEWED = "The engine's condition preview does not return a hydrostatic test case's contents, so before a solve the desktop is not told which pipes take them. The model checks name the pipes of a lookup that fails (What this test case still needs, under Hydrostatic test) and say nothing of one that succeeds. After a solve, the Results page states each condition, its set and its density with the number of pipes, not each pipe.";
 
-/** The engine's resolution of the stored document for one case: the records the solve's
- * lowering appends (generated thermal ΔT, added weight) and the resolved wind-exposed pipes,
- * with the engine's findings naming this case. Read-only; nothing is computed here. On a document
- * with a pressure contract the preview lists no case's resolution: a test case's contents are said
- * not to be previewed, and "uses no conditions" is said only of a case that stores no use. */
-export function ConditionResolutionPreview({ model, caseId, loadCase }: { model: PreviewModel; caseId: string; loadCase?: LoadCase | null }) {
-  const [state, setState] = useState<{ model: PreviewModel; preview?: OperatingConditionPreview; error?: string } | null>(null);
+type PreviewState = { model: PreviewModel; preview?: OperatingConditionPreview; error?: string } | null;
+
+/** The engine's preview of the stored document, for the model as it stands. */
+export function useConditionPreview(model: PreviewModel): { current: PreviewState; preview?: OperatingConditionPreview } {
+  const [state, setState] = useState<PreviewState>(null);
   useEffect(() => {
     let active = true;
     previewOperatingConditions(model)
@@ -244,9 +273,42 @@ export function ConditionResolutionPreview({ model, caseId, loadCase }: { model:
     return () => { active = false; };
   }, [model]);
   const current = state?.model === model ? state : null;
-  const preview = current?.preview;
+  return { current, preview: current?.preview };
+}
+
+/** The preview's findings, read in the engine's roles (`findingRoles.ts`): those of this case and those of no
+ * case (a set's, the document's), and the other cases the remaining findings belong to. */
+export function previewFindings(preview: OperatingConditionPreview, model: PreviewModel, caseId: string) {
+  const here: OperatingConditionPreview["diagnostics"] = [];
+  const others = new Set<string>();
+  for (const item of preview.diagnostics ?? []) {
+    const found = findingFor(item as Diagnostic, caseId, model);
+    if (found.kind !== "other") { here.push(item); continue; }
+    const cases = casesOfFinding(item as Diagnostic, model);
+    if (cases.length) cases.forEach((other) => others.add(other));
+    else here.push(item);
+  }
+  return { here, others: [...others] };
+}
+
+/** The engine's resolution of the stored document for one case: the records the solve's
+ * lowering appends (generated thermal ΔT, added weight) and the resolved wind-exposed pipes,
+ * with the engine's findings for this case and for no case. Read-only; nothing is computed here. On a
+ * document with a pressure contract the preview lists no case's resolution: a test case's contents are
+ * said not to be previewed, and "uses no conditions" is said only of a case that stores no use. "Not
+ * resolved" is said with what the engine refuses: findings below, or the other cases it names. */
+export function ConditionResolutionPreview({ model, caseId, loadCase, state }: { model: PreviewModel; caseId: string; loadCase?: LoadCase | null; state?: ReturnType<typeof useConditionPreview> }) {
+  const own = useConditionPreview(model);
+  const { current, preview } = state ?? own;
   const resolvedCase = preview?.cases.find((item) => item.case_id === caseId);
-  const findings = preview ? [...(preview.diagnostics ?? [])].filter((item) => (item.affected_refs ?? []).includes(caseId) || !(item.affected_refs ?? []).length || (item.affected_refs ?? []).includes("model")) : [];
+  const judged = preview ? previewFindings(preview, model, caseId) : { here: [], others: [] };
+  const findings = judged.here;
+  const others = judged.others;
+  const unresolved = findings.length
+    ? `Not resolved: the engine refuses the conditions below.${others.length ? ` It also refuses conditions of ${others.length === 1 ? "case" : "cases"} ${others.join(", ")}.` : ""}`
+    : others.length
+      ? `Not resolved: the engine refuses conditions of ${others.length === 1 ? "case" : "cases"} ${others.join(", ")}; it refuses nothing of this case.`
+      : "Not resolved: the engine states no finding.";
   return (
     <section aria-label="Engine resolution preview" data-testid="condition-resolution-preview">
       <h4>Engine resolution (stored model)</h4>
@@ -256,7 +318,7 @@ export function ConditionResolutionPreview({ model, caseId, loadCase }: { model:
       {preview?.refusal ? <p role="alert" data-testid="condition-resolution-preview-refusal">The engine could not read this document: {preview.refusal}</p> : null}
       {preview && !preview.refusal ? (
         <>
-          <p data-testid="condition-resolution-preview-status">{preview.resolved ? (isPressureFree(model) ? "Resolved by the engine." : "The engine's judgement of the stored conditions refuses nothing.") : "Not resolved: the engine refuses the conditions below."}</p>
+          <p data-testid="condition-resolution-preview-status">{preview.resolved ? (isPressureFree(model) ? "Resolved by the engine." : "The engine's judgement of the stored conditions refuses nothing.") : unresolved}</p>
           {resolvedCase ? (
             <>
               <table data-testid="condition-resolution-preview-records">
@@ -281,7 +343,7 @@ export function ConditionResolutionPreview({ model, caseId, loadCase }: { model:
                   : `Wind-exposed pipes from the sets: ${resolvedCase.wind_exposed_pipe_refs.length ? resolvedCase.wind_exposed_pipe_refs.join(", ") : "none"}.`}
               </p>
             </>
-          ) : preview.resolved && !isPressureFree(model) && loadCase?.test_condition !== undefined && typeof loadCase?.condition_use?.contents_density === "string" ? (
+          ) : preview.resolved && !isPressureFree(model) && loadCase?.test_condition !== undefined && isKey(loadCase?.condition_use?.contents_density) ? (
             <p data-testid="condition-resolution-preview-test-contents">{TEST_CONTENTS_NOT_PREVIEWED}</p>
           ) : preview.resolved && (loadCase === undefined || loadCase?.condition_use === undefined) ? <p data-testid="condition-resolution-preview-none">This case uses no conditions.</p> : null}
           {findings.length ? (

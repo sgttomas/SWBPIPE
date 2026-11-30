@@ -6,7 +6,7 @@
 // carried refusals as info (S3a's classified judgement, §11), with the code,
 // message and affected references. The person then applies the queued change
 // with Review/Apply; nothing here writes the model.
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { computeModelHash, canonicalJsonString } from "../../services/hashService";
 import { validateModelOperation } from "../../services/operationService";
 import type { EditorOperationIntent, OperationOutcomeDiagnostic, PreviewModel } from "../../types";
@@ -98,4 +98,49 @@ export function EngineFeedback({ error, notice, diagnostics, testId }: { error: 
     ) : null}
     {notice ? <p role="status" data-testid={`${testId}-notice`}>{notice}</p> : null}
   </>;
+}
+
+/** A queue action whose disabled reason is visible text a keyboard user reaches: the reason is shown under
+ * the button and named by its aria-describedby, as well as its title. */
+export function QueueButton({ testId, state, onClick, children }: { testId: string; state: { disabled: boolean; title?: string }; onClick: () => void; children: ReactNode }) {
+  const reasonId = useId();
+  return <>
+    <button type="button" data-testid={testId} disabled={state.disabled} title={state.title} aria-describedby={state.title ? reasonId : undefined} onClick={onClick}>{children}</button>
+    {state.title ? <p className="muted queue-disabled-reason" id={reasonId} data-testid={`${testId}-reason`}>{state.title}</p> : null}
+  </>;
+}
+
+/** Whether the operation engine admits an operation before it is offered: the operation `build` gives is
+ * checked against `model` (validate only) whenever `key` or the model changes, so that an action is disabled
+ * exactly when the engine would refuse what it submits, with the engine's own findings as its reason. With no
+ * operation to check, the state is idle. */
+export type Admission = Readonly<{ state: "idle" | "checking" | "admitted" | "refused"; diagnostics: readonly OperationOutcomeDiagnostic[] }>;
+export function useEngineAdmission(model: PreviewModel, build: (() => Promise<EditorOperationIntent>) | null, key: string): Admission {
+  const [found, setFound] = useState<{ model: PreviewModel; key: string; admission: Admission } | null>(null);
+  const latest = useRef(build);
+  latest.current = build;
+  useEffect(() => {
+    const make = latest.current;
+    if (!make) return;
+    let active = true;
+    void (async () => {
+      try {
+        const intent = await make();
+        const outcome = await validateModelOperation(model, intent, await computeModelHash(model));
+        if (active) setFound({ model, key, admission: { state: outcome.diagnostics.some(isBlocking) ? "refused" : "admitted", diagnostics: outcome.diagnostics } });
+      } catch (caught) {
+        if (active) setFound({ model, key, admission: { state: "refused", diagnostics: [{ id: "admission", code: "", severity: "blocking", message: caught instanceof Error ? caught.message : String(caught) } as OperationOutcomeDiagnostic] } });
+      }
+    })();
+    return () => { active = false; };
+  }, [model, key, build === null]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!build) return { state: "idle", diagnostics: [] };
+  return found && found.model === model && found.key === key ? found.admission : { state: "checking", diagnostics: [] };
+}
+
+/** The disabled reason an admission gives, or none where the engine admits the operation. */
+export function admissionReason(admission: Admission): [boolean, string][] {
+  if (admission.state === "checking") return [[true, "The operation engine is checking what this would queue."]];
+  if (admission.state === "refused") return [[true, `The operation engine refuses what this would queue: ${admission.diagnostics.filter(isBlocking).map((item) => item.code ? `${item.code}: ${item.message}` : item.message).join(" ")}`]];
+  return [];
 }

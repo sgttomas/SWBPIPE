@@ -11,43 +11,57 @@ import type { ResultBasisRef } from "../../types";
 
 export const TEST_CASE_LABEL = "hydrostatic test case";
 
-/** What the record states of one member: its value in the engine's form, or that it is not stated
- * (absent, or not of the form the engine writes). A member not stated is never given a value. */
-export type Stated<T> = Readonly<{ stated: true; value: T }> | Readonly<{ stated: false }>;
+/** What the record states of one member the engine writes, in one of four states: absent; an explicit
+ * null; a value in the engine's form; a value not in that form (kept as stored). Each state is said
+ * differently, and a member not stated is never given a value. */
+export type Member<T> =
+  | Readonly<{ state: "absent" }>
+  | Readonly<{ state: "null" }>
+  | Readonly<{ state: "value"; value: T }>
+  | Readonly<{ state: "invalid"; raw: string }>;
+
+/** One contents row in the engine's form (`hydrostatic.rs` `contents_record`). */
+export type ContentsRow = Readonly<{ pipe: string; conditionSet: string; key: string; density: string }>;
 
 export type TestCaseMark = Readonly<{
   caseId: string;
-  heldSupports: "springs_and_constant_effort" | "none";
+  /** `held_supports`: the held choice. */
+  heldSupports: Member<"springs_and_constant_effort" | "none">;
   /** `held_support_refs`: the supports held, as the record lists them (the engine writes an array of
-   * support ids, empty when it holds none). */
-  heldSupportRefs: Stated<readonly string[]>;
-  /** `contents_condition`: the condition key the contents came from, or null where the engine states none. */
-  contentsCondition: Stated<string | null>;
-  /** `contents_resolution`: each distinct (condition set, key, density) the pipes' weight took, with
-   * the distinct pipes that took it, from the entries in the engine's form; and how many entries were not. */
-  contents: Stated<Readonly<{ groups: ReadonlyArray<Readonly<{ conditionSet: string; key: string; density: string; pipes: readonly string[] }>>; pipes: number; unreadable: number }>>;
+   * support ids, sorted, empty when it holds none). */
+  heldSupportRefs: Member<readonly string[]>;
+  /** `contents_condition`: the condition key the contents came from (the engine writes null where it
+   * resolved none). */
+  contentsCondition: Member<string>;
+  /** `contents_resolution`: its rows in the engine's form, and how many entries were not. */
+  contents: Member<Readonly<{ rows: readonly ContentsRow[]; unreadable: number }>>;
 }>;
 
 type Json = Record<string, unknown>;
 const isObject = (value: unknown): value is Json => Boolean(value) && typeof value === "object" && !Array.isArray(value);
-const notStated = Object.freeze({ stated: false as const });
-const stated = <T,>(value: T) => Object.freeze({ stated: true as const, value });
 const nonEmpty = (value: unknown): value is string => typeof value === "string" && value.length > 0;
+const raw = (value: unknown) => JSON.stringify(value) ?? String(value);
+function member<T>(record: Json, key: string, read: (value: unknown) => T | null): Member<T> {
+  if (!Object.hasOwn(record, key) || record[key] === undefined) return Object.freeze({ state: "absent" as const });
+  const value = record[key];
+  if (value === null) return Object.freeze({ state: "null" as const });
+  const found = read(value);
+  return found === null ? Object.freeze({ state: "invalid" as const, raw: raw(value) }) : Object.freeze({ state: "value" as const, value: found });
+}
 /** A quantity in the engine's form: a finite number and a non-empty unit. */
 function densityText(value: unknown): string | null {
   return isObject(value) && typeof value.value === "number" && Number.isFinite(value.value) && nonEmpty(value.unit) ? `${value.value} ${value.unit}` : null;
 }
-
-/** One contents entry in the engine's form (`hydrostatic.rs` `contents_record`): its pipe, set, key and density. */
-function entryOf(item: unknown): { pipe: string; conditionSet: string; key: string; density: string } | null {
+/** One contents entry in the engine's form: its pipe, set, key and density. */
+function entryOf(item: unknown): ContentsRow | null {
   if (!isObject(item) || !nonEmpty(item.pipe_id) || !nonEmpty(item.condition_set_ref) || !nonEmpty(item.condition_key)) return null;
   const density = densityText(item.contents_density);
-  return density === null ? null : { pipe: item.pipe_id, conditionSet: item.condition_set_ref, key: item.condition_key, density };
+  return density === null ? null : Object.freeze({ pipe: item.pipe_id, conditionSet: item.condition_set_ref, key: item.condition_key, density });
 }
 
-/** Every test-case mark the result's contract evidence states, by load case id. The mark is read in
- * the engine's own form (`core/product_physics/src/hydrostatic.rs` `mark`): `kind` `hydrostatic` and a
- * held choice make the case a test case; each other member is read as stated or not stated. */
+/** Every test-case mark the result's contract evidence states, by load case id. A record whose
+ * `test_condition` states `kind` `hydrostatic` is a test case's (`core/product_physics/src/hydrostatic.rs`
+ * `mark`); each of its other members is read in its state. */
 export function testCaseMarks(contractEvidence: unknown): ReadonlyMap<string, TestCaseMark> {
   const marks = new Map<string, TestCaseMark>();
   const cases = isObject(contractEvidence) ? contractEvidence.exact_cases : undefined;
@@ -55,32 +69,20 @@ export function testCaseMarks(contractEvidence: unknown): ReadonlyMap<string, Te
   for (const record of cases) {
     if (!isObject(record) || typeof record.load_case_id !== "string" || !isObject(record.test_condition)) continue;
     const mark = record.test_condition;
-    if (mark.kind !== "hydrostatic" || (mark.held_supports !== "springs_and_constant_effort" && mark.held_supports !== "none")) continue;
-    const refs = mark.held_support_refs;
-    const heldSupportRefs: Stated<readonly string[]> = Array.isArray(refs) && refs.every(nonEmpty) ? stated(Object.freeze([...refs])) : notStated;
-    const condition = mark.contents_condition;
-    const contentsCondition: Stated<string | null> = condition === null || nonEmpty(condition) ? stated(condition) : notStated;
-    let contents: TestCaseMark["contents"] = notStated;
-    if (Array.isArray(mark.contents_resolution)) {
-      const grouped = new Map<string, { conditionSet: string; key: string; density: string; pipes: Set<string> }>();
-      const pipes = new Set<string>();
-      let unreadable = 0;
-      for (const item of mark.contents_resolution) {
-        const entry = entryOf(item);
-        if (!entry) { unreadable += 1; continue; }
-        const group = `${entry.conditionSet}\u0000${entry.key}\u0000${entry.density}`;
-        const found = grouped.get(group) ?? { conditionSet: entry.conditionSet, key: entry.key, density: entry.density, pipes: new Set<string>() };
-        found.pipes.add(entry.pipe);
-        pipes.add(entry.pipe);
-        grouped.set(group, found);
-      }
-      contents = stated(Object.freeze({
-        groups: Object.freeze([...grouped.values()].map((group) => Object.freeze({ ...group, pipes: Object.freeze([...group.pipes]) }))),
-        pipes: pipes.size,
-        unreadable
-      }));
-    }
-    marks.set(record.load_case_id, Object.freeze({ caseId: record.load_case_id, heldSupports: mark.held_supports, heldSupportRefs, contentsCondition, contents }));
+    if (mark.kind !== "hydrostatic") continue;
+    marks.set(record.load_case_id, Object.freeze({
+      caseId: record.load_case_id,
+      heldSupports: member(mark, "held_supports", (value) => value === "springs_and_constant_effort" || value === "none" ? value : null),
+      heldSupportRefs: member(mark, "held_support_refs", (value) => Array.isArray(value) && value.every(nonEmpty) ? Object.freeze([...value]) : null),
+      contentsCondition: member(mark, "contents_condition", (value) => nonEmpty(value) ? value : null),
+      contents: member(mark, "contents_resolution", (value) => {
+        if (!Array.isArray(value)) return null;
+        const rows: ContentsRow[] = [];
+        let unreadable = 0;
+        for (const item of value) { const entry = entryOf(item); if (entry) rows.push(entry); else unreadable += 1; }
+        return Object.freeze({ rows: Object.freeze(rows), unreadable });
+      })
+    }));
   }
   return marks;
 }
@@ -93,37 +95,94 @@ export function testCaseMarkFor(contractEvidence: unknown, basis: ResultBasisRef
 
 // Ids are shown as the result record gives them: stripping a prefix can make distinct ids look alike.
 const NOT_STATED = "is not stated in the result record";
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+const HELD_EXPLAINED = "each a rigid restraint at zero displacement on the degree of freedom it acts on, with neither its stiffness nor its force acting";
 
 function heldText(mark: TestCaseMark): string {
-  const refs = mark.heldSupportRefs;
-  if (mark.heldSupports === "none") {
-    if (!refs.stated) return `The result record states that no support is held; its list of held supports ${NOT_STATED}.`;
-    return refs.value.length === 0
-      ? "No supports held: every support acts as in any other case."
-      : `The result record states that no support is held, yet lists ${refs.value.join(", ")} as held; the record does not state its held supports consistently.`;
+  const held = mark.heldSupports, refs = mark.heldSupportRefs;
+  const refsSaid = refs.state === "absent" ? `its list of held supports ${NOT_STATED}.`
+    : refs.state === "null" ? "the result record states its list of held supports as null."
+      : refs.state === "invalid" ? `its list of held supports, ${refs.raw}, is not in the form the engine writes.`
+        : refs.value.length === 0 ? "the result record lists no support held." : `the result record lists ${refs.value.join(", ")} as held.`;
+  if (held.state !== "value") {
+    const choice = held.state === "absent" ? `Which supports the test holds ${NOT_STATED}: it states no held choice`
+      : held.state === "null" ? "The result record states the held choice as null"
+        : `The result record states the held choice as ${held.raw}, which is not one the engine writes`;
+    return `${choice}; ${refsSaid}`;
   }
-  if (!refs.stated) return `Springs and constant-effort supports are to be held; which supports were held ${NOT_STATED}.`;
-  return refs.value.length === 0
-    ? "Springs and constant-effort supports are to be held; the result record lists no support held."
-    : `Held during the test: ${refs.value.join(", ")} (springs and constant-effort supports), each a rigid restraint at zero displacement on the degree of freedom it acts on, with neither its stiffness nor its force acting.`;
+  if (held.value === "none") {
+    if (refs.state === "value" && refs.value.length === 0) return "No supports held: every support acts as in any other case.";
+    if (refs.state === "value") return `The result record states that no support is held, yet lists ${refs.value.join(", ")} as held; the record does not state its held supports consistently.`;
+    return `The result record states that no support is held; ${refsSaid}`;
+  }
+  if (refs.state === "value") {
+    return refs.value.length === 0
+      ? "Springs and constant-effort supports are to be held; the result record lists no support held."
+      : `Held during the test: ${refs.value.join(", ")} (springs and constant-effort supports), ${HELD_EXPLAINED}.`;
+  }
+  return refs.state === "absent"
+    ? `Springs and constant-effort supports are to be held; which supports were held ${NOT_STATED}.`
+    : `Springs and constant-effort supports are to be held; ${refsSaid}`;
+}
+
+/** The rows grouped by condition, set and density, each with its distinct pipes, in record order. */
+function groupsOf(rows: readonly ContentsRow[]) {
+  const groups = new Map<string, { key: string; conditionSet: string; density: string; pipes: Set<string> }>();
+  for (const row of rows) {
+    const id = `${row.conditionSet}\u0000${row.key}\u0000${row.density}`;
+    const group = groups.get(id) ?? { key: row.key, conditionSet: row.conditionSet, density: row.density, pipes: new Set<string>() };
+    group.pipes.add(row.pipe);
+    groups.set(id, group);
+  }
+  return [...groups.values()];
 }
 
 function contentsText(mark: TestCaseMark): string {
-  const condition = mark.contentsCondition.stated && mark.contentsCondition.value !== null ? `condition ${mark.contentsCondition.value}` : null;
-  if (!mark.contents.stated) {
-    return condition ? `Test contents: ${condition}; which pipes took them and at what density ${NOT_STATED}.` : `The test contents are not stated in the result record.`;
+  const condition = mark.contentsCondition, contents = mark.contents;
+  const conditionSaid = condition.state === "absent" ? `its contents condition ${NOT_STATED}`
+    : condition.state === "null" ? "it states no contents condition (null)"
+      : condition.state === "invalid" ? `its contents condition, ${condition.raw}, is not in the form the engine writes`
+        : `it names condition ${condition.value}`;
+  if (contents.state !== "value") {
+    const rowsSaid = contents.state === "absent" ? `which pipes took the contents and at what density ${NOT_STATED}`
+      : contents.state === "null" ? "it states its contents resolution as null"
+        : `its contents resolution, ${contents.raw}, is not in the form the engine writes`;
+    if (condition.state === "value") return `Test contents: condition ${condition.value}; ${rowsSaid}.`;
+    return `Test contents: ${conditionSaid}; ${rowsSaid}.`;
   }
-  const { groups, pipes, unreadable } = mark.contents.value;
+  const { rows, unreadable } = contents.value;
   const further = unreadable ? ` ${unreadable === 1 ? "One further entry" : `${unreadable} further entries`} of the record ${unreadable === 1 ? "is" : "are"} not in the form the engine writes, and ${unreadable === 1 ? "its" : "their"} contents are not stated here.` : "";
-  if (groups.length) {
-    return `Test contents: ${groups.map((group) => `condition ${group.key} of set ${group.conditionSet} at ${group.density}`).join("; ")}, in the case's own generated weight, over its ${pipes} ${pipes === 1 ? "pipe" : "pipes"}.${further}`;
+  if (rows.length === 0) {
+    if (unreadable) return `Test contents: ${condition.state === "value" ? `condition ${condition.value}` : conditionSaid}; the record's per-pipe ${unreadable === 1 ? "entry is" : "entries are"} not in the form the engine writes, so which pipes took them and at what density is not stated here.`;
+    if (condition.state === "null") return "The result record states no test contents: no contents condition (null), and no pipe that took any.";
+    if (condition.state === "value") return `Test contents: condition ${condition.value}; the result record lists no pipe that took them, so the record does not state its test contents consistently.`;
+    return `Test contents: ${conditionSaid}; the result record lists no pipe that took any.`;
   }
-  if (unreadable) return `Test contents: ${condition ?? "the condition is not stated in the result record"}; the record's per-pipe ${unreadable === 1 ? "entry is" : "entries are"} not in the form the engine writes, so which pipes took them and at what density is not stated here.`;
-  return condition ? `Test contents: ${condition}; the result record lists no pipe that took them.` : "The result record states no test contents.";
+  const groups = groupsOf(rows);
+  const pipes = new Set(rows.map((row) => row.pipe));
+  const stated = groups.length === 1
+    ? `condition ${groups[0].key} of set ${groups[0].conditionSet} at ${groups[0].density}, in the case's own generated weight, over its ${plural(pipes.size, "pipe", "pipes")}`
+    : `in the case's own generated weight, ${groups.map((group) => `condition ${group.key} of set ${group.conditionSet} at ${group.density} over ${plural(group.pipes.size, "pipe", "pipes")}`).join("; ")}; ${plural(pipes.size, "pipe", "pipes")} in all`;
+  // Where the members disagree, each is stated and the disagreement said.
+  const disagreements: string[] = [];
+  const keys = [...new Set(rows.map((row) => row.key))];
+  if (condition.state === "value" && keys.some((key) => key !== condition.value)) disagreements.push(`it names condition ${condition.value}, and its rows name ${keys.join(", ")}`);
+  if (condition.state === "null") disagreements.push("it states no contents condition (null), yet lists pipes that took contents");
+  const repeated = [...pipes].filter((pipe) => rows.filter((row) => row.pipe === pipe).length > 1);
+  for (const pipe of repeated) {
+    const densities = [...new Set(rows.filter((row) => row.pipe === pipe).map((row) => `${row.density} (condition ${row.key} of set ${row.conditionSet})`))];
+    disagreements.push(densities.length > 1 ? `pipe ${pipe} is listed in more than one row, at ${densities.join(" and at ")}` : `pipe ${pipe} is listed in more than one row`);
+  }
+  if (repeated.length) disagreements.push(`it lists ${plural(rows.length, "row", "rows")} for ${plural(pipes.size, "pipe", "pipes")}`);
+  const conditionNote = condition.state === "absent" ? ` Its contents condition ${NOT_STATED}.`
+    : condition.state === "invalid" ? ` Its contents condition, ${condition.raw}, is not in the form the engine writes.` : "";
+  const consistency = disagreements.length ? ` The record does not state its test contents consistently: ${disagreements.join("; ")}.` : "";
+  return `Test contents: ${stated}.${conditionNote}${consistency}${further}`;
 }
 
 /** The mark's content in words: the held supports and which, and the test contents, saying only what
- * the record states; a member it does not state is said not to be stated. */
+ * the record states; a member in each of its states is said differently, and members that disagree are
+ * each stated and said to disagree. */
 export function testCaseMarkText(mark: TestCaseMark): string {
   return `${heldText(mark)} ${contentsText(mark)}`;
 }

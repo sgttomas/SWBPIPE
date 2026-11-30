@@ -64,3 +64,10 @@ export function useOptionalModelChecks(): Pick<WorkspaceSession["chrome"], "mode
   const chrome = useContext(WorkspaceSessionContext)?.chrome;
   return chrome ? { modelCheckRun: chrome.modelCheckRun, modelCheckBusy: chrome.modelCheckBusy, handleRunModelChecks: chrome.handleRunModelChecks } : null;
 }
+
+/** Which project or model document the session holds: its project session generation, advanced each
+ * time a project or model document is created or opened; null outside a session. A form keys its
+ * unqueued drafts by it, so that no draft outlives the document it was taken in. */
+export function useOptionalProjectSessionGeneration(): number | null {
+  return useContext(WorkspaceSessionContext)?.model.projectSessionGeneration ?? null;
+}
