@@ -110,9 +110,8 @@ needs:
 - from: DEL-04-08
   when: Examining the retained route's pricing and its refusal of derived solves
   condition: >-
-    The retained-precision entry refuses any invocation it was not admitted for, and the memory-
-    pricing law prices the actual source, the preload term included, against the registered
-    profile.
+    The retained entry continues to refuse unadmitted invocations. Actual-source pricing, the
+    preload term included, applies when DEL-04-08 REQ-004 resumes after v1.0.
   gating: true
 - from: DEL-10-05
   when: Examining AC-001 at the headless runner

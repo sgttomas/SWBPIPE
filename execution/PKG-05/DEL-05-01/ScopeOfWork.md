@@ -61,7 +61,7 @@ Wind coefficients, exposure rules, seismic response parameters, code load cases 
 
 **Withheld in v1.0.** A combination that includes a hydrostatic test case is withheld by name. v1.0 does not define what such a combination means, and exit criterion 1 asks for the test case, not for a combination of it. The refusal is a release limitation (exit criterion 3; LIM-003 in `docs/RELEASE_LIMITATIONS_v1.0.md`).
 
-**Selected and sequenced.** The work that brings a test case's selected contents density into its self-weight is selected. SWBPIPE's Agent 0 released the hold that stood on it (2026-11-12). It follows the change that makes pressure elongation a user option on the exact route (DEL-04-07), because both change the same solve sources and every change to them is priced again (DEL-04-08/REQ-004). REQ-014 and AC-010 state the objective.
+**Selected and sequenced.** The work that brings a test case's selected contents density into its self-weight is selected. SWBPIPE's Agent 0 released the hold that stood on it (2026-11-12). It follows the change that makes pressure elongation a user option on the exact route (DEL-04-07), because both change the same solve sources. REQ-014 and AC-010 state the objective.
 
 SWBPIPE's Agent 0 records the decided seismic generation and warning requirements ahead of the engine change. The engine change implements the component replacement and the shared warning, and verifies both against the criteria below.
 
