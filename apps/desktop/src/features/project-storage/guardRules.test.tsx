@@ -549,7 +549,14 @@ describe("Reproductions of PR 631's third and fourth rounds", () => {
     await act(async () => { await checking.promise; });
     expect(session.project.handOvers.active()).toBe(true);
     const id = closeRequest("quit");
-    expect(await screen.findByTestId("quit-while-busy-prompt")).toHaveAccessibleName(HAND_OVER_TITLE);
+    // The question follows one host round trip (the close request's acknowledgement) and a render. Any other ending
+    // fails at once by name: no unsaved-changes question instead, and no answer before the busy question.
+    const busy = await waitFor(() => {
+      expect(screen.queryByTestId("unsaved-changes-prompt"), "the unsaved-changes question opened instead").toBeNull();
+      expect(answer(id), "the close request was answered before the question").toBeUndefined();
+      return screen.getByTestId("quit-while-busy-prompt");
+    }, { timeout: 5_000 });
+    expect(busy).toHaveAccessibleName(HAND_OVER_TITLE);
     await act(async () => { validation.resolve(); await polled; });
     await waitFor(() => expect(answer(id)).toEqual({ requestId: id, proceed: false }));
     await waitFor(() => expect(session.operations.queuedBatches.at(-1)?.agentContext).toBeTruthy());

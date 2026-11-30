@@ -426,7 +426,8 @@ describe("the notice at the write's commit, while the session moved on (issue 51
     changeSelection(result);
     // The window is asked to close while the write runs; the person keeps waiting.
     act(() => { window.dispatchEvent(new CustomEvent(NATIVE_CLOSE_REQUEST_DOM_EVENT, { detail: { requestId: 1, attempt: 1, kind: "window" } })); });
-    await waitFor(() => expect(result.current.project.quitWhileBusyPrompt).not.toBeNull());
+    // The question follows the close request's acknowledgement, a host round trip (PR 644: 5 s, as the guard family's waits).
+    await waitFor(() => expect(result.current.project.quitWhileBusyPrompt).not.toBeNull(), { timeout: 5_000 });
     act(() => result.current.project.quitWhileBusyPrompt!.choose("wait"));
     await waitFor(() => expect(result.current.project.projectOperation).toBe("close_kept_waiting"));
     const refusal = result.current.project.projectMessage;

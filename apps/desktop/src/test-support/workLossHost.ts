@@ -2,9 +2,18 @@
 // command, a save and a close reach, with replies a test can hold back. A save's reply is the one
 // a correct store gives: the request's own model and editor intents with hashes computed over them,
 // so the session verifies it as it verifies a real store's.
+import { configure } from "@testing-library/react";
 import type { Mock } from "vitest";
 import { computeModelHash, computeProjectEnvelopeHash } from "../services/hashService";
 import type { LocalProjectEnvelope, PreviewModel } from "../types";
+
+// The guard family's asynchronous wait (every file that loads this host, and through guardHarness every guard file):
+// what these tests wait for follows a host round trip and a render (a native close request's acknowledgement above
+// all), well under 1 s here and over it on a loaded hosted runner (PR 644, run 46378314537). 5 s, as the family's long
+// single waits; a wait only ends sooner when its condition holds, and a test that asserts something has not happened
+// reads it synchronously, so no test's meaning changes. Testing Library's configuration is per test file (vitest
+// isolates each file's modules), so this reaches only the files that load this host.
+configure({ asyncUtilTimeout: 5_000 });
 
 export type Deferred<T = unknown> = { promise: Promise<T>; resolve: (value: T) => void; reject: (error: unknown) => void };
 export function deferred<T = unknown>(): Deferred<T> {
