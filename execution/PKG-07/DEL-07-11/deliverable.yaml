@@ -145,6 +145,12 @@ checks:
 - apps/desktop/src/features/project-storage/guardC4Identity.test.tsx
 - apps/desktop/src/features/project-storage/guardC5Continuation.test.tsx
 - apps/desktop/src/features/project-storage/guardRulesAB.test.tsx
+- apps/desktop/src/features/project-storage/guardWorkInHand.test.tsx
+- apps/desktop/src/features/project-storage/guardStoredBase.test.tsx
+- apps/desktop/src/features/project-storage/guardMove.test.tsx
+- apps/desktop/src/features/project-storage/guardWords.test.tsx
+- apps/desktop/src/features/project-storage/guardDirectApply.test.tsx
+- apps/desktop/src/features/project-storage/guardWriteEndings.test.tsx
 - apps/desktop/src/features/workspace/handOvers.test.tsx
 - apps/desktop/src/features/workspace/guardHandOverScan.test.ts
 - apps/desktop/src/features/workspace/storedRecordRequeue.test.ts

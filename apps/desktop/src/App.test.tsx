@@ -11369,7 +11369,7 @@ describe("native straight-route Add and Apply", () => {
     expect(within(panel).getByTestId("apply-reviewed-draft")).toBeDisabled();
   });
 
-  it("does not continue a delayed route from a coincident pipe in an externally opened project", async () => {
+  it("does not replace the model while the viewport's Review and Apply runs: the open is refused and says why; once the apply has ended, the open asks (DEL-07-11 A)", async () => {
     const model = await loadPreviewModel();
     const pending = deferred<unknown>();
     render(<App />);
@@ -11398,13 +11398,19 @@ describe("native straight-route Add and Apply", () => {
     const complete = await applyModelOperation(request.model, request.intent, request.claimedModelHash);
     (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__ = {};
     act(() => nativeMenuCommand("file.open-local"));
-    await waitFor(() => expect(screen.getByTestId("command-selection-readout")).toHaveTextContent(replacement!.model.project.id));
-    expect(within(panel).getByTestId("continue-pipe-after-queue")).not.toBeChecked();
-    expectVirtualTargetEmpty(panel, "viewport-create-pipe-from");
+    // The viewport's Review and Apply is work in hand from its press until the model holds the change or it is refused
+    // (round four, A): the open is refused at once, with no question, and nothing is read.
+    await waitFor(() => expect(screen.getByTestId("local-project-message")).toHaveTextContent(/^Not opened: a change is still being added to the review queue or applied to the working model/));
+    expect(screen.queryByTestId("unsaved-changes-prompt")).toBeNull();
+    expect(invokeMock).not.toHaveBeenCalledWith("open_local_project", expect.anything());
+    expect(screen.getByTestId("command-selection-readout")).not.toHaveTextContent(replacement!.model.project.id);
+    // The apply lands on the model it was pressed on; the open chosen again then asks about the edit.
     await act(async () => { pending.resolve(complete); await pending.promise; });
-    expect(reviewControl("operation-apply-summary")).toHaveTextContent("0 applied");
-    expect(reviewControl("undo-session-model-edit")).toBeDisabled();
-    expect(within(panel).queryByTestId("viewport-draft-review-preview")).not.toBeInTheDocument();
+    await waitFor(() => expect(reviewControl("undo-session-model-edit")).toBeEnabled());
+    act(() => nativeMenuCommand("file.open-local"));
+    expect(await screen.findByTestId("unsaved-changes-prompt")).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("unsaved-changes-cancel"));
+    expect(screen.getByTestId("command-selection-readout")).not.toHaveTextContent(replacement!.model.project.id);
   });
 
   it("starts node and route provenance blank and keeps Add disabled until explicit entry", async () => {

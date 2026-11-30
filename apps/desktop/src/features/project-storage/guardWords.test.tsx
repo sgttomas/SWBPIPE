@@ -158,7 +158,7 @@ describe("words, part 5: after a save in place whose reply names another model o
     await g.settle(60);
     expect(h.session.model.model!.project.id).toBe(FIXTURE_ID);
     expect(screen.queryByTestId("project-units-dialog")).toBeNull();
-    expect(entry.message()).toBe(`${entry.refused}: the save could not be confirmed, because its reply could not be verified; nothing was closed or replaced, and the working model and 1 queued change were kept.`);
+    expect(entry.message()).toBe(`${entry.refused}: the save could not be confirmed, because its reply could not be verified; the store may hold this write, and the next save asks before anything is replaced. Nothing was closed or replaced, and the working model and 1 queued change were kept.`);
     expect(entry.message()).not.toMatch(/not saved|Save failed/);
   }, 30_000);
 
@@ -191,5 +191,45 @@ describe("words, part 5: after a save in place whose reply names another model o
     await waitFor(() => expect(g.answer(id)?.proceed).toBe(false));
     await g.settle(40);
     expect(g.projectMessage()).toMatch(/^Not quit: the local project was not saved, so /);
+  }, 30_000);
+});
+
+describe("words, part 6 (D, round four): the refusal reads its own held submission's outcome, not work entered since (E's finding 5, given)", () => {
+  it("a batch submitted while the Open's question was open is refused; an unrelated single queued meanwhile does not make it \"added\"", async () => {
+    await g.render();
+    g.native(true);
+    g.queueChange(95);
+    g.menu("file.open-local");
+    await screen.findByTestId("unsaved-changes-prompt");
+    let rejected!: Promise<boolean>;
+    act(() => { rejected = h.session.operations.handleQueueOperationBatch(g.plainBatch("batch:E-refused", 96)); });
+    expect(h.session.project.handOvers.waiting()).toBe(1);
+    const pending = g.holdNextHash();
+    fireEvent.click(screen.getByTestId("unsaved-changes-discard"));
+    await waitFor(() => expect(pending.requested()).toBe(true));
+    await act(async () => {
+      g.queueChange(97);
+      pending.fail();
+      expect(await rejected).toBe(false);
+    });
+    expect(h.session.operations.queuedBatches).toHaveLength(0);
+    expect(h.session.operations.editorIntents.map((intent) => intent.operation_id)).toContain(g.coordinateIntent(97).operation_id);
+    expect(h.session.operations.batchMessage).toMatch(/invented hash failure/);
+    await waitFor(() => expect(g.projectMessage()).toBe("Not opened: a change was submitted while the question was open. It was not added to the review queue; Review changes says why, and nothing was closed or replaced."));
+  }, 30_000);
+
+  it("control: the same batch, its hash released, is said as added", async () => {
+    await g.render();
+    g.native(true);
+    g.queueChange(95);
+    g.menu("file.open-local");
+    await screen.findByTestId("unsaved-changes-prompt");
+    let queued!: Promise<boolean>;
+    act(() => { queued = h.session.operations.handleQueueOperationBatch(g.plainBatch("batch:E-added", 96)); });
+    const pending = g.holdNextHash();
+    fireEvent.click(screen.getByTestId("unsaved-changes-discard"));
+    await waitFor(() => expect(pending.requested()).toBe(true));
+    await act(async () => { await pending.release(); expect(await queued).toBe(true); });
+    await waitFor(() => expect(g.projectMessage()).toBe("Not opened: a change was submitted while the question was open. It was added to the review queue, and nothing was closed or replaced."));
   }, 30_000);
 });

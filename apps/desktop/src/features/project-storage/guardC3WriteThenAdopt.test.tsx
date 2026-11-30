@@ -31,6 +31,8 @@ const snapshot = () => ({
 });
 
 type Fault = { name: string; arm: () => void; says: RegExp; adopted?: boolean };
+// C (round four): a copy whose reply does not verify is named by the id it asked for, whole.
+const COPY_UNVERIFIED = new RegExp(`^A copy was sent to be saved as a new local project, "Invented run-sheet authoring basis" \\(${FIXTURE_ID}:copy-[0-9a-z]+\\), but its reply could not be verified, so this session did not switch to it\\. The store may hold this copy; the working model was kept\\.$`);
 const FAULTS: Fault[] = [
   { name: "the copy's model hash is null", arm: () => { vi.spyOn(hashService, "computeModelHash").mockImplementationOnce(async () => null); },
     says: /the copy's model hash could not be computed, so nothing was written and nothing in this session changed/ },
@@ -39,9 +41,9 @@ const FAULTS: Fault[] = [
   { name: "the copy's write is refused (disk full)", arm: () => { g.overlayHost((command, args, next) => { if (isCopyWrite(command, args)) throw new Error("STORE-WRITE-FAILED: invented disk full"); return next(); }); },
     says: /invented disk full/ },
   { name: "the copy's reply does not verify (another envelope hash)", arm: () => { g.overlayHost(async (command, args, next) => isCopyWrite(command, args) ? { ...(await next() as object), project_envelope_hash: { value: `sha256:${"0".repeat(64)}` } } : next()); },
-    says: /did not confirm what it was to keep, so this session did not switch to it; the working model was kept/ },
+    says: COPY_UNVERIFIED },
   { name: "the copy's reply leaves out the records it was sent", arm: () => { g.overlayHost(async (command, args, next) => isCopyWrite(command, args) ? { ...(await next() as object), editor_intents: [] } : next()); },
-    says: /did not switch to it; the working model was kept/ },
+    says: COPY_UNVERIFIED },
   { name: "control: the copy's reply verifies", arm: () => {}, says: /./, adopted: true }
 ];
 const ENTRIES = [

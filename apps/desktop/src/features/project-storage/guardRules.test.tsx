@@ -227,7 +227,8 @@ describe("Rule 1, attacked: a queued change that exists is asked about, whatever
       queueChange(1);
       overlayHost(async (command, args, next) => command === "save_local_project" ? { ...(await next() as object), editor_intents: [], project_envelope_hash: { value: `sha256:${"0".repeat(64)}` } } : next());
       await save();
-      expect(projectMessage()).toContain("1 queued change not confirmed saved");
+      // C (round four): a dispatched write whose reply does not verify is never said to be saved.
+      expect(projectMessage()).toBe("The save's reply could not be verified: PROJECT-PERSISTENCE-RESPONSE-INTEGRITY: the reply's hashes do not match what was written. The store may hold this write; the next save asks before anything is replaced.");
     } },
     { name: "after a save by another writer (the store holds none of it)", prepare: async () => {
       queueChange(1);

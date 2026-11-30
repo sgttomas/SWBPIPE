@@ -6,6 +6,7 @@ vi.mock("@tauri-apps/api/core", async () => ({ invoke: (await import("../../test
 
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import ts from "typescript";
 import * as hashService from "../../services/hashService";
 import * as projectService from "../../services/projectService";
 import type { LocalProjectEnvelope, PreviewModel } from "../../types";
@@ -26,6 +27,71 @@ const g = guardHarness(invokeMock);
 const { h } = g;
 type Reply = Awaited<ReturnType<typeof verifiedSaveReply>>;
 
+// B (round four): every site that records a stored base records it only from a verified reply, and every dispatch of a
+// save or create refuses an empty hash. Both are found by search of the source (the TypeScript parse of the workspace
+// session), not from a list: a recording site, or a dispatch, added without its guard fails here.
+const DISPATCHES = new Set(["createLocalProject", "saveLocalProject", "saveNativeLocalProject", "saveRestoredLocalProject", "saveLocalProjectKeepingStoredProposal"]);
+type Found = { site: string; guard: string };
+function functionsOf(source: ts.SourceFile) {
+  const calls: Array<{ call: ts.CallExpression; name: string }> = [];
+  const visit = (node: ts.Node) => {
+    if (ts.isCallExpression(node) && ts.isIdentifier(node.expression)) calls.push({ call: node, name: node.expression.text });
+    ts.forEachChild(node, visit);
+  };
+  visit(source);
+  return calls;
+}
+const namedEnclosing = (node: ts.Node): ts.FunctionDeclaration | null => {
+  for (let at: ts.Node | undefined = node.parent; at; at = at.parent) if (ts.isFunctionDeclaration(at) && at.name) return at;
+  return null;
+};
+export function storedBaseRecords(file: string, text: string): Found[] {
+  const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+  return functionsOf(source).filter(({ name }) => name === "recordStoredBase").map(({ call }) => {
+    const fn = namedEnclosing(call);
+    const line = source.getLineAndCharacterOfPosition(call.getStart()).line + 1;
+    const site = `${fn?.name?.text ?? "(module)"}:${line}`;
+    // Guarded by a verified reply: inside `if (<…verified…>)`, or after `if (!verified…) … return` in the same function.
+    for (let at: ts.Node | undefined = call.parent; at && at !== fn; at = at.parent) {
+      if (ts.isIfStatement(at) && /\bverified\w*/.test(at.expression.getText()) && at.thenStatement.getStart() <= call.getStart() && call.getEnd() <= at.thenStatement.getEnd()) return { site, guard: "verified reply" };
+    }
+    const bodyText = fn?.body?.getText() ?? "";
+    const before = bodyText.slice(0, call.getStart() - (fn?.body?.getStart() ?? 0));
+    if (/if \(!verified\w+\) \{[\s\S]*?return;\s*\}/.test(before)) return { site, guard: "verified reply" };
+    // The open records the revision it read and adopted (what the store handed over), not a write's reply.
+    if (/await openStoredProject\(/.test(before) && call.arguments[0]?.getText() === "opened") return { site, guard: "the revision read and adopted" };
+    return { site, guard: "none" };
+  });
+}
+export function dispatchesWithoutHashRefusal(file: string, text: string): string[] {
+  const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+  return functionsOf(source).filter(({ name }) => DISPATCHES.has(name)).flatMap(({ call, name }) => {
+    const fn = namedEnclosing(call);
+    if (!fn?.body) return [`${name} at module level`];
+    const before = fn.body.getText().slice(0, call.getStart() - fn.body.getStart());
+    return /if \(!\w*[Hh]ash\) return hashRefused\(/.test(before) ? [] : [`${name} in ${fn.name!.text}`];
+  });
+}
+
+describe("B: the stored base is recorded only from a verified reply, and no save or create is dispatched on an empty hash", () => {
+  const file = "features/workspace/workspaceSession.ts";
+  const session = readFileSync(resolve(__dirname, "../workspace/workspaceSession.ts"), "utf8");
+  it("every site that records a stored base is guarded by its verified reply (the open: the revision it read)", () => {
+    const records = storedBaseRecords(file, session);
+    expect(records.map((record) => record.site.replace(/:\d+$/, "")).sort()).toEqual(["createBlankProjectFrom", "createProject", "handleOpenProject", "saveProject"]);
+    expect(records.filter((record) => record.guard === "none")).toEqual([]);
+    expect(records.filter((record) => record.guard === "the revision read and adopted").map((record) => record.site.replace(/:\d+$/, ""))).toEqual(["handleOpenProject"]);
+  });
+  it("every dispatch of a save or create refuses an empty hash before it", () => {
+    expect(dispatchesWithoutHashRefusal(file, session)).toEqual([]);
+  });
+  it("finds a recording site added without the guard, and a dispatch added without the refusal (the scan's own check)", () => {
+    const added = session + "\nasync function addedRecorder(envelope: LocalProjectEnvelope) { await Promise.resolve(); recordStoredBase(envelope); }\nasync function addedDispatch(model: PreviewModel) { await createLocalProject(model, [], null, null, null, null, null, null); }\n";
+    expect(storedBaseRecords(file, added).filter((record) => record.guard === "none").map((record) => record.site.replace(/:\d+$/, ""))).toEqual(["addedRecorder"]);
+    expect(dispatchesWithoutHashRefusal(file, added)).toEqual(["createLocalProject in addedDispatch"]);
+  });
+});
+
 describe("the stored base, part 1: where it is written and what a write names", () => {
   const session = readFileSync(resolve(__dirname, "../workspace/workspaceSession.ts"), "utf8");
   it("the base is set in recordStoredBase (a verified reply), retireStoredBase (a dispatched write), the project's change and a state's binding only", () => {
@@ -37,9 +103,6 @@ describe("the stored base, part 1: where it is written and what a write names", 
       "null", // a replacing open adopts another project
       "bound ? binding.base : null" // a stored state's binding
     ]);
-    // recordStoredBase is called from verified replies only, and from an open's verified read.
-    const records = [...session.matchAll(/\n([^\n]*)recordStoredBase\((\w+)\);/g)].map((match) => match[1].trim());
-    expect(records.filter((line) => /verifiedResponse/.test(line))).toHaveLength(2);
     // A save names the base it retired, and nothing else; a create names none (it confirms a revision).
     expect(session).toMatch(/const expectedBase = retireStoredBase\(copy \? null : requestModel\.project\.id\);/);
     expect(session).toMatch(/retireStoredBase\(copy \? null : requestModel\.project\.id\);\n\s+const written = await writeWithReplaceConfirmation\("create"/);

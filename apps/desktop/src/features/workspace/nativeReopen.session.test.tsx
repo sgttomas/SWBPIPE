@@ -228,7 +228,10 @@ describe("saved and recorded runs reopen into native custody (C1 slice 6)", () =
     // C5 (review B's P7): a kept envelope confirms nothing added. Whether or not its payload hash is the named
     // basis's, the newly queued change it was sent is not said to be saved with the project.
     expect(state().project.projectMessage).not.toContain("saved with the project as a record");
-    expect(state().project.projectMessage).toContain("not confirmed saved");
+    // C (round four): a reply contradicting its flag does not verify, so the save says its reply could not be verified;
+    // a consistent one verified the model and says the change it was sent is not confirmed saved.
+    if (contradict) expect(state().project.projectMessage).toBe("The save's reply could not be verified: PROJECT-PERSISTENCE-RESPONSE-INTEGRITY: the reply's hashes do not match what was written. The store may hold this write; the next save asks before anything is replaced.");
+    else expect(state().project.projectMessage).toContain("not confirmed saved");
     let ended = false;
     act(() => { void state().project.handleOpenProject(openReply.model.project.id).finally(() => { ended = true; }); });
     await waitFor(() => expect(state().project.unsavedChangesPrompt).not.toBeNull());

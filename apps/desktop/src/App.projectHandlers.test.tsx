@@ -212,6 +212,9 @@ async function flushPendingWork() {
   });
 }
 
+// C (round four): the words of a dispatched save whose reply names the requested model and project but whose hashes do not match.
+const HASHES_UNVERIFIED = "The save's reply could not be verified: PROJECT-PERSISTENCE-RESPONSE-INTEGRITY: the reply's hashes do not match what was written. The store may hold this write; the next save asks before anything is replaced.";
+
 describe("project handlers: open clears the previous project's operation diagnostics (B2F item 1)", () => {
   it("drops the earlier project's operation diagnostics from the issue count and the drawer when a project is opened", async () => {
     const model = await loadPreviewModel();
@@ -1103,7 +1106,7 @@ describe("B3A asynchronous canonical comparison", () => {
       return Promise.resolve(saved);
     });
     act(() => nativeMenuCommand("file.save-local"));
-    await waitFor(() => expect(projectMessage()).toHaveTextContent(failure === "write failure" ? "Save failed:" : failure === "wrong project identity" ? "The save's reply could not be verified:" : "Invalid response"));
+    await waitFor(() => expect(projectMessage()).toHaveTextContent(failure === "write failure" ? "Save failed:" : failure === "wrong project identity" ? "The save's reply could not be verified:" : HASHES_UNVERIFIED));
     expect(screen.getByTestId("project-edited")).toBeInTheDocument();
     fireEvent.click(screen.getByTestId("workspace-undo"));
     await waitFor(() => expect(screen.queryByTestId("project-edited")).not.toBeInTheDocument());
@@ -1538,7 +1541,8 @@ describe("B3A P2 landed-write observation", () => {
       const secondResponse = savedEnvelopeFor(model, requests[1], "Second response A");
       if (!laterValid) secondResponse.model_hash = { ...secondResponse.model_hash!, value: "sha256:unverified-later-claim" };
       await act(async () => second.resolve(secondResponse));
-      await waitFor(() => expect(projectMessage()).toHaveTextContent("Second response A"));
+      // C (round four): a reply whose hashes do not verify is never said as saved.
+      await waitFor(() => expect(projectMessage()).toHaveTextContent(laterValid ? "Second response A" : HASHES_UNVERIFIED));
       if (laterValid) expect(screen.queryByTestId("project-edited")).not.toBeInTheDocument();
       else expect(screen.getByTestId("project-edited")).toBeInTheDocument();
       await act(async () => gate.resolve());
@@ -1555,7 +1559,7 @@ describe("B3A P2 landed-write observation", () => {
       await waitFor(() => laterValid
         ? expect(screen.queryByTestId("project-edited")).not.toBeInTheDocument()
         : expect(screen.getByTestId("project-edited")).toBeInTheDocument());
-      expect(projectMessage()).toHaveTextContent("Second response A");
+      expect(projectMessage()).toHaveTextContent(laterValid ? "Second response A" : HASHES_UNVERIFIED);
     } finally { await act(async () => gate.resolve()); }
   });
 });

@@ -220,7 +220,8 @@ describe("Save Local Project to backup connecting path", () => {
     }) });
     act(() => { window.dispatchEvent(new CustomEvent("openpipestress-native-menu-command", { detail: "file.save-local" })); });
     await waitFor(() => expect(called("save_local_project")).toHaveLength(1));
-    await waitFor(() => expect(projectMessage()).toHaveTextContent("Unverified invented response"));
+    // C (round four): a reply whose hashes do not verify is never said as saved.
+    await waitFor(() => expect(projectMessage()).toHaveTextContent("The save's reply could not be verified: PROJECT-PERSISTENCE-RESPONSE-INTEGRITY: the reply's hashes do not match what was written. The store may hold this write; the next save asks before anything is replaced."));
     expect(called("write_project_backup")).toHaveLength(0);
     expect(screen.getByTestId("project-edited")).toHaveTextContent("Edited");
   });

@@ -82,7 +82,9 @@ export function useEngineCheckedQueue(props: EngineCheckedQueueProps, canonicali
         publish(() => setDiagnostics(outcome.diagnostics));
         if (outcome.diagnostics.some(isBlocking)) {
           if (onPressed()) setError(`${intent.change.field_label} was refused by the operation engine; nothing was queued.`);
-          else attempt.notQueued(`${intent.change.field_label} was refused by the operation engine; its findings are shown in its form only while it shows that record`);
+          // Pull request 649's given case: the person moved to another record, so the form does not show the
+          // findings; the refusal is said beside the review queue, with where to see them.
+          else attempt.notQueued(`${intent.change.field_label} was refused by the operation engine. Its findings were not shown, because its form no longer showed that record; queue it again from that record to see them.`);
           return false;
         }
         attempt.within(() => current.onQueueIntent(intent));

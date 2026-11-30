@@ -185,3 +185,28 @@ describe("the move: C's finding 3, given", () => {
     } finally { projectService.clearBrowserPreviewStore(); }
   }, 30_000);
 });
+
+describe("the move (D, round four): its count is taken before the singles leave the queue", () => {
+  const MOVED = "2 queued changes moved to batch review as one batch. Apply entire batch validates and applies them all or none; Validate batch checks them first without applying.";
+  it("two of the person's singles alone: no other author's sentence (never \"-2 changes from another author\")", async () => {
+    await g.render();
+    g.queueChange(11);
+    g.queueChange(12);
+    fireEvent.click(await screen.findByTestId("review-all-as-batch"));
+    await waitFor(() => expect(h.session.operations.queuedBatches).toHaveLength(1));
+    await g.settle(40);
+    expect(h.session.operations.operationMessage).toBe(MOVED);
+  }, 30_000);
+
+  it("two of the person's singles and one other author's: that one stays queued singly, said whole", async () => {
+    await g.render();
+    g.queueChange(13);
+    g.queueChange(14);
+    act(() => { h.session.operations.handleQueueEditorIntent({ ...g.coordinateIntent(15), author_type: "agent" } as never); });
+    fireEvent.click(await screen.findByTestId("review-all-as-batch"));
+    await waitFor(() => expect(h.session.operations.queuedBatches).toHaveLength(1));
+    await g.settle(40);
+    expect(h.session.operations.operationMessage).toBe(`${MOVED} 1 change from another author stays queued singly.`);
+    expect(h.session.operations.editorIntents.map((intent) => intent.operation_id)).toEqual([op(15)]);
+  }, 30_000);
+});

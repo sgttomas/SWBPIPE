@@ -184,17 +184,114 @@ describe("repair d: shown routes a refusal; stands decides it", () => {
 // L1: the direct Apply is one more producer of work in hand. It changes the model without passing a queue sink, so
 // it is accounted (`account()`, ungated, counted by active and idle) rather than handed over at the gate. The scan
 // finds every account() in the product's source: the direct Apply's, and no other.
-describe("L1: the direct Apply accounts its work in hand", () => {
-  it("account() is taken in handleApplyIntent only, and ended in its finally", () => {
-    const root = resolve(process.cwd(), "src");
-    const takers = sources(root, root).filter((file) => file !== "features/workspace/handOvers.ts").flatMap((file) => {
-      const text = readFileSync(join(root, file), "utf8");
-      return [...text.matchAll(/\.account\(\)/g)].map((match) => {
-        const before = text.slice(0, match.index!);
-        return `${file}: ${[...before.matchAll(/\n {2}(?:async )?function (\w+)\(/g)].at(-1)?.[1] ?? "(module)"}`;
-      });
-    });
-    expect(takers).toEqual(["features/workspace/workspaceSession.ts: handleApplyIntent"]);
+// A (round four), with L1: every function that publishes a model after an await holds it from the press until the
+// model holds the change: the one account (`handOvers.current.account()`, taken before its first await and ended in
+// its finally), the review queue (its registration leaves the queue only in the synchronous block that publishes), or
+// the project operation (a replacing command, which owns the session). The scan finds every call of `publishModel` and
+// `commitModel` in the source by search. A call in a function that awaits nothing before it is synchronous there: its
+// function's own callers are read in turn, by the same rule, up to a function no source calls (a press) or the first
+// load. A site reached after an await that holds none of the three fails, whatever its name.
+export type PublishSite = { site: string; hold: "account" | "queue" | "project operation" | "first load" | "press" | "none" };
+export function publishSites(files: ReadonlyArray<{ file: string; text: string }>): PublishSite[] {
+  const parsed = files.map(({ file, text }) => ({ file, text, source: ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, file.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS) }));
+  const callsOf = (name: string) => parsed.flatMap(({ file, source }) => {
+    const found: Array<{ file: string; source: ts.SourceFile; call: ts.CallExpression }> = [];
+    const visit = (node: ts.Node) => {
+      if (ts.isCallExpression(node) && calleeName(node) === name) found.push({ file, source, call: node });
+      ts.forEachChild(node, visit);
+    };
+    visit(source);
+    return found;
+  });
+  const enclosing = (node: ts.Node): ts.FunctionLikeDeclaration | null => {
+    for (let at: ts.Node | undefined = node.parent; at; at = at.parent) if (isFunction(at)) return at as ts.FunctionLikeDeclaration;
+    return null;
+  };
+  const bodyText = (fn: ts.FunctionLikeDeclaration) => fn.body?.getText() ?? "";
+  const holds = (fn: ts.FunctionLikeDeclaration, call: ts.Node, file: string): PublishSite["hold"] => {
+    const text = bodyText(fn);
+    const firstAwait = ownAwaits(fn).filter((wait) => !offPath(wait, call, fn)).sort((a, b) => a.getStart() - b.getStart())[0];
+    const at = (needle: string) => { const index = text.indexOf(needle); return index < 0 ? -1 : fn.body!.getStart() + index; };
+    const account = at("handOvers.current.account()");
+    if (account >= 0 && firstAwait && account < firstAwait.getStart() && /finally \{\s*accounted\(\);/.test(text)) return "account";
+    const owner = Math.max(at("acquireProjectOperation("), file.endsWith("useModelStateHistory.ts") ? at("= begin();") : -1);
+    if (owner >= 0 && owner < call.getStart()) return "project operation";
+    const removal = at("setQueuedBatches((current) => current.filter((candidate) => candidate.key !== entry.key))");
+    if (removal > call.getStart() && !ownAwaits(fn).some((wait) => wait.getStart() > call.getStart() && wait.getStart() < removal)) return "queue";
+    return "none";
+  };
+  const sites: PublishSite[] = [];
+  const seen = new Set<string>();
+  const ASYNC_CALLBACK = new Set(["then", "catch", "finally", "setTimeout", "setInterval", "queueMicrotask", "requestAnimationFrame"]);
+  const isAsyncCallback = (fn: ts.FunctionLikeDeclaration) =>
+    Boolean(fn.modifiers?.some((modifier) => modifier.kind === ts.SyntaxKind.AsyncKeyword)) ||
+    (ts.isCallExpression(fn.parent) && ASYNC_CALLBACK.has(calleeName(fn.parent) ?? ""));
+  const nameOf = (fn: ts.FunctionLikeDeclaration) => functionName(fn) ?? (fn.name && ts.isIdentifier(fn.name) ? fn.name.text : null);
+  const within = (node: ts.Node, outer: ts.Node) => outer.getStart() <= node.getStart() && node.getEnd() <= outer.getEnd();
+  // An await in an if-block that ends by returning, and does not hold the publish, is not on the path to it.
+  const offPath = (wait: ts.Node, at: ts.Node, fn: ts.Node) => {
+    for (let node: ts.Node | undefined = wait.parent; node && node !== fn; node = node.parent) {
+      if (ts.isIfStatement(node) && within(wait, node.thenStatement) && !within(at, node.thenStatement)) {
+        const then = node.thenStatement;
+        const last = ts.isBlock(then) ? then.statements.at(-1) : then;
+        if (last && ts.isReturnStatement(last)) return true;
+      }
+    }
+    return false;
+  };
+  const follow = (name: string, depth: number) => {
+    for (const { file, source, call } of callsOf(name)) {
+      let at: ts.Node = call;
+      let fn = enclosing(call);
+      // A synchronous callback (not a promise's continuation, not async) runs in its enclosing function's turn.
+      while (fn && !nameOf(fn) && !isAsyncCallback(fn)) { at = fn; fn = enclosing(fn); }
+      if (!fn) continue;
+      const fnName = nameOf(fn);
+      if (fnName === name) continue; // its own declaration
+      const line = source.getLineAndCharacterOfPosition(call.getStart()).line + 1;
+      const site = `${file}:${line} ${name} in ${fnName ?? "(a callback)"}`;
+      if (seen.has(site)) continue;
+      seen.add(site);
+      if (!fnName) {
+        // A promise's continuation holds by itself: the first load at mount is the one such site.
+        const effect = source.text.slice(Math.max(0, fn.getStart() - 400), fn.getStart());
+        sites.push({ site, hold: /Promise\.all\(\[loadPreviewModel\(\)/.test(effect) ? "first load" : holds(fn, at, file) });
+        continue;
+      }
+      const awaited = ownAwaits(fn).some((wait) => waitsBefore(wait, at) && !offPath(wait, at, fn!));
+      if (awaited) { sites.push({ site, hold: holds(fn, at, file) }); continue; }
+      // Synchronous where it is: read through its own callers.
+      const callers = callsOf(fnName).filter(({ call: inner }) => { const owner = enclosing(inner); return !(owner && nameOf(owner) === fnName); });
+      if (callers.length === 0 || depth > 8) { sites.push({ site, hold: "press" }); continue; }
+      follow(fnName, depth + 1);
+    }
+  };
+  follow("publishModel", 0);
+  follow("commitModel", 0);
+  return sites;
+}
+
+describe("A and L1: every function that publishes a model after an await holds it until the model holds the change", () => {
+  const root = resolve(process.cwd(), "src");
+  const files = sources(root, root).map((file) => ({ file, text: readFileSync(join(root, file), "utf8") }));
+  const sites = publishSites(files);
+  it("no publish site reached after an await is unheld", () => {
+    expect(sites.length).toBeGreaterThan(8);
+    expect(sites.filter((site) => site.hold === "none")).toEqual([]);
+  });
+  it("the viewport's Review and Apply, the direct Apply and an editor's own commit take the account; Apply entire batch stays queued; Undo and Redo publish in the press's turn", () => {
+    const holdOf = (fn: string) => sites.filter((site) => site.site.endsWith(` in ${fn}`)).map((site) => site.hold);
+    expect(holdOf("handleApplyDraftReview")).toEqual(["account", "account"]);
+    expect(holdOf("handleApplyIntent")).toEqual(["account"]);
+    expect(holdOf("applyAndPublishEditorBatch")).toEqual(["account"]);
+    expect(holdOf("handleRunOperationBatch")).toEqual(["queue"]);
+    expect(sites.some((site) => site.site.includes("stepSessionHistory") || site.hold === "press")).toBe(true);
+  });
+  it("finds a publish site added after an await without the account (the scan's own check)", () => {
+    const added = files.map(({ file, text }) => file === "features/workspace/workspaceSession.ts"
+      ? { file, text: text + "\nasync function addedPublisher() { await Promise.resolve(); publishModel(prepareModelPublication(currentModel.current!)); }\n" }
+      : { file, text });
+    expect(publishSites(added).filter((site) => site.hold === "none").map((site) => site.site.replace(/:\d+ /, " "))).toEqual(["features/workspace/workspaceSession.ts publishModel in addedPublisher"]);
   });
 });
 

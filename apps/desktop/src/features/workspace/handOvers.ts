@@ -47,6 +47,12 @@ export type HandOvers = Readonly<{
   waiting: () => number;
   /** Resolves once no hand-over is in progress. */
   idle: () => Promise<void>;
+  /** D (round four): the tickets of the submissions waiting at the gate now, each given when it began to wait. */
+  waitingTickets: () => readonly number[];
+  /** The sink says that the hand-over `token` added its change to the review queue (its ticket is credited). */
+  credit: (token: HandOverToken) => void;
+  /** Resolves once each of `tickets` has been handed over and ended, with whether each was credited (added). */
+  settled: (tickets: readonly number[]) => Promise<boolean[]>;
   /** Tells `listener` when a hand-over begins or ends. */
   subscribe: (listener: () => void) => () => void;
   /** The gate's conditions may have changed (a question closed, an operation ended). */
@@ -71,6 +77,12 @@ export function createHandOvers(blocked: () => boolean, report: (message: string
   const idleWaiters = new Set<() => void>();
   const ambient: HandOverToken[] = [];
   let waiting = 0;
+  // Tickets of submissions that waited at the gate: whether each ended, and whether its change entered the queue.
+  let ticketSequence = 0;
+  const tickets = new Map<number, { ended: boolean; credited: boolean }>();
+  const waitingNow = new Set<number>();
+  const ticketOf = new Map<HandOverToken, number>();
+  const settleWaiters = new Set<() => void>();
   const notify = () => { for (const listener of [...listeners]) listener(); };
   const releaseGate = () => {
     if (blocked()) return;
@@ -79,6 +91,8 @@ export function createHandOvers(blocked: () => boolean, report: (message: string
   const startedIn = (set: Set<HandOverToken>): HandOverToken => {
     const end: HandOverToken = () => {
       if (!set.delete(end)) return;
+      const ticket = ticketOf.get(end);
+      if (ticket !== undefined) { tickets.get(ticket)!.ended = true; for (const waiter of [...settleWaiters]) waiter(); }
       notify();
       if (inProgress() === 0) for (const waiter of [...idleWaiters]) { idleWaiters.delete(waiter); waiter(); }
     };
@@ -99,12 +113,18 @@ export function createHandOvers(blocked: () => boolean, report: (message: string
       // hand-over begins (synchronously with the check).
       if (!blocked()) return started();
       waiting += 1;
+      const ticket = ++ticketSequence;
+      tickets.set(ticket, { ended: false, credited: false });
+      waitingNow.add(ticket);
       try {
         while (blocked()) await waitAtGate();
       } finally {
         waiting -= 1;
+        waitingNow.delete(ticket);
       }
-      return started();
+      const end = started();
+      ticketOf.set(end, ticket);
+      return end;
     },
     tryBegin: () => (blocked() ? null : started()),
     live: (token) => live.has(token as HandOverToken),
@@ -122,6 +142,20 @@ export function createHandOvers(blocked: () => boolean, report: (message: string
     active: () => inProgress() > 0,
     waiting: () => waiting,
     idle: () => (inProgress() === 0 ? Promise.resolve() : new Promise<void>((resolve) => { idleWaiters.add(resolve); })),
+    waitingTickets: () => [...waitingNow],
+    credit(token) {
+      const ticket = ticketOf.get(token);
+      if (ticket !== undefined) tickets.get(ticket)!.credited = true;
+    },
+    settled: (wanted) => new Promise<boolean[]>((resolve) => {
+      const check = () => {
+        if (!wanted.every((ticket) => tickets.get(ticket)?.ended ?? true)) return;
+        settleWaiters.delete(check);
+        resolve(wanted.map((ticket) => tickets.get(ticket)?.credited ?? false));
+      };
+      settleWaiters.add(check);
+      check();
+    }),
     subscribe(listener) {
       listeners.add(listener);
       return () => { listeners.delete(listener); };
@@ -145,6 +179,9 @@ export const NO_HAND_OVERS: HandOvers = Object.freeze({
   active: () => false,
   waiting: () => 0,
   idle: () => Promise.resolve(),
+  waitingTickets: () => [],
+  credit: () => {},
+  settled: (wanted: readonly number[]) => Promise.resolve(wanted.map(() => false)),
   subscribe: () => () => {},
   gateChanged: () => {},
   generation: () => 0,

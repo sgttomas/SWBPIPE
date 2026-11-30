@@ -403,7 +403,8 @@ describe("13: what the guard reads is current in the same turn the work changed"
       return { ...reply, editor_intents: [], project_envelope_hash: { value: `sha256:${"0".repeat(64)}` } };
     });
     await act(async () => { await session.project.handleSaveProject(); });
-    expect(projectMessage()).toContain("1 queued change not confirmed saved");
+    // C (round four): a dispatched save whose reply does not verify says so, never "Saved".
+    expect(projectMessage()).toBe("The save's reply could not be verified: PROJECT-PERSISTENCE-RESPONSE-INTEGRITY: the reply's hashes do not match what was written. The store may hold this write; the next save asks before anything is replaced.");
     expect(screen.getByTestId("toolbar-save-not-kept")).toBeInTheDocument();
     expect(note()).toBe("1 queued change not in the model");
   }, 30_000);

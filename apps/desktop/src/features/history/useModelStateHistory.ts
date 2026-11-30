@@ -73,7 +73,7 @@ export type ModelStateHistoryDeps = {
   /** Whether work has been entered since the person decided (`stake`). */
   enteredSince?: (stake: WorkStake) => boolean;
   /** Repair e: once a change held while the question was open has been handed over, whether it was added. */
-  heldSettled?: (stake: WorkStake) => Promise<boolean | null>;
+  heldSettled?: (held: readonly number[]) => Promise<boolean | null>;
   /** What a Cancel keeps, for its sentence. */
   keptWork?: () => { edited: boolean; unapplied: UnappliedWork };
   /** Resolves once the session has rendered what has just changed: a refusal's sentence is composed then (rule b). */
@@ -135,7 +135,9 @@ export type ProjectBinding = {
  * the labels of the batches a copy withdrew, `adopted` whether a copy was adopted (absent for a save in place). */
 /** `unverifiable`: the write returned a reply that could not be verified (another model or project, or unreadable):
  * the store may hold the write, so nothing says it was not saved; it could not be confirmed. */
-export type LandedProjectSave = { projectId: string; base: string | null; model: PreviewModel; verified: boolean; written?: ReadonlySet<string>; withdrawn?: readonly string[]; adopted?: boolean; unverifiable?: boolean };
+export type LandedProjectSave = { projectId: string; base: string | null; model: PreviewModel; verified: boolean; written?: ReadonlySet<string>; withdrawn?: readonly string[]; adopted?: boolean; unverifiable?: boolean;
+  /** C (round four): a copy written and not taken up, named by the id it asked for, with what happened. */
+  notTakenUp?: { name: string; id: string; why: "unconfirmed" | "entered" | "changed" } };
 
 /** The prerequisite save landed but did not leave a confirmed stored copy (its reply did not verify). */
 export const PREREQUISITE_SAVE_UNCONFIRMED_STATE = "The model state was not saved: the save of the local project could not be confirmed, so this window holds no confirmed stored copy to save it in.";
@@ -498,7 +500,7 @@ export function useModelStateHistory(deps: ModelStateHistoryDeps) {
     // Captured before the guard, whose "Save first" may move the session to a
     // copy's project id ("Save as a new project").
     const binding = depsRef.current.captureProjectBinding();
-    const { outcome: guarded, stake, detail, opened } = await depsRef.current.confirmReplacingEdits({
+    const { outcome: guarded, stake, detail, opened, held } = await depsRef.current.confirmReplacingEdits({
       action: `Opening the saved state ${modelStateDescription(state)}`, verb: "open it"
     });
     if (guarded !== "proceed") {
@@ -507,7 +509,7 @@ export function useModelStateHistory(deps: ModelStateHistoryDeps) {
       setHistoryMessage(said);
       setHistoryOperation("open_state_cancelled");
       // Repair e: a held change is said as waiting until handed over, then as added or not (while still the message).
-      if (guarded === "entered-while-asked") void depsRef.current.heldSettled?.(stake).then((added) => {
+      if (guarded === "entered-while-asked") void depsRef.current.heldSettled?.(held ?? []).then((added) => {
         if (added !== null) setHistoryMessage((current) => current === said ? enteredWhileAskedRefusal("Not opened", added ? "added" : "not-added") : current);
       });
       return false;

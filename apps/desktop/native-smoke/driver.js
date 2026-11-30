@@ -767,10 +767,13 @@
   // an edit made meanwhile lands in that project and supersedes the create
   // (workspaceSession.ts createBlankProjectFrom). So the wait is for the create's
   // own status line and a tree whose project is no longer `previousId`.
+  const BLANK_NOT_CREATED = ["Blank create failed", "Not created: the model's hash could not be computed", "The create's reply could not be verified"];
   function blankInstalled(previousId) {
     return () => {
       const now = message();
-      if (now.startsWith("Blank create failed")) throw Object.assign(new Error(now), { hard: true });
+      // Every ending of New Blank that did not create it (PR 644, C): failed, refused for an empty hash, or a reply
+      // that could not be verified.
+      if (BLANK_NOT_CREATED.some((start) => now.startsWith(start))) throw Object.assign(new Error(now), { hard: true });
       if (!now.startsWith("Created blank local model document")) return null;
       const ids = [...new Set(projectRowIds())];
       return ids.length === 1 && ids[0] !== previousId ? ids[0] : null;

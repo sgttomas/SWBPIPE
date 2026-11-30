@@ -253,7 +253,9 @@ export function workEnteredSince(decided: WorkStake, now: WorkStake): boolean {
 }
 
 /** The guard's answer, with the stake the command compares at adoption. */
-export type UnsavedChangesDecision = Readonly<{ outcome: UnsavedChangesOutcome; stake: WorkStake; detail?: string; opened?: string }>;
+/** `held`: the tickets of the submissions waiting at the gate when the person chose (D, round four): the refusal of a
+ * command stopped for them says what became of these, and of nothing else. */
+export type UnsavedChangesDecision = Readonly<{ outcome: UnsavedChangesOutcome; stake: WorkStake; detail?: string; opened?: string; held?: readonly number[] }>;
 
 export type QuitWhileBusyChoice = "wait" | "quit";
 
@@ -330,7 +332,7 @@ export function unsavedChangesRefusal(outcome: Exclude<UnsavedChangesOutcome, "p
     : work ? `the working model and ${work} were kept.` : "the working model was kept.";
   if (outcome === "cancelled") return `${refused}: ${what}`;
   // A save whose reply could not be verified (`detail`): the store may hold it, so it is said as not confirmed (repair e).
-  if (outcome === "not-confirmed" && detail) return `${refused}: ${detail}; nothing was closed or replaced, and ${what}`;
+  if (outcome === "not-confirmed" && detail) return `${refused}: ${detail}. Nothing was closed or replaced, and ${what}`;
   if (outcome === "not-confirmed") return `${refused}: the save's reply did not confirm everything it was to keep, so ${what}`;
   // A copy the save took up: the window is on it now, and the sentence names it (C, repair e).
   if (outcome === "not-kept" && opened) return `${refused}: ${detail ?? "the save did not keep everything that was at stake"}; nothing was closed. The window is now on the saved copy, ${opened}, and ${what}`;
@@ -352,9 +354,6 @@ export function enteredWhileAskedRefusal(refused: string, held: "waiting" | "add
 export function workEnteredRefusal(refused: string, whileWhat: string): string {
   return `${refused}: work was entered while ${whileWhat}. The working model and that work were kept.`;
 }
-
-/** How often a refusal waiting on a held change reads whether it has been handed over (the gate's own poll). */
-const HELD_POLL_MS = 50;
 
 type OpenPrompt = UnsavedChangesRequest & { opener: HTMLElement | null; choose: (choice: UnsavedChangesChoice) => void };
 
@@ -383,6 +382,9 @@ export function useUnsavedChangesGuard(deps: {
   handOverInProgress?: () => boolean;
   /** A submission waits at the closed gate (C1): entered work not yet in the queue. */
   submissionWaiting?: () => boolean;
+  /** D: the tickets of the submissions waiting at the gate now, and their outcomes once handed over. */
+  heldTickets?: () => readonly number[];
+  settleHeld?: (tickets: readonly number[]) => Promise<boolean[]>;
   /** Keeps the hand-over gate closed while a question is being decided: from the prompt's opening
    * until the command it decided has begun its own operation (rule 2). */
   holdGate?: () => () => void;
@@ -409,12 +411,14 @@ export function useUnsavedChangesGuard(deps: {
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   /** Repair e: once a change submitted while a question was open has been handed over (nothing on its way), whether
    * it was added to the queue since `stake`; null if the session ended first. Read through `workInHand`. */
-  async function heldSettled(stake: WorkStake): Promise<boolean | null> {
-    while (onItsWay(workInHand())) {
-      if (!mounted.current) return null;
-      await new Promise((resolve) => setTimeout(resolve, HELD_POLL_MS));
-    }
-    return workEnteredSince(stake, depsRef.current.captureStake());
+  async function heldSettled(held: readonly number[]): Promise<boolean | null> {
+    // D (round four): the held submissions' own outcomes, read from their tickets; work entered meanwhile by anything
+    // else is not theirs (reader E's finding 5).
+    const settle = depsRef.current.settleHeld;
+    if (!settle || held.length === 0) return null;
+    const credited = await settle(held);
+    if (!mounted.current) return null;
+    return credited.every(Boolean);
   }
 
   /** The one predicate of work in hand (repair a): every entry and every adoption reads it, and nothing else. */
@@ -462,7 +466,7 @@ export function useUnsavedChangesGuard(deps: {
   }
 
   async function decide(request: UnsavedChangesRequest): Promise<UnsavedChangesDecision> {
-    const { choice, stake, asked } = await new Promise<{ choice: UnsavedChangesChoice; stake: WorkStake; asked: boolean }>((resolve) => {
+    const { choice, stake, asked, held } = await new Promise<{ choice: UnsavedChangesChoice; stake: WorkStake; asked: boolean; held: readonly number[] }>((resolve) => {
       const release = depsRef.current.holdModal();
       // Captured before the workspace turns inert, which drops its focus.
       const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -484,17 +488,17 @@ export function useUnsavedChangesGuard(deps: {
           displayedStake.current = null;
           // A submission made while the question was open waits at the gate: it is entered work the
           // question did not show, so neither Discard nor Save first goes on past it (C1).
-          resolve({ choice: picked, stake: now, asked: workInHand().waiting });
+          resolve({ choice: picked, stake: now, asked: workInHand().waiting, held: depsRef.current.heldTickets?.() ?? [] });
         }
       });
     });
     if (choice === "cancel") return { outcome: "cancelled", stake };
-    if (choice === "discard") return { outcome: asked ? "entered-while-asked" : "proceed", stake };
+    if (choice === "discard") return asked ? { outcome: "entered-while-asked", stake, held } : { outcome: "proceed", stake };
     // C5: the save, then the one decision whether its continuation goes on (`saveContinuation`).
     const after = await depsRef.current.saveLocalProject(stake);
     // A submission waiting since the question (`asked`) is said as such, not as work entered during the
     // save; a save that did not land, keep or confirm is said first.
-    if (asked && (after.proceed || after.outcome === "entered-during-save")) return { outcome: "entered-while-asked", stake };
+    if (asked && (after.proceed || after.outcome === "entered-during-save")) return { outcome: "entered-while-asked", stake, held };
     if (!after.proceed) return { outcome: after.outcome, stake, ...(after.detail ? { detail: after.detail } : {}), ...(after.opened ? { opened: after.opened } : {}) };
     return { outcome: "proceed", stake };
   }
