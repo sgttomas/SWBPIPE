@@ -20,7 +20,7 @@ import { displayQuantityParts } from "../report/reportQuantityDisplay";
 import { CsvExportControl } from "../result-export/CsvExportControl";
 import { CSV_SOFTWARE_VERSION, CSV_UNIT_BASIS_DISPLAY_RULE, csvResultProvenance, csvUnitBasis } from "../result-export/csvProvenance";
 import { DISPLACEMENT_EXTREMES_CSV_KIND, DISPLACEMENT_NO_EXTREME, DISPLACEMENT_NO_SUPPORT, displacementExtremesCsv } from "./displacementExtremesCsv";
-import { ChecksPassedValue, SummaryStandingNote } from "./SummaryStandingNote";
+import { CaseInCell, ChecksPassedValue, SummaryStandingNote } from "./SummaryStandingNote";
 import type { ResultOverlayStanding } from "./numericalHealth";
 import { SUPPORT_LOAD_DERIVED_TEXT, SUPPORT_LOAD_ENVELOPE_TEXT } from "./SupportLoadSummaryPanel";
 import {
@@ -357,9 +357,9 @@ function ExtremesTable({ view, rows, selectedNodeId, onSelectNode, focus, tid }:
                         {value ? (
                           <>
                             {/* Each small below is a block of its own in a table cell (styles.css): no line break between them. */}
-                            <ValueText value={value} shareUnit={shareUnit} /><br /><small>{value.caseLabel}</small>
+                            <ValueText value={value} shareUnit={shareUnit} /><br /><CaseInCell caseKey={value.caseKey} caseLabel={value.caseLabel} />
                             <SummaryStandingNote standing={value.standing} testId={tid(`cell-${row.nodeId}-${item.id}-${which}-standing`)} />
-                            {second?.shown ? <ChecksPassedValue value={second.value} which={which} testId={tid(`cell-${row.nodeId}-${item.id}-${which}-checks-passed`)} /> : null}
+                            {second?.shown ? <ChecksPassedValue value={second.value} which={which} inCell testId={tid(`cell-${row.nodeId}-${item.id}-${which}-checks-passed`)} /> : null}
                           </>
                         ) : extreme.note ? <small>{extreme.note}</small> : <Dash label={DISPLACEMENT_NO_EXTREME} />}
                       </td>

@@ -26,7 +26,7 @@ import {
   supportLoadCsv,
   supportLoadsAllCsv
 } from "./supportLoadSummaryCsv";
-import { ChecksPassedValue, SummaryStandingNote } from "./SummaryStandingNote";
+import { CaseInCell, ChecksPassedValue, SummaryStandingNote } from "./SummaryStandingNote";
 import type { ResultOverlayStanding } from "./numericalHealth";
 import { hangerPreloadSupportNotice } from "./hangerPreload";
 import { BreakableRef } from "./resultTableParts";
@@ -291,9 +291,9 @@ function SupportLoadTable({ summary, tid, focus }: { summary: SupportLoadSummary
                     {value ? (
                       <>
                         {/* Each small below is a block of its own in a table cell (styles.css): no line break between them. */}
-                        <ValueText value={value} shareUnit={units.get(item.id) !== null} /><br /><small>{value.caseLabel}</small>
+                        <ValueText value={value} shareUnit={units.get(item.id) !== null} /><br /><CaseInCell caseKey={value.caseKey} caseLabel={value.caseLabel} />
                         <SummaryStandingNote standing={value.standing} testId={tid(`extreme-${which}-${item.id}-standing`)} />
-                        {second?.shown ? <ChecksPassedValue value={second.value} which={which} testId={tid(`extreme-${which}-${item.id}-checks-passed`)} /> : null}
+                        {second?.shown ? <ChecksPassedValue value={second.value} which={which} inCell testId={tid(`extreme-${which}-${item.id}-checks-passed`)} /> : null}
                       </>
                     ) : extreme?.note ? <small>{extreme.note}</small> : <Dash label={SUPPORT_LOAD_NO_EXTREME} />}
                   </td>

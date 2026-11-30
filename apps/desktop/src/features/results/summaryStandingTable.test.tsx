@@ -66,6 +66,14 @@ function health(options: {
 }
 
 const LABEL = { L1: "Invented one (load:L-1)", L2: "Invented two (load:L-2)", C1: "Invented combination (comb:C1)" };
+/** A case as a summary's cell names it: by its id (its whole name is the cell's title). */
+const REF: Readonly<Record<string, string>> = { [LABEL.L1]: "load:L-1", [LABEL.L2]: "load:L-2", [LABEL.C1]: "comb:C1", L1: "load:L-1", L2: "load:L-2", C1: "comb:C1" };
+/** What a cell shows: its words without those given to a screen reader alone. */
+function shown(element: Element): string {
+  const copy = element.cloneNode(true) as Element;
+  copy.querySelectorAll(".visually-hidden").forEach((item) => item.remove());
+  return (copy.textContent ?? "").replace(/\s+/gu, " ").trim();
+}
 const someNotPassed = (n: number, total: number) =>
   `${n} of ${total} cases here ${n === 1 ? "does" : "do"} not have "${PASSED}": each value is shown with its case's numerical health, and where such a case governs a value, the value among cases with "${PASSED}" is given beside it.`;
 const RESULT_LINE = (finding: string) => `Result standing: not numerically eligible (${finding}). Every value here carries this standing.`;
@@ -170,11 +178,12 @@ describe.each(TABLE)("$state", (item) => {
     const view = render(<SupportLoadSummaryPanel model={model()} result={data} standing={item.standing} />);
     const panel = within(view.container);
     // The cell's number (its unit is the column's), then its case.
-    expect(panel.getByTestId("support-load-extreme-max-Fx").textContent!.startsWith(`${at.force}${LABEL[at.key]}`)).toBe(true);
+    expect(shown(panel.getByTestId("support-load-extreme-max-Fx")).startsWith(`${at.force}${REF[at.key]}`)).toBe(true);
+    expect(panel.getByTestId("support-load-extreme-max-Fx").querySelector(".summary-case")!.getAttribute("title")).toBe(LABEL[at.key]);
     expect(note(panel.getByTestId("support-load-extreme-max-Fx-standing"))).toEqual({ text: item.text, short: item.short });
     expect(note(panel.getByTestId(`support-load-row-standing-${data.results.find((r) => r.id === `fx:${at.key}`)!.basis_ref!.ref_type}:${data.results.find((r) => r.id === `fx:${at.key}`)!.basis_ref!.ref_id}`))).toEqual({ text: item.text, short: item.short });
     const second = panel.queryByTestId("support-load-extreme-max-Fx-checks-passed");
-    if ("screen" in item.second) expect(second).toHaveTextContent(`${MAX_NAME}: ${item.second.force} N, ${item.second.screen}`, { normalizeWhitespace: true });
+    if ("screen" in item.second) expect(shown(second!)).toBe(`${MAX_NAME}: ${item.second.force} N, ${REF[item.second.screen]}`);
     else expect(second).toBeNull();
     const line = panel.queryByTestId("support-load-standing-line");
     if (item.line === null) expect(line).toBeNull(); else expect(line).toHaveTextContent(item.line);
@@ -202,10 +211,11 @@ describe.each(TABLE)("$state", (item) => {
   it("displacement extremes: screen", () => {
     const view = render(<DisplacementExtremesPanel model={model()} result={data} standing={item.standing} />);
     const panel = within(view.container);
-    expect(panel.getByTestId("displacement-extremes-cell-node:A-ux-max").textContent!.startsWith(`${at.movement}${LABEL[at.key]}`)).toBe(true);
+    expect(shown(panel.getByTestId("displacement-extremes-cell-node:A-ux-max")).startsWith(`${at.movement}${REF[at.key]}`)).toBe(true);
+    expect(panel.getByTestId("displacement-extremes-cell-node:A-ux-max").querySelector(".summary-case")!.getAttribute("title")).toBe(LABEL[at.key]);
     expect(note(panel.getByTestId("displacement-extremes-cell-node:A-ux-max-standing"))).toEqual({ text: item.text, short: item.short });
     const second = panel.queryByTestId("displacement-extremes-cell-node:A-ux-max-checks-passed");
-    if ("screen" in item.second) expect(second).toHaveTextContent(`${MAX_NAME}: ${item.second.movement} mm, ${item.second.screen}`, { normalizeWhitespace: true });
+    if ("screen" in item.second) expect(shown(second!)).toBe(`${MAX_NAME}: ${item.second.movement} mm, ${REF[item.second.screen]}`);
     else expect(second).toBeNull();
     const line = panel.queryByTestId("displacement-extremes-standing-line");
     if (item.line === null) expect(line).toBeNull(); else expect(line).toHaveTextContent(item.line);
@@ -384,4 +394,36 @@ describe("the screen: a standing that is not a pass is unmistakable, and a cell 
       cleanup();
     }
   });
+});
+
+describe("a case's name as long as the reference system's longest, in every summary's cell", () => {
+  // RS-OPE-REF's name, 99 characters, the reference system's longest; and one twice as long.
+  const LONG = "RS-OPE-REF operating thermal state on the 20 degC modulus: W + P + T (210 degC, modulus at 20 degC)";
+  for (const name of [LONG, `${LONG} ${LONG}`]) {
+    it(`names the case in each cell by its id, the name whole in its title and to a screen reader (${name.length} characters)`, () => {
+      const long = { ...model(), load_cases: [{ ...overlayModel().load_cases[0], label: name }, overlayModel().load_cases[1]] } as unknown as PreviewModel;
+      const data = result(false);
+      const standing = health({ eligible: false, states: { "load:L-1": "checks_passed", "load:L-2": "sensitive" } });
+      // L-2 governs each maximum, so each minimum, and the value beside each maximum, is L-1's: the long-named case.
+      const view = render(
+        <>
+          <SupportLoadSummaryPanel model={long} result={data} standing={standing} />
+          <DisplacementExtremesPanel model={long} result={data} standing={standing} />
+        </>
+      );
+      const cells = [...view.container.querySelectorAll("td")].filter((cell) => cell.querySelector(".summary-case, .summary-checks-passed"));
+      expect(cells.length).toBeGreaterThanOrEqual(4);
+      for (const cell of cells) {
+        // The cell shows no case's name, only its id; each name is the title of the place naming it.
+        expect(shown(cell)).not.toContain(name);
+        expect(cell.textContent).toContain("load:L-");
+      }
+      const named = [...view.container.querySelectorAll("td [title]")].map((element) => element.getAttribute("title"));
+      expect(named).toContain(`${name} (load:L-1)`);
+      // Every place in a cell naming the long-named case gives its whole name to a screen reader.
+      for (const cell of cells) for (const ref of cell.querySelectorAll(".summary-case, .summary-checks-passed [title]")) {
+        if (ref.textContent?.includes("load:L-1")) expect(ref.querySelector(".visually-hidden")?.textContent).toBe(`${name} (load:L-1)`);
+      }
+    });
+  }
 });

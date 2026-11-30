@@ -56,11 +56,11 @@ describe("displacement extremes panel: display rule", () => {
     expect(screen.getByTestId("displacement-extremes-column-ux").textContent).toBe("ux (mm)");
     expect(screen.getByTestId("displacement-extremes-column-rz").textContent).toBe("rz (rad)");
     const max = screen.getByTestId("displacement-extremes-cell-node:A-ux-max");
-    expect(max.textContent).toBe(`1234.57Invented one (load:L-1)${PASSED_NOTE}`);
+    expect(max.textContent).toBe(`1234.57load:L-1Invented one (load:L-1)${PASSED_NOTE}`);
     expect(max.querySelector("span[title]")?.getAttribute("title")).toBe("1234.57 mm, Invented one (load:L-1) (ux:A:1)");
-    expect(screen.getByTestId("displacement-extremes-cell-node:A-ux-min").textContent).toBe(`-2345.68Invented two (load:L-2)${PASSED_NOTE}`);
-    expect(screen.getByTestId("displacement-extremes-cell-node:B-uy-max").textContent).toBe(`0.000123457Invented one (load:L-1)${PASSED_NOTE}`);
-    expect(screen.getByTestId("displacement-extremes-cell-node:C-rz-max").textContent).toBe(`0.0123457Invented one (load:L-1)${PASSED_NOTE}`);
+    expect(screen.getByTestId("displacement-extremes-cell-node:A-ux-min").textContent).toBe(`-2345.68load:L-2Invented two (load:L-2)${PASSED_NOTE}`);
+    expect(screen.getByTestId("displacement-extremes-cell-node:B-uy-max").textContent).toBe(`0.000123457load:L-1Invented one (load:L-1)${PASSED_NOTE}`);
+    expect(screen.getByTestId("displacement-extremes-cell-node:C-rz-max").textContent).toBe(`0.0123457load:L-1Invented one (load:L-1)${PASSED_NOTE}`);
     expect(screen.queryByTestId("displacement-extremes-standing-line")).toBeNull();
     expect(screen.getByTestId("displacement-extremes-cell-node:D-ux-max").textContent).toBe("—none");
     const markup = view.container.innerHTML;
@@ -72,7 +72,7 @@ describe("displacement extremes panel: display rule", () => {
   it("puts the unit in each cell when a column's units differ, and states a node's mixed units", () => {
     render(<DisplacementExtremesPanel model={model()} result={overlayResult([...rows(), move("ux:B:m", "x", "node:B", 0.5, "m"), move("ux:C:mm", "x", "node:C", 3), move("ux:A:m", "x", "node:A", 2, "m", L2)].filter((item) => item.id !== "ux:A:2"))} standing={PASSING} />);
     expect(screen.getByTestId("displacement-extremes-column-ux").textContent).toBe("ux");
-    expect(screen.getByTestId("displacement-extremes-cell-node:B-ux-max").textContent).toBe(`0.5 mInvented one (load:L-1)${PASSED_NOTE}`);
+    expect(screen.getByTestId("displacement-extremes-cell-node:B-ux-max").textContent).toBe(`0.5 mload:L-1Invented one (load:L-1)${PASSED_NOTE}`);
     expect(screen.getByTestId("displacement-extremes-cell-node:A-ux-max").textContent).toBe("Units differ (m, mm); no extreme is formed");
   });
 });
@@ -94,7 +94,7 @@ describe("displacement extremes panel: cases, standing and filter", () => {
     expect(screen.getByTestId("displacement-extremes-standing-line").textContent).toBe(summarySomeCasesNotPassedText(1, 2));
     // ux at node A: the minimum is L-2's (sensitive); beside it, the smallest over L-1.
     expect(screen.getByTestId("displacement-extremes-cell-node:A-ux-min-standing").textContent).toBe(note("sensitive", "Numerical health: sensitive"));
-    expect(screen.getByTestId("displacement-extremes-cell-node:A-ux-min-checks-passed").textContent).toBe(`${checksPassedValueName("min")}: 1234.57 mm, Invented one (load:L-1)`);
+    expect(screen.getByTestId("displacement-extremes-cell-node:A-ux-min-checks-passed").textContent).toBe(`${checksPassedValueName("min")}: 1234.57 mm, load:L-1Invented one (load:L-1)`);
     expect(screen.queryByTestId("displacement-extremes-cell-node:A-ux-max-checks-passed")).toBeNull();
     // uy at node C: only L-2 states it, so none among the checks-passed cases.
     expect(screen.getByTestId("displacement-extremes-cell-node:C-uy-max-checks-passed").textContent).toBe(`${checksPassedValueName("max")}: none`);
@@ -115,14 +115,14 @@ describe("displacement extremes panel: cases, standing and filter", () => {
     expect(screen.getByTestId("displacement-extremes-case-reason-combination:combination:ENV").textContent).toBe(` ${DISPLACEMENT_ENVELOPE_REASON}`);
     expect(screen.getByTestId("displacement-extremes-envelope-note")).toBeTruthy();
     expect(screen.getByTestId("displacement-extremes-exclusions").textContent).toBe("Maximum and minimum over 2 of 3 cases; not included: 1 range envelope.");
-    expect(screen.getByTestId("displacement-extremes-cell-node:A-ux-max").textContent).toBe(`1234.57Invented one (load:L-1)${note("result numerically eligible", "Result standing: numerically eligible.")}`);
+    expect(screen.getByTestId("displacement-extremes-cell-node:A-ux-max").textContent).toBe(`1234.57load:L-1Invented one (load:L-1)${note("result numerically eligible", "Result standing: numerically eligible.")}`);
   });
 
   it("where no case is checks passed, shows the extremes with their standing and one line that says so", () => {
     render(<DisplacementExtremesPanel model={model()} result={overlayResult(rows())} standing={healthStanding({ eligible: false, states: { "load:L-1": "quality_unresolved", "load:L-2": "quality_unresolved" } })} />);
     expect(screen.queryByTestId("displacement-extremes-no-case")).toBeNull();
     expect(screen.getByTestId("displacement-extremes-standing-line").textContent).toBe(SUMMARY_NO_CASE_PASSED);
-    expect(screen.getByTestId("displacement-extremes-cell-node:A-ux-max").textContent).toBe(`1234.57Invented one (load:L-1)${note("quality unresolved", "Numerical health: quality unresolved")}`);
+    expect(screen.getByTestId("displacement-extremes-cell-node:A-ux-max").textContent).toBe(`1234.57load:L-1Invented one (load:L-1)${note("quality unresolved", "Numerical health: quality unresolved")}`);
     expect(screen.getByTestId("displacement-extremes-standing")).toBeTruthy();
   });
 

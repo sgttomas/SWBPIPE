@@ -49,8 +49,8 @@ describe("SupportLoadSummaryPanel", () => {
     expect(screen.getByTestId("support-load-cell-load_case:load:L-1-ux").textContent).toBe("1.23457");
     expect(screen.getByTestId("support-load-cell-load_case:load:L-2-Fx").textContent).toBe("-0.5");
     expect(screen.getByTestId("support-load-cell-load_case:load:L-2-ux").textContent).toBe("—not emitted");
-    expect(screen.getByTestId("support-load-extreme-max-Fx").textContent).toBe(`1234.57Invented one (load:L-1)${PASSED_NOTE}`);
-    expect(screen.getByTestId("support-load-extreme-min-Fx").textContent).toBe(`-0.5Invented two (load:L-2)${PASSED_NOTE}`);
+    expect(screen.getByTestId("support-load-extreme-max-Fx").textContent).toBe(`1234.57load:L-1Invented one (load:L-1)${PASSED_NOTE}`);
+    expect(screen.getByTestId("support-load-extreme-min-Fx").textContent).toBe(`-0.5load:L-2Invented two (load:L-2)${PASSED_NOTE}`);
     expect(screen.getByTestId("support-load-extremes-note").textContent).toBe("Maximum and minimum over 2 of 2 rows.");
     expect(screen.getByTestId("support-load-row-standing-load_case:load:L-1").textContent).toBe(PASSED_NOTE);
     expect(screen.queryByTestId("support-load-standing-line")).toBeNull();
@@ -88,7 +88,7 @@ describe("SupportLoadSummaryPanel", () => {
     expect(title(cell("L-1", "ux"))).toBe("1.23457 mm (uA)");
     expect(title("support-load-extreme-max-Fx")).toBe("1234.57 N (r:Fx:1)");
     expect(title("support-load-extreme-min-Fx")).toBe("-0.5 N (r:Fx:2)");
-    expect(screen.getByTestId("support-load-extreme-max-Fy").textContent).toBe(`123.457Invented one (load:L-1)${PASSED_NOTE}`);
+    expect(screen.getByTestId("support-load-extreme-max-Fy").textContent).toBe(`123.457load:L-1Invented one (load:L-1)${PASSED_NOTE}`);
     expect(title("support-load-extreme-max-Fy")).toBe("123.457 MPa (r:Fy:1)");
     expect(title("support-load-extreme-min-Fy")).toBe("2.5 MPa (r:Fy:2)");
     expect(title("support-load-extreme-max-ux")).toBe("1.23457 mm (uA)");
@@ -105,7 +105,7 @@ describe("SupportLoadSummaryPanel", () => {
     expect(screen.getByTestId("support-load-row-load_case:load:L-2").getAttribute("data-checks-passed")).toBe("false");
     // The minimum is L-2's (sensitive): beside it, the smallest over L-1, the only checks-passed case.
     expect(screen.getByTestId("support-load-extreme-min-Fx-standing").textContent).toBe(note("sensitive", "Numerical health: sensitive"));
-    expect(screen.getByTestId("support-load-extreme-min-Fx-checks-passed").textContent).toBe(`${checksPassedValueName("min")}: 1234.57 N, Invented one (load:L-1)`);
+    expect(screen.getByTestId("support-load-extreme-min-Fx-checks-passed").textContent).toBe(`${checksPassedValueName("min")}: 1234.57 N, load:L-1Invented one (load:L-1)`);
     // The maximum is L-1's own: no second value.
     expect(screen.queryByTestId("support-load-extreme-max-Fx-checks-passed")).toBeNull();
     expect(screen.getByTestId("support-load-extremes-note").textContent).toBe("Maximum and minimum over 2 of 2 rows.");
@@ -118,7 +118,7 @@ describe("SupportLoadSummaryPanel", () => {
   it("where no case is checks passed, shows every value with its standing and one line that says so", () => {
     renderPanel({ standing: healthStanding({ eligible: false, states: { "load:L-1": "quality_unresolved", "load:L-2": "quality_unresolved" } }) });
     expect(screen.getByTestId("support-load-cell-load_case:load:L-1-Fx").textContent).toBe("1234.57");
-    expect(screen.getByTestId("support-load-extreme-max-Fx").textContent).toBe(`1234.57Invented one (load:L-1)${note("quality unresolved", "Numerical health: quality unresolved")}`);
+    expect(screen.getByTestId("support-load-extreme-max-Fx").textContent).toBe(`1234.57load:L-1Invented one (load:L-1)${note("quality unresolved", "Numerical health: quality unresolved")}`);
     expect(screen.queryByTestId("support-load-extreme-max-Fx-checks-passed")).toBeNull();
     expect(screen.getByTestId("support-load-standing-line").textContent).toBe(SUMMARY_NO_CASE_PASSED);
     expect(screen.getByTestId("support-load-standing").textContent).toContain("Numerical health");

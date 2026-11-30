@@ -26,17 +26,38 @@ export function SummaryStandingNote({ standing, testId }: { standing: SummarySta
   );
 }
 
-type Valued = Readonly<{ value: number; unit: string; resultId: string; caseLabel: string; standing: SummaryStanding }>;
+type Valued = Readonly<{ value: number; unit: string; resultId: string; caseKey: string; caseLabel: string; standing: SummaryStanding }>;
+
+/** A case's reference from a summary's case key (`load_case:<id>`, `combination:<id>`): its id. */
+export function caseRefOf(caseKey: string): string {
+  const at = caseKey.indexOf(":");
+  return at >= 0 ? caseKey.slice(at + 1) : caseKey;
+}
+
+/** The case a value in a summary's cell is of, named by its id: the cell's height then does not
+ * depend on the length of the case's name, which the case column and the cell's title give whole
+ * (as does a screen reader). */
+export function CaseInCell({ caseKey, caseLabel, testId }: { caseKey: string; caseLabel: string; testId?: string }) {
+  return (
+    <small className="summary-case" title={caseLabel} data-testid={testId}>
+      <span aria-hidden="true">{caseRefOf(caseKey)}</span><span className="visually-hidden">{caseLabel}</span>
+    </small>
+  );
+}
 
 /** The second value, named as that: the value among the cases whose solver checks found no problem,
  * with its case, or that none of them states it. */
-export function ChecksPassedValue({ value, which, testId }: { value: Valued | null; which: "max" | "min" | "largest"; testId?: string }) {
+export function ChecksPassedValue({ value, which, testId, inCell = false }: { value: Valued | null; which: "max" | "min" | "largest"; testId?: string;
+  /** In a summary's cell: the case named by its id (`CaseInCell`), its name in the title. */
+  inCell?: boolean }) {
   const name = checksPassedValueName(which);
   if (!value) return <small className="summary-checks-passed" data-testid={testId} title={CHECKS_PASSED_VALUE_NONE}>{name}: none</small>;
   const parts = displayQuantityParts(value.value, value.unit);
   return (
     <small className="summary-checks-passed" data-testid={testId}>
-      {name}: <span title={`${parts.number} ${parts.unit} (${value.resultId})`}>{parts.number} {parts.unit}</span>, {value.caseLabel}
+      {name}: <span title={`${parts.number} ${parts.unit} (${value.resultId})`}>{parts.number} {parts.unit}</span>, {inCell
+        ? <span title={value.caseLabel}><span aria-hidden="true">{caseRefOf(value.caseKey)}</span><span className="visually-hidden">{value.caseLabel}</span></span>
+        : value.caseLabel}
     </small>
   );
 }
