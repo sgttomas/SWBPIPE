@@ -1266,9 +1266,12 @@
       if (!apply || apply.disabled) return `Apply is not available: ${apply ? disabledReason(apply) : "no Apply shown"}`;
       acting(apply, apply.getAttribute("data-testid")).click();
       await call("native_smoke_request_close", { kind: "quit" });
-      const asked = await waitFor("a question", () => waitingAsked() ?? prompted(), 15000);
-      askedToWait = asked === waitingAsked();
-      return `read when it first showed, and not in the picture, which is made later and may show it already closed: ${askedToWait ? "while the apply ran, whether to keep waiting: " : "the apply had landed: "}${promptSays(asked)}`;
+      // The keep-waiting question can open and close between two reads when the apply is quick; its closing sentence
+      // on the Project page is read then.
+      const closedSaying = () => /no longer being added to the review queue or applied to the working model/.test(projectMessage()) ? projectMessage() : null;
+      const asked = await waitFor("a question, or its closing sentence", () => waitingAsked() ?? prompted() ?? closedSaying(), 15000);
+      askedToWait = typeof asked === "string" || asked === waitingAsked();
+      return `read when it first showed, and not in the picture, which is made later and may show it already closed: ${typeof asked === "string" ? `the keep-waiting question opened and closed as the apply landed: the Project page says: ${asked}` : `${askedToWait ? "while the apply ran, whether to keep waiting: " : "the apply had landed: "}${promptSays(asked)}`}`;
     });
     await journey.step("prompt-updated", "Once the apply landed, Quit asks about the model's unsaved edits", async () => {
       if (!queuedNode) return "skipped: nothing was queued";
