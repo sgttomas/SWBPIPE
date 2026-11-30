@@ -911,6 +911,22 @@ describe("LoadCaseManagerPanel Add load under another case", () => {
     type("load-manager-create-primitive-direction", "UX");
     expect(byId("load-manager-create-primitive-unit")).toHaveValue("mm");
     type("load-manager-create-primitive-direction", "RX");
+    // The control, the Magnitude label and the queued change all read the draft's unit: a control alone can be
+    // shown another option than the one held (round one of #649, reader B).
+    const magnitudeLabel = () => byId("load-manager-create-primitive-magnitude").closest("label")!.textContent;
     expect(byId("load-manager-create-primitive-unit")).toHaveValue("rad");
+    expect(magnitudeLabel()).toMatch(/^Magnitude \(rad, /);
+    await waitFor(() => expect(byId("queue-create-primitive-intent")).toBeEnabled());
+    fireEvent.click(byId("queue-create-primitive-intent"));
+    expect(lastIntent(queue).change).toMatchObject({ unit: "rad", dimension: "rotation" });
+    expect(JSON.parse(lastIntent(queue).change.after)).toMatchObject({ direction: "RX", magnitude: { unit: "rad" } });
+    // And back: a rotation to a translation returns the project's length unit.
+    open("load-manager-add-load");
+    type("load-manager-create-primitive-direction", "UX");
+    expect(byId("load-manager-create-primitive-unit")).toHaveValue("m");
+    expect(magnitudeLabel()).toMatch(/^Magnitude \(m, /);
+    await waitFor(() => expect(byId("queue-create-primitive-intent")).toBeEnabled());
+    fireEvent.click(byId("queue-create-primitive-intent"));
+    expect(lastIntent(queue).change).toMatchObject({ unit: "m", dimension: "displacement" });
   });
 });
