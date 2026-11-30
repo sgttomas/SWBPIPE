@@ -549,9 +549,8 @@ by the operation engine, queued, reviewed and applied, and Undo restores the
 document before it. Under the Hydrostatic test section, "Model check findings
 for this case" lists the model checks' findings that name the case, each with
 the engine's code and its own message, and says when the report lists blocking
-findings that do not name the case, omits findings, or cannot be read, and when
-what it shows is from an earlier report because a later run of the checks did
-not complete. After a solve, the Results stage names the case as a hydrostatic test case in the case
+findings that do not name the case, omits findings, or cannot be read. After a
+solve, the Results stage names the case as a hydrostatic test case in the case
 selector, the Case column and the headline values, and states under the case
 selector the supports held and the contents condition used.
 
