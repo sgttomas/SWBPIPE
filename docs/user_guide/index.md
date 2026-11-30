@@ -733,9 +733,11 @@ may act at one node in one direction, as a shoe with friction beside a guide, or
 the two gaps of a two-sided clearance. Each is solved and published on its own
 force: a sliding friction support carries its coefficient times its normal
 against its slip, the support that holds the pipe there carries the rest, and an
-open or released support carries zero. Every published support row meets its own
-support's law and the node balances: the product checks this after the solve on
-both routes, and a case that fails the check is refused, never published. From
+open or released support carries zero. A solve is published only when it has
+ended in a state that each support's law accepts, with the forces at the node in
+balance with the pipe and any spring there; the supports that share the direction
+are checked against their law once more before anything is published, on both
+routes. A case that does not end so is refused. From
 the ordinary start (a gap open, a one-way or lift-off support bearing, a
 friction support sticking), the arrangements the product is tested on solve:
 lines of two to six guides with or without friction, a rest with a hold-down, a
