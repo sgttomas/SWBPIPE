@@ -285,12 +285,11 @@ function LoadCaseManagerPanelForDocument({
     defaultPrimitiveLoadDraft(model, model.load_cases[0]?.id ?? "")
   );
   const [unitCatalogRoute, setUnitCatalogRoute] = useState<UnitCatalogRoute | null>(null);
-  // A default-sourced unit is never retained across a model, project-unit or catalog
-  // change: it is the current rule's default, so a replaced project or a catalog that
-  // arrives later can only clear it, never leave an inherited unit queueable.
-  const primitiveLoadDraft: PrimitiveLoadDraft = primitiveLoadDraftState.unitSource === "default"
-    ? { ...primitiveLoadDraftState, unit: primitiveLoadDefaultUnit(model, primitiveLoadDraftState.category, primitiveLoadDraftState.direction, unitCatalogRoute) }
-    : primitiveLoadDraftState;
+  // The unit the Unit control shows, the Magnitude label names and the queue carries: one value
+  // (primitiveUnitField). A default-sourced unit is never retained across a model, project-unit or
+  // catalog change: it is the current rule's default.
+  const createUnit = primitiveUnitField(model, primitiveLoadDraftState, unitCatalogRoute);
+  const primitiveLoadDraft: PrimitiveLoadDraft = createUnit.draft;
   const primitiveUnitSymbol = primitiveLoadDraft.unit.trim();
   const primitiveDimensionId = primitiveLoadDraftDimension(primitiveLoadDraft.category, primitiveLoadDraft.direction);
   // Request identity also changes for A → B → A, so an earlier success for A
@@ -339,8 +338,14 @@ function LoadCaseManagerPanelForDocument({
           rationale: primitiveDeleteRationale
         })
       : null;
+  // The Value control's options always hold the value it would queue, so the control cannot show another option
+  // (round one of #649): a proposal no case uses any more stays an option. Values are compared trimmed, so a stored
+  // " draft " shown as "draft" is not offered as a change.
+  const metadataSuggestions = loadMetadataOptions(model, metadataField, currentMetadataValue);
+  const metadataValue = metadataSuggestions.find((value) => value === proposedMetadataValue.trim()) ?? proposedMetadataValue;
+  const metadataOptions = metadataSuggestions.includes(metadataValue) ? metadataSuggestions : [metadataValue, ...metadataSuggestions];
   const metadataChanged = selectedLoadCase
-    ? proposedMetadataValue.trim() !== "" && proposedMetadataValue.trim() !== currentMetadataValue
+    ? metadataValue.trim() !== "" && metadataValue.trim() !== currentMetadataValue.trim()
     : false;
   const metadataIntent =
     selectedLoadCase && metadataChanged
@@ -348,7 +353,7 @@ function LoadCaseManagerPanelForDocument({
           model,
           loadCase: selectedLoadCase,
           field: metadataField,
-          proposedValue: proposedMetadataValue,
+          proposedValue: metadataValue,
           rationale: metadataRationale
         })
       : null;
@@ -360,7 +365,6 @@ function LoadCaseManagerPanelForDocument({
           rationale: loadCaseDeleteRationale
         })
       : null;
-  const metadataOptions = loadMetadataOptions(model, metadataField, currentMetadataValue);
   const combinationFactorChanged = selectedCombinationTerm
     ? proposedCombinationFactor.trim() !== "" && proposedCombinationFactor.trim() !== currentCombinationFactor
     : false;
@@ -411,8 +415,8 @@ function LoadCaseManagerPanelForDocument({
         })
       : null;
   const queueProps = { model, queuedIntents, onQueueIntent, operationBusy, preparationEpoch, getPreparationEpoch };
-  const entityDeleteQueue = useEngineCheckedQueue(queueProps);
-  const termDeleteQueue = useEngineCheckedQueue(queueProps);
+  const entityDeleteQueue = useEngineCheckedQueue(queueProps, undefined, selectedCombination?.id);
+  const termDeleteQueue = useEngineCheckedQueue(queueProps, undefined, selectedCombinationTerm ? combinationTermKey(selectedCombinationTerm) : undefined);
   const entityDeleteReferences = selectedCombination ? combinationReferencePaths(model, selectedCombination.id) : [];
   const createCombinationTermIntent = isCombinationTermDraftReady(model, combinationTermDraft)
     ? buildCreateCombinationTermIntent({
@@ -432,19 +436,18 @@ function LoadCaseManagerPanelForDocument({
         draft: loadCaseDraft
       })
     : null;
-  const createPrimitiveLoadIntent = primitiveUnitReady && isPrimitiveLoadDraftReady(model, primitiveLoadDraft)
+  const createPrimitiveLoadIntent = createUnit.offered && primitiveUnitReady && isPrimitiveLoadDraftReady(model, primitiveLoadDraft)
     ? buildCreatePrimitiveLoadIntent({
         model,
         draft: primitiveLoadDraft,
         unitCatalogRoute
       })
     : null;
-  const primitiveDraftDimension = primitiveLoadDraftDimension(primitiveLoadDraft.category, primitiveLoadDraft.direction);
+  const primitiveDraftDimension = createUnit.dimension;
   const primitiveDraftUnitBasis = describeUnitBasis(unitCatalogRoute, primitiveLoadDraft.unit, primitiveDraftDimension);
-  const primitiveDefaultUnitChoice = primitiveLoadDefaultUnitChoice(model, primitiveLoadDraft.category, primitiveLoadDraft.direction, unitCatalogRoute);
-  const primitiveDraftUnitOptions = unitOptions(unitCatalogRoute, primitiveDraftDimension, primitiveDefaultUnitChoice.symbol);
+  const primitiveDraftUnitOptions = createUnit.options;
   // a composed default the catalog lacks leaves the unit unselected, and says why.
-  const primitiveUnitNotice = primitiveLoadDraft.unit === "" ? primitiveDefaultUnitChoice.notice : null;
+  const primitiveUnitNotice = primitiveLoadDraft.unit === "" ? createUnit.defaultNotice : null;
   const selectedPrimitiveUnitOptions = selectedPrimitive
     ? unitOptions(unitCatalogRoute, primitiveDimension(selectedPrimitive.load), currentMagnitudeUnit)
     : [];
@@ -520,9 +523,11 @@ function LoadCaseManagerPanelForDocument({
       const combinationId = model.combinations?.some((combination) => combination.id === draft.combinationId)
         ? draft.combinationId
         : selectedCombination?.id ?? model.combinations?.[0]?.id ?? "";
-      // Nothing is proposed: a case that is no longer present is cleared.
-      const loadCaseId = model.load_cases.some((loadCase) => loadCase.id === draft.loadCaseId) ? draft.loadCaseId : "";
-      const combinationRef = model.combinations?.some((combination) => combination.id === draft.combinationRef) ? draft.combinationRef : "";
+      // Nothing is proposed: a case that is no longer present is cleared, and so is the operand when the
+      // combination it was chosen for is gone, as an explicit change of target clears it; the factor stays.
+      const retargeted = combinationId !== draft.combinationId;
+      const loadCaseId = !retargeted && model.load_cases.some((loadCase) => loadCase.id === draft.loadCaseId) ? draft.loadCaseId : "";
+      const combinationRef = !retargeted && model.combinations?.some((combination) => combination.id === draft.combinationRef) ? draft.combinationRef : "";
       if (combinationId === draft.combinationId && loadCaseId === draft.loadCaseId && combinationRef === draft.combinationRef) return draft;
       return { ...draft, combinationId, loadCaseId, combinationRef };
     });
@@ -582,14 +587,24 @@ function LoadCaseManagerPanelForDocument({
 
   function updatePrimitiveLoadDraft(field: keyof PrimitiveLoadDraft, value: string) {
     setPrimitiveLoadDraft((draft) => {
+      // Picking the case already chosen is not a move: nothing changes (the picker calls back for it too).
+      if (field === "loadCaseId" && value === draft.loadCaseId) return draft;
       const nextDraft = { ...draft, [field]: value } as PrimitiveLoadDraft;
-      if (field === "unit") nextDraft.unitSource = "user";
+      // Choosing the placeholder ("Choose a unit") is not a choice of no unit: the unit follows the project's default again.
+      if (field === "unit") nextDraft.unitSource = value === "" ? "default" : "user";
       if (field === "category") nextDraft.category = primitiveLoadCategoryFromValue(value);
+      // Another case moves the shown draft there: only its id follows the case, and the direction,
+      // magnitude, unit and target stay as the person set them. Another category has its own
+      // directions, so it alone sets the category's default direction.
+      if (field === "category") nextDraft.direction = defaultPrimitiveLoadDirection(nextDraft.category);
       if (field === "loadCaseId" || field === "category") {
-        nextDraft.direction = defaultPrimitiveLoadDirection(nextDraft.category);
         nextDraft.id = nextPrimitiveLoadIdentifier(model, nextDraft.loadCaseId, nextDraft.category);
       }
-      if (field === "category" || field === "direction") {
+      // A unit the person chose stays across a direction that keeps its dimension (global Y to global Z);
+      // only a change of dimension (a category, or a translation to a rotation) returns it to the default.
+      const dimensionChanged =
+        primitiveLoadDraftDimension(draft.category, draft.direction) !== primitiveLoadDraftDimension(nextDraft.category, nextDraft.direction);
+      if (field === "category" || (field === "direction" && dimensionChanged)) {
         nextDraft.unit = primitiveLoadDefaultUnit(model, nextDraft.category, nextDraft.direction, unitCatalogRoute);
         nextDraft.unitSource = "default";
       }
@@ -599,6 +614,8 @@ function LoadCaseManagerPanelForDocument({
 
   function updateCombinationTermDraft(field: keyof CombinationTermDraft, value: string) {
     setCombinationTermDraft((draft) => {
+      // Picking the combination already chosen is not a new target: nothing changes.
+      if (field === "combinationId" && value === draft.combinationId) return draft;
       const nextDraft = { ...draft, [field]: value } as CombinationTermDraft;
       if (field === "operandKind") nextDraft.operandKind = value === "combination" ? "combination" : "load_case";
       // A new target combination clears the chosen operand; nothing is proposed.
@@ -702,7 +719,7 @@ function LoadCaseManagerPanelForDocument({
     : loadCaseDraft.id.trim() && model.load_cases.some((loadCase) => loadCase.id === loadCaseDraft.id.trim())
       ? `id=${loadCaseDraft.id.trim()} already exists; no load case queued`
       : "complete id/label/kind/status/provenance to queue an empty load case";
-  const createPrimitiveStatus = createPrimitiveLoadIntent
+  const createPrimitiveStatus = createPrimitiveLoadIntent || createUnit.notOfferedReason
     ? null
     : primitiveLoadDraft.id.trim() && primitiveLoadExists(model, primitiveLoadDraft.id.trim())
       ? `id=${primitiveLoadDraft.id.trim()} already exists; no primitive load queued`
@@ -755,6 +772,11 @@ function LoadCaseManagerPanelForDocument({
     ? selectedCombinationTerm
     : null;
   const canAddTerm = Boolean(model.combinations?.length && model.load_cases.length);
+  // The operands Add term does not offer for its target, each with the reason, for the operand kind chosen.
+  const termOperandRefusals = (combinationTermDraft.operandKind === "combination"
+    ? combinationOptions.map((option) => ({ ...option, reason: combinationTermOperandRefusal(model, combinationTermDraft.combinationId, option.value) }))
+    : loadCaseOptions.map((option) => ({ ...option, reason: combinationTermLoadCaseRefusal(model, combinationTermDraft.combinationId, option.value) }))
+  ).filter((item): item is typeof item & { reason: string } => item.reason !== null);
 
   function openCreateLoadCase() {
     setCaseFormOpen(true);
@@ -837,11 +859,11 @@ function LoadCaseManagerPanelForDocument({
                 aria-label="Load case metadata value"
                 data-testid="load-manager-metadata-value"
                 onChange={(event) => setProposedMetadataValue(event.target.value)}
-                value={proposedMetadataValue}
+                value={metadataValue}
               >
                 {metadataOptions.map((value) => (
                   <option key={value} value={value}>
-                    {value}
+                    {metadataOptionLabel(value)}
                   </option>
                 ))}
               </select>
@@ -1131,12 +1153,16 @@ function LoadCaseManagerPanelForDocument({
                     setAddLoadOpen(false);
                   }}
                   title="Queue primitive load operation"
+                  aria-describedby={createUnit.notOfferedReason ? "queue-create-primitive-intent-reason" : undefined}
                   type="button"
                 >
                   <ListPlus size={14} aria-hidden="true" />
                   Queue load
                 </button>
               </div>
+              {createUnit.notOfferedReason ? (
+                <p className="muted queue-disabled-reason" id="queue-create-primitive-intent-reason" data-testid="queue-create-primitive-intent-reason">{createUnit.notOfferedReason}</p>
+              ) : null}
             </section>
           </CreateForm>
         </>
@@ -1756,8 +1782,28 @@ function LoadCaseManagerPanelForDocument({
                             onChange={(value) => updateCombinationTermDraft("combinationRef", value)}
                           />
                         ) : (
-                          <VirtualTargetPicker label="Combination term load case" testId="load-manager-create-combination-term-load-case" options={loadCaseOptions} value={combinationTermDraft.loadCaseId} onChange={(value) => updateCombinationTermDraft("loadCaseId", value)} />
+                          <VirtualTargetPicker
+                            label="Combination term load case"
+                            testId="load-manager-create-combination-term-load-case"
+                            options={loadCaseOptions.map((option) => {
+                              const refusal = combinationTermLoadCaseRefusal(model, combinationTermDraft.combinationId, option.value);
+                              return refusal ? { ...option, label: `${option.label} (refused: ${refusal})`, disabled: true } : option;
+                            })}
+                            value={combinationTermDraft.loadCaseId}
+                            onChange={(value) => updateCombinationTermDraft("loadCaseId", value)}
+                          />
                         )}
+                        {termOperandRefusals.length ? (
+                          // A refused option's row can be cut short; its reason is read here whole (DEL-07-03 REQ-016).
+                          <div className="loads-status" data-testid="load-manager-create-combination-term-refused">
+                            <p>Not offered as the new term's operand:</p>
+                            <ul>
+                              {termOperandRefusals.map((item) => (
+                                <li key={item.value} data-testid={`load-manager-create-combination-term-refused-${item.value}`}>{item.label} ({item.value}): {item.reason}</li>
+                              ))}
+                            </ul>
+                          </div>
+                        ) : null}
                       </div>
                       {createTermStatus ? <p className="loads-status" data-testid="load-manager-create-combination-term-preview">{createTermStatus}</p> : null}
                       <More testId="load-manager-create-term-more">
@@ -1943,6 +1989,12 @@ function loadCaseDisplay(loadCase: LoadCase): string {
   return `${loadCase.id}; ${engineMetadataText(loadCase.label)}; ${engineMetadataText(loadCase.kind)}; ${engineMetadataText(loadCase.status)}; primitives=${
     loadCase.primitive_loads?.length ?? 0
   }`;
+}
+
+/** An option's text collapses runs of white space, so a value whose white space is not single spaces between words
+ * shows each white space character as ␣: two distinct values never read the same (round two of #649). */
+function metadataOptionLabel(value: string): string {
+  return value === value.trim().replace(/\s+/g, " ") ? value : `${value.replace(/\s/g, "␣")} (spacing as stored)`;
 }
 
 function loadMetadataOptions(model: PreviewModel, field: LoadMetadataField, currentValue: string): string[] {
@@ -2132,6 +2184,7 @@ function isCombinationTermDraftReady(model: PreviewModel, draft: CombinationTerm
       model.combinations?.some((combination) => combination.id === draft.combinationId) &&
       draft.loadCaseId &&
       model.load_cases.some((loadCase) => loadCase.id === draft.loadCaseId) &&
+      combinationTermLoadCaseRefusal(model, draft.combinationId, draft.loadCaseId) === null &&
       parseFiniteNumber(draft.factor) !== null &&
       draft.rationale.trim()
   );
@@ -3062,6 +3115,15 @@ function combinationTermOperandRefusal(model: PreviewModel, targetId: string, op
   return null;
 }
 
+/** A load case already a term of the target, as the engine reads a repeated operand (product_physics validation,
+ * LOAD_COMBINATION_DUPLICATE_TERM): a direct term naming the same load case, not one reached through a combination
+ * operand; a combination operand with the same id is another operand. */
+function combinationTermLoadCaseRefusal(model: PreviewModel, targetId: string, loadCaseId: string): string | null {
+  const target = model.combinations?.find((combination) => combination.id === targetId);
+  if (target?.terms?.some((term) => !term.combination && term.load_case === loadCaseId)) return `${loadCaseId} is already a term of ${targetId} (one factor per operand)`;
+  return null;
+}
+
 function combinationTermDraftProblem(model: PreviewModel, draft: CombinationTermDraft): string | null {
   if (draft.operandKind === "combination") {
     if (!draft.combinationRef) return "not chosen: the combination the new term names";
@@ -3069,6 +3131,9 @@ function combinationTermDraftProblem(model: PreviewModel, draft: CombinationTerm
     if (refusal) return refusal;
   } else if (!draft.loadCaseId) {
     return "not chosen: the load case the new term names";
+  } else {
+    const refusal = combinationTermLoadCaseRefusal(model, draft.combinationId, draft.loadCaseId);
+    if (refusal) return refusal;
   }
   if (!draft.factor.trim()) return "not entered: the factor";
   return null;
@@ -3157,6 +3222,42 @@ function primitiveUnit(load: PrimitiveLoad): string {
   const magnitude = load.magnitude;
   if (!magnitude || typeof magnitude !== "object" || Array.isArray(magnitude)) return "TBD";
   return optionalString((magnitude as Record<string, unknown>).unit) ?? "TBD";
+}
+
+/**
+ * The Add load form's unit, read once: the draft with the unit it holds (the project's default while it follows
+ * the default, otherwise the person's choice), the Unit control's options and whether that unit is one the form
+ * offers for the load's dimension. The options always hold the draft's own unit, shown as itself, so the control
+ * can never fall back to another option; a unit the form does not offer is marked so and cannot be queued.
+ * A held unit is matched to an option as the operation engine reads a unit symbol: surrounding spaces trimmed,
+ * then the exact symbol (core/model_operations/operation_applier reads `magnitude.unit` with `.trim()`, and
+ * core/units `unit_by_symbol` compares symbols exactly); a match takes that option's own spelling, the one
+ * without surrounding spaces where there is one. The queued change carries the unit trimmed, as it always has.
+ */
+export function primitiveUnitField(model: PreviewModel, state: PrimitiveLoadDraft, route: UnitCatalogRoute | null): {
+  draft: PrimitiveLoadDraft;
+  dimension: string;
+  options: UnitOption[];
+  offered: boolean;
+  notOfferedReason: string | null;
+  defaultNotice: string | null;
+} {
+  const dimension = primitiveLoadDraftDimension(state.category, state.direction);
+  const defaultChoice = primitiveLoadDefaultUnitChoice(model, state.category, state.direction, route);
+  const offeredOptions = unitOptions(route, dimension, defaultChoice.symbol);
+  const held = state.unitSource === "default" ? defaultChoice.symbol : state.unit;
+  const match = offeredOptions.find((option) => option.symbol === held.trim())
+    ?? offeredOptions.find((option) => option.symbol === held)
+    ?? offeredOptions.find((option) => option.symbol.trim() === held.trim());
+  const unit = match ? match.symbol : held;
+  const offered = Boolean(match) && unit.trim() !== "";
+  const options = match
+    ? offeredOptions
+    : [{ symbol: held, label: held === "" ? "Choose a unit" : `${held} (not among the units offered for this load)` }, ...offeredOptions];
+  const notOfferedReason = !match && held.trim() !== ""
+    ? `${held} is not among the units this form offers for a ${dimension.replace(/_/g, " ")} load; choose one of them to queue the load.`
+    : null;
+  return { draft: unit === state.unit ? state : { ...state, unit }, dimension, options, offered, notOfferedReason, defaultNotice: defaultChoice.notice };
 }
 
 function unitOptions(route: UnitCatalogRoute | null, dimensionId: string, fallbackSymbol: string): UnitOption[] {

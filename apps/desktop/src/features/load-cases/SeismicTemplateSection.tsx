@@ -58,6 +58,11 @@ export function SeismicTemplateSection(props: Props) {
   latestDraft.current = draft;
   const live = useRef(false);
   useEffect(() => { live.current = true; return () => { live.current = false; }; }, []);
+  // As the shared queue does: the engine's outcome belongs to the model it was checked on. It is dropped when the
+  // model changes, and an outcome that arrives after a change is not shown.
+  useEffect(() => { setDiagnostics([]); setError(""); setNotice(""); }, [props.model]);
+  const [checkedOn, setCheckedOn] = useState<PreviewModel | null>(null);
+  const outcomeShown = checkedOn === props.model;
 
   // As the create-combination draft does: a model update that takes a drafted id re-proposes
   // the four; a chosen case that is no longer present is cleared, never replaced.
@@ -92,7 +97,7 @@ export function SeismicTemplateSection(props: Props) {
     const capturedDraft = draft;
     const intents = seismicTemplateIntents(captured.model, capturedDraft);
     setBusy(true);
-    reset();
+    reset(); setCheckedOn(captured.model);
     // Rule 2 (`useHandOver`): from the press until the change is queued or refused.
     return handOver(async (attempt) => {
       try {
@@ -120,7 +125,9 @@ export function SeismicTemplateSection(props: Props) {
             `${SEISMIC_TEMPLATE_APPLY_TEXT} Applied singly, apply them in this order: ${capturedDraft.combinationId.trim()} names the three differences, so applied before them the engine refuses it (OP-COMBINATION-TERM-LOAD-NOT-FOUND).`
         );
       } catch (caught) {
-        attempt.notQueued(caught instanceof Error ? caught.message : String(caught), setError);
+        // Said in the form only while it shows the model it was pressed on (pull request 649); otherwise beside
+        // the review queue, so a refusal that arrives after the model changed is not left unsaid (repair d's route).
+        attempt.notQueued(caught instanceof Error ? caught.message : String(caught), latest.current.model === captured.model ? setError : undefined);
       } finally {
         if (live.current) setBusy(false);
       }
@@ -213,7 +220,7 @@ export function SeismicTemplateSection(props: Props) {
           </p>
         ) : null}
       </div>
-      <EngineFeedback error={error} notice={notice} diagnostics={diagnostics} testId="seismic-template-engine" />
+      <EngineFeedback error={outcomeShown ? error : ""} notice={outcomeShown ? notice : ""} diagnostics={outcomeShown ? diagnostics : []} testId="seismic-template-engine" />
     </section>
   );
 }

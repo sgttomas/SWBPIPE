@@ -24,7 +24,9 @@ export type EngineCheckedQueueProps = {
 
 export const isBlocking = (item: Pick<OperationOutcomeDiagnostic, "severity">) => item.severity === "blocking" || item.severity === "error";
 
-export function useEngineCheckedQueue(props: EngineCheckedQueueProps, canonicalize: Canonicalize = canonicalJsonString) {
+/** `record` names the record the form edits (a pipe, a set, a case, a support, a combination): its outcome is dropped
+ * when that record or the working model changes. */
+export function useEngineCheckedQueue(props: EngineCheckedQueueProps, canonicalize: Canonicalize = canonicalJsonString, record?: string) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -38,18 +40,28 @@ export function useEngineCheckedQueue(props: EngineCheckedQueueProps, canonicali
   const epoch = (current: EngineCheckedQueueProps) => current.getPreparationEpoch?.() ?? current.preparationEpoch ?? 0;
 
   function reset() { setError(""); setNotice(""); setDiagnostics([]); }
+  // The outcome belongs to the model and the record it was pressed on: it is dropped when either changes, and a
+  // reply arriving after a change is not shown (the change is still queued or refused as before).
+  const shown = useRef(0);
+  useEffect(() => { shown.current += 1; reset(); }, [props.model, record]);
 
   /** Build, check and queue. Returns true when the intent was queued. */
   async function submit(build: (canonicalize: Canonicalize) => Promise<EditorOperationIntent> | EditorOperationIntent): Promise<boolean> {
     if (pending.current || props.operationBusy) return false;
     const captured = props;
     const capturedEpoch = epoch(captured);
+    const pressedOn = shown.current;
+    const publish = (show: () => void) => { if (live.current && shown.current === pressedOn) show(); };
     pending.current = true;
     setBusy(true); reset();
     // Rule 2 (`useHandOver`): from the press until the checked change is queued, refused, fails or is
     // abandoned. A form hidden or closed while it is checked still queues it while its model and basis stand
-    // (repair d); what it does not queue is said in the form while shown, else beside the review queue.
+    // (repair d). What it does not queue is said in the form while the form shows the model and record it was
+    // pressed on (pull request 649), else beside the review queue (`notQueued` without the form): a refusal that
+    // arrives after the person moved to another record is never left unsaid.
     return handOver(async (attempt) => {
+      const onPressed = () => live.current && shown.current === pressedOn;
+      const refuse = (reason: string) => attempt.notQueued(reason, onPressed() ? setError : undefined);
       try {
         const intent = await build(canonicalize);
         if (captured.queuedIntents?.some((queued) => queued.target.object_type === intent.target.object_type && queued.target.ref === intent.target.ref && queued.change.field_path === intent.change.field_path)) {
@@ -67,16 +79,17 @@ export function useEngineCheckedQueue(props: EngineCheckedQueueProps, canonicali
         if (epoch(current) !== capturedEpoch || current.model !== captured.model || current.operationBusy || current.queuedIntents !== captured.queuedIntents) {
           throw new Error("The model or pending changes changed. Review this draft and queue it again.");
         }
-        setDiagnostics(outcome.diagnostics);
+        publish(() => setDiagnostics(outcome.diagnostics));
         if (outcome.diagnostics.some(isBlocking)) {
-          setError(`${intent.change.field_label} was refused by the operation engine; nothing was queued.`);
+          if (onPressed()) setError(`${intent.change.field_label} was refused by the operation engine; nothing was queued.`);
+          else attempt.notQueued(`${intent.change.field_label} was refused by the operation engine; its findings are shown in its form only while it shows that record`);
           return false;
         }
         attempt.within(() => current.onQueueIntent(intent));
-        setNotice(`${intent.change.field_label} checked by the operation engine and queued for Review/Apply.`);
+        publish(() => setNotice(`${intent.change.field_label} checked by the operation engine and queued for Review/Apply.`));
         return true;
       } catch (caught) {
-        attempt.notQueued(caught instanceof Error ? caught.message : String(caught), setError);
+        refuse(caught instanceof Error ? caught.message : String(caught));
         return false;
       } finally {
         pending.current = false;
@@ -88,7 +101,8 @@ export function useEngineCheckedQueue(props: EngineCheckedQueueProps, canonicali
   return { busy: busy || Boolean(props.operationBusy), error, notice, diagnostics, submit, setError, reset };
 }
 
-/** The engine's outcome in place: each finding with the engine's own severity, code, message and references. */
+/** The engine's outcome in place: each finding with the engine's own severity, code, message and references,
+ * and under it the engine's remediation, verbatim, where the reply carries one (nothing where it does not). */
 export function EngineFeedback({ error, notice, diagnostics, testId }: { error: string; notice: string; diagnostics: readonly OperationOutcomeDiagnostic[]; testId: string }) {
   return <>
     {error ? <p role="alert" data-testid={`${testId}-error`}>{error}</p> : null}
@@ -98,6 +112,9 @@ export function EngineFeedback({ error, notice, diagnostics, testId }: { error: 
           <li key={`${item.id}:${index}`} data-testid={`${testId}-diagnostic-${item.code}`} data-severity={item.severity}>
             <strong>{item.severity}: {item.code}</strong> — {item.message}
             {item.affected_refs?.length ? <> <span>(refers to {item.affected_refs.join(", ")})</span></> : null}
+            {typeof item.remediation === "string" && item.remediation.trim() !== ""
+              ? <div data-testid={`${testId}-remediation-${item.code}`}>{item.remediation}</div>
+              : null}
           </li>
         ))}
       </ul>

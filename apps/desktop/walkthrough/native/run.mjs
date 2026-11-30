@@ -132,6 +132,13 @@ export const JOURNEYS = Object.freeze({
     number: 22, title: "Exports (launched app): the Exports page after the solve, top to foot",
     use_case: "DEL-07-06 AC-007 Review and export results, in part: the Exports page as a person meets it; nothing is exported"
   },
+  // loads-unit-kept: driver.js's block of the same name.
+  "loads-unit-kept": {
+    number: 29, title: "Loads unit kept (launched app): on the reference system, Add load under RS-SUS with 714.125 kN chosen from the unit catalog, the direction turned to global Z, the form and the queued load in Review changes",
+    use_case: "none of its own: evidence for DEL-07-03's Add load form, that a unit chosen from the catalog is what the form holds and the queued load carries after the direction is turned",
+    place: [{ key: "model", at: "chooser/models/reference_system.json", from: "fixtures/reference_system/reference_system.json" }],
+    open: { by: "model-document", file: "model" }
+  },
   "reference-system": {
     number: 23, title: "Reference system (launched app): opened as a model document, solved, its largest values found and chosen, a case's reactions sorted by value and exported, and the report rendered",
     use_case: "DEL-07-06 AC-007 Review and export results, in part: on the solved reference system, the largest displacement and support force are read from the stage's headline and chosen (their node and support selected, their summary rows brought into view, in the Both view and again in the Table view), the hydrostatic test case RS-HYD is read as the case selector names it and chosen, with its test condition stated, one load case's Reaction rows are ordered by value and read on their first and last pages, and that table is exported to CSV; the cases are chosen and the sort set by the driver; the terminal loads are read only as the support force headline and the sorted reactions show them, and the 3D view is pictured only with --show-window; then the Report tab, Render report with its defaults (while it works, its outcome and the Report packet column) and Render (local private) with its preview",
@@ -155,18 +162,18 @@ export const JOURNEYS = Object.freeze({
     store_copies: ["after-open", "after-save"]
   },
   "save-and-reopen": {
-    number: 26, title: "Save, reopen and quit (launched app): the demonstration model solved and saved as a local project, a blank project made, the saved project reopened from the Project page, a bend's SIF queued and what Quit says of it, a blank project again, File > Open Local Project…, a run sheet cell being typed and what Quit says, then a save beside a drafted row and what the toolbar and Quit say",
+    number: 30, title: "Save, reopen and quit (launched app): the demonstration model solved and saved as a local project, a blank project made, the saved project reopened from the Project page, a bend's SIF queued and what Quit says of it, a blank project again, File > Open Local Project…, a run sheet cell being typed and what Quit says, then a save beside a drafted row and what the toolbar and Quit say",
     use_case: "DEL-07-06 AC-007 Save, close and resume, in part: a saved project reopened within one launch, and what a save and Quit say of work not in the model (DEL-07-11 REQ-006); no reopen after a quit and no autosave recovery"
   },
   "save-and-reopen-reference": {
-    number: 27, title: "Save, reopen and quit on the reference system (launched app): as save-and-reopen, from the reference system opened as a model document",
+    number: 31, title: "Save, reopen and quit on the reference system (launched app): as save-and-reopen, from the reference system opened as a model document",
     use_case: "DEL-07-06 AC-007 Save, close and resume, in part: the solved reference system saved and reopened within one launch, and what Quit says of drafted work; no reopen after a quit and no autosave recovery",
     place: [{ key: "model", at: "chooser/models/reference_system.json", from: "fixtures/reference_system/reference_system.json" }],
     open: { by: "model-document", file: "model" },
     timeouts: { solve: 45 * 60 * 1000 }, launch_ms: 75 * 60 * 1000
   },
   "guard-real-store": {
-    number: 28, title: "The unsaved-changes guard on the real store (launched app): the solved reference system saved and reopened, a proposal queued and saved while a node is selected, the queue cleared and saved empty, the same proposal queued again, and the project's row pressed: the question is asked, and Cancel keeps the proposal; then, over the stored id, a plan bound to the model queued and Save Local Project, then quit chosen: Save as a new project withdraws the plan, the copy is saved and the application stays open",
+    number: 32, title: "The unsaved-changes guard on the real store (launched app): the solved reference system saved and reopened, a proposal queued and saved while a node is selected, the queue cleared and saved empty, the same proposal queued again, and the project's row pressed: the question is asked, and Cancel keeps the proposal; then, over the stored id, a plan bound to the model queued and Save Local Project, then quit chosen: Save as a new project withdraws the plan, the copy is saved and the application stays open",
     use_case: "DEL-07-11 REQ-006, rule 1: a queued change is asked about whatever an earlier save wrote; the third reviewer of PR 631's last round's real-store sequence, with the store's records read back at each copy",
     place: [{ key: "model", at: "chooser/models/reference_system.json", from: "fixtures/reference_system/reference_system.json" }],
     open: { by: "model-document", file: "model" },

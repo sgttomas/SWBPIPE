@@ -143,7 +143,7 @@ function SupportEditor(props: RichFormProps & {
   const state = useRichQueue(props);
   // A creation that carries a direction is checked by the operation engine before it is
   // queued, so the document rules' and the skew admission's codes show here by name.
-  const engine = useEngineCheckedQueue(props);
+  const engine = useEngineCheckedQueue(props, undefined, support?.id);
   const busy = state.busy || engine.busy;
   const set = (key: string, value: unknown) => setDraft(d => setMember(d, key, value));
   const hanger = record(draft.hanger), nonlinear = record(draft.nonlinear);

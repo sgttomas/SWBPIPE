@@ -525,11 +525,17 @@ test("R2 browser smoke covers authoring, explicit reference results, and qualifi
   await expect(page.getByTestId("load-manager-create-combination-term-preview")).toContainText(
     "not chosen: the load case the new term names"
   );
-  await chooseVirtualTarget(page, "load-manager-create-combination-term-load-case", "load:L-100");
+  // Both of the demo's load cases are already direct terms of C-OPER-ALT, so neither is offered as the new
+  // term's operand, and the form says why (DEL-07-03 REQ-016). Reaching ready to queue with an operand the
+  // combination does not have is the next test, on the demo with one invented case more.
+  await expect(page.getByTestId("load-manager-create-combination-term-refused-load:L-100")).toContainText(
+    "load:L-100 is already a term of combination:C-OPER-ALT (one factor per operand)"
+  );
+  await expect(page.getByTestId("load-manager-create-combination-term-refused-load:L-200")).toContainText(
+    "load:L-200 is already a term of combination:C-OPER-ALT (one factor per operand)"
+  );
   await page.getByTestId("load-manager-create-combination-term-factor").fill("1");
-  await expect(page.getByTestId("queue-create-combination-term-intent")).toBeEnabled();
-  await page.getByTestId("load-manager-create-combination-term-factor").fill("0.25");
-  await expect(page.getByTestId("queue-create-combination-term-intent")).toBeEnabled();
+  await expect(page.getByTestId("queue-create-combination-term-intent")).toBeDisabled();
   await page.getByTestId("load-manager-add-term-cancel").click();
   await page.getByTestId("load-manager-combination-term-combination:C-OPER-ALT-1").click();
   await expect(page.getByTestId("load-manager-selected-combination-term")).toBeVisible();
@@ -768,6 +774,33 @@ test("R2 browser smoke covers authoring, explicit reference results, and qualifi
   );
   await expect(page.getByTestId("load-manager-combination-combination:C-300")).toContainText("Difference");
   await expect(page.getByTestId("load-manager-combination-combination:C-300")).toContainText("L-100 − L-200");
+});
+
+// The demo model with one invented load case more, which no combination names: Add term on C-OPER-ALT refuses
+// both of the demo's cases as repeats, with the reason, and is ready to queue with the invented one.
+test("Add term refuses a repeated operand with its reason and is ready to queue with one the combination does not have", async ({ page }) => {
+  const model = structuredClone(demoModel);
+  const base = model.load_cases.find((item: { id: string }) => item.id === "load:L-100");
+  model.load_cases.push({ ...structuredClone(base), id: "load:L-300", label: "Invented third case", primitive_loads: [] });
+  const body = `const model=${JSON.stringify(model)};\nexport { model as default };`;
+  await page.route(/(?:invented_demo_model-[^/]+\.js|fixtures\/product_preview\/invented_demo_model\.json)(?:\?.*)?$/, async (route) => {
+    await route.fulfill({ status: 200, contentType: "application/javascript", body });
+  });
+  await page.goto("/");
+  await expect(page.getByTestId("desktop-preview-shell")).toBeVisible();
+  await ensureEngineReady(page);
+  await openWorkspaceSection(page, "loads");
+  await page.getByTestId("load-manager-combination-select-combination:C-OPER-ALT").click();
+  await openLoadsForm(page, "load-manager-add-term");
+  await expect(page.getByTestId("load-manager-create-combination-term-refused-load:L-100")).toContainText(
+    "load:L-100 is already a term of combination:C-OPER-ALT (one factor per operand)"
+  );
+  await expect(page.getByTestId("queue-create-combination-term-intent")).toBeDisabled();
+  await chooseVirtualTarget(page, "load-manager-create-combination-term-load-case", "load:L-300");
+  await page.getByTestId("load-manager-create-combination-term-factor").fill("1");
+  await expect(page.getByTestId("queue-create-combination-term-intent")).toBeEnabled();
+  await page.getByTestId("load-manager-create-combination-term-factor").fill("0.25");
+  await expect(page.getByTestId("queue-create-combination-term-intent")).toBeEnabled();
 });
 
 test("viewport gesture placeholders record unit validation", async ({ page }) => {
