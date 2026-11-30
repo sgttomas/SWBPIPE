@@ -116,7 +116,7 @@ fn trial_states_read_the_iterates_own_source_state() {
     reactions[node_dof_index(1, FrameDof::Uy)] = 3.637978807091713e-12;
     reactions[node_dof_index(1, FrameDof::Ux)] = -1.0e-13;
     let solved_with = [record("F", ActiveSetState::Sticking), record("W", ActiveSetState::Inactive)];
-    let trials = build_trial_states(&input.nonlinear_supports, &solved_with, &[], &displacements, &reactions, &explicit, &derived, &HashMap::new()).unwrap();
+    let trials = build_trial_states(&input.nonlinear_supports, &input.nonlinear_supports, &solved_with, &[], &displacements, &reactions, &explicit, &derived, &HashMap::new()).unwrap();
     let friction_trial = trials.iter().find(|t| t.support_id == "F").unwrap();
     assert_eq!(friction_trial.normal_reaction.unwrap().to_bits(), 0.0_f64.to_bits());
     let friction = &input.nonlinear_supports[0];
@@ -124,7 +124,7 @@ fn trial_states_read_the_iterates_own_source_state() {
     // An active source whose reaction pulls gives N = +0 too (|R| would be 5).
     reactions[node_dof_index(1, FrameDof::Uy)] = -5.0;
     let solved_with = [record("F", ActiveSetState::Sticking), record("W", ActiveSetState::Active)];
-    let trials = build_trial_states(&input.nonlinear_supports, &solved_with, &[], &displacements, &reactions, &explicit, &derived, &HashMap::new()).unwrap();
+    let trials = build_trial_states(&input.nonlinear_supports, &input.nonlinear_supports, &solved_with, &[], &displacements, &reactions, &explicit, &derived, &HashMap::new()).unwrap();
     let friction_trial = trials.iter().find(|t| t.support_id == "F").unwrap();
     assert_eq!(friction_trial.normal_reaction.unwrap().to_bits(), 0.0_f64.to_bits());
     assert_eq!(classify_support_state(friction, friction_trial, Some(ActiveSetState::Sticking)).unwrap(), ActiveSetState::Inactive);

@@ -1061,6 +1061,7 @@ fn complete_iteration(
     };
     let trial_states = build_trial_states(
         &lone,
+        &ctx.input.nonlinear_supports,
         &state.current_states,
         &ctx.input.ground_motion,
         &sliding_solve.linearized.displacements,
@@ -1343,12 +1344,15 @@ fn evaluate_groups(
     derived_friction_normals: &HashMap<&str, &DerivedFrictionNormalReaction>,
 ) -> (Vec<GroupEvaluation>, HashMap<String, f64>) {
     let mut source_own: HashMap<String, f64> = HashMap::new();
-    let mut evaluations = Vec::new();
+    let mut evaluations: Vec<GroupEvaluation> = Vec::new();
+    // A derived normal whose source is in a group reads that source's force and
+    // state from the allocation (round 2 reads round 1's), never a second rule.
+    let mut labels: Vec<SupportStateRecord> = states.to_vec();
     for _round in 0..2 {
         evaluations = groups
             .iter()
             .map(|group| {
-                let capacity = group_capacities(input, &group.members, states, reported, friction_normals, derived_friction_normals, &source_own);
+                let capacity = group_capacities(input, &group.members, &labels, reported, friction_normals, derived_friction_normals, &source_own);
                 let law = shared_dof::Law { supports: &input.nonlinear_supports, ground_motion: &input.ground_motion, members: &group.members, capacity: &capacity };
                 let publication = shared_dof::write_back(&law, group.piece, group.dof, reported[group.dof], applied);
                 GroupEvaluation { capacity, publication }
@@ -1360,6 +1364,11 @@ fn evaluate_groups(
             .filter(|share| input.derived_friction_normal_reactions.iter().any(|d| d.source_ref == share.support_id))
             .map(|share| (share.support_id.clone(), share.own_force))
             .collect();
+        for share in evaluations.iter().flat_map(|evaluation| evaluation.publication.shares.iter()) {
+            if let Some(record) = labels.iter_mut().find(|record| record.support_id == share.support_id) {
+                record.state = share.state;
+            }
+        }
     }
     (evaluations, source_own)
 }
@@ -1395,7 +1404,8 @@ fn group_advance(
     for (group, evaluation) in groups.iter().zip(&evaluations) {
         let law = shared_dof::Law { supports: &input.nonlinear_supports, ground_motion: &input.ground_motion, members: &group.members, capacity: &evaluation.capacity };
         let (u, total) = (displacements[group.dof], solved.reactions[group.dof]);
-        let accepted = shared_dof::accepts(&law, group.piece, u, total);
+        let accepted = shared_dof::accepts(&law, group.piece, u, total)
+            && shared_dof::sliding_forces_applied(&law, group.piece, group.dof, &solved.applied_forces);
         let (piece, entry) = if accepted { (group.piece, group.entry) } else { shared_dof::next_piece(&law, group.piece, group.entry, u, total) };
         // The separation test's "absent" transition: back to the start every pass.
         #[cfg(test)]
@@ -1443,7 +1453,15 @@ fn group_advance(
             .map(|(index, (_, bears))| (*index, (evaluation.capacity.get(index).map_or(0.0, |(c, _)| *c), *bears)))
             .collect();
         let law = shared_dof::Law { supports: &input.nonlinear_supports, ground_motion: &input.ground_motion, members: &group.members, capacity: &labelling };
-        for (index, state) in shared_dof::states_for(&law, piece) {
+        // On an accepted pass the records are the allocation's (`shared_dof::write_back`),
+        // the one decision of which support holds, its force and its state; on a pass
+        // that moves the group they are the next piece's provisional records.
+        let records: Vec<(usize, ActiveSetState)> = if accepted {
+            group.members.iter().copied().zip(evaluation.publication.shares.iter().map(|share| share.state)).collect()
+        } else {
+            shared_dof::states_for(&law, piece)
+        };
+        for (index, state) in records {
             let id = &input.nonlinear_supports[index].support_id;
             let prior = states.iter().find(|record| &record.support_id == id).map(|record| record.state);
             if !accepted || prior != Some(state) {
@@ -1530,13 +1548,10 @@ fn recheck_groups(
         let law = shared_dof::Law { supports: &input.nonlinear_supports, ground_motion: &input.ground_motion, members: &group.members, capacity: &evaluation.capacity };
         holds &= law.pieces().contains(&group.piece)
             && shared_dof::accepts(&law, group.piece, solve.displacements[group.dof], solve.reactions[group.dof])
+            && shared_dof::sliding_forces_applied(&law, group.piece, group.dof, &last.applied_sliding_friction_forces)
             && evaluation.publication == *published
-            && shared_dof::states_for(&law, group.piece).iter().all(|(index, state)| {
-                solve
-                    .final_states
-                    .iter()
-                    .find(|record| record.support_id == input.nonlinear_supports[*index].support_id)
-                    .is_some_and(|record| record.state == *state)
+            && evaluation.publication.shares.iter().all(|share| {
+                solve.final_states.iter().find(|record| record.support_id == share.support_id).is_some_and(|record| record.state == share.state)
             });
     }
     (groups, holds, source_own)
@@ -1735,6 +1750,7 @@ fn product_final_state_conditions(
         &groups,
     )?;
     let trials = build_trial_states(
+        &input.nonlinear_supports,
         &input.nonlinear_supports,
         &solve.final_states,
         &input.ground_motion,
@@ -3970,9 +3986,13 @@ fn is_translation_dof_index(global_dof: usize) -> bool {
 /// normal source gives a normal only while it is active in them.
 /// `source_own`: by source support id, the own force of a derived normal's source
 /// that is in a group (DEL-04-04); empty without groups.
+/// The trial of each support in `supports`. A derived normal's source is looked up in
+/// `all_supports`, the model's whole list: the source may be in a group while the
+/// friction support is alone on its DOF (DEL-04-04; the second review's F-3).
 #[allow(clippy::too_many_arguments)]
 fn build_trial_states(
     supports: &[NonlinearSupport],
+    all_supports: &[NonlinearSupport],
     states: &[SupportStateRecord],
     ground_motion: &[(String, f64)],
     displacements: &[f64],
@@ -3999,7 +4019,7 @@ fn build_trial_states(
         if matches!(support.behavior, NonlinearSupportBehavior::Friction) {
             let normal = friction_normal_for_support(
                 support,
-                supports,
+                all_supports,
                 states,
                 reactions,
                 friction_normals,
@@ -5946,6 +5966,7 @@ mod tests {
                 assert!(!current.derived_normal_branches_admissible);
 
                 let trial_states = build_trial_states(
+                    &input.nonlinear_supports,
                     &input.nonlinear_supports,
                     &states,
                     &input.ground_motion,

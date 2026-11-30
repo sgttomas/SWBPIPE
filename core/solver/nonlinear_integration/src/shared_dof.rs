@@ -156,6 +156,11 @@ pub struct SharedDofShare {
     /// Where two or more supports hold the DOF at one position: the closed range
     /// this support's share can take (bounds may be infinite). `None` otherwise.
     pub share_range: Option<(f64, f64)>,
+    /// The support's state, decided with its force by the one allocation
+    /// ([`write_back`]): the stop that carries the remainder is active, every other
+    /// stop inactive; a friction support with a bearing normal sticks at its seat
+    /// and slides elsewhere, and is inactive without one.
+    pub state: ActiveSetState,
 }
 
 /// What a group publishes for one solved pass.
@@ -421,6 +426,21 @@ pub(crate) fn slip_sense(support: &NonlinearSupport, ground_motion: &[(String, f
     }
 }
 
+/// The sliding forces the solve applied at the group's DOF are the law's own (DEL-04-04,
+/// own force): each friction member that slides on `piece` carries mu*N against its
+/// slip, and no other member carries an applied force. The law's capacity is this
+/// pass's (the normal the solve formed); a pass that applied something else (a first
+/// pass that could not yet form a derived normal's force, say) is not the law's state
+/// and is not accepted.
+pub(crate) fn sliding_forces_applied(law: &Law<'_>, piece: Piece, global_dof: usize, applied: &[AppliedSlidingFrictionForce]) -> bool {
+    law.members.iter().all(|&i| {
+        let support = law.member(i);
+        let got = applied.iter().find(|a| a.support_id == support.support_id && a.global_dof == global_dof).map_or(0.0, |a| a.force);
+        let want = if is_friction(support) && law.bears(i) { -law.cap(i) * slip_sense(support, law.ground_motion, piece) } else { 0.0 };
+        (got - want).abs() <= 1e-9 * want.abs().max(1.0)
+    })
+}
+
 /// The law's own test of a solved piece.
 pub(crate) fn accepts(law: &Law<'_>, piece: Piece, displacement: f64, total_reaction: f64) -> bool {
     match piece {
@@ -674,6 +694,16 @@ pub(crate) fn write_back(
     let mut own: BTreeMap<usize, f64> = law.members.iter().map(|&i| (i, applied_of(&law.member(i).support_id).unwrap_or(0.0))).collect();
     let mut ranges: BTreeMap<usize, (f64, f64)> = BTreeMap::new();
     let mut not_determined = false;
+    // Every stop is inactive and every friction support slides (or is inactive
+    // without a bearing normal) unless the held piece below says otherwise.
+    let mut states: BTreeMap<usize, ActiveSetState> = law
+        .members
+        .iter()
+        .map(|&i| {
+            let state = if is_friction(law.member(i)) && law.bears(i) { ActiveSetState::Sliding } else { ActiveSetState::Inactive };
+            (i, state)
+        })
+        .collect();
     if let Piece::Held(b) = piece {
         let stops = law.stops_at(b);
         let seated = law.frictions_at(b);
@@ -688,8 +718,14 @@ pub(crate) fn write_back(
             None => false,
         };
         let holders: Vec<usize> = stops.iter().chain(&seated).copied().collect();
+        for &i in &seated {
+            if law.bears(i) {
+                states.insert(i, ActiveSetState::Sticking);
+            }
+        }
         if let Some(&first) = stops.iter().find(|&&i| bearing(i)) {
             own.insert(first, remainder);
+            states.insert(first, ActiveSetState::Active);
         } else {
             let capacity: f64 = seated.iter().map(|&i| law.cap(i)).sum();
             for &i in &seated {
@@ -725,6 +761,7 @@ pub(crate) fn write_back(
                 support_id: law.member(i).support_id.clone(),
                 own_force: own[&i],
                 share_range: ranges.get(&i).copied(),
+                state: states[&i],
             })
             .collect(),
         shares_not_determined: not_determined,
