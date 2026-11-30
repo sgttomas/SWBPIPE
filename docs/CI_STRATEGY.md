@@ -546,6 +546,12 @@ or installing browsers in the warmer.
 
 ## Retained registration drift check
 
+**Suspended for v1.0.** Memory pricing is suspended for v1.0 (DEL-04-08,
+"Memory-pricing law"): no pull request owes a drift check, no registration or
+re-pinning is made at the solver freeze or on a release candidate, and no
+drift-check schedule is turned on for v1.0. The workflow remains manually
+dispatchable; the rules below apply when pricing is resumed.
+
 The retained registration drift check (DEL-04-08 REQ-004) is a named selection
 with its own workflow, `retained-drift-check.yml`, and is a plain red or green
 run. A green run shows that no committed digest pin or reviewed input has
@@ -722,8 +728,9 @@ one: a skipped job is not a pass. The workflow has no concurrency group, so no
 waiting run is replaced.
 
 What the nightly does not carry runs for the release candidate or when an
-identified need calls for it: pricing and the retained registration drift
-check, the native smoke and the release-candidate sweep.
+identified need calls for it: the native smoke and the release-candidate
+sweep. Memory pricing and the retained registration drift check are suspended
+for v1.0 (DEL-04-08).
 
 The run adds no GitHub required check. Its check names (`Full suite of
 main / …`, `Repository regressions`, the Windows jobs,
