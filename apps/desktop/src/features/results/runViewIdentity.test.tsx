@@ -235,16 +235,16 @@ describe("ResultsPanel's view identity", () => {
     const [a] = runs();
     const same = structuredClone(a);
     const kind = "displacement_magnitude";
-    const forR1: ResultsViewRequest = { serial: 1, runId: a.run_id, viewKey: resultViewIdentity(a, "recording:R-1")!, kind, withheld: { "d:A": "withheld for R-1" } };
+    const forR1: ResultsViewRequest = { serial: 1, runId: a.run_id, viewKey: resultViewIdentity(a, "recording:R-1")!, kind, standings: { "d:A": "standing for R-1" } };
     expect(resultViewIdentity(same, "recording:R-2")).not.toBe(forR1.viewKey);
     render(view(same, forR1, "recording:R-2"));
     expect(screen.queryByTestId("results-kind-filter")).toBeNull();
-    expect(screen.queryByTestId("result-row-withheld-d:A")).toBeNull();
+    expect(screen.queryByTestId("result-row-standing-d:A")).toBeNull();
     cleanup();
-    const forR2: ResultsViewRequest = { ...forR1, viewKey: resultViewIdentity(same, "recording:R-2")!, withheld: { "d:A": "withheld for R-2" } };
+    const forR2: ResultsViewRequest = { ...forR1, viewKey: resultViewIdentity(same, "recording:R-2")!, standings: { "d:A": "standing for R-2" } };
     render(view(same, forR2, "recording:R-2"));
     expect(screen.getByTestId("results-kind-filter")).toBeInTheDocument();
-    expect(screen.getByTestId("result-row-withheld-d:A")).toHaveTextContent("withheld for R-2");
+    expect(screen.getByTestId("result-row-standing-d:A")).toHaveTextContent("standing for R-2");
   });
 
   it("resets the page index when swapped directly from run A to run B, and keeps it across a re-render of run A", () => {
@@ -260,7 +260,7 @@ describe("ResultsPanel's view identity", () => {
 
   it("resets the kind filter when swapped directly to run B, even with run A's request still given", () => {
     const [a, b] = runs();
-    const request: ResultsViewRequest = { serial: 1, runId: a.run_id, viewKey: resultViewIdentity(a)!, kind: SUPPORT_STATE_ROW_KIND, withheld: {} };
+    const request: ResultsViewRequest = { serial: 1, runId: a.run_id, viewKey: resultViewIdentity(a)!, kind: SUPPORT_STATE_ROW_KIND, standings: {} };
     const { rerender } = render(view(a, request));
     expect(screen.getByTestId("results-kind-filter")).toBeInTheDocument();
     rerender(view(a, request));
@@ -289,7 +289,7 @@ describe("ResultsPanel's view identity", () => {
 
   it("never applies a request made for run A to run B, though B publishes A's run id and has seen no request", () => {
     const [a, b] = runs();
-    const forA: ResultsViewRequest = { serial: 1, runId: a.run_id, viewKey: resultViewIdentity(a)!, kind: SUPPORT_STATE_ROW_KIND, withheld: { "d:A": "withheld for run A" } };
+    const forA: ResultsViewRequest = { serial: 1, runId: a.run_id, viewKey: resultViewIdentity(a)!, kind: SUPPORT_STATE_ROW_KIND, standings: { "d:A": "standing for run A" } };
     render(view(b, forA));
     expect(screen.queryByTestId("results-kind-filter")).toBeNull();
     cleanup();

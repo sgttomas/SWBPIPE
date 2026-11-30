@@ -50,6 +50,10 @@ export const NATIVE_RECORD_RUN_COMMAND = "record_preview_mechanics_job_analysis_
 export const NATIVE_SAVE_PROJECT_COMMAND = "save_preview_mechanics_job_local_project";
 export const NATIVE_SAVE_RESTORED_PROJECT_COMMAND = "save_restored_result_local_project";
 export const NATIVE_PROJECT_SAVE_MALFORMED = "NATIVE-PROJECT-SAVE-MALFORMED";
+/** An error raised in reading a native save's, create's or re-save's reply: the host call has resolved, so the store
+ * may hold the write (PR 644, the one classification: after dispatch). Every reader of such a reply raises only this
+ * (`decodeSave`'s `fail`); the session reads it by its class, not its text. */
+export class NativeReplyUnreadableError extends Error {}
 export const PROJECT_SAVE_RESULT_TOO_LARGE = "PROJECT-SAVE-RESULT-TOO-LARGE";
 export const PROJECT_SAVE_TOO_LARGE = "PROJECT-SAVE-TOO-LARGE";
 export const RUN_RECORD_RESULT_TOO_LARGE = "RUN-RECORD-RESULT-TOO-LARGE";
@@ -176,7 +180,7 @@ function sameEnvelopeClaim(expected: ProjectEnvelopeHashEvidence | null, actual:
 /** `keptStoredProposal`: the request asked the store to keep the stored proposal, so the reply carries
  * none. `expectedBasis`: a restored re-save's envelope basis as sent. */
 function decodeSave(value: unknown, restored: RestoredRun | null, keptStoredProposal: boolean, expectedBasis?: RestoredEnvelopeBasis): NativeProjectSave {
-  const fail = (detail: string): never => { throw new Error(`${NATIVE_PROJECT_SAVE_MALFORMED}: ${detail}`); };
+  const fail = (detail: string): never => { throw new NativeReplyUnreadableError(`${NATIVE_PROJECT_SAVE_MALFORMED}: ${detail}`); };
   if (!isObject(value)) return fail("the reply is not an object");
   for (const member of ["model", "mechanics_result", "analysis_run", "editor_intents"]) {
     if (member in value) fail(`the reply carries ${member}`);

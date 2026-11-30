@@ -728,9 +728,9 @@ pub fn run_preview_model_value_with_rule_check(request: RunnerRequest, solve_pay
 }
 /// Library-only dense scrutiny/default sparse mode; no CLI/native option added.
 pub fn run_preview_model_value_with_mode(request:RunnerRequest,solve_payload:Value,mode:PreviewSolverMode)->Result<PreviewRunnerOutput,String>{run_preview_model_value_mode(request,solve_payload,None,mode)}
-/// Explicit production mode with a derived rule revision; the selected mode is
-/// captured by the same actual Value invocation as the no-aggregate route.
-pub fn run_preview_model_value_with_mode_and_rule_check(request:RunnerRequest,solve_payload:Value,mode:PreviewSolverMode,aggregate:Option<&str>)->Result<PreviewRunnerOutput,String>{run_preview_model_value_mode(request,solve_payload,aggregate,mode)}
+/// The runner's `solve` reply: the same solve and runner result as the routes above, with no result-export document built and no solve evidence minted (`result_envelope_document` and `qualified_preview_evidence` are None and
+/// `canonical_export_unavailability` says so as the typed route does). The reply serializes neither; a caller that needs the document uses a route above.
+pub fn run_preview_model_value_without_export_document(request:RunnerRequest,solve_payload:Value,mode:PreviewSolverMode,aggregate:Option<&str>)->Result<PreviewRunnerOutput,String>{run_preview_with_producer(request,aggregate,|| run_linear_static_preview_value_with_mode(solve_payload,mode))}
 fn run_preview_model_value_mode(request: RunnerRequest, solve_payload: Value, aggregate: Option<&str>, mode:PreviewSolverMode) -> Result<PreviewRunnerOutput, String> {
     run_preview_model_value_dispatch(request, solve_payload, aggregate, mode, PreviewProducerEntry::Ordinary)
         .map(|outcome| outcome.output)
@@ -1588,6 +1588,35 @@ mod tests {
                 std::fs::write(dir.join(format!("{name}.request.json")), serde_json::to_vec_pretty(&payload).unwrap()).unwrap();
             }
         }
+    }
+
+    #[test]
+    fn the_solve_reply_entry_builds_no_export_document_and_serializes_as_the_building_route() {
+        let exact: Value = serde_json::from_str(include_str!(
+            "../../../product_physics/tests/fixtures/exact_pressure_connected_request.json"
+        )).unwrap();
+        let mut unsolved = exact.clone();
+        unsolved["model"]["materials"][0].as_object_mut().unwrap().remove("poisson_ratio");
+        let mut invalid = request();
+        invalid.request_id.clear();
+        let mut built = 0;
+        for (metadata, payload) in [(request(), exact), (request(), unsolved), (invalid, serde_json::json!(null))] {
+            for mode in [PreviewSolverMode::SparseInteractive, PreviewSolverMode::DenseScrutiny] {
+                for aggregate in [None, Some("USER_RULE_CHECKED"), Some("NOT_A_RULE_STATUS")] {
+                    let building = run_preview_model_value_mode(metadata.clone(), payload.clone(), aggregate, mode);
+                    let reply = run_preview_model_value_without_export_document(metadata.clone(), payload.clone(), mode, aggregate);
+                    let (building, reply) = match (building, reply) {
+                        (Ok(building), Ok(reply)) => (building, reply),
+                        (building, reply) => { assert_eq!(building.err(), reply.err()); continue; }
+                    };
+                    assert_eq!(serde_json::to_string_pretty(&reply).unwrap(), serde_json::to_string_pretty(&building).unwrap());
+                    assert!(reply.result_envelope_document.is_none() && reply.qualified_preview_evidence.is_none());
+                    assert!(reply.canonical_export_unavailability.is_some());
+                    built += usize::from(building.result_envelope_document.is_some());
+                }
+            }
+        }
+        assert!(built > 0, "the building route built a document that the reply entry skipped");
     }
 
     #[test]

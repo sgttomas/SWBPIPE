@@ -45,6 +45,19 @@ needs:
     One operation engine applies a batch whole or not at all and leaves the model unchanged on any
     refusal.
   gating: true
+- from: DEL-07-02
+  when: Asking before entered work is closed or replaced
+  condition: >-
+    The run sheet states, from its latest state, the entered work that is neither queued nor
+    applied (a drafted row, a cell being typed, an edit to an applied row), and keeps its rows
+    across a rename of the same project.
+  gating: true
+- from: DEL-16-03
+  when: Saying what a save keeps of a queued change
+  condition: >-
+    The rule that decides whether a stored record can be queued again after reopening can be asked
+    of a queued change before it is saved, and gives the answer the reopen will give.
+  gating: true
 - from: DEL-07-06
   condition: >-
     The accessibility baseline states the target for workspace controls, the presentation
@@ -103,6 +116,10 @@ code_paths:
 - apps/desktop/scripts/appBinaryBinding.mjs
 - apps/desktop/scripts/worktreeBuildLock.mjs
 - apps/desktop/src/test/nativeMechanicsReplay.ts
+# The host replies the work-loss guard tests answer with (verified saves, deferred opens).
+- apps/desktop/src/test-support/workLossHost.ts
+# The mounted application and its held host replies, shared by the guard's family tests.
+- apps/desktop/src/test-support/guardHarness.tsx
 - apps/desktop/e2e/r2-smoke.spec.ts
 - apps/desktop/e2e/b3a-session-status.spec.ts
 # The suggested file name of every export (REQ-009) and the rule's shared cases.
@@ -118,6 +135,26 @@ checks:
 - apps/desktop/src/features/project-storage/unsavedChangesPrompt.test.tsx
 - apps/desktop/src/features/project-storage/modalHolds.test.ts
 - apps/desktop/src/features/project-storage/workLossGuards.test.tsx
+- apps/desktop/src/features/project-storage/workEnteredGuard.test.tsx
+- apps/desktop/src/features/project-storage/unsavedChangesPromptWording.test.tsx
+- apps/desktop/src/features/project-storage/workEnteredClasses.test.tsx
+- apps/desktop/src/features/project-storage/guardRules.test.tsx
+- apps/desktop/src/features/project-storage/guardC1Sinks.test.tsx
+- apps/desktop/src/features/project-storage/guardC2Ownership.test.tsx
+- apps/desktop/src/features/project-storage/guardC3WriteThenAdopt.test.tsx
+- apps/desktop/src/features/project-storage/guardC4Identity.test.tsx
+- apps/desktop/src/features/project-storage/guardC5Continuation.test.tsx
+- apps/desktop/src/features/project-storage/guardRulesAB.test.tsx
+- apps/desktop/src/features/project-storage/guardWorkInHand.test.tsx
+- apps/desktop/src/features/project-storage/guardStoredBase.test.tsx
+- apps/desktop/src/features/project-storage/guardMove.test.tsx
+- apps/desktop/src/features/project-storage/guardWords.test.tsx
+- apps/desktop/src/features/project-storage/guardDirectApply.test.tsx
+- apps/desktop/src/features/project-storage/guardWriteEndings.test.tsx
+- apps/desktop/src/features/project-storage/guardNativeReply.test.tsx
+- apps/desktop/src/features/workspace/handOvers.test.tsx
+- apps/desktop/src/features/workspace/guardHandOverScan.test.ts
+- apps/desktop/src/features/workspace/storedRecordRequeue.test.ts
 - apps/desktop/src-tauri/src/close_guard.rs
 - apps/desktop/src-tauri/src/embedded_agent/keychain_native.rs
 - apps/desktop/src/features/workspace/workspaceSession.shell.test.tsx

@@ -1860,15 +1860,11 @@ fieldset.viewport-intent-controls {
 .rendered-report-panel .report-list > span,
 [data-testid="report-package-save-status"] > span { min-width: 0; overflow-wrap: anywhere; }
 /* A notice of the Report page (what a package leaves out, a source that cannot be packaged) runs
-   across the page above the two report columns. The source notice comes between the two panels in
-   the document (App.tsx), so `order` lifts it, after the comparison notice, above both; without it
-   the grid would put the rendered report alone in the first row and push the packet below the fold. */
+   across the page above the two report columns, and comes before them in the document (App.tsx). */
 .workspace-dock-section[data-testid="workspace-section-report"] > [data-testid="report-comparison-package-notice"],
 .workspace-dock-section[data-testid="workspace-section-report"] > [data-testid="report-package-source-unavailable"] {
   grid-column: 1 / -1;
 }
-.workspace-dock-section[data-testid="workspace-section-report"] > [data-testid="report-comparison-package-notice"] { order: -2; }
-.workspace-dock-section[data-testid="workspace-section-report"] > [data-testid="report-package-source-unavailable"] { order: -1; }
 .report-check-working { margin: 0 0 var(--space-4); color: var(--ui-info-text); }
 .report-check-reasons { display: grid; gap: var(--space-2); margin: var(--space-3) 0 0; padding-inline-start: var(--space-6); color: var(--ui-muted); font-size: var(--type-size-caption); overflow-wrap: anywhere; }
 .rendered-report-preview {
@@ -2252,6 +2248,18 @@ fieldset.viewport-intent-controls {
 .seismic-template .combination-create-controls > .loads-more { flex: 1 1 100%; }
 .seismic-template-preview ol { margin: 0; padding-inline-start: var(--space-8); }
 .seismic-template p { margin: 0; }
+
+/* The case editor's Hydrostatic test section: each held-supports choice on its own line, its
+   explanation under its name; the section's own paragraphs keep the page's measure. */
+.load-hydrostatic-test { display: grid; gap: var(--space-3); min-width: 0; }
+.load-hydrostatic-test > button { justify-self: start; }
+.load-hydrostatic-test p { margin: 0; max-width: 46rem; }
+.app-shell .load-hydrostatic-test fieldset { display: grid; gap: var(--space-3); margin: 0; max-width: 46rem; }
+.load-hydrostatic-test-choice { display: grid; grid-template-columns: auto 1fr; column-gap: var(--space-2); align-items: baseline; }
+.load-hydrostatic-test-choice > small { grid-column: 2; }
+.load-hydrostatic-test-mark { display: inline-flex; align-items: center; gap: var(--space-2); font-weight: var(--type-weight-semibold); }
+.load-hydrostatic-test ul { margin: 0; padding-inline-start: var(--space-6); display: grid; gap: var(--space-2); max-width: 46rem; }
+.results-test-case-note { margin: 0; max-width: 46rem; }
 
 /* The panels the page mounts (pressure regions, conditions, reference state, analysis settings)
    and the target pickers take the page's control border and keep a gap between neighbours. */
@@ -4226,6 +4234,9 @@ body { min-width: 760px; min-height: 540px; }
 .app-shell .shell-toolbar-identity { display: flex; align-items: baseline; gap: var(--space-3); min-width: 0; flex: 0 1 auto; }
 .app-shell .shell-wordmark { margin: 0; font-size: var(--type-size-body); font-weight: 500; letter-spacing: 0.04em; color: var(--ui-muted); }
 .app-shell .shell-project-name { margin: 0; max-width: 220px; overflow: hidden; color: var(--ui-text); font-size: var(--type-size-body); text-overflow: ellipsis; white-space: nowrap; }
+/* The project's name gives way by ellipsis; the "Edited" status beside it keeps its whole width. */
+.app-shell .shell-project-edited { margin-inline-start: calc(-1 * var(--space-2)); color: var(--ui-text); font-size: var(--type-size-body); white-space: nowrap; }
+.app-shell .shell-project-edited::before { content: "· "; }
 .app-shell .shell-history-failure { max-width: 260px; overflow: hidden; padding: 0 var(--space-1); border: 1px solid var(--ui-error-border); border-radius: 4px; background: var(--ui-error-surface); color: var(--ui-error-text); font-size: var(--type-size-body); text-overflow: ellipsis; white-space: nowrap; }
 .app-shell .shell-toolbar-group, .app-shell .shell-view-switch, .app-shell .shell-toolbar-centre { display: flex; align-items: center; gap: var(--space-1); flex: 0 0 auto; }
 .app-shell .shell-toolbar-centre { flex: 1 1 auto; justify-content: center; gap: var(--space-3); }
@@ -4263,6 +4274,15 @@ body { min-width: 760px; min-height: 540px; }
 .app-shell .shell-autosave-detail { color: var(--ui-muted); }
 .app-shell .shell-autosave-status { margin: 0; max-width: 240px; overflow: hidden; color: var(--ui-muted); font-size: var(--type-size-caption); text-overflow: ellipsis; white-space: nowrap; }
 .app-shell .shell-autosave-off-status { color: var(--ui-text); }
+/* An open while it reads, and what a quit or a replacing command would ask about: one short line each.
+   The at-stake note is never cut (rule 1: it reads whole for as long as the queue is not empty): the
+   project's name, the save's and backups' status and an open's status give way by ellipsis first, each
+   with its full text in its title. "Edited" keeps its whole width too. */
+.app-shell .shell-toolbar-identity > * { flex-shrink: 0; }
+.app-shell .shell-toolbar-identity > .shell-project-name { flex-shrink: 1; min-width: 4em; }
+.app-shell .shell-toolbar-identity > .shell-autosave-status { flex-shrink: 1; min-width: 2em; }
+.app-shell .shell-project-status { flex: 0 1 auto; min-width: 2em; max-width: 260px; color: var(--ui-text); }
+.app-shell .shell-toolbar-identity > .shell-at-stake { flex: 0 0 auto; min-width: auto; max-width: none; text-overflow: clip; }
 .app-shell .shell-toolbar-palette { flex: 0 1 220px; min-width: 120px; display: flex; }
 .app-shell .shell-toolbar-palette .toolkit-palette { flex: 1 1 auto; }
 .app-shell .shell-toolbar-palette [data-testid="toolkit-entry"] { width: 100%; justify-content: flex-start; color: var(--ui-muted); overflow: hidden; }
@@ -4697,6 +4717,12 @@ body { min-width: 760px; min-height: 540px; }
   color: var(--prompt-disabled-text); background: var(--disabled-fill);
 }
 .replace-project-prompt :focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+/* The unsaved-changes prompt's choices: one even row (Cancel, Save first, Discard). */
+/* Each label on one line, the row's buttons the same height, right-aligned; the prompt is wide enough for the
+   longest pair of labels ("Save Local Project, then create it", "Discard everything and create it"). */
+.replace-project-prompt.unsaved-changes-prompt { max-width: 660px; }
+.replace-project-prompt .unsaved-changes-actions { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: max-content; justify-content: end; }
+.replace-project-prompt .unsaved-changes-actions button { white-space: nowrap; }
 /* The units dialog's Preset line: the label and its select side by side with a gap, so that the
    select's focus ring does not cover the label. */
 .project-units-dialog .project-units-preset { display: inline-flex; align-items: center; gap: var(--space-4); }
@@ -5244,6 +5270,10 @@ body { min-width: 760px; min-height: 540px; }
 .app-shell :is(.support-load-table-scroll, .displacement-extremes-table-scroll) { max-height: min(420px, 45vh); }
 .app-shell .displacement-extremes-table-scroll thead tr + tr th { top: 2.2em; }
 .app-shell :is(.support-load-summary, .displacement-extremes) thead th:first-child { z-index: 3; }
+/* A summary's number and its unit never wrap apart, in a cell or a second value (DEL-07-05). */
+.summary-quantity { white-space: nowrap; }
+/* A headline value's standing is a line of its own, so no punctuation sits beside its badge. */
+.app-shell .results-headline-standing { display: block; }
 /* An identifier or name kept whole except at its spaces or the breaks it offers (BreakableRef). */
 .result-ref-part { white-space: nowrap; }
 /* A selected row reads plainly in every theme: the selection band with its own text colour (the

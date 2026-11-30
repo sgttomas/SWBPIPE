@@ -11,6 +11,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import demoModel from "../../../../../fixtures/product_preview/invented_demo_model.json";
 import * as previewService from "../../services/previewService";
 import { applyModelOperation } from "../../services/operationService";
+import * as operations from "../../services/operationService";
 import { canonicalJsonString, computeModelHash } from "../../services/hashService";
 import { loadWasmEngine, loadedWasmEngine } from "../../services/wasmEngine/loadWasmEngine";
 import type { EditorOperationIntent, EntityRef, OperationOutcome, PreviewModel } from "../../types";
@@ -178,6 +179,37 @@ describe("deleting each record form through the panel and the engine", () => {
   });
 });
 
+// Round two of #649 (reader C, finding 3, his mounted probe as a given case): a term delete pressed on one term, and
+// another term of the same combination opened before the engine replied. The reply is not shown beside the second
+// term; the delete of the first is still queued.
+describe("a late reply for one term", () => {
+  it("is not shown in the editor of another term opened while it was in flight", async () => {
+    let release!: () => void;
+    const paused = new Promise<void>((resolve) => { release = resolve; });
+    const validate = operations.validateModelOperation;
+    let answered = false;
+    vi.spyOn(operations, "validateModelOperation").mockImplementation(async (...args) => {
+      const outcome = await validate(...args);
+      answered = true;
+      await paused;
+      return outcome;
+    });
+    const queued: EditorOperationIntent[] = [];
+    render(<LoadCaseManagerPanel model={modelWith(MECH)} selection={{ type: "combination", id: "combination:M" }} onQueueIntent={(intent) => queued.push(intent)} onSelect={() => undefined} />);
+    fireEvent.click(byId("load-manager-combination-term-combination:M-0"));
+    await waitFor(() => expect(byId("queue-delete-combination-term-intent")).toBeEnabled());
+    fireEvent.click(byId("queue-delete-combination-term-intent"));
+    await waitFor(() => expect(answered).toBe(true));
+    fireEvent.click(byId("load-manager-combination-term-combination:M-1"));
+    expect(byId("load-manager-combination-term-combination:M-1")).toHaveAttribute("aria-expanded", "true");
+    await act(async () => release());
+    await waitFor(() => expect(queued).toHaveLength(1));
+    expect(queued[0].change.field_path).toBe("terms.0");
+    expect(screen.queryByTestId("load-manager-combination-delete-engine-notice")).toBeNull();
+    vi.restoreAllMocks();
+  }, 30000);
+});
+
 describe("a referenced combination", () => {
   it("names every referencing path before the attempt, and the engine refuses the delete by name; nothing is deleted", async () => {
     const zero = { id: "combination:Z", label: "zero factor", basis: "mechanics", terms: [{ load_case: "load:L-100", factor: 1 }, { combination: "combination:SUB-T", factor: 0 }], provenance: "test" };
@@ -191,7 +223,7 @@ describe("a referenced combination", () => {
     expect(byId("queue-delete-combination-intent")).toBeEnabled();
     fireEvent.click(byId("queue-delete-combination-intent"));
     const finding = await screen.findByTestId("load-manager-combination-entity-delete-engine-diagnostic-OP-COMBINATION-DELETE-REFERENCED");
-    expect(finding).toHaveTextContent("Refused: OP-COMBINATION-DELETE-REFERENCED");
+    expect(finding).toHaveTextContent("blocking: OP-COMBINATION-DELETE-REFERENCED");
     expect(finding).toHaveTextContent("refers to combination:SUB-T, combination:ENV2.operand_ids.1, combination:S.terms.0, combination:SUBX.minuend_id, combination:Z.terms.1");
     expect(byId("load-manager-combination-entity-delete-engine-error")).toHaveTextContent("nothing was queued");
     expect(panel.queued).toEqual([]);

@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from "react";
+import { useHandOver, NOT_QUEUED_SEE_REVIEW } from "../workspace/handOvers";
 import type { EntityRef, PreviewModel } from "../../types";
 import type { OperationBatch } from "../../services/operationBatchService";
 
 export type BatchFormProps = {
   model: PreviewModel;
   selection: EntityRef;
-  onQueueBatch: (batch: OperationBatch) => void;
+  onQueueBatch: (batch: OperationBatch) => void | Promise<unknown>;
   busy?: boolean;
   requestEpoch?: number;
 };
@@ -35,6 +36,7 @@ export function useBatchQueue(props: BatchFormProps, draft: unknown) {
   latest.current = { props, draft, epoch: previous.epoch + (changed ? 1 : 0) };
   const live = useRef(false);
   const pending = useRef(false);
+  const handOver = useHandOver();
   useEffect(() => {
     live.current = true;
     return () => { live.current = false; latest.current.epoch++; };
@@ -49,21 +51,29 @@ export function useBatchQueue(props: BatchFormProps, draft: unknown) {
     pending.current = true;
     setPreparing(true);
     setFeedback("");
-    try {
-      const batch = await build();
-      if (!live.current) return;
-      if (epoch !== latest.current.epoch || latest.current.props.busy) {
-        setFeedback("Preparation cancelled because the model, selection or draft changed. Review and queue again.");
-        return;
+    // Rule 2 (`useHandOver`): from the press until the batch is in the review queue, or refused.
+    return handOver(async (attempt) => {
+      try {
+        const batch = await build();
+        const why = attempt.stands();
+        if (why) { attempt.notQueued(why); return; }
+        if (epoch !== latest.current.epoch || latest.current.props.busy) {
+          setFeedback("Preparation cancelled because the model, selection or draft changed. Review and queue again.");
+          return;
+        }
+        // The sink's result is read: a refusal is never said as queued (its reason is beside the review queue).
+        const registered = await attempt.within(() => latest.current.props.onQueueBatch(batch));
+        if (registered === false) { attempt.notQueued(NOT_QUEUED_SEE_REVIEW, setFeedback); return; }
+        setFeedback("Batch queued for validation and review. No model changes applied.");
+      } catch (error) {
+        // A preparation the person cancelled says nothing more; any other failure is said, in the form or, once
+        // the form is closed, beside the review queue.
+        if (!attempt.shown() || epoch === latest.current.epoch) attempt.notQueued(error instanceof Error ? error.message : String(error), setFeedback);
+      } finally {
+        pending.current = false;
+        if (live.current) setPreparing(false);
       }
-      latest.current.props.onQueueBatch(batch);
-      setFeedback("Batch queued for validation and review. No model changes applied.");
-    } catch (error) {
-      if (live.current && epoch === latest.current.epoch) setFeedback(error instanceof Error ? error.message : String(error));
-    } finally {
-      pending.current = false;
-      if (live.current) setPreparing(false);
-    }
+    });
   }
   return { queue, cancel, feedback, preparing: preparing || Boolean(props.busy) };
 }

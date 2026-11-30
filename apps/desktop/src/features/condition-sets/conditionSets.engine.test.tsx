@@ -14,6 +14,7 @@ import { corpusBase } from "../../test-support/conditionSetCorpus";
 import { ConditionSetsSection } from "./ConditionSetsSection";
 import { PipeConditionSetField } from "./PipeConditionSetField";
 import { ConditionUseControl } from "./ConditionUseControl";
+import { EngineFeedback } from "./engineCheckedQueue";
 import { NOT_USED_BY_SOLVE, draftUnchanged, assignConditionSetIntent, conditionUseIntent, createConditionSetIntent, deleteConditionSetIntent, draftFromSet, setFromDraft, updateConditionSetIntent } from "./conditionSetIntents";
 
 async function applyOutcome(model: PreviewModel, intent: EditorOperationIntent): Promise<OperationOutcome> {
@@ -227,7 +228,86 @@ describe("refusals, staged findings and carried refusals shown in place", () => 
     const carried = screen.getAllByTestId(/^pipe-condition-set-diagnostic-/);
     expect(carried.length).toBeGreaterThan(0);
     for (const item of carried) expect(item).toHaveAttribute("data-severity", "info");
-    expect(carried[0]).toHaveTextContent("Carried");
+    expect(carried[0]).toHaveTextContent(/^info: /);
+  });
+});
+
+// The readers of pull request 639 (I, T1): the shared feedback printed each finding's severity, code, message
+// and references and not the engine's remediation, so a staged warning no longer said there that the solve
+// refuses the case. The remediation is the reply's own `remediation` member, printed verbatim under its finding.
+describe("the engine's remediation under each finding, verbatim, where the reply carries one", () => {
+  const remediationOf = (surface: string, code: string) => screen.queryByTestId(`${surface}-remediation-${code}`)?.textContent ?? null;
+
+  it("prints the staged wind warning's remediation, that the solve refuses the case", async () => {
+    const model = corpusBase("s3a_01");
+    const set = { id: "condition_set:INVENTED-WIND", label: "Invented wind set", provenance: "invented", exposure: { wind: false } } as ConditionSet;
+    model.condition_sets = [set];
+    for (const pipe of model.pipe_segments) pipe.condition_set_ref = set.id;
+    const wind = model.load_cases.find((item) => item.id === "WIND")!;
+    const outcome = await validateModelOperation(model, await conditionUseIntent(canonicalJsonString, wind, { wind_exposure: true }), await computeModelHash(model));
+    const warning = outcome.diagnostics.find((item) => item.code === "EQUIVALENT_STATIC_INPUT_MISSING")!;
+    expect(warning).toMatchObject({ severity: "warning", affected_refs: ["WIND"], remediation: "Authoring is not blocked; the solve refuses the named case until the named input is stated." });
+    const list: EditorOperationIntent[] = [];
+    render(<ConditionUseControl model={model} loadCase={wind} onQueueIntent={(intent) => list.push(intent)} />);
+    fireEvent.click(screen.getByTestId("load-condition-use-wind-exposure"));
+    fireEvent.click(screen.getByTestId("load-condition-use-queue"));
+    await queuedAt(list, 1);
+    const line = screen.getByTestId("load-condition-use-diagnostic-EQUIVALENT_STATIC_INPUT_MISSING");
+    expect(remediationOf("load-condition-use", "EQUIVALENT_STATIC_INPUT_MISSING")).toBe(warning.remediation);
+    expect(line.textContent).toBe(`warning: EQUIVALENT_STATIC_INPUT_MISSING — ${warning.message} (refers to WIND)${warning.remediation}`);
+  });
+
+  it("prints a carried refusal's remediation under it", async () => {
+    const model = corpusBase("s3a_19"); // an unrelated snubber the solve refuses
+    const list: EditorOperationIntent[] = [];
+    render(<PipeConditionSetField model={model} selection={{ type: "pipe", id: "P2" }} onQueueIntent={(intent) => list.push(intent)} />);
+    fireEvent.change(screen.getByTestId("pipe-condition-set-select"), { target: { value: "cs:a" } });
+    fireEvent.click(screen.getByTestId("pipe-condition-set-assign"));
+    await queuedAt(list, 1);
+    const carried = screen.getAllByTestId(/^pipe-condition-set-diagnostic-/);
+    expect(carried.length).toBeGreaterThan(0);
+    for (const item of carried) {
+      expect(remediationOf("pipe-condition-set", item.getAttribute("data-testid")!.replace("pipe-condition-set-diagnostic-", ""))).toBe(
+        "Authoring is not blocked by a refusal the document already carried outside this edit's scope; the solve refuses the document until the named member is resolved."
+      );
+    }
+  });
+
+  // Round one of #649 (reader A, finding 3): the outcome outlived its model, so a remediation said in the present
+  // tense that the solve refuses a record the model no longer had. It now belongs to the model and the record.
+  it("drops the outcome when the model it was checked on changes, or the form's record changes", async () => {
+    const model = corpusBase("s3a_19"); // an unrelated snubber the solve refuses
+    const list: EditorOperationIntent[] = [];
+    const props = { onQueueIntent: (intent: EditorOperationIntent) => list.push(intent) };
+    const view = render(<PipeConditionSetField model={model} selection={{ type: "pipe", id: "P2" }} {...props} />);
+    fireEvent.change(screen.getByTestId("pipe-condition-set-select"), { target: { value: "cs:a" } });
+    fireEvent.click(screen.getByTestId("pipe-condition-set-assign"));
+    await queuedAt(list, 1);
+    expect(screen.getAllByTestId(/^pipe-condition-set-diagnostic-/).map((row) => row.textContent).join(" ")).toContain("the solve refuses the document until the named member is resolved");
+    expect(screen.getByTestId("pipe-condition-set-notice")).toBeInTheDocument();
+    const cleared = { ...model, supports: model.supports.filter((support) => support.id !== "snub") };
+    view.rerender(<PipeConditionSetField model={cleared} selection={{ type: "pipe", id: "P2" }} {...props} />);
+    expect(screen.queryByTestId("pipe-condition-set-diagnostics")).toBeNull();
+    expect(screen.queryByTestId("pipe-condition-set-notice")).toBeNull();
+    // Another record of the form, on the same model: checked again, then another pipe chosen.
+    fireEvent.change(screen.getByTestId("pipe-condition-set-select"), { target: { value: "cs:a" } });
+    fireEvent.click(screen.getByTestId("pipe-condition-set-assign"));
+    await queuedAt(list, 2);
+    expect(screen.getByTestId("pipe-condition-set-notice")).toBeInTheDocument();
+    const other = cleared.pipe_segments.find((pipe) => pipe.id !== "P2")!.id;
+    view.rerender(<PipeConditionSetField model={cleared} selection={{ type: "pipe", id: other }} {...props} />);
+    expect(screen.queryByTestId("pipe-condition-set-notice")).toBeNull();
+  });
+
+  it("prints nothing under a finding whose reply carries no remediation", async () => {
+    const model = corpusBase("s3a_19");
+    const outcome = await validateModelOperation(model, await assignConditionSetIntent(canonicalJsonString, model.pipe_segments.find((pipe) => pipe.id === "P2")!, "cs:a"), await computeModelHash(model));
+    // Every finding the operation engine pushes carries a remediation; this one is the engine's own with it emptied.
+    const finding = { ...outcome.diagnostics[0], remediation: "" };
+    render(<EngineFeedback error="" notice="" diagnostics={[finding]} testId="invented-surface" />);
+    const line = screen.getByTestId(`invented-surface-diagnostic-${finding.code}`);
+    expect(remediationOf("invented-surface", finding.code)).toBeNull();
+    expect(line.textContent).toBe(`${finding.severity}: ${finding.code} — ${finding.message}${finding.affected_refs.length ? ` (refers to ${finding.affected_refs.join(", ")})` : ""}`);
   });
 });
 

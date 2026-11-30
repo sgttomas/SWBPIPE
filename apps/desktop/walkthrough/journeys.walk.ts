@@ -186,9 +186,25 @@ test("03 blank to released report (DEL-07-06 AC-007)", async ({ page }) => {
   await journey.step("load-armed", "Insert > Load Case armed", async () => { await page.getByTestId("command-load").click(); });
   await journey.step("loads-stage", "The Loads stage on the blank project", async () => { await page.getByTestId("rail-stage-loads").click(); });
   await journey.scrolled("loads-stage", "The Loads stage on the blank project", 3);
-  await journey.step("run", "Run pressed on the unfinished model", async () => { await showCanvas(page); await page.getByTestId("toolbar-run").click(); });
-  await journey.step("run-outcome", "What the application says after Run", async () => { await openWorkspaceSection(page, "solve"); });
-  await journey.step("issues-after-run", "The Issues drawer after Run", async () => { await page.getByTestId("issues-drawer-toggle").click(); });
+  // The model checks run without being asked whenever the model changes, so on the unfinished model
+  // Run is already withheld, with its reason, before it is pressed. The control is marked
+  // aria-disabled and still takes a press, which a person makes from the keyboard or the pointer:
+  // the step presses it with Enter, since the test browser will not click an aria-disabled control.
+  await journey.step("run", "Run on the unfinished model: withheld with its reason, then pressed", async () => {
+    await showCanvas(page);
+    const run = page.getByTestId("toolbar-run");
+    await expect(run).toHaveAttribute("aria-disabled", "true");
+    const reason = await run.getAttribute("title");
+    await run.focus();
+    await page.keyboard.press("Enter");
+    return `withheld, "${reason ?? "no reason given"}"`;
+  });
+  await journey.step("issues-after-run", "The Issues drawer after Run was pressed", async () => {
+    // Pressing a withheld Run opens the drawer on the model checks; the toggle is pressed only if it did not.
+    if (!(await page.getByTestId("issues-home").isVisible())) await page.getByTestId("issues-drawer-toggle").click();
+  });
+  await clearOverlays(page);
+  await journey.step("run-outcome", "What the Solve panel says after Run", async () => { await openWorkspaceSection(page, "solve"); });
   await clearOverlays(page);
   await journey.step("results-after-run", "Results after Run", async () => { await openWorkspaceSection(page, "results"); });
   await journey.step("report-after-run", "The Report page after Run", async () => { await openWorkspaceSection(page, "report"); });
@@ -352,9 +368,26 @@ test("08 save, close and resume (DEL-07-06 AC-007)", async ({ page }) => {
   await journey.step("saved", "File > Save Local Project", async () => { await page.getByTestId("menu-item-file.save-local").click(); });
   await journey.step("project-page", "The Project page after saving", async () => { await openWorkspaceSection(page, "project"); });
   await journey.scrolled("project-page", "The Project page", 4);
-  await journey.step("list-local", "File > List Local Projects", async () => { await menu(page, "file", "file.list-local"); });
-  await journey.step("reopened", "The application opened again in the same browser", async () => { await open(page); });
-  await journey.step("open-local", "File > Open Local Project", async () => { await menu(page, "file", "file.open-local"); });
+  await journey.step("list-local", "File > Open Local Project…: the Project page with its saved projects", async () => { await menu(page, "file", "file.list-local"); });
+  // The browser preview keeps saved projects in the page itself: a reload discards the only copy, so the page asks
+  // first (DEL-07-11 REQ-006). The journey answers that prompt on purpose, and the step fails if none came.
+  await journey.step("reopened", "The application opened again in the same browser", async () => {
+    let asked: string | null = null;
+    const answer = async (dialog: import("@playwright/test").Dialog) => {
+      asked = dialog.type();
+      if (dialog.type() === "beforeunload") await dialog.accept();
+      else await dialog.dismiss();
+    };
+    page.on("dialog", answer);
+    try {
+      await open(page);
+    } finally {
+      page.off("dialog", answer);
+    }
+    if (asked !== "beforeunload") throw new Error(`the page did not ask before reloading (dialog: ${asked ?? "none"}), though its own store held the saved project`);
+    return "the page asked before reloading, since its own store held the only copy of the saved project; the prompt was accepted";
+  });
+  await journey.step("open-local", "File > Open Most Recent Local Project", async () => { await menu(page, "file", "file.open-local"); });
   journey.finish();
 });
 
@@ -800,6 +833,198 @@ test("11 inspector actions: creation forms, the bend at a corner, settings, the 
     await clearTreeFilter(page);
     await selectTreeEntity(page, "section", "section:WALK-1");
     await ensureInspectorExpanded(page);
+  });
+  journey.finish();
+});
+
+// The reference system (fixtures/reference_system, SPECIFICATION.md §8.3) with RS-HYD as an ordinary
+// case: its test mark and its contents use removed, everything else as committed.
+const REFERENCE = JSON.parse(readFileSync(path.resolve(import.meta.dirname, "../../../fixtures/reference_system/reference_system.json"), "utf8")) as {
+  load_cases: Array<Record<string, unknown> & { id: string }>;
+};
+function referenceWithoutTestMark(): unknown {
+  const model = structuredClone(REFERENCE);
+  const hyd = model.load_cases.find((item) => item.id === "load:RS-HYD")!;
+  delete hyd.test_condition;
+  delete hyd.condition_use;
+  return model;
+}
+
+test("12 hydrotest: a load case set up as a hydrostatic test through the forms (DEL-07-06 AC-007, every required analysis)", async ({ page }) => {
+  const journey = new Journey(page, 12, "hydrotest", "Hydrotest: the reference system's RS-HYD, an ordinary case at the test pressure, marked as a hydrostatic test with its supports held and its test contents chosen, to the model checks for it");
+  await openModel(page, referenceWithoutTestMark());
+  const loads = page.getByTestId("load-case-manager");
+  const chooseHyd = async () => {
+    await page.getByTestId("rail-stage-loads").click();
+    await loads.getByTestId("load-manager-case-load:RS-HYD").click();
+  };
+  const openSection = async (id: string) => {
+    const details = loads.getByTestId(`load-case-section-${id}`);
+    if (!(await details.evaluate((element) => (element as HTMLDetailsElement).open))) await details.locator(":scope > summary").click();
+    await details.scrollIntoViewIfNeeded();
+  };
+  // Applies the queued change in Review changes and stays there, so the picture shows it applied.
+  const applyInReview = async () => {
+    await openWorkspaceSection(page, "operations");
+    const apply = page.locator('[data-testid^="apply-intent-"]').first();
+    await expect(apply).toBeEnabled();
+    await apply.click();
+    await expect(page.locator('[data-testid^="apply-intent-"]')).toHaveCount(0, { timeout: 60000 });
+  };
+  await journey.step("hyd-case", "RS-HYD chosen in the Loads stage: the selected case's editor, an ordinary case", async () => {
+    await chooseHyd();
+    await loads.getByTestId("load-manager-selected-case").scrollIntoViewIfNeeded();
+  });
+  await journey.step("conditions-before", "Conditions of RS-HYD while it is not a test case", async () => { await openSection("conditions"); });
+  await journey.step("hydrostatic-test", "The Hydrostatic test section: nothing is chosen", async () => { await openSection("hydrostatic-test"); });
+  await journey.step("mark-test", "Hydrostatic test case ticked, and Springs and constant-effort supports held chosen", async () => {
+    await loads.getByTestId("load-hydrostatic-test-mark").check();
+    await loads.getByTestId("load-hydrostatic-test-held-springs_and_constant_effort").check();
+    await loads.getByTestId("load-hydrostatic-test-queue").scrollIntoViewIfNeeded();
+  });
+  await journey.step("queued-test", "Check and queue test condition: checked by the engine and shown queued in Review changes", async () => {
+    await loads.getByTestId("load-hydrostatic-test-queue").click();
+    await expect(page.locator('[data-testid^="apply-intent-"]').first()).toBeVisible({ timeout: 60000 });
+  });
+  await journey.step("applied-test", "Applied in Review changes: the test condition applied, nothing left queued", applyInReview);
+  await journey.step("needs-contents", "RS-HYD chosen again: the model check findings that name the test case, each with the engine's code and message", async () => {
+    await chooseHyd();
+    await openSection("hydrostatic-test");
+    await expect(loads.locator('[data-testid="load-hydrostatic-test-finding"][data-code="LOAD_CASE_TEST_CONTENTS_UNSELECTED"]')).toBeVisible({ timeout: 120000 });
+    await loads.getByTestId("load-hydrostatic-test-needs").scrollIntoViewIfNeeded();
+  });
+  await journey.step("conditions-test-case", "Conditions of the test case: the test contents offered, and what is not available and why", async () => { await openSection("conditions"); });
+  await journey.step("chosen-contents", "RS-HYD-TEST chosen as the test contents", async () => {
+    await loads.getByTestId("load-condition-use-contents").selectOption("RS-HYD-TEST");
+    await loads.getByTestId("load-condition-use-queue").scrollIntoViewIfNeeded();
+  });
+  await journey.step("queued-contents", "Check and queue test contents: checked by the engine and shown queued in Review changes", async () => {
+    await loads.getByTestId("load-condition-use-queue").click();
+    await expect(page.locator('[data-testid^="apply-intent-"]').first()).toBeVisible({ timeout: 60000 });
+  });
+  await journey.step("applied-contents", "Applied in Review changes: the test contents applied, nothing left queued", applyInReview);
+  await journey.step("needs-none", "RS-HYD chosen again: no finding listed by the model checks names the test case, and the Conditions' engine resolution under it says what the preview does not return", async () => {
+    await chooseHyd();
+    await openSection("hydrostatic-test");
+    await openSection("conditions");
+    await expect(loads.getByTestId("load-hydrostatic-test-needs-none")).toBeVisible({ timeout: 120000 });
+    await expect(loads.getByTestId("condition-resolution-preview-test-contents")).toBeVisible({ timeout: 60000 });
+    await loads.getByTestId("condition-resolution-preview").evaluate((element) => element.scrollIntoView({ block: "end" }));
+  });
+  await journey.step("issues", "The Issues drawer after both changes were applied", async () => { await page.getByTestId("issues-drawer-toggle").click(); });
+  await journey.scrolled("issues", "The Issues drawer", 2, ISSUES);
+  journey.finish();
+});
+
+test("13 loads choices: Add load moved to another case in its own case picker keeps what was entered", async ({ page }) => {
+  const journey = new Journey(page, 13, "loads-choices", "Loads choices: on the reference system, a force entered for RS-SUS in global Z, moved to RS-HYD in the form's own case picker, then queued: the direction, magnitude, unit and node the form holds and the queued load carries");
+  await openModel(page, REFERENCE);
+  const loads = page.getByTestId("load-case-manager");
+  await journey.step("entered", "Add load under RS-SUS: 714.125 N at node RS-210 in global Z", async () => {
+    await page.getByTestId("rail-stage-loads").click();
+    await loads.getByTestId("load-manager-case-load:RS-SUS").click();
+    await loads.getByTestId("load-manager-add-load").click();
+    await chooseVirtualTarget(loads, "load-manager-create-primitive-node", "node:RS-210");
+    await loads.getByTestId("load-manager-create-primitive-magnitude").fill("714.125");
+    await loads.getByTestId("load-manager-create-primitive-direction").selectOption("global_z");
+    await loads.getByTestId("load-manager-add-load-form").scrollIntoViewIfNeeded();
+  });
+  await journey.step("case-picked", "More opened and RS-HYD picked as the load's case: the direction, magnitude, unit and node the form then holds", async () => {
+    await loads.getByTestId("load-manager-create-primitive-more").locator(":scope > summary").click();
+    await chooseVirtualTarget(loads, "load-manager-create-primitive-load-case", "load:RS-HYD");
+    await loads.getByTestId("load-manager-add-load-form").scrollIntoViewIfNeeded();
+    return `direction ${await loads.getByTestId("load-manager-create-primitive-direction").inputValue()}`;
+  });
+  await journey.step("queued", "Queued, and shown in Review changes: the new load as queued", async () => {
+    const queue = loads.getByTestId("queue-create-primitive-intent");
+    await expect(queue).toBeEnabled({ timeout: 60000 });
+    await queue.click();
+    await openWorkspaceSection(page, "operations");
+    await expect(page.locator('[data-testid^="apply-intent-"]').first()).toBeVisible({ timeout: 60000 });
+    return (await page.locator('[data-testid^="operation-apply-row-"]').first().locator("small").textContent())?.trim() ?? "";
+  });
+  journey.finish();
+});
+
+// The reference system with two invented mechanics combinations first in its list, so that when the first is
+// deleted the page falls back to the second: Add term's operand and factor chosen under the first, then what the
+// form holds and what Queue offers once the first is gone from the model.
+function referenceWithTwoMechanicsCombinations(): unknown {
+  const model = structuredClone(REFERENCE) as unknown as { combinations?: unknown[] };
+  const mechanics = (id: string, label: string) => ({ id, label, basis: "mechanics", terms: [{ load_case: "load:RS-SUS", factor: 1 }], provenance: INVENTED });
+  model.combinations = [mechanics("combination:WALK-A", "WALK-A invented"), mechanics("combination:WALK-B", "WALK-B invented"), ...(model.combinations ?? [])];
+  return model;
+}
+
+test("14 loads choices: Add term's operand when its combination is removed from the model", async ({ page }) => {
+  const journey = new Journey(page, 14, "loads-term-operand", "Loads choices: on the reference system with two invented mechanics combinations, Add term's operand load:RS-OPE and factor 7.125 chosen under WALK-A; WALK-A deleted and applied; then what Add term holds and what Queue offers on the combination the page falls back to");
+  await openModel(page, referenceWithTwoMechanicsCombinations());
+  const loads = page.getByTestId("load-case-manager");
+  await journey.step("chosen", "Add term under WALK-A: operand load:RS-OPE and factor 7.125 chosen", async () => {
+    await page.getByTestId("rail-stage-loads").click();
+    await loads.getByTestId("load-manager-combination-select-combination:WALK-A").click();
+    await loads.getByTestId("load-manager-add-term").click();
+    await chooseVirtualTarget(loads, "load-manager-create-combination-term-load-case", "load:RS-OPE");
+    await loads.getByTestId("load-manager-create-combination-term-factor").fill("7.125");
+    await loads.getByTestId("load-manager-add-term-form").scrollIntoViewIfNeeded();
+  });
+  await journey.step("delete-queued", "WALK-A's delete queued, shown in Review changes", async () => {
+    const remove = loads.getByTestId("queue-delete-combination-intent");
+    await expect(remove).toBeEnabled({ timeout: 60000 });
+    await remove.click();
+    await openWorkspaceSection(page, "operations");
+    await expect(page.locator('[data-testid^="apply-intent-"]').first()).toBeVisible({ timeout: 60000 });
+  });
+  await journey.step("delete-applied", "Applied in Review changes: WALK-A is gone from the model", async () => {
+    const apply = page.locator('[data-testid^="apply-intent-"]').first();
+    await expect(apply).toBeEnabled();
+    await apply.click();
+    await expect(page.locator('[data-testid^="apply-intent-"]')).toHaveCount(0, { timeout: 60000 });
+  });
+  await journey.step("form-after-removal", "Add term opened again on the combination the page falls back to: its operand, its factor and Queue", async () => {
+    await page.getByTestId("rail-stage-loads").click();
+    await loads.getByTestId("load-manager-add-term").click();
+    await loads.getByTestId("load-manager-add-term-form").scrollIntoViewIfNeeded();
+    const operand = (await loads.getByTestId("load-manager-create-combination-term-load-case").locator(".virtual-target-picker-current").textContent())?.trim();
+    const factor = await loads.getByTestId("load-manager-create-combination-term-factor").inputValue();
+    const offered = await loads.getByTestId("queue-create-combination-term-intent").isEnabled();
+    return `combination ${(await loads.getByTestId("load-manager-create-combination-term-combination").locator(".virtual-target-picker-current").textContent())?.trim()}; operand ${operand}; factor ${factor}; Queue ${offered ? "offered" : "not offered"}`;
+  });
+  // Queue is pressed only where it is offered; where it is not, the form's own reason stays in the last picture.
+  await journey.step("queue-offered", "Queue as offered: where it is enabled, pressed, and Review changes shows the queued term; where it is not, the form says why", async () => {
+    const queue = loads.getByTestId("queue-create-combination-term-intent");
+    if (await queue.isEnabled()) {
+      await queue.click();
+      await openWorkspaceSection(page, "operations");
+      await expect(page.locator('[data-testid^="apply-intent-"]').first()).toBeVisible({ timeout: 60000 });
+      return `queued: ${(await page.locator('[data-testid^="operation-apply-row-"]').first().locator("small").textContent())?.trim()}`;
+    }
+    await loads.getByTestId("load-manager-create-combination-term-preview").scrollIntoViewIfNeeded();
+    return `not offered: ${(await loads.getByTestId("load-manager-create-combination-term-preview").textContent())?.trim()}`;
+  });
+  // Where Queue was not offered, the operand is chosen again (load:RS-SUS) and the term queued, so Review changes
+  // shows what the person chose; where a term was already queued, nothing more is done.
+  // WALK-B already has RS-SUS as a term: the picker shows it refused, with the reason (DEL-07-03 REQ-016).
+  await journey.step("repeat-refused", "Where Queue was not offered: load:RS-SUS, already a term of WALK-B, searched in the operand picker, and the form's own list of operands not offered, each with its reason", async () => {
+    if (await page.locator('[data-testid^="apply-intent-"]').count()) return "a term was already queued in the step before; nothing more is done";
+    await page.getByTestId("rail-stage-loads").click();
+    const picker = loads.getByTestId("load-manager-create-combination-term-load-case");
+    await picker.getByRole("combobox").fill("load:RS-SUS");
+    const option = picker.getByRole("option", { name: /load:RS-SUS$/ });
+    const refused = loads.getByTestId("load-manager-create-combination-term-refused");
+    await refused.scrollIntoViewIfNeeded();
+    return `option: ${(await option.isDisabled()) ? "disabled" : "enabled"}; the form says: ${(await refused.textContent())?.trim()}`;
+  });
+  await journey.step("operand-chosen-again", "Where Queue was not offered: load:RS-SAM, not a term of WALK-B, chosen as the operand, queued, and Review changes shows the queued term", async () => {
+    if (await page.locator('[data-testid^="apply-intent-"]').count()) return "a term was already queued in the step before; nothing more is done";
+    await page.getByTestId("rail-stage-loads").click();
+    await chooseVirtualTarget(loads, "load-manager-create-combination-term-load-case", "load:RS-SAM");
+    const queue = loads.getByTestId("queue-create-combination-term-intent");
+    await expect(queue).toBeEnabled();
+    await queue.click();
+    await openWorkspaceSection(page, "operations");
+    await expect(page.locator('[data-testid^="apply-intent-"]').first()).toBeVisible({ timeout: 60000 });
+    return `queued: ${(await page.locator('[data-testid^="operation-apply-row-"]').first().locator("small").textContent())?.trim()}`;
   });
   journey.finish();
 });

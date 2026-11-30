@@ -5,6 +5,7 @@
 // four creates as one sequence (validate-only on the current model), reports its findings in
 // place by code, and queues the four changes, in order, for Review/Apply (singly, or together
 // through "Review queued changes as one batch"). Nothing here writes the model.
+import { useHandOver } from "../workspace/handOvers";
 import { useEffect, useRef, useState } from "react";
 import { ListPlus } from "lucide-react";
 import { computeModelHash } from "../../services/hashService";
@@ -57,6 +58,11 @@ export function SeismicTemplateSection(props: Props) {
   latestDraft.current = draft;
   const live = useRef(false);
   useEffect(() => { live.current = true; return () => { live.current = false; }; }, []);
+  // As the shared queue does: the engine's outcome belongs to the model it was checked on. It is dropped when the
+  // model changes, and an outcome that arrives after a change is not shown.
+  useEffect(() => { setDiagnostics([]); setError(""); setNotice(""); }, [props.model]);
+  const [checkedOn, setCheckedOn] = useState<PreviewModel | null>(null);
+  const outcomeShown = checkedOn === props.model;
 
   // As the create-combination draft does: a model update that takes a drafted id re-proposes
   // the four; a chosen case that is no longer present is cleared, never replaced.
@@ -83,6 +89,7 @@ export function SeismicTemplateSection(props: Props) {
 
   function reset() { setError(""); setNotice(""); setDiagnostics([]); }
 
+  const handOver = useHandOver();
   async function checkAndQueue() {
     if (busy || operationBusy || problem) return;
     const captured = props;
@@ -90,35 +97,41 @@ export function SeismicTemplateSection(props: Props) {
     const capturedDraft = draft;
     const intents = seismicTemplateIntents(captured.model, capturedDraft);
     setBusy(true);
-    reset();
-    try {
-      const refs = new Set(intents.map((intent) => intent.target.ref));
-      const pending = captured.queuedIntents?.find((queued) => queued.target.object_type === "Combination" && refs.has(queued.target.ref));
-      if (pending) throw new Error(`Review or remove the pending change for ${pending.target.ref} before queuing the template.`);
-      const outcome = await validateOperationBatch(captured.model, { batch_id: `seismic-template-${draft.combinationId.trim()}`, operations: intents }, await computeModelHash(captured.model));
-      const current = latest.current;
-      if (!live.current) return;
-      if (epoch(current) !== capturedEpoch || current.model !== captured.model || current.operationBusy || current.queuedIntents !== captured.queuedIntents) {
-        throw new Error("The model or pending changes changed. Review this draft and queue it again.");
+    reset(); setCheckedOn(captured.model);
+    // Rule 2 (`useHandOver`): from the press until the change is queued or refused.
+    return handOver(async (attempt) => {
+      try {
+        const refs = new Set(intents.map((intent) => intent.target.ref));
+        const pending = captured.queuedIntents?.find((queued) => queued.target.object_type === "Combination" && refs.has(queued.target.ref));
+        if (pending) throw new Error(`Review or remove the pending change for ${pending.target.ref} before queuing the template.`);
+        const outcome = await validateOperationBatch(captured.model, { batch_id: `seismic-template-${draft.combinationId.trim()}`, operations: intents }, await computeModelHash(captured.model));
+        const current = latest.current;
+        const why = attempt.stands();
+        if (why) { attempt.notQueued(why); return; }
+        if (epoch(current) !== capturedEpoch || current.model !== captured.model || current.operationBusy || current.queuedIntents !== captured.queuedIntents) {
+          throw new Error("The model or pending changes changed. Review this draft and queue it again.");
+        }
+        if (latestDraft.current !== capturedDraft) {
+          throw new Error("The template changed while the operation engine was checking it; nothing was queued. Review the preview and check again.");
+        }
+        setDiagnostics(outcome.diagnostics);
+        if (outcome.diagnostics.some(isBlocking) || outcome.validation.batch_validation_status !== "passed") {
+          setError("The template was refused by the operation engine; nothing was queued.");
+          return;
+        }
+        attempt.within(() => { for (const intent of intents) current.onQueueIntent(intent); });
+        setNotice(
+          `Checked by the operation engine as one sequence and queued as four changes for Review/Apply: ${intents.map((intent) => intent.target.ref).join(", ")}. ` +
+            `${SEISMIC_TEMPLATE_APPLY_TEXT} Applied singly, apply them in this order: ${capturedDraft.combinationId.trim()} names the three differences, so applied before them the engine refuses it (OP-COMBINATION-TERM-LOAD-NOT-FOUND).`
+        );
+      } catch (caught) {
+        // Said in the form only while it shows the model it was pressed on (pull request 649); otherwise beside
+        // the review queue, so a refusal that arrives after the model changed is not left unsaid (repair d's route).
+        attempt.notQueued(caught instanceof Error ? caught.message : String(caught), latest.current.model === captured.model ? setError : undefined);
+      } finally {
+        if (live.current) setBusy(false);
       }
-      if (latestDraft.current !== capturedDraft) {
-        throw new Error("The template changed while the operation engine was checking it; nothing was queued. Review the preview and check again.");
-      }
-      setDiagnostics(outcome.diagnostics);
-      if (outcome.diagnostics.some(isBlocking) || outcome.validation.batch_validation_status !== "passed") {
-        setError("The template was refused by the operation engine; nothing was queued.");
-        return;
-      }
-      for (const intent of intents) current.onQueueIntent(intent);
-      setNotice(
-        `Checked by the operation engine as one sequence and queued as four changes for Review/Apply: ${intents.map((intent) => intent.target.ref).join(", ")}. ` +
-          `${SEISMIC_TEMPLATE_APPLY_TEXT} Applied singly, apply them in this order: ${capturedDraft.combinationId.trim()} names the three differences, so applied before them the engine refuses it (OP-COMBINATION-TERM-LOAD-NOT-FOUND).`
-      );
-    } catch (caught) {
-      if (live.current) setError(caught instanceof Error ? caught.message : String(caught));
-    } finally {
-      if (live.current) setBusy(false);
-    }
+    });
   }
 
   const payloads = problem ? null : seismicTemplatePayloads(draft);
@@ -207,7 +220,7 @@ export function SeismicTemplateSection(props: Props) {
           </p>
         ) : null}
       </div>
-      <EngineFeedback error={error} notice={notice} diagnostics={diagnostics} testId="seismic-template-engine" />
+      <EngineFeedback error={outcomeShown ? error : ""} notice={outcomeShown ? notice : ""} diagnostics={outcomeShown ? diagnostics : []} testId="seismic-template-engine" />
     </section>
   );
 }

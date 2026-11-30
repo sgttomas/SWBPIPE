@@ -15,7 +15,8 @@ export type SessionEvent =
   | Readonly<{ type: "checkpoint"; operationId: string; submittedId?: string; appliedModel?: PreviewModel; operationOutcomes?: OperationBatchOutcome["operation_outcomes"] }>
   | Readonly<{ type: "undone"; operationId: string }>
   | Readonly<{ type: "redone"; operationId: string }>
-  | Readonly<{ type: "history-reset"; projectId: string | null }>
+  /** `renamedFrom`: Save as a new project, the same document under a new project id. */
+  | Readonly<{ type: "history-reset"; projectId: string | null; renamedFrom?: string }>
   | Readonly<{ type: "invalidated"; batchId: string; key: string; reason: string }>
   | Readonly<{ type: "withdrawn"; batchId: string; key: string }>
   | Readonly<{ type: "abandoned"; batchId: string; key: string; reason: string }>;

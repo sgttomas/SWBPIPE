@@ -202,6 +202,46 @@ describe("saved and recorded runs reopen into native custody (C1 slice 6)", () =
     await waitFor(() => expect(disposed).toEqual([SAVE_HANDLE]));
   });
 
+  // DEL-07-11 REQ-006, rule 1: whatever a re-save's reply says (here a replayed receipt of the earlier
+  // unchanged re-save, which kept its envelope basis), the change still queued is asked about at the next
+  // open. A kept reply confirms nothing the basis did not already hold (C5): the change sent with it is not
+  // confirmed, whether its payload hash is the named basis's or contradicts its own flag
+  // (`envelope_basis_kept`, stored_save.rs run_save).
+  it.each([["consistent with its flag", false], ["contradicting its flag", true]] as const)("a kept reply %s: the next open asks about the change still queued", async (_label, contradict) => {
+    const recorded = (JSON.parse(readFileSync(REPLIES, "utf8")).requests as Json[]).find((entry) => entry.command === NATIVE_SAVE_RESTORED_PROJECT_COMMAND)!;
+    expect(recorded.reply.value.restored.envelope_basis_kept).toBe(true);
+    const KEPT_HANDLE = contradict ? "restored-stored-result-replay-10" : "restored-stored-result-replay-9";
+    let sent: unknown[] | null = null;
+    const { state, openReply } = await session(KEPT_HANDLE, (command, args) => {
+      if (command !== NATIVE_SAVE_RESTORED_PROJECT_COMMAND) return undefined;
+      sent = args.editorIntents;
+      const reply = structuredClone(substitute(recorded.reply.value, "$HANDLE", KEPT_HANDLE)) as Json;
+      if (contradict) reply.restored.envelope_payload_hash = `sha256:${"e".repeat(64)}`;
+      return reply;
+    });
+    await act(async () => { await state().project.handleOpenProject(openReply.model.project.id); });
+    await waitFor(() => expect(state().project.projectEnvelopeHashIntegrity?.integrity_status).toBe("verified_match"));
+    const queued = { operation_id: "op:reviewed-coordinate", operation_kind: "modify", operation_status: "proposed", author_type: "user", target: { object_type: "Node", ref: openReply.model.nodes[0].id }, source: { source_ref: "desktop-editor:1", source_channel: "local_desktop_preview", source_role: "gui_editor" }, change: { change_id: "chg:reviewed-coordinate", change_kind: "set_field", field_label: "Y", field_path: "position.y", before: "0", after: "0.75", unit: "m" } };
+    act(() => { state().operations.handleQueueEditorIntent(queued as never); });
+    await act(async () => { await state().project.handleSaveProject(); });
+    expect(sent).toHaveLength(recorded.args.editorIntents.length + 1);
+    // C5 (review B's P7): a kept envelope confirms nothing added. Whether or not its payload hash is the named
+    // basis's, the newly queued change it was sent is not said to be saved with the project.
+    expect(state().project.projectMessage).not.toContain("saved with the project as a record");
+    // C (round four): a reply contradicting its flag does not verify, so the save says its reply could not be verified;
+    // a consistent one verified the model, but kept a basis that held none of the change it was sent, so it is not this
+    // write's own: the third class (PR 644).
+    if (contradict) expect(state().project.projectMessage).toBe("The save's reply could not be verified: PROJECT-PERSISTENCE-RESPONSE-INTEGRITY: the reply's hashes do not match what was written. The store may hold this write; the next save asks before anything is replaced.");
+    else expect(state().project.projectMessage).toBe("The save's reply is not this write's own: the store may hold this write, and the next save asks before anything is replaced.");
+    let ended = false;
+    act(() => { void state().project.handleOpenProject(openReply.model.project.id).finally(() => { ended = true; }); });
+    await waitFor(() => expect(state().project.unsavedChangesPrompt).not.toBeNull());
+    expect(state().project.unsavedChangesPrompt!.unapplied.queuedChanges).toBe(1);
+    expect(ended).toBe(false);
+    act(() => { state().project.unsavedChangesPrompt!.choose("cancel"); });
+    await waitFor(() => expect(ended).toBe(true));
+  });
+
   it("keeps the history and the handle when the re-save is refused or saves the model only", async () => {
     const SAVE = NATIVE_SAVE_RESTORED_PROJECT_COMMAND;
     const document = JSON.parse(readFileSync(REPLIES, "utf8")) as Json;

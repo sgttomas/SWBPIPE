@@ -2,14 +2,15 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { healthStanding, row } from "../../test-support/resultOverlayFixtures";
 import { COMBINED, keyResult, keyRows } from "../../test-support/keyResultsFixtures";
-import { SUPPORT_LOAD_WITHHELD_NO_STATE, supportLoadWithheldStateText } from "./supportLoadSummary";
-import { SUPPORT_STATE_ROW_KIND, withheldSupportStateRows } from "./keyResults";
+import { SUMMARY_COMBINATION_NOT_ASSESSED } from "./summaryStanding";
+import { numericalHealthHeadline } from "./numericalHealthText";
+import { SUPPORT_STATE_ROW_KIND, supportStateRowStandings } from "./keyResults";
 import { ResultsPanel, resultViewIdentity, type ResultsViewRequest } from "./ResultsPanel";
 
 // A6's results-table request: "Show contact and
 // lift-off state" shows exactly the support-state rows of this run, with every other filter at its
-// default, once per request, and marks each row the numerical standing withholds with the reason
-// the A2 and A3 panels give. Invented data only.
+// default, once per request, and marks each row that is not checks passed with the standing the
+// summaries state for its case (DEL-07-05 REQ-019); every row is shown with its value. Invented data only.
 
 /** A row whose id and metadata contain the support-state kind but whose kind is another one. */
 const COLLIDING = row(`decoy:${SUPPORT_STATE_ROW_KIND}`, "displacement_magnitude", "node:A", 1, "mm", {
@@ -19,7 +20,7 @@ const COLLIDING = row(`decoy:${SUPPORT_STATE_ROW_KIND}`, "displacement_magnitude
 /** A request for the mounted result (its `viewKey` is filled in by `mount` unless given). */
 type Request = Omit<ResultsViewRequest, "viewKey"> & { viewKey?: string };
 function request(serial: number, overrides: Partial<ResultsViewRequest> = {}): Request {
-  return { serial, runId: "run:invented", kind: SUPPORT_STATE_ROW_KIND, withheld: {}, ...overrides };
+  return { serial, runId: "run:invented", kind: SUPPORT_STATE_ROW_KIND, standings: {}, ...overrides };
 }
 
 function mount(next: Request | null, rows = [...keyRows(), COLLIDING]) {
@@ -50,18 +51,19 @@ describe("ResultsPanel view request", () => {
     expect(screen.queryByTestId("results-kind-filter")).toBeNull();
   });
 
-  it("marks each withheld support-state row with its reason, and no other row", () => {
+  it("marks each support-state row that is not checks passed with its standing, and no other row", () => {
     const rows = [...keyRows(), row("state:support:S-D:comb:C", SUPPORT_STATE_ROW_KIND, "support:S-D", 1, "state_code", { basis_ref: COMBINED })];
     const standing = healthStanding({ eligible: true, states: { "load:L-1": "sensitive", "load:L-2": "checks_passed" } });
-    const withheld = withheldSupportStateRows(keyResult(rows), standing);
-    expect(withheld).toEqual({
-      "state:support:S-D:load:L-1": supportLoadWithheldStateText("sensitive"),
-      "state:support:S-D:comb:C": SUPPORT_LOAD_WITHHELD_NO_STATE
+    const standings = supportStateRowStandings(keyResult(rows), standing);
+    expect(standings).toEqual({
+      "state:support:S-D:load:L-1": numericalHealthHeadline("sensitive"),
+      "state:support:S-D:comb:C": SUMMARY_COMBINATION_NOT_ASSESSED
     });
-    mount(request(1, { withheld }), rows);
-    expect(screen.getByTestId("result-row-withheld-state:support:S-D:load:L-1")).toHaveTextContent("Withheld: numerical health");
-    expect(screen.getByTestId("result-row-withheld-state:support:S-D:comb:C")).toHaveTextContent(SUPPORT_LOAD_WITHHELD_NO_STATE);
-    expect(screen.queryByTestId("result-row-withheld-state:support:S-D:load:L-2")).toBeNull();
+    mount(request(1, { standings }), rows);
+    expect(screen.getByTestId("result-row-standing-state:support:S-D:load:L-1")).toHaveTextContent("Numerical health: sensitive");
+    expect(screen.getByTestId("result-row-standing-state:support:S-D:comb:C")).toHaveTextContent(SUMMARY_COMBINATION_NOT_ASSESSED);
+    expect(screen.queryByTestId("result-row-standing-state:support:S-D:load:L-2")).toBeNull();
+    expect(document.body.textContent).not.toContain("Withheld");
   });
 
   it("applies a request once: the user's own choice then stands until the next request", () => {

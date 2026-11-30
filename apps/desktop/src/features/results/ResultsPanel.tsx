@@ -1,5 +1,6 @@
 import { isNativeAnalysisRun, isNativeResult, lookupNativeRows, nativeCustody, resultRowCount, resultUnits as resultUnitsOf, type SessionAnalysisRun, type SessionResult } from "../../services/nativeResult";
 import { pressureElongationLabel } from "./pressureElongationLabel";
+import { testCaseMarkText, testCaseMarks, withTestCaseMark, type TestCaseMark } from "./hydrostaticTestMark";
 import { viewFingerprint, viewIdentityText } from "./viewIdentity";
 import { NativeResultsPanel } from "./NativeResultsPanel";
 import { PhysicsSourceEvidencePanel } from "./PhysicsSourceEvidencePanel";
@@ -24,6 +25,7 @@ import type { AnalysisRunEnvelope, DesignKnowledge, MechanicsGap, MechanicsResul
 import { buildResultInterpretation, mechanicsGaps } from "./resultInterpretation";
 import type { EntityRef } from "../../types";
 import { numericalResultStanding, recordedResultStanding, reportStanding } from "./resultStanding";
+import { rowHealthCell, rowStandingWords } from "./summaryStanding";
 import { badgeOf, gatedState, locationText, numericalHealthView, readNumericalHealth, rowHealthState, type NumericalHealthBadge, type NumericalHealthLocation, type NumericalHealthView } from "./numericalHealth";
 import { BOUNDARY_SENTENCE, DETAIL_SECTION_LABEL, LOCATED_CAUSES_LABEL, NUMERICAL_HEALTH_STATE_TEXT, SHOW_SOLVER_DIAGNOSTIC } from "./numericalHealthText";
 import { numericalHealthLead, ordinarySolveLead, recoveredCaseIds, supportStatesFor } from "./integrityStatus";
@@ -81,7 +83,7 @@ const RESULT_UNIT_DISPLAY_ORDER = ["MPa", "N", "N*m", "mm", "rad"];
  * named by `viewKey`, the view's `resultViewIdentity(result, runIdentityKey)` as the panel showing
  * it computes it (issue 588: distinct runs share a run id, so `runId` is descriptive only and never
  * admits a request). */
-export type ResultsViewRequest = Readonly<{ serial: number; runId: string; viewKey: string; kind: string; withheld: Readonly<Record<string, string>> }>;
+export type ResultsViewRequest = Readonly<{ serial: number; runId: string; viewKey: string; kind: string; standings: Readonly<Record<string, string>> }>;
 
 const resultContentKeys = new WeakMap<object, string>();
 let unreadableResults = 0;
@@ -155,7 +157,7 @@ function FullResultsPanel({
    * table shows only the rows stated for it. */
   selectedEntity?: EntityRef | null;
   /** A6: once per `serial`, for the result it names (`viewKey`), shows only the
-   * rows of exactly `kind`, marks the rows it lists as withheld, and returns every other filter to its
+   * rows of exactly `kind`, marks the rows it lists with their standing, and returns every other filter to its
    * default. A request for another run is ignored. The user clears the kind filter. */
   viewRequest?: ResultsViewRequest | null;
   /** RT-R6: the model the result is shown with, for the CSV preamble's model hash. */
@@ -201,7 +203,7 @@ function FullResultsPanel({
   const [sortOrder, setSortOrder] = useState<ResultSortOrder>("publication");
   const [appliedRequest, setAppliedRequest] = useState<number | null>(null);
   // Held with the view it was asked for, as the page is: another run shows every kind.
-  const [requestedKind, setKindFilter] = useState<{ viewKey: string | null; kind: string; withheld: Readonly<Record<string, string>> } | null>(null);
+  const [requestedKind, setKindFilter] = useState<{ viewKey: string | null; kind: string; standings: Readonly<Record<string, string>> } | null>(null);
   const kindFilter = requestedKind && requestedKind.viewKey === viewKey ? requestedKind : null;
   // One reading of the source's row semantics per result, for every row.
   const labels = useMemo(() => (result ? semanticLabels(result, recordedTableRead) : null), [result, recordedTableRead]);
@@ -214,6 +216,8 @@ function FullResultsPanel({
   // A1: the case filter's list is every case the result's rows
   // state, so it does not change with the other filters; a run without the chosen case shows all.
   const cases = useMemo(() => (result ? navigatorCases(result.results) : []), [result]);
+  // DEL-05-01 REQ-014: the result's own marks of its hydrostatic test cases.
+  const testMarks = useMemo(() => testCaseMarks(result?.contract_evidence), [result]);
   const [caseFilter, setCaseFilter] = useState<string>(ALL_CASES);
   // Applied during render, as a filter change would be, so the first render that shows the
   // request already shows its rows.
@@ -221,7 +225,7 @@ function FullResultsPanel({
   // made for another run or stored identity, seen or unseen, is ignored.
   if (viewRequest && viewRequest.serial !== appliedRequest && viewRequest.viewKey === viewKey) {
     setAppliedRequest(viewRequest.serial);
-    setKindFilter({ viewKey, kind: viewRequest.kind, withheld: viewRequest.withheld });
+    setKindFilter({ viewKey, kind: viewRequest.kind, standings: viewRequest.standings });
     setFilterText("");
     setFamilyFilter("all");
     setCaseFilter(ALL_CASES);
@@ -274,8 +278,8 @@ function FullResultsPanel({
       id: item.id,
       category: labels!.category(item),
       label: (labelSource && resultRowLabel(item, labelSource, recordedTableRead)) || "",
-      health: state ? NUMERICAL_HEALTH_STATE_TEXT[state] : "",
-      withheld: kindFilter?.withheld[item.id] ?? "",
+      health: rowHealthCell(state, kindFilter?.standings[item.id]),
+      standing: kindFilter?.standings[item.id] ?? "",
       componentBody: item.component_body ? `reference section of component body ${item.component_body.component_ref}` : "",
       entity: item.entity_ref,
       caseLabel: rowCaseLabel(item),
@@ -558,9 +562,9 @@ function FullResultsPanel({
                           }}
                           tabIndex={0}
                         >
-                          <td className="result-id-cell"><BreakableRef text={item.id} /><small> {labels!.category(item)}</small>{labelSource && resultRowLabel(item, labelSource, recordedTableRead) ? <small data-testid={`result-row-label-${item.id}`}> {resultRowLabel(item, labelSource, recordedTableRead)}</small> : null}<RowHealthBadge health={health} item={item} />{kindFilter?.withheld[item.id] ? <small data-testid={`result-row-withheld-${item.id}`}> {kindFilter.withheld[item.id]}</small> : null}{item.component_body ? <small data-testid={`result-row-component-body-${item.id}`}> reference section of component body {item.component_body.component_ref}</small> : null}</td>
+                          <td className="result-id-cell"><BreakableRef text={item.id} /><small> {labels!.category(item)}</small>{labelSource && resultRowLabel(item, labelSource, recordedTableRead) ? <small data-testid={`result-row-label-${item.id}`}> {resultRowLabel(item, labelSource, recordedTableRead)}</small> : null}<RowHealthBadge health={health} item={item} />{rowStandingWords(kindFilter?.standings[item.id], rowHealthState(health, item)) ? <small data-testid={`result-row-standing-${item.id}`}> {kindFilter!.standings[item.id]}</small> : null}{item.component_body ? <small data-testid={`result-row-component-body-${item.id}`}> reference section of component body {item.component_body.component_ref}</small> : null}</td>
                           <td className="result-entity-cell"><BreakableRef text={item.entity_ref} /></td>
-                          <td className="result-case-cell" data-testid={`result-row-case-${item.id}`}><BreakableRef text={rowCaseLabel(item)} colons={false} /></td>
+                          <td className="result-case-cell" data-testid={`result-row-case-${item.id}`}><BreakableRef text={withTestCaseMark(rowCaseLabel(item), testMarks, item.basis_ref)} colons={false} /></td>
                           <td>{item.metadata?.location ?? "summary"}</td>
                           <td data-testid={`result-row-frame-${item.id}`}>{frameLabel(resultFrame(item))}</td>
                           <td className="result-value-cell" data-testid={`result-row-value-${item.id}`}>
@@ -654,7 +658,7 @@ function SectionBasisValue({ result, quantity, basis }: { result: MechanicsResul
     <>
       <ResultValueReadout quantity={{ value: quantity.value, unit: quantity.unit, dimension_id: "stress" }} />
       {" at "}<span data-testid={`section-basis-headline-place-${basis}`}>{placeName(quantity.location_ref)}</span>
-      {row ? <>{", "}<span data-testid={`section-basis-headline-case-${basis}`}>{rowCaseLabel(row)}</span></> : null}
+      {row ? <>{", "}<span data-testid={`section-basis-headline-case-${basis}`}>{withTestCaseMark(rowCaseLabel(row), testCaseMarks(result.contract_evidence), row.basis_ref)}</span></> : null}
       {" "}<small className="muted result-row-ref" data-testid={`section-basis-headline-row-${basis}`}>(row {String(quantity.result_ref)})</small>
     </>
   );
@@ -1041,10 +1045,33 @@ function kindLabel(kind: ResultFamilyFilter): string {
 
 /** A case's label with its numerical health where the table badges rows and the case has not
  * passed its checks, so a stepped-to case never reads as passed when it is not. */
-function navigatorCaseText(item: NavigatorCase | null, health: NumericalHealthView | null): string {
+function navigatorCaseText(item: NavigatorCase | null, health: NumericalHealthView | null, marks: ReadonlyMap<string, TestCaseMark> = new Map()): string {
   if (!item) return "All cases";
   const state = item.basis ? rowHealthState(health, { basis_ref: item.basis }) : null;
-  return state && state !== "checks_passed" ? `${item.label} (numerical health: ${NUMERICAL_HEALTH_STATE_TEXT[state]})` : item.label;
+  const label = withTestCaseMark(item.label, marks, item.basis);
+  return state && state !== "checks_passed" ? `${label} (numerical health: ${NUMERICAL_HEALTH_STATE_TEXT[state]})` : label;
+}
+
+/** DEL-05-01 REQ-014: under the case selector, the chosen test case's mark in words; with every
+ * case shown, which cases are test cases. Nothing about the test's acceptance is said. */
+function TestCaseNote({ chosen, marks }: { chosen: NavigatorCase | null; marks: ReadonlyMap<string, TestCaseMark> }) {
+  if (marks.size === 0) return null;
+  const mark = chosen?.basis?.ref_type === "load_case" ? marks.get(chosen.basis.ref_id) ?? null : null;
+  if (mark) {
+    return (
+      <p className="results-test-case-note" data-testid="results-navigator-case-test">
+        <strong>Hydrostatic test case.</strong> {testCaseMarkText(mark)} These results are the mechanics of the case under the test condition.
+      </p>
+    );
+  }
+  if (chosen) return null;
+  // Ids as the record gives them: stripping a prefix can make distinct cases look alike.
+  const ids = [...marks.keys()];
+  return (
+    <p className="muted" data-testid="results-navigator-case-test">
+      {ids.length === 1 ? `${ids[0]} is a hydrostatic test case` : `${ids.join(", ")} are hydrostatic test cases`}; choose {ids.length === 1 ? "it" : "one"} to read its test condition.
+    </p>
+  );
 }
 
 /** A1: the results navigator's three steppers and its live position line (Design
@@ -1080,7 +1107,8 @@ export function ResultsNavigator({
 }) {
   const chosenCase = cases.find((item) => item.key === caseKey) ?? null;
   const elongation = pressureElongationLabel(contractEvidence, chosenCase?.basis ?? null);
-  const caseText = navigatorCaseText(chosenCase, health);
+  const marks = useMemo(() => testCaseMarks(contractEvidence), [contractEvidence]);
+  const caseText = navigatorCaseText(chosenCase, health, marks);
   const entityIndex = entity === null ? -1 : entities.indexOf(entity);
   // A selection made elsewhere with no rows here is not this table's position: none is chosen.
   const selectionWithoutRows = entity !== null && entityFromSelection && entitiesReading === null && entityIndex < 0;
@@ -1142,10 +1170,11 @@ export function ResultsNavigator({
       {stepper("case", cases.length > 0 ? (
         <select aria-label="Load case or combination" data-testid="results-navigator-case-select" value={caseKey} onChange={(event) => onChooseCase(event.target.value)}>
           <option value={ALL_CASES}>All cases</option>
-          {cases.map((item) => <option key={item.key} value={item.key}>{navigatorCaseText(item, health)}</option>)}
+          {cases.map((item) => <option key={item.key} value={item.key}>{navigatorCaseText(item, health, marks)}</option>)}
         </select>
       ) : null)}
       {elongation ? <p className="muted" data-testid="results-navigator-case-pressure-elongation">{elongation}</p> : null}
+      {cases.length > 0 ? <TestCaseNote chosen={chosenCase} marks={marks} /> : null}
       {stepper("entity")}
       <p className="muted" role="status" data-testid="results-navigator-status">{endNotice ? `${endNotice} ` : ""}{where}</p>
     </section>
@@ -1315,7 +1344,7 @@ export function standaloneNumericalHealth(result: MechanicsResult, recordedTable
     const reading = reportStanding(result, supportModel);
     return reading.readability.readable && reading.readability.solved ? reading.numerical_standing : null;
   });
-  return numericalHealthView(readNumericalHealth(result, findings), { eligible, verdictHold: false, supportStates, recoveredCases: recoveredCaseIds(result), documentStatus: result.numerical_quality?.status });
+  return numericalHealthView(readNumericalHealth(result, findings), { eligible, verdictHold: false, supportStates, recoveredCases: recoveredCaseIds(result), documentStatus: result.numerical_quality?.status, findings: findings ?? [] });
 }
 /** The indicator only where its route agrees with the result's route; otherwise none
  * (today's text). */

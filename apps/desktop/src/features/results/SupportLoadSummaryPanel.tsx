@@ -26,6 +26,7 @@ import {
   supportLoadCsv,
   supportLoadsAllCsv
 } from "./supportLoadSummaryCsv";
+import { CaseInCell, ChecksPassedValue, SummaryStandingNote } from "./SummaryStandingNote";
 import type { ResultOverlayStanding } from "./numericalHealth";
 import { hangerPreloadSupportNotice } from "./hangerPreload";
 import { BreakableRef } from "./resultTableParts";
@@ -33,6 +34,7 @@ import {
   SUPPORT_ALONG_DIRECTION_KIND,
   SUPPORT_LOAD_COLUMNS,
   buildSupportLoadSummaries,
+  supportSecondValue,
   type SupportDirection,
   type SupportLoadColumn,
   type SupportLoadRow,
@@ -63,7 +65,7 @@ function alongLabel(row: SupportLoadRow): string | null {
   const note = row.along?.derivation ?? (row.case.envelope ? row.case.note ?? "range envelope" : null);
   return note;
 }
-export const SUPPORT_ALONG_NONE_TEXT = "No along-direction value is listed: none was emitted for an admitted case.";
+export const SUPPORT_ALONG_NONE_TEXT = "No along-direction value is listed: none was emitted for a case.";
 
 export type SupportLoadSummaryPanelProps = Readonly<{
   model: PreviewModel;
@@ -100,7 +102,7 @@ function columnUnit(rows: readonly SupportLoadRow[], item: SupportLoadColumn): s
  * the result-row id, so no surface of the panel shows a stored value unrounded. */
 function ValueText({ value, shareUnit }: { value: SupportLoadValue; shareUnit: boolean }) {
   const parts = displayQuantityParts(value.value, value.unit);
-  return <span title={`${parts.number} ${parts.unit} (${value.resultId})`}>{shareUnit ? parts.number : `${parts.number} ${parts.unit}`}</span>;
+  return <span className="summary-quantity" title={`${parts.number} ${parts.unit} (${value.resultId})`}>{shareUnit ? parts.number : `${parts.number} ${parts.unit}`}</span>;
 }
 
 function equipmentText(summary: SupportLoadSummary): string | null {
@@ -114,10 +116,9 @@ function equipmentText(summary: SupportLoadSummary): string | null {
 }
 
 function exclusionText(summary: SupportLoadSummary): string {
-  const { withheld, envelope, empty } = summary.exclusions;
-  const derived = summary.rows.filter((row) => row.standing === "admitted" && row.case.envelope && row.case.note !== undefined).length;
+  const { envelope, empty } = summary.exclusions;
+  const derived = summary.rows.filter((row) => row.case.envelope && row.case.note !== undefined).length;
   const parts = [
-    withheld > 0 ? `${withheld} withheld by numerical standing` : null,
     envelope - derived > 0 ? `${envelope - derived} range envelope${envelope - derived === 1 ? "" : "s"}` : null,
     derived > 0 ? `${derived} unsigned or bounded combination${derived === 1 ? "" : "s"}` : null,
     empty > 0 ? `${empty} with no emitted values` : null
@@ -214,6 +215,7 @@ export function SupportLoadSummaryPanel({ model, result, analysisRun = null, sta
             {equipmentText(summary) ? <> <span data-testid={tid("equipment")}>{equipmentText(summary)}.</span></> : null}
           </p>
           {health ? <p data-testid={tid("standing")}>{health.headline}{health.outputSentence ? `. ${health.outputSentence}` : ""}</p> : null}
+          {summaries.standingLine ? <p role="note" data-testid={tid("standing-line")}>{summaries.standingLine}</p> : null}
           {/* DEL-07-05 REQ-006: the solver's preload warning, with the values it qualifies. */}
           {hangerPreloadSupportNotice(result as MechanicsResult | null, summary.supportId) ? <p role="note" className="results-headline-warning" data-testid={tid("hanger-preload")}>{hangerPreloadSupportNotice(result as MechanicsResult | null, summary.supportId)}</p> : null}
           <div className="csv-export-controls">
@@ -231,8 +233,8 @@ export function SupportLoadSummaryPanel({ model, result, analysisRun = null, sta
           <SupportLoadTable summary={summary} tid={tid} focus={focusCell && focusCell.supportId === summary.supportId ? focusCell : null} />
           <SupportAlongDirection summary={summary} tid={tid} />
           <p data-testid={tid("extremes-note")}>{exclusionText(summary)}</p>
-          {summary.rows.some((row) => row.case.envelope && row.case.note === undefined && row.standing === "admitted") ? <small data-testid={tid("envelope-note")}>{SUPPORT_LOAD_ENVELOPE_TEXT}</small> : null}
-          {summary.rows.some((row) => row.case.note !== undefined && row.standing === "admitted") ? <small data-testid={tid("derived-note")}>{SUPPORT_LOAD_DERIVED_TEXT}</small> : null}
+          {summary.rows.some((row) => row.case.envelope && row.case.note === undefined) ? <small data-testid={tid("envelope-note")}>{SUPPORT_LOAD_ENVELOPE_TEXT}</small> : null}
+          {summary.rows.some((row) => row.case.note !== undefined) ? <small data-testid={tid("derived-note")}>{SUPPORT_LOAD_DERIVED_TEXT}</small> : null}
           <small data-testid={tid("allowables")}>{SUPPORT_LOAD_ALLOWABLES_TEXT}</small>
           <small>{SUPPORT_LOAD_BOUNDARY_TEXT}</small>
         </>
@@ -242,8 +244,7 @@ export function SupportLoadSummaryPanel({ model, result, analysisRun = null, sta
 }
 
 function SupportLoadTable({ summary, tid, focus }: { summary: SupportLoadSummary; tid: (suffix: string) => string; focus: SupportFocusCell | null }) {
-  const listed = summary.rows.filter((row) => row.standing === "admitted");
-  const units = new Map(SUPPORT_LOAD_COLUMNS.map((item) => [item.id, columnUnit(listed, item)] as const));
+  const units = new Map(SUPPORT_LOAD_COLUMNS.map((item) => [item.id, columnUnit(summary.rows, item)] as const));
   const header = (item: SupportLoadColumn) => {
     const unit = units.get(item.id);
     return unit ? `${item.label} (${displayQuantityParts(0, unit).unit})` : item.label;
@@ -260,23 +261,20 @@ function SupportLoadTable({ summary, tid, focus }: { summary: SupportLoadSummary
         </thead>
         <tbody>
           {summary.rows.map((row) => (
-            <tr key={row.case.key} data-testid={tid(`row-${row.case.key}`)} data-standing={row.standing}
+            <tr key={row.case.key} data-testid={tid(`row-${row.case.key}`)} data-standing={row.standing.basis} data-checks-passed={row.standing.checksPassed ? "true" : "false"}
               aria-current={rowFocused(focus, row) ? "true" : undefined} className={rowFocused(focus, row) ? "selected-result-row" : undefined}>
-              <th scope="row"><BreakableRef text={row.case.label} colons={false} />{row.case.envelope ? <small> {row.case.note ?? "range envelope"}</small> : null}</th>
-              {row.standing === "withheld" ? (
-                <td colSpan={SUPPORT_LOAD_COLUMNS.length} data-testid={tid(`withheld-${row.case.key}`)}>{row.withheldReason}</td>
+              <th scope="row">
+                <BreakableRef text={row.case.label} colons={false} />{row.case.envelope ? <small> {row.case.note ?? "range envelope"}</small> : null}
+                <br /><SummaryStandingNote standing={row.standing} testId={tid(`row-standing-${row.case.key}`)} />
+              </th>
+              {row.reactionAbsence ? (
+                <td colSpan={REACTION_COLUMN_COUNT} data-testid={tid(`absence-${row.case.key}`)}>
+                  {supportLoadAbsenceText(row)}
+                </td>
               ) : (
-                <>
-                  {row.reactionAbsence ? (
-                    <td colSpan={REACTION_COLUMN_COUNT} data-testid={tid(`absence-${row.case.key}`)}>
-                      {supportLoadAbsenceText(row)}
-                    </td>
-                  ) : (
-                    SUPPORT_LOAD_COLUMNS.filter((item) => item.of === "support").map((item) => <ValueCell key={item.id} row={row} item={item} shareUnit={units.get(item.id) !== null} tid={tid} focused={isFocused(focus, row, item)} />)
-                  )}
-                  {SUPPORT_LOAD_COLUMNS.filter((item) => item.of === "node").map((item) => <ValueCell key={item.id} row={row} item={item} shareUnit={units.get(item.id) !== null} tid={tid} focused={isFocused(focus, row, item)} />)}
-                </>
+                SUPPORT_LOAD_COLUMNS.filter((item) => item.of === "support").map((item) => <ValueCell key={item.id} row={row} item={item} shareUnit={units.get(item.id) !== null} tid={tid} focused={isFocused(focus, row, item)} />)
               )}
+              {SUPPORT_LOAD_COLUMNS.filter((item) => item.of === "node").map((item) => <ValueCell key={item.id} row={row} item={item} shareUnit={units.get(item.id) !== null} tid={tid} focused={isFocused(focus, row, item)} />)}
             </tr>
           ))}
         </tbody>
@@ -287,9 +285,17 @@ function SupportLoadTable({ summary, tid, focus }: { summary: SupportLoadSummary
               {SUPPORT_LOAD_COLUMNS.map((item) => {
                 const extreme = extremes.get(item.id);
                 const value = extreme?.[which] ?? null;
+                const second = supportSecondValue(extreme, which);
                 return (
                   <td key={item.id} data-testid={tid(`extreme-${which}-${item.id}`)}>
-                    {value ? <><ValueText value={value} shareUnit={units.get(item.id) !== null} /><br /><small>{value.caseLabel}</small></> : extreme?.note ? <small>{extreme.note}</small> : <Dash label={SUPPORT_LOAD_NO_EXTREME} />}
+                    {value ? (
+                      <>
+                        {/* Each small below is a block of its own in a table cell (styles.css): no line break between them. */}
+                        <ValueText value={value} shareUnit={units.get(item.id) !== null} /><br /><CaseInCell caseKey={value.caseKey} caseLabel={value.caseLabel} />
+                        <SummaryStandingNote standing={value.standing} testId={tid(`extreme-${which}-${item.id}-standing`)} />
+                        {second?.shown ? <ChecksPassedValue value={second.value} which={which} inCell testId={tid(`extreme-${which}-${item.id}-checks-passed`)} /> : null}
+                      </>
+                    ) : extreme?.note ? <small>{extreme.note}</small> : <Dash label={SUPPORT_LOAD_NO_EXTREME} />}
                   </td>
                 );
               })}
@@ -314,7 +320,7 @@ function SupportAlongDirection({ summary, tid }: { summary: SupportLoadSummary; 
           {listed.map((row) => (
             <li key={row.case.key} data-testid={tid(`along-${row.case.key}`)}>
               {row.case.label}{alongLabel(row) ? <small> {alongLabel(row)}</small> : null}: {row.along
-                ? <><ValueText value={row.along} shareUnit={false} /> <small data-testid={tid(`along-sign-${row.case.key}`)}>(sign convention: {row.along.signConvention ?? "none stated"})</small></>
+                ? <><ValueText value={row.along} shareUnit={false} /> <small data-testid={tid(`along-sign-${row.case.key}`)}>(sign convention: {row.along.signConvention ?? "none stated"})</small> <SummaryStandingNote standing={row.standing} /></>
                 : row.alongDetail}
             </li>
           ))}

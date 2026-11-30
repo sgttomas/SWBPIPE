@@ -320,11 +320,15 @@ def test_both_runner_exposure_paths_are_controlled_before_stdout_or_file_write()
     compat_source = COMPAT_RUNNER_PATH.read_text(encoding="utf-8")
 
     assert final_source.index("control_local_private(") < final_source.index(
-        'println!("{rendered}")'
+        "write_reply(io::stdout()"
     )
+    # The call, with its comma; the helper's own definition reads `output_path:`.
     assert final_source.index("control_local_private(") < final_source.index(
-        "std::fs::write(output_path"
+        "write_reply_file(output_path,"
     )
+    # A failed write to --output leaves what is there: the path can name a file the
+    # runner did not create (a descriptor, or standard output holding the whole reply).
+    assert "set_len(" not in final_source
     assert 'args.verb != "export-results" || code == 0' in final_source
     assert "&& !controlled.blocked" in final_source
     assert "args.explicit_local_private_intent" in final_source

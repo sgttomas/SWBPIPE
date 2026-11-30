@@ -21,7 +21,8 @@ import { readerValidate } from "./resultReader";
 import { ResultsPanel } from "./ResultsPanel";
 import { SUPPORT_LOAD_COLUMNS, SUPPORT_ALONG_DIRECTION_KIND, SUPPORT_ALONG_MULTIPLE, buildSupportLoadSummaries } from "./supportLoadSummary";
 import { supportLoadCsv } from "./supportLoadSummaryCsv";
-import { SUPPORT_ALONG_NONE_TEXT, SupportLoadSummaryPanel } from "./SupportLoadSummaryPanel";
+import { SupportLoadSummaryPanel } from "./SupportLoadSummaryPanel";
+import { SUMMARY_STANDING_UNAVAILABLE } from "./summaryStanding";
 
 const saved: Array<{ text: string; fileName: string }> = [];
 vi.mock("../result-export/csvSave", () => ({
@@ -210,12 +211,16 @@ describe("support_reaction_along_direction_v1 in the webview", () => {
     expect(screen.getByTestId("support-load-along-load_case:case:skew")).toHaveTextContent(`case:skew: ${SUPPORT_ALONG_MULTIPLE}`);
   });
 
-  it("a withheld case lists no along value", () => {
-    const withheld: ResultOverlayStanding = { ...PASSING, eligible: false };
-    const summary = buildSupportLoadSummaries({ model: model(), result: source(), standing: withheld }).supports.find(item => item.supportId === "stop_B")!;
-    expect(summary.rows.every(row => row.standing === "withheld" && row.along === null && row.alongDetail === null)).toBe(true);
-    render(<SupportLoadSummaryPanel model={model()} result={source()} standing={withheld} focusSupportId="stop_B" />);
-    expect(screen.getByTestId("support-load-along-none")).toHaveTextContent(SUPPORT_ALONG_NONE_TEXT);
+  it("lists the along value of a case whose standing is unavailable, with that standing (REQ-019)", () => {
+    const unavailable: ResultOverlayStanding = { eligible: false, health: null };
+    const summary = buildSupportLoadSummaries({ model: model(), result: source(), standing: unavailable }).supports.find(item => item.supportId === "stop_B")!;
+    const skew = summary.rows.find(row => row.case.key === "load_case:case:skew")!;
+    expect(skew.standing.basis).toBe("unavailable");
+    expect(skew.along).not.toBeNull();
+    render(<SupportLoadSummaryPanel model={model()} result={source()} standing={unavailable} focusSupportId="stop_B" />);
+    expect(screen.getByTestId("support-load-along-load_case:case:skew")).toHaveTextContent("case:skew: 1276.86 N");
+    expect(screen.getByTestId("support-load-along-load_case:case:skew")).toHaveTextContent(SUMMARY_STANDING_UNAVAILABLE);
+    expect(screen.queryByTestId("support-load-along-none")).toBeNull();
   });
 
   it("the panel states the along reaction for a skewed support, and nothing for an axis-aligned one", () => {

@@ -391,7 +391,9 @@
           position: text("support-load-position"),
           table: Boolean(byTestId("support-load-table")),
           rows: rows.length,
-          rows_stated: [...rows].filter((row) => row.getAttribute("data-standing") === "admitted" || row.querySelector('[data-testid^="support-load-withheld-"]')?.textContent?.trim()).length,
+          // DEL-07-05 REQ-019: every row states its values with the numerical standing that applies to it.
+          rows_stated: [...rows].filter((row) => ["case_health", "result_standing", "unavailable"].includes(row.getAttribute("data-standing") ?? "")
+            && row.querySelector('[data-testid^="support-load-row-standing-"]')?.getAttribute("title")?.trim()).length,
           extreme_rows: panel.querySelectorAll('[data-testid="support-load-extreme-max"], [data-testid="support-load-extreme-min"]').length
         };
       })(),
@@ -767,10 +769,13 @@
   // an edit made meanwhile lands in that project and supersedes the create
   // (workspaceSession.ts createBlankProjectFrom). So the wait is for the create's
   // own status line and a tree whose project is no longer `previousId`.
+  const BLANK_NOT_CREATED = ["Blank create failed", "Not created: the model's hash could not be computed", "The create's reply could not be verified"];
   function blankInstalled(previousId) {
     return () => {
       const now = message();
-      if (now.startsWith("Blank create failed")) throw Object.assign(new Error(now), { hard: true });
+      // Every ending of New Blank that did not create it (PR 644, C): failed, refused for an empty hash, or a reply
+      // that could not be verified.
+      if (BLANK_NOT_CREATED.some((start) => now.startsWith(start))) throw Object.assign(new Error(now), { hard: true });
       if (!now.startsWith("Created blank local model document")) return null;
       const ids = [...new Set(projectRowIds())];
       return ids.length === 1 && ids[0] !== previousId ? ids[0] : null;
@@ -882,9 +887,12 @@
     }, 120000);
     const gate = { full_copy_offered: false };
     click("rule-check-load-demo");
+    // The panel keeps the pack an earlier result's run loaded, so Run can be enabled before this
+    // load lands, and is disabled while it is in flight. Run is pressed once the load says so.
     const run = await waitFor(`${label}: rule-check run enabled`, () => {
       const status = text("rule-check-run-status") ?? "";
       if (status.startsWith("RULE-CHECK-DEMO-LOAD-ERROR")) throw new Error(`${label}: ${status}`);
+      if (!status.startsWith("Loaded the bundled invented demonstration rule pack")) return null;
       const button = byTestId("rule-check-run");
       return button && !button.disabled ? button : null;
     }, 30000).catch((error) => { throw new Error(`${error.message}; status="${text("rule-check-run-status")}"`); });

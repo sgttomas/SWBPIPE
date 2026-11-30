@@ -190,6 +190,16 @@ test("a blank create that failed ends the wait at once with its message; one tha
   const started = Date.now();
   await assert.rejects(hooks.awaitBlankProject(previous, 3000), { message: /^Blank create failed: Error: PROJECT-STORE-UNAVAILABLE; message="Blank create failed/ });
   assert.ok(Date.now() - started < 1000);
+  // New Blank's other endings that did not create it (PR 644, C) end the wait at once too.
+  for (const ending of [
+    "Not created: the model's hash could not be computed, so nothing was written. Choose New Blank again.",
+    "The create's reply could not be verified: PROJECT-PERSISTENCE-RESPONSE-INTEGRITY: the reply's hashes do not match what was written. The store may hold this write, as the new blank project \"Untitled\" (project:blank-local-x); this window did not open it and kept the working model."
+  ]) {
+    const refused = load({ shown: { "local-project-message": ending }, projectRows: [previous] });
+    const at = Date.now();
+    await assert.rejects(refused.hooks.awaitBlankProject(previous, 3000), { message: new RegExp(`^${ending.slice(0, 40).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`) });
+    assert.ok(Date.now() - at < 1000);
+  }
   const superseded = load({ shown: { "local-project-message": "Opened model document exact_pressure_authoring_model.json." }, projectRows: [previous] });
   await assert.rejects(superseded.hooks.awaitBlankProject(previous, 150),
     { message: `timed out after 150 ms waiting for blank project in the tree in place of ${previous}; message="Opened model document exact_pressure_authoring_model.json."; tree projects=["${previous}"]` });
@@ -436,6 +446,40 @@ test("rule checks: with no full-copy gate, the demo pack is loaded, the run made
   assert.equal(observation.stress_ratio.rule_groups, 1);
   assert.equal(observation.stress_ratio.pinned_incomplete, 1);
   assert.deepEqual(w.sent, ["view.section.results"]);
+});
+
+// The exact route's run follows the demo's in one session: the panel keeps the demo's pack, so
+// Run is enabled before Load demo rule pack is pressed and is disabled while the load is in flight,
+// and a press of a disabled Run does nothing. The run is pressed once the load's status shows.
+test("rule checks: a pack kept from an earlier run does not let Run be pressed before the load lands", { timeout: 8000 }, async () => {
+  const w = gatedWindow({ onMenu: (commandId) => {
+    for (const [name, root] of w.sections) root.offsetParent = commandId === `view.section.${name}` ? {} : null;
+  } });
+  const solve = w.section("solve");
+  const results = w.section("results", false);
+  const rows = [{ getAttribute: (name) => ({ "data-part": "pinned", "data-status": "RULE_INPUTS_INCOMPLETE" })[name] ?? null }];
+  w.place(results, w.element("stress-ratio-panel"));
+  w.place(results, w.element("stress-ratio-table", { querySelectorAll: () => rows, querySelector: () => ({}) }));
+  w.place(results, w.element("stress-ratio-group", { value: "rule:demo_training_check", querySelectorAll: (selector) => (selector.includes("rule:") ? [{}] : []) }));
+  w.place(results, w.element("stress-ratio-mode", { getAttribute: (name) => (name === "data-mode" ? "ratio" : null) }));
+  const status = w.element("rule-check-run-status", { textContent: "No rule-check run for the current model and solved-result basis." });
+  const run = w.element("rule-check-run", { disabled: false });
+  w.place(solve, w.element("rule-check-run-panel"));
+  w.place(solve, status);
+  w.place(solve, run);
+  w.place(solve, w.element("rule-check-load-demo", { click: () => {
+    queueMicrotask(() => { run.disabled = true; });
+    setTimeout(() => { status.textContent = "Loaded the bundled invented demonstration rule pack."; run.disabled = false; }, 100);
+  } }));
+  let runs = 0;
+  run.click = () => {
+    if (run.disabled) return;
+    runs += 1;
+    setTimeout(() => w.place(solve, w.element("rule-check-aggregate-status", { textContent: "Aggregate statusINCOMPLETE — 0 check(s) failed; 2 check(s) blocked (RULE_INPUTS_INCOMPLETE)" })), 100);
+  };
+  const observation = await w.hooks.runRuleChecks("exact/rule-checks");
+  assert.equal(runs, 1);
+  assert.match(observation.aggregate, /RULE_INPUTS_INCOMPLETE/);
 });
 
 // A regressed rule check that offers a full-copy gate again fails the step at once, with what the

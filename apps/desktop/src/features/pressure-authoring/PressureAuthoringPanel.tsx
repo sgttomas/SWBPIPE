@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
+import { useHandOver } from "../workspace/handOvers";
 import { clone, makeRichIntent, parseQuantities, QueueFeedback, QuantityField, record, requireText, setMember, TextField, useRichQueue, type DraftRecord, type RichFormProps } from "../rich-authoring/formSupport";
 import { setShearModelIntent, type Canonicalize } from "../model-settings/modelSettingsIntents";
 import { canonicalJsonString } from "../../services/hashService";
@@ -192,6 +193,7 @@ export function PressureAuthoringPanel(props: RichFormProps & { loadCaseId?: str
     return () => { live.current = false; };
   }, []);
   const batchPending = useRef(false);
+  const handOver = useHandOver();
   const [batchBusy, setBatchBusy] = useState(false);
   const epochOf = (current: typeof props) => current.getPreparationEpoch?.() ?? current.preparationEpoch;
   const [profile, setProfile] = useState("");
@@ -218,23 +220,27 @@ export function PressureAuthoringPanel(props: RichFormProps & { loadCaseId?: str
     setBatchBusy(true);
     state.setError("");
     state.setNotice("");
-    try {
-      if (props.queuedIntents?.some(i => i.change.field_path === "pressure_profile" || i.change.field_path === "model_settings.shear_model"))
-        throw new Error("Review or remove the pending pressure profile or shear deformation change before queuing another.");
-      const batch = await shearChangeAndActivationBatch(captured.model, shearModel);
-      if (!live.current) return;
-      const now = latest.current;
-      if (epochOf(now) !== capturedEpoch || now.model !== captured.model || now.queuedIntents !== captured.queuedIntents || now.operationBusy || !now.onQueueBatch)
-        throw new Error("The model or pending changes changed. Review this choice and queue it again.");
-      const registered = await now.onQueueBatch(batch);
-      if (live.current && registered === true)
-        setBatchNotice("Shear deformation change and pressure profile queued for validation and review.");
-    } catch (e) {
-      if (live.current) state.setError(e instanceof Error ? e.message : String(e));
-    } finally {
-      batchPending.current = false;
-      if (live.current) setBatchBusy(false);
-    }
+    // Rule 2 (`useHandOver`): from the press until the batch is in the review queue, or refused.
+    return handOver(async (attempt) => {
+      try {
+        if (props.queuedIntents?.some(i => i.change.field_path === "pressure_profile" || i.change.field_path === "model_settings.shear_model"))
+          throw new Error("Review or remove the pending pressure profile or shear deformation change before queuing another.");
+        const batch = await shearChangeAndActivationBatch(captured.model, shearModel);
+        const why = attempt.stands();
+        if (why) { attempt.notQueued(why); return; }
+        const now = latest.current;
+        if (epochOf(now) !== capturedEpoch || now.model !== captured.model || now.queuedIntents !== captured.queuedIntents || now.operationBusy || !now.onQueueBatch)
+          throw new Error("The model or pending changes changed. Review this choice and queue it again.");
+        const registered = await attempt.within(() => now.onQueueBatch!(batch));
+        if (live.current && registered === true)
+          setBatchNotice("Shear deformation change and pressure profile queued for validation and review.");
+      } catch (e) {
+        attempt.notQueued(e instanceof Error ? e.message : String(e), state.setError);
+      } finally {
+        batchPending.current = false;
+        if (live.current) setBatchBusy(false);
+      }
+    });
   }
   const profileReasonId = useId();
   const missingAllowance = props.model.pipe_segments.some(pipe => !Object.hasOwn(pipe.section, "corrosion_allowance"));

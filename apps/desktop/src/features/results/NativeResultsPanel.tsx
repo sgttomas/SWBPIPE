@@ -28,9 +28,11 @@ import { canSurfaceRevealNow } from "../workspace/surfaceReveal";
 import { useDisplayQuantityResolver, type DisplaySourceQuantity } from "../display-units";
 import { ResultQualifications } from "./ResultQualifications";
 import { knownSemanticNotices, PREVIEW_ALONG_DIRECTION_KIND, resultRowLabel } from "./knownSemanticLimitations";
-import { BOUNDARY_SENTENCE, NUMERICAL_HEALTH_STATE_TEXT } from "./numericalHealthText";
+import { BOUNDARY_SENTENCE } from "./numericalHealthText";
 import { nativeSupportStates, numericalHealthLead, ordinarySolveLead, recoveredCaseIds } from "./integrityStatus";
+import { rowHealthCell, rowStandingWords } from "./summaryStanding";
 import { gatedState, numericalHealthView, parseNumericalHealth, rowHealthState, type NumericalHealthLocation, type NumericalHealthView } from "./numericalHealth";
+import { testCaseMarks, withTestCaseMark } from "./hydrostaticTestMark";
 import { ALL_CASES, isNavigatorExcludedTarget, navigatorKeyStep, rowCaseLabel, stepIndex, type NavigatorAxis, type NavigatorCase } from "./resultsNavigator";
 import type { ResultSortOrder } from "./resultSort";
 import { BreakableRef, ResultExactValueNote, ResultStandingDisclosure, ResultValueReadout, storedValueText } from "./resultTableParts";
@@ -113,7 +115,7 @@ function labelsOf(rows: readonly DetailRow[], outcomes: readonly RowSemanticsOut
  * none for a solve. */
 function standaloneNativeHealth(custody: NativeCustody, documentStatus: unknown): NumericalHealthView | null {
   const standing = custody.historicalStanding;
-  return standing ? numericalHealthView(parseNumericalHealth(custody.summary.header.numerical_health), { eligible: standing.eligible, verdictHold: false, supportStates: nativeSupportStates(custody.summary.header.support_confirmations, custody.supportConfirmations), recoveredCases: recoveredCaseIds({ contract_evidence: custody.summary.header.envelope?.contract_evidence }), documentStatus }) : null;
+  return standing ? numericalHealthView(parseNumericalHealth(custody.summary.header.numerical_health), { eligible: standing.eligible, verdictHold: false, supportStates: nativeSupportStates(custody.summary.header.support_confirmations, custody.supportConfirmations), recoveredCases: recoveredCaseIds({ contract_evidence: custody.summary.header.envelope?.contract_evidence }), documentStatus, findings: standing.findings }) : null;
 }
 
 /** A row read under a table other than the handle's (RT-A4 §10.4): refused, never read. */
@@ -196,6 +198,8 @@ export function NativeResultsPanel({
   // Issue 588: the page, kind filter and navigator entity are held with this view's identity (the
   // run's stored identity, else this handle's job id), never the run id distinct runs share.
   const viewKey = resultViewIdentity(result, runIdentityKey)!;
+  // DEL-05-01 REQ-014: the result's own marks of its hydrostatic test cases.
+  const testMarks = useMemo(() => testCaseMarks(result.contract_evidence), [result]);
   const [filterText, setFilterText] = useState("");
   const [selectionOnly, setSelectionOnly] = useState(false);
   const [frameFilter, setFrameFilter] = useState<string>(ALL_FRAMES);
@@ -211,12 +215,12 @@ export function NativeResultsPanel({
     return { viewKey, index: typeof next === "function" ? next(index) : next };
   });
   const [appliedRequest, setAppliedRequest] = useState<number | null>(null);
-  const [requestedKind, setKindFilter] = useState<{ viewKey: string; kind: string; withheld: Readonly<Record<string, string>> } | null>(null);
+  const [requestedKind, setKindFilter] = useState<{ viewKey: string; kind: string; standings: Readonly<Record<string, string>> } | null>(null);
   const kindFilter = requestedKind && requestedKind.viewKey === viewKey ? requestedKind : null;
   // A request is admitted for the view it names, never by the shared run id.
   if (viewRequest && viewRequest.serial !== appliedRequest && viewRequest.viewKey === viewKey) {
     setAppliedRequest(viewRequest.serial);
-    setKindFilter({ viewKey, kind: viewRequest.kind, withheld: viewRequest.withheld });
+    setKindFilter({ viewKey, kind: viewRequest.kind, standings: viewRequest.standings });
     setFilterText("");
     setFamilyFilter("all");
     setCaseFilter(ALL_CASES);
@@ -302,7 +306,7 @@ export function NativeResultsPanel({
           const state = rowHealthState(health, item);
           rows.push({
             id: item.id, category: chunkLabels.category(item), label: (labelSource && resultRowLabel(item, labelSource as never, recordedTableRead)) || "",
-            health: state ? NUMERICAL_HEALTH_STATE_TEXT[state] : "", withheld: kindFilter?.withheld[item.id] ?? "",
+            health: rowHealthCell(state, kindFilter?.standings[item.id]), standing: kindFilter?.standings[item.id] ?? "",
             componentBody: item.component_body ? `reference section of component body ${item.component_body.component_ref}` : "",
             entity: item.entity_ref, caseLabel: rowCaseLabel(item), location: item.metadata?.location ?? "summary", frame: frameLabel(resultFrame(item)), quantity,
             display: await displayResolver.resolve(quantity)
@@ -653,9 +657,9 @@ export function NativeResultsPanel({
                     onClick={() => onSelectResult(item.id)}
                     onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); onSelectResult(item.id); } }}
                     tabIndex={0}>
-                    <td className="result-id-cell"><BreakableRef text={item.id} /><small> {labels.category(item)}</small>{labelSource && resultRowLabel(item, labelSource as never, recordedTableRead) ? <small data-testid={`result-row-label-${item.id}`}> {resultRowLabel(item, labelSource as never, recordedTableRead)}</small> : null}<RowHealthBadge health={health} item={item} />{kindFilter?.withheld[item.id] ? <small data-testid={`result-row-withheld-${item.id}`}> {kindFilter.withheld[item.id]}</small> : null}{item.component_body ? <small data-testid={`result-row-component-body-${item.id}`}> reference section of component body {item.component_body.component_ref}</small> : null}</td>
+                    <td className="result-id-cell"><BreakableRef text={item.id} /><small> {labels.category(item)}</small>{labelSource && resultRowLabel(item, labelSource as never, recordedTableRead) ? <small data-testid={`result-row-label-${item.id}`}> {resultRowLabel(item, labelSource as never, recordedTableRead)}</small> : null}<RowHealthBadge health={health} item={item} />{rowStandingWords(kindFilter?.standings[item.id], rowHealthState(health, item)) ? <small data-testid={`result-row-standing-${item.id}`}> {kindFilter!.standings[item.id]}</small> : null}{item.component_body ? <small data-testid={`result-row-component-body-${item.id}`}> reference section of component body {item.component_body.component_ref}</small> : null}</td>
                     <td className="result-entity-cell"><BreakableRef text={item.entity_ref} /></td>
-                    <td className="result-case-cell" data-testid={`result-row-case-${item.id}`}><BreakableRef text={rowCaseLabel(item)} colons={false} /></td>
+                    <td className="result-case-cell" data-testid={`result-row-case-${item.id}`}><BreakableRef text={withTestCaseMark(rowCaseLabel(item), testMarks, item.basis_ref)} colons={false} /></td>
                     <td>{item.metadata?.location ?? "summary"}</td>
                     <td data-testid={`result-row-frame-${item.id}`}>{frameLabel(resultFrame(item))}</td>
                     <td className="result-value-cell" data-testid={`result-row-value-${item.id}`}><ResultValueReadout quantity={{ value: item.value, unit: item.unit, dimension_id: labels.dimension(item) ?? "unknown" }} /></td>

@@ -5,8 +5,7 @@ blank project and solve it (release target exit criterion 7). It enters the fixt
 committed, [`reference_system.json`](reference_system.json) (model document 0.9.0), whose
 system is stated in [`SPECIFICATION.md`](SPECIFICATION.md). Where the fixture and the
 specification differ, the fixture is what this sheet enters; §5 lists the families the
-specification holds and the fixture does not yet. Two members of the fixture the desktop
-cannot enter today, RS-HYD's test condition and contents selection, are differences (§4).
+specification holds and the fixture does not yet.
 
 Every value is the fixture's own invented data. Every duration is an estimate, not a
 measurement; the measured time comes from a person's timed entry (DEL-07-02, DEL-07-06). No
@@ -518,8 +517,11 @@ state**, Apply, per case.
 - **RS-HYD.** **Copy analysis state from case** RS-SUS, **Replace this draft's analysis state
   with the copy**: RS-SUS's element and support states are RS-HYD's (spec §8.3), and the
   copied RS-SUS load sources name primitives RS-HYD does not hold. Factor 1, **Add every
-  primitive of this case**. The test condition and the contents selection are not entered
-  (§4).
+  primitive of this case**. Then **Hydrostatic test**: tick **Hydrostatic test case**, choose
+  **Springs and constant-effort supports held**, **Check and queue test condition**, and apply
+  it. Then **Conditions**: **Test contents density from condition** `RS-HYD-TEST`, **Check and
+  queue test contents**, and apply it. The test comes first: the engine admits the contents use
+  only on a test case.
 
 ### Step combinations
 
@@ -552,10 +554,7 @@ no maintained test solves the model entered through the desktop.
 ## 4. Differences from the fixture
 
 The steps give the fixture's identities, numbers, units, provenance and sources, with these
-differences. Two of them leave fixture content out of the entered model, because the desktop
-cannot enter it today: RS-HYD's `test_condition` and `condition_use`, without which the
-entered RS-HYD is not the fixture's hydrotest (it solves with the operating contents and with
-no support held). The others are neither in criterion 6's identity set nor a numerical value:
+differences. None of them is in criterion 6's identity set or a numerical value:
 
 - **Project.** The project's id, name and description are the blank's
   (`project:blank-local-…`, `Blank Local Load/reference Model …`), not `project:RS` and the
@@ -581,16 +580,6 @@ no support held). The others are neither in criterion 6's identity set nor a num
   reference reads `none`; the fixture's reads `none (authored directly in the connector basis)`.
 - **Combination terms.** Each subtraction combination carries `terms: []`, which the fixture
   omits; an empty list means no terms.
-- **Test condition.** The desktop offers no input for a load case's test condition, so the
-  entered RS-HYD carries none. The fixture's RS-HYD carries
-  `{"held_supports": "springs_and_constant_effort", "kind": "hydrostatic"}`: it holds RS-VS1,
-  RS-VS2 and RS-CE1 (specification §8.3).
-- **Condition use.** On a document with a pressure contract the load manager's Conditions
-  control is refused by name (`LOAD_CASE_CONDITION_USE_EXACT_UNSUPPORTED`) and offers no input,
-  so the entered RS-HYD carries no condition use. The fixture's RS-HYD carries
-  `{"contents_density": "RS-HYD-TEST"}`, the test contents. With neither member, the entered
-  RS-HYD solves as an ordinary case at the test pressure with the sections' contents, its
-  springs and constant-effort support acting; it is not the fixture's hydrotest.
 - **Self-weight hash.** Each self-weight primitive's provenance records the hash of the model
   it was generated from, which is not the fixture generator's capture model.
 - **Order.** Records are created in step order, so collections and per-member lists are in a
@@ -622,7 +611,7 @@ or toggle; a unit is an entry where the person sets it. A **press** is one press
 or tab the steps name other than queue, validate and apply, and each key the steps name for
 a purpose other than committing an entry: Add …, Fill …, Replace …, Mark …, Generate …, Enter
 in a Support cell to add a row, F2 to open a grid cell's editor, Start task, Cancel, the inspector's Task and Properties tabs, Blank
-load/reference model, Create, New combination, the openers Analysis settings, Create explicit E/nu material, Condition sets, New condition set, Pressure, Reference state and More, and Run
+load/reference model, Create, New combination, the openers Analysis settings, Create explicit E/nu material, Condition sets, New condition set, Pressure, Hydrostatic test, Conditions, Reference state and More, and Run
 mechanics preview. A **cycle** is one Apply or one Apply
 entire batch. Moving between stages and pages is not counted.
 
@@ -631,7 +620,7 @@ entry and every press at about 5.5 s, the rates of the earlier estimate of this 
 practised person pasting ⟨P⟩ and ⟨S5⟩). Each step's time is rounded to the nearest quarter
 minute, halves up. Step solve's press is entry; the solve itself is given a waiting allowance
 of 2 minutes, for the solve to run and its key results to show, which is waiting, not entry.
-The estimate does not count moving between stages and pages, the 40 cycles or waiting for a
+The estimate does not count moving between stages and pages, the 42 cycles or waiting for a
 batch's validation. It is not a measurement. A timed entry records the entry time and the
 solve waiting time separately; their sum is stated beside the 30-minute aim.
 
@@ -654,18 +643,18 @@ solve waiting time separately; their sum is stated beside the 30-minute aim.
 | weight | 43 | 5 | 5 | 48 × 5.5 s = 264 s | 4.5 |
 | regions | 95 | 14 | 5 | 109 × 5.5 s = 599.5 s | 10 |
 | elongation | 7 | 0 | 1 | 7 × 5.5 s = 38.5 s | 0.75 |
-| states | 120 | 26 | 5 | 146 × 5.5 s = 803 s | 13.5 |
+| states | 123 | 28 | 7 | 151 × 5.5 s = 830.5 s | 13.75 |
 | combinations | 9 | 3 | 2 | 12 × 5.5 s = 66 s | 1 |
 | solve | 0 | 1 | 0 | 1 × 5.5 s = 5.5 s entry; 2 min solve waiting | 0 entry + 2 waiting |
-| **Total** | **757** | **129** | **40** | | **about 79 entry + 2 waiting = about 81** |
+| **Total** | **760** | **131** | **42** | | **about 80 entry + 2 waiting = about 82** |
 
-Two subtotals, both estimates: **entry** about 79 minutes (the grid cells, form entries and
+Two subtotals, both estimates: **entry** about 80 minutes (the grid cells, form entries and
 presses, each step rounded), and **solve waiting** 2 minutes (an allowance, not entry). Their
-sum is about 81 minutes.
+sum is about 82 minutes.
 
-Unrounded, by direct arithmetic, the entry is 213 × 8/98 min + (544 form entries + 129
-presses) × 5.5/60 min = 17.388 + 61.692 = 79.08 minutes, and with the 2 minutes of solve
-waiting the sum is 81.08 minutes.
+Unrounded, by direct arithmetic, the entry is 213 × 8/98 min + (547 form entries + 131
+presses) × 5.5/60 min = 17.388 + 62.150 = 79.54 minutes, and with the 2 minutes of solve
+waiting the sum is 81.54 minutes.
 
 How the larger counts arise:
 
@@ -719,23 +708,26 @@ How the larger counts arise:
   test pressure on its five regions. The presses are Pressure once per case, Add pressure
   region five times and Replace once per copy.
 - **elongation, 7 entries.** The project's selection, the switch and the five case boxes.
-- **states, 120 entries and 26 presses.** RS-SUS 19: its selection, a typed element row of 6
+- **states, 123 entries and 28 presses.** RS-SUS 19: its selection, a typed element row of 6
   fields, the element fill's two choices, one RS-P180 edit and 9 shared entries (contract,
   reference, the typed support state's two fields, the support fill's two choices, factor,
   history, provenance). RS-OPE 20: its selection, the copy's source, 11 element fields, two
   fill choices, four RS-P180 edits and the factor. RS-SAM 11: its selection, the copy's
   source, the factor and two motions of four fields. RS-OPE-REF 67: its selection, the copy's
   source, 8 element fields, two fill choices, four RS-P180 edits, the analysis-basis reason and
-  provenance on 25 rows and the factor. RS-HYD 3: its selection, the copy's source and the
-  factor. The presses: for RS-SUS, Add element state, Fill element states, Add support state,
+  provenance on 25 rows and the factor. RS-HYD 6: its selection, the copy's source, the
+  factor, the Hydrostatic test case box, the held-supports choice and the test contents' condition
+  key. The case stays chosen across its two applies, so it is not chosen again. The presses: for RS-SUS, Add element state, Fill element states, Add support state,
   Fill support states and Add every primitive; for RS-OPE and for RS-OPE-REF, Replace, Mark
   element_states absent, Add element state, Fill element states and Add every primitive; for
-  RS-SAM, Replace, Add every primitive and Add boundary motion twice; for RS-HYD, Replace and
-  Add every primitive; and Reference state once per case.
+  RS-SAM, Replace, Add every primitive and Add boundary motion twice; for RS-HYD, Replace, Add
+  every primitive and the openers Hydrostatic test and Conditions; and Reference state once per
+  case. RS-HYD's test condition and its test contents are each applied on their own, two of the
+  step's 7 cycles.
 - **combinations, 9 entries and 3 presses.** The first: ID, label, basis, minuend, subtrahend,
   provenance; the second: ID, label, minuend. The presses are New combination twice and More
   once.
 
-The estimate of about 81 minutes (79 entry and 2 solve waiting) is about 2.7 times the
-30-minute aim. The four largest steps are rows (21), states (13.5), regions (10) and
+The estimate of about 82 minutes (80 entry and 2 solve waiting) is about 2.7 times the
+30-minute aim. The four largest steps are rows (21), states (13.75), regions (10) and
 material (6).

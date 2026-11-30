@@ -9,13 +9,15 @@ import {
   SUPPORT_LOAD_NO_RESULT,
   SUPPORT_LOAD_NO_SUPPORTS,
   SUPPORT_LOAD_NOT_SOLVED,
-  SUPPORT_LOAD_WITHHELD_NO_HEALTH,
-  SUPPORT_LOAD_WITHHELD_NO_STATE,
-  SUPPORT_LOAD_WITHHELD_NOT_ELIGIBLE,
   buildSupportLoadSummaries,
-  supportLoadWithheldStateText,
   type SupportLoadSummary
 } from "./supportLoadSummary";
+import {
+  SUMMARY_COMBINATION_NOT_ASSESSED,
+  SUMMARY_NO_CASE_PASSED,
+  SUMMARY_STANDING_UNAVAILABLE,
+  summarySomeCasesNotPassedText
+} from "./summaryStanding";
 
 // A2, the per-support load summary. All
 // data are invented (`resultOverlayFixtures`) or the bundled invented reference.
@@ -64,7 +66,7 @@ function extreme(summary: SupportLoadSummary, column: string) {
 }
 
 /** A standing with explicit case and combination states (the overlays' input). */
-function standingWith(cases: Record<string, "checks_passed" | "sensitive">, combinations: Record<string, "checks_passed" | "sensitive" | null>, eligible = true): ResultOverlayStanding {
+function standingWith(cases: Record<string, "checks_passed" | "sensitive" | "quality_unresolved">, combinations: Record<string, "checks_passed" | "sensitive" | "quality_unresolved" | null>, eligible = true): ResultOverlayStanding {
   const parsed = parseNumericalHealth({
     route: "generic",
     verdict_only: false,
@@ -86,7 +88,8 @@ describe("support load summary: rows and extremes", () => {
     expect(summary.rows.map((item) => item.case.label)).toEqual(["Invented one (load:L-1)", "Invented two (load:L-2)", "Sum (combination:C-1)"]);
     expect(summary.nodeId).toBe("node:A");
     expect(summary.signConvention).toMatch(/^support-on-pipe/);
-    expect(summary.rows.every((item) => item.standing === "admitted" && item.reactionAbsence === null && item.inExtremes)).toBe(true);
+    expect(summary.rows.every((item) => item.standing.checksPassed && item.reactionAbsence === null && item.inExtremes)).toBe(true);
+    expect(summary.rows[0].standing).toEqual({ basis: "case_health", state: "checks_passed", checksPassed: true, text: "Numerical health: solver checks found no problem", short: "solver checks found no problem" });
   });
 
   it("keeps stored values, units and row ids; resultants are the emitted magnitude rows", () => {
@@ -140,45 +143,79 @@ describe("support load summary: rows and extremes", () => {
   });
 });
 
-describe("support load summary: standing, withheld and absent rows", () => {
+describe("support load summary: each value with its standing (REQ-019) and absent rows", () => {
   const rows = [
     ...caseRows("support:S-A", "node:A", L1, { F: [1, 2, 3], M: [0, 0, 0], u: [0, 0, 0] }),
     ...caseRows("support:S-A", "node:A", L2, { F: [100, 200, 300], M: [9, 9, 9], u: [5, 5, 5] }),
     ...caseRows("support:S-A", "node:A", C1, { F: [101, 202, 303], M: [9, 9, 9] })
   ];
 
-  it("withholds a case the standing does not admit: no values, a reason, out of the extremes", () => {
-    const summary = summaryFor(rows, standingWith({ "load:L-1": "checks_passed", "load:L-2": "sensitive" }, { "combination:C-1": "sensitive" }));
+  it("shows every case with its values and its standing, and gives the checks-passed value beside a governing value that is not", () => {
+    const summaries = buildSupportLoadSummaries({ model: model(), result: overlayResult(rows), standing: standingWith({ "load:L-1": "checks_passed", "load:L-2": "sensitive" }, { "combination:C-1": "sensitive" }) });
+    const summary = summaries.supports.find((item) => item.supportId === "support:S-A")!;
     const [first, second, third] = summary.rows;
-    expect(first.standing).toBe("admitted");
-    expect(second).toMatchObject({ standing: "withheld", withheldReason: supportLoadWithheldStateText("sensitive"), values: {}, inExtremes: false });
-    expect(third).toMatchObject({ standing: "withheld", values: {} });
-    expect(extreme(summary, "Fx").max).toMatchObject({ value: 1, caseKey: "load_case:load:L-1" });
-    expect(extreme(summary, "ux").max).toMatchObject({ value: 0 });
-    expect(summary.exclusions).toEqual({ withheld: 2, envelope: 0, empty: 0 });
-    expect(summary.extremeRowCount).toBe(1);
+    expect(first.standing).toMatchObject({ basis: "case_health", state: "checks_passed", checksPassed: true });
+    expect(second.standing).toEqual({ basis: "case_health", state: "sensitive", checksPassed: false, text: "Numerical health: sensitive", short: "sensitive" });
+    expect(second).toMatchObject({ values: { Fx: { value: 100, unit: "N" } }, inExtremes: true });
+    expect(third).toMatchObject({ standing: { state: "sensitive" }, values: { Fx: { value: 101 } }, inExtremes: true });
+    // The governing maximum is the combination's (sensitive); beside it, the largest over L-1 alone.
+    expect(extreme(summary, "Fx").max).toMatchObject({ value: 101, caseKey: "combination:combination:C-1", standing: { state: "sensitive" } });
+    expect(extreme(summary, "Fx").checksPassed).toMatchObject({ max: { value: 1, caseKey: "load_case:load:L-1" }, min: { value: 1, caseKey: "load_case:load:L-1" } });
+    expect(extreme(summary, "Fx").min).toMatchObject({ value: 1, standing: { checksPassed: true } });
+    expect(extreme(summary, "ux").max).toMatchObject({ value: 5, caseKey: "load_case:load:L-2" });
+    expect(extreme(summary, "ux").checksPassed?.max).toMatchObject({ value: 0 });
+    expect(summary.exclusions).toEqual({ envelope: 0, empty: 0 });
+    expect(summary.extremeRowCount).toBe(3);
+    expect(summaries.standingLine).toBe(summarySomeCasesNotPassedText(2, 3));
   });
 
-  it("admits a combination only with its own checks-passed state", () => {
-    const admitted = summaryFor(rows, standingWith({ "load:L-1": "checks_passed", "load:L-2": "checks_passed" }, { "combination:C-1": "checks_passed" }));
-    expect(admitted.rows[2].standing).toBe("admitted");
+  it("gives a combination its own state, and not assessed where the health gives none", () => {
+    const passed = summaryFor(rows, standingWith({ "load:L-1": "checks_passed", "load:L-2": "checks_passed" }, { "combination:C-1": "checks_passed" }));
+    expect(passed.rows[2].standing.checksPassed).toBe(true);
+    expect(passed.extremes.every((item) => item.checksPassed === null || item.max === null || item.max.standing.checksPassed)).toBe(true);
     const noState = summaryFor(rows, standingWith({ "load:L-1": "checks_passed", "load:L-2": "checks_passed" }, { "combination:C-1": null }));
-    expect(noState.rows[2]).toMatchObject({ standing: "withheld", withheldReason: SUPPORT_LOAD_WITHHELD_NO_STATE });
+    expect(noState.rows[2]).toMatchObject({ standing: { state: "not_assessed", checksPassed: false, text: SUMMARY_COMBINATION_NOT_ASSESSED }, values: { Fx: { value: 101 } } });
   });
 
-  it("withholds every row when the result is not eligible or has no health view", () => {
-    const ineligible = summaryFor(rows, healthStanding({ eligible: false }));
-    expect(ineligible.rows.every((item) => item.standing === "withheld" && item.withheldReason === SUPPORT_LOAD_WITHHELD_NOT_ELIGIBLE)).toBe(true);
-    expect(ineligible.extremes.every((item) => item.max === null && item.min === null)).toBe(true);
-    const noHealth = summaryFor(rows, { eligible: true, health: null });
-    expect(noHealth.rows.every((item) => item.withheldReason === SUPPORT_LOAD_WITHHELD_NO_HEALTH)).toBe(true);
-    const noStanding = summaryFor(rows, null);
-    expect(noStanding.rows.every((item) => item.standing === "withheld")).toBe(true);
+  it("where no case is checks passed, shows every value with its standing, no second value, and one line that says so", () => {
+    const summaries = buildSupportLoadSummaries({ model: model(), result: overlayResult(rows), standing: standingWith({ "load:L-1": "quality_unresolved", "load:L-2": "quality_unresolved" }, { "combination:C-1": "quality_unresolved" }, false) });
+    const summary = summaries.supports.find((item) => item.supportId === "support:S-A")!;
+    expect(summary.rows.every((item) => item.standing.state === "quality_unresolved" && item.inExtremes)).toBe(true);
+    expect(extreme(summary, "Fz").max).toMatchObject({ value: 303, standing: { text: "Numerical health: quality unresolved" } });
+    expect(summary.extremes.every((item) => item.checksPassed === null)).toBe(true);
+    expect(summaries.standingLine).toBe(SUMMARY_NO_CASE_PASSED);
   });
 
-  it("admits the pressure-source route at eligible standing (no row badges there)", () => {
-    const summary = summaryFor(rows, healthStanding({ eligible: true, route: "pressure_source", states: { "load:L-1": "sensitive", "load:L-2": "sensitive" } }));
-    expect(summary.rows.map((item) => item.standing)).toEqual(["admitted", "admitted", "admitted"]);
+  it("states each case's own state on the ordinary route whatever the result's eligibility, and no line where each is checks passed", () => {
+    const summaries = buildSupportLoadSummaries({ model: model(), result: overlayResult(rows), standing: healthStanding({ eligible: false }) });
+    const summary = summaries.supports.find((item) => item.supportId === "support:S-A")!;
+    expect(summary.rows.slice(0, 2).every((item) => item.standing.checksPassed)).toBe(true);
+    expect(extreme(summary, "Fx").max).toMatchObject({ value: 101 });
+    expect(summaries.standingLine).toBe(summarySomeCasesNotPassedText(1, 3));
+  });
+
+  it("with no health view, shows the values with the standing unavailable (historical)", () => {
+    for (const standing of [{ eligible: true, health: null }, null] as const) {
+      const summaries = buildSupportLoadSummaries({ model: model(), result: overlayResult(rows), standing });
+      const summary = summaries.supports.find((item) => item.supportId === "support:S-A")!;
+      expect(summary.rows.every((item) => item.standing.basis === "unavailable" && item.standing.text === SUMMARY_STANDING_UNAVAILABLE && item.inExtremes)).toBe(true);
+      expect(extreme(summary, "Fx").max).toMatchObject({ value: 101, standing: { basis: "unavailable" } });
+      expect(extreme(summary, "Fx").checksPassed).toBeNull();
+      expect(summaries.standingLine).toBe(SUMMARY_STANDING_UNAVAILABLE);
+    }
+  });
+
+  it("on the pressure-source route states the result's standing and findings, not a case's health", () => {
+    const eligible = summaryFor(rows, healthStanding({ eligible: true, route: "pressure_source", states: { "load:L-1": "sensitive", "load:L-2": "sensitive" } }));
+    // No case is held as the producer's recovery here, so none is said to be.
+    expect(eligible.rows.map((item) => item.standing.text)).toEqual(["Result standing: numerically eligible.", "Result standing: numerically eligible.", "Result standing: numerically eligible."]);
+    const parsed = parseNumericalHealth({ route: "pressure_source", verdict_only: false, cases: [], combinations: [] });
+    const notEligible: ResultOverlayStanding = { eligible: false, health: numericalHealthView(parsed, { eligible: false, verdictHold: false, findings: ["INVENTED_FINDING"] }) };
+    const summaries = buildSupportLoadSummaries({ model: model(), result: overlayResult(rows), standing: notEligible });
+    const summary = summaries.supports.find((item) => item.supportId === "support:S-A")!;
+    expect(summary.rows[1].standing).toEqual({ basis: "result_standing", state: null, checksPassed: false, text: "Result standing: not numerically eligible (INVENTED_FINDING).", short: "result not numerically eligible" });
+    expect(extreme(summary, "Fx").checksPassed).toBeNull();
+    expect(summaries.standingLine).toBe("Result standing: not numerically eligible (INVENTED_FINDING). Every value here carries this standing.");
   });
 
   it("says when the solver withheld a support's attribution, and keeps its node's movements", () => {
@@ -212,10 +249,11 @@ describe("support load summary: standing, withheld and absent rows", () => {
     }));
     const summary = summaryFor([...rows, ...envelope]);
     const last = summary.rows[summary.rows.length - 1];
-    expect(last).toMatchObject({ case: { label: "Range (combination:ENV)", envelope: true }, standing: "withheld" });
+    expect(last).toMatchObject({ case: { label: "Range (combination:ENV)", envelope: true }, standing: { state: "not_assessed" }, inExtremes: false });
+    expect(last.values.Fx?.value).toBe(999);
     const admitted = summaryFor([...rows, ...envelope], standingWith({ "load:L-1": "checks_passed", "load:L-2": "checks_passed" }, { "combination:C-1": "checks_passed", "combination:ENV": "checks_passed" }));
     const env = admitted.rows.find((item) => item.case.envelope)!;
-    expect(env).toMatchObject({ standing: "admitted", inExtremes: false });
+    expect(env).toMatchObject({ standing: { checksPassed: true }, inExtremes: false });
     expect(env.values.Fx?.value).toBe(999);
     expect(env.values.F?.value).toBe(999);
     expect(extreme(admitted, "Fx").max?.value).toBe(101);

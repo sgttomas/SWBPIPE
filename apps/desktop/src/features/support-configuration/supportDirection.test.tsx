@@ -143,7 +143,7 @@ describe("support creation with a direction", () => {
     enter("Direction x", "3"); enter("Direction y", "4"); enter("Direction z", "0");
     fireEvent.click(screen.getByText("Queue support creation"));
     const finding = await screen.findByTestId(`support-direction-engine-diagnostic-${code}`);
-    expect(finding).toHaveTextContent(`Refused: ${code}`);
+    expect(finding).toHaveTextContent(`blocking: ${code}`);
     expect(finding).toHaveAttribute("data-severity", "blocking");
     expect(screen.getByTestId("support-direction-engine-error")).toHaveTextContent("refused by the operation engine; nothing was queued");
     expect(queue).not.toHaveBeenCalled();

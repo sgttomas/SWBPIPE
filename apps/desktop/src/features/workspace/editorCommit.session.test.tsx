@@ -885,7 +885,7 @@ describe("supersession: a commit started on one model never lands on another", (
     await waitFor(() => expect(result.current.project.projectBusy).toBe(false));
     return { result, projectId: result.current.model.model!.project.id };
   }
-  it.each([["the builder's await"], ["validation"], ["application"]])("a project opened during %s refuses the commit; nothing of it reaches the opened project", async (at) => {
+  it.each([["the builder's await"], ["validation"]])("a project opened during %s refuses the commit; nothing of it reaches the opened project", async (at) => {
     const { result, projectId } = await savedSession();
     let release!: () => void, arrived!: Promise<void>;
     let commit: (input: GridInput) => Promise<unknown>;
@@ -910,6 +910,25 @@ describe("supersession: a commit started on one model never lands on another", (
     expect(refused(await run(() => pending as Promise<EditorCommitResult>)).reason).toContain("changed while this edit was checked");
     expect(snapshot(result)).toEqual(reopened);
     expect(result.current.model.model!.nodes[2].position.y).toBe(2);
+  });
+  // Round four, A: every function that publishes a model after an await holds the one account. Once the commit is being
+  // applied (`applyAndPublishEditorBatch`), it is work in hand: an open is refused at once and says why, and the commit
+  // lands on the model it was checked on. (Before round four the open went ahead and the commit was refused.)
+  it("a project opened during application is refused and says why; the commit lands on the model it was checked on", async () => {
+    const { result, projectId } = await savedSession();
+    const { release, arrived } = hold("applyOperationBatch");
+    const commit = bindCommit(result, gridCell);
+    let pending: Promise<unknown> = Promise.resolve();
+    act(() => { pending = commit({ nodeId: "node:C", axis: "y", value: "2.5" }); });
+    await arrived;
+    const generation = result.current.model.projectSessionGeneration;
+    await act(async () => { await result.current.project.handleOpenProject(projectId); });
+    expect(result.current.model.projectSessionGeneration).toBe(generation);
+    expect(result.current.project.projectMessage).toBe("Not opened: a change is still being added to the review queue or applied to the working model; nothing was replaced. Try again once it is in the queue or the model.");
+    release();
+    committed(await run(() => pending as Promise<EditorCommitResult>));
+    expect(result.current.model.model!.project.id).toBe(projectId);
+    expect(result.current.model.model!.nodes[2].position.y).toBe(2.5);
   });
 });
 

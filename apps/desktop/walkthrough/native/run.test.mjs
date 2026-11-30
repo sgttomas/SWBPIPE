@@ -11,7 +11,7 @@ import { composeIndex } from "../compose-index.mjs";
 import { MENU_SURFACE, NATIVE_SURFACE, NATIVE_SURFACES, PICTURE_BASIS, VIEW_3D_SURFACE, nativeSurfacesFor, readStepRecords, renderScreens, screensFromRecords, writePart } from "./render.mjs";
 import { existsSync, mkdirSync, symlinkSync } from "node:fs";
 import { createHash } from "node:crypto";
-import { DEFAULT_JOURNEYS, JOURNEYS, composeDriver, emptyNativeOutput, nativeMenuRecord, parseArguments, placeFiles, placementsFor, readStoredRuns, screenLockState, storeCopiesFor, storedRunEvidence, windowShownRecord } from "./run.mjs";
+import { DEFAULT_JOURNEYS, JOURNEYS, boundLaunchProfile, buildProfile, composeDriver, emptyNativeOutput, nativeMenuRecord, parseArguments, placeFiles, placementsFor, readConsoleScreenLock, readStoredRuns, screenLockGate, screenLockState, storeCopiesFor, storedRecordsReadAtEvery, storeCountsInNotes, storedRunEvidence, windowShownRecord } from "./run.mjs";
 
 function scratch(t) {
   const folder = mkdtempSync(path.join(os.tmpdir(), "native-walkthrough-test-"));
@@ -19,11 +19,30 @@ function scratch(t) {
   return folder;
 }
 
+test("the profile a launch states is the bound executable's: a record whose command and executable disagree is refused", () => {
+  const tauri = "/w/apps/desktop/src-tauri";
+  const command = (release) => ["cargo", "build", ...(release ? ["--release"] : []), "--locked"];
+  assert.deepEqual(boundLaunchProfile({ build: { command: command(false) }, binary: { path: `${tauri}/target/debug/app` } }, tauri), { profile: "debug" });
+  assert.deepEqual(boundLaunchProfile({ build: { command: command(true) }, binary: { path: `${tauri}/target/release/app` } }, tauri), { profile: "release" });
+  // The first review's case: a release executable bound under a debug command was admitted as debug.
+  assert.match(boundLaunchProfile({ build: { command: command(false) }, binary: { path: `${tauri}/target/release/app` } }, tauri).error, /build command is a debug build, but the executable it binds, .*target\/release\/app, lies in the release profile's folder; .* nothing is launched\. Bind the build again with --build-only --release\./);
+  assert.match(boundLaunchProfile({ build: { command: command(true) }, binary: { path: `${tauri}/target/debug/app` } }, tauri).error, /release build, but .* lies in the debug profile's folder/);
+  assert.match(boundLaunchProfile({ build: { command: command(false) }, binary: { path: "/elsewhere/app" } }, tauri).error, /outside the app's target\/debug and target\/release folders/);
+  assert.match(boundLaunchProfile({ build: { command: command(false) }, binary: {} }, tauri).error, /names no executable/);
+});
+
 test("arguments: --build-only alone, journeys by name, the reference system alone", () => {
   assert.deepEqual(parseArguments(["--build-only"]), { buildOnly: true, journeys: [], out: null, showWindow: false });
   assert.match(parseArguments(["--build-only", "--journey", "report"]).error, /takes no journey/);
   assert.match(parseArguments(["--build-only", "--out", "x"]).error, /takes no journey, output folder/);
   assert.match(parseArguments(["--build-only", "--show-window"]).error, /--show-window/);
+  // The release profile is asked of a build; a launch runs the bound build in the profile it was built in.
+  assert.deepEqual(parseArguments(["--build-only", "--release"]), { buildOnly: true, journeys: [], out: null, showWindow: false, release: true });
+  assert.match(parseArguments(["--release", "--release", "--build-only"]).error, /given twice/);
+  assert.match(parseArguments(["--release", "--journey", "report"]).error, /--release is given with --build-only/);
+  assert.equal(buildProfile(["cargo", "build", "--release", "--locked"]), "release");
+  assert.equal(buildProfile(["cargo", "build", "--locked"]), "debug");
+  assert.equal(buildProfile(null), "debug");
   // Off unless given; given, it is the only change.
   assert.deepEqual(parseArguments([], { defaultOut: "/o" }), { buildOnly: false, journeys: [...DEFAULT_JOURNEYS], out: "/o", showWindow: false });
   assert.deepEqual(parseArguments(["--show-window"], { defaultOut: "/o" }), { buildOnly: false, journeys: [...DEFAULT_JOURNEYS], out: "/o", showWindow: true });
@@ -72,6 +91,18 @@ test("the composed driver is one script: the shared counts, the snapshot, then t
   assert.ok(counts > 0 && snapshot > counts && composed.indexOf(driver) > snapshot);
   // The driver does not press Print, and starts no agent.
   assert.doesNotMatch(driver, /rendered-report-print"|report-print|toggle-agent|embedded_agent/);
+});
+
+test("the solved step's phase clock: each phase timed from its first sight to the next, ending at the outcome", () => {
+  const driver = readFileSync(new URL("./driver.js", import.meta.url), "utf8");
+  const source = driver.match(/  function phaseClock\(totalMs, seen\) \{[\s\S]*?\n  \}\n/)?.[0];
+  assert.ok(source, "phaseClock is in the driver");
+  const phaseClock = new vm.Script(`(${source.trim().replace(/^function phaseClock/, "function")})`).runInNewContext({});
+  const seen = [{ label: "Starting", at: 120 }, { label: "Queued q", at: 300 }, { label: "Running r", at: 300 }, { label: "Completed c", at: 4900 }, { label: "the outcome", at: 5000 }];
+  assert.equal(phaseClock(5100, seen), "5.1 s after Run: Run pressed 0.1 s, Starting 0.2 s, Queued q 0.0 s, Running r 4.6 s, Completed c 0.1 s");
+  assert.equal(phaseClock(900, [{ label: "Starting", at: 100 }]), "0.9 s after Run: Run pressed 0.1 s, Starting 0.8 s; the outcome line was not seen");
+  // The shared helper's solved step writes it (save-and-reopen and save-and-reopen-reference).
+  assert.match(driver, /phaseClock\(Date\.now\(\) - runAt, phasesSeen\(\)\)/);
 });
 
 test("the driver reads the built menu once per launch and shows the window only when the plan asks", async () => {
@@ -145,6 +176,49 @@ test("the menu reading and the window's outcome become the part file's records",
   assert.equal(screenLockState("<dict><key>IOConsoleUsers</key><array><dict><key>kCGSSessionOnConsoleKey</key><true/></dict></array></dict>"), false);
   assert.equal(screenLockState("nothing"), null);
   assert.equal(screenLockState(undefined), null);
+});
+
+test("the console's screen lock, read before a launch: said at once, refusing only a journey that needs the 3D view", () => {
+  const specs = { plain: { number: 1 }, viewport: { number: 2, needs_3d_view: true } };
+  const LOCKED = "<dict><key>IOConsoleUsers</key><array><dict><key>CGSSessionScreenIsLocked</key><true/></dict></array></dict>";
+  const UNLOCKED = "<dict><key>IOConsoleUsers</key><array><dict><key>kCGSSessionOnConsoleKey</key><true/></dict></array></dict>";
+  // The reading is injected: these cases do not depend on this machine's screen.
+  const read = (text) => readConsoleScreenLock(() => { if (text instanceof Error) throw text; return text; });
+  // Unlocked.
+  const unlocked = screenLockGate(read(UNLOCKED), ["plain", "viewport"], specs);
+  assert.equal(unlocked.refusal, null);
+  assert.equal(unlocked.line, "the console's screen is not locked");
+  assert.deepEqual(unlocked.record, { read: true, locked: false, said: "the console's screen is not locked" });
+  // Locked, and no journey needs the 3D view: said, not refused.
+  const lockedPlain = screenLockGate(read(LOCKED), ["plain"], specs);
+  assert.equal(lockedPlain.line, "the console's screen is locked: the 3D view will not be captured");
+  assert.equal(lockedPlain.refusal, null);
+  assert.equal(lockedPlain.record.locked, true);
+  // Locked, and a journey needs the 3D view: refused with the reason, before anything is launched.
+  const lockedViewport = screenLockGate(read(LOCKED), ["viewport"], specs);
+  assert.equal(lockedViewport.refusal, "viewport needs the 3D view, and the console's screen is locked: the 3D view will not be captured; nothing was launched");
+  // Unreadable (the reading throws, or its text has no console session): said, and the launch goes on.
+  for (const unreadable of [read(new Error("ioreg not found")), read("nothing")]) {
+    const gate = screenLockGate(unreadable, ["plain", "viewport"], specs);
+    assert.equal(gate.refusal, null);
+    assert.match(gate.line, /could not be read; the launch goes on/);
+    assert.deepEqual({ read: gate.record.read, locked: gate.record.locked }, { read: false, locked: null });
+  }
+  // No present journey declares the flag.
+  assert.deepEqual(Object.entries(JOURNEYS).filter(([, spec]) => spec.needs_3d_view).map(([name]) => name), []);
+});
+
+test("rule c: the store's records check passes only with a usable read at every store copy", () => {
+  const rows = [{ project_id: "project:a", records: 1 }];
+  assert.deepEqual(storedRecordsReadAtEvery({ at: { one: rows, two: [] } }, ["one", "two"]), { ok: true, unread: [] });
+  const missing = storedRecordsReadAtEvery({ at: { one: rows, two: { missing: "the app wrote no copy of the store at this moment" } } }, ["one", "two"]);
+  assert.equal(missing.ok, false);
+  assert.deepEqual(missing.unread, ["two"]);
+  assert.match(missing.why, /two: the app wrote no copy/);
+  assert.deepEqual(storedRecordsReadAtEvery({ at: { one: rows } }, ["one", "two"]).unread, ["two"]);
+  assert.deepEqual(storedRecordsReadAtEvery({ at: { one: [{ project_id: "project:a", records: null }] } }, ["one"]).unread, ["one"]);
+  assert.deepEqual(storedRecordsReadAtEvery(null, ["one"]).unread, ["one"]);
+  assert.equal(storedRecordsReadAtEvery({ error: "sqlite failed" }, ["one"]).why, "sqlite failed");
 });
 
 test("native surfaces: the menu bar's reading recorded but not as the menu bar drawn, the 3D view captured or why not, and missing wins in the index", (t) => {
@@ -343,6 +417,33 @@ test("placement: a path outside the home, a source outside fixtures/, a link, a 
   refused({ key: "A b", at: "a.json", from: "fixtures/a.json" });
   assert.throws(() => placementsFor([{ key: "a", at: "a.json", from: "fixtures/a.json" }, { key: "a", at: "b.json", from: "fixtures/a.json" }], options), /declared twice/);
   assert.deepEqual(readdirSync(home), []);
+});
+
+test("placement: a member placement writes that member of a committed file as JSON, once, and records both files' SHA-256", (t) => {
+  const root = scratch(t);
+  const home = path.join(root, "home");
+  mkdirSync(path.join(root, "fixtures", "r"), { recursive: true });
+  mkdirSync(home);
+  writeFileSync(path.join(root, "fixtures", "r", "req.json"), "{\"materials\":[],\"model\":{\"nodes\":[1, 2],\"name\":\"é\"}}");
+  const options = { home, identifier: "id", projectRoot: root };
+  const placements = placementsFor([{ key: "model", at: "chooser/models/m.json", from: "fixtures/r/req.json", member: "/model" }], options);
+  const built = [];
+  const placed = placeFiles(placements, { built });
+  assert.equal(readFileSync(placed.model, "utf8"), "{\"nodes\":[1,2],\"name\":\"é\"}");
+  assert.equal(built.length, 1);
+  // The two digests, each computed apart from the runner (shasum -a 256 of the same bytes).
+  assert.deepEqual(built[0], {
+    key: "model", from: "req.json", member: "/model",
+    source_sha256: "bda8eaf8b9b77c6be62a5da991e976420b0ad689988064c6cd26dc27cc333423", sha256: "8b912b3ac036014bb630028a90e6f6f68abc9cdc30c796c86c8610b86ec0e2f5", bytes: 27
+  });
+  assert.throws(() => placeFiles(placements), /EEXIST/);
+  const refused = (entry, pattern) => assert.throws(() => placementsFor([entry], options), pattern);
+  refused({ key: "m", at: "m.json", from: "fixtures/r/req.json", member: "model" }, /member is a JSON pointer/);
+  refused({ key: "m", at: "m.json", from: "fixtures/r/req.json", member: "/a/../b" }, /member is a JSON pointer/);
+  refused({ key: "m", at: "m.json", from: "fixtures/r/req.json", member: "/model", build: "sqlite3-from-sql" }, /member is a JSON pointer/);
+  refused({ key: "m", at: "m.json", from: "validation/references/req.json", member: "/model" }, /committed path under fixtures\//);
+  const missing = placementsFor([{ key: "m", at: "other/m.json", from: "fixtures/r/req.json", member: "/absent" }], options);
+  assert.throws(() => placeFiles(missing), /has no member \/absent/);
 });
 
 test("every declared journey placement names a committed fixture and an open the driver knows", () => {
@@ -1337,6 +1438,10 @@ test("store copies: each is a name, never a path; a journey that declares none h
   }
   assert.throws(() => storeCopiesFor({ place: store, store_copies: ["a", "a"] }), /twice/);
   assert.throws(() => storeCopiesFor({ place: [], store_copies: ["a"] }), /needs a store placed at \{app-data\}/);
+  assert.throws(() => storeCopiesFor({ place: [], store_copies: ["a"], store_records: "yes" }), /needs a store placed at \{app-data\}/);
+  // A journey that counts the records in the store the app makes places none.
+  assert.deepEqual(storeCopiesFor({ place: [], store_copies: ["after-save"], store_records: true }), ["after-save"]);
+  assert.deepEqual(storeCopiesFor(JOURNEYS["guard-real-store"]), ["after-first-save", "saved-asked", "after-empty-save", "after-asked", "after-copy"]);
   assert.throws(() => storeCopiesFor({ place: store, store_copies: "after-open" }), /a list of names/);
 });
 
@@ -1416,18 +1521,31 @@ test("placement sqlite3-from-sql: /usr/bin/sqlite3 builds the store at its desti
   assert.throws(() => placeFiles(placements, { built: [] }), /exists/);
 });
 
-test("the index carries a journey's built placements and stored runs, and a journey without them has neither", (t) => {
+test("the index carries a journey's built placements, stored runs and stored records, and a journey without them has none", (t) => {
   const out = scratch(t);
   const screens = [{ number: 2501, journey: "x", step: "opened", note: "n" }];
-  writePart(out, { number: 25, name: "x", title: "X", use_case: "u", revision: null, build: null, screens, launch: null, built_placements: [{ key: "store", sql_sha256: "a", sha256: "b", bytes: 1, build: "sqlite3-from-sql", from: "s.sql" }], stored_runs: { what: "w", placed: [], at: { o: [] }, unchanged: true } });
+  writePart(out, { number: 25, name: "x", title: "X", use_case: "u", revision: null, build: null, screens, launch: null, built_placements: [{ key: "store", sql_sha256: "a", sha256: "b", bytes: 1, build: "sqlite3-from-sql", from: "s.sql" }], stored_runs: { what: "w", placed: [], at: { o: [] }, unchanged: true }, stored_records: { what: "r", at: { o: [{ project_id: "p", records: 1 }] } } });
   writePart(out, { number: 24, name: "y", title: "Y", use_case: "u", revision: null, build: null, screens: [{ number: 2401, journey: "y", step: "opened", note: "n" }], launch: null });
   composeIndex(out);
   const index = JSON.parse(readFileSync(path.join(out, "INDEX.json"), "utf8"));
   const [y, x] = index.journeys;
   assert.equal(x.built_placements[0].sha256, "b");
   assert.equal(x.stored_runs.unchanged, true);
-  assert.ok(!("built_placements" in y) && !("stored_runs" in y));
-  assert.deepEqual(Object.keys(x).filter((key) => !["built_placements", "stored_runs"].includes(key)), Object.keys(y));
+  assert.deepEqual(x.stored_records.at.o, [{ project_id: "p", records: 1 }]);
+  assert.ok(!("built_placements" in y) && !("stored_runs" in y) && !("stored_records" in y));
+  assert.deepEqual(Object.keys(x).filter((key) => !["built_placements", "stored_runs", "stored_records"].includes(key)), Object.keys(y));
+  assert.match(readFileSync(path.join(out, "index.html"), "utf8"), /Stored records: o: p 1 \(r\)\./);
+});
+
+test("the index says the console's screen lock state read before a journey's launch", (t) => {
+  const out = scratch(t);
+  const said = "the console's screen is locked: the 3D view will not be captured";
+  writePart(out, { number: 26, name: "z", title: "Z", use_case: "u", revision: null, build: null, screens: [{ number: 2601, journey: "z", step: "opened", note: "n" }], launch: null, screen_lock: { read: true, locked: true, said } });
+  composeIndex(out);
+  const index = JSON.parse(readFileSync(path.join(out, "INDEX.json"), "utf8"));
+  assert.deepEqual(index.journeys[0].screen_lock, { read: true, locked: true, said });
+  assert.ok(index.fields?.screen_lock ?? JSON.stringify(index).includes("screen_lock"));
+  assert.match(readFileSync(path.join(out, "index.html"), "utf8"), /Before the launch, the console&#39;s screen is locked: the 3D view will not be captured\.|Before the launch, the console's screen is locked: the 3D view will not be captured\./);
 });
 
 test("placement sqlite3-from-sql: a WAL left with content, or any other file beside the store, refuses and places nothing", (t) => {
@@ -1776,4 +1894,34 @@ test("the report journey's view-window step fails unless the window opened and w
     assert.match(failed.step.failed ?? "", why, JSON.stringify(scenario));
     assert.equal(failed.report.stopped_at, "view-window");
   }
+});
+
+test("a step's note that marks a store copy gets the records counted in that copy, said to be outside the picture", () => {
+  const screens = [
+    { number: 2809, step: "saved-and-asked", note: "Entered work is not yet in the model …; [store records at copy saved-asked]" },
+    { number: 2810, step: "other", note: "no mark" },
+    { number: 2811, step: "missing", note: "[store records at copy never]" }
+  ];
+  const stored = { what: "w", at: { "saved-asked": [{ project_id: "project:RS", records: 1 }, { project_id: "project:blank", records: 0 }], never: { missing: "the app wrote no copy of the store at this moment" } } };
+  const [asked, other, missing] = storeCountsInNotes(screens, stored);
+  assert.equal(asked.note, "Entered work is not yet in the model …; the store held 1 record for project:RS, 0 records for project:blank at this step (counted after the launch in the copy of the store the app made at this step; not in the picture)");
+  assert.equal(other, screens[1]);
+  assert.match(missing.note, /^the store's records at this step were not read \(the app wrote no copy/);
+  assert.match(storeCountsInNotes([screens[0]], undefined)[0].note, /not read \(no copy named saved-asked\)/);
+});
+
+test("guard-real-store asks with the proposal saved and still queued, and marks that step's store copy", () => {
+  const driver = readFileSync(new URL("./driver.js", import.meta.url), "utf8");
+  const asked = driver.slice(driver.indexOf('journey.step("saved-and-asked"'), driver.indexOf('journey.step("saved-and-asked-cancelled"'));
+  assert.match(asked, /storeCopy\("saved-asked"\)/);
+  assert.match(asked, /storeCountMark\("saved-asked"\)/);
+  assert.ok(driver.indexOf('journey.step("saved-while-selecting"') < driver.indexOf('journey.step("saved-and-asked"'));
+  assert.ok(driver.indexOf('journey.step("saved-and-asked-cancelled"') < driver.indexOf('journey.step("cleared-and-saved-empty"'));
+  // C5 on the real store: a plan bound to the model withdrawn by the copy chosen from Save, then quit; the copy's store
+  // copy is counted, and the step expects the quit refused (the app still open).
+  const copy = driver.slice(driver.indexOf('journey.step("quit-save-conflict"'));
+  assert.match(copy, /press\("replace-project-save-as-new"\)/);
+  assert.match(copy, /\^Not quit: /);
+  assert.match(copy, /storeCopy\("after-copy"\)/);
+  assert.match(driver, /source_model_hash: `sha256:\$\{"0"\.repeat\(64\)\}`/);
 });

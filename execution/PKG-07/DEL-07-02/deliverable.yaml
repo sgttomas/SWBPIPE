@@ -162,6 +162,7 @@ checks:
 - apps/desktop/src/features/model-tree/runSheet/runSheet.session.test.tsx
 - apps/desktop/src/features/model-tree/runSheet/runSheetReconcile.measure.test.tsx
 - apps/desktop/src/features/model-tree/runSheet/bendSifCells.test.tsx
+- apps/desktop/src/features/model-tree/runSheet/runSheetWork.test.ts
 - apps/desktop/src/features/model-tree/runSheet/referenceBendSifs.test.tsx
 - apps/desktop/src/App.runSheet.test.tsx
 - apps/desktop/src/features/workspace/bendPreviewGate.session.test.tsx

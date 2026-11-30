@@ -40,7 +40,7 @@
     "source": "features/workspace/workspaceSession.ts: from `if (output.model_ref !== solveModel.project.id) {` to the end of its block, holding `SOLVE-RESULT-MODEL-MISMATCH`"
   },
   "the panel's first page and the empty-page re-read": {
-    "sha256": "7669168124b3b63a3799d09cbd717dae731bb02ee2765084ab3e54fe6339331d",
+    "sha256": "842a9e5579c16a0b9cf0063c3feca9d35a39ba9c3c123abde1b0b1c7333bf8c0",
     "source": "features/results/NativeResultsPanel.tsx: from `let read = await readWholePage(result, filter, pageIndex * pageSize, pageSize, sortOrder);` through the line holding `const outcomes = read.rows.length ? await semanticsOf(`, holding `if (read.rows.length === 0 && read.total > 0) {`; with features/results/NativeResultsPanel.tsx: from `const [filterText, setFilterText] = useState(\"\");` through the line holding `}), [filterText, familyFilter, activeFrame, activeCase, kindFilter, selectionOnly, selectionEntityId]);`; with features/results/NativeResultsPanel.tsx: `readWholePage`; with services/nativeResult.ts: `queryNativeRows`; with services/resultDetail.ts: `queryResultRows`; with services/resultDetail.ts: `panelDetailFilter`; with features/results/ResultsPanel.tsx: `ALL_FRAMES`; with features/results/resultsNavigator.ts: `ALL_CASES`"
   },
   "the semantics' recorded-table agreement": {

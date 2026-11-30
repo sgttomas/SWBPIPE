@@ -535,6 +535,9 @@ export type PreviewModel = {
     analysis_state?: AnalysisStateInput | null;
     /** Model document 0.9.0: the case's use of its pipes' condition sets. */
     condition_use?: ConditionUse;
+    /** DEL-05-01 REQ-014: the case is a hydrostatic test, on a document with a pressure
+     * contract only. Absent means an ordinary case. */
+    test_condition?: TestCondition;
   }>;
   combinations?: Array<ModelAnnotations & {
     id: string;
@@ -581,7 +584,7 @@ export type OperatingCondition = {
   temperature?: QuantityValue;
   /** Internal differential pressure; no pressure-free solve reads it. */
   pressure?: QuantityValue;
-  /** Read by no solve in 0.9.0. */
+  /** Read only as a hydrostatic test case's contents, on the exact route (DEL-05-01 REQ-014). */
   contents_density?: QuantityValue;
 };
 /** Design and peak values; read by no solve in 0.9.0. */
@@ -600,6 +603,13 @@ export type ConditionSet = ModelAnnotations & {
   exposure?: ConditionExposure;
   provenance: string;
 };
+/** DEL-05-01 REQ-014: a load case's hydrostatic test condition. Both members are the
+ * person's entry; neither is defaulted. */
+export type TestCondition = {
+  kind: "hydrostatic";
+  held_supports: "springs_and_constant_effort" | "none";
+};
+
 /** A case's condition use: at least one member; `true`-only members are absent when unused. */
 export type ConditionUse = {
   temperature?: string;

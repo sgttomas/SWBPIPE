@@ -29,12 +29,13 @@
 // CARGO_BUILD_BUILD_DIR set to `src-tauri/target`, the crate's own directory in
 // this checkout, so neither output nor intermediates can be inherited from or
 // cleaned in another tree; that directory, or one cargo descends into beneath
-// it (`debug`, `debug/deps`, `debug/build`, ...), being a symbolic link or
+// it (`debug` or `release`, its `deps`, `build`, ...), being a symbolic link or
 // resolving outside the crate is refused by name before each cargo run. And `--message-format=json-render-diagnostics`; the
 // executable is the one cargo's `compiler-artifact` message reports, which must
 // lie in that directory, and nothing else is bound or launched. Before every
 // app build the smoke performs, `cargo clean -p` removes the closure's own
-// packages from that directory, so cargo's mtime-based freshness cannot keep an
+// packages from that directory, in the build command's own profile (`--release`
+// when the command carries it, else the debug profile), so cargo's mtime-based freshness cannot keep an
 // old binary or intermediate: neither a valid record nor matching sources say
 // what the directory holds, since an ordinary cargo build after the binding (for
 // example of other sources, later restored with their old times) leaves
@@ -279,9 +280,11 @@ export async function prepareSmokeApp({
   const bindingPath = bindingPathFor(desktopRoot);
   const targetDirectory = appTargetDirectory(tauriDir);
   const binding = parseBinding(existsSync(bindingPath) ? readFileSync(bindingPath, "utf8") : null);
+  // The build command's profile: what cargo builds, what the clean removes and where the last dep-info lies.
+  const profile = buildCommandProfile(build.command);
   // The compile reads known before cargo runs: the record's, and those of the
   // last build's dep-info in the app's own target directory.
-  const lastDepInfo = path.join(targetDirectory, "debug", `${binName}.d`);
+  const lastDepInfo = path.join(targetDirectory, profile, `${binName}.d`);
   let lastReads = [];
   try {
     if (existsSync(lastDepInfo)) lastReads = compileReadsFromDepInfo(projectRoot, readFileSync(lastDepInfo, "utf8"), [targetDirectory, distDirectory]);
@@ -351,7 +354,7 @@ export async function prepareSmokeApp({
     const before = appInputs({ projectRoot, tauriDir, compileReads: reads, readManifest });
     checkTarget();
     log(`native smoke: cleaning the app's own packages in ${path.relative(projectRoot, targetDirectory)} (${clean})`);
-    await runCargo(["cargo", "clean", "--offline", "--manifest-path", path.join(tauriDir, "Cargo.toml"), ...before.packages.flatMap((name) => ["-p", name])], cargoDirectories);
+    await runCargo(["cargo", "clean", ...(profile === "release" ? ["--release"] : []), "--offline", "--manifest-path", path.join(tauriDir, "Cargo.toml"), ...before.packages.flatMap((name) => ["-p", name])], cargoDirectories);
     const beforeDigests = digestInputs(projectRoot, before.all);
     const distBefore = treeDigest(distDirectory);
     checkTarget();
@@ -385,6 +388,11 @@ export async function prepareSmokeApp({
     clean = "the last app build was not bound";
   }
   throw new Error(`native smoke: the app's inputs did not hold still across ${MAX_STABLE_APP_BUILD_ATTEMPTS} builds (${drift.join("; ")}); nothing is bound or launched`);
+}
+
+/** The cargo profile a build command builds: `release` when it carries `--release`, else `debug`. */
+export function buildCommandProfile(command) {
+  return Array.isArray(command) && command.includes("--release") ? "release" : "debug";
 }
 
 export const launchCopiesDirectory = (desktopRoot) => path.join(desktopRoot, "target", "native-smoke");

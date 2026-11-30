@@ -325,6 +325,13 @@ describe("the three-axis static seismic template", () => {
     await waitFor(() => expect(panel.queued).toHaveLength(4));
     expect(byId("seismic-template-engine-notice")).toHaveTextContent("Checked by the operation engine as one sequence and queued as four changes");
     expect(screen.queryByTestId("seismic-template-engine-error")).toBeNull();
+    // The outcome belongs to the model it was checked on (round one of #649): another model drops it.
+    const checkedOn = panel.model;
+    panel.set(structuredClone(checkedOn));
+    expect(screen.queryByTestId("seismic-template-engine-notice")).toBeNull();
+    expect(screen.queryByTestId("seismic-template-engine-error")).toBeNull();
+    expect(screen.queryByTestId("seismic-template-engine-diagnostics")).toBeNull();
+    panel.set(checkedOn);
     const afters = panel.queued.map((intent) => intent.change.after);
     const difference = (axis: string) => JSON.stringify({ id: `combination:SEISMIC-${axis}-300`, label: `${axis} axis state minus base (static seismic difference)`, basis: "result_state_subtraction",
       provenance: "user_entered_three_axis_static_seismic_template", minuend_id: `load:EQ-${axis}`, subtrahend_id: "load:L-100", terms: [] });
@@ -470,6 +477,37 @@ describe("nothing is chosen for the person (review round 1)", () => {
     expect(byId("seismic-template-status")).toHaveTextContent("not entered: the factor of the Z difference");
     type("seismic-template-factor-z", "1");
     expect(byId("seismic-template-record-3")).toHaveTextContent("combination combination:SEISMIC-Y-300 x 0.5");
+  });
+});
+
+// Round two of #649 (readers C and D): an outcome that arrives after the model changed is not shown, its error,
+// notice and findings alike; nothing is queued, as before.
+describe("a model changed while the engine checks the template", () => {
+  it("shows none of the outcome that arrives after the change", async () => {
+    const real = batchService.validateOperationBatch;
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    const spy = vi.spyOn(batchService, "validateOperationBatch").mockImplementation(async (...args) => { await gate; return real(...args); });
+    try {
+      const panel = mountPanel(seismicModel());
+      chooseVirtualTarget("seismic-template-base", "load:L-100");
+      chooseVirtualTarget("seismic-template-axis-x", "load:EQ-X");
+      chooseVirtualTarget("seismic-template-axis-y", "load:EQ-Y");
+      chooseVirtualTarget("seismic-template-axis-z", "load:EQ-Z");
+      type("seismic-template-basis", "srss");
+      for (const axis of ["x", "y", "z"]) type(`seismic-template-factor-${axis}`, "1");
+      fireEvent.click(byId("seismic-template-queue"));
+      await waitFor(() => expect(spy).toHaveBeenCalledTimes(1));
+      panel.set(structuredClone(panel.model));
+      release();
+      await waitFor(() => expect(byId("seismic-template-status")).not.toHaveTextContent("Checking"));
+      expect(screen.queryByTestId("seismic-template-engine-error")).toBeNull();
+      expect(screen.queryByTestId("seismic-template-engine-notice")).toBeNull();
+      expect(screen.queryByTestId("seismic-template-engine-diagnostics")).toBeNull();
+      expect(panel.queued).toEqual([]);
+    } finally {
+      spy.mockRestore();
+    }
   });
 });
 

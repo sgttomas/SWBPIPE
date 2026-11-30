@@ -28,11 +28,11 @@
    ".json",
    ".jsonl"
   ],
-  "files": 571,
+  "files": 575,
   "claimed_by": {
    "group": 147,
    "in_code": 71,
-   "exemption": 353
+   "exemption": 357
   }
  },
  "counts": {
@@ -11953,9 +11953,11 @@
    "paths": [
     "core/model_operations/operation_applier/src/lib.rs",
     "core/model_operations/operation_applier/src/pipe_reconnect.rs",
-    "core/model_operations/operation_applier/src/pressure_authoring.rs"
+    "core/model_operations/operation_applier/src/pressure_authoring.rs",
+    "core/model_operations/operation_applier/src/document_validator.rs"
    ],
    "files": [
+    "core/model_operations/operation_applier/src/document_validator.rs",
     "core/model_operations/operation_applier/src/lib.rs",
     "core/model_operations/operation_applier/src/pipe_reconnect.rs",
     "core/model_operations/operation_applier/src/pressure_authoring.rs"
@@ -11978,6 +11980,7 @@
     "apps/desktop/src/features/caepipe-mbf/mbfImport.ts",
     "apps/desktop/src/features/geometry-tools/geometryDraft.ts",
     "apps/desktop/src/features/load-cases/LoadCaseManagerPanel.tsx",
+    "apps/desktop/src/features/load-cases/findingRoles.ts",
     "apps/desktop/src/features/model-settings/modelSettingsIntents.ts",
     "apps/desktop/src/features/native-package/NativePackagePanel.tsx",
     "apps/desktop/src/features/pressure-authoring/PressureAuthoringPanel.tsx",
@@ -11990,6 +11993,7 @@
     "apps/desktop/src/features/caepipe-mbf/mbfImport.ts",
     "apps/desktop/src/features/geometry-tools/geometryDraft.ts",
     "apps/desktop/src/features/load-cases/LoadCaseManagerPanel.tsx",
+    "apps/desktop/src/features/load-cases/findingRoles.ts",
     "apps/desktop/src/features/model-settings/modelSettingsIntents.ts",
     "apps/desktop/src/features/native-package/NativePackagePanel.tsx",
     "apps/desktop/src/features/pressure-authoring/PressureAuthoringPanel.tsx",
@@ -12006,6 +12010,7 @@
     "apps/desktop/src/features/bend-authoring/lLineAuthoring.test.tsx",
     "apps/desktop/src/features/caepipe-mbf/mbfImport.test.ts",
     "apps/desktop/src/features/load-cases/LoadCaseManagerPanel.test.tsx",
+    "apps/desktop/src/features/load-cases/findingRoles.engine.test.tsx",
     "apps/desktop/src/features/load-cases/referenceSystemFills.engine.test.tsx",
     "apps/desktop/src/features/model-settings/ModelSettingsPressureElongation.test.tsx",
     "apps/desktop/src/features/native-package/NativePackagePanel.test.ts",
@@ -12018,6 +12023,7 @@
     "apps/desktop/src/features/bend-authoring/lLineAuthoring.test.tsx",
     "apps/desktop/src/features/caepipe-mbf/mbfImport.test.ts",
     "apps/desktop/src/features/load-cases/LoadCaseManagerPanel.test.tsx",
+    "apps/desktop/src/features/load-cases/findingRoles.engine.test.tsx",
     "apps/desktop/src/features/load-cases/referenceSystemFills.engine.test.tsx",
     "apps/desktop/src/features/model-settings/ModelSettingsPressureElongation.test.tsx",
     "apps/desktop/src/features/native-package/NativePackagePanel.test.ts",
@@ -12096,9 +12102,11 @@
     "tests/test_model_document_0_9_0_members.py",
     "tests/test_model_schema.py",
     "tests/test_qualification_physics_structure.py",
-    "tools/validation/qualification_physics_structure.py"
+    "tools/validation/qualification_physics_structure.py",
+    "core/model_operations/operation_applier/src/document_validator_tests.rs"
    ],
    "files": [
+    "core/model_operations/operation_applier/src/document_validator_tests.rs",
     "tests/test_model_document_0_9_0_members.py",
     "tests/test_model_schema.py",
     "tests/test_qualification_physics_structure.py",

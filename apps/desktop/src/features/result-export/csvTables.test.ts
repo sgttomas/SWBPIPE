@@ -117,7 +117,7 @@ describe("support load summary CSV (support-loads, support-loads-all)", () => {
     const built = supportLoadCsv({ summary, ...CONTEXT });
     expect(built.fileName).toBe("swbpipe-support-loads-support-s-a.csv");
     const csv = expectBoundary(serializeCsvTable(built.table), "support-loads");
-    expect(csv.rows.map((line) => textField(csv, line, "Row"))).toEqual([...summary.rows.map(() => "case"), "maximum", "minimum"]);
+    expect(csv.rows.map((line) => textField(csv, line, "Row"))).toEqual([...summary.rows.map(() => "case"), "maximum", "minimum", "maximum, checks passed", "minimum, checks passed"]);
     let checked = 0;
     summary.rows.forEach((caseRow, index) => {
       expect(textField(csv, csv.rows[index], "Case key")).toBe(caseRow.case.key);
@@ -125,7 +125,7 @@ describe("support load summary CSV (support-loads, support-loads-all)", () => {
       for (const column of SUPPORT_LOAD_COLUMNS) {
         const value = caseRow.values[column.id];
         const got = numericField(csv, csv.rows[index], column.label);
-        if (value && caseRow.standing === "admitted" && !(column.of === "support" && caseRow.reactionAbsence)) {
+        if (value && !(column.of === "support" && caseRow.reactionAbsence)) {
           expectExactDisplayField(got, value.value, value.unit);
           expect(textField(csv, csv.rows[index], `${column.label} result id`)).toBe(value.resultId);
           checked += 1;
