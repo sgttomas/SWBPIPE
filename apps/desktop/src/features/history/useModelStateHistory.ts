@@ -152,12 +152,14 @@ export const COPY_NOT_TAKEN_UP_WHY = {
 } as const;
 /** Words follow state (rule b, reader H's H-F3): the prerequisite save's copy, not taken up by this window, said from the
  * classification's record: "sent" where its reply was not verified, "wrote" (with what happened) where it was. */
-export function copyNotTakenUpSentence(kind: "state" | "run", notTakenUp: LandedProjectSave["notTakenUp"]): string {
+export function copyNotTakenUpSentence(kind: "state" | "run" | "handoff", notTakenUp: LandedProjectSave["notTakenUp"]): string {
   const why = notTakenUp?.why ?? "unconfirmed";
   const named = notTakenUp ? `, "${notTakenUp.name}" (${notTakenUp.id})` : "";
   const what = why === "unconfirmed"
     ? `the save sent a new project${named}, and ${COPY_NOT_TAKEN_UP_WHY.unconfirmed}, so this window did not take it up`
     : `the save wrote a new project${named}, and this window did not take it up: ${COPY_NOT_TAKEN_UP_WHY[why]}`;
+  // The hand off's prerequisite save (reader K's note): its refusal opens "Save handoff refused: ", so the clause is bare.
+  if (kind === "handoff") return `${what}; the working model's project still has no stored copy, and no basis state and no package were saved.`;
   return kind === "state"
     ? `Not saved: ${what}; the working model's project still has no stored copy, and the model state was not saved.`
     : `Not recorded: ${what}; the solved project still has no stored copy, and the run was not recorded.`;

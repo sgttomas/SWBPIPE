@@ -1,4 +1,4 @@
-import { act, fireEvent, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it, vi } from "vitest";
@@ -566,6 +566,33 @@ describe.each<Store>(["browser", "native"])("C family, %s store: every write's e
       ends("unverified", unverified("create", HASHES));
       expect(await nextSaveAsks()).toBe(true);
     }, 30_000);
+
+    // Reader K's sixteen, the create's two forms (new to the family): the store answers with a reply of a revision other
+    // than the one written, verifying on its own terms.
+    it("dispatched, its reply another revision's with another model (reader K: the revision before the write): could not be verified, never Created, the next save asks", async () => {
+      const store = await start(kind);
+      store.fault({ write: "create", after: async (r) => { const earlier = structuredClone(r.model); earlier.nodes[0].position.y += 444; return verifiedSaveReply(earlier, r.editor_intents as unknown[], CREATED[kind]); } });
+      g.menu("file.new-local");
+      await g.settle(20);
+      await busyEnded();
+      ends("unverified", unverified("create", OTHER_MODEL));
+      expect(h.session.project.modelEdited).toBe(true);
+      expect(await nextSaveAsks()).toBe(true);
+    }, 30_000);
+
+    it("dispatched and verified, but its reply is another revision's differing only in its selected review target (reader K): not this write's own, never Created; the model still edited, the next save asks, the other revision stands", async () => {
+      const store = await start(kind);
+      store.fault({ write: "create", after: (reply) => store.anotherRevisionWith(reply as LocalProjectEnvelope, { selected_review_target: { target_type: "model_entity", id: "node:B" } as SelectedReviewTarget }) });
+      g.menu("file.new-local");
+      await g.settle(20);
+      await busyEnded();
+      ends("unverified", notOwn("create"));
+      expect(h.session.project.projectOperation).toBe("create_reply_unverified");
+      expect(h.session.project.modelEdited).toBe(true);
+      expect(await store.reviewTarget(FIXTURE_ID)).toBe("node:B");
+      expect(await nextSaveAsks()).toBe(true);
+      expect(await store.reviewTarget(FIXTURE_ID)).toBe("node:B");
+    }, 30_000);
   });
 
   describe("New Blank", () => {
@@ -607,6 +634,36 @@ describe.each<Store>(["browser", "native"])("C family, %s store: every write's e
       ends("unverified", `The create's reply could not be verified: ${HASHES}. The store may hold this write, as the new blank project "${asked.name}" (${asked.id}); this window did not open it and kept the working model.`);
       // Nothing was recorded from that reply: the window's own base (its verified save) still stands, so its next save
       // goes ahead; the blank's unverified revision was never taken as a base (F1's M1 is unreachable: not opened).
+      expect(await nextSaveAsks()).toBe(false);
+    }, 30_000);
+
+    // Reader K's sixteen, New Blank's two forms: answered with the working project's own earlier revision (another project
+    // identity: new to the family), and with a verifying reply of another revision of the blank (on the native store new to
+    // the family; on the browser store reader G2's given case holds it with another proposal).
+    it("dispatched, its reply the working project's earlier revision (reader K): could not be verified, not opened, no base recorded", async () => {
+      const store = await start(kind);
+      await baseline(kind);
+      const earlier = await verifiedSaveReply(structuredClone(h.session.model.model!), [], CREATED[kind]);
+      let asked = { id: "", name: "" };
+      store.fault({ write: "create", id: BLANK, after: (r) => { asked = { id: r.model.project.id, name: r.model.project.name }; return structuredClone(earlier); } });
+      await newBlank();
+      expect(asked.id).toMatch(BLANK);
+      expect(h.session.model.model!.project.id).toBe(FIXTURE_ID);
+      ends("unverified", `The create's reply could not be verified: ${OTHER_PROJECT}. The store may hold this write, as the new blank project "${asked.name}" (${asked.id}); this window did not open it and kept the working model.`);
+      expect(await nextSaveAsks()).toBe(false);
+    }, 30_000);
+
+    it("dispatched and verified, but its reply is another revision of the blank differing only in its selected review target (reader K): not its own, not opened, never Created; the other revision stands", async () => {
+      const store = await start(kind);
+      await baseline(kind);
+      let asked = { id: "", name: "" };
+      store.fault({ write: "create", id: BLANK, after: (r) => { asked = { id: r.model.project.id, name: r.model.project.name }; return store.anotherRevisionWith(r, { selected_review_target: { target_type: "model_entity", id: "node:B" } as SelectedReviewTarget }); } });
+      await newBlank();
+      expect(asked.id).toMatch(BLANK);
+      expect(h.session.model.model!.project.id).toBe(FIXTURE_ID);
+      expect(h.session.project.projectOperation).toBe("create_blank_reply_unverified");
+      ends("unverified", `The create's reply is not this write's own: the store may hold this write, as the new blank project "${asked.name}" (${asked.id}); this window did not open it and kept the working model.`);
+      expect(await store.reviewTarget(asked.id)).toBe("node:B");
       expect(await nextSaveAsks()).toBe(false);
     }, 30_000);
 
@@ -963,6 +1020,35 @@ describe("C family, browser store: a reopened saved run re-saved, by its stored 
       expect(after?.proposal?.proposal_id).toBe(proposal.proposal_id);
     } finally { projectService.clearBrowserPreviewStore(); }
   }, 30_000);
+
+  // Reader K's given case (review-644-k/reviewerKThirdNoClaimWrite.test.tsx), by its own inputs, its last expectation
+  // reversed: the same no-claim re-save, the other revision differing in its selected review target.
+  it("reader K's case: no stored claim, the Replace answered with another revision differing in its review target: not this write's own, no base, the next save asks, that revision stands", async () => {
+    try {
+      const { model } = await openedWithClaim("none", "project:reviewer-k-null-claim-run");
+      const modelHash = await hashService.computeModelHash(model);
+      const run = h.session.results.historicalRun!.rawMechanicsResult as import("../../types").MechanicsResult;
+      const otherTarget = { target_type: "result", id: "res:other-revision-target" } as SelectedReviewTarget;
+      const otherClaim = await computeProjectEnvelopeHash({ model, editor_intents: [], proposal: null, selected_review_target: otherTarget, mechanics_result: run, analysis_run: null, model_hash: modelHash });
+      const realSave = projectService.saveLocalProject;
+      const sentClaims: Array<string | null> = [];
+      let saves = 0;
+      vi.spyOn(projectService, "saveLocalProject").mockImplementation(async (...args) => {
+        sentClaims.push(args[7]?.value ?? null);
+        const actual = await realSave(...args);
+        saves += 1;
+        if (saves === 1) return realSave(model, [], null, otherTarget, run, null, modelHash, otherClaim, (await projectService.findLocalProject(model.project.id))!.revision, null);
+        return actual;
+      });
+      expect(await saveAnswering()).toBe(true);
+      expect(sentClaims.at(-1)).toBeNull();
+      ends("unverified", notOwn("save"));
+      expect(h.session.project.projectOperation).toBe("save_reply_unverified");
+      act(() => { h.session.results.handleSelectResult("res:session-own-target"); });
+      expect(await nextSaveAsks()).toBe(true);
+      expect((await stored(model.project.id))?.selected_review_target).toEqual(otherTarget);
+    } finally { projectService.clearBrowserPreviewStore(); }
+  }, 30_000);
 });
 
 describe("Known limit (REQ-006's premise): for a save that keeps a stored proposal the window computes neither envelope hash", () => {
@@ -1078,5 +1164,49 @@ describe("Save Model State's and Record Run's sentence for a copy not taken up, 
     expect(copyNotTakenUpSentence("state", { ...copy, why })).toBe(state);
     expect(copyNotTakenUpSentence("run", { ...copy, why })).toBe(run);
   });
+  // Reader K's note: the hand off's prerequisite save, by the same reasons from the one place. Before, every reason said
+  // "Save handoff refused: the save of the local project could not be confirmed, so no basis state and no package were saved."
+  it.each([
+    { why: "unconfirmed" as const, handoff: `the save sent a new project, "Invented" (project:invented:copy-1), and its reply could not be verified, so this window did not take it up; the working model's project still has no stored copy, and no basis state and no package were saved.` },
+    { why: "entered" as const, handoff: `the save wrote a new project, "Invented" (project:invented:copy-1), and this window did not take it up: work was entered while it was written; the working model's project still has no stored copy, and no basis state and no package were saved.` },
+    { why: "changed" as const, handoff: `the save wrote a new project, "Invented" (project:invented:copy-1), and this window did not take it up: the working model changed while it was written; the working model's project still has no stored copy, and no basis state and no package were saved.` }
+  ])("the hand off, $why", ({ why, handoff }) => {
+    expect(copyNotTakenUpSentence("handoff", { ...copy, why })).toBe(handoff);
+  });
+});
+
+// Reader K's note, in the session: Save handoff's prerequisite save became a copy the window did not take up. Native store
+// (Save handoff is the desktop's): said from the landed record, never "could not be confirmed".
+describe("Save handoff whose prerequisite save became a copy not taken up (reader K)", () => {
+  async function handoffOverStoredId(store: ReturnType<typeof installStore>) {
+    await store.foreign();
+    g.menu("file.save-handoff");
+    const dialog = await screen.findByTestId("handoff-save-dialog");
+    fireEvent.click(within(dialog).getByTestId("handoff-save-intent"));
+    fireEvent.click(within(dialog).getByTestId("handoff-save-state-confirm"));
+    fireEvent.change(within(dialog).getByTestId("handoff-save-state-name"), { target: { value: "Handoff invented" } });
+    fireEvent.click(within(dialog).getByTestId("handoff-save-confirm"));
+    fireEvent.click(await screen.findByTestId("replace-project-save-as-new"));
+  }
+  it("work entered while the copy was written: the copy was written and not taken up, and why", async () => {
+    const store = await start("native");
+    const hold = g.deferred<void>();
+    store.fault({ write: "save", id: COPY, hold });
+    await handoffOverStoredId(store);
+    await waitFor(() => expect(store.copySent()).toMatch(COPY));
+    g.native(false);
+    g.queueChange(64);
+    g.native(true);
+    await act(async () => { hold.resolve(); });
+    await waitFor(() => expect(h.session.project.projectOperation).toBe("save_handoff_needs_project"));
+    expect(g.projectMessage()).toBe(`Save handoff refused: the save wrote a new project, "${NAME}" (${store.copySent()}), and this window did not take it up: work was entered while it was written; the working model's project still has no stored copy, and no basis state and no package were saved.`);
+  }, 30_000);
+  it("the copy's reply could not be verified: the copy was sent and not taken up", async () => {
+    const store = await start("native");
+    store.fault({ write: "save", id: COPY, after: (r) => ({ ...r, project_envelope_hash: BAD }) });
+    await handoffOverStoredId(store);
+    await waitFor(() => expect(h.session.project.projectOperation).toBe("save_handoff_needs_project"));
+    expect(g.projectMessage()).toBe(`Save handoff refused: the save sent a new project, "${NAME}" (${store.copySent()}), and its reply could not be verified, so this window did not take it up; the working model's project still has no stored copy, and no basis state and no package were saved.`);
+  }, 30_000);
 });
 

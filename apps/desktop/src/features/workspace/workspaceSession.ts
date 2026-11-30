@@ -223,7 +223,7 @@ import {
   deriveProjectEnvelopeHashIntegrity
 } from "./projectPersistenceIntegrity";
 import { modelHashClaimMatches, persistenceHashesMatch } from "./savedModelBasis";
-import { COPY_NOT_TAKEN_UP_WHY, useModelStateHistory, type LandedProjectSave, type ProjectBinding } from "../history/useModelStateHistory";
+import { COPY_NOT_TAKEN_UP_WHY, copyNotTakenUpSentence, useModelStateHistory, type LandedProjectSave, type ProjectBinding } from "../history/useModelStateHistory";
 import { atStakeSentences, atStakeShort, chosenSaveQuitRequest, enteredWhileAskedRefusal, handOverQuitRequest, projectOperationQuitRequest, savedWorkSentence, withdrawnSentence, unappliedWorkPhrase, unsavedChangesRefusal, useUnsavedChangesGuard, workEnteredRefusal, workEnteredSince, type EngineStanding, type ProjectOperationKind, type SaveContinuation, type SavedQueue, type UnappliedWork, type UnsavedChangesOutcome, type WorkStake } from "../project-storage/unsavedChangesGuard";
 import { NO_RUN_SHEET_WORK, type RunSheetWork } from "../model-tree/runSheet/runSheetLedger";
 import { recordContentKey, requeueRefusal, requeueStoredRecord } from "./storedRecordRequeue";
@@ -5028,6 +5028,9 @@ export function useWorkspaceSession() {
       setProjectMessage("A handoff basis state needs its project's stored copy: saving the local project first.");
       const landed = await saveLocalProjectFirst();
       if (!landed) return refuse("the local project was not saved, so no basis state and no package were saved.", "save_handoff_needs_project");
+      // A copy written and not taken up by this window (C3; reader K): said from the landed save's record, as Save Model
+      // State and Record Run say it (`copyNotTakenUpSentence`), never as a save that could not be confirmed.
+      if (landed.adopted === false) return refuse(copyNotTakenUpSentence("handoff", landed.notTakenUp), "save_handoff_needs_project");
       // The save returned but left no confirmed stored copy (its reply did not verify): not said "not saved" (repair e).
       if (!isStoredProjectFor(landed.projectId)) return refuse("the save of the local project could not be confirmed, so no basis state and no package were saved.", "save_handoff_needs_project");
       if (currentModel.current !== landed.model) return refuse("the working model changed while the local project was saved; nothing else was saved.", "save_handoff_superseded");
