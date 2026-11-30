@@ -94,18 +94,22 @@ A model solves on one of two routes:
   and it became Save as a new project that withdrew such a batch, the copy
   is saved and the quit, open or create does not go ahead.
   Opening or creating another project asks the same. While a change is still
-  being added to the review queue (a proposal being checked, rows being
-  queued from the run sheet), opening or creating another project does not
-  start and says why, Quit asks whether to keep waiting, and a save waits
-  for the change and writes it. A change you queue while a question is
-  open, or while a save, an open or a new project is running, waits and is
-  added once the question is answered or the operation has ended; if the
+  being added to the review queue or applied to the model (a proposal being
+  checked, rows being queued from the run sheet, a change being applied),
+  opening or creating another project does not start and says why, Quit asks
+  whether to keep waiting, and a save waits for the change and writes it. A change you queue while a question is
+  open, or while a save, an open or a new project is running, waits; once
+  the question is answered or the operation has ended it is added or, where
+  it no longer applies, it is not, and Review changes says why. If the
   question or operation was about to close or replace the working model, it
-  then does not, and says why. If you close a form while the change you
+  then does not, and says what became of your change. A change you queue
+  just after an opened document has appeared, while the open is finishing,
+  joins that document. If you close a form while the change you
   pressed it to queue is still being checked, the change is either queued
   or, where it is not, Review changes says why. If you enter work
-  while a save, an open or a new project you chose is still running, nothing
-  is closed or replaced: the window keeps your work and says so. A value you have typed into a
+  while a save you chose is still running, or before an open or a new project
+  you chose has replaced the model on screen, nothing is closed or replaced:
+  the window keeps your work and says so. A value you have typed into a
   form and not yet added to the review queue (in the Inspector, an Insert
   form, a Loads editor or the support form) is not asked about yet: add it
   before you quit or open another project. In the browser preview, projects
