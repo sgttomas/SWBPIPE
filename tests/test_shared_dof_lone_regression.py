@@ -1,21 +1,29 @@
-"""DEL-04-04: a model without two nonlinear supports on one node and DOF takes the
-loop's path unchanged by the shared-DOF repair, so its solve is the same, row for
-row and diagnostic for diagnostic, in both solver modes.
+"""DEL-04-04: a model without two nonlinear supports on one node and DOF is untouched
+by the shared-DOF repair, so its solve is the same, row for row and diagnostic for
+diagnostic, in both solver modes, whether or not it has a nonlinear support.
 
 The comparison needs two headless runners, one built from the repair's base and
 one from the head under test, named by `SHARED_DOF_BASE_RUNNER` and
 `SHARED_DOF_HEAD_RUNNER`; without them the test is skipped (it is evidence for the
 repair's review, run on the runner, not an ordinary suite member). The corpus is
-every committed model with a nonlinear support (the admissibility sweep's scan:
-`supports` with a `nonlinear` record beside `nodes` and `load_cases`), solved as
-committed. A model with a shared pair is reported separately and not compared.
+every committed model (`supports` beside `nodes` and `load_cases`), on whichever
+route it states, solved as committed. A model with a shared nonlinear pair is
+listed and not compared: that is the repair's change.
 
-Two models of the pressure-free route's runtime test are added as that test builds
-them from the frozen records (`core/product_physics/tests/fixtures/preview_physics/
-references.stdout.txt`, revision 2): REF-M05-SPRING-GAP, a spring and a gap on one
-DOF, which publishes both devices; and REF-ATTR, a rigid guide and a one-way support
-on one DOF, which is refused before solving (`SUPPORT_LINEAR_NONLINEAR_DOF_CONFLICT`).
-Neither is a shared nonlinear pair, and each must solve or refuse as on the base.
+Added to it, each on both routes (the pressure-free cantilever and its exact twin):
+- the two models of the pressure-free runtime test as it builds them from the
+  frozen records (`core/product_physics/tests/fixtures/preview_physics/
+  references.stdout.txt`, revision 2): REF-M05-SPRING-GAP, a spring and a gap on one
+  DOF, which publishes both devices; and REF-ATTR, a rigid guide and a one-way
+  support on one DOF, refused before solving (`SUPPORT_LINEAR_NONLINEAR_DOF_CONFLICT`);
+- every other pair of records of two kinds on one node and DOF: a spring beside a
+  rigid restraint (as `validation/references/w16_nonlinear_motion` c6 and c7), a
+  spring beside a spring, a variable spring hanger and a consuming constant-effort
+  support each beside a rigid restraint, and a snubber beside one.
+
+`SHARED_DOF_REPORT`, when set, names a file for the counts: models and solves
+compared, the models listed as shared, and those not solved as stored with their
+blocking codes.
 """
 
 from __future__ import annotations
@@ -50,11 +58,10 @@ def _models():
             if isinstance(node, dict):
                 supports = node.get("supports")
                 if isinstance(supports, list) and "nodes" in node and "load_cases" in node:
-                    if any(isinstance(s, dict) and isinstance(s.get("nonlinear"), dict) for s in supports):
-                        key = json.dumps(node, sort_keys=True)
-                        if key not in seen:
-                            seen.add(key)
-                            yield rel, node
+                    key = json.dumps(node, sort_keys=True)
+                    if key not in seen:
+                        seen.add(key)
+                        yield rel, node
                     continue
                 stack.extend(node.values())
             elif isinstance(node, list):
@@ -95,6 +102,45 @@ def _m05_models():
     one_way = dict(frozen["REF-ATTR"]["one_way_support_json"], id="support:oneway", node="node:b", provenance="t0r")
     guide = {"id": "support:guide", "node": "node:b", "family": "anchor", "restraints": ["UY"], "provenance": "t0r"}
     yield "REF-ATTR", cantilever([guide, one_way], ("case:attr", -1000.0))
+    # Two records of other kinds on node:b UY, the load on UY.
+    spring2 = dict(spring, id="support:k2", stiffness={"dof": "UY", "value": {"value": 2e6, "unit": "N/m"}})
+    hanger = {"id": "support:vsh", "node": "node:b", "family": "variable_spring_hanger", "restraints": [], "provenance": "t0r",
+              "hanger": {"hanger_type": "variable_spring_hanger", "stiffness": {"dof": "UY", "value": {"value": 42000, "unit": "N/m"}},
+                         "installed_load": {"value": 460, "unit": "N"}, "cold_load": {"value": 430, "unit": "N"}, "hot_load": {"value": 390, "unit": "N"},
+                         "travel_range": {"value": 0.045, "unit": "m"}, "manufacturer_reference": "invented_no_catalog",
+                         "source_reference": "invented_no_catalog", "load_side_review_reference": "invented_review_only",
+                         "mechanics_consumption": "linear_spring_primitive_user_stiffness"}}
+    constant = {"id": "support:ce", "node": "node:b", "family": "constant_effort_support", "restraints": ["UY"], "provenance": "t0r",
+                "hanger": {"hanger_type": "constant_effort_support", "constant_load": {"value": 375, "unit": "N"},
+                           "travel_range": {"value": 0.04, "unit": "m"}, "manufacturer_reference": "invented_no_catalog",
+                           "source_reference": "invented_no_catalog", "load_side_review_reference": "invented_review_only",
+                           "mechanics_consumption": "load_side_review_only_no_global_solve_consumption"}}
+    snubber = {"id": "support:sn", "node": "node:b", "family": "snubber", "restraints": ["UY"], "provenance": "t0r",
+               "stiffness": {"dof": "UY", "value": {"unit": "N/m", "value": 1e7}}}
+    yield "PAIR-RIGID-SPRING", cantilever([guide, spring], ("case:p", 350.0))
+    yield "PAIR-SPRING-SPRING", cantilever([spring, spring2], ("case:p", 350.0))
+    yield "PAIR-RIGID-HANGER", cantilever([guide, hanger], ("case:p", 350.0))
+    yield "PAIR-RIGID-CONSTANT-EFFORT", cantilever([guide, constant], ("case:p", 350.0))
+    yield "PAIR-RIGID-SNUBBER", cantilever([guide, snubber], ("case:p", 350.0))
+
+
+def _exact(model):
+    """The exact-route twin of a pressure-free cantilever: the same geometry, loads and supports."""
+    twin = json.loads(json.dumps(model))
+    twin["pressure_contract"] = {"version": "3.0.0", "mode": "exact_pressure_v3", "shear_model": "euler_bernoulli"}
+    for pipe in twin["pipe_segments"]:
+        pipe["section"].update({"mill_tolerance": {"value": 0.0, "unit": "m"}, "corrosion_allowance": {"value": 0.0, "unit": "m"}})
+    twin["materials"] = [{"id": "material:m", "constitutive_basis": "homogeneous_isotropic_E_nu_v1",
+                          "elastic_modulus": {"value": 200e9, "unit": "Pa"}, "poisson_ratio": {"value": 0.3, "unit": "1"}, "provenance": "t0r"}]
+    for case in twin["load_cases"]:
+        case["pressure_regions"] = []
+    return twin
+
+
+def _constructed():
+    for name, model in _m05_models():
+        yield f"{name} (pressure-free)", model
+        yield f"{name} (exact)", _exact(model)
 
 
 def _shared(model) -> bool:
@@ -148,18 +194,34 @@ def _content(raw: bytes):
     return strip(out)
 
 
+def _standing(raw: bytes):
+    """The mechanics status and the blocking codes of one solve."""
+    try:
+        envelope = json.loads(raw)["payload"]["mechanics_envelope"]
+    except (ValueError, KeyError, TypeError):
+        return "NO_ENVELOPE", []
+    return envelope["status"]["mechanics"], sorted({d["code"] for d in envelope["diagnostics"] if d["severity"] == "blocking"})
+
+
 @pytest.mark.skipif(not (BASE and HEAD), reason="needs SHARED_DOF_BASE_RUNNER and SHARED_DOF_HEAD_RUNNER")
 def test_a_model_without_a_shared_pair_solves_identically_to_the_base():
-    compared, shared, differing = 0, [], []
-    for rel, model in [*_models(), *_m05_models()]:
+    compared, models, shared, differing, unsolved = 0, 0, [], [], {}
+    for rel, model in [*_models(), *_constructed()]:
         if _shared(model):
             shared.append(rel)
             continue
+        models += 1
         for mode in MODES:
             base, head = _solve(BASE, model, mode), _solve(HEAD, model, mode)
             compared += 1
             if base != head and _content(base) != _content(head):
                 differing.append(f"{rel} {mode}")
+            status, blocking = _standing(base)
+            if status != "MECHANICS_SOLVED" and mode == MODES[0]:
+                unsolved[rel] = [status, blocking]
+    if os.environ.get("SHARED_DOF_REPORT"):
+        Path(os.environ["SHARED_DOF_REPORT"]).write_text(json.dumps(
+            {"models": models, "solves_compared": compared, "shared_listed": shared, "differing": differing,
+             "not_solved_as_stored": unsolved}, indent=1))
     assert compared > 0
-    assert not shared, f"committed models with a shared pair (the scan expects none): {shared}"
     assert not differing, f"{len(differing)} of {compared} solves differ:\n" + "\n".join(differing)
