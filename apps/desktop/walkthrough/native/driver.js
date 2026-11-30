@@ -1374,6 +1374,63 @@
       await storeCopy("after-asked");
       return `Batch review says: ${shownText("batch-review-summary") ?? "(not shown)"}; the toolbar: ${toolbarSays()}`;
     });
+    // C5 on the real store: Save as a new project with a withdrawn batch, chosen from "Save Local Project, then quit".
+    // The placed reference document is opened again over the stored project's id (the session then holds no stored
+    // base, so a save meets the storage conflict), a plan bound to the model's hash is queued, and Quit is asked: the
+    // save chosen becomes Save as a new project, which withdraws the bound plan. The copy is saved, the withdrawal is
+    // said, and the application stays open (a quit that went ahead would end the app and this journey).
+    await journey.step("document-over-the-store", "File > Open Model Document… of the reference system again, over the stored project's id (Open without saving gives up the queued proposal)", async () => {
+      const name = plan.open.file.split("/").pop();
+      await closeOverlays();
+      const before = text("local-project-message") ?? "";
+      await call("native_smoke_choose", { path: plan.open.file });
+      await menu("file.open-model");
+      const prompt = await waitFor("the question", prompted, T.ui);
+      const asked = seenText(prompt) ?? "(the prompt shows no text)";
+      await press("unsaved-changes-discard", { root: prompt });
+      await waitFor(`the open of ${name}`, () => { const now = text("local-project-message") ?? ""; return now !== before && now.includes(`Opened model document ${name} `) ? now : null; }, T.step);
+      await showSection("project");
+      return `asked first: ${asked}; then the Project page says: ${shownText("local-project-message") ?? "(not shown)"}`;
+    });
+    const boundPlan = { ...proposal, batch_id: "walkthrough-guard-plan", source_model_hash: `sha256:${"0".repeat(64)}`, operations: proposal.operations.map((operation) => ({ ...operation, operation_id: "op:walkthrough-guard-plan", change: { ...operation.change, change_id: "chg:walkthrough-guard-plan" } })) };
+    await journey.step("plan-queued", "A plan bound to the model's hash imported (offline intake) and queued", async () => {
+      await closeOverlays();
+      await showSection("operations");
+      await press("operation-tab-agent");
+      const form = await waitFor("the offline proposal intake", () => document.querySelector("#offline-proposal-intake"), T.ui);
+      const area = await waitFor("its text field", () => form.querySelector("textarea"), T.ui);
+      setValue(area, JSON.stringify(boundPlan));
+      await settle();
+      const queue = [...form.querySelectorAll("button")].find((button) => button.textContent.includes("Queue imported"));
+      if (!queue) throw new Error("the intake shows no Queue imported button");
+      queue.scrollIntoView();
+      acting(queue, "Queue imported").click();
+      await waitFor("the plan in the queue", () => text("batch-review-summary")?.includes("1 queued batches"), T.ui);
+      await press("operation-tab-review");
+      await sleep(300);
+      return `Batch review says: ${shownText("batch-review-summary") ?? "(not shown)"}; the toolbar: ${toolbarSays()}`;
+    });
+    await journey.step("quit-asked-plan", "Quit asked with the plan queued: what the window asks", async () => {
+      await log("quit requested with a plan bound to the model's hash queued");
+      await call("native_smoke_request_close", { kind: "quit" });
+      const prompt = await waitFor("the question", prompted, T.ui);
+      return seenText(prompt) ?? "(the prompt shows no text)";
+    });
+    await journey.step("quit-save-conflict", "Save Local Project, then quit: the store holds this project's id, and the window asks; Save as a new project says it withdraws the plan", async () => {
+      await press("unsaved-changes-save", { root: prompted() ?? document });
+      const dialog = await waitFor("the storage conflict", () => { const shown = byTestId("replace-project-prompt"); return visible(shown) ? shown : null; }, T.save);
+      await sleep(300);
+      return seenText(dialog) ?? "(the dialog shows no text)";
+    });
+    await journey.step("copy-saved-still-open", "Save as a new project: the copy saved, the withdrawal said, and the application still open", async () => {
+      const before = projectMessage();
+      await press("replace-project-save-as-new");
+      await waitFor("the outcome", () => { const now = projectMessage(); return now && now !== before && /^Not quit: /.test(now) ? now : null; }, T.save);
+      await sleep(1000);
+      await storeCopy("after-copy");
+      await showSection("project");
+      return `the Project page says: ${shownText("local-project-message") ?? "(not shown)"}; the toolbar: ${toolbarSays()}; ${storeCountMark("after-copy")}`;
+    });
   }
 
   const JOURNEYS = { "solve-and-results": solveAndResults, report, exports: exportsPage, "reference-system": referenceSystem, "prepared-project": preparedProject, "refused-stored-run": refusedStoredRun, "save-and-reopen": saveAndReopen, "save-and-reopen-reference": saveAndReopen, "guard-real-store": guardRealStore };

@@ -1414,7 +1414,7 @@ test("store copies: each is a name, never a path; a journey that declares none h
   assert.throws(() => storeCopiesFor({ place: [], store_copies: ["a"], store_records: "yes" }), /needs a store placed at \{app-data\}/);
   // A journey that counts the records in the store the app makes places none.
   assert.deepEqual(storeCopiesFor({ place: [], store_copies: ["after-save"], store_records: true }), ["after-save"]);
-  assert.deepEqual(storeCopiesFor(JOURNEYS["guard-real-store"]), ["after-first-save", "saved-asked", "after-empty-save", "after-asked"]);
+  assert.deepEqual(storeCopiesFor(JOURNEYS["guard-real-store"]), ["after-first-save", "saved-asked", "after-empty-save", "after-asked", "after-copy"]);
   assert.throws(() => storeCopiesFor({ place: store, store_copies: "after-open" }), /a list of names/);
 });
 
@@ -1890,4 +1890,11 @@ test("guard-real-store asks with the proposal saved and still queued, and marks 
   assert.match(asked, /storeCountMark\("saved-asked"\)/);
   assert.ok(driver.indexOf('journey.step("saved-while-selecting"') < driver.indexOf('journey.step("saved-and-asked"'));
   assert.ok(driver.indexOf('journey.step("saved-and-asked-cancelled"') < driver.indexOf('journey.step("cleared-and-saved-empty"'));
+  // C5 on the real store: a plan bound to the model withdrawn by the copy chosen from Save, then quit; the copy's store
+  // copy is counted, and the step expects the quit refused (the app still open).
+  const copy = driver.slice(driver.indexOf('journey.step("quit-save-conflict"'));
+  assert.match(copy, /press\("replace-project-save-as-new"\)/);
+  assert.match(copy, /\^Not quit: /);
+  assert.match(copy, /storeCopy\("after-copy"\)/);
+  assert.match(driver, /source_model_hash: `sha256:\$\{"0"\.repeat\(64\)\}`/);
 });

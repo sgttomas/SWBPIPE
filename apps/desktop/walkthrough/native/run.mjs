@@ -165,14 +165,14 @@ export const JOURNEYS = Object.freeze({
     timeouts: { solve: 45 * 60 * 1000 }, launch_ms: 75 * 60 * 1000
   },
   "guard-real-store": {
-    number: 28, title: "The unsaved-changes guard on the real store (launched app): the solved reference system saved and reopened, a proposal queued and saved while a node is selected, the queue cleared and saved empty, the same proposal queued again, and the project's row pressed: the question is asked, and Cancel keeps the proposal",
+    number: 28, title: "The unsaved-changes guard on the real store (launched app): the solved reference system saved and reopened, a proposal queued and saved while a node is selected, the queue cleared and saved empty, the same proposal queued again, and the project's row pressed: the question is asked, and Cancel keeps the proposal; then, over the stored id, a plan bound to the model queued and Save Local Project, then quit chosen: Save as a new project withdraws the plan, the copy is saved and the application stays open",
     use_case: "DEL-07-11 REQ-006, rule 1: a queued change is asked about whatever an earlier save wrote; the third reviewer of PR 631's last round's real-store sequence, with the store's records read back at each copy",
     place: [{ key: "model", at: "chooser/models/reference_system.json", from: "fixtures/reference_system/reference_system.json" }],
     open: { by: "model-document", file: "model" },
     timeouts: { solve: 45 * 60 * 1000 }, launch_ms: 75 * 60 * 1000,
     // Copies of the store the driver has the app write (driver.js storeCopy), whose stored records are read after
     // the launch (storedRecordEvidence).
-    store_copies: ["after-first-save", "saved-asked", "after-empty-save", "after-asked"],
+    store_copies: ["after-first-save", "saved-asked", "after-empty-save", "after-asked", "after-copy"],
     store_records: true
   }
 });
