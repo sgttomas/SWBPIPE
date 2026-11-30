@@ -191,7 +191,7 @@ describe("a referenced combination", () => {
     expect(byId("queue-delete-combination-intent")).toBeEnabled();
     fireEvent.click(byId("queue-delete-combination-intent"));
     const finding = await screen.findByTestId("load-manager-combination-entity-delete-engine-diagnostic-OP-COMBINATION-DELETE-REFERENCED");
-    expect(finding).toHaveTextContent("Refused: OP-COMBINATION-DELETE-REFERENCED");
+    expect(finding).toHaveTextContent("blocking: OP-COMBINATION-DELETE-REFERENCED");
     expect(finding).toHaveTextContent("refers to combination:SUB-T, combination:ENV2.operand_ids.1, combination:S.terms.0, combination:SUBX.minuend_id, combination:Z.terms.1");
     expect(byId("load-manager-combination-entity-delete-engine-error")).toHaveTextContent("nothing was queued");
     expect(panel.queued).toEqual([]);

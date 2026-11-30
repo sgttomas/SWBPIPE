@@ -2,6 +2,7 @@ import type { OperationBatch } from "../../services/operationBatchService";
 import { PressureAuthoringPanel, PressureRegionsEditor, type QueueBatchResult } from "../pressure-authoring/PressureAuthoringPanel";
 import { LoadReferenceStateInputs } from "./LoadReferenceStateInputs";
 import { ConditionUseControl, describeUse } from "../condition-sets/ConditionUseControl";
+import { HydrostaticTestControl, describeTestCondition } from "./HydrostaticTestControl";
 import { isPressureFree } from "../condition-sets/conditionSetIntents";
 import {
   OPERATING_DIFFERENCE_BASIS,
@@ -76,6 +77,7 @@ import {
   type Canonicalize
 } from "./combinationDelete";
 import { EngineFeedback, useEngineCheckedQueue } from "../condition-sets/engineCheckedQueue";
+import { useOptionalProjectSessionGeneration } from "../workspace/WorkspaceSessionContext";
 import { canonicalJsonString } from "../../services/hashService";
 
 type LoadCase = PreviewModel["load_cases"][number];
@@ -160,7 +162,20 @@ type UnitOption = {
 
 type LoadMetadataField = "status" | "kind";
 
-export function LoadCaseManagerPanel({
+type LoadCaseManagerPanelProps = Parameters<typeof LoadCaseManagerPanelForDocument>[0];
+
+/** The Loads page for the document the session holds. Every unqueued draft on the page, the panel's own
+ * and each case section's, and every engine outcome shown beside one, belongs to one document: the page
+ * is formed again whenever a project or model document is created or opened, so nothing typed or chosen
+ * in one document stays on the page of another. Within a document, the Hydrostatic test section and the
+ * Conditions control each reseed their draft when their case, its stored value or their mode changes, and
+ * keep it across unrelated changes. */
+export function LoadCaseManagerPanel(props: LoadCaseManagerPanelProps) {
+  const generation = useOptionalProjectSessionGeneration();
+  return <LoadCaseManagerPanelForDocument key={`document:${generation ?? "none"}`} {...props} />;
+}
+
+function LoadCaseManagerPanelForDocument({
   model,
   onQueueIntent,
   onSelect,
@@ -765,9 +780,11 @@ export function LoadCaseManagerPanel({
     templateFormRef.current?.scrollIntoView?.({ block: "nearest" });
   }
 
+  // Add load's draft belongs to the case it was opened under: opened under another case, it starts an empty
+  // draft for that case, so nothing typed for one case can be queued on another.
   function openAddLoad(open: boolean) {
     setAddLoadOpen(open);
-    if (open && selectedLoadCase && primitiveLoadDraft.loadCaseId !== selectedLoadCase.id) updatePrimitiveLoadDraft("loadCaseId", selectedLoadCase.id);
+    if (open && selectedLoadCase && primitiveLoadDraft.loadCaseId !== selectedLoadCase.id) setPrimitiveLoadDraft(defaultPrimitiveLoadDraft(model, selectedLoadCase.id));
   }
 
   function openAddTerm(open: boolean) {
@@ -1136,9 +1153,18 @@ export function LoadCaseManagerPanel({
       )
     },
     {
+      id: "hydrostatic-test",
+      title: "Hydrostatic test",
+      summary: describeTestCondition(selectedLoadCase.test_condition),
+      hasContent: selectedLoadCase.test_condition !== undefined,
+      render: () => (
+        <HydrostaticTestControl model={model} queuedIntents={queuedIntents} operationBusy={operationBusy} preparationEpoch={preparationEpoch} getPreparationEpoch={getPreparationEpoch} onQueueIntent={onQueueIntent} loadCase={selectedLoadCase} />
+      )
+    },
+    {
       id: "conditions",
       title: "Conditions",
-      summary: selectedLoadCase.condition_use ? describeUse(selectedLoadCase.condition_use) : "none",
+      summary: describeUse(selectedLoadCase.condition_use),
       hasContent: selectedLoadCase.condition_use !== undefined,
       render: () => (
         <ConditionUseControl model={model} queuedIntents={queuedIntents} operationBusy={operationBusy} preparationEpoch={preparationEpoch} getPreparationEpoch={getPreparationEpoch} onQueueIntent={onQueueIntent} loadCase={selectedLoadCase} />

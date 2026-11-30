@@ -2249,6 +2249,18 @@ fieldset.viewport-intent-controls {
 .seismic-template-preview ol { margin: 0; padding-inline-start: var(--space-8); }
 .seismic-template p { margin: 0; }
 
+/* The case editor's Hydrostatic test section: each held-supports choice on its own line, its
+   explanation under its name; the section's own paragraphs keep the page's measure. */
+.load-hydrostatic-test { display: grid; gap: var(--space-3); min-width: 0; }
+.load-hydrostatic-test > button { justify-self: start; }
+.load-hydrostatic-test p { margin: 0; max-width: 46rem; }
+.app-shell .load-hydrostatic-test fieldset { display: grid; gap: var(--space-3); margin: 0; max-width: 46rem; }
+.load-hydrostatic-test-choice { display: grid; grid-template-columns: auto 1fr; column-gap: var(--space-2); align-items: baseline; }
+.load-hydrostatic-test-choice > small { grid-column: 2; }
+.load-hydrostatic-test-mark { display: inline-flex; align-items: center; gap: var(--space-2); font-weight: var(--type-weight-semibold); }
+.load-hydrostatic-test ul { margin: 0; padding-inline-start: var(--space-6); display: grid; gap: var(--space-2); max-width: 46rem; }
+.results-test-case-note { margin: 0; max-width: 46rem; }
+
 /* The panels the page mounts (pressure regions, conditions, reference state, analysis settings)
    and the target pickers take the page's control border and keep a gap between neighbours. */
 .app-shell .load-case-manager-panel :is(.loads-disclosure-body, .loads-settings, .loads-picker, .loads-picker-pair, .seismic-template, .combination-terms) button:not(.virtual-target-picker-option, .loads-primary-button) {

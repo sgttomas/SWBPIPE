@@ -460,6 +460,46 @@ mod tests {
      .map(|c| c["id"].clone()).collect()
  }
  fn cases()->Value{serde_json::from_str(include_str!("../../../../fixtures/results/invented/derivative_binding_producer_cases.json")).unwrap()}
+ /// `gap-chain-five-active` extended, inside the test, to `n` gaps on the same
+ /// axial bar: node i at x = i, clearance 0.01·i(i+1)/2 mm, every gap seeded
+ /// active, the tip load at the last node. Seeded active, the loop opens one gap
+ /// per pass from the tip, so n gaps settle at pass n + 1.
+ fn gap_chain_active(n: usize) -> Value {
+   let base = cases()["producer_cases"].as_array().unwrap().iter().find(|c| c["case_id"] == "gap-chain-five-active").unwrap()["model"].clone();
+   let mut model = unpressurized_binding_model(base);
+   let (node, pipe, nonaxial, gap) = (model["nodes"][1].clone(), model["pipe_segments"][0].clone(), model["supports"][1].clone(), model["supports"][2].clone());
+   let (mut nodes, mut pipes, mut supports) = (vec![model["nodes"][0].clone()], Vec::new(), vec![model["supports"][0].clone()]);
+   for i in 1..=n {
+     let mut item = node.clone(); item["id"] = format!("node:G-{i}").into(); item["position"]["x"] = (i as f64).into(); nodes.push(item);
+     let mut item = pipe.clone(); item["id"] = format!("pipe:G-{i}").into(); item["from"] = format!("node:G-{}", i - 1).into(); item["to"] = format!("node:G-{i}").into(); pipes.push(item);
+     let mut item = nonaxial.clone(); item["id"] = format!("support:G-NONAXIAL-{i}").into(); item["node"] = format!("node:G-{i}").into(); supports.push(item);
+     let mut item = gap.clone(); item["id"] = format!("support:G-GAP-{i}").into(); item["node"] = format!("node:G-{i}").into();
+     item["nonlinear"]["gap"]["value"] = (0.01 * (i * (i + 1) / 2) as f64).into(); supports.push(item);
+   }
+   for case in model["load_cases"].as_array_mut().unwrap() {
+     for load in case["primitive_loads"].as_array_mut().unwrap() { load["target"]["node"] = format!("node:G-{n}").into(); }
+   }
+   model["nodes"] = nodes.into(); model["pipe_segments"] = pipes.into(); model["supports"] = supports.into();
+   model
+ }
+ /// A gap chain that cannot settle within the product's cap of twelve passes
+ /// (sixteen gaps need seventeen) is refused as not converged, with no result
+ /// and no export, in both solver modes.
+ #[test] fn a_gap_chain_beyond_the_cap_is_refused_as_not_converged(){
+   use open_pipe_stress_product_physics::{run_linear_static_preview_value_with_mode, PreviewSolverMode};
+   let model = gap_chain_active(16);
+   for mode in [PreviewSolverMode::SparseInteractive, PreviewSolverMode::DenseScrutiny] {
+     let mechanics = run_linear_static_preview_value_with_mode(serde_json::json!({"model":model.clone(),"materials":[]}), mode).unwrap();
+     assert_eq!(mechanics.status.mechanics, "MODEL_INCOMPLETE", "{mode:?}");
+     let mut blocking = mechanics.diagnostics.iter().filter(|d| d.severity == "blocking").map(|d| d.code.as_str()).collect::<Vec<_>>();
+     blocking.sort_unstable();
+     assert_eq!(blocking, ["NONLINEAR_SUPPORT_NONCONVERGENCE", "SOLVER_SYSTEM_BLOCKED"], "{mode:?}");
+     assert!(mechanics.results.is_empty(), "{mode:?}");
+   }
+   let output = run_preview_model_value(request(), serde_json::json!({"model":model,"materials":[]})).unwrap();
+   assert!(output.result_envelope_document.is_none() && output.qualified_preview_evidence.is_none());
+   assert!(build_result_export_document(&request(), &output.runner_result, output.mechanics_envelope.as_ref().unwrap()).is_err());
+ }
  // These tests exercise source/proof/derivative binding. Pressure is not an
  // oracle for those assertions. Keep the historical fixtures unchanged and remove
  // the retired legacy pressure primitives (U3: any value is refused) before
@@ -499,7 +539,14 @@ mod tests {
      if mechanics.status.mechanics!="MECHANICS_SOLVED"{
        assert!(output.result_envelope_document.is_none());assert!(output.qualified_preview_evidence.is_none());
        assert!(build_result_export_document(&request(),&output.runner_result,mechanics).is_err());
-       if case["case_id"]=="gap-chain-five-active"{assert!(mechanics.diagnostics.iter().any(|d|d.code=="NONLINEAR_SUPPORT_NONCONVERGENCE"));assert!(mechanics.results.is_empty());}
+       // Five gaps seeded active settle at pass six to every gap open, the
+       // inactive-seeded control's state, and are refused at the final
+       // same-state qualification: the strict-gap proof qualifies passes 1-3
+       // and does not support passes 4-6 (blocks of order 3 to 5), so neither
+       // the strict nor the inspection branch admits the run. The
+       // non-convergence this case gave under the former cap of four is
+       // pinned by `a_gap_chain_beyond_the_cap_is_refused_as_not_converged`.
+       if case["case_id"]=="gap-chain-five-active"{assert!(mechanics.diagnostics.iter().any(|d|d.code=="NUMERICAL_INTEGRITY_UNRESOLVED"&&d.message.contains("M03 product final same-state equilibrium/contact qualification failed")));assert!(mechanics.results.is_empty());}
        continue;
      }
      if matches!(case["case_id"].as_str(), Some("gap-chain-two-active-control" | "gap-chain-five-inactive-control")) {

@@ -87,10 +87,17 @@ needs:
 - from: DEL-05-01
   when: Building the load manager
   condition: >-
-    The load engine resolves a case's condition use into ordinary loads before validation and
-    returns that resolution as a preview, generates a self-weight plan only from the selected pipes,
-    their sections and densities and an entered gravity, and reports a load that lacks a required
-    value as a finding.
+    On a document without a pressure contract the load engine resolves a case's condition use into
+    ordinary loads before validation and returns that resolution as a preview; on a document with
+    one the preview returns no case's resolution. The load engine generates a self-weight plan only
+    from the selected pipes, their sections and densities and an entered gravity, and reports a load
+    that lacks a required value as a finding. A case's hydrostatic test condition, with its held choice, is set and
+    cleared by its own operations; on a document with a pressure contract the only condition use
+    admitted is a test case's contents density, stated alone; and the solve's model checks report
+    each finding with its code, its message and its references; for the codes the editor reads for
+    a case's role, the references give the case at that code's case position. The checks do not report a finding for every input a test case lacks: a blocking
+    finding elsewhere can stop them before they judge the case, so the desktop shows the findings
+    that name the case and says when the report holds blocking findings.
   gating: true
 - from: DEL-05-02
   when: Building the combination editor
@@ -122,7 +129,12 @@ needs:
 - from: DEL-07-11
   condition: >-
     The workspace shell mounts the editors, holds the session's pending changes and history, and
-    announces queue, apply, undo and redo so that a draft surface can follow them.
+    announces queue, apply, undo and redo so that a draft surface can follow them. It holds the
+    session's latest model-check run with the model it read, so that an editor can show that run's
+    findings for the record it edits, and the generation of the document it holds, advanced each
+    time a new document is created or a project or model document is opened (saving the same
+    document as a new local project does not advance it), so that no unqueued draft outlives its
+    document.
   gating: true
 code_paths:
 # The load manager. LoadCaseManagerPanel.tsx and primitiveLoadVocabulary.ts are also listed by the
@@ -154,6 +166,9 @@ code_paths:
 # DEL-07-02's.
 - apps/desktop/src/features/model-data/RulePackModelReferences.tsx
 - apps/desktop/src/features/condition-sets/ConditionUseControl.tsx
+# The engine-checked queue the Conditions control and the Hydrostatic test section use: its disabled
+# reasons as text.
+- apps/desktop/src/features/condition-sets/engineCheckedQueue.tsx
 - apps/desktop/src/services/operatingConditionPreviewService.ts
 - apps/desktop/src/services/selfWeightPlanService.ts
 - apps/desktop/src/services/rulePackService.ts
@@ -187,3 +202,9 @@ checks:
 - apps/desktop/e2e/r2-smoke.spec.ts
 - apps/desktop/src/features/condition-sets/conditionSets.engine.test.tsx
 - apps/desktop/src/features/condition-sets/conditionSetSurfaces.engine.test.tsx
+- apps/desktop/src/features/load-cases/hydrostaticTest.engine.test.tsx
+- apps/desktop/src/features/load-cases/findingRoles.engine.test.tsx
+- apps/desktop/src/features/load-cases/storedValues.engine.test.tsx
+- apps/desktop/src/features/self-weight-authoring/SelfWeightExistingCase.test.tsx
+- apps/desktop/src/features/load-cases/draftsPerDocument.session.test.tsx
+- apps/desktop/src/features/condition-sets/conditionUse.matrix.engine.test.tsx
