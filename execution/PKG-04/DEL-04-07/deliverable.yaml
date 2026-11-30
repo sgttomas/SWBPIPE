@@ -239,7 +239,8 @@ code_paths:
 # is DEL-07-07's.
 - core/product_physics/**
 # The nonlinear support law gate (REQ-014) is core/product_physics/src/support_law_gate.rs with its
-# tests (src/support_law_gate_tests.rs, tests/support_law_gate.rs, tests/support_law_probe.rs), under
+# tests (src/support_law_gate_tests.rs, src/support_law_review_tests.rs, tests/support_law_gate.rs,
+# tests/support_law_probe.rs), under
 # the crate glob; the laws it applies are DEL-04-04's module in result_export.
 - core/reporting/result_export/src/support_law.rs
 # The held replacement of REQ-011: in a hydrostatic test case that holds supports, hydrostatic.rs
