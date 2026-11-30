@@ -4,6 +4,8 @@ Invented closed-form references for two or more nonlinear supports (gap, one-way
 one node and one degree of freedom (DOF). Under the rule they test, each support is judged, and its load
 published, on its own force. They are the reference for the repair of the defect that LIM-048 recorded as it
 stood at main `68ff7e780c` (`docs/RELEASE_LIMITATIONS_v1.0.md` there).
+"LIM-048" in the package's own source and case strings (inside `references.json`) means that entry as it stood
+at main `68ff7e780c`; the rule under test is DEL-04-04 REQ-014's.
 
 **Status: frozen analytical reference.** It was derived without product code, and frozen before the repair it
 judges was written. Family H was added after the repair, by its implementer, through this generator and without
