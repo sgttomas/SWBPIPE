@@ -93,3 +93,35 @@ describe("C5: the decision is made in one place", () => {
   });
 });
 export { FIXTURE_ID };
+
+describe("C5: a change submitted while the question is open stops the command; the command chosen again asks about it, and Save then completes", () => {
+  it.each(CONTINUATIONS)("$name", async (continuation) => {
+    await g.render();
+    g.queueChange(51);
+    g.native(true);
+    const first = continuation.start();
+    await screen.findByTestId("unsaved-changes-prompt");
+    // Pressed while the question is open: held at the gate (C1).
+    let outcome: string | undefined;
+    act(() => { outcome = h.session.operations.handleQueueEditorIntent(g.coordinateIntent(56)); });
+    expect(outcome).toBe("held");
+    fireEvent.click(screen.getByTestId("unsaved-changes-save"));
+    if (first !== null) await waitFor(() => expect(g.answer(first)).toBeDefined());
+    else await waitFor(() => expect(h.session.project.projectBusy).toBe(false));
+    await g.settle(80);
+    // The command stops, and says why; the change is then added.
+    expect(continuation.went(first)).toBe(false);
+    expect(g.projectMessage()).toMatch(new RegExp(`^${continuation.refused}: a change was submitted while the question was open\\.`));
+    await waitFor(() => expect(h.session.operations.editorIntents.some((intent) => intent.operation_id === g.coordinateIntent(56).operation_id)).toBe(true));
+    // The same command chosen again asks, counting the added change as work at stake.
+    const again = continuation.start();
+    expect(await screen.findByTestId("unsaved-changes-queued")).toHaveTextContent(/^2 queued changes are not in the model\./);
+    fireEvent.click(screen.getByTestId("unsaved-changes-save"));
+    if (again !== null) await waitFor(() => expect(g.answer(again)).toBeDefined());
+    else await waitFor(() => expect(h.session.project.projectBusy).toBe(false));
+    await g.settle(80);
+    // Save and continue completes, and the save carried both changes.
+    expect(continuation.went(again)).toBe(true);
+    expect(JSON.stringify(h.host.saves.at(-1))).toContain(g.coordinateIntent(56).operation_id);
+  }, 30_000);
+});

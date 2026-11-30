@@ -73,7 +73,7 @@ export function ReplaceProjectPrompt({ prompt }: { prompt: ReplaceProjectPromptS
         <p id="replace-project-detail" data-testid="replace-project-detail">
           {prompt.stale
             ? <>The stored project {storedProjectDescription(prompt.existing)} has been saved since this session last saw it. {prompt.kind === "create" ? "Creating" : "Saving"} this project would replace that stored copy.</>
-            : <>{prompt.kind === "create" ? "Creating" : "Saving"} this project would replace the stored project {storedProjectDescription(prompt.existing)}.</>}
+            : <>{prompt.kind === "create" ? "Creating" : "Saving"} this project would replace the stored project {storedProjectDescription(prompt.existing)}, which is not a revision this window has confirmed.</>}
           {savedStatesSentence(prompt.existing)}
           {prompt.note ? <> {prompt.note}</> : null}
         </p>

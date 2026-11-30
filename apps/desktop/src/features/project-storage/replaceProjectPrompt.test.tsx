@@ -117,7 +117,7 @@ describe("saving onto a stored project id asks first", () => {
     const prompt = await screen.findByTestId("replace-project-prompt");
     expect(prompt).toHaveAttribute("role", "alertdialog");
     expect(screen.getByTestId("replace-project-detail")).toHaveTextContent(
-      `Creating this project would replace the stored project ${storedProjectDescription(STORED)}.`
+      `Creating this project would replace the stored project ${storedProjectDescription(STORED)}, which is not a revision this window has confirmed.`
     );
     expect(screen.getByTestId("replace-project-cancel")).toHaveFocus();
     fireEvent.click(screen.getByTestId("replace-project-cancel"));
@@ -276,6 +276,47 @@ describe("saving onto a stored project id asks first", () => {
       [null, "sha256:stored-revision-1"],
       [null, savedHere]
     ]);
+  });
+
+  it("after a save in place whose reply did not verify, the next save asks, and its words claim no other writer (DEL-07-11 REQ-006, C3)", async () => {
+    let storedBase = "sha256:stored-revision-1";
+    const openedEnvelope = {
+      ...stored({ model: demoModel as unknown as PreviewModel }, "Opened local SQLite project snapshot."),
+      project_envelope_hash: { value: storedBase } as LocalProjectEnvelope["project_envelope_hash"]
+    };
+    await renderNativeApp((command, args) => {
+      const request = (args as { request?: { confirmed_revision?: string | null; expected_base?: string | null; model: PreviewModel } }).request;
+      if (command === "save_local_project") {
+        if (request!.confirmed_revision !== STORED.revision && request!.expected_base !== storedBase) {
+          throw request!.expected_base == null ? REFUSAL : REFUSAL.replace("PROJECT-ID-EXISTS", "PROJECT-BASE-MOVED");
+        }
+        // The store writes, and moves its revision; the reply's envelope hash is not one the session can verify.
+        storedBase = "sha256:stored-revision-2";
+        return { ...stored({ model: request!.model }, "Saved local SQLite project snapshot."), project_envelope_hash: { value: "sha256:not-verifiable" } };
+      }
+      if (command === "find_local_project") return STORED;
+      if (command === "open_local_project") return openedEnvelope;
+      throw new Error(`Unexpected command ${command}`);
+    });
+    act(() => nativeMenuCommand("file.open-local"));
+    await waitFor(() => expect(message()).toHaveTextContent("Opened local SQLite project snapshot."));
+    act(() => nativeMenuCommand("file.save-local"));
+    await waitFor(() => expect(invokeMock.mock.calls.filter(([name]) => name === "save_local_project")).toHaveLength(1));
+    await waitFor(() => expect(screen.queryByTestId("replace-project-prompt")).not.toBeInTheDocument());
+    // The stored revision is now this window's own unconfirmed write: the next save asks, and says only what is known.
+    act(() => nativeMenuCommand("file.save-local"));
+    expect(await screen.findByTestId("replace-project-prompt")).toHaveAccessibleName("A project with this id is already stored");
+    expect(screen.getByTestId("replace-project-detail")).toHaveTextContent(
+      `Saving this project would replace the stored project ${storedProjectDescription(STORED)}, which is not a revision this window has confirmed.`
+    );
+    expect(screen.getByTestId("replace-project-detail")).not.toHaveTextContent(/since this session last saw it|changed|another/);
+    expect(screen.getByTestId("replace-project-cancel")).toBeInTheDocument();
+    expect(screen.getByTestId("replace-project-save-as-new")).toBeInTheDocument();
+    expect(screen.getByTestId("replace-project-replace")).toBeInTheDocument();
+    const bases = invokeMock.mock.calls.filter(([name]) => name === "save_local_project")
+      .map(([, args]) => (args as { request: { expected_base: string | null } }).request.expected_base);
+    expect(bases).toEqual(["sha256:stored-revision-1", null]);
+    fireEvent.click(screen.getByTestId("replace-project-cancel"));
   });
 
   it("a save in place that lands while the user acts still moves the session's base", async () => {
