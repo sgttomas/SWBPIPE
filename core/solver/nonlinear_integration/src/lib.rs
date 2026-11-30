@@ -13,6 +13,8 @@ mod dense_memory_guard_tests;
 #[cfg(test)]
 mod held_tests;
 #[cfg(test)]
+mod influence_tests;
+#[cfg(test)]
 mod oneway_source_tests;
 #[cfg(test)]
 mod p_tests;
