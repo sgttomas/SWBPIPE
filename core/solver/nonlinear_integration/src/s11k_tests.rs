@@ -1550,8 +1550,9 @@ fn kd5_friction_probe_input(g: f64) -> NonlinearFrameSolveInput {
 }
 
 /// The derived sliding force of one iteration, recomputed from the loop's own
-/// previous iterate and boundary with the given base and unit reactions (the
-/// loop's one-candidate Coulomb coupling, in its operation order).
+/// previous iterate and boundary with the given base reactions and the
+/// reactions of the unit load alone (the loop's one-candidate Coulomb
+/// coupling, in its operation order).
 fn kd5_derived_force(
     previous: &NonlinearFrameIteration,
     base_reactions: &[f64],
@@ -1574,7 +1575,7 @@ fn kd5_derived_force(
     };
     let c = direction * 0.3 * branch;
     let right_hand_side = -c * base_reactions[SOURCE];
-    let mut coupling = c * (unit_reactions[SOURCE] - base_reactions[SOURCE]);
+    let mut coupling = c * unit_reactions[SOURCE];
     coupling += 1.0;
     open_pipe_stress_frame_kernel::solve_dense(&[vec![coupling]], &[right_hand_side]).unwrap()[0]
 }
@@ -1618,30 +1619,36 @@ fn kd5_nonlinear_loop_unit_force_solves_reach_no_formation_check() {
                     displacements: current.active_prescribed_displacements.clone(),
                 };
                 assert!(!boundary.dofs.contains(&TANGENT), "{ctx}: friction sliding");
-                let mut unit_force = input.force.clone();
-                unit_force[TANGENT] += 1.0;
+                // The unit load alone, on the same restrained set with zero
+                // prescribed values.
+                let mut unit_force = vec![0.0; input.force.len()];
+                unit_force[TANGENT] = 1.0;
+                let unit_boundary = BoundaryState {
+                    dofs: boundary.dofs.clone(),
+                    displacements: vec![0.0; boundary.displacements.len()],
+                };
                 // RT-A3 P step 4: the coupling solves run in the loop's mode
                 // (they were DenseScrutiny in both modes before P).
-                let legacy = |force: &Vec<f64>| {
+                let legacy = |force: &Vec<f64>, boundary: &BoundaryState| {
                     crate::solve_linearized_system_evidence(
                         Some(&assembly),
                         &k,
                         force,
-                        &boundary,
+                        boundary,
                         mode,
                     )
                     .unwrap()
                 };
-                let base = legacy(&input.force);
-                let unit = legacy(&unit_force);
+                let base = legacy(&input.force, &boundary);
+                let unit = legacy(&unit_force, &unit_boundary);
                 let expected = kd5_derived_force(previous, &base.reactions, &unit.reactions);
                 // Precondition: the formation-checked typed entry gives a
                 // different unit solve and a different derived force.
-                let prescribed: Vec<(usize, f64)> = boundary
+                let prescribed: Vec<(usize, f64)> = unit_boundary
                     .dofs
                     .iter()
                     .copied()
-                    .zip(boundary.displacements.iter().copied())
+                    .zip(unit_boundary.displacements.iter().copied())
                     .collect();
                 let free: Vec<usize> = (0..unit_force.len())
                     .filter(|d| !boundary.dofs.contains(d))
