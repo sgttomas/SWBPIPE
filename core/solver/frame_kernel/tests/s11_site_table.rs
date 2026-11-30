@@ -303,7 +303,7 @@ const TABLE: &[(&str, &str, usize, &str)] = &[
     // RT-A3 P: the dense loop's assembly moved from the loop entry into `LoopSystem::assemble`.
     ("nonlinear_integration/lib.rs", "assemble", 1, "exempt: linear spring stiffness formation"),
     ("nonlinear_integration/lib.rs", "add_curved_bend_stiffness_contributions", 1, "exempt: stiffness assembly"),
-    ("nonlinear_integration/lib.rs", "solve_iteration_with_sliding_friction_evidence", 2, "allow-listed as T5's: unit-force influence solves (c61a540ea :1333) and their integer coupling pattern"),
+    ("nonlinear_integration/lib.rs", "solve_iteration_with_sliding_friction_grouped", 2, "allow-listed as T5's: unit-force influence solves (c61a540ea :1333) and their integer coupling pattern; moved unchanged from solve_iteration_with_sliding_friction_evidence, which now delegates here (DEL-04-04 groups)"),
     ("nonlinear_integration/lib.rs", "add_applied_forces", 1, "allow-listed as T5's: E14 in-loop sliding-friction forces (S11 section 10 item 1)"),
     ("nonlinear_integration/lib.rs", "max_abs_free_dof_work_residual", 1, "exempt: max fold of residual observation"),
     ("nonlinear_integration/lib.rs", "max_abs_delta_by_dof_group", 1, "exempt: max fold of delta observation"),
