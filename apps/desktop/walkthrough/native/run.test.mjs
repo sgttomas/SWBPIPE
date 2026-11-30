@@ -345,6 +345,30 @@ test("placement: a path outside the home, a source outside fixtures/, a link, a 
   assert.deepEqual(readdirSync(home), []);
 });
 
+test("placement: a member placement writes that member of a committed file as JSON, once, and records both files' SHA-256", (t) => {
+  const root = scratch(t);
+  const home = path.join(root, "home");
+  mkdirSync(path.join(root, "validation", "references", "r"), { recursive: true });
+  mkdirSync(home);
+  writeFileSync(path.join(root, "validation", "references", "r", "req.json"), "{\"materials\":[],\"model\":{\"nodes\":[1, 2],\"name\":\"é\"}}");
+  const options = { home, identifier: "id", projectRoot: root };
+  const placements = placementsFor([{ key: "model", at: "chooser/models/m.json", from: "validation/references/r/req.json", member: "/model" }], options);
+  const built = [];
+  const placed = placeFiles(placements, { built });
+  assert.equal(readFileSync(placed.model, "utf8"), "{\"nodes\":[1,2],\"name\":\"é\"}");
+  assert.equal(built.length, 1);
+  assert.equal(built[0].member, "/model");
+  assert.equal(built[0].bytes, Buffer.byteLength(readFileSync(placed.model, "utf8"), "utf8"));
+  assert.throws(() => placeFiles(placements), /EEXIST/);
+  const refused = (entry, pattern) => assert.throws(() => placementsFor([entry], options), pattern);
+  refused({ key: "m", at: "m.json", from: "validation/references/r/req.json", member: "model" }, /member is a JSON pointer/);
+  refused({ key: "m", at: "m.json", from: "validation/references/r/req.json", member: "/a/../b" }, /member is a JSON pointer/);
+  refused({ key: "m", at: "m.json", from: "validation/references/r/req.json", member: "/model", build: "sqlite3-from-sql" }, /member is a JSON pointer/);
+  refused({ key: "m", at: "m.json", from: "validation/other/req.json", member: "/model" }, /committed path under fixtures\/ or validation\/references\//);
+  const missing = placementsFor([{ key: "m", at: "other/m.json", from: "validation/references/r/req.json", member: "/absent" }], options);
+  assert.throws(() => placeFiles(missing), /has no member \/absent/);
+});
+
 test("every declared journey placement names a committed fixture and an open the driver knows", () => {
   const projectRoot = path.resolve(import.meta.dirname, "..", "..", "..", "..");
   for (const [name, spec] of Object.entries(JOURNEYS)) {

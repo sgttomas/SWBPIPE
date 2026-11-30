@@ -736,6 +736,88 @@
     });
   }
 
+  // DEL-07-05 REQ-019, REQ-013: the summaries an engineer reads, each value with the standing that applies to it, the
+  // line above each summary, and Key results' standing line and support contact rows. Used by every journey that reads
+  // a solved result's summaries.
+  async function summarySteps(journey) {
+    // DEL-07-05 REQ-019: each summary's values with the standing that applies to them, and its line.
+    await journey.step("support-load-summary", "The support load summary: each case's values with its numerical standing, and its line", async () => {
+      await closeOverlays();
+      const panel = await control("support-load-summary", { timeoutMs: T.ui });
+      await scrollTo(panel, "start");
+      return [text("support-load-standing-line") ?? "no standing line", text("support-load-position") ?? ""].join(" | ");
+    });
+    await journey.step("support-load-extremes", "The support load summary's maximum and minimum, each with its case's standing", async () => {
+      const extremes = byTestId("support-load-extreme-max");
+      if (extremes) await scrollTo(extremes, "center");
+      return ["Fx", "Fy", "Fz"].map((column) => text(`support-load-extreme-max-${column}`) ?? "none").join(" | ");
+    });
+    await journey.step("displacement-extremes", "The displacement extremes: each extreme with its case's standing, and its line", async () => {
+      const panel = await control("displacement-extremes-panel", { timeoutMs: T.ui });
+      await scrollTo(panel, "start");
+      return text("displacement-extremes-standing-line") ?? text("displacement-extremes-no-case") ?? "no standing line";
+    });
+    await journey.step("displacement-extremes-table", "The displacement extremes table", async () => {
+      const table = byTestId("displacement-extremes-table");
+      if (table) await scrollTo(table, "start");
+      return text("displacement-extremes-exclusions") ?? "no table";
+    });
+    // DEL-07-05 REQ-013, REQ-019: Key results' standing line, and its support contact rows with their standing.
+    await journey.step("key-results", "Key results opened: its standing line", async () => {
+      if (!visible(byTestId("key-results-panel"))) await press("key-results-open");
+      await waitFor("the Key results panel", () => visible(byTestId("key-results-panel")), T.ui);
+      return text("key-results-standing") ?? "no standing line";
+    });
+    await journey.step("key-results-contact", "Key results: support contact and lift-off rows in the results table, each with what is written beside it", async () => {
+      if (!visible(byTestId("key-results-panel"))) await press("key-results-open");
+      await press("key-results-contact");
+      await sleep(800);
+      // The panel is closed so the table's rows are seen; the kind filter it set stays until cleared below.
+      await closeOverlays();
+      const row = document.querySelector('tr[data-testid^="result-row-"]');
+      if (row) await scrollTo(row, "start");
+      const marks = [...document.querySelectorAll('[data-testid^="result-row-standing-"], [data-testid^="result-row-withheld-"]')];
+      return `${marks.length} rows marked; first: ${marks[0] ? marks[0].textContent.trim() : "none"}; ${text("results-kind-filter") ?? ""}`;
+    });
+    await journey.step("key-results-contact-cleared", "The kind filter cleared, the table as it was", async () => {
+      await closeOverlays();
+      const clear = byTestId("results-kind-filter-clear");
+      if (visible(clear)) { acting(clear, "results-kind-filter-clear").click(); await settle(); }
+      return text("results-kind-filter") ?? "no kind filter";
+    });
+  }
+
+  // G and H. A model the product solves into a state that is not checks passed in every case, opened as a model
+  // document (its request's model member, as committed), solved, and its summaries read with each case's standing.
+  async function standingJourney(journey, plan, what) {
+    await journey.step("first-open", "The application as first opened");
+    await openPrepared(journey, plan, what);
+    await journey.step("run", `Run pressed on ${what}`, pressRun);
+    await journey.step("solved", "The solve, once it ended", awaitSolve);
+    await journey.step("results-stage", "The Results stage as first shown", async () => {
+      await openStage("results");
+      await waitFor("the results table's rows", () => document.querySelector('[data-testid^="result-row-"]'), T.step);
+      return text("results-headline") ?? "the stage shows no headline values";
+    });
+    await journey.step("health-line", "The numerical health line", async () => {
+      const line = await control("numerical-health-header-line", { timeoutMs: T.ui });
+      await scrollTo(line, "center");
+      return line.textContent.replace(/\s+/g, " ").trim().slice(0, 300);
+    });
+    await journey.step("health-by-case", "Numerical health by load case: each case's state and the product's own reason", async () => {
+      const details = await control("numerical-health-detail", { timeoutMs: T.ui });
+      if (!details.open) { acting(details.querySelector(":scope > summary"), "numerical-health-detail summary").click(); await settle(); }
+      await scrollTo(details, "start");
+      return details.textContent.replace(/\s+/g, " ").trim().slice(0, 900);
+    });
+    await journey.step("headline", "The largest values the stage opens on, each with its case's standing", async () => {
+      const headline = await control("results-headline", { timeoutMs: T.ui });
+      await scrollTo(headline, "start");
+      return [text("results-headline-standing-line") ?? "no standing line", ...["displacement", "support-force", "support-moment"].map((item) => text(`results-headline-${item}`))].join(" | ");
+    });
+    await summarySteps(journey);
+  }
+
   // D. The reference system, opened as a model document and solved, then read as DEL-07-06 AC-007 "Review and export
   // results" asks: the largest displacement and support load found and chosen, a case's reaction table ordered by
   // value (its first and last pages) and exported to CSV.
@@ -771,49 +853,7 @@
       await scrollTo(headline, "center");
       return ["displacement", "support-force", "support-moment"].map((item) => text(`results-headline-${item}`)).join(" | ");
     });
-    // DEL-07-05 REQ-019: each summary's values with the standing that applies to them, and its line.
-    await journey.step("support-load-summary", "The support load summary: each case's values with its numerical standing, and its line", async () => {
-      await closeOverlays();
-      const panel = await control("support-load-summary", { timeoutMs: T.ui });
-      await scrollTo(panel, "start");
-      return [text("support-load-standing-line") ?? "no standing line", text("support-load-position") ?? ""].join(" | ");
-    });
-    await journey.step("support-load-extremes", "The support load summary's maximum and minimum, each with its case's standing", async () => {
-      const extremes = byTestId("support-load-extreme-max");
-      if (extremes) await scrollTo(extremes, "center");
-      return ["Fx", "Fy", "Fz"].map((column) => text(`support-load-extreme-max-${column}`) ?? "none").join(" | ");
-    });
-    await journey.step("displacement-extremes", "The displacement extremes: each extreme with its case's standing, and its line", async () => {
-      const panel = await control("displacement-extremes-panel", { timeoutMs: T.ui });
-      await scrollTo(panel, "start");
-      return text("displacement-extremes-standing-line") ?? text("displacement-extremes-no-case") ?? "no standing line";
-    });
-    await journey.step("displacement-extremes-table", "The displacement extremes table", async () => {
-      const table = byTestId("displacement-extremes-table");
-      if (table) await scrollTo(table, "start");
-      return text("displacement-extremes-exclusions") ?? "no table";
-    });
-    // DEL-07-05 REQ-013, REQ-019: Key results' standing line, and its support contact rows with their standing.
-    await journey.step("key-results", "Key results opened: its standing line", async () => {
-      if (!visible(byTestId("key-results-panel"))) await press("key-results-open");
-      await waitFor("the Key results panel", () => visible(byTestId("key-results-panel")), T.ui);
-      return text("key-results-standing") ?? "no standing line";
-    });
-    await journey.step("key-results-contact", "Key results: support contact and lift-off rows in the results table, each with what is written beside it", async () => {
-      if (!visible(byTestId("key-results-panel"))) await press("key-results-open");
-      await press("key-results-contact");
-      await sleep(800);
-      const row = document.querySelector('tr[data-testid^="result-row-"]');
-      if (row) await scrollTo(row, "start");
-      const marks = [...document.querySelectorAll('[data-testid^="result-row-standing-"], [data-testid^="result-row-withheld-"]')];
-      return `${marks.length} rows marked; first: ${marks[0] ? marks[0].textContent.trim() : "none"}; ${text("results-kind-filter") ?? ""}`;
-    });
-    await journey.step("key-results-contact-cleared", "The kind filter cleared, the table as it was", async () => {
-      await closeOverlays();
-      const clear = byTestId("results-kind-filter-clear");
-      if (visible(clear)) { acting(clear, "results-kind-filter-clear").click(); await settle(); }
-      return text("results-kind-filter") ?? "no kind filter";
-    });
+    await summarySteps(journey);
     await journey.step("standing", "The result's standing, its disclosure opened", async () => {
       // The disclosure, where the route folds its standing, is opened by its summary, as a person opens it.
       const details = byTestId("result-standing-details");
@@ -956,7 +996,7 @@
     });
   }
 
-  const JOURNEYS = { "solve-and-results": solveAndResults, report, exports: exportsPage, "reference-system": referenceSystem, "prepared-project": preparedProject, "refused-stored-run": refusedStoredRun };
+  const JOURNEYS = { "solve-and-results": solveAndResults, report, exports: exportsPage, "reference-system": referenceSystem, "mixed-standing": (journey, plan) => standingJourney(journey, plan, "the friction-sliding model"), "gap-unresolved": (journey, plan) => standingJourney(journey, plan, "the gap model c1_gap"), "prepared-project": preparedProject, "refused-stored-run": refusedStoredRun };
 
   (async () => {
     const result = { nonce: null, ok: false, journey: null, user_agent: navigator.userAgent };

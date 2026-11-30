@@ -30,6 +30,11 @@
 //                          Case cells, one load case's Reaction rows ordered by value (first and last page), their CSV
 //                          export, Report, Render with its defaults (working, its outcome, the Report packet), Render
 //                          (local private) and its preview.
+//   mixed-standing     26  The friction-sliding modal-state model (its committed request's model member), Run, the
+//                          Results stage, its health line and each case's health, the headline values, the support load
+//                          summary, the displacement extremes and Key results, each value with its numerical standing.
+//   gap-unresolved     27  The same on the gap reference input c1_gap (validation/references, its model member), whose
+//                          every case the product publishes quality unresolved (LIM-017).
 //   prepared-project   24  A model document placed in the throwaway home before launch (the journey's `place`),
 //                          opened by File > Open Model Document…: the start other journeys build on.
 //   refused-stored-run 25  A local project store placed before launch, its saved run's record binding the result
@@ -113,7 +118,10 @@ const NAME = "native walkthrough";
  * The journeys, numbered from 20, after the browser walkthrough's. A journey may declare `place`: files copied from
  * the repository's fixtures into the launch's throwaway home before the app starts (placementsFor), each with a `key`
  * the driver finds its path by (`plan.placed[key]`), `at` a path inside the home (`{app-data}/` is the app's own
- * data folder there, where its local project store lives) and `from` a committed file under `fixtures/`. `open`
+ * data folder there, where its local project store lives) and `from` a committed file under `fixtures/` or
+ * `validation/references/` (the committed reference inputs, read and never written). With `member`, a JSON pointer
+ * such as `/model`, what is placed is that member of the committed JSON file as JSON text (a model document a request
+ * carries), never a hand-edited copy; the index records both files' SHA-256. `open`
  * says how the journey opens what was placed, by the app's own File menu: `{ by: "model-document", file: key }`
  * (File > Open Model Document…, the chooser's answer the placed file) or `{ by: "local-project", project_id }` (File >
  * Open Local Project…, from a placed store). The driver's journey of the same name opens it (driver.js
@@ -138,6 +146,18 @@ export const JOURNEYS = Object.freeze({
     place: [{ key: "model", at: "chooser/models/reference_system.json", from: "fixtures/reference_system/reference_system.json" }],
     open: { by: "model-document", file: "model" },
     timeouts: { solve: 45 * 60 * 1000 }, launch_ms: 75 * 60 * 1000
+  },
+  "mixed-standing": {
+    number: 26, title: "Results whose cases are not all checks passed (launched app): a model with a friction support, solved, its summaries read with each case's numerical standing",
+    use_case: "DEL-07-06 AC-007 Review and export results, in part: DEL-07-05 REQ-019 on a result the product solves into a mixed state (the friction-sliding modal-state model, the committed request's model member as authored): the health line, the headline values, the support load summary, the displacement extremes and Key results, each value with its standing, the value among the checks-passed cases beside a governing value that is not, and the line above each summary",
+    place: [{ key: "model", at: "chooser/models/modal_state_friction_sliding.json", from: "fixtures/results/modal_state_friction_sliding.request.json", member: "/model" }],
+    open: { by: "model-document", file: "model" }
+  },
+  "gap-unresolved": {
+    number: 27, title: "Results of a model with a gap support (launched app): every case quality unresolved, its summaries read with each case's numerical standing",
+    use_case: "DEL-07-06 AC-007 Review and export results, in part: DEL-07-05 REQ-019 on a result the product solves with every case quality unresolved (the RT-A3 S6 gap reference input c1_gap, its model member as authored; LIM-017): the health line, the headline values, the support load summary, the displacement extremes and Key results, each value with its standing and the line that no case is checks passed",
+    place: [{ key: "model", at: "chooser/models/c1_gap.json", from: "validation/references/rt_a3_s6/requests/c1_gap.json", member: "/model" }],
+    open: { by: "model-document", file: "model" }
   },
   "prepared-project": {
     number: 24, title: "Prepared project (launched app): a model document placed in the throwaway home before launch, opened by File > Open Model Document…",
@@ -195,7 +215,8 @@ export const APP_DATA = "{app-data}";
 
 /**
  * Where each declared file goes: [{ key, from, to }], absolute paths, `to` strictly inside `home`. Throws, naming the
- * entry, when `at` is absolute, climbs (`..`) or is empty; when `from` is not a committed path under `fixtures/`; when
+ * entry, when `at` is absolute, climbs (`..`) or is empty; when `from` is not a committed path under `fixtures/` or
+ * `validation/references/`; when `member` is given and is not a JSON pointer of plain names, or with `build`; when
  * the source is not a regular file (a link is refused); or when two entries share a key or a destination. An entry
  * with `build: "sqlite3-from-sql"` is SQL text that placeFiles runs through sqlite3 into a store at `at`; it is also
  * refused when sqlite3 is not there to run.
@@ -208,8 +229,11 @@ export function placementsFor(place = [], { home, identifier, projectRoot, lstat
     if (typeof entry.at !== "string" || entry.at === "" || path.isAbsolute(entry.at) || entry.at.split("/").some((part) => part === ".." || part === "." || part === "")) {
       throw new Error(`${name}: at must be a relative path inside the home without . or ..`);
     }
-    if (typeof entry.from !== "string" || !entry.from.startsWith("fixtures/") || entry.from.split("/").some((part) => part === ".." || part === "." || part === "")) {
-      throw new Error(`${name}: from must be a committed path under fixtures/`);
+    if (typeof entry.from !== "string" || !PLACEMENT_ROOTS.some((root) => entry.from.startsWith(root)) || entry.from.split("/").some((part) => part === ".." || part === "." || part === "")) {
+      throw new Error(`${name}: from must be a committed path under ${PLACEMENT_ROOTS.join(" or ")}`);
+    }
+    if (entry.member !== undefined && (typeof entry.member !== "string" || !/^(\/[A-Za-z0-9_-]+)+$/.test(entry.member) || entry.build !== undefined)) {
+      throw new Error(`${name}: member is a JSON pointer of plain names (such as /model), and is not taken with build`);
     }
     const relative = entry.at.startsWith(`${APP_DATA}/`) ? path.join("Library", "Application Support", identifier, entry.at.slice(APP_DATA.length + 1)) : entry.at;
     if (relative.includes("{")) throw new Error(`${name}: ${APP_DATA}/ is the only placeholder`);
@@ -225,9 +249,12 @@ export function placementsFor(place = [], { home, identifier, projectRoot, lstat
     if (seen.has(entry.key) || seen.has(to)) throw new Error(`${name}: a key or destination is declared twice`);
     seen.add(entry.key);
     seen.add(to);
-    return { key: entry.key, from, to, ...(entry.build ? { build: entry.build } : {}) };
+    return { key: entry.key, from, to, ...(entry.build ? { build: entry.build } : {}), ...(entry.member ? { member: entry.member } : {}) };
   });
 }
+
+/** Where a placement may read from: the committed fixtures, and the committed reference inputs. */
+export const PLACEMENT_ROOTS = Object.freeze(["fixtures/", "validation/references/"]);
 
 /** sqlite3 by its absolute path on this platform, never found on PATH. */
 export const SQLITE3 = "/usr/bin/sqlite3";
@@ -246,7 +273,7 @@ export const SQLITE3_ARGS = Object.freeze(["-bail", "-batch", "-safe", "built.sq
  */
 export function placeFiles(placements, { sqlite3 = SQLITE3, run = execFileSync, built = [] } = {}) {
   const placed = {};
-  for (const { key, from, to, build } of placements) {
+  for (const { key, from, to, build, member } of placements) {
     fs.mkdirSync(path.dirname(to), { recursive: true });
     if (build === SQLITE3_FROM_SQL) {
       if (fs.existsSync(to)) throw new Error(`place (${key}): ${to} exists`);
@@ -275,6 +302,18 @@ export function placeFiles(placements, { sqlite3 = SQLITE3, run = execFileSync, 
       const sha = (bytes) => createHash("sha256").update(bytes).digest("hex");
       const bytes = fs.readFileSync(to);
       built.push({ key, from: path.basename(from), build, sql_sha256: sha(sql), sha256: sha(bytes), bytes: bytes.length });
+    } else if (member) {
+      // The committed file's member as JSON text, written once (never over a file); its value is the committed one.
+      const source = fs.readFileSync(from);
+      let value = JSON.parse(source.toString("utf8"));
+      for (const token of member.split("/").slice(1)) {
+        if (value === null || typeof value !== "object" || Array.isArray(value) || !Object.hasOwn(value, token)) throw new Error(`place (${key}): ${path.basename(from)} has no member ${member}`);
+        value = value[token];
+      }
+      const text = JSON.stringify(value);
+      fs.writeFileSync(to, text, { flag: "wx" });
+      const sha = (bytes) => createHash("sha256").update(bytes).digest("hex");
+      built.push({ key, from: path.basename(from), member, source_sha256: sha(source), sha256: sha(Buffer.from(text, "utf8")), bytes: Buffer.byteLength(text, "utf8") });
     } else {
       fs.copyFileSync(from, to, fs.constants.COPYFILE_EXCL);
     }
