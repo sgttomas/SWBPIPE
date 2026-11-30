@@ -996,13 +996,13 @@ mod table {
         for (label, margin) in &balance {
             eprintln!("node balance, in units of its tolerance: {margin:.3e}  {label}");
         }
+        // Exactly zero, not merely small: a lone support's published force row and the
+        // reaction total at its degree of freedom are one number (the publication basis's
+        // reaction vector at that row). The grouped half, after 646, holds its largest
+        // below a tenth of the tolerance instead.
         let (worst, margin) = &balance[0];
-        assert!(*margin < BALANCE_CEILING, "the node's balance at {margin:.3e} of its tolerance: {worst}");
+        assert!(*margin == 0.0, "the node's balance at {margin:.3e} of its tolerance (largest recorded): {worst}");
     }
-
-    /// The ceiling the lone family's largest node-balance margin is held below: a tenth
-    /// of the balance law's tolerance (proposed to Agent 0, round two).
-    const BALANCE_CEILING: f64 = 0.1;
 
     /// The lone support's published force at node:1 UX against the reaction total the
     /// gate judged there, in units of the balance law's tolerance (the column's: the
