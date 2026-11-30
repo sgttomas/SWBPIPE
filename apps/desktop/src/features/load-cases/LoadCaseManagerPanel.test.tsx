@@ -745,6 +745,25 @@ describe("LoadCaseManagerPanel combination editing", () => {
     expect(queue).not.toHaveBeenCalled();
   });
 
+  // Round one of #649 (reader A's note): the picker calls back for the option already chosen, and that was taken
+  // as a move: Add load re-proposed a typed id, Add term cleared its operand. Picking it again changes nothing.
+  it("changes nothing when the case or combination already chosen is picked again", () => {
+    mount(inventedModel(), { type: "load", id: "load:dead" });
+    open("load-manager-add-load");
+    type("load-manager-create-primitive-id", "load:dead-typed");
+    open("load-manager-create-primitive-more");
+    chooseVirtualTarget("load-manager-create-primitive-load-case", "load:dead");
+    expect(byId("load-manager-create-primitive-id")).toHaveValue("load:dead-typed");
+    cleanup();
+    mount(inventedModel(), { type: "combination", id: "combo:ops" });
+    open("load-manager-add-term");
+    chooseVirtualTarget("load-manager-create-combination-term-load-case", "load:hot");
+    type("load-manager-create-combination-term-factor", "7.125");
+    chooseVirtualTarget("load-manager-create-combination-term-combination", "combo:ops");
+    expect(pickerValue("load-manager-create-combination-term-load-case")).toHaveTextContent("(load:hot)");
+    expect(byId("queue-create-combination-term-intent")).toBeEnabled();
+  });
+
   it("retargets the term draft when a combination row is selected", () => {
     mount();
     fireEvent.click(byId("load-manager-combination-select-combo:range"));

@@ -587,6 +587,8 @@ function LoadCaseManagerPanelForDocument({
 
   function updatePrimitiveLoadDraft(field: keyof PrimitiveLoadDraft, value: string) {
     setPrimitiveLoadDraft((draft) => {
+      // Picking the case already chosen is not a move: nothing changes (the picker calls back for it too).
+      if (field === "loadCaseId" && value === draft.loadCaseId) return draft;
       const nextDraft = { ...draft, [field]: value } as PrimitiveLoadDraft;
       // Choosing the placeholder ("Choose a unit") is not a choice of no unit: the unit follows the project's default again.
       if (field === "unit") nextDraft.unitSource = value === "" ? "default" : "user";
@@ -612,6 +614,8 @@ function LoadCaseManagerPanelForDocument({
 
   function updateCombinationTermDraft(field: keyof CombinationTermDraft, value: string) {
     setCombinationTermDraft((draft) => {
+      // Picking the combination already chosen is not a new target: nothing changes.
+      if (field === "combinationId" && value === draft.combinationId) return draft;
       const nextDraft = { ...draft, [field]: value } as CombinationTermDraft;
       if (field === "operandKind") nextDraft.operandKind = value === "combination" ? "combination" : "load_case";
       // A new target combination clears the chosen operand; nothing is proposed.
