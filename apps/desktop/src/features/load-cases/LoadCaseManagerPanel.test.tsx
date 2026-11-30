@@ -5,6 +5,8 @@ import { resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { buildBlankLocalModelDocument } from "../../services/projectService";
 import { chooseVirtualMultiTarget, chooseVirtualTarget } from "../../test-support/workspaceTestControls";
+import type { UnitCatalogRoute } from "../../services/unitCatalogService";
+import { unitCatalogFixture } from "../../test-support/unitCatalogFixture";
 import type { EditorOperationIntent, EntityRef, PreviewModel } from "../../types";
 import { LoadCaseManagerPanel } from "./LoadCaseManagerPanel";
 
@@ -13,8 +15,14 @@ import { LoadCaseManagerPanel } from "./LoadCaseManagerPanel";
 // covers the validation request lifecycle itself.
 const convert = vi.hoisted(() => vi.fn());
 vi.mock("../../services/displayQuantityService", () => ({ convertDisplayQuantities: convert }));
+// The browser preview's catalog route unless a case sets the desktop's (which offers units to choose).
+const catalogRoute = vi.hoisted(() => ({ current: null as UnitCatalogRoute | null }));
+vi.mock("../../services/unitCatalogService", async (original) => {
+  const actual = await original<typeof import("../../services/unitCatalogService")>();
+  return { ...actual, loadUnitCatalog: () => (catalogRoute.current ? Promise.resolve(catalogRoute.current) : actual.loadUnitCatalog()) };
+});
 beforeEach(() => convert.mockResolvedValue([{ id: "primitive-unit", status: "converted", value: 1, unit: "N" }]));
-afterEach(() => { cleanup(); convert.mockReset(); });
+afterEach(() => { cleanup(); convert.mockReset(); catalogRoute.current = null; });
 
 /** Invented two-case model: every value is synthetic test input. */
 function inventedModel(): PreviewModel {
@@ -877,5 +885,34 @@ describe("LoadCaseManagerPanel Add load under another case", () => {
     type("load-manager-create-primitive-category", "concentrated_force");
     expect(byId("load-manager-create-primitive-direction")).toHaveValue("global_y");
     expect(byId("load-manager-create-primitive-unit")).toHaveValue("kN");
+  });
+
+  // A direction change returned a chosen unit to the project's default, so 714.125 kN chosen before the
+  // direction was queued as 714.125 N. Only the desktop's catalog offers a unit to choose.
+  it("keeps a chosen unit across a direction of the same dimension, and returns it to the default across a change of dimension", async () => {
+    catalogRoute.current = { route: "tauri_unit_catalog", catalog: unitCatalogFixture() };
+    const { queue } = mount(reference(), { type: "load", id: "load:RS-SUS" });
+    open("load-manager-add-load");
+    await waitFor(() => expect(optionValues("load-manager-create-primitive-unit")).toContain("kN"));
+    type("load-manager-create-primitive-magnitude", "714.125");
+    type("load-manager-create-primitive-unit", "kN");
+    type("load-manager-create-primitive-direction", "global_z");
+    expect(byId("load-manager-create-primitive-unit")).toHaveValue("kN");
+    open("load-manager-create-primitive-more");
+    chooseVirtualTarget("load-manager-create-primitive-load-case", "load:RS-HYD");
+    expect(byId("load-manager-create-primitive-unit")).toHaveValue("kN");
+    await waitFor(() => expect(byId("queue-create-primitive-intent")).toBeEnabled());
+    fireEvent.click(byId("queue-create-primitive-intent"));
+    expect(lastIntent(queue).change).toMatchObject({ unit: "kN", dimension: "force" });
+    expect(JSON.parse(lastIntent(queue).change.after)).toMatchObject({ direction: "global_z", magnitude: { value: 714.125, unit: "kN" } });
+    // A translation to a rotation changes the dimension: a length unit cannot stand, so the default returns.
+    open("load-manager-add-load");
+    type("load-manager-create-primitive-category", "imposed_displacement");
+    await waitFor(() => expect(optionValues("load-manager-create-primitive-unit")).toContain("mm"));
+    type("load-manager-create-primitive-unit", "mm");
+    type("load-manager-create-primitive-direction", "UX");
+    expect(byId("load-manager-create-primitive-unit")).toHaveValue("mm");
+    type("load-manager-create-primitive-direction", "RX");
+    expect(byId("load-manager-create-primitive-unit")).toHaveValue("rad");
   });
 });

@@ -594,8 +594,12 @@ function LoadCaseManagerPanelForDocument({
       if (field === "loadCaseId" || field === "category") {
         nextDraft.id = nextPrimitiveLoadIdentifier(model, nextDraft.loadCaseId, nextDraft.category);
       }
-      if (field === "category" || field === "direction") {
-        nextDraft.unit = primitiveLoadDefaultUnit(model, nextDraft.category, nextDraft.direction, unitCatalogRoute);
+      // A unit the person chose stays across a direction that keeps its dimension (global Y to global Z);
+      // only a change of dimension (a category, or a translation to a rotation) returns it to the default.
+      const dimensionChanged =
+        primitiveLoadDraftDimension(draft.category, draft.direction) !== primitiveLoadDraftDimension(nextDraft.category, nextDraft.direction);
+      if (field === "category" || (field === "direction" && dimensionChanged)) {
+        nextDraft.unit =primitiveLoadDefaultUnit(model, nextDraft.category, nextDraft.direction, unitCatalogRoute);
         nextDraft.unitSource = "default";
       }
       return nextDraft;
