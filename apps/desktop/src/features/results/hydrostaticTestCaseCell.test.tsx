@@ -27,6 +27,7 @@ import { numericalResultStanding } from "./resultStanding";
 import { testCaseMarkText, testCaseMarks } from "./hydrostaticTestMark";
 import { numericalHealthView, readNumericalHealth, type ResultOverlayStanding } from "./numericalHealth";
 import type { MechanicsResult } from "../../types";
+import { healthStanding, overlayModel, overlayResult, row } from "../../test-support/resultOverlayFixtures";
 
 type Json = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 const root = resolve(__dirname, "../../../../../");
@@ -110,6 +111,29 @@ describe("the web view's headlines", () => {
       expect(screen.getByTestId(`section-basis-headline-case-${basis}`)).toHaveTextContent("Load case HT-4S-TEST");
       expect(screen.getByTestId(`section-basis-headline-case-${basis}`)).not.toHaveTextContent("hydrostatic test case");
     }
+  });
+});
+
+describe("the headline's value among the checks-passed cases (DEL-07-05 REQ-019, REQ-025)", () => {
+  it("names that value's case as a hydrostatic test case where its record carries the mark, beside a governing value of a case without it", () => {
+    // Invented: node A moves 4 mm in L-2 (sensitive, unmarked) and 1 mm in L-1 (checks passed), and
+    // L-1's record carries the four-span result's own hydrostatic mark. The largest displacement is
+    // L-2's 4 mm; beside it, the largest among the checks-passed cases is L-1's 1 mm, a test case.
+    const L1 = { ref_type: "load_case", ref_id: "load:L-1" } as const;
+    const L2 = { ref_type: "load_case", ref_id: "load:L-2" } as const;
+    const ux = (id: string, value: number, basis: Json) => row(id, "global_nodal_displacement_x", "node:A", value, "mm", { basis_ref: basis });
+    const mount = (marked: boolean) => {
+      const result = overlayResult([ux("ux:1", 1, L1), ux("ux:2", 4, L2)], marked ? { exact_cases: [{ load_case_id: "load:L-1", test_condition: MARK }] } : undefined);
+      render(<ResultsHeadline model={overlayModel()} result={result} standing={healthStanding({ eligible: false, states: { "load:L-1": "checks_passed", "load:L-2": "sensitive" } })} />);
+    };
+    mount(true);
+    expect(screen.getByTestId("results-headline-displacement-case")).toHaveTextContent("load:L-2");
+    expect(screen.queryByTestId("results-headline-displacement-test-case")).toBeNull();
+    expect(screen.getByTestId("results-headline-displacement-checks-passed")).toHaveTextContent('Largest among cases with "solver checks found no problem": 1 mm, ux at node node:A, Invented one (load:L-1) (hydrostatic test case)');
+    cleanup();
+    mount(false);
+    expect(screen.getByTestId("results-headline-displacement-checks-passed")).toHaveTextContent('Largest among cases with "solver checks found no problem": 1 mm, ux at node node:A, Invented one (load:L-1)');
+    expect(screen.getByTestId("results-headline-displacement-checks-passed")).not.toHaveTextContent("hydrostatic test case");
   });
 });
 
