@@ -824,16 +824,19 @@ export function useWorkspaceSession() {
       return false;
     }
   }
-  /** Readers G and G2 (round four, bounded): whether a write's reply is of THIS write, the one condition under which its
-   * stored base is recorded. Where the write sent an envelope claim, the reply is verified and its claim is the one sent
-   * (the claim covers the model, the records, the proposal, the review target, the result and the run, so another
-   * revision's reply differs). Where it sent none (a save that keeps a stored proposal; the native store's writes that
-   * hold a result, and a reopened run's re-save there), the reply is verified and confirms the write, as before: the
-   * premise REQ-006 states. "Sent a claim" is what this request passed, never the kind of store. */
-  function replyIsOfThisWrite(reply: LocalProjectEnvelope, sentClaim: ProjectEnvelopeHashEvidence | null, verified: boolean, confirmed: boolean): boolean {
+  /** Readers G, G2 and I (Agent 0): whether a write's reply is of THIS write, the one condition under which it is taken as
+   * the write's own (its stored base, its take-up, "Saved"/"Created"). The reply is verified, and the envelope hash this
+   * window COMPUTED over what the reply returns is the one it COMPUTED over what this write sent (the hash covers the
+   * model, the records, the proposal, the review target, the result and the run, so another revision's reply differs).
+   * No stored or sent claim enters it (reader I: a reopened run's unchanged re-save sends the history's stored claim,
+   * which may be stale or absent). Where the window computes neither (the native store's writes that hold a result, a
+   * reopened run's re-save there, and a save that keeps the stored proposal), the reply is verified and confirms the
+   * write: the premise REQ-006 states. One computed and not the other is not this write's own. */
+  function replyIsOfThisWrite(computedSent: ProjectEnvelopeHashEvidence | null, computedReply: ProjectEnvelopeHashEvidence | null, verified: boolean, confirmed: boolean): boolean {
     if (!verified) return false;
-    if (sentClaim) return typeof reply.project_envelope_hash?.value === "string" && reply.project_envelope_hash.value === sentClaim.value;
-    return confirmed;
+    if (!computedSent && !computedReply) return confirmed;
+    if (!computedSent || !computedReply) return false;
+    return computedSent.value === computedReply.value;
   }
   /** What this save wrote of the queued changes it carried (information only, never a ground for not asking). Read only
    * on the ending of a write whose reply is its own, which stores everything it carried. */
@@ -4082,7 +4085,11 @@ export function useWorkspaceSession() {
       // write's own (`replyIsOfThisWrite`): a create in place records, observes and says "Created" only of its own reply.
       const confirmed = thisWriteConfirmed(created, combinedContext, verifiedResponse,
         requestHistoricalRun?.restored ? restoredEnvelopeBasis(requestHistoricalRun).payload_sha256 ?? null : null, carried.length);
-      const ownReply = replyIsOfThisWrite(created, envelopeHash, verifiedResponse, confirmed);
+      // The two envelope hashes this window computed (Agent 0, after reader I): over what this write sent, and over what
+      // its reply returns. The native store's writes that hold a result compute neither (the reply's is the store's digest).
+      const sentComputed = computedEnvelopeHash;
+      const replyComputed = created.native ? null : recomputedReturnedEnvelopeHash;
+      const ownReply = replyIsOfThisWrite(sentComputed, replyComputed, verifiedResponse, confirmed);
       if (!copy) recordPersistenceObservation(created, returnedModelHash, recomputedReturnedEnvelopeHash, "create", generation, writeObservation, ownReply, requestModel.project.id, Boolean(ownReply && requestHistoricalRun && !responseModelChanged));
       pendingObservation = null;
       const identityMismatch = created.model.project.id !== requestModel.project.id || created.summary.project_id !== requestModel.project.id;
@@ -4127,7 +4134,7 @@ export function useWorkspaceSession() {
         const moved = currentModel.current !== copy.source;
         if (!ownReply || !sameProjectSession() || entered || moved) {
           // What happened, the reply first: "Saved a copy" is said only of a copy whose reply is its own (C; Agent 0:
-          // `replyIsOfThisWrite` with the copy's own claim).
+          // `replyIsOfThisWrite` over the copy's own computed hashes).
           const why = !ownReply ? "unconfirmed" : entered ? "entered" : moved ? "changed" : "unconfirmed";
           projectSaveLanded.current = { projectId: copy.source.project.id, base: null, model: copy.source, verified: false, written: writtenIds, withdrawn: withdrawnLabels, adopted: false, notTakenUp: copyAsked(copy, why) };
           recorded = true;
@@ -4143,8 +4150,8 @@ export function useWorkspaceSession() {
         recordPersistenceObservation(created, returnedModelHash, recomputedReturnedEnvelopeHash, "create", generation, writeObservation, ownReply, requestModel.project.id, false);
       }
       // As in saveProject: recorded only from a reply of this write (`replyIsOfThisWrite`; the base was retired where the
-      // write was dispatched). The claim sent is `envelopeHash` (none for the native store's writes that hold a result).
-      if (replyIsOfThisWrite(created, envelopeHash, verifiedResponse, confirmed) && created.summary.project_id === requestModel.project.id) recordStoredBase(created);
+      // write was dispatched). The helper compares the hashes this window computed, never the claim sent.
+      if (replyIsOfThisWrite(sentComputed, replyComputed, verifiedResponse, confirmed) && created.summary.project_id === requestModel.project.id) recordStoredBase(created);
       // Failed/missing later requests do not retire an actual same-session
       // write. Only a newer verified fulfillment may supersede this observation;
       // current-only metadata/model/history adoption keeps its stricter gate.
@@ -4288,8 +4295,8 @@ export function useWorkspaceSession() {
     // The blank the create was asked for, named in its ending (C).
     let attemptedBlank: { name: string; id: string } | null = null;
     let replied = false;
-    // The envelope claim the blank's create sent (`replyIsOfThisWrite`).
-    let blankClaim: ProjectEnvelopeHashEvidence | null = null;
+    // The envelope hash computed over what the blank's create sent (`replyIsOfThisWrite`).
+    let blankSentComputed: ProjectEnvelopeHashEvidence | null = null;
     try {
       let blankModel = buildBlankModel();
       const blankId = blankModel.project.id;
@@ -4299,7 +4306,7 @@ export function useWorkspaceSession() {
         blankModelHash = await computeModelHash(blankModel);
         // B (round four): every dispatch of a save or create refuses an empty hash, the blank's included.
         if (!blankModelHash) return hashRefused("Not created", false, request, "create_blank_failed", "Choose New Blank again.");
-        const envelopeHash = await computeProjectEnvelopeHash({
+        const computedBlankEnvelopeHash = await computeProjectEnvelopeHash({
           model: blankModel,
           editor_intents: [],
           proposal: null,
@@ -4310,8 +4317,8 @@ export function useWorkspaceSession() {
         });
         try {
           attemptedBlank = blankModel.project;
-          blankClaim = envelopeHash;
-          created = await createLocalProject(blankModel, [], null, null, null, null, blankModelHash, envelopeHash);
+          blankSentComputed = computedBlankEnvelopeHash;
+          created = await createLocalProject(blankModel, [], null, null, null, null, blankModelHash, computedBlankEnvelopeHash);
           replied = true;
           break;
         } catch (error) {
@@ -4339,7 +4346,7 @@ export function useWorkspaceSession() {
       // Whether the verified reply is this create's own (`replyIsOfThisWrite`, reader G2; Agent 0): only then is the blank
       // taken up, said to be created or stored, and recorded as the stored base.
       const blankConfirmed = thisWriteConfirmed(created, [], verifiedBlankResponse, null, 0);
-      const blankOwnReply = replyIsOfThisWrite(created, blankClaim, verifiedBlankResponse, blankConfirmed);
+      const blankOwnReply = replyIsOfThisWrite(blankSentComputed, returnedEnvelopeHash, verifiedBlankResponse, blankConfirmed);
       // B and C (round four): a blank whose create reply does not verify, or is not its own, is neither taken up nor
       // recorded as a stored base; it may stand in the store, and the window says so, by the id it asked for (never the
       // reply's).
@@ -4394,7 +4401,7 @@ export function useWorkspaceSession() {
       setOperationTab("review");
       commitModel(created.model);
       // Recorded only from a reply of this write (`replyIsOfThisWrite`, reader G2).
-      if (replyIsOfThisWrite(created, blankClaim, verifiedBlankResponse, blankConfirmed)) recordStoredBase(created);
+      if (replyIsOfThisWrite(blankSentComputed, returnedEnvelopeHash, verifiedBlankResponse, blankConfirmed)) recordStoredBase(created);
       if (blankOwnReply) setSavedModelBasis({ generation: projectSessionGenerationRef.current, revision: uiModelRevisionRef.current, hash: returnedHash!.value, source: "create" });
       setSelection(defaultSelection(created.model));
       modelEpoch = modelCommitEpochRef.current;
@@ -5308,7 +5315,13 @@ export function useWorkspaceSession() {
       // only of its own reply (Agent 0, after the bounded reading).
       const confirmed = thisWriteConfirmed(saved, combinedContext, verifiedResponse,
         requestHistoricalRun?.restored ? restoredEnvelopeBasis(requestHistoricalRun).payload_sha256 ?? null : null, carried.length);
-      const ownReply = replyIsOfThisWrite(saved, kept ? null : envelopeHash, verifiedResponse, confirmed);
+      // The two envelope hashes this window computed (Agent 0, after reader I): over what this write sent, and over what
+      // its reply returns. Neither exists for the native store's writes that hold a result or a reopened run's re-save
+      // there (the reply's is the store's digest), nor for a save that keeps the stored proposal (it sends no proposal and
+      // its reply carries none).
+      const sentComputed = kept ? null : computedEnvelopeHash;
+      const replyComputed = saved.native || plainKept ? null : recomputedReturnedEnvelopeHash;
+      const ownReply = replyIsOfThisWrite(sentComputed, replyComputed, verifiedResponse, confirmed);
       // Backup reads the verified saved model from native storage. It runs
       // independently of save completion and autosave cleanup; failures have
       // their own status and never change the save's result or session basis.
@@ -5351,8 +5364,8 @@ export function useWorkspaceSession() {
         return;
       }
       if (!copy && !ownReply) {
-        // Verified, but not this write's own (another revision's reply; or, where no claim was sent, a reply that does
-        // not confirm the write): the third class, landed and unverifiable as an unverified reply, so a continuation
+        // Verified, but not this write's own (another revision's reply; or, where the window computes neither envelope
+        // hash, a reply that does not confirm the write): the third class, landed and unverifiable as an unverified reply, so a continuation
         // says the save could not be confirmed and the model keeps its edits.
         projectSaveLanded.current = { projectId: requestModel.project.id, base: null, model: requestModel, verified: false, written: writtenIds, withdrawn: withdrawnLabels, unverifiable: true };
         recorded = true;
@@ -5372,7 +5385,7 @@ export function useWorkspaceSession() {
         const moved = currentModel.current !== copy.source;
         if (!ownReply || !sameProjectSession() || entered || moved) {
           // What happened, the reply first: "Saved a copy" is said only of a copy whose reply is its own (C; Agent 0:
-          // `replyIsOfThisWrite` with the copy's own claim).
+          // `replyIsOfThisWrite` over the copy's own computed hashes).
           const why = !ownReply ? "unconfirmed" : entered ? "entered" : moved ? "changed" : "unconfirmed";
           projectSaveLanded.current = { projectId: copy.source.project.id, base: null, model: copy.source, verified: false, written: writtenIds, withdrawn: withdrawnLabels, adopted: false, notTakenUp: copyAsked(copy, why) };
           recorded = true;
@@ -5392,8 +5405,8 @@ export function useWorkspaceSession() {
       // the store, so it follows the commit: a write in place that landed without a verified revision retires the
       // old base, which no longer names what the store holds (the next save asks). A copy leaves the source's. A
       // verified reply that is not of this write (readers G and G2: another revision's reply) is no base either: the
-      // next save asks. The claim sent is `envelopeHash`, except where the write kept the stored proposal (none sent).
-      if (replyIsOfThisWrite(saved, kept ? null : envelopeHash, verifiedResponse, confirmed) && saved.summary.project_id === requestModel.project.id && (!plainKept || keptClaimAccepted)) recordStoredBase(saved);
+      // next save asks. The helper compares the hashes this window computed (none for a kept save), never the claim sent.
+      if (replyIsOfThisWrite(sentComputed, replyComputed, verifiedResponse, confirmed) && saved.summary.project_id === requestModel.project.id && (!plainKept || keptClaimAccepted)) recordStoredBase(saved);
       // Failed/missing later requests do not retire an actual same-session
       // write. Only a newer verified fulfillment may supersede this observation;
       // current-only metadata/model/history adoption keeps its stricter gate.

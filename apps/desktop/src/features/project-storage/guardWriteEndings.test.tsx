@@ -825,8 +825,149 @@ describe("Reader G2's given case: New Blank answered with another revision's rep
   }, 30_000);
 });
 
-describe("Known limit (REQ-006's premise): a save that keeps a stored proposal sends no envelope claim", () => {
-  // REQ-006: where a write sends no envelope claim, its reply is taken as its own when it is verified and confirms it.
+// Reader I (Agent 0's rule): a reopened saved run re-saved unchanged sends the history's STORED claim (workspaceSession's
+// `envelopeHash`), which may be current, stale (another content's hash) or absent; whether its reply is its own is decided
+// by the two envelope hashes the window computes, never by that claim. Browser preview's store only: on the native store
+// a reopened run is held natively (`restored`) and re-saved from its handle, where the window computes neither hash (the
+// premise). Every expectation below is written from the code (Agent 0: "the table is written from the code").
+describe("C family, browser store: a reopened saved run re-saved, by its stored claim (reader I)", () => {
+  const minimalRun = (ref: string) => ({ schema_version: "0.2.0", run_id: "run:reader-i", model_ref: ref, status: { mechanics: "ok" } } as unknown as import("../../types").MechanicsResult);
+  /** A stored project holding a run, its stored claim current, stale (the hash of the same content with a proposal: another
+   * revision's) or absent, opened from the store as a historical saved run. */
+  async function openedWithClaim(claim: "current" | "stale" | "none", id: string) {
+    projectService.clearBrowserPreviewStore();
+    await g.render();
+    const model = structuredClone(h.session.model.model!);
+    model.project.id = id;
+    const modelHash = await hashService.computeModelHash(model);
+    const run = minimalRun(id);
+    const proposal = inventedProposal as AgentProposal;
+    const otherHash = (await computeProjectEnvelopeHash({ model, editor_intents: [], proposal, selected_review_target: null, mechanics_result: run, analysis_run: null, model_hash: modelHash }))!;
+    const currentHash = (await computeProjectEnvelopeHash({ model, editor_intents: [], proposal: null, selected_review_target: null, mechanics_result: run, analysis_run: null, model_hash: modelHash }))!;
+    await projectService.createLocalProject(model, [], null, null, run, null, modelHash, claim === "current" ? currentHash : claim === "stale" ? otherHash : null);
+    await act(async () => { await h.session.project.handleOpenProject(id); });
+    expect(h.session.results.historicalRun?.designation).toBe("historical_saved_run");
+    return { model, otherHash, proposal };
+  }
+  /** Save Local Project; where the window asks (no base), Replace. Returns whether it asked. */
+  async function saveAnswering() {
+    g.menu("file.save-local");
+    await g.settle(60);
+    const asked = screen.queryByTestId("replace-project-prompt") !== null;
+    if (asked) fireEvent.click(screen.getByTestId("replace-project-replace"));
+    await busyEnded();
+    await g.settle(20);
+    return asked;
+  }
+  const stored = async (id: string) => projectService.openLocalProject(id);
+
+  it("current stored claim, unchanged, a correct store: Saved, the base kept, nothing asked", async () => {
+    try {
+      const { model } = await openedWithClaim("current", "project:reader-i-current");
+      expect(await saveAnswering()).toBe(false);
+      ends("verified", SAVED.browser);
+      expect(await nextSaveAsks()).toBe(false);
+      expect(h.session.model.model!.project.id).toBe(model.project.id);
+    } finally { projectService.clearBrowserPreviewStore(); }
+  }, 30_000);
+
+  it("stale stored claim, unchanged, a correct store: the reply does not verify (its claim is not the hash of what it holds), no base, the next save asks", async () => {
+    try {
+      await openedWithClaim("stale", "project:reader-i-stale");
+      expect(await saveAnswering()).toBe(false);
+      ends("unverified", unverified("save", HASHES));
+      expect(h.session.project.projectOperation).toBe("save_reply_unverified");
+      expect(await nextSaveAsks()).toBe(true);
+    } finally { projectService.clearBrowserPreviewStore(); }
+  }, 30_000);
+
+  it("stale stored claim, the model changed, a correct store: the save sends the hash of what it sends and is saved as any other; the base kept, and the next save does not ask", async () => {
+    try {
+      const { model, otherHash } = await openedWithClaim("stale", "project:reader-i-stale-changed");
+      const claims: Array<string | null> = [];
+      const realSave = projectService.saveLocalProject;
+      vi.spyOn(projectService, "saveLocalProject").mockImplementation(async (...args) => { claims.push(args[7]?.value ?? null); return realSave(...args); });
+      await g.applyEdit(70);
+      expect(await saveAnswering()).toBe(false);
+      ends("verified", SAVED.browser);
+      expect(claims[0]).not.toBe(otherHash.value);
+      expect(claims[0]).toBe((await stored(model.project.id))?.project_envelope_hash?.value);
+      expect(await nextSaveAsks()).toBe(false);
+      expect(await saveAnswering()).toBe(false);
+      ends("verified", SAVED.browser);
+    } finally { projectService.clearBrowserPreviewStore(); }
+  }, 30_000);
+
+  it("no stored claim, unchanged, a correct store: the open holds no base, so the save asks; after Replace, Saved, a base without a value, and the next save asks again (main's behaviour, unchanged)", async () => {
+    try {
+      await openedWithClaim("none", "project:reader-i-none");
+      expect(await saveAnswering()).toBe(true);
+      ends("verified", SAVED.browser);
+      expect(await nextSaveAsks()).toBe(true);
+    } finally { projectService.clearBrowserPreviewStore(); }
+  }, 30_000);
+
+  // Reader I's two given cases, by its own inputs (review-644-i/browserHistoricalStaleClaim.test.tsx and
+  // browserHistoricalNoClaim.test.tsx), their last expectation reversed: the store answers with another revision's
+  // verified reply; it is not this write's own (the hash computed over the reply is not the hash computed over what was
+  // sent): the third class, never "Saved", no base, the next save asks, and the other revision stands, read back.
+  it("reader I's case 1: stale stored claim, answered with the revision that claim names: not this write's own, no base, the next save asks, that revision stands", async () => {
+    try {
+      const { model, otherHash, proposal } = await openedWithClaim("stale", "project:pr644-legacy-stale-claim");
+      const realSave = projectService.saveLocalProject;
+      const sent: Array<{ claim: string | null; base: string | null }> = [];
+      vi.spyOn(projectService, "saveLocalProject").mockImplementation(async (...args) => {
+        sent.push({ claim: args[7]?.value ?? null, base: args[9] ?? null });
+        const own = await realSave(...args);
+        if (sent.length === 1) return realSave(own.model, own.editor_intents, proposal, own.selected_review_target, own.mechanics_result, own.analysis_run, own.model_hash, otherHash, null, otherHash.value);
+        return own;
+      });
+      expect(await saveAnswering()).toBe(false);
+      expect(sent[0].claim).toBe(otherHash.value);
+      ends("unverified", notOwn("save"));
+      expect(h.session.project.projectOperation).toBe("save_reply_unverified");
+      await g.applyEdit(70);
+      expect(await nextSaveAsks()).toBe(true);
+      const after = await stored(model.project.id);
+      expect(after?.project_envelope_hash?.value).toBe(otherHash.value);
+      expect(after?.proposal?.proposal_id).toBe(proposal.proposal_id);
+    } finally { projectService.clearBrowserPreviewStore(); }
+  }, 30_000);
+
+  it("reader I's case 2: no stored claim, the Replace answered with another revision's verified reply: not this write's own, no base, the next save asks, that revision stands", async () => {
+    try {
+      const { model, proposal } = await openedWithClaim("none", "project:pr644-legacy-no-claim");
+      const realSave = projectService.saveLocalProject;
+      const sent: Array<{ claim: string | null }> = [];
+      let otherRev: string | undefined;
+      vi.spyOn(projectService, "saveLocalProject").mockImplementation(async (...args) => {
+        sent.push({ claim: args[7]?.value ?? null });
+        const own = await realSave(...args);
+        if (sent.length === 2) {
+          const otherHash = await computeProjectEnvelopeHash({ model: own.model, editor_intents: own.editor_intents, proposal, selected_review_target: own.selected_review_target, mechanics_result: own.mechanics_result, analysis_run: own.analysis_run, model_hash: own.model_hash });
+          const entry = await projectService.findLocalProject(model.project.id);
+          const other = await realSave(own.model, own.editor_intents, proposal, own.selected_review_target, own.mechanics_result, own.analysis_run, own.model_hash, otherHash, entry!.revision, null);
+          otherRev = other.project_envelope_hash!.value;
+          return other;
+        }
+        return own;
+      });
+      expect(await saveAnswering()).toBe(true);
+      expect(sent[1].claim).toBeNull();
+      ends("unverified", notOwn("save"));
+      expect(h.session.project.projectOperation).toBe("save_reply_unverified");
+      await g.applyEdit(70);
+      expect(await nextSaveAsks()).toBe(true);
+      const after = await stored(model.project.id);
+      expect(after?.project_envelope_hash?.value).toBe(otherRev);
+      expect(after?.proposal?.proposal_id).toBe(proposal.proposal_id);
+    } finally { projectService.clearBrowserPreviewStore(); }
+  }, 30_000);
+});
+
+describe("Known limit (REQ-006's premise): for a save that keeps a stored proposal the window computes neither envelope hash", () => {
+  // REQ-006: where the window computes neither envelope hash (over what was sent, over what the reply returns), the reply
+  // is taken as its own when it is verified and confirms the write.
   it("KNOWN LIMIT, not covered: a kept save answered with another revision's verified reply (the same model and records, another review target) is taken as its base", async () => {
     await g.render();
     g.native(true);

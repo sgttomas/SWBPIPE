@@ -156,8 +156,9 @@ describe("a native reply delivered and unreadable ends as unverified (readers G 
   }, 30_000);
 });
 
-describe("Known limit (REQ-006's premise): a native write that holds a result sends no envelope claim", () => {
-  // REQ-006: where a write sends no envelope claim, its reply is taken as its own when it is verified and confirms it.
+describe("Known limit (REQ-006's premise): for a native write that holds a result the window computes neither envelope hash", () => {
+  // REQ-006: where the window computes neither envelope hash (over what was sent, over what the reply returns), the reply
+  // is taken as its own when it is verified and confirms the write.
   it("KNOWN LIMIT, not covered: a reopened run's re-save answered with another revision's verified reply (the same model) is taken as its base", async () => {
     const handle = "restored-stored-result-known-limit";
     const other = `sha256:${"b".repeat(64)}`;

@@ -99,11 +99,14 @@ describe("B: the stored base is recorded only from a reply of this write, and no
 /** Agent 0 (PR 644): every place in a write's own ending (saveProject, createProject, createBlankProjectFrom) where its
  * reply is taken as that write's own, found by search of the source: the stored base, the copy's and New Blank's take-up,
  * the saved model basis, the backup request, the integrity record, the continuation's ground (projectSaveLanded's
- * `verified`) and the store's "Saved"/"Created" words. Each reads the helper (`replyIsOfThisWrite`) or the one value
- * computed from it (`ownReply`, `blankOwnReply`, or `verifiedBasis` where it is `verifiedWriteBasis(ownReply, …)`): in its
- * own arguments, in the condition of the if it is in, or after a return whose condition starts with that value's negation
- * (a take-up's own check; `!copy && !ownReply` does not count, being the in-place path's). A site that takes a reply as
- * its write's own without it fails. */
+ * `verified`), the store's "Saved"/"Created" words, New Blank's superseded words, the saved state taken up (the summary,
+ * the proposal, the review target, the envelope hash, the document version, the history), the success operation and
+ * the autosave's after-save. Each reads the helper (`replyIsOfThisWrite`) or the one value computed from it (`ownReply`,
+ * `blankOwnReply`, or `verifiedBasis` where it is `verifiedWriteBasis(ownReply, …)`): in its own arguments, in the
+ * condition of the if it is in, or after returns on that value's negation that stand before it on every path to it
+ * (reader I's finding 4): a return counts only where it is an earlier statement of a block the site is in, and
+ * `!copy && !ownReply` covers the in-place path only, `if (copy) { … }` the copy path only through its own returns. A site
+ * that takes a reply as its write's own without it fails. */
 export type OwnSite = { site: string; kind: string; reads: string };
 export function ownReplySites(file: string, text: string): OwnSite[] {
   const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
@@ -116,22 +119,55 @@ export function ownReplySites(file: string, text: string): OwnSite[] {
     const bodyText = body.getText();
     const values = ["ownReply", "blankOwnReply", ...(/verifiedBasis = verifiedWriteBasis\(ownReply,/.test(bodyText) ? ["verifiedBasis"] : [])];
     const own = new RegExp(`\\b(${values.join("|")})\\b|\\breplyIsOfThisWrite\\(`);
-    const negated = new RegExp(`^!(ownReply|blankOwnReply)\\b`);
     const at = (node: ts.Node) => `${name}:${source.getLineAndCharacterOfPosition(node.getStart()).line + 1}`;
     const reads = (node: ts.Node, args: string): string => {
       if (own.test(args)) return "in its arguments";
       for (let up: ts.Node | undefined = node.parent; up && up !== fn; up = up.parent) {
         if (ts.isIfStatement(up) && up.thenStatement.getStart() <= node.getStart() && node.getEnd() <= up.thenStatement.getEnd()) { if (own.test(up.expression.getText())) return "in its condition"; break; }
       }
-      // After a return on the value's negation, earlier in the function.
-      let returned = false;
-      const scan = (n: ts.Node) => {
-        if (n.getStart() >= node.getStart()) return;
-        if (ts.isIfStatement(n) && negated.test(n.expression.getText().trim()) && /\breturn\b/.test(n.thenStatement.getText())) returned = true;
-        ts.forEachChild(n, scan);
-      };
-      scan(body);
-      return returned ? "after a return on its negation" : "none";
+      // After returns on the value's negation that stand before it on every path to it (reader I's finding 4).
+      return guaranteedAt(body.statements, node, { copy: false, inPlace: false }, false) ? "after a return on its negation" : "none";
+    };
+    // Whether the value holds at `site` on every path to it: walked statement by statement through the blocks the site
+    // is in. Two paths are told apart in a write function, the copy's and the write in place's (`copy` is the copy).
+    type Paths = { copy: boolean; inPlace: boolean };
+    const within = (outer: ts.Node, inner: ts.Node) => outer.getStart() <= inner.getStart() && inner.getEnd() <= outer.getEnd();
+    const listOf = (statement: ts.Statement) => (ts.isBlock(statement) ? statement.statements : [statement]) as readonly ts.Statement[];
+    const endsInReturn = (statement: ts.Statement) => { const list = listOf(statement); return list.length > 0 && ts.isReturnStatement(list[list.length - 1]); };
+    const valueNames = "ownReply|blankOwnReply";
+    const after = (statement: ts.Statement, paths: Paths): Paths => {
+      if (ts.isIfStatement(statement) && !statement.elseStatement) {
+        const condition = statement.expression.getText().replace(/\s+/g, " ").trim();
+        if (endsInReturn(statement.thenStatement)) {
+          if (new RegExp(`^!(${valueNames})( \\|\\|.*)?$`).test(condition)) return { copy: true, inPlace: true };
+          if (new RegExp(`^!copy && !(${valueNames})$`).test(condition)) return { ...paths, inPlace: true };
+        }
+        if (condition === "copy") {
+          // The copy path through its block: guaranteed after the block where the block's own returns guarantee it, or
+          // where the block always returns (no copy continues past it).
+          let inside = { ...paths, inPlace: true };
+          for (const each of listOf(statement.thenStatement)) inside = after(each, inside);
+          return { copy: endsInReturn(statement.thenStatement) || inside.copy, inPlace: paths.inPlace };
+        }
+      }
+      return paths;
+    };
+    const guaranteedAt = (statements: readonly ts.Statement[], site: ts.Node, start: Paths, copyOnly: boolean): boolean => {
+      let paths = start;
+      for (const statement of statements) {
+        if (within(statement, site)) {
+          if (ts.isBlock(statement)) return guaranteedAt(statement.statements, site, paths, copyOnly);
+          if (ts.isTryStatement(statement) && within(statement.tryBlock, site)) return guaranteedAt(statement.tryBlock.statements, site, paths, copyOnly);
+          if (ts.isIfStatement(statement)) {
+            const branch = within(statement.thenStatement, site) ? statement.thenStatement : statement.elseStatement && within(statement.elseStatement, site) ? statement.elseStatement : null;
+            if (branch) return guaranteedAt(listOf(branch), site, paths, copyOnly || (branch === statement.thenStatement && statement.expression.getText().trim() === "copy"));
+          }
+          break;
+        }
+        if (statement.getStart() >= site.getStart()) break;
+        paths = after(statement, paths);
+      }
+      return copyOnly ? paths.copy : paths.copy && paths.inPlace;
     };
     const visit = (node: ts.Node) => {
       if (ts.isCallExpression(node)) {
@@ -144,6 +180,11 @@ export function ownReplySites(file: string, text: string): OwnSite[] {
           found.push({ site: at(node), kind: "the integrity record", reads: verified === "false" ? "not taken as its own (false)" : reads(node, verified) });
         }
         if (callee === "commitModel" && name === "createBlankProjectFrom") found.push({ site: at(node), kind: "New Blank's take-up", reads: reads(node, "") });
+        // Reader I's finding 4: the places the scan did not read, each its own kind.
+        if (callee === "superseded" && name === "createBlankProjectFrom") found.push({ site: at(node), kind: "New Blank's superseded words", reads: reads(node, "") });
+        if (["setProjectSummary", "setProposal", "setSelectedReviewTarget", "setProjectEnvelopeHash", "setModelDocumentVersion", "setHistoricalRun"].includes(callee)) found.push({ site: at(node), kind: "the saved state taken up", reads: reads(node, "") });
+        if (callee === "setProjectOperation" && /^"(save|create|create_blank)"$/.test(args)) found.push({ site: at(node), kind: "the success operation", reads: reads(node, "") });
+        if (callee === "autosave.afterProjectSaved") found.push({ site: at(node), kind: "the autosave's after-save", reads: reads(node, "") });
         if ((callee === "setProjectMessage" || callee === "settleLateProjectMessage") && /summary\.message|createdSummary\.message/.test(args)) found.push({ site: at(node), kind: "the words", reads: reads(node, "") });
       }
       if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.EqualsToken && node.left.getText() === "projectSaveLanded.current" && ts.isObjectLiteralExpression(node.right)) {
@@ -164,7 +205,7 @@ describe("a reply is taken as its write's own only through the helper (Agent 0, 
   it("every place in the three write functions that takes a reply as its write's own reads the helper's value", () => {
     const sites = ownReplySites(file, session);
     const kinds = new Set(sites.map((item) => item.kind));
-    expect([...kinds].sort()).toEqual(["New Blank's take-up", "the backup request", "the continuation's ground", "the copy's take-up", "the integrity record", "the saved model basis", "the stored base", "the words"]);
+    expect([...kinds].sort()).toEqual(["New Blank's superseded words", "New Blank's take-up", "the autosave's after-save", "the backup request", "the continuation's ground", "the copy's take-up", "the integrity record", "the saved model basis", "the saved state taken up", "the stored base", "the success operation", "the words"]);
     expect(sites.filter((item) => item.reads === "none")).toEqual([]);
   });
   it("finds a take-up that reads verified and confirmed instead (the scan's own check, at a copy branch)", () => {
@@ -173,7 +214,66 @@ describe("a reply is taken as its write's own only through the helper (Agent 0, 
     const none = ownReplySites(file, mutated).filter((item) => item.reads === "none").map((item) => `${item.kind} @ ${item.site.replace(/:\d+$/, "")}`);
     expect(none).toContain("the copy's take-up @ createProject");
   });
+  // Reader I's finding 4 (Agent 0: the removal must fail something committed): a return counts for a site only where it
+  // stands before it on every path, so the copy branch's own return does not stand in for the write in place's.
+  it.each(["createProject", "saveProject"])("finds the write in place's own return removed from %s (the copy's return does not stand in for it)", (fn) => {
+    const start = session.indexOf(`async function ${fn}(`);
+    const at = session.indexOf("      if (!copy && !ownReply) {", start);
+    const end = session.indexOf("\n      }\n", at) + "\n      }\n".length;
+    expect(at).toBeGreaterThan(start);
+    const mutated = session.slice(0, at) + session.slice(end);
+    const none = ownReplySites(file, mutated).filter((item) => item.reads === "none" && item.site.startsWith(`${fn}:`)).map((item) => item.kind);
+    expect(none.length).toBeGreaterThan(0);
+    expect(none).toContain("the words");
+  });
+  // Agent 0, after reader I: the helper compares the two envelope hashes this window computed, never a claim. Every call's
+  // first two arguments are names whose every assignment is a hash the window computed (or null), never `envelopeHash`,
+  // a claim, or a reply's carried hash.
+  it("every call of the helper compares the hashes the window computed, never the claim sent or carried", () => {
+    expect(helperArguments(file, session)).toEqual([]);
+    const claimBack = session.replace("const sentComputed = kept ? null : computedEnvelopeHash;", "const sentComputed = kept ? null : envelopeHash;");
+    expect(claimBack).not.toBe(session);
+    // Both of the save's calls (its ownReply and its recording condition) read `sentComputed`: both are named.
+    expect(helperArguments(file, claimBack).map((item) => `${item.site.replace(/:\d+$/, "")} ${item.argument} <- ${item.from}`)).toEqual(["saveProject sentComputed <- kept ? null : envelopeHash", "saveProject sentComputed <- kept ? null : envelopeHash"]);
+    // And a claim passed directly, or the reply's carried hash, is named too.
+    const direct = session.replace("replyIsOfThisWrite(blankSentComputed, returnedEnvelopeHash, verifiedBlankResponse, blankConfirmed)) recordStoredBase", "replyIsOfThisWrite(blankSentComputed, created.project_envelope_hash ?? null, verifiedBlankResponse, blankConfirmed)) recordStoredBase");
+    expect(direct).not.toBe(session);
+    expect(helperArguments(file, direct).map((item) => item.argument)).toEqual(["created.project_envelope_hash ?? null"]);
+  });
 });
+
+/** The helper's first two arguments at every call: each a name whose every assignment in its function is a hash this
+ * window computed over what was sent or returned (`computeProjectEnvelopeHash(…)`, or a name declared from one), or null;
+ * a site whose argument is anything else is returned. */
+const COMPUTED = /^(computedEnvelopeHash|recomputedReturnedEnvelopeHash|returnedEnvelopeHash|computedBlankEnvelopeHash)$/;
+export function helperArguments(file: string, text: string): Array<{ site: string; argument: string; from: string }> {
+  const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+  const wrong: Array<{ site: string; argument: string; from: string }> = [];
+  for (const { call } of functionsOf(source).filter(({ name }) => name === "replyIsOfThisWrite")) {
+    const fn = namedEnclosing(call);
+    if (!fn?.body) continue;
+    const site = `${fn.name!.text}:${source.getLineAndCharacterOfPosition(call.getStart()).line + 1}`;
+    for (const arg of call.arguments.slice(0, 2)) {
+      const name = arg.getText();
+      const assigned: string[] = [];
+      const visit = (node: ts.Node) => {
+        if (ts.isVariableDeclaration(node) && node.name.getText() === name && node.initializer) assigned.push(node.initializer.getText());
+        if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.EqualsToken && node.left.getText() === name) assigned.push(node.right.getText());
+        ts.forEachChild(node, visit);
+      };
+      visit(fn.body);
+      const computedNames = (value: string) => value.replace(/\s+/g, " ").split(/\s*(?:\?|:|\|\||&&)\s*/).map((part) => part.trim()).filter((part) => part && !/^(null|kept|saved\.native|created\.native|plainKept|copy)$/.test(part));
+      const ok = assigned.length > 0 && assigned.every((value) => /^null$/.test(value.trim()) || computedNames(value).every((part) => COMPUTED.test(part)));
+      // The computed names are themselves computed: each is declared from computeProjectEnvelopeHash (the reply's, on the
+      // native store, from the store's evidence, which the call sites pass as null there).
+      if (!COMPUTED.test(name) && !ok) wrong.push({ site, argument: name, from: assigned.join(" | ") });
+    }
+  }
+  for (const name of ["computedEnvelopeHash", "recomputedReturnedEnvelopeHash", "returnedEnvelopeHash", "computedBlankEnvelopeHash"]) {
+    if (!new RegExp(`const ${name} = [^;]*computeProjectEnvelopeHash\\(`, "s").test(text)) wrong.push({ site: "(declaration)", argument: name, from: "not computed" });
+  }
+  return wrong;
+}
 
 describe("the stored base, part 1: where it is written and what a write names", () => {
   const session = readFileSync(resolve(__dirname, "../workspace/workspaceSession.ts"), "utf8");
