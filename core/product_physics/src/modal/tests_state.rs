@@ -475,7 +475,10 @@ fn every_gap_model_is_refused_for_now() {
 
 /// A cantilever on n one-way UZ supports, all initially active, with
 /// alternating vertical loads: the active-set loop does not settle within
-/// its iteration limit (n = 4 is enough).
+/// its iteration limit. The case is not one that cannot settle (it has its
+/// admissible state); it needs more passes than the cap gives. Under the
+/// product's cap of twelve, n = 4 settles (every support inactive, its
+/// admissible state); n = 16 does not settle within twelve, in either mode.
 fn alternating_chain(n: usize) -> Value {
     let nodes: Vec<Value> = (0..=n).map(|i| json!({"id": format!("n{i}"), "position": {"x": i as f64, "y": 0, "z": 0}, "provenance": PROV})).collect();
     let pipes: Vec<Value> = (0..n)
@@ -501,7 +504,7 @@ fn alternating_chain(n: usize) -> Value {
 
 #[test]
 fn a_non_converged_state_case_is_refused_carrying_the_static_block() {
-    let request = alternating_chain(4);
+    let request = alternating_chain(16);
     let entry = crate::run_linear_static_preview_value_with_mode(request.clone(), PreviewSolverMode::DenseScrutiny).unwrap();
     assert!(codes(&entry.diagnostics).contains(&"NONLINEAR_SUPPORT_LOOP_NOT_CONVERGED"));
     let found = refused_with(state_request(&request, "case:c"), "case:c", &StateCaseRefusal::NotConverged);

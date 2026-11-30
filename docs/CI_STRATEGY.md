@@ -419,9 +419,11 @@ release is that identity; the retained registration drift check's Rust part reli
 asserts both branches: the registered facts in the registered build, and `Stale`
 with the unchanged ordinary route otherwise, as `retained_facade_tests.rs`'s
 `registered()` does. When product_physics is selected, the numerical job also runs the six
-retained W1 stack witnesses at the default debug profile, one process each: an
-early warning, since only the qualification host's registered sweep is VER-004's
-record (DEL-04-08). The hosted numerical job
+retained W1 stack witnesses at the default debug profile, one process each:
+while memory pricing is suspended for v1.0 (DEL-04-08, "Memory-pricing law"),
+they detect a stack overflow or a failure to produce the expected successor in
+a debug build and are not evidence for AC-004; when pricing is resumed, only
+the qualification host's registered sweep is VER-004's record. The hosted numerical job
 runs three parallel matrix shards, with fail-fast disabled:
 
 | Shard | Selected manifests |
@@ -440,11 +442,12 @@ profiles. The aggregate requires the selected matrix to succeed; failure,
 cancellation or skipping selected coverage fails the product workflow.
 Execution stops at the first failing command within a shard; the other shards
 continue. `--dry-run` validates and records the shard plan without executing
-commands and reports `planned`, never verification success. Before pushing a change to retained
-sources or registration-dependent tests, run the selected numerical suite
-locally in the registered build and in an emulated unregistered build (a
-build-identity-changing flag such as `RUSTFLAGS=--cap-lints=warn`, in its own
-target directory).
+commands and reports `planned`, never verification success. When memory pricing is resumed (it
+is suspended for v1.0, DEL-04-08, and no build is registered in v1.0), before
+pushing a change to retained sources or registration-dependent tests, run the
+selected numerical suite locally in the registered build and in an emulated
+unregistered build (a build-identity-changing flag such as
+`RUSTFLAGS=--cap-lints=warn`, in its own target directory).
 
 The headless artifact readers (`tests/test_pressure_headless_artifacts.py`,
 `tests/test_load_reference_headless_artifacts.py`) read the files that the
@@ -546,6 +549,12 @@ or installing browsers in the warmer.
 
 ## Retained registration drift check
 
+**Suspended for v1.0.** Memory pricing is suspended for v1.0 (DEL-04-08,
+"Memory-pricing law"): no pull request owes a drift check, no registration or
+re-pinning is made at the solver freeze or on a release candidate, and no
+drift-check schedule is turned on for v1.0. The workflow remains manually
+dispatchable; the rules below apply when pricing is resumed.
+
 The retained registration drift check (DEL-04-08 REQ-004) is a named selection
 with its own workflow, `retained-drift-check.yml`, and is a plain red or green
 run. A green run shows that no committed digest pin or reviewed input has
@@ -555,9 +564,7 @@ its source, which only the pricing driver does, and it runs no four-point
 pricing of any revision. The driver's premise-pin step
 (`tools/retained_pricing/price.py`, after its line map) makes that comparison at
 registration, and the pricing (`tools/retained_pricing/README.md`) is the D3
-audit that a registration needs. DEL-04-08 REQ-004 ("Registration") says when
-one is required: not for a release candidate until a surface a user can reach
-activates the retained route, which no v1.0 surface does. Nor does a green run
+audit that a registration or a release candidate needs. Nor does a green run
 show the running total's overflow behaviour outside a registered build: every
 build checks only the spelling of its accumulation
 (`b1_sp_seam_running_total_saturates_in_every_build`), and the behavioural
@@ -672,9 +679,10 @@ The build does not bind the profile to the source: the build identity and
 reviewed inputs (`core/product_physics/src/build_identity.rs`,
 `retained_memory.rs`'s `REGISTERED_PROFILES`) name the toolchain, target,
 profile, package version, lock file, schemas and fixtures, not the priced
-source. Until re-registration, therefore, a debug build of unregistered source
-on the registration host reports `Registered` and may be granted a retained
-permit against the old coefficients. Hosted Linux and release builds report
+source. A change confined to priced source can therefore leave a matching debug
+build reporting `Registered` against the old coefficients, if its reviewed
+inputs and reader layouts still match. At this revision a reviewed input
+differs, so that build reports `Stale`. Hosted Linux and release builds report
 `Stale` and take the ordinary route. No local debug run of a revision that has
 drifted is cited as retained-route evidence.
 
@@ -724,8 +732,9 @@ one: a skipped job is not a pass. The workflow has no concurrency group, so no
 waiting run is replaced.
 
 What the nightly does not carry runs for the release candidate or when an
-identified need calls for it: pricing and the retained registration drift
-check, the native smoke and the release-candidate sweep.
+identified need calls for it: the native smoke and the release-candidate
+sweep. Memory pricing and the retained registration drift check are suspended
+for v1.0 (DEL-04-08).
 
 The run adds no GitHub required check. Its check names (`Full suite of
 main / …`, `Repository regressions`, the Windows jobs,

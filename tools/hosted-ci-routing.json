@@ -3793,7 +3793,7 @@
         ]
       },
       "core/runner/headless/src/result_envelope_binding.rs": {
-        "sha256": "105e04a1355055225a006e11993585ed76240d8107d6eb879ce2018012db2128",
+        "sha256": "7c4a679ebddd40e83d8addb5483558e80633292b37489491d510364f9964a274",
         "source_trees": [
           "core/runner/headless/Cargo.toml"
         ],
@@ -6639,7 +6639,7 @@
         ]
       },
       "core/solver/nonlinear_integration/tests/sparse_loop_memory.rs": {
-        "sha256": "61fcfc6f74041a7dbe06963f6746eacac7992c8362d46793cdfcd87fda6f15e2",
+        "sha256": "e39e0cc5698d5dfd09bfcbce3573c27dddaa76e0ee28a64db863311577d3868d",
         "source_trees": [
           "core/solver/nonlinear_integration/Cargo.toml"
         ],
