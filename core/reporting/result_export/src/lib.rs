@@ -1725,6 +1725,8 @@ pub use preview_held_status::{GATES as HELD_STATUS_GATE_CODES, QUOTED as HELD_ST
 mod preview_difference_basis;
 mod preview_held_status;
 mod nonlinear_support_evidence;
+/// The nonlinear support laws a published case meets (DEL-04-04); the producer's gate uses it.
+pub mod support_law;
 pub mod physics_source;
 pub mod source_blocks;
 pub mod retained_precision;
