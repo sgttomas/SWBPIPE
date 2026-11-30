@@ -4888,7 +4888,7 @@ export function useWorkspaceSession() {
       saveModel = landed.model;
       saveHash = null;
     }
-    // Taken in the same turn as the prerequisite save's landing (no await between), so no other project operation
+    // Taken in the same turn as the prerequisite save's landing (nothing waits between), so no other project operation
     // runs between that save and this package: the state and package are written from the model the person chose.
     const owner = acquireProjectOperation("export");
     if (!owner) return refuse("another project operation is in progress; try again when it finishes.", "save_handoff_busy");

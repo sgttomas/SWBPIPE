@@ -45,6 +45,16 @@ describe("the stored base, part 1: where it is written and what a write names", 
     expect(session).toMatch(/retireStoredBase\(copy \? null : requestModel\.project\.id\);\n\s+const written = await writeWithReplaceConfirmation\("create"/);
     expect(session).not.toMatch(/storedBaseRef\.current\?\.projectId === requestModel\.project\.id \? storedBaseRef\.current\.value/);
   });
+
+  it("Save Handoff takes its operation in the turn its prerequisite save lands: no other operation moves the base before its state", () => {
+    const start = session.indexOf("const landed = await saveLocalProjectFirst();");
+    const body = session.slice(start, session.indexOf("const libraries = await resolveLibraryDispositions(saveModel);", start));
+    const acquire = body.indexOf('const owner = acquireProjectOperation("export");');
+    expect(acquire).toBeGreaterThan(0);
+    // After the landing's own await, nothing waits before the operation is taken; the hash is computed under it.
+    expect(body.slice(body.indexOf("\n"), acquire)).not.toMatch(/await /);
+    expect(body.slice(acquire)).toMatch(/if \(saveHash === null\) saveHash = await computeModelHash\(saveModel\);/);
+  });
 });
 
 type Ending = { name: string; verified: boolean; answer: (request: { model: PreviewModel; editor_intents: unknown[] }, next: () => Promise<Reply>) => Promise<unknown> };
