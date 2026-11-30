@@ -419,9 +419,11 @@ release is that identity; the retained registration drift check's Rust part reli
 asserts both branches: the registered facts in the registered build, and `Stale`
 with the unchanged ordinary route otherwise, as `retained_facade_tests.rs`'s
 `registered()` does. When product_physics is selected, the numerical job also runs the six
-retained W1 stack witnesses at the default debug profile, one process each: an
-early warning, since only the qualification host's registered sweep is VER-004's
-record (DEL-04-08). The hosted numerical job
+retained W1 stack witnesses at the default debug profile, one process each:
+while memory pricing is suspended for v1.0 (DEL-04-08, "Memory-pricing law"),
+they detect a stack overflow or a failure to produce the expected successor in
+a debug build and are not evidence for AC-004; when pricing is resumed, only
+the qualification host's registered sweep is VER-004's record. The hosted numerical job
 runs three parallel matrix shards, with fail-fast disabled:
 
 | Shard | Selected manifests |
@@ -440,11 +442,12 @@ profiles. The aggregate requires the selected matrix to succeed; failure,
 cancellation or skipping selected coverage fails the product workflow.
 Execution stops at the first failing command within a shard; the other shards
 continue. `--dry-run` validates and records the shard plan without executing
-commands and reports `planned`, never verification success. Before pushing a change to retained
-sources or registration-dependent tests, run the selected numerical suite
-locally in the registered build and in an emulated unregistered build (a
-build-identity-changing flag such as `RUSTFLAGS=--cap-lints=warn`, in its own
-target directory).
+commands and reports `planned`, never verification success. When memory pricing is resumed (it
+is suspended for v1.0, DEL-04-08, and no build is registered in v1.0), before
+pushing a change to retained sources or registration-dependent tests, run the
+selected numerical suite locally in the registered build and in an emulated
+unregistered build (a build-identity-changing flag such as
+`RUSTFLAGS=--cap-lints=warn`, in its own target directory).
 
 The headless artifact readers (`tests/test_pressure_headless_artifacts.py`,
 `tests/test_load_reference_headless_artifacts.py`) read the files that the
@@ -676,9 +679,10 @@ The build does not bind the profile to the source: the build identity and
 reviewed inputs (`core/product_physics/src/build_identity.rs`,
 `retained_memory.rs`'s `REGISTERED_PROFILES`) name the toolchain, target,
 profile, package version, lock file, schemas and fixtures, not the priced
-source. Until re-registration, therefore, a debug build of unregistered source
-on the registration host reports `Registered` and may be granted a retained
-permit against the old coefficients. Hosted Linux and release builds report
+source. A change confined to priced source can therefore leave a matching debug
+build reporting `Registered` against the old coefficients, if its reviewed
+inputs and reader layouts still match. At this revision a reviewed input
+differs, so that build reports `Stale`. Hosted Linux and release builds report
 `Stale` and take the ordinary route. No local debug run of a revision that has
 drifted is cited as retained-route evidence.
 
