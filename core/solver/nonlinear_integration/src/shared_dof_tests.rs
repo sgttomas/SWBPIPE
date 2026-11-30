@@ -315,9 +315,11 @@ fn every_admitted_start_reaches_the_reference() {
 }
 
 /// The case `case` from `start` reaches the reference with every clause and stops
-/// at the cap with `clause` switched off.
+/// at the cap with `clause` switched off. The fallback after a repeat is off for
+/// both solves: this pins what the clause does in the simultaneous phase.
 fn pinned(case: &Case, start: &[(&str, ActiveSetState)], clause: Clause) {
     for mode in MODES {
+        hooks::set_fallback_off(true);
         hooks::set_off(&[]);
         let with = solve(&(case.build)(start), mode);
         assert!(with.converged, "{} {mode:?}: not converged with every clause", case.name);
@@ -325,7 +327,22 @@ fn pinned(case: &Case, start: &[(&str, ActiveSetState)], clause: Clause) {
         hooks::set_off(&[clause]);
         let without = solve(&(case.build)(start), mode);
         hooks::set_off(&[]);
+        hooks::set_fallback_off(false);
         assert!(!without.converged, "{} {mode:?}: converged without {clause:?}", case.name);
+    }
+}
+
+/// The case `case` from `start` reaches the reference with the fallback after a
+/// repeat, and stops at the cap without it.
+fn pinned_fallback(case: &Case, start: &[(&str, ActiveSetState)]) {
+    for mode in MODES {
+        let with = solve(&(case.build)(start), mode);
+        assert!(with.converged, "{} {mode:?}: not converged with the fallback", case.name);
+        is_reference(case, &with).unwrap();
+        hooks::set_fallback_off(true);
+        let without = solve(&(case.build)(start), mode);
+        hooks::set_fallback_off(false);
+        assert!(!without.converged, "{} {mode:?}: converged without the fallback", case.name);
     }
 }
 
@@ -368,9 +385,9 @@ fn the_no_return_entry_is_narrowed_to_passes_that_changed_nothing_else() {
 }
 
 /// Clause 4: the group and its normal source change out of phase, coupled through
-/// the structure; after the first repeat the group moves first and the iteration
-/// ends (the riser family's 564 starts, and 12 of the coupled lift-off family's,
-/// stop at the cap without it).
+/// the structure; after the first repeat of the state part the group moves first
+/// and the iteration ends (the riser family's 564 starts, and 12 of the coupled
+/// lift-off family's, stop at the cap without it; the fallback is off for the pin).
 #[test]
 fn after_a_repeat_the_group_moves_first_ends_the_out_of_phase_cycle() {
     pinned(&RISER_REPEAT, &[("lo", I), ("f", Sl), ("g+", I), ("g-", A)], Clause::RepeatGroupFirst);
@@ -403,4 +420,102 @@ fn a_model_without_a_shared_dof_has_no_group() {
     assert!(groups.is_empty() && groups.capacity() == 0, "no group, no allocation");
     // The no-group path borrows the supports: nothing new is cloned per pass.
     assert!(matches!(super::lone_supports(&lone, &[]), std::borrow::Cow::Borrowed(_)));
+}
+
+/// DEL-04-04 REQ-015: the loop's limit is one definition, read by the loop, by the
+/// classifiers' non-convergence diagnostic inside the walk and by the product's completion
+/// check: the cap for a model without a group; with a group, the cap for the simultaneous
+/// phase and four walk passes per nonlinear support after it.
+#[test]
+fn the_loops_limit_is_the_cap_and_with_a_group_four_walk_passes_per_support() {
+    let lone = input(guide_member(), &[(UY, 500.0)], vec![NonlinearSupport::gap("g+", 1, FrameDof::Uy, 0.001, GapDirection::PositiveDisplacement).unwrap()], &[("g+", I)], &[], &[]);
+    assert!(shared_dof::groups(&lone.nonlinear_supports).is_empty());
+    assert_eq!(loop_pass_limit(&lone), 12);
+    let grouped = guide_input(&[("g+", I), ("g-", I), ("f", St)]);
+    assert_eq!(shared_dof::groups(&grouped.nonlinear_supports).len(), 1);
+    assert_eq!(loop_pass_limit(&grouped), 12 + FALLBACK_PASSES_PER_SUPPORT * 3);
+}
+
+/// The walk's bound counts the walk's passes only, from the pass that saw the repeat:
+/// after 4·m − 1 of them it is not reached, at 4·m it is (and so 4·m + 1 is never run).
+#[test]
+fn the_walks_bound_counts_its_own_passes() {
+    for (entered, m) in [(1, 1), (4, 4), (9, 8), (12, 8)] {
+        let bound = FALLBACK_PASSES_PER_SUPPORT * m;
+        let after = |passes: usize| entered + passes - 1;
+        assert!(!fallback_bound_reached(entered, after(bound - 1), m), "entered {entered}, m {m}: 4m - 1 passes");
+        assert!(fallback_bound_reached(entered, after(bound), m), "entered {entered}, m {m}: 4m passes");
+        assert!(fallback_bound_reached(entered, after(bound + 1), m), "entered {entered}, m {m}: 4m + 1 passes");
+    }
+}
+
+/// The exception's one condition: at a whole repeat before the cap, and only while the
+/// clause has not yet acted at one, the clause may act first; at the cap no simultaneous
+/// pass remains and the walk begins at once.
+#[test]
+fn the_clause_may_act_first_only_once_and_before_the_cap() {
+    assert!(the_clause_may_act_first(false, 4, 12));
+    assert!(the_clause_may_act_first(false, 11, 12));
+    assert!(!the_clause_may_act_first(false, 12, 12), "at the cap the walk begins at once");
+    assert!(!the_clause_may_act_first(true, 7, 12), "after the clause has acted, the next whole repeat begins the walk");
+}
+
+/// Each bit of the signature is its own: two passes differing only in the strict-gap
+/// path, only in whether the clause has acted, only in a sliding force's sign, or only
+/// in a derived normal's branch, are not a repeat. Their state parts are equal, which is
+/// where the fourth clause acts.
+#[test]
+fn every_bit_of_the_signature_tells_two_passes_apart() {
+    let states = vec![SupportStateRecord::new("g+", A), SupportStateRecord::new("g-", I), SupportStateRecord::new("f", Sl)];
+    let groups = vec![shared_dof::Group { dof: UY, members: vec![0, 1, 2], piece: shared_dof::Piece::Held(0.001), start: shared_dof::Piece::Held(0.001), entry: None }];
+    let slide = |force: f64| vec![AppliedSlidingFrictionForce { support_id: "f".into(), global_dof: UY, force }];
+    let none = HashMap::new();
+    let base = full_state(&states, &groups, &slide(-30.0), None, &none, false);
+    let variants = [
+        ("the strict-gap path", full_state(&states, &groups, &slide(-30.0), None, &none, true)),
+        ("the clause has acted", FullState { clause_acted: true, ..base.clone() }),
+        ("a sliding sign", full_state(&states, &groups, &slide(30.0), None, &none, false)),
+        ("a derived normal's branch", FullState { senses: SensePart { branches: vec![("f".into(), -1)], ..base.senses.clone() }, ..base.clone() }),
+    ];
+    assert_eq!(base, full_state(&states, &groups, &slide(-12.5), None, &none, false), "a sign, not a magnitude, is in the signature");
+    for (what, other) in variants {
+        assert_ne!(other, base, "two passes differing only in {what} are not a repeat");
+        assert_eq!(other.state, base.state, "{what}: the state part repeats, where the fourth clause acts");
+    }
+}
+
+/// The coupled lift-off case under 100 N from the two starts at which the fourth clause
+/// acts at the first whole repeat, pass 4 (the only starts in every measured corpus where
+/// it does): the iteration goes on as at the head and reaches the reference with no walk
+/// (the same solve with the walk switched off). Without the clause the walk begins at
+/// that repeat and proves a cycle, which is the exception's reason; removing the exception
+/// turns these pins into that refusal.
+#[test]
+fn where_the_clause_acts_at_the_first_whole_repeat_the_iteration_settles_without_the_walk() {
+    for start in [[("lo", A), ("f", Sl), ("g+", I), ("g-", I)], [("lo", A), ("f", I), ("g+", I), ("g-", I)]] {
+        for mode in MODES {
+            hooks::set_off(&[]);
+            let with = solve(&liftoff_repeat_input(&start), mode);
+            assert!(with.converged, "{start:?} {mode:?}: {:?}", with.diagnostics);
+            is_reference(&LIFTOFF_REPEAT, &with).unwrap_or_else(|why| panic!("{start:?} {mode:?}: {why}"));
+            hooks::set_fallback_off(true);
+            let no_walk = solve(&liftoff_repeat_input(&start), mode);
+            hooks::set_fallback_off(false);
+            assert!(no_walk.converged && no_walk.final_states == with.final_states && no_walk.iterations.len() == with.iterations.len(), "{start:?} {mode:?}: the walk took part");
+            hooks::set_off(&[Clause::RepeatGroupFirst]);
+            let without = solve(&liftoff_repeat_input(&start), mode);
+            hooks::set_off(&[]);
+            assert!(!without.converged, "{start:?} {mode:?}: converged without the clause");
+            let message = &without.diagnostics.iter().find(|d| d.code == SolverDiagnosticCode::NonConvergence).expect("the walk's refusal").message;
+            assert_eq!(
+                message,
+                concat!(
+                    "solver did not converge: after a repeated support state at iteration 4 it changed one support at a time, and at iteration 7 a state ",
+                    "repeated again, a cycle; from this starting state the iteration cannot end; active-set changed supports: lo; ",
+                    "active-set states: f=sliding,g+=inactive,g-=inactive,lo=active",
+                ),
+                "{start:?} {mode:?}: the cycle's message names the walk's second whole repeat"
+            );
+        }
+    }
 }

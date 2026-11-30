@@ -531,6 +531,43 @@ fn a_lift_off_friction_cycle_is_refused_by_name_with_no_result() {
     }
 }
 
+/// LIM-019's chord, built as in the cycle witness above, is a model without a group that
+/// repeats; it takes the loop as on main
+/// (DEL-04-04 REQ-015: the walk after a repeat begins only in a model with a group): it is
+/// refused at twelve with today's message, and its whole diagnostics are main's, byte for
+/// byte, in both modes (`fixtures/shared_dof_walk/lone_cycle_diagnostics_main.json`,
+/// captured from main a879e710e8 with this document).
+#[test]
+fn a_model_without_a_group_that_repeats_is_refused_at_twelve_as_on_main() {
+    let fixture: Value = serde_json::from_str(include_str!("fixtures/shared_dof_walk/lone_cycle_diagnostics_main.json")).unwrap();
+    let references = references();
+    let mut document = document(&references, case(&references, "STICK"));
+    let model = &mut document["model"];
+    model["nodes"] = json!([
+        {"id": node_id("A"), "position": {"x": 0.0, "y": 0.0, "z": 0.0}, "provenance": PROVENANCE},
+        {"id": node_id("S"), "position": {"x": 3.0, "y": -4.0, "z": 0.0}, "provenance": PROVENANCE},
+    ]);
+    let pipe = model["pipe_segments"][0].clone();
+    model["pipe_segments"] = json!([pipe]);
+    model["pipe_segments"][0]["to"] = json!(node_id("S"));
+    model["supports"][1]["nonlinear"]["dof"] = json!("UY");
+    model["supports"][2]["nonlinear"]["normal_reaction_source"]["dof"] = json!("UY");
+    model["supports"][2]["nonlinear"]["friction_coefficient"] = quantity(0.3, "1");
+    model["supports"].as_array_mut().unwrap().push(json!({"id": "support:out-of-plane-S", "node": node_id("S"), "family": "anchor",
+        "restraints": ["UZ", "RX", "RY", "RZ"], "provenance": PROVENANCE}));
+    model["load_cases"][0]["primitive_loads"] = json!([
+        {"id": "load:x", "category": "concentrated_force", "target": {"type": "node", "node": node_id("S")}, "direction": "global_x",
+            "magnitude": quantity(-100.0, "N"), "dimension": "force", "provenance": PROVENANCE},
+        {"id": "load:y", "category": "concentrated_force", "target": {"type": "node", "node": node_id("S")}, "direction": "global_y",
+            "magnitude": quantity(3.0, "N"), "dimension": "force", "provenance": PROVENANCE},
+    ]);
+    for mode in MODES {
+        let envelope = solve(&document, mode);
+        assert_eq!(envelope["diagnostics"], fixture["modes"][format!("{mode:?}")], "{mode:?}");
+        assert!(envelope["results"].as_array().unwrap().is_empty(), "{mode:?}");
+    }
+}
+
 /// The NI chord (`oneway_source_tests.rs`) as a document, with this file's
 /// section, material, one-way source on S's UY and friction support on S's UX.
 /// (The cycle witness above builds the same chord inline.)

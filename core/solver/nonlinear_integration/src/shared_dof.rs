@@ -104,6 +104,15 @@ pub(crate) mod hooks {
     thread_local! {
         static OFF: Cell<u8> = const { Cell::new(0) };
         static WRONG: Cell<Wrong> = const { Cell::new(Wrong::None) };
+        static NO_FALLBACK: Cell<bool> = const { Cell::new(false) };
+    }
+    /// The fallback after a repeat switched off, to pin what a path clause does in
+    /// the simultaneous phase alone.
+    pub(crate) fn fallback_off() -> bool {
+        NO_FALLBACK.with(Cell::get)
+    }
+    pub(crate) fn set_fallback_off(off: bool) {
+        NO_FALLBACK.with(|cell| cell.set(off));
     }
     pub(crate) fn off(clause: Clause) -> bool {
         OFF.with(|cell| cell.get() & (1 << clause as u8) != 0)
@@ -478,7 +487,9 @@ pub(crate) fn locate(law: &Law<'_>, u: f64) -> Piece {
 /// supports there can carry) or down: [`release_to_seat`] where a stop lets go,
 /// else the adjacent piece. Free on (a, b): [`no_return`], else the first
 /// breakpoint the solved displacement reached or passed.
-pub(crate) fn next_piece(law: &Law<'_>, piece: Piece, entry: Option<bool>, displacement: f64, total_reaction: f64) -> (Piece, Option<bool>) {
+/// `paths` is false inside the fallback after a repeat (DEL-04-04 REQ-015): every
+/// path clause is off there, and the group moves one piece, one stop or seat.
+pub(crate) fn next_piece(law: &Law<'_>, piece: Piece, entry: Option<bool>, displacement: f64, total_reaction: f64, paths: bool) -> (Piece, Option<bool>) {
     #[cfg(test)]
     if let Some(wrong) = wrong_transition(law, piece, entry, displacement, total_reaction) {
         return wrong;
@@ -492,7 +503,7 @@ pub(crate) fn next_piece(law: &Law<'_>, piece: Piece, entry: Option<bool>, displ
         Piece::Held(b) => {
             let (lo, _, _) = law.held_range(b);
             let up = total_reaction < lo;
-            if let Some(next) = release_to_seat(law, b, up) {
+            if let Some(next) = release_to_seat(law, b, up).filter(|_| paths) {
                 return (next, None);
             }
             let target = if up { index + 1 } else { index.wrapping_sub(1) };
@@ -503,7 +514,7 @@ pub(crate) fn next_piece(law: &Law<'_>, piece: Piece, entry: Option<bool>, displ
             }
         }
         Piece::Free(a, b) => {
-            if let Some(next) = no_return(entry, a, b, displacement) {
+            if let Some(next) = no_return(entry, a, b, displacement).filter(|_| paths) {
                 return (next, None);
             }
             if displacement >= b {
@@ -566,12 +577,38 @@ pub(crate) fn narrowed_entry(entry: Option<bool>, outside_changed: bool) -> Opti
     }
 }
 
-/// Clause 4, after a repeat the group moves first. When the full state at the start
-/// of a pass (every support's record and every group's piece) equals one already
-/// seen in this solve, changing everything at once is oscillating; for that pass a
-/// group that moves moves, and the supports outside every group keep their states.
+/// Clause 4, after a repeat the group moves first. When the state part of the full
+/// state at a pass (every support's record and every group's piece) equals one seen
+/// in this solve while the senses differ, changing everything at once is
+/// oscillating; for that pass a group that moves moves, and the supports outside every
+/// group keep their states. (A repeat of the whole full state begins the fallback,
+/// where the clauses are off.)
 pub(crate) fn after_a_repeat_the_group_moves_first(repeated: bool, a_group_moves: bool, outside_changed: bool) -> bool {
     clause_on(Clause::RepeatGroupFirst) && repeated && a_group_moves && outside_changed
+}
+
+/// The fallback's order (DEL-04-04 REQ-015): the member of least model index whose
+/// own law the solved pass breaks, read from the group's piece and the solved u: on
+/// a held piece, the supports holding there; on a free piece, the stop or seat at the
+/// breakpoint the solve reached or passed.
+pub(crate) fn violated_member(law: &Law<'_>, piece: Piece, displacement: f64) -> usize {
+    let at = |b: f64| {
+        law.members
+            .iter()
+            .copied()
+            .filter(|&i| {
+                let s = law.member(i);
+                if is_friction(s) { seat(s, law.ground_motion) == b } else { position(s, law.ground_motion) == Some(b) }
+            })
+            .min()
+    };
+    let first = law.members.iter().copied().min().unwrap_or(usize::MAX);
+    match piece {
+        Piece::Held(b) => at(b).unwrap_or(first),
+        Piece::Free(_, b) if displacement >= b => at(b).unwrap_or(first),
+        Piece::Free(a, _) if displacement <= a => at(a).unwrap_or(first),
+        _ => first,
+    }
 }
 
 /// Tests only: a wrong transition in place of [`next_piece`]'s.
