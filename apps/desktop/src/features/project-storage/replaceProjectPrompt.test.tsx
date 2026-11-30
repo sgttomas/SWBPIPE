@@ -210,7 +210,9 @@ describe("saving onto a stored project id asks first", () => {
       const request = (args as { request?: { confirmed_revision?: string | null; model: PreviewModel } }).request;
       if (command === "save_local_project") {
         if (request!.model.project.id === STORED.project_id && request!.confirmed_revision !== STORED.revision) throw REFUSAL;
-        return stored({ model: request!.model }, "Saved local SQLite project snapshot.");
+        // A correct store's reply: what it was sent, its hashes as sent (PR 644: a copy is taken up only on its own reply).
+        const sent = request as unknown as { model: PreviewModel; editor_intents: unknown[]; model_hash: unknown; project_envelope_hash: unknown };
+        return stored({ model: sent.model, editorIntents: sent.editor_intents, modelHash: sent.model_hash, projectEnvelopeHash: sent.project_envelope_hash }, "Saved local SQLite project snapshot.");
       }
       if (command === "find_local_project") return (args as { projectId: string }).projectId === STORED.project_id ? STORED : null;
       throw new Error(`Unexpected command ${command}`);

@@ -624,7 +624,9 @@ describe("Reproductions of PR 631's third and fourth rounds", () => {
       return verifiedSaveReply(request.model, request.editor_intents.slice(0, 1), "Saved part of the queue.");
     });
     await save();
-    expect(projectMessage()).toContain("2 queued changes not confirmed saved");
+    // Not this write's own (its records are not the two sent): the third class (PR 644; the sentence for changes "not
+    // confirmed saved" was removed, reached by no write).
+    expect(projectMessage()).toBe("The save's reply is not this write's own: the store may hold this write, and the next save asks before anything is replaced.");
   }, 30_000);
 
   it("F7: the storage-conflict dialog opened from a cell editor: Cancel returns focus to the cell, never the body", async () => {

@@ -229,9 +229,10 @@ describe("saved and recorded runs reopen into native custody (C1 slice 6)", () =
     // basis's, the newly queued change it was sent is not said to be saved with the project.
     expect(state().project.projectMessage).not.toContain("saved with the project as a record");
     // C (round four): a reply contradicting its flag does not verify, so the save says its reply could not be verified;
-    // a consistent one verified the model and says the change it was sent is not confirmed saved.
+    // a consistent one verified the model, but kept a basis that held none of the change it was sent, so it is not this
+    // write's own: the third class (PR 644).
     if (contradict) expect(state().project.projectMessage).toBe("The save's reply could not be verified: PROJECT-PERSISTENCE-RESPONSE-INTEGRITY: the reply's hashes do not match what was written. The store may hold this write; the next save asks before anything is replaced.");
-    else expect(state().project.projectMessage).toContain("not confirmed saved");
+    else expect(state().project.projectMessage).toBe("The save's reply is not this write's own: the store may hold this write, and the next save asks before anything is replaced.");
     let ended = false;
     act(() => { void state().project.handleOpenProject(openReply.model.project.id).finally(() => { ended = true; }); });
     await waitFor(() => expect(state().project.unsavedChangesPrompt).not.toBeNull());

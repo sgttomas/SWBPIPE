@@ -50,7 +50,8 @@ const HASHES = "PROJECT-PERSISTENCE-RESPONSE-INTEGRITY: the reply's hashes do no
 const OTHER_MODEL = "PROJECT-PERSISTENCE-RESPONSE-INTEGRITY: the returned model differs from the requested model; the store never rewrites a model document";
 const OTHER_PROJECT = "PROJECT-PERSISTENCE-RESPONSE-INTEGRITY: the returned project identity does not match the requested project";
 const UNREADABLE = "PROJECT-PERSISTENCE-RESPONSE-INTEGRITY: the store returned no readable reply";
-const NOT_OF_THIS_WRITE = " The store's reply does not show this write as the revision it holds, so the next save asks before anything is replaced.";
+// Agent 0: a reply that verified and is not this write's own ends in the third class, never "Saved" or "Created".
+const notOwn = (kind: Write) => `The ${kind}'s reply is not this write's own: the store may hold this write, and the next save asks before anything is replaced.`;
 const copyUnverified = (id: string) => `A copy was sent to be saved as a new local project, "${NAME}" (${id}), but its reply could not be verified, so this session did not switch to it. The store may hold this copy; the working model was kept.`;
 
 /** The store under test, and the faults a row puts between the session and it. Every write the session dispatches
@@ -205,7 +206,8 @@ async function baseline(kind: Store) {
 function ends(cls: Class, words: string, continued = false) {
   expect(g.projectMessage()).toBe(words);
   expect({ cls, savedOrCreated: /^(Saved|Created)\b/.test(words) }).toEqual({ cls, savedOrCreated: !continued && cls === "verified" });
-  expect({ cls, unverifiedWords: /could not be verified/.test(words) }).toEqual({ cls, unverifiedWords: cls === "unverified" });
+  // The third class: a reply that could not be verified, or one that verified and is not this write's own (Agent 0).
+  expect({ cls, unverifiedWords: /could not be verified|is not this write's own/.test(words) }).toEqual({ cls, unverifiedWords: cls === "unverified" });
 }
 /** Whether the next save in place asks before replacing (the stored base was retired or never held). */
 async function nextSaveAsks() {
@@ -264,14 +266,18 @@ describe.each<Store>(["browser", "native"])("C family, %s store: every write's e
       ends("unverified", unverified("save", HASHES));
     }, 30_000);
 
-    it("dispatched and verified, but its reply is another revision's (reader G): Saved, the change not confirmed saved, no base kept, and the next save asks; the other writer's record stands", async () => {
+    it("dispatched and verified, but its reply is another revision's (reader G): not this write's own, never Saved; no base kept, the model still edited, and the next save asks; the other writer's record stands", async () => {
       const store = await start(kind);
       await baseline(kind);
+      g.native(false);
+      await g.applyEdit(70);
+      g.native(kind === "native");
       g.queueChange(67);
       const other = g.coordinateIntent(68);
       store.fault({ write: "save", after: (reply) => store.anotherRevision(reply as LocalProjectEnvelope, other) });
       await save();
-      ends("verified", `${SAVED[kind]} 1 queued change not confirmed saved: the store's reply does not show it stored, so the next save asks before anything is replaced.`);
+      ends("unverified", notOwn("save"));
+      expect(h.session.project.modelEdited).toBe(true);
       expect(await store.records(FIXTURE_ID)).toEqual([other.operation_id]);
       expect(await nextSaveAsks()).toBe(true);
       expect(await store.records(FIXTURE_ID)).toEqual([other.operation_id]);
@@ -280,12 +286,16 @@ describe.each<Store>(["browser", "native"])("C family, %s store: every write's e
     it.each([
       { name: "its proposal (reader G2's class)", change: { proposal: inventedProposal as AgentProposal }, read: (store: ReturnType<typeof installStore>) => store.proposal(FIXTURE_ID), other: (inventedProposal as AgentProposal).proposal_id },
       { name: "its selected review target", change: { selected_review_target: { target_type: "model_entity", id: "node:B" } as SelectedReviewTarget }, read: (store: ReturnType<typeof installStore>) => store.reviewTarget(FIXTURE_ID), other: "node:B" }
-    ])("dispatched and verified, but its reply is another revision's differing only in $name: Saved, the reply named not this write's, no base kept, and the next save asks; the other revision stands", async ({ change, read, other }) => {
+    ])("dispatched and verified, but its reply is another revision's differing only in $name: not this write's own, never Saved; no base kept, the model still edited, and the next save asks; the other revision stands", async ({ change, read, other }) => {
       const store = await start(kind);
       await baseline(kind);
+      g.native(false);
+      await g.applyEdit(70);
+      g.native(kind === "native");
       store.fault({ write: "save", after: (reply) => store.anotherRevisionWith(reply as LocalProjectEnvelope, change) });
       await save();
-      ends("verified", `${SAVED[kind]}${NOT_OF_THIS_WRITE}`);
+      ends("unverified", notOwn("save"));
+      expect(h.session.project.modelEdited).toBe(true);
       expect(await read(store)).toBe(other);
       expect(await nextSaveAsks()).toBe(true);
       expect(await read(store)).toBe(other);
@@ -392,6 +402,17 @@ describe.each<Store>(["browser", "native"])("C family, %s store: every write's e
       expect(h.session.model.model!.project.id).toBe(FIXTURE_ID);
       ends("unverified", copyUnverified(store.copySent()));
       expect(g.projectMessage()).not.toContain("project:other-id");
+    }, 30_000);
+
+    it("dispatched and verified, but its reply is another revision of the copy's id differing only in its proposal (Agent 0): not taken up, never \"Saved\", named by the id it asked for", async () => {
+      const store = await start(kind);
+      store.fault({ write: "save", id: COPY, after: (reply) => store.anotherRevisionWith(reply as LocalProjectEnvelope, { proposal: inventedProposal as AgentProposal }) });
+      await saveAsCopy(store);
+      await busyEnded();
+      await g.settle(30);
+      expect(h.session.model.model!.project.id).toBe(FIXTURE_ID);
+      ends("unverified", copyUnverified(store.copySent()));
+      expect(g.projectMessage()).not.toMatch(/\b(Saved|Created)\b/);
     }, 30_000);
 
     it("refused by the store before it committed: Save failed with the store's reason", async () => {
@@ -709,7 +730,7 @@ describe("Reader G's given case: another revision's reply for the same project i
 });
 
 describe("Reader G2's given case: New Blank answered with another revision's reply (the same model, another proposal) is no base", () => {
-  it("New Blank does not take that reply as its base: the next save asks, and the other revision's proposal stands in the store, read back", async () => {
+  it("New Blank does not take that reply up: not this write's own, never Created; the window keeps its model, and the other revision's proposal stands in the store, read back", async () => {
     projectService.clearBrowserPreviewStore();
     await g.render();
     const realCreate = projectService.createLocalProject;
@@ -737,19 +758,17 @@ describe("Reader G2's given case: New Blank answered with another revision's rep
     });
     g.menu("file.new-blank");
     fireEvent.click(await screen.findByTestId("project-units-create"));
-    await waitFor(() => expect(h.session.project.projectOperation).toBe("create_blank"));
-    expect(g.projectMessage()).toBe(`Created blank local model document without fixture entities or external file copies.${NOT_OF_THIS_WRITE}`);
-    const before = await projectService.openLocalProject(createdId);
-    expect(before?.proposal?.proposal_id).toBe(proposal.proposal_id);
+    await waitFor(() => expect(h.session.project.projectOperation).toBe("create_blank_reply_unverified"));
+    const blank = h.session.model.model!;
+    expect(blank.project.id).toBe(FIXTURE_ID);
+    expect(g.projectMessage()).toBe(`The create's reply is not this write's own: the store may hold this write, as the new blank project "Blank Local Model" (${createdId}); this window did not open it and kept the working model.`);
+    expect(g.projectMessage()).not.toMatch(/\b(Saved|Created)\b/);
     expect(otherRevision).not.toBe(intendedRevision);
-    g.menu("file.save-local");
-    // Reversed (reader G2's test expected the other revision as the base, no question, and the proposal removed).
-    await waitFor(() => expect(nextSaveBases).toHaveLength(1));
-    expect(nextSaveBases).toEqual([null]);
-    fireEvent.click(await screen.findByTestId("replace-project-cancel"));
-    await waitFor(() => expect(h.session.project.projectBusy).toBe(false));
+    // Reversed (reader G2's test expected the blank taken up, the other revision as its base, no question, and the
+    // proposal removed): nothing is taken up, and the other revision's proposal stands in the store.
     const after = await projectService.openLocalProject(createdId);
     expect(after?.proposal?.proposal_id).toBe(proposal.proposal_id);
+    expect(nextSaveBases).toEqual([]);
     projectService.clearBrowserPreviewStore();
   }, 30_000);
 });

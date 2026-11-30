@@ -521,7 +521,8 @@ describe("2, rule 1: no memory of earlier writes takes a queued change out of wh
     invokeMock.mockImplementation(async (command: string, args: Record<string, unknown> = {}) =>
       command === "save_local_project" ? verifiedSaveReply((args.request as { model: PreviewModel }).model, [], "Saved without the queued record.") : base(command, args));
     await act(async () => { await session.project.handleSaveProject(); });
-    expect(projectMessage()).toContain("1 queued change not confirmed saved");
+    // Not this write's own (it holds none of the records sent): the third class (PR 644).
+    expect(projectMessage()).toBe("The save's reply is not this write's own: the store may hold this write, and the next save asks before anything is replaced.");
     const id = closeRequest("quit");
     expect(await screen.findByTestId("unsaved-changes-queued")).toHaveTextContent(/^1 queued change is not in the model\./);
     fireEvent.click(screen.getByTestId("unsaved-changes-cancel"));

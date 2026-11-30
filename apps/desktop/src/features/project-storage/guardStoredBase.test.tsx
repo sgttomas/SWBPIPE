@@ -96,6 +96,85 @@ describe("B: the stored base is recorded only from a reply of this write, and no
   });
 });
 
+/** Agent 0 (PR 644): every place in a write's own ending (saveProject, createProject, createBlankProjectFrom) where its
+ * reply is taken as that write's own, found by search of the source: the stored base, the copy's and New Blank's take-up,
+ * the saved model basis, the backup request, the integrity record, the continuation's ground (projectSaveLanded's
+ * `verified`) and the store's "Saved"/"Created" words. Each reads the helper (`replyIsOfThisWrite`) or the one value
+ * computed from it (`ownReply`, `blankOwnReply`, or `verifiedBasis` where it is `verifiedWriteBasis(ownReply, …)`): in its
+ * own arguments, in the condition of the if it is in, or after a return whose condition starts with that value's negation
+ * (a take-up's own check; `!copy && !ownReply` does not count, being the in-place path's). A site that takes a reply as
+ * its write's own without it fails. */
+export type OwnSite = { site: string; kind: string; reads: string };
+export function ownReplySites(file: string, text: string): OwnSite[] {
+  const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+  const functions = new Map<string, ts.FunctionDeclaration>();
+  const walk = (node: ts.Node) => { if (ts.isFunctionDeclaration(node) && node.name && ["saveProject", "createProject", "createBlankProjectFrom"].includes(node.name.text)) functions.set(node.name.text, node); ts.forEachChild(node, walk); };
+  walk(source);
+  const found: OwnSite[] = [];
+  for (const [name, fn] of functions) {
+    const body = fn.body!;
+    const bodyText = body.getText();
+    const values = ["ownReply", "blankOwnReply", ...(/verifiedBasis = verifiedWriteBasis\(ownReply,/.test(bodyText) ? ["verifiedBasis"] : [])];
+    const own = new RegExp(`\\b(${values.join("|")})\\b|\\breplyIsOfThisWrite\\(`);
+    const negated = new RegExp(`^!(ownReply|blankOwnReply)\\b`);
+    const at = (node: ts.Node) => `${name}:${source.getLineAndCharacterOfPosition(node.getStart()).line + 1}`;
+    const reads = (node: ts.Node, args: string): string => {
+      if (own.test(args)) return "in its arguments";
+      for (let up: ts.Node | undefined = node.parent; up && up !== fn; up = up.parent) {
+        if (ts.isIfStatement(up) && up.thenStatement.getStart() <= node.getStart() && node.getEnd() <= up.thenStatement.getEnd()) { if (own.test(up.expression.getText())) return "in its condition"; break; }
+      }
+      // After a return on the value's negation, earlier in the function.
+      let returned = false;
+      const scan = (n: ts.Node) => {
+        if (n.getStart() >= node.getStart()) return;
+        if (ts.isIfStatement(n) && negated.test(n.expression.getText().trim()) && /\breturn\b/.test(n.thenStatement.getText())) returned = true;
+        ts.forEachChild(n, scan);
+      };
+      scan(body);
+      return returned ? "after a return on its negation" : "none";
+    };
+    const visit = (node: ts.Node) => {
+      if (ts.isCallExpression(node)) {
+        const callee = node.expression.getText();
+        const args = node.arguments.map((arg) => arg.getText()).join(", ");
+        const kinds: Record<string, string> = { recordStoredBase: "the stored base", adoptSavedAsNewModel: "the copy's take-up", verifiedWriteBasis: "the saved model basis", setSavedModelBasis: "the saved model basis", "autosave.backupProjectSaved": "the backup request" };
+        if (kinds[callee]) found.push({ site: at(node), kind: kinds[callee], reads: reads(node, callee === "verifiedWriteBasis" ? node.arguments[0]?.getText() ?? "" : callee === "recordStoredBase" || callee === "adoptSavedAsNewModel" || callee === "autosave.backupProjectSaved" ? "" : args) });
+        if (callee === "recordPersistenceObservation") {
+          const verified = node.arguments[6]?.getText() ?? "";
+          found.push({ site: at(node), kind: "the integrity record", reads: verified === "false" ? "not taken as its own (false)" : reads(node, verified) });
+        }
+        if (callee === "commitModel" && name === "createBlankProjectFrom") found.push({ site: at(node), kind: "New Blank's take-up", reads: reads(node, "") });
+        if ((callee === "setProjectMessage" || callee === "settleLateProjectMessage") && /summary\.message|createdSummary\.message/.test(args)) found.push({ site: at(node), kind: "the words", reads: reads(node, "") });
+      }
+      if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.EqualsToken && node.left.getText() === "projectSaveLanded.current" && ts.isObjectLiteralExpression(node.right)) {
+        const verified = node.right.properties.find((property) => ts.isPropertyAssignment(property) && property.name.getText() === "verified") as ts.PropertyAssignment | undefined;
+        const value = verified?.initializer.getText() ?? "";
+        found.push({ site: at(node), kind: "the continuation's ground", reads: value === "false" ? "not taken as its own (false)" : own.test(value) ? "in its value" : "none" });
+      }
+      ts.forEachChild(node, visit);
+    };
+    visit(body);
+  }
+  return found;
+}
+
+describe("a reply is taken as its write's own only through the helper (Agent 0, PR 644): every place, by enumeration", () => {
+  const file = "features/workspace/workspaceSession.ts";
+  const session = readFileSync(resolve(__dirname, "../workspace/workspaceSession.ts"), "utf8");
+  it("every place in the three write functions that takes a reply as its write's own reads the helper's value", () => {
+    const sites = ownReplySites(file, session);
+    const kinds = new Set(sites.map((item) => item.kind));
+    expect([...kinds].sort()).toEqual(["New Blank's take-up", "the backup request", "the continuation's ground", "the copy's take-up", "the integrity record", "the saved model basis", "the stored base", "the words"]);
+    expect(sites.filter((item) => item.reads === "none")).toEqual([]);
+  });
+  it("finds a take-up that reads verified and confirmed instead (the scan's own check, at a copy branch)", () => {
+    const mutated = session.replace("if (!ownReply || !sameProjectSession() || entered || moved) {", "if (!(verifiedResponse && confirmed) || !sameProjectSession() || entered || moved) {");
+    expect(mutated).not.toBe(session);
+    const none = ownReplySites(file, mutated).filter((item) => item.reads === "none").map((item) => `${item.kind} @ ${item.site.replace(/:\d+$/, "")}`);
+    expect(none).toContain("the copy's take-up @ createProject");
+  });
+});
+
 describe("the stored base, part 1: where it is written and what a write names", () => {
   const session = readFileSync(resolve(__dirname, "../workspace/workspaceSession.ts"), "utf8");
   it("the base is set in recordStoredBase (a verified reply), retireStoredBase (a dispatched write), the project's change and a state's binding only", () => {

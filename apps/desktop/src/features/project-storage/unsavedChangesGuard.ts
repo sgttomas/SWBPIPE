@@ -162,21 +162,13 @@ export function atStakeShort(work: UnappliedWork): string {
   return parts.join(" · ");
 }
 
-/** What a write that reached the store wrote of the queued changes it carried: those its reply shows
- * stored (by content), by whether the reopen can queue them again; and those it does not show. */
+/** What a write that reached the store wrote of the queued changes it carried, by whether the reopen can queue them
+ * again. Said only of a write whose reply is its own, so every change it carried is stored (PR 644: a reply that is not
+ * the write's own ends in the third class, and the sentence for changes "not confirmed saved" was removed). */
 export type SavedQueue = Readonly<{
   requeue: number;
   refused: readonly RefusedQueuedChanges[];
-  unconfirmed: number;
 }>;
-
-/** A write whose reply is verified but is not of this write (its envelope claim is not the one sent; readers G and G2):
- * no stored base is recorded from it, and the window says what follows. Not said where the unconfirmed-change sentence
- * (`savedWorkSentence`) already says it. */
-export const REPLY_NOT_OF_THIS_WRITE = " The store's reply does not show this write as the revision it holds, so the next save asks before anything is replaced.";
-export function replyNotOfThisWriteSentence(verified: boolean, ofThisWrite: boolean, saved: SavedQueue | null): string {
-  return verified && !ofThisWrite && (saved?.unconfirmed ?? 0) === 0 ? REPLY_NOT_OF_THIS_WRITE : "";
-}
 
 /** What a landed save says of the work that is not part of the model. */
 export function savedWorkSentence(saved: SavedQueue, work: UnappliedWork, withdrawn: readonly string[] = []): string {
@@ -185,8 +177,6 @@ export function savedWorkSentence(saved: SavedQueue, work: UnappliedWork, withdr
   for (const group of saved.refused) {
     parts.push(`${plural(group.count, "queued change")} saved only as ${group.count === 1 ? "a record" : "records"} the reopen will refuse to queue again; it will say: “${group.reason}”`);
   }
-  // Unconfirmed only where the reply did not confirm the write, which then records no stored base: the next save asks.
-  if (saved.unconfirmed > 0) parts.push(`${plural(saved.unconfirmed, "queued change")} not confirmed saved: the store's reply does not show ${saved.unconfirmed === 1 ? "it" : "them"} stored, so the next save asks before anything is replaced.`);
   if (withdrawn.length > 0) parts.push(withdrawnSentence(withdrawn));
   // What the save did not keep of the run sheet, in one sentence.
   const notKept: string[] = [];
