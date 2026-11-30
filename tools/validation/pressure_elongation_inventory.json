@@ -28,11 +28,11 @@
    ".json",
    ".jsonl"
   ],
-  "files": 567,
+  "files": 569,
   "claimed_by": {
    "group": 147,
    "in_code": 71,
-   "exemption": 349
+   "exemption": 351
   }
  },
  "counts": {
@@ -12163,6 +12163,7 @@
     "core/product_physics/tests/rt_a3_nonlinear_k1_twins.rs",
     "core/product_physics/tests/rt_a3_reducer_2b_pf_controls.rs",
     "core/product_physics/tests/rt_a4_combinations.rs",
+    "core/product_physics/tests/shared_dof_soundness.rs",
     "core/product_physics/tests/shared_dof_supports_family.rs",
     "core/product_physics/tests/shared_dof_supports_references.rs",
     "core/product_physics/tests/silent_zero_guard_runtime.rs",
@@ -12199,6 +12200,7 @@
     "core/product_physics/tests/rt_a3_nonlinear_k1_twins.rs",
     "core/product_physics/tests/rt_a3_reducer_2b_pf_controls.rs",
     "core/product_physics/tests/rt_a4_combinations.rs",
+    "core/product_physics/tests/shared_dof_soundness.rs",
     "core/product_physics/tests/shared_dof_supports_family.rs",
     "core/product_physics/tests/shared_dof_supports_references.rs",
     "core/product_physics/tests/silent_zero_guard_runtime.rs",
@@ -12803,6 +12805,15 @@
    ],
    "files": [
     "tools/caepipe_correlation/stated_bases.py"
+   ]
+  },
+  {
+   "reason": "the shared-DOF inertness comparison: the exact twins it builds have empty region lists, and the committed documents it reads (claimed where they are) are solved as committed by two runners and compared with each other, row for row; it owns no model or response expectation",
+   "paths": [
+    "tests/test_shared_dof_lone_regression.py"
+   ],
+   "files": [
+    "tests/test_shared_dof_lone_regression.py"
    ]
   }
  ]
