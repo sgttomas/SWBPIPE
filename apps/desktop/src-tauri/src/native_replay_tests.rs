@@ -161,5 +161,155 @@ fn every_recorded_webview_request_is_answered_by_its_actual_command() {
     if std::env::var_os("NATIVE_REPLAY_OUTCOMES_WRITE").is_some() {
         std::fs::write(&path, &written).unwrap();
     }
-    assert_eq!(std::fs::read_to_string(&path).unwrap_or_default(), written, "the committed replies are the commands' replies (NATIVE_REPLAY_OUTCOMES_WRITE=1 rewrites them)");
+    // Strict: the committed file's whole text equals the written text, byte for byte. Only what a
+    // failure prints is bounded (`difference`): the texts are about 26 MB each.
+    let committed = std::fs::read_to_string(&path).unwrap_or_default();
+    if committed != written {
+        panic!("the committed replies are not the commands' replies (NATIVE_REPLAY_OUTCOMES_WRITE=1 rewrites them)\n{}", difference(&committed, &written));
+    }
+}
+
+/// Replies whose first difference is described in a failure message.
+const DESCRIBED: usize = 5;
+/// Keys listed in a failure message; the rest are counted.
+const LISTED: usize = 20;
+/// The longest piece of document text (a key, a JSON pointer) a failure message quotes.
+const QUOTED: usize = 120;
+
+fn quoted(text: &str) -> String {
+    match text.char_indices().nth(QUOTED) {
+        Some((end, _)) => format!("{}…", &text[..end]),
+        None => text.to_string(),
+    }
+}
+
+/// The first byte at which two texts differ, and their lengths.
+fn first_byte(a: &[u8], b: &[u8]) -> String {
+    let at = a.iter().zip(b).position(|(x, y)| x != y).unwrap_or(a.len().min(b.len()));
+    format!("first difference at byte {at} (committed {} bytes, written {} bytes)", a.len(), b.len())
+}
+
+/// Standard base64 (as `result_summary::tests::base64` writes it), or None.
+fn unbase64(text: &str) -> Option<Vec<u8>> {
+    let value = |c: u8| match c {
+        b'A'..=b'Z' => Some(c - b'A'),
+        b'a'..=b'z' => Some(c - b'a' + 26),
+        b'0'..=b'9' => Some(c - b'0' + 52),
+        b'+' => Some(62),
+        b'/' => Some(63),
+        _ => None,
+    };
+    let bytes = text.trim_end_matches('=').as_bytes();
+    let mut out = Vec::with_capacity(bytes.len() * 3 / 4);
+    let (mut acc, mut bits) = (0u32, 0u32);
+    for &c in bytes {
+        acc = (acc << 6) | u32::from(value(c)?);
+        bits += 6;
+        if bits >= 8 {
+            bits -= 8;
+            out.push((acc >> bits) as u8);
+        }
+    }
+    Some(out)
+}
+
+/// The JSON pointer of the first place two values differ (None when equal).
+fn first_pointer(a: &Value, b: &Value, at: &str) -> Option<String> {
+    match (a, b) {
+        (Value::Object(x), Value::Object(y)) => {
+            let keys: std::collections::BTreeSet<&String> = x.keys().chain(y.keys()).collect();
+            keys.into_iter().find_map(|k| match (x.get(k), y.get(k)) {
+                (Some(p), Some(q)) => first_pointer(p, q, &format!("{at}/{k}")),
+                _ => Some(format!("{at}/{k} (present on one side only)")),
+            })
+        },
+        (Value::Array(x), Value::Array(y)) => x
+            .iter()
+            .zip(y)
+            .enumerate()
+            .find_map(|(i, (p, q))| first_pointer(p, q, &format!("{at}/{i}")))
+            .or_else(|| (x.len() != y.len()).then(|| format!("{at} (lengths {} and {})", x.len(), y.len()))),
+        _ => (a != b).then(|| if at.is_empty() { "/".to_string() } else { at.to_string() }),
+    }
+}
+
+/// Where one reply differs: for a raw body, the first byte of the decoded bodies; otherwise the
+/// JSON pointer of the first difference in the outcome.
+fn reply_difference(committed: &Value, written: &Value) -> String {
+    let raw = |o: &Value| (o["reply"]["body"] == "raw").then(|| o["reply"]["base64"].as_str().and_then(unbase64)).flatten();
+    if committed["command"] == written["command"] && committed["source_sha256"] == written["source_sha256"] {
+        if let (Some(a), Some(b)) = (raw(committed), raw(written)) {
+            return format!("raw body: {}", first_byte(&a, &b));
+        }
+    }
+    format!("at {}", quoted(&first_pointer(committed, written, "").unwrap_or_default()))
+}
+
+/// A bounded account of how the committed replies differ from the written ones: the count of
+/// replies that differ and their keys (at most LISTED), the command and first difference of the
+/// first DESCRIBED, and any difference outside the replies. Its length does not grow with the size
+/// of the replies.
+fn difference(committed: &str, written: &str) -> String {
+    let mut lines = vec![format!("whole file: {}", first_byte(committed.as_bytes(), written.as_bytes()))];
+    let parsed: Result<Value, _> = serde_json::from_str(committed);
+    let (Ok(old), Ok(new)) = (parsed, serde_json::from_str::<Value>(written)) else {
+        lines.push("the committed file is not a JSON document".to_string());
+        return lines.join("\n");
+    };
+    let outcomes = |v: &Value| v["outcomes"].as_array().cloned().unwrap_or_default();
+    let (old_list, new_list) = (outcomes(&old), outcomes(&new));
+    let key = |o: &Value| o["key"].as_str().unwrap_or("").to_string();
+    let old_map: std::collections::BTreeMap<String, &Value> = old_list.iter().map(|o| (key(o), o)).collect();
+    let new_map: std::collections::BTreeMap<String, &Value> = new_list.iter().map(|o| (key(o), o)).collect();
+    let mut differing = Vec::new();
+    for (k, o) in &new_map {
+        if let Some(c) = old_map.get(k) {
+            if c != o {
+                differing.push((k.clone(), *c, *o));
+            }
+        }
+    }
+    let only_old: Vec<&String> = old_map.keys().filter(|k| !new_map.contains_key(*k)).collect();
+    let only_new: Vec<&String> = new_map.keys().filter(|k| !old_map.contains_key(*k)).collect();
+    let mut commands: std::collections::BTreeMap<&str, usize> = Default::default();
+    for (_, _, o) in &differing {
+        *commands.entry(o["command"].as_str().unwrap_or("?")).or_default() += 1;
+    }
+    lines.push(format!(
+        "{} of {} replies differ{}",
+        differing.len(),
+        new_list.len(),
+        if commands.is_empty() { String::new() } else { format!(" ({})", commands.iter().map(|(c, n)| format!("{c}: {n}")).collect::<Vec<_>>().join(", ")) }
+    ));
+    let listed = |keys: Vec<&String>| {
+        let more = keys.len().saturating_sub(LISTED);
+        let shown: Vec<String> = keys.into_iter().take(LISTED).map(|k| quoted(k)).collect();
+        format!("{}{}", shown.join(", "), if more > 0 { format!(" and {more} more") } else { String::new() })
+    };
+    if !differing.is_empty() {
+        lines.push(format!("differing keys: {}", listed(differing.iter().map(|(k, _, _)| k).collect())));
+        for (k, c, o) in differing.iter().take(DESCRIBED) {
+            lines.push(format!("  {} {}: {}", quoted(k), o["command"].as_str().unwrap_or("?"), reply_difference(c, o)));
+        }
+    }
+    if !only_old.is_empty() {
+        lines.push(format!("{} replies only in the committed file: {}", only_old.len(), listed(only_old.clone())));
+    }
+    if !only_new.is_empty() {
+        lines.push(format!("{} replies only in the written replies: {}", only_new.len(), listed(only_new.clone())));
+    }
+    if old_map.len() != old_list.len() || new_map.len() != new_list.len() {
+        lines.push(format!("duplicate keys: committed {} outcomes under {} keys, written {} under {}", old_list.len(), old_map.len(), new_list.len(), new_map.len()));
+    }
+    if old_list.iter().map(key).collect::<Vec<_>>() != new_list.iter().map(key).collect::<Vec<_>>() && only_old.is_empty() && only_new.is_empty() {
+        lines.push("the replies are in a different order".to_string());
+    }
+    let others = |v: &Value| v.as_object().map(|m| m.iter().filter(|(k, _)| k.as_str() != "outcomes").map(|(k, v)| (k.clone(), v.clone())).collect::<std::collections::BTreeMap<_, _>>());
+    if others(&old) != others(&new) {
+        lines.push(format!("the document's other members differ: {}", quoted(&first_pointer(&old, &new, "").unwrap_or_default())));
+    }
+    if old == new {
+        lines.push("the documents are equal as JSON: the difference is in the text outside any value (spacing, escaping or the final newline)".to_string());
+    }
+    lines.join("\n")
 }
