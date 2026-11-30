@@ -3,7 +3,7 @@
 //! depend on: for each case below, the model that settles at iteration twelve solves, and its
 //! neighbour that needs thirteen is refused as not converged, in both solver modes.
 //!
-//! **The bar.** Every model is one straight bar along +X: nodes n0 … nn at x = 0, 1, …, n m, one
+//! **The bar.** Every model is one straight bar along +X (two in the twin case): nodes n0 … nn at x = 0, 1, …, n m, one
 //! member per span (OD 0.168 m, wall 0.007 m, E = 200 GPa, so k = EA/L ≈ 7.081·10⁸ N/m per span),
 //! anchored at n0, with P = 1000 N along +X at the tip nn. The bar is collinear, so its axial
 //! (UX) problem is uncoupled from its transverse ones; at each node i = 1 … n the degrees of
@@ -17,6 +17,7 @@
 //! | shoe chain | a one-way (or lift-off) rest on UY bearing on a positive reaction, started active, under −40 N along Y; a friction support on UX, μ = 0.25, started sticking, its normal derived from the rest or entered as 40 N | n + 1 | pressure-free; derived one-way also exact |
 //! | shoe chain with an idle support | as the shoe chain, and at node 1 a one-way support on UZ bearing on a positive reaction, started inactive, under +40 N along Z | n + 1 | pressure-free |
 //! | easy case first | the shoe chain's document with a first case whose tip load is 5 N | 1, then n + 1 | pressure-free |
+//! | twin shoe chains | the shoe chain, and an unconnected copy of it 2 m along +Y | n + 1 | pressure-free |
 //!
 //! With the cap of twelve, n = 11 settles at iteration 12 and n = 12 would need 13.
 //!
@@ -64,6 +65,10 @@
 //! no count. A friction support started sliding is not among the cases: a sliding start's first
 //! iteration takes its direction from no previous iterate, so its count is not derived here
 //! from statics alone.
+//!
+//! **The twin shoe chains** share no node, so each settles as the shoe chain does, in the same
+//! iterations: each iteration changes one shoe in each bar, two in all, and the count stays
+//! n + 1. A control that counts changed supports rather than iterations is told apart here.
 //!
 //! **The easy first case** puts 5 N at the tip, within the tip shoe's capacity: in iteration 1
 //! every shoe sticks, the tip shoe carries −5 N and the others nothing, so nothing changes and
@@ -115,16 +120,18 @@ struct Boundary {
     idle: bool,
     /// An easy first load case ahead of the boundary case.
     easy_first: bool,
+    /// A second, unconnected copy of the bar 2 m along +Y, its ids prefixed `b:` (nodes m0 … mn).
+    twin: bool,
 }
 
 const fn case(family: Family) -> Boundary {
-    Boundary { family, route: Route::PressureFree, idle: false, easy_first: false }
+    Boundary { family, route: Route::PressureFree, idle: false, easy_first: false, twin: false }
 }
 
 const SHOES: Family = Family::Shoes { rest: Unilateral::OneWay, normal: Normal::Derived };
 
-/// Every boundary case: family, route, starting state and load-case index.
-const CASES: [Boundary; 9] = [
+/// Every boundary case: family, route, starting state, load-case index and changes per iteration.
+const CASES: [Boundary; 10] = [
     case(Family::Gaps),
     case(Family::Unilateral(Unilateral::OneWay)),
     case(Family::Unilateral(Unilateral::LiftOff)),
@@ -134,6 +141,7 @@ const CASES: [Boundary; 9] = [
     Boundary { route: Route::Exact, ..case(SHOES) },
     Boundary { idle: true, ..case(SHOES) },
     Boundary { easy_first: true, ..case(SHOES) },
+    Boundary { twin: true, ..case(SHOES) },
 ];
 
 fn q(value: f64, unit: &str) -> Value {
@@ -237,6 +245,10 @@ fn document(spec: Boundary, n: usize) -> Value {
     } else {
         json!({"id": "m", "elastic_modulus": q(200e9, "Pa"), "shear_modulus": q(77e9, "Pa"), "provenance": PROV})
     };
+    let (mut nodes, mut pipes, mut supports, mut cases) = (nodes, pipes, supports, cases);
+    if spec.twin {
+        twin(&mut nodes, &mut pipes, &mut supports, &mut cases);
+    }
     let mut model = json!({"schema_version": MODEL_SCHEMA_VERSION, "document_kind": "openpipestress.product_preview.model",
         "project": {"id": "project:cap-boundary", "units": {"length": "m", "force": "N", "angle": "rad", "pressure": "Pa", "stress": "Pa", "temperature": "degC"}},
         "analysis_status": {"mechanics": "ready_for_preview_diagnostics", "rule_check": "not_performed_user_rule_inputs_missing", "professional_acceptance": "not_provided"},
@@ -246,6 +258,35 @@ fn document(spec: Boundary, n: usize) -> Value {
         model["pressure_contract"] = json!({"version": "3.0.0", "mode": "exact_pressure_v3", "shear_model": "euler_bernoulli"});
     }
     json!({"model": model, "materials": []})
+}
+
+/// Adds an unconnected copy of the bar 2 m along +Y: node nX becomes mX, every other id gains `b:`.
+fn twin(nodes: &mut Vec<Value>, pipes: &mut Vec<Value>, supports: &mut Vec<Value>, cases: &mut [Value]) {
+    let node = |id: &Value| json!(format!("m{}", &id.as_str().unwrap()[1..]));
+    let prefixed = |id: &Value| json!(format!("b:{}", id.as_str().unwrap()));
+    for mut copy in nodes.clone() {
+        copy["id"] = node(&copy["id"]);
+        copy["position"]["y"] = json!(2.0);
+        nodes.push(copy);
+    }
+    for mut copy in pipes.clone() {
+        (copy["id"], copy["from"], copy["to"]) = (prefixed(&copy["id"]), node(&copy["from"]), node(&copy["to"]));
+        pipes.push(copy);
+    }
+    for mut copy in supports.clone() {
+        (copy["id"], copy["node"]) = (prefixed(&copy["id"]), node(&copy["node"]));
+        if copy["nonlinear"]["normal_reaction_source"].is_object() {
+            copy["nonlinear"]["normal_reaction_source"]["support_ref"] = prefixed(&copy["nonlinear"]["normal_reaction_source"]["support_ref"]);
+        }
+        supports.push(copy);
+    }
+    for case in cases.iter_mut() {
+        let loads = case["primitive_loads"].as_array_mut().unwrap();
+        for mut copy in loads.clone() {
+            (copy["id"], copy["target"]["node"]) = (prefixed(&copy["id"]), node(&copy["target"]["node"]));
+            loads.push(copy);
+        }
+    }
 }
 
 fn solve(document: &Value, mode: PreviewSolverMode) -> Value {
@@ -317,8 +358,9 @@ fn assert_settled_at_twelve(envelope: &Value, spec: Boundary, at: &str) {
                 Normal::Derived => "nonlinear_support_friction_normal_reaction_derived",
                 Normal::Entered => "nonlinear_support_friction_normal_reaction_input",
             };
-            for i in 1..=11 {
-                let (rest, shoe) = (format!("s:rest{i}"), format!("s:shoe{i}"));
+            let bars: &[&str] = if spec.twin { &["", "b:"] } else { &[""] };
+            for (bar, i) in bars.iter().flat_map(|bar| (1..=11).map(move |i| (bar, i))) {
+                let (rest, shoe) = (format!("{bar}s:rest{i}"), format!("{bar}s:shoe{i}"));
                 assert_eq!(state(envelope, CASE, &rest), "active", "{at} {rest}");
                 close(row(envelope, CASE, reaction, &rest, Some("Fy")), 40.0, &format!("{at} {rest} Fy"));
                 assert_eq!(state(envelope, CASE, &shoe), "sliding", "{at} {shoe}");
@@ -326,7 +368,9 @@ fn assert_settled_at_twelve(envelope: &Value, spec: Boundary, at: &str) {
                 close(row(envelope, CASE, reaction, &shoe, Some("Fx")), -10.0, &format!("{at} {shoe} Fx"));
                 assert!(row(envelope, CASE, "nonlinear_support_final_displacement", &shoe, None) > 0.0, "{at} {shoe} slips along +X");
             }
-            close(row(envelope, CASE, reaction, "s:anchor", Some("Fx")), -890.0, &format!("{at} anchor Fx"));
+            for bar in bars {
+                close(row(envelope, CASE, reaction, &format!("{bar}s:anchor"), Some("Fx")), -890.0, &format!("{at} {bar}anchor Fx"));
+            }
         }
     }
     if spec.idle {
