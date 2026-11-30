@@ -271,7 +271,6 @@ export function ConditionResolutionPreview({ model, caseId, loadCase, state }: {
   return (
     <section aria-label="Engine resolution preview" data-testid="condition-resolution-preview">
       <h4>Engine resolution (stored model)</h4>
-      <p className="muted">The operation engine's own resolution of the stored conditions for this case. It does not say the model solves.</p>
       {!current ? <p role="status">Resolving through the engine…</p> : null}
       {current?.error ? <p role="alert" data-testid="condition-resolution-preview-error">The engine's preview could not be obtained: {current.error}</p> : null}
       {preview?.refusal ? <p role="alert" data-testid="condition-resolution-preview-refusal">The engine could not read this document: {preview.refusal}</p> : null}
