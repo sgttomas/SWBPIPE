@@ -371,6 +371,7 @@ fn numbers_are_printed_for_a_person_and_judged_in_full() {
         (300.0000002, "300", "3.0e2"),
         (1.0000000000000002e-6, "1.00000e-6", "1.0e-6"),
         (0.0001234567, "0.000123457", "0.00012"),
+        (0.00001234567, "1.23457e-5", "1.2e-5"),
         (0.5, "0.5", "0.5"),
         (99999.95, "99999.9", "1.0e5"),
         (999999.5, "1.00000e6", "1.0e6"),
@@ -466,7 +467,10 @@ fn a_released_force_on_a_free_row_is_judged_on_that_row_s_stated_bound() {
     assert_eq!(one(tight(2.0 * TOL_F)), [Law::ReleasedCarriesForce]);
     // No free row (a held degree of freedom): the case scale alone.
     assert_eq!(one(support("g", GAP_UP, State::Inactive, 0.0, Some(2.0 * TOL_F))), [Law::ReleasedCarriesForce]);
-    // The bound is a released support's only: an active one's laws keep tolF.
+    // The bound is a released support's only: a sliding support's capacity keeps tolF.
+    let slider = Support { free_row_bound: Some(1e-3), normal: Some(1000.0), ..support("f", Kind::Friction { coefficient: 0.3, normal: Normal::Entered(1000.0) }, State::Sliding, 0.4, Some(-300.0 - 2.0 * TOL_F)) };
+    assert_eq!(one(slider), [Law::SlidingNotAtCapacity]);
+    // Nor an active one's.
     let active = Support { free_row_bound: Some(1e-3), ..support("s", UP, State::Active, 0.0, Some(-2.0 * TOL_F)) };
     assert_eq!(one(active), [Law::StopPulls]);
     // The balance at a free row takes the row's bound too, and only there.
