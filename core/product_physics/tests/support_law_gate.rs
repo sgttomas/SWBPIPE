@@ -119,6 +119,30 @@ fn committed_nonlinear_documents_publish_untouched() {
     assert_eq!(published, 2 * COMMITTED.len() - REFUSED_BEFORE_THE_GATE.len());
 }
 
+/// A frictionless or all but frictionless slider with a bearing normal is the
+/// friction law's own answer, published as today (round two, C, Agent 0's
+/// decision: no law refuses a zero capacity): the held-status reader corpus's
+/// `h15c_zero_limit` (a coefficient of 5e-324 on an entered 0.25 N, sliding with
+/// zero force), a desktop fixture; kd5 `f1_mu0` (a coefficient of 0) is among
+/// `COMMITTED` above.
+#[test]
+fn a_slider_of_zero_capacity_on_a_bearing_normal_publishes() {
+    let corpus: Value = serde_json::from_str(include_str!("../../../fixtures/results/preview_physics_held_status_corpus.json")).unwrap();
+    let entry = corpus["documents"].as_array().unwrap().iter().find(|d| d["name"] == "h15c_zero_limit").unwrap();
+    let document = json!({"model": entry["model"].clone(), "materials": json!([])});
+    let state = |envelope: &Value, case: &str| {
+        envelope["results"].as_array().unwrap().iter().find(|r| r["kind"] == "nonlinear_support_active_set_state_code" && r["entity_ref"] == "support:t" && r["basis_ref"]["ref_id"] == case).map(|r| r["value"].as_f64().unwrap())
+    };
+    for mode in MODES {
+        let envelope = solve(&document, mode);
+        assert!(law_codes(&envelope).is_empty(), "[{mode:?}]: {:?}", law_codes(&envelope));
+        assert_eq!(envelope["status"]["mechanics"], "MECHANICS_SOLVED", "[{mode:?}]");
+        for case in ["case:S", "case:O"] {
+            assert_eq!(state(&envelope, case), state(&entry["document"], case), "{case} [{mode:?}]");
+        }
+    }
+}
+
 fn q(value: f64, unit: &str) -> Value {
     json!({"value": value, "unit": unit})
 }

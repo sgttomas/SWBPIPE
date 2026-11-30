@@ -339,6 +339,26 @@ fn every_settled_case_solves_to_the_reference_in_both_modes() {
     assert!(failures.is_empty(), "{failures:#?}");
 }
 
+/// The closest right bearing-sourced normal found (round two, C): NEAR-BEAR's
+/// shoe slides on its one-way's 7.64e-4 N, 30.5 of its case's force tolerances
+/// of capacity. Its normal bears by the solve's own test (the source published
+/// active), so the support law gate (DEL-04-07 REQ-014) publishes it in both modes.
+#[test]
+fn the_nearest_bearing_normal_publishes_through_the_support_law_gate() {
+    let references = references();
+    let case = cases(&references).iter().find(|c| c["id"] == "NEAR-BEAR").unwrap();
+    let document = document(&references, case);
+    for mode in MODES {
+        let envelope = solve(&document, mode);
+        assert_eq!(envelope["status"]["mechanics"], "MECHANICS_SOLVED", "{mode:?}");
+        assert!(!diagnostics(&envelope).iter().any(|d| d["code"] == "NONLINEAR_SUPPORT_LAW_UNMET"), "{mode:?}");
+        assert_eq!(row(&envelope, "nonlinear_support_active_set_state_code", ONE_WAY, None, None), 1.0, "{mode:?}");
+        assert_eq!(row(&envelope, "nonlinear_support_active_set_state_code", FRICTION, None, None), 3.0, "{mode:?}");
+        let normal = row(&envelope, "nonlinear_support_friction_normal_reaction_derived", FRICTION, None, None);
+        assert!(normal > 7.6e-4 && normal < 7.7e-4, "{mode:?}: {normal:e}");
+    }
+}
+
 /// Readable is not eligible: a sensitive result's numerical-use standing, with
 /// every load case requested, is `needs_recompute`. The desktop's rule check
 /// binds solver results only at `numerically_eligible`
