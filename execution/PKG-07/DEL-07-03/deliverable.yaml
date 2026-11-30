@@ -203,6 +203,8 @@ checks:
 - apps/desktop/e2e/load-state-inputs.spec.ts
 - apps/desktop/e2e/r2-smoke.spec.ts
 - apps/desktop/src/features/condition-sets/conditionSets.engine.test.tsx
+# The shared engine-checked queue shows an outcome only beside the model and record it was pressed on (#649).
+- apps/desktop/src/features/condition-sets/engineCheckedQueue.test.tsx
 - apps/desktop/src/features/condition-sets/conditionSetSurfaces.engine.test.tsx
 - apps/desktop/src/features/load-cases/hydrostaticTest.engine.test.tsx
 - apps/desktop/src/features/load-cases/findingRoles.engine.test.tsx
