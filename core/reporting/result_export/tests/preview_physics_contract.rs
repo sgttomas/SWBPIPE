@@ -60,9 +60,12 @@ fn derive(raw: &Value) -> Result<Value, String> {
 
 // The governing maximum. On the certified basis of the now Passed invented
 // cases P-100's and P-120's
-// maxima are equal, and the identity tie-break publishes P-100's.
-const MAX_A: &str = "result:elastic-maximum:10:load:L-100:10:pipe:P-100";
-const MAX_B: &str = "result:elastic-maximum:10:load:L-200:10:pipe:P-100";
+// maxima were equal, and the identity tie-break published P-100's. With SH-140's
+// 430 N cold load applied (DEL-04-11 REQ-014) P-120's governs alone (3.163 MPa in
+// L-100, against P-100's 0.400 MPa), as in the same model with SH-140 a plain
+// spring plus +430 N at N-140.
+const MAX_A: &str = "result:elastic-maximum:10:load:L-100:10:pipe:P-120";
+const MAX_B: &str = "result:elastic-maximum:10:load:L-200:10:pipe:P-120";
 const CE: &str = "support:CE-120";
 const COMB: &str = "combination:C-OPER-ALT";
 
