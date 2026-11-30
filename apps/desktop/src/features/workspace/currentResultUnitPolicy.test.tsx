@@ -90,7 +90,7 @@ it("reports a qualified Current result's recorded units, including Pa, N*m and N
   expect(result.current.results.result).toBe(currentSolvedResult);
   expect(hasNativeMechanicsInvocation(currentSolvedResult, model, "sparse_interactive")).toBe(true);
   expect(isNativeResult(currentSolvedResult)).toBe(true);
-  expect(resultRowCount(currentSolvedResult!)).toBe(841);
+  expect(resultRowCount(currentSolvedResult!)).toBe(843);
   expect(resultUnits(currentSolvedResult!).sort().join(",")).toBe(recordedUnits);
   // The received producer bytes, unchanged (read through the session's C2 copy).
   let copy: unknown = null;
@@ -98,14 +98,14 @@ it("reports a qualified Current result's recorded units, including Pa, N*m and N
   expect(copy).toEqual(sourceFixture);
 
   const { solve, design, line } = renderPanels(result.current);
-  expect(line(solve, "solve-job-unit-policy")).toBe(`${modelUnits}; results=${recordedUnits}; rows=841; conversion=false`);
+  expect(line(solve, "solve-job-unit-policy")).toBe(`${modelUnits}; results=${recordedUnits}; rows=843; conversion=false`);
   expect(within(solve.container).getByTestId("solve-job-summary")).toHaveTextContent("state=completed");
-  expect(within(solve.container).getByTestId("solve-job-summary")).toHaveTextContent("result_rows=841");
+  expect(within(solve.container).getByTestId("solve-job-summary")).toHaveTextContent("result_rows=843");
   // comparison= lists only the units of rows matched between the default comparison bases (load:L-100 vs combination:C-OPER-ALT).
   // T0R: that mechanics combination is withheld (NONLINEAR_COMBINATION_REQUIRES_SOLVE), so no rows are matched.
   expect(line(design, "design-workspace-units"))
     .toBe(`${modelUnits}; results=${recordedUnits}; comparison=none; conversion=false`);
-  expect(within(design.container).getByTestId("design-workspace-current")).toHaveTextContent("result_rows=841");
+  expect(within(design.container).getByTestId("design-workspace-current")).toHaveTextContent("result_rows=843");
   expect(result.current.results.currentSolvedResult).toBe(currentSolvedResult);
   expect(copy).toEqual(sourceFixture);
 });
