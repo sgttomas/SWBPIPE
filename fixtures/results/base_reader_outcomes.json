@@ -278,7 +278,7 @@
       },
       "id": "results/preview_physics_invented_sparse",
       "rows": {
-        "sha256": "2968ffc3e3793a449a9657ac5f80150a38d06fb60a8b2e0d2df51e8395eb3b7b",
+        "sha256": "f6be5b1d54432830c75a4f71597b86b97453cc9bd0ca18b2c80b42b72831081f",
         "signature_ids": [
           "supported-source-000",
           "supported-source-023",
@@ -381,6 +381,7 @@
           "supported-source-065",
           "supported-source-066",
           "supported-source-067",
+          "supported-source-083",
           "supported-source-009",
           "supported-source-009",
           "supported-source-010",
@@ -798,6 +799,7 @@
           "supported-source-065",
           "supported-source-066",
           "supported-source-067",
+          "supported-source-083",
           "supported-source-009",
           "supported-source-009",
           "supported-source-010",
@@ -1157,7 +1159,7 @@
       },
       "id": "results/preview_physics_invented_dense",
       "rows": {
-        "sha256": "2968ffc3e3793a449a9657ac5f80150a38d06fb60a8b2e0d2df51e8395eb3b7b",
+        "sha256": "f6be5b1d54432830c75a4f71597b86b97453cc9bd0ca18b2c80b42b72831081f",
         "signature_ids": [
           "supported-source-000",
           "supported-source-023",
@@ -1260,6 +1262,7 @@
           "supported-source-065",
           "supported-source-066",
           "supported-source-067",
+          "supported-source-083",
           "supported-source-009",
           "supported-source-009",
           "supported-source-010",
@@ -1677,6 +1680,7 @@
           "supported-source-065",
           "supported-source-066",
           "supported-source-067",
+          "supported-source-083",
           "supported-source-009",
           "supported-source-009",
           "supported-source-010",
