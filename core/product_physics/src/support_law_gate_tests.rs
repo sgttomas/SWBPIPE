@@ -987,6 +987,67 @@ mod table {
         }
     }
 
+    /// Agent 0's rule on c7 (validation/references/w16_nonlinear_motion, re-versioned
+    /// to 0.9.0): the pressure-free route withholds the guide support:N's force (a
+    /// spring shares its UY), so the friction support's derived normal is compared with
+    /// the reaction total at node:T UY, the guide being the only rigid holder there.
+    /// Its hand value: the whole model's Y balance, anchor + guide + spring + P_y = 0,
+    /// the spring carrying k (g - u_y) with u_y = 0: guide = -(P_y + anchor F_y) - k g
+    /// = N/4. It publishes, in both modes, the normal at the hand value and equal to the
+    /// total bit for bit; a normal altered by 1 N is refused by the comparison.
+    #[test]
+    fn round_two_c7_s_withheld_guide_is_compared_with_its_total() {
+        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../validation/references/w16_nonlinear_motion/requests/c7.json");
+        let mut doc: Value = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+        doc["model"]["schema_version"] = json!("0.9.0");
+        let model = doc["model"].clone();
+        let spring = model["supports"].as_array().unwrap().iter().find(|s| s["id"] == "support:KY").unwrap()["stiffness"]["value"]["value"].as_f64().unwrap();
+        for mode in MODES {
+            let (envelope, calls) = solve_recorded(&doc, mode, None);
+            assert_published(&envelope, &format!("c7 {mode:?}"));
+            let results = envelope["results"].as_array().unwrap();
+            for (case, call) in model["load_cases"].as_array().unwrap().iter().zip(&calls) {
+                let id = case["id"].as_str().unwrap();
+                assert_eq!(call.case, id);
+                assert!(call.laws.is_empty(), "{id}: {:?}", call.laws);
+                let row = |kind: &str, entity: &str, component: Option<&str>| {
+                    results
+                        .iter()
+                        .find(|r| r["kind"] == kind && r["entity_ref"] == entity && r["basis_ref"]["ref_id"] == id && component.is_none_or(|c| r["metadata"]["component"] == c))
+                        .map(|r| r["value"].as_f64().unwrap())
+                };
+                let loads = case["primitive_loads"].as_array().unwrap();
+                let py: f64 = loads.iter().filter(|l| l["direction"] == "global_y").map(|l| l["magnitude"]["value"].as_f64().unwrap()).sum();
+                let ground = model_spring_ground(&model, id);
+                let hand = -(py + row("support_reaction_component_v2", "support:ANCHOR", Some("Fy")).unwrap()) - spring * ground;
+                let normal = row(NORMAL_DERIVED, "support:NL-F", None).unwrap();
+                let total = call.totals.iter().find(|(n, d, _)| n == "node:T" && *d == "UY").and_then(|t| t.2).expect("the guide's total is formed");
+                assert_eq!(normal.to_bits(), total.to_bits(), "{id} {mode:?}: normal {normal} total {total}");
+                assert!((normal - hand).abs() <= 1e-9 * py.abs(), "{id} {mode:?}: normal {normal} hand {hand}");
+                assert!(row("support_reaction_component_v2", "support:N", Some("Fy")).is_none(), "{id}: the route withholds the guide's force");
+            }
+            fn bump(_: &str, _: bool, rows: &mut Vec<ResultItem>, _: &mut Vec<f64>) {
+                for r in rows.iter_mut().filter(|r| r.kind == NORMAL_DERIVED) {
+                    r.value += 1.0;
+                }
+            }
+            let (_, altered) = solve_recorded(&doc, mode, Some(bump as Alter));
+            assert!(altered.iter().all(|c| c.laws.contains(&Law::NormalNotSourceForce)), "{:?}", altered.iter().map(|c| &c.laws).collect::<Vec<_>>());
+        }
+    }
+
+    /// The ground motion a case imposes on c7's spring support:KY (m).
+    fn model_spring_ground(model: &Value, case: &str) -> f64 {
+        let c = model["load_cases"].as_array().unwrap().iter().find(|c| c["id"] == case).unwrap();
+        c["primitive_loads"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|l| l["category"] == "imposed_displacement" && l["target"]["support"] == "support:KY")
+            .map(|l| l["magnitude"]["value"].as_f64().unwrap())
+            .sum()
+    }
+
     /// Part 3: a row the support's kind does not publish, through the gate, on
     /// both routes: a force on an axis it does not have, a normal row of a kind
     /// with no normal, a relative row with no moved ground, a state row on another

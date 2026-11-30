@@ -1003,3 +1003,42 @@ fn round_two_a_moved_ground_s_published_record_is_required() {
         assert!(found.iter().any(|f| f.law == Law::DisplacementRowsDisagree && f.quantity == Quantity::Fact(Fact::PublishedGround)), "held {held}: {found:?}");
     }
 }
+
+/// Agent 0's rule for a linear source whose force the route withholds (c7): the
+/// derived normal is compared with the reaction total at the source's degree of
+/// freedom where the model's third list makes the source the only support whose
+/// force is in it (a spring is no holder: it acts through the stiffness); with a
+/// second rigid holder there the source's share is undetermined (the stated limit):
+/// no comparison, whatever the normal. The model build refuses two rigid linear
+/// records on one degree of freedom ("restrained DOF is repeated"), so the limit is
+/// pinned here, on the law's own input.
+#[test]
+fn round_two_a_withheld_linear_source_is_compared_with_its_total_where_it_alone_holds() {
+    let withheld = Normal::Linear { source: "guide", dof: Dof::Uz, published: Read::Absent, withheld: true };
+    // A sliding shoe at mu N = 300 N on its normal 1,000 N.
+    let shoe = |n: f64| friction("f", withheld, n, State::Sliding, 0.4, Some(-0.3 * n));
+    let with = |s: Support<'static>, holders: Vec<Holder<'static>>, total: f64| Case {
+        holders,
+        totals: vec![NodeTotal { node: "node:1", dof: Dof::Uy, total: Read::One(-0.3 * s.normal.one().unwrap()) }, NodeTotal { node: "node:1", dof: Dof::Uz, total: Read::One(total) }],
+        ..case(vec![s])
+    };
+    let guide = Holder { support: "guide", node: "node:1", dof: Dof::Uz };
+    let other = Holder { support: "guide-2", node: "node:1", dof: Dof::Uz };
+    // Alone: compared with |total| on the total's tolerance, either sign of the total.
+    assert_eq!(laws(&with(shoe(1000.0), vec![guide], 1000.0)), Vec::<Law>::new());
+    assert_eq!(laws(&with(shoe(1000.0), vec![guide], -1000.0)), Vec::<Law>::new());
+    assert_eq!(laws(&with(shoe(1000.0), vec![guide], 1000.0 + 0.5 * TOL_F)), Vec::<Law>::new());
+    assert_eq!(laws(&with(shoe(1000.0), vec![guide], 1000.0 + 2.0 * TOL_F)), [Law::NormalNotSourceForce]);
+    assert_eq!(laws(&with(shoe(1000.0), vec![guide], 750.0)), [Law::NormalNotSourceForce]);
+    // A holder on another degree of freedom or another node changes nothing.
+    let elsewhere = vec![guide, Holder { support: "guide-2", node: "node:1", dof: Dof::Ux }, Holder { support: "anchor", node: "node:0", dof: Dof::Uz }];
+    assert_eq!(laws(&with(shoe(1000.0), elsewhere, 750.0)), [Law::NormalNotSourceForce]);
+    // The limit: a second rigid holder at the source's DOF; the share is undetermined.
+    assert_eq!(laws(&with(shoe(1000.0), vec![guide, other], 750.0)), Vec::<Law>::new());
+    // A nonlinear support at the source's DOF holds there too.
+    let mut beside = with(shoe(1000.0), vec![guide], 750.0);
+    beside.supports.push(Support { dof: Dof::Uz, ..support("stop", UP, State::Active, 0.0, None) });
+    assert!(!laws(&beside).contains(&Law::NormalNotSourceForce), "{:?}", laws(&beside));
+    // No holder entry for the source at that DOF: the model does not make it a rigid holder.
+    assert_eq!(laws(&with(shoe(1000.0), vec![], 750.0)), Vec::<Law>::new());
+}
