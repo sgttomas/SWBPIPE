@@ -28,11 +28,11 @@
    ".json",
    ".jsonl"
   ],
-  "files": 567,
+  "files": 569,
   "claimed_by": {
    "group": 147,
    "in_code": 71,
-   "exemption": 349
+   "exemption": 351
   }
  },
  "counts": {
@@ -11953,9 +11953,11 @@
    "paths": [
     "core/model_operations/operation_applier/src/lib.rs",
     "core/model_operations/operation_applier/src/pipe_reconnect.rs",
-    "core/model_operations/operation_applier/src/pressure_authoring.rs"
+    "core/model_operations/operation_applier/src/pressure_authoring.rs",
+    "core/model_operations/operation_applier/src/document_validator.rs"
    ],
    "files": [
+    "core/model_operations/operation_applier/src/document_validator.rs",
     "core/model_operations/operation_applier/src/lib.rs",
     "core/model_operations/operation_applier/src/pipe_reconnect.rs",
     "core/model_operations/operation_applier/src/pressure_authoring.rs"
@@ -12100,9 +12102,11 @@
     "tests/test_model_document_0_9_0_members.py",
     "tests/test_model_schema.py",
     "tests/test_qualification_physics_structure.py",
-    "tools/validation/qualification_physics_structure.py"
+    "tools/validation/qualification_physics_structure.py",
+    "core/model_operations/operation_applier/src/document_validator_tests.rs"
    ],
    "files": [
+    "core/model_operations/operation_applier/src/document_validator_tests.rs",
     "tests/test_model_document_0_9_0_members.py",
     "tests/test_model_schema.py",
     "tests/test_qualification_physics_structure.py",
