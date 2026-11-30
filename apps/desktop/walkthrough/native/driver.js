@@ -816,6 +816,20 @@
       return [text("results-headline-standing-line") ?? "no standing line", ...["displacement", "support-force", "support-moment"].map((item) => text(`results-headline-${item}`))].join(" | ");
     });
     await summarySteps(journey);
+    // Every other support's summary, each pictured: a sensitive case may govern a value at one of them.
+    for (let guard = 0; guard < 12; guard += 1) {
+      const next = byTestId("support-load-next");
+      if (!next || next.disabled) break;
+      await journey.step(`support-load-summary-${guard + 2}`, "The support load summary of the next support, its maximum and minimum with each case's standing and any value among the checks-passed cases", async () => {
+        await closeOverlays();
+        acting(next, "support-load-next").click();
+        await settle();
+        const extremes = byTestId("support-load-extreme-max");
+        if (extremes) await scrollTo(extremes, "center");
+        const seconds = [...document.querySelectorAll('[data-testid^="support-load-extreme-"][data-testid$="-checks-passed"]')].map((item) => item.textContent.trim());
+        return `${text("support-load-position") ?? ""}: ${byTestId("support-load-select")?.selectedOptions?.[0]?.textContent ?? ""}; values among the checks-passed cases: ${seconds.length ? seconds.join(" | ") : "none given"}`;
+      });
+    }
   }
 
   // D. The reference system, opened as a model document and solved, then read as DEL-07-06 AC-007 "Review and export
@@ -996,7 +1010,7 @@
     });
   }
 
-  const JOURNEYS = { "solve-and-results": solveAndResults, report, exports: exportsPage, "reference-system": referenceSystem, "mixed-standing": (journey, plan) => standingJourney(journey, plan, "the friction-sliding model"), "gap-unresolved": (journey, plan) => standingJourney(journey, plan, "the gap model c1_gap"), "prepared-project": preparedProject, "refused-stored-run": refusedStoredRun };
+  const JOURNEYS = { "solve-and-results": solveAndResults, report, exports: exportsPage, "reference-system": referenceSystem, "mixed-standing": (journey, plan) => standingJourney(journey, plan, "the friction-sliding model"), "mixed-standing-one-way": (journey, plan) => standingJourney(journey, plan, "the one-way-pressed model"), "prepared-project": preparedProject, "refused-stored-run": refusedStoredRun };
 
   (async () => {
     const result = { nonce: null, ok: false, journey: null, user_agent: navigator.userAgent };

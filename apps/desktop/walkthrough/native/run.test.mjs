@@ -348,11 +348,11 @@ test("placement: a path outside the home, a source outside fixtures/, a link, a 
 test("placement: a member placement writes that member of a committed file as JSON, once, and records both files' SHA-256", (t) => {
   const root = scratch(t);
   const home = path.join(root, "home");
-  mkdirSync(path.join(root, "validation", "references", "r"), { recursive: true });
+  mkdirSync(path.join(root, "fixtures", "r"), { recursive: true });
   mkdirSync(home);
-  writeFileSync(path.join(root, "validation", "references", "r", "req.json"), "{\"materials\":[],\"model\":{\"nodes\":[1, 2],\"name\":\"é\"}}");
+  writeFileSync(path.join(root, "fixtures", "r", "req.json"), "{\"materials\":[],\"model\":{\"nodes\":[1, 2],\"name\":\"é\"}}");
   const options = { home, identifier: "id", projectRoot: root };
-  const placements = placementsFor([{ key: "model", at: "chooser/models/m.json", from: "validation/references/r/req.json", member: "/model" }], options);
+  const placements = placementsFor([{ key: "model", at: "chooser/models/m.json", from: "fixtures/r/req.json", member: "/model" }], options);
   const built = [];
   const placed = placeFiles(placements, { built });
   assert.equal(readFileSync(placed.model, "utf8"), "{\"nodes\":[1,2],\"name\":\"é\"}");
@@ -361,11 +361,11 @@ test("placement: a member placement writes that member of a committed file as JS
   assert.equal(built[0].bytes, Buffer.byteLength(readFileSync(placed.model, "utf8"), "utf8"));
   assert.throws(() => placeFiles(placements), /EEXIST/);
   const refused = (entry, pattern) => assert.throws(() => placementsFor([entry], options), pattern);
-  refused({ key: "m", at: "m.json", from: "validation/references/r/req.json", member: "model" }, /member is a JSON pointer/);
-  refused({ key: "m", at: "m.json", from: "validation/references/r/req.json", member: "/a/../b" }, /member is a JSON pointer/);
-  refused({ key: "m", at: "m.json", from: "validation/references/r/req.json", member: "/model", build: "sqlite3-from-sql" }, /member is a JSON pointer/);
-  refused({ key: "m", at: "m.json", from: "validation/other/req.json", member: "/model" }, /committed path under fixtures\/ or validation\/references\//);
-  const missing = placementsFor([{ key: "m", at: "other/m.json", from: "validation/references/r/req.json", member: "/absent" }], options);
+  refused({ key: "m", at: "m.json", from: "fixtures/r/req.json", member: "model" }, /member is a JSON pointer/);
+  refused({ key: "m", at: "m.json", from: "fixtures/r/req.json", member: "/a/../b" }, /member is a JSON pointer/);
+  refused({ key: "m", at: "m.json", from: "fixtures/r/req.json", member: "/model", build: "sqlite3-from-sql" }, /member is a JSON pointer/);
+  refused({ key: "m", at: "m.json", from: "validation/references/req.json", member: "/model" }, /committed path under fixtures\//);
+  const missing = placementsFor([{ key: "m", at: "other/m.json", from: "fixtures/r/req.json", member: "/absent" }], options);
   assert.throws(() => placeFiles(missing), /has no member \/absent/);
 });
 

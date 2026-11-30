@@ -128,7 +128,7 @@ nothing. A launch invocation builds nothing: anything stale refuses it by name.
 | `exports` | 22 | Solved, then the Exports page, top to foot. |
 | `reference-system` | 23 | Named alone, for its long solve: File > Open Model Document… of the reference system fixture, Run, the Results stage as first shown, its health line, headline values, the support load summary and the displacement extremes with their standing, the result's standing, the largest displacement and support force chosen, the hydrostatic test case RS-HYD as the case selector names it and chosen with its test condition stated, one load case's Reaction rows ordered by value (first and last page) and exported to CSV, Report, Render report with its defaults (while it works, what the window then says, the Report packet column), Render (local private) and its preview. |
 | `mixed-standing` | 26 | The friction-sliding modal-state model, opened as a model document (the committed request's `/model` member, placed as is), Run, the Results stage, the numerical health line and each case's health with its reason, the headline values, the support load summary, the displacement extremes and Key results with its support contact rows: each value with its case's numerical standing, the value among the checks-passed cases beside a governing value that is not, and the line above each summary. |
-| `gap-unresolved` | 27 | The same on the RT-A3 S6 gap reference input `c1_gap` (its `/model` member, from `validation/references/`), whose every case the product publishes quality unresolved. |
+| `mixed-standing-one-way` | 27 | The same on the one-way-pressed modal-state model (the committed request's `/model` member). |
 | `prepared-project` | 24 | A model document placed in the throwaway home before launch, opened by File > Open Model Document…: the start other journeys build on. |
 | `refused-stored-run` | 25 | A local project store built before launch from SQL text (`fixtures/persistence/refused_stored_run/`), whose saved run's record binds its result rules at a revision this version does not read: File > Open Local Project…, the Project page with what it says of the run, the Results stage, File > Save Local Project and what the person is told. The index's `stored_runs` says whether the stored run's texts are still the placed ones in copies of the store the app wrote after the open and after the save. |
 
@@ -402,8 +402,7 @@ A native journey can begin from files placed in the launch's throwaway home
 before the app starts: a model document, or a local project store with its
 saved states and runs. To add one:
 
-1. **Commit the files** under `fixtures/` (invented data only), or use a
-   committed reference input under `validation/references/`. A model
+1. **Commit the files** under `fixtures/` (invented data only). A model
    document is a JSON file the app opens; a local project store is the app's
    `openpipestress-projects.sqlite3`.
 2. **Declare the journey** in `native/run.mjs`, `JOURNEYS`: a name of
@@ -413,9 +412,8 @@ saved states and runs. To add one:
      the home; `chooser/models/<file>` for a document the chooser returns, or
      `{app-data}/openpipestress-projects.sqlite3` for a store, which is the
      app's own data folder in that home. `from` is the committed path under
-     `fixtures/` or `validation/references/`. A path outside the home, a
-     source outside those, a link or a missing file is refused before
-     anything launches.
+     `fixtures/`. A path outside the home, a source outside `fixtures/`, a
+     link or a missing file is refused before anything launches.
    - A model document carried inside a committed request adds
      `member: "/model"`: the member is written as JSON text at `at`, never
      edited, and the index's `built_placements` gives the request's and the
