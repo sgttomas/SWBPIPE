@@ -28,11 +28,11 @@
    ".json",
    ".jsonl"
   ],
-  "files": 566,
+  "files": 567,
   "claimed_by": {
    "group": 147,
    "in_code": 71,
-   "exemption": 348
+   "exemption": 349
   }
  },
  "counts": {
@@ -12157,6 +12157,7 @@
     "core/product_physics/src/retained_memory_law_tests.rs",
     "core/product_physics/src/retained_memory_witness_tests.rs",
     "core/product_physics/src/source_recovery/j7_rf_census.rs",
+    "core/product_physics/tests/active_set_iteration_cap.rs",
     "core/product_physics/tests/common/b1_sq_inputs.rs",
     "core/product_physics/tests/common/w15c_bench.rs",
     "core/product_physics/tests/connector_pp_paths.rs",
@@ -12190,6 +12191,7 @@
     "core/product_physics/src/retained_memory_law_tests.rs",
     "core/product_physics/src/retained_memory_witness_tests.rs",
     "core/product_physics/src/source_recovery/j7_rf_census.rs",
+    "core/product_physics/tests/active_set_iteration_cap.rs",
     "core/product_physics/tests/common/b1_sq_inputs.rs",
     "core/product_physics/tests/common/w15c_bench.rs",
     "core/product_physics/tests/connector_pp_paths.rs",
