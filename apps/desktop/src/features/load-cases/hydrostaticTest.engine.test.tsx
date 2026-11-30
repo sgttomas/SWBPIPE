@@ -337,6 +337,10 @@ describe("the model check findings for a test case", () => {
     show(model, reportOf(model, { solve: { kind: "unavailable", reason: "the operation engine is not loaded" }, laterCheckNotCompleted: "the checks' worker stopped" }));
     expect(laterText()).toBe(later);
     cleanup();
+    // An empty reason gives the sentence without empty parentheses (round one of #649, reader B).
+    show(model, reportOf(model, { laterCheckNotCompleted: "" }, [named]));
+    expect(laterText()).toBe("A later run of the model checks did not complete.");
+    cleanup();
     // Never otherwise: a report without the reason, and a kept report for another model (the model has changed).
     show(model, reportOf(model));
     expect(laterText()).toBeNull();

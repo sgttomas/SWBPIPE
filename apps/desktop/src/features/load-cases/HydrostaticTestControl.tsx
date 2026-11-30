@@ -156,7 +156,7 @@ export function TestCaseNeeds({ model, caseId }: { model: PreviewModel; caseId: 
   // part of a kept report (the library findings), so it says nothing of where what is shown comes from.
   const later = run.laterCheckNotCompleted !== undefined ? (
     <p role="status" data-testid="load-hydrostatic-test-needs-later-not-completed">
-      A later run of the model checks did not complete ({run.laterCheckNotCompleted}).
+      {run.laterCheckNotCompleted.trim() ? `A later run of the model checks did not complete (${run.laterCheckNotCompleted}).` : "A later run of the model checks did not complete."}
     </p>
   ) : null;
   if (run.solve.kind !== "checked") {
