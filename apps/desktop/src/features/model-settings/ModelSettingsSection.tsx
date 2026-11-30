@@ -24,7 +24,7 @@
 // needs at least one ticked case. Switching off queues clear_model_setting. While the
 // member is absent a contextual note states the default and the earlier behaviour; while
 // it is present a line names every pressurised case it does not include.
-import { useHandOver, FORM_CLOSED } from "../workspace/handOvers";
+import { useHandOver } from "../workspace/handOvers";
 import { useEffect, useRef, useState } from "react";
 import type { EditorOperationIntent, OperationOutcomeDiagnostic, PreviewModel } from "../../types";
 import { canonicalJsonString, computeModelHash } from "../../services/hashService";
@@ -188,7 +188,8 @@ export function ModelSettingsSection(props: ModelSettingsSectionProps) {
         const intent = await build(canonicalize);
         const outcome = await validateModelOperation(captured.model, intent, await computeModelHash(captured.model));
         const current = latest.current;
-        if (!attempt.shown()) { attempt.notQueued(FORM_CLOSED); return; }
+        const why = attempt.stands();
+        if (why) { attempt.notQueued(why); return; }
         if (current.model !== captured.model || current.queuedIntents !== captured.queuedIntents || current.operationBusy) {
           throw new Error("The model or pending changes changed. Review this draft and queue it again.");
         }

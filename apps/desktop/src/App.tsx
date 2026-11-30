@@ -302,6 +302,7 @@ function AppSession() {
     handleValidateIntent,
     handleApplyIntent,
     handleReviewQueuedIntentsAsBatch,
+    movingToBatch,
     handleUndoSessionModelEdit,
     handleRedoSessionModelEdit,
     invalidateDirectDraftContext
@@ -733,6 +734,7 @@ function AppSession() {
                 onValidate={handleValidateIntent}
                 onApply={handleApplyIntent}
                 onReviewAllAsBatch={() => void handleReviewQueuedIntentsAsBatch()}
+                movingToBatch={movingToBatch}
                 onUndo={handleUndoSessionModelEdit}
                 onRedo={handleRedoSessionModelEdit}
               />

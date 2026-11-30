@@ -331,6 +331,13 @@ export function RunSheet({ host, model, operationBusy = false, viewCommand, onSe
         notQueued(`Queue refused by the engine${number ? `: row ${number}` : ""}. The model was not changed.`);
         return;
       }
+      // Repair d: refused only where the sheet cannot tell (its document replaced, or closed with the model changed).
+      const why = attempt.stands();
+      if (why) {
+        store.update((current) => releaseUnregistered(current, batchId));
+        notQueued(why);
+        return;
+      }
       const key = await attempt.within(() => host.registerBatch(build.batch, { reveal: false }));
       if (!key) {
         store.update((current) => releaseUnregistered(current, batchId));

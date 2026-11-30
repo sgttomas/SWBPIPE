@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { useHandOver, FORM_CLOSED } from "../workspace/handOvers";
+import { useHandOver } from "../workspace/handOvers";
 import { canonicalJsonString, computeModelHash } from "../../services/hashService";
 import { validateModelOperation } from "../../services/operationService";
 import type { EditorOperationIntent, OperationOutcomeDiagnostic, PreviewModel } from "../../types";
@@ -126,7 +126,8 @@ export function useLoadStateQueue(props: RichFormProps) {
         const hash = await computeModelHash(captured.model);
         const outcome = await validateModelOperation(captured.model, intent, hash);
         const current = latest.current;
-        if (!attempt.shown()) { attempt.notQueued(FORM_CLOSED); return; }
+        const why = attempt.stands();
+        if (why) { attempt.notQueued(why); return; }
         if (epoch(current) !== capturedEpoch || current.model !== captured.model || current.operationBusy || current.queuedIntents !== captured.queuedIntents)
           throw new Error("The model or pending changes changed. Review this draft and queue it again.");
         const blocking = blockingDiagnostics(outcome.diagnostics);

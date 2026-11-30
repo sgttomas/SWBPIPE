@@ -5,7 +5,7 @@
 // four creates as one sequence (validate-only on the current model), reports its findings in
 // place by code, and queues the four changes, in order, for Review/Apply (singly, or together
 // through "Review queued changes as one batch"). Nothing here writes the model.
-import { useHandOver, FORM_CLOSED } from "../workspace/handOvers";
+import { useHandOver } from "../workspace/handOvers";
 import { useEffect, useRef, useState } from "react";
 import { ListPlus } from "lucide-react";
 import { computeModelHash } from "../../services/hashService";
@@ -101,7 +101,8 @@ export function SeismicTemplateSection(props: Props) {
         if (pending) throw new Error(`Review or remove the pending change for ${pending.target.ref} before queuing the template.`);
         const outcome = await validateOperationBatch(captured.model, { batch_id: `seismic-template-${draft.combinationId.trim()}`, operations: intents }, await computeModelHash(captured.model));
         const current = latest.current;
-        if (!attempt.shown()) { attempt.notQueued(FORM_CLOSED); return; }
+        const why = attempt.stands();
+        if (why) { attempt.notQueued(why); return; }
         if (epoch(current) !== capturedEpoch || current.model !== captured.model || current.operationBusy || current.queuedIntents !== captured.queuedIntents) {
           throw new Error("The model or pending changes changed. Review this draft and queue it again.");
         }

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { useHandOver, FORM_CLOSED, NOT_QUEUED_SEE_REVIEW } from "../workspace/handOvers";
+import { useHandOver, NOT_QUEUED_SEE_REVIEW } from "../workspace/handOvers";
 import type { EntityRef, PreviewModel } from "../../types";
 import type { OperationBatch } from "../../services/operationBatchService";
 
@@ -55,7 +55,8 @@ export function useBatchQueue(props: BatchFormProps, draft: unknown) {
     return handOver(async (attempt) => {
       try {
         const batch = await build();
-        if (!attempt.shown()) { attempt.notQueued(FORM_CLOSED); return; }
+        const why = attempt.stands();
+        if (why) { attempt.notQueued(why); return; }
         if (epoch !== latest.current.epoch || latest.current.props.busy) {
           setFeedback("Preparation cancelled because the model, selection or draft changed. Review and queue again.");
           return;

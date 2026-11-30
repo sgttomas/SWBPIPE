@@ -6,7 +6,7 @@ import * as operationService from "../../services/operationService";
 import type { EditorOperationIntent, PreviewModel } from "../../types";
 import { useEngineCheckedQueue } from "../condition-sets/engineCheckedQueue";
 import { PREPARATION_SUPERSEDED, usePreparation } from "../offline-proposal-intake/workflowSupport";
-import { createHandOvers, FORM_CLOSED, HandOverContext, useHandOver, type HandOvers } from "./handOvers";
+import { createHandOvers, DOCUMENT_REPLACED, HandOverContext, MODEL_CHANGED_AFTER_CLOSE, useHandOver, type HandOvers } from "./handOvers";
 
 // Rule 2's one call for a form (DEL-07-11 REQ-006): `useHandOver()` declares work in hand from the press
 // until the queue holds the change or the attempt is refused, fails or is abandoned, and a draft whose form
@@ -18,9 +18,9 @@ function deferred<T>() {
   const promise = new Promise<T>((yes, no) => { resolve = yes; reject = no; });
   return { promise, resolve, reject };
 }
-function session(blocked = () => false) {
+function session(blocked = () => false, generation: () => number = () => 0, model: () => unknown = () => null) {
   const reported: string[] = [];
-  const handOvers = createHandOvers(blocked, (message) => { reported.push(message); });
+  const handOvers = createHandOvers(blocked, (message) => { reported.push(message); }, generation, model);
   const wrapper = ({ children }: { children: ReactNode }) => <HandOverContext.Provider value={handOvers}>{children}</HandOverContext.Provider>;
   return { handOvers, reported, wrapper };
 }
@@ -68,31 +68,65 @@ describe("useHandOver: a form's work in hand", () => {
     expect(reported).toEqual([]);
     const work = deferred<void>();
     let running: Promise<void> = Promise.resolve();
-    act(() => { running = result.current(async (attempt) => { await work.promise; expect(attempt.shown()).toBe(false); attempt.notQueued(FORM_CLOSED, inForm); }); });
+    act(() => { running = result.current(async (attempt) => { await work.promise; expect(attempt.shown()).toBe(false); attempt.notQueued(MODEL_CHANGED_AFTER_CLOSE, inForm); }); });
     unmount();
     await act(async () => { work.resolve(); await running; });
     expect(inForm).toHaveBeenCalledTimes(1);
-    expect(reported).toEqual([`Not queued: ${FORM_CLOSED}`]);
+    expect(reported).toEqual([`Not queued: ${MODEL_CHANGED_AFTER_CLOSE}`]);
+  });
+});
+
+describe("stands (repair d): refused only where the form cannot tell", () => {
+  it.each([
+    { name: "mounted, nothing changed", unmount: false, generation: false, model: false, says: null },
+    { name: "mounted, the model changed (the form checks it on its live props)", unmount: false, generation: false, model: true, says: null },
+    { name: "mounted, the document replaced", unmount: false, generation: true, model: true, says: DOCUMENT_REPLACED },
+    { name: "unmounted, nothing changed", unmount: true, generation: false, model: false, says: null },
+    { name: "unmounted, the model changed", unmount: true, generation: false, model: true, says: MODEL_CHANGED_AFTER_CLOSE },
+    { name: "unmounted, the document replaced", unmount: true, generation: true, model: true, says: DOCUMENT_REPLACED }
+  ])("$name", async ({ unmount: close, generation, model, says }) => {
+    const state = { generation: 0, model: {} as unknown };
+    const { wrapper } = session(() => false, () => state.generation, () => state.model);
+    const { result, unmount } = renderHook(() => useHandOver(), { wrapper });
+    const work = deferred<void>();
+    let read: string | null | undefined;
+    let running: Promise<void> = Promise.resolve();
+    act(() => { running = result.current(async (attempt) => { await work.promise; read = attempt.stands(); }); });
+    if (close) unmount();
+    if (generation) state.generation += 1;
+    if (model) state.model = {};
+    await act(async () => { work.resolve(); await running; });
+    expect(read).toBe(says);
   });
 });
 
 describe("an engine-checked queue (condition sets, load-case deletion, support configuration) closed while the engine checks its change", () => {
-  it("does not queue what its form can no longer show, says so beside the review queue, and ends its hand-over", async () => {
-    const { handOvers, reported, wrapper } = session();
-    const model = { project: { id: "project:invented" } } as unknown as PreviewModel;
-    const intent = { target: { object_type: "ConditionSet", ref: "cs:1" }, change: { field_path: "label", field_label: "Condition set label" } } as unknown as EditorOperationIntent;
+  // Repair d: whether the form is shown decides only where a refusal is said. A pressed Queue is queued when its
+  // check returns while its model and basis stand, wherever the person is; it is refused (and said beside the
+  // review queue) where the form cannot tell: its document replaced, or, once it is unmounted, the model changed.
+  const model = { project: { id: "project:invented" } } as unknown as PreviewModel;
+  const intent = { target: { object_type: "ConditionSet", ref: "cs:1" }, change: { field_path: "label", field_label: "Condition set label" } } as unknown as EditorOperationIntent;
+  it.each([
+    { name: "nothing else changed: it is queued, and its hand-over ends", meanwhile: (_state: { generation: number; model: unknown }) => {}, queued: true, said: [] as string[] },
+    { name: "the document was replaced: not queued, and said beside the review queue", meanwhile: (state: { generation: number; model: unknown }) => { state.generation += 1; state.model = {}; }, queued: false, said: [`Not queued: Condition set label: ${DOCUMENT_REPLACED}`] },
+    { name: "the model changed after it closed: not queued, and said beside the review queue", meanwhile: (state: { generation: number; model: unknown }) => { state.model = {}; }, queued: false, said: [`Not queued: Condition set label: ${MODEL_CHANGED_AFTER_CLOSE}`] }
+  ])("closed while checked, $name", async ({ meanwhile, queued, said }) => {
+    const state = { generation: 0, model: model as unknown };
+    const { handOvers, reported, wrapper } = session(() => false, () => state.generation, () => state.model);
     vi.spyOn(hashService, "computeModelHash").mockResolvedValue({ value: "sha256:invented" } as never);
     const check = deferred<Awaited<ReturnType<typeof operationService.validateModelOperation>>>();
     vi.spyOn(operationService, "validateModelOperation").mockReturnValue(check.promise);
     const onQueueIntent = vi.fn();
-    const { result, unmount } = renderHook(() => useEngineCheckedQueue({ model, queuedIntents: [], onQueueIntent }), { wrapper });
+    const queuedIntents: EditorOperationIntent[] = [];
+    const { result, unmount } = renderHook(() => useEngineCheckedQueue({ model, queuedIntents, onQueueIntent }), { wrapper });
     let submitted: Promise<boolean> = Promise.resolve(true);
     act(() => { submitted = result.current.submit(() => intent); });
     expect(handOvers.active()).toBe(true);
     unmount();
-    await act(async () => { check.resolve({ diagnostics: [] } as never); expect(await submitted).toBe(false); });
-    expect(onQueueIntent).not.toHaveBeenCalled();
-    expect(reported).toEqual(["Not queued: Condition set label: its form closed while the operation engine checked it; prepare it again."]);
+    meanwhile(state);
+    await act(async () => { check.resolve({ diagnostics: [] } as never); expect(await submitted).toBe(queued); });
+    expect(onQueueIntent).toHaveBeenCalledTimes(queued ? 1 : 0);
+    expect(reported).toEqual(said);
     expect(handOvers.active()).toBe(false);
   });
 });

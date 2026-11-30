@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { useHandOver, FORM_CLOSED } from "../workspace/handOvers";
+import { useHandOver } from "../workspace/handOvers";
 import { clone, makeRichIntent, parseQuantities, QueueFeedback, QuantityField, record, requireText, setMember, TextField, useRichQueue, type DraftRecord, type RichFormProps } from "../rich-authoring/formSupport";
 import { setShearModelIntent, type Canonicalize } from "../model-settings/modelSettingsIntents";
 import { canonicalJsonString } from "../../services/hashService";
@@ -226,7 +226,8 @@ export function PressureAuthoringPanel(props: RichFormProps & { loadCaseId?: str
         if (props.queuedIntents?.some(i => i.change.field_path === "pressure_profile" || i.change.field_path === "model_settings.shear_model"))
           throw new Error("Review or remove the pending pressure profile or shear deformation change before queuing another.");
         const batch = await shearChangeAndActivationBatch(captured.model, shearModel);
-        if (!attempt.shown()) { attempt.notQueued(FORM_CLOSED); return; }
+        const why = attempt.stands();
+        if (why) { attempt.notQueued(why); return; }
         const now = latest.current;
         if (epochOf(now) !== capturedEpoch || now.model !== captured.model || now.queuedIntents !== captured.queuedIntents || now.operationBusy || !now.onQueueBatch)
           throw new Error("The model or pending changes changed. Review this choice and queue it again.");

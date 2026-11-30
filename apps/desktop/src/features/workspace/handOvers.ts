@@ -49,6 +49,8 @@ export type HandOvers = Readonly<{
   gateChanged: () => void;
   /** The project session now (it changes when another project replaces the working one). */
   generation: () => number;
+  /** The working model now, by identity (it changes with every Apply, Undo, Redo or replacement). */
+  model: () => unknown;
   /** Says, beside the review queue, what became of work in hand whose form is not shown, raised in the
    * project session `generation`: said only while that session is the working one. */
   report: (message: string, generation: number) => void;
@@ -56,7 +58,7 @@ export type HandOvers = Readonly<{
 
 const GATE_POLL_MS = 50;
 
-export function createHandOvers(blocked: () => boolean, report: (message: string, generation: number) => void = () => {}, generation: () => number = () => 0): HandOvers {
+export function createHandOvers(blocked: () => boolean, report: (message: string, generation: number) => void = () => {}, generation: () => number = () => 0, model: () => unknown = () => null): HandOvers {
   const live = new Set<HandOverToken>();
   const listeners = new Set<() => void>();
   const gateWaiters = new Set<() => void>();
@@ -118,6 +120,7 @@ export function createHandOvers(blocked: () => boolean, report: (message: string
     },
     gateChanged: releaseGate,
     generation,
+    model,
     report
   };
 }
@@ -136,6 +139,7 @@ export const NO_HAND_OVERS: HandOvers = Object.freeze({
   subscribe: () => () => {},
   gateChanged: () => {},
   generation: () => 0,
+  model: () => null,
   report: () => {}
 });
 
@@ -153,8 +157,14 @@ export function useHandOvers(): HandOvers {
 
 /** What a form's work in hand may ask of its hand-over. */
 export type HandOverAttempt = Readonly<{
-  /** Whether the form that began this hand-over is still mounted and in a shown panel. */
+  /** Whether the form that began this hand-over is still mounted and in a shown panel: it decides only where a
+   * refusal is said (repair d), never whether the change is queued. */
   shown: () => boolean;
+  /** Whether the change still stands where the form cannot tell (repair d): the document it was prepared on is still
+   * the working one, and, once the form is unmounted (its own model check then reads its last props), the working
+   * model is the one of the press. Null when it stands; else the reason it is not queued. A form that is mounted,
+   * shown or not, checks its model and basis itself, on its live props. */
+  stands: () => string | null;
   /** The change was not queued, and why ("the model changed while it was checked; prepare it again."): said
    * in the form by `inForm` while the form is shown, else beside the review queue of the project session it
    * was raised in, so a draft whose form is not shown is never dropped unsaid. */
@@ -163,8 +173,10 @@ export type HandOverAttempt = Readonly<{
   within: <R>(call: () => R) => R;
 }>;
 
-/** Why a form's change was not queued when the form was closed before the change could be (`notQueued`). */
-export const FORM_CLOSED = "its form was closed before the change could be queued; prepare it again.";
+/** Why a form's change was not queued when another document replaced the one it was prepared on (`stands`). */
+export const DOCUMENT_REPLACED = "the document it was prepared on was replaced before the change could be queued; prepare it again.";
+/** Why a closed form's change was not queued when the model changed after the press (`stands`). */
+export const MODEL_CHANGED_AFTER_CLOSE = "its form was closed and the model changed before the change could be queued; prepare it again.";
 /** A sink refused the change; its reason is said beside the review queue (`registerBatch`). */
 export const NOT_QUEUED_SEE_REVIEW = "the review queue refused it; Review changes says why.";
 
@@ -173,7 +185,7 @@ export const NOT_QUEUED_SEE_REVIEW = "the review queue refused it; Review change
 export type HandOver = <T>(work: (attempt: HandOverAttempt) => Promise<T>) => Promise<T>;
 
 /** The one call a form makes to declare its work in hand: `const handOver = useHandOver();` then, at the
- * press, `handOver(async (attempt) => { build; await check; if (!attempt.shown()) …; attempt.within(() =>
+ * press, `handOver(async (attempt) => { build; await check; const why = attempt.stands(); if (why) …; attempt.within(() =>
  * onQueue(change)); })`. */
 export function useHandOver(): HandOver {
   const handOvers = useHandOvers();
@@ -186,16 +198,21 @@ export function useHandOver(): HandOver {
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   return useCallback(async <T,>(work: (attempt: HandOverAttempt) => Promise<T>) => {
     const session = latest.current;
+    // The document and model of the press, read in its own turn (before any wait at the gate).
+    const generation = session.generation();
+    const pressed = session.model();
     // Begun in the press's own turn when the gate is open (the body runs synchronously to here).
     const token = session.tryBegin() ?? await session.begin();
     try {
-      const generation = session.generation();
       const shown = () => mounted.current && visible.current();
       const attempt: HandOverAttempt = {
         shown,
+        stands: () => session.generation() !== generation ? DOCUMENT_REPLACED
+          : !mounted.current && session.model() !== pressed ? MODEL_CHANGED_AFTER_CLOSE : null,
         notQueued: (reason, inForm) => {
           if (shown() && inForm) inForm(reason);
-          else session.report(`Not queued: ${reason}`, generation);
+          // A document replaced meanwhile: said beside the queue of the document now open, where the person is.
+          else session.report(`Not queued: ${reason}`, reason === DOCUMENT_REPLACED ? session.generation() : generation);
         },
         within: (call) => session.within(token, call)
       };

@@ -1,5 +1,5 @@
 import { CompactSelect } from "../workspace/CompactSelect";
-import { useHandOver, FORM_CLOSED } from "../workspace/handOvers";
+import { useHandOver } from "../workspace/handOvers";
 import { useEffect, useRef, useState } from "react";
 import type { EditorOperationIntent, EntityRef, OperationOutcomeDiagnostic, PreviewModel } from "../../types";
 import { canonicalJsonString } from "../../services/hashService";
@@ -227,8 +227,9 @@ export function useRichQueue(props: RichFormProps) {
         if (props.queuedIntents?.some(i => i.target.ref === target.ref && (i.change.field_path === path || i.change.change_kind === "create_support")))
           throw new Error("Review or remove the pending change for this record before queuing another.");
         const canonical = absent ? "not_present" : await canonicalJsonString(old);
-        if (!attempt.shown()) {
-          attempt.notQueued(FORM_CLOSED);
+        const why = attempt.stands();
+        if (why) {
+          attempt.notQueued(why);
           return;
         }
         if (stale(latest.current))
@@ -236,8 +237,9 @@ export function useRichQueue(props: RichFormProps) {
         const intent = makeRichIntent(target, kind, path, canonical, snapshot, label);
         if (check) {
           const diagnostics = await check.validate(intent, captured.model);
-          if (!attempt.shown()) {
-            attempt.notQueued(FORM_CLOSED);
+          const stillWhy = attempt.stands();
+          if (stillWhy) {
+            attempt.notQueued(stillWhy);
             return;
           }
           if (stale(latest.current))

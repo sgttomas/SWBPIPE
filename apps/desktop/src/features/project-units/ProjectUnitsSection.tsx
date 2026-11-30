@@ -8,7 +8,7 @@
 // while nodes exist. A key the document lacks gets a notice naming it: an offer
 // to set it, or, for `length` with nodes, a re-author diagnostic with no fix.
 // Nothing here converts a stored value.
-import { useHandOver, FORM_CLOSED } from "../workspace/handOvers";
+import { useHandOver } from "../workspace/handOvers";
 import { useEffect, useRef, useState } from "react";
 import type { EditorOperationIntent, OperationOutcomeDiagnostic, PreviewModel } from "../../types";
 import { canonicalJsonString, computeModelHash } from "../../services/hashService";
@@ -146,7 +146,8 @@ export function ProjectUnitsSection(props: ProjectUnitsSectionProps) {
         const intent = await setProjectUnitIntent(canonicalize, captured.model, key, symbol);
         const outcome = await validateModelOperation(captured.model, intent, await computeModelHash(captured.model));
         const current = latest.current;
-        if (!attempt.shown()) { attempt.notQueued(FORM_CLOSED); return; }
+        const why = attempt.stands();
+        if (why) { attempt.notQueued(why); return; }
         if (current.model !== captured.model || current.queuedIntents !== captured.queuedIntents || current.operationBusy) {
           throw new Error("The model or pending changes changed. Choose the unit again.");
         }

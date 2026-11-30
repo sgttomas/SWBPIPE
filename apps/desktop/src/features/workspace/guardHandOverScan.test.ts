@@ -137,3 +137,46 @@ describe("rule 2: every form that queues after an await declares its work in han
     expect(findings).toEqual([]);
   });
 });
+
+// Repair d: whether a form is shown decides only where a refusal is said, never whether to queue. Every form on
+// the hand-over reads `attempt.stands()` (document replaced, or closed with the model changed) before it queues;
+// `attempt.shown()` appears only where it routes a message (in the form, or beside the review queue).
+describe("repair d: shown routes a refusal; stands decides it", () => {
+  const root = resolve(process.cwd(), "src");
+  const files = sources(root, root).filter((file) => !ACCOUNTED_ELSEWHERE.has(file));
+  const forms = files.filter((file) => /\bhandOver\(/.test(readFileSync(join(root, file), "utf8")));
+  // usePreparation (the self-weight plan) drops its prepared batch once its form unmounts and says so
+  // (PREPARATION_SUPERSEDED): it never queues what a closed form prepared, whatever happened meanwhile.
+  const DROPS_ON_UNMOUNT = new Set(["features/self-weight-authoring/SelfWeightPlanPanel.tsx"]);
+
+  it("every form that hands over reads stands() before it queues", () => {
+    expect(forms.length).toBeGreaterThanOrEqual(13);
+    const missing = forms.filter((file) => !DROPS_ON_UNMOUNT.has(file)).filter((file) => {
+      const text = readFileSync(join(root, file), "utf8");
+      const stands = text.indexOf(".stands()");
+      const queues = text.search(/attempt\.within\(|\.within\(\(\) => current\.onQueue/);
+      return stands < 0 || (queues >= 0 && stands > queues);
+    });
+    expect(missing).toEqual([]);
+  });
+
+  it("attempt.shown() appears only where it routes a message", () => {
+    const readers = files.flatMap((file) => {
+      const text = readFileSync(join(root, file), "utf8");
+      return [...text.matchAll(/attempt\.shown\(\)/g)].map((match) => `${file}: ${text.slice(text.lastIndexOf("\n", match.index!) + 1, text.indexOf("\n", match.index!)).trim()}`);
+    });
+    expect(readers).toEqual([
+      "features/geometry-tools/batchFormSupport.tsx: if (!attempt.shown() || epoch === latest.current.epoch) attempt.notQueued(error instanceof Error ? error.message : String(error), setFeedback);",
+      "features/model-tree/runSheet/RunSheet.tsx: const notQueued = (message: string) => { if (attempt.shown()) announce(message); else attempt.notQueued(`the run sheet's rows: ${message}`); };"
+    ]);
+  });
+
+  it("the forms on the hand-over include the hydrostatic test and condition-use controls, through the engine-checked queue", () => {
+    for (const file of ["features/load-cases/HydrostaticTestControl.tsx", "features/load-cases/ConditionUseControl.tsx"]) {
+      const path = files.find((candidate) => candidate.endsWith(file.split("/").at(-1)!));
+      expect(path, file).toBeDefined();
+      expect(readFileSync(join(root, path!), "utf8")).toMatch(/useEngineCheckedQueue\(/);
+    }
+    expect(forms).toContain("features/condition-sets/engineCheckedQueue.tsx");
+  });
+});

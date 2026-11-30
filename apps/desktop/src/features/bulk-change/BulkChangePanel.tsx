@@ -87,6 +87,9 @@ export function BulkChangePanel({ model, scope, onQueueBatch, busy = false, focu
           attempt.notQueued("The model or the selection changed. Review the preview and queue again.", (text) => setMessage({ tone: "alert", text }));
           return;
         }
+        // Repair d: refused only where the form cannot tell (its document replaced, or closed with the model changed).
+        const why = attempt.stands();
+        if (why) { attempt.notQueued(why, (text) => setMessage({ tone: "alert", text: `Nothing was queued: ${text}` })); return; }
         // The sink's result is read: a refusal is never said as queued (its reason is beside the review queue).
         const registered = await attempt.within(() => onQueueBatch(batch));
         if (registered === false) { attempt.notQueued(NOT_QUEUED_SEE_REVIEW, (text) => setMessage({ tone: "alert", text: `Nothing was queued: ${text}` })); return; }

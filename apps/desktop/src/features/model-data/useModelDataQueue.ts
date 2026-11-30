@@ -4,7 +4,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { EditorOperationIntent, PreviewModel } from "../../types";
 import { canonicalJsonString } from "../../services/hashService";
-import { useHandOver, FORM_CLOSED } from "../workspace/handOvers";
+import { useHandOver } from "../workspace/handOvers";
 import type { Canonicalize } from "./modelDataIntents";
 
 export type ModelDataQueueProps = {
@@ -40,7 +40,8 @@ export function useModelDataQueue(props: ModelDataQueueProps, canonicalize: Cano
       try {
         const intent = await build(canonicalize);
         const current = latest.current;
-        if (!attempt.shown()) { attempt.notQueued(FORM_CLOSED); return false; }
+        const why = attempt.stands();
+        if (why) { attempt.notQueued(why); return false; }
         if (current.model !== captured.model || current.queuedIntents !== captured.queuedIntents || current.operationBusy) {
           throw new Error("The model or pending changes changed. Review this draft and queue it again.");
         }

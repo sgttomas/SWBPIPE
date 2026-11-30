@@ -47,7 +47,8 @@ export function useEngineCheckedQueue(props: EngineCheckedQueueProps, canonicali
     pending.current = true;
     setBusy(true); reset();
     // Rule 2 (`useHandOver`): from the press until the checked change is queued, refused, fails or is
-    // abandoned; a form gone before the check returns does not queue what it can no longer show, and says so.
+    // abandoned. A form hidden or closed while it is checked still queues it while its model and basis stand
+    // (repair d); what it does not queue is said in the form while shown, else beside the review queue.
     return handOver(async (attempt) => {
       try {
         const intent = await build(canonicalize);
@@ -56,8 +57,11 @@ export function useEngineCheckedQueue(props: EngineCheckedQueueProps, canonicali
         }
         const outcome = await validateModelOperation(captured.model, intent, await computeModelHash(captured.model));
         const current = latest.current;
-        if (!attempt.shown()) {
-          attempt.notQueued(`${intent.change.field_label}: its form closed while the operation engine checked it; prepare it again.`);
+        // Repair d: queued wherever the person is, while its model and basis stand (checked next, on live props
+        // while the form is mounted); refused here only where the form cannot tell (`stands`).
+        const why = attempt.stands();
+        if (why) {
+          attempt.notQueued(`${intent.change.field_label}: ${why}`);
           return false;
         }
         if (epoch(current) !== capturedEpoch || current.model !== captured.model || current.operationBusy || current.queuedIntents !== captured.queuedIntents) {

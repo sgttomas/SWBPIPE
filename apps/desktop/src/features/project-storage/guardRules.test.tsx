@@ -396,7 +396,8 @@ describe("Rule 2, attacked: no replacing command, Quit, close or reload gets pas
     await act(async () => { expect(await registered).toBe(true); });
     expect(session.model.model!.project.id).toBe(fixture.basis_model.project.id);
     expect(session.operations.queuedBatches.map((entry) => entry.batch.batch_id)).toEqual(["batch:old-model"]);
-    expect(projectMessage()).toBe("Not opened: a change was submitted while the question was open. It is added to the review queue now, and nothing was closed or replaced.");
+    // Repair e: said as added once the queue holds it (it is said as waiting until then).
+    await waitFor(() => expect(projectMessage()).toBe("Not opened: a change was submitted while the question was open. It was added to the review queue, and nothing was closed or replaced."));
   }, 30_000);
 });
 

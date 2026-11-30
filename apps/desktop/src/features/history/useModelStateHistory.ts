@@ -58,7 +58,7 @@ import { evaluateModelDocumentLocal } from "../../services/projectService";
 import { RETIRED_PROJECT_RUNS_NOTE } from "../../services/modelSchemaVersion";
 import type { LocalProjectSummary, ModelHashEvidence, PreviewModel, ProjectEnvelopeHashEvidence } from "../../types";
 import { buildModelIndex } from "../workspace/modelIndex";
-import { unsavedChangesRefusal, workEnteredRefusal, type UnappliedWork, type UnsavedChangesDecision, type UnsavedChangesRequest, type WorkStake } from "../project-storage/unsavedChangesGuard";
+import { enteredWhileAskedRefusal, unsavedChangesRefusal, workEnteredRefusal, type UnappliedWork, type UnsavedChangesDecision, type UnsavedChangesRequest, type WorkStake } from "../project-storage/unsavedChangesGuard";
 
 export type ModelStateHistoryDeps = {
   /** The session's model as rendered, and the one it holds now. */
@@ -72,11 +72,14 @@ export type ModelStateHistoryDeps = {
   confirmReplacingEdits: (request: UnsavedChangesRequest) => Promise<UnsavedChangesDecision>;
   /** Whether work has been entered since the person decided (`stake`). */
   enteredSince?: (stake: WorkStake) => boolean;
+  /** Repair e: once a change held while the question was open has been handed over, whether it was added. */
+  heldSettled?: (stake: WorkStake) => Promise<boolean | null>;
   /** What a Cancel keeps, for its sentence. */
   keptWork?: () => { edited: boolean; unapplied: UnappliedWork };
   /** Resolves once the session has rendered what has just changed: a refusal's sentence is composed then (rule b). */
   afterRender?: () => Promise<void>;
-  acquireProjectOperation: () => symbol | null;
+  /** Takes the session's project operation as kind "history", so the quit question names it (D F6). */
+  acquireProjectOperation: (kind: "history") => symbol | null;
   releaseProjectOperation: (owner: symbol) => void;
   /** Save Local Project's flow, with its replace prompt: the save that landed,
    * or null. "Save as a new project" lands under a new project id. */
@@ -369,7 +372,7 @@ export function useModelStateHistory(deps: ModelStateHistoryDeps) {
   const recordRunStateKnown = Boolean(solvedHash && states && recordable.run && statesProjectId === recordable.run.result.model_ref);
 
   function begin(): symbol | null {
-    const owner = depsRef.current.acquireProjectOperation();
+    const owner = depsRef.current.acquireProjectOperation("history");
     if (!owner) {
       setHistoryMessage("Another project operation is in progress; try again when it finishes.");
       setHistoryOperation("busy");
@@ -488,13 +491,18 @@ export function useModelStateHistory(deps: ModelStateHistoryDeps) {
     // Captured before the guard, whose "Save first" may move the session to a
     // copy's project id ("Save as a new project").
     const binding = depsRef.current.captureProjectBinding();
-    const { outcome: guarded, stake, detail } = await depsRef.current.confirmReplacingEdits({
+    const { outcome: guarded, stake, detail, opened } = await depsRef.current.confirmReplacingEdits({
       action: `Opening the saved state ${modelStateDescription(state)}`, verb: "open it"
     });
     if (guarded !== "proceed") {
       await depsRef.current.afterRender?.();
-      setHistoryMessage(unsavedChangesRefusal(guarded, "Not opened", depsRef.current.keptWork?.(), detail));
+      const said = unsavedChangesRefusal(guarded, "Not opened", depsRef.current.keptWork?.(), detail, opened);
+      setHistoryMessage(said);
       setHistoryOperation("open_state_cancelled");
+      // Repair e: a held change is said as waiting until handed over, then as added or not (while still the message).
+      if (guarded === "entered-while-asked") void depsRef.current.heldSettled?.(stake).then((added) => {
+        if (added !== null) setHistoryMessage((current) => current === said ? enteredWhileAskedRefusal("Not opened", added ? "added" : "not-added") : current);
+      });
       return false;
     }
     const owner = begin();
