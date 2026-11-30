@@ -97,7 +97,7 @@ A model solves on one of two routes:
   being added to the review queue or applied to the model (a proposal being
   checked, rows being queued from the run sheet, a change being applied),
   opening or creating another project does not start and says why, Quit asks
-  whether to keep waiting, and a save waits for the change and writes it. A change you queue while a question is
+  whether to keep waiting, and a save waits for a change being queued and writes it; a save pressed while a change is being applied writes nothing if that change landed meanwhile, and says to save again. A change you queue while a question is
   open, or while a save, an open or a new project is running, waits; once
   the question is answered or the operation has ended it is added or, where
   it no longer applies, it is not, and Review changes says why. If the
