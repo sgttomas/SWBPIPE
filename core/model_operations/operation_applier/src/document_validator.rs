@@ -114,9 +114,11 @@ pub const CONSTRAINT_STATES: [&str; 5] = [
 /// `schemas/model.schema.yaml` and `schemas/load_reference_state.schema.json`
 /// (those typed `Id`, the string-typed `id` of reference configurations and
 /// expansion laws, `rule_pack_id`, a boundary association's `boundary_id` and
-/// a connector rod's `id`). Not covered, because nothing refers to them:
-/// `diagnostics[].id` and a component's `completeness[].finding_id`, labels of
-/// a finding. References (`from`, `node`, `minuend_id`, `library_id`, …) are not
+/// a connector rod's `id`). Not covered: `diagnostics[].id` and a component's
+/// `completeness[].finding_id`, labels of a finding that no operation, record
+/// or solve names. The desktop's panels look a diagnostic up by its id, with
+/// exact equality and never trimmed, so no trim can choose between two there.
+/// References (`from`, `node`, `minuend_id`, `library_id`, …) are not
 /// identities.
 const IDENTITIES: [&[&str]; 24] = [
     &["project", "id"],
