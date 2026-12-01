@@ -742,7 +742,8 @@ model is about 1e-14 of the capacity and grows beside a stiff part: on the arran
 tried it reached about 1.6e-4 beside a fitting 5 mm long and about 2e-3 beside one
 2 mm long, the shortest the engine solved. On the pressure-free route a support
 whose own record also rigidly holds a direction that a spring or hanger acts on
-publishes none of its rows, its reaction included, and a warning names it: read
+publishes its state and its movement but none of its loads, its reaction included,
+and a warning names it: read
 its load on the exact route, or enter that rigid restraint as a record of its
 own at the node. A solve is published only when it has
 ended in a state that each support's law accepts, with the forces at the node in

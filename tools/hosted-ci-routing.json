@@ -6990,7 +6990,7 @@
         ]
       },
       "core/product_physics/tests/shared_dof_soundness.rs": {
-        "sha256": "ed6d73a10b055c1910a15f0697449089ec715f6281fc6f4e6399f38e8ebe7ab4",
+        "sha256": "d27d1791c21033f62e0365ec7bee4b5c1bfcdd6752f38a14dccc8664be2d4232",
         "source_trees": [
           "core/product_physics/Cargo.toml"
         ],

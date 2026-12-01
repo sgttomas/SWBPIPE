@@ -619,6 +619,35 @@ fn a_group_its_law_does_not_accept_at_publication_is_not_published() {
     }
 }
 
+/// The recheck asks the law itself, not only for the publication again (DEL-04-04):
+/// a published group whose shares the recheck rebuilds equal, field by field, but
+/// which its law does not accept on its piece, is not published. The guide's
+/// friction support sticks at its seat carrying the 500 N load within its capacity of
+/// 0.3 x 10 000 N; read with a normal of 1000 N, its capacity is 300 N. A single seated
+/// holder's share is the whole remainder at either capacity, so the rebuilt
+/// publication is unchanged, and only the law's judgment refuses it.
+#[test]
+fn a_rebuilt_publication_its_law_does_not_accept_is_not_published() {
+    for mode in MODES {
+        let input = guide_input(&[("g+", I), ("g-", I), ("f", St)]);
+        let solved = solve(&input, mode);
+        assert!(solved.converged, "{mode:?}");
+        let published = |input: &NonlinearFrameSolveInput| {
+            product_selected_state_is_qualified(input, &[], &solved).unwrap() || product_unsupported_gap_state_is_inspectable(input, &[], &solved).unwrap()
+        };
+        assert!(published(&input), "{mode:?}: the converged group is published");
+        let mut weaker = input.clone();
+        weaker.friction_normal_reactions = vec![FrictionNormalReaction::new("f", 1000.0).unwrap()];
+        let (normals, derived) = (friction_normal_map(&weaker).unwrap(), derived_friction_normal_map(&weaker).unwrap());
+        let last = solved.iterations.last().unwrap();
+        let (groups, holds, _) = recheck_groups(&weaker, &solved, last, &normals, &derived);
+        let (evaluations, _) = evaluate_groups(&weaker, &solved.final_states, &groups, &solved.reactions, &last.applied_sliding_friction_forces, &normals, &derived);
+        assert_eq!(evaluations[0].publication, solved.shared_dof[0], "{mode:?}: the recheck rebuilds the publication equal");
+        assert!(!holds, "{mode:?}: the law does not accept 500 N on a seat of 300 N capacity");
+        assert!(!published(&weaker), "{mode:?}: so it is not published");
+    }
+}
+
 /// The sliding-force check's two amounts at their edges (DEL-04-04, Convergence). The
 /// group is a 1 mm gap and a friction support on one DOF, on the free piece beyond the
 /// seat, where the friction slides against +UY and the law's force is -cap. Each part is
@@ -766,6 +795,40 @@ fn a_held_piece_is_judged_and_moved_on_the_remainder_its_publication_carries() {
     assert_eq!(next_piece(&law, lower, None, -0.001, -250.0, true).0, Piece::Free(-0.001, 0.001), "released upwards on the same remainder");
     assert_eq!(judge(&law, lower, -0.001, &publication(250.0, 0.0, I)), Judgment::Broken, "a bearing remainder the write left at zero");
     assert_eq!(judge(&law, lower, -0.001, &publication(250.0, -250.0, A)), Judgment::Broken, "a share against the stop's bearing sense");
+}
+
+/// Shares that sum to the total are not enough (DEL-04-04, own force): each holder's
+/// share must be one it can carry, and a member that does not hold carries nothing.
+/// Two friction supports of 3000 N capacity each, seated at the tip's UY between two
+/// 1 mm gaps, held at the seat with a remainder of -4000 N that the two can carry
+/// together: split evenly it is accepted; split -3500 N and -500 N, the first share is
+/// above its own capacity; with 100 N on a gap that does not hold there, the shares
+/// still sum to the total. Both are broken constructions, though `shares_balance` passes.
+#[test]
+fn a_balanced_split_that_a_holder_cannot_carry_is_a_broken_construction() {
+    use crate::shared_dof::{judge, shares_balance, Judgment, Law, Piece};
+    use std::collections::BTreeMap;
+    let mut supports = guide(FrameDof::Uy);
+    supports.push(NonlinearSupport::friction("f1", 1, FrameDof::Uy, 0.3).unwrap());
+    supports.push(NonlinearSupport::friction("f2", 1, FrameDof::Uy, 0.3).unwrap());
+    let members = [0, 1, 2, 3];
+    let capacity = BTreeMap::from([(2, (3000.0, true)), (3, (3000.0, true))]);
+    let law = Law { supports: &supports, ground_motion: &[], members: &members, capacity: &capacity };
+    let seat = Piece::Held(0.0);
+    let share = |id: &str, own_force: f64, state: ActiveSetState| SharedDofShare { support_id: id.to_string(), own_force, share_range: None, state };
+    let publication = |gap: f64, f1: f64, f2: f64| SharedDofPublication {
+        global_dof: UY,
+        total_reaction: -4000.0,
+        shares: vec![share("g+", gap, I), share("g-", 0.0, I), share("f1", f1, St), share("f2", f2, St)],
+        shares_not_determined: true,
+    };
+    assert_eq!(judge(&law, seat, 0.0, &publication(0.0, -2000.0, -2000.0)), Judgment::Accepted, "an even split within each capacity");
+    let above = publication(0.0, -3500.0, -500.0);
+    assert!(shares_balance(seat, &above), "the split sums to the total");
+    assert_eq!(judge(&law, seat, 0.0, &above), Judgment::Broken, "a share above its holder's own capacity");
+    let stray = publication(100.0, -2050.0, -2050.0);
+    assert!(shares_balance(seat, &stray), "the shares sum to the total");
+    assert_eq!(judge(&law, seat, 0.0, &stray), Judgment::Broken, "a share on a gap that does not hold");
 }
 
 /// A deliberately broken write-back (the remainder assigned to no holder) is refused by

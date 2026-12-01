@@ -32,7 +32,8 @@
 //! - a stop that holds is never published inactive with its remainder dropped: a shoe on two
 //!   axes beside a gap, free, pushed onto the gap and at the tie between, by statics.
 //! - a group member whose own record also restrains a degree of freedom a spring acts on is
-//!   withheld whole on the pressure-free route, and its force published on the exact route.
+//!   withheld on the pressure-free route (its reaction and action rows; its state and its
+//!   displacement are published), and its force published on the exact route.
 //!
 //! The expected values are statics of the model, or the first review's independent
 //! derivation (its `rigid-normal.py`), stated beside each.
