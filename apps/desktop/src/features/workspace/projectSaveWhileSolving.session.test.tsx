@@ -76,6 +76,54 @@ describe("a project save or create while a solve runs is refused before anything
     await act(async () => { release(); await done; });
   }, 90_000);
 
+  it("a solve started while the conflicting project is fetched, or while the Replace prompt is open: Replace sends nothing", async () => {
+    for (const when of ["fetching", "prompt open"] as const) {
+      const h = await storedRunGuardSession(invokeMock);
+      const id = h.model.project.id;
+      let fetched!: () => void;
+      const fetching = new Promise<void>((resolve) => { fetched = resolve; });
+      const entry = { project_id: id, project_name: "Invented stored", storage_mode: "sqlite_local", created_at_unix: 1, updated_at_unix: 2, revision: "invented-revision" };
+      h.store.find = async (projectId) => {
+        if (projectId !== id) return null;
+        if (when === "fetching") await fetching;
+        return entry;
+      };
+      h.store.refuse = (write) => write.projectId === id && write.confirmed === null ? `PROJECT-ID-EXISTS: project \`${id}\` is already stored; replacing it needs the user's confirmation.` : null;
+      let saving!: Promise<void>;
+      act(() => { saving = h.state().project.handleSaveProject(); });
+      await waitFor(() => expect(h.writes).toHaveLength(1));
+      if (when === "prompt open") await waitFor(() => expect(h.state().project.replaceProjectPrompt).not.toBeNull());
+      const { release, done } = await h.startHeldSolve();
+      if (when === "fetching") { await act(async () => { fetched(); }); await waitFor(() => expect(h.state().project.replaceProjectPrompt).not.toBeNull()); }
+      await act(async () => { h.state().project.replaceProjectPrompt!.choose("replace"); await saving; });
+      expect(h.state().project.projectMessage, when).toBe(PROJECT_SAVE_SOLVE_RUNNING);
+      expect(h.state().project.projectOperation, when).toBe("save_failed");
+      expect(h.state().project.replaceProjectPrompt, when).toBeNull();
+      expect(h.writes.map((write) => write.confirmed), when).toEqual([null]);
+      await act(async () => { release(); await done; });
+      cleanup();
+      invokeMock.mockReset();
+      resetSessionResultCustodyForTests();
+    }
+  }, 90_000);
+
+  it("a solve started while the conflicting project is fetched, which is then gone: the write is not sent", async () => {
+    const h = await storedRunGuardSession(invokeMock);
+    const id = h.model.project.id;
+    let fetched!: () => void;
+    const fetching = new Promise<void>((resolve) => { fetched = resolve; });
+    h.store.find = async (projectId) => { if (projectId === id) await fetching; return null; };
+    h.store.refuse = (write) => write.projectId === id && write.confirmed === null && h.writes.length === 1 ? `PROJECT-ID-EXISTS: project \`${id}\` is already stored; replacing it needs the user's confirmation.` : null;
+    let saving!: Promise<void>;
+    act(() => { saving = h.state().project.handleSaveProject(); });
+    await waitFor(() => expect(h.writes).toHaveLength(1));
+    const { release, done } = await h.startHeldSolve();
+    await act(async () => { fetched(); await saving; });
+    expect(h.state().project.projectMessage).toBe(PROJECT_SAVE_SOLVE_RUNNING);
+    expect(h.writes).toHaveLength(1);
+    await act(async () => { release(); await done; });
+  }, 90_000);
+
   it("the unsaved-changes prompt's Save first: refused, and the open it was for does not go ahead", async () => {
     const h = await storedRunGuardSession(invokeMock);
     await h.solve();

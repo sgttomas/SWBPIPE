@@ -35,7 +35,7 @@ it("the prompt opens; Replace is refused by the store's sentence; Save as a new 
   act(() => { creating = h.state().project.handleCreateProject(); });
   await waitFor(() => expect(h.state().project.replaceProjectPrompt).not.toBeNull());
   await act(async () => { h.state().project.replaceProjectPrompt!.choose("replace"); await creating; });
-  expect(h.state().project.projectMessage).toBe(`Create failed: Error: ${held}`);
+  expect(h.state().project.projectMessage).toBe(`Create failed: ${held}`);
   expect(h.writes.map((write) => [write.projectId, write.confirmed])).toEqual([[id, null], [id, "invented-revision"]]);
   act(() => { creating = h.state().project.handleCreateProject(); });
   await waitFor(() => expect(h.state().project.replaceProjectPrompt).not.toBeNull());

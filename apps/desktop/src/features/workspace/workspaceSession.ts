@@ -3804,7 +3804,10 @@ export function useWorkspaceSession() {
   ): Promise<StoredProjectWrite> {
     const refusalCode = (error: unknown) => /^(?:Error: )?(PROJECT-ID-EXISTS|PROJECT-BASE-MOVED): /.exec(String(error))?.[1];
     let stale = false;
+    // DEL-02-05 REQ-028: no project write is sent while a solve runs. Checked directly before each dispatch,
+    // in the same turn, so a solve started while the write was prepared or the prompt was open stops it.
     try {
+      if (solveIsRunning()) return { outcome: "solve-running" };
       return { outcome: "written", envelope: await write(null) };
     } catch (error) {
       const code = refusalCode(error);
@@ -3813,7 +3816,10 @@ export function useWorkspaceSession() {
     }
     for (;;) {
       const existing = await findLocalProject(requestModel.project.id);
-      if (!existing) return { outcome: "written", envelope: await write(null) };
+      if (!existing) {
+        if (solveIsRunning()) return { outcome: "solve-running" };
+        return { outcome: "written", envelope: await write(null) };
+      }
       const choice = await new Promise<ReplaceProjectChoice>((resolve) => {
         const release = holdModal();
         // Captured before the workspace turns inert, which drops its focus.
@@ -3844,6 +3850,7 @@ export function useWorkspaceSession() {
       // the project while the prompt was open, the store refuses and the user is
       // asked again about the revision now stored.
       try {
+        if (solveIsRunning()) return { outcome: "solve-running" };
         return { outcome: "written", envelope: await write(existing.revision) };
       } catch (error) {
         if (refusalCode(error) !== "PROJECT-BASE-MOVED") throw error;
@@ -4090,6 +4097,11 @@ export function useWorkspaceSession() {
           confirmedRevision,
           ...namedArgument
         ));
+      if (written.outcome === "solve-running") {
+        setProjectMessage(PROJECT_SAVE_SOLVE_RUNNING);
+        setProjectOperation(copy ? "create_as_new_failed" : "create_failed");
+        return;
+      }
       if (written.outcome === "kept") {
         setProjectMessage(keptStoredProjectMessage(written.existing));
         setProjectOperation("create_kept_stored_project");
@@ -5319,6 +5331,11 @@ export function useWorkspaceSession() {
           expectedBase,
           ...namedArgument
         ));
+      if (written.outcome === "solve-running") {
+        setProjectMessage(PROJECT_SAVE_SOLVE_RUNNING);
+        setProjectOperation(copy ? "save_as_new_failed" : "save_failed");
+        return;
+      }
       if (written.outcome === "kept") {
         setProjectMessage(keptStoredProjectMessage(written.existing));
         setProjectOperation("save_kept_stored_project");

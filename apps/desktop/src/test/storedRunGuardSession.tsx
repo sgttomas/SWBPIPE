@@ -54,7 +54,7 @@ const coordinate: EditorBuilder<CoordinateInput> = {
 let sequence = 0;
 
 /** A write the fake store received: the command and what it carried. */
-export type StoreWrite = { command: string; held: StoredRunName | null; result: boolean; record: boolean; confirmed: string | null; projectId: string };
+export type StoreWrite = { command: string; held: StoredRunName | null; result: boolean; record: boolean; confirmed: string | null; projectId: string; base: string | null };
 
 export async function storedRunGuardSession(invokeMock: Mock) {
   const pair = nativeMechanicsReplayPair("sparse_interactive", { profile: "pressure" });
@@ -68,7 +68,14 @@ export async function storedRunGuardSession(invokeMock: Mock) {
   }, { jobIdPrefix: `unit-stored-run-guard:${++sequence}` });
   const writes: StoreWrite[] = [];
   /** What `find_local_project` answers (the Replace prompt's stored entry), and what the next write refuses. */
-  const store: { find: ((projectId: string) => Json | null) | null; refuse: ((write: StoreWrite) => string | null) | null; states: Json[]; readState: ((stateId: string) => Json) | null } = { find: null, refuse: null, states: [], readState: null };
+  const store: {
+    find: ((projectId: string) => Json | null | Promise<Json | null>) | null;
+    refuse: ((write: StoreWrite) => string | null) | null;
+    /** Changes the plain save's reply before it is returned (an unverifiable reply). */
+    mangle: ((reply: Json) => Json) | null;
+    states: Json[];
+    readState: ((stateId: string) => Json) | null;
+  } = { find: null, refuse: null, mangle: null, states: [], readState: null };
   let row = 0;
   const envelopeOf = (model: Json, result: Json, record: Json, modelHash: Json, message: string): LocalProjectEnvelope => ({
     summary: { ...REFUSED_OPEN.summary, project_id: model.project.id, project_name: model.project.name, message,
@@ -83,14 +90,15 @@ export async function storedRunGuardSession(invokeMock: Mock) {
   const write = (entry: StoreWrite) => {
     writes.push(entry);
     const refusal = store.refuse?.(entry);
-    if (refusal) throw new Error(refusal);
+    // As the product's command rejects: with the plain string (command_ingress.rs), not an Error.
+    if (refusal) throw refusal;
   };
   const fake = createNativePersistenceFake({
     heldBytes: transport.heldBytes,
     heldIntake: transport.heldIntake,
     save: ({ mode, request }) => {
       const model = request.model;
-      write({ command: `native:${mode}`, held: request.held_run ?? request.heldRun ?? null, result: true, record: true, confirmed: request.confirmed_revision ?? request.confirmedRevision ?? null, projectId: model.project.id });
+      write({ command: `native:${mode}`, held: request.held_run ?? request.heldRun ?? null, result: true, record: true, confirmed: request.confirmed_revision ?? request.confirmedRevision ?? null, projectId: model.project.id, base: request.expected_base ?? null });
       return envelopeOf(model, request.mechanics_result ?? request.mechanicsResult, request.analysis_run ?? request.analysisRun, request.model_hash ?? request.modelHash, "Saved current project model snapshot without external file copies.");
     }
   });
@@ -102,7 +110,7 @@ export async function storedRunGuardSession(invokeMock: Mock) {
       case "sync_native_shell_state": return null;
       case "check_model_library_refs": return [];
       case "load_preview_model": if (args === undefined) return structuredClone(pair.model); break;
-      case "find_local_project": return structuredClone(store.find?.(args.projectId) ?? null);
+      case "find_local_project": return structuredClone(await (store.find?.(args.projectId) ?? null));
       case "list_autosaves": return [];
       case "list_model_states": return structuredClone(store.states);
       case "read_model_state": return structuredClone(store.readState!(args.stateId));
@@ -117,11 +125,12 @@ export async function storedRunGuardSession(invokeMock: Mock) {
       }
       case "save_local_project": {
         const request = args.request;
-        write({ command, held: request.held_run ?? null, result: request.mechanics_result != null, record: request.analysis_run != null, confirmed: request.confirmed_revision ?? null, projectId: request.project_id });
-        return envelopeOf(request.model, request.mechanics_result, request.analysis_run, request.model_hash, "Saved current project model snapshot without external file copies.");
+        write({ command, held: request.held_run ?? null, result: request.mechanics_result != null, record: request.analysis_run != null, confirmed: request.confirmed_revision ?? null, projectId: request.project_id, base: request.expected_base ?? null });
+        const reply = envelopeOf(request.model, request.mechanics_result, request.analysis_run, request.model_hash, "Saved current project model snapshot without external file copies.");
+        return store.mangle ? store.mangle(reply) : reply;
       }
       case "create_local_project": {
-        write({ command, held: args.heldRun ?? null, result: args.mechanicsResult != null, record: args.analysisRun != null, confirmed: args.confirmedRevision ?? null, projectId: args.model.project.id });
+        write({ command, held: args.heldRun ?? null, result: args.mechanicsResult != null, record: args.analysisRun != null, confirmed: args.confirmedRevision ?? null, projectId: args.model.project.id, base: null });
         return envelopeOf(args.model, args.mechanicsResult, args.analysisRun, args.modelHash, "Created local SQLite project snapshot without external file copies.");
       }
       case NATIVE_SAVE_PROJECT_COMMAND: return fake.invoke(command, args);

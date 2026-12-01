@@ -68,7 +68,7 @@ describe("the stored run this session holds, by name", () => {
     h.store.refuse = (write) => !write.result && write.held === null ? `STORED-RUN-NOT-REPLACED: Not saved. Project \`${write.projectId}\` holds a stored run of this same model, and this save carries no result to put in its place.` : null;
     await h.save();
     expect(h.writes.at(-1)).toMatchObject({ command: "save_local_project", result: false, held: null });
-    expect(h.state().project.projectMessage).toMatch(/^Save failed: Error: STORED-RUN-NOT-REPLACED: /);
+    expect(h.state().project.projectMessage).toMatch(/^Save failed: STORED-RUN-NOT-REPLACED: /);
     // An edit and its undo: the model is the stored one again, and the name is sent (the store still refuses it).
     await h.edit();
     h.undo();

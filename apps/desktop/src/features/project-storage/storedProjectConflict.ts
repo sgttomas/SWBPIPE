@@ -29,7 +29,9 @@ export type WrittenProjectEnvelope = LocalProjectEnvelope & { readonly native?: 
 export type StoredProjectWrite =
   | { outcome: "written"; envelope: WrittenProjectEnvelope }
   | { outcome: "save-as-new"; model: PreviewModel }
-  | { outcome: "kept"; existing: LocalProjectIndexEntry };
+  | { outcome: "kept"; existing: LocalProjectIndexEntry }
+  // DEL-02-05 REQ-028: a solve ran when the write was to be sent, so nothing was sent.
+  | { outcome: "solve-running" };
 
 export function lastSavedText(updatedAtUnix: number): string {
   return new Date(updatedAtUnix * 1000).toLocaleString();
