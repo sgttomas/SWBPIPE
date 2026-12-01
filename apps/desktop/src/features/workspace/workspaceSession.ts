@@ -4639,7 +4639,8 @@ export function useWorkspaceSession() {
       const openedGeneration = projectSessionGenerationRef.current;
       const openedRevision = uiModelRevisionRef.current;
       // DEL-02-05 REQ-028: the stored run this open adopts is the one the session holds, by its stored source's name.
-      heldStoredRun.current = restoredRun?.source.kind === "saved_project_run" && restoredRun.source.record_sha256
+      // A restored run that could not be read is not adopted: its handle is released and the session holds no run.
+      heldStoredRun.current = !unreadRun && restoredRun?.source.kind === "saved_project_run" && restoredRun.source.record_sha256
         ? { projectId: opened.model.project.id, name: { result_sha256: restoredRun.source.result_sha256, record_sha256: restoredRun.source.record_sha256 }, revision: openedRevision } : null;
       const openedBasisSequence = ++savedBasisSequence.current;
       const observationOwner = { request, generation: openedGeneration, projectId: opened.model.project.id, basisSequence: openedBasisSequence };

@@ -1338,6 +1338,27 @@ fn a_pool_refusal_keeps_the_model_editable_and_the_store_untouched() {
     assert_eq!(registry.pool().reserved_total(), 0, "every lease ended");
 }
 
+/// The window's first read of a restored saved run (`restoredNativeResult`): the verdict with no model;
+/// a refusal as Tauri delivers it (the serialized `CommandError`).
+fn restored_verdict(registry: &SolveJobRegistry, handle: &str) -> Result<Value, String> {
+    crate::native_verdict::reserve(registry, &body(&json!({"jobId": handle})), &headers(Some(INGRESS_ARGS_JSON_V1)))
+        .and_then(|(raw, lease)| crate::native_verdict::run(registry.clone(), raw, lease))
+        .map(|text| serde_json::from_str(&text).unwrap())
+        .map_err(|error| serde_json::to_string(&error).unwrap())
+}
+
+/// Its second: S with no model and the historical standing read without one; its row count.
+fn restored_summary(registry: &SolveJobRegistry, handle: &str, findings: &Value) -> Result<u64, String> {
+    let args = json!({"jobId": handle, "modelJson": "null", "standing": {"eligible": false, "findings": findings, "withoutModel": true}});
+    crate::result_summary::reserve(registry, &body(&args), &headers(Some(INGRESS_ARGS_JSON_V1)))
+        .and_then(|(raw, lease)| crate::result_summary::run(registry.clone(), raw, lease))
+        .map(|bytes| {
+            let length = u64::from_le_bytes(bytes[8..16].try_into().unwrap()) as usize;
+            serde_json::from_slice::<Value>(&bytes[16..16 + length]).unwrap()["row_count"].as_u64().unwrap()
+        })
+        .map_err(|error| serde_json::to_string(&error).unwrap())
+}
+
 /// DEL-02-05 REQ-028, VER-005: a saved run restored at open whose read is then refused, because
 /// another holder took the pool between the restore and the reads (a lease taken here, as a
 /// running solve's worker grows its reservation: the reads' own memory admission, the one
@@ -1353,25 +1374,10 @@ fn a_pool_refusal_keeps_the_model_editable_and_the_store_untouched() {
 fn a_read_refused_after_the_restore_by_another_holder_leaves_the_store_untouched_and_a_later_open_reads() {
     use crate::memory_pool::PressureLevel;
     const GIB: u64 = 1 << 30;
-    fn verdict(registry: &SolveJobRegistry, handle: &str) -> Result<Value, String> {
-        crate::native_verdict::reserve(registry, &body(&json!({"jobId": handle})), &headers(Some(INGRESS_ARGS_JSON_V1)))
-            .and_then(|(raw, lease)| crate::native_verdict::run(registry.clone(), raw, lease))
-            .map(|text| serde_json::from_str(&text).unwrap())
-            .map_err(|error| serde_json::to_string(&error).unwrap())
-    }
-    fn summary(registry: &SolveJobRegistry, handle: &str, findings: &Value) -> Result<u64, String> {
-        let args = json!({"jobId": handle, "modelJson": "null", "standing": {"eligible": false, "findings": findings, "withoutModel": true}});
-        crate::result_summary::reserve(registry, &body(&args), &headers(Some(INGRESS_ARGS_JSON_V1)))
-            .and_then(|(raw, lease)| crate::result_summary::run(registry.clone(), raw, lease))
-            .map(|bytes| {
-                let length = u64::from_le_bytes(bytes[8..16].try_into().unwrap()) as usize;
-                serde_json::from_slice::<Value>(&bytes[16..16 + length]).unwrap()["row_count"].as_u64().unwrap()
-            })
-            .map_err(|error| serde_json::to_string(&error).unwrap())
-    }
     let host = ScriptedHost::with(Some(256 * GIB), Some(1024 * GIB), PressureLevel::Normal);
     let (registry, gate) = gated(&host);
     registry.configure_pool(192 * GIB, 64 * GIB, false).unwrap();
+    let (verdict, summary) = (restored_verdict, restored_summary);
     let dir = scratch("reopen-read-refused");
     let path = dir.join("store.sqlite");
     let (case, _recording) = stored_case(&registry, &gate, &path);
@@ -1411,6 +1417,95 @@ fn a_read_refused_after_the_restore_by_another_holder_leaves_the_store_untouched
     assert!(summary(&registry, &handle, &dispatch["standing"]["findings"]).unwrap() > 0, "the summary reads the stored rows");
     registry.dispose_all_results();
     assert!(store() == before, "the later open leaves the store as it was");
+    std::fs::remove_dir_all(&dir).unwrap();
+    assert_eq!(registry.pool().reserved_total(), 0, "every lease ended");
+}
+
+/// DEL-02-05 REQ-028, VER-005, route B for a stored run whose read failed at open: the window then holds
+/// no run (its handle released, no name kept: `workspaceSession.ts` sends none), and File > Save as New
+/// Local Project under the stored id, then Replace, is a create with the confirmed revision, no result and
+/// no name. The store refuses it and keeps the run: for the unchanged model as the same model's run
+/// (STORED-RUN-NOT-REPLACED), and after one edit as a run this session does not hold (STORED-RUN-NOT-HELD).
+/// The read is refused as in the test above (another holder takes the pool between the restore and the
+/// reads). Both stored run columns, the digest of the store's file and of its write-ahead log, and every
+/// row are compared with a copy taken before the open. The other end of the rule, last: the same
+/// Replace of the edited model that names the stored run (the name the restore reported) IS written,
+/// putting nothing in the run's place. That is why the window must name no run after a failed read: it
+/// released the run and does not hold it.
+#[test]
+fn a_run_whose_read_failed_at_open_is_kept_by_the_store_at_save_as_new_then_replace() {
+    use crate::memory_pool::PressureLevel;
+    use crate::stored_run_guard::{STORED_RUN_NOT_HELD, STORED_RUN_NOT_REPLACED};
+    const GIB: u64 = 1 << 30;
+    let host = ScriptedHost::with(Some(256 * GIB), Some(1024 * GIB), PressureLevel::Normal);
+    let (registry, gate) = gated(&host);
+    registry.configure_pool(192 * GIB, 64 * GIB, false).unwrap();
+    let dir = scratch("reopen-read-refused-save-as-new");
+    let path = dir.join("store.sqlite");
+    let (case, _recording) = stored_case(&registry, &gate, &path);
+    let model = case.model().clone();
+    let project_id = model["project"]["id"].as_str().unwrap().to_string();
+    let wal = dir.join("store.sqlite-wal");
+    let columns = || -> (String, String) {
+        Connection::open(&path).unwrap().query_row("SELECT mechanics_result_json, analysis_run_json FROM local_projects WHERE project_id = ?1", [&project_id], |row| Ok((row.get(0)?, row.get(1)?))).unwrap()
+    };
+    let store = || (columns(), file_digest(&path), std::fs::read(&wal).ok().filter(|log| !log.is_empty()).map(|log| hex(&sha256_in_place(&log))), store_content(&path));
+    let before = store();
+    assert!(before.0 .0 != "null" && before.0 .1 != "null", "the project stores a result and a record");
+
+    // The open restores the run; its read is refused; the window releases the handle.
+    let opened = native_open(&registry, &path, Some(&project_id)).unwrap();
+    assert_eq!(opened["stored_run"]["state"], "restored", "{}", opened["stored_run"]);
+    let handle = opened["stored_run"]["handle"].as_str().unwrap().to_string();
+    registry.configure_pool(4 * GIB, 4 * GIB, false).unwrap();
+    let other = registry.acquire_result_parse(4 * GIB - registry.pool().reserved_total() - 1024).unwrap();
+    let refused = restored_verdict(&registry, &handle).unwrap_err();
+    assert!(refused.contains("\"code\":\"RESOURCE_UNAVAILABLE\""), "{refused}");
+    assert!(registry.dispose_result(&handle).unwrap().released);
+    drop(other);
+    registry.configure_pool(192 * GIB, 64 * GIB, false).unwrap();
+
+    // Save as New Local Project under the stored id, then Replace: a create with the confirmed revision,
+    // no result and no name, of the unchanged model and of the model after one edit.
+    let revision = || {
+        let (connection, _) = crate::open_project_store(&path).unwrap();
+        let entry = crate::stored_project_entry(&connection, &project_id).unwrap().unwrap();
+        crate::stored_revision(&connection, &entry).unwrap()
+    };
+    let write = |model: &Value, confirmed: Option<String>, held: Option<&crate::stored_run_guard::StoredRunName>| {
+        crate::create_project_in_store_within(path.clone(), model.clone(), None, None, None, None, None, None, None, confirmed, held, &crate::stored_read::UnmeteredReadMemory)
+    };
+    let create = |model: &Value, confirmed: Option<String>| write(model, confirmed, None).map(|_| ()).unwrap_err();
+    let asked = create(&model, None);
+    assert!(asked.starts_with("PROJECT-ID-EXISTS: "), "the Replace prompt opens first: {asked}");
+    let unchanged = create(&model, Some(revision()));
+    assert!(unchanged.starts_with(&format!("{STORED_RUN_NOT_REPLACED}: Not saved. Project `{project_id}` holds a stored run of this same model, and this save carries no result")), "{unchanged}");
+    assert!(store() == before, "unchanged model: the stored run and the store are as they were");
+    let mut edited = model.clone();
+    edited["project"]["name"] = json!("Invented project, edited");
+    let edited_refusal = create(&edited, Some(revision()));
+    assert!(edited_refusal.starts_with(&format!("{STORED_RUN_NOT_HELD}: Not saved. Project `{project_id}` holds a stored run that is not the run this session holds, and this save carries no result")), "{edited_refusal}");
+    assert!(store() == before, "after an edit: the stored run and the store are as they were");
+
+    // The same project opened again reads its run.
+    let again = native_open(&registry, &path, Some(&project_id)).unwrap();
+    assert_eq!(again["stored_run"]["state"], "restored");
+    let handle = again["stored_run"]["handle"].as_str().unwrap().to_string();
+    let dispatch = restored_verdict(&registry, &handle).unwrap();
+    assert!(restored_summary(&registry, &handle, &dispatch["standing"]["findings"]).unwrap() > 0);
+    registry.dispose_all_results();
+    assert!(store() == before, "the later open leaves the store as it was");
+
+    // The other end: the edited model's Replace naming the stored run (the restore's name for it) is
+    // written, and the run is replaced with nothing. A window that kept the name after a failed read
+    // would send exactly this.
+    let source = &opened["stored_run"]["source"];
+    let name = crate::stored_run_guard::StoredRunName {
+        result_sha256: source["result_sha256"].as_str().unwrap().to_string(),
+        record_sha256: source["record_sha256"].as_str().unwrap().to_string(),
+    };
+    write(&edited, Some(revision()), Some(&name)).unwrap();
+    assert_eq!(columns(), ("null".to_string(), "null".to_string()), "named: nothing is put where the run was");
     std::fs::remove_dir_all(&dir).unwrap();
     assert_eq!(registry.pool().reserved_total(), 0, "every lease ended");
 }
