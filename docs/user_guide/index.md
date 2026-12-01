@@ -737,8 +737,10 @@ open or released support carries zero. A sliding force is accepted as the law's
 within the larger of one part in a billion of the largest load, reaction or
 friction capacity in the case and one hundredth of the support's own capacity,
 whatever the model's conditioning: that allowance exists to refuse a grossly wrong
-force and is far looser than the solve's own agreement, which on a well-conditioned
-model is about 1e-14 of the capacity and beside a stiff 5 mm fitting was 4.6e-5. On the pressure-free route a support
+force and is looser than the solve's own agreement, which on a well-conditioned
+model is about 1e-14 of the capacity and grows beside a stiff part: on the arrangements
+tried it reached about 1.6e-4 beside a fitting 5 mm long and about 2e-3 beside one
+2 mm long, the shortest the engine solved. On the pressure-free route a support
 whose own record also rigidly holds a direction that a spring or hanger acts on
 publishes none of its rows, its reaction included, and a warning names it: read
 its load on the exact route, or enter that rigid restraint as a record of its

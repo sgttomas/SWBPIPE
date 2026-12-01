@@ -962,8 +962,8 @@ fn a_stop_that_holds_is_never_published_open_with_its_remainder_dropped() {
 /// with the gap open (the head before this repair published exactly that on the exact route,
 /// sparse mode, at the review's load, 55 530.41 N along -X, dropping 0.47 N), and a refusal,
 /// where the free and the held solves disagree within their own rounding near the tie, is
-/// the walk's cycle, never a published wrong state. Measured on this host, refusals fall at
-/// isolated loads within about 1 N beyond the tie in sparse mode, none in dense mode.
+/// the walk's cycle, never a published wrong state. Measured on this host from 36 starts, refusals
+/// fall at isolated loads within about 1.6 N beyond the tie in sparse mode and about 1.1 N in dense mode.
 #[test]
 fn beside_a_stiff_part_a_held_position_is_never_published_with_the_stop_open() {
     for exact in [false, true] {
