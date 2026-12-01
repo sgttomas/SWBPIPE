@@ -26,6 +26,8 @@
 //! - free groups that independent reviews brought (two opposite open gaps; a shoe of
 //!   0.002 N beside an open gap): each open member carries exact zero and the slider -mu N;
 //! - a lone shoe beside a stiff stub publishes as main does, its rows bit for bit.
+//! - a grouped shoe on a normal derived beside a stiff stub settles, its acting force within
+//!   a tenth of the sliding-force check's tolerance (DEL-04-04, Convergence).
 //!
 //! The expected values are statics of the model, or the first review's independent
 //! derivation (its `rigid-normal.py`), stated beside each.
@@ -709,4 +711,86 @@ fn the_shares_warning_names_its_case_node_and_holders_never_a_combination() {
             }
         }
     }
+}
+
+/// The grouped stiff-neighbour family (DEL-04-04, Convergence): a sliding shoe in a group
+/// whose normal is derived from a rest beside a stiff stub. A pipe 10 m along X from the
+/// anchor at node A to node S; a stub from S to node T leaning along (1, 0.2, 0); at S a
+/// one-way rest on UY, a friction shoe (coefficient 0.3) on UX whose normal is derived
+/// from the rest, and a gap on UX open by 10 m, so the shoe is in a group. The load -F
+/// along Y at T makes the normal, and 0.6 F along X at S makes the shoe slide (its
+/// capacity is at most 0.3 F's share at the rest). Five arrangements (pipe; stub section
+/// and length; F): 120 x 10 mm with a near-solid stub (OD 0.5 m, wall 0.249 m) 0.01 m long
+/// at 1 N and at 100 kN, and 1 m long at 1 kN; 120 x 10 mm with a stub of its own section
+/// 1 m long at 1 kN; 600 x 20 mm with a near-solid stub (OD 1.5 m, wall 0.747 m) 0.01 m
+/// long at 1 MN; each on both routes and in both modes, twenty solves.
+///
+/// Each settles with the shoe sliding and the gap inactive with exact zero. The force
+/// acting on the shoe is taken by statics, not from the solver (the anchor alone carries X
+/// beside the shoe and the open gap: minus the anchor's Fx, minus the load along X), and
+/// agrees with the coefficient times the published derived normal within a tenth of
+/// [`SLIDING_FORCE_CAPACITY_FRACTION`] of that capacity, which is never more than a tenth
+/// of the check's tolerance (the larger of the case tolerance and that fraction of the
+/// capacity). The failure message gives the largest relative difference of the family.
+#[test]
+fn a_grouped_shoe_on_a_normal_derived_beside_a_stiff_stub_settles_within_a_tenth_of_the_tolerance() {
+    use open_pipe_stress_nonlinear_integration::SLIDING_FORCE_CAPACITY_FRACTION;
+    let family: [(f64, f64, f64, f64, f64, f64, &str); 5] = [
+        (0.12, 0.01, 0.5, 0.249, 0.01, 1.0, "120 mm, near-solid stub 0.01 m, 1 N"),
+        (0.12, 0.01, 0.5, 0.249, 0.01, 1.0e5, "120 mm, near-solid stub 0.01 m, 100 kN"),
+        (0.12, 0.01, 0.5, 0.249, 1.0, 1.0e3, "120 mm, near-solid stub 1 m, 1 kN"),
+        (0.12, 0.01, 0.12, 0.01, 1.0, 1.0e3, "120 mm, own-section stub 1 m, 1 kN"),
+        (0.6, 0.02, 1.5, 0.747, 0.01, 1.0e6, "600 mm, near-solid stub 0.01 m, 1 MN"),
+    ];
+    let lean = (1.0_f64 + 0.04).sqrt();
+    let bound = 0.1 * SLIDING_FORCE_CAPACITY_FRACTION;
+    let mut largest = (0.0_f64, String::new());
+    for (pipe_od, pipe_wall, stub_od, stub_wall, stub_length, load, name) in family {
+        let tangential = 0.6 * load;
+        let section = |od: f64, wall: f64| json!({"outside_diameter": q(od, "m"), "wall_thickness": q(wall, "m")});
+        let node = |id: &str, x: f64, y: f64| json!({"id": id, "position": {"x": x, "y": y, "z": 0.0}, "provenance": PROV});
+        let load_at = |id: &str, at: &str, direction: &str, value: f64| json!({"id": id, "category": "concentrated_force",
+            "target": {"type": "node", "node": at}, "direction": direction, "magnitude": q(value, "N"), "dimension": "force", "provenance": PROV});
+        let doc = json!({"model": {"schema_version": MODEL_SCHEMA_VERSION, "document_kind": "openpipestress.product_preview.model",
+            "project": {"id": "project:shared-dof-soundness", "units": {"length": "m", "force": "N", "angle": "rad", "pressure": "Pa", "stress": "Pa", "temperature": "degC"}},
+            "analysis_status": {"mechanics": "ready_for_preview_diagnostics", "rule_check": "not_performed_user_rule_inputs_missing", "professional_acceptance": "not_provided"},
+            "nodes": [node("node:A", 0.0, 0.0), node("node:S", 10.0, 0.0), node("node:T", 10.0 + stub_length / lean, 0.2 * stub_length / lean)],
+            "pipe_segments": [
+                {"id": "pipe:AS", "from": "node:A", "to": "node:S", "section": section(pipe_od, pipe_wall), "material": "material:m", "y_reference": {"x": 0.0, "y": 1.0, "z": 0.0}, "provenance": PROV},
+                {"id": "pipe:ST", "from": "node:S", "to": "node:T", "section": section(stub_od, stub_wall), "material": "material:m", "y_reference": {"x": 0.0, "y": 0.0, "z": 1.0}, "provenance": PROV}],
+            "materials": [{"id": "material:m", "elastic_modulus": q(2.0e11, "Pa"), "shear_modulus": q(8.0e10, "Pa"), "provenance": PROV}],
+            "supports": [
+                {"id": "support:anchor", "node": "node:A", "family": "anchor", "restraints": ["UX", "UY", "UZ", "RX", "RY", "RZ"], "provenance": PROV},
+                {"id": "support:rest", "node": "node:S", "family": "nonlinear", "restraints": [], "provenance": PROV,
+                 "nonlinear": {"behavior": "one_way", "dof": "UY", "initial_state": "active", "active_when": "positive_reaction"}},
+                {"id": "support:shoe", "node": "node:S", "family": "nonlinear", "restraints": [], "provenance": PROV,
+                 "nonlinear": {"behavior": "friction", "dof": "UX", "initial_state": "sliding", "friction_coefficient": q(0.3, "1"),
+                    "normal_reaction_source": {"support_ref": "support:rest", "dof": "UY"}}},
+                {"id": "support:gap", "node": "node:S", "family": "nonlinear", "restraints": [], "provenance": PROV,
+                 "nonlinear": {"behavior": "gap", "dof": "UX", "initial_state": "inactive", "closes_when": "positive_displacement", "gap": q(10.0, "m")}}],
+            "components": [],
+            "load_cases": [{"id": CASE, "primitive_loads": [load_at("load:down", "node:T", "global_y", -load), load_at("load:along", "node:S", "global_x", tangential)], "provenance": PROV}],
+            "combinations": []}, "materials": []});
+        for (route, doc) in [("pressure-free", doc.clone()), ("exact", on_the_exact_route(doc))] {
+            for mode in MODES {
+                let at = format!("{name}, {route}, {mode:?}");
+                let envelope = solve(&doc, mode);
+                solved(&envelope, &at);
+                assert_eq!(state(&envelope, "shoe"), "sliding", "{at}");
+                assert_eq!(state(&envelope, "gap"), "inactive", "{at}");
+                assert_eq!(force(&envelope, "gap"), 0.0, "{at}");
+                let anchor_fx: Vec<f64> = envelope["results"].as_array().unwrap().iter()
+                    .filter(|r| r["kind"] == "support_reaction_component_v2" && r["entity_ref"] == "support:anchor" && r["metadata"]["component"] == "Fx" && r["basis_ref"]["ref_id"] == CASE)
+                    .map(|r| r["value"].as_f64().unwrap()).collect();
+                assert_eq!(anchor_fx.len(), 1, "{at}: the anchor's Fx");
+                let acting = -anchor_fx[0] - tangential;
+                let capacity = 0.3 * row(&envelope, "nonlinear_support_friction_normal_reaction_derived", "support:shoe");
+                let relative = (acting.abs() - capacity).abs() / capacity;
+                if relative > largest.0 {
+                    largest = (relative, at.clone());
+                }
+            }
+        }
+    }
+    assert!(largest.0 < bound, "the largest relative difference of the family is {:e} ({}), not below a tenth of the hundredth, {bound:e}", largest.0, largest.1);
 }

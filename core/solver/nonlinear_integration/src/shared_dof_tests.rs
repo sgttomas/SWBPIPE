@@ -557,3 +557,90 @@ fn a_group_its_law_does_not_accept_at_publication_is_not_published() {
         }
     }
 }
+
+/// The sliding-force check's two amounts at their edges (DEL-04-04, Convergence). The
+/// group is a 1 mm gap and a friction support on one DOF, on the free piece beyond the
+/// seat, where the friction slides against +UY and the law's force is -cap. Each part is
+/// shown alone: where the hundredth of the capacity is the larger amount it alone
+/// admits a difference just inside it and refuses one just outside; where the case
+/// tolerance is the larger amount (a capacity so small its hundredth is below it), the
+/// same on the case tolerance. A member that does not slide carries no applied force,
+/// within the case tolerance only.
+#[test]
+fn a_sliding_force_is_the_laws_within_the_larger_of_the_case_tolerance_and_the_hundredth() {
+    use crate::shared_dof::{case_force_scale, sliding_forces_applied, Law, Piece, CASE_TOLERANCE_PART, SLIDING_FORCE_CAPACITY_FRACTION};
+    use std::collections::BTreeMap;
+    let supports = vec![
+        NonlinearSupport::gap("g+", 1, FrameDof::Uy, 0.001, GapDirection::PositiveDisplacement).unwrap(),
+        NonlinearSupport::friction("f", 1, FrameDof::Uy, 0.3).unwrap(),
+    ];
+    let members = [0, 1];
+    let sliding = Piece::Free(0.0, f64::INFINITY);
+    let applied = |id: &str, force: f64| vec![AppliedSlidingFrictionForce { support_id: id.to_string(), global_dof: UY, force }];
+    let judged = |cap: f64, case_tolerance: f64, forces: &[AppliedSlidingFrictionForce]| {
+        let capacity = BTreeMap::from([(1, (cap, true))]);
+        let law = Law { supports: &supports, ground_motion: &[], members: &members, capacity: &capacity };
+        sliding_forces_applied(&law, sliding, UY, forces, case_tolerance)
+    };
+    let (inside, outside) = (1.0 - 1.0e-9, 1.0 + 1.0e-9);
+
+    // The hundredth governs: the case's scale is the capacity itself, the smallest it can be.
+    let cap = 1024.0;
+    let case_tolerance = CASE_TOLERANCE_PART * case_force_scale(&[0.0; 12], &[0.0; 12], &[], [(UY, cap)]);
+    assert_eq!(case_tolerance, CASE_TOLERANCE_PART * cap);
+    let hundredth = SLIDING_FORCE_CAPACITY_FRACTION * cap;
+    assert!(judged(cap, case_tolerance, &applied("f", -cap)), "the law's own force");
+    for sign in [1.0, -1.0] {
+        assert!(judged(cap, case_tolerance, &applied("f", -cap + sign * inside * hundredth)), "just inside the hundredth ({sign})");
+        assert!(!judged(cap, case_tolerance, &applied("f", -cap + sign * outside * hundredth)), "just outside the hundredth ({sign})");
+        assert!(!judged(cap, 0.0, &applied("f", -cap + sign * outside * hundredth)), "the hundredth alone ({sign})");
+        assert!(!judged(cap, case_tolerance, &applied("f", -cap + sign * outside * case_tolerance.max(hundredth))), "outside both ({sign})");
+    }
+    // ...and half the hundredth, which it admits, is far beyond the case tolerance alone.
+    assert!(judged(cap, case_tolerance, &applied("f", -cap + 0.5 * hundredth)));
+    assert!(0.5 * hundredth > 1.0e6 * case_tolerance);
+
+    // The case tolerance governs: a capacity so small that its hundredth is below it.
+    let scale = 1000.0;
+    let case_tolerance = CASE_TOLERANCE_PART * scale;
+    let cap = 1.0e-6;
+    assert!(SLIDING_FORCE_CAPACITY_FRACTION * cap < case_tolerance);
+    for sign in [1.0, -1.0] {
+        assert!(judged(cap, case_tolerance, &applied("f", -cap + sign * inside * case_tolerance)), "just inside the case tolerance ({sign})");
+        assert!(!judged(cap, case_tolerance, &applied("f", -cap + sign * outside * case_tolerance)), "just outside the case tolerance ({sign})");
+        assert!(!judged(cap, 0.0, &applied("f", -cap + sign * inside * case_tolerance)), "the hundredth alone refuses it ({sign})");
+    }
+
+    // A member that does not slide: within the case tolerance, never the friction's hundredth.
+    let cap = 1024.0;
+    let case_tolerance = CASE_TOLERANCE_PART * cap;
+    let both = |gap_force: f64| {
+        let mut forces = applied("f", -cap);
+        forces.extend(applied("g+", gap_force));
+        forces
+    };
+    assert!(judged(cap, case_tolerance, &both(inside * case_tolerance)));
+    assert!(!judged(cap, case_tolerance, &both(outside * case_tolerance)));
+    assert!(!judged(cap, case_tolerance, &both(0.5 * SLIDING_FORCE_CAPACITY_FRACTION * cap)));
+}
+
+/// The case's force scale (DEL-04-04, Convergence) is the largest magnitude among the
+/// translational nodal loads, the reactions on restrained rows and the groups'
+/// capacities: a moment, a reaction on a free row and a capacity on a rotational DOF are
+/// not read, whatever their size.
+#[test]
+fn the_case_force_scale_reads_translational_loads_restrained_reactions_and_capacities() {
+    use crate::shared_dof::case_force_scale;
+    let mut force = vec![0.0; 12];
+    force[UY] = -40.0;
+    force[9] = 1.0e9; // RX at the tip, a moment
+    let mut reactions = vec![0.0; 12];
+    reactions[0] = 70.0; // UX at the base, restrained
+    reactions[4] = 1.0e9; // RY at the base, restrained but rotational
+    reactions[UZ] = 1.0e9; // UZ at the tip, not restrained
+    let restrained = [0, 1, 2, 3, 4, 5];
+    assert_eq!(case_force_scale(&force, &reactions, &restrained, [(UY, 55.0), (10, 1.0e9)]), 70.0);
+    assert_eq!(case_force_scale(&force, &reactions, &restrained, [(UY, 90.0)]), 90.0);
+    assert_eq!(case_force_scale(&force, &[0.0; 12], &[], []), 40.0);
+    assert_eq!(case_force_scale(&[0.0; 12], &[0.0; 12], &[], []), 0.0);
+}

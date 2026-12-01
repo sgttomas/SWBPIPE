@@ -24,7 +24,7 @@ mod s11k_tests;
 mod shared_dof_tests;
 pub mod structural_adapter;
 mod shared_dof;
-pub use shared_dof::{SharedDofPublication, SharedDofShare};
+pub use shared_dof::{SharedDofPublication, SharedDofShare, SLIDING_FORCE_CAPACITY_FRACTION};
 use open_pipe_stress_frame_kernel::load_ledger::AssembledForce;
 use open_pipe_stress_frame_kernel::structural::{
     assemble_sparse_stiffness, reduce_sparse_system_with_prescribed_displacements_binary64,
@@ -1707,6 +1707,7 @@ fn group_advance(
     let lone_changed = !active_set.changed_supports.is_empty();
     let mut proposals = Vec::with_capacity(groups.len());
     let mut all_accepted = true;
+    let case_tolerance = shared_dof::case_tolerance(&input.force, &solved.reactions, &ctx.boundary.dofs, groups.iter().zip(&evaluations).map(|(group, evaluation)| (group.dof, &evaluation.capacity)));
     for (group, evaluation) in groups.iter().zip(&evaluations) {
         let law = shared_dof::Law { supports: &input.nonlinear_supports, ground_motion: &input.ground_motion, members: &group.members, capacity: &evaluation.capacity };
         let (u, total) = (displacements[group.dof], solved.reactions[group.dof]);
@@ -1716,7 +1717,7 @@ fn group_advance(
         // start of the pass (a derived normal's source may change in it), and the next
         // pass applies the force the state implies (DEL-04-04, own force).
         let accepted = shared_dof::accepts(&law, group.piece, u, total);
-        let forces_lawful = shared_dof::sliding_forces_applied(&law, group.piece, group.dof, &solved.applied_forces);
+        let forces_lawful = shared_dof::sliding_forces_applied(&law, group.piece, group.dof, &solved.applied_forces, case_tolerance);
         let (piece, entry) = if accepted { (group.piece, group.entry) } else { shared_dof::next_piece(&law, group.piece, group.entry, u, total, paths) };
         // The separation test's "absent" transition: back to the start every pass.
         #[cfg(test)]
@@ -1862,11 +1863,12 @@ fn recheck_groups(
     }
     let (evaluations, source_own) = evaluate_groups(input, &solve.final_states, &groups, &solve.reactions, &last.applied_sliding_friction_forces, friction_normals, derived_friction_normals);
     let mut holds = evaluations.len() == solve.shared_dof.len();
+    let case_tolerance = shared_dof::case_tolerance(&input.force, &solve.reactions, &last.active_restrained_dofs, groups.iter().zip(&evaluations).map(|(group, evaluation)| (group.dof, &evaluation.capacity)));
     for ((group, evaluation), published) in groups.iter().zip(&evaluations).zip(&solve.shared_dof) {
         let law = shared_dof::Law { supports: &input.nonlinear_supports, ground_motion: &input.ground_motion, members: &group.members, capacity: &evaluation.capacity };
         holds &= law.pieces().contains(&group.piece)
             && shared_dof::accepts(&law, group.piece, solve.displacements[group.dof], solve.reactions[group.dof])
-            && shared_dof::sliding_forces_applied(&law, group.piece, group.dof, &last.applied_sliding_friction_forces)
+            && shared_dof::sliding_forces_applied(&law, group.piece, group.dof, &last.applied_sliding_friction_forces, case_tolerance)
             && evaluation.publication == *published
             && evaluation.publication.shares.iter().all(|share| {
                 solve.final_states.iter().find(|record| record.support_id == share.support_id).is_some_and(|record| record.state == share.state)

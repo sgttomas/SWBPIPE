@@ -54,7 +54,7 @@
 //! path clauses.
 
 use crate::{exact_gap_closing_position, gap_sense, ground_offset, AppliedSlidingFrictionForce};
-use open_pipe_stress_frame_kernel::node_dof_index;
+use open_pipe_stress_frame_kernel::{node_dof_index, FrameDof, DOF_PER_NODE};
 use open_pipe_stress_nonlinear_supports::{
     ActivationSense, ActiveSetState, GapDirection, NonlinearSupport, NonlinearSupportBehavior,
     SupportStateRecord,
@@ -435,20 +435,57 @@ pub(crate) fn slip_sense(support: &NonlinearSupport, ground_motion: &[(String, f
     }
 }
 
+/// The case tolerance's part of the case's force scale: one part in 10^9 (DEL-04-04,
+/// Convergence). Below it a friction force is not distinguishable from nothing on the
+/// case's scale.
+pub(crate) const CASE_TOLERANCE_PART: f64 = 1e-9;
+
+/// The part of a sliding friction support's capacity mu*N within which the force the
+/// solve applied is the law's (DEL-04-04, Convergence): one hundredth. With a normal
+/// derived from another support, the applied force and mu times the recovered normal
+/// differ by the solve's own rounding of a reaction recovered at a stiff junction, a
+/// difference that does not depend on the load and grows with the junction's stiffness
+/// ratio; DEL-04-04 states the figures surveyed and why one hundredth lies far inside
+/// what a friction coefficient is known to. The one definition: the check, its edge
+/// tests and the family test read it from here.
+pub const SLIDING_FORCE_CAPACITY_FRACTION: f64 = 1e-2;
+
+/// The case's force scale (DEL-04-04, Convergence): the largest magnitude among the
+/// case's nodal loads, its restrained rows' reactions and its groups' capacities,
+/// translational, in newtons. `capacities` pairs each group's DOF with a capacity of
+/// one of its members; a rotational DOF's entries are not read.
+pub(crate) fn case_force_scale(force: &[f64], reactions: &[f64], restrained: &[usize], capacities: impl IntoIterator<Item = (usize, f64)>) -> f64 {
+    let translational = |dof: usize| [FrameDof::Ux, FrameDof::Uy, FrameDof::Uz].iter().any(|d| d.local_index() == dof % DOF_PER_NODE);
+    let loads = force.iter().enumerate().filter(|(dof, _)| translational(*dof)).map(|(_, f)| f.abs());
+    let held = restrained.iter().filter(|dof| translational(**dof)).filter_map(|dof| reactions.get(*dof)).map(|r| r.abs());
+    let caps = capacities.into_iter().filter(|(dof, _)| translational(*dof)).map(|(_, c)| c.abs());
+    loads.chain(held).chain(caps).fold(0.0, f64::max)
+}
+
 /// The sliding forces the solve applied at the group's DOF are the law's own (DEL-04-04,
 /// own force): each friction member that slides on `piece` carries mu*N against its
-/// slip, and no other member carries an applied force. The law's capacity is this
-/// pass's (the normal the solve formed); a pass that applied something else (a first
-/// pass that could not yet form a derived normal's force, or one whose force was formed
-/// from a source's record that the pass then changed) is not the law's state: it does
-/// not converge, and it is not published. It says nothing against the piece.
-pub(crate) fn sliding_forces_applied(law: &Law<'_>, piece: Piece, global_dof: usize, applied: &[AppliedSlidingFrictionForce]) -> bool {
+/// slip, within the larger of `case_tolerance` (the case tolerance,
+/// [`CASE_TOLERANCE_PART`] of [`case_force_scale`]) and
+/// [`SLIDING_FORCE_CAPACITY_FRACTION`] of its capacity; every other member carries no
+/// applied force, within the case tolerance. The law's capacity is this pass's (the
+/// normal the solve formed); a pass that applied something else (a first pass that
+/// could not yet form a derived normal's force, or one whose force was formed from a
+/// source's record that the pass then changed) is not the law's state: it does not
+/// converge, and it is not published. It says nothing against the piece.
+pub(crate) fn sliding_forces_applied(law: &Law<'_>, piece: Piece, global_dof: usize, applied: &[AppliedSlidingFrictionForce], case_tolerance: f64) -> bool {
     law.members.iter().all(|&i| {
         let support = law.member(i);
         let got = applied.iter().find(|a| a.support_id == support.support_id && a.global_dof == global_dof).map_or(0.0, |a| a.force);
         let want = if is_friction(support) && law.bears(i) { -law.cap(i) * slip_sense(support, law.ground_motion, piece) } else { 0.0 };
-        (got - want).abs() <= 1e-9 * want.abs().max(1.0)
+        (got - want).abs() <= case_tolerance.max(SLIDING_FORCE_CAPACITY_FRACTION * want.abs())
     })
+}
+
+/// The case tolerance of one pass (DEL-04-04, Convergence): [`CASE_TOLERANCE_PART`] of
+/// the case's force scale, whose capacities are every group's members' for this pass.
+pub(crate) fn case_tolerance<'a>(force: &[f64], reactions: &[f64], restrained: &[usize], groups: impl IntoIterator<Item = (usize, &'a BTreeMap<usize, (f64, bool)>)>) -> f64 {
+    let capacities = groups.into_iter().flat_map(|(dof, capacity)| capacity.values().map(move |(c, _)| (dof, *c)));
+    CASE_TOLERANCE_PART * case_force_scale(force, reactions, restrained, capacities)
 }
 
 /// The law's own test of a solved piece.

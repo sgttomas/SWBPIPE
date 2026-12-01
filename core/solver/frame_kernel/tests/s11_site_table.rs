@@ -320,6 +320,7 @@ const TABLE: &[(&str, &str, usize, &str)] = &[
     // a handful of terms, in binary64 as the sliding forces it adds (add_applied_forces).
     ("nonlinear_integration/shared_dof.rs", "held_range", 2, "allow-listed (DEL-04-04 groups): the held piece's range, the members' capacities mu*N and the sliding members' forces at one DOF"),
     ("nonlinear_integration/shared_dof.rs", "write_back", 4, "allow-listed (DEL-04-04 groups): the allocation of the DOF's reaction among its members, the sliding forces, the seated capacity and the other holders' range bounds at one DOF"),
+    ("nonlinear_integration/shared_dof.rs", "case_force_scale", 1, "exempt (DEL-04-04 groups): max fold of the case's force scale, the largest magnitude among its translational nodal loads, restrained rows' reactions and group capacities; forms no force"),
     // ---- SP
     ("SP/lib.rs", "transform_global_displacements_to_local", 1, "exempt: formed transform (section 2.2 declared formation)"),
     ("SP/lib.rs", "transform_local_element_vector_to_global", 1, "exempt: formed transform (section 2.2 declared formation)"),
