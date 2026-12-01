@@ -613,7 +613,8 @@
 
   async function exportResult(label) {
     // Times only, in the page's own clock from the moment the Exports page is asked for; each
-    // line is sent without waiting for it, so the step it times is not delayed by it.
+    // line is sent without waiting for it, so the step it times is not delayed by it, unless the
+    // send throws at once (`call` is not async, and `log` catches only a rejected promise).
     const asked = performance.now();
     const timed = (what) => { void log(`${label} export timing: ${what} at ${Math.round(performance.now() - asked)} ms after the Exports page was asked for`); };
     await showSection("exports");

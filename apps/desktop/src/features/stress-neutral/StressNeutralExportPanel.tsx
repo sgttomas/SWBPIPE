@@ -109,9 +109,11 @@ export function StressNeutralExportPanel({
     // At its completion the pass is refused unless what it checked is still what this function
     // was made for: the bound objects' live binding (their checked JSON text) and their content
     // beyond that text (the places of their negative zeros, or still not plain). A pass reads
-    // each source row through one reader, so an edit made while it runs, with no render, is
-    // caught here; this refuses every such edit, also one the pass itself would have admitted
-    // (an already-read row given another finite value), where 7c0f022be0 waited for the click.
+    // each source row through one reader, so an edit to that content made while it runs, with no
+    // render, is caught here and refused, also one the pass itself would have admitted (an
+    // already-read row given another finite value), where 7c0f022be0 waited for the click. Not
+    // caught: an edit made and undone while the pass runs, and an edit between data the walk
+    // refuses at both ends (not plain before and after), whose negative zeros are not compared.
     const live = binding ? liveStressBinding(binding[0], binding[1], binding[2]) : null;
     const zeros = live === null ? null : plainDataNegativeZeros([binding![0], binding![1], binding![2]]);
     const unchanged = live !== null && live === currentFingerprint
