@@ -612,24 +612,36 @@
   }
 
   async function exportResult(label) {
+    // Times only, in the page's own clock from the moment the Exports page is asked for; each
+    // line is sent without waiting for it, so the step it times is not delayed by it.
+    const asked = performance.now();
+    const timed = (what) => { void log(`${label} export timing: ${what} at ${Math.round(performance.now() - asked)} ms after the Exports page was asked for`); };
     await showSection("exports");
     const available = await waitFor("result export panel", () => byTestId("result-export-link") ? "available" : byTestId("result-export-empty") ? "empty" : null, 30000);
+    timed(available === "empty" ? "panel first seen as the empty line" : "panel first seen as the link");
     if (available === "empty") {
       // The packet is assembled asynchronously after a solve: the demo's took
       // 8.5 s on a loaded Mac, so a fixed 2 s sample missed it. A result the
       // product does not offer (the milestone) still reads as not offered.
       const offered = await waitFor("result export packet", () => byTestId("result-export-link"), 30000).catch(() => null);
-      if (!offered) return { label, available: false, reason: text("result-export-empty") };
+      if (!offered) {
+        timed("the wait for the link gave up");
+        return { label, available: false, reason: text("result-export-empty") };
+      }
     }
+    timed("link seen");
     const intentId = "result-export-link-local-private-intent";
     if (byTestId(intentId) && !byTestId(intentId).checked) {
       click(intentId);
       await waitFor("local-private intent recorded", () => byTestId(intentId)?.checked, 30000);
+      timed("intent ticked");
       await sleep(250);
     }
     await waitFor("export enabled", () => byTestId("result-export-link") && !byTestId("result-export-link").disabled, 30000);
+    timed("export enabled");
     const summary = text("result-export-summary");
     click("result-export-link");
+    timed("export clicked");
     const status = await waitFor("export saved", () => {
       const now = text("result-export-link-native-save-status") ?? "";
       if (now.startsWith("Save failed")) throw new Error(now);
@@ -637,6 +649,7 @@
     }, 60000).catch((error) => {
       throw new Error(`${error.message}; status="${text("result-export-link-native-save-status")}"; intent=${byTestId(intentId)?.checked}`);
     });
+    timed("save done");
     await log(`${label} export: ${status}`);
     return { label, available: true, summary, status };
   }
@@ -1129,7 +1142,7 @@
   // Under the driver's node test only: hand over the helpers instead of running.
   const testHooks = globalThis.__SWBPIPE_NATIVE_SMOKE_DRIVER_TEST__;
   if (testHooks) {
-    Object.assign(testHooks, { waitFor, waitForSolve, solveDone, solveJobDiagnostics, composeSolveDiagnostics, awaitBlankProject, showSection, showOperations, closeSection, ensureInspector, openC2Gate, runRuleChecks, openProjectById, handoffRoundTrip, printShownReport });
+    Object.assign(testHooks, { waitFor, waitForSolve, solveDone, solveJobDiagnostics, composeSolveDiagnostics, awaitBlankProject, showSection, showOperations, closeSection, ensureInspector, openC2Gate, runRuleChecks, openProjectById, handoffRoundTrip, printShownReport, exportResult });
     return;
   }
 
