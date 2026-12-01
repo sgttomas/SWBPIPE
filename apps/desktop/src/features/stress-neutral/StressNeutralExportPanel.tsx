@@ -8,7 +8,7 @@ import { refuseSurfaceOutput, refuseSurfaceRoute, surfaceOutputRefusal } from ".
 import { RETAINED_ABSOLUTE_VERIFIED, retainedClassDisclosure, retainedPrecisionSummaryLine, retainedRowClassesFromReader } from "../results/retainedPrecisionDisclosure";
 import { validateRetainedPrecisionTransport } from "../results/retainedPrecisionReader";
 import type { RowClassification } from "../results/retainedPrecisionTypes";
-import { verifyAnalysisRunRecord, validateAnalysisRunV03, analysisRowSemantics, sourceBasisReference, modelLoadBasisRefs } from "../../services/analysisRunCompatibility";
+import { verifyAnalysisRunRecord, validateAnalysisRunV03, analysisRowSemanticsReader, sourceBasisReference, modelLoadBasisRefs } from "../../services/analysisRunCompatibility";
 import { Download, FileJson } from "lucide-react";
 import { useEffect, useState } from "react";
 import { canonicalSha256HexCheckedV1, canonicalJsonCheckedV1, checkedJsonText } from "../../services/hashService";
@@ -223,12 +223,13 @@ function comparisonSemanticsDiagnostic(exportId: string, packetProvenance: Retur
     remediation: "Review stress-neutral handoff evidence before use.", provenance: packetProvenance };
 }
 
-/** Version-neutral inputs consumed by the current 0.3 packet construction. */
-function normalizeStressNeutralInputs({ model, result, analysisRun }: { model: PreviewModel; result: MechanicsResult; analysisRun: AnalysisRunEnvelope }) {
+/** Version-neutral inputs consumed by the current 0.3 packet construction. `readers` are
+ * the operation's row readers of `result`. */
+function normalizeStressNeutralInputs({ model, result, analysisRun }: { model: PreviewModel; result: MechanicsResult; analysisRun: AnalysisRunEnvelope }, readers: StressRowReaders) {
   const run = analysisRun.analysis_run;
   const resultRows = result.results.slice()
     .sort((left, right) => scalarIdCompare(left.id, right.id))
-    .map((item) => precisionStressRow(item, result));
+    .map((item) => precisionStressRow(item, result, readers));
   const csvText = renderCsv(resultRows);
   validateStressNeutralCsv(csvText, resultRows);
   const exportId = `stress-neutral:${safeFileToken(result.run_id)}`;
@@ -358,22 +359,48 @@ const INFO_WITHHOLDINGS: ReadonlySet<string> = new Set(["diagnostic_work", "reta
 const BLOCKING_WITHHOLDINGS: ReadonlySet<string> = new Set(["unknown_semantic", "missing_semantic", "contradiction"]);
 
 type StrictWitnessInterpretation = { disposition: StrictWitnessDisposition; dimension: string | null; message?: string };
+type SourceRow = MechanicsResult["results"][number];
+/** The row readers of one source for one operation: building one export, or one validation
+ * pass. The reader writes the whole source as JSON text on every dispatch (to read a changed
+ * value as changed), so a reader made for each row writes the whole result once a row, or
+ * more. These are made at the start of the operation, read every row of it, and are dropped
+ * with it; nothing is kept between operations. Each is made on its first use, in the order
+ * the per-row path made it, and each of its refusals is the per-row path's. */
+type StressRowReaders = {
+  /** The record contract's interpretation of a row (`analysisRowSemantics`). */
+  readonly rowSemantics: (row: SourceRow) => ReturnType<ReturnType<typeof analysisRowSemanticsReader>>;
+  /** The witness's semantic of a row: the record contract's under a current source contract,
+   * otherwise the reader's row signature. Throws as the row reading throws. */
+  readonly witnessSemantic: (row: SourceRow) => { category: string; component: string | null; derivative_target_dimension: string | null } | null;
+};
+function stressRowReaders(source: MechanicsResult): StressRowReaders {
+  let record: ReturnType<typeof analysisRowSemanticsReader> | undefined, current: boolean | undefined;
+  let signature: ReturnType<typeof readerRowSemantics> | undefined;
+  const rowSemantics = (row: SourceRow) => (record ??= analysisRowSemanticsReader(source))(row);
+  return {
+    rowSemantics,
+    witnessSemantic: (row) => (current ??= hasCurrentSourceContract(source))
+      ? rowSemantics(row).semantic
+      : (signature ??= readerRowSemantics(source))(row).signature,
+  };
+}
 /** The row's witness disposition. For a successor, the validated class from the
  * accepted reader (`classes`) withholds the witness of an absolute_verified or
  * not_covered row with D-U6-2's message, exactly as Rust's derivative states it.
  * A blocking disposition keeps precedence (fail safe); the class takes precedence
  * over diagnostic work, as it does in Rust's derivative. Exported for the
- * precedence test only. */
-export function strictWitnessDisposition(source: MechanicsResult["results"][number], carrier: MechanicsResult, classes: ReadonlyMap<string, RowClassification> | null = null): StrictWitnessInterpretation {
-  const ordinary = ordinaryWitnessDisposition(source, carrier);
+ * precedence test only. `readers` are the calling operation's row readers of `carrier`;
+ * without them this row's own are made. */
+export function strictWitnessDisposition(source: MechanicsResult["results"][number], carrier: MechanicsResult, classes: ReadonlyMap<string, RowClassification> | null = null, readers?: StressRowReaders): StrictWitnessInterpretation {
+  const ordinary = ordinaryWitnessDisposition(source, carrier, readers);
   if (classes === null || BLOCKING_WITHHOLDINGS.has(ordinary.disposition)) return ordinary;
   const disclosure = retainedClassDisclosure(source.kind, source.unit, classes.get(source.id));
   if (!disclosure) return ordinary;
   return { disposition: disclosure.code === RETAINED_ABSOLUTE_VERIFIED ? "retained_absolute_verified" : "retained_not_covered", dimension: ordinary.dimension, message: disclosure.message };
 }
-function ordinaryWitnessDisposition(source: MechanicsResult["results"][number], carrier: MechanicsResult): StrictWitnessInterpretation {
+function ordinaryWitnessDisposition(source: MechanicsResult["results"][number], carrier: MechanicsResult, readers?: StressRowReaders): StrictWitnessInterpretation {
   try {
-    const semantic = hasCurrentSourceContract(carrier) ? analysisRowSemantics(source, carrier).semantic : readerRowSemantics(carrier)(source).signature;
+    const semantic = (readers ?? stressRowReaders(carrier)).witnessSemantic(source);
     if (!semantic) return { disposition: "unknown_semantic", dimension: null };
     if (semantic.category === "diagnostic_work") return { disposition: "diagnostic_work", dimension: semantic.derivative_target_dimension };
     if (semantic.component !== null && (!source.metadata || typeof source.metadata.component !== "string" || source.metadata.component.length === 0)) {
@@ -476,14 +503,16 @@ export async function buildStressNeutralExportPacket(args: { model: PreviewModel
   // T6S-5: classes come only from the accepted reader, run on these bytes without an
   // invocation (Rust `retained_row_classes`); null for every other identity.
   const classes = retained ? await retainedRowClassesFromReader(args.result) : null;
-  const inputs = normalizeStressNeutralInputs(args);
+  // One reading of the source's rows for this build, by the rows and their witnesses alike.
+  const readers = stressRowReaders(args.result);
+  const inputs = normalizeStressNeutralInputs(args, readers);
   const strictBoundaryNotes = [...inputs.boundary_notes];
   strictBoundaryNotes.push("Result-row dimensions and witness eligibility are interpreted from the accepted semantic contract and bound analysis run; received numerical values, units, rows and source hashes remain unchanged, and no absent raw dimension is claimed as received evidence.");
   strictBoundaryNotes.push("Source annotations carry canonical JSON numeric values; source_value_bits preserves the actual received binary64 value, including negative zero. No live invocation follows from this transport.");
   if (retained) strictBoundaryNotes.push(RETAINED_PRECISION_BOUNDARY_NOTE);
   const dispositions = inputs.result_rows.map((row, rowIndex) => {
     const source = args.result.results.find((candidate) => candidate.id === row.result_id);
-    const interpreted: StrictWitnessInterpretation = source ? strictWitnessDisposition(source, args.result, classes) : { disposition: "unknown_semantic", dimension: null };
+    const interpreted: StrictWitnessInterpretation = source ? strictWitnessDisposition(source, args.result, classes, readers) : { disposition: "unknown_semantic", dimension: null };
     return { row, rowIndex, source, ...interpreted };
   });
   const strictWitnesses = dispositions.filter((item) => item.disposition === "eligible").map(({ row, rowIndex }) => ({
@@ -634,15 +663,17 @@ export async function validateStressNeutralExportPacket(packet: any, source?: Me
     const classes = sourceRetained ? await retainedRowClassesFromReader(source) : null;
     const expectedWitnesses = [], expectedFindings = [];
     let retainedAbsolute = 0, retainedUncovered = 0;
+    // One reading of the source's rows for this validation pass.
+    const readers = stressRowReaders(source);
     for (const [index, row] of rows.entries()) {
       const raw = rawById.get(row?.result_id);
       if (!raw) throw new Error("SN-PRECISION-ROW-SOURCE-MISMATCH");
       // Provenance belongs to the exporting package, not the source mechanics row.
-      const { provenance: _provenance, ...expected } = precisionStressRow(raw, source);
+      const { provenance: _provenance, ...expected } = precisionStressRow(raw, source, readers);
       if (Object.keys(expected).some(key => !Object.hasOwn(row, key))) throw new Error("SN-PRECISION-ROW-SOURCE-MISMATCH");
       const actual = Object.fromEntries(Object.keys(expected).map(key => [key, row[key]]));
       if (!await same(actual, expected)) throw new Error("SN-PRECISION-ROW-SOURCE-MISMATCH");
-      const { disposition, message } = strictWitnessDisposition(raw, source, classes);
+      const { disposition, message } = strictWitnessDisposition(raw, source, classes, readers);
       const quantity = { value: row.value, unit: row.unit, dimension: row.dimension };
       if (disposition === "retained_absolute_verified") retainedAbsolute++;
       if (disposition === "retained_not_covered") retainedUncovered++;
@@ -833,9 +864,11 @@ export function validateStressNeutralCsv(text: unknown, rows: StressNeutralRow[]
   }
 }
 
-export function precisionStressRow(item: MechanicsResult["results"][number], source: MechanicsResult): StressNeutralRow {
+/** One source row as a package row. `readers` are the calling operation's row readers of
+ * `source`; without them this row's own are made. */
+export function precisionStressRow(item: MechanicsResult["results"][number], source: MechanicsResult, readers?: StressRowReaders): StressNeutralRow {
   if (typeof item.value !== "number" || !Number.isFinite(item.value)) throw new Error("SN-PRECISION-ROW-VALUE-INVALID");
-  const { semantic } = analysisRowSemantics(item, source);
+  const { semantic } = (readers ?? stressRowReaders(source)).rowSemantics(item);
   const location = item.metadata?.location;
   if (location !== undefined && location !== null && (typeof location !== "string" || !location)) throw new Error("SN-PRECISION-ROW-LOCATION-INVALID");
   if (typeof item.entity_ref !== "string" || !item.entity_ref) throw new Error("SN-PRECISION-ROW-ENTITY-MISSING");
@@ -980,6 +1013,8 @@ async function validateRetainedSourceAnnotations(packet: any, header: MechanicsR
   if (!Array.isArray(packet.source_annotations) || !Array.isArray(packet.result_rows) || packet.source_annotations.length !== packet.result_rows.length) throw new Error("SN-SOURCE-ANNOTATION-COVERAGE");
   const byId = new Map<string, any>(packet.result_rows.map((row: any) => [row.result_id,row])), seen = new Set<string>();
   if (byId.size !== packet.result_rows.length) throw new Error("SN-SOURCE-ANNOTATION-COVERAGE");
+  // One metadata view (below) and one reading of it for this pass.
+  const view = {...header,run_id:packet.source_run_ref?.ref}, readers = stressRowReaders(view);
   for (const [index, annotation] of packet.source_annotations.entries()) {
     const expectedKeys = ["source_row_index","source_result_id","source_row","source_row_sha256","source_value_bits"];
     if (!annotation || typeof annotation !== "object" || Object.keys(annotation).length !== expectedKeys.length || expectedKeys.some(k=>!Object.hasOwn(annotation,k))) throw new Error("SN-SOURCE-ANNOTATION-SHAPE");
@@ -989,7 +1024,7 @@ async function validateRetainedSourceAnnotations(packet: any, header: MechanicsR
     seen.add(id);
     // Projection needs the explicit table and fallback run identity only. This
     // metadata view is never passed to a raw-source or invocation validator.
-    const {provenance:_provenance,...expected} = precisionStressRow(raw, {...header,run_id:packet.source_run_ref?.ref});
+    const {provenance:_provenance,...expected} = precisionStressRow(raw, view, readers);
     const row=byId.get(id);
     if (!row || Object.entries(expected).some(([key,value])=>JSON.stringify(row[key])!==JSON.stringify(value))) throw new Error("SN-SOURCE-ANNOTATION-ROW-BINDING");
   }
