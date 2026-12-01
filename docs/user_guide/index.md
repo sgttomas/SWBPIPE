@@ -70,9 +70,9 @@ A model solves on one of two routes:
   opens the newest without asking which; ⌘S is Save Local Project.
   Save as New Local Project stores the model on screen as a local project of
   its own; it does not start an empty model. Under an id already stored it
-  asks first. A save or a create that carries no result never puts nothing
-  over a stored run: one of the same model is kept, and one of another model
-  is replaced only when this session held it. Quitting (⌘Q) or closing the
+  asks first. A save or a create that carries no result keeps a stored run of
+  the same model, and replaces one of another model only when this session
+  held it. Quitting (⌘Q) or closing the
   window while the model has unsaved edits (the toolbar shows "Edited") asks
   first: Cancel, Save Local Project and quit, or Quit without saving (for an
   open or a new project, Open or Create without saving). It also asks while
