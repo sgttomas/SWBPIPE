@@ -41,9 +41,23 @@ vi.mock("../../services/jsonText", async (importOriginal) => {
 // The stress-neutral link's check of its document runs the run record's check once a pass:
 // counting those calls counts the passes (a build makes its own, apart from these).
 const checks = vi.hoisted(() => ({ passes: 0 }));
+// An edit made while a pass of the link's check is under way, with no render after it: the
+// panel makes one row reader per operation (`analysisRowSemanticsReader`); once armed, the next
+// reader made is the pass's, and at its fifth row the edit is made, given the rows already read.
+type MidPassEdit = (rowsRead: readonly any[]) => void;
+const midPass = vi.hoisted(() => ({ readers: 0, edit: null as null | ((rowsRead: readonly any[]) => void), edited: false }));
 vi.mock("../../services/analysisRunCompatibility", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../services/analysisRunCompatibility")>();
-  return { ...actual, validateAnalysisRunV03: (...args: Parameters<typeof actual.validateAnalysisRunV03>) => { checks.passes += 1; return actual.validateAnalysisRunV03(...args); } };
+  return { ...actual,
+    validateAnalysisRunV03: (...args: Parameters<typeof actual.validateAnalysisRunV03>) => { checks.passes += 1; return actual.validateAnalysisRunV03(...args); },
+    analysisRowSemanticsReader: (source: Parameters<typeof actual.analysisRowSemanticsReader>[0]) => {
+      const read = actual.analysisRowSemanticsReader(source), armed = midPass.edit !== null && ++midPass.readers === 1, rowsRead: unknown[] = [];
+      return (row: Parameters<typeof read>[0]) => {
+        if (armed && rowsRead.length === 5 && !midPass.edited) { midPass.edited = true; midPass.edit!(rowsRead); }
+        rowsRead.push(row);
+        return read(row);
+      };
+    } };
 });
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 // The browser download: each link holds its document as a data `href`.
@@ -102,12 +116,13 @@ const PANELS: readonly Panel[] = [
   // (`exactLoadCase`): two in the demonstration, one in the preview, hence one more at 837 rows.
   // That is a per-case read, not a per-row one.
   { name: "result export", link: "result-export-link", exact: { "preview-89": { first: 48, second: 54 }, "demo-837": { first: 49, second: 55 } }, element: p => <ResultExportPanel model={p.model} result={p.result} analysisRun={p.analysisRun} inputManifest={p.inputManifest} /> },
-  // 67 (74 replaced): 14 by two renders (the live binding's four reads, the output refusal, the
+  // 71 (78 replaced): 14 by two renders (the live binding's four reads, the output refusal, the
   // precision summary, the notices; 7 more by the replaced result's extra render), 8 by the
-  // effect's two live-binding checks, 4 by the intent click's check, and 41 by one build and its
+  // effect's two live-binding checks, 4 by the intent click's check, 41 by one build and its
   // two validation passes (the builder's self-check, and the link's check of the document),
-  // each reading the source's rows through one row reader and one contract.
-  { name: "stress-neutral", link: "stress-neutral-export-link", exact: { "preview-89": { first: 67, second: 74 }, "demo-837": { first: 67, second: 74 } }, element: p => <StressNeutralExportPanel model={p.model} result={p.result} analysisRun={p.analysisRun} /> },
+  // each reading the source's rows through one row reader and one contract, and 4 by the link's
+  // check comparing, at its completion, the live binding it checked against the one it was made for.
+  { name: "stress-neutral", link: "stress-neutral-export-link", exact: { "preview-89": { first: 71, second: 78 }, "demo-837": { first: 71, second: 78 } }, element: p => <StressNeutralExportPanel model={p.model} result={p.result} analysisRun={p.analysisRun} /> },
   // 2: the notices and the load/reference output gate. The packet's own reads write no whole text.
   { name: "local FEA handoff", link: "local-fea-export-link", exact: { "preview-89": { first: 2, second: 2 }, "demo-837": { first: 2, second: 2 } }, element: p => <LocalFeaHandoffPanel model={p.model} result={p.result} analysisRun={p.analysisRun} /> },
 ];
@@ -271,6 +286,46 @@ describe("the stress-neutral link checks its document again exactly when what it
     expect(checks.passes).toBe(4);
   }, 60_000);
 
+  // At the completion of a pass the link's check refuses unless what it checked is still what
+  // it was made for. 7c0f022be0 caught the first two by reading the source again for each row,
+  // and admitted the third (an already-read row given another finite value), leaving it to the
+  // click; this head refuses all three at the pass's completion.
+  const EDITS: ReadonlyArray<readonly [string, (props: Props) => MidPassEdit]> = [
+    ["the result's semantic contract identity changed", (props) => () => { props.result.producer!.semantic_contract_id = "openpipestress.result_semantics/edited"; }],
+    ["an already-read row's value made NaN", () => (rowsRead) => { rowsRead[0].value = Number.NaN; }],
+    ["an already-read row's value given another finite value", () => (rowsRead) => { rowsRead[0].value += 100; }],
+  ];
+  /** The link offered, then a new pass of its check started by a render (a run record's zero
+   * made -0 in place, which the check admits), with `edit` made at that pass's fifth row. */
+  async function passWithEdit(edit: (props: Props) => MidPassEdit) {
+    const props = await solve("preview-89", "sparse_interactive");
+    const view = await offeredStressNeutral(props);
+    const zeroToNegative = (value: any): boolean => Object.keys(value).some(key => {
+      if (value[key] === 0 && !Object.is(value[key], -0)) { value[key] = -0; return true; }
+      return value[key] !== null && typeof value[key] === "object" && zeroToNegative(value[key]);
+    });
+    expect(zeroToNegative(props.analysisRun)).toBe(true);
+    midPass.readers = 0; midPass.edited = false; midPass.edit = edit(props);
+    view.rerender(<StressNeutralExportPanel model={props.model} result={props.result} analysisRun={props.analysisRun} />);
+    return props;
+  }
+  it.each(EDITS)("a pass under way when %s, with no render, is refused at its completion", async (_name, edit) => {
+    try {
+      await passWithEdit(edit);
+      await waitFor(() => expect(screen.queryByTestId("stress-neutral-export-link-canonical-block-reason")?.textContent).toBe("PAYLOAD_VALIDATION_FAILED"), { timeout: 30_000 });
+      expect(midPass.edited).toBe(true);
+      expect(linkState()).toBe("held");
+    } finally { midPass.edit = null; }
+  }, 60_000);
+
+  it("a pass with nothing edited while it is under way is admitted, and the link is offered", async () => {
+    try {
+      await passWithEdit(() => () => {});
+      await waitFor(() => { expect(checks.passes).toBe(1); expect(linkState()).toBe("offered"); }, { timeout: 30_000 });
+      expect(midPass.edited).toBe(true);
+    } finally { midPass.edit = null; }
+  }, 60_000);
+
   it.each(CHANGES)("%s: the link shows %s, as at 7c0f022be0", async (_name, outcome, change) => {
     const props = await solve("preview-89", "sparse_interactive");
     const view = await offeredStressNeutral(props);
@@ -285,12 +340,14 @@ describe("the stress-neutral link checks its document again exactly when what it
  * The rule-pack editor's solved-result selector, the gate's seventh consumer, writes no whole
  * result (measured at both sizes): it is not held here. */
 type ReportCounts = Record<Size, Counts>;
-/** Each panel's exact count, read at render time only: the report reads the route twice (its
- * load/reference output gate, and the gate's refusal for its withheld-words line), the rendered
- * report once (its load/reference output gate), comparisons once (the result's route). None
- * reads a row. The rendered report's own render (a native command) is not driven here. */
-const REPORT_PANELS: ReadonlyArray<{ name: string; ready: string; exact: ReportCounts; element: (props: Props, knowledge: Awaited<ReturnType<typeof loadDesignKnowledge>>) => ReactElement }> = [
-  { name: "report", ready: "report-panel", exact: { "preview-89": { first: 2, second: 2 }, "demo-837": { first: 2, second: 2 } }, element: (p, knowledge) => <ReportPanel model={p.model} knowledge={knowledge} result={p.result} analysisRun={p.analysisRun} comparison={null} editorIntents={[]} projectOperation="idle" projectSummary={null} proposal={null} selectedReviewTarget={null} storageCapability={null} /> },
+/** Each panel's exact count in the one state counted here, read at render time only: the
+ * report with its link offered reads the route twice (its load/reference output gate, and the
+ * gate's refusal for its withheld-words line); comparisons with no comparison shown reads it once
+ * (the result's route; one more per shown delta, at most four, is not counted here); the
+ * rendered report as shown, not through Render or the package save, reads it once (its
+ * load/reference output gate). None reads a row in these states. */
+const REPORT_PANELS: ReadonlyArray<{ name: string; ready: string; offered?: string; exact: ReportCounts; element: (props: Props, knowledge: Awaited<ReturnType<typeof loadDesignKnowledge>>) => ReactElement }> = [
+  { name: "report", ready: "report-panel", offered: "report-export-link", exact: { "preview-89": { first: 2, second: 2 }, "demo-837": { first: 2, second: 2 } }, element: (p, knowledge) => <ReportPanel model={p.model} knowledge={knowledge} result={p.result} analysisRun={p.analysisRun} comparison={null} editorIntents={[]} projectOperation="idle" projectSummary={null} proposal={null} selectedReviewTarget={null} storageCapability={null} /> },
   { name: "comparisons", ready: "comparison-panel", exact: { "preview-89": { first: 1, second: 1 }, "demo-837": { first: 1, second: 1 } }, element: p => <ComparisonPanel comparison={null} result={p.result} onSelectResult={() => {}} /> },
   { name: "rendered report", ready: "rendered-report-render", exact: { "preview-89": { first: 1, second: 1 }, "demo-837": { first: 1, second: 1 } }, element: p => <RenderedReportPanel model={p.model} result={p.result} analysisRun={p.analysisRun} projectSummary={null} inputManifest={p.inputManifest} /> },
 ];
@@ -303,6 +360,8 @@ it.each(REPORT_PANELS)("the $name panel writes the whole result a number of time
       writes.lengths = []; writes.on = true;
       start();
       await waitFor(() => expect(screen.getByTestId(panel.ready)).toBeTruthy(), { timeout: 30_000 });
+      // The report is counted as offered: its link holds its document.
+      if (panel.offered) await waitFor(() => expect(screen.getByTestId(panel.offered!).getAttribute("href") ?? "").toMatch(/^data:/), { timeout: 30_000 });
       await act(async () => {});
       writes.on = false;
       return writes.lengths.filter(length => length * 2 >= whole).length;

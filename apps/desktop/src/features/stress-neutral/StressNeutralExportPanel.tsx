@@ -104,10 +104,20 @@ export function StressNeutralExportPanel({
   // Where the data is not plain the places of its negative zeros are not recorded, which is
   // right only because the fresh `{}` then makes the check run on every render.
   const contentBeyondText = currentFingerprint === null ? null : plainNegativeZeros === null ? {} : plainNegativeZeros.join("\n");
-  const validateDecodedPayload = useCallback(
-    (payload: unknown) => validateDesktopStressNeutralExportPacket(payload, binding?.[1], binding?.[2], binding ? modelLoadBasisRefs(binding[0]) : undefined),
-    [binding, currentFingerprint, contentBeyondText]
-  );
+  const validateDecodedPayload = useCallback(async (payload: unknown) => {
+    await validateDesktopStressNeutralExportPacket(payload, binding?.[1], binding?.[2], binding ? modelLoadBasisRefs(binding[0]) : undefined);
+    // At its completion the pass is refused unless what it checked is still what this function
+    // was made for: the bound objects' live binding (their checked JSON text) and their content
+    // beyond that text (the places of their negative zeros, or still not plain). A pass reads
+    // each source row through one reader, so an edit made while it runs, with no render, is
+    // caught here; this refuses every such edit, also one the pass itself would have admitted
+    // (an already-read row given another finite value), where 7c0f022be0 waited for the click.
+    const live = binding ? liveStressBinding(binding[0], binding[1], binding[2]) : null;
+    const zeros = live === null ? null : plainDataNegativeZeros([binding![0], binding![1], binding![2]]);
+    const unchanged = live !== null && live === currentFingerprint
+      && (typeof contentBeyondText === "string" ? zeros !== null && zeros.join("\n") === contentBeyondText : contentBeyondText !== null && zeros === null);
+    if (!unchanged) throw new Error("SN-SOURCE-CHANGED-DURING-CHECK");
+  }, [binding, currentFingerprint, contentBeyondText]);
   useEffect(() => {
     let current = true;
     setPacket(null);
