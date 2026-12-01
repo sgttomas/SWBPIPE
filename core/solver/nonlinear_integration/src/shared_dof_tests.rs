@@ -282,8 +282,9 @@ const CASES: [&Case; 6] = [&GUIDE, &LIFTOFF_NORETURN, &LIFTOFF_REPEAT, &RISER_LI
 /// test of the solved state, separate from the transition. With a wrong
 /// transition in place (it never moves; it moves against the law's drive; it
 /// returns to the start every pass), every converged result is still the
-/// reference state, and a start the wrong transition cannot bring there is refused
-/// at the cap: a wrong path costs a refusal, never a published wrong state.
+/// reference state, and a start the wrong transition cannot bring there is refused (with the
+/// walk on, as the product runs it, each such start of these cases is refused as a cycle of a
+/// walk begun at a repeat): a wrong path costs a refusal, never a published wrong state.
 ///
 /// The first transcription of the joint law did not keep the two apart: it
 /// counted a pass as converged when the transition proposed no new state, so a
@@ -317,7 +318,7 @@ fn acceptance_is_the_laws_own_test() {
     hooks::set_wrong(Wrong::NeverMove);
     let result = solve(&guide_input(&[("g+", A), ("g-", I), ("f", Sl)]), LinearSolveMode::DenseScrutiny);
     hooks::set_wrong(Wrong::None);
-    assert!(!result.converged && result.is_blocked(), "never-move must be refused at the cap");
+    assert!(!result.converged && result.is_blocked(), "never-move must be refused");
     assert!(refused > 0);
 }
 
@@ -338,8 +339,8 @@ fn every_admitted_start_reaches_the_reference() {
 }
 
 /// The case `case` from `start` reaches the reference with every clause and stops
-/// at the cap with `clause` switched off. The fallback after a repeat is off for
-/// both solves: this pins what the clause does in the simultaneous phase.
+/// at the cap with `clause` switched off. The walk is off for both solves
+/// (`hooks::set_fallback_off`): this pins what the clause does in the simultaneous phase.
 fn pinned(case: &Case, start: &[(&str, ActiveSetState)], clause: Clause) {
     for mode in MODES {
         hooks::set_fallback_off(true);
@@ -389,7 +390,7 @@ fn no_return_is_needed_where_sliding_has_no_equilibrium() {
 /// too. Read as evidence about the free piece, the no-return entry sends the UY
 /// group on although the normal it slid against has changed; the iteration cycles
 /// and is refused. With the narrowing the case settles in 4 passes, in both modes,
-/// with the fallback after a repeat in place as the product runs it. The two starts
+/// with the walk in place as the product runs it. The two starts
 /// shown are the only two of the 48 that need it.
 #[test]
 fn the_no_return_entry_is_narrowed_to_passes_that_changed_nothing_else() {
@@ -509,8 +510,9 @@ fn the_clause_may_act_first_only_once_and_before_the_cap() {
 
 /// The cycle's message names what began the walk (DEL-04-04 REQ-015): a walk begun at the
 /// twelfth pass opens on that pass and says "a state repeated"; a walk begun at a repeat opens
-/// on the repeat and says "a state repeated again". No solve run ends in a cycle of a walk begun
-/// at the twelfth pass, so its message is read whole here, beside the repeat's.
+/// on the repeat and says "a state repeated again". The two are read whole here side by side; a
+/// solve that ends in a cycle of a walk begun at the twelfth pass is read whole in the product test
+/// `shared_dof_walk::a_cycle_of_a_walk_begun_at_the_twelfth_pass_is_refused_with_its_message`.
 #[test]
 fn the_cycle_message_names_what_began_the_walk() {
     let active_set = ActiveSetIteration {

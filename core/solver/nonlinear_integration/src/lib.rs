@@ -990,7 +990,8 @@ struct LoopState {
     /// groups. A loop state belongs to one solve of one case, so the record starts
     /// empty for every case.
     seen: Vec<FullState>,
-    /// DEL-04-04 REQ-015: the fallback after a repeated full state, once begun.
+    /// DEL-04-04 REQ-015: the walk, once begun (at a whole repeat, or at the cap's pass where it
+    /// has not begun by then).
     fallback: Option<Fallback>,
     /// DEL-04-04 REQ-015: the fourth clause has acted at a whole repeat, so the next
     /// whole repeat begins the walk. Carried in the signature (`FullState`).
@@ -1050,7 +1051,9 @@ fn the_clause_may_act_first(clause_acted: bool, iteration: usize, cap: usize) ->
     !clause_acted && iteration < cap
 }
 
-/// The one condition on which the fallback begins: a full state seen again.
+/// Whether the walk begins where its entry is reached (at a whole repeat, or at the cap's pass
+/// with the walk not yet begun; each caller passes `true`): always, but under the crate's test
+/// hook that switches the walk off.
 fn enters_fallback(repeated: bool) -> bool {
     #[cfg(test)]
     if shared_dof::hooks::fallback_off() {
@@ -1754,9 +1757,9 @@ struct GroupStep {
 /// narrowing reads whether any support outside the group changed in the pass: one
 /// alone on its DOF, or one in another group (that group's piece moved); clause 4
 /// reads whether one alone on its DOF changed, and may keep their states for this
-/// pass. `paths` is false inside the fallback after a repeat, where every path
+/// pass. `paths` is false inside the walk, however it began, where every path
 /// clause is off; `repeated` is clause 4's trigger, a repeat of the full state's
-/// state part outside the fallback.
+/// state part outside the walk.
 #[allow(clippy::too_many_arguments)]
 fn group_advance(
     ctx: &IterationContext<'_>,

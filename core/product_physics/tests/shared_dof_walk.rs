@@ -1,9 +1,9 @@
-//! DEL-04-04 REQ-015, the walk after a repeat, through the product: at the first repeat of
-//! the whole signature the walk begins at once, unless the fourth clause changes that pass,
-//! in which case the iteration goes on as at the head and the walk begins at the next whole
-//! repeat; it changes one support, or one group's transition (which may change more than one of
-//! that group's supports), per pass, refuses a second repeat as a cycle, and stops at
-//! four passes per nonlinear support. The loop's limit is one definition: twelve for a model
+//! DEL-04-04 REQ-015, the walk, through the product: at the first repeat of the whole signature
+//! the walk begins at once, unless the fourth clause changes that pass, in which case the
+//! iteration goes on and the walk begins at the next whole repeat; where it has not begun by
+//! the twelfth pass, it begins there. It changes one support, or one group's state (which may
+//! change more than one of that group's supports), per pass, refuses as a cycle a whole signature
+//! seen again among its own passes, and stops at four passes per nonlinear support. The loop's limit is one definition: twelve for a model
 //! without a group; with a group, twelve for the simultaneous phase and the walk's bound
 //! after it. A model without a group takes the loop as on main
 //! (`friction_one_way_normal_source.rs`, `a_model_without_a_group_that_repeats_is_refused_at_twelve_as_on_main`).
@@ -287,6 +287,10 @@ fn with_no_whole_repeat_by_twelve_the_walk_begins_there_and_settles_two_groups_a
     }
 }
 
+fn nonconvergence(envelope: &Value) -> Vec<String> {
+    envelope["diagnostics"].as_array().unwrap().iter().filter(|d| d["code"] == "NONLINEAR_SUPPORT_NONCONVERGENCE").map(|d| d["message"].as_str().unwrap().to_string()).collect()
+}
+
 /// The published state of a support named without the `support:` prefix.
 fn bare_state(envelope: &Value, id: &str) -> String {
     let rows: Vec<&Value> = envelope["results"].as_array().unwrap().iter()
@@ -301,6 +305,34 @@ fn component(envelope: &Value, id: &str, comp: &str) -> f64 {
         .filter(|r| r["kind"] == "support_reaction_component_v2" && r["entity_ref"] == id && r["metadata"]["component"] == comp && r["basis_ref"]["ref_id"] == CASE).collect();
     assert_eq!(rows.len(), 1, "{id} {comp}");
     rows[0]["value"].as_f64().unwrap()
+}
+
+/// A cycle in a walk begun at the twelfth pass, through the product (DEL-04-04 REQ-015): the
+/// soundness test's seat tie (a 1 m cantilever, OD 0.12 m, wall 0.01 m, E 200 GPa, nu 0.25, on the
+/// exact route, with a 1000 N/m spring, a 1 mm gap closing upward entered closed and a shoe of mu 0.3
+/// on 10,000 N entered sliding at its tip's UY, under 6163.013005838126 N, one unit in the last
+/// place above the second review's load; `shared_dof_soundness.rs`), beside the active-set cap
+/// chain (`common/iteration_cap_chain.rs`, written out in the fixture), whose one gap opening per
+/// pass keeps any whole state from repeating before the twelfth pass. An independent reader's
+/// probe showed that such a case exists (round 1 of PR #672); this model is written to the same
+/// idea. The walk begins at the twelfth pass and the tie's state comes round again at the
+/// fourteenth: refused as a cycle with the message that names the twelfth pass and says "a state
+/// repeated", without "again", read whole, in both modes. (`fixtures/shared_dof_walk/
+/// tie_beside_the_cap_chain_exact.json`.)
+#[test]
+fn a_cycle_of_a_walk_begun_at_the_twelfth_pass_is_refused_with_its_message() {
+    let doc: Value = serde_json::from_str(include_str!("fixtures/shared_dof_walk/tie_beside_the_cap_chain_exact.json")).unwrap();
+    for mode in MODES {
+        let env = solve(&doc, mode);
+        assert_eq!(env["status"]["mechanics"], "MODEL_INCOMPLETE", "{mode:?}");
+        assert_eq!(nonconvergence(&env), [concat!(
+            "solver did not converge: after 12 iterations without settling it changed one support, or one group of supports that share a degree of freedom, ",
+            "per pass, and at iteration 14 a state repeated, a cycle; the iteration does not settle from this starting state; active-set changed supports: support:stop; ",
+            "active-set states: support:cap-chain-gap-1=active,support:cap-chain-gap-10=inactive,support:cap-chain-gap-11=inactive,support:cap-chain-gap-12=inactive,",
+            "support:cap-chain-gap-2=inactive,support:cap-chain-gap-3=inactive,support:cap-chain-gap-4=inactive,support:cap-chain-gap-5=inactive,support:cap-chain-gap-6=inactive,",
+            "support:cap-chain-gap-7=inactive,support:cap-chain-gap-8=inactive,support:cap-chain-gap-9=inactive,support:cap-chain-rest=active,support:shoe=sliding,support:stop=active",
+        )], "{mode:?}");
+    }
 }
 
 /// Two walk passes alike in everything the compared state carried before the slip direction of a
