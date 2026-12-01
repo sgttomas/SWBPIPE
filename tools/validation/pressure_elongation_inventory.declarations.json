@@ -1639,7 +1639,7 @@
    "reference": "validation/references/reference_system_full",
    "expectations": "reference_file",
    "cases_named": "all",
-   "detail": "the full specified reference system (generate_reference_system.py --full-system --pressure-elongation all, not committed) solved on EX through the runner; EQ-1/2/5/6 and each case's reaction resultant against the independent weight and load record, EQ-6 also against reference_system_pending_cases, EQ-4 an exact identity; the document names every pressurised case"
+   "detail": "the full specified reference system (generate_reference_system.py --full-system --pressure-elongation all, not committed) solved on EX through the runner; EQ-1/2/5/6 and each case's reaction resultant against the independent weight and load record, EQ-6 also against reference_system_pending_cases, EQ-3 on RS-EXP's operands, EQ-4 an exact identity; the document names every pressurised case"
   },
   {
    "paths": [

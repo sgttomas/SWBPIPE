@@ -22,6 +22,7 @@ solve of this document, not the system's design values.
 - EQ-1 and EQ-2 (the five cases §9.2 names), each case's full reaction resultant, EQ-5 and EQ-6. These are checked
   against `validation/references/reference_system_full/`, the successor of `reference_system_arrangement` for this
   document. EQ-6 is also checked against `reference_system_pending_cases`, the reference §9.2 names.
+- EQ-3 on RS-EXP's operands RS-OPE-REF and RS-SUS, as the fixture's test checks it on the fixture.
 - EQ-4, exactly. On every signed component row, RS-EQ-SRSS is the correctly rounded square root of the exact sum of
   the squared operand rows, RS-EQ-ABS is the correctly rounded exact sum of their magnitudes, and SRSS <= ABS
   (DEL-05-02's definitions, as `reference_system_pending_cases`'s README states them). Magnitude rows are the norm of
@@ -524,6 +525,73 @@ def test_eq4_srss_and_absolute_sum_are_their_definitions_on_every_signed_row(sol
                 failures.append(f"{found[0]['id']}: magnitude {found[0]['value']!r}, norm of its components {norm!r}")
     print(f"\n{solved['mode']} EQ-4: {exact} of {len(signed)} signed rows exactly their definitions; magnitude rows "
           f"within {worst:.2e} of their own components' norm")
+    assert not failures, failures[:20]
+
+
+# Case rows that are not signed component rows (maxima, extremes, intensified measures, solver records and the
+# nonlinear supports' loop records), as tests/test_reference_system_fixture.py lists them for EQ-3, with the friction
+# support's derived normal reaction, a loop record RS-FR1 adds here. The product combines none of them.
+NOT_COMPONENT_ROWS = {
+    "branch_intensified_bending_stress_v1", "curved_bend_directional_intensified_bending_maximum_v1",
+    "curved_bend_directional_intensified_bending_stress_v1", "element_local_normal_stress_extreme",
+    "element_local_transverse_shear_stress_maximum", "pipe_elastic_normal_stress_maximum_v2", "linear_solver_mode_basis",
+    "nonlinear_support_active_set_state_code", "nonlinear_support_active_set_iteration_count",
+    "nonlinear_support_active_set_final_residual_count", "nonlinear_support_active_set_converged_flag",
+    "nonlinear_support_free_dof_work_residual", "nonlinear_support_observed_free_dof_force_residual",
+    "nonlinear_support_observed_free_dof_moment_residual", "nonlinear_support_final_displacement",
+    "nonlinear_support_final_reaction", "nonlinear_support_observed_max_force_reaction_delta",
+    "nonlinear_support_observed_max_moment_reaction_delta", "nonlinear_support_observed_max_translation_delta",
+    "nonlinear_support_observed_max_rotation_delta", "nonlinear_support_friction_normal_reaction_derived"}
+WITHHELD_KINDS = {"connector_tie_rod_force_v1"}  # by name, the connector's rods sharing one key
+
+
+def test_eq3_expansion_equals_rs_ope_ref_minus_sustained_on_every_component_row(solved):
+    """EQ-3 on the full document (spec §8.2, §9.2), as the fixture's test checks it on the fixture: on every published
+    signed component row RS-EXP equals RS-OPE-REF - RS-SUS; magnitude rows are the norm of the combined components; the
+    tie-rod rows the combination withholds are excluded and named in its LOAD_COMBINATION_ROW_WITHHELD diagnostic. An
+    exact identity between published rows, at the DEC-024/DEC-026 criterion; it establishes the combination's algebra
+    and nothing about either solve."""
+    combination = next(c for c in MODEL["combinations"] if c["id"] == "combination:RS-EXP")
+    assert (combination["minuend_id"], combination["subtrahend_id"]) == ("load:RS-OPE-REF", "load:RS-SUS")
+    keyed = {}
+    for basis in ("load:RS-OPE-REF", "load:RS-SUS", "combination:RS-EXP"):
+        rows = {}
+        for row in solved["rows"][basis]:
+            rows.setdefault(row_key(row), []).append(row)
+        keyed[basis] = rows
+    minuend, sus = keyed["load:RS-OPE-REF"], keyed["load:RS-SUS"]
+    exp = {k: v for k, v in keyed["combination:RS-EXP"].items() if k[0] != "combination_modulus_basis_record"}
+    case_keys = {k for k in minuend if k[0] not in NOT_COMPONENT_ROWS}
+    assert case_keys == {k for k in sus if k[0] not in NOT_COMPONENT_ROWS}
+    withheld = {k for k in case_keys if k[0] in WITHHELD_KINDS}
+    assert withheld and all(len(minuend[k]) > 1 for k in withheld)
+    assert set(exp) == case_keys - withheld, sorted(set(exp) ^ (case_keys - withheld))[:10]
+    message = next(d["message"] for d in solved["envelope"]["diagnostics"]
+                   if d["code"] == "LOAD_COMBINATION_ROW_WITHHELD" and d["affected_refs"][0] == "combination:RS-EXP")
+    withheld_ids = sorted(row["id"] for k in withheld for row in minuend[k])
+    assert all(row_id.removeprefix("result:") in message for row_id in withheld_ids), (withheld_ids, message)
+    expected = {}
+    for key, rows in exp.items():
+        assert len(rows) == 1 and len(minuend[key]) == 1 and len(sus[key]) == 1, key
+        if key[0] not in MAGNITUDES:
+            expected[key] = minuend[key][0]["value"] - sus[key][0]["value"]
+    for key in exp:
+        if key[0] == "displacement_magnitude":
+            parts = [exp[(p, key[1], key[2], "node", f"nodal_displacement_{p[-1]}", "global", "")][0]["value"]
+                     for p in MAGNITUDES[key[0]]]
+            expected[key] = math.sqrt(sum(v * v for v in parts))
+        elif key[0] in MAGNITUDES:
+            parts = [exp[("support_reaction_component_v2", key[1], key[2], key[3], c, key[5], key[6])][0]["value"]
+                     for c in MAGNITUDES[key[0]]]
+            expected[key] = math.sqrt(sum(v * v for v in parts))
+    scales = {}
+    for key, value in expected.items():
+        scales[key[1]] = max(scales.get(key[1], 0.0), abs(value))
+    failures, record = [], {}
+    for key, rows in sorted(exp.items()):
+        check(f"EQ-3 {rows[0]['id']}", [rows[0]["value"]], [expected[key]], scales[key[1]], failures, record)
+    print(f"\n{solved['mode']} EQ-3: {len(exp)} rows, withheld {len(withheld_ids)}; largest relative "
+          f"{record.get('relative', 0.0):.2e}, zero ratio {record.get('zero', 0.0):.2e}")
     assert not failures, failures[:20]
 
 
