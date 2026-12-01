@@ -148,7 +148,7 @@ it('the same props rendered again keep the line assembling, and then the link',a
  expect(screen.getByTestId('result-export-link')).toBeTruthy();
 });
 
-it('a model replaced while its build is pending is assembled for the new props, and the old build settling later states nothing',async()=>{
+it('a model replaced while its build is pending: the new props state assembling and are then refused with the mismatch finding, and the old build settling later states nothing',async()=>{
  const props=await currentProps(),open=gate(),view=render(<ResultExportPanel {...props}/>);
  const changed=structuredClone(props.model);(changed as any).unknown_metadata='replaced';
  view.rerender(<ResultExportPanel {...props} model={changed}/>);
