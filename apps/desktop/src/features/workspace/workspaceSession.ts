@@ -65,6 +65,7 @@ import {
 import { jsonTextKeepingNegativeZero } from "../../services/jsonText";
 import { lookupNativeRows } from "../../services/nativeResult";
 import { NativeReplyUnreadableError,
+  isStoredRunName,
   nativePersistenceRequest,
   saveNativeLocalProject,
   saveRestoredLocalProject,
@@ -176,7 +177,8 @@ import type {
   ModelHashEvidence,
   ProjectEnvelopeHashEvidence,
   PreviewModel,
-  SolveJobAuditState
+  SolveJobAuditState,
+  StoredRunName
 } from "../../types";
 import { defaultSelection } from "../model-workspace/modelView";
 import { intentKey } from "../operations/OperationApplyPanel";
@@ -1064,6 +1066,14 @@ export function useWorkspaceSession() {
   } | null>(null);
   /** C1 slice 6: the project whose stored run the open refused (not admitted into native custody). */
   const unopenedStoredRun = useRef<string | null>(null);
+  /** DEL-02-05 REQ-028: the stored run this session holds for a project, by name (the SHA-256 of its
+   * stored texts, as the store gives it), with the model revision at which the session held it. Set when
+   * an open's restored run is adopted and when a save or create of this session stored a run; kept
+   * through an edit, an undo, Open State and a solve's start; replaced or cleared at every open that
+   * commits, at a document, autosave or MBF open, at New Blank and when a reply says the store holds no
+   * run. A write sends it only for its own project id and only when the model changed since: a save of
+   * the same model with no result is refused by the store whatever it names. */
+  const heldStoredRun = useRef<{ projectId: string; name: StoredRunName; revision: number } | null>(null);
   /** Issue 519: the open project's stored review proposal that was not admitted, for the project and
    * session generation it was opened in. Only its notice (identifier and member names) is held, never
    * the stored value, and the ref is private to the session: no view, report, export or agent read
@@ -1658,6 +1668,27 @@ export function useWorkspaceSession() {
     const unopened = unopenedStoredRun.current;
     if (!unopened || unopened !== requestModel.project.id || snapshotResult != null || nativeResult) return;
     throw new Error(`${STORED_RESULT_RESTORE_REFUSED}: Not saved. Project \`${unopened}\`'s stored run was not opened, and saving the project in place would replace it with no result. The stored run is kept unchanged. Model edits can be kept with File > Save Model Document…; a new solve replaces the stored run when the project is saved.`);
+  }
+
+  /** DEL-02-05 REQ-028: the name a write of `requestModel` (at the model revision `revision`) sends: the
+   * stored run this session holds for that project, when the model changed since it was held. */
+  function heldRunFor(requestModel: PreviewModel, revision: number): StoredRunName | null {
+    const held = heldStoredRun.current;
+    return held && held.projectId === requestModel.project.id && held.revision !== revision ? held.name : null;
+  }
+
+  /** What a write's reply says the store now holds for its project: the run this session stored (held
+   * from the request's revision on; the project's refused-run marker then describes nothing stored), or
+   * no run (the name for that project is cleared). */
+  function recordStoredRunOf(reply: WrittenProjectEnvelope, requestModel: PreviewModel, revision: number) {
+    const projectId = reply.summary?.project_id;
+    const name = reply.native ? reply.native.stored_run_name : reply.stored_run_name;
+    if (isStoredRunName(name) && projectId === requestModel.project.id) {
+      heldStoredRun.current = { projectId, name, revision };
+      if (unopenedStoredRun.current === projectId) unopenedStoredRun.current = null;
+    } else if (heldStoredRun.current?.projectId === projectId) {
+      heldStoredRun.current = null;
+    }
   }
 
   /** C1 slice 5: the native persistence request of a native result and its native record (the job,
@@ -4009,15 +4040,19 @@ export function useWorkspaceSession() {
       if (!preparedCurrent()) return notPrepared();
       // Repair b, as saveProject: a create over the open stored project retires its base where it is dispatched.
       retireStoredBase(copy ? null : requestModel.project.id);
+      // DEL-02-05 REQ-028: the stored run this session holds for the project, named when the model changed since.
+      const sentRevision = requestRevision;
+      const heldRun = heldRunFor(requestModel, sentRevision);
+      const named = heldRun ? { heldRun } : {};
       const written = await writeWithReplaceConfirmation("create", requestModel, (confirmedRevision) => restored
         ? saveRestoredLocalProject(restored, restoredEnvelopeBasis(requestHistoricalRun!), {
           mode: "create", model: requestModel, editorIntents: combinedContext, proposal, selectedReviewTarget,
-          modelHash: snapshotModelHash, confirmedRevision, expectedBase: null
+          modelHash: snapshotModelHash, confirmedRevision, expectedBase: null, ...named
         }).then((reply) => adoptNativeSave(reply, requestModel, combinedContext))
         : native
         ? saveNativeLocalProject(native, {
           mode: "create", model: requestModel, editorIntents: combinedContext, proposal, selectedReviewTarget,
-          modelHash: snapshotModelHash, confirmedRevision, expectedBase: null
+          modelHash: snapshotModelHash, confirmedRevision, expectedBase: null, ...named
         }).then((reply) => adoptNativeSave(reply, requestModel, combinedContext))
         : createLocalProject(
           requestModel,
@@ -4028,7 +4063,8 @@ export function useWorkspaceSession() {
           snapshotAnalysisRun,
           snapshotModelHash,
           envelopeHash,
-          confirmedRevision
+          confirmedRevision,
+          heldRun
         ));
       if (written.outcome === "kept") {
         setProjectMessage(keptStoredProjectMessage(written.existing));
@@ -4043,6 +4079,8 @@ export function useWorkspaceSession() {
       const created = written.envelope;
       replied = true;
       if (!created || typeof created !== "object") throw new Error("PROJECT-PERSISTENCE-RESPONSE-INTEGRITY: the store returned no readable reply");
+      // What the store now holds for the project (DEL-02-05 REQ-028), whatever becomes of the reply's verification.
+      recordStoredRunOf(created, requestModel, sentRevision);
       const writeObservation = ++persistedWriteObservation.current;
       if (!sameProjectSession()) return;
       pendingObservation = { envelope: created, ordinal: writeObservation };
@@ -4383,6 +4421,8 @@ export function useWorkspaceSession() {
       advanceProjectSession(created.model.project.id);
       // Issue 519: the blank holds no stored proposal; the open project's notice ends here.
       unadmittedStoredProposal.current = null;
+      // DEL-02-05 REQ-028: nor a stored run.
+      heldStoredRun.current = null;
       recordPersistenceObservation(created, returnedHash, returnedEnvelopeHash, "create", projectSessionGenerationRef.current, ++persistedWriteObservation.current, blankOwnReply, blankModel.project.id);
       // A successful New Blank starts the first-open shell context. Failed or
       // superseded creates never reach this commit boundary or change chrome.
@@ -4520,6 +4560,9 @@ export function useWorkspaceSession() {
       recordStoredBase(opened);
       const openedGeneration = projectSessionGenerationRef.current;
       const openedRevision = uiModelRevisionRef.current;
+      // DEL-02-05 REQ-028: the stored run this open adopts is the one the session holds, by its stored source's name.
+      heldStoredRun.current = restoredRun?.source.kind === "saved_project_run" && restoredRun.source.record_sha256
+        ? { projectId: opened.model.project.id, name: { result_sha256: restoredRun.source.result_sha256, record_sha256: restoredRun.source.record_sha256 }, revision: openedRevision } : null;
       const openedBasisSequence = ++savedBasisSequence.current;
       const observationOwner = { request, generation: openedGeneration, projectId: opened.model.project.id, basisSequence: openedBasisSequence };
       const stillOwnsOpenedObservation = () => ownsOpenPersistenceObservation(observationOwner, {
@@ -4674,8 +4717,9 @@ export function useWorkspaceSession() {
       advanceProjectSession(document.project.id);
       commitModel(document);
       storedBaseRef.current = null;
-      // A document from a file (or an autosave or MBF): no store holds its records.
+      // A document from a file (or an autosave or MBF): no store holds its records, and the session holds no stored run.
       unopenedStoredRun.current = null;
+      heldStoredRun.current = null;
       unadmittedStoredProposal.current = null;
       const generation = projectSessionGenerationRef.current;
       const revision = uiModelRevisionRef.current;
@@ -5208,22 +5252,26 @@ export function useWorkspaceSession() {
       // so the next save asks rather than naming a revision this window has not confirmed.
       const expectedBase = retireStoredBase(copy ? null : requestModel.project.id);
       const keepFor = (confirmedRevision: string | null) => keeping(confirmedRevision) ? { keepStoredProposal: true as const } : {};
+      // DEL-02-05 REQ-028: the stored run this session holds for the project, named when the model changed since.
+      const sentRevision = requestRevision;
+      const heldRun = heldRunFor(requestModel, sentRevision);
+      const named = heldRun ? { heldRun } : {};
       const written = await writeWithReplaceConfirmation("save", requestModel, (confirmedRevision) => restored
         ? saveRestoredLocalProject(restored, restoredEnvelopeBasis(requestHistoricalRun!), {
           mode: "save", model: requestModel, editorIntents: combinedContext, proposal, selectedReviewTarget,
-          modelHash: snapshotModelHash, confirmedRevision, expectedBase, ...keepFor(confirmedRevision)
+          modelHash: snapshotModelHash, confirmedRevision, expectedBase, ...keepFor(confirmedRevision), ...named
         }).then((reply) => adoptNativeSave(reply, requestModel, combinedContext))
         : native
         ? saveNativeLocalProject(native, {
           mode: "save", model: requestModel, editorIntents: combinedContext, proposal, selectedReviewTarget,
-          modelHash: snapshotModelHash, confirmedRevision, expectedBase, ...keepFor(confirmedRevision)
+          modelHash: snapshotModelHash, confirmedRevision, expectedBase, ...keepFor(confirmedRevision), ...named
         }).then((reply) => adoptNativeSave(reply, requestModel, combinedContext))
         : keeping(confirmedRevision)
         ? saveLocalProjectKeepingStoredProposal(requestModel, combinedContext, selectedReviewTarget, snapshotResult,
           snapshotAnalysisRun, snapshotModelHash, confirmedRevision, expectedBase, requestHistoricalRun ? {
             basis: { payloadHash: requestHistoricalRun.envelopePayloadHash, envelopeHash: requestHistoricalRun.envelopeHash },
             readHistory: async (storedEnvelope) => { keptBrowserHistory = await buildHistoricalRunContext(storedEnvelope); }
-          } : null)
+          } : null, heldRun)
         : saveLocalProject(
           requestModel,
           combinedContext,
@@ -5236,7 +5284,8 @@ export function useWorkspaceSession() {
           confirmedRevision,
           // The base this write was dispatched from (retired above). Without one there is no base to check, and
           // the save asks.
-          expectedBase
+          expectedBase,
+          heldRun
         ));
       if (written.outcome === "kept") {
         setProjectMessage(keptStoredProjectMessage(written.existing));
@@ -5253,6 +5302,8 @@ export function useWorkspaceSession() {
       const saved = written.envelope;
       replied = true;
       if (!saved || typeof saved !== "object") throw new Error("PROJECT-PERSISTENCE-RESPONSE-INTEGRITY: the store returned no readable reply");
+      // What the store now holds for the project (DEL-02-05 REQ-028), whatever becomes of the reply's verification.
+      recordStoredRunOf(saved, requestModel, sentRevision);
       const writeObservation = ++persistedWriteObservation.current;
       if (!sameProjectSession()) return;
       pendingObservation = { envelope: saved, ordinal: writeObservation };
