@@ -2,7 +2,7 @@ import {act,fireEvent,render,screen,waitFor} from '@testing-library/react';
 import {afterEach,it,expect,vi} from 'vitest';
 import {invoke} from '@tauri-apps/api/core';
 import {buildCurrentSessionInputManifest} from '../../services/inputManifestService';
-import {buildAnalysisRunPreview,loadBundledMechanicsReference,runPreviewMechanics} from '../../services/previewService';
+import {awaitPreviewMechanicsJob,buildAnalysisRunPreview,disposeDeliveredMechanicsResult,loadBundledMechanicsReference,loadNativeFullResult,readNativeFreshResult,runPreviewMechanics,startPreviewMechanicsJob} from '../../services/previewService';
 import {buildCurrentResultExport,resultDigest} from './resultExportAdapter';
 import {ResultExportPanel} from './ResultExportPanel';
 import {createNativeMechanicsReplay,nativeMechanicsReplayPair} from '../../test/nativeMechanicsReplay';
@@ -155,8 +155,12 @@ it('a model replaced while its build is pending is assembled for the new props, 
  expect(stated().state).toBe('assembling');
  await waitFor(()=>expect(stated().state).toBe('refused'));
  const refused=stated();expect(refused.text).toContain('MISMATCH');
- // The first build, for the props replaced, now settles with its document: it publishes nothing.
- await act(async()=>{open();});await act(async()=>{});
+ // The first build, for the props replaced (its model unchanged), now runs and returns its
+ // document: it is seen to return, and publishes nothing.
+ expect(build.resolved).toBe(0);
+ await act(async()=>{open();});
+ await waitFor(()=>expect(build.resolved).toBe(1));
+ await act(async()=>{});
  expect(stated()).toEqual(refused);
  expect(screen.queryByTestId('result-export-link')).toBeNull();
 });
@@ -195,6 +199,47 @@ it.each([
  if(code)expect(stated().text).toContain(code);
  expect(stated().text).not.toBe(NOT_OFFERED);
  expect(screen.queryByTestId('result-export-link')).toBeNull();
+});
+
+/** A native handle solved through the replay, and its C2 full copy (registered with the job's capture,
+ * as the gate's copy is), with the copy's own manifest and run record: the panel's props are the copy's. */
+async function nativeCopyProps(){
+ const {model}=nativeMechanicsReplayPair('sparse_interactive',{profile:'preview'});
+ (window as any).__TAURI_INTERNALS__={};
+ vi.mocked(invoke).mockImplementation(createNativeMechanicsReplay({profile:'preview'}).invoke);
+ const started=await startPreviewMechanicsJob(model,'sparse_interactive',{custody:'native'});
+ if(started.mode!=='backend_job')throw new Error('not a backend job');
+ const terminal=await awaitPreviewMechanicsJob(started.job_id);
+ const handle=(await readNativeFreshResult(started.job_id,terminal.result_bytes??0,{standingModel:model,summaryModel:model})).result;
+ const result=await loadNativeFullResult(handle);
+ const inputManifest=await buildCurrentSessionInputManifest({model,solver:{solver_name:result.producer!.component_name,solver_version:result.producer!.component_version,solver_build_ref:'open_pipe_stress_product_physics@0.2.0',solver_mode:'sparse_interactive',settings:{}},active_rule_packs:[],external_assets:[]});
+ const analysisRun=await buildAnalysisRunPreview(result,{inputManifest});
+ return {handle,props:{model,result,analysisRun,inputManifest}};
+}
+// The first clause of the not-offered sentence: the binding ceases to admit the result with none of
+// the four changed, when the native capture it reads is invalidated (here by disposing the copy's
+// source handle, as the session does). Built by the independent reader of the delta and adopted.
+it('a copy whose source is disposed as its build returns publishes nothing, its four inputs unchanged, and the line states not offered',async()=>{
+ const {handle,props}=await nativeCopyProps();
+ const before=JSON.stringify([props.model,props.result,props.analysisRun,props.inputManifest]);
+ build.after=()=>{void disposeDeliveredMechanicsResult(handle);};
+ render(<ResultExportPanel {...props}/>);
+ await waitFor(()=>expect(stated().state).toBe('not_offered'));
+ expect(stated()).toEqual({state:'not_offered',held:null,text:NOT_OFFERED});
+ expect(build.resolved).toBe(1);
+ expect(JSON.stringify([props.model,props.result,props.analysisRun,props.inputManifest])).toBe(before);
+ expect(screen.queryByTestId('result-export-link')).toBeNull();
+});
+it('a published link whose copy\'s source is disposed is withdrawn at the next render, its four inputs unchanged, and the line states not offered',async()=>{
+ const {handle,props}=await nativeCopyProps();
+ const view=render(<ResultExportPanel {...props}/>);
+ await screen.findByTestId('result-export-link');
+ const before=JSON.stringify([props.model,props.result,props.analysisRun,props.inputManifest]);
+ await act(async()=>{await disposeDeliveredMechanicsResult(handle);});
+ view.rerender(<ResultExportPanel {...props}/>);
+ expect(screen.queryByTestId('result-export-link')).toBeNull();
+ expect(stated()).toEqual({state:'not_offered',held:null,text:NOT_OFFERED});
+ expect(JSON.stringify([props.model,props.result,props.analysisRun,props.inputManifest])).toBe(before);
 });
 
 it('a result changed in place after the builder\'s last comparison (as its build returns) publishes nothing, and the line states not offered',async()=>{
