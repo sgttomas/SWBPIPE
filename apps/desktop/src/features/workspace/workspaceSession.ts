@@ -187,7 +187,7 @@ import { invokeUserReleasedReportPackageSave, prepareShareableReportPackageSave,
 import { controlReportPackageRequest } from "../report/reportRedactionProjector";
 import type { ControlledRouteExport } from "../redaction-controls/redactionExportControls";
 import { buildBundledReferenceContext, buildHistoricalRunContext, buildNativeHistoricalRunContext } from "../results/HistoricalRunContext";
-import { describeStoredRunReadFailed, disposeRestoredRun, STORED_RESULT_READ_FAILED, STORED_RESULT_RESTORE_REFUSED, StoredRunReadFailed, type RestoredRun } from "../../services/nativeReopen";
+import { describeStoredRunReadFailed, disposeRestoredRun, plainFailureText, STORED_RESULT_READ_FAILED, STORED_RESULT_RESTORE_REFUSED, StoredRunReadFailed, type RestoredRun } from "../../services/nativeReopen";
 import type { HistoricalRunContext } from "../results/HistoricalRunContext";
 import {
   resolveDiagnosticEntitySelection,
@@ -4607,7 +4607,8 @@ export function useWorkspaceSession() {
       );
     } catch (error) {
       if (!stillCurrent()) { notAdopted(); return; }
-      setProjectMessage(`Open failed: ${String(error)}`);
+      const failure = plainFailureText(error);
+      setProjectMessage(failure ? `Open failed: ${failure}` : "Open failed.");
       setProjectOperation("open_failed");
       // W-17: a stored project refused for lacking project.units is offered the
       // recovery export (desktop store only); nothing was adopted.

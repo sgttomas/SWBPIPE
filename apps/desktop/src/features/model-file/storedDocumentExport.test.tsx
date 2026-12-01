@@ -116,7 +116,7 @@ describe("Open local project refused for lacking project.units", () => {
     const spine = (session: typeof before) => [session.model.model, session.model.modelHash, session.model.projectSessionGeneration, session.results.result, session.project.modelEdited];
     const was = spine(before);
     await act(async () => { await before.project.handleOpenProject(PROJECT); });
-    expect(hook.result.current.project.projectMessage).toBe(`Open failed: Error: ${REFUSAL}`);
+    expect(hook.result.current.project.projectMessage).toBe(`Open failed: ${REFUSAL}`);
     const request = hook.result.current.project.modelDocumentSaveRequest;
     expect(request?.recovery).toEqual({ description: TARGET.description, refusal: REFUSAL });
     act(() => request!.save(true));

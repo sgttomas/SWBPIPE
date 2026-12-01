@@ -2,7 +2,8 @@
  * but whose numerical verdict, results summary or recovery record the window then cannot read, opens with its
  * model and its saved states; the run is withheld and kept as a refused one is (its handle released, nothing of
  * it left bound, a save in place refused with nothing sent), the status line says which read failed and with
- * what, and a later open with nothing failing reads the run as an open that never failed. Through the actual workspace session,
+ * what, and a later open with nothing failing reads the run as an open that never failed. An open that still
+ * fails says its failure in the product's plain form (DEL-02-05 REQ-011). Through the actual workspace session,
  * with the native job transport replay of committed producer bytes and the native reopen's unit emulation
  * (`nativeReopenEmulation.ts`: the restored handle's verdict and summary are the actual commands' recorded
  * replies), each failure injected at the Tauri invoke boundary for the restored handle's command only (unit
@@ -70,6 +71,7 @@ afterEach(() => {
 const VERDICT = "read_preview_mechanics_job_verdict";
 const SUMMARY = "read_preview_mechanics_job_summary";
 const RECOVERY = "query_preview_mechanics_job_source_recovery";
+const OPEN = "open_local_project_in_native_custody";
 const SAVED = "Saved current project model snapshot without external file copies.";
 /** A command that writes the project store (or any store). */
 const WRITES = /^(save|create|record|delete|write|replace|rename|import|adopt)_/;
@@ -279,6 +281,33 @@ describe("a stored run restored at open whose read fails (STORED-RESULT-READ-FAI
 
   it("no plain form: a rejection that is an object of no known shape", async () => {
     await openWithReadFailing({ command: VERDICT, error: { code: "INVENTED" } }, "numerical verdict", null);
+  });
+});
+
+describe("an open that still fails says its failure in the product's plain form (REQ-011)", () => {
+  async function failedOpen(error: unknown) {
+    const { state, projectId } = await session();
+    const before = { model: state().model.model, result: state().results.result };
+    boundary.failAny = { command: OPEN, error };
+    await open(state, projectId);
+    expect(state().project.projectOperation).toBe("open_failed");
+    // Nothing is adopted (as before).
+    expect(state().model.model).toBe(before.model);
+    expect(state().results.result).toBe(before.result);
+    return state().project.projectMessage;
+  }
+
+  it("a native string rejection: as it is", async () => {
+    expect(await failedOpen("STORE-READ-FAILED: invented")).toBe("Open failed: STORE-READ-FAILED: invented");
+  });
+  it("an Error: its message, no class name", async () => {
+    expect(await failedOpen(new Error("Invented native open failure"))).toBe("Open failed: Invented native open failure");
+  });
+  it("the memory pool's refusal: its sentence, no class name", async () => {
+    expect(await failedOpen(POOL_REFUSAL)).toBe(`Open failed: ${POOL_PLAIN}.`);
+  });
+  it("no plain form: \"Open failed.\"", async () => {
+    expect(await failedOpen({ code: "INVENTED" })).toBe("Open failed.");
   });
 });
 
