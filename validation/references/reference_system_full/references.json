@@ -121,7 +121,8 @@
   {"check": "RS-HYD W recomputed here equals validation/references/reference_system_pending_cases/references.json full-system RS-HYD W_total exactly", "agrees": true},
   {"check": "RS-HYD weight moment about the origin equals validation/references/reference_system_pending_cases/references.json full-system value exactly", "agrees": true},
   {"check": "operating W equals validation/references/reference_system_pending_cases/references.json's RS-SUS full-system context W_total exactly", "agrees": true},
-  {"check": "operating and RS-HYD W equal the frozen predecessor validation/references/reference_system_arrangement/references.json's exactly: the added supports carry no mass", "agrees": true},
+  {"check": "every key value with the operating contents (W_total, weight resultant, first moment, weight moment and reaction moment about the origin) equals the frozen predecessor validation/references/reference_system_arrangement/references.json's exactly: the added supports carry no mass", "agrees": true},
+  {"check": "every key value with the RS-HYD contents (W_total, weight resultant, first moment, weight moment and reaction moment about the origin) equals the frozen predecessor validation/references/reference_system_arrangement/references.json's exactly: the added supports carry no mass", "agrees": true},
   {"check": "load:RS-EQX: the seismic load equals a W e and a (S x e), with S the operating first moment", "agrees": true},
   {"check": "load:RS-EQY: the seismic load equals a W e and a (S x e), with S the operating first moment", "agrees": true},
   {"check": "load:RS-EQZ: the seismic load equals a W e and a (S x e), with S the operating first moment", "agrees": true},
@@ -133,9 +134,10 @@
   {"check": "load:RS-EQY: the generated moment about the origin equals validation/references/reference_system_pending_cases/references.json key_values.full.RS-EQY exactly", "agrees": true},
   {"check": "load:RS-EQZ: the generated force equals validation/references/reference_system_pending_cases/references.json key_values.full.RS-EQZ exactly", "agrees": true},
   {"check": "load:RS-EQZ: the generated moment about the origin equals validation/references/reference_system_pending_cases/references.json key_values.full.RS-EQZ exactly", "agrees": true},
-  {"check": "each EQ-6 difference equals the minuend's support action resultant less RS-SUS's, exactly", "agrees": true},
+  {"check": "each EQ-6 difference, force and moment about the origin, equals the minuend's support action resultant less RS-SUS's, exactly", "agrees": true},
   {"check": "the wind is normal to every exposed member: each lies in the plane X = 6 m", "agrees": true},
   {"check": "RS-CE1's moment about the origin: r x F = (102300, -55800, 0) N*m for 9300 N +Z at (6, 11, 7) m", "agrees": true},
+  {"check": "in RS-SUS, RS-OPE, RS-SAM and RS-OPE-REF the other supports carry W - 9300 N along Z, nothing horizontally, and minus the weight moment less RS-CE1's moment, exactly", "agrees": true},
   {"check": "negative control R1_added_and_RS-P150_kept differs from its case's W by more than 1e-6 relative", "agrees": true},
   {"check": "negative control R1_omitted differs from its case's W by more than 1e-6 relative", "agrees": true},
   {"check": "negative control CE1_counted_twice differs from its case's W by more than 1e-6 relative", "agrees": true},
@@ -757,7 +759,7 @@
   },
   "validation/references/reference_system_arrangement/references.json": {
    "sha256": "93e0d5d61dee6b515a25f2278a7f833a3be6714a59c81fa3b4496bbb1a21e812",
-   "compared": ["key_values.RS-HYD.W_total_N", "key_values.operating.W_total_N"]
+   "compared": ["key_values.RS-HYD.W_total_N", "key_values.RS-HYD.reaction_moment_about_origin_N_m", "key_values.RS-HYD.weight_first_moment_N_m", "key_values.RS-HYD.weight_moment_about_origin_N_m", "key_values.RS-HYD.weight_resultant_N", "key_values.operating.W_total_N", "key_values.operating.reaction_moment_about_origin_N_m", "key_values.operating.weight_first_moment_N_m", "key_values.operating.weight_moment_about_origin_N_m", "key_values.operating.weight_resultant_N"]
   }
  },
  "constant_effort": {
@@ -771,13 +773,105 @@
   "support_action_on_pipe_N": ["0", "0", "9300"],
   "support_action_moment_about_node_N_m": ["0", "0", "0"],
   "support_action_moment_about_origin_N_m": ["102300", "-55800", "0"],
-  "other_supports_sum_Fz_N": {"exact": "(-5700) + (66155686593423/5000000000)*pi + (124534361799687/800000000000)*pi^2", "decimal": "3.740322490564860095471265355254888995203e+4", "value": 37403.2249056486},
-  "other_supports_reaction_moment_about_origin_N_m": [
-   {"exact": "(-96240) + (689381386488375721/5000000000000)*pi + (253997473516297/800000000000)*pi^2", "decimal": "3.400446680907879514438097775553619846411e+5", "value": 340044.66809078795},
-   {"exact": "(51195) + (-240668557483367167/3200000000000)*pi + (-2917059564163647/3200000000000)*pi^2", "decimal": "-1.940777487664089019349981475078363474243e+5", "value": -194077.7487664089},
-   {"exact": "0", "decimal": "0", "value": 0.0}
-  ],
-  "rule": "RS-CE1 is consumed (DEC-049): in every case that does not hold it, its applied-load row and its published support action Fz each state the entered 9300 N and its other five components are zero; in EQ-1 and EQ-2 it is one support among all, counted once; it adds no weight, so the vertical sum over every support is W. RS-HYD holds it (spec §8.3): no constant force acts, and its reaction is one support's among all"
+  "other_supports": {
+   "load:RS-SUS": {
+    "force_N": [
+     {"exact": "0", "decimal": "0", "value": 0.0},
+     {"exact": "0", "decimal": "0", "value": 0.0},
+     {"exact": "(-5700) + (66155686593423/5000000000)*pi + (124534361799687/800000000000)*pi^2", "decimal": "3.740322490564860095471265355254888995203e+4", "value": 37403.2249056486}
+    ],
+    "reaction_moment_about_origin_N_m": [
+     {"exact": "(-96240) + (689381386488375721/5000000000000)*pi + (253997473516297/800000000000)*pi^2", "decimal": "3.400446680907879514438097775553619846411e+5", "value": 340044.66809078795},
+     {"exact": "(51195) + (-240668557483367167/3200000000000)*pi + (-2917059564163647/3200000000000)*pi^2", "decimal": "-1.940777487664089019349981475078363474243e+5", "value": -194077.7487664089},
+     {"exact": "0", "decimal": "0", "value": 0.0}
+    ]
+   },
+   "load:RS-OPE": {
+    "force_N": [
+     {"exact": "0", "decimal": "0", "value": 0.0},
+     {"exact": "0", "decimal": "0", "value": 0.0},
+     {"exact": "(-5700) + (66155686593423/5000000000)*pi + (124534361799687/800000000000)*pi^2", "decimal": "3.740322490564860095471265355254888995203e+4", "value": 37403.2249056486}
+    ],
+    "reaction_moment_about_origin_N_m": [
+     {"exact": "(-96240) + (689381386488375721/5000000000000)*pi + (253997473516297/800000000000)*pi^2", "decimal": "3.400446680907879514438097775553619846411e+5", "value": 340044.66809078795},
+     {"exact": "(51195) + (-240668557483367167/3200000000000)*pi + (-2917059564163647/3200000000000)*pi^2", "decimal": "-1.940777487664089019349981475078363474243e+5", "value": -194077.7487664089},
+     {"exact": "0", "decimal": "0", "value": 0.0}
+    ]
+   },
+   "load:RS-SAM": {
+    "force_N": [
+     {"exact": "0", "decimal": "0", "value": 0.0},
+     {"exact": "0", "decimal": "0", "value": 0.0},
+     {"exact": "(-5700) + (66155686593423/5000000000)*pi + (124534361799687/800000000000)*pi^2", "decimal": "3.740322490564860095471265355254888995203e+4", "value": 37403.2249056486}
+    ],
+    "reaction_moment_about_origin_N_m": [
+     {"exact": "(-96240) + (689381386488375721/5000000000000)*pi + (253997473516297/800000000000)*pi^2", "decimal": "3.400446680907879514438097775553619846411e+5", "value": 340044.66809078795},
+     {"exact": "(51195) + (-240668557483367167/3200000000000)*pi + (-2917059564163647/3200000000000)*pi^2", "decimal": "-1.940777487664089019349981475078363474243e+5", "value": -194077.7487664089},
+     {"exact": "0", "decimal": "0", "value": 0.0}
+    ]
+   },
+   "load:RS-OPE-REF": {
+    "force_N": [
+     {"exact": "0", "decimal": "0", "value": 0.0},
+     {"exact": "0", "decimal": "0", "value": 0.0},
+     {"exact": "(-5700) + (66155686593423/5000000000)*pi + (124534361799687/800000000000)*pi^2", "decimal": "3.740322490564860095471265355254888995203e+4", "value": 37403.2249056486}
+    ],
+    "reaction_moment_about_origin_N_m": [
+     {"exact": "(-96240) + (689381386488375721/5000000000000)*pi + (253997473516297/800000000000)*pi^2", "decimal": "3.400446680907879514438097775553619846411e+5", "value": 340044.66809078795},
+     {"exact": "(51195) + (-240668557483367167/3200000000000)*pi + (-2917059564163647/3200000000000)*pi^2", "decimal": "-1.940777487664089019349981475078363474243e+5", "value": -194077.7487664089},
+     {"exact": "0", "decimal": "0", "value": 0.0}
+    ]
+   },
+   "load:RS-WIN": {
+    "force_N": [
+     {"exact": "(-200529/25) + (-2457/400)*sqrt(257) + (-2457/50)*pi", "decimal": "-8.274009629033408923051776592453456273693e+3", "value": -8274.00962903341},
+     {"exact": "0", "decimal": "0", "value": 0.0},
+     {"exact": "(-5700) + (66155686593423/5000000000)*pi + (124534361799687/800000000000)*pi^2", "decimal": "3.740322490564860095471265355254888995203e+4", "value": 37403.2249056486}
+    ],
+    "reaction_moment_about_origin_N_m": [
+     {"exact": "(-96240) + (689381386488375721/5000000000000)*pi + (253997473516297/800000000000)*pi^2", "decimal": "3.400446680907879514438097775553619846411e+5", "value": 340044.66809078795},
+     {"exact": "(-1111317/1000) + (-1373463/32000)*sqrt(257) + (-241706394283367167/3200000000000)*pi + (-2917059564163647/3200000000000)*pi^2", "decimal": "-2.480910311273683533394239404079613106626e+5", "value": -248091.03112736836},
+     {"exact": "(4882437/50) + (248157/2000)*sqrt(257) + (2457/125)*pi", "decimal": "9.969962081912629193883241210964359224835e+4", "value": 99699.62081912628}
+    ]
+   },
+   "load:RS-EQX": {
+    "force_N": [
+     {"exact": "(-1080) + (-198467059780269/50000000000)*pi + (-373603085399061/8000000000000)*pi^2", "decimal": "-1.401096747169458028641379606576466698561e+4", "value": -14010.967471694581},
+     {"exact": "0", "decimal": "0", "value": 0.0},
+     {"exact": "(-5700) + (66155686593423/5000000000)*pi + (124534361799687/800000000000)*pi^2", "decimal": "3.740322490564860095471265355254888995203e+4", "value": 37403.2249056486}
+    ],
+    "reaction_moment_about_origin_N_m": [
+     {"exact": "(-96240) + (689381386488375721/5000000000000)*pi + (253997473516297/800000000000)*pi^2", "decimal": "3.400446680907879514438097775553619846411e+5", "value": 340044.66809078795},
+     {"exact": "(394737/8) + (-15610695283631775971/160000000000000)*pi + (-34823184019894179/32000000000000)*pi^2", "decimal": "-2.679135054487492633438927106184878402077e+5", "value": -267913.5054487493},
+     {"exact": "(1818) + (2068144159465127163/50000000000000)*pi + (761992420548891/8000000000000)*pi^2", "decimal": "1.327034004272363854331429332666085953923e+5", "value": 132703.4004272364}
+    ]
+   },
+   "load:RS-EQY": {
+    "force_N": [
+     {"exact": "0", "decimal": "0", "value": 0.0},
+     {"exact": "(-1080) + (-198467059780269/50000000000)*pi + (-373603085399061/8000000000000)*pi^2", "decimal": "-1.401096747169458028641379606576466698561e+4", "value": -14010.967471694581},
+     {"exact": "(-5700) + (66155686593423/5000000000)*pi + (124534361799687/800000000000)*pi^2", "decimal": "3.740322490564860095471265355254888995203e+4", "value": 37403.2249056486}
+    ],
+    "reaction_moment_about_origin_N_m": [
+     {"exact": "(-755097/8) + (25637471777091440693/160000000000000)*pi + (15812487318909589/32000000000000)*pi^2", "decimal": "4.138804247731283128527043406660134774246e+5", "value": 413880.4247731283},
+     {"exact": "(51195) + (-240668557483367167/3200000000000)*pi + (-2917059564163647/3200000000000)*pi^2", "decimal": "-1.940777487664089019349981475078363474243e+5", "value": -194077.7487664089},
+     {"exact": "(-2763/2) + (-722005672450101501/32000000000000)*pi + (-8751178692490941/32000000000000)*pi^2", "decimal": "-7.496332462992267058049944425235090422728e+4", "value": -74963.32462992267}
+    ]
+   },
+   "load:RS-EQZ": {
+    "force_N": [
+     {"exact": "0", "decimal": "0", "value": 0.0},
+     {"exact": "0", "decimal": "0", "value": 0.0},
+     {"exact": "(-6420) + (66155686593423/6250000000)*pi + (124534361799687/1000000000000)*pi^2", "decimal": "2.806257992451888076377012284203911196162e+4", "value": 28062.57992451888}
+    ],
+    "reaction_moment_about_origin_N_m": [
+     {"exact": "(-97452) + (689381386488375721/6250000000000)*pi + (253997473516297/1000000000000)*pi^2", "decimal": "2.515757344726303611550478220442895877129e+5", "value": 251575.73447263037},
+     {"exact": "(52116) + (-240668557483367167/4000000000000)*pi + (-2917059564163647/4000000000000)*pi^2", "decimal": "-1.441021990131271215479985180062690779394e+5", "value": -144102.19901312713},
+     {"exact": "0", "decimal": "0", "value": 0.0}
+    ]
+   }
+  },
+  "rule": "RS-CE1 is consumed (DEC-049): in every case that does not hold it, its applied-load row and its published support action Fz each state the entered 9300 N and its other five components are zero; it is one support among all, counted once, and adds no load. other_supports[case] is, for each of those cases, the support action resultant of every other support: the case's resultant (case_resultants) less RS-CE1's action; in RS-SUS, RS-OPE, RS-SAM and RS-OPE-REF it is W - 9300 N along Z and the weight moment's negative less RS-CE1's moment. RS-HYD holds it (spec §8.3): no constant force acts, and its reaction is one support's among all"
  },
  "held_supports": {
   "load:RS-HYD": {
@@ -1097,7 +1191,7 @@
    "operating_N_per_m": ["load:RS-SUS", "load:RS-OPE", "load:RS-SAM", "load:RS-OPE-REF", "load:RS-WIN", "load:RS-EQX", "load:RS-EQY", "load:RS-EQZ"],
    "test_N_per_m": ["load:RS-HYD"]
   },
-  "rule": "in every case each weighted member carries one generated line load along global Z, the section's mass per length (metal, contents over the reduced bore, insulation) times gravity, -9.80665 m/s^2; the fixture captures it with the sections' 820 kg/m^3 in every case, RS-HYD's included, and the solve substitutes the test contents, 1000 kg/m^3, in RS-HYD; each rigid-family component carries its entered weight along -Z at its node and the moment of that weight at its centre of gravity about the node; RS-P180 carries none",
+  "rule": "in every case each weighted member carries one generated line load along global Z, the section's mass per length (metal, contents over the reduced bore, insulation) times gravity, -9.80665 m/s^2; operating_N_per_m carries the sections' 820 kg/m^3, the weight of every case but RS-HYD, and test_N_per_m the test contents, 1000 kg/m^3, which the solve takes into RS-HYD's weight in place of the sections' contents; each rigid-family component carries its entered weight along -Z at its node and the moment of that weight at its centre of gravity about the node; RS-P180 carries none",
   "negative_controls": {
    "RS-HYD_P070_operating_P080_doubled": {
     "what": "in RS-HYD, RS-P070 with the sections' contents and RS-P080 with twice the test contents' increment: W and the weight moment do not move, each member's weight does",

@@ -74,7 +74,6 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 OUT = HERE.parent
-REFS = OUT.parent
 R1CE_REL = "validation/references/reference_system_r1_ce/references.json"
 PENDING_REL = "validation/references/reference_system_pending_cases/references.json"
 ARRANGEMENT_REL = "validation/references/reference_system_arrangement/references.json"
@@ -344,7 +343,24 @@ SIBLINGS = {
     ARRANGEMENT_REL: {"sha256": "93e0d5d61dee6b515a25f2278a7f833a3be6714a59c81fa3b4496bbb1a21e812", "values": {
         "key_values.operating.W_total_N":
             "(3600) + (66155686593423/5000000000)*pi + (124534361799687/800000000000)*pi^2",
-        "key_values.RS-HYD.W_total_N": "(3600) + (1433812448397/100000000)*pi + (1349997364443/8000000000)*pi^2"}},
+        "key_values.operating.weight_resultant_N":
+            ["0", "0", "(-3600) + (-66155686593423/5000000000)*pi + (-124534361799687/800000000000)*pi^2"],
+        "key_values.operating.weight_first_moment_N_m":
+            ["(4605) + (240668557483367167/3200000000000)*pi + (2917059564163647/3200000000000)*pi^2", "(6060) + (689381386488375721/5000000000000)*pi + (253997473516297/800000000000)*pi^2", "(24705/4) + (1192422469821139207/16000000000000)*pi + (1884196126085903/3200000000000)*pi^2"],
+        "key_values.operating.weight_moment_about_origin_N_m":
+            ["(-6060) + (-689381386488375721/5000000000000)*pi + (-253997473516297/800000000000)*pi^2", "(4605) + (240668557483367167/3200000000000)*pi + (2917059564163647/3200000000000)*pi^2", "0"],
+        "key_values.operating.reaction_moment_about_origin_N_m":
+            ["(6060) + (689381386488375721/5000000000000)*pi + (253997473516297/800000000000)*pi^2", "(-4605) + (-240668557483367167/3200000000000)*pi + (-2917059564163647/3200000000000)*pi^2", "0"],
+        "key_values.RS-HYD.W_total_N":
+            "(3600) + (1433812448397/100000000)*pi + (1349997364443/8000000000)*pi^2",
+        "key_values.RS-HYD.weight_resultant_N":
+            ["0", "0", "(-3600) + (-1433812448397/100000000)*pi + (-1349997364443/8000000000)*pi^2"],
+        "key_values.RS-HYD.weight_first_moment_N_m":
+            ["(4605) + (2607679524516451/32000000000)*pi + (158095252138047/160000000000)*pi^2", "(6060) + (7458544225740013/50000000000)*pi + (13646806457417/40000000000)*pi^2", "(24705/4) + (12922499293129531/160000000000)*pi + (20436746160131/32000000000)*pi^2"],
+        "key_values.RS-HYD.weight_moment_about_origin_N_m":
+            ["(-6060) + (-7458544225740013/50000000000)*pi + (-13646806457417/40000000000)*pi^2", "(4605) + (2607679524516451/32000000000)*pi + (158095252138047/160000000000)*pi^2", "0"],
+        "key_values.RS-HYD.reaction_moment_about_origin_N_m":
+            ["(6060) + (7458544225740013/50000000000)*pi + (13646806457417/40000000000)*pi^2", "(-4605) + (-2607679524516451/32000000000)*pi + (-158095252138047/160000000000)*pi^2", "0"]}},
 }
 HELD = {"load:RS-HYD": {"kind": "hydrostatic", "held_supports": "springs_and_constant_effort",
                         "held_support_refs": ["support:RS-VS1", "support:RS-VS2", "support:RS-CE1"]}}
@@ -612,10 +628,14 @@ def build():
                 sibling(PENDING_REL, "key_values.full.RS-HYD.weight_moment_about_origin_N_m") == weight_moment(s_hyd))
     cross_check(f"operating W equals {PENDING_REL}'s RS-SUS full-system context W_total exactly",
                 sibling(PENDING_REL, "context.RS-SUS_full_W_total_N") == w_op)
-    cross_check(f"operating and RS-HYD W equal the frozen predecessor {ARRANGEMENT_REL}'s exactly: the added "
-                "supports carry no mass",
-                sibling(ARRANGEMENT_REL, "key_values.operating.W_total_N") == w_op
-                and sibling(ARRANGEMENT_REL, "key_values.RS-HYD.W_total_N") == w_hyd)
+    for contents, w, s_ in (("operating", w_op, s_op), ("RS-HYD", w_hyd, s_hyd)):
+        mine = key_values(w, s_)
+        cross_check(f"every key value with the {contents} contents (W_total, weight resultant, first moment, weight "
+                    f"moment and reaction moment about the origin) equals the frozen predecessor {ARRANGEMENT_REL}'s "
+                    "exactly: the added supports carry no mass",
+                    all((sibling(ARRANGEMENT_REL, f"key_values.{contents}.{k}")
+                         == ([parse_exact(r["exact"]) for r in v] if isinstance(v, list) else parse_exact(v["exact"])))
+                        for k, v in mine.items()))
 
     # The generated occasional loads (§8.1) and each case's reaction resultant.
     mapped = {RIGID[c][0] for c in COMPONENTS}
@@ -664,12 +684,13 @@ def build():
                     "exactly", sibling(PENDING_REL, f"key_values.full.{name}.generated_moment_about_origin_N_m")
                     == moment)
     weight_force_op, weight_force_hyd = [X(), X(), -w_op], [X(), X(), -w_hyd]
-    resultants = {}
+    resultants, support_x = {}, {}
     for case in (*OPERATING_CASES, TEST_CASE):
         applied_f = weight_force_hyd if case == TEST_CASE else weight_force_op
         applied_m = weight_moment(s_hyd if case == TEST_CASE else s_op)
         if case in occasional:
             applied_f, applied_m = add3(applied_f, occasional[case][0]), add3(applied_m, occasional[case][1])
+        support_x[case] = ([-x for x in applied_f], [-x for x in applied_m])
         resultants[case] = {"applied_force_N": vrec(applied_f), "applied_moment_about_origin_N_m": vrec(applied_m),
                             "support_action_force_N": vrec([-x for x in applied_f]),
                             "support_action_moment_about_origin_N_m": vrec([-x for x in applied_m])}
@@ -677,11 +698,13 @@ def build():
                          "support_action_force_N": vrec([-x for x in occasional[case][0]]),
                          "support_action_moment_about_origin_N_m": vrec([-x for x in occasional[case][1]])}
            for combination, case in EQ6.items()}
-    cross_check("each EQ-6 difference equals the minuend's support action resultant less RS-SUS's, exactly",
-                all(parse_exact(eq6[c]["support_action_force_N"][i]["exact"])
-                    == parse_exact(resultants[k]["support_action_force_N"][i]["exact"])
-                    - parse_exact(resultants["load:RS-SUS"]["support_action_force_N"][i]["exact"])
-                    for c, k in EQ6.items() for i in range(3)))
+    cross_check("each EQ-6 difference, force and moment about the origin, equals the minuend's support action "
+                "resultant less RS-SUS's, exactly",
+                all(parse_exact(eq6[c][field][i]["exact"])
+                    == parse_exact(resultants[k][field][i]["exact"])
+                    - parse_exact(resultants["load:RS-SUS"][field][i]["exact"])
+                    for c, k in EQ6.items() for i in range(3)
+                    for field in ("support_action_force_N", "support_action_moment_about_origin_N_m")))
     cross_check("the wind is normal to every exposed member: each lies in the plane X = 6 m",
                 all(P(MEMBER[p][1])[0] == P(MEMBER[p][2])[0] == 6 for p in WIND_EXPOSED))
 
@@ -692,6 +715,16 @@ def build():
                 ce_moment == (F(102300), F(-55800), F(0)))
     m_op = weight_moment(s_op)
     others_moment = [-m_op[i] - X.q(ce_moment[i]) for i in range(3)]
+    # The supports other than RS-CE1, in each case that does not hold it: the case's support action resultant less
+    # RS-CE1's action. In the four cases without an occasional load this is W - 9300 N and the predecessor's moment.
+    others = {}
+    for case in OPERATING_CASES:
+        f, m = support_x[case]
+        others[case] = ([f[i] - X.q(ce_force[i]) for i in range(3)], [m[i] - X.q(ce_moment[i]) for i in range(3)])
+    cross_check("in RS-SUS, RS-OPE, RS-SAM and RS-OPE-REF the other supports carry W - 9300 N along Z, nothing "
+                "horizontally, and minus the weight moment less RS-CE1's moment, exactly",
+                all(others[c][0] == [X(), X(), w_op - X.q(CE1["constant_load_N"])] and others[c][1] == others_moment
+                    for c in EQ12_OPERATING_CASES))
     earlier_force = (F(0), F(0), CE1_EARLIER["constant_load_N"])
     earlier_moment = cross(P(CE1_EARLIER["node"]), earlier_force)
 
@@ -843,9 +876,10 @@ def build():
         "components": component_loads,
         "cases": {"operating_N_per_m": list(OPERATING_CASES), "test_N_per_m": [TEST_CASE]},
         "rule": "in every case each weighted member carries one generated line load along global Z, the section's mass "
-                "per length (metal, contents over the reduced bore, insulation) times gravity, -9.80665 m/s^2; the "
-                "fixture captures it with the sections' 820 kg/m^3 in every case, RS-HYD's included, and the solve "
-                "substitutes the test contents, 1000 kg/m^3, in RS-HYD; each rigid-family "
+                "per length (metal, contents over the reduced bore, insulation) times gravity, -9.80665 m/s^2; "
+                "operating_N_per_m carries the sections' 820 kg/m^3, the weight of every case but RS-HYD, and "
+                "test_N_per_m the test contents, 1000 kg/m^3, which the solve takes into RS-HYD's weight in place of "
+                "the sections' contents; each rigid-family "
                 "component carries its entered weight along -Z at its node and the moment of that weight at its "
                 "centre of gravity about the node; RS-P180 carries none",
         "negative_controls": {"RS-HYD_P070_operating_P080_doubled": {
@@ -876,13 +910,15 @@ def build():
         "support_action_on_pipe_N": [str(v) for v in ce_force],
         "support_action_moment_about_node_N_m": ["0", "0", "0"],
         "support_action_moment_about_origin_N_m": [str(v) for v in ce_moment],
-        "other_supports_sum_Fz_N": (w_op - X.q(CE1["constant_load_N"])).record(),
-        "other_supports_reaction_moment_about_origin_N_m": vrec(others_moment),
+        "other_supports": {case: {"force_N": vrec(f), "reaction_moment_about_origin_N_m": vrec(m)}
+                           for case, (f, m) in others.items()},
         "rule": "RS-CE1 is consumed (DEC-049): in every case that does not hold it, its applied-load row and its "
-                "published support action Fz each state the entered 9300 N and its other five components are zero; in "
-                "EQ-1 and EQ-2 it is one support among all, counted once; it adds no weight, so the vertical sum over "
-                "every support is W. RS-HYD holds it (spec §8.3): no constant force acts, and its reaction is one "
-                "support's among all",
+                "published support action Fz each state the entered 9300 N and its other five components are zero; it "
+                "is one support among all, counted once, and adds no load. other_supports[case] is, for each of those "
+                "cases, the support action resultant of every other support: the case's resultant (case_resultants) "
+                "less RS-CE1's action; in RS-SUS, RS-OPE, RS-SAM and RS-OPE-REF it is W - 9300 N along Z and the "
+                "weight moment's negative less RS-CE1's moment. RS-HYD holds it (spec §8.3): no constant force acts, "
+                "and its reaction is one support's among all",
     }
     return {"operating": key_values(w_op, s_op), "test": key_values(w_hyd, s_hyd), "ce": ce,
             "joint": {"component": "component:RS-EJ1", "published_as": "connector_pressure_force_v1, component pe_x",

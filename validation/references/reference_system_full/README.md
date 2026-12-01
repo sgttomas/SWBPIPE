@@ -34,7 +34,10 @@ are added (§8.1). Each carries the operating weight, the operating pressure and
 or seismic load.
 
 The predecessor's values therefore apply unchanged to the five cases they name: RS-SUS, RS-OPE, RS-SAM, RS-OPE-REF
-and RS-HYD. The generator here reproduces them exactly (crosscheck). The predecessor names no values for the four
+and RS-HYD. The generator here reproduces its key values exactly (crosscheck): W_total, the weight resultant, the first
+moment, the weight moment and the reaction moment about the origin, with both contents. The reviewer of this package
+also found the predecessor's other sections equal for those five cases; the crosscheck covers the key values only.
+The predecessor names no values for the four
 added cases, and EQ-1 and EQ-2 as §9.2 states them do not apply to those cases. This package adds each added case's
 generated load, each case's full reaction resultant and EQ-6.
 
@@ -102,6 +105,13 @@ minus its applied weight and generated occasional load. The force is (0, 0, W) �
 origin is −(M_weight + M_occ). RS-CE1 is one support among all, counted once. Its 9300 N is a support action and adds
 no load.
 
+**The other supports' share** (`constant_effort.other_supports`). In each of the eight cases that do not hold
+RS-CE1, the supports other than RS-CE1 carry the case's support action resultant less RS-CE1's action. That is
+derived here per case, from the case's own resultant, for all eight. In RS-SUS, RS-OPE, RS-SAM and RS-OPE-REF it
+reduces to the predecessor's single value: W − 9300 N along Z, and minus the weight moment less RS-CE1's moment
+(crosscheck). In RS-WIN, RS-EQX, RS-EQY and RS-EQZ it differs from that value by the generated occasional load. A
+single value would hold only for the first four cases, so the share is given per case.
+
 ## Key values
 
 | Case | Support action force (N) | Support action moment about the origin (N·m) |
@@ -115,8 +125,8 @@ no load.
 
 EQ-6 is each added case's row less RS-SUS's: minus the generated load. For example, RS-dWIN is
 (−8274.00962903341, 0, 0) N and (0, −54013.28236095945, 99699.62081912628) N·m. Every generated load equals
-`reference_system_pending_cases`'s `key_values.full` exactly, and every value of the five predecessor cases equals
-`reference_system_arrangement`'s exactly (crosscheck).
+`reference_system_pending_cases`'s `key_values.full` exactly, and every key value of the five predecessor cases (both
+contents) equals `reference_system_arrangement`'s exactly (crosscheck).
 
 ## Criterion
 
