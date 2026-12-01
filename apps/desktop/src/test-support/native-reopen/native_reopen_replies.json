@@ -1603,6 +1603,10 @@
           },
           "selected_review_target": null,
           "stored_model_hash": "sha256:e8c2ceaf7d0ad281ae7634dc40bf4780f20bc6fe929b680f31275f7456b80e84",
+          "stored_run_name": {
+            "record_sha256": "0ba4b7ed590a01c6c8431e712e7a7a7c143d6bea275bd7bfcba68d3e0bc7b328",
+            "result_sha256": "bb0d841beb2f5963674e17f3d0cb967dd51d0197e2641affc6265be31f51ace3"
+          },
           "summary": {
             "copied_external_files": false,
             "database_path": "$STORE",

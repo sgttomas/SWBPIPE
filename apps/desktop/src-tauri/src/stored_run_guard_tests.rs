@@ -1,0 +1,404 @@
+//! The stored-run rule (DEL-02-05 REQ-028, AC-007, VER-005) through the
+//! store's own create and save (`create_local_project`'s and
+//! `save_local_project`'s store functions), on a real store. Every refusal is
+//! shown by the two run columns and the digest of the store's files, each
+//! compared with a copy taken before the write.
+//!
+//! The three routes by which a save that carries no result lost a stored run:
+//! - **A**: a save in place of the unchanged model while a re-solve runs, or
+//!   after it failed or was cancelled (the session then holds no result, sends
+//!   the right base and no result);
+//! - **B**: File > Save as New Local Project on a project whose run the session
+//!   does not hold, then Replace (a create with the confirmed revision);
+//! - **C**: an Open Model Document, an autosave recovery or an MBF adopt with
+//!   the stored project's id, then Save and Replace (a save with no base, then
+//!   with the confirmed revision).
+//!
+//! The data are invented (the bundled preview model under an invented id).
+
+use super::*;
+use serde_json::json;
+use sha2::{Digest, Sha256};
+use std::path::{Path, PathBuf};
+
+const ID: &str = "project:invented-stored-run-guard";
+const BASE: &str = "sha256:invented-guard-base";
+
+fn scratch(label: &str) -> PathBuf {
+    let root = std::env::temp_dir().join(format!(
+        "swbpipe-stored-run-guard-{label}-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()
+    ));
+    std::fs::create_dir_all(&root).unwrap();
+    let store = root.join(crate::PROJECT_STORE_FILE);
+    drop(crate::open_project_store(&store).unwrap());
+    store
+}
+
+fn model() -> Value {
+    let mut model = crate::load_preview_model().unwrap();
+    model["project"]["id"] = json!(ID);
+    model["project"]["name"] = json!("Invented guard");
+    model
+}
+
+/// The model after a real edit (its name; the stored run no longer describes it).
+fn edited() -> Value {
+    let mut model = model();
+    model["project"]["name"] = json!("Invented guard, edited");
+    model
+}
+
+fn result_of(run: &str) -> Value {
+    json!({"run_id": run, "rows": [1, 2, 3]})
+}
+
+fn record_of(run: &str) -> Value {
+    json!({"analysis_run": {"run_id": run}})
+}
+
+/// The stored project of `model` holding the run `run`, as a session's save left it.
+fn seed(store: &Path, model: &Value, run: &str) {
+    let (mut connection, _) = crate::open_project_store(store).unwrap();
+    crate::upsert_project(&mut connection, ID, "Invented guard", model, &json!([]), &Value::Null, &Value::Null, &result_of(run), &record_of(run),
+        &json!({"value": "sha256:invented-model"}), &json!({"value": BASE})).unwrap();
+}
+
+/// The two run columns as stored.
+fn run_columns(store: &Path) -> (String, String) {
+    let connection = rusqlite::Connection::open(store).unwrap();
+    connection
+        .query_row("SELECT mechanics_result_json, analysis_run_json FROM local_projects WHERE project_id = ?1", [ID], |row| Ok((row.get(0)?, row.get(1)?)))
+        .unwrap()
+}
+
+/// The SHA-256 of the store's files as they are on disk (the database and, if
+/// present, its write-ahead log).
+fn digest(store: &Path) -> String {
+    let mut hasher = Sha256::new();
+    for path in [store.to_path_buf(), PathBuf::from(format!("{}-wal", store.display()))] {
+        if let Ok(bytes) = std::fs::read(&path) {
+            hasher.update(&bytes);
+        }
+    }
+    hasher.finalize().iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
+/// What a refused write must leave: the run columns and the store's digest.
+fn snapshot(store: &Path) -> ((String, String), String) {
+    (run_columns(store), digest(store))
+}
+
+fn name(store: &Path) -> Option<StoredRunName> {
+    let (connection, _) = crate::open_project_store(store).unwrap();
+    stored_run_name(&connection, ID).unwrap()
+}
+
+fn revision(store: &Path) -> String {
+    let (connection, _) = crate::open_project_store(store).unwrap();
+    let entry = crate::stored_project_entry(&connection, ID).unwrap().unwrap();
+    crate::stored_revision(&connection, &entry).unwrap()
+}
+
+/// `save_local_project` on the store, as the window sends it.
+fn save(store: &Path, model: &Value, result: Value, expected_base: Option<&str>, confirmed: Option<String>, held: Option<&StoredRunName>) -> Result<crate::LocalProjectEnvelope, String> {
+    let record = if result.is_null() { Value::Null } else { record_of("run:new") };
+    crate::save_project_in_store(store.to_path_buf(), crate::SaveLocalProjectRequest::from_value(json!({
+        "project_id": model["project"]["id"], "project_name": "Invented guard", "model": model,
+        "mechanics_result": result, "analysis_run": record,
+        "model_hash": crate::computed_model_hash(model, ID), "project_envelope_hash": {"value": BASE}, "expected_base": expected_base,
+        "confirmed_revision": confirmed, "held_run": held
+    })).unwrap())
+}
+
+/// `create_local_project` on the store, as the window sends it.
+fn create(store: &Path, model: &Value, confirmed: Option<String>, held: Option<&StoredRunName>) -> Result<crate::LocalProjectEnvelope, String> {
+    crate::create_project_in_store_within(store.to_path_buf(), model.clone(), None, None, None, None, None, None, None, confirmed, held, &stored_read::UnmeteredReadMemory)
+}
+
+fn assert_code(outcome: Result<crate::LocalProjectEnvelope, String>, code: &str) -> String {
+    let error = outcome.map(|_| ()).unwrap_err();
+    assert!(error.starts_with(&format!("{code}: Not saved. Project `{ID}` holds a stored ")), "{error}");
+    error
+}
+
+/// Route A: a save in place of the unchanged model with no result and the
+/// right base, while a re-solve runs and again after it failed or was
+/// cancelled (the same request), is refused as the same model's run and
+/// writes nothing.
+#[test]
+fn route_a_a_save_in_place_of_the_unchanged_model_with_no_result_keeps_the_stored_run() {
+    let store = scratch("route-a");
+    seed(&store, &model(), "run:stored");
+    let before = snapshot(&store);
+    for when in ["while the re-solve runs", "after it failed or was cancelled"] {
+        let error = assert_code(save(&store, &model(), Value::Null, Some(BASE), None, None), STORED_RUN_NOT_REPLACED);
+        assert_eq!(error, not_replaced(ID), "{when}");
+        assert_eq!(snapshot(&store), before, "{when}: the stored run and the store are unchanged");
+    }
+    // Naming the run changes nothing for the same model.
+    let held = name(&store).unwrap();
+    assert_code(save(&store, &model(), Value::Null, Some(BASE), None, Some(&held)), STORED_RUN_NOT_REPLACED);
+    assert_eq!(snapshot(&store), before);
+    // A save that carries the finished solve's result replaces the run, as any save does.
+    let saved = save(&store, &model(), result_of("run:new"), Some(BASE), None, None).unwrap();
+    assert_eq!(run_columns(&store), (serde_json::to_string(&result_of("run:new")).unwrap(), serde_json::to_string(&record_of("run:new")).unwrap()));
+    assert_eq!(saved.stored_run_name, name(&store), "the reply names the run the store now holds");
+    assert!(saved.stored_run_name.is_some());
+}
+
+/// Route B: Save as New Local Project under the stored id. The create carries
+/// no expected base, so the store answers PROJECT-ID-EXISTS before the run is
+/// looked at (the window's Replace prompt opens); the Replace (the confirmed
+/// revision) of the unedited model is refused as the same model's run, and of
+/// an edited model that names no run as a run not held. The copy under a new
+/// id is written.
+#[test]
+fn route_b_save_as_new_under_the_stored_id_then_replace_keeps_the_stored_run() {
+    let store = scratch("route-b");
+    seed(&store, &model(), "run:stored");
+    let before = snapshot(&store);
+    for request in [model(), edited()] {
+        let asked = create(&store, &request, None, None).map(|_| ()).unwrap_err();
+        assert!(asked.starts_with("PROJECT-ID-EXISTS: "), "the prompt opens first: {asked}");
+        assert_eq!(snapshot(&store), before);
+    }
+    assert_code(create(&store, &model(), Some(revision(&store)), None), STORED_RUN_NOT_REPLACED);
+    assert_eq!(snapshot(&store), before, "unedited: the stored run is kept");
+    let error = assert_code(create(&store, &edited(), Some(revision(&store)), None), STORED_RUN_NOT_HELD);
+    assert_eq!(error, not_held(ID));
+    assert_eq!(snapshot(&store), before, "edited: the stored run is kept");
+    // "Save as a new project": the same document under an unused id.
+    let mut copy = edited();
+    copy["project"]["id"] = json!(format!("{ID}:copy-invented"));
+    let created = create(&store, &copy, None, None).unwrap();
+    assert_eq!(created.summary.project_id, format!("{ID}:copy-invented"));
+    assert!(created.stored_run_name.is_none());
+    assert_eq!(run_columns(&store), before.0, "the stored project's run is untouched");
+}
+
+/// Route C: a document with the stored project's id (an Open Model Document,
+/// an autosave recovery or an MBF adopt) has no base, so Save asks first; its
+/// Replace with no result keeps the stored run, whether the document equals the
+/// stored model or differs from it.
+#[test]
+fn route_c_a_document_with_the_stored_id_then_save_and_replace_keeps_the_stored_run() {
+    let store = scratch("route-c");
+    seed(&store, &model(), "run:stored");
+    let before = snapshot(&store);
+    for (document, code) in [(model(), STORED_RUN_NOT_REPLACED), (edited(), STORED_RUN_NOT_HELD)] {
+        let asked = save(&store, &document, Value::Null, None, None, None).map(|_| ()).unwrap_err();
+        assert!(asked.starts_with("PROJECT-ID-EXISTS: "), "{asked}");
+        assert_code(save(&store, &document, Value::Null, None, Some(revision(&store)), None), code);
+        assert_eq!(snapshot(&store), before, "{code}: the stored run is kept");
+    }
+}
+
+/// The legitimate saves: an edited model that names the run its session held
+/// replaces it (the stale run is dropped); a wrong name, and the name of a run
+/// another writer has since replaced, are refused; a first save and a new id
+/// pass; a save carrying a result passes.
+#[test]
+fn an_edited_model_naming_the_held_run_replaces_it_and_no_other_name_does() {
+    let store = scratch("named");
+    // A first save (no row) passes and names what it stored.
+    let first = save(&store, &model(), result_of("run:first"), None, None, None).unwrap();
+    let held = first.stored_run_name.clone().unwrap();
+    assert_eq!(Some(&held), name(&store).as_ref());
+    let base = Some(BASE);
+    // A wrong name is refused.
+    let before = snapshot(&store);
+    let wrong = StoredRunName { result_sha256: "0".repeat(64), record_sha256: held.record_sha256.clone() };
+    assert_code(save(&store, &edited(), Value::Null, base, None, Some(&wrong)), STORED_RUN_NOT_HELD);
+    assert_eq!(snapshot(&store), before);
+    // Another writer replaces the run: the name this session held no longer matches.
+    let other = save(&store, &model(), result_of("run:other-writer"), base, None, None).unwrap();
+    let before = snapshot(&store);
+    assert_code(save(&store, &edited(), Value::Null, base, None, Some(&held)), STORED_RUN_NOT_HELD);
+    assert_eq!(snapshot(&store), before, "a run another writer stored is kept");
+    // The name of the run the store holds now replaces it, and the stale run is dropped.
+    let current = other.stored_run_name.clone().unwrap();
+    let saved = save(&store, &edited(), Value::Null, base, None, Some(&current)).unwrap();
+    assert_eq!(run_columns(&store), ("null".to_string(), "null".to_string()));
+    assert!(saved.stored_run_name.is_none(), "the reply says the store holds no run");
+    // With no run stored, a save with no result needs no name.
+    save(&store, &model(), Value::Null, base, None, None).expect("no stored run to keep");
+    // A new id passes.
+    let mut renamed = edited();
+    renamed["project"]["id"] = json!("project:invented-stored-run-guard-other");
+    create(&store, &renamed, None, None).expect("a new id");
+}
+
+/// The display limit applies only to another model that names no run: over it
+/// the withheld run's code and sentence (with or without a confirmed revision);
+/// a held and named run over it is replaced by an edited model; the same model
+/// is refused as the same model's run at any size.
+#[test]
+fn a_stored_run_over_the_display_limit_is_replaced_only_by_its_name() {
+    let store = scratch("over-limit");
+    seed(&store, &model(), "run:stored");
+    let (result_bytes, _) = run_columns(&store);
+    let limit = result_bytes.len() as u64 - 1;
+    let held = name(&store).unwrap();
+    let (connection_store, before) = (store.clone(), snapshot(&store));
+    let (mut connection, _) = crate::open_project_store(&connection_store).unwrap();
+    let transaction = crate::immediate_transaction(&mut connection).unwrap();
+    let guard = |model: &Value, held: Option<&StoredRunName>| refuse_dropping_stored_run(&transaction, ID, &Value::Null, &Value::Null, RequestModel::Value(model), held, limit, &stored_read::UnmeteredReadMemory);
+    let error = guard(&edited(), None).unwrap_err();
+    assert!(error.starts_with(&format!("STORED-RESULT-TOO-LARGE: Not saved. Project `{ID}` holds a stored result of ")), "{error}");
+    assert!(guard(&model(), None).unwrap_err().starts_with(STORED_RUN_NOT_REPLACED));
+    assert!(guard(&model(), Some(&held)).unwrap_err().starts_with(STORED_RUN_NOT_REPLACED));
+    assert_eq!(guard(&edited(), Some(&held)), Ok(()), "held and named: an edited model replaces it");
+    drop(transaction);
+    drop(connection);
+    assert_eq!(snapshot(&store), before);
+    // Through the save, at the product limit: with a confirmed revision and no name, today's sentence.
+    let mut big = model();
+    big["project"]["id"] = json!(ID);
+    let (mut connection, _) = crate::open_project_store(&store).unwrap();
+    let huge = json!("x".repeat(crate::solve_jobs::MAX_DISPLAYABLE_RESULT_BYTES as usize));
+    crate::upsert_project(&mut connection, ID, "Invented guard", &big, &json!([]), &Value::Null, &Value::Null, &huge, &Value::Null,
+        &json!({"value": "sha256:invented-model"}), &json!({"value": BASE})).unwrap();
+    drop(connection);
+    let before = snapshot(&store);
+    let error = save(&store, &edited(), Value::Null, None, Some(revision(&store)), None).map(|_| ()).unwrap_err();
+    assert!(error.starts_with(&format!("STORED-RESULT-TOO-LARGE: Not saved. Project `{ID}` holds a stored result of 67108866 bytes (64 MiB)")), "{error}");
+    assert_eq!(snapshot(&store), before, "the oversize run is kept");
+    // Held and named, the edited model replaces it.
+    let held = name(&store).unwrap();
+    let saved = save(&store, &edited(), Value::Null, None, Some(revision(&store)), Some(&held)).unwrap();
+    assert!(saved.stored_run_name.is_none());
+    assert_eq!(run_columns(&store), ("null".to_string(), "null".to_string()));
+}
+
+/// The same model by value where the stored bytes differ: minus zero against
+/// zero (both ways), another key order, and 1 against 1.0 are each the same
+/// model (refused with no result, the store unchanged); after a real edit the
+/// held name passes. A stored model text that cannot be parsed counts as the
+/// same model.
+#[test]
+fn the_same_model_is_judged_by_value_where_the_stored_bytes_differ() {
+    let text = serde_json::to_string(&model()).unwrap();
+    assert!(text.contains(":0,") && text.contains(":1,"), "the invented model holds a 0 and a 1");
+    // The stored text with its top-level members in reverse order (serde_json writes them sorted).
+    let reversed = {
+        let Value::Object(members) = model() else { unreachable!() };
+        let parts: Vec<String> = members.iter().rev().map(|(key, value)| format!("{}:{}", serde_json::to_string(key).unwrap(), serde_json::to_string(value).unwrap())).collect();
+        format!("{{{}}}", parts.join(","))
+    };
+    let negative_zero_request = {
+        // The request carries -0.0 where the stored text has 0.
+        let mut value: Value = serde_json::from_str(&text.replacen(":0,", ":-0.0,", 1)).unwrap();
+        value["project"]["id"] = json!(ID);
+        value
+    };
+    let cases: [(&str, String, Value); 4] = [
+        ("stored -0.0, request 0", text.replacen(":0,", ":-0.0,", 1), model()),
+        ("stored 0, request -0.0", text.clone(), negative_zero_request),
+        ("another key order", reversed, model()),
+        ("stored 1.0, request 1", text.replacen(":1,", ":1.0,", 1), model()),
+    ];
+    for (label, stored_text, request) in cases {
+        let store = scratch("by-value");
+        seed(&store, &model(), "run:stored");
+        rusqlite::Connection::open(&store).unwrap().execute("UPDATE local_projects SET model_json = ?1 WHERE project_id = ?2", rusqlite::params![stored_text, ID]).unwrap();
+        assert_ne!(stored_text, serde_json::to_string(&request).unwrap(), "{label}: the bytes differ");
+        let before = snapshot(&store);
+        assert_code(save(&store, &request, Value::Null, Some(BASE), None, None), STORED_RUN_NOT_REPLACED);
+        assert_eq!(snapshot(&store), before, "{label}");
+        let held = name(&store).unwrap();
+        save(&store, &edited(), Value::Null, Some(BASE), None, Some(&held)).unwrap_or_else(|error| panic!("{label}: an edit with the name passes: {error}"));
+    }
+    // An unparseable stored model text is the same model: refused, named or not.
+    let store = scratch("unparseable");
+    seed(&store, &model(), "run:stored");
+    rusqlite::Connection::open(&store).unwrap().execute("UPDATE local_projects SET model_json = '{not json' WHERE project_id = ?1", [ID]).unwrap();
+    let held = name(&store).unwrap();
+    let before = snapshot(&store);
+    for named in [None, Some(&held)] {
+        assert_code(save(&store, &edited(), Value::Null, Some(BASE), None, named), STORED_RUN_NOT_REPLACED);
+        assert_eq!(snapshot(&store), before);
+    }
+}
+
+#[test]
+fn values_compare_as_the_same_model_only_where_they_are() {
+    assert!(same_value(&json!({"a": 1, "b": [0, -0.0]}), &json!({"b": [-0.0, 0.0], "a": 1.0})));
+    assert!(same_value(&json!(u64::MAX), &json!(u64::MAX)));
+    assert!(!same_value(&json!(9_007_199_254_740_993u64), &json!(9_007_199_254_740_992u64)), "integers compare exactly");
+    assert!(!same_value(&json!({"a": 1}), &json!({"a": 1, "b": null})));
+    assert!(!same_value(&json!([1, 2]), &json!([2, 1])));
+    assert!(!same_value(&json!("1"), &json!(1)));
+    assert!(!same_value(&json!(0.1), &json!(0.2)));
+}
+
+/// A save with no result over a row that holds no run, and a row that does not
+/// exist, pass the rule: there is nothing to keep.
+#[test]
+fn a_row_without_a_run_has_nothing_to_keep() {
+    let store = scratch("no-run");
+    let (mut connection, _) = crate::open_project_store(&store).unwrap();
+    crate::upsert_project(&mut connection, ID, "Invented guard", &model(), &json!([]), &Value::Null, &Value::Null, &Value::Null, &Value::Null,
+        &json!({"value": "sha256:invented-model"}), &json!({"value": BASE})).unwrap();
+    let transaction = crate::immediate_transaction(&mut connection).unwrap();
+    let model = model();
+    assert_eq!(refuse_dropping_stored_run(&transaction, ID, &Value::Null, &Value::Null, RequestModel::Value(&model), None, 0, &stored_read::UnmeteredReadMemory), Ok(()));
+    assert_eq!(refuse_dropping_stored_run(&transaction, "project:absent", &Value::Null, &Value::Null, RequestModel::Value(&model), None, 0, &stored_read::UnmeteredReadMemory), Ok(()));
+    assert_eq!(stored_run_name(&transaction, ID), Ok(None));
+}
+
+/// The comparison's reservations come from the command's memory: refused by
+/// name, nothing written, where it does not admit them.
+#[test]
+fn the_comparison_is_refused_by_name_when_its_memory_is_not_admitted() {
+    struct Refusing;
+    impl ReadMemory for Refusing {
+        fn reserve(&self, what: &str, bytes: u64) -> Result<ReadReservation, String> {
+            Err(format!("STORE-READ-MEMORY-UNAVAILABLE: {what} needs {bytes} bytes (invented refusal)"))
+        }
+    }
+    let store = scratch("memory");
+    seed(&store, &model(), "run:stored");
+    let before = snapshot(&store);
+    let refused = crate::create_project_in_store_within(store.clone(), model(), None, None, None, None, None, None, None, Some(revision(&store)), None, &Refusing).map(|_| ()).unwrap_err();
+    assert!(refused.starts_with("STORE-READ-MEMORY-UNAVAILABLE: comparing the stored model's text needs "), "{refused}");
+    assert_eq!(snapshot(&store), before);
+}
+
+/// Column by column: a write that puts nothing where the store holds something
+/// in either run column is held to the rule. A record with no result over a
+/// stored result, and a result with no record over a stored record, are each
+/// refused (the same model) or need the name (another model); a record with no
+/// result over a row whose stored result is already `null` replaces nothing
+/// with nothing and is written.
+#[test]
+fn either_run_column_written_empty_over_a_stored_one_is_held_to_the_rule() {
+    let raw = |store: &Path, model: &Value, result: Value, record: Value, expected_base: Option<&str>, held: Option<&StoredRunName>| {
+        crate::save_project_in_store(store.to_path_buf(), crate::SaveLocalProjectRequest::from_value(json!({
+            "project_id": ID, "project_name": "Invented guard", "model": model,
+            "mechanics_result": result, "analysis_run": record,
+            "model_hash": crate::computed_model_hash(model, ID), "project_envelope_hash": {"value": BASE},
+            "expected_base": expected_base, "held_run": held
+        })).unwrap())
+    };
+    let store = scratch("by-column");
+    seed(&store, &model(), "run:stored");
+    let before = snapshot(&store);
+    let held = name(&store).unwrap();
+    // A record and no result over the stored result; a result and no record over the stored record.
+    for (result, record) in [(Value::Null, record_of("run:new")), (result_of("run:new"), Value::Null)] {
+        assert_code(raw(&store, &model(), result.clone(), record.clone(), Some(BASE), None), STORED_RUN_NOT_REPLACED);
+        assert_code(raw(&store, &edited(), result.clone(), record.clone(), Some(BASE), None), STORED_RUN_NOT_HELD);
+        assert_eq!(snapshot(&store), before, "the stored run is kept");
+    }
+    raw(&store, &edited(), result_of("run:new"), Value::Null, Some(BASE), Some(&held)).expect("an edited model naming the run writes it");
+    // A stored run with a record and no result: a write carrying a record over it replaces nothing with nothing.
+    let store = scratch("by-column-record-only");
+    let (mut connection, _) = crate::open_project_store(&store).unwrap();
+    crate::upsert_project(&mut connection, ID, "Invented guard", &model(), &json!([]), &Value::Null, &Value::Null, &Value::Null, &record_of("run:stored"),
+        &json!({"value": "sha256:invented-model"}), &json!({"value": BASE})).unwrap();
+    drop(connection);
+    let saved = raw(&store, &model(), Value::Null, record_of("run:stored"), Some(BASE), None).expect("nothing is replaced with nothing");
+    assert_eq!(saved.stored_run_name, name(&store));
+}

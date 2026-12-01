@@ -34,8 +34,9 @@
 //!   Run then applies the store's own checks to that record
 //!   (`analysis_runs::checked_native_record`) and its transaction
 //!   (`plan_native_run`, `write_native_run`); Save Project applies the
-//!   project store's replacement guard, its withheld-run guard and the model
-//!   document checks, unchanged. The rebuild is the preview's
+//!   project store's replacement guard, its stored-run rule
+//!   (`stored_run_guard`) and the model document checks; its reply names the
+//!   run the store then holds (`stored_run_name`). The rebuild is the preview's
 //!   (`analysis_run_v03_build`), so a registered `pressure` solve's rebuild
 //!   reuses the registration's pass held with the publication instead of
 //!   reading that route's reader again (RT-U4); every binding check here runs
@@ -57,8 +58,9 @@
 //!     plan approved (`mechanics_result_json` and `analysis_run_json`
 //!     `null`, the envelope hash over what was stored), its reply saying the
 //!     result was not saved ([`PROJECT_SAVE_RESULT_TOO_LARGE`]); never over a
-//!     stored run withheld for its size without the user's confirmed Replace
-//!     (`refuse_dropping_withheld_run`, unchanged). Above it without the
+//!     stored run the stored-run rule keeps, whether or not the Replace was
+//!     confirmed (`stored_run_guard`: the same model, or another model whose
+//!     request does not name the run). Above it without the
 //!     result: [`PROJECT_SAVE_TOO_LARGE`], nothing written. No field is cut.
 //!   - A row SQLite still refuses as too big rolls the transaction back and
 //!     is refused by name (a backstop).
@@ -779,6 +781,9 @@ pub(crate) struct SaveRequest {
     /// Issue 519: a save in place that keeps the stored proposal as stored
     /// ([`crate::keep_stored_proposal`]).
     pub(crate) keep_stored_proposal: bool,
+    /// The stored run the session held for the project, by name
+    /// (`stored_run_guard`), for the model-only save.
+    pub(crate) held_run: Option<crate::stored_run_guard::StoredRunName>,
 }
 
 fn decode_save(args: &mut command_ingress::Args) -> Result<SaveRequest, CommandError<String>> {
@@ -806,6 +811,7 @@ fn decode_save(args: &mut command_ingress::Args) -> Result<SaveRequest, CommandE
         expected: args.decode("expectedRecord")?,
         intake: args.decode("intakeText")?,
         keep_stored_proposal,
+        held_run: args.decode("heldRun")?,
     })
 }
 
@@ -837,6 +843,11 @@ pub(crate) struct NativeProjectSave {
     /// save's reply.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) restored: Option<crate::stored_save::RestoredSave>,
+    /// The name of the run the store holds for the project after the write
+    /// (`stored_run_guard::StoredRunName`), from the stored texts; absent when
+    /// it holds none (a model-only save).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) stored_run_name: Option<crate::stored_run_guard::StoredRunName>,
 }
 
 /// The command: [`reserve`] on the caller's executor, then [`run_save`] in a
@@ -856,7 +867,7 @@ pub(crate) async fn save_project(
 
 /// The limits a save runs under: the writing connection's
 /// `SQLITE_LIMIT_LENGTH` as it is, or lowered (tests), and the stored-run
-/// size above which a stored run is withheld (`refuse_dropping_withheld_run`).
+/// size above which a stored run is withheld (`stored_run_guard`).
 pub(crate) struct SaveLimits {
     pub(crate) sqlite_length: Option<i32>,
     pub(crate) withheld_bytes: u64,
@@ -898,7 +909,7 @@ pub(crate) struct StagedSave {
 /// the model document
 /// checks, then in one write transaction the replacement guard, the exact
 /// lengths against the connection's limit (the model-only save, or the
-/// refusal), the withheld-run guard, the envelope hash and the result's texts
+/// refusal), the stored-run rule, the envelope hash and the result's texts
 /// (the parse and the record end here), the other texts and the writes; the
 /// response is serialized before the commit.
 pub(crate) fn run_save(
@@ -917,7 +928,7 @@ pub(crate) fn run_save(
     build::verify_manifest(&prepared.evidence, prepared.manifest.as_ref()).map_err(CommandError::Command)?;
     let manifest = prepared.manifest.as_ref().expect("verified");
     let digests = bound_custody(registry, &prepared, manifest).map_err(refusal)?;
-    let SaveRequest { create, project_id, project_name, model, editor_intents, proposal, selected_review_target, model_hash, confirmed_revision, expected_base, expected, intake, keep_stored_proposal } = request;
+    let SaveRequest { create, project_id, project_name, model, editor_intents, proposal, selected_review_target, model_hash, confirmed_revision, expected_base, expected, intake, keep_stored_proposal, held_run } = request;
     bound_intake(&memory, &prepared.job_id, &digests, intake, manifest)?;
     let (project_id, project_name, expected_base) = if create {
         (crate::project_id_from_model(&model), crate::project_name_from_model(&model), None)
@@ -972,7 +983,7 @@ pub(crate) fn run_save(
         kept = if keep_stored_proposal { Some(crate::read_kept_proposal(&transaction, &project_id, &memory).map_err(refusal)?) } else { None };
         kept_small = keeping_small(small, kept.as_ref());
         fields = fields.keeping(kept.as_ref(), &kept_small);
-        let staged = stage_save(&transaction, &SaveRun::Fresh(&built), &fields, confirmed_revision.as_deref(), limits, now, &memory, None).map_err(refusal)?;
+        let staged = stage_save(&transaction, &SaveRun::Fresh(&built), &fields, held_run.as_ref(), limits, now, &memory, None).map_err(refusal)?;
         // The record, the held result's parse and the builder's leases end here.
         drop(built);
         drop(source);
@@ -1221,8 +1232,9 @@ fn project_lengths(
 /// Save Project's steps inside its transaction while the record is alive:
 /// the exact lengths with the result against the connection's limit, else
 /// without it (the model-only save, or [`PROJECT_SAVE_TOO_LARGE`] with nothing
-/// written); the withheld-run guard for a model-only save; the envelope hash
-/// over what will be stored; the result's and record's texts.
+/// written); the stored-run rule for a model-only save (`stored_run_guard`,
+/// with the run the request names, `held_run`); the envelope hash over what
+/// will be stored; the result's and record's texts.
 ///
 /// `basis` (a restored saved run's re-save, `stored_save`): the envelope
 /// basis the session holds, established by the host. When the payload hash of
@@ -1234,7 +1246,7 @@ pub(crate) fn stage_save(
     transaction: &Transaction<'_>,
     run: &SaveRun<'_, '_>,
     fields: &ProjectFields<'_>,
-    confirmed_revision: Option<&str>,
+    held_run: Option<&crate::stored_run_guard::StoredRunName>,
     limits: &SaveLimits,
     now: &dyn Fn() -> Result<i64, String>,
     memory: &dyn ReadMemory,
@@ -1293,9 +1305,10 @@ pub(crate) fn stage_save(
         ));
     }
     if !saved {
-        // The model-only save never replaces a stored run withheld for its size
-        // without the user's confirmed Replace (as a save with no result).
-        crate::refuse_dropping_withheld_run(transaction, fields.project_id, confirmed_revision, &Value::Null, limits.withheld_bytes)?;
+        // The model-only save writes no result: the stored-run rule as for any save
+        // with none, whether or not the Replace was confirmed.
+        crate::stored_run_guard::refuse_dropping_stored_run(transaction, fields.project_id, &Value::Null, &Value::Null, crate::stored_run_guard::RequestModel::Value(fields.model),
+            held_run, limits.withheld_bytes, memory)?;
     }
     let (envelope_payload, envelope) = match known_envelope {
         Some(known) => known,
@@ -1421,6 +1434,8 @@ pub(crate) fn finish_save(
     drop((result_json, result_lease, record_json, record_lease));
     #[cfg(test)]
     stored_read::phase_probe::mark("save: result and record texts released");
+    // The name of what the store now holds, streamed from the stored texts (after they ended here).
+    let stored_run_name = crate::stored_run_guard::stored_run_name(transaction, fields.project_id)?;
     let (stub_result, stub_run) = summary_stubs;
     let saved_message = if create { "Created local SQLite project snapshot without external file copies." } else { "Saved current project model snapshot without external file copies." };
     let result = match refused_with {
@@ -1467,6 +1482,7 @@ pub(crate) fn finish_save(
         stored_model_hash,
         result,
         restored,
+        stored_run_name,
     };
     let serialized = stored_read::serialize_metered(memory, SAVE_COMMAND, stored_read::Metered::new(reply))?;
     drop((model_json, model_lease, editor_json, editor_lease, proposal_json, proposal_lease, selected_json, selected_lease));
