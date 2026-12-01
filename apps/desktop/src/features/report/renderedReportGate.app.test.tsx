@@ -217,7 +217,7 @@ describe("the rendered report of a solved exact-route result that is not numeric
     // numerically eligible: the line states it held, not eligible.
     expect(within(exports).getByTestId("result-export-empty")).toHaveAttribute("data-state", "held");
     expect(within(exports).getByTestId("result-export-empty")).toHaveAttribute("data-held", "not_eligible");
-    expect(within(exports).getByTestId("result-export-empty").textContent).toBe("This result is not offered as a local result JSON: its numerical standing is not eligible for export. Results shows its standing.");
+    expect(within(exports).getByTestId("result-export-empty").textContent).toBe("This result is not offered as a local result JSON: it has no numerical standing eligible for export. Results shows its standing.");
     expect(within(exports).queryByTestId("result-export-link")).toBeNull();
     act(() => nativeMenuCommand("view.section.solve"));
     expect(await screen.findByTestId("rule-check-run")).toBeDisabled();
@@ -573,7 +573,7 @@ describe("the result JSON export of a solved preview-physics-2 result that is no
     const line = () => within(exports).getByTestId("result-export-empty");
     await waitFor(() => expect(line().getAttribute("data-state"), why()).toBe("held"), { timeout: 60_000 });
     expect(line()).toHaveAttribute("data-held", "not_eligible");
-    expect(line().textContent).toBe("This result is not offered as a local result JSON: its numerical standing is not eligible for export. Results shows its standing.");
+    expect(line().textContent).toBe("This result is not offered as a local result JSON: it has no numerical standing eligible for export. Results shows its standing.");
     expect(within(exports).queryByTestId("result-export-link")).toBeNull();
   }, 120_000);
 });

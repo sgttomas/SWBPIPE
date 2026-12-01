@@ -37,18 +37,24 @@ function liveResultBinding(model: PreviewModel, result: MechanicsResult | null, 
  *   bundled reference, a run restored with a project: App shows it exactly while
  *   `historicalRun` is set) is `not_current`, whatever its own standing;
  * - `assembling`: the document for the panel's present props is being built;
- * - `not_offered`: that build has settled with no document published, or the published one no
- *   longer matches the live result (in place, or at the click);
+ * - `not_offered`: after the export began, the live binding (the checked text of the model, the
+ *   result, the run record and the input manifest, `liveResultBinding`) no longer matches: an
+ *   in-place change to one of the four after the builder's last comparison (a change while it
+ *   runs is refused by the builder, `CURRENT_BINDING_CHANGED_DURING_EXPORT`), or, after the
+ *   link is published, the binding ceasing to admit the result with none of them changed (its
+ *   native capture invalidated or its job no longer live); seen at a render or at the click. A
+ *   result the binding does not admit when the build begins is refused by the builder, which
+ *   checks each of the same conditions (`refused`);
  * - `refused`: that build was refused; the line is its finding. */
 export type ResultExportLineState = "idle" | "held" | "assembling" | "not_offered" | "refused";
 export type ResultExportHeld = "not_eligible" | "not_current";
 export const RESULT_EXPORT_IDLE_TEXT = "Run mechanics preview with valid Current input proof to assemble a local result JSON for review.";
 export const RESULT_EXPORT_ASSEMBLING_TEXT = "Assembling the local result JSON for this result.";
 export const RESULT_EXPORT_HELD_TEXT: Readonly<Record<ResultExportHeld, string>> = {
-  not_eligible: "This result is not offered as a local result JSON: its numerical standing is not eligible for export. Results shows its standing.",
+  not_eligible: "This result is not offered as a local result JSON: it has no numerical standing eligible for export. Results shows its standing.",
   not_current: "This result is not offered as a local result JSON: the export takes only a Current result, solved in this session from the model as it now is. Run mechanics to make one.",
 };
-export const RESULT_EXPORT_NOT_OFFERED_TEXT = "The local result JSON is not offered: the model or the result changed after this export began. Run mechanics again to assemble it.";
+export const RESULT_EXPORT_NOT_OFFERED_TEXT = "The local result JSON is not offered: this result is not admitted for export, or its model, its values or the records of its run changed after this export began. Run mechanics again.";
 
 export function ResultExportPanel({
   model,

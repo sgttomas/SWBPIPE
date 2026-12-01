@@ -11,16 +11,17 @@ import {WorkspaceSessionProvider} from '../workspace/WorkspaceSessionContext';
 import type {WorkspaceSession} from '../workspace/workspaceSession';
 vi.mock('@tauri-apps/api/core',()=>({invoke:vi.fn()}));
 // The builder, passed through: a test may hold a build before it starts (`gates`, one per build
-// in order) or act once it has returned its document (`after`).
-const build=vi.hoisted(()=>({gates:[] as Promise<void>[],after:null as null|(()=>void)}));
+// in order) or act once it has returned its document (`after`); `resolved` counts the builds that
+// returned a document.
+const build=vi.hoisted(()=>({gates:[] as Promise<void>[],after:null as null|(()=>void),resolved:0}));
 vi.mock('./resultExportAdapter',async importOriginal=>{
  const actual=await importOriginal<typeof import('./resultExportAdapter')>();
  return {...actual,buildCurrentResultExport:async(...args:Parameters<typeof actual.buildCurrentResultExport>)=>{
   const gate=build.gates.shift();if(gate)await gate;
-  const doc=await actual.buildCurrentResultExport(...args);build.after?.();return doc;
+  const doc=await actual.buildCurrentResultExport(...args);build.resolved+=1;build.after?.();return doc;
  }};
 });
-afterEach(()=>{delete (window as any).__TAURI_INTERNALS__;vi.mocked(invoke).mockReset();build.gates=[];build.after=null;});
+afterEach(()=>{delete (window as any).__TAURI_INTERNALS__;vi.mocked(invoke).mockReset();build.gates=[];build.after=null;build.resolved=0;});
 
 // Scoped IPC simulation of a genuine supported input/output pair, not a native
 // product witness. Registration goes through the production invocation path.
@@ -28,9 +29,9 @@ afterEach(()=>{delete (window as any).__TAURI_INTERNALS__;vi.mocked(invoke).mock
 // v3 twin of the retired physics-1) is recorded but has no desktop export.
 const IDLE='Run mechanics preview with valid Current input proof to assemble a local result JSON for review.';
 const ASSEMBLING='Assembling the local result JSON for this result.';
-const HELD_NOT_ELIGIBLE='This result is not offered as a local result JSON: its numerical standing is not eligible for export. Results shows its standing.';
+const HELD_NOT_ELIGIBLE='This result is not offered as a local result JSON: it has no numerical standing eligible for export. Results shows its standing.';
 const HELD_NOT_CURRENT='This result is not offered as a local result JSON: the export takes only a Current result, solved in this session from the model as it now is. Run mechanics to make one.';
-const NOT_OFFERED='The local result JSON is not offered: the model or the result changed after this export began. Run mechanics again to assemble it.';
+const NOT_OFFERED='The local result JSON is not offered: this result is not admitted for export, or its model, its values or the records of its run changed after this export began. Run mechanics again.';
 const line=()=>screen.getByTestId('result-export-empty');
 /** What the line states, by its attributes and its words. */
 const stated=()=>({state:line().getAttribute('data-state'),held:line().getAttribute('data-held'),text:line().textContent});
@@ -147,7 +148,7 @@ it('the same props rendered again keep the line assembling, and then the link',a
  expect(screen.getByTestId('result-export-link')).toBeTruthy();
 });
 
-it('a result replaced while its build is pending is assembled for the new props, and the old build settling later states nothing',async()=>{
+it('a model replaced while its build is pending is assembled for the new props, and the old build settling later states nothing',async()=>{
  const props=await currentProps(),open=gate(),view=render(<ResultExportPanel {...props}/>);
  const changed=structuredClone(props.model);(changed as any).unknown_metadata='replaced';
  view.rerender(<ResultExportPanel {...props} model={changed}/>);
@@ -160,7 +161,43 @@ it('a result replaced while its build is pending is assembled for the new props,
  expect(screen.queryByTestId('result-export-link')).toBeNull();
 });
 
-it('a build that settles after the result changed in place publishes nothing, and the line states not offered',async()=>{
+it('a result replaced by another solve while its build is pending: the new one is assembled and offered, and the old build, seen to return its document, changes nothing',async()=>{
+ const first=await currentProps(),second=await currentProps(),open=gate();
+ const view=render(<ResultExportPanel {...first}/>);
+ expect(stated().state).toBe('assembling');
+ view.rerender(<ResultExportPanel {...second}/>);
+ expect(stated()).toEqual({state:'assembling',held:null,text:ASSEMBLING});
+ const link=await screen.findByTestId('result-export-link');
+ expect(build.resolved).toBe(1);
+ // The first build, for the result replaced, now runs and returns its document.
+ await act(async()=>{open();});
+ await waitFor(()=>expect(build.resolved).toBe(2));
+ await act(async()=>{});
+ expect(screen.getByTestId('result-export-link')).toBe(link);
+ expect(screen.getByTestId('result-export-state-binding').textContent).toContain(second.result.run_id);
+ expect(screen.queryByTestId('result-export-empty')).toBeNull();
+});
+
+// A result the live binding does not admit when its build begins is refused by the builder with
+// its finding: each of the binding's conditions (ResultExportPanel.tsx, liveResultBinding) is
+// checked by the builder too (resultExportAdapter.ts, buildCurrentResultExport), so the line
+// states refused and never not offered.
+it.each([
+ ['no input manifest',(p:any)=>({...p,inputManifest:null}),'CURRENT_INPUT_MANIFEST_UNAVAILABLE'],
+ ['not the native invocation of the rendered model (a copy of the result)',(p:any)=>({...p,result:structuredClone(p.result)}),'CURRENT_NATIVE_INVOCATION_REQUIRED'],
+ ['a standing that is not eligible',(p:any)=>{p.result.numerical_quality.status='sensitive';p.result.numerical_quality.cases[0].solve_quality='sensitive';return p;},'CURRENT_NUMERICAL_INTEGRITY_NEEDS_RECOMPUTE'],
+ ['no current source contract',(p:any)=>{p.result.producer.semantic_contract_id='openpipestress.result_semantics/edited';return p;},null],
+ ['a model whose checked JSON text is refused',(p:any)=>({...p,model:{...p.model,unknown_metadata:Number.NaN}}),null],
+] as const)('a result the live binding does not admit when its build begins (%s) is refused, never not offered',async(_name,make,code)=>{
+ const props=make(await currentProps());
+ render(<ResultExportPanel {...props}/>);
+ await waitFor(()=>expect(stated().state).toBe('refused'));
+ if(code)expect(stated().text).toContain(code);
+ expect(stated().text).not.toBe(NOT_OFFERED);
+ expect(screen.queryByTestId('result-export-link')).toBeNull();
+});
+
+it('a result changed in place after the builder\'s last comparison (as its build returns) publishes nothing, and the line states not offered',async()=>{
  const props=await currentProps();
  build.after=()=>{props.result.results[0].value+=1;};
  render(<ResultExportPanel {...props}/>);
