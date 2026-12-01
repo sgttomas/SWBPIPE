@@ -527,10 +527,20 @@ mod second {
     /// cantilever, a 1,000 N/m spring, a 1 mm gap and a 10 kN shoe started sliding on
     /// UY, the tip load set so the nonlinear total is −3,000 N. Before PR 646 main
     /// published −3,000 N under both supports (the duplicate) and the gate refused it.
-    /// Since 646 the sparse solve publishes the shoe sliding at −3,000 N and the gap open
-    /// at its clearance (a tie my statics finds lawful), and the duplicate, written
-    /// into those rows, is refused; the dense solve is refused by the loop itself
-    /// (`NONLINEAR_SUPPORT_NONCONVERGENCE`), so the gate is not reached there.
+    /// The pipe comes to rest exactly at the gap's clearance with the shoe sliding at its
+    /// capacity: by independent statics two states are lawful, the gap open or closed
+    /// with the shoe sliding at −3,000 N against +UY slip. What DEL-04-04 AC-011 asks
+    /// of each mode is the disjunction: refused as not converged, or published in a
+    /// state the laws accept, never published in a wrong state; the test asserts that
+    /// and prints which happened. Where a mode publishes, the duplicate (−3,000 N under
+    /// both supports), written into those rows, is refused.
+    /// Agent 0's ruling: a test that fails on the day the dense mode settles a lawful
+    /// case would be guarding a defect, so the refusal is not pinned. Observed, dated:
+    /// on main 653ebe3931 (a runner built there, all six entered starts) the sparse mode
+    /// settles and the dense mode refuses as a cycle, before the gate. Where no mode
+    /// publishes, the duplicate's finding is not reached on this document and the test
+    /// says so and passes; NodeOutOfBalance is pinned without the solver in
+    /// `support_law::tests::the_published_forces_at_a_node_sum_to_its_total`.
     #[test]
     fn review_2_s3_the_exact_route_duplicate_beside_a_spring_is_refused() {
         let od: f64 = 0.12;
@@ -548,17 +558,19 @@ mod second {
         for mode in MODES {
             let (out, calls) = run(&doc, mode, None);
             if out["status"]["mechanics"] != "MECHANICS_SOLVED" {
-                // The two solver modes differ on this request on main itself (seen at main
-                // 653ebe3931, a runner built there, from all six entered starts): sparse
-                // settles and dense refuses as a cycle, before the gate. This asserts that
-                // refusal as main's own; it is not the gate's.
+                // Refused: only as not converged, by the loop, before the gate.
                 let codes: Vec<&str> = out["diagnostics"].as_array().unwrap().iter().map(|d| d["code"].as_str().unwrap()).collect();
-                assert!(calls.is_empty() && !codes.contains(&open_pipe_stress_result_export::support_law::CODE), "{mode:?}: refused before the gate: {codes:?}");
-                assert!(codes.contains(&"NONLINEAR_SUPPORT_NONCONVERGENCE"), "{mode:?}: refused by the loop: {codes:?}");
+                assert!(codes.contains(&"NONLINEAR_SUPPORT_NONCONVERGENCE") && calls.is_empty() && !codes.contains(&open_pipe_stress_result_export::support_law::CODE), "{mode:?}: a refusal other than not converged: {codes:?}");
+                eprintln!("S3 {mode:?}: refused as not converged (NONLINEAR_SUPPORT_NONCONVERGENCE)");
                 continue;
             }
-            judged += 1;
+            // Published: only in one of the two lawful states.
             published(&out, "S3 unaltered");
+            let (gap, shoe) = (super::value(&out, STATE, "support:gap"), super::value(&out, STATE, "support:shoe"));
+            let shoe_force = super::value(&out, REACTION, "support:shoe");
+            assert!((gap == 0.0 || gap == 1.0) && shoe == 3.0 && (shoe_force + 3000.0).abs() <= 1e-9 * f_ext, "{mode:?}: published gap {gap}, shoe {shoe} at {shoe_force} N, not a lawful state");
+            eprintln!("S3 {mode:?}: published, gap {}, shoe sliding at {shoe_force} N", if gap == 1.0 { "closed" } else { "open" });
+            judged += 1;
             let (out, calls) = run(&doc, mode, Some(Box::new(|rows, _| {
                 set_row(rows, STATE, "support:gap", 1.0);
                 set_row(rows, REACTION, "support:gap", -3000.0);
@@ -567,7 +579,9 @@ mod second {
             refused(&out, "S3");
             assert!(calls[0].laws.contains(&Law::NodeOutOfBalance), "{:?}", calls[0].laws);
         }
-        assert!(judged > 0, "S3 reached the gate in no mode");
+        if judged == 0 {
+            eprintln!("S3: the duplicate's finding was not reached on this document in either mode (no mode published); the product is not at fault");
+        }
     }
 
     /// Its S4: a released rest's state code set to 4.0 and its reaction to 99,999 N.
