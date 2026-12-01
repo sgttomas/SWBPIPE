@@ -1,6 +1,6 @@
-//! DEL-02-05 REQ-028: a save or a creation that carries no result never
-//! replaces a project's stored run with nothing, unless its model differs from
-//! the stored model and the request names that run as one its session held.
+//! DEL-02-05 REQ-028: a save or a creation never puts nothing where a project
+//! stores a result or an analysis-run record, unless its model differs from the
+//! stored model and the request names that stored run as one its session held.
 //! The rule is the store's: it reads the stored row and the request, inside the
 //! writer's own `BEGIN IMMEDIATE` transaction, before the row is written, and
 //! applies whether or not the user confirmed a replacement. Every writer of the
@@ -14,11 +14,14 @@
 //! which writes only its own disposable store; both use the unguarded
 //! `upsert_project`.
 //!
-//! It acts when the write would put nothing where the store holds something,
-//! column by column: the stored result text is not JSON `null` and the
-//! request's result is `null`, or the stored record text is not `null` and the
-//! request's record is `null`. Then, in order:
-//! 1. **The same model** ([`STORED_RUN_NOT_REPLACED`]), at any size, named or
+//! In order:
+//! 1. **A member carried for every member stored**: passes. The rule acts only
+//!    when the write would put nothing where the store holds something, column
+//!    by column: the stored result text is not JSON `null` and the written
+//!    result is `null`, or the stored record text is not `null` and the written
+//!    record is `null`.
+//! 2. **No stored run** (no row, or both run columns `null`): passes.
+//! 3. **The same model** ([`STORED_RUN_NOT_REPLACED`]), at any size, named or
 //!    not: the stored `model_json` is byte for byte the text the writer makes of
 //!    the request's model (every product writer stores `serde_json` text with
 //!    sorted keys), or, where the bytes differ, its parse is the request's model
@@ -27,14 +30,18 @@
 //!    1 is 1.0). A stored model text that cannot be read counts as the same
 //!    model: refused, nothing lost, by a sentence that says it could not be
 //!    read to compare.
-//! 2. **Another model, named**: the name ([`StoredRunName`], the SHA-256 of the
+//! 4. **Another model, named**: the name ([`StoredRunName`], the SHA-256 of the
 //!    stored result text and of the stored record text, as a restore reports its
 //!    source) is computed from the store in this transaction by streaming both
 //!    texts in 16 KiB chunks through SQLite's blob reader, at any size; a match
 //!    passes, anything else is [`STORED_RUN_NOT_HELD`].
-//! 3. **Another model, no name**: a run above the display limit is refused with
-//!    the withheld run's code and sentence (`STORED-RESULT-TOO-LARGE`), any
-//!    other with [`STORED_RUN_NOT_HELD`].
+//! 5. **Another model, no name**: [`STORED_RUN_NOT_HELD`], at any size.
+//!
+//! Each refusal names what the write lacks: "no result" (the result, with or
+//! without the record) or "no analysis-run record" (only the record). The size
+//! of a stored run never enters the rule; `STORED-RESULT-TOO-LARGE` is the
+//! code of the open that withholds a run too large to display
+//! (`load_project_within`), never of a save.
 //!
 //! The stored revision is never the name: `find_local_project` hands it to any
 //! window. What a refusal writes: nothing.
@@ -86,8 +93,6 @@ impl RequestModel<'_> {
 /// What the stored row holds, by lengths (no stored value is loaded but a
 /// 4-byte run text, to tell JSON `null`).
 struct StoredRow {
-    result_bytes: u64,
-    record_bytes: u64,
     model_bytes: u64,
     holds_result: bool,
     holds_record: bool,
@@ -115,8 +120,6 @@ fn stored_row(connection: &Connection, project_id: &str) -> Result<Option<Stored
         let length = |value: Option<i64>| value.and_then(|value| u64::try_from(value).ok()).unwrap_or(0);
         let null = |value: Option<i64>, small: &Option<String>| value.is_none() || small.as_deref() == Some("null");
         StoredRow {
-            result_bytes: length(result),
-            record_bytes: length(record),
             model_bytes: length(model),
             holds_result: !null(result, &small_result),
             holds_record: !null(record, &small_record),
@@ -126,9 +129,7 @@ fn stored_row(connection: &Connection, project_id: &str) -> Result<Option<Stored
 
 /// The rule (module docs). `mechanics_result` and `analysis_run` are the
 /// request's result and record as they will be written (`null`: none); `held`
-/// the run the request names; `limit`
-/// the display limit above which a stored run is withheld
-/// (`solve_jobs::MAX_DISPLAYABLE_RESULT_BYTES` in the product). The model's
+/// the run the request names. The model's
 /// comparison is made under `memory` (SQLite's copy of the stored model, the
 /// request's text when made here, and the stored model's parse).
 pub(crate) fn refuse_dropping_stored_run(
@@ -138,10 +139,9 @@ pub(crate) fn refuse_dropping_stored_run(
     analysis_run: &Value,
     model: RequestModel<'_>,
     held: Option<&StoredRunName>,
-    limit: u64,
     memory: &dyn ReadMemory,
 ) -> Result<(), String> {
-    refuse_dropping_stored_run_carrying(connection, project_id, !mechanics_result.is_null(), !analysis_run.is_null(), model, held, limit, memory)
+    refuse_dropping_stored_run_carrying(connection, project_id, !mechanics_result.is_null(), !analysis_run.is_null(), model, held, memory)
 }
 
 /// [`refuse_dropping_stored_run`] for a writer that knows only whether each
@@ -149,7 +149,6 @@ pub(crate) fn refuse_dropping_stored_run(
 /// built or restored values rather than the request's): `carries_result` and
 /// `carries_record` are whether the written result and record are other than
 /// JSON `null`.
-#[allow(clippy::too_many_arguments)]
 pub(crate) fn refuse_dropping_stored_run_carrying(
     connection: &Connection,
     project_id: &str,
@@ -157,32 +156,31 @@ pub(crate) fn refuse_dropping_stored_run_carrying(
     carries_record: bool,
     model: RequestModel<'_>,
     held: Option<&StoredRunName>,
-    limit: u64,
     memory: &dyn ReadMemory,
 ) -> Result<(), String> {
     let Some(stored) = stored_row(connection, project_id)? else {
         return Ok(());
     };
-    // Nothing is put where the store holds something, in either column: nothing to keep.
+    // 1 and 2: nothing is put where the store holds something, in either column (or it holds no run): nothing to keep.
     if !(stored.holds_result && !carries_result || stored.holds_record && !carries_record) {
         return Ok(());
     }
     // What the save lacks, as the sentences name it: the result (alone or with the record), or only the record.
     let missing = if carries_result { Missing::Record } else { Missing::Result };
+    // 3: the same model, or one that cannot be read to compare.
     match same_model(connection, project_id, stored.model_bytes, &model, memory)? {
         Compared::Same => return Err(not_replaced(project_id, missing)),
         Compared::Unreadable => return Err(not_replaced_unreadable(project_id, missing)),
         Compared::Other => {}
     }
     match held {
+        // 4: another model, named: the name checked against the store's, at any size.
         Some(name) => match stored_run_name(connection, project_id)? {
             Some(stored_name) if stored_name == *name => Ok(()),
             _ => Err(not_held(project_id, missing)),
         },
-        None => match crate::StoredResultWithheld::over(stored.result_bytes, stored.record_bytes, limit) {
-            Some(withheld) => Err(withheld.save_refusal(project_id)),
-            None => Err(not_held(project_id, missing)),
-        },
+        // 5: another model, no name.
+        None => Err(not_held(project_id, missing)),
     }
 }
 

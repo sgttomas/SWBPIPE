@@ -201,7 +201,7 @@ pub(crate) fn native_save(registry: &SolveJobRegistry, path: &Path, args: &Value
 }
 
 pub(crate) fn unlimited() -> SaveLimits {
-    SaveLimits { sqlite_length: None, withheld_bytes: crate::solve_jobs::MAX_DISPLAYABLE_RESULT_BYTES }
+    SaveLimits { sqlite_length: None }
 }
 
 /// A stored project with base `base`, as a session that saved it leaves it.
@@ -548,7 +548,7 @@ fn save_falls_back_to_the_model_only_save_at_the_rows_limit() {
     let row_with = stored_row_record(&reference, "local_projects");
     let at = |limit: u64| {
         let path = dir.join(format!("at-{limit}.sqlite"));
-        let outcome = native_save(&registry, &path, &args, &SaveLimits { sqlite_length: Some(limit as i32), withheld_bytes: crate::solve_jobs::MAX_DISPLAYABLE_RESULT_BYTES });
+        let outcome = native_save(&registry, &path, &args, &SaveLimits { sqlite_length: Some(limit as i32) });
         (path, outcome)
     };
     let (path, saved) = at(row_with);
@@ -598,27 +598,25 @@ fn the_model_only_save_never_erases_a_stored_run_of_the_same_model() {
     let first = native_save(&registry, &path, &case.save_args(&job, "save", Value::Null, Value::Null), &unlimited()).unwrap();
     let base = first["project_envelope_hash"]["value"].clone();
     let row_with = stored_row_record(&path, "local_projects");
-    let squeezed = |withheld_bytes: u64| SaveLimits { sqlite_length: Some((row_with - 1) as i32), withheld_bytes };
+    let squeezed = SaveLimits { sqlite_length: Some((row_with - 1) as i32) };
     let before = dump(&path, "local_projects", &[]);
     let revision = {
         let (connection, _) = crate::open_project_store(&path).unwrap();
         let entry = crate::stored_project_entry(&connection, case.model()["project"]["id"].as_str().unwrap()).unwrap().unwrap();
         crate::stored_revision(&connection, &entry).unwrap()
     };
-    // Above the withholding size and under it, in place and with a confirmed Replace: refused, the run kept.
-    for (withheld_bytes, args) in [
-        (100, case.save_args(&job, "save", base.clone(), Value::Null)),
-        (100, case.save_args(&job, "save", Value::Null, json!(revision))),
-        (crate::solve_jobs::MAX_DISPLAYABLE_RESULT_BYTES, case.save_args(&job, "save", base.clone(), Value::Null)),
-        (crate::solve_jobs::MAX_DISPLAYABLE_RESULT_BYTES, case.save_args(&job, "save", Value::Null, json!(revision))),
+    // In place and with a confirmed Replace: refused, the run kept (the size of a stored run never enters the rule).
+    for args in [
+        case.save_args(&job, "save", base.clone(), Value::Null),
+        case.save_args(&job, "save", Value::Null, json!(revision)),
     ] {
-        let refused = native_save(&registry, &path, &args, &squeezed(withheld_bytes)).unwrap_err();
+        let refused = native_save(&registry, &path, &args, &squeezed).unwrap_err();
         assert!(refused.starts_with("STORED-RUN-NOT-REPLACED: Not saved."), "{refused}");
         assert_eq!(dump(&path, "local_projects", &[]), before, "the stored run is kept");
     }
     // With no stored run there is nothing to keep: the model-only save writes the project.
     let other = dir.join("other.sqlite");
-    let fallback = native_save(&registry, &other, &case.save_args(&job, "save", Value::Null, Value::Null), &squeezed(crate::solve_jobs::MAX_DISPLAYABLE_RESULT_BYTES)).unwrap();
+    let fallback = native_save(&registry, &other, &case.save_args(&job, "save", Value::Null, Value::Null), &squeezed).unwrap();
     assert_eq!(fallback["result"]["outcome"], "not_saved");
     assert!(fallback.get("stored_run_name").is_none(), "the store holds no run: {fallback}");
     assert!(registry.dispose_result(&job).unwrap().released);
@@ -1097,7 +1095,7 @@ fn the_webviews_persistence_replies_are_the_commands_replies() {
     let row_with = stored_row_record(&store, "local_projects");
     let small = dir.join("small.sqlite");
     let args = save_args();
-    let fallback = save(&small, &args, &SaveLimits { sqlite_length: Some((row_with - 1) as i32), withheld_bytes: crate::solve_jobs::MAX_DISPLAYABLE_RESULT_BYTES });
+    let fallback = save(&small, &args, &SaveLimits { sqlite_length: Some((row_with - 1) as i32) });
     assert_eq!(fallback["value"]["result"]["outcome"], "not_saved", "{fallback}");
     scenarios.push(json!({"store": "small", "command": SAVE_COMMAND, "args": args, "reply": fallback, "sqlite_length_limit": row_with - 1}));
     let small_base = fallback["value"]["project_envelope_hash"]["value"].clone();

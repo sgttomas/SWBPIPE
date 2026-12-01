@@ -350,7 +350,7 @@ pub(crate) fn run_save(
         kept = if keep_stored_proposal { Some(crate::read_kept_proposal(&transaction, &project_id, &memory).map_err(refusal)?) } else { None };
         kept_small = persistence::keeping_small(small, kept.as_ref());
         fields = fields.keeping(kept.as_ref(), &kept_small);
-        let staged = persistence::stage_save(&transaction, &SaveRun::Stored { result: &result, record: &record }, &fields, held_run.as_ref(), limits, now, &memory, Some(&basis))
+        let staged = persistence::stage_save(&transaction, &SaveRun::Stored { result: &result, record: &record }, &fields, held_run.as_ref(), now, &memory, Some(&basis))
             .map_err(refusal)?;
         // The findings of the project as stored: its values as serde_json reads the stored texts.
         let findings = if staged.saved {

@@ -244,30 +244,28 @@ fn an_edited_model_naming_the_held_run_replaces_it_and_no_other_name_does() {
     create(&store, &renamed, None, None).expect("a new id");
 }
 
-/// The display limit applies only to another model that names no run: over it
-/// the withheld run's code and sentence (with or without a confirmed revision);
-/// a held and named run over it is replaced by an edited model; the same model
-/// is refused as the same model's run at any size.
+/// A stored run over the display limit is held to the rule as any other: an
+/// edited model that names no run is refused as not held (with or without a
+/// confirmed revision); a held and named run over it is replaced by an edited
+/// model; the same model is refused as the same model's run.
 #[test]
 fn a_stored_run_over_the_display_limit_is_replaced_only_by_its_name() {
     let store = scratch("over-limit");
     seed(&store, &model(), "run:stored");
-    let (result_bytes, _) = run_columns(&store);
-    let limit = result_bytes.len() as u64 - 1;
+    // The run as seeded (under the limit): the size of a stored run never enters the rule.
     let held = name(&store).unwrap();
     let (connection_store, before) = (store.clone(), snapshot(&store));
     let (mut connection, _) = crate::open_project_store(&connection_store).unwrap();
     let transaction = crate::immediate_transaction(&mut connection).unwrap();
-    let guard = |model: &Value, held: Option<&StoredRunName>| refuse_dropping_stored_run(&transaction, ID, &Value::Null, &Value::Null, RequestModel::Value(model), held, limit, &stored_read::UnmeteredReadMemory);
-    let error = guard(&edited(), None).unwrap_err();
-    assert!(error.starts_with(&format!("STORED-RESULT-TOO-LARGE: Not saved. Project `{ID}` holds a stored result of ")), "{error}");
+    let guard = |model: &Value, held: Option<&StoredRunName>| refuse_dropping_stored_run(&transaction, ID, &Value::Null, &Value::Null, RequestModel::Value(model), held, &stored_read::UnmeteredReadMemory);
+    assert_eq!(guard(&edited(), None), Err(not_held_words("no result")));
     assert!(guard(&model(), None).unwrap_err().starts_with(STORED_RUN_NOT_REPLACED));
     assert!(guard(&model(), Some(&held)).unwrap_err().starts_with(STORED_RUN_NOT_REPLACED));
     assert_eq!(guard(&edited(), Some(&held)), Ok(()), "held and named: an edited model replaces it");
     drop(transaction);
     drop(connection);
     assert_eq!(snapshot(&store), before);
-    // Through the save, at the product limit: with a confirmed revision and no name, today's sentence.
+    // Through the save, over the product limit: with a confirmed revision and no name, not held.
     let mut big = model();
     big["project"]["id"] = json!(ID);
     let (mut connection, _) = crate::open_project_store(&store).unwrap();
@@ -277,7 +275,7 @@ fn a_stored_run_over_the_display_limit_is_replaced_only_by_its_name() {
     drop(connection);
     let before = snapshot(&store);
     let error = save(&store, &edited(), Value::Null, None, Some(revision(&store)), None).map(|_| ()).unwrap_err();
-    assert!(error.starts_with(&format!("STORED-RESULT-TOO-LARGE: Not saved. Project `{ID}` holds a stored result of 67108866 bytes (64 MiB)")), "{error}");
+    assert_eq!(error, not_held_words("no result"));
     assert_eq!(snapshot(&store), before, "the oversize run is kept");
     // Held and named, the edited model replaces it.
     let held = name(&store).unwrap();
@@ -373,8 +371,8 @@ fn a_row_without_a_run_has_nothing_to_keep() {
         &json!({"value": "sha256:invented-model"}), &json!({"value": BASE})).unwrap();
     let transaction = crate::immediate_transaction(&mut connection).unwrap();
     let model = model();
-    assert_eq!(refuse_dropping_stored_run(&transaction, ID, &Value::Null, &Value::Null, RequestModel::Value(&model), None, 0, &stored_read::UnmeteredReadMemory), Ok(()));
-    assert_eq!(refuse_dropping_stored_run(&transaction, "project:absent", &Value::Null, &Value::Null, RequestModel::Value(&model), None, 0, &stored_read::UnmeteredReadMemory), Ok(()));
+    assert_eq!(refuse_dropping_stored_run(&transaction, ID, &Value::Null, &Value::Null, RequestModel::Value(&model), None, &stored_read::UnmeteredReadMemory), Ok(()));
+    assert_eq!(refuse_dropping_stored_run(&transaction, "project:absent", &Value::Null, &Value::Null, RequestModel::Value(&model), None, &stored_read::UnmeteredReadMemory), Ok(()));
     assert_eq!(stored_run_name(&transaction, ID), Ok(None));
 }
 
@@ -542,5 +540,54 @@ fn a_headroom_refusal_of_a_project_write_never_reaches_the_store() {
     let reached = || { called.set(true); Ok(store.clone()) };
     let _ = crate::create_local_project_ingress(&pool, &body(create_args), &headers, reached);
     assert!(called.get(), "with headroom the create reaches its store");
+    assert_eq!(snapshot(&store), before);
+}
+
+/// The rule's order (module docs), branch 1: a write that carries a member for
+/// every member the store holds passes before anything else is looked at:
+/// another model, naming no run, over a stored result above the display limit,
+/// carrying a result and a record, is written.
+#[test]
+fn a_write_carrying_every_stored_member_passes_before_anything_else() {
+    let store = scratch("carried");
+    let (mut connection, _) = crate::open_project_store(&store).unwrap();
+    let huge = json!("x".repeat(crate::solve_jobs::MAX_DISPLAYABLE_RESULT_BYTES as usize));
+    crate::upsert_project(&mut connection, ID, "Invented guard", &model(), &json!([]), &Value::Null, &Value::Null, &huge, &record_of("run:stored"),
+        &json!({"value": "sha256:invented-model"}), &json!({"value": BASE})).unwrap();
+    drop(connection);
+    let saved = save(&store, &edited(), result_of("run:new"), Some(BASE), None, None).expect("a write carrying both members passes");
+    assert_eq!(run_columns(&store), (serde_json::to_string(&result_of("run:new")).unwrap(), serde_json::to_string(&record_of("run:new")).unwrap()));
+    assert_eq!(saved.stored_run_name, name(&store));
+}
+
+/// The rule's order, branch 5, with round two's witness (reader D): another
+/// model, naming no run, over a stored run whose record is above the display
+/// limit, carrying a result and no record, is refused as not held with "no
+/// analysis-run record" (it carries a result), whatever the stored run's size;
+/// both columns and the store's file are unchanged. The open still withholds
+/// that run by its record's length (`load_project_within`).
+#[test]
+fn another_model_naming_no_run_is_not_held_at_any_size_and_names_what_it_lacks() {
+    let store = scratch("not-held-any-size");
+    let (mut connection, _) = crate::open_project_store(&store).unwrap();
+    let over = json!("x".repeat(crate::solve_jobs::MAX_DISPLAYABLE_RESULT_BYTES as usize));
+    crate::upsert_project(&mut connection, ID, "Invented guard", &model(), &json!([]), &Value::Null, &Value::Null, &result_of("run:stored"), &over,
+        &json!({"value": "sha256:invented-model"}), &json!({"value": BASE})).unwrap();
+    drop(connection);
+    let before = snapshot(&store);
+    let (connection, _) = crate::open_project_store(&store).unwrap();
+    let opened = crate::load_project(&connection, Some(ID)).unwrap().unwrap();
+    assert!(opened.withheld.is_some(), "the open withholds the run by its record's length");
+    drop(connection);
+    let error = crate::save_project_in_store(store.to_path_buf(), crate::SaveLocalProjectRequest::from_value(json!({
+        "project_id": ID, "project_name": "Invented guard", "model": edited(),
+        "mechanics_result": result_of("run:new"), "analysis_run": Value::Null,
+        "model_hash": crate::computed_model_hash(&edited(), ID), "project_envelope_hash": {"value": BASE},
+        "expected_base": BASE, "confirmed_revision": null, "held_run": null
+    })).unwrap()).map(|_| ()).unwrap_err();
+    assert_eq!(error, not_held_words("no analysis-run record"));
+    assert_eq!(snapshot(&store), before, "both columns and the store's file are unchanged");
+    // With no result and no record, the same: not held, "no result".
+    assert_eq!(save(&store, &edited(), Value::Null, Some(BASE), None, None).map(|_| ()).unwrap_err(), not_held_words("no result"));
     assert_eq!(snapshot(&store), before);
 }

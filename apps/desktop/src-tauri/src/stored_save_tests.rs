@@ -518,7 +518,7 @@ fn refused_at(registry: &SolveJobRegistry, path: &Path, args: &Value) -> String 
 /// and the transaction rolls back. The model-only save goes through the
 /// stored-run rule (DEL-02-05 REQ-028): over the stored run of the same model it
 /// is refused, confirmed or not and at any size; of an edited model it needs the
-/// run's name, and without it the withheld run's sentence above the withholding
+/// run's name, and without it is refused as not held, whatever the stored run's
 /// size.
 #[test]
 fn the_resave_keeps_the_saves_limits_and_guards() {
@@ -533,18 +533,17 @@ fn the_resave_keeps_the_saves_limits_and_guards() {
     std::fs::copy(&path, &reference).unwrap();
     native_resave(&registry, &reference, &in_place(&opened), &unlimited()).unwrap();
     let row_with = stored_row_record(&reference, "local_projects");
-    let at = |limit: u64, withheld_bytes: u64, args: &Value| {
-        let target = dir.join(format!("at-{limit}-{withheld_bytes}.sqlite"));
+    let at = |limit: u64, args: &Value| {
+        let target = dir.join(format!("at-{limit}.sqlite"));
         std::fs::copy(&path, &target).unwrap();
-        let outcome = native_resave(&registry, &target, args, &SaveLimits { sqlite_length: Some(limit as i32), withheld_bytes });
+        let outcome = native_resave(&registry, &target, args, &SaveLimits { sqlite_length: Some(limit as i32) });
         (target, outcome)
     };
-    let display = crate::solve_jobs::MAX_DISPLAYABLE_RESULT_BYTES;
-    let (target, saved) = at(row_with, display, &in_place(&opened));
+    let (target, saved) = at(row_with, &in_place(&opened));
     assert_eq!(saved.unwrap()["result"]["outcome"], "saved", "SQLite writes the row at its computed size");
     same_rows(&reference, &target, "local_projects", &SKIP_TIMES, "at the row's size");
     // The unchanged model one byte under: its own stored run is kept (the rule), nothing written.
-    let (target, refused) = at(row_with - 1, display, &in_place(&opened));
+    let (target, refused) = at(row_with - 1, &in_place(&opened));
     assert!(refused.unwrap_err().starts_with("STORED-RUN-NOT-REPLACED: Not saved."));
     assert_eq!(file_digest(&target), file_digest(&path), "the stored run of the same model is kept");
     // An edited model that names the run its session held: the model-only save.
@@ -564,7 +563,7 @@ fn the_resave_keeps_the_saves_limits_and_guards() {
     native_resave(&registry, &edited_reference, &edited(opened["project_envelope_hash"]["value"].clone(), Value::Null, true), &unlimited()).unwrap();
     let row_with = stored_row_record(&edited_reference, "local_projects");
     let in_place_edited = edited(opened["project_envelope_hash"]["value"].clone(), Value::Null, true);
-    let (target, fallback) = at(row_with - 1, display, &in_place_edited);
+    let (target, fallback) = at(row_with - 1, &in_place_edited);
     let fallback = fallback.unwrap();
     let result = &fallback["result"];
     assert_eq!(result["outcome"], "not_saved", "{fallback}");
@@ -578,19 +577,20 @@ fn the_resave_keeps_the_saves_limits_and_guards() {
     assert_eq!(column(&target, "SELECT mechanics_result_json FROM local_projects"), "null");
     assert_eq!(column(&target, "SELECT analysis_run_json FROM local_projects"), "null");
     let row_without = stored_row_record(&target, "local_projects");
-    let (target, refused) = at(row_without - 1, display, &in_place_edited);
+    let (target, refused) = at(row_without - 1, &in_place_edited);
     let text = refused.unwrap_err();
     assert!(text.starts_with(crate::native_persistence::PROJECT_SAVE_TOO_LARGE) && text.contains("even without the result"), "{text}");
     assert_eq!(file_digest(&target), file_digest(&path), "nothing was saved");
-    // Above a lowered withholding size: an edited model that names no run is refused with the withheld
-    // run's sentence, confirmed or not; named, the confirmed Replace saves without the run.
+    // An edited model that names no run is refused as not held, confirmed or not (the stored run's size never
+    // enters the rule); named, the confirmed Replace saves without the run.
     let revision = json!(revision(&path, &project_id));
+    let not_held = format!("STORED-RUN-NOT-HELD: Not saved. Project `{project_id}` holds a stored run that is not the run this session holds, and this save carries no result to put in its place. The stored run is kept unchanged. Model edits can be kept with File > Save Model Document…; a new solve replaces the stored run when the project is saved; to store this model under a new project id, choose File > Save as New Local Project and, in the prompt it opens, \"Save as a new project\".");
     for args in [edited(opened["project_envelope_hash"]["value"].clone(), Value::Null, false), edited(Value::Null, revision.clone(), false)] {
-        let (target, refused) = at(row_with - 1, 100, &args);
-        assert!(refused.unwrap_err().starts_with("STORED-RESULT-TOO-LARGE: Not saved."));
-        assert_eq!(file_digest(&target), file_digest(&path), "the withheld run is kept");
+        let (target, refused) = at(row_with - 1, &args);
+        assert_eq!(refused.unwrap_err(), not_held);
+        assert_eq!(file_digest(&target), file_digest(&path), "the stored run is kept");
     }
-    let (_, replaced) = at(row_with - 1, 100, &edited(Value::Null, revision, true));
+    let (_, replaced) = at(row_with - 1, &edited(Value::Null, revision, true));
     assert_eq!(replaced.unwrap()["result"]["outcome"], "not_saved", "the named, confirmed Replace saves without the run");
     // The handle is untouched by all of it; a model-only save establishes no basis.
     // An unchanged re-save keeps the reopen's basis (nothing new); a model-only save establishes none; the
@@ -621,8 +621,8 @@ fn a_run_above_the_lowered_display_limit_is_resaved_without_a_webview_copy() {
     assert_eq!(reply["result"]["outcome"], "saved");
     // The stored form of a store-written run is itself: the exact bytes.
     assert_eq!(stored_texts(&path, case.project_id()), (result, record));
-    // A lowered withholding size does not hold back a save that carries the run.
-    let again = native_resave(&registry, &path, &resave_args(&opened, &opened_fields(&opened), "save", reply["project_envelope_hash"]["value"].clone(), Value::Null), &SaveLimits { sqlite_length: None, withheld_bytes: lowered });
+    // The size of a stored run never holds back a save that carries the run.
+    let again = native_resave(&registry, &path, &resave_args(&opened, &opened_fields(&opened), "save", reply["project_envelope_hash"]["value"].clone(), Value::Null), &SaveLimits { sqlite_length: None });
     assert_eq!(again.unwrap()["result"]["outcome"], "saved");
     registry.dispose_all_results();
     std::fs::remove_dir_all(&dir).unwrap();
@@ -1026,7 +1026,7 @@ fn the_model_only_resave_of_an_edited_model_needs_the_runs_name() {
     let reference = dir.join("reference.sqlite");
     std::fs::copy(&path, &reference).unwrap();
     native_resave(&registry, &reference, &args(Value::Null), &unlimited()).unwrap();
-    let squeezed = SaveLimits { sqlite_length: Some((stored_row_record(&reference, "local_projects") - 1) as i32), withheld_bytes: crate::solve_jobs::MAX_DISPLAYABLE_RESULT_BYTES };
+    let squeezed = SaveLimits { sqlite_length: Some((stored_row_record(&reference, "local_projects") - 1) as i32) };
     let before = file_digest(&path);
     let refused = native_resave(&registry, &path, &args(Value::Null), &squeezed).unwrap_err();
     assert!(refused.starts_with(&format!("STORED-RUN-NOT-HELD: Not saved. Project `{}`", case.project_id())), "{refused}");

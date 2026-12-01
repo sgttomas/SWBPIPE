@@ -866,15 +866,13 @@ pub(crate) async fn save_project(
 }
 
 /// The limits a save runs under: the writing connection's
-/// `SQLITE_LIMIT_LENGTH` as it is, or lowered (tests), and the stored-run
-/// size above which a stored run is withheld (`stored_run_guard`).
+/// `SQLITE_LIMIT_LENGTH` as it is, or lowered (tests).
 pub(crate) struct SaveLimits {
     pub(crate) sqlite_length: Option<i32>,
-    pub(crate) withheld_bytes: u64,
 }
 
 impl SaveLimits {
-    pub(crate) const PRODUCTION: SaveLimits = SaveLimits { sqlite_length: None, withheld_bytes: crate::solve_jobs::MAX_DISPLAYABLE_RESULT_BYTES };
+    pub(crate) const PRODUCTION: SaveLimits = SaveLimits { sqlite_length: None };
 }
 
 /// What Save Project made while the record and the held result's parse were
@@ -983,7 +981,7 @@ pub(crate) fn run_save(
         kept = if keep_stored_proposal { Some(crate::read_kept_proposal(&transaction, &project_id, &memory).map_err(refusal)?) } else { None };
         kept_small = keeping_small(small, kept.as_ref());
         fields = fields.keeping(kept.as_ref(), &kept_small);
-        let staged = stage_save(&transaction, &SaveRun::Fresh(&built), &fields, held_run.as_ref(), limits, now, &memory, None).map_err(refusal)?;
+        let staged = stage_save(&transaction, &SaveRun::Fresh(&built), &fields, held_run.as_ref(), now, &memory, None).map_err(refusal)?;
         // The record, the held result's parse and the builder's leases end here.
         drop(built);
         drop(source);
@@ -1255,7 +1253,6 @@ pub(crate) fn stage_save(
     run: &SaveRun<'_, '_>,
     fields: &ProjectFields<'_>,
     held_run: Option<&crate::stored_run_guard::StoredRunName>,
-    limits: &SaveLimits,
     now: &dyn Fn() -> Result<i64, String>,
     memory: &dyn ReadMemory,
     basis: Option<&crate::solve_jobs::EnvelopeBasis>,
@@ -1317,7 +1314,7 @@ pub(crate) fn stage_save(
     // may hold one member `null` (a fresh solve's result and record are always something).
     let (carries_result, carries_record) = if saved { (!run.result().is_null(), run.carries_record()) } else { (false, false) };
     crate::stored_run_guard::refuse_dropping_stored_run_carrying(transaction, fields.project_id, carries_result, carries_record,
-        crate::stored_run_guard::RequestModel::Value(fields.model), held_run, limits.withheld_bytes, memory)?;
+        crate::stored_run_guard::RequestModel::Value(fields.model), held_run, memory)?;
     let (envelope_payload, envelope) = match known_envelope {
         Some(known) => known,
         None => envelope_for(saved),

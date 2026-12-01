@@ -519,7 +519,7 @@ struct LocalProjectEnvelope {
 /// (RT-U4). Judged by the stored byte lengths before either column is loaded;
 /// the stored row is never changed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
-pub(crate) struct StoredResultWithheld {
+struct StoredResultWithheld {
     code: &'static str,
     result_bytes: u64,
     analysis_run_bytes: u64,
@@ -528,25 +528,13 @@ pub(crate) struct StoredResultWithheld {
 
 impl StoredResultWithheld {
     /// The stored lengths, if either exceeds `limit`.
-    pub(crate) fn over(result_bytes: u64, analysis_run_bytes: u64, limit: u64) -> Option<Self> {
+    fn over(result_bytes: u64, analysis_run_bytes: u64, limit: u64) -> Option<Self> {
         (result_bytes > limit || analysis_run_bytes > limit).then_some(Self {
             code: solve_jobs::STORED_RESULT_TOO_LARGE_CODE,
             result_bytes,
             analysis_run_bytes,
             limit_bytes: limit,
         })
-    }
-
-    /// The refusal of a save in place that would replace the withheld run with no result.
-    pub(crate) fn save_refusal(&self, project_id: &str) -> String {
-        format!(
-            "{}: Not saved. Project `{}` holds a stored result of {} (its analysis-run record {}), above the desktop's display limit of {}, so it was not opened, and saving the project in place would replace it with no result. The stored result is kept unchanged. Model edits can be kept with File > Save Model Document…; a new solve within the limit replaces the stored result when the project is saved.",
-            self.code,
-            stored_read::shown(project_id),
-            solve_jobs::display_size(self.result_bytes),
-            solve_jobs::display_size(self.analysis_run_bytes),
-            solve_jobs::display_size(self.limit_bytes)
-        )
     }
 }
 
@@ -1223,7 +1211,7 @@ fn guarded_write_project_rows_naming(
     refuse_unconfirmed_replacement(transaction, project_id, confirmed_revision, expected_base)?;
     let model_json = serde_json::to_string(model).map_err(|error| error.to_string())?;
     stored_run_guard::refuse_dropping_stored_run(transaction, project_id, mechanics_result, analysis_run, stored_run_guard::RequestModel::Text { value: model, text: &model_json },
-        held_run, solve_jobs::MAX_DISPLAYABLE_RESULT_BYTES, memory)?;
+        held_run, memory)?;
     write_project_texts_of(transaction, project_id, project_name, &model_json, editor_intents, proposal, selected_review_target,
         mechanics_result, analysis_run, model_hash, project_envelope_hash)?;
     stored_run_guard::stored_run_name(transaction, project_id)
@@ -3904,7 +3892,7 @@ fn save_project_in_store_keeping(path: PathBuf, request: SaveLocalProjectRequest
         refuse_unconfirmed_replacement(&transaction, &request.project_id, request.confirmed_revision.as_deref(), request.expected_base.as_deref())?;
         let model_json = serde_json::to_string(&model).map_err(|error| error.to_string())?;
         stored_run_guard::refuse_dropping_stored_run(&transaction, &request.project_id, &mechanics_result, &analysis_run, stored_run_guard::RequestModel::Text { value: &model, text: &model_json },
-            request.held_run.as_ref(), solve_jobs::MAX_DISPLAYABLE_RESULT_BYTES, memory)?;
+            request.held_run.as_ref(), memory)?;
         let kept = read_kept_proposal(&transaction, &request.project_id, memory)?;
         // The canonical writer's key-order scratch over the request's values (the kept value's is reserved with it).
         let scratch = [&model, &editor_intents, &selected_review_target, &mechanics_result, &analysis_run, &model_hash]
@@ -13566,46 +13554,44 @@ mod stored_result_limit_tests {
     }
 
     /// The stored-run rule (`stored_run_guard`) as a save of `model` with `result` and no named run sees it.
-    fn guard(transaction: &rusqlite::Transaction<'_>, project_id: &str, limit: u64, result: &Value, model: &Value) -> Result<(), String> {
-        stored_run_guard::refuse_dropping_stored_run(transaction, project_id, result, &Value::Null, stored_run_guard::RequestModel::Value(model), None, limit, &stored_read::UnmeteredReadMemory)
+    fn guard(transaction: &rusqlite::Transaction<'_>, project_id: &str, result: &Value, model: &Value) -> Result<(), String> {
+        stored_run_guard::refuse_dropping_stored_run(transaction, project_id, result, &Value::Null, stored_run_guard::RequestModel::Value(model), None, &stored_read::UnmeteredReadMemory)
     }
 
-    /// With no result and no named run: the same model is refused at any size
-    /// (STORED-RUN-NOT-REPLACED); another model is refused as too large above the
-    /// display limit and as not held at or under it. A result passes.
+    /// The refusal of a save of another model with no result that names no run
+    /// (`STORED-RUN-NOT-HELD`), word for word, at any size of the stored run.
+    fn not_held_words() -> String {
+        format!("STORED-RUN-NOT-HELD: Not saved. Project `{ID}` holds a stored run that is not the run this session holds, and this save carries no result to put in its place. The stored run is kept unchanged. Model edits can be kept with File > Save Model Document…; a new solve replaces the stored run when the project is saved; to store this model under a new project id, choose File > Save as New Local Project and, in the prompt it opens, \"Save as a new project\".")
+    }
+
+    /// With no result and no named run: the same model is refused
+    /// (STORED-RUN-NOT-REPLACED) and another model as not held
+    /// (STORED-RUN-NOT-HELD); the stored run's size never enters the rule. A
+    /// result passes.
     #[test]
-    fn the_save_guard_refuses_writing_no_result_over_a_withheld_run() {
+    fn the_save_guard_refuses_writing_no_result_over_a_stored_run() {
         let store = scratch_store("stored-limit-guard");
         const RESULT: u64 = 40;
         seed(&store, &text_of(RESULT), &Value::Null);
         let (mut connection, _) = open_project_store(&store).unwrap();
         let transaction = immediate_transaction(&mut connection).unwrap();
         let (same, edited) = (invented_model(), edited_model());
-        // At and one byte under the limit: another model with no name is not held.
-        for limit in [RESULT, RESULT + 1] {
-            let error = guard(&transaction, ID, limit, &Value::Null, &edited).unwrap_err();
-            assert!(error.starts_with(&format!("STORED-RUN-NOT-HELD: Not saved. Project `{ID}` holds a stored run")), "{error}");
-        }
-        // One byte over: a save carrying no result is refused, naming the sizes.
-        let error = guard(&transaction, ID, RESULT - 1, &Value::Null, &edited).unwrap_err();
-        assert!(error.starts_with(&format!(
-            "STORED-RESULT-TOO-LARGE: Not saved. Project `{ID}` holds a stored result of 40 bytes (0 MiB) (its analysis-run record 4 bytes (0 MiB)), above the desktop's display limit of 39 bytes (0 MiB)"
-        )), "{error}");
-        // The same model is refused at any size, before the limit is looked at.
-        for limit in [RESULT - 1, RESULT, RESULT + 1] {
-            let error = guard(&transaction, ID, limit, &Value::Null, &same).unwrap_err();
-            assert!(error.starts_with(&format!("STORED-RUN-NOT-REPLACED: Not saved. Project `{ID}` holds a stored run of this same model")), "{error}");
-        }
+        // Another model with no name is not held.
+        assert_eq!(guard(&transaction, ID, &Value::Null, &edited), Err(not_held_words()));
+        // The same model is refused as the same model's run.
+        let error = guard(&transaction, ID, &Value::Null, &same).unwrap_err();
+        assert!(error.starts_with(&format!("STORED-RUN-NOT-REPLACED: Not saved. Project `{ID}` holds a stored run of this same model")), "{error}");
         // A save carrying a result (a new solve) proceeds.
-        assert_eq!(guard(&transaction, ID, RESULT - 1, &json!({"run_id": "run:new"}), &same), Ok(()));
+        assert_eq!(guard(&transaction, ID, &json!({"run_id": "run:new"}), &same), Ok(()));
         // An unstored project has no stored run.
-        assert_eq!(guard(&transaction, "project:absent", 0, &Value::Null, &same), Ok(()));
+        assert_eq!(guard(&transaction, "project:absent", &Value::Null, &same), Ok(()));
     }
 
     /// The project's run record (`analysis_run_json`, a v0.3 record with one
     /// result reference and checksum per published row, so it grows with the
-    /// result) is held to the same limit by its own stored length, at open and
-    /// in the save guard, with a result well within it.
+    /// result) is held to the same limit by its own stored length at open, with
+    /// a result well within it; a save of another model that would put nothing
+    /// over it is refused as not held, as at any size, and the row is kept.
     #[test]
     fn a_stored_run_record_above_the_limit_is_withheld_and_kept() {
         let store = scratch_store("stored-limit-record");
@@ -13621,12 +13607,7 @@ mod stored_result_limit_tests {
         assert_eq!((record.mechanics_result, record.analysis_run), (Value::Null, Value::Null));
         assert_eq!(record.withheld, Some(StoredResultWithheld { code: "STORED-RESULT-TOO-LARGE", result_bytes: 5, analysis_run_bytes: RECORD, limit_bytes: RECORD - 1 }));
         let transaction = immediate_transaction(&mut connection).unwrap();
-        let edited = edited_model();
-        for limit in [RECORD + 1, RECORD] {
-            assert!(guard(&transaction, ID, limit, &Value::Null, &edited).unwrap_err().starts_with("STORED-RUN-NOT-HELD: "), "limit {limit}");
-        }
-        let error = guard(&transaction, ID, RECORD - 1, &Value::Null, &edited).unwrap_err();
-        assert!(error.contains("(its analysis-run record 40 bytes (0 MiB)), above the desktop's display limit of 39 bytes (0 MiB)"), "{error}");
+        assert_eq!(guard(&transaction, ID, &Value::Null, &edited_model()), Err(not_held_words()));
         drop(transaction);
         drop(connection);
         assert_eq!(stored(&store), before, "the stored row is unchanged");
@@ -13650,10 +13631,9 @@ mod stored_result_limit_tests {
         assert_eq!(sent["stored_result_withheld"], json!({"code": "STORED-RESULT-TOO-LARGE", "result_bytes": 67_108_865u64, "analysis_run_bytes": 4, "limit_bytes": 67_108_864u64}));
         assert!(serde_json::to_string(&opened).unwrap().len() < 1 << 20, "the stored result never crosses IPC");
         // A save in place of an edited model that would write no result and names no run is
-        // refused as too large; of the same model, as the same model's run. The stored row is untouched.
+        // refused as not held; of the same model, as the same model's run. The stored row is untouched.
         let error = save_in_place(&store, &edited_model(), Value::Null, None).map(|_| ()).unwrap_err();
-        assert!(error.starts_with("STORED-RESULT-TOO-LARGE: Not saved."), "{error}");
-        assert!(error.contains("67108865 bytes (64 MiB)") && error.contains("67108864 bytes (64 MiB)"), "{error}");
+        assert_eq!(error, not_held_words());
         assert_eq!(stored(&store), before);
         let error = save_in_place(&store, &invented_model(), Value::Null, None).map(|_| ()).unwrap_err();
         assert!(error.starts_with("STORED-RUN-NOT-REPLACED: Not saved."), "{error}");
