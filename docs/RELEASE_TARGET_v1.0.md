@@ -360,14 +360,19 @@ alone justify relaxing it.
     *Owning deliverables:* DEL-02-05.
 11. **Benchmark set.** A run is screened against the benchmark method's
     tolerance profile, and its findings are triaged, where the benchmark
-    manifest gives it a SWBPIPE counterpart and the conditions it names for
-    that run are met. A run without a counterpart, such as an NRL mode-sum run
-    or the member of an alternative pair that was not analysed, or one whose
-    conditions are not met, is named with its reason and is not counted as
-    screened. Dynamics runs with a counterpart are captured as references and
-    are screened when modal and response-spectrum analysis are taken up after
-    v1.0. Unmatched results stay in the full record, which the owner has
-    reviewed.
+    manifest gives it a SWBPIPE counterpart, the conditions it names for that
+    run are met, and a print of the run exists that meets DEL-17-05's
+    comparison requirements for its route, batch or window. Such a run is
+    screened in every value that can be compared, and its unmatched results
+    are findings. Any other run is named with its reason in the full record
+    and is not counted as screened: a run without a counterpart, such as an
+    NRL mode-sum run or the member of an alternative pair that was not
+    analysed, one whose conditions are not met, or one with no such print. A
+    dynamics run with a counterpart that was captured is kept as a reference
+    and is screened when modal and response-spectrum analysis are taken up
+    after v1.0; one that was not captured is named with its reason in the
+    full record. Unmatched results stay in the full record, which the owner
+    has reviewed.
 
     *Owning deliverables:* DEL-17-05.
 12. **Reproduction.** A fresh reproduction bundle exists at the release
