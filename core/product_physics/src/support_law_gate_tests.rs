@@ -840,6 +840,44 @@ mod table {
         }
     }
 
+    /// A nonlinear support whose own record also rigidly restrains a degree of freedom a
+    /// spring acts on (a one-way rest on UY whose record also restrains UZ, beside a
+    /// 1,000 N/m spring on UZ): on the pressure-free route its reaction and action rows
+    /// are withheld (DEL-04-04's term; `SUPPORT_ACTION_ATTRIBUTION_WITHHELD` names it),
+    /// so its force is not judged as a row and its state is judged against the node
+    /// total; on the exact route its rows publish. By hand statics the rest fixes the
+    /// tip's UY, where the only UY load (5 kN down) acts, so it bears the whole 5 kN.
+    /// Both routes publish it active with no finding; the pressure-free route's rest
+    /// published released, written in, is refused by the states against the total.
+    #[test]
+    fn a_withheld_nonlinear_support_is_judged_by_its_state_against_the_total() {
+        let rest = json!({"id": "support:rest", "node": "node:1", "family": "nonlinear", "restraints": ["UZ"], "provenance": PROV,
+            "nonlinear": {"behavior": "one_way", "dof": "UY", "initial_state": "active", "active_when": "positive_reaction"}});
+        let spring = json!({"id": "support:spring", "node": "node:1", "family": "spring", "restraints": ["UZ"], "stiffness": {"dof": "UZ", "value": q(1000.0, "N/m")}, "provenance": PROV});
+        for route in ROUTES {
+            let doc = document(route, vec![rest.clone(), spring.clone()], &[("y", -5000.0), ("z", 300.0)]);
+            for mode in MODES {
+                let label = format!("[{route:?} {mode:?}]");
+                let (envelope, calls) = solve_recorded(&doc, mode, None);
+                assert_published(&envelope, &label);
+                assert!(calls[0].laws.is_empty(), "{label}: {:?}", calls[0].laws);
+                let results = envelope["results"].as_array().unwrap();
+                let state = results.iter().find(|r| r["kind"] == STATE && r["entity_ref"] == "support:rest").unwrap()["value"].as_f64().unwrap();
+                assert_eq!(state, 1.0, "{label}");
+                let force = results.iter().find(|r| r["kind"] == REACTION && r["entity_ref"] == "support:rest").map(|r| r["value"].as_f64().unwrap());
+                let warned = envelope["diagnostics"].as_array().unwrap().iter().any(|d| d["code"] == "SUPPORT_ACTION_ATTRIBUTION_WITHHELD" && d["message"].as_str().unwrap().contains("support:rest"));
+                if route == Route::PressureFree {
+                    assert!(force.is_none() && warned, "{label}: the rest's force is withheld and named");
+                    let altered = solve_altering(&doc, mode, "case:c", false, |rows, _| set(rows, STATE, "support:rest", 0.0));
+                    assert_eq!(altered[0].laws, [Law::GroupInfeasible], "{label} released");
+                } else {
+                    let force = force.expect("the exact route publishes the rest's force");
+                    assert!((force - 5000.0).abs() <= 1e-9 * 5000.0, "{label}: {force}");
+                }
+            }
+        }
+    }
+
     /// A derived normal whose bearing source shares its degree of freedom with a second
     /// bearing support of the same sense (two rests on UY, 10 kN down, 1 kN across on
     /// UZ to a shoe whose normal is one of the rests'), the source first or second in
