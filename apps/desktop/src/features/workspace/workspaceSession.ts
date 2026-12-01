@@ -1714,8 +1714,8 @@ export function useWorkspaceSession() {
   /** Puts back the base that a write retired where the write is known to have written nothing: it was never
    * sent (`sent` 0), or its first dispatch, which carried that base, came back as one of the store's stored-run
    * refusals with no reply read, or was retired by the ingress while a solve ran (`IngressRequestRetiredError`:
-   * a request is retired only before a re-send, a re-send follows only a headroom refusal, and every headroom
-   * refusal is made before the command calls its store). Only that value, for that project, while the project
+   * checked before every send; before its first send nothing was sent, a re-send follows only a headroom refusal,
+   * and each is made before the command calls its store). Only that value, for that project, while the project
    * session is the same and no base was recorded since. A confirmed Replace is a later dispatch and gets nothing
    * back; an unverified or unreadable reply, or any other error, leaves the base retired, so the next save asks. */
   function putBackRetiredBase(projectId: string, base: string | null, generation: number, sent: number, error: unknown | null) {
