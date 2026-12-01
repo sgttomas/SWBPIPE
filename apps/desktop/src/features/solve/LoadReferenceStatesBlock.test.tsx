@@ -150,6 +150,7 @@ describe("resolved-state block: ordinary pressure-2 with load/reference states",
         integrity_diagnostic_id: null,
         rcond: 1e-11,
         conditioning_sensitive: true,
+        record_eligible: false,
         causes: []
       })),
       combinations: []

@@ -25,7 +25,7 @@ import type { MechanicsResult } from "../../types";
 
 type Raw = Record<string, unknown>;
 function healthCase(caseId: string, state: string, extra: Raw = {}): Raw {
-  return { case_id: caseId, state, code: null, integrity_diagnostic_id: `diagnostic:numerical-integrity:${caseId}`, rcond: null, conditioning_sensitive: false, causes: [], ...extra };
+  return { case_id: caseId, state, code: null, integrity_diagnostic_id: `diagnostic:numerical-integrity:${caseId}`, rcond: null, conditioning_sensitive: false, causes: [], record_eligible: state === "checks_passed", ...extra };
 }
 function raw(route: string, verdictOnly: boolean, cases: Raw[], combinations: Raw[] = []): Raw {
   return { route, verdict_only: verdictOnly, cases, combinations };
@@ -94,7 +94,7 @@ describe("parseNumericalHealth requires the complete response", () => {
     delete value[key];
     expect(parseNumericalHealth(value)).toBeNull();
   });
-  it.each(["case_id", "state", "code", "integrity_diagnostic_id", "rcond", "conditioning_sensitive", "causes"])("gives no indicator without a case's %s", (key) => {
+  it.each(["case_id", "state", "code", "integrity_diagnostic_id", "rcond", "conditioning_sensitive", "causes", "record_eligible"])("gives no indicator without a case's %s", (key) => {
     const value = complete();
     delete value.cases[0][key];
     expect(parseNumericalHealth(value)).toBeNull();
@@ -176,9 +176,9 @@ describe("numericalHealthView", () => {
       { combination_id: "C4", state: "sensitive", cases: ["LC1"], withheld: true }
     ]), { eligible: false, verdictHold: false })!;
     expect(view.combinations).toEqual([
-      { combinationId: "C1", state: "sensitive", badge: "red", text: "Inherited from its load cases: LC1: sensitive; LC2: solver checks found no problem." },
+      { combinationId: "C1", state: "sensitive", stated: "sensitive", passed: false, notEligibleFindings: null, badge: "red", words: "sensitive", text: "Inherited from its load cases: LC1: sensitive; LC2: solver checks found no problem." },
       // A case missing from numerical_quality reads "not assessed".
-      { combinationId: "C2", state: "not_assessed", badge: "grey", text: "Inherited from its load cases: LC2: solver checks found no problem; LC9: not assessed." },
+      { combinationId: "C2", state: "not_assessed", stated: "not_assessed", passed: false, notEligibleFindings: null, badge: "grey", words: "not assessed", text: "Inherited from its load cases: LC2: solver checks found no problem; LC9: not assessed." },
     ]);
     // Withheld combinations keep their existing finding: no badge and no detail of their own.
     expect(view.combinationState("C3")).toBeNull();

@@ -3,9 +3,8 @@ import { isNativeResult, nativeCustody, readNativeValidation, type SessionResult
 import type { LoadStateContractEvidence, LoadReferenceStateRecord, MechanicsResult, PreviewModel } from "../../types";
 import { readerValidate, sourceContract } from "../results/resultReader";
 import { numericalResultStanding } from "../results/resultStanding";
-import { numericalHealthView, parseNumericalHealth, readNumericalHealth, type NumericalHealthView } from "../results/numericalHealth";
-import { documentStatusState, standingStatusText, worseState } from "../results/integrityStatus";
-import { NUMERICAL_HEALTH_STATE_TEXT } from "../results/numericalHealthText";
+import { numericalHealthView, parseNumericalHealth, readNumericalHealth, statedAgainstRecord, type NumericalHealthView } from "../results/numericalHealth";
+import { standingStatusText } from "../results/integrityStatus";
 
 /* Read-only view of the published `contract_evidence.load_reference_states`.
  * Values are shown only after the Rust reader of the route has admitted the
@@ -79,18 +78,18 @@ function AdmittedStates({ result, model, joined, numericalHealth }: { result: Se
   const health = numericalHealth !== undefined
     ? numericalHealth
     : isNativeResult(result)
-      ? numericalHealthView(parseNumericalHealth(nativeCustody(result).summary.header.numerical_health), { eligible: standing.eligible, verdictHold: false, documentStatus: result.numerical_quality?.status })
-      : numericalHealthView(readNumericalHealth(result, standing.findings), { eligible: standing.eligible, verdictHold: false, documentStatus: result.numerical_quality?.status });
+      ? numericalHealthView(parseNumericalHealth(nativeCustody(result).summary.header.numerical_health), { eligible: standing.eligible, verdictHold: false, documentStatus: result.numerical_quality?.status, findings: standing.findings })
+      : numericalHealthView(readNumericalHealth(result, standing.findings), { eligible: standing.eligible, verdictHold: false, documentStatus: result.numerical_quality?.status, findings: standing.findings });
   return <>
     <p data-testid="load-reference-states-standing">
       Result standing: {standingStatusText(standing.status)}{standing.findings.length ? `; findings: ${standing.findings.join(", ")}` : ""}
     </p>
     {evidence.load_reference_states.map(record => {
       const published = cases.find(c => c.basis_ref.ref_type === "load_case" && c.basis_ref.ref_id === record.load_case_id);
-      const gated = health?.caseState(record.load_case_id) ?? "not_assessed";
-      const effective = published ? worseState(documentStatusState(published.solve_quality), gated) : null;
-      const label = !joined && standing.eligible && effective === "checks_passed" ? SOLVER_CHECKS_PASSED_LABEL : NEEDS_RECOMPUTE_NOT_CURRENT;
-      return <CaseState key={record.load_case_id} record={record} label={label} quality={effective ? NUMERICAL_HEALTH_STATE_TEXT[effective] : "not published"} />;
+      // REQ-023: the case's stated state, against its published record's own.
+      const effective = published ? statedAgainstRecord(health, record.load_case_id, published.solve_quality) : null;
+      const label = !joined && standing.eligible && effective?.passed ? SOLVER_CHECKS_PASSED_LABEL : NEEDS_RECOMPUTE_NOT_CURRENT;
+      return <CaseState key={record.load_case_id} record={record} label={label} quality={effective ? effective.words : "not published"} />;
     })}
   </>;
 }

@@ -3,9 +3,11 @@
 // recorded request is answered from its reply and nothing is written; an unrecorded one throws. With
 // it every request asked is written once, with a reply or without, and the bytes for a key are the
 // committed entry's and the same whichever path wrote them. Committed requests are only read; the
-// recordings go to throwaway temporary directories.
+// recordings go to throwaway temporary directories. The merge (`scripts/native-replay-merge.mjs`)
+// is run from a copy in a throwaway tree, where the requests file it writes is the tree's own.
+import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
@@ -169,5 +171,77 @@ describe("the native replay recorder", () => {
     ask(store, entry);
     expect(readFileSync(join(dir, `${entry.key}.json`), "utf8")).toBe(fileBytes(entry));
     expect(readdirSync(dir).sort()).toEqual([`${entry.key}.json`, `${entry.key}.json.stopped-worker.tmp`].sort());
+  });
+});
+
+describe("the merge of a recording", () => {
+  const [a, b, c] = CASES.map(({ entry }) => entry);
+  const sorted = (...entries: Json[]) => entries.map((entry) => entry.key).sort();
+  /** A tree shaped as the script expects, whose requests file holds `held`, and a directory that
+   * recorded `recorded`. */
+  function tree(held: Json[], recorded: Json[]) {
+    const root = scratch();
+    for (const dir of ["scripts", "src/test-support/native-replay", "recorded"]) mkdirSync(join(root, dir), { recursive: true });
+    const script = join(root, "scripts/native-replay-merge.mjs");
+    copyFileSync(resolve(__dirname, "../../scripts/native-replay-merge.mjs"), script);
+    const target = join(root, "src/test-support/native-replay/native_replay_requests.json");
+    const kept = Object.fromEntries(held.filter((entry) => !entry.source_path).map((entry) => [entry.source_sha256, requests.sources[entry.source_sha256]]));
+    writeFileSync(target, JSON.stringify({ sources: kept, requests: held }));
+    for (const entry of recorded) writeFileSync(join(root, "recorded", `${entry.key}.json`), fileBytes(entry));
+    const read = () => JSON.parse(readFileSync(target, "utf8")) as { sources: Record<string, string>; requests: Json[] };
+    return {
+      target,
+      run: (...flags: string[]) => spawnSync(process.execPath, [script, join(root, "recorded"), ...flags], { encoding: "utf8" }),
+      keys: () => read().requests.map((entry) => entry.key),
+      sources: () => Object.keys(read().sources),
+    };
+  }
+
+  it("has three different requests to merge", () => {
+    expect(new Set(sorted(a, b, c)).size).toBe(3);
+    expect(c.source_path).toBeUndefined();
+  });
+
+  it("with --replace refuses a directory that holds a key the file lacks, and writes nothing", () => {
+    const { target, run } = tree([a, b], [a, c]);
+    const before = readFileSync(target, "utf8");
+    const done = run("--replace");
+    expect(done.status).toBe(1);
+    expect(done.stdout).toBe("1 recorded keys the file lacks, 1 keys of the file not recorded\n");
+    expect(done.stderr).toMatch(/^REFUSED, nothing written: .* holds 1 keys that native_replay_requests\.json lacks/);
+    expect(done.stderr).toContain("Merge it without --replace, write the replies");
+    expect(readFileSync(target, "utf8")).toBe(before);
+  });
+
+  it("with --replace refuses a directory that holds no request at all, and writes nothing", () => {
+    const { target, run } = tree([a, b], []);
+    const before = readFileSync(target, "utf8");
+    const done = run("--replace");
+    expect(done.status).toBe(1);
+    expect(done.stdout).toBe("0 recorded keys the file lacks, 2 keys of the file not recorded\n");
+    expect(done.stderr).toMatch(/^REFUSED, nothing written: .* holds no recorded request, so --replace would remove every request/);
+    expect(done.stderr).toContain("Nothing was removed.");
+    expect(readFileSync(target, "utf8")).toBe(before);
+  });
+
+  it("without --replace adds what the directory holds and removes nothing", () => {
+    const { run, keys, sources } = tree([a, b], [a, c]);
+    const done = run();
+    expect(done.status).toBe(0);
+    expect(done.stdout).toBe("1 recorded keys the file lacks, 1 keys of the file not recorded\n3 requests, 1 kept sources\n");
+    expect(keys()).toEqual(sorted(a, b, c));
+    expect(sources()).toEqual([c.source_sha256]);
+  });
+
+  it("with --replace and no key the file lacks removes what the directory lacks and prints each", () => {
+    const { run, keys, sources } = tree([a, b, c], [a, c]);
+    const done = run("--replace");
+    expect(done.status).toBe(0);
+    expect(done.stdout).toBe(
+      `0 recorded keys the file lacks, 1 keys of the file not recorded\n2 requests, 1 kept sources\nremoved ${b.key} ${b.command} ${b.source_path} table ${b.recorded_table.sha256}\n1 requests removed\n`
+    );
+    expect(done.stderr).toBe("");
+    expect(keys()).toEqual(sorted(a, c));
+    expect(sources()).toEqual([c.source_sha256]);
   });
 });

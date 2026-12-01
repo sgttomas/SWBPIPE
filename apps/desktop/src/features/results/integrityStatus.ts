@@ -7,7 +7,7 @@
  * nothing here reads into standing, admission or an output gate. */
 import type { MechanicsResult } from "../../types";
 import type { StandingStatus } from "./resultReader";
-import { NUMERICAL_HEALTH_STATE_TEXT, type NumericalHealthState } from "./numericalHealthText";
+import { NUMERICAL_HEALTH_STATE_TEXT, STATED_HEALTH_STATE_TEXT, type NumericalHealthState, type StatedHealthState } from "./numericalHealthText";
 
 /** Shown once where the desktop lists the solver's own messages: at the head of the list, or in
  * Design Knowledge directly before the first record made from one. */
@@ -25,8 +25,9 @@ export function numericalQualityStatusText(status: string): string {
 }
 
 /** The indicator's states from best to worst: no line and no headline reads better than the worse
- * of the document's own status and the gated health. */
-export const HEALTH_STATES_BEST_FIRST: readonly NumericalHealthState[] = Object.freeze(["checks_passed", "not_assessed", "sensitive", "quality_unresolved", "solve_failed"]);
+ * of the document's own status and the gated health. A case stated "not numerically eligible"
+ * (REQ-023) is worse than one whose solver checks found no problem and better than every other. */
+export const HEALTH_STATES_BEST_FIRST: readonly StatedHealthState[] = Object.freeze(["checks_passed", "not_eligible", "not_assessed", "sensitive", "quality_unresolved", "solve_failed"]);
 /** The indicator's state for a document's `numerical_quality.status` token, read as the indicator
  * reads a case's `solve_quality` (report_standing `historical_health.rs` `state_of`); a token it has
  * no state for, or none, is not assessed. */
@@ -40,22 +41,22 @@ export function documentStatusState(status: unknown): NumericalHealthState {
   }
 }
 /** The worse of two states (`HEALTH_STATES_BEST_FIRST`). */
-export function worseState(a: NumericalHealthState, b: NumericalHealthState): NumericalHealthState {
+export function worseState<S extends StatedHealthState>(a: S, b: S): S {
   return HEALTH_STATES_BEST_FIRST.indexOf(a) >= HEALTH_STATES_BEST_FIRST.indexOf(b) ? a : b;
 }
 /** The results line's state words: the worse of the document's own status and the gated health's
- * worst state (`gatedState`; not assessed where the gate yields no health), in the indicator's
- * words. It reads "solver checks found no problem" only where both say checks passed, and never
- * shows a raw token. */
-export function leadStateText(result: Pick<MechanicsResult, "numerical_quality">, gated: NumericalHealthState): string {
-  return NUMERICAL_HEALTH_STATE_TEXT[worseState(documentStatusState(result.numerical_quality?.status), gated)];
+ * worst stated state (`gatedState`; not assessed where the gate yields no health), in the indicator's
+ * words. It reads "solver checks found no problem" only where both say checks passed and no case is
+ * stated "not numerically eligible" (REQ-023), and never shows a raw token. */
+export function leadStateText(result: Pick<MechanicsResult, "numerical_quality">, gated: StatedHealthState): string {
+  return STATED_HEALTH_STATE_TEXT[worseState<StatedHealthState>(documentStatusState(result.numerical_quality?.status), gated)];
 }
 /** "Numerical health: {state}." on the results line. */
-export function numericalHealthLead(result: Pick<MechanicsResult, "numerical_quality">, gated: NumericalHealthState): string {
+export function numericalHealthLead(result: Pick<MechanicsResult, "numerical_quality">, gated: StatedHealthState): string {
   return `Numerical health: ${leadStateText(result, gated)}.`;
 }
 /** The pressure-source route's "Ordinary solve: {state}." lead. */
-export function ordinarySolveLead(result: Pick<MechanicsResult, "numerical_quality">, gated: NumericalHealthState): string {
+export function ordinarySolveLead(result: Pick<MechanicsResult, "numerical_quality">, gated: StatedHealthState): string {
   return `Ordinary solve: ${leadStateText(result, gated)}.`;
 }
 

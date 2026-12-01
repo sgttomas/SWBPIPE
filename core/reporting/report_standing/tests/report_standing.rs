@@ -239,3 +239,36 @@ mod duplicates {
         assert_eq!(case(&record, "load:PRESSURE")["confirmation"]["outcome"], "no_confirmation_record");
     }
 }
+
+/// DEL-07-05 REQ-023: the numerical health projection carries, per case, whether
+/// the reader's case check accepts its record (`record_eligible`, presentation
+/// only), and no standing record a report states carries it: the record copies
+/// chosen fields of the projection (`report_standing.rs`), never the projection
+/// whole. Read on both witnesses, one with a case the check rejects (sensitive).
+#[test]
+fn the_case_record_flag_enters_no_standing_record() {
+    use open_pipe_stress_report_standing::historical_health::numerical_health_json;
+    fn keys(value: &Value, out: &mut Vec<String>) {
+        match value {
+            Value::Object(map) => map.iter().for_each(|(k, v)| { out.push(k.clone()); keys(v, out) }),
+            Value::Array(items) => items.iter().for_each(|v| keys(v, out)),
+            _ => {}
+        }
+    }
+    for (raw, request) in [(GAP_RAW, GAP_REQUEST), (FRICTION_RAW, FRICTION_REQUEST)] {
+        let (source, model, standing) = read(raw, request);
+        let health: Value = serde_json::from_str(&numerical_health_json(&source, Some(&standing)).unwrap()).unwrap();
+        let flags: Vec<&Value> = health["cases"].as_array().unwrap().iter().map(|c| &c["record_eligible"]).collect();
+        assert!(!flags.is_empty() && flags.iter().all(|f| f.is_boolean()), "{health}");
+        // A case not checks passed is never one whose record the check accepts.
+        for c in health["cases"].as_array().unwrap() {
+            if c["state"] != "checks_passed" {
+                assert_eq!(c["record_eligible"], false, "{c}");
+            }
+        }
+        let record = historical_standing_record(&source, &model, &standing).unwrap();
+        let mut found = Vec::new();
+        keys(&record, &mut found);
+        assert!(!found.iter().any(|k| k == "record_eligible"), "{record}");
+    }
+}

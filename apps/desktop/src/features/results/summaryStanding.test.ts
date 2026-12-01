@@ -10,7 +10,7 @@ import { CSV_SOFTWARE_VERSION, CSV_UNIT_BASIS_DISPLAY_RULE } from "../result-exp
 import { numericField, readCsv, textField } from "../../test/csvRead";
 import { buildDisplacementExtremes, displacementExtremesView, FILTER_ALL } from "./displacementExtremes";
 import { displacementExtremesCsv } from "./displacementExtremesCsv";
-import { numericalHealthView, overlayMayShowRow, parseNumericalHealth, type ResultOverlayStanding } from "./numericalHealth";
+import { numericalHealthView, overlayMayShowRow, parseNumericalHealth, statedCaseOf, type ResultOverlayStanding } from "./numericalHealth";
 import { buildSupportLoadSummaries } from "./supportLoadSummary";
 import { supportLoadCsv } from "./supportLoadSummaryCsv";
 import {
@@ -41,7 +41,7 @@ function generic(cases: Record<string, State>, combinations: Record<string, Stat
   const parsed = parseNumericalHealth({
     route: "generic",
     verdict_only: false,
-    cases: Object.entries(cases).map(([caseId, state]) => ({ case_id: caseId, state, code: null, integrity_diagnostic_id: null, rcond: null, conditioning_sensitive: false, causes: [] })),
+    cases: Object.entries(cases).map(([caseId, state]) => ({ case_id: caseId, state, code: null, integrity_diagnostic_id: null, rcond: null, conditioning_sensitive: false, causes: [], record_eligible: state === "checks_passed" })),
     combinations: Object.entries(combinations).map(([id, state]) => ({ combination_id: id, state, cases: Object.keys(cases), withheld: false }))
   });
   return { eligible, health: numericalHealthView(parsed, { eligible, verdictHold: false, findings }) };
@@ -71,8 +71,8 @@ describe("summaryStanding: which standing applies", () => {
     // That the values are the producer's recovery is said only of a load case the health view holds
     // as recovered; an ordinary companion of a mixed run, and a combination, take the result's standing alone.
     const parsedSensitive = parseNumericalHealth({ route: "pressure_source", verdict_only: false, combinations: [], cases: [
-      { case_id: "load:L-1", state: "sensitive", code: null, integrity_diagnostic_id: null, rcond: null, conditioning_sensitive: false, causes: [] },
-      { case_id: "load:L-2", state: "checks_passed", code: null, integrity_diagnostic_id: null, rcond: null, conditioning_sensitive: false, causes: [] }
+      { case_id: "load:L-1", state: "sensitive", code: null, integrity_diagnostic_id: null, rcond: null, conditioning_sensitive: false, causes: [], record_eligible: false },
+      { case_id: "load:L-2", state: "checks_passed", code: null, integrity_diagnostic_id: null, rcond: null, conditioning_sensitive: false, causes: [], record_eligible: true }
     ] });
     const mixed = { eligible: true, health: numericalHealthView(parsedSensitive, { eligible: true, verdictHold: false, recoveredCases: new Set(["load:L-1"]) }) };
     expect(summaryStanding(mixed, L1)).toEqual({ basis: "result_standing", state: null, checksPassed: true, text: SUMMARY_RESULT_ELIGIBLE, short: "result numerically eligible" });
@@ -205,11 +205,11 @@ describe("the displacement extremes CSV carries the standing the panel states", 
 
 describe("a results-table row's standing beside its badge", () => {
   it("is said once: by the badge where the badge says it, by the words elsewhere", () => {
-    expect(rowStandingWords("Numerical health: sensitive", "sensitive")).toBeNull();
+    expect(rowStandingWords("Numerical health: sensitive", statedCaseOf("sensitive"))).toBeNull();
     expect(rowStandingWords("Numerical health: not assessed (the numerical health gives this combination no state)", null)).toBe("Numerical health: not assessed (the numerical health gives this combination no state)");
     expect(rowStandingWords("Result standing: not numerically eligible (F).", null)).toBe("Result standing: not numerically eligible (F).");
-    expect(rowStandingWords("Result standing: not numerically eligible (NUMERICAL_AGGREGATE_CONTRADICTION).", "checks_passed")).toBe("Result standing: not numerically eligible (NUMERICAL_AGGREGATE_CONTRADICTION).");
-    expect(rowStandingWords("Result standing: not numerically eligible (NUMERICAL_AGGREGATE_CONTRADICTION).", "sensitive")).toBe("Result standing: not numerically eligible (NUMERICAL_AGGREGATE_CONTRADICTION).");
-    expect(rowStandingWords(undefined, "sensitive")).toBeNull();
+    expect(rowStandingWords("Result standing: not numerically eligible (NUMERICAL_AGGREGATE_CONTRADICTION).", statedCaseOf("checks_passed"))).toBe("Result standing: not numerically eligible (NUMERICAL_AGGREGATE_CONTRADICTION).");
+    expect(rowStandingWords("Result standing: not numerically eligible (NUMERICAL_AGGREGATE_CONTRADICTION).", statedCaseOf("sensitive"))).toBe("Result standing: not numerically eligible (NUMERICAL_AGGREGATE_CONTRADICTION).");
+    expect(rowStandingWords(undefined, statedCaseOf("sensitive"))).toBeNull();
   });
 });
