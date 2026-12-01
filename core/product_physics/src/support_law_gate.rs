@@ -477,7 +477,10 @@ pub(crate) fn gate(formed: &Formed<'_>) -> Option<Diagnostic> {
     let rows: Vec<law::Row<'_>> = judged.iter().filter_map(|r| published_row(r, &nonlinear, &model_supports)).collect();
     // The case's free-row report, read as every other fact (any support places it).
     let free_row_report = placed.first().map_or(law::Read::Absent, |p| fact(law::Fact::FreeRowReport, p));
-    let case = law::Case { id: formed.case_id, held: formed.held, supports, holders, totals, scale, rows, free_row_report };
+    // phi is the solve's own constant, passed in so that the check and the solve read
+    // one number (the module declares none; its docs, "Where `phi` lives").
+    let capacity_fraction = open_pipe_stress_nonlinear_integration::SLIDING_FORCE_CAPACITY_FRACTION;
+    let case = law::Case { id: formed.case_id, held: formed.held, supports, holders, totals, scale, rows, free_row_report, capacity_fraction };
     let findings = law::check(&case);
     #[cfg(any(test, feature = "support-law-probe"))]
     RECORD.with(|r| {

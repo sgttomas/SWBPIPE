@@ -6,6 +6,8 @@
 //! smaller than 1e-9 fails a test.
 use super::*;
 
+/// The solve's own capacity fraction, which the producer's gate passes in.
+const PHI: f64 = open_pipe_stress_nonlinear_integration::SLIDING_FORCE_CAPACITY_FRACTION;
 const TOL_F: f64 = 1e-6;
 const TOL_U: f64 = 1e-8;
 
@@ -56,7 +58,7 @@ fn friction<'a>(id: &'a str, normal_source: Normal<'a>, normal: f64, state: Stat
 }
 
 fn case<'a>(supports: Vec<Support<'a>>) -> Case<'a> {
-    Case { id: "case:c", held: false, supports, holders: Vec::new(), totals: Vec::new(), scale: scale(), rows: Vec::new(), free_row_report: Read::One(0.0) }
+    Case { id: "case:c", held: false, supports, holders: Vec::new(), totals: Vec::new(), scale: scale(), rows: Vec::new(), free_row_report: Read::One(0.0), capacity_fraction: PHI }
 }
 
 fn with_total<'a>(mut c: Case<'a>, total: Read) -> Case<'a> {
@@ -340,7 +342,7 @@ fn a_held_status_solve_suspends_admissibility_only_for_the_supports_it_names() {
 fn the_tolerance_is_relative_to_the_family_scale() {
     // A rotational stop is judged in N*m and rad, not in N and mm.
     let rot = |delta, force| Support { dof: Dof::Ry, ..support("r", UP, State::Inactive, delta, force) };
-    let scaled = |s: Support<'static>, sc: Scale| laws(&Case { id: "c", held: false, supports: vec![s], holders: Vec::new(), totals: Vec::new(), scale: sc, rows: Vec::new(), free_row_report: Read::One(0.0) });
+    let scaled = |s: Support<'static>, sc: Scale| laws(&Case { id: "c", held: false, supports: vec![s], holders: Vec::new(), totals: Vec::new(), scale: sc, rows: Vec::new(), free_row_report: Read::One(0.0), capacity_fraction: PHI });
     let small_moment = Scale { force: 1e12, moment: 1.0, translation: 1e12, rotation: 1.0 };
     assert_eq!(scaled(rot(0.0, Some(1e-9)), small_moment), Vec::<Law>::new());
     assert_eq!(scaled(rot(0.0, Some(2e-9)), small_moment), [Law::ReleasedCarriesForce]);
@@ -554,7 +556,7 @@ fn review_a_fact_that_is_not_finite_is_a_finding() {
         Support { normal: Read::One(f64::NAN), ..nan(friction("s", Normal::Entered(Read::One(1000.0)), 0.0, State::Sliding, 0.0, Some(0.0))) },
     ];
     for s in cases {
-        let c = Case { id: "c", held: false, supports: vec![s], holders: Vec::new(), totals: vec![NodeTotal { node: "n", dof: Dof::Uy, total: Read::One(f64::NAN) }], scale: sc, rows: Vec::new(), free_row_report: Read::One(0.0) };
+        let c = Case { id: "c", held: false, supports: vec![s], holders: Vec::new(), totals: vec![NodeTotal { node: "n", dof: Dof::Uy, total: Read::One(f64::NAN) }], scale: sc, rows: Vec::new(), free_row_report: Read::One(0.0), capacity_fraction: PHI };
         // The support's facts, then the group's total.
         assert_eq!(laws(&c), [Law::NotFinite, Law::NotFinite]);
     }
@@ -745,9 +747,9 @@ fn round_two_an_entered_slider_s_bound_is_capped_at_a_hundredth_of_its_capacity(
     // core/product_physics/tests/support_law_gate.rs, COMMITTED).
     assert_eq!(judge(slider(-tol_f, Read::One(1190.0), 0.0)), Vec::<Law>::new());
     assert_eq!(judge(slider(-2.0 * tol_f, Read::One(1190.0), 0.0)), [Law::SlidingNotAtCapacity]);
-    assert_eq!(entered_capacity_tolerance(&big, Dof::Uy, true, Some(1190.0), 50_000.0), 500.0);
-    assert_eq!(entered_capacity_tolerance(&big, Dof::Uy, true, Some(1190.0), 0.0), tol_f);
-    assert_eq!(entered_capacity_tolerance(&big, Dof::Uy, false, Some(1190.0), 50_000.0), tol_f);
+    assert_eq!(entered_capacity_tolerance(&big, Dof::Uy, true, Some(1190.0), 50_000.0, PHI), PHI * 50_000.0);
+    assert_eq!(entered_capacity_tolerance(&big, Dof::Uy, true, Some(1190.0), 0.0, PHI), tol_f);
+    assert_eq!(entered_capacity_tolerance(&big, Dof::Uy, false, Some(1190.0), 50_000.0, PHI), tol_f);
     // A derived (linear-source) normal keeps the row's bound for now.
     let derived = Support {
         free_row_bound: Read::One(1190.0),

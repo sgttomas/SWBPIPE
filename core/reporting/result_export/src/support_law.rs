@@ -169,14 +169,21 @@
 //! publishes the per-row bound.
 //!
 //! A sliding support's force against its capacity takes the same form: the larger
-//! of `tolF` and a term in the capacity. For an entered normal on a free row the
-//! term is the smaller of that row's `B` and a hundredth of the capacity
-//! ([`entered_capacity_tolerance`], [`CAPACITY_CEILING`]): a coefficient is not
-//! known to one part in a hundred, so the row's bound is added only up to that,
-//! and never below `tolF` (a frictionless slider keeps `tolF`). The stiff-neighbour
-//! family's worst entered slider is 2.42 N on a capacity of 50,000 N (4.8e-5)
-//! against a bound of 1,190 N. For a derived normal the term is, for now, the
-//! column's (`B` on a free row); its own form waits for the engine's repair.
+//! of `tolF` and a term in the capacity, where `phi` is the case's
+//! [`Case::capacity_fraction`] (DEL-04-04, Convergence, states the number and its
+//! reason). For an entered normal on a free row the term is the smaller of that
+//! row's `B` and `phi·muN` ([`entered_capacity_tolerance`]): a published sliding
+//! force that far from its capacity is not the friction law's answer to anyone who
+//! will use the row. Off a free row an entered normal's term is `tolF` alone. Never
+//! below `tolF`, so a frictionless slider keeps `tolF`. For a derived normal the
+//! term is, for now, the column's (`B` on a free row).
+//!
+//! **Where `phi` lives.** This module declares no such number. `phi` is
+//! `open_pipe_stress_nonlinear_integration::SLIDING_FORCE_CAPACITY_FRACTION`, the
+//! one constant by which the solve's own convergence test judges a sliding force.
+//! The producer's gate passes it in as a required field of [`Case`], so that the
+//! check and the solve read one number, and so that a reporting crate need not
+//! depend on the solver. Do not declare it here.
 //!
 //! `tolF = 1e-9 · scale` in the support's force family (N for a
 //! translational DOF and for every friction normal, N·m for a rotational DOF) and
@@ -656,23 +663,16 @@ pub fn tolerance(scale: &Scale, fact: Fact, dof: Dof, total_of_free_row: bool, b
     }
 }
 
-/// The ceiling, as a fraction of the capacity, on what a free row's stated bound
-/// adds to the case tolerance of an entered normal's sliding force against its
-/// capacity (Agent 0, round two): a coefficient is not known to one part in a
-/// hundred for any pipe support, so a published sliding force that far from its
-/// capacity is not the friction law's answer for anyone who will use the row.
-pub const CAPACITY_CEILING: f64 = 1e-2;
-
 /// The tolerance of an entered normal's sliding force against its capacity
 /// (module docs, "Tolerance"): the larger of the case tolerance and, where the
 /// force is a free row's total ([`free_row_total`]), the smaller of the row's
-/// stated bound and [`CAPACITY_CEILING`] of the capacity. The ceiling limits only
-/// what the row's bound adds, never the case's own tolerance, so a capacity of
-/// zero (a coefficient of zero) keeps the case tolerance.
-pub fn entered_capacity_tolerance(scale: &Scale, dof: Dof, total_of_free_row: bool, bound: Option<f64>, capacity: f64) -> f64 {
+/// stated bound and `fraction` of the capacity ([`Case::capacity_fraction`]). The
+/// fraction limits only what the row's bound adds, never the case's own tolerance,
+/// so a capacity of zero (a coefficient of zero) keeps the case tolerance.
+pub fn entered_capacity_tolerance(scale: &Scale, dof: Dof, total_of_free_row: bool, bound: Option<f64>, capacity: f64, fraction: f64) -> f64 {
     let case = tolerance(scale, Fact::Force, dof, false, None);
     match (total_of_free_row, bound) {
-        (true, Some(bound)) => case.max(bound.min(CAPACITY_CEILING * capacity.abs())),
+        (true, Some(bound)) => case.max(bound.min(fraction * capacity.abs())),
         _ => case,
     }
 }
@@ -915,6 +915,11 @@ pub struct Case<'a> {
     /// The final solve's free-row report ([`Fact::FreeRowReport`]): the number of
     /// free rows it states, absent where the solve states none.
     pub free_row_report: Read,
+    /// `phi`, the part of a sliding support's capacity within which its force is the
+    /// friction law's (module docs, "Tolerance" and "Where `phi` lives"). Required:
+    /// the caller states the number it judges with, and the producer's gate passes
+    /// the solve's own constant. A finite number from 0 to 1.
+    pub capacity_fraction: f64,
 }
 
 /// The law a finding breaks (module docs, "The laws").
@@ -1493,10 +1498,10 @@ pub fn check<'a>(case: &Case<'a>) -> Vec<Finding<'a>> {
                         }
                         if let Some(f) = j.force {
                             // An entered normal's capacity is a model value: a free row's bound
-                            // is added only up to a hundredth of it. A derived normal's keeps
-                            // the column's tolerance (its form is decided for after the repair).
+                            // is added only up to phi of it. A derived normal's keeps the
+                            // column's tolerance (its form is decided for after the repair).
                             let tc = match normal {
-                                Normal::Entered(_) => entered_capacity_tolerance(&scale, s.dof, free_row_total(Fact::Force, j.state, j.bound.is_some(), false), j.bound, capacity),
+                                Normal::Entered(_) => entered_capacity_tolerance(&scale, s.dof, free_row_total(Fact::Force, j.state, j.bound.is_some(), false), j.bound, capacity, case.capacity_fraction),
                                 Normal::Linear { .. } | Normal::Bearing(_) => tf,
                             };
                             if !((f.abs() - capacity).abs() <= tc) {
