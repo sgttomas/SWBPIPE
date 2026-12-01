@@ -719,9 +719,10 @@ fn review_the_row_bound_at_a_group_holds_only_without_a_holder() {
 /// refused beyond the larger of the case tolerance and the smaller of its free
 /// row's bound and a hundredth of the capacity. The family's own figure (2.42 N on
 /// a capacity of 50,000 N against a bound of 1,190 N) passes; a force 600 N off
-/// (beyond 500 N, inside the bound) is refused. Below the ceiling the bound governs;
-/// off a free row, or at a capacity of zero, the case tolerance alone. A derived
-/// normal keeps the column's tolerance until its own form is built.
+/// (beyond 500 N, inside the bound) is refused. Below the fraction's term the bound
+/// governs; off a free row, or at a capacity of zero, the case tolerance alone. A
+/// derived normal's term is the fraction alone, with no row bound
+/// (`a_derived_normal_s_sliding_force_is_held_to_the_capacity_fraction`).
 #[test]
 fn round_two_an_entered_slider_s_bound_is_capped_at_a_hundredth_of_its_capacity() {
     let big = Scale { force: 200_000.0, ..scale() };
@@ -750,13 +751,62 @@ fn round_two_an_entered_slider_s_bound_is_capped_at_a_hundredth_of_its_capacity(
     assert_eq!(entered_capacity_tolerance(&big, Dof::Uy, true, Some(1190.0), 50_000.0, PHI), PHI * 50_000.0);
     assert_eq!(entered_capacity_tolerance(&big, Dof::Uy, true, Some(1190.0), 0.0, PHI), tol_f);
     assert_eq!(entered_capacity_tolerance(&big, Dof::Uy, false, Some(1190.0), 50_000.0, PHI), tol_f);
-    // A derived (linear-source) normal keeps the row's bound for now.
+    // A derived (linear-source) normal takes no row bound: 600 N off a capacity of
+    // 50,000 N is past the fraction's 500 N, although inside the row's 1,190 N.
     let derived = Support {
         free_row_bound: Read::One(1190.0),
         normal: Read::One(1e5),
         ..support("f", Kind::Friction { coefficient: Read::One(0.5), normal: Normal::Linear { source: "guide", dof: Dof::Uz, published: Read::One(-1e5), withheld: false } }, State::Sliding, 0.4, Some(-50_600.0))
     };
-    assert_eq!(judge(derived), Vec::<Law>::new());
+    assert_eq!(judge(derived), [Law::SlidingNotAtCapacity]);
+}
+
+/// DEL-04-04, Convergence: with a normal derived from another support, a sliding
+/// force is the law's when it agrees with its capacity within the larger of the case
+/// tolerance and the capacity fraction of the capacity (at most `PHI` of it), with no
+/// row bound, on a free row or off one; in a group the member's admissible point is
+/// widened by the same on each side, and an entered normal's is not. An edge on each
+/// side of each.
+#[test]
+fn a_derived_normal_s_sliding_force_is_held_to_the_capacity_fraction() {
+    let big = Scale { force: 200_000.0, ..scale() };
+    let tol_f = 1e-9 * big.force;
+    // N = 1e5 N derived from a guide, mu 0.5: capacity 50,000 N, slip positive.
+    let capacity = 50_000.0;
+    let edge = PHI * capacity;
+    let derived = |f: f64, bound: Read, mu: f64| Support {
+        free_row_bound: bound,
+        normal: Read::One(1e5),
+        ..support("f", Kind::Friction { coefficient: Read::One(mu), normal: Normal::Linear { source: "guide", dof: Dof::Uz, published: Read::One(-1e5), withheld: false } }, State::Sliding, 0.4, Some(f))
+    };
+    let judge = |s: Support<'static>| laws(&Case { scale: big, ..case(vec![s]) });
+    for bound in [Read::One(1190.0), Read::One(10.0), Read::Absent] {
+        assert_eq!(judge(derived(-capacity - 0.99 * edge, bound, 0.5)), Vec::<Law>::new(), "{bound:?}");
+        assert_eq!(judge(derived(-capacity + 0.99 * edge, bound, 0.5)), Vec::<Law>::new(), "{bound:?}");
+        assert_eq!(judge(derived(-capacity - 1.01 * edge, bound, 0.5)), [Law::SlidingNotAtCapacity], "{bound:?}");
+        assert_eq!(judge(derived(-capacity + 1.01 * edge, bound, 0.5)), [Law::SlidingNotAtCapacity], "{bound:?}");
+    }
+    // A coefficient of zero: the fraction's term is zero and the case tolerance holds.
+    assert_eq!(judge(derived(-0.5 * tol_f, Read::Absent, 0.0)), Vec::<Law>::new());
+    assert_eq!(judge(derived(-2.0 * tol_f, Read::Absent, 0.0)), [Law::SlidingNotAtCapacity]);
+    assert_eq!(derived_capacity_tolerance(&big, Dof::Uy, capacity, PHI), edge);
+    assert_eq!(derived_capacity_tolerance(&big, Dof::Uy, 0.0, PHI), tol_f);
+    // In a group beside an open gap, every force published and balanced: the member's
+    // set is its point widened by the fraction's term, so a force its own law admits
+    // is feasible, and one past it is refused by both.
+    let gap = support("g", GAP_UP, State::Inactive, 0.0, Some(0.0));
+    let grouped = |s: Support<'static>, total: f64| laws(&with_total(Case { scale: big, ..case(vec![s, gap.clone()]) }, Read::One(total)));
+    let f = -capacity - 0.99 * edge;
+    assert_eq!(grouped(derived(f, Read::Absent, 0.5), f), Vec::<Law>::new());
+    let f = -capacity + 0.99 * edge;
+    assert_eq!(grouped(derived(f, Read::Absent, 0.5), f), Vec::<Law>::new());
+    let f = -capacity - 1.01 * edge;
+    assert_eq!(grouped(derived(f, Read::Absent, 0.5), f), [Law::SlidingNotAtCapacity, Law::GroupInfeasible]);
+    // An entered normal's point is not widened: the same force is refused off a free
+    // row by its own law and by the group.
+    let entered = |f: f64| Support { normal: Read::One(1e5), ..support("f", Kind::Friction { coefficient: Read::One(0.5), normal: Normal::Entered(Read::One(1e5)) }, State::Sliding, 0.4, Some(f)) };
+    let f = -capacity - 0.99 * edge;
+    assert_eq!(grouped(entered(f), f), [Law::SlidingNotAtCapacity, Law::GroupInfeasible]);
 }
 
 /// The reviewer's M8: a sliding support's admissible set is the point opposing its
