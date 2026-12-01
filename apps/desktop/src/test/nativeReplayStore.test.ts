@@ -213,6 +213,17 @@ describe("the merge of a recording", () => {
     expect(readFileSync(target, "utf8")).toBe(before);
   });
 
+  it("with --replace refuses a directory that holds no request at all, and writes nothing", () => {
+    const { target, run } = tree([a, b], []);
+    const before = readFileSync(target, "utf8");
+    const done = run("--replace");
+    expect(done.status).toBe(1);
+    expect(done.stdout).toBe("0 recorded keys the file lacks, 2 keys of the file not recorded\n");
+    expect(done.stderr).toMatch(/^REFUSED, nothing written: .* holds no recorded request, so --replace would remove every request/);
+    expect(done.stderr).toContain("Nothing was removed.");
+    expect(readFileSync(target, "utf8")).toBe(before);
+  });
+
   it("without --replace adds what the directory holds and removes nothing", () => {
     const { run, keys, sources } = tree([a, b], [a, c]);
     const done = run();
