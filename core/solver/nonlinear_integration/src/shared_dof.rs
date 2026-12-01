@@ -470,8 +470,8 @@ pub(crate) const CASE_TOLERANCE_PART: f64 = 1e-9;
 /// come from separate solves and differ. DEL-04-04 states what was surveyed of that
 /// difference, on one host and one arrangement, and why one hundredth lies far inside
 /// what a friction coefficient is known to.
-/// The one definition: the check, its edge
-/// tests and the family test read it from here.
+/// The one definition: the check and its edge
+/// tests read it from here.
 pub const SLIDING_FORCE_CAPACITY_FRACTION: f64 = 1e-2;
 
 /// The case's force scale (DEL-04-04, Convergence): the largest magnitude among the

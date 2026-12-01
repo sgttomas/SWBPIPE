@@ -765,7 +765,7 @@ fn the_shares_warning_names_its_case_node_and_holders_never_a_combination() {
 /// capacity, a regression pin for this family near what it measures (8.76e-9), far inside
 /// the check's own tolerance. The failure message gives the largest relative difference.
 #[test]
-fn a_grouped_shoe_on_a_normal_derived_beside_a_stiff_stub_settles_within_a_tenth_of_the_tolerance() {
+fn a_grouped_shoe_on_a_normal_derived_beside_a_stiff_stub_settles_within_a_millionth_of_its_capacity() {
     let family: [(f64, f64, f64, f64, f64, f64, &str); 5] = [
         (0.12, 0.01, 0.5, 0.249, 0.01, 1.0, "120 mm, near-solid stub 0.01 m, 1 N"),
         (0.12, 0.01, 0.5, 0.249, 0.01, 1.0e5, "120 mm, near-solid stub 0.01 m, 100 kN"),

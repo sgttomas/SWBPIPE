@@ -355,20 +355,6 @@ fn pinned(case: &Case, start: &[(&str, ActiveSetState)], clause: Clause) {
     }
 }
 
-/// The case `case` from `start` reaches the reference with the fallback after a
-/// repeat, and stops at the cap without it.
-fn pinned_fallback(case: &Case, start: &[(&str, ActiveSetState)]) {
-    for mode in MODES {
-        let with = solve(&(case.build)(start), mode);
-        assert!(with.converged, "{} {mode:?}: not converged with the fallback", case.name);
-        is_reference(case, &with).unwrap();
-        hooks::set_fallback_off(true);
-        let without = solve(&(case.build)(start), mode);
-        hooks::set_fallback_off(false);
-        assert!(!without.converged, "{} {mode:?}: converged without the fallback", case.name);
-    }
-}
-
 /// Clause 1: from gap+ entered active with the friction sliding, the guide case's
 /// stop pulls on the first pass and the group goes straight to stuck at its seat,
 /// converging on the second pass; without the clause it walks through the free
