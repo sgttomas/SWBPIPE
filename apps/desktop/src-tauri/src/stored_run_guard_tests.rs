@@ -122,6 +122,11 @@ fn not_replaced_words(missing: &str) -> String {
     format!("STORED-RUN-NOT-REPLACED: Not saved. Project `{ID}` holds a stored run of this same model, and this save carries {missing} to put in its place. The stored run is kept unchanged. Run mechanics and save when it has finished; to store this model under a new project id, choose File > Save as New Local Project and, in the prompt it opens, \"Save as a new project\".")
 }
 
+/// The same refusal where the stored model could not be read to compare (it counts as the same model).
+fn not_replaced_unreadable_words(missing: &str) -> String {
+    format!("STORED-RUN-NOT-REPLACED: Not saved. Project `{ID}` holds a stored run, and its stored model could not be read to compare with this one; this save carries {missing} to put in its place. The stored run is kept unchanged. Run mechanics and save when it has finished; to store this model under a new project id, choose File > Save as New Local Project and, in the prompt it opens, \"Save as a new project\".")
+}
+
 fn not_held_words(missing: &str) -> String {
     format!("STORED-RUN-NOT-HELD: Not saved. Project `{ID}` holds a stored run that is not the run this session holds, and this save carries {missing} to put in its place. The stored run is kept unchanged. Model edits can be kept with File > Save Model Document…; a new solve replaces the stored run when the project is saved; to store this model under a new project id, choose File > Save as New Local Project and, in the prompt it opens, \"Save as a new project\".")
 }
@@ -319,16 +324,32 @@ fn the_same_model_is_judged_by_value_where_the_stored_bytes_differ() {
         let held = name(&store).unwrap();
         save(&store, &edited(), Value::Null, Some(BASE), None, Some(&held)).unwrap_or_else(|error| panic!("{label}: an edit with the name passes: {error}"));
     }
-    // An unparseable stored model text is the same model: refused, named or not.
+}
+
+/// A stored model text that cannot be read (not JSON) counts as the same
+/// model: a save with no result, or with a result and no record, is refused,
+/// named or not, by the sentence that says the stored model could not be read
+/// to compare, and the store is unchanged.
+#[test]
+fn a_stored_model_that_cannot_be_read_keeps_the_run_and_says_so() {
     let store = scratch("unparseable");
     seed(&store, &model(), "run:stored");
     rusqlite::Connection::open(&store).unwrap().execute("UPDATE local_projects SET model_json = '{not json' WHERE project_id = ?1", [ID]).unwrap();
     let held = name(&store).unwrap();
     let before = snapshot(&store);
     for named in [None, Some(&held)] {
-        assert_code(save(&store, &edited(), Value::Null, Some(BASE), None, named), STORED_RUN_NOT_REPLACED);
+        let error = save(&store, &edited(), Value::Null, Some(BASE), None, named).map(|_| ()).unwrap_err();
+        assert_eq!(error, not_replaced_unreadable_words("no result"));
         assert_eq!(snapshot(&store), before);
     }
+    let error = crate::save_project_in_store(store.to_path_buf(), crate::SaveLocalProjectRequest::from_value(json!({
+        "project_id": ID, "project_name": "Invented guard", "model": edited(),
+        "mechanics_result": result_of("run:new"), "analysis_run": Value::Null,
+        "model_hash": crate::computed_model_hash(&edited(), ID), "project_envelope_hash": {"value": BASE},
+        "expected_base": BASE, "held_run": held
+    })).unwrap()).map(|_| ()).unwrap_err();
+    assert_eq!(error, not_replaced_unreadable_words("no analysis-run record"));
+    assert_eq!(snapshot(&store), before);
 }
 
 #[test]
@@ -357,21 +378,50 @@ fn a_row_without_a_run_has_nothing_to_keep() {
     assert_eq!(stored_run_name(&transaction, ID), Ok(None));
 }
 
-/// The comparison's reservations come from the command's memory: refused by
-/// name, nothing written, where it does not admit them.
+/// The comparison's reservations come from the command's memory: where the
+/// product's memory (`PoolReadMemory`, the create's and the plain save's) does
+/// not admit them, the write is refused by name in the words that memory
+/// gives, and nothing is written. Both the stored text's reservation (equal
+/// lengths, compared as bytes) and the parse's (the bytes differ, compared as
+/// values) are shown.
 #[test]
 fn the_comparison_is_refused_by_name_when_its_memory_is_not_admitted() {
-    struct Refusing;
-    impl ReadMemory for Refusing {
-        fn reserve(&self, what: &str, bytes: u64) -> Result<ReadReservation, String> {
-            Err(format!("STORE-READ-MEMORY-UNAVAILABLE: {what} needs {bytes} bytes (invented refusal)"))
-        }
-    }
+    use crate::command_ingress::test_support::registry;
+    use crate::memory_pool::test_host::ScriptedHost;
+    let pool_of = |budget: u64| {
+        let pool = registry(ScriptedHost::normal());
+        pool.configure_pool(budget * 4, budget, false).unwrap();
+        pool
+    };
+    let text = serde_json::to_string(&model()).unwrap();
+    let length = text.len() as u64;
+    // The stored text's reservation, refused.
     let store = scratch("memory");
     seed(&store, &model(), "run:stored");
     let before = snapshot(&store);
-    let refused = crate::create_project_in_store_within(store.clone(), model(), None, None, None, None, None, None, None, Some(revision(&store)), None, &Refusing).map(|_| ()).unwrap_err();
-    assert!(refused.starts_with("STORE-READ-MEMORY-UNAVAILABLE: comparing the stored model's text needs "), "{refused}");
+    let pool = pool_of(1024);
+    let refused = crate::create_project_in_store_within(store.clone(), model(), None, None, None, None, None, None, None, Some(revision(&store)), None, &stored_read::PoolReadMemory::unseeded(&pool)).map(|_| ()).unwrap_err();
+    assert_eq!(refused, format!(
+        "STORE-READ-MEMORY-UNAVAILABLE: reading the stored model's text, to compare it needs {} bytes in all, above the per-invocation budget of 1024 bytes; nothing more was read.",
+        length * stored_read::SQLITE_WORKING_SET_FACTOR
+    ));
+    assert_eq!(snapshot(&store), before);
+    // The parse's reservation, refused: the stored text in another key order (the same length).
+    let reversed = {
+        let Value::Object(members) = model() else { unreachable!() };
+        let parts: Vec<String> = members.iter().rev().map(|(key, value)| format!("{}:{}", serde_json::to_string(key).unwrap(), serde_json::to_string(value).unwrap())).collect();
+        format!("{{{}}}", parts.join(","))
+    };
+    assert_eq!(reversed.len() as u64, length);
+    rusqlite::Connection::open(&store).unwrap().execute("UPDATE local_projects SET model_json = ?1 WHERE project_id = ?2", rusqlite::params![reversed, ID]).unwrap();
+    let before = snapshot(&store);
+    let budget = length * stored_read::SQLITE_WORKING_SET_FACTOR;
+    let pool = pool_of(budget);
+    let refused = crate::create_project_in_store_within(store.clone(), model(), None, None, None, None, None, None, None, Some(revision(&store)), None, &stored_read::PoolReadMemory::unseeded(&pool)).map(|_| ()).unwrap_err();
+    assert_eq!(refused, format!(
+        "STORE-READ-MEMORY-UNAVAILABLE: reading the stored model, parsed to compare it needs {} bytes in all, above the per-invocation budget of {budget} bytes; nothing more was read.",
+        budget + stored_read::parse_bytes(&reversed).unwrap()
+    ));
     assert_eq!(snapshot(&store), before);
 }
 

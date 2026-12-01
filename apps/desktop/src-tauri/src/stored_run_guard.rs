@@ -24,8 +24,9 @@
 //!    sorted keys), or, where the bytes differ, its parse is the request's model
 //!    as values ([`same_value`]: key order is irrelevant, two integers compare
 //!    exactly and any other two numbers as binary64, so minus zero is zero and
-//!    1 is 1.0). A stored model text that cannot be parsed counts as the same
-//!    model: refused, nothing lost.
+//!    1 is 1.0). A stored model text that cannot be read counts as the same
+//!    model: refused, nothing lost, by a sentence that says it could not be
+//!    read to compare.
 //! 2. **Another model, named**: the name ([`StoredRunName`], the SHA-256 of the
 //!    stored result text and of the stored record text, as a restore reports its
 //!    source) is computed from the store in this transaction by streaming both
@@ -168,8 +169,10 @@ pub(crate) fn refuse_dropping_stored_run_carrying(
     }
     // What the save lacks, as the sentences name it: the result (alone or with the record), or only the record.
     let missing = if carries_result { Missing::Record } else { Missing::Result };
-    if same_model(connection, project_id, stored.model_bytes, &model, memory)? {
-        return Err(not_replaced(project_id, missing));
+    match same_model(connection, project_id, stored.model_bytes, &model, memory)? {
+        Compared::Same => return Err(not_replaced(project_id, missing)),
+        Compared::Unreadable => return Err(not_replaced_unreadable(project_id, missing)),
+        Compared::Other => {}
     }
     match held {
         Some(name) => match stored_run_name(connection, project_id)? {
@@ -210,6 +213,16 @@ pub(crate) fn not_replaced(project_id: &str, missing: Missing) -> String {
     )
 }
 
+/// The refusal of a save with no result over a stored run whose stored model
+/// could not be read to compare (it counts as the same model).
+pub(crate) fn not_replaced_unreadable(project_id: &str, missing: Missing) -> String {
+    format!(
+        "{STORED_RUN_NOT_REPLACED}: Not saved. Project `{}` holds a stored run, and its stored model could not be read to compare with this one; this save carries {} to put in its place. The stored run is kept unchanged. Run mechanics and save when it has finished; to store this model under a new project id, choose File > Save as New Local Project and, in the prompt it opens, \"Save as a new project\".",
+        stored_read::shown(project_id),
+        missing.words()
+    )
+}
+
 /// The refusal of a save with no result, of another model, over a stored run it does not name.
 pub(crate) fn not_held(project_id: &str, missing: Missing) -> String {
     format!(
@@ -219,8 +232,18 @@ pub(crate) fn not_held(project_id: &str, missing: Missing) -> String {
     )
 }
 
+/// The stored model against the request's.
+enum Compared {
+    /// The same model.
+    Same,
+    /// The stored model could not be read; it counts as the same model.
+    Unreadable,
+    /// Another model.
+    Other,
+}
+
 /// Whether the stored model is the request's (module docs, 1).
-fn same_model(connection: &Connection, project_id: &str, stored_bytes: u64, model: &RequestModel<'_>, memory: &dyn ReadMemory) -> Result<bool, String> {
+fn same_model(connection: &Connection, project_id: &str, stored_bytes: u64, model: &RequestModel<'_>, memory: &dyn ReadMemory) -> Result<Compared, String> {
     let stored_length = i64::try_from(stored_bytes).unwrap_or(i64::MAX);
     if model.length()? == stored_bytes {
         // One statement compares the stored text with the request's bound text: SQLite
@@ -229,23 +252,23 @@ fn same_model(connection: &Connection, project_id: &str, stored_bytes: u64, mode
         let text = match model {
             RequestModel::Text { text, .. } => *text,
             RequestModel::Value(value) => {
-                let lease = memory.reserve("the request's model text", stored_read::loaded_text_bytes(stored_bytes))?;
+                let lease = memory.reserve("the request's model text, to compare it", stored_read::loaded_text_bytes(stored_bytes))?;
                 let text = serde_json::to_string(value).map_err(|error| error.to_string())?;
                 &made.insert((text, lease)).0
             }
         };
-        let _sqlite = stored_read::reserve_sqlite_value(memory, "comparing the stored model's text", stored_length)?;
+        let _sqlite = stored_read::reserve_sqlite_value(memory, "the stored model's text, to compare it", stored_length)?;
         let equal: bool = connection
             .query_row("SELECT model_json = ?2 FROM local_projects WHERE project_id = ?1", params![project_id, text], |row| row.get(0))
             .map_err(|error| stored_read::sql_error(&error))?;
         if equal {
-            return Ok(true);
+            return Ok(Compared::Same);
         }
     }
     // The bytes differ: the stored model's parse, compared as values. It is parsed
     // where SQLite holds it (no copy into the process), under the reservations a
     // stored proposal's read makes (`read_kept_proposal`): SQLite's value and the parse.
-    let _sqlite = stored_read::reserve_sqlite_value(memory, "the stored model's text", stored_length)?;
+    let _sqlite = stored_read::reserve_sqlite_value(memory, "the stored model's text, to compare it", stored_length)?;
     enum Read {
         Parsed(Value, ReadReservation),
         Unreadable,
@@ -259,7 +282,7 @@ fn same_model(connection: &Connection, project_id: &str, stored_bytes: u64, mode
             };
             let Ok(text) = std::str::from_utf8(bytes) else { return Ok(Read::Unreadable) };
             let Ok(parse) = stored_read::parse_bytes(text) else { return Ok(Read::Unreadable) };
-            let lease = match memory.reserve("parsing the stored model", parse) {
+            let lease = match memory.reserve("the stored model, parsed to compare it", parse) {
                 Ok(lease) => lease,
                 Err(why) => return Ok(Read::Refused(why)),
             };
@@ -270,9 +293,9 @@ fn same_model(connection: &Connection, project_id: &str, stored_bytes: u64, mode
         })
         .map_err(|error| stored_read::sql_error(&error))?;
     match read {
-        Read::Parsed(stored, _lease) => Ok(same_value(&stored, model.value())),
+        Read::Parsed(stored, _lease) => Ok(if same_value(&stored, model.value()) { Compared::Same } else { Compared::Other }),
         // A stored model this app cannot read is taken as the same model: the run is kept.
-        Read::Unreadable => Ok(true),
+        Read::Unreadable => Ok(Compared::Unreadable),
         Read::Refused(why) => Err(why),
     }
 }
