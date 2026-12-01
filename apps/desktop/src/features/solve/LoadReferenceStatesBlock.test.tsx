@@ -149,7 +149,6 @@ describe("resolved-state block: ordinary pressure-2 with load/reference states",
         code: "NUMERICAL_INTEGRITY_SENSITIVE",
         integrity_diagnostic_id: null,
         rcond: 1e-11,
-        digits: 11,
         conditioning_sensitive: true,
         record_eligible: false,
         causes: []

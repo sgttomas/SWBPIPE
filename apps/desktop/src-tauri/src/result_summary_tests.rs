@@ -428,7 +428,7 @@ fn rack(pipes: usize, kinds: usize) -> (Value, Value, Value) {
     });
     let health_cases: Vec<Value> = ["L1", "L2", "L3"]
         .iter()
-        .map(|c| json!({"case_id": c, "state": "checks_passed", "code": null, "integrity_diagnostic_id": null, "rcond": null, "digits": null, "conditioning_sensitive": false, "causes": [], "record_eligible": true}))
+        .map(|c| json!({"case_id": c, "state": "checks_passed", "code": null, "integrity_diagnostic_id": null, "rcond": null, "conditioning_sensitive": false, "causes": [], "record_eligible": true}))
         .collect();
     let health = json!({
         "route": "generic", "verdict_only": false,
@@ -856,7 +856,7 @@ fn along_direction_rows_are_listed_per_case_and_never_a_column() {
     assert_eq!(first["along"]["resultId"], "a1");
     assert_eq!(unavailable["standingLine"], first["standing"]["text"]);
     let health_cases: Vec<Value> = ["L1", "L2"].iter().map(|id| json!({"case_id": id, "state": "checks_passed",
-        "code": null, "integrity_diagnostic_id": null, "rcond": null, "digits": null, "conditioning_sensitive": false, "causes": [], "record_eligible": true})).collect();
+        "code": null, "integrity_diagnostic_id": null, "rcond": null, "conditioning_sensitive": false, "causes": [], "record_eligible": true})).collect();
     let health = json!({"route": "generic", "verdict_only": false, "combinations": [], "cases": health_cases});
     let standing = Standing { eligible: true, health: tables::health_view(&health), findings: Vec::new() };
     let summaries = support_load_summaries(&model, &source, &cases, Some(&standing));
@@ -1841,4 +1841,26 @@ mod pressure_source_route {
             }
         }
     }
+}
+
+/// The health record's rcond is the only conditioning value it carries (the webview prints the figure
+/// from it), so the reader refuses the record when rcond is outside 0 < rcond <= 1, as the webview's
+/// parser does (`numericalHealth.ts`): the refusal of a figure from an rcond above 1 lives on here.
+#[test]
+fn the_health_view_refuses_an_rcond_outside_zero_to_one() {
+    let health = |rcond: Option<Value>| {
+        let mut case = json!({"case_id": "L1", "state": "checks_passed", "code": null, "integrity_diagnostic_id": null,
+            "conditioning_sensitive": false, "causes": [], "record_eligible": true});
+        if let Some(rcond) = rcond {
+            case["rcond"] = rcond;
+        }
+        json!({"route": "generic", "verdict_only": false, "combinations": [], "cases": [case]})
+    };
+    for kept in [Value::Null, json!(1.0), json!(0.5), json!(1.0578136350861028e-11), json!(f64::from_bits(1))] {
+        assert!(tables::health_view(&health(Some(kept.clone()))).is_some(), "{kept}");
+    }
+    for refused in [json!(0.0), json!(-0.0), json!(-1e-5), json!(1.0000000000000002), json!(2.0), json!("0.5")] {
+        assert!(tables::health_view(&health(Some(refused.clone()))).is_none(), "{refused}");
+    }
+    assert!(tables::health_view(&health(None)).is_none(), "a case without rcond");
 }

@@ -45,7 +45,7 @@ const withoutAlong = (result: MechanicsResult): MechanicsResult => ({ ...result,
 function standing(states: Record<string, "checks_passed" | "sensitive">, combinationStates: Record<string, "checks_passed" | "sensitive">): ResultOverlayStanding {
   const parsed = parseNumericalHealth({
     route: "generic", verdict_only: false,
-    cases: Object.entries(states).map(([caseId, state]) => ({ case_id: caseId, state, code: null, integrity_diagnostic_id: null, rcond: null, digits: null, conditioning_sensitive: false, causes: [], record_eligible: state === "checks_passed" })),
+    cases: Object.entries(states).map(([caseId, state]) => ({ case_id: caseId, state, code: null, integrity_diagnostic_id: null, rcond: null, conditioning_sensitive: false, causes: [], record_eligible: state === "checks_passed" })),
     combinations: Object.entries(combinationStates).map(([id, state]) => ({ combination_id: id, state, cases: Object.keys(states), withheld: false }))
   });
   return { eligible: true, health: numericalHealthView(parsed, { eligible: true, verdictHold: false }) };

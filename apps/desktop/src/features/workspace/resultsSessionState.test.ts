@@ -207,7 +207,7 @@ it("keeps admission as the full conjunction and reads the indicator beside it", 
 
   // Even an indicator claiming a verdict-only red case changes neither Current nor the hold.
   engineForHealth.numericalHealthJson = () => JSON.stringify({ route: "generic", verdict_only: true, combinations: [],
-    cases: [{ case_id: "x", state: "sensitive", code: "NUMERICAL_INTEGRITY_SENSITIVE", integrity_diagnostic_id: null, rcond: null, digits: null, conditioning_sensitive: false, causes: [], record_eligible: false }] });
+    cases: [{ case_id: "x", state: "sensitive", code: "NUMERICAL_INTEGRITY_SENSITIVE", integrity_diagnostic_id: null, rcond: null, conditioning_sensitive: false, causes: [], record_eligible: false }] });
   const copy = structuredClone(source);
   act(() => result.current.setResult(copy));
   expect(result.current.currentSolvedResult).toBeNull();

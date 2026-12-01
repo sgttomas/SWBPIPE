@@ -622,7 +622,7 @@
         ]
       },
       "core/model_operations/operation_applier/tests/numerical_health.rs": {
-        "sha256": "1c30a3f8cd1512b52fbd71d3cf1d0ebbfd5dd32318cb933b9b32eed7a7569a8c",
+        "sha256": "6d9c67b12294ed51c7771072d27fa06670823ac877d3df40e78931ee2099f39a",
         "source_trees": [
           "core/model_operations/operation_applier/Cargo.toml"
         ],
@@ -4259,7 +4259,7 @@
         }
       },
       "core/solver/nonlinear_integration/src/s11k_tests.rs": {
-        "sha256": "d27c9241065cc7fe1680258db3f533482429638785f9d7d621f60ee14228e83a",
+        "sha256": "d2ca7882109e83d545a76335945155542ff49a746d37b469929c84e281dd8c8e",
         "source_trees": [
           "core/analysis/hanger_sizing/Cargo.toml",
           "core/loads/self_weight_wasm/Cargo.toml",
@@ -4451,6 +4451,7 @@
               "core/solver/nonlinear_integration/src/confirmation_tests.rs",
               "core/solver/nonlinear_integration/src/dense_memory_guard_tests.rs",
               "core/solver/nonlinear_integration/src/held_tests.rs",
+              "core/solver/nonlinear_integration/src/influence_tests.rs",
               "core/solver/nonlinear_integration/src/lib.rs",
               "core/solver/nonlinear_integration/src/oneway_source_tests.rs",
               "core/solver/nonlinear_integration/src/p_tests.rs",

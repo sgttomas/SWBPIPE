@@ -26,7 +26,7 @@ function model(): PreviewModel {
   return { ...overlayModel(), supports: [{ id: "support:SH-1", label: "Hanger 1", node: "node:A", family: "variable_spring_hanger", restraints: [] }] } as unknown as PreviewModel;
 }
 const standing: ResultOverlayStanding = (() => {
-  const parsed = parseNumericalHealth({ route: "generic", verdict_only: false, cases: [{ case_id: "load:L-1", state: "checks_passed", code: null, integrity_diagnostic_id: null, rcond: null, digits: null, conditioning_sensitive: false, causes: [], record_eligible: true }], combinations: [] });
+  const parsed = parseNumericalHealth({ route: "generic", verdict_only: false, cases: [{ case_id: "load:L-1", state: "checks_passed", code: null, integrity_diagnostic_id: null, rcond: null, conditioning_sensitive: false, causes: [], record_eligible: true }], combinations: [] });
   return { eligible: true, health: numericalHealthView(parsed, { eligible: true, verdictHold: false }) };
 })();
 const reactions: Row[] = (["Fx", "Fy", "Fz", "Mx", "My", "Mz"] as const).map((component, index) =>
@@ -56,7 +56,7 @@ describe("the first screen's support values", () => {
       { basis_ref: basis, metadata: { component: "Mz", coordinate_system: "global", location: "node", basis: "invented", sign_convention: sign, ...extra } });
     const theModel = { ...model(), combinations: [{ id: "combination:L-EXP", label: "Expansion", basis: "result_state_subtraction", terms: [], provenance: "invented" }] } as unknown as PreviewModel;
     const health = (() => {
-      const parsed = parseNumericalHealth({ route: "generic", verdict_only: false, cases: [{ case_id: "load:L-OPE", state: "checks_passed", code: null, integrity_diagnostic_id: null, rcond: null, digits: null, conditioning_sensitive: false, causes: [], record_eligible: true }],
+      const parsed = parseNumericalHealth({ route: "generic", verdict_only: false, cases: [{ case_id: "load:L-OPE", state: "checks_passed", code: null, integrity_diagnostic_id: null, rcond: null, conditioning_sensitive: false, causes: [], record_eligible: true }],
         combinations: [{ combination_id: "combination:L-EXP", state: "checks_passed", cases: ["load:L-OPE"], withheld: false }] });
       return { eligible: true, health: numericalHealthView(parsed, { eligible: true, verdictHold: false }) } as ResultOverlayStanding;
     })();
@@ -114,7 +114,7 @@ describe("a headline that compares nothing", () => {
     const theModel = { ...model(), nodes: ids.map((id, index) => ({ id: `node:${id}`, label: `N-${id}`, position: { x: index, y: 0, z: 0 } })) } as unknown as PreviewModel;
     const twoCases = (() => {
       const parsed = parseNumericalHealth({ route: "generic", verdict_only: false, combinations: [],
-        cases: ["load:L-1", "load:L-2"].map((caseId) => ({ case_id: caseId, state: "checks_passed", code: null, integrity_diagnostic_id: null, rcond: null, digits: null, conditioning_sensitive: false, causes: [], record_eligible: true })) });
+        cases: ["load:L-1", "load:L-2"].map((caseId) => ({ case_id: caseId, state: "checks_passed", code: null, integrity_diagnostic_id: null, rcond: null, conditioning_sensitive: false, causes: [], record_eligible: true })) });
       return { eligible: true, health: numericalHealthView(parsed, { eligible: true, verdictHold: false }) } as ResultOverlayStanding;
     })();
     const ux = (node: string, basis: typeof L1 | typeof L2, value: number, unit: string) => row(`u:${node}:${basis.ref_id}`, "global_nodal_displacement_x", node, value, unit,

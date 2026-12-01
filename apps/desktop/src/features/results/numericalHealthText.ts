@@ -1,7 +1,8 @@
 /** Every user-visible literal of the numerical health indicator (DEL-07-05 Design
  * `numerical-health-indicator.md` §3-§5), kept in this one module; values in braces in the
  * design are the parameters here. Nothing here reads a result or decides a state: the states,
- * the conditioning figure and the verdict-only flag come from the Rust `numerical_health_json`.
+ * the conditioning estimate (rcond) and the verdict-only flag come from the Rust
+ * `numerical_health_json`; the printed figure is formed from rcond in `numericalHealth.ts`.
  * The solver's `checks_passed` state is worded as what its checks found ("solver checks found no
  * problem"), not as a pass of an integrity check. */
 
@@ -139,11 +140,11 @@ export function combinationText(cases: ReadonlyArray<readonly [string, StatedHea
   return `Inherited from its load cases: ${cases.map(([caseId, state]) => `${caseId}: ${STATED_HEALTH_STATE_TEXT[state]}`).join("; ")}.`;
 }
 
-/** The conditioning detail; `digits` is already formatted (`formatDigits`). */
+/** The conditioning detail; `digits` is already formatted (`formatConditioningFigure`). */
 export function conditioningDetailText(digits: string): string {
   return `Estimated sensitivity of the scaled linear solve: rounding can be magnified by roughly ${digits} of the about 16 decimal digits the computer carries (the solver marks a case sensitive at about 7.8). This is an estimate; it does not estimate the error in individual results.`;
 }
-/** The figure printed for d below 0.05 (including rcond = 1). */
+/** The figure printed for d = −log10(rcond) below 0.05 (including rcond = 1). */
 export const DIGITS_BELOW_FIRST_DECIMAL = "below 0.1";
 
 /** A K-D5 or S11-G row label, "node {id}, {direction}". */

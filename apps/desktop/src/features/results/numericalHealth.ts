@@ -2,12 +2,13 @@
  * `numerical-health-indicator.md` §2.6, §3, §5).
  *
  * The Rust `numerical_health_json` (wasm, `core/model_operations/operation_applier`)
- * decides every state, the conditioning figure, its sensitivity flag, the located causes
- * and `verdict_only`. This module carries the result text and the reader's findings to
- * it, checks the shape of what comes back and fails closed: an absent export, a refusal
- * or any unexpected shape gives no indicator, and every surface keeps today's text. It
- * then only arranges and formats. It never takes part in admission, standing or an
- * output gate. */
+ * decides every state, the parsed conditioning estimate (rcond), its sensitivity flag, the
+ * located causes and `verdict_only`. This module carries the result text and the reader's
+ * findings to it, checks the shape of what comes back and fails closed: an absent export, a
+ * refusal or any unexpected shape gives no indicator, and every surface keeps today's text.
+ * It then only arranges and formats; the printed conditioning figure is formed here from
+ * rcond by exact integer comparisons (`formatConditioningFigure`), so it is the same in
+ * every engine. It never takes part in admission, standing or an output gate. */
 import { loadedWasmEngine } from "../../services/wasmEngine/loadWasmEngine";
 import { readerSourceText, type IntegrityBound } from "./resultReader";
 import {
@@ -60,8 +61,8 @@ export type NumericalHealthCase = Readonly<{
   state: NumericalHealthState;
   code: string | null;
   integrity_diagnostic_id: string | null;
+  /** The solver's reciprocal condition estimate, 0 < rcond <= 1; null where none is parsed. */
   rcond: number | null;
-  digits: number | null;
   conditioning_sensitive: boolean;
   causes: readonly NumericalHealthCause[];
   /** Whether the result reader's case check accepts the case's record (`reader_verdict.rs`
@@ -138,15 +139,15 @@ function cause(value: unknown): NumericalHealthCause {
 }
 function healthCase(value: unknown): NumericalHealthCase {
   const o = obj(value);
-  const digits = numOrNull(field(o, "digits"));
-  if (digits !== null && digits < 0) fail();
+  // The projection's parse gives 0 < rcond <= 1; the figure is printed from it, so any other is refused.
+  const rcond = numOrNull(field(o, "rcond"));
+  if (rcond !== null && !(rcond > 0 && rcond <= 1)) fail();
   return {
     case_id: str(field(o, "case_id")),
     state: state(field(o, "state")),
     code: strOrNull(field(o, "code")),
     integrity_diagnostic_id: strOrNull(field(o, "integrity_diagnostic_id")),
-    rcond: numOrNull(field(o, "rcond")),
-    digits,
+    rcond,
     conditioning_sensitive: bool(field(o, "conditioning_sensitive")),
     causes: arr(field(o, "causes")).map(cause),
     record_eligible: bool(field(o, "record_eligible"))
@@ -247,11 +248,81 @@ export function stateCounts(cases: readonly Readonly<{ state: StatedHealthState 
   return NUMERICAL_HEALTH_ORDER.map((s) => [s, cases.filter((c) => c.state === s).length]);
 }
 
-/** The conditioning figure: one decimal, two when 7.7 ≤ d ≤ 7.9; any d below 0.05
- * (including d = 0, rcond = 1) is "below 0.1", so "0.0" never appears. */
-export function formatDigits(d: number): string {
-  if (d < 0.05) return DIGITS_BELOW_FIRST_DECIMAL;
-  return d >= 7.7 && d <= 7.9 ? d.toFixed(2) : d.toFixed(1);
+/** rcond's exact binary value m·2^e (m a positive integer) and the bit length of m, for a finite
+ * positive rcond; a subnormal's m has fewer than 53 bits. */
+function exactBinary(rcond: number): readonly [bigint, number, number] {
+  const view = new DataView(new ArrayBuffer(8));
+  view.setFloat64(0, rcond);
+  const high = view.getUint32(0);
+  const biased = (high >>> 20) & 0x7ff;
+  const fraction = (BigInt(high & 0xfffff) << 32n) | BigInt(view.getUint32(4));
+  const [m, e] = biased === 0 ? [fraction, -1074] : [fraction | (1n << 52n), biased - 1075];
+  let bits = 0;
+  for (let t = m; t > 0n; t >>= 1n) bits++;
+  return [m, e, bits];
+}
+/** log10(2), written in the source: the start of the search is the product of the half-integer
+ * j + 0.5 (at most 1073.5, exact in binary64) and this constant, which IEEE 754 specifies exactly
+ * in every engine. */
+const LOG10_2 = 0.3010299956639812;
+/** Integer comparisons made since the last reset (read by `conditioningFigureComparisons`). */
+let comparisons = 0;
+/** Whether d = −log10(rcond) ≥ k/q exactly (k ≥ 0, q ≥ 1): rcond^q · 10^k ≤ 1, that is
+ * m^q · 10^k · 2^(q·e) ≤ 1, decided on integers. */
+function digitsAtLeast(m: bigint, e: number, k: number, q: number): boolean {
+  comparisons++;
+  const left = m ** BigInt(q) * 10n ** BigInt(k);
+  const shift = q * e;
+  return shift >= 0 ? left << BigInt(shift) <= 1n : left <= 1n << BigInt(-shift);
+}
+/** The n with (2n − 1)/(2·scale) ≤ d < (2n + 1)/(2·scale), n ≥ 1: d rounded to 1/scale. `start`
+ * (from rcond's exponent, `formatConditioningFigure`) only chooses where to begin; the exact
+ * comparisons decide n. Starting t steps from n costs at most t + 2 comparisons. */
+function nearestStep(m: bigint, e: number, start: number, scale: number): number {
+  const q = 2 * scale;
+  let n = (start * scale + 0.5) | 0;
+  if (n < 1) n = 1;
+  while (n > 1 && !digitsAtLeast(m, e, 2 * n - 1, q)) n--;
+  while (digitsAtLeast(m, e, 2 * n + 1, q)) n++;
+  return n;
+}
+/** The conditioning figure printed for rcond (0 < rcond ≤ 1), d = −log10(rcond) exactly: "below
+ * 0.1" for d < 0.05 (including rcond = 1, d = 0, so "0.0" never appears); d to two decimals when
+ * 7.7 ≤ d ≤ 7.9; otherwise d to one decimal. No maths library function is called (nothing from
+ * `Math`); every decision is an integer comparison on rcond's exact binary value
+ * (`digitsAtLeast`), so every engine prints the same. An exact tie cannot occur:
+ * m^q·2^(q·e) = 10^−k needs 5^k to divide 1, so k = 0. An rcond outside (0, 1] is refused (the
+ * parser already refuses it).
+ *
+ * The start and the bound on the search. With L the bit length of m and j = −(e + L), rcond lies
+ * in [2^−(j+1), 2^−j), so d lies in (j·log10 2, (j + 1)·log10 2] and the start (j + 0.5)·LOG10_2
+ * is within log10(2)/2 + 10^−13 < 0.1506 of d (j ≤ 1074 for every valid rcond, subnormals
+ * included: the constant's error times j and the product's rounding are each below 3·10^−14).
+ * At scale s the first n is then at most 0.1506·s + 1 from the answer: 2 steps at one decimal
+ * (s = 10), 16 in the band (s = 100). A call makes one comparison for "below 0.1", at most two
+ * for the band and at most t + 2 in the search, t the steps from the start: at most 7
+ * comparisons outside the band and 21 in it (`CONDITIONING_FIGURE_MAX_COMPARISONS`). */
+export function formatConditioningFigure(rcond: number): string {
+  if (!(rcond > 0 && rcond <= 1)) throw new RangeError("rcond outside 0 < rcond <= 1");
+  const [m, e, bits] = exactBinary(rcond);
+  if (!digitsAtLeast(m, e, 1, 20)) return DIGITS_BELOW_FIRST_DECIMAL;
+  const start = (-(e + bits) + 0.5) * LOG10_2;
+  // 7.7 ≤ d ≤ 7.9; d = 7.9 exactly cannot occur, so "d ≤ 7.9" is "not d ≥ 7.9".
+  if (digitsAtLeast(m, e, 77, 10) && !digitsAtLeast(m, e, 79, 10)) {
+    const n = nearestStep(m, e, start, 100);
+    const hundredths = n % 100;
+    return `${(n / 100) | 0}.${hundredths < 10 ? "0" : ""}${hundredths}`;
+  }
+  const n = nearestStep(m, e, start, 10);
+  return `${(n / 10) | 0}.${n % 10}`;
+}
+/** The derived bound on one call's integer comparisons (outside the band 7; in it 21). */
+export const CONDITIONING_FIGURE_MAX_COMPARISONS = Object.freeze({ outsideBand: 7, inBand: 21 });
+/** For tests: the integer comparisons one call of `formatConditioningFigure` makes. */
+export function conditioningFigureComparisons(rcond: number): number {
+  comparisons = 0;
+  formatConditioningFigure(rcond);
+  return comparisons;
 }
 
 export function locationText(location: NumericalHealthLocation): string {
@@ -488,7 +559,7 @@ export function numericalHealthView(health: NumericalHealth | null, options: { e
       badge: s.badge,
       headline: s.headline,
       sentences: s.notEligible ? [notEligibleCaseText(c.case_id, s.findings, s.notEligible)] : caseDetailSentences(c, route, options.eligible, options.recoveredCases?.has(c.case_id) ?? false),
-      conditioning: c.digits !== null && (c.state === "checks_passed" || c.state === "sensitive") ? conditioningDetailText(formatDigits(c.digits)) : null,
+      conditioning: c.rcond !== null && (c.state === "checks_passed" || c.state === "sensitive") ? conditioningDetailText(formatConditioningFigure(c.rcond)) : null,
       locations: c.causes.flatMap((x) => x.locations),
       integrityDiagnosticId: c.integrity_diagnostic_id,
       // Fail closed: a caller that states nothing of the confirmations gives every case the could-not-be-read line.

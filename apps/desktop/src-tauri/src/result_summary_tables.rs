@@ -460,9 +460,10 @@ pub(crate) fn health_view(value: &Value) -> Option<HealthView> {
         let s = state(field(c, "state"))?;
         str_or_null(field(c, "code"))?;
         str_or_null(field(c, "integrity_diagnostic_id"))?;
-        num_or_null(field(c, "rcond"))?;
-        if let Some(digits) = num_or_null(field(c, "digits"))? {
-            if digits < 0.0 {
+        // The projection's rcond is 0 < rcond <= 1 (its parse refuses any other);
+        // the webview prints its figure from it, so any other value is refused here.
+        if let Some(rcond) = num_or_null(field(c, "rcond"))? {
+            if !(rcond > 0.0 && rcond <= 1.0) {
                 return None;
             }
         }

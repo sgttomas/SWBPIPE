@@ -13,6 +13,8 @@ mod dense_memory_guard_tests;
 #[cfg(test)]
 mod held_tests;
 #[cfg(test)]
+mod influence_tests;
+#[cfg(test)]
 mod oneway_source_tests;
 #[cfg(test)]
 mod p_tests;
@@ -1741,25 +1743,33 @@ fn solve_iteration_with_sliding_friction_evidence(
             assumed_branches.insert(candidate_index, branch);
         }
 
+        // The influence of a unit friction force on each source reaction is
+        // taken from that unit load alone, on the same restrained set with
+        // zero prescribed values (as confirmation Stage A forms its gain): the
+        // pass's system is linear, so this is R(case + unit) - R(case) in exact
+        // arithmetic without the cancellation of two load-sized reactions.
+        let unit_boundary = BoundaryState {
+            dofs: boundary.dofs.clone(),
+            displacements: vec![0.0; boundary.displacements.len()],
+        };
         let row_count = derived_candidates.len();
         let mut reaction_influence = vec![vec![0.0; row_count]; row_count];
         for (column, &load_candidate_index) in derived_candidates.iter().enumerate() {
             let load_candidate = &candidates[load_candidate_index];
-            let mut unit_force = base_force.clone();
-            unit_force[load_candidate.global_dof] += 1.0;
+            let mut unit_force = vec![0.0; base_force.len()];
+            unit_force[load_candidate.global_dof] = 1.0;
             let unit = system.solve_iterate(
                 &unit_force,
-                boundary,
+                &unit_boundary,
                 coupling_mode(linear_solve_mode),
                 Role::Coupling,
                 &mut shared,
             )?;
-            let mut unit_applied = explicit_forces.clone();
-            unit_applied.push(AppliedSlidingFrictionForce {
+            let unit_applied = [AppliedSlidingFrictionForce {
                 support_id: load_candidate.support_id.clone(),
                 global_dof: load_candidate.global_dof,
                 force: 1.0,
-            });
+            }];
             let unit_reactions = reported_reactions(&unit.reactions, &unit_applied)?;
             for (row, &reaction_candidate_index) in derived_candidates.iter().enumerate() {
                 let SlidingNormalSource::Derived { source_global_dof, .. } =
@@ -1767,8 +1777,7 @@ fn solve_iteration_with_sliding_friction_evidence(
                 else {
                     unreachable!("derived candidate index must name a derived normal")
                 };
-                let influence =
-                    unit_reactions[source_global_dof] - base_reactions[source_global_dof];
+                let influence = unit_reactions[source_global_dof];
                 validate_finite("derived-normal reaction influence", influence)?;
                 reaction_influence[row][column] = influence;
             }
