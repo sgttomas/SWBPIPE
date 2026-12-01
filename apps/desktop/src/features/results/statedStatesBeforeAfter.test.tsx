@@ -2,7 +2,7 @@
 // (`fixtures/results/numerical_reading_corpus.json`) is read through the actual reader (the wasm build) both
 // ways, with its model as a session reads it and reopened (read without a model,
 // `standaloneNumericalHealth`), and every state the Results stage states of its cases is compared with what
-// main 53040ed755 stated (`fixtures/results/stated_states_before_req023.json`). This test reads only what a
+// main 4c6b3fff4e stated (`fixtures/results/stated_states_before_req023.json`). This test reads only what a
 // person reads (the indicator's header, each case's badge and sentence, the results line, and the
 // Numerical health and Standing cells of every row group's CSV export, every standing cell and every
 // second value cell (the value among the cases whose solver checks found no problem, with its unit, case
@@ -11,7 +11,7 @@
 // reopened run is offered no headline values and no summaries), each cell at its place (its row and
 // column, or its test id), so the same file runs on main:
 // STATED_STATES_BEFORE_WRITE=1 CI=1 npx vitest run src/features/results/statedStatesBeforeAfter.test.tsx
-// on main 53040ed755 (with this file, the corpus and its mixed result copied in) wrote the baseline. A
+// on main 4c6b3fff4e (with this file, the corpus and its mixed result copied in) wrote the baseline. A
 // recorded run's document is read under its recorded table (the corpus's `recorded_binding`), as the app
 // reads it (HistoricalRunContext.tsx); its model takes the members the corpus's `set` names.
 // The native store's twin is `result_summary_tests.rs` `without_model_flag`
@@ -151,7 +151,7 @@ describe("every state the Results stage states of a committed document, read bot
   it("names every corpus document in the baseline", () => {
     if (write) {
       writeFileSync(BASELINE, `${JSON.stringify({ document_kind: "swbpipe.desktop.stated_states_before_req023",
-        note: "What the Results stage stated of each committed result document on the ordinary routes, read with its model and reopened, at main 53040ed755 before DEL-07-05 REQ-023's one rule: written by apps/desktop/src/features/results/statedStatesBeforeAfter.test.tsx with STATED_STATES_BEFORE_WRITE=1 on that commit.",
+        note: "What the Results stage stated of each committed result document on the ordinary routes, read with its model and reopened, at main 4c6b3fff4e before DEL-07-05 REQ-023's one rule: written by apps/desktop/src/features/results/statedStatesBeforeAfter.test.tsx with STATED_STATES_BEFORE_WRITE=1 on that commit.",
         readings }, null, 1)}\n`);
       return;
     }
@@ -162,7 +162,7 @@ describe("every state the Results stage states of a committed document, read bot
 // The pressure-source route, reopened: the argument and the browser's flag are set for every reopened run
 // whatever its route, and the reader raises neither of the reading's own findings there
 // (numericalReadingCorpus.test.ts), so every one of the 24 committed pressure-source result documents,
-// reopened, states what main 53040ed755 stated: the indicator's header, each case's badge and sentence,
+// reopened, states what main 4c6b3fff4e stated: the indicator's header, each case's badge and sentence,
 // the results line and every row group's Numerical health and Standing cells. Its baseline,
 // fixtures/results/stated_states_pressure_source_before_req023.json, is written by the same command on main.
 const PRESSURE_SOURCE_BASELINE = resolve(ROOT, "fixtures/results/stated_states_pressure_source_before_req023.json");
@@ -183,7 +183,7 @@ describe("every committed pressure-source result document, reopened, states what
     expect(PRESSURE_SOURCE).toHaveLength(24);
     if (write) {
       writeFileSync(PRESSURE_SOURCE_BASELINE, `${JSON.stringify({ document_kind: "swbpipe.desktop.stated_states_pressure_source_before_req023",
-        note: "What the Results stage stated of each committed pressure-source result document, reopened, at main 53040ed755: written by apps/desktop/src/features/results/statedStatesBeforeAfter.test.tsx with STATED_STATES_BEFORE_WRITE=1 on that commit.",
+        note: "What the Results stage stated of each committed pressure-source result document, reopened, at main 4c6b3fff4e: written by apps/desktop/src/features/results/statedStatesBeforeAfter.test.tsx with STATED_STATES_BEFORE_WRITE=1 on that commit.",
         readings }, null, 1)}\n`);
       return;
     }

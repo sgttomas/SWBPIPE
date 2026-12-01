@@ -1,6 +1,6 @@
 {
  "document_kind": "swbpipe.desktop.stated_states_pressure_source_before_req023",
- "note": "What the Results stage stated of each committed pressure-source result document, reopened, at main 53040ed755: written by apps/desktop/src/features/results/statedStatesBeforeAfter.test.tsx with STATED_STATES_BEFORE_WRITE=1 on that commit.",
+ "note": "What the Results stage stated of each committed pressure-source result document, reopened, at main 4c6b3fff4e: written by apps/desktop/src/features/results/statedStatesBeforeAfter.test.tsx with STATED_STATES_BEFORE_WRITE=1 on that commit.",
  "readings": {
   "fixtures/product_preview/pressure_source/physics_source/fields-dense_scrutiny.raw.json": {
    "indicator": {

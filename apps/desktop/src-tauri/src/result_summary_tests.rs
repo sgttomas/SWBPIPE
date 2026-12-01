@@ -1178,7 +1178,7 @@ mod health_one_rule {
     /// is no longer among them. The expected values are written from the document's own load:L-200
     /// rows (`invented_demo_result_preview_physics_1_sparse.json`), not from this code: Fx to Mz the
     /// support's rows; F and M the hypot of those three components; ux to rz the rows of the support's
-    /// node (`invented_demo_model.json`); none where the support has no such row. At main 53040ed755 the
+    /// node (`invented_demo_model.json`); none where the support has no such row. At main 4c6b3fff4e the
     /// same 196 positions held the extremes over both cases; 35 of them held load:L-100's number.
     const M_SECOND_VALUES: [(&str, [Option<f64>; 14]); 7] = [
         ("support:S-100", [Some(0.0), Some(0.0), Some(-60.014707073442054), Some(60.014707073442054), Some(-81.41418902634244), Some(-113.37224513109975), Some(0.0), Some(139.57627355995427), Some(0.0), Some(0.0), Some(0.0), Some(0.0), Some(0.0), Some(0.0)]),
@@ -1235,7 +1235,7 @@ mod health_one_rule {
 
     /// The demo read with a model naming one more case: the reader finds NUMERICAL_CASE_COVERAGE_INCOMPLETE,
     /// a finding of the whole result, so no case is stated as a pass and no extreme gives a second value
-    /// (at main 53040ed755 the same 196 positions each held one; the reviewer counted 180 fewer numeric
+    /// (at main 4c6b3fff4e the same 196 positions each held one; the reviewer counted 180 fewer numeric
     /// cells), while every governing value is the one the demo read with its own model gives.
     #[test]
     fn the_demo_read_with_a_model_naming_one_more_case_gives_no_second_value_and_withholds_no_governing_value() {
@@ -1396,7 +1396,7 @@ mod health_one_rule {
 /// without one, the command is read three ways, the argument absent (an older caller), false, and
 /// true (for the reading with a model, a caller that lies), and compared with the same request's
 /// reply before this change (`fixtures/results/native_summary_before_req023.json`, captured from
-/// main 53040ed755 by this same module with NATIVE_SUMMARY_BEFORE_WRITE=1): the planes (every
+/// main 4c6b3fff4e by this same module with NATIVE_SUMMARY_BEFORE_WRITE=1): the planes (every
 /// row's values) are the same; every number the tables carry was carried before or is a row's
 /// value in the planes; no table states a pass where it did not before; and, BY POSITION (every
 /// number at its JSON path in the tables), against main the rule changes only the listed cells: M's 35 second value numbers (`M_CHANGED_NUMBERS`, load:L-100's
@@ -1531,7 +1531,7 @@ mod without_model_flag {
 
     /// The 35 second value cells whose NUMBER the rule changes for M read with its model (each the
     /// support load summary's value among the cases whose solver checks found no problem: load:L-100's
-    /// at main 53040ed755, load:L-200's own now; `health_one_rule::M_SECOND_VALUES` gives the values).
+    /// at main 4c6b3fff4e, load:L-200's own now; `health_one_rule::M_SECOND_VALUES` gives the values).
     const M_CHANGED_NUMBERS: [(&str, &str, &str); 35] = [
         ("support:S-100", "Fz", "min"), ("support:S-100", "F", "max"), ("support:S-100", "Mx", "min"), ("support:S-100", "My", "min"),
         ("support:S-100", "M", "max"), ("support:S-120", "Fz", "max"), ("support:S-120", "F", "max"), ("support:S-120", "rx", "max"),
@@ -1624,7 +1624,7 @@ mod without_model_flag {
                 json!({"reading": name, "standing": standing, "digest": digest(&reply(&source, &model, standing.clone()))})
             }).collect();
             let record = json!({"document_kind": "swbpipe.desktop.native_summary_before_req023",
-                "note": "The native summary command's replies before DEL-07-05 REQ-023's one rule (main 53040ed755), read by result_summary_tests.rs without_model_flag with NATIVE_SUMMARY_BEFORE_WRITE=1 on that commit: per reading, a digest of the planes, every number the tables carry and the paths of every standing they state as a pass.",
+                "note": "The native summary command's replies before DEL-07-05 REQ-023's one rule (main 4c6b3fff4e), read by result_summary_tests.rs without_model_flag with NATIVE_SUMMARY_BEFORE_WRITE=1 on that commit: per reading, a digest of the planes, every number the tables carry and the paths of every standing they state as a pass.",
                 "readings": before});
             std::fs::write(root().join(BEFORE), format!("{}\n", serde_json::to_string_pretty(&record).unwrap())).unwrap();
             return;
@@ -1742,7 +1742,7 @@ mod without_model_flag {
     /// reopened (the model "null"), with the reader's findings as the app sends them, a recorded run
     /// held under its recorded table and read under it (`recorded_binding`), gives every row's values,
     /// every number at its place in the tables (its JSON path) and every pass the tables stated at main
-    /// 53040ed755. The reopened request carries
+    /// 4c6b3fff4e. The reopened request carries
     /// `withoutModel: true` as the app now sends it; main's carried nothing. Written on main with
     /// NATIVE_SUMMARY_CORPUS_BEFORE_WRITE=1 (this test, the corpus and its mixed result copied in).
     #[test]
@@ -1779,7 +1779,7 @@ mod without_model_flag {
         }
         if write {
             let record = json!({"document_kind": "swbpipe.desktop.native_summary_corpus_before_req023",
-                "note": "The native summary command's replies for every committed result document on the ordinary routes (numerical_reading_corpus.json), read with its model and reopened, before DEL-07-05 REQ-023's one rule (main 53040ed755): written by result_summary_tests.rs without_model_flag every_committed_document_states_what_it_stated with NATIVE_SUMMARY_CORPUS_BEFORE_WRITE=1 on that commit. Per reading, by position: a digest of the planes, every number the tables carry at its JSON path, and the paths of every standing they state as a pass.",
+                "note": "The native summary command's replies for every committed result document on the ordinary routes (numerical_reading_corpus.json), read with its model and reopened, before DEL-07-05 REQ-023's one rule (main 4c6b3fff4e): written by result_summary_tests.rs without_model_flag every_committed_document_states_what_it_stated with NATIVE_SUMMARY_CORPUS_BEFORE_WRITE=1 on that commit. Per reading, by position: a digest of the planes, every number the tables carry at its JSON path, and the paths of every standing they state as a pass.",
                 "readings": now});
             std::fs::write(root().join(CORPUS_BEFORE), format!("{}\n", serde_json::to_string_pretty(&record).unwrap())).unwrap();
             return;

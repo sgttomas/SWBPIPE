@@ -1,6 +1,6 @@
 {
  "document_kind": "swbpipe.desktop.stated_states_before_req023",
- "note": "What the Results stage stated of each committed result document on the ordinary routes, read with its model and reopened, at main 53040ed755 before DEL-07-05 REQ-023's one rule: written by apps/desktop/src/features/results/statedStatesBeforeAfter.test.tsx with STATED_STATES_BEFORE_WRITE=1 on that commit.",
+ "note": "What the Results stage stated of each committed result document on the ordinary routes, read with its model and reopened, at main 4c6b3fff4e before DEL-07-05 REQ-023's one rule: written by apps/desktop/src/features/results/statedStatesBeforeAfter.test.tsx with STATED_STATES_BEFORE_WRITE=1 on that commit.",
  "readings": {
   "core/reporting/result_export/tests/fixtures/load_reference_fallback_uz-dense_scrutiny.raw.json": {
    "withModel": {
