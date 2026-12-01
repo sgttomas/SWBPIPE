@@ -10,7 +10,7 @@ import { validateRetainedPrecisionTransport } from "../results/retainedPrecision
 import type { RowClassification } from "../results/retainedPrecisionTypes";
 import { verifyAnalysisRunRecord, validateAnalysisRunV03, analysisRowSemanticsReader, sourceBasisReference, modelLoadBasisRefs } from "../../services/analysisRunCompatibility";
 import { Download, FileJson } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { canonicalSha256HexCheckedV1, canonicalJsonCheckedV1, checkedJsonText } from "../../services/hashService";
 import type { AnalysisRunEnvelope, MechanicsResult, PreviewModel, ObjectRef } from "../../types";
 import { buildExportUnitSystemDisclosure, unitDisclosureSummary } from "../exportUnitDisclosure";
@@ -90,6 +90,19 @@ export function StressNeutralExportPanel({
     && currentFingerprint !== null && currentFingerprint === publicationFingerprint
     ? packet
     : null;
+  // The link checks its decoded document again whenever this function changes, so it is the
+  // same function until what it checks changes: the bound model, result and run record, by
+  // identity (`binding`) and by content. Their content is their checked JSON text
+  // (`currentFingerprint`) and the places of their negative zeros, which that text writes as 0
+  // and the check reads (a row's received bits). The link is shown only while `binding` holds
+  // the current props and `currentFingerprint` is the published one. A new function on every
+  // render re-ran the whole check on each of App's re-renders while the Exports section was
+  // hidden.
+  const negativeZeros = currentFingerprint === null ? null : negativeZeroPlaces([model, result, analysisRun]).join("\n");
+  const validateDecodedPayload = useCallback(
+    (payload: unknown) => validateDesktopStressNeutralExportPacket(payload, binding?.[1], binding?.[2], binding ? modelLoadBasisRefs(binding[0]) : undefined),
+    [binding, currentFingerprint, negativeZeros]
+  );
   useEffect(() => {
     let current = true;
     setPacket(null);
@@ -133,7 +146,7 @@ export function StressNeutralExportPanel({
               nativeCurrentBinding={binding}
               download={`openpipestress-preview-stress-neutral-${safeFileToken(currentPacket.source_result_ref.ref)}.json`}
               href={jsonDataHref(currentPacket)}
-              validateDecodedPayload={(payload) => validateDesktopStressNeutralExportPacket(payload, binding?.[1], binding?.[2], binding ? modelLoadBasisRefs(binding[0]) : undefined)}
+              validateDecodedPayload={validateDecodedPayload}
             >
               <Download size={14} aria-hidden="true" />
               Package JSON
@@ -204,6 +217,15 @@ export function StressNeutralExportPanel({
       </small>
     </section>
   );
+}
+
+/** The place of every negative zero in a checked JSON value (one `currentFingerprint` admits:
+ * no cycle, plain objects and arrays only), each as its path of JSON-quoted keys and indexes. */
+function negativeZeroPlaces(value: unknown, place = "", found: string[] = []): string[] {
+  if (typeof value === "number") { if (Object.is(value, -0)) found.push(place); }
+  else if (Array.isArray(value)) value.forEach((item, index) => negativeZeroPlaces(item, `${place}/${index}`, found));
+  else if (value !== null && typeof value === "object") for (const [key, item] of Object.entries(value)) negativeZeroPlaces(item, `${place}/${JSON.stringify(key)}`, found);
+  return found;
 }
 
 function StressNeutralLine({ label, value, testId }: { label: string; value: string; testId: string }) {

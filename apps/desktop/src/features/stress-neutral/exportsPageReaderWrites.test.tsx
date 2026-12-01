@@ -24,7 +24,7 @@
  * Unit transport replay of committed producer bytes through mocked IPC; NOT a native UI
  * qualification. */
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
 import type { ReactElement } from "react";
 
@@ -37,6 +37,13 @@ vi.mock("../../services/jsonText", async (importOriginal) => {
     if (writes.on) writes.lengths.push(text.length);
     return text;
   } };
+});
+// The stress-neutral link's check of its document runs the run record's check once a pass:
+// counting those calls counts the passes (a build makes its own, apart from these).
+const checks = vi.hoisted(() => ({ passes: 0 }));
+vi.mock("../../services/analysisRunCompatibility", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../services/analysisRunCompatibility")>();
+  return { ...actual, validateAnalysisRunV03: (...args: Parameters<typeof actual.validateAnalysisRunV03>) => { checks.passes += 1; return actual.validateAnalysisRunV03(...args); } };
 });
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 // The browser download: each link holds its document as a data `href`.
@@ -78,27 +85,29 @@ async function solve(size: Size, mode: PreviewSolverMode) {
 }
 type Props = Awaited<ReturnType<typeof solve>>;
 
-type Panel = { name: string; link: string; ceiling: number; spread: number; element: (props: Props) => ReactElement };
-/** Each ceiling is the largest count measured with each operation reading the source's rows
- * through one reader (a replaced result: one more render than a first mount), and each
- * sentence names what makes it. `spread` is how much the 837-row count may exceed the
- * 89-row count in the same phase. */
+type Counts = { first: number; second: number };
+type Panel = { name: string; link: string; exact: Record<Size, Counts>; element: (props: Props) => ReactElement };
+/** Each panel's exact count at each size, for a first result and for the same session's
+ * second (a replaced result costs one more render than a first mount), with each operation
+ * reading the source's rows through one reader. Each comment names what makes the count. */
 const PANELS: readonly Panel[] = [
-  // 55: 18 by three renders (the live binding's four reads, the precision summary, the
-  // notices), 8 by the effect's two live-binding checks, 4 by the intent click's check, and
-  // 25 by one build with its document check. The build reads the route once per LoadCase load
-  // basis (`exactLoadCase`): two in the demonstration, one in the preview, hence the spread of
-  // one. That is a per-case read, not a per-row one.
-  { name: "result export", link: "result-export-link", ceiling: 55, spread: 1, element: p => <ResultExportPanel model={p.model} result={p.result} analysisRun={p.analysisRun} inputManifest={p.inputManifest} /> },
-  // 74: 21 by three renders (the live binding's four reads, the output refusal, the precision
-  // summary, the notices), 8 by the effect's two live-binding checks, 4 by the intent click's
-  // check, and 41 by one build and its two validation passes (the builder's self-check and the
-  // link's check of the document), each reading the source's rows through one row reader and
-  // one contract.
-  { name: "stress-neutral", link: "stress-neutral-export-link", ceiling: 74, spread: 0, element: p => <StressNeutralExportPanel model={p.model} result={p.result} analysisRun={p.analysisRun} /> },
+  // 48 at 89 rows (54 replaced): 12 by two renders (the live binding's four reads, the
+  // precision summary, the notices), 8 by the effect's two live-binding checks, 4 by the intent
+  // click's check, and 24 by one build with its document check (6 more by the replaced
+  // result's extra render). The build reads the route once per LoadCase load basis
+  // (`exactLoadCase`): two in the demonstration, one in the preview, hence one more at 837 rows.
+  // That is a per-case read, not a per-row one.
+  { name: "result export", link: "result-export-link", exact: { "preview-89": { first: 48, second: 54 }, "demo-837": { first: 49, second: 55 } }, element: p => <ResultExportPanel model={p.model} result={p.result} analysisRun={p.analysisRun} inputManifest={p.inputManifest} /> },
+  // 67 (74 replaced): 14 by two renders (the live binding's four reads, the output refusal, the
+  // precision summary, the notices; 7 more by the replaced result's extra render), 8 by the
+  // effect's two live-binding checks, 4 by the intent click's check, and 41 by one build and its
+  // two validation passes (the builder's self-check, and the link's check of the document),
+  // each reading the source's rows through one row reader and one contract.
+  { name: "stress-neutral", link: "stress-neutral-export-link", exact: { "preview-89": { first: 67, second: 74 }, "demo-837": { first: 67, second: 74 } }, element: p => <StressNeutralExportPanel model={p.model} result={p.result} analysisRun={p.analysisRun} /> },
   // 2: the notices and the load/reference output gate. The packet's own reads write no whole text.
-  { name: "local FEA handoff", link: "local-fea-export-link", ceiling: 2, spread: 0, element: p => <LocalFeaHandoffPanel model={p.model} result={p.result} analysisRun={p.analysisRun} /> },
+  { name: "local FEA handoff", link: "local-fea-export-link", exact: { "preview-89": { first: 2, second: 2 }, "demo-837": { first: 2, second: 2 } }, element: p => <LocalFeaHandoffPanel model={p.model} result={p.result} analysisRun={p.analysisRun} /> },
 ];
+const ceiling = (panel: Panel) => Math.max(...SIZES.flatMap(size => [panel.exact[size].first, panel.exact[size].second]));
 
 /** Counts the whole-result writes while the panel settles: until its link holds its
  * document, or as soon as the count passes the ceiling (the assertions then fail with the
@@ -108,10 +117,10 @@ async function settle(panel: Panel, whole: number, start: () => void): Promise<n
   const offered = () => /^data:/.test(screen.queryByTestId(panel.link)?.getAttribute("href") ?? "");
   writes.lengths = []; writes.on = true;
   start();
-  await waitFor(() => { if (!screen.queryByTestId(panel.link) && count() <= panel.ceiling) throw new Error(`${panel.name}: not yet offered`); }, { timeout: 30_000 });
+  await waitFor(() => { if (!screen.queryByTestId(panel.link) && count() <= ceiling(panel)) throw new Error(`${panel.name}: not yet offered`); }, { timeout: 30_000 });
   const intent = screen.queryByTestId(`${panel.link}-local-private-intent`) as HTMLInputElement | null;
   if (intent && !intent.checked) fireEvent.click(intent);
-  await waitFor(() => { if (!offered() && count() <= panel.ceiling) throw new Error(`${panel.name}: document not yet held`); }, { timeout: 30_000 });
+  await waitFor(() => { if (!offered() && count() <= ceiling(panel)) throw new Error(`${panel.name}: document not yet held`); }, { timeout: 30_000 });
   await act(async () => {});
   writes.on = false;
   return count();
@@ -128,12 +137,84 @@ it.each(PANELS)("the $name panel writes the whole result a number of times that 
     counts[size] = { first: firstCount, second: secondCount };
     const measured = `${panel.name}: ${JSON.stringify(counts)}`;
     cleanup();
-    expect(firstCount, measured).toBeLessThanOrEqual(panel.ceiling);
-    expect(secondCount, measured).toBeLessThanOrEqual(panel.ceiling);
-  }
-  const measured = `${panel.name}: ${JSON.stringify(counts)}`;
-  for (const phase of ["first", "second"] as const) {
-    expect(counts["demo-837"][phase] - counts["preview-89"][phase], measured).toBeGreaterThanOrEqual(0);
-    expect(counts["demo-837"][phase] - counts["preview-89"][phase], measured).toBeLessThanOrEqual(panel.spread);
+    expect(counts[size], measured).toStrictEqual(panel.exact[size]);
   }
 }, 60_000);
+
+/* -------------------------------------------------------------------------- *
+ * The stress-neutral link checks its document again exactly when what it checks changes
+ * -------------------------------------------------------------------------- */
+/** What the stress-neutral link shows: absent, offered (it holds its document), or held. */
+function linkState(): "no link" | "offered" | "held" {
+  const link = screen.queryByTestId("stress-neutral-export-link");
+  return !link ? "no link" : /^data:/.test(link.getAttribute("href") ?? "") ? "offered" : "held";
+}
+async function offeredStressNeutral(props: Props) {
+  const view = render(<StressNeutralExportPanel model={props.model} result={props.result} analysisRun={props.analysisRun} />);
+  await waitFor(() => expect(screen.getByTestId("stress-neutral-export-link")).toBeTruthy(), { timeout: 30_000 });
+  fireEvent.click(screen.getByTestId("stress-neutral-export-link-local-private-intent"));
+  await waitFor(() => expect(linkState()).toBe("offered"), { timeout: 30_000 });
+  checks.passes = 0;
+  return view;
+}
+type Rerender = (props: Props) => void;
+/** Each input the check reads, changed in turn, and what the link then shows. The outcome of
+ * every one is main's (7c0f022be0) for the same change: measured at both. Where the panel's
+ * own live binding (its checked JSON text of model, result and run record, and the native
+ * capture's received text) no longer admits the objects, the link is withdrawn at once and
+ * nothing is checked; where it still admits them, the check runs again on the new content. */
+const CHANGES: ReadonlyArray<readonly [string, "no link" | "offered" | "held", (p: Props, again: Rerender) => void | Promise<void>]> = [
+  ["a zero row value made -0 in place", "no link", (p, again) => { p.result.results.find(row => row.value === 0)!.value = -0; again(p); }],
+  ["a zero in the result's contract evidence made -0 in place", "no link", (p, again) => { (p.result.contract_evidence as any).preview_cases[0].pipe_stress_extrema[0].local_fraction = -0; again(p); }],
+  ["a zero model node position made -0 in place", "no link", (p, again) => { (p.model as any).nodes[0].position.x = -0; again(p); }],
+  ["a member set to undefined in place", "no link", (p, again) => { (p.result.results[0] as any).extra = undefined; again(p); }],
+  ["a non-enumerable property added in place", "no link", (p, again) => { Object.defineProperty(p.result, "hidden", { value: 1, enumerable: false }); again(p); }],
+  ["a symbol-keyed property added in place", "no link", (p, again) => { (p.result as any)[Symbol("added")] = 1; again(p); }],
+  ["the producer's keys reordered in place", "no link", (p, again) => { const producer = p.result.producer as any, entries = Object.entries(producer).reverse(); for (const key of Object.keys(producer)) delete producer[key]; for (const [key, value] of entries) producer[key] = value; again(p); }],
+  ["a row value changed in place", "no link", (p, again) => { const row = p.result.results.find(item => item.value !== 0)!; row.value += 1; again(p); }],
+  ["the model edited in place (unknown_metadata)", "no link", (p, again) => { (p.model as any).unknown_metadata = "edited"; again(p); }],
+  ["the run record edited in place", "no link", (p, again) => { (p.analysisRun as any).analysis_run.notes = ["edited"]; again(p); }],
+  ["a new model object with the same id (unknown_metadata)", "no link", (p, again) => { again({ ...p, model: { ...structuredClone(p.model), unknown_metadata: "edited" } as PreviewModel }); }],
+  ["a new result object of the same content", "no link", (p, again) => { again({ ...p, result: structuredClone(p.result) }); }],
+  // A new run record rebuilds the package; the new link waits for its own intent.
+  ["a new run record object of the same content", "held", (p, again) => { again({ ...p, analysisRun: structuredClone(p.analysisRun) }); }],
+  ["the same session's second result", "held", async (p, again) => { again(await solve("preview-89", "dense_scrutiny")); }],
+  // The panel's click guard (its live binding read again at activation) withdraws the link.
+  ["the model edited in place, not rendered, then the link clicked", "no link", (p) => { (p.model as any).unknown_metadata = "edited"; fireEvent.click(screen.getByTestId("stress-neutral-export-link")); }],
+  ["a zero row value made -0 in place, not rendered, then the link clicked", "no link", (p) => { p.result.results.find(row => row.value === 0)!.value = -0; fireEvent.click(screen.getByTestId("stress-neutral-export-link")); }],
+];
+
+describe("the stress-neutral link checks its document again exactly when what it checks changes", () => {
+  it("rendered again with the same props, it checks nothing and writes no whole result for the check", async () => {
+    const props = await solve("preview-89", "sparse_interactive");
+    const view = await offeredStressNeutral(props);
+    for (let i = 0; i < 5; i++) view.rerender(<StressNeutralExportPanel model={props.model} result={props.result} analysisRun={props.analysisRun} />);
+    expect(linkState()).toBe("offered");
+    await act(async () => {});
+    expect(linkState()).toBe("offered");
+    // At 7c0f022be0 each render started the whole check again: five passes.
+    expect(checks.passes).toBe(0);
+  }, 60_000);
+
+  it("a run record's zero made -0 in place, which its checked JSON text does not show, is checked again", async () => {
+    const props = await solve("preview-89", "sparse_interactive");
+    const view = await offeredStressNeutral(props);
+    const walk = (value: any): boolean => Object.keys(value).some(key => {
+      if (value[key] === 0 && !Object.is(value[key], -0)) { value[key] = -0; return true; }
+      return value[key] !== null && typeof value[key] === "object" && walk(value[key]);
+    });
+    expect(walk(props.analysisRun)).toBe(true);
+    view.rerender(<StressNeutralExportPanel model={props.model} result={props.result} analysisRun={props.analysisRun} />);
+    // The check is under way (the link is held), then admits the same document, as at 7c0f022be0.
+    expect(linkState()).toBe("held");
+    await waitFor(() => expect(linkState()).toBe("offered"), { timeout: 30_000 });
+    expect(checks.passes).toBe(1);
+  }, 60_000);
+
+  it.each(CHANGES)("%s: the link shows %s, as at 7c0f022be0", async (_name, outcome, change) => {
+    const props = await solve("preview-89", "sparse_interactive");
+    const view = await offeredStressNeutral(props);
+    await change(props, (next) => view.rerender(<StressNeutralExportPanel model={next.model} result={next.result} analysisRun={next.analysisRun} />));
+    await waitFor(() => expect(linkState()).toBe(outcome), { timeout: 30_000 });
+  }, 60_000);
+});
