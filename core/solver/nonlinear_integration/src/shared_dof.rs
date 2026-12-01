@@ -40,18 +40,33 @@
 //! | Clause | Reason | Shown on | Stops at the cap without it |
 //! |---|---|---|---|
 //! | [`release_to_seat`] | a stop that lets go leaves the DOF to the friction supports; the next position where the group can hold is their seat | the guide, 1 mm, friction 3000 N, k 32.5 N/mm, 500 N (point 1) | none in any corpus: it carries passes (point 1 converges in 2 passes, 3 without it; riser starts needing 5 or more passes 3 684, 5 006 without it) |
-//! | [`no_return`] with [`narrowed_entry`] | on a free piece entered from a breakpoint by the load, a solve that lands behind that breakpoint shows the piece has no equilibrium (a normal that falls as the pipe slides), so the motion goes on; the inference holds only if nothing else in the model changed in the pass that entered the piece | the coupled lift-off family (124 starts cycle without the clause; the narrowing alone made 12 of them stop) | families 112, riser 3 696 |
+//! | [`no_return`] with [`narrowed_entry`] | on a free piece entered from a breakpoint by the load, a solve that lands behind that breakpoint shows the piece has no equilibrium (a normal that falls as the pipe slides), so the motion goes on; the inference holds only if nothing else in the model changed in the pass that entered the piece (no support alone on its DOF changed and no other group's piece moved) | the coupled lift-off family (124 starts cycle without the clause); the narrowing, the two-group riser (a lift-off beside a gap on UZ is the normal source of the friction support on UY; 2 of its 48 starts are refused without it, in both modes) | families 112, riser 3 696 |
 //! | [`two_positions_read_as_seat`] | entered states that hold at two different positions name no one state; the pipe starts at its undeformed position, where the friction supports stick | the package's starts that hold twice | none in any corpus: it fixes the reading of such a start (without it the start is read as unforced; passes only) |
 //! | [`after_a_repeat_the_group_moves_first`] | a full state seen again in one solve proves that changing everything at once oscillates; the group, whose law alone has the no-return and release properties, moves first for that pass | the riser family (564 starts stop with the narrowing alone; 530 with this rule alone; none with both) | families 12 (the coupled lift-off family), riser 564 |
 //!
-//! Without the narrowing of [`no_return`] (the clause kept, its entry not narrowed)
-//! the riser leaves 530 starts at the cap. The narrowed entry and the repeat rule
-//! are a pair: the narrowing without the repeat rule leaves the riser's 564 and the
-//! lift-off family's 12; the repeat rule without the narrowing leaves 530; together
-//! no start stops at the cap in any corpus examined (the package's 539 starts, the
-//! point-2 families' 3 216, 400 randomized models' 5 610, the riser's 26 880), at
-//! most 9 passes of 12. The corpora were built by the implementer who chose the
-//! path clauses.
+//! On the first transcription, without the narrowing of [`no_return`] (the clause
+//! kept, its entry not narrowed) the riser left 530 starts at the cap, and the
+//! narrowed entry and the repeat rule were a pair: the narrowing without the repeat
+//! rule left the riser's 564 and the lift-off family's 12; the repeat rule without
+//! the narrowing left 530; together no start stopped at the cap in any corpus
+//! examined (the package's 539 starts, the point-2 families' 3 216, 400 randomized
+//! models' 5 610, the riser's 26 880), at most 9 passes of 12. Those corpora were
+//! built by the implementer who chose the path clauses.
+//!
+//! The narrowing was measured again where acceptance, the transition and the
+//! recheck all read the group's one publication ([`write_back`]), with the
+//! fallback after a repeat in place as the product runs it. The one-group riser
+//! now settles from all 48 starts in both modes without it
+//! (`shared_dof_tests::the_one_group_riser_settles_from_every_start_without_the_narrowing`).
+//! It stays because a pass that moves one group while another group or a support
+//! alone on its DOF also changes still needs it: the two-group riser
+//! (`shared_dof_tests::the_no_return_entry_is_narrowed_to_passes_that_changed_nothing_else`).
+//! Over the runner corpora (the method's four and the independent reviewers' own walks
+//! and starts, 17 858 cases), without the narrowing 425 cases that settle with it are
+//! refused, and 106 refused with it settle. Seven settle in a different state: one
+//! shoe at a tie, published sliding at a slip of about 1e-19 m with the narrowing and
+//! sticking without it, the same position to rounding. A case the narrowing costs is
+//! refused, never published in a wrong state.
 
 use crate::{exact_gap_closing_position, gap_sense, ground_offset, AppliedSlidingFrictionForce};
 use open_pipe_stress_frame_kernel::{node_dof_index, FrameDof, DOF_PER_NODE};
@@ -105,6 +120,15 @@ pub(crate) mod hooks {
         static OFF: Cell<u8> = const { Cell::new(0) };
         static WRONG: Cell<Wrong> = const { Cell::new(Wrong::None) };
         static NO_FALLBACK: Cell<bool> = const { Cell::new(false) };
+        static DROP_REMAINDER: Cell<bool> = const { Cell::new(false) };
+    }
+    /// A deliberately broken write-back that assigns a held piece's remainder to no
+    /// holder, to show that the construction check refuses what it would publish.
+    pub(crate) fn drop_remainder() -> bool {
+        DROP_REMAINDER.with(Cell::get)
+    }
+    pub(crate) fn set_drop_remainder(on: bool) {
+        DROP_REMAINDER.with(|cell| cell.set(on));
     }
     /// The fallback after a repeat switched off, to pin what a path clause does in
     /// the simultaneous phase alone.
@@ -387,28 +411,28 @@ impl Law<'_> {
             .filter(|&i| is_friction(self.member(i)) && seat(self.member(i), self.ground_motion) == b)
             .collect()
     }
+    /// The capacity of the friction supports seated at b.
+    fn seated_capacity(&self, b: f64) -> f64 {
+        self.frictions_at(b).iter().map(|&i| self.cap(i)).sum()
+    }
 
-    /// The forces of the friction members that slide while the group is held at
-    /// b (those whose seat is not b), and the range [lo, hi] of the total reaction
-    /// the group can carry there.
-    fn held_range(&self, b: f64) -> (f64, f64, f64) {
-        let (lower, upper) = self.bounds();
-        let mut sliding = 0.0;
-        let mut capacity = 0.0;
-        for &i in self.members {
-            if !is_friction(self.member(i)) {
-                continue;
-            }
-            let z = seat(self.member(i), self.ground_motion);
-            if z == b {
-                capacity += self.cap(i);
-            } else {
-                sliding += -self.cap(i) * sgn(b - z);
-            }
-        }
-        let lo = if b == upper { -INF } else { sliding - capacity };
-        let hi = if b == lower { INF } else { sliding + capacity };
-        (lo, hi, sliding)
+    /// Whether the supports holding at b can carry the remainder r: a stop at b that
+    /// bears in r's sense (an upper stop r <= 0, a lower stop r >= 0), or the seated
+    /// friction supports' capacity, |r| <= C.
+    fn can_hold(&self, b: f64, r: f64) -> bool {
+        let bears = self.stops_at(b).iter().any(|&i| match side(self.member(i)) {
+            Some(Side::Upper) => r <= 0.0,
+            Some(Side::Lower) => r >= 0.0,
+            None => false,
+        });
+        bears || r.abs() <= self.seated_capacity(b)
+    }
+
+    /// Whether a group held at b with remainder r is driven up: the remainder lies below
+    /// what the holders at b can carry (an upper bound carries any negative remainder).
+    fn driven_up(&self, b: f64, r: f64) -> bool {
+        let (_, upper) = self.bounds();
+        b != upper && r < -self.seated_capacity(b)
     }
 }
 
@@ -472,6 +496,16 @@ pub(crate) fn case_force_scale(force: &[f64], reactions: &[f64], restrained: &[u
 /// could not yet form a derived normal's force, or one whose force was formed from a
 /// source's record that the pass then changed) is not the law's state: it does not
 /// converge, and it is not published. It says nothing against the piece.
+///
+/// Its result enters no choice of state: it is ANDed into the loop's convergence and the
+/// recheck's verdict, and neither [`judge`] nor [`next_piece`] reads it. A pass it refuses
+/// is solved again on the same piece with forces formed afresh. At convergence the applied
+/// and the law's forces can differ only by the conditioning of that pass's own coupled
+/// solve: convergence needs every record unchanged, so a source whose record changed in
+/// the pass cannot converge; a reversed slip or a flipped normal branch keeps the record
+/// but puts the two twice the capacity apart; an entered normal applies mu*N exactly. The
+/// survey's largest such difference (DEL-04-04), beside a 2 mm fitting, was 1.26e-3 of
+/// the capacity.
 pub(crate) fn sliding_forces_applied(law: &Law<'_>, piece: Piece, global_dof: usize, applied: &[AppliedSlidingFrictionForce], case_tolerance: f64) -> bool {
     law.members.iter().all(|&i| {
         let support = law.member(i);
@@ -488,16 +522,65 @@ pub(crate) fn case_tolerance<'a>(force: &[f64], reactions: &[f64], restrained: &
     CASE_TOLERANCE_PART * case_force_scale(force, reactions, restrained, capacities)
 }
 
-/// The law's own test of a solved piece.
-pub(crate) fn accepts(law: &Law<'_>, piece: Piece, displacement: f64, total_reaction: f64) -> bool {
+/// What the law makes of a solved piece, asked of the publication [`write_back`] built
+/// for it, the one structure that is published (DEL-04-04, own force).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Judgment {
+    /// The piece is the law's: held, its holders carry the remainder within their own
+    /// laws and the shares sum to the total; free, u lies strictly inside it.
+    Accepted,
+    /// The piece is not the law's: held, no holder at b can carry the remainder (a stop
+    /// asked to pull, or a remainder beyond the seated capacity); free, u reached or
+    /// passed a breakpoint. The transition moves on, reading the same remainder.
+    NotAccepted,
+    /// Held, the holders can carry the remainder but the write did not hold it within
+    /// their laws or the shares do not sum to the total: a fault of construction, never
+    /// a state of the law. The loop stops with a named error; nothing is published.
+    Broken,
+}
+
+/// The law's own test of a solved piece, on the publication's fields only: held at b,
+/// the remainder r = total − (the own forces of the members that do not hold at b),
+/// which is what [`write_back`] split, is judged against the holders there
+/// ([`held_remainder`], [`holds_its_shares`], [`shares_balance`]); free, the solved u
+/// against the piece. No force is formed here a second time.
+pub(crate) fn judge(law: &Law<'_>, piece: Piece, displacement: f64, publication: &SharedDofPublication) -> Judgment {
     match piece {
-        Piece::Unforced => false,
+        Piece::Unforced => Judgment::NotAccepted,
         Piece::Held(b) => {
-            let (lo, hi, _) = law.held_range(b);
-            lo <= total_reaction && total_reaction <= hi
+            let r = held_remainder(law, b, publication);
+            if !law.can_hold(b, r) {
+                Judgment::NotAccepted
+            } else if holds_its_shares(law, b, publication) && shares_balance(piece, publication) {
+                Judgment::Accepted
+            } else {
+                Judgment::Broken
+            }
         }
-        Piece::Free(a, b) => a < displacement && displacement < b,
+        Piece::Free(a, b) => {
+            if a < displacement && displacement < b {
+                Judgment::Accepted
+            } else {
+                Judgment::NotAccepted
+            }
+        }
     }
+}
+
+/// [`judge`]'s verdict is [`Judgment::Accepted`].
+pub(crate) fn accepts(law: &Law<'_>, piece: Piece, displacement: f64, publication: &SharedDofPublication) -> bool {
+    judge(law, piece, displacement, publication) == Judgment::Accepted
+}
+
+/// The remainder of a group held at b, read from its publication: the total reaction
+/// less the own forces of the members that do not hold at b (the sliding members'
+/// applied forces; every other stop's exact zero), summed in member order as
+/// [`write_back`] sums the applied forces, so it is that function's remainder.
+pub(crate) fn held_remainder(law: &Law<'_>, b: f64, publication: &SharedDofPublication) -> f64 {
+    let stops = law.stops_at(b);
+    let seated = law.frictions_at(b);
+    let others: f64 = law.members.iter().zip(&publication.shares).filter(|(i, _)| !stops.contains(i) && !seated.contains(i)).map(|(_, share)| share.own_force).sum();
+    publication.total_reaction - others
 }
 
 /// The piece that contains `u` (u at or beyond a bound holds there).
@@ -520,15 +603,15 @@ pub(crate) fn locate(law: &Law<'_>, u: f64) -> Piece {
 
 /// The next piece when the solved `piece` is not accepted, and the new entry.
 ///
-/// Held at b, the load drives the group up (the total reaction is below what the
-/// supports there can carry) or down: [`release_to_seat`] where a stop lets go,
+/// Held at b, the load drives the group up (the remainder, [`held_remainder`], the one
+/// acceptance judged, is below what the supports there can carry) or down: [`release_to_seat`] where a stop lets go,
 /// else the adjacent piece. Free on (a, b): [`no_return`], else the first
 /// breakpoint the solved displacement reached or passed.
 /// `paths` is false inside the fallback after a repeat (DEL-04-04 REQ-015): every
 /// path clause is off there, and the group moves one piece, one stop or seat.
-pub(crate) fn next_piece(law: &Law<'_>, piece: Piece, entry: Option<bool>, displacement: f64, total_reaction: f64, paths: bool) -> (Piece, Option<bool>) {
+pub(crate) fn next_piece(law: &Law<'_>, piece: Piece, entry: Option<bool>, displacement: f64, remainder: f64, paths: bool) -> (Piece, Option<bool>) {
     #[cfg(test)]
-    if let Some(wrong) = wrong_transition(law, piece, entry, displacement, total_reaction) {
+    if let Some(wrong) = wrong_transition(law, piece, entry, displacement, remainder) {
         return wrong;
     }
     let pieces = law.pieces();
@@ -538,8 +621,7 @@ pub(crate) fn next_piece(law: &Law<'_>, piece: Piece, entry: Option<bool>, displ
     match piece {
         Piece::Unforced => (locate(law, displacement), None),
         Piece::Held(b) => {
-            let (lo, _, _) = law.held_range(b);
-            let up = total_reaction < lo;
+            let up = law.driven_up(b, remainder);
             if let Some(next) = release_to_seat(law, b, up).filter(|_| paths) {
                 return (next, None);
             }
@@ -603,9 +685,10 @@ pub(crate) fn no_return(entry: Option<bool>, a: f64, b: f64, displacement: f64) 
 }
 
 /// Clause 2's narrowing. A free piece's entry is kept only when the pass that
-/// moved the group onto it changed no support outside the group: if one did (a
-/// normal source lifting, say), the next solve is of a changed law, and landing
-/// behind the breakpoint is no evidence about this piece.
+/// moved the group onto it changed no support outside the group, neither a support
+/// alone on its DOF nor another group's piece: if one did (a normal source lifting,
+/// say, or seating in its own group), the next solve is of a changed law, and
+/// landing behind the breakpoint is no evidence about this piece.
 pub(crate) fn narrowed_entry(entry: Option<bool>, outside_changed: bool) -> Option<bool> {
     if clause_on(Clause::NarrowedEntry) && outside_changed {
         None
@@ -650,7 +733,7 @@ pub(crate) fn violated_member(law: &Law<'_>, piece: Piece, displacement: f64) ->
 
 /// Tests only: a wrong transition in place of [`next_piece`]'s.
 #[cfg(test)]
-fn wrong_transition(law: &Law<'_>, piece: Piece, entry: Option<bool>, displacement: f64, total_reaction: f64) -> Option<(Piece, Option<bool>)> {
+fn wrong_transition(law: &Law<'_>, piece: Piece, entry: Option<bool>, displacement: f64, remainder: f64) -> Option<(Piece, Option<bool>)> {
     let pieces = law.pieces();
     match hooks::wrong() {
         hooks::Wrong::None => None,
@@ -658,7 +741,7 @@ fn wrong_transition(law: &Law<'_>, piece: Piece, entry: Option<bool>, displaceme
         hooks::Wrong::Inverted => {
             let index = pieces.iter().position(|p| *p == piece)?;
             let up = match piece {
-                Piece::Held(b) => total_reaction >= law.held_range(b).0,
+                Piece::Held(b) => !law.driven_up(b, remainder),
                 Piece::Free(_, b) => displacement < b,
                 Piece::Unforced => return Some((piece, entry)),
             };
@@ -751,6 +834,12 @@ pub(crate) fn states_for(law: &Law<'_>, piece: Piece) -> Vec<(usize, ActiveSetSt
 
 /// Each member's own force for a solved piece, and the publication record.
 ///
+/// A member's published sliding force is the force the pass APPLIED; the held piece's
+/// acceptance ([`judge`]), the shares written here and the recheck all read that one
+/// number. The law's own force (the coefficient times the normal formed after the pass)
+/// is read only by [`sliding_forces_applied`], the check that the applied force is the
+/// law's within its tolerance, and for nothing else.
+///
 /// Sliding friction members: their applied force (mu*N opposing slip). On a held
 /// piece the remainder (the total reaction less the sliding forces) belongs to
 /// the supports holding there: one alone carries it; two or more share it by the
@@ -792,12 +881,16 @@ pub(crate) fn write_back(
             Some(Side::Lower) => remainder >= 0.0,
             None => false,
         };
-        let holders: Vec<usize> = stops.iter().chain(&seated).copied().collect();
+        // A seated friction support holds only with a bearing normal; without one it is
+        // inactive and free (DEL-04-04), carries exactly zero and is no holder.
+        let holders: Vec<usize> = stops.iter().chain(seated.iter().filter(|&&i| law.bears(i))).copied().collect();
         for &i in &seated {
             if law.bears(i) {
                 states.insert(i, ActiveSetState::Sticking);
             }
         }
+        #[cfg(test)]
+        let remainder = if hooks::drop_remainder() { 0.0 } else { remainder };
         if let Some(&first) = stops.iter().find(|&&i| bearing(i)) {
             own.insert(first, remainder);
             states.insert(first, ActiveSetState::Active);
@@ -841,4 +934,54 @@ pub(crate) fn write_back(
             .collect(),
         shares_not_determined: not_determined,
     }
+}
+
+/// Each member of a group held at b against its own law, read from the publication:
+/// a stop at b that the write made active carries its share in its bearing sense (an
+/// upper stop R <= 0, a lower stop R >= 0) and one it left inactive carries exactly
+/// zero; a friction support seated at b carries at most its capacity, where its share
+/// r·(c_i/C) is formed with two roundings, so |share| <= c_i(1 + 2ε) whenever |r| <= C;
+/// every other stop carries exactly zero. A sliding member's force is the pass's
+/// applied force by construction, and whether that is the law's is
+/// [`sliding_forces_applied`]'s question.
+pub(crate) fn holds_its_shares(law: &Law<'_>, b: f64, publication: &SharedDofPublication) -> bool {
+    let stops = law.stops_at(b);
+    let seated = law.frictions_at(b);
+    law.members.iter().zip(&publication.shares).all(|(&i, share)| {
+        let own = share.own_force;
+        if stops.contains(&i) {
+            match (share.state, side(law.member(i))) {
+                (ActiveSetState::Active, Some(Side::Upper)) => own <= 0.0,
+                (ActiveSetState::Active, Some(Side::Lower)) => own >= 0.0,
+                (ActiveSetState::Inactive, _) => own == 0.0,
+                _ => false,
+            }
+        } else if seated.contains(&i) {
+            own.abs() <= law.cap(i) * (1.0 + 2.0 * f64::EPSILON)
+        } else if !is_friction(law.member(i)) {
+            own == 0.0
+        } else {
+            true
+        }
+    })
+}
+
+/// The construction check that a held piece's remainder is never dropped (DEL-04-04,
+/// own force): the shares [`write_back`] writes sum to the group's total reaction. On a
+/// held piece the shares are the sliding members' applied forces, exact as given, and
+/// the holders' part of r = total − S, S their binary64 sum: one stop carries r itself,
+/// seated friction supports r·c_i/C each. Rounding enters through S (at most (n − 1)ε of
+/// the sum of magnitudes for n members), r (ε|r|), the capacity shares (2ε each) and the
+/// sum formed here ((n − 1)ε), so 4nε(|total| + Σ|own|) bounds a balanced write-back,
+/// while a remainder assigned to no holder misses it by |r|. On a free or unforced piece
+/// there is no remainder: every member's own force is its applied force or zero, and the
+/// total there is the solve's own (its residual at a free DOF), so nothing is checked.
+pub(crate) fn shares_balance(piece: Piece, publication: &SharedDofPublication) -> bool {
+    if !matches!(piece, Piece::Held(_)) {
+        return true;
+    }
+    let n = publication.shares.len().max(1) as f64;
+    let sum: f64 = publication.shares.iter().map(|share| share.own_force).sum();
+    let size = publication.total_reaction.abs() + publication.shares.iter().map(|share| share.own_force.abs()).sum::<f64>();
+    (sum - publication.total_reaction).abs() <= 4.0 * n * f64::EPSILON * size
 }

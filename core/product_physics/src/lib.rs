@@ -7926,7 +7926,7 @@ fn append_nonlinear_support_loop_results(
     let input = match nonlinear_frame_input(built, restrained_dofs, base_motion, ground_motion, force) {
         Ok(input) => input,
         Err(error) => {
-            diagnostics.push(nonlinear_loop_blocked_diag(&load_case.id, error));
+            diagnostics.push(nonlinear_loop_blocked_diag(&load_case.id, error, model));
             return None;
         }
     };
@@ -7994,10 +7994,17 @@ fn append_nonlinear_support_loop_results(
                         qualification = Some(NonlinearQualification::InspectableUnqualifiedGap);
                     }
                     outcome => {
-                        let error=StructuralError::NumericallyUnresolved{reason:"M03 product final same-state equilibrium/contact qualification failed",global_dof:None};
+                        // DEL-04-04: where a held group's published shares do not sum to its
+                        // total reaction, the refusal says so; the code is the same.
+                        let reason = if open_pipe_stress_nonlinear_integration::published_shares_sum_to_totals(&solve) {
+                            "M03 product final same-state equilibrium/contact qualification failed"
+                        } else {
+                            "DEL-04-04 group shares do not sum to the group's total reaction"
+                        };
+                        let error=StructuralError::NumericallyUnresolved{reason,global_dof:None};
                         append_integrity_failure(diagnostics, &load_case.id, &error, model);
                         if let Err(error) = outcome {
-                            diagnostics.push(nonlinear_loop_blocked_diag(&load_case.id, error));
+                            diagnostics.push(nonlinear_loop_blocked_diag(&load_case.id, error, model));
                         }
                         return None;
                     }
@@ -8284,7 +8291,7 @@ fn append_nonlinear_support_loop_results(
             if let NonlinearIntegrationError::Structural(structural) = &error {
                 append_integrity_failure(diagnostics, &load_case.id, structural, model);
             }
-            diagnostics.push(nonlinear_loop_blocked_diag(&load_case.id, error));
+            diagnostics.push(nonlinear_loop_blocked_diag(&load_case.id, error, model));
             None
         }
     }
@@ -8826,7 +8833,49 @@ mod shares_message_tests {
 /// DEL-04-04: the warning of [`shares_not_determined_diag`].
 pub(crate) const SHARES_NOT_DETERMINED: &str = "NONLINEAR_SUPPORT_SHARES_NOT_DETERMINED";
 
-fn nonlinear_loop_blocked_diag(load_case_id: &str, error: NonlinearIntegrationError) -> Diagnostic {
+/// DEL-04-04: what a person reads of the loop's construction refusal: the node by its
+/// id, the group's supports by their ids (at most [`SHARES_MESSAGE_SUPPORTS`], each cut
+/// as the shares warning cuts it, and how many more), and the two figures in their unit.
+/// Bounded below the report's 1000 characters by construction
+/// (`construction_message_tests`).
+fn construction_message(node: &str, dof: &str, unit: &str, support_ids: &[String], sum: f64, total: f64) -> String {
+    let listed = support_ids.iter().take(SHARES_MESSAGE_SUPPORTS).map(|id| shares_message_id(id)).collect::<Vec<_>>().join(", ");
+    let more = match support_ids.len().saturating_sub(SHARES_MESSAGE_SUPPORTS) {
+        0 => String::new(),
+        1 => " and 1 more".to_string(),
+        n => format!(" and {n} more"),
+    };
+    format!(
+        "the construction check refused the shares written for the {} supports that share node {} direction {dof} ({listed}{more}): they sum to {} {unit}, not their total reaction {} {unit}; nothing is published (DEL-04-04)",
+        support_ids.len(),
+        shares_message_id(node),
+        range_bound(sum),
+        range_bound(total),
+    )
+}
+
+/// The loop's error as a person reads it, and the references it names: the construction
+/// refusal by the node's id and its supports' ids ([`construction_message`]); any other
+/// error as the loop states it.
+pub(crate) fn nonlinear_error_text(error: &NonlinearIntegrationError, model: &PreviewModel) -> (String, Vec<String>) {
+    match error {
+        NonlinearIntegrationError::SharedDofConstruction { global_dof, support_ids, sum, total } => {
+            let node_index = global_dof / DOF_PER_NODE;
+            let node = model.nodes.get(node_index).map_or_else(|| node_index.to_string(), |node| node.id.clone());
+            let dof = ["UX", "UY", "UZ", "RX", "RY", "RZ"][global_dof % DOF_PER_NODE];
+            let unit = if global_dof % DOF_PER_NODE < 3 { "N" } else { "N*m" };
+            let mut refs = support_ids.clone();
+            refs.push(node.clone());
+            (construction_message(&node, dof, unit, support_ids, *sum, *total), refs)
+        }
+        other => (other.to_string(), Vec::new()),
+    }
+}
+
+fn nonlinear_loop_blocked_diag(load_case_id: &str, error: NonlinearIntegrationError, model: &PreviewModel) -> Diagnostic {
+    let (text, named) = nonlinear_error_text(&error, model);
+    let mut refs = vec![load_case_id.to_string()];
+    refs.extend(named);
     diag(
         &format!(
             "diagnostic:nonlinear:{}:blocked",
@@ -8834,9 +8883,41 @@ fn nonlinear_loop_blocked_diag(load_case_id: &str, error: NonlinearIntegrationEr
         ),
         "NONLINEAR_SUPPORT_LOOP_BLOCKED",
         "blocking",
-        format!("nonlinear support dense preview loop could not run: {error}"),
-        vec![load_case_id.to_string()],
+        format!("nonlinear support dense preview loop could not run: {text}"),
+        refs,
     )
+}
+
+#[cfg(test)]
+mod construction_message_tests {
+    use super::*;
+
+    /// What a person reads names the node by its id, the supports by their ids and both
+    /// figures with their unit.
+    #[test]
+    fn the_construction_refusal_names_the_node_and_its_supports() {
+        let ids: Vec<String> = ["support:g+", "support:g-", "support:shoe"].map(String::from).to_vec();
+        assert_eq!(
+            construction_message("node:tip", "UY", "N", &ids, 0.0, -500.0),
+            "the construction check refused the shares written for the 3 supports that share node node:tip direction UY (support:g+, support:g-, support:shoe): they sum to 0 N, not their total reaction -500 N; nothing is published (DEL-04-04)"
+        );
+        let four: Vec<String> = (0..4).map(|i| format!("support:s{i}")).collect();
+        assert!(construction_message("node:tip", "RZ", "N*m", &four, 1.0, 2.0).contains("(support:s0, support:s1, support:s2 and 1 more): they sum to 1 N*m, not their total reaction 2 N*m"));
+    }
+
+    /// The bound by construction: the most supports it lists and more, identities longer
+    /// than any it quotes, values in their longest form and the rotational unit, behind the
+    /// diagnostic's prefix, stay below 1000 characters.
+    #[test]
+    fn the_construction_refusal_is_below_1000_characters_for_any_input() {
+        let long = "x".repeat(400);
+        let value = -1.2345678901234567e-300;
+        let ids: Vec<String> = (0..4).map(|i| format!("{long}{i}")).collect();
+        let message = format!("nonlinear support dense preview loop could not run: {}", construction_message(&long, "RZ", "N*m", &ids, value, value))
+            .replace(" and 1 more", &format!(" and {} more", usize::MAX))
+            .replacen("the 4 supports", &format!("the {} supports", usize::MAX), 1);
+        assert!(message.chars().count() < 1000, "{} characters: {message}", message.chars().count());
+    }
 }
 
 fn product_diag_from_solver_diag(

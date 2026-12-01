@@ -421,9 +421,25 @@ pub enum NonlinearIntegrationError {
     Structural(StructuralError),
     NonlinearSupport(NonlinearSupportError),
     InvalidInput { detail: String },
+    /// DEL-04-04: the construction check found a group's written shares not holding
+    /// or not summing to its total reaction; nothing is published. `global_dof` is the
+    /// group's DOF and `support_ids` its members in the model's order; `sum` is the sum
+    /// of the written shares and `total` the group's total reaction (N, or N*m on a
+    /// rotational DOF). The product names the node by its id.
+    SharedDofConstruction { global_dof: usize, support_ids: Vec<String>, sum: f64, total: f64 },
     /// §8.30 correction 2: the loop's estimated leading dense storage exceeds
     /// the provisional limit; nothing n^2 was allocated.
     DenseMemoryLimitExceeded(DenseLoopMemoryRefusal),
+}
+
+/// The construction error's support list, bounded: the first three ids and how many
+/// more there are.
+fn shared_dof_construction_ids(ids: &[String]) -> String {
+    let listed = ids.iter().take(3).cloned().collect::<Vec<_>>().join(", ");
+    match ids.len().saturating_sub(3) {
+        0 => listed,
+        n => format!("{listed} and {n} more"),
+    }
 }
 
 impl fmt::Display for NonlinearIntegrationError {
@@ -438,6 +454,13 @@ impl fmt::Display for NonlinearIntegrationError {
                 write!(f, "invalid nonlinear integration input: {detail}")
             }
             Self::DenseMemoryLimitExceeded(refusal) => write!(f, "{refusal}"),
+            Self::SharedDofConstruction { global_dof, support_ids, sum, total } => write!(
+                f,
+                "DEL-04-04 construction check: the shares written for the supports {} at node index {} {} sum to {sum}, not their total reaction {total}; nothing is published",
+                shared_dof_construction_ids(support_ids),
+                global_dof / DOF_PER_NODE,
+                ["UX", "UY", "UZ", "RX", "RY", "RZ"][global_dof % DOF_PER_NODE]
+            ),
         }
     }
 }
@@ -448,7 +471,7 @@ impl Error for NonlinearIntegrationError {
             Self::FrameKernel(error) => Some(error),
             Self::Structural(error) => Some(error),
             Self::NonlinearSupport(error) => Some(error),
-            Self::InvalidInput { .. } | Self::DenseMemoryLimitExceeded(_) => None,
+            Self::InvalidInput { .. } | Self::DenseMemoryLimitExceeded(_) | Self::SharedDofConstruction { .. } => None,
         }
     }
 }
@@ -1042,10 +1065,10 @@ fn fallback_end_message(end: FallbackEnd, entered_at: usize, iteration: usize, s
     let states = active_set.states.iter().map(|record| format!("{}={}", record.support_id, record.state.as_str())).collect::<Vec<_>>().join(",");
     match end {
         FallbackEnd::Cycle => format!(
-            "solver did not converge: after a repeated support state at iteration {entered_at} it changed one support at a time, and at iteration {iteration} a state repeated again, a cycle; from this starting state the iteration cannot end; active-set changed supports: {changed}; active-set states: {states}"
+            "solver did not converge: after a repeated support state at iteration {entered_at} it changed one support, or one group of supports that share a degree of freedom, per pass, and at iteration {iteration} a state repeated again, a cycle; from this starting state the iteration cannot end; active-set changed supports: {changed}; active-set states: {states}"
         ),
         FallbackEnd::Bound => format!(
-            "solver did not converge: after a repeated support state at iteration {entered_at} it changed one support at a time and reached its bound of {} iterations (four per nonlinear support, {supports} supports) at iteration {iteration} without settling; another starting state may settle; active-set changed supports: {changed}; active-set states: {states}",
+            "solver did not converge: after a repeated support state at iteration {entered_at} it changed one support, or one group of supports that share a degree of freedom, per pass and reached its bound of {} iterations (four per nonlinear support, {supports} supports) at iteration {iteration} without settling; another starting state may settle; active-set changed supports: {changed}; active-set states: {states}",
             FALLBACK_PASSES_PER_SUPPORT * supports
         ),
     }
@@ -1375,6 +1398,9 @@ fn complete_iteration(
             group_step = Some(group_advance(ctx, &state.current_states, &state.groups, &sliding_solve, evaluations, &mut active_set, false, false));
         }
     }
+    if let Some(error) = group_step.as_mut().and_then(|step| step.broken.take()) {
+        return Err(error);
+    }
     if let Some(step) = &group_step {
         merge_group_step(&mut active_set, step, &active_set_input)?;
     }
@@ -1680,6 +1706,8 @@ struct GroupStep {
     member_states: Vec<SupportStateRecord>,
     changed: Vec<String>,
     publications: Vec<SharedDofPublication>,
+    /// The construction check failed on a group of this pass ([`shared_dof::Judgment::Broken`]).
+    broken: Option<NonlinearIntegrationError>,
 }
 
 /// DEL-04-04: each group's acceptance of the solved piece by its own law and,
@@ -1707,6 +1735,7 @@ fn group_advance(
     let lone_changed = !active_set.changed_supports.is_empty();
     let mut proposals = Vec::with_capacity(groups.len());
     let mut all_accepted = true;
+    let mut broken: Option<NonlinearIntegrationError> = None;
     let case_tolerance = shared_dof::case_tolerance(&input.force, &solved.reactions, &ctx.boundary.dofs, groups.iter().zip(&evaluations).map(|(group, evaluation)| (group.dof, &evaluation.capacity)));
     for (group, evaluation) in groups.iter().zip(&evaluations) {
         let law = shared_dof::Law { supports: &input.nonlinear_supports, ground_motion: &input.ground_motion, members: &group.members, capacity: &evaluation.capacity };
@@ -1716,9 +1745,24 @@ fn group_advance(
         // evidence against the piece: the force was formed from the records at the
         // start of the pass (a derived normal's source may change in it), and the next
         // pass applies the force the state implies (DEL-04-04, own force).
-        let accepted = shared_dof::accepts(&law, group.piece, u, total);
+        let judgment = shared_dof::judge(&law, group.piece, u, &evaluation.publication);
+        if judgment == shared_dof::Judgment::Broken && broken.is_none() {
+            broken = Some(NonlinearIntegrationError::SharedDofConstruction {
+                global_dof: group.dof,
+                support_ids: group.members.iter().map(|&i| input.nonlinear_supports[i].support_id.clone()).collect(),
+                sum: evaluation.publication.shares.iter().map(|share| share.own_force).sum(),
+                total: evaluation.publication.total_reaction,
+            });
+        }
+        let accepted = judgment == shared_dof::Judgment::Accepted;
         let forces_lawful = shared_dof::sliding_forces_applied(&law, group.piece, group.dof, &solved.applied_forces, case_tolerance);
-        let (piece, entry) = if accepted { (group.piece, group.entry) } else { shared_dof::next_piece(&law, group.piece, group.entry, u, total, paths) };
+        // The transition reads the remainder the judgment read (a held piece's), never a
+        // second computation of the group's forces.
+        let remainder = match group.piece {
+            shared_dof::Piece::Held(b) => shared_dof::held_remainder(&law, b, &evaluation.publication),
+            _ => total,
+        };
+        let (piece, entry) = if accepted { (group.piece, group.entry) } else { shared_dof::next_piece(&law, group.piece, group.entry, u, remainder, paths) };
         // The separation test's "absent" transition: back to the start every pass.
         #[cfg(test)]
         let (piece, entry) = if !accepted && shared_dof::hooks::wrong() == shared_dof::hooks::Wrong::Absent { (group.start, None) } else { (piece, entry) };
@@ -1764,6 +1808,7 @@ fn group_advance(
         member_states: Vec::new(),
         changed: Vec::new(),
         publications: Vec::with_capacity(groups.len()),
+        broken,
     };
     for ((group, evaluation), (accepted, piece, entry)) in groups.iter().zip(evaluations).zip(proposals) {
         let bears = start_capacities(input, &group.members, &next_records, ctx.friction_normals, ctx.derived_friction_normals);
@@ -1867,7 +1912,7 @@ fn recheck_groups(
     for ((group, evaluation), published) in groups.iter().zip(&evaluations).zip(&solve.shared_dof) {
         let law = shared_dof::Law { supports: &input.nonlinear_supports, ground_motion: &input.ground_motion, members: &group.members, capacity: &evaluation.capacity };
         holds &= law.pieces().contains(&group.piece)
-            && shared_dof::accepts(&law, group.piece, solve.displacements[group.dof], solve.reactions[group.dof])
+            && shared_dof::accepts(&law, group.piece, solve.displacements[group.dof], &evaluation.publication)
             && shared_dof::sliding_forces_applied(&law, group.piece, group.dof, &last.applied_sliding_friction_forces, case_tolerance)
             && evaluation.publication == *published
             && evaluation.publication.shares.iter().all(|share| {
@@ -1875,6 +1920,20 @@ fn recheck_groups(
             });
     }
     (groups, holds, source_own)
+}
+
+/// DEL-04-04: whether every group held in the final pass publishes shares that sum to its
+/// total reaction, within the rounding of their own formation (the construction check's
+/// balance, [`shared_dof::shares_balance`]). The product reads it only to name why a
+/// rejected recheck failed; it decides nothing.
+pub fn published_shares_sum_to_totals(solve: &NonlinearFrameSolveResult) -> bool {
+    let Some(last) = solve.iterations.last() else {
+        return true;
+    };
+    solve.shared_dof.iter().all(|publication| match last.active_restrained_dofs.iter().position(|dof| *dof == publication.global_dof) {
+        Some(at) => shared_dof::shares_balance(shared_dof::Piece::Held(last.active_prescribed_displacements[at]), publication),
+        None => true,
+    })
 }
 
 /// Product qualification requires zero classified state changes in addition to

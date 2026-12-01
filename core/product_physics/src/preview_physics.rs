@@ -185,10 +185,10 @@ fn final_id(case_index: usize, case_id: &str, row: &ResultItem) -> String {
     }
 }
 
-/// Residual-determined devices on one node-DOF are ambiguous when there are
-/// two or more of them (rigid + nonlinear, rigid + spring), unless every one of
-/// them is a nonlinear support: DEL-04-04's group law then gives each its own
-/// force (REQ-014 to REQ-016), and none is withheld.
+/// A node-DOF is ambiguous when two or more devices act there and one is a rigid
+/// restraint (rigid + spring; rigid + nonlinear is refused before solving); one held
+/// only by nonlinear supports is not (DEL-04-04's group law). Each support at an
+/// ambiguous DOF is withheld whole by id, its nonlinear reaction too (LIM-048).
 fn ambiguous_supports(
     linear: &[LinearSupport],
     nonlinear: &[NonlinearSupport],

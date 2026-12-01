@@ -652,7 +652,7 @@ pub(crate) fn held_solve(
     let held = match solve_held_status_iteration(&input, &springs, bound.held, Some(bound.orienting), solver_mode.nonlinear_mode(), confirmation) {
         Ok(held) => held,
         Err(error) => {
-            request.outcome = Some(Err(solve_failed(format!("the held solve was refused: {error}"))));
+            request.outcome = Some(Err(solve_failed(format!("the held solve was refused: {}", crate::nonlinear_error_text(&error, model).0))));
             return None;
         }
     };

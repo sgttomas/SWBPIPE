@@ -1128,6 +1128,7 @@ fn measure(name: &str, family: &str, sha: &str, model: &Model) -> Result<(), Str
                 NonlinearIntegrationError::FrameKernel(_) => "FrameKernel",
                 NonlinearIntegrationError::NonlinearSupport(_) => "NonlinearSupport",
                 NonlinearIntegrationError::InvalidInput { .. } => "InvalidInput",
+                    NonlinearIntegrationError::SharedDofConstruction { .. } => "SharedDofConstruction",
             }),
             json_string(&error.to_string()),
         ),
