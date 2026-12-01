@@ -428,7 +428,9 @@ def test_eq1_eq2_each_case_s_resultant_eq5_and_eq6(solved):
         check(f"EQ-1/EQ-2 {case} force", force, [0.0, 0.0, key["W_total_N"]["value"]], fs, failures, record)
         check(f"EQ-2 {case} moment", moment, values(key["reaction_moment_about_origin_N_m"]), ms, failures, record)
     force, moment, (fs, ms) = resultant(solved["rows"]["combination:RS-dSAM"])
-    check("EQ-5 RS-dSAM", force + moment, [0.0] * 6, max(fs, ms), failures, report.setdefault("EQ-5", {}))
+    record = report.setdefault("EQ-5", {})
+    check("EQ-5 RS-dSAM force", force, [0.0] * 3, fs, failures, record)
+    check("EQ-5 RS-dSAM moment", moment, [0.0] * 3, ms, failures, record)
     for combination, expected in full["EQ-6"].items():
         name = combination.removeprefix("combination:RS-d")
         frozen = pending[f"RS-{name}"]

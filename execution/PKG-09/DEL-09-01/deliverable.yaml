@@ -48,7 +48,7 @@ needs:
     their rows as its definitions state them, and the ordinary reader's dispatch verdict states
     the result's numerical standing with the integrity bound as not verified.
   gating: false
-  when: Checking EQ-3 and EQ-4, and exit criterion 18's field, on the full specified reference system.
+  when: Checking EQ-4, and exit criterion 18's field, on the full specified reference system.
 - from: DEL-04-06
   condition: >-
     Every diagnostic a solve returns carries its code, class, severity, source and message, the

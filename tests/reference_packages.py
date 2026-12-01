@@ -236,7 +236,7 @@ PACKAGES: dict[str, Package] = {
                            "its file table: SHA256SUMS hashes every other file of the package")),
     # Successor of reference_system_arrangement for the full specified document (generate_reference_system.py
     # --full-system); runs from its own files alone (sibling values transcribed, checked by
-    # tests/test_reference_system_full_references.py).
+    # tests/test_reference_system_full.py).
     "reference_system_full": _plain(
         "rs_full_reference.py", deliverables="DEL-09-01",
         members=_generated("generators/rs_full_reference.py",
