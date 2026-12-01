@@ -26,7 +26,7 @@
  *   hash evidence, and the envelope hash over what was stored (the basis's stored evidence when the
  *   payload is unchanged). The reply adds `restored`: the handle (still held), its stored source and
  *   the findings of the project as stored. */
-import { invokeWithIngress } from "./nativeIngress";
+import { invokeWithIngress, type IngressOptions } from "./nativeIngress";
 import { previewChecksum } from "./analysisRunPreview";
 import { nativeCustody, nativeRunPreview, type NativeAnalysisRun, type NativeResult } from "./nativeResult";
 import { deliveredIntakeText } from "./previewService";
@@ -244,7 +244,7 @@ function decodeSave(value: unknown, restored: RestoredRun | null, keptStoredProp
 }
 
 /** Saves or creates the project with the native result (module docs). */
-export async function saveNativeLocalProject(request: NativePersistenceRequest, fields: NativeProjectFields): Promise<NativeProjectSave> {
+export async function saveNativeLocalProject(request: NativePersistenceRequest, fields: NativeProjectFields, ingress: IngressOptions = {}): Promise<NativeProjectSave> {
   const reply = await invokeWithIngress<unknown>(NATIVE_SAVE_PROJECT_COMMAND, {
     ...request,
     mode: fields.mode,
@@ -259,7 +259,7 @@ export async function saveNativeLocalProject(request: NativePersistenceRequest, 
     expectedBase: fields.expectedBase,
     ...(fields.keepStoredProposal ? { keepStoredProposal: true } : {}),
     ...(fields.heldRun ? { heldRun: fields.heldRun } : {})
-  });
+  }, ingress);
   return decodeSave(reply, null, Boolean(fields.keepStoredProposal));
 }
 
@@ -270,7 +270,7 @@ export type RestoredEnvelopeBasis = Readonly<{ payload_sha256: string | null; ev
 
 /** Saves or creates the project whose saved run is `restored`, from its handle (module docs). The
  * model hash written is the stored project's, held natively; `fields.modelHash` is not sent. */
-export async function saveRestoredLocalProject(restored: RestoredRun, basis: RestoredEnvelopeBasis, fields: NativeProjectFields): Promise<NativeProjectSave> {
+export async function saveRestoredLocalProject(restored: RestoredRun, basis: RestoredEnvelopeBasis, fields: NativeProjectFields, ingress: IngressOptions = {}): Promise<NativeProjectSave> {
   const reply = await invokeWithIngress<unknown>(NATIVE_SAVE_RESTORED_PROJECT_COMMAND, {
     jobId: restored.handle,
     expectedSource: restored.source,
@@ -286,7 +286,7 @@ export async function saveRestoredLocalProject(restored: RestoredRun, basis: Res
     expectedBase: fields.expectedBase,
     ...(fields.keepStoredProposal ? { keepStoredProposal: true } : {}),
     ...(fields.heldRun ? { heldRun: fields.heldRun } : {})
-  });
+  }, ingress);
   return decodeSave(reply, restored, Boolean(fields.keepStoredProposal), basis);
 }
 

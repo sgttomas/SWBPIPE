@@ -30,8 +30,9 @@ export type StoredProjectWrite =
   | { outcome: "written"; envelope: WrittenProjectEnvelope }
   | { outcome: "save-as-new"; model: PreviewModel }
   | { outcome: "kept"; existing: LocalProjectIndexEntry }
-  // DEL-02-05 REQ-028: a solve ran when the write was to be sent, so nothing was sent.
-  | { outcome: "solve-running" };
+  // DEL-02-05 REQ-028: a solve ran when the write was to be sent, so nothing was sent (`error` null), or
+  // started before an ingress re-send, which retired the request (`error`, an `IngressRequestRetiredError`).
+  | { outcome: "solve-running"; error: unknown | null };
 
 export function lastSavedText(updatedAtUnix: number): string {
   return new Date(updatedAtUnix * 1000).toLocaleString();

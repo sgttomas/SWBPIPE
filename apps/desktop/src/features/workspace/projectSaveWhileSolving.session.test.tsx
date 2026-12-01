@@ -174,4 +174,59 @@ describe("a project save or create while a solve runs is refused before anything
     expect(h.writes).toHaveLength(1);
     await act(async () => { releaseReference(); await inspecting; });
   }, 90_000);
+
+  it("a headroom refusal, then a solve started in the ingress's pause: the request is retired, nothing more is sent, and the base stands", async () => {
+    // The ingress re-sends a write refused with the pool's typed headroom_insufficient (nativeIngress.ts); before each
+    // re-send it asks the session whether a solve runs. The refusal is made before the command reaches its store
+    // (stored_run_guard_tests: a_headroom_refusal_of_a_project_write_never_reaches_the_store), so the retired
+    // request wrote nothing and the base it carried is put back.
+    const h = await storedRunGuardSession(invokeMock);
+    await h.solve();
+    await h.save();
+    const stored = h.writes.length;
+    const forward = invokeMock.getMockImplementation()!;
+    const writeCommands = new Set(["create_local_project", "save_local_project", "save_preview_mechanics_job_local_project", "save_restored_result_local_project"]);
+    const attempts: { command: string; base: string | null }[] = [];
+    let refuseNext = true;
+    let arrived!: () => void;
+    let refuse!: () => void;
+    const atIngress = new Promise<void>((resolve) => { arrived = resolve; });
+    const refused = new Promise<void>((resolve) => { refuse = resolve; });
+    invokeMock.mockImplementation(async (command: string, args: Json, options?: unknown) => {
+      if (writeCommands.has(command)) {
+        attempts.push({ command, base: args.expectedBase ?? args.request?.expected_base ?? null });
+        if (refuseNext) {
+          refuseNext = false;
+          arrived();
+          await refused;
+          throw { code: "RESOURCE_UNAVAILABLE", refusal: { kind: "headroom_insufficient", required_bytes: 2, available_bytes: 1 }, pool: null };
+        }
+      }
+      return forward(command, args, options);
+    });
+    let saving!: Promise<void>;
+    act(() => { saving = h.state().project.handleSaveProject(); });
+    await atIngress;
+    const held = await h.startHeldSolve();
+    try {
+      await act(async () => { refuse(); await saving; });
+      expect(attempts).toHaveLength(1);
+      expect(h.writes).toHaveLength(stored);
+      expect(h.state().project.projectMessage).toBe(PROJECT_SAVE_SOLVE_RUNNING);
+      expect(h.state().project.projectOperation).toBe("save_failed");
+      expect(h.state().project.replaceProjectPrompt).toBeNull();
+    } finally {
+      await act(async () => { held.release(); await held.done; });
+    }
+    await waitFor(() => expect(h.state().results.running).toBe(false));
+    // The solve has ended: the next save is sent with the base the retired request carried, opens no prompt, and is written.
+    await h.save();
+    expect(attempts).toHaveLength(2);
+    expect(attempts[0]!.base).not.toBeNull();
+    expect(attempts[1]!.base).toBe(attempts[0]!.base);
+    expect(h.state().project.replaceProjectPrompt).toBeNull();
+    expect(h.writes).toHaveLength(stored + 1);
+    expect(h.writes.at(-1)).toMatchObject({ confirmed: null, base: attempts[0]!.base, result: true });
+    expect(h.state().project.projectMessage).not.toBe(PROJECT_SAVE_SOLVE_RUNNING);
+  }, 90_000);
 });

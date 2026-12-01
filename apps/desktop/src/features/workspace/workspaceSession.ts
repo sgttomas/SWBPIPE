@@ -1713,12 +1713,14 @@ export function useWorkspaceSession() {
 
   /** Puts back the base that a write retired where the write is known to have written nothing: it was never
    * sent (`sent` 0), or its first dispatch, which carried that base, came back as one of the store's stored-run
-   * refusals with no reply read. Only that value, for that project, while the project session is the same and no
-   * base was recorded since. A confirmed Replace carries no base and gets none back; an unverified or unreadable
-   * reply, or any other error, leaves the base retired, so the next save asks. */
+   * refusals with no reply read, or was retired by the ingress while a solve ran (`IngressRequestRetiredError`:
+   * a request is retired only before a re-send, a re-send follows only a headroom refusal, and every headroom
+   * refusal is made before the command calls its store). Only that value, for that project, while the project
+   * session is the same and no base was recorded since. A confirmed Replace is a later dispatch and gets nothing
+   * back; an unverified or unreadable reply, or any other error, leaves the base retired, so the next save asks. */
   function putBackRetiredBase(projectId: string, base: string | null, generation: number, sent: number, error: unknown | null) {
     const unsent = sent === 0;
-    const refusedFirst = sent === 1 && error !== null && storedRunRefusal(error);
+    const refusedFirst = sent === 1 && error !== null && (storedRunRefusal(error) || error instanceof IngressRequestRetiredError);
     if (base === null || !(unsent || refusedFirst)) return;
     if (storedBaseRef.current !== null || generation !== projectSessionGenerationRef.current || currentModel.current?.project.id !== projectId) return;
     storedBaseRef.current = { projectId, value: base };
@@ -3824,10 +3826,20 @@ export function useWorkspaceSession() {
     const refusalCode = (error: unknown) => /^(?:Error: )?(PROJECT-ID-EXISTS|PROJECT-BASE-MOVED): /.exec(String(error))?.[1];
     let stale = false;
     // DEL-02-05 REQ-028: no project write is sent while a solve runs. Checked directly before each dispatch,
-    // in the same turn, so a solve started while the write was prepared or the prompt was open stops it.
+    // in the same turn, so a solve started while the write was prepared or the prompt was open stops it; and
+    // before each of the ingress's re-sends after a headroom refusal (the `write`'s `stillCurrent`), which
+    // retires the request: nothing more is sent, and the headroom refusals before it reached no store.
+    const dispatch = async (confirmedRevision: string | null): Promise<StoredProjectWrite> => {
+      if (solveIsRunning()) return { outcome: "solve-running", error: null };
+      try {
+        return { outcome: "written", envelope: await write(confirmedRevision) };
+      } catch (error) {
+        if (error instanceof IngressRequestRetiredError) return { outcome: "solve-running", error };
+        throw error;
+      }
+    };
     try {
-      if (solveIsRunning()) return { outcome: "solve-running" };
-      return { outcome: "written", envelope: await write(null) };
+      return await dispatch(null);
     } catch (error) {
       const code = refusalCode(error);
       if (!code) throw error;
@@ -3835,10 +3847,7 @@ export function useWorkspaceSession() {
     }
     for (;;) {
       const existing = await findLocalProject(requestModel.project.id);
-      if (!existing) {
-        if (solveIsRunning()) return { outcome: "solve-running" };
-        return { outcome: "written", envelope: await write(null) };
-      }
+      if (!existing) return await dispatch(null);
       const choice = await new Promise<ReplaceProjectChoice>((resolve) => {
         const release = holdModal();
         // Captured before the workspace turns inert, which drops its focus.
@@ -3869,8 +3878,7 @@ export function useWorkspaceSession() {
       // the project while the prompt was open, the store refuses and the user is
       // asked again about the revision now stored.
       try {
-        if (solveIsRunning()) return { outcome: "solve-running" };
-        return { outcome: "written", envelope: await write(existing.revision) };
+        return await dispatch(existing.revision);
       } catch (error) {
         if (refusalCode(error) !== "PROJECT-BASE-MOVED") throw error;
         stale = true;
@@ -4094,20 +4102,20 @@ export function useWorkspaceSession() {
       const sentRevision = requestRevision;
       const heldRun = heldRunFor(requestModel, sentRevision);
       const named = heldRun ? { heldRun } : {};
-      // Passed only when named, so every other call is as before.
-      const namedArgument = heldRun ? [heldRun] as const : [] as const;
+      // DEL-02-05 REQ-028: the ingress re-sends a headroom refusal only while no solve runs.
+      const ingress = { stillCurrent: () => !solveIsRunning() };
       // Repair b, as saveProject: a create over the open stored project retires its base where it is dispatched.
       retiredBase = retireStoredBase(copy ? null : requestModel.project.id);
       const written = await writeWithReplaceConfirmation("create", requestModel, (confirmedRevision) => (writesSent += 1, restored
         ? saveRestoredLocalProject(restored, restoredEnvelopeBasis(requestHistoricalRun!), {
           mode: "create", model: requestModel, editorIntents: combinedContext, proposal, selectedReviewTarget,
           modelHash: snapshotModelHash, confirmedRevision, expectedBase: null, ...named
-        }).then((reply) => adoptNativeSave(reply, requestModel, combinedContext))
+        }, ingress).then((reply) => adoptNativeSave(reply, requestModel, combinedContext))
         : native
         ? saveNativeLocalProject(native, {
           mode: "create", model: requestModel, editorIntents: combinedContext, proposal, selectedReviewTarget,
           modelHash: snapshotModelHash, confirmedRevision, expectedBase: null, ...named
-        }).then((reply) => adoptNativeSave(reply, requestModel, combinedContext))
+        }, ingress).then((reply) => adoptNativeSave(reply, requestModel, combinedContext))
         : createLocalProject(
           requestModel,
           combinedContext,
@@ -4118,10 +4126,11 @@ export function useWorkspaceSession() {
           snapshotModelHash,
           envelopeHash,
           confirmedRevision,
-          ...namedArgument
+          heldRun,
+          ingress
         )));
       if (written.outcome === "solve-running") {
-        putBackRetiredBase(requestModel.project.id, retiredBase, generation, writesSent, null);
+        putBackRetiredBase(requestModel.project.id, retiredBase, generation, writesSent, written.error);
         setProjectMessage(PROJECT_SAVE_SOLVE_RUNNING);
         setProjectOperation(copy ? "create_as_new_failed" : "create_failed");
         return;
@@ -5318,34 +5327,36 @@ export function useWorkspaceSession() {
         ? requestHistoricalRun.envelopeHash : computedEnvelopeHash;
       if (!preparedCurrent()) return notPrepared();
       // The session's own stored project: a save in place from the revision it last opened or wrote. Retired here,
-      // where the write is dispatched, and recorded again only from this write's verified reply (repair b): every
-      // other ending (a refusal, a failure, an unverified or mismatched reply, a cancelled conflict) leaves no base,
-      // so the next save asks rather than naming a revision this window has not confirmed.
+      // where the write is dispatched, and recorded again from this write's verified reply (repair b), or put back
+      // where the write is known to have written nothing (`putBackRetiredBase`: never sent, or its first dispatch
+      // refused by a stored-run code or retired while a solve runs). Every other ending (another refusal, a
+      // failure, an unverified or mismatched reply, a cancelled conflict) leaves no base, so the next save asks
+      // rather than naming a revision this window has not confirmed.
       const expectedBase = retireStoredBase(copy ? null : requestModel.project.id);
       const keepFor = (confirmedRevision: string | null) => keeping(confirmedRevision) ? { keepStoredProposal: true as const } : {};
       // DEL-02-05 REQ-028: the stored run this session holds for the project, named when the model changed since.
       const sentRevision = requestRevision;
       const heldRun = heldRunFor(requestModel, sentRevision);
       const named = heldRun ? { heldRun } : {};
-      // Passed only when named, so every other call is as before.
-      const namedArgument = heldRun ? [heldRun] as const : [] as const;
+      // DEL-02-05 REQ-028: the ingress re-sends a headroom refusal only while no solve runs.
+      const ingress = { stillCurrent: () => !solveIsRunning() };
       retiredBase = expectedBase;
       const written = await writeWithReplaceConfirmation("save", requestModel, (confirmedRevision) => (writesSent += 1, restored
         ? saveRestoredLocalProject(restored, restoredEnvelopeBasis(requestHistoricalRun!), {
           mode: "save", model: requestModel, editorIntents: combinedContext, proposal, selectedReviewTarget,
           modelHash: snapshotModelHash, confirmedRevision, expectedBase, ...keepFor(confirmedRevision), ...named
-        }).then((reply) => adoptNativeSave(reply, requestModel, combinedContext))
+        }, ingress).then((reply) => adoptNativeSave(reply, requestModel, combinedContext))
         : native
         ? saveNativeLocalProject(native, {
           mode: "save", model: requestModel, editorIntents: combinedContext, proposal, selectedReviewTarget,
           modelHash: snapshotModelHash, confirmedRevision, expectedBase, ...keepFor(confirmedRevision), ...named
-        }).then((reply) => adoptNativeSave(reply, requestModel, combinedContext))
+        }, ingress).then((reply) => adoptNativeSave(reply, requestModel, combinedContext))
         : keeping(confirmedRevision)
         ? saveLocalProjectKeepingStoredProposal(requestModel, combinedContext, selectedReviewTarget, snapshotResult,
           snapshotAnalysisRun, snapshotModelHash, confirmedRevision, expectedBase, requestHistoricalRun ? {
             basis: { payloadHash: requestHistoricalRun.envelopePayloadHash, envelopeHash: requestHistoricalRun.envelopeHash },
             readHistory: async (storedEnvelope) => { keptBrowserHistory = await buildHistoricalRunContext(storedEnvelope); }
-          } : null, ...namedArgument)
+          } : null, heldRun, ingress)
         : saveLocalProject(
           requestModel,
           combinedContext,
@@ -5359,10 +5370,11 @@ export function useWorkspaceSession() {
           // The base this write was dispatched from (retired above). Without one there is no base to check, and
           // the save asks.
           expectedBase,
-          ...namedArgument
+          heldRun,
+          ingress
         )));
       if (written.outcome === "solve-running") {
-        putBackRetiredBase(requestModel.project.id, retiredBase, generation, writesSent, null);
+        putBackRetiredBase(requestModel.project.id, retiredBase, generation, writesSent, written.error);
         setProjectMessage(PROJECT_SAVE_SOLVE_RUNNING);
         setProjectOperation(copy ? "save_as_new_failed" : "save_failed");
         return;

@@ -123,6 +123,9 @@ export class IngressRequestRetiredError extends Error {
   }
 }
 
+/** What a caller may pass `invokeWithIngress` besides its arguments; never sent. */
+export type IngressOptions = { stillCurrent?: () => boolean };
+
 /** Invokes a raw-body command with the UTF-8 JSON of `args`. A typed native
  * rejection becomes a `ResourceUnavailableError` (or an `INVALID_REQUEST`
  * error); a plain string rejection is the command's own failure and passes
@@ -134,7 +137,7 @@ export class IngressRequestRetiredError extends Error {
 export async function invokeWithIngress<T>(
   command: NativeIngressCommand,
   args: Record<string, unknown>,
-  options: { stillCurrent?: () => boolean } = {}
+  options: IngressOptions = {}
 ): Promise<T> {
   const body = new TextEncoder().encode(JSON.stringify(args));
   const deadline = performance.now() + HEADROOM_RESEND_WINDOW_MS;
