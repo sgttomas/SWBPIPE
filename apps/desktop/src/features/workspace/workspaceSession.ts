@@ -187,7 +187,7 @@ import { invokeUserReleasedReportPackageSave, prepareShareableReportPackageSave,
 import { controlReportPackageRequest } from "../report/reportRedactionProjector";
 import type { ControlledRouteExport } from "../redaction-controls/redactionExportControls";
 import { buildBundledReferenceContext, buildHistoricalRunContext, buildNativeHistoricalRunContext } from "../results/HistoricalRunContext";
-import { disposeRestoredRun, STORED_RESULT_RESTORE_REFUSED, type RestoredRun } from "../../services/nativeReopen";
+import { describeStoredRunReadFailed, disposeRestoredRun, STORED_RESULT_READ_FAILED, STORED_RESULT_RESTORE_REFUSED, StoredRunReadFailed, type RestoredRun } from "../../services/nativeReopen";
 import type { HistoricalRunContext } from "../results/HistoricalRunContext";
 import {
   resolveDiagnosticEntitySelection,
@@ -1062,8 +1062,9 @@ export function useWorkspaceSession() {
     analysisRun: AnalysisRunEnvelope | null;
     retentionNotice: { message: string; details: string | null } | null;
   } | null>(null);
-  /** C1 slice 6: the project whose stored run the open refused (not admitted into native custody). */
-  const unopenedStoredRun = useRef<string | null>(null);
+  /** C1 slice 6: the project whose stored run the open left unopened, and why by code: refused (not
+   * admitted into native custody) or restored but not read (its handle released). */
+  const unopenedStoredRun = useRef<{ projectId: string; code: typeof STORED_RESULT_RESTORE_REFUSED | typeof STORED_RESULT_READ_FAILED } | null>(null);
   /** Issue 519: the open project's stored review proposal that was not admitted, for the project and
    * session generation it was opened in. Only its notice (identifier and member names) is held, never
    * the stored value, and the ref is private to the session: no view, report, export or agent read
@@ -1651,13 +1652,14 @@ export function useWorkspaceSession() {
     };
   }
 
-  /** C1 slice 6: a project opened with its stored run refused (not admitted into native custody) holds
-   * no result for it, so a save in place without a new result would replace the stored run with
-   * none. Refused by name, the stored run kept; a new solve's save replaces it as any save does. */
+  /** C1 slice 6: a project opened with its stored run refused (not admitted into native custody), or
+   * restored but not read, holds no result for it, so a save in place without a new result would
+   * replace the stored run with none. Refused by name under the open's code, the stored run kept; a
+   * new solve's save replaces it as any save does. */
   function refuseDroppingUnopenedRun(requestModel: PreviewModel, snapshotResult: unknown, nativeResult: boolean) {
     const unopened = unopenedStoredRun.current;
-    if (!unopened || unopened !== requestModel.project.id || snapshotResult != null || nativeResult) return;
-    throw new Error(`${STORED_RESULT_RESTORE_REFUSED}: Not saved. Project \`${unopened}\`'s stored run was not opened, and saving the project in place would replace it with no result. The stored run is kept unchanged. Model edits can be kept with File > Save Model Document…; a new solve replaces the stored run when the project is saved.`);
+    if (!unopened || unopened.projectId !== requestModel.project.id || snapshotResult != null || nativeResult) return;
+    throw new Error(`${unopened.code}: Not saved. Project \`${unopened.projectId}\`'s stored run was not opened, and saving the project in place would replace it with no result. The stored run is kept unchanged. Model edits can be kept with File > Save Model Document…; a new solve replaces the stored run when the project is saved.`);
   }
 
   /** C1 slice 5: the native persistence request of a native result and its native record (the job,
@@ -4495,16 +4497,22 @@ export function useWorkspaceSession() {
       const opened = stored.envelope;
       const refusedRun = stored.native?.stored_run.state === "refused" ? stored.native.stored_run : null;
       let restoredHistory: HistoricalRunContext | null;
+      // A restored run whose verdict, summary or recovery could not be read is withheld as a refused
+      // one is: its handle released, the model opened for editing, the stored run kept.
+      let unreadRun: string | null = null;
       try {
         restoredHistory = stored.native ? await buildNativeHistoricalRunContext(stored.native) : await buildHistoricalRunContext(opened);
       } catch (error) {
         void disposeRestoredRun(restoredRun);
-        throw error;
+        if (!(error instanceof StoredRunReadFailed) || !restoredRun) throw error;
+        restoredHistory = null;
+        unreadRun = describeStoredRunReadFailed(opened.model.project.id, error);
       }
       // Work entered while the project was read (a queued change, a run sheet value or a cell being
       // typed, a model edit) is not given up for it: nothing is adopted and what was read is released.
       if (!stillCurrent() || enteredSince(decision.stake)) { void disposeRestoredRun(restoredRun); notAdopted(); return; }
-      unopenedStoredRun.current = refusedRun ? opened.model.project.id : null;
+      unopenedStoredRun.current = refusedRun ? { projectId: opened.model.project.id, code: STORED_RESULT_RESTORE_REFUSED }
+        : unreadRun ? { projectId: opened.model.project.id, code: STORED_RESULT_READ_FAILED } : null;
       // Issue 519: a stored proposal enters the session only if it has the members its readers read.
       const storedProposal = opened.proposal == null ? null : admitStoredProposal(opened.proposal);
       // Stored editor intents that are not a list (a damaged store) are not adopted as review context.
@@ -4555,13 +4563,13 @@ export function useWorkspaceSession() {
       setSelectedReviewTarget(opened.selected_review_target ?? null);
       setSolveJob(initialSolveJob());
       setProjectSummary(opened.summary);
-      setUnopenedRunSummary(refusedRun || opened.stored_result_withheld ? opened.summary : null);
+      setUnopenedRunSummary(refusedRun || unreadRun || opened.stored_result_withheld ? opened.summary : null);
       setProjectEnvelopeHash(opened.project_envelope_hash ?? null);
       setModelDocumentVersion(opened.model_document_version ?? null);
       // W-13 §5.3: the validator's warnings show at project load (blocking
       // findings were refused by the store).
       // RT-U4: a saved run above the display limit was withheld natively; the person is told.
-      const withheldRun = opened.stored_result_withheld ? ` ${describeStoredResultWithheld(opened.stored_result_withheld)}` : refusedRun ? ` ${refusedRun.message}` : "";
+      const withheldRun = opened.stored_result_withheld ? ` ${describeStoredResultWithheld(opened.stored_result_withheld)}` : refusedRun ? ` ${refusedRun.message}` : unreadRun ? ` ${unreadRun}` : "";
       const unadmitted = `${storedProposal && !storedProposal.admitted ? ` ${storedProposalSentence(storedProposal.notice, "open")}` : ""}${storedIntents.readable ? "" : ` ${storedEditorIntentsSentence()}`}`;
       setProjectMessage(`${opened.summary.message}${withheldRun}${unadmitted}${modelFileWarningSuffix(modelDocumentSlotValidation(opened.model).warnings)}`);
       setProjectOperation(projectId ? "open_by_id" : "open");
@@ -4577,7 +4585,8 @@ export function useWorkspaceSession() {
       if (!stillOwnsOpenedObservation()) return;
       setModelHashIntegrity(deriveModelHashIntegrity(opened.model_hash ?? null, recomputedHash, opened.model.project.id));
       // A withheld or refused saved run is not here to hash: the envelope cannot be recomputed. A run
-      // held natively was hashed there, over the stored values (C1 slice 6).
+      // held natively was hashed there, over the stored values (C1 slice 6), and stays so when a later
+      // read of it failed: the read changed nothing stored.
       const nativeEnvelope = stored.native ? (restoredRun ? restoredRun.findings.envelope_payload_hash : refusedRun ? null : undefined) : undefined;
       const recomputedEnvelopeHash = opened.stored_result_withheld || nativeEnvelope === null ? null : nativeEnvelope !== undefined ? projectEnvelopeHashEvidence(opened.model, nativeEnvelope) : await computeProjectEnvelopeHash({
         model: opened.model,

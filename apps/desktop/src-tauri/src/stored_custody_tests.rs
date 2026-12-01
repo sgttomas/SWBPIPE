@@ -1338,6 +1338,83 @@ fn a_pool_refusal_keeps_the_model_editable_and_the_store_untouched() {
     assert_eq!(registry.pool().reserved_total(), 0, "every lease ended");
 }
 
+/// DEL-02-05 REQ-028, VER-005: a saved run restored at open whose read is then refused, because
+/// another holder took the pool between the restore and the reads (a lease taken here, as a
+/// running solve's worker grows its reservation: the reads' own memory admission, the one
+/// ordinary route found), leaves the store as it was. The window's reads are made as
+/// `restoredNativeResult` makes them (the verdict with no model, then S with no model and the
+/// historical standing); on the refusal it releases the handle (`dispose_preview_mechanics_result`)
+/// and opens the model for editing (`STORED-RESULT-READ-FAILED`). Once the other holder lets go,
+/// the same project opened again is restored and both reads succeed. The store is compared before
+/// and after by the digest of its file and of its write-ahead log, and by every row of every table:
+/// a failed read, a release or a reopen that wrote to the store or changed a stored byte fails
+/// those comparisons.
+#[test]
+fn a_read_refused_after_the_restore_by_another_holder_leaves_the_store_untouched_and_a_later_open_reads() {
+    use crate::memory_pool::PressureLevel;
+    const GIB: u64 = 1 << 30;
+    fn verdict(registry: &SolveJobRegistry, handle: &str) -> Result<Value, String> {
+        crate::native_verdict::reserve(registry, &body(&json!({"jobId": handle})), &headers(Some(INGRESS_ARGS_JSON_V1)))
+            .and_then(|(raw, lease)| crate::native_verdict::run(registry.clone(), raw, lease))
+            .map(|text| serde_json::from_str(&text).unwrap())
+            .map_err(|error| serde_json::to_string(&error).unwrap())
+    }
+    fn summary(registry: &SolveJobRegistry, handle: &str, findings: &Value) -> Result<u64, String> {
+        let args = json!({"jobId": handle, "modelJson": "null", "standing": {"eligible": false, "findings": findings, "withoutModel": true}});
+        crate::result_summary::reserve(registry, &body(&args), &headers(Some(INGRESS_ARGS_JSON_V1)))
+            .and_then(|(raw, lease)| crate::result_summary::run(registry.clone(), raw, lease))
+            .map(|bytes| {
+                let length = u64::from_le_bytes(bytes[8..16].try_into().unwrap()) as usize;
+                serde_json::from_slice::<Value>(&bytes[16..16 + length]).unwrap()["row_count"].as_u64().unwrap()
+            })
+            .map_err(|error| serde_json::to_string(&error).unwrap())
+    }
+    let host = ScriptedHost::with(Some(256 * GIB), Some(1024 * GIB), PressureLevel::Normal);
+    let (registry, gate) = gated(&host);
+    registry.configure_pool(192 * GIB, 64 * GIB, false).unwrap();
+    let dir = scratch("reopen-read-refused");
+    let path = dir.join("store.sqlite");
+    let (case, _recording) = stored_case(&registry, &gate, &path);
+    let project_id = case.model()["project"]["id"].as_str().unwrap().to_string();
+    let wal = dir.join("store.sqlite-wal");
+    let store = || (file_digest(&path), std::fs::read(&wal).ok().filter(|log| !log.is_empty()).map(|log| hex(&sha256_in_place(&log))), store_content(&path));
+    let before = store();
+    assert!(before.2.iter().any(|(name, rows)| name == "rows of local_projects" && rows.contains(&project_id)), "the project and its run are stored");
+
+    // The open restores the run, and the window's first read succeeds.
+    let opened = native_open(&registry, &path, Some(&project_id)).unwrap();
+    assert_eq!(opened["stored_run"]["state"], "restored", "{}", opened["stored_run"]);
+    let handle = opened["stored_run"]["handle"].as_str().unwrap().to_string();
+    let dispatch = verdict(&registry, &handle).unwrap();
+    let findings = dispatch["standing"]["findings"].clone();
+    // Another holder takes what the pool has left: the summary read is refused by the pool, and so
+    // would the verdict be, had it come after.
+    registry.configure_pool(4 * GIB, 4 * GIB, false).unwrap();
+    let other = registry.acquire_result_parse(4 * GIB - registry.pool().reserved_total() - 1024).unwrap();
+    let refused = summary(&registry, &handle, &findings).unwrap_err();
+    assert!(refused.contains("\"code\":\"RESOURCE_UNAVAILABLE\"") && refused.contains("pool_exhausted"), "{refused}");
+    let refused = verdict(&registry, &handle).unwrap_err();
+    assert!(refused.contains("\"code\":\"RESOURCE_UNAVAILABLE\""), "{refused}");
+    // The window releases the handle: nothing of the run stays held.
+    assert!(registry.dispose_result(&handle).unwrap().released);
+    assert!(registry.held_result(&handle).is_err(), "the run is no longer held");
+    assert_eq!(registry.pool().reserved_total(), other.bytes(), "only the other holder's lease remains");
+    assert!(store() == before, "the refused read and the release leave the store as it was");
+
+    // The other holder lets go; the same project opened again reads normally.
+    drop(other);
+    registry.configure_pool(192 * GIB, 64 * GIB, false).unwrap();
+    let again = native_open(&registry, &path, Some(&project_id)).unwrap();
+    assert_eq!(again["stored_run"]["state"], "restored", "{}", again["stored_run"]);
+    let handle = again["stored_run"]["handle"].as_str().unwrap().to_string();
+    let dispatch = verdict(&registry, &handle).unwrap();
+    assert!(summary(&registry, &handle, &dispatch["standing"]["findings"]).unwrap() > 0, "the summary reads the stored rows");
+    registry.dispose_all_results();
+    assert!(store() == before, "the later open leaves the store as it was");
+    std::fs::remove_dir_all(&dir).unwrap();
+    assert_eq!(registry.pool().reserved_total(), 0, "every lease ended");
+}
+
 /// A saved run whose record does not bind its result's rules at a revision this version reads
 /// is not restored under the installed table: the project opens with its model editable and the
 /// run refused by name, telling the person to solve the model again, with nothing held and no
