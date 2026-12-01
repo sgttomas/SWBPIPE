@@ -146,6 +146,13 @@ code_paths:
 - apps/desktop/src/features/workspace/projectSaveWhileSolving.session.test.tsx
 - apps/desktop/src/features/workspace/storedRunReplacePrompt.session.test.tsx
 - apps/desktop/src/test/storedRunGuardSession.tsx
+# A stored run that cannot be read when its project is opened (REQ-028, STORED-RESULT-READ-FAILED): the
+# window's tests, and the native custody tests whose two read-refused cases compare the store's bytes
+# (`a_read_refused_after_the_restore_by_another_holder_…` and `a_run_whose_read_failed_at_open_…`); the
+# custody file is DEL-07-07's and DEL-07-05's, and is listed here for those two.
+- apps/desktop/src/features/workspace/storedRunReadFailed.session.test.tsx
+- apps/desktop/src/features/workspace/storedRunReadFailed.replace.session.test.tsx
+- apps/desktop/src-tauri/src/stored_custody_tests.rs
 - apps/desktop/e2e/b3b-project-persistence.spec.ts
 checks:
 - tests/test_persistence_schema.py
@@ -179,5 +186,8 @@ checks:
 - apps/desktop/src/features/workspace/heldStoredRun.session.test.tsx
 - apps/desktop/src/features/workspace/projectSaveWhileSolving.session.test.tsx
 - apps/desktop/src/features/workspace/storedRunReplacePrompt.session.test.tsx
+- apps/desktop/src/features/workspace/storedRunReadFailed.session.test.tsx
+- apps/desktop/src/features/workspace/storedRunReadFailed.replace.session.test.tsx
+- apps/desktop/src-tauri/src/stored_custody_tests.rs
 - apps/desktop/e2e/b3b-project-persistence.spec.ts
 - apps/desktop/native-smoke/evidence-journeys.mjs
