@@ -108,6 +108,7 @@ checks:
 - tools/software_workflow/test_hosted_ci_workflows.py
 - tools/software_workflow/test_repository_checks.py
 - tools/software_workflow/test_headless_readers_step.py
+- tools/software_workflow/test_dist_specs_job.py
 - tools/software_workflow/test_documentation_ci.py
 - tools/software_workflow/test_nightly_report.py
 - tools/software_workflow/test_crate_check.py

@@ -709,7 +709,8 @@ jobs:
 - `Full suite of main`: the product workflow, `piping-desktop-e2e.yml`. Its
   events have no candidate base, so the planner gives them full coverage
   (`hosted_ci.FULL_COVERAGE_EVENTS`); it never computes a diff range from them
-  and never falls back to `HEAD^1`. That is the broad browser matrix, the core
+  and never falls back to `HEAD^1`. That is the broad browser matrix, the
+  production-dist browser specs (below), the core
   browser journey with every spec group, both desktop behaviour shards with the
   native-smoke tooling's node tests, the desktop Rust tests, all three numerical
   Cargo shards with the headless artifact readers, and all four Python shards,
@@ -724,6 +725,20 @@ jobs:
 
 The product workflow's aggregate requires the broad browser matrix to have
 succeeded on these events, so a skipped matrix cannot leave the suite green.
+
+The production-dist job, `Production-dist browser specs (built application)`,
+runs on the same events and is required in the same way. After the setup action
+has built the engines and `npm run build:desktop` has built the application, it
+runs Playwright with `apps/desktop/playwright.dist.config.ts` against the built
+application served by `vite preview`, for four specs: `report-package-dist`,
+`toolkit-batch-dist`, `wasm-engine-dist` and `result-compatibility-dist`.
+Playwright stops a run that finds no test at all, but not one in which a single
+named file matches none, so a check in the same step reads Playwright's JSON
+report and fails the job unless each of the four files contributed tests that
+ran and passed, none skipped, and no other file ran. The fifth spec,
+`ui-foundation-dist`, is not run: 23 of its 49 tests were left behind by
+interface changes of 21 November 2026 and are being repaired, so a green run
+does not cover it.
 The run does not reuse or record verified results.
 
 Every scheduled run runs every job, whatever ran before; a dispatch does the
@@ -804,5 +819,5 @@ before merging anything else. The PR that repairs it may merge. Agent 0 acts on
 a failed run it sees itself and does not wait for the issue.
 
 The product, desktop behaviour, desktop Rust and browser-matrix jobs have a
-90-minute limit. The limit is an execution allowance, not a performance
-bound.
+90-minute limit, and the production-dist job a 45-minute one. The limit is an
+execution allowance, not a performance bound.
