@@ -39,6 +39,22 @@ Usage (the committed files are produced with every pressurised case named):
 `--pressure-elongation {absent,all,none}` (default: $SWBPIPE_PRESSURE_ELONGATION, else absent) sets
 `model_settings.pressure_elongation` in the model document through the shared
 `tools/validation/pressure_elongation.py` (DEL-04-07).
+
+The specified system with its pending rows (spec §6, §8.1, §8.2), beside the committed fixture and never committed:
+
+    python3 fixtures/reference_system/generate_reference_system.py --full-system <path> --pressure-elongation all
+
+writes one model document to <path> and nothing else. It is the fixture with the pending rows the specification states
+in full added: the friction support RS-FR1 and the gap RS-G1, RS-FR1V as the one-way rest §6 gives it, the wind case
+RS-WIN, the static seismic cases RS-EQX, RS-EQY and RS-EQZ, and the combinations RS-dWIN, RS-dEQX, RS-dEQY, RS-dEQZ,
+RS-EQ-SRSS, RS-EQ-ABS, RS-OCC-SRSS and RS-OCC-ABS. It holds no spring preload (the preload law of DEL-04-11 REQ-014 is
+not on main: the two variable springs act from zero load), no hanger sizing request, no modal or spectrum request, no
+snubber and no RS-EXP difference basis (§10). W of each added case is the captured W of RS-SUS, whose weight request
+differs from theirs only in the case's identity (the same gravity, members and model inputs): each primitive's
+identity and its recorded request provenance are those of its own case, and its payload and mass evidence are the
+capture's unchanged. The solve's own lineage check of applied self-weight (`self_weight.rs`, which regenerates each
+primitive for its case and refuses a stale or modified one as SELF_WEIGHT_*) is what shows each to be fresh W of its
+case; `tests/test_reference_system_full.py` asserts that no such finding is published.
 """
 from __future__ import annotations
 
@@ -277,6 +293,52 @@ COMBINATIONS = [
     ("RS-EXP", "RS-EXP expansion: RS-OPE-REF - RS-SUS, the difference of two solved states on the 20 degC modulus",
      "RS-OPE-REF", "RS-SUS"),
     ("RS-dSAM", "RS-dSAM anchor movement term: RS-SAM - RS-SUS", "RS-SAM", "RS-SUS"),
+]
+
+# -- the specified system with its pending rows (--full-system; never committed) ---------------------------------------
+# spec §6: RS-FR1V in its specified form (a one-way rest), the friction support RS-FR1 that takes its normal reaction
+# from it, and the gap stop RS-G1. The specification names no labels for these three; these are the generator's.
+FULL_SUPPORT_LABELS = {"RS-FR1V": "Resting support FR1V (one-way)", "RS-FR1": "Friction FR1", "RS-G1": "Gap stop G1"}
+FULL_NONLINEAR = {
+    "RS-FR1V": {"behavior": "one_way", "dof": "UZ", "initial_state": "active", "active_when": "positive_reaction"},
+    "RS-FR1": {"behavior": "friction", "dof": "UX", "initial_state": "sticking",
+               "friction_coefficient": {"value": 0.30, "unit": "none"},
+               "normal_reaction_source": {"support_ref": "support:RS-FR1V", "dof": "UZ"}},
+    "RS-G1": {"behavior": "gap", "dof": "UX", "initial_state": "inactive", "closes_when": "positive_displacement",
+              "gap": {"value": 5.0, "unit": "mm"}},
+}
+# (support the added one follows in §6's table order, added support): the snubber RS-SN1 stays out (§6, §10).
+FULL_SUPPORT_INSERTS = [("RS-FR1V", "RS-FR1"), ("RS-CE1", "RS-G1")]
+# spec §8.1: the occasional cases, each W + P on the installed state; wind over the exposed members RS-P070 ... RS-P200
+# except the replaced span (§3.2's order), and one positive seismic factor on its own axis at the stated gravity.
+WIND_EXPOSED = ["RS-P070", "RS-P080", "RS-P085", "RS-P090", "RS-P100", "RS-P110", "RS-P120", "RS-P130", "RS-P140",
+                "RS-P150", "RS-P160", "RS-P170", "RS-P190", "RS-P200"]
+WIND = {"pressure_kPa": "0.9", "shape_factor": "0.7", "direction": "global_x"}
+SEISMIC_GRAVITY = "9.80665"  # m/s^2, a positive magnitude (§2, §8.1)
+SEISMIC_FACTORS = {"RS-EQX": ("g_factor_x", "0.30"), "RS-EQY": ("g_factor_y", "0.30"), "RS-EQZ": ("g_factor_z", "0.20")}
+FULL_CASES = [
+    ("RS-WIN", "RS-WIN wind: W + P + wind 0.9 kPa, shape factor 0.7, global_x", INSTALLED, None),
+    ("RS-EQX", "RS-EQX static seismic X: W + P + seismic, g_factor_x 0.30", INSTALLED, None),
+    ("RS-EQY", "RS-EQY static seismic Y: W + P + seismic, g_factor_y 0.30", INSTALLED, None),
+    ("RS-EQZ", "RS-EQZ static seismic Z: W + P + seismic, g_factor_z 0.20", INSTALLED, None),
+]
+# The case whose captured W each added case takes (the same weight request but for the case's identity, spec §8.1).
+FULL_WEIGHT_SOURCE = "RS-SUS"
+# spec §8.2: (tag, label, basis, operands). A subtraction's operands are (minuend, subtrahend); a term's ("load_case" or
+# "combination", tag), each at factor 1.
+FULL_COMBINATIONS = [
+    ("RS-dWIN", "RS-dWIN wind term: RS-WIN - RS-SUS", "result_state_subtraction", ("RS-WIN", "RS-SUS")),
+    ("RS-dEQX", "RS-dEQX seismic term X: RS-EQX - RS-SUS", "result_state_subtraction", ("RS-EQX", "RS-SUS")),
+    ("RS-dEQY", "RS-dEQY seismic term Y: RS-EQY - RS-SUS", "result_state_subtraction", ("RS-EQY", "RS-SUS")),
+    ("RS-dEQZ", "RS-dEQZ seismic term Z: RS-EQZ - RS-SUS", "result_state_subtraction", ("RS-EQZ", "RS-SUS")),
+    ("RS-EQ-SRSS", "RS-EQ-SRSS directional SRSS of RS-dEQX, RS-dEQY and RS-dEQZ", "srss",
+     [("combination", "RS-dEQX"), ("combination", "RS-dEQY"), ("combination", "RS-dEQZ")]),
+    ("RS-EQ-ABS", "RS-EQ-ABS directional absolute sum of RS-dEQX, RS-dEQY and RS-dEQZ", "absolute_sum",
+     [("combination", "RS-dEQX"), ("combination", "RS-dEQY"), ("combination", "RS-dEQZ")]),
+    ("RS-OCC-SRSS", "RS-OCC-SRSS sustained plus seismic: RS-SUS + RS-EQ-SRSS", "mechanics",
+     [("load_case", "RS-SUS"), ("combination", "RS-EQ-SRSS")]),
+    ("RS-OCC-ABS", "RS-OCC-ABS sustained plus seismic: RS-SUS + RS-EQ-ABS", "mechanics",
+     [("load_case", "RS-SUS"), ("combination", "RS-EQ-ABS")]),
 ]
 
 # -- §10 pending-family ledger (family text, state, what it waits for, expected until then), as in the spec ---------
@@ -871,6 +933,84 @@ def model_document():
     return model
 
 
+def relabelled_weight(captured, source, case, label):
+    """The captured W of case `source` as W of `case`: each primitive's identity and its recorded request provenance
+    name `case`; its payload and mass evidence are the capture's unchanged (the weight requests differ only in the case,
+    spec §8.1). The solve's lineage check of applied self-weight judges each one fresh for its case or refuses it."""
+    old_prefix = f"load:self-weight:{len('load:' + source)}:load:{source}:"
+    new_prefix = f"load:self-weight:{len('load:' + case)}:load:{case}:"
+    old_request, new_request = f"; W of {source}: ", f"; W of {case}: "
+
+    def swap(value):
+        if isinstance(value, str):
+            return value.replace(old_prefix, new_prefix).replace(old_request, new_request)
+        if isinstance(value, dict):
+            return {key: swap(item) for key, item in value.items()}
+        if isinstance(value, list):
+            return [swap(item) for item in value]
+        return value
+
+    primitives = swap(captured["primitive_loads"])
+    if f"load:{source}" in json.dumps(primitives) or old_request in json.dumps(primitives):
+        raise SystemExit(f"W of {case}: the relabelled primitives still name {source}")
+    record = dict(captured["case_record"])
+    record.update({"id": f"load:{case}", "label": label,
+                   "provenance": f"{PROVENANCE}; W of {case}: self-weight of every member except {REPLACED_SPAN}, "
+                                 "component weights at their centres of gravity (spec §8.1)"})
+    return {"case_record": record, "primitive_loads": primitives}
+
+
+def equivalent_static(case):
+    if case == "RS-WIN":
+        return {"wind": {"pressure": q(num(WIND["pressure_kPa"]), "kPa"), "shape_factor": q(num(WIND["shape_factor"]), "1"),
+                         "direction": WIND["direction"], "exposed_pipe_refs": [f"pipe:{p}" for p in WIND_EXPOSED]},
+                "provenance": PROVENANCE}
+    factor, value = SEISMIC_FACTORS[case]
+    return {"seismic": {"gravity_acceleration": q(num(SEISMIC_GRAVITY), "m/s^2"), factor: q(num(value), "1")},
+            "provenance": PROVENANCE}
+
+
+def full_system_document(elongation=PE.DEFAULT):
+    """The specified system with its pending rows (spec §6, §8.1, §8.2), as the module docstring states it."""
+    model = model_document()
+    supports_by_id = {row["id"]: row for row in model["supports"]}
+    fr1v = supports_by_id["support:RS-FR1V"]
+    fr1v.update({"label": FULL_SUPPORT_LABELS["RS-FR1V"], "family": "nonlinear", "restraints": [],
+                 "nonlinear": dict(FULL_NONLINEAR["RS-FR1V"])})
+    node_of = {tag: node for tag, node, *_ in SUPPORTS}
+    node_of.update({"RS-FR1": "RS-060", "RS-G1": "RS-120"})
+    for after, tag in FULL_SUPPORT_INSERTS:
+        record = {"id": f"support:{tag}", "label": FULL_SUPPORT_LABELS[tag], "node": f"node:{node_of[tag]}",
+                  "family": "nonlinear", "restraints": [], "nonlinear": json.loads(json.dumps(FULL_NONLINEAR[tag])),
+                  "provenance": PROVENANCE}
+        at = next(i for i, row in enumerate(model["supports"]) if row["id"] == f"support:{after}") + 1
+        model["supports"].insert(at, record)
+    captured = read_capture(base_model())
+    for case, label, element_basis, motion in FULL_CASES:
+        weight = relabelled_weight(captured[f"load:{FULL_WEIGHT_SOURCE}"], FULL_WEIGHT_SOURCE, case, label)
+        record = load_case(case, label, element_basis, motion, weight)
+        record["equivalent_static"] = equivalent_static(case)
+        model["load_cases"].append(record)
+    for case in model["load_cases"]:
+        states = case["analysis_state"]["support_states"]
+        for after, tag in FULL_SUPPORT_INSERTS:
+            at = next(i for i, s in enumerate(states) if s["support_ref"] == f"support:{after}") + 1
+            states.insert(at, {"support_ref": f"support:{tag}", "participation": {"kind": "active_model_device"}})
+    for tag, label, basis, operands in FULL_COMBINATIONS:
+        row = {"id": f"combination:{tag}", "label": label, "basis": basis}
+        if basis == "result_state_subtraction":
+            row.update({"minuend_id": f"load:{operands[0]}", "subtrahend_id": f"load:{operands[1]}"})
+        else:
+            row["terms"] = [{kind: f"{'load' if kind == 'load_case' else 'combination'}:{ref}", "factor": 1.0}
+                            for kind, ref in operands]
+        row["provenance"] = PROVENANCE
+        model["combinations"].append(row)
+    model["project"]["description"] = ("Invented reference system for exit criterion 1 (DEL-09-01), the specified "
+                                       "system with its pending rows, generated beside the fixture and not committed; "
+                                       "the springs act from zero load; a test object, not a design")
+    return PE.apply(model, elongation)
+
+
 # -- authoring.json ---------------------------------------------------------------------------------------------------
 PERSON_FIELDS = {
     "bend": {"modifiers.flexibility_factor_user_value", "modifiers.sif_in_plane_user_value",
@@ -1008,10 +1148,18 @@ def main(argv=None):
     parser.add_argument("--check", action="store_true", help="compare with the committed files; write nothing")
     parser.add_argument("--capture-self-weight", type=Path, metavar="GLUE_DIR",
                         help="refresh the self-weight capture from the product engine, then write")
+    parser.add_argument("--full-system", type=Path, metavar="PATH",
+                        help="write the specified system with its pending rows to PATH, and nothing else")
     PE.add_argument(parser)
     args = parser.parse_args(argv)
     if args.capture_self_weight and args.check:
         parser.error("--capture-self-weight writes; it cannot be combined with --check")
+    if args.full_system:
+        if args.check or args.capture_self_weight:
+            parser.error("--full-system writes one document only; it cannot be combined with --check or a capture")
+        args.full_system.write_text(dumps(full_system_document(PE.resolve_mode(args.pressure_elongation))),
+                                    encoding="utf-8")
+        return 0
     if args.capture_self_weight:
         capture_self_weight(args.capture_self_weight)
     outputs = generate(PE.resolve_mode(args.pressure_elongation))
