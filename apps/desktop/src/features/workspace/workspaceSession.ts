@@ -1705,11 +1705,11 @@ export function useWorkspaceSession() {
     return generation !== null && solveRunGate.current.isCurrent(generation);
   }
 
-  /** The store's stored-run refusals (DEL-02-05 REQ-028), read at the start of the error's text as the Replace
-   * prompt's routing reads the store's codes. Each is returned by the command from inside its write transaction,
-   * after the base check passed under the store's write lock, and the transaction is rolled back: nothing was
-   * written and the base the write carried is still the stored revision. */
-  const storedRunRefusal = (error: unknown) => /^(?:Error: )?(STORED-RUN-NOT-REPLACED|STORED-RUN-NOT-HELD|STORED-RESULT-TOO-LARGE): /.test(String(error));
+  /** The store's stored-run refusals of a save (DEL-02-05 REQ-028), read at the start of the error's text as the
+   * Replace prompt's routing reads the store's codes. Each is returned by the command from inside its write
+   * transaction, after the base check passed under the store's write lock, and the transaction is rolled back:
+   * nothing was written and the base the write carried is still the stored revision. */
+  const storedRunRefusal = (error: unknown) => /^(?:Error: )?(STORED-RUN-NOT-REPLACED|STORED-RUN-NOT-HELD): /.test(String(error));
 
   /** Puts back the base that a write retired where the write is known to have written nothing: it was never
    * sent (`sent` 0), or its first dispatch, which carried that base, came back as one of the store's stored-run
