@@ -16,7 +16,7 @@ const MODES: [LinearSolveMode; 2] = [LinearSolveMode::DenseScrutiny, LinearSolve
 const MU: f64 = 0.3;
 /// A regression pin for this model, relative to the capacity mu*N: before the
 /// repair the model missed by 3.2e-2 (sparse) and 8.4e-2 (dense), after it by
-/// under 1e-6 on this host. It is not the law's tolerance, which DEL-04-04 states.
+/// under 1e-6 on this host. It is not a tolerance of the friction law.
 const BOUND: f64 = 1.0e-4;
 
 fn pipe(od: f64, wall: f64) -> FrameSection {

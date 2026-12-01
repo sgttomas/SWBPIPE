@@ -14,7 +14,7 @@
 //! from the rest. Loads at C: 1 MN down (−Y) and 0.5 MN along +X, so the shoe
 //! slides. The bound, 1e-4 of μN, is a regression pin for this model: before
 //! the repair it missed by 1.8e-1 (dense), after it by under 1e-6 on this
-//! host. It is not the law's tolerance, which DEL-04-04 states.
+//! host. It is not a tolerance of the friction law.
 
 use open_pipe_stress_product_physics::{run_linear_static_preview_value_with_mode, PreviewSolverMode};
 use serde_json::{json, Value};

@@ -1746,7 +1746,7 @@ fn solve_iteration_with_sliding_friction_evidence(
         // The influence of a unit friction force on each source reaction is
         // taken from that unit load alone, on the same restrained set with
         // zero prescribed values (as confirmation Stage A forms its gain): the
-        // pass's system is linear, so this is R_unit - R_base in exact
+        // pass's system is linear, so this is R(case + unit) - R(case) in exact
         // arithmetic without the cancellation of two load-sized reactions.
         let unit_boundary = BoundaryState {
             dofs: boundary.dofs.clone(),

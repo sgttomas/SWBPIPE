@@ -1586,12 +1586,24 @@ fn kd5_derived_force(
 /// iterate and boundary with the base solve and the unit-load-alone solve on
 /// the binary64 path (`solve_linearized_system_evidence`, pinned above), and
 /// the loop's force must equal it bit for bit. Precondition (the paths
-/// differ): the base solve through `solve_assembled_with_formation_check`
-/// gives different displacement bits and a different derived force, so the
-/// assertion shows the base solve stays on the binary64 path. The unit load
-/// alone at zero prescribed values gives the same bits on both paths on this
-/// model, so this test does not show where the unit solve runs; that is held
-/// by the source scan `kd5_nonlinear_sources_name_no_formation_check_entry_point`.
+/// differ): the base solve through `solve_assembled_with_formation_check`,
+/// with the binary64 unit solve, gives different displacement bits and a
+/// different derived force, so the assertion shows the base solve stays on
+/// the binary64 path. It shows nothing about the unit solve: on this straight
+/// bar the tangent DOF is axial and the normal's source is in bending, so the
+/// unit load's reaction at the source is exactly zero on both paths and in
+/// both modes, and the unit solve's path cannot reach the derived force. (The
+/// unit solve's source reaction and the derived force have the same bits on
+/// both paths in all four combinations; its displacement bits match in the
+/// dense comparisons and differ in the sparse ones only because the checked
+/// solve below runs in DenseScrutiny.) The unit solve is held by the source
+/// scans instead, which are lexical, over the present non-test modules of
+/// this crate and of product_physics, for the named entry points:
+/// `kd5_nonlinear_sources_name_no_formation_check_entry_point` (the
+/// formation-checked entry and its plumbing),
+/// `k2b_force_scaled_entries_are_reached_by_neither_the_loop_nor_the_product`
+/// and `structural_adapter::skew_tests::the_loop_never_carries_a_basis` (its
+/// two sibling entries).
 #[test]
 fn kd5_nonlinear_loop_derived_friction_solves_reach_no_formation_check() {
     const TANGENT: usize = 6;
@@ -1644,10 +1656,9 @@ fn kd5_nonlinear_loop_derived_friction_solves_reach_no_formation_check() {
                 let base = legacy(&input.force, &boundary);
                 let unit = legacy(&unit_force, &unit_boundary);
                 let expected = kd5_derived_force(previous, &base.reactions, &unit.reactions);
-                // Precondition: the formation-checked typed entry gives a
-                // different derived force. The unit load alone at zero
-                // prescribed values can give the same bits on both paths, so
-                // the base solve is routed through the check as well.
+                // Precondition: the base solve through the formation-checked
+                // typed entry, with the binary64 unit solve, gives a different
+                // derived force.
                 let free: Vec<usize> = (0..unit_force.len())
                     .filter(|d| !boundary.dofs.contains(d))
                     .collect();
@@ -1679,17 +1690,13 @@ fn kd5_nonlinear_loop_derived_friction_solves_reach_no_formation_check() {
                     (solved.displacements, reactions)
                 };
                 let (checked_base, checked_base_reactions) = checked(&input.force, &boundary);
-                let (_, checked_unit_reactions) = checked(&unit_force, &unit_boundary);
                 assert_ne!(
                     bits(&checked_base),
                     bits(&base.displacements),
                     "{ctx}: precondition, the base solve paths differ"
                 );
-                let through_check = kd5_derived_force(
-                    previous,
-                    &checked_base_reactions,
-                    &checked_unit_reactions,
-                );
+                let through_check =
+                    kd5_derived_force(previous, &checked_base_reactions, &unit.reactions);
                 assert_ne!(
                     through_check.to_bits(),
                     expected.to_bits(),
