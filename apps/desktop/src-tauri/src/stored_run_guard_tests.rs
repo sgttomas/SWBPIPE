@@ -464,3 +464,83 @@ fn either_run_column_written_empty_over_a_stored_one_is_held_to_the_rule() {
     let saved = raw(&store, &model(), Value::Null, record_of("run:stored"), Some(BASE), None).expect("nothing is replaced with nothing");
     assert_eq!(saved.stored_run_name, name(&store));
 }
+
+/// DEL-02-05 REQ-028 with the window's re-send (`invokeWithIngress`): the only
+/// refusal the window re-sends is the pool's typed `headroom_insufficient`, and
+/// in each project write command it is made at admission, before the command
+/// reads its arguments or calls its store. Under 1024 bytes of host headroom
+/// each of the four entry points (the create, the plain save with or without
+/// the kept proposal, the native save and the restored save) is refused that
+/// way, its store closure is never called and the store's file is unchanged; so
+/// a request the window retires between re-sends wrote nothing. With headroom,
+/// the plain create reaches its store (the probe is live).
+#[test]
+fn a_headroom_refusal_of_a_project_write_never_reaches_the_store() {
+    use crate::command_ingress::test_support::{headers, registry};
+    use crate::command_ingress::{CommandError, INGRESS_ARGS_JSON_V1};
+    use crate::memory_pool::test_host::{ScriptedHost, GIB};
+    use crate::memory_pool::{PressureLevel, ResourceRefusal};
+    use crate::solve_jobs::SolveJobError;
+    use std::cell::Cell;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::Arc;
+    let store = scratch("headroom");
+    seed(&store, &model(), "run:stored");
+    let before = snapshot(&store);
+    let host = ScriptedHost::with(Some(16 * GIB), Some(1024), PressureLevel::Normal);
+    let pool = registry(host.clone());
+    let headers = headers(Some(INGRESS_ARGS_JSON_V1));
+    let body = |args: Value| tauri::ipc::InvokeBody::Raw(serde_json::to_vec(&args).unwrap());
+    let headroom = |label: &str, error: &SolveJobError| {
+        assert!(matches!(error, SolveJobError::ResourceUnavailable { refusal: ResourceRefusal::HeadroomInsufficient { .. }, .. }), "{label}: {error:?}");
+        // What the window reads and re-sends (nativeIngress.ts): the typed code and the refusal's kind.
+        let sent = serde_json::to_value(error).unwrap();
+        assert_eq!((&sent["code"], &sent["refusal"]["kind"]), (&json!("RESOURCE_UNAVAILABLE"), &json!("headroom_insufficient")), "{label}");
+    };
+    let plain = |label: &str, error: CommandError| match error {
+        CommandError::Ingress(error) => headroom(label, &error),
+        other => panic!("{label}: not a typed refusal: {other:?}"),
+    };
+    let create_args = json!({"model": model(), "confirmedRevision": null});
+    let save_args = |keep: bool| json!({"request": {
+        "project_id": ID, "project_name": "Invented guard", "model": edited(), "mechanics_result": null, "analysis_run": null,
+        "model_hash": crate::computed_model_hash(&edited(), ID), "project_envelope_hash": {"value": BASE}, "expected_base": BASE,
+        "confirmed_revision": null, "keep_stored_proposal": keep
+    }});
+    // The plain create and save (in place, and keeping the stored proposal).
+    let called = Cell::new(false);
+    let reached = || { called.set(true); Ok(store.clone()) };
+    plain("create", crate::create_local_project_ingress(&pool, &body(create_args.clone()), &headers, reached).map(|_| ()).unwrap_err());
+    for keep in [false, true] {
+        let reached = || { called.set(true); Ok(store.clone()) };
+        plain("save", crate::save_local_project_ingress(&pool, &body(save_args(keep)), &headers, reached).map(|_| ()).unwrap_err());
+    }
+    assert!(!called.get(), "no plain write called its store");
+    // The native save of a fresh solve and the restored save.
+    let native_args = json!({"jobId": "job:invented", "mode": "save", "projectId": ID, "projectName": "Invented guard", "model": edited(), "expectedBase": BASE});
+    for (label, restored) in [("native save", false), ("restored save", true)] {
+        let flag = Arc::new(AtomicBool::new(false));
+        let (flag_in, path) = (flag.clone(), store.clone());
+        let reached = move || { flag_in.store(true, Ordering::SeqCst); Ok(path) };
+        let outcome = tauri::async_runtime::block_on(async {
+            if restored {
+                crate::stored_save::save_project(&pool, reached, &body(native_args.clone()), &headers).await
+            } else {
+                crate::native_persistence::save_project(&pool, reached, &body(native_args.clone()), &headers).await
+            }
+        });
+        match outcome.map(|_| ()).unwrap_err() {
+            CommandError::Ingress(error) => headroom(label, &error),
+            other => panic!("{label}: not a typed refusal: {other:?}"),
+        }
+        assert!(!flag.load(Ordering::SeqCst), "{label}: its store was not called");
+    }
+    assert_eq!(snapshot(&store), before, "nothing was written");
+    // With headroom, the same create reaches its store (the probe is live) and is refused there by the store.
+    host.set(|script| script.headroom_bytes = Some(64 * GIB));
+    let called = Cell::new(false);
+    let reached = || { called.set(true); Ok(store.clone()) };
+    let _ = crate::create_local_project_ingress(&pool, &body(create_args), &headers, reached);
+    assert!(called.get(), "with headroom the create reaches its store");
+    assert_eq!(snapshot(&store), before);
+}

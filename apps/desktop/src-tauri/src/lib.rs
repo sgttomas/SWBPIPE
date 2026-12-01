@@ -3613,10 +3613,22 @@ fn create_local_project(
     invoke: tauri::ipc::Request<'_>,
     registry: tauri::State<'_, SolveJobRegistry>,
 ) -> Result<tauri::ipc::Response, CommandError> {
-    let (mut args, lease) = command_ingress::admit(&registry, &invoke, "create_local_project", ArgsDecoding::Moved)?;
+    create_local_project_ingress(&registry, invoke.body(), invoke.headers(), || app_store_path(&app))
+}
+
+/// `create_local_project` on a body and headers (testable without Tauri). The
+/// admission comes first: a refusal there (the only typed refusal the window
+/// re-sends) returns before the arguments exist and before `store` is called.
+fn create_local_project_ingress(
+    registry: &SolveJobRegistry,
+    body: &tauri::ipc::InvokeBody,
+    headers: &tauri::http::HeaderMap,
+    store: impl FnOnce() -> Result<PathBuf, String>,
+) -> Result<tauri::ipc::Response, CommandError> {
+    let (mut args, lease) = command_ingress::admit_body(registry, body, headers, "create_local_project", ArgsDecoding::Moved)?;
     // The stored-run rule's comparison of the stored model runs under the command's own admission.
-    let memory = stored_read::PoolReadMemory::new(&registry, &lease);
-    respond(create_local_project_args(&mut args, || app_store_path(&app), &memory))
+    let memory = stored_read::PoolReadMemory::new(registry, &lease);
+    respond(create_local_project_args(&mut args, store, &memory))
 }
 
 /// `{model, editorIntents?, proposal?, selectedReviewTarget?, mechanicsResult?,
@@ -3814,10 +3826,21 @@ fn save_local_project(
     invoke: tauri::ipc::Request<'_>,
     registry: tauri::State<'_, SolveJobRegistry>,
 ) -> Result<tauri::ipc::Response, CommandError> {
-    let (mut args, lease) = command_ingress::admit(&registry, &invoke, "save_local_project", ArgsDecoding::Moved)?;
+    save_local_project_ingress(&registry, invoke.body(), invoke.headers(), || app_store_path(&app))
+}
+
+/// `save_local_project` on a body and headers (testable without Tauri), as
+/// [`create_local_project_ingress`]: the admission first, then the store.
+fn save_local_project_ingress(
+    registry: &SolveJobRegistry,
+    body: &tauri::ipc::InvokeBody,
+    headers: &tauri::http::HeaderMap,
+    store: impl FnOnce() -> Result<PathBuf, String>,
+) -> Result<tauri::ipc::Response, CommandError> {
+    let (mut args, lease) = command_ingress::admit_body(registry, body, headers, "save_local_project", ArgsDecoding::Moved)?;
     // Issue 519: a stored proposal the save keeps is read under the command's own admission.
-    let memory = stored_read::PoolReadMemory::new(&registry, &lease);
-    respond(save_local_project_args_within(&mut args, || app_store_path(&app), &memory))
+    let memory = stored_read::PoolReadMemory::new(registry, &lease);
+    respond(save_local_project_args_within(&mut args, store, &memory))
 }
 
 /// `{request}` (snake_case fields, see `SaveLocalProjectRequest`).
