@@ -299,7 +299,7 @@ fn group_shares_are_published_and_judged_against_the_node_total() {
         assert_published(&envelope, "two stops");
         assert_eq!(findings, [("case:c".to_string(), false, vec![])]);
         let (envelope, findings) = solve(&doc, mode, Some(|_, _, rows, _| set(rows, STATE, "support:far", 1.0)));
-        assert!(findings[0].2.contains(&Law::ActiveNotAtSeat), "{findings:?}");
+        assert_eq!(findings, [("case:c".to_string(), false, vec![Law::ActiveNotAtSeat])]);
         assert_refused(&envelope, "support:far", Law::ActiveNotAtSeat.sentence(), "two holders");
     }
 }

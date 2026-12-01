@@ -232,8 +232,9 @@ fn review_1_the_pressure_free_scale_takes_the_published_magnitudes() {
 /// support and an open gap on UY of a 0.18 m cantilever, −0.00025 N on UY beside
 /// 500 kN along X. Before PR 646 each published +0.00025 N (the shared-DOF
 /// duplicate, within the check's tolerance of 1e-9 of the case's largest force, so
-/// it published); since 646 the holder carries its own +0.00025 N and the open gap
-/// none, which my statics finds lawful, and it publishes.
+/// it published). Now the holder carries the load and the open gap none, and it
+/// publishes. By hand statics: the holder fixes the tip's UY, where the only UY load
+/// acts, so the beam takes no UY force and the holder carries the whole 0.00025 N.
 #[test]
 fn review_1_a_shared_load_within_the_tolerance_publishes() {
     let doc = document(true, [0.18, 0.0, 0.0], vec![rest("holder", "UY", "positive_reaction"), gap("open", "UY", "positive_displacement", 0.01)], &[("global_y", -2.5e-4), ("global_x", 5.0e5)]);
@@ -243,8 +244,9 @@ fn review_1_a_shared_load_within_the_tolerance_publishes() {
         let holder = value(&out, FORCE, "holder");
         assert_eq!(value(&out, STATE, "holder"), 1.0);
         assert_eq!(value(&out, STATE, "open"), 0.0);
-        assert_eq!((holder, value(&out, FORCE, "open")), (2.5e-4, 0.0));
-        assert!(holder <= 1e-9 * scale_of(&out, "N"));
+        let tolerance = 1e-9 * scale_of(&out, "N");
+        assert!((holder - 2.5e-4).abs() <= tolerance && value(&out, FORCE, "open").abs() <= tolerance, "holder {holder}, open {}", value(&out, FORCE, "open"));
+        assert!(holder <= tolerance);
     }
 }
 
