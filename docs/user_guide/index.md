@@ -728,6 +728,8 @@ Use the status vocabulary exactly:
 | `HUMAN_REVIEW_REQUIRED` | Professional use still requires competent human review. |
 | `HUMAN_APPROVED_FOR_PROJECT` | Reserved for an external human acceptance record bound to the exact reviewed hashes and scope. It is not emitted by the solver or rule-pack evaluator. |
 
+**The two solver modes.** A solve runs in the sparse interactive mode or the dense scrutiny mode. The dense mode costs much more as the model grows: on the reference rack one pass of a nonlinear solve took about 0.6 s at 100 nodes, 6 s at 200 and 68 s at 400 in the dense mode, against about 0.02, 0.07 and 0.19 s in the sparse mode (measured on one machine under other load, in single runs; each right to within a factor of about two). A model with nonlinear supports takes several passes. One whose supports share a direction and that has not settled by the twelfth pass is walked, from a repeat or at the latest from the twelfth pass, for up to four passes per nonlinear support before it is refused, which at 400 nodes comes to about 3 hours in the dense mode and about 30 s in the sparse mode. For a model of a few hundred nodes, solve in the sparse mode. A running solve can be cancelled. See [LIM-048](../RELEASE_LIMITATIONS_v1.0.md#lim-048--supports-that-share-a-degree-of-freedom-states-not-confirmed-shares-by-convention).
+
 **Nonlinear supports that share a direction.** Two or more nonlinear supports
 may act at one node in one direction, as a shoe with friction beside a guide, or
 the two gaps of a two-sided clearance. Each is solved and published on its own
@@ -755,7 +757,8 @@ friction support sticking), the arrangements the product is tested on solve:
 lines of two to six guides with or without friction, a rest with a hold-down, a
 line stop among guides, and shoes on rests. Another arrangement or another start
 may not end; it is then refused, with `NONLINEAR_SUPPORT_NONCONVERGENCE`, and is
-never published wrong. On one arrangement a gap entered closed beside a shoe entered
+never published wrong. Try another start; where the pipe may rest exactly at a stop or at the edge of a shoe's
+grip, change the load or the support's gap by a small amount and solve again. On one arrangement a gap entered closed beside a shoe entered
 sliding was refused at every load up to 2,750 N short of the stop, where the ordinary
 start settled: enter the ordinary start. Where the pipe comes to rest exactly at a stop, every start
 may be refused this way. On the one example tried (a 1 m cantilever with a spring,

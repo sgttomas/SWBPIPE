@@ -521,6 +521,58 @@ fn the_clause_may_act_first_only_once_and_before_the_cap() {
     assert!(!the_clause_may_act_first(true, 7, 12), "after the clause has acted, the next whole repeat begins the walk");
 }
 
+/// The cycle's message names what began the walk (DEL-04-04 REQ-015): a walk begun at the
+/// twelfth pass opens on that pass and says "a state repeated"; a walk begun at a repeat opens
+/// on the repeat and says "a state repeated again". No solve run ends in a cycle of a walk begun
+/// at the twelfth pass, so its message is read whole here, beside the repeat's.
+#[test]
+fn the_cycle_message_names_what_began_the_walk() {
+    let active_set = ActiveSetIteration {
+        iteration: 15,
+        states: vec![SupportStateRecord::new("g", I), SupportStateRecord::new("f", Sl)],
+        changed_supports: vec!["f".to_string()],
+        residual_norm: 1.0,
+        converged: false,
+        diagnostics: Vec::new(),
+    };
+    let cap = fallback_end_message(FallbackEnd::Cycle, FallbackBegan::Cap, 12, 15, 2, &active_set);
+    assert_eq!(cap, concat!(
+        "solver did not converge: after 12 iterations without settling it changed one support, or one group of supports that share a degree of freedom, ",
+        "per pass, and at iteration 15 a state repeated, a cycle; the iteration does not settle from this starting state; ",
+        "active-set changed supports: f; active-set states: g=inactive,f=sliding",
+    ));
+    let repeat = fallback_end_message(FallbackEnd::Cycle, FallbackBegan::Repeat, 9, 15, 2, &active_set);
+    assert_eq!(repeat, concat!(
+        "solver did not converge: after a repeated support state at iteration 9 it changed one support, or one group of supports that share a degree of freedom, ",
+        "per pass, and at iteration 15 a state repeated again, a cycle; the iteration does not settle from this starting state; ",
+        "active-set changed supports: f; active-set states: g=inactive,f=sliding",
+    ));
+    // The two differ only in the opening and in "again".
+    assert_eq!(
+        cap.replacen("after 12 iterations without settling", "OPENING", 1),
+        repeat.replacen("after a repeated support state at iteration 9", "OPENING", 1).replacen("repeated again,", "repeated,", 1),
+    );
+}
+
+/// The applied sliding sign is in the full state for a friction support alone on its
+/// degree of freedom as for one in a group: two passes alike in every record, piece,
+/// branch and flag, and differing only in one such sign, are not a repeat, so the
+/// walk's cycle check, which compares full states, tells them apart (DEL-04-04 REQ-015).
+#[test]
+fn a_sliding_sign_alone_on_its_dof_or_in_a_group_tells_two_passes_apart() {
+    let states = vec![SupportStateRecord::new("g+", A), SupportStateRecord::new("g-", I), SupportStateRecord::new("f", Sl), SupportStateRecord::new("z", Sl)];
+    let groups = vec![shared_dof::Group { dof: UY, members: vec![0, 1, 2], piece: shared_dof::Piece::Held(0.001), start: shared_dof::Piece::Held(0.001), entry: None }];
+    let applied = |grouped: f64, lone: f64| vec![AppliedSlidingFrictionForce { support_id: "f".into(), global_dof: UY, force: grouped }, AppliedSlidingFrictionForce { support_id: "z".into(), global_dof: UZ, force: lone }];
+    let none = HashMap::new();
+    let base = full_state(&states, &groups, &applied(-30.0, -20.0), None, &none, false);
+    let lone = full_state(&states, &groups, &applied(-30.0, 20.0), None, &none, false);
+    let grouped = full_state(&states, &groups, &applied(30.0, -20.0), None, &none, false);
+    assert_eq!(lone.state, base.state, "the records and pieces are alike");
+    assert_eq!(grouped.state, base.state, "the records and pieces are alike");
+    assert_ne!(lone, base, "a lone shoe's sliding sign alone tells two passes apart");
+    assert_ne!(grouped, base, "a grouped shoe's sliding sign alone tells two passes apart");
+}
+
 /// Each bit of the signature is its own: two passes differing only in the strict-gap
 /// path, only in whether the clause has acted, only in a sliding force's sign, or only
 /// in a derived normal's branch, are not a repeat. Their state parts are equal, which is
@@ -572,7 +624,7 @@ fn where_the_clause_acts_at_the_first_whole_repeat_the_iteration_settles_without
                 message,
                 concat!(
                     "solver did not converge: after a repeated support state at iteration 4 it changed one support, or one group of supports that share a degree of freedom, per pass, and at iteration 7 a state ",
-                    "repeated again, a cycle; from this starting state the iteration cannot end; active-set changed supports: lo; ",
+                    "repeated again, a cycle; the iteration does not settle from this starting state; active-set changed supports: lo; ",
                     "active-set states: f=sliding,g+=inactive,g-=inactive,lo=active",
                 ),
                 "{start:?} {mode:?}: the cycle's message names the walk's second whole repeat"

@@ -152,6 +152,48 @@ fn the_walk_stops_at_its_bound_with_its_message() {
     }
 }
 
+/// margin-4-1 from every device inactive has no whole repeat by the twelfth pass, where main
+/// refused it ("did not converge after 12 iterations"). The walk begins there (DEL-04-04
+/// REQ-015) and does not settle within its bound of 32 passes (8 supports): it is refused with
+/// the bound's message opening on the twelfth pass, read whole.
+#[test]
+fn the_walk_begun_at_the_twelfth_pass_stops_at_its_bound_with_its_message() {
+    let doc = margin(4, &["inactive"; 8]);
+    for mode in MODES {
+        let env = solve(&doc, mode);
+        assert_eq!(env["status"]["mechanics"], "MODEL_INCOMPLETE", "{mode:?}");
+        let messages: Vec<&str> = env["diagnostics"].as_array().unwrap().iter()
+            .filter(|d| d["code"] == "NONLINEAR_SUPPORT_NONCONVERGENCE").map(|d| d["message"].as_str().unwrap()).collect();
+        assert_eq!(messages, [concat!(
+            "solver did not converge: after 12 iterations without settling it changed one support, or one group of supports that share a degree of freedom, per pass and reached its bound of 32 iterations ",
+            "(four per nonlinear support, 8 supports) at iteration 43 without settling; another starting state may settle; active-set changed supports: support:shoe-0; ",
+            "active-set states: support:limit-0=inactive,support:limit-1=inactive,support:limit-2=inactive,support:limit-3=inactive,",
+            "support:shoe-0=sticking,support:shoe-1=sticking,support:shoe-2=sliding,support:shoe-3=sliding",
+        )], "{mode:?}");
+    }
+}
+
+/// margin-4-1 from (the second and fourth shoes sticking, every other device inactive) first
+/// repeats its whole state at the twelfth pass itself. No simultaneous pass remains for the fourth
+/// clause there, so the walk begins at once, at that repeat (DEL-04-04 REQ-015), and its message
+/// opens on the repeat, not on the twelfth pass; it does not settle within its bound of 32 passes.
+#[test]
+fn a_whole_repeat_at_the_twelfth_pass_begins_the_walk_as_a_repeat() {
+    let doc = margin(4, &["inactive", "inactive", "inactive", "inactive", "inactive", "sticking", "inactive", "sticking"]);
+    for mode in MODES {
+        let env = solve(&doc, mode);
+        assert_eq!(env["status"]["mechanics"], "MODEL_INCOMPLETE", "{mode:?}");
+        let messages: Vec<&str> = env["diagnostics"].as_array().unwrap().iter()
+            .filter(|d| d["code"] == "NONLINEAR_SUPPORT_NONCONVERGENCE").map(|d| d["message"].as_str().unwrap()).collect();
+        assert_eq!(messages, [concat!(
+            "solver did not converge: after a repeated support state at iteration 12 it changed one support, or one group of supports that share a degree of freedom, per pass and reached its bound of 32 iterations ",
+            "(four per nonlinear support, 8 supports) at iteration 43 without settling; another starting state may settle; active-set changed supports: support:shoe-0; ",
+            "active-set states: support:limit-0=inactive,support:limit-1=inactive,support:limit-2=inactive,support:limit-3=inactive,",
+            "support:shoe-0=sticking,support:shoe-1=sticking,support:shoe-2=sliding,support:shoe-3=sliding",
+        )], "{mode:?}");
+    }
+}
+
 /// The same start of margin-4-1 on the exact route (each material's shear modulus read as its
 /// Poisson ratio, E/(2G) - 1, no mill tolerance, corrosion or pressure region): refused at the
 /// walk's bound with `NONLINEAR_SUPPORT_NONCONVERGENCE` and the bound's message, beside
@@ -183,5 +225,64 @@ fn the_walk_stops_at_its_bound_on_the_exact_route_too() {
         let message = env["diagnostics"].as_array().unwrap().iter().find(|d| d["code"] == "NONLINEAR_SUPPORT_NONCONVERGENCE").unwrap()["message"].as_str().unwrap();
         assert!(message.contains("it changed one support, or one group of supports that share a degree of freedom, per pass and reached its bound of 32 iterations (four per nonlinear support, 8 supports)"), "{mode:?}: {message}");
         assert!(message.contains("another starting state may settle"), "{mode:?}: {message}");
+    }
+}
+
+/// Two groups and a lone shoe on one pipe: 3 m from the anchor, then 0.4 m and 0.15 m (OD
+/// 0.3239 m, wall 0.0103 m, E 200 GPa), with 10 kN down and 8 kN along +Z at each of its three
+/// nodes. At each node a one-way rest on UY gives a friction shoe on UZ (coefficient 0.3) its
+/// normal; nodes 1 and 2 also have a gap of 0.1 mm on UZ closing upward, so each is a group,
+/// and node 3's shoe is alone on its UZ. Entered: at node 1 the gap closed, the shoe sliding and
+/// the rest lifted; at node 2 the gap open, the shoe inactive and the rest bearing; at node 3 the
+/// shoe inactive and the rest bearing. (`fixtures/shared_dof_walk/two_groups_and_a_lone_shoe_*`,
+/// the exact and the pressure-free route.)
+///
+/// Its one lawful state, by statics. Every node is held on UY, so each node's 10 kN goes
+/// straight into its rest, 10,000 N, and each shoe can carry 0.3 x 10,000 = 3,000 N. Pushed
+/// along +Z by 8 kN at each node, more than a shoe carries, every shoe slides at -3,000 N
+/// against a slip along +Z. Node 2 reaches its gap at 0.1 mm, which holds; node 1 stays below
+/// its own gap (0.0939 mm), so that gap is open; node 3 moves 0.1027 mm.
+///
+/// The walk's entry at the twelfth pass (DEL-04-04 REQ-015). The whole state first repeats at
+/// pass 10, where the fourth clause acts (and again at pass 11, on a repeat of the state part),
+/// so the simultaneous iteration goes on; no whole state repeats again by pass 12, which main
+/// refused there ("did not converge after 12 iterations"). The walk begins at pass 12 and
+/// settles the case at pass 13, on both routes and in both modes.
+#[test]
+fn with_no_whole_repeat_by_twelve_the_walk_begins_there_and_settles_two_groups_and_a_lone_shoe() {
+    let fixtures = [
+        ("exact", include_str!("fixtures/shared_dof_walk/two_groups_and_a_lone_shoe_exact.json")),
+        ("pressure-free", include_str!("fixtures/shared_dof_walk/two_groups_and_a_lone_shoe_pf.json")),
+    ];
+    for (route, text) in fixtures {
+        let doc: Value = serde_json::from_str(text).unwrap();
+        for mode in MODES {
+            let at = format!("{route} {mode:?}");
+            let env = solve(&doc, mode);
+            // This model's support ids carry no `support:` prefix.
+            let state = |id: &str| {
+                let rows: Vec<&Value> = env["results"].as_array().unwrap().iter()
+                    .filter(|r| r["kind"] == "nonlinear_support_active_set_state_code" && r["entity_ref"] == id && r["basis_ref"]["ref_id"] == CASE).collect();
+                assert_eq!(rows.len(), 1, "state {id}");
+                rows[0]["metadata"]["basis"].as_str().unwrap().split("final_state=").nth(1).unwrap().split(';').next().unwrap().to_string()
+            };
+            assert_eq!(env["status"]["mechanics"], "MECHANICS_SOLVED", "{at}: {}", env["diagnostics"]);
+            assert_eq!(passes(&env), 13.0, "{at}: the walk begins at pass 12 and settles at pass 13");
+            for (id, expected) in [("gap1", "inactive"), ("gap2", "active"), ("rest1", "active"), ("rest2", "active"), ("rest3", "active"), ("shoe1", "sliding"), ("shoe2", "sliding"), ("shoe3", "sliding")] {
+                assert_eq!(state(id), expected, "{at}: {id}");
+            }
+            for rest in ["rest1", "rest2", "rest3"] {
+                close(row(&env, "nonlinear_support_final_reaction", rest), 10_000.0, &format!("{at}: {rest} carries its node's load"));
+            }
+            for shoe in ["shoe1", "shoe2", "shoe3"] {
+                close(row(&env, "nonlinear_support_final_reaction", shoe), -3_000.0, &format!("{at}: {shoe} slides at its capacity against +Z"));
+            }
+            assert_eq!(row(&env, "nonlinear_support_final_reaction", "gap1"), 0.0, "{at}: gap 1 open carries nothing");
+            assert!(row(&env, "nonlinear_support_final_reaction", "gap2") < 0.0, "{at}: gap 2 holds, bearing against +Z");
+            let u = |node: &str| row(&env, "global_nodal_displacement_z", node);
+            close(u("n2"), 0.1, &format!("{at}: node 2 at its gap"));
+            assert!(0.0 < u("n1") && u("n1") < 0.1, "{at}: node 1 below its gap, slipping along +Z: {}", u("n1"));
+            assert!(u("n3") > 0.0, "{at}: node 3 slipping along +Z: {}", u("n3"));
+        }
     }
 }

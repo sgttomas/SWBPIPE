@@ -602,13 +602,16 @@ fn refusal(envelope: &Value, at: &str) -> (Vec<String>, String) {
 
 /// What a person meets when a case with a group is refused for not settling, on both routes
 /// and in both modes: `NONLINEAR_SUPPORT_NONCONVERGENCE` with the refusal's own message, beside
-/// `SOLVER_SYSTEM_BLOCKED`, and never `NONLINEAR_SUPPORT_LOOP_BLOCKED`. With no repeat of any
-/// kind by the twelfth pass: a model with a group (two opposed gaps that stay open) and the
-/// active-set cap chain (`common/iteration_cap_chain.rs`, one gap opening per pass, so no state
-/// repeats) is refused at twelve with the cap's message. A cycle in the walk: the seat tie one
-/// unit in the last place above the second review's load, on the exact route (measured; see
-/// `a_spring_carrying_force_beside_the_group_is_part_of_the_structure`). The walk's bound is
-/// pinned in `shared_dof_walk.rs`.
+/// `SOLVER_SYSTEM_BLOCKED`, and never `NONLINEAR_SUPPORT_LOOP_BLOCKED`. A cycle in the walk: the
+/// seat tie one unit in the last place above the second review's load, on the exact route
+/// (measured; see `a_spring_carrying_force_beside_the_group_is_part_of_the_structure`). The
+/// walk's bound, from a repeat and from the twelfth pass, is pinned in `shared_dof_walk.rs`.
+///
+/// A model with a group is no longer stopped at the cap (DEL-04-04 REQ-015): with no repeat of
+/// any kind by the twelfth pass, the walk begins there. The model with a group (two opposed gaps
+/// that stay open) and the active-set cap chain (`common/iteration_cap_chain.rs`, one gap opening
+/// per pass, so no state repeats and the fourth clause never acts), which main refused at twelve
+/// with the cap's message, is settled by the walk from the twelfth pass and published.
 #[test]
 fn a_group_that_does_not_settle_is_refused_with_the_non_convergence_code() {
     let gaps = vec![
@@ -620,9 +623,33 @@ fn a_group_that_does_not_settle_is_refused_with_the_non_convergence_code() {
     for (route, doc) in [("pressure-free", doc.clone()), ("exact", on_the_exact_route(doc))] {
         for mode in MODES {
             let at = format!("no repeat by twelve, {route} {mode:?}");
-            let (codes, message) = refusal(&solve(&doc, mode), &at);
-            assert_eq!(codes, ["NONLINEAR_SUPPORT_NONCONVERGENCE", "SOLVER_SYSTEM_BLOCKED"], "{at}");
-            assert!(message.contains(&iteration_cap_chain::non_convergence_message()), "{at}: {message}");
+            let env = solve(&doc, mode);
+            assert_eq!(env["status"]["mechanics"], "MECHANICS_SOLVED", "{at}: {}", env["diagnostics"]);
+            let passes = env["results"].as_array().unwrap().iter().find(|r| r["kind"] == "nonlinear_support_active_set_iteration_count").unwrap()["value"].as_f64().unwrap();
+            assert_eq!(passes, 13.0, "{at}: the walk begins at the twelfth pass and settles at the thirteenth");
+            // By statics: the 1,000 N tip load runs through the chain's twelve 1 m members to its
+            // anchor, so node i moves 1000 i / EA along X (EA of the 0.168 m x 0.007 m tube at
+            // 200 GPa), every clearance (0.01 i(i+1)/2 mm) stays open, and each gap carries exactly
+            // zero (a gap alone on its direction to rounding, within 1e-9 of the load; the group's
+            // two members exactly); the rest at node 1 bears its 100 N; the group's two 2 mm gaps
+            // stay open.
+            let area = std::f64::consts::PI / 4.0 * (0.168f64.powi(2) - 0.154f64.powi(2));
+            let state = |id: &str| one(&env, CASE, "nonlinear_support_active_set_state_code", id, None)["metadata"]["basis"].as_str().unwrap().to_string();
+            let reaction = |id: &str| one(&env, CASE, "nonlinear_support_final_reaction", id, None)["value"].as_f64().unwrap();
+            for id in (1..=12).map(|i| format!("support:cap-chain-gap-{i}")) {
+                assert!(state(&id).contains("final_state=inactive"), "{at}: {id} open");
+                assert!(reaction(&id).abs() <= 1e-9 * 1000.0, "{at}: {id} carries nothing: {}", reaction(&id));
+            }
+            for id in ["support:g-pos", "support:g-neg"] {
+                assert!(state(id).contains("final_state=inactive"), "{at}: {id} open");
+                assert_eq!(reaction(id).to_bits(), 0.0f64.to_bits(), "{at}: {id} carries exactly nothing");
+            }
+            assert!(state("support:cap-chain-rest").contains("final_state=active"), "{at}: the chain's rest bears");
+            let rest = one(&env, CASE, "nonlinear_support_final_reaction", "support:cap-chain-rest", None)["value"].as_f64().unwrap();
+            assert!((rest.abs() - 100.0).abs() <= 1e-6 * 100.0, "{at}: the chain's rest carries 100 N: {rest}");
+            let tip = one(&env, CASE, "global_nodal_displacement_x", "node:cap-chain-12", None)["value"].as_f64().unwrap();
+            let expected = 1000.0 * 12.0 / (200e9 * area) * 1000.0;
+            assert!((tip - expected).abs() <= 1e-6 * expected, "{at}: the chain's tip moves {tip} mm, statics {expected} mm");
         }
     }
     let tie = f64::from_bits(6163.013_005_838_125_5_f64.to_bits() + 1);
@@ -636,7 +663,7 @@ fn a_group_that_does_not_settle_is_refused_with_the_non_convergence_code() {
         let at = format!("a cycle in the walk, exact {mode:?}");
         let (codes, message) = refusal(&solve(&doc, mode), &at);
         assert_eq!(codes, ["NONLINEAR_SUPPORT_NONCONVERGENCE", "SOLVER_SYSTEM_BLOCKED"], "{at}");
-        assert!(message.contains("a state repeated again, a cycle; from this starting state the iteration cannot end"), "{at}: {message}");
+        assert!(message.contains("a state repeated again, a cycle; the iteration does not settle from this starting state"), "{at}: {message}");
     }
 }
 
