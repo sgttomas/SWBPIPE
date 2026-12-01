@@ -1162,6 +1162,9 @@ mod table {
             eprintln!("group balance, in units of its tolerance: {margin:.3e}  {label}");
         }
         let (worst, margin) = &balance[0];
+        // A tenth is a margin over the largest measured (1.439e-3 of the tolerance over these
+        // 216 solves), kept so that drift shows here first; it is not a requirement (AC-015
+        // asks the balance within the check's tolerance, which the gate itself enforces).
         assert!(*margin < 0.1, "the group's balance at {margin:.3e} of its tolerance (largest recorded): {worst}");
     }
 
