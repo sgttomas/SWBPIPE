@@ -1189,7 +1189,9 @@ fn one_change_per_pass(
 /// (`shared_dof::after_a_repeat_the_group_moves_first`). The strict-gap
 /// path is in the sense part because the exact-gap scrutiny's work budget counts down
 /// across passes: when it runs out a pass classifies by the ordinary path, so two
-/// passes alike in everything else are not alike.
+/// passes alike in everything else are not alike. In a model with a group the scrutiny
+/// does not apply (`structural_adapter::scrutinize_gaps` returns before reading the budget),
+/// so the path is never taken there and this member is always false.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct FullState {
     state: StatePart,
@@ -1262,7 +1264,8 @@ fn full_state(
 /// RT-A5 S2: when `complete_iteration` finishes the solve.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum IterationExit {
-    /// The loop: on convergence, a blocking classification or the iteration cap.
+    /// The loop: on convergence, a blocking classification, the iteration cap (a model
+    /// without a group) or the walk's end (a cycle or its bound).
     AtConvergenceOrCap,
     /// After this iterate, whatever its outcome: the held-status wrapper
     /// (`solve_held_status_iteration`, `operating-case.md` §7.3) is its only caller.

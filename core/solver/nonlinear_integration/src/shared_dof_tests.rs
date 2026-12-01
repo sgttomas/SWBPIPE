@@ -291,6 +291,10 @@ const CASES: [&Case; 6] = [&GUIDE, &LIFTOFF_NORETURN, &LIFTOFF_REPEAT, &RISER_LI
 /// "never move" transition would have accepted the start's own state, wherever it
 /// was (for the guide case from gap+ entered active, the pipe held at +1 mm with
 /// gap+ pulling 2532.5 N).
+///
+/// Each refusal is a non-convergence that ends as a cycle or at the walk's bound (DEL-04-04
+/// AC-011), never at the cap: with the walk on, as the product runs it, every refused start of
+/// these cases ends as a cycle.
 #[test]
 fn acceptance_is_the_laws_own_test() {
     let mut refused = 0usize;
@@ -305,6 +309,12 @@ fn acceptance_is_the_laws_own_test() {
                             panic!("{wrong:?} {} {start:?} {mode:?}: converged to a state that is not the reference: {why}", case.name);
                         }
                     } else {
+                        let ends: Vec<&str> = result.diagnostics.iter().filter(|d| d.code == SolverDiagnosticCode::NonConvergence).map(|d| d.message.as_str()).collect();
+                        assert!(
+                            result.is_blocked() && ends.len() == 1 && (ends[0].contains("a cycle; the iteration does not settle") || ends[0].contains("reached its bound")),
+                            "{wrong:?} {} {start:?} {mode:?}: refused otherwise than as a cycle or at the walk's bound: {ends:?}",
+                            case.name
+                        );
                         refused += 1;
                     }
                 }
@@ -484,7 +494,8 @@ fn the_loops_limit_is_the_cap_and_with_a_group_four_walk_passes_per_support() {
     assert_eq!(loop_pass_limit(&grouped), 12 + FALLBACK_PASSES_PER_SUPPORT * 3);
 }
 
-/// The walk's bound counts the walk's passes only, from the pass that saw the repeat:
+/// The walk's bound counts the walk's passes only, from the pass at which the walk began (a
+/// whole repeat, or the twelfth pass):
 /// after 4·m − 1 of them it is not reached, at 4·m it is (and so 4·m + 1 is never run).
 #[test]
 fn the_walks_bound_counts_its_own_passes() {

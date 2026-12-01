@@ -55,7 +55,7 @@
 //!
 //! The narrowing was measured again where acceptance, the transition and the
 //! recheck all read the group's one publication ([`write_back`]), with the
-//! fallback after a repeat in place as the product runs it. The one-group riser
+//! walk in place as the product then ran it (begun only at a repeat). The one-group riser
 //! now settles from all 48 starts in both modes without it
 //! (`shared_dof_tests::the_one_group_riser_settles_from_every_start_without_the_narrowing`).
 //! It stays because a pass that moves one group while another group or a support
