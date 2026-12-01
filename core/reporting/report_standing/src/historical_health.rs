@@ -1482,7 +1482,8 @@ mod tests {
             c["rcond"].as_f64().unwrap().to_bits(),
             1.0578136350861028e-3_f64.to_bits()
         );
-        // The record's members: no field formed from rcond by floating point.
+        // The record's members: no field formed from rcond by floating point (record_eligible is a
+        // boolean from the reader's case check, DEL-07-05 REQ-023).
         let mut keys: Vec<&str> = c.as_object().unwrap().keys().map(String::as_str).collect();
         keys.sort_unstable();
         assert_eq!(
@@ -1494,6 +1495,7 @@ mod tests {
                 "conditioning_sensitive",
                 "integrity_diagnostic_id",
                 "rcond",
+                "record_eligible",
                 "state"
             ]
         );
