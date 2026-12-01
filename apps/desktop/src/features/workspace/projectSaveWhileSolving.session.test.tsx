@@ -93,6 +93,26 @@ describe("a project save or create while a solve runs is refused before anything
     await act(async () => { release(); await done; });
   }, 90_000);
 
+  it("a Run that was stopped, at once or while its solve ran, leaves nothing refused: the next save is sent", async () => {
+    const h = await storedRunGuardSession(invokeMock);
+    // Cancelled in the same turn as the press (the Solve request's check may still be pending).
+    let done!: Promise<unknown>;
+    act(() => { done = h.state().results.handleRun(); h.state().results.handleCancelRun(); });
+    await act(async () => { await done; });
+    await waitFor(() => expect(h.state().results.running).toBe(false));
+    await h.save();
+    expect(h.state().project.projectMessage).not.toBe(PROJECT_SAVE_SOLVE_RUNNING);
+    expect(h.writes).toHaveLength(1);
+    // Cancelled while its solve ran.
+    const held = await h.startHeldSolve();
+    act(() => { h.state().results.handleCancelRun(); });
+    await act(async () => { held.release(); await held.done.catch(() => undefined); });
+    await waitFor(() => expect(h.state().results.running).toBe(false));
+    await h.save();
+    expect(h.state().project.projectMessage).not.toBe(PROJECT_SAVE_SOLVE_RUNNING);
+    expect(h.writes).toHaveLength(2);
+  }, 90_000);
+
   it("is not the check that answers a save while the bundled reference loads (no solve runs then)", async () => {
     const h = await storedRunGuardSession(invokeMock);
     let releaseReference!: () => void;
