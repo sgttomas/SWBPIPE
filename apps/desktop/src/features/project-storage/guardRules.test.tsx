@@ -335,6 +335,11 @@ const PRODUCERS: Producer[] = [
   } },
 ];
 
+// RENDERED_FOLLOWS_LIVE: a registration resolves true once the session's live queue holds the batch (registerBatch,
+// workspaceSession.ts, appends through useLiveState's setter, which sets the live value at once, before it returns
+// the key); `session.operations.queuedBatches` is the rendered queue, which follows at React's next commit. A
+// producer released by the gate completes on the gate's timer turn, outside the test's act scope, so that commit
+// is scheduled by React's scheduler and can come after the test's next act: the rendered queue is waited for.
 describe("Rule 2, attacked: no replacing command, Quit, close or reload gets past work in hand-over", () => {
   it.each(PRODUCERS.flatMap((producer) => COMMANDS.map((command) => [`${producer.name}, ${command.name}`, { producer, command }] as const)))("%s", async (_label, { producer, command }) => {
     await renderSheet();
@@ -382,7 +387,34 @@ describe("Rule 2, attacked: no replacing command, Quit, close or reload gets pas
     fireEvent.click(screen.getByTestId("unsaved-changes-cancel"));
     await waitFor(() => expect(answer(id)).toEqual({ requestId: id, proceed: false }));
     await act(async () => { expect(await registered).toBe(true); });
-    expect(session.operations.queuedBatches).toHaveLength(1);
+    // The rendered queue follows the live one at the next commit (see RENDERED_FOLLOWS_LIVE).
+    await waitFor(() => expect(session.operations.queuedBatches.map((entry) => entry.batch.batch_id)).toEqual(["batch:waits"]));
+  }, 30_000);
+
+  it("a registration that says true has put the batch in the live queue: in the turn it resolves, before any render, a save writes it; the rendered queue follows with no further call", async () => {
+    await renderSheet();
+    queueChange(1);
+    native(true);
+    const id = closeRequest("quit");
+    await screen.findByTestId("unsaved-changes-prompt");
+    const held = holdNextHash();
+    let registered: Promise<boolean> = Promise.resolve(false);
+    act(() => { registered = session.operations.handleQueueOperationBatch(agentBatch("batch:live", 8)); });
+    fireEvent.click(screen.getByTestId("unsaved-changes-cancel"));
+    await waitFor(() => expect(answer(id)).toEqual({ requestId: id, proceed: false }));
+    await waitFor(() => expect(held.requested()).toBe(true));
+    // The order is forced: the registration completes here, outside any act scope, so the commit it schedules
+    // waits for React's scheduler while this turn goes on.
+    await held.release();
+    expect(await registered).toBe(true);
+    // In the turn it resolved: not rendered yet (the forced order holds) ...
+    expect(session.operations.queuedBatches).toHaveLength(0);
+    // ... and already in the queue a save writes (the save reads the live queue).
+    const saving = session.project.handleSaveProject() as Promise<void>;
+    await act(async () => { await saving; });
+    expect((host.saves.at(-1) as Array<{ source?: { source_ref?: string } }>).map((intent) => intent.source?.source_ref)).toContain("agent:turn-8");
+    // The rendered queue shows it at the next commit; nothing else is called.
+    await waitFor(() => expect(session.operations.queuedBatches.map((entry) => entry.batch.batch_id)).toEqual(["batch:live"]));
   }, 30_000);
 
   it("a batch submitted while the open's question is open waits at the gate; Discard does not go on past it, so the model is not replaced and the batch joins its own model (C1, C2)", async () => {
@@ -396,7 +428,8 @@ describe("Rule 2, attacked: no replacing command, Quit, close or reload gets pas
     fireEvent.click(screen.getByTestId("unsaved-changes-discard"));
     await act(async () => { expect(await registered).toBe(true); });
     expect(session.model.model!.project.id).toBe(fixture.basis_model.project.id);
-    expect(session.operations.queuedBatches.map((entry) => entry.batch.batch_id)).toEqual(["batch:old-model"]);
+    // The rendered queue follows the live one at the next commit (see RENDERED_FOLLOWS_LIVE).
+    await waitFor(() => expect(session.operations.queuedBatches.map((entry) => entry.batch.batch_id)).toEqual(["batch:old-model"]));
     // Repair e: said as added once the queue holds it (it is said as waiting until then).
     await waitFor(() => expect(projectMessage()).toBe("Not opened: a change was submitted while the question was open. It was added to the review queue, and nothing was closed or replaced."));
   }, 30_000);
@@ -466,7 +499,8 @@ describe("Reproductions of PR 631's third and fourth rounds", () => {
     expect(projectMessage()).toMatch(/this session did not switch to it: work was entered while it was written/);
     await act(async () => { expect(await registered).toBe(true); });
     expect(session.model.model!.project.id).toBe(fixture.basis_model.project.id);
-    expect(session.operations.queuedBatches.map((entry) => entry.batch.batch_id)).toEqual(["batch:plan-while-dialog"]);
+    // The rendered queue follows the live one at the next commit (see RENDERED_FOLLOWS_LIVE).
+    await waitFor(() => expect(session.operations.queuedBatches.map((entry) => entry.batch.batch_id)).toEqual(["batch:plan-while-dialog"]));
   }, 30_000);
 
   it("E3 (C1): a hand-over begun before the save ends before the copy dialog opens, so the dialog says its withdrawal from the start", async () => {
