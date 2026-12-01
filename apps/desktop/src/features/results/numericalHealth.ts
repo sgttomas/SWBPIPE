@@ -36,12 +36,17 @@ import {
   qualityUnresolvedLeadText,
   sensitiveLeadText,
   solveFailedLeadText,
-  type NumericalHealthState
+  notEligibleCaseText,
+  notEligibleHeadline,
+  NUMERICAL_HEALTH_LABEL,
+  STATED_HEALTH_STATE_TEXT,
+  type NumericalHealthState,
+  type StatedHealthState
 } from "./numericalHealthText";
 import type { MechanicsResult, ResultBasisRef } from "../../types";
 import { documentStatusState, SUPPORT_STATES_UNREAD, supportStatesOf, worseState, type SupportStates, type SupportStatesLine } from "./integrityStatus";
 
-export type { NumericalHealthState } from "./numericalHealthText";
+export type { NumericalHealthState, StatedHealthState } from "./numericalHealthText";
 export type NumericalHealthRoute = "generic" | "pressure_source" | "retained" | "unsupported";
 export type NumericalHealthCauseKind =
   | "conditioning" | "load_fidelity" | "formation" | "formation_recovery" | "curved_bend_short"
@@ -60,6 +65,10 @@ export type NumericalHealthCase = Readonly<{
   rcond: number | null;
   conditioning_sensitive: boolean;
   causes: readonly NumericalHealthCause[];
+  /** Whether the result reader's case check accepts the case's record (`reader_verdict.rs`
+   * `ordinary_case_records`, through the Rust projection): false for a case the record does not
+   * hold. The one rule (`statedCase`, REQ-023) reads it. */
+  record_eligible: boolean;
 }>;
 /** A combination and the load cases it names. */
 export type NumericalHealthCombination = Readonly<{
@@ -140,7 +149,8 @@ function healthCase(value: unknown): NumericalHealthCase {
     integrity_diagnostic_id: strOrNull(field(o, "integrity_diagnostic_id")),
     rcond,
     conditioning_sensitive: bool(field(o, "conditioning_sensitive")),
-    causes: arr(field(o, "causes")).map(cause)
+    causes: arr(field(o, "causes")).map(cause),
+    record_eligible: bool(field(o, "record_eligible"))
   };
 }
 function combination(value: unknown): NumericalHealthCombination {
@@ -210,29 +220,31 @@ export function readNumericalHealth(result: MechanicsResult, readerFindings?: re
  * Presentation
  * -------------------------------------------------------------------------- */
 /** Release exit criterion 18: no state is styled as success. A case the solver's checks found no problem
- * with takes the neutral grey style a not-assessed case has; there is no green badge. */
+ * with takes the neutral grey style a not-assessed case has; there is no green badge. A case that is not
+ * numerically eligible is grey too: the reader's finding is about its record or the result, not a
+ * numerical trouble the solver found. */
 export type NumericalHealthBadge = "red" | "grey";
 /** The header's count order, which is also the order of the worst state. */
-export const NUMERICAL_HEALTH_ORDER: readonly NumericalHealthState[] = ["solve_failed", "quality_unresolved", "sensitive", "not_assessed", "checks_passed"];
+export const NUMERICAL_HEALTH_ORDER: readonly StatedHealthState[] = ["solve_failed", "quality_unresolved", "sensitive", "not_assessed", "not_eligible", "checks_passed"];
 
-export function badgeOf(state: NumericalHealthState): NumericalHealthBadge {
-  return state === "checks_passed" || state === "not_assessed" ? "grey" : "red";
+export function badgeOf(state: StatedHealthState): NumericalHealthBadge {
+  return state === "checks_passed" || state === "not_assessed" || state === "not_eligible" ? "grey" : "red";
 }
 /** Red if any case is red, otherwise grey (no case, or every case found no problem or not assessed). */
-export function headerBadge(cases: readonly Pick<NumericalHealthCase, "state">[]): NumericalHealthBadge {
+export function headerBadge(cases: readonly Readonly<{ state: StatedHealthState }>[]): NumericalHealthBadge {
   return cases.some((c) => badgeOf(c.state) === "red") ? "red" : "grey";
 }
-export function worstState(cases: readonly Pick<NumericalHealthCase, "state">[]): NumericalHealthState {
-  return NUMERICAL_HEALTH_ORDER.find((s) => cases.some((c) => c.state === s)) ?? "not_assessed";
+export function worstState<S extends StatedHealthState>(cases: readonly Readonly<{ state: S }>[]): S {
+  return (NUMERICAL_HEALTH_ORDER.find((s) => cases.some((c) => c.state === s)) ?? "not_assessed") as S;
 }
-/** The header's counts, load cases each counted once. */
-/** The results line's state: the worst case state of the health the route shows, and "not
- * assessed" where there is none or it has no case. */
-export function gatedState(health: Pick<NumericalHealthView, "cases"> | null | undefined): NumericalHealthState {
-  return health && health.cases.length > 0 ? worstState(health.cases) : "not_assessed";
+/** The results line's state: the worst stated state of the cases of the health the route shows
+ * (`statedCase`), and "not assessed" where there is none or it has no case. */
+export function gatedState(health: Pick<NumericalHealthView, "cases"> | null | undefined): StatedHealthState {
+  return health && health.cases.length > 0 ? worstState(health.cases.map((c) => ({ state: c.stated }))) : "not_assessed";
 }
 
-export function stateCounts(cases: readonly Pick<NumericalHealthCase, "state">[]): [NumericalHealthState, number][] {
+/** The header's counts, load cases each counted once. */
+export function stateCounts(cases: readonly Readonly<{ state: StatedHealthState }>[]): [StatedHealthState, number][] {
   return NUMERICAL_HEALTH_ORDER.map((s) => [s, cases.filter((c) => c.state === s).length]);
 }
 
@@ -366,7 +378,14 @@ export function caseDetailSentences(c: NumericalHealthCase, route: NumericalHeal
 
 export type NumericalHealthCaseView = Readonly<{
   caseId: string;
+  /** The solve's verdict's state for the case (the Rust projection's). */
   state: NumericalHealthState;
+  /** The state the desktop states for the case (`statedCase`, REQ-023). */
+  stated: StatedHealthState;
+  /** Whether the case is stated as one whose solver checks found no problem. */
+  passed: boolean;
+  /** The reader's findings a case that is not numerically eligible is stated with; null otherwise. */
+  notEligibleFindings: readonly string[] | null;
   badge: NumericalHealthBadge;
   headline: string;
   sentences: readonly string[];
@@ -383,9 +402,36 @@ export type NumericalHealthCaseView = Readonly<{
 }>;
 export type NumericalHealthCombinationView = Readonly<{
   combinationId: string;
+  /** The worst of its load cases' verdict states (the Rust projection's). */
   state: NumericalHealthState;
+  /** Its stated state: "not numerically eligible" where its state is checks passed and any of its
+   * load cases is stated so (`statedCase`). */
+  stated: StatedHealthState;
+  passed: boolean;
+  notEligibleFindings: readonly string[] | null;
   badge: NumericalHealthBadge;
+  /** Its stated state's words, as its badge shows them. */
+  words: string;
   text: string;
+}>;
+/** How the desktop states one case or combination (REQ-023): the one rule every surface takes a
+ * case's state from (`statedCase`). */
+export type StatedCase = Readonly<{
+  /** The solve's verdict's state. */
+  state: NumericalHealthState;
+  stated: StatedHealthState;
+  passed: boolean;
+  /** "result": a finding of the whole result; "record": the reader does not find the case's own
+   * record eligible (a combination: one of its load cases'); null where the case is not stated
+   * "not numerically eligible". */
+  notEligible: "result" | "record" | null;
+  /** The reader's findings it is stated with (the result's, or the case record's); empty otherwise. */
+  findings: readonly string[];
+  /** The state's words ("solver checks found no problem", …, "not numerically eligible"). */
+  words: string;
+  /** "Numerical health: {words}", with the findings where not numerically eligible. */
+  headline: string;
+  badge: NumericalHealthBadge;
 }>;
 /** The one derived presentation object every surface reads. */
 export type NumericalHealthView = Readonly<{
@@ -401,8 +447,19 @@ export type NumericalHealthView = Readonly<{
   rowBadges: boolean;
   cases: readonly NumericalHealthCaseView[];
   combinations: readonly NumericalHealthCombinationView[];
+  /** The verdict's state of a load case (the viewport's rule reads it, REQ-016); a surface that states a
+   * case's state reads `statedCase`. */
   caseState: (caseId: string) => NumericalHealthState | null;
   combinationState: (combinationId: string) => NumericalHealthCombinationView | null;
+  /** The stated case or combination of a basis; null where the health gives it no state. */
+  statedCase: (basis: ResultBasisRef | null | undefined) => StatedCase | null;
+  /** Whether the reader finds, against the result, what its cases' own states and records do not
+   * account for: every case the verdict reports checks passed for is then stated with the result's
+   * findings (`resultFindings`). Ordinary route only. */
+  wholeResult: boolean;
+  /** The reader's findings of the result: its standing findings less those a reading made without a
+   * model raises of itself (`READING_WITHOUT_MODEL_FINDINGS`, only where the view was read so). */
+  resultFindings: readonly string[];
   /** The reader's standing findings the health was read with (empty where the caller states none):
    * on the pressure-source route the derived summaries state them with the result's standing
    * (`summaryStanding.ts`). */
@@ -413,58 +470,150 @@ export type NumericalHealthView = Readonly<{
   caseRecovered: (caseId: string) => boolean;
 }>;
 
+/** The two reader findings a result's cases can account for (DEL-07-05 REQ-023); every other finding
+ * the reader returns is of the whole result. */
+export const NOT_QUALIFIED_FINDING = "NUMERICAL_INTEGRITY_NOT_QUALIFIED";
+export const CASE_EVIDENCE_INCOMPLETE_FINDING = "NUMERICAL_CASE_EVIDENCE_INCOMPLETE";
+/** The findings a reading made WITHOUT a model raises of itself (a reopened or recorded run,
+ * `standaloneNumericalHealth`, `nativeReopen.ts` `restoredHistoricalStanding`): they are of the reading,
+ * not of the result. Written once, and held by `numericalReadingCorpus.test.ts` and its native twin
+ * (`core/model_operations/operation_applier/tests/numerical_reading_corpus.rs`): every committed result
+ * document on the ordinary routes read without a model raises exactly these beyond what it raises read
+ * with its model. A reading made with a model that raises either is a finding about the result. */
+export const READING_WITHOUT_MODEL_FINDINGS: readonly string[] = Object.freeze(["REQUESTED_NUMERICAL_BASIS_UNAVAILABLE", "NUMERICAL_CASE_COVERAGE_INCOMPLETE"]);
+
+/** Whether the reader's case check accepts a case's record: the reader's own check, carried per case
+ * by the Rust projection (`reader_verdict.rs` `ordinary_case_records`). It accepts no case whose
+ * state is not checks passed. */
+function recordAccepted(c: NumericalHealthCase): boolean {
+  return c.record_eligible;
+}
+
+/** The findings of the result, against its cases, that its cases do not account for (REQ-023):
+ * every finding but NUMERICAL_INTEGRITY_NOT_QUALIFIED and NUMERICAL_CASE_EVIDENCE_INCOMPLETE, and either
+ * of those where nothing in the cases accounts for it.
+ * - NUMERICAL_INTEGRITY_NOT_QUALIFIED is accounted for only where some case is not checks passed or
+ *   has a record the case check rejects. A document cannot carry it with every case checks passed and
+ *   no NUMERICAL_AGGREGATE_CONTRADICTION: the reader raises it where the document's aggregate status is
+ *   not checks passed, and the contradiction where that status is not the worst of its cases' states,
+ *   which is checks passed when every case is (`reader_verdict.rs` `ordinary_findings`); with no case at
+ *   all, no case is stated as passed.
+ * - NUMERICAL_CASE_EVIDENCE_INCOMPLETE is accounted for only where some case's record is rejected,
+ *   which includes every case not checks passed. A document cannot carry it otherwise: the reader
+ *   raises it exactly where its case check rejects some case's record, the check this view reads. */
+function unaccountedFindings(findings: readonly string[], cases: readonly NumericalHealthCase[]): string[] {
+  const anyRejected = cases.some((c) => !recordAccepted(c));
+  const anyNotPassed = cases.some((c) => c.state !== "checks_passed");
+  return findings.filter((f) => !(f === NOT_QUALIFIED_FINDING && (anyNotPassed || anyRejected)) && !(f === CASE_EVIDENCE_INCOMPLETE_FINDING && anyRejected));
+}
+
+/** A stated case: the verdict's state, and whether and why it is stated "not numerically eligible". */
+export function statedCaseOf(state: NumericalHealthState, notEligible: "result" | "record" | null = null, findings: readonly string[] = [], prefix = false): StatedCase {
+  const s: StatedHealthState = notEligible ? "not_eligible" : state;
+  return Object.freeze({
+    state, stated: s, passed: s === "checks_passed", notEligible, findings: notEligible ? Object.freeze([...findings]) : Object.freeze([]),
+    words: STATED_HEALTH_STATE_TEXT[s],
+    headline: notEligible ? notEligibleHeadline(findings, prefix) : numericalHealthHeadline(state, prefix),
+    badge: badgeOf(s)
+  });
+}
+
 /** The presentation of the generic and pressure-source routes; null for the retained and
  * unsupported routes, whose texts are unchanged. `verdictHold` is `numericalHealthHold`'s
  * condition: the generic result is not Current because of its verdict alone. `documentStatus` is the
  * document's own `numerical_quality.status` (undefined where it has none): where it is worse than
  * every case's state, the header, its short form and its badge state it, so the result's overall
- * state never reads better than the document says; each case keeps its own record's state. */
-export function numericalHealthView(health: NumericalHealth | null, options: { eligible: boolean; verdictHold: boolean; supportStates?: SupportStates; recoveredCases?: ReadonlySet<string>; documentStatus?: unknown; findings?: readonly string[] }): NumericalHealthView | null {
+ * state never reads better than the document says; each case keeps its own record's state.
+ * `readWithoutModel`: the standing and findings were read without a model (a reopened or recorded
+ * run), so the findings that reading raises of itself are the reading's, not the result's.
+ *
+ * REQ-023, the one rule (`statedCase`): on the ordinary route a case the verdict reports checks passed
+ * for is stated "not numerically eligible", grey, with the reader's findings, where the result is not
+ * numerically eligible and the reader finds against it what its cases' own states and records do not
+ * account for (`wholeResult`, the result's findings), or where the reader's case check rejects the
+ * case's own record (the record's finding). A combination takes it from any of its load cases. */
+export function numericalHealthView(health: NumericalHealth | null, options: { eligible: boolean; verdictHold: boolean; supportStates?: SupportStates; recoveredCases?: ReadonlySet<string>; documentStatus?: unknown; findings?: readonly string[]; readWithoutModel?: boolean }): NumericalHealthView | null {
   if (!health || (health.route !== "generic" && health.route !== "pressure_source")) return null;
   const route = health.route;
   const prefix = route === "pressure_source";
   const caseStates = new Map(health.cases.map((c) => [c.case_id, c.state]));
-  const cases = health.cases.map((c): NumericalHealthCaseView => ({
-    caseId: c.case_id,
-    state: c.state,
-    badge: badgeOf(c.state),
-    headline: numericalHealthHeadline(c.state, prefix),
-    sentences: caseDetailSentences(c, route, options.eligible, options.recoveredCases?.has(c.case_id) ?? false),
-    conditioning: c.rcond !== null && (c.state === "checks_passed" || c.state === "sensitive") ? conditioningDetailText(formatConditioningFigure(c.rcond)) : null,
-    locations: c.causes.flatMap((x) => x.locations),
-    integrityDiagnosticId: c.integrity_diagnostic_id,
-    // Fail closed: a caller that states nothing of the confirmations gives every case the could-not-be-read line.
-    supportStates: supportStatesOf(options.supportStates ?? SUPPORT_STATES_UNREAD, c.case_id)
-  }));
+  const findings = Object.freeze([...(options.findings ?? [])]);
+  const readingOwn = new Set(options.readWithoutModel ? READING_WITHOUT_MODEL_FINDINGS : []);
+  const resultFindings = Object.freeze(findings.filter((f) => !readingOwn.has(f)));
+  const wholeResult = route === "generic" && !options.eligible && unaccountedFindings(resultFindings, health.cases).length > 0;
+  const statedOf = (c: NumericalHealthCase): StatedCase => {
+    if (route !== "generic" || c.state !== "checks_passed") return statedCaseOf(c.state, null, [], prefix);
+    if (wholeResult) return statedCaseOf(c.state, "result", resultFindings, prefix);
+    if (!recordAccepted(c)) return statedCaseOf(c.state, "record", [CASE_EVIDENCE_INCOMPLETE_FINDING], prefix);
+    return statedCaseOf(c.state, null, [], prefix);
+  };
+  const statedCases = new Map(health.cases.map((c) => [c.case_id, statedOf(c)]));
+  const cases = health.cases.map((c): NumericalHealthCaseView => {
+    const s = statedCases.get(c.case_id)!;
+    return {
+      caseId: c.case_id,
+      state: c.state,
+      stated: s.stated,
+      passed: s.passed,
+      notEligibleFindings: s.notEligible ? s.findings : null,
+      badge: s.badge,
+      headline: s.headline,
+      sentences: s.notEligible ? [notEligibleCaseText(c.case_id, s.findings, s.notEligible)] : caseDetailSentences(c, route, options.eligible, options.recoveredCases?.has(c.case_id) ?? false),
+      conditioning: c.rcond !== null && (c.state === "checks_passed" || c.state === "sensitive") ? conditioningDetailText(formatConditioningFigure(c.rcond)) : null,
+      locations: c.causes.flatMap((x) => x.locations),
+      integrityDiagnosticId: c.integrity_diagnostic_id,
+      // Fail closed: a caller that states nothing of the confirmations gives every case the could-not-be-read line.
+      supportStates: supportStatesOf(options.supportStates ?? SUPPORT_STATES_UNREAD, c.case_id)
+    };
+  });
+  // A case missing from numerical_quality reads "not assessed".
+  const caseStated = (caseId: string): StatedHealthState => statedCases.get(caseId)?.stated ?? caseStates.get(caseId) ?? "not_assessed";
   // A withheld combination (or one with no state) keeps its existing finding and gets
   // no badge or detail of its own.
-  const combinations = health.combinations.flatMap((m): NumericalHealthCombinationView[] => m.withheld || m.state === null ? [] : [{
-    combinationId: m.combination_id,
-    state: m.state,
-    badge: badgeOf(m.state),
-    // A case missing from numerical_quality reads "not assessed".
-    text: combinationText(m.cases.map((caseId) => [caseId, caseStates.get(caseId) ?? "not_assessed"] as const))
-  }]);
+  const statedCombinations = new Map<string, StatedCase>();
+  const combinations = health.combinations.flatMap((m): NumericalHealthCombinationView[] => {
+    if (m.withheld || m.state === null) return [];
+    // A combination takes "not numerically eligible" from any of its load cases (where its own state is checks passed).
+    const from = m.state === "checks_passed" ? m.cases.map((caseId) => statedCases.get(caseId)).find((s) => s?.notEligible) ?? null : null;
+    const s = statedCaseOf(m.state, from?.notEligible ?? null, from?.findings ?? [], false);
+    statedCombinations.set(m.combination_id, s);
+    return [{
+      combinationId: m.combination_id,
+      state: m.state,
+      stated: s.stated,
+      passed: s.passed,
+      notEligibleFindings: s.notEligible ? s.findings : null,
+      badge: s.badge,
+      words: s.words,
+      text: combinationText(m.cases.map((caseId) => [caseId, caseStated(caseId)] as const))
+    }];
+  });
   const notPassed = health.cases.filter((c) => c.state !== "checks_passed").length;
   const byCombination = new Map(combinations.map((m) => [m.combinationId, m]));
   // The document's own status where it is worse than every case (a status the reader finds
   // contradicting its cases, NUMERICAL_AGGREGATE_CONTRADICTION); a token with no state is not assessed.
+  const statedList = cases.map((c) => ({ state: c.stated }));
   const casesWorst = worstState(health.cases);
   const status = "documentStatus" in options ? documentStatusState(options.documentStatus) : casesWorst;
   const statusWorse = worseState(status, casesWorst) !== casesWorst;
   return Object.freeze({
     route,
-    badge: statusWorse ? badgeOf(status) : headerBadge(health.cases),
+    badge: statusWorse ? badgeOf(status) : headerBadge(statedList),
     headline: statusWorse ? numericalHealthHeadline(status, prefix)
-      : health.cases.length === 0 ? numericalHealthHeadline("not_assessed", prefix) : numericalHealthCountHeadline(stateCounts(health.cases), prefix),
-    shortHeadline: numericalHealthHeadline(statusWorse ? status : casesWorst),
+      : health.cases.length === 0 ? numericalHealthHeadline("not_assessed", prefix) : numericalHealthCountHeadline(stateCounts(statedList), prefix),
+    shortHeadline: statusWorse ? numericalHealthHeadline(status) : `${NUMERICAL_HEALTH_LABEL}: ${STATED_HEALTH_STATE_TEXT[worstState(statedList)]}`,
     outputSentence: route === "generic" && options.verdictHold && notPassed > 0 ? outputSentence(notPassed) : null,
     rowBadges: route === "generic",
     cases,
     combinations,
     caseState: (caseId: string) => caseStates.get(caseId) ?? null,
     combinationState: (combinationId: string) => byCombination.get(combinationId) ?? null,
-    findings: Object.freeze([...(options.findings ?? [])]),
+    statedCase: (basis: ResultBasisRef | null | undefined) => !basis ? null
+      : basis.ref_type === "load_case" ? statedCases.get(basis.ref_id) ?? null
+      : basis.ref_type === "combination" ? statedCombinations.get(basis.ref_id) ?? null : null,
+    wholeResult,
+    resultFindings,
+    findings,
     caseRecovered: (caseId: string) => options.recoveredCases?.has(caseId) ?? false
   });
 }
@@ -483,14 +632,32 @@ export function numericalHealthHold(input: { isCurrent: boolean; otherCurrentReq
     && health.cases.some((c) => c.state !== "checks_passed");
 }
 
-/** The state the results table badges a row with: its load case's state, or its combination's
- * inherited state. Null where the table shows no row badge: the pressure-source route (its rows
- * are the producer's recovery), a row with no basis, or a basis with no state. */
+/** The verdict's state of a row's load case, or its combination's inherited state, as the viewport's
+ * rule reads it (`overlayMayShowRow`, REQ-016, REQ-017). Null where the table shows no row badge: the
+ * pressure-source route (its rows are the producer's recovery), a row with no basis, or a basis with
+ * no state. A surface that states a row's case reads `rowStatedCase`. */
 export function rowHealthState(health: NumericalHealthView | null, row: Readonly<{ basis_ref?: ResultBasisRef }>): NumericalHealthState | null {
   if (!health || !health.rowBadges || !row.basis_ref) return null;
   const { ref_type: refType, ref_id: refId } = row.basis_ref;
   return refType === "load_case" ? health.caseState(refId)
     : refType === "combination" ? health.combinationState(refId)?.state ?? null : null;
+}
+
+/** A load case as Analyze's load/reference-state block states it: the worse of its published record's
+ * own `solve_quality` and its stated state (`statedCase`, REQ-023), with whether that is a pass and its
+ * words; "not assessed" where the health gives the case no state. */
+export function statedAgainstRecord(health: NumericalHealthView | null | undefined, caseId: string, solveQuality: unknown): Readonly<{ passed: boolean; words: string }> {
+  const s = health?.statedCase({ ref_type: "load_case", ref_id: caseId })?.stated ?? "not_assessed";
+  const effective = worseState<StatedHealthState>(documentStatusState(solveQuality), s);
+  return Object.freeze({ passed: effective === "checks_passed", words: STATED_HEALTH_STATE_TEXT[effective] });
+}
+
+/** How the results table states a row's case (`statedCase`, REQ-023): its badge, its Numerical
+ * health and Standing cells, on the screen and in each CSV export. Null where the table shows no row
+ * badge (as `rowHealthState`). */
+export function rowStatedCase(health: NumericalHealthView | null, row: Readonly<{ basis_ref?: ResultBasisRef }>): StatedCase | null {
+  if (!health || !health.rowBadges || !row.basis_ref) return null;
+  return health.statedCase(row.basis_ref);
 }
 
 /** What a result overlay in the viewport (result colour, reaction arrows) is given: the reader's

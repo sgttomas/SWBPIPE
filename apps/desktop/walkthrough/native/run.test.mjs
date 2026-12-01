@@ -1455,6 +1455,20 @@ test("the refused-stored-run journey builds its store from SQL text and copies i
   for (const name of storeCopiesFor(spec)) assert.match(driver, new RegExp(`storeCopy\\("${name}"\\)`));
 });
 
+test("journeys 33 and 34: the mixed result's model as a model document, and the given documents' store from SQL text, each project in the driver", () => {
+  const mixed = JOURNEYS["health-one-rule-mixed"], stored = JOURNEYS["health-one-rule-stored"];
+  assert.deepEqual([mixed.number, stored.number], [33, 34]);
+  assert.deepEqual(mixed.place.map((item) => item.from), ["fixtures/results/health_one_rule_mixed.model.json"]);
+  assert.equal(mixed.open.by, "model-document");
+  assert.deepEqual(stored.place.map((item) => [item.at, item.build]), [["{app-data}/openpipestress-projects.sqlite3", "sqlite3-from-sql"]]);
+  const sql = readFileSync(path.resolve(import.meta.dirname, "..", "..", "..", "..", stored.place[0].from), "utf8");
+  const driver = readFileSync(new URL("./driver.js", import.meta.url), "utf8");
+  for (const id of ["project:health-one-rule-c1", "project:health-one-rule-c2", "project:health-one-rule-m"]) {
+    assert.ok(sql.includes(`INSERT INTO "local_projects" VALUES('${id}'`), id);
+    assert.ok(driver.includes(`"${id}"`), id);
+  }
+});
+
 function sqlFixture(t) {
   const root = scratch(t);
   const home = path.join(root, "home");

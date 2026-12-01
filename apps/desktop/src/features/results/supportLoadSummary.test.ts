@@ -70,7 +70,7 @@ function standingWith(cases: Record<string, "checks_passed" | "sensitive" | "qua
   const parsed = parseNumericalHealth({
     route: "generic",
     verdict_only: false,
-    cases: Object.entries(cases).map(([caseId, state]) => ({ case_id: caseId, state, code: null, integrity_diagnostic_id: null, rcond: null, conditioning_sensitive: false, causes: [] })),
+    cases: Object.entries(cases).map(([caseId, state]) => ({ case_id: caseId, state, code: null, integrity_diagnostic_id: null, rcond: null, conditioning_sensitive: false, causes: [], record_eligible: state === "checks_passed" })),
     combinations: Object.entries(combinations).map(([id, state]) => ({ combination_id: id, state, cases: Object.keys(cases), withheld: state === null }))
   });
   return { eligible, health: numericalHealthView(parsed, { eligible, verdictHold: false }) };

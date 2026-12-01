@@ -1,0 +1,468 @@
+{
+ "document_kind": "swbpipe.desktop.stated_states_pressure_source_before_req023",
+ "note": "What the Results stage stated of each committed pressure-source result document, reopened, at main 4c6b3fff4e: written by apps/desktop/src/features/results/statedStatesBeforeAfter.test.tsx with STATED_STATES_BEFORE_WRITE=1 on that commit.",
+ "readings": {
+  "fixtures/product_preview/pressure_source/physics_source/fields-dense_scrutiny.raw.json": {
+   "indicator": {
+    "header": "Ordinary solve — Numerical health: 1 sensitive",
+    "cases": [
+     [
+      "case",
+      "Ordinary solve — Numerical health: sensitive",
+      "The solver's checks flagged case as numerically sensitive. Its values are kept for inspection. The scaled stiffness is poorly conditioned. Solving the unchanged model again in the same solver mode gives the same result. A very short or very stiff element next to flexible ones, stiffnesses that differ by many orders of magnitude, or a weakly restrained direction are common causes."
+     ]
+    ],
+    "resultsLine": "Ordinary solve: sensitive"
+   },
+   "rows": {
+    "count": 60,
+    "sha256": "fea735e21a08babc35478c563d97eb0817d732bef6729896a8e92e0d1e0456a2"
+   },
+   "summaries": null
+  },
+  "fixtures/product_preview/pressure_source/physics_source/fields-sparse_interactive.raw.json": {
+   "indicator": {
+    "header": "Ordinary solve — Numerical health: 1 sensitive",
+    "cases": [
+     [
+      "case",
+      "Ordinary solve — Numerical health: sensitive",
+      "The solver's checks flagged case as numerically sensitive. Its values are kept for inspection. The scaled stiffness is poorly conditioned. Solving the unchanged model again in the same solver mode gives the same result. A very short or very stiff element next to flexible ones, stiffnesses that differ by many orders of magnitude, or a weakly restrained direction are common causes."
+     ]
+    ],
+    "resultsLine": "Ordinary solve: sensitive"
+   },
+   "rows": {
+    "count": 60,
+    "sha256": "fea735e21a08babc35478c563d97eb0817d732bef6729896a8e92e0d1e0456a2"
+   },
+   "summaries": null
+  },
+  "fixtures/product_preview/pressure_source/physics_source/mixed-dense_scrutiny.raw.json": {
+   "indicator": {
+    "header": "Ordinary solve — Numerical health: 1 sensitive, 1 no problem found",
+    "cases": [
+     [
+      "case",
+      "Ordinary solve — Numerical health: sensitive",
+      "The solver's checks flagged case as numerically sensitive. Its values are kept for inspection. The scaled stiffness is poorly conditioned. Solving the unchanged model again in the same solver mode gives the same result. A very short or very stiff element next to flexible ones, stiffnesses that differ by many orders of magnitude, or a weakly restrained direction are common causes."
+     ],
+     [
+      "case:ordinary-pressure",
+      "Ordinary solve — Numerical health: solver checks found no problem",
+      "The solver's residual and conditioning checks found no problem with case:ordinary-pressure."
+     ]
+    ],
+    "resultsLine": "Ordinary solve: sensitive"
+   },
+   "rows": {
+    "count": 127,
+    "sha256": "beda4410941ebd970e86d87c0051dd50bfa5ba2168b2a4e5d83fd4c78dbcfab3"
+   },
+   "summaries": null
+  },
+  "fixtures/product_preview/pressure_source/physics_source/mixed-sparse_interactive.raw.json": {
+   "indicator": {
+    "header": "Ordinary solve — Numerical health: 1 sensitive, 1 no problem found",
+    "cases": [
+     [
+      "case",
+      "Ordinary solve — Numerical health: sensitive",
+      "The solver's checks flagged case as numerically sensitive. Its values are kept for inspection. The scaled stiffness is poorly conditioned. Solving the unchanged model again in the same solver mode gives the same result. A very short or very stiff element next to flexible ones, stiffnesses that differ by many orders of magnitude, or a weakly restrained direction are common causes."
+     ],
+     [
+      "case:ordinary-pressure",
+      "Ordinary solve — Numerical health: solver checks found no problem",
+      "The solver's residual and conditioning checks found no problem with case:ordinary-pressure."
+     ]
+    ],
+    "resultsLine": "Ordinary solve: sensitive"
+   },
+   "rows": {
+    "count": 127,
+    "sha256": "beda4410941ebd970e86d87c0051dd50bfa5ba2168b2a4e5d83fd4c78dbcfab3"
+   },
+   "summaries": null
+  },
+  "fixtures/product_preview/pressure_source/physics_source/mixed_units-dense_scrutiny.raw.json": {
+   "indicator": {
+    "header": "Ordinary solve — Numerical health: 1 sensitive, 1 no problem found",
+    "cases": [
+     [
+      "case",
+      "Ordinary solve — Numerical health: sensitive",
+      "The solver's checks flagged case as numerically sensitive. Its values are kept for inspection. The scaled stiffness is poorly conditioned. Solving the unchanged model again in the same solver mode gives the same result. A very short or very stiff element next to flexible ones, stiffnesses that differ by many orders of magnitude, or a weakly restrained direction are common causes."
+     ],
+     [
+      "case:ordinary-pressure",
+      "Ordinary solve — Numerical health: solver checks found no problem",
+      "The solver's residual and conditioning checks found no problem with case:ordinary-pressure."
+     ]
+    ],
+    "resultsLine": "Ordinary solve: sensitive"
+   },
+   "rows": {
+    "count": 127,
+    "sha256": "beda4410941ebd970e86d87c0051dd50bfa5ba2168b2a4e5d83fd4c78dbcfab3"
+   },
+   "summaries": null
+  },
+  "fixtures/product_preview/pressure_source/physics_source/mixed_units-sparse_interactive.raw.json": {
+   "indicator": {
+    "header": "Ordinary solve — Numerical health: 1 sensitive, 1 no problem found",
+    "cases": [
+     [
+      "case",
+      "Ordinary solve — Numerical health: sensitive",
+      "The solver's checks flagged case as numerically sensitive. Its values are kept for inspection. The scaled stiffness is poorly conditioned. Solving the unchanged model again in the same solver mode gives the same result. A very short or very stiff element next to flexible ones, stiffnesses that differ by many orders of magnitude, or a weakly restrained direction are common causes."
+     ],
+     [
+      "case:ordinary-pressure",
+      "Ordinary solve — Numerical health: solver checks found no problem",
+      "The solver's residual and conditioning checks found no problem with case:ordinary-pressure."
+     ]
+    ],
+    "resultsLine": "Ordinary solve: sensitive"
+   },
+   "rows": {
+    "count": 127,
+    "sha256": "beda4410941ebd970e86d87c0051dd50bfa5ba2168b2a4e5d83fd4c78dbcfab3"
+   },
+   "summaries": null
+  },
+  "fixtures/product_preview/pressure_source/physics_source/n05-dense_scrutiny.raw.json": {
+   "indicator": {
+    "header": "Ordinary solve — Numerical health: 1 sensitive",
+    "cases": [
+     [
+      "case",
+      "Ordinary solve — Numerical health: sensitive",
+      "The solver's checks flagged case as numerically sensitive. Its values are kept for inspection. The scaled stiffness is poorly conditioned. Solving the unchanged model again in the same solver mode gives the same result. A very short or very stiff element next to flexible ones, stiffnesses that differ by many orders of magnitude, or a weakly restrained direction are common causes."
+     ]
+    ],
+    "resultsLine": "Ordinary solve: sensitive"
+   },
+   "rows": {
+    "count": 60,
+    "sha256": "fea735e21a08babc35478c563d97eb0817d732bef6729896a8e92e0d1e0456a2"
+   },
+   "summaries": null
+  },
+  "fixtures/product_preview/pressure_source/physics_source/n05-sparse_interactive.raw.json": {
+   "indicator": {
+    "header": "Ordinary solve — Numerical health: 1 sensitive",
+    "cases": [
+     [
+      "case",
+      "Ordinary solve — Numerical health: sensitive",
+      "The solver's checks flagged case as numerically sensitive. Its values are kept for inspection. The scaled stiffness is poorly conditioned. Solving the unchanged model again in the same solver mode gives the same result. A very short or very stiff element next to flexible ones, stiffnesses that differ by many orders of magnitude, or a weakly restrained direction are common causes."
+     ]
+    ],
+    "resultsLine": "Ordinary solve: sensitive"
+   },
+   "rows": {
+    "count": 60,
+    "sha256": "fea735e21a08babc35478c563d97eb0817d732bef6729896a8e92e0d1e0456a2"
+   },
+   "summaries": null
+  },
+  "fixtures/product_preview/pressure_source/physics_source/n05_unicode-dense_scrutiny.raw.json": {
+   "indicator": {
+    "header": "Ordinary solve — Numerical health: 1 sensitive",
+    "cases": [
+     [
+      "case:温度:α",
+      "Ordinary solve — Numerical health: sensitive",
+      "The solver's checks flagged case:温度:α as numerically sensitive. Its values are kept for inspection. The scaled stiffness is poorly conditioned. Solving the unchanged model again in the same solver mode gives the same result. A very short or very stiff element next to flexible ones, stiffnesses that differ by many orders of magnitude, or a weakly restrained direction are common causes."
+     ]
+    ],
+    "resultsLine": "Ordinary solve: sensitive"
+   },
+   "rows": {
+    "count": 60,
+    "sha256": "b472bd9aa1750465c82f95f6f6ad60b21bec649f39d5c1a29eab3b373000b3b7"
+   },
+   "summaries": null
+  },
+  "fixtures/product_preview/pressure_source/physics_source/n05_unicode-sparse_interactive.raw.json": {
+   "indicator": {
+    "header": "Ordinary solve — Numerical health: 1 sensitive",
+    "cases": [
+     [
+      "case:温度:α",
+      "Ordinary solve — Numerical health: sensitive",
+      "The solver's checks flagged case:温度:α as numerically sensitive. Its values are kept for inspection. The scaled stiffness is poorly conditioned. Solving the unchanged model again in the same solver mode gives the same result. A very short or very stiff element next to flexible ones, stiffnesses that differ by many orders of magnitude, or a weakly restrained direction are common causes."
+     ]
+    ],
+    "resultsLine": "Ordinary solve: sensitive"
+   },
+   "rows": {
+    "count": 60,
+    "sha256": "b472bd9aa1750465c82f95f6f6ad60b21bec649f39d5c1a29eab3b373000b3b7"
+   },
+   "summaries": null
+  },
+  "fixtures/product_preview/pressure_source/physics_source/n05_units-dense_scrutiny.raw.json": {
+   "indicator": {
+    "header": "Ordinary solve — Numerical health: 1 sensitive",
+    "cases": [
+     [
+      "case",
+      "Ordinary solve — Numerical health: sensitive",
+      "The solver's checks flagged case as numerically sensitive. Its values are kept for inspection. The scaled stiffness is poorly conditioned. Solving the unchanged model again in the same solver mode gives the same result. A very short or very stiff element next to flexible ones, stiffnesses that differ by many orders of magnitude, or a weakly restrained direction are common causes."
+     ]
+    ],
+    "resultsLine": "Ordinary solve: sensitive"
+   },
+   "rows": {
+    "count": 60,
+    "sha256": "fea735e21a08babc35478c563d97eb0817d732bef6729896a8e92e0d1e0456a2"
+   },
+   "summaries": null
+  },
+  "fixtures/product_preview/pressure_source/physics_source/n05_units-sparse_interactive.raw.json": {
+   "indicator": {
+    "header": "Ordinary solve — Numerical health: 1 sensitive",
+    "cases": [
+     [
+      "case",
+      "Ordinary solve — Numerical health: sensitive",
+      "The solver's checks flagged case as numerically sensitive. Its values are kept for inspection. The scaled stiffness is poorly conditioned. Solving the unchanged model again in the same solver mode gives the same result. A very short or very stiff element next to flexible ones, stiffnesses that differ by many orders of magnitude, or a weakly restrained direction are common causes."
+     ]
+    ],
+    "resultsLine": "Ordinary solve: sensitive"
+   },
+   "rows": {
+    "count": 60,
+    "sha256": "fea735e21a08babc35478c563d97eb0817d732bef6729896a8e92e0d1e0456a2"
+   },
+   "summaries": null
+  },
+  "fixtures/product_preview/pressure_source/physics_source/n06-dense_scrutiny.raw.json": {
+   "indicator": {
+    "header": "Ordinary solve — Numerical health: 1 quality unresolved",
+    "cases": [
+     [
+      "case",
+      "Ordinary solve — Numerical health: quality unresolved",
+      "The solver could not confirm the numerical quality of case at working precision. See the solver diagnostic for the reason. A near-mechanism or extreme stiffness contrast are common causes."
+     ]
+    ],
+    "resultsLine": "Ordinary solve: quality unresolved"
+   },
+   "rows": {
+    "count": 60,
+    "sha256": "fea735e21a08babc35478c563d97eb0817d732bef6729896a8e92e0d1e0456a2"
+   },
+   "summaries": null
+  },
+  "fixtures/product_preview/pressure_source/physics_source/n06-sparse_interactive.raw.json": {
+   "indicator": {
+    "header": "Ordinary solve — Numerical health: 1 quality unresolved",
+    "cases": [
+     [
+      "case",
+      "Ordinary solve — Numerical health: quality unresolved",
+      "The solver could not confirm the numerical quality of case at working precision. See the solver diagnostic for the reason. A near-mechanism or extreme stiffness contrast are common causes."
+     ]
+    ],
+    "resultsLine": "Ordinary solve: quality unresolved"
+   },
+   "rows": {
+    "count": 60,
+    "sha256": "fea735e21a08babc35478c563d97eb0817d732bef6729896a8e92e0d1e0456a2"
+   },
+   "summaries": null
+  },
+  "fixtures/product_preview/pressure_source/load_reference_source/eigen_motion-dense_scrutiny.raw.json": {
+   "indicator": {
+    "header": "Ordinary solve — Numerical health: 1 sensitive",
+    "cases": [
+     [
+      "case:join",
+      "Ordinary solve — Numerical health: sensitive",
+      "The solver's checks flagged case:join as numerically sensitive. Its values are kept for inspection. The scaled stiffness is poorly conditioned. Solving the unchanged model again in the same solver mode gives the same result. A very short or very stiff element next to flexible ones, stiffnesses that differ by many orders of magnitude, or a weakly restrained direction are common causes."
+     ]
+    ],
+    "resultsLine": "Ordinary solve: sensitive"
+   },
+   "rows": {
+    "count": 68,
+    "sha256": "c3e0b13e82d5fe5a0ec00b25d7fc82d3f31de08786de0c57f511e24bc79b6542"
+   },
+   "summaries": null
+  },
+  "fixtures/product_preview/pressure_source/load_reference_source/eigen_motion-sparse_interactive.raw.json": {
+   "indicator": {
+    "header": "Ordinary solve — Numerical health: 1 sensitive",
+    "cases": [
+     [
+      "case:join",
+      "Ordinary solve — Numerical health: sensitive",
+      "The solver's checks flagged case:join as numerically sensitive. Its values are kept for inspection. The scaled stiffness is poorly conditioned. Solving the unchanged model again in the same solver mode gives the same result. A very short or very stiff element next to flexible ones, stiffnesses that differ by many orders of magnitude, or a weakly restrained direction are common causes."
+     ]
+    ],
+    "resultsLine": "Ordinary solve: sensitive"
+   },
+   "rows": {
+    "count": 68,
+    "sha256": "c3e0b13e82d5fe5a0ec00b25d7fc82d3f31de08786de0c57f511e24bc79b6542"
+   },
+   "summaries": null
+  },
+  "fixtures/product_preview/pressure_source/load_reference_source/fields-dense_scrutiny.raw.json": {
+   "indicator": {
+    "header": "Ordinary solve — Numerical health: 1 sensitive",
+    "cases": [
+     [
+      "case",
+      "Ordinary solve — Numerical health: sensitive",
+      "The solver's checks flagged case as numerically sensitive. Its values are kept for inspection. The scaled stiffness is poorly conditioned. Solving the unchanged model again in the same solver mode gives the same result. A very short or very stiff element next to flexible ones, stiffnesses that differ by many orders of magnitude, or a weakly restrained direction are common causes."
+     ]
+    ],
+    "resultsLine": "Ordinary solve: sensitive"
+   },
+   "rows": {
+    "count": 60,
+    "sha256": "fea735e21a08babc35478c563d97eb0817d732bef6729896a8e92e0d1e0456a2"
+   },
+   "summaries": null
+  },
+  "fixtures/product_preview/pressure_source/load_reference_source/fields-sparse_interactive.raw.json": {
+   "indicator": {
+    "header": "Ordinary solve — Numerical health: 1 sensitive",
+    "cases": [
+     [
+      "case",
+      "Ordinary solve — Numerical health: sensitive",
+      "The solver's checks flagged case as numerically sensitive. Its values are kept for inspection. The scaled stiffness is poorly conditioned. Solving the unchanged model again in the same solver mode gives the same result. A very short or very stiff element next to flexible ones, stiffnesses that differ by many orders of magnitude, or a weakly restrained direction are common causes."
+     ]
+    ],
+    "resultsLine": "Ordinary solve: sensitive"
+   },
+   "rows": {
+    "count": 60,
+    "sha256": "fea735e21a08babc35478c563d97eb0817d732bef6729896a8e92e0d1e0456a2"
+   },
+   "summaries": null
+  },
+  "fixtures/product_preview/pressure_source/load_reference_source/mixed-dense_scrutiny.raw.json": {
+   "indicator": {
+    "header": "Ordinary solve — Numerical health: 1 sensitive, 1 no problem found",
+    "cases": [
+     [
+      "case",
+      "Ordinary solve — Numerical health: sensitive",
+      "The solver's checks flagged case as numerically sensitive. Its values are kept for inspection. The scaled stiffness is poorly conditioned. Solving the unchanged model again in the same solver mode gives the same result. A very short or very stiff element next to flexible ones, stiffnesses that differ by many orders of magnitude, or a weakly restrained direction are common causes."
+     ],
+     [
+      "case:ordinary-pressure",
+      "Ordinary solve — Numerical health: solver checks found no problem",
+      "The solver's residual and conditioning checks found no problem with case:ordinary-pressure."
+     ]
+    ],
+    "resultsLine": "Ordinary solve: sensitive"
+   },
+   "rows": {
+    "count": 127,
+    "sha256": "beda4410941ebd970e86d87c0051dd50bfa5ba2168b2a4e5d83fd4c78dbcfab3"
+   },
+   "summaries": null
+  },
+  "fixtures/product_preview/pressure_source/load_reference_source/mixed-sparse_interactive.raw.json": {
+   "indicator": {
+    "header": "Ordinary solve — Numerical health: 1 sensitive, 1 no problem found",
+    "cases": [
+     [
+      "case",
+      "Ordinary solve — Numerical health: sensitive",
+      "The solver's checks flagged case as numerically sensitive. Its values are kept for inspection. The scaled stiffness is poorly conditioned. Solving the unchanged model again in the same solver mode gives the same result. A very short or very stiff element next to flexible ones, stiffnesses that differ by many orders of magnitude, or a weakly restrained direction are common causes."
+     ],
+     [
+      "case:ordinary-pressure",
+      "Ordinary solve — Numerical health: solver checks found no problem",
+      "The solver's residual and conditioning checks found no problem with case:ordinary-pressure."
+     ]
+    ],
+    "resultsLine": "Ordinary solve: sensitive"
+   },
+   "rows": {
+    "count": 127,
+    "sha256": "beda4410941ebd970e86d87c0051dd50bfa5ba2168b2a4e5d83fd4c78dbcfab3"
+   },
+   "summaries": null
+  },
+  "fixtures/product_preview/pressure_source/load_reference_source/n05-dense_scrutiny.raw.json": {
+   "indicator": {
+    "header": "Ordinary solve — Numerical health: 1 sensitive",
+    "cases": [
+     [
+      "case",
+      "Ordinary solve — Numerical health: sensitive",
+      "The solver's checks flagged case as numerically sensitive. Its values are kept for inspection. The scaled stiffness is poorly conditioned. Solving the unchanged model again in the same solver mode gives the same result. A very short or very stiff element next to flexible ones, stiffnesses that differ by many orders of magnitude, or a weakly restrained direction are common causes."
+     ]
+    ],
+    "resultsLine": "Ordinary solve: sensitive"
+   },
+   "rows": {
+    "count": 60,
+    "sha256": "fea735e21a08babc35478c563d97eb0817d732bef6729896a8e92e0d1e0456a2"
+   },
+   "summaries": null
+  },
+  "fixtures/product_preview/pressure_source/load_reference_source/n05-sparse_interactive.raw.json": {
+   "indicator": {
+    "header": "Ordinary solve — Numerical health: 1 sensitive",
+    "cases": [
+     [
+      "case",
+      "Ordinary solve — Numerical health: sensitive",
+      "The solver's checks flagged case as numerically sensitive. Its values are kept for inspection. The scaled stiffness is poorly conditioned. Solving the unchanged model again in the same solver mode gives the same result. A very short or very stiff element next to flexible ones, stiffnesses that differ by many orders of magnitude, or a weakly restrained direction are common causes."
+     ]
+    ],
+    "resultsLine": "Ordinary solve: sensitive"
+   },
+   "rows": {
+    "count": 60,
+    "sha256": "fea735e21a08babc35478c563d97eb0817d732bef6729896a8e92e0d1e0456a2"
+   },
+   "summaries": null
+  },
+  "fixtures/product_preview/pressure_source/load_reference_source/n06-dense_scrutiny.raw.json": {
+   "indicator": {
+    "header": "Ordinary solve — Numerical health: 1 quality unresolved",
+    "cases": [
+     [
+      "case",
+      "Ordinary solve — Numerical health: quality unresolved",
+      "The solver could not confirm the numerical quality of case at working precision. See the solver diagnostic for the reason. A near-mechanism or extreme stiffness contrast are common causes."
+     ]
+    ],
+    "resultsLine": "Ordinary solve: quality unresolved"
+   },
+   "rows": {
+    "count": 60,
+    "sha256": "fea735e21a08babc35478c563d97eb0817d732bef6729896a8e92e0d1e0456a2"
+   },
+   "summaries": null
+  },
+  "fixtures/product_preview/pressure_source/load_reference_source/n06-sparse_interactive.raw.json": {
+   "indicator": {
+    "header": "Ordinary solve — Numerical health: 1 quality unresolved",
+    "cases": [
+     [
+      "case",
+      "Ordinary solve — Numerical health: quality unresolved",
+      "The solver could not confirm the numerical quality of case at working precision. See the solver diagnostic for the reason. A near-mechanism or extreme stiffness contrast are common causes."
+     ]
+    ],
+    "resultsLine": "Ordinary solve: quality unresolved"
+   },
+   "rows": {
+    "count": 60,
+    "sha256": "fea735e21a08babc35478c563d97eb0817d732bef6729896a8e92e0d1e0456a2"
+   },
+   "summaries": null
+  }
+ }
+}

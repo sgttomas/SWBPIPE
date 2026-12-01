@@ -419,6 +419,21 @@
     "confirmedRevision": null,
     "expectedBase": "sha256:d0a8827b043b18daebe34ff6433e843d940227b1c4d04038658668220adc378f"
    }
+  },
+  {
+   "command": "read_preview_mechanics_job_summary",
+   "args": {
+    "jobId": "$HANDLE",
+    "modelJson": "null",
+    "standing": {
+     "eligible": false,
+     "findings": [
+      "REQUESTED_NUMERICAL_BASIS_UNAVAILABLE",
+      "NUMERICAL_CASE_COVERAGE_INCOMPLETE"
+     ],
+     "withoutModel": true
+    }
+   }
   }
  ]
 }

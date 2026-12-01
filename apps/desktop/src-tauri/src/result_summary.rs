@@ -93,11 +93,15 @@ const ENVELOPE_MEMBERS: [&str; 13] = [
 /// The per-row members of each `contract_evidence.exact_combinations` record.
 const PER_ROW_COMBINATION_EVIDENCE: [&str; 3] = ["rows", "recoveries", "missing_sources"];
 
-/// The caller's standing: the reader's numerical eligibility and findings.
+/// The caller's standing: the reader's numerical eligibility and findings, and whether they were
+/// read without a model (`withoutModel`, a restored run; absent: false): the findings that reading
+/// raises of itself are then the reading's, not the result's (DEL-07-05 REQ-023).
 #[derive(Debug, Deserialize)]
 pub(crate) struct StandingArg {
     pub(crate) eligible: bool,
     pub(crate) findings: Vec<String>,
+    #[serde(default, rename = "withoutModel")]
+    pub(crate) without_model: bool,
 }
 
 /// The executor's part: O(1) checks, the copy's reservation and the copy
@@ -166,7 +170,16 @@ pub(crate) fn run(registry: SolveJobRegistry, raw: Vec<u8>, copy: Lease) -> Resu
     };
     let source = native_verdict::diagnostic_phase(call, "source_parse", held.text().len() as u64, || parse("source", held.text()))?;
     let model = native_verdict::diagnostic_phase(call, "inputs_parse", model_json.len() as u64, || parse("model", &model_json))?;
-    let standing = standing.map(|s| Standing { eligible: s.eligible, health: tables::health_view(&health), findings: s.findings });
+    // DEL-07-05 REQ-023: a standing read without a model (a restored run) raises findings of itself
+    // that are the reading's, not the result's; the tables state the result's findings.
+    let standing = standing.map(|s| {
+        let findings = if s.without_model {
+            s.findings.into_iter().filter(|f| !tables::READING_WITHOUT_MODEL_FINDINGS.contains(&f.as_str())).collect()
+        } else {
+            s.findings
+        };
+        Standing { eligible: s.eligible, health: tables::health_view(&health), findings }
+    });
     let (response, written) = native_verdict::diagnostic_phase(call, "summary_build", 0, || {
         // The diagnostics presentation facts of this share's bytes (`diagnostics_presentation`),
         // from S's own parse, under its current tables, with the share's cache.

@@ -20,7 +20,14 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const invokeMock = vi.hoisted(() => vi.fn());
-vi.mock("@tauri-apps/api/core", async () => ({ invoke: (await import("../../test/nativeIngress")).ingressDecodingInvoke(invokeMock) }));
+/** Under NATIVE_REPLAY_RECORD only: the requests of this case that had no recorded reply. */
+const unrecorded = vi.hoisted(() => ({ count: 0 }));
+vi.mock("@tauri-apps/api/core", async () => {
+  const invoke = (await import("../../test/nativeIngress")).ingressDecodingInvoke(invokeMock);
+  if (!process.env.NATIVE_REPLAY_RECORD) return { invoke };
+  const seen = (error: unknown) => { if ((error as Error)?.name === "NativeReplayUnrecorded") unrecorded.count += 1; throw error; };
+  return { invoke: (...call: unknown[]) => { try { return Promise.resolve(invoke(...call)).catch(seen); } catch (error) { return seen(error); } } };
+});
 
 import type { AnalysisRunEnvelope, LocalProjectEnvelope, MechanicsResult, PreviewModel } from "../../types";
 import { computeModelHash, computeProjectEnvelopeHash } from "../../services/hashService";
@@ -43,12 +50,14 @@ const root = resolve(__dirname, "../../../../../");
 const text = (path: string) => readFileSync(resolve(root, path), "utf8");
 const json = <T,>(path: string) => JSON.parse(text(path)) as T;
 const HISTORY = "fixtures/persistence/recorded_pre_rt_a4_pf";
-/** Recording the native requests (`nativeReplayStore.ts`): short waits, and every group's export and
- * every detail is attempted though an earlier one has no recorded reply yet, so one pass records the
- * next request of each. The comparisons hold only on a pass with every reply recorded. */
+/** Recording the native requests (`nativeReplayStore.ts`): short waits, and once this case has sent a
+ * request with no recorded reply, every later group's export and detail is still attempted though
+ * it fails, so one pass records the next request of each. A step that fails before the case has met
+ * an unrecorded request (a time-out under load, say) fails the test, so a pass never loses the
+ * requests after it silently. The comparisons hold only on a pass with every reply recorded. */
 const RECORDING = !!process.env.NATIVE_REPLAY_RECORD;
 const WAIT = { timeout: RECORDING ? 1_500 : 30_000 };
-const attempt = async (step: () => Promise<void>) => { if (!RECORDING) return step(); try { await step(); } catch { /* recorded; the next pass reads on */ } };
+const attempt = async (step: () => Promise<void>) => { if (!RECORDING) return step(); try { await step(); } catch (error) { if (unrecorded.count === 0) throw error; /* recorded; the next pass reads on */ } };
 
 type Stored = { source: MechanicsResult; record: AnalysisRunEnvelope; model: PreviewModel };
 const retained = (dir: string, name: string) => (): Stored => {
@@ -104,6 +113,7 @@ let envelope: Json = null;
 let saved: string[] = [];
 let streams: { begin: Json; appends: Json[] }[] = [];
 beforeEach(() => {
+  if (RECORDING) unrecorded.count = 0;
   resetSessionResultCustodyForTests();
   resetNativeResultsForTests();
   resetNativeReopenEmulation();

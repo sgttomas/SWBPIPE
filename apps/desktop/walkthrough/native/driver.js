@@ -925,6 +925,9 @@
     });
     await journey.step("key-results-contact", "Key results: support contact and lift-off rows in the results table, each with what is written beside it", async () => {
       if (!visible(byTestId("key-results-panel"))) await press("key-results-open");
+      // Where the product offers no such view (no nonlinear support state), what it says is the step's outcome.
+      const contact = byTestId("key-results-contact");
+      if (visible(contact) && (contact.disabled || contact.getAttribute("aria-disabled") === "true")) return `the support contact view is not offered: "${disabledReason(contact)}"`;
       await press("key-results-contact");
       await sleep(800);
       // The panel is closed so the table's rows are seen; the kind filter it set stays until cleared below.
@@ -1633,7 +1636,118 @@
     });
   }
 
-  const JOURNEYS = { "solve-and-results": solveAndResults, report, exports: exportsPage, "reference-system": referenceSystem, "mixed-standing": (journey, plan) => standingJourney(journey, plan, "the friction-sliding model"), "mixed-standing-one-way": (journey, plan) => standingJourney(journey, plan, "the one-way-pressed model"), "prepared-project": preparedProject, "refused-stored-run": refusedStoredRun, "save-and-reopen": saveAndReopen, "save-and-reopen-reference": saveAndReopen, "guard-real-store": guardRealStore };
+  // DEL-07-05 REQ-023: the solver-written mixed result, read as mixed-standing reads its result, then its rows.
+  async function healthOneRuleMixed(journey, plan) {
+    await standingJourney(journey, plan, "the mixed result's model");
+    await journey.step("rows", "The results table with every kind shown: the rows' numerical health badges, by case", async () => {
+      await closeOverlays();
+      const row = document.querySelector('tr[data-testid^="result-row-"]');
+      if (row) await scrollTo(row, "start");
+      const counts = {};
+      for (const item of document.querySelectorAll('[data-testid^="result-row-health-"]')) { const words = item.textContent.replace(/\s+/g, " ").trim(); counts[words] = (counts[words] ?? 0) + 1; }
+      return Object.entries(counts).map(([words, count]) => `${count} × ${words}`).join(" | ") || "no row badge on this page";
+    });
+  }
+
+  // I. DEL-07-05 REQ-023 (AC-008, VER-007): the given documents C1, C2 and M, each a saved project with its stored run
+  // (the placed store, written by the product's own writers: stored_custody_tests.rs health_one_rule_store), opened
+  // from the Project page's list as a person reopens a stored result, and read where the one rule states each case.
+  async function healthOneRuleStored(journey, plan) {
+    await journey.step("first-open", "The application as first opened, before the store's projects are opened");
+    await journey.step("project-list", "File > Open Local Project…: the Project page with the store's saved projects", async () => {
+      await closeOverlays();
+      await menu("file.list-local");
+      const list = await waitFor("the saved projects on the Project page", () => { const item = byTestId("project-saved-list"); return visible(item) && item.querySelector("button") ? item : null; }, T.step);
+      return [...list.querySelectorAll("li")].map((item) => seenText(item)).filter(Boolean).join(" | ");
+    });
+    const cases = (root) => [...root.querySelectorAll('[data-testid^="numerical-health-case-badge-"], [data-testid^="numerical-health-case-text-"]')].map((item) => seenText(item)).filter(Boolean);
+    // The store's projects (stored_custody_tests.rs given_projects).
+    for (const [given, id] of [["C1", "project:health-one-rule-c1"], ["C2", "project:health-one-rule-c2"], ["M", "project:health-one-rule-m"]]) {
+      const tag = given.toLowerCase();
+      await journey.step(`${tag}-opened`, `${given}: its row pressed on the Project page, once its project opened`, async () => {
+        await closeOverlays();
+        await showSection("project");
+        await press(`project-saved-open-${id}`);
+        await waitFor(`${given}'s project in the model tree`, () => byTestId(`tree-row-project-${encodeURIComponent(id)}`), T.step).catch(() => { throw new Error(projectMessage() || `${given} did not open`); });
+        await sleep(1500);
+        return projectMessage() || "the Project page shows no message";
+      });
+      await journey.step(`${tag}-indicator`, `${given}: the Results stage, the numerical health indicator with its detail open`, async () => {
+        await openStage("results");
+        const details = await control("numerical-health-detail", { timeoutMs: T.step });
+        if (!details.open) { acting(details.querySelector(":scope > summary"), "numerical-health-detail summary").click(); await settle(); }
+        await scrollTo(byTestId("numerical-health-header-line") ?? details, "start");
+        return [text("numerical-health-header-line"), ...cases(details)].filter(Boolean).join(" | ");
+      });
+      await journey.step(`${tag}-results-line`, `${given}: the results line, its section opened`, async () => {
+        // The line sits in the result's standing section, closed until a person opens it.
+        const fold = byTestId("result-standing-details");
+        if (visible(fold) && !fold.open) { acting(fold.querySelector(":scope > summary"), "result-standing-details summary").click(); await settle(); }
+        const line = await control("numerical-result-standing", { timeoutMs: T.ui });
+        await scrollTo(line, "center");
+        return seenText(line) ?? "no results line";
+      });
+      const rowMarks = () => [...document.querySelectorAll('[data-testid^="result-row-health-"], [data-testid^="result-row-standing-"]')].map((item) => item.textContent.replace(/\s+/g, " ").trim());
+      await journey.step(`${tag}-key-results`, `${given}: Key results opened (from the Results section's actions), then the loads section shown beside it: its standing line`, async () => {
+        await closeOverlays();
+        await openStage("results");
+        await press("key-results-open");
+        await waitFor("the Key results panel", () => visible(byTestId("key-results-panel")), T.ui);
+        await showSection("loads");
+        const stays = visible(byTestId("key-results-panel"));
+        return `${text("key-results-standing") ?? "no standing line"}${stays ? "" : " (the panel closed when the loads section was shown; read before)"}`;
+      });
+      await journey.step(`${tag}-key-results-table`, `${given}: Key results' "Results table" action: where it takes the person`, async () => {
+        if (!visible(byTestId("key-results-panel"))) { await openStage("results"); await press("key-results-open"); }
+        await press("key-results-results-table");
+        const header = await waitFor("the indicator", () => { const item = byTestId("numerical-health-header-line"); return visible(item) ? item : null; }, T.ui);
+        await scrollTo(header, "start");
+        return `${seenText(header)}; the first rows: ${rowMarks().slice(0, 4).join(" | ") || "none marked"}`;
+      });
+      await journey.step(`${tag}-rows-contact`, `${given}: Key results' support contact view as the window offers it (for a reopened run, the note that no view is offered)`, async () => {
+        if (!visible(byTestId("key-results-panel"))) { await openStage("results"); await press("key-results-open"); }
+        const contact = byTestId("key-results-contact");
+        // Where the product offers no such view (a reopened run), what it says is the step's outcome.
+        if (visible(contact) && (contact.disabled || contact.getAttribute("aria-disabled") === "true")) return `the support contact view is not offered: "${disabledReason(contact)}"`;
+        await press("key-results-contact");
+        await sleep(800);
+        await closeOverlays();
+        const shown = byTestId("results-kind-filter") ?? document.querySelector('tr[data-testid^="result-row-"]');
+        if (shown) await scrollTo(shown, "start");
+        const marks = rowMarks();
+        return `${marks.length} marks; first: ${marks.slice(0, 3).join(" | ") || "none"}; ${text("results-kind-filter") ?? ""}`;
+      });
+      await journey.step(`${tag}-rows-all-kinds`, `${given}: the results table with every kind shown ("Show all kinds" pressed where a kind filter was set), the rows with their badges`, async () => {
+        await closeOverlays();
+        const clear = byTestId("results-kind-filter-clear");
+        if (visible(clear)) { acting(clear, "results-kind-filter-clear").click(); await settle(); }
+        const row = document.querySelector('tr[data-testid^="result-row-"]');
+        if (row) await scrollTo(row, "start");
+        const marks = rowMarks();
+        return `${marks.length} marks on this page; first: ${marks.slice(0, 3).join(" | ") || "none"}`;
+      });
+      for (const [name, panelId, lineIds] of [["support load summary", "support-load-summary", ["support-load-standing-line"]], ["displacement extremes", "displacement-extremes-panel", ["displacement-extremes-standing-line", "displacement-extremes-no-case"]], ["stress and ratio table", "stress-ratio-panel", ["stress-ratio-standing", "stress-ratio-unavailable"]]]) {
+        await journey.step(`${tag}-${panelId}`, `${given}: the ${name} and its line`, async () => {
+          await closeOverlays();
+          const panel = byTestId(panelId);
+          if (!visible(panel)) return `the window shows no ${name}`;
+          await scrollTo(panel, "start");
+          if (panelId === "support-load-summary") await frameSupportExtremes();
+          return lineIds.map((lineId) => text(lineId)).find(Boolean) ?? "no line";
+        });
+      }
+      await journey.step(`${tag}-solve-badge`, `${given}: the Analyze section's numerical health badge`, async () => {
+        await closeOverlays();
+        await showSection("solve");
+        const badge = byTestId("solve-numerical-health-badge");
+        if (!visible(badge)) return "the Analyze section shows no numerical health badge";
+        await scrollTo(badge, "center");
+        return seenText(badge);
+      });
+    }
+  }
+
+  const JOURNEYS = { "solve-and-results": solveAndResults, report, exports: exportsPage, "reference-system": referenceSystem, "mixed-standing": (journey, plan) => standingJourney(journey, plan, "the friction-sliding model"), "mixed-standing-one-way": (journey, plan) => standingJourney(journey, plan, "the one-way-pressed model"), "prepared-project": preparedProject, "refused-stored-run": refusedStoredRun, "save-and-reopen": saveAndReopen, "save-and-reopen-reference": saveAndReopen, "guard-real-store": guardRealStore, "health-one-rule-mixed": healthOneRuleMixed, "health-one-rule-stored": healthOneRuleStored };
 
   (async () => {
     const result = { nonce: null, ok: false, journey: null, user_agent: navigator.userAgent };

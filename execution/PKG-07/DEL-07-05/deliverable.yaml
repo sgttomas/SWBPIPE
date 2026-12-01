@@ -152,6 +152,32 @@ code_paths:
 # The numerical-health projection and its regression tests through the operation engine's caller.
 - core/reporting/report_standing/src/historical_health.rs
 - core/model_operations/operation_applier/tests/numerical_health.rs
+# REQ-023: the committed result documents of the ordinary routes, each with its model, and the native
+# test that every one read without a model raises exactly the findings such a reading raises of itself.
+- fixtures/results/numerical_reading_corpus.json
+- core/model_operations/operation_applier/tests/numerical_reading_corpus.rs
+# REQ-023: the parity record of the native reader and projection that the wasm build is compared
+# with; the mixed result the solver writes, with its request and the test that solves it; and the
+# native summary's replies before the rule, which the summary command's `withoutModel` test reads.
+- fixtures/results/numerical_health_parity.json
+- fixtures/results/health_one_rule_mixed.request.json
+- fixtures/results/health_one_rule_mixed-sparse_interactive.raw.json
+- core/model_operations/operation_applier/tests/health_one_rule_mixed.rs
+- fixtures/results/native_summary_before_req023.json
+# REQ-023's before-and-after: what the Results stage and the native summary command stated of every
+# committed document, read with its model and reopened, at main before the rule; and the source scan
+# that holds every surface to the one rule.
+- fixtures/results/stated_states_before_req023.json
+- fixtures/results/native_summary_corpus_before_req023.json
+- fixtures/results/stated_states_pressure_source_before_req023.json
+- apps/desktop/src/features/results/statedStatesBeforeAfter.test.tsx
+- apps/desktop/src/features/results/healthOneRuleScan.test.ts
+# REQ-023's evidence by use: the store of the given documents that walkthrough journey 34 reopens, written
+# by the product's own writers in the test that holds it current, and the mixed result's model as the
+# model document journey 33 opens and solves.
+- fixtures/persistence/health_one_rule_stored/openpipestress-projects.sql
+- apps/desktop/src-tauri/src/stored_custody_tests.rs
+- fixtures/results/health_one_rule_mixed.model.json
 # A reference module with its own contract test; the desktop does not call it.
 - core/gui/results_viewer/**
 # The boundary helper the GUI reference modules of DEL-07-03, DEL-07-04, DEL-07-05, DEL-07-07 and
@@ -231,3 +257,7 @@ checks:
 - apps/desktop/src/features/results/numericalHealthText.test.ts
 - apps/desktop/src/features/results/hydrostaticTestMark.test.tsx
 - apps/desktop/src/features/results/hydrostaticTestCaseCell.test.tsx
+- apps/desktop/src/features/results/healthOneRule.test.tsx
+- apps/desktop/src/features/results/numericalReadingCorpus.test.ts
+- apps/desktop/src/features/results/statedStatesBeforeAfter.test.tsx
+- apps/desktop/src/features/results/healthOneRuleScan.test.ts

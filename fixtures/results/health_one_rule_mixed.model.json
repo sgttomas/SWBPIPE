@@ -1,0 +1,194 @@
+{
+ "analysis_status": {
+  "mechanics": "ready_for_preview_diagnostics",
+  "professional_acceptance": "not_provided",
+  "rule_check": "not_performed_user_rule_inputs_missing"
+ },
+ "combinations": [],
+ "components": [],
+ "document_kind": "openpipestress.product_preview.model",
+ "load_cases": [
+  {
+   "id": "load:A",
+   "kind": "primitive_user_load",
+   "label": "absorbed",
+   "primitive_loads": [
+    {
+     "category": "concentrated_force",
+     "dimension": "force",
+     "direction": "UY",
+     "id": "A0",
+     "magnitude": {
+      "unit": "N",
+      "value": 4000000000000000.0
+     },
+     "provenance": "invented_t3_health_one_rule_probe_not_library_data",
+     "target": {
+      "node": "tip",
+      "type": "node"
+     }
+    },
+    {
+     "category": "concentrated_force",
+     "dimension": "force",
+     "direction": "UY",
+     "id": "A1",
+     "magnitude": {
+      "unit": "N",
+      "value": -4000000000000000.0
+     },
+     "provenance": "invented_t3_health_one_rule_probe_not_library_data",
+     "target": {
+      "node": "tip",
+      "type": "node"
+     }
+    },
+    {
+     "category": "concentrated_force",
+     "dimension": "force",
+     "direction": "UY",
+     "id": "A2",
+     "magnitude": {
+      "unit": "N",
+      "value": 1e-300
+     },
+     "provenance": "invented_t3_health_one_rule_probe_not_library_data",
+     "target": {
+      "node": "tip",
+      "type": "node"
+     }
+    }
+   ],
+   "provenance": "invented_t3_health_one_rule_probe_not_library_data",
+   "status": "preview_only"
+  },
+  {
+   "id": "load:B",
+   "kind": "primitive_user_load",
+   "label": "plain",
+   "primitive_loads": [
+    {
+     "category": "concentrated_force",
+     "dimension": "force",
+     "direction": "UY",
+     "id": "B0",
+     "magnitude": {
+      "unit": "N",
+      "value": 100.0
+     },
+     "provenance": "invented_t3_health_one_rule_probe_not_library_data",
+     "target": {
+      "node": "tip",
+      "type": "node"
+     }
+    }
+   ],
+   "provenance": "invented_t3_health_one_rule_probe_not_library_data",
+   "status": "preview_only"
+  }
+ ],
+ "materials": [
+  {
+   "elastic_modulus": {
+    "unit": "Pa",
+    "value": 200000000000.0
+   },
+   "id": "material",
+   "provenance": "invented_t3_health_one_rule_probe_not_library_data",
+   "shear_modulus": {
+    "unit": "Pa",
+    "value": 80000000000.0
+   },
+   "thermal_expansion_coefficient": {
+    "unit": "1/degC",
+    "value": 1.2e-05
+   },
+   "label": "Invented material"
+  }
+ ],
+ "nodes": [
+  {
+   "id": "root",
+   "position": {
+    "x": 0.0,
+    "y": 0.0,
+    "z": 0.0
+   },
+   "provenance": "invented_t3_health_one_rule_probe_not_library_data",
+   "label": "root"
+  },
+  {
+   "id": "tip",
+   "position": {
+    "x": 2.0,
+    "y": 0.0,
+    "z": 0.0
+   },
+   "provenance": "invented_t3_health_one_rule_probe_not_library_data",
+   "label": "tip"
+  }
+ ],
+ "pipe_segments": [
+  {
+   "from": "root",
+   "id": "pipe",
+   "material": "material",
+   "provenance": "invented_t3_health_one_rule_probe_not_library_data",
+   "section": {
+    "outside_diameter": {
+     "unit": "m",
+     "value": 0.2
+    },
+    "wall_thickness": {
+     "unit": "m",
+     "value": 0.01
+    }
+   },
+   "to": "tip",
+   "y_reference": {
+    "x": 0,
+    "y": 1,
+    "z": 0
+   },
+   "label": "pipe"
+  }
+ ],
+ "project": {
+  "id": "invented:t3-health-one-rule:mixed",
+  "units": {
+   "angle": "rad",
+   "force": "N",
+   "length": "m",
+   "pressure": "Pa",
+   "stress": "Pa",
+   "temperature": "degC"
+  },
+  "name": "Invented mixed-state cantilever",
+  "description": "The model of fixtures/results/health_one_rule_mixed.request.json (its /model member) as a model document a person opens: only the members the model document's shape requires are added (data_boundary, project.name, project.description, each member's label, each load case's status preview_only and an empty diagnostics list); the solve reads none of them. Solved, load:A is published sensitive and load:B checks passed (DEL-07-05 REQ-023, walkthrough journey 33). Invented data."
+ },
+ "schema_version": "0.9.0",
+ "supports": [
+  {
+   "family": "anchor",
+   "id": "anchor",
+   "node": "root",
+   "provenance": "invented_t3_health_one_rule_probe_not_library_data",
+   "restraints": [
+    "UX",
+    "UY",
+    "UZ",
+    "RX",
+    "RY",
+    "RZ"
+   ],
+   "label": "anchor"
+  }
+ ],
+ "data_boundary": {
+  "public_examples_policy": "invented_or_cleared_data_only",
+  "protected_source_policy": "no_bundled_protected_owner_or_standards_data",
+  "private_data_policy": "no_private_project_data",
+  "professional_boundary": "technical_preview_requires_human_engineering_review"
+ },
+ "diagnostics": []
+}

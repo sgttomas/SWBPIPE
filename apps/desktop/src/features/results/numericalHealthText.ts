@@ -19,6 +19,25 @@ export const NUMERICAL_HEALTH_STATE_TEXT: Readonly<Record<NumericalHealthState, 
   not_assessed: "not assessed"
 });
 
+/** A case's state as the desktop states it (REQ-023): the solve's verdict's state, or "not
+ * numerically eligible" for a case the verdict reports checks passed for whose record the result
+ * reader does not find eligible, or in a result against which the reader finds what its cases'
+ * own states and records do not account for (`numericalHealth.ts` `statedCase`). */
+export type StatedHealthState = NumericalHealthState | "not_eligible";
+/** The words of the stated state that is not one of the verdict's. */
+export const NOT_ELIGIBLE_TEXT = "not numerically eligible";
+/** Every stated state's words. */
+export const STATED_HEALTH_STATE_TEXT: Readonly<Record<StatedHealthState, string>> = Object.freeze({ ...NUMERICAL_HEALTH_STATE_TEXT, not_eligible: NOT_ELIGIBLE_TEXT });
+/** The reader's findings in a parenthesis's words; "no finding stated" where there are none. */
+export function findingsText(findings: readonly string[]): string {
+  return findings.length > 0 ? findings.join(", ") : "no finding stated";
+}
+/** The indicator's case badge for a case that is not numerically eligible. */
+export function notEligibleHeadline(findings: readonly string[], ordinarySolvePrefix = false): string {
+  const headline = `${NUMERICAL_HEALTH_LABEL}: ${NOT_ELIGIBLE_TEXT} (${findingsText(findings)})`;
+  return ordinarySolvePrefix ? `${ORDINARY_SOLVE_PREFIX} ${headline}` : headline;
+}
+
 /** The pressure-source-1 headline prefix. */
 export const ORDINARY_SOLVE_PREFIX = "Ordinary solve —";
 
@@ -30,13 +49,13 @@ export function numericalHealthHeadline(state: NumericalHealthState, ordinarySol
 
 /** A state's words after a count in the header's count form: "no problem found" for the
  * solver's checks passed, the state's own words otherwise. */
-export function numericalHealthCountText(state: NumericalHealthState): string {
-  return state === "checks_passed" ? "no problem found" : NUMERICAL_HEALTH_STATE_TEXT[state];
+export function numericalHealthCountText(state: StatedHealthState): string {
+  return state === "checks_passed" ? "no problem found" : STATED_HEALTH_STATE_TEXT[state];
 }
 
 /** The header's count form: non-zero counts in the order given; where every case is the solver's
  * checks passed, the single headline "Numerical health: solver checks found no problem". */
-export function numericalHealthCountHeadline(counts: ReadonlyArray<readonly [NumericalHealthState, number]>, ordinarySolvePrefix = false): string {
+export function numericalHealthCountHeadline(counts: ReadonlyArray<readonly [StatedHealthState, number]>, ordinarySolvePrefix = false): string {
   const present = counts.filter(([, count]) => count > 0);
   if (present.length === 1 && present[0][0] === "checks_passed") return numericalHealthHeadline("checks_passed", ordinarySolvePrefix);
   const headline = `${NUMERICAL_HEALTH_LABEL}: ${present.map(([state, count]) => `${count} ${numericalHealthCountText(state)}`).join(", ")}`;
@@ -60,6 +79,15 @@ export const BOUNDARY_SENTENCE =
  * whatever its cases' states (REQ-023, "every use"). */
 export function checksPassedText(caseId: string): string {
   return `The solver's residual and conditioning checks found no problem with ${caseId}.`;
+}
+
+/** The sentence of a case the verdict reports checks passed for that is not numerically eligible,
+ * by what the reader's findings are against: the case's own record ("record"), or the whole result
+ * ("result"), whose records the reader may accept. */
+export function notEligibleCaseText(caseId: string, findings: readonly string[], kind: "result" | "record"): string {
+  return kind === "result"
+    ? `The result reader does not find this result numerically eligible (${findingsText(findings)}): the finding is of the whole result, so no case of it reads as checked. The values of ${caseId} are kept for inspection.`
+    : `The result reader does not find the numerical record of ${caseId} eligible (${findingsText(findings)}). ${KEPT_FOR_INSPECTION_TEXT}`;
 }
 
 export function sensitiveLeadText(caseId: string): string {
@@ -107,9 +135,9 @@ export function notAssessedText(caseId: string): string {
   return `No numerical quality is stated for ${caseId}.`;
 }
 
-/** "Inherited from its load cases: {case}: {state}; …". */
-export function combinationText(cases: ReadonlyArray<readonly [string, NumericalHealthState]>): string {
-  return `Inherited from its load cases: ${cases.map(([caseId, state]) => `${caseId}: ${NUMERICAL_HEALTH_STATE_TEXT[state]}`).join("; ")}.`;
+/** "Inherited from its load cases: {case}: {state}; …", each case's stated state. */
+export function combinationText(cases: ReadonlyArray<readonly [string, StatedHealthState]>): string {
+  return `Inherited from its load cases: ${cases.map(([caseId, state]) => `${caseId}: ${STATED_HEALTH_STATE_TEXT[state]}`).join("; ")}.`;
 }
 
 /** The conditioning detail; `digits` is already formatted (`formatConditioningFigure`). */

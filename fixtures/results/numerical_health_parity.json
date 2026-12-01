@@ -1,0 +1,1702 @@
+{
+  "document_kind": "swbpipe.desktop.numerical_health_parity",
+  "documents": [
+    {
+      "document": "core/reporting/result_export/tests/fixtures/load_reference_fallback_uz-dense_scrutiny.raw.json",
+      "eligible": false,
+      "findings": [
+        "NUMERICAL_INTEGRITY_NOT_QUALIFIED",
+        "NUMERICAL_CASE_EVIDENCE_INCOMPLETE"
+      ],
+      "health": {
+        "cases": [
+          {
+            "case_id": "case:join",
+            "causes": [
+              {
+                "diagnostic_id": "diagnostic:numerical-integrity:case:join",
+                "kind": "conditioning",
+                "locations": []
+              }
+            ],
+            "code": "NUMERICAL_INTEGRITY_SENSITIVE",
+            "conditioning_sensitive": true,
+            "integrity_diagnostic_id": "diagnostic:numerical-integrity:case:join",
+            "rcond": 1.0578136350861028e-11,
+            "record_eligible": false,
+            "state": "sensitive"
+          }
+        ],
+        "combinations": [],
+        "route": "generic",
+        "verdict_only": true
+      }
+    },
+    {
+      "document": "core/reporting/result_export/tests/fixtures/load_reference_fallback_uz-sparse_interactive.raw.json",
+      "eligible": false,
+      "findings": [
+        "NUMERICAL_INTEGRITY_NOT_QUALIFIED",
+        "NUMERICAL_CASE_EVIDENCE_INCOMPLETE"
+      ],
+      "health": {
+        "cases": [
+          {
+            "case_id": "case:join",
+            "causes": [
+              {
+                "diagnostic_id": "diagnostic:numerical-integrity:case:join",
+                "kind": "conditioning",
+                "locations": []
+              }
+            ],
+            "code": "NUMERICAL_INTEGRITY_SENSITIVE",
+            "conditioning_sensitive": true,
+            "integrity_diagnostic_id": "diagnostic:numerical-integrity:case:join",
+            "rcond": 1.0578136350371478e-11,
+            "record_eligible": false,
+            "state": "sensitive"
+          }
+        ],
+        "combinations": [],
+        "route": "generic",
+        "verdict_only": true
+      }
+    },
+    {
+      "document": "fixtures/persistence/recorded_pre_rt_a4_pf/preview_physics_2/invented_demo_result_preview_physics_1_sparse.json",
+      "eligible": false,
+      "findings": [
+        "SOURCE_PREVIEW_PHYSICS_FORMULATION_BASIS"
+      ],
+      "health": {
+        "cases": [
+          {
+            "case_id": "load:L-100",
+            "causes": [],
+            "code": "NUMERICAL_INTEGRITY_CHECKS_PASSED",
+            "conditioning_sensitive": false,
+            "integrity_diagnostic_id": "diagnostic:numerical-integrity:load:L-100",
+            "rcond": null,
+            "record_eligible": true,
+            "state": "checks_passed"
+          },
+          {
+            "case_id": "load:L-200",
+            "causes": [],
+            "code": "NUMERICAL_INTEGRITY_CHECKS_PASSED",
+            "conditioning_sensitive": false,
+            "integrity_diagnostic_id": "diagnostic:numerical-integrity:load:L-200",
+            "rcond": null,
+            "record_eligible": true,
+            "state": "checks_passed"
+          }
+        ],
+        "combinations": [
+          {
+            "cases": [],
+            "combination_id": "combination:C-OPER-ALT",
+            "state": null,
+            "withheld": true
+          }
+        ],
+        "route": "generic",
+        "verdict_only": false
+      }
+    },
+    {
+      "document": "fixtures/persistence/recorded_pre_rt_a4_pf/preview_physics_2/preview_physics_connected_sparse.json",
+      "eligible": false,
+      "findings": [
+        "SOURCE_PREVIEW_PHYSICS_FORMULATION_BASIS"
+      ],
+      "health": {
+        "cases": [
+          {
+            "case_id": "case:six-component-load",
+            "causes": [],
+            "code": "NUMERICAL_INTEGRITY_CHECKS_PASSED",
+            "conditioning_sensitive": false,
+            "integrity_diagnostic_id": "diagnostic:numerical-integrity:case:six-component-load",
+            "rcond": 0.03703703703703704,
+            "record_eligible": true,
+            "state": "checks_passed"
+          }
+        ],
+        "combinations": [],
+        "route": "generic",
+        "verdict_only": false
+      }
+    },
+    {
+      "document": "fixtures/persistence/recorded_pre_rt_a4_pf/preview_physics_timoshenko_1/preview_physics_timoshenko_straight_sparse.json",
+      "eligible": false,
+      "findings": [
+        "SOURCE_PREVIEW_PHYSICS_FORMULATION_BASIS"
+      ],
+      "health": {
+        "cases": [
+          {
+            "case_id": "case:tip_y",
+            "causes": [],
+            "code": "NUMERICAL_INTEGRITY_CHECKS_PASSED",
+            "conditioning_sensitive": false,
+            "integrity_diagnostic_id": "diagnostic:numerical-integrity:case:tip_y",
+            "rcond": 0.04743690780204038,
+            "record_eligible": true,
+            "state": "checks_passed"
+          },
+          {
+            "case_id": "case:tip_y_reversed",
+            "causes": [],
+            "code": "NUMERICAL_INTEGRITY_CHECKS_PASSED",
+            "conditioning_sensitive": false,
+            "integrity_diagnostic_id": "diagnostic:numerical-integrity:case:tip_y_reversed",
+            "rcond": 0.04743690780204038,
+            "record_eligible": true,
+            "state": "checks_passed"
+          },
+          {
+            "case_id": "case:tip_z",
+            "causes": [],
+            "code": "NUMERICAL_INTEGRITY_CHECKS_PASSED",
+            "conditioning_sensitive": false,
+            "integrity_diagnostic_id": "diagnostic:numerical-integrity:case:tip_z",
+            "rcond": 0.04743690780204038,
+            "record_eligible": true,
+            "state": "checks_passed"
+          },
+          {
+            "case_id": "case:tip_couple_z",
+            "causes": [],
+            "code": "NUMERICAL_INTEGRITY_CHECKS_PASSED",
+            "conditioning_sensitive": false,
+            "integrity_diagnostic_id": "diagnostic:numerical-integrity:case:tip_couple_z",
+            "rcond": 0.04743690780204038,
+            "record_eligible": true,
+            "state": "checks_passed"
+          }
+        ],
+        "combinations": [],
+        "route": "generic",
+        "verdict_only": false
+      }
+    },
+    {
+      "document": "fixtures/persistence/recorded_pre_rt_a5_1b_pf/preview_physics_2/preview_physics_connected_sparse.json",
+      "eligible": true,
+      "findings": [],
+      "health": {
+        "cases": [
+          {
+            "case_id": "case:six-component-load",
+            "causes": [],
+            "code": "NUMERICAL_INTEGRITY_CHECKS_PASSED",
+            "conditioning_sensitive": false,
+            "integrity_diagnostic_id": "diagnostic:numerical-integrity:case:six-component-load",
+            "rcond": 0.03703703703703704,
+            "record_eligible": true,
+            "state": "checks_passed"
+          }
+        ],
+        "combinations": [],
+        "route": "generic",
+        "verdict_only": false
+      }
+    },
+    {
+      "document": "fixtures/persistence/recorded_pre_rt_a5_1b_pf/preview_physics_timoshenko_1/preview_physics_timoshenko_straight_sparse.json",
+      "eligible": true,
+      "findings": [],
+      "health": {
+        "cases": [
+          {
+            "case_id": "case:tip_y",
+            "causes": [],
+            "code": "NUMERICAL_INTEGRITY_CHECKS_PASSED",
+            "conditioning_sensitive": false,
+            "integrity_diagnostic_id": "diagnostic:numerical-integrity:case:tip_y",
+            "rcond": 0.04743690780204038,
+            "record_eligible": true,
+            "state": "checks_passed"
+          },
+          {
+            "case_id": "case:tip_y_reversed",
+            "causes": [],
+            "code": "NUMERICAL_INTEGRITY_CHECKS_PASSED",
+            "conditioning_sensitive": false,
+            "integrity_diagnostic_id": "diagnostic:numerical-integrity:case:tip_y_reversed",
+            "rcond": 0.04743690780204038,
+            "record_eligible": true,
+            "state": "checks_passed"
+          },
+          {
+            "case_id": "case:tip_z",
+            "causes": [],
+            "code": "NUMERICAL_INTEGRITY_CHECKS_PASSED",
+            "conditioning_sensitive": false,
+            "integrity_diagnostic_id": "diagnostic:numerical-integrity:case:tip_z",
+            "rcond": 0.04743690780204038,
+            "record_eligible": true,
+            "state": "checks_passed"
+          },
+          {
+            "case_id": "case:tip_couple_z",
+            "causes": [],
+            "code": "NUMERICAL_INTEGRITY_CHECKS_PASSED",
+            "conditioning_sensitive": false,
+            "integrity_diagnostic_id": "diagnostic:numerical-integrity:case:tip_couple_z",
+            "rcond": 0.04743690780204038,
+            "record_eligible": true,
+            "state": "checks_passed"
+          }
+        ],
+        "combinations": [],
+        "route": "generic",
+        "verdict_only": false
+      }
+    },
+    {
+      "document": "fixtures/persistence/recorded_pre_rt_a5_mf_pf/preview_physics_2/preview_physics_connected_sparse.json",
+      "eligible": true,
+      "findings": [],
+      "health": {
+        "cases": [
+          {
+            "case_id": "case:six-component-load",
+            "causes": [],
+            "code": "NUMERICAL_INTEGRITY_CHECKS_PASSED",
+            "conditioning_sensitive": false,
+            "integrity_diagnostic_id": "diagnostic:numerical-integrity:case:six-component-load",
+            "rcond": 0.03703703703703704,
+            "record_eligible": true,
+            "state": "checks_passed"
+          }
+        ],
+        "combinations": [],
+        "route": "generic",
+        "verdict_only": false
+      }
+    },
+    {
+      "document": "fixtures/persistence/recorded_pre_rt_a5_mf_pf/preview_physics_timoshenko_1/preview_physics_timoshenko_straight_sparse.json",
+      "eligible": true,
+      "findings": [],
+      "health": {
+        "cases": [
+          {
+            "case_id": "case:tip_y",
+            "causes": [],
+            "code": "NUMERICAL_INTEGRITY_CHECKS_PASSED",
+            "conditioning_sensitive": false,
+            "integrity_diagnostic_id": "diagnostic:numerical-integrity:case:tip_y",
+            "rcond": 0.04743690780204038,
+            "record_eligible": true,
+            "state": "checks_passed"
+          },
+          {
+            "case_id": "case:tip_y_reversed",
+            "causes": [],
+            "code": "NUMERICAL_INTEGRITY_CHECKS_PASSED",
+            "conditioning_sensitive": false,
+            "integrity_diagnostic_id": "diagnostic:numerical-integrity:case:tip_y_reversed",
+            "rcond": 0.04743690780204038,
+            "record_eligible": true,
+            "state": "checks_passed"
+          },
+          {
+            "case_id": "case:tip_z",
+            "causes": [],
+            "code": "NUMERICAL_INTEGRITY_CHECKS_PASSED",
+            "conditioning_sensitive": false,
+            "integrity_diagnostic_id": "diagnostic:numerical-integrity:case:tip_z",
+            "rcond": 0.04743690780204038,
+            "record_eligible": true,
+            "state": "checks_passed"
+          },
+          {
+            "case_id": "case:tip_couple_z",
+            "causes": [],
+            "code": "NUMERICAL_INTEGRITY_CHECKS_PASSED",
+            "conditioning_sensitive": false,
+            "integrity_diagnostic_id": "diagnostic:numerical-integrity:case:tip_couple_z",
+            "rcond": 0.04743690780204038,
+            "record_eligible": true,
+            "state": "checks_passed"
+          }
+        ],
+        "combinations": [],
+        "route": "generic",
+        "verdict_only": false
+      }
+    },
+    {
+      "document": "fixtures/product_preview/invented_demo_result_preview_physics_1_dense.json",
+      "eligible": true,
+      "findings": [],
+      "health": {
+        "cases": [
+          {
+            "case_id": "load:L-100",
+            "causes": [],
+            "code": "NUMERICAL_INTEGRITY_CHECKS_PASSED",
+            "conditioning_sensitive": false,
+            "integrity_diagnostic_id": "diagnostic:numerical-integrity:load:L-100",
+            "rcond": null,
+            "record_eligible": true,
+            "state": "checks_passed"
+          },
+          {
+            "case_id": "load:L-200",
+            "causes": [],
+            "code": "NUMERICAL_INTEGRITY_CHECKS_PASSED",
+            "conditioning_sensitive": false,
+            "integrity_diagnostic_id": "diagnostic:numerical-integrity:load:L-200",
+            "rcond": null,
+            "record_eligible": true,
+            "state": "checks_passed"
+          }
+        ],
+        "combinations": [
+          {
+            "cases": [],
+            "combination_id": "combination:C-OPER-ALT",
+            "state": null,
+            "withheld": true
+          }
+        ],
+        "route": "generic",
+        "verdict_only": false
+      }
+    },
+    {
+      "document": "fixtures/product_preview/invented_demo_result_preview_physics_1_sparse.json",
+      "eligible": true,
+      "findings": [],
+      "health": {
+        "cases": [
+          {
+            "case_id": "load:L-100",
+            "causes": [],
+            "code": "NUMERICAL_INTEGRITY_CHECKS_PASSED",
+            "conditioning_sensitive": false,
+            "integrity_diagnostic_id": "diagnostic:numerical-integrity:load:L-100",
+            "rcond": null,
+            "record_eligible": true,
+            "state": "checks_passed"
+          },
+          {
+            "case_id": "load:L-200",
+            "causes": [],
+            "code": "NUMERICAL_INTEGRITY_CHECKS_PASSED",
+            "conditioning_sensitive": false,
+            "integrity_diagnostic_id": "diagnostic:numerical-integrity:load:L-200",
+            "rcond": null,
+            "record_eligible": true,
+            "state": "checks_passed"
+          }
+        ],
+        "combinations": [
+          {
+            "cases": [],
+            "combination_id": "combination:C-OPER-ALT",
+            "state": null,
+            "withheld": true
+          }
+        ],
+        "route": "generic",
+        "verdict_only": false
+      }
+    },
+    {
+      "document": "fixtures/product_preview/pressure/load_reference/connected-dense_scrutiny.raw.json",
+      "eligible": true,
+      "findings": [],
+      "health": {
+        "cases": [
+          {
+            "case_id": "case:cold",
+            "causes": [],
+            "code": "NUMERICAL_INTEGRITY_CHECKS_PASSED",
+            "conditioning_sensitive": false,
+            "integrity_diagnostic_id": "diagnostic:numerical-integrity:case:cold",
+            "rcond": 0.75,
+            "record_eligible": true,
+            "state": "checks_passed"
+          },
+          {
+            "case_id": "case:hot",
+            "causes": [],
+            "code": "NUMERICAL_INTEGRITY_CHECKS_PASSED",
+            "conditioning_sensitive": false,
+            "integrity_diagnostic_id": "diagnostic:numerical-integrity:case:hot",
+            "rcond": 0.75,
+            "record_eligible": true,
+            "state": "checks_passed"
+          }
+        ],
+        "combinations": [],
+        "route": "generic",
+        "verdict_only": false
+      }
+    },
+    {
+      "document": "fixtures/product_preview/pressure/load_reference/connected-sparse_interactive.raw.json",
+      "eligible": true,
+      "findings": [],
+      "health": {
+        "cases": [
+          {
+            "case_id": "case:cold",
+            "causes": [],
+            "code": "NUMERICAL_INTEGRITY_CHECKS_PASSED",
+            "conditioning_sensitive": false,
+            "integrity_diagnostic_id": "diagnostic:numerical-integrity:case:cold",
+            "rcond": 0.7499999999999999,
+            "record_eligible": true,
+            "state": "checks_passed"
+          },
+          {
+            "case_id": "case:hot",
+            "causes": [],
+            "code": "NUMERICAL_INTEGRITY_CHECKS_PASSED",
+            "conditioning_sensitive": false,
+            "integrity_diagnostic_id": "diagnostic:numerical-integrity:case:hot",
+            "rcond": 0.75,
+            "record_eligible": true,
+            "state": "checks_passed"
+          }
+        ],
+        "combinations": [],
+        "route": "generic",
+        "verdict_only": false
+      }
+    },
+    {
+      "document": "fixtures/product_preview/pressure/load_reference/pressure-dense_scrutiny.raw.json",
+      "eligible": true,
+      "findings": [],
+      "health": {
+        "cases": [
+          {
+            "case_id": "case:cold-pressure",
+            "causes": [],
+            "code": "NUMERICAL_INTEGRITY_CHECKS_PASSED",
+            "conditioning_sensitive": false,
+            "integrity_diagnostic_id": "diagnostic:numerical-integrity:case:cold-pressure",
+            "rcond": 1.0,
+            "record_eligible": true,
+            "state": "checks_passed"
+          },
+          {
+            "case_id": "case:hot-pressure",
+            "causes": [],
+            "code": "NUMERICAL_INTEGRITY_CHECKS_PASSED",
+            "conditioning_sensitive": false,
+            "integrity_diagnostic_id": "diagnostic:numerical-integrity:case:hot-pressure",
+            "rcond": 1.0,
+            "record_eligible": true,
+            "state": "checks_passed"
+          }
+        ],
+        "combinations": [],
+        "route": "generic",
+        "verdict_only": false
+      }
+    },
+    {
+      "document": "fixtures/product_preview/pressure/load_reference/pressure-sparse_interactive.raw.json",
+      "eligible": true,
+      "findings": [],
+      "health": {
+        "cases": [
+          {
+            "case_id": "case:cold-pressure",
+            "causes": [],
+            "code": "NUMERICAL_INTEGRITY_CHECKS_PASSED",
+            "conditioning_sensitive": false,
+            "integrity_diagnostic_id": "diagnostic:numerical-integrity:case:cold-pressure",
+            "rcond": 1.0,
+            "record_eligible": true,
+            "state": "checks_passed"
+          },
+          {
+            "case_id": "case:hot-pressure",
+            "causes": [],
+            "code": "NUMERICAL_INTEGRITY_CHECKS_PASSED",
+            "conditioning_sensitive": false,
+            "integrity_diagnostic_id": "diagnostic:numerical-integrity:case:hot-pressure",
+            "rcond": 1.0,
+            "record_eligible": true,
+            "state": "checks_passed"
+          }
+        ],
+        "combinations": [],
+        "route": "generic",
+        "verdict_only": false
+      }
+    },
+    {
+      "document": "fixtures/product_preview/rf_skew_t_cant_off_122_r1e-04.desktop_result_dense_scrutiny.json",
+      "eligible": false,
+      "findings": [
+        "NUMERICAL_INTEGRITY_NOT_QUALIFIED",
+        "NUMERICAL_CASE_EVIDENCE_INCOMPLETE"
+      ],
+      "health": {
+        "cases": [
+          {
+            "case_id": "case",
+            "causes": [
+              {
+                "diagnostic_id": "diagnostic:numerical-integrity:case",
+                "kind": "formation",
+                "locations": [
+                  {
+                    "dof": "RX",
+                    "kind": "node_dof",
+                    "node": "N1"
+                  }
+                ]
+              }
+            ],
+            "code": "NUMERICAL_INTEGRITY_SENSITIVE",
+            "conditioning_sensitive": false,
+            "integrity_diagnostic_id": "diagnostic:numerical-integrity:case",
+            "rcond": 2.606477892402732e-8,
+            "record_eligible": false,
+            "state": "sensitive"
+          }
+        ],
+        "combinations": [],
+        "route": "generic",
+        "verdict_only": true
+      }
+    },
+    {
+      "document": "fixtures/product_preview/rf_skew_t_cant_off_122_r1e-04.desktop_result_sparse_interactive.json",
+      "eligible": false,
+      "findings": [
+        "NUMERICAL_INTEGRITY_NOT_QUALIFIED",
+        "NUMERICAL_CASE_EVIDENCE_INCOMPLETE"
+      ],
+      "health": {
+        "cases": [
+          {
+            "case_id": "case",
+            "causes": [
+              {
+                "diagnostic_id": "diagnostic:numerical-integrity:case",
+                "kind": "formation",
+                "locations": [
+                  {
+                    "dof": "RX",
+                    "kind": "node_dof",
+                    "node": "N1"
+                  }
+                ]
+              }
+            ],
+            "code": "NUMERICAL_INTEGRITY_SENSITIVE",
+            "conditioning_sensitive": false,
+            "integrity_diagnostic_id": "diagnostic:numerical-integrity:case",
+            "rcond": 2.606477882912165e-8,
+            "record_eligible": false,
+            "state": "sensitive"
+          }
+        ],
+        "combinations": [],
+        "route": "generic",
+        "verdict_only": true
+      }
+    },
+    {
+      "document": "fixtures/product_preview/w1_controls/ui/multicase-dense_scrutiny.raw.json",
+      "eligible": false,
+      "findings": [
+        "NUMERICAL_INTEGRITY_NOT_QUALIFIED",
+        "NUMERICAL_CASE_EVIDENCE_INCOMPLETE"
+      ],
+      "health": {
+        "cases": [
+          {
+            "case_id": "case",
+            "causes": [
+              {
+                "diagnostic_id": "diagnostic:numerical-integrity:case",
+                "kind": "conditioning",
+                "locations": []
+              }
+            ],
+            "code": "NUMERICAL_INTEGRITY_SENSITIVE",
+            "conditioning_sensitive": true,
+            "integrity_diagnostic_id": "diagnostic:numerical-integrity:case",
+            "rcond": 1.0578185609230605e-11,
+            "record_eligible": false,
+            "state": "sensitive"
+          },
+          {
+            "case_id": "case:signed-companion",
+            "causes": [
+              {
+                "diagnostic_id": "diagnostic:numerical-integrity:case:signed-companion",
+                "kind": "conditioning",
+                "locations": []
+              }
+            ],
+            "code": "NUMERICAL_INTEGRITY_SENSITIVE",
+            "conditioning_sensitive": true,
+            "integrity_diagnostic_id": "diagnostic:numerical-integrity:case:signed-companion",
+            "rcond": 1.0578185609230605e-11,
+            "record_eligible": false,
+            "state": "sensitive"
+          }
+        ],
+        "combinations": [],
+        "route": "generic",
+        "verdict_only": true
+      }
+    },
+    {
+      "document": "fixtures/product_preview/w1_controls/ui/multicase-sparse_interactive.raw.json",
+      "eligible": false,
+      "findings": [
+        "NUMERICAL_INTEGRITY_NOT_QUALIFIED",
+        "NUMERICAL_CASE_EVIDENCE_INCOMPLETE"
+      ],
+      "health": {
+        "cases": [
+          {
+            "case_id": "case",
+            "causes": [
+              {
+                "diagnostic_id": "diagnostic:numerical-integrity:case",
+                "kind": "conditioning",
+                "locations": []
+              }
+            ],
+            "code": "NUMERICAL_INTEGRITY_SENSITIVE",
+            "conditioning_sensitive": true,
+            "integrity_diagnostic_id": "diagnostic:numerical-integrity:case",
+            "rcond": 1.0578136350371473e-11,
+            "record_eligible": false,
+            "state": "sensitive"
+          },
+          {
+            "case_id": "case:signed-companion",
+            "causes": [
+              {
+                "diagnostic_id": "diagnostic:numerical-integrity:case:signed-companion",
+                "kind": "conditioning",
+                "locations": []
+              }
+            ],
+            "code": "NUMERICAL_INTEGRITY_SENSITIVE",
+            "conditioning_sensitive": true,
+            "integrity_diagnostic_id": "diagnostic:numerical-integrity:case:signed-companion",
+            "rcond": 1.0578136350371473e-11,
+            "record_eligible": false,
+            "state": "sensitive"
+          }
+        ],
+        "combinations": [],
+        "route": "generic",
+        "verdict_only": true
+      }
+    },
+    {
+      "document": "fixtures/reports/invented/exact_report_witness_inputs/pressure_2_connector-sparse_interactive.raw.json",
+      "eligible": true,
+      "findings": [],
+      "health": {
+        "cases": [
+          {
+            "case_id": "load:U5A",
+            "causes": [],
+            "code": "NUMERICAL_INTEGRITY_CHECKS_PASSED",
+            "conditioning_sensitive": false,
+            "integrity_diagnostic_id": "diagnostic:numerical-integrity:load:U5A",
+            "rcond": 0.00012800568960814063,
+            "record_eligible": true,
+            "state": "checks_passed"
+          }
+        ],
+        "combinations": [],
+        "route": "generic",
+        "verdict_only": false
+      }
+    },
+    {
+      "document": "fixtures/reports/invented/exact_report_witness_inputs/pressure_2_connector_combinations-sparse_interactive.raw.json",
+      "eligible": true,
+      "findings": [],
+      "health": {
+        "cases": [
+          {
+            "case_id": "case:1",
+            "causes": [],
+            "code": "NUMERICAL_INTEGRITY_CHECKS_PASSED",
+            "conditioning_sensitive": false,
+            "integrity_diagnostic_id": "diagnostic:numerical-integrity:case:1",
+            "rcond": 0.23703703703703705,
+            "record_eligible": true,
+            "state": "checks_passed"
+          },
+          {
+            "case_id": "case:2",
+            "causes": [],
+            "code": "NUMERICAL_INTEGRITY_CHECKS_PASSED",
+            "conditioning_sensitive": false,
+            "integrity_diagnostic_id": "diagnostic:numerical-integrity:case:2",
+            "rcond": 0.23703703703703705,
+            "record_eligible": true,
+            "state": "checks_passed"
+          }
+        ],
+        "combinations": [
+          {
+            "cases": [
+              "case:1",
+              "case:2"
+            ],
+            "combination_id": "comb:1-minus-2",
+            "state": "checks_passed",
+            "withheld": false
+          },
+          {
+            "cases": [
+              "case:1",
+              "case:2"
+            ],
+            "combination_id": "comb:1-plus-2",
+            "state": "checks_passed",
+            "withheld": false
+          }
+        ],
+        "route": "generic",
+        "verdict_only": false
+      }
+    },
+    {
+      "document": "fixtures/reports/invented/exact_report_witness_inputs/pressure_2_realized_bend-sparse_interactive.raw.json",
+      "eligible": true,
+      "findings": [],
+      "health": {
+        "cases": [
+          {
+            "case_id": "case:u2",
+            "causes": [],
+            "code": "NUMERICAL_INTEGRITY_CHECKS_PASSED",
+            "conditioning_sensitive": false,
+            "integrity_diagnostic_id": "diagnostic:numerical-integrity:case:u2",
+            "rcond": 0.00007935901584799667,
+            "record_eligible": true,
+            "state": "checks_passed"
+          }
+        ],
+        "combinations": [],
+        "route": "generic",
+        "verdict_only": false
+      }
+    },
+    {
+      "document": "fixtures/reports/invented/report_standing_witnesses/pressure_3_coupled_friction_sensitive-sparse_interactive.raw.json",
+      "eligible": false,
+      "findings": [
+        "NUMERICAL_INTEGRITY_NOT_QUALIFIED",
+        "NUMERICAL_CASE_EVIDENCE_INCOMPLETE"
+      ],
+      "health": {
+        "cases": [
+          {
+            "case_id": "load:RS-SUS",
+            "causes": [
+              {
+                "diagnostic_id": "diagnostic:numerical-integrity:load:RS-SUS",
+                "kind": "formation_recovery",
+                "locations": [
+                  {
+                    "kind": "text",
+                    "text": "support:RS-B.node.support_force"
+                  },
+                  {
+                    "kind": "text",
+                    "text": "support:RS-B.node.support_moment"
+                  },
+                  {
+                    "kind": "text",
+                    "text": "support:RS-B.node.support_force_magnitude"
+                  },
+                  {
+                    "kind": "text",
+                    "text": "support:RS-B.node.support_moment_magnitude"
+                  },
+                  {
+                    "kind": "text",
+                    "text": "support:RS-G3.node.support_force"
+                  },
+                  {
+                    "kind": "text",
+                    "text": "support:RS-G3.node.support_force_magnitude"
+                  }
+                ]
+              }
+            ],
+            "code": "NUMERICAL_INTEGRITY_SENSITIVE",
+            "conditioning_sensitive": false,
+            "integrity_diagnostic_id": "diagnostic:numerical-integrity:load:RS-SUS",
+            "rcond": null,
+            "record_eligible": false,
+            "state": "sensitive"
+          }
+        ],
+        "combinations": [],
+        "route": "generic",
+        "verdict_only": true
+      }
+    },
+    {
+      "document": "fixtures/reports/invented/report_standing_witnesses/pressure_3_gap_unresolved-sparse_interactive.raw.json",
+      "eligible": false,
+      "findings": [
+        "NUMERICAL_INTEGRITY_NOT_QUALIFIED",
+        "NUMERICAL_CASE_EVIDENCE_INCOMPLETE"
+      ],
+      "health": {
+        "cases": [
+          {
+            "case_id": "load:PRESSURE",
+            "causes": [
+              {
+                "diagnostic_id": "diagnostic:numerical-integrity:load:PRESSURE",
+                "kind": "recovery_basis_unqualified",
+                "locations": []
+              }
+            ],
+            "code": "NUMERICAL_INTEGRITY_RECOVERY_BASIS_UNQUALIFIED",
+            "conditioning_sensitive": false,
+            "integrity_diagnostic_id": "diagnostic:numerical-integrity:load:PRESSURE",
+            "rcond": null,
+            "record_eligible": false,
+            "state": "quality_unresolved"
+          },
+          {
+            "case_id": "load:VACUUM",
+            "causes": [
+              {
+                "diagnostic_id": "diagnostic:numerical-integrity:load:VACUUM",
+                "kind": "recovery_basis_unqualified",
+                "locations": []
+              }
+            ],
+            "code": "NUMERICAL_INTEGRITY_RECOVERY_BASIS_UNQUALIFIED",
+            "conditioning_sensitive": false,
+            "integrity_diagnostic_id": "diagnostic:numerical-integrity:load:VACUUM",
+            "rcond": null,
+            "record_eligible": false,
+            "state": "quality_unresolved"
+          }
+        ],
+        "combinations": [],
+        "route": "generic",
+        "verdict_only": true
+      }
+    },
+    {
+      "document": "fixtures/results/health_one_rule_mixed-sparse_interactive.raw.json",
+      "eligible": false,
+      "findings": [
+        "NUMERICAL_INTEGRITY_NOT_QUALIFIED",
+        "NUMERICAL_CASE_EVIDENCE_INCOMPLETE"
+      ],
+      "health": {
+        "cases": [
+          {
+            "case_id": "load:A",
+            "causes": [
+              {
+                "diagnostic_id": "diagnostic:load-fidelity:load-A",
+                "kind": "load_fidelity",
+                "locations": [
+                  {
+                    "kind": "ref",
+                    "ref": "A0"
+                  },
+                  {
+                    "kind": "ref",
+                    "ref": "A1"
+                  },
+                  {
+                    "kind": "ref",
+                    "ref": "A2"
+                  }
+                ]
+              }
+            ],
+            "code": "NUMERICAL_INTEGRITY_SENSITIVE",
+            "conditioning_sensitive": false,
+            "integrity_diagnostic_id": "diagnostic:numerical-integrity:load:A",
+            "rcond": 0.06122448979591837,
+            "record_eligible": false,
+            "state": "sensitive"
+          },
+          {
+            "case_id": "load:B",
+            "causes": [],
+            "code": "NUMERICAL_INTEGRITY_CHECKS_PASSED",
+            "conditioning_sensitive": false,
+            "integrity_diagnostic_id": "diagnostic:numerical-integrity:load:B",
+            "rcond": 0.06122448979591837,
+            "record_eligible": true,
+            "state": "checks_passed"
+          }
+        ],
+        "combinations": [],
+        "route": "generic",
+        "verdict_only": true
+      }
+    },
+    {
+      "document": "fixtures/results/hydrostatic_test_journey-sparse_interactive.raw.json",
+      "eligible": true,
+      "findings": [],
+      "health": {
+        "cases": [
+          {
+            "case_id": "HT-4S-TEST",
+            "causes": [],
+            "code": "NUMERICAL_INTEGRITY_CHECKS_PASSED",
+            "conditioning_sensitive": false,
+            "integrity_diagnostic_id": "diagnostic:numerical-integrity:HT-4S-TEST",
+            "rcond": 0.002425222312045266,
+            "record_eligible": true,
+            "state": "checks_passed"
+          }
+        ],
+        "combinations": [],
+        "route": "generic",
+        "verdict_only": false
+      }
+    },
+    {
+      "document": "fixtures/results/hydrostatic_test_load_state_twin-sparse_interactive.raw.json",
+      "eligible": true,
+      "findings": [],
+      "health": {
+        "cases": [
+          {
+            "case_id": "HT-4S-TEST",
+            "causes": [],
+            "code": "NUMERICAL_INTEGRITY_CHECKS_PASSED",
+            "conditioning_sensitive": false,
+            "integrity_diagnostic_id": "diagnostic:numerical-integrity:HT-4S-TEST",
+            "rcond": 0.002425222312045266,
+            "record_eligible": true,
+            "state": "checks_passed"
+          },
+          {
+            "case_id": "HT-4S-OPERATING",
+            "causes": [],
+            "code": "NUMERICAL_INTEGRITY_CHECKS_PASSED",
+            "conditioning_sensitive": false,
+            "integrity_diagnostic_id": "diagnostic:numerical-integrity:HT-4S-OPERATING",
+            "rcond": 0.002425222312045266,
+            "record_eligible": true,
+            "state": "checks_passed"
+          }
+        ],
+        "combinations": [],
+        "route": "generic",
+        "verdict_only": false
+      }
+    },
+    {
+      "document": "fixtures/results/pressure_connected_mechanics_dense.json",
+      "eligible": true,
+      "findings": [],
+      "health": {
+        "cases": [
+          {
+            "case_id": "case:closed-pressure",
+            "causes": [],
+            "code": "NUMERICAL_INTEGRITY_CHECKS_PASSED",
+            "conditioning_sensitive": false,
+            "integrity_diagnostic_id": "diagnostic:numerical-integrity:case:closed-pressure",
+            "rcond": 0.037037037037037035,
+            "record_eligible": true,
+            "state": "checks_passed"
+          },
+          {
+            "case_id": "case:six-component-load",
+            "causes": [],
+            "code": "NUMERICAL_INTEGRITY_CHECKS_PASSED",
+            "conditioning_sensitive": false,
+            "integrity_diagnostic_id": "diagnostic:numerical-integrity:case:six-component-load",
+            "rcond": 0.037037037037037035,
+            "record_eligible": true,
+            "state": "checks_passed"
+          }
+        ],
+        "combinations": [],
+        "route": "generic",
+        "verdict_only": false
+      }
+    },
+    {
+      "document": "fixtures/results/pressure_connected_mechanics_sparse.json",
+      "eligible": true,
+      "findings": [],
+      "health": {
+        "cases": [
+          {
+            "case_id": "case:closed-pressure",
+            "causes": [],
+            "code": "NUMERICAL_INTEGRITY_CHECKS_PASSED",
+            "conditioning_sensitive": false,
+            "integrity_diagnostic_id": "diagnostic:numerical-integrity:case:closed-pressure",
+            "rcond": 0.037037037037037014,
+            "record_eligible": true,
+            "state": "checks_passed"
+          },
+          {
+            "case_id": "case:six-component-load",
+            "causes": [],
+            "code": "NUMERICAL_INTEGRITY_CHECKS_PASSED",
+            "conditioning_sensitive": false,
+            "integrity_diagnostic_id": "diagnostic:numerical-integrity:case:six-component-load",
+            "rcond": 0.037037037037037014,
+            "record_eligible": true,
+            "state": "checks_passed"
+          }
+        ],
+        "combinations": [],
+        "route": "generic",
+        "verdict_only": false
+      }
+    },
+    {
+      "document": "fixtures/results/pressure_connected_ui_mechanics_dense.json",
+      "eligible": true,
+      "findings": [],
+      "health": {
+        "cases": [
+          {
+            "case_id": "case:closed-pressure",
+            "causes": [],
+            "code": "NUMERICAL_INTEGRITY_CHECKS_PASSED",
+            "conditioning_sensitive": false,
+            "integrity_diagnostic_id": "diagnostic:numerical-integrity:case:closed-pressure",
+            "rcond": 0.037037037037037035,
+            "record_eligible": true,
+            "state": "checks_passed"
+          },
+          {
+            "case_id": "case:six-component-load",
+            "causes": [],
+            "code": "NUMERICAL_INTEGRITY_CHECKS_PASSED",
+            "conditioning_sensitive": false,
+            "integrity_diagnostic_id": "diagnostic:numerical-integrity:case:six-component-load",
+            "rcond": 0.037037037037037035,
+            "record_eligible": true,
+            "state": "checks_passed"
+          }
+        ],
+        "combinations": [],
+        "route": "generic",
+        "verdict_only": false
+      }
+    },
+    {
+      "document": "fixtures/results/pressure_connected_ui_mechanics_sparse.json",
+      "eligible": true,
+      "findings": [],
+      "health": {
+        "cases": [
+          {
+            "case_id": "case:closed-pressure",
+            "causes": [],
+            "code": "NUMERICAL_INTEGRITY_CHECKS_PASSED",
+            "conditioning_sensitive": false,
+            "integrity_diagnostic_id": "diagnostic:numerical-integrity:case:closed-pressure",
+            "rcond": 0.037037037037037014,
+            "record_eligible": true,
+            "state": "checks_passed"
+          },
+          {
+            "case_id": "case:six-component-load",
+            "causes": [],
+            "code": "NUMERICAL_INTEGRITY_CHECKS_PASSED",
+            "conditioning_sensitive": false,
+            "integrity_diagnostic_id": "diagnostic:numerical-integrity:case:six-component-load",
+            "rcond": 0.037037037037037014,
+            "record_eligible": true,
+            "state": "checks_passed"
+          }
+        ],
+        "combinations": [],
+        "route": "generic",
+        "verdict_only": false
+      }
+    },
+    {
+      "document": "fixtures/results/pressure_thermal_ui_mechanics_dense.json",
+      "eligible": true,
+      "findings": [],
+      "health": {
+        "cases": [
+          {
+            "case_id": "case:closed-pressure",
+            "causes": [],
+            "code": "NUMERICAL_INTEGRITY_CHECKS_PASSED",
+            "conditioning_sensitive": false,
+            "integrity_diagnostic_id": "diagnostic:numerical-integrity:case:closed-pressure",
+            "rcond": 0.037037037037037035,
+            "record_eligible": true,
+            "state": "checks_passed"
+          },
+          {
+            "case_id": "case:six-component-load",
+            "causes": [],
+            "code": "NUMERICAL_INTEGRITY_CHECKS_PASSED",
+            "conditioning_sensitive": false,
+            "integrity_diagnostic_id": "diagnostic:numerical-integrity:case:six-component-load",
+            "rcond": 0.037037037037037035,
+            "record_eligible": true,
+            "state": "checks_passed"
+          }
+        ],
+        "combinations": [],
+        "route": "generic",
+        "verdict_only": false
+      }
+    },
+    {
+      "document": "fixtures/results/pressure_thermal_ui_mechanics_sparse.json",
+      "eligible": true,
+      "findings": [],
+      "health": {
+        "cases": [
+          {
+            "case_id": "case:closed-pressure",
+            "causes": [],
+            "code": "NUMERICAL_INTEGRITY_CHECKS_PASSED",
+            "conditioning_sensitive": false,
+            "integrity_diagnostic_id": "diagnostic:numerical-integrity:case:closed-pressure",
+            "rcond": 0.037037037037037014,
+            "record_eligible": true,
+            "state": "checks_passed"
+          },
+          {
+            "case_id": "case:six-component-load",
+            "causes": [],
+            "code": "NUMERICAL_INTEGRITY_CHECKS_PASSED",
+            "conditioning_sensitive": false,
+            "integrity_diagnostic_id": "diagnostic:numerical-integrity:case:six-component-load",
+            "rcond": 0.037037037037037014,
+            "record_eligible": true,
+            "state": "checks_passed"
+          }
+        ],
+        "combinations": [],
+        "route": "generic",
+        "verdict_only": false
+      }
+    },
+    {
+      "document": "fixtures/results/pressure_u4b_arc_sparse.json",
+      "eligible": true,
+      "findings": [],
+      "health": {
+        "cases": [
+          {
+            "case_id": "case:u4b",
+            "causes": [],
+            "code": "NUMERICAL_INTEGRITY_CHECKS_PASSED",
+            "conditioning_sensitive": false,
+            "integrity_diagnostic_id": "diagnostic:numerical-integrity:case:u4b",
+            "rcond": 0.000064262703927986,
+            "record_eligible": true,
+            "state": "checks_passed"
+          }
+        ],
+        "combinations": [],
+        "route": "generic",
+        "verdict_only": false
+      }
+    },
+    {
+      "document": "fixtures/results/preview_physics_connected_dense.json",
+      "eligible": true,
+      "findings": [],
+      "health": {
+        "cases": [
+          {
+            "case_id": "case:six-component-load",
+            "causes": [],
+            "code": "NUMERICAL_INTEGRITY_CHECKS_PASSED",
+            "conditioning_sensitive": false,
+            "integrity_diagnostic_id": "diagnostic:numerical-integrity:case:six-component-load",
+            "rcond": 0.03703703703703705,
+            "record_eligible": true,
+            "state": "checks_passed"
+          }
+        ],
+        "combinations": [],
+        "route": "generic",
+        "verdict_only": false
+      }
+    },
+    {
+      "document": "fixtures/results/preview_physics_connected_sparse.json",
+      "eligible": true,
+      "findings": [],
+      "health": {
+        "cases": [
+          {
+            "case_id": "case:six-component-load",
+            "causes": [],
+            "code": "NUMERICAL_INTEGRITY_CHECKS_PASSED",
+            "conditioning_sensitive": false,
+            "integrity_diagnostic_id": "diagnostic:numerical-integrity:case:six-component-load",
+            "rcond": 0.03703703703703704,
+            "record_eligible": true,
+            "state": "checks_passed"
+          }
+        ],
+        "combinations": [],
+        "route": "generic",
+        "verdict_only": false
+      }
+    },
+    {
+      "document": "fixtures/results/preview_physics_invented_dense.json",
+      "eligible": true,
+      "findings": [],
+      "health": {
+        "cases": [
+          {
+            "case_id": "load:L-100",
+            "causes": [],
+            "code": "NUMERICAL_INTEGRITY_CHECKS_PASSED",
+            "conditioning_sensitive": false,
+            "integrity_diagnostic_id": "diagnostic:numerical-integrity:load:L-100",
+            "rcond": null,
+            "record_eligible": true,
+            "state": "checks_passed"
+          },
+          {
+            "case_id": "load:L-200",
+            "causes": [],
+            "code": "NUMERICAL_INTEGRITY_CHECKS_PASSED",
+            "conditioning_sensitive": false,
+            "integrity_diagnostic_id": "diagnostic:numerical-integrity:load:L-200",
+            "rcond": null,
+            "record_eligible": true,
+            "state": "checks_passed"
+          }
+        ],
+        "combinations": [
+          {
+            "cases": [],
+            "combination_id": "combination:C-OPER-ALT",
+            "state": null,
+            "withheld": true
+          }
+        ],
+        "route": "generic",
+        "verdict_only": false
+      }
+    },
+    {
+      "document": "fixtures/results/preview_physics_invented_sparse.json",
+      "eligible": true,
+      "findings": [],
+      "health": {
+        "cases": [
+          {
+            "case_id": "load:L-100",
+            "causes": [],
+            "code": "NUMERICAL_INTEGRITY_CHECKS_PASSED",
+            "conditioning_sensitive": false,
+            "integrity_diagnostic_id": "diagnostic:numerical-integrity:load:L-100",
+            "rcond": null,
+            "record_eligible": true,
+            "state": "checks_passed"
+          },
+          {
+            "case_id": "load:L-200",
+            "causes": [],
+            "code": "NUMERICAL_INTEGRITY_CHECKS_PASSED",
+            "conditioning_sensitive": false,
+            "integrity_diagnostic_id": "diagnostic:numerical-integrity:load:L-200",
+            "rcond": null,
+            "record_eligible": true,
+            "state": "checks_passed"
+          }
+        ],
+        "combinations": [
+          {
+            "cases": [],
+            "combination_id": "combination:C-OPER-ALT",
+            "state": null,
+            "withheld": true
+          }
+        ],
+        "route": "generic",
+        "verdict_only": false
+      }
+    },
+    {
+      "document": "fixtures/results/preview_physics_range_envelope_sparse.json",
+      "eligible": true,
+      "findings": [],
+      "health": {
+        "cases": [
+          {
+            "case_id": "load:L-100",
+            "causes": [],
+            "code": "NUMERICAL_INTEGRITY_CHECKS_PASSED",
+            "conditioning_sensitive": false,
+            "integrity_diagnostic_id": "diagnostic:numerical-integrity:load:L-100",
+            "rcond": null,
+            "record_eligible": true,
+            "state": "checks_passed"
+          },
+          {
+            "case_id": "load:L-200",
+            "causes": [],
+            "code": "NUMERICAL_INTEGRITY_CHECKS_PASSED",
+            "conditioning_sensitive": false,
+            "integrity_diagnostic_id": "diagnostic:numerical-integrity:load:L-200",
+            "rcond": null,
+            "record_eligible": true,
+            "state": "checks_passed"
+          }
+        ],
+        "combinations": [
+          {
+            "cases": [],
+            "combination_id": "combination:C-OPER-ALT",
+            "state": null,
+            "withheld": true
+          },
+          {
+            "cases": [
+              "load:L-100",
+              "load:L-200"
+            ],
+            "combination_id": "combination:U4B-RANGE-MAX",
+            "state": "checks_passed",
+            "withheld": false
+          }
+        ],
+        "route": "generic",
+        "verdict_only": false
+      }
+    },
+    {
+      "document": "fixtures/results/preview_physics_timoshenko_arc_sparse.json",
+      "eligible": true,
+      "findings": [],
+      "health": {
+        "cases": [
+          {
+            "case_id": "case:tip",
+            "causes": [],
+            "code": "NUMERICAL_INTEGRITY_CHECKS_PASSED",
+            "conditioning_sensitive": false,
+            "integrity_diagnostic_id": "diagnostic:numerical-integrity:case:tip",
+            "rcond": 0.00012619644681357496,
+            "record_eligible": true,
+            "state": "checks_passed"
+          },
+          {
+            "case_id": "case:uniform_z",
+            "causes": [],
+            "code": "NUMERICAL_INTEGRITY_CHECKS_PASSED",
+            "conditioning_sensitive": false,
+            "integrity_diagnostic_id": "diagnostic:numerical-integrity:case:uniform_z",
+            "rcond": 0.00012619644681357496,
+            "record_eligible": true,
+            "state": "checks_passed"
+          }
+        ],
+        "combinations": [],
+        "route": "generic",
+        "verdict_only": false
+      }
+    },
+    {
+      "document": "fixtures/results/preview_physics_timoshenko_sensitive_torsion_sparse.json",
+      "eligible": false,
+      "findings": [
+        "NUMERICAL_INTEGRITY_NOT_QUALIFIED",
+        "NUMERICAL_CASE_EVIDENCE_INCOMPLETE"
+      ],
+      "health": {
+        "cases": [
+          {
+            "case_id": "case",
+            "causes": [
+              {
+                "diagnostic_id": "diagnostic:numerical-integrity:case",
+                "kind": "conditioning",
+                "locations": []
+              }
+            ],
+            "code": "NUMERICAL_INTEGRITY_SENSITIVE",
+            "conditioning_sensitive": true,
+            "integrity_diagnostic_id": "diagnostic:numerical-integrity:case",
+            "rcond": 1.1184897593773584e-11,
+            "record_eligible": false,
+            "state": "sensitive"
+          }
+        ],
+        "combinations": [],
+        "route": "generic",
+        "verdict_only": true
+      }
+    },
+    {
+      "document": "fixtures/results/preview_physics_timoshenko_straight_sparse.json",
+      "eligible": true,
+      "findings": [],
+      "health": {
+        "cases": [
+          {
+            "case_id": "case:tip_y",
+            "causes": [],
+            "code": "NUMERICAL_INTEGRITY_CHECKS_PASSED",
+            "conditioning_sensitive": false,
+            "integrity_diagnostic_id": "diagnostic:numerical-integrity:case:tip_y",
+            "rcond": 0.04743690780204038,
+            "record_eligible": true,
+            "state": "checks_passed"
+          },
+          {
+            "case_id": "case:tip_y_reversed",
+            "causes": [],
+            "code": "NUMERICAL_INTEGRITY_CHECKS_PASSED",
+            "conditioning_sensitive": false,
+            "integrity_diagnostic_id": "diagnostic:numerical-integrity:case:tip_y_reversed",
+            "rcond": 0.04743690780204038,
+            "record_eligible": true,
+            "state": "checks_passed"
+          },
+          {
+            "case_id": "case:tip_z",
+            "causes": [],
+            "code": "NUMERICAL_INTEGRITY_CHECKS_PASSED",
+            "conditioning_sensitive": false,
+            "integrity_diagnostic_id": "diagnostic:numerical-integrity:case:tip_z",
+            "rcond": 0.04743690780204038,
+            "record_eligible": true,
+            "state": "checks_passed"
+          },
+          {
+            "case_id": "case:tip_couple_z",
+            "causes": [],
+            "code": "NUMERICAL_INTEGRITY_CHECKS_PASSED",
+            "conditioning_sensitive": false,
+            "integrity_diagnostic_id": "diagnostic:numerical-integrity:case:tip_couple_z",
+            "rcond": 0.04743690780204038,
+            "record_eligible": true,
+            "state": "checks_passed"
+          }
+        ],
+        "combinations": [],
+        "route": "generic",
+        "verdict_only": false
+      }
+    },
+    {
+      "document": "fixtures/results/preview_physics_u4b_arc_sparse.json",
+      "eligible": true,
+      "findings": [],
+      "health": {
+        "cases": [
+          {
+            "case_id": "case:u4b",
+            "causes": [],
+            "code": "NUMERICAL_INTEGRITY_CHECKS_PASSED",
+            "conditioning_sensitive": false,
+            "integrity_diagnostic_id": "diagnostic:numerical-integrity:case:u4b",
+            "rcond": 7.0715113344569385e-6,
+            "record_eligible": true,
+            "state": "checks_passed"
+          }
+        ],
+        "combinations": [],
+        "route": "generic",
+        "verdict_only": false
+      }
+    },
+    {
+      "document": "fixtures/results/preview_physics_unicode_ids_sparse.json",
+      "eligible": true,
+      "findings": [],
+      "health": {
+        "cases": [
+          {
+            "case_id": "load:é",
+            "causes": [],
+            "code": "NUMERICAL_INTEGRITY_CHECKS_PASSED",
+            "conditioning_sensitive": false,
+            "integrity_diagnostic_id": "diagnostic:numerical-integrity:load:é",
+            "rcond": 0.0006086693999980505,
+            "record_eligible": true,
+            "state": "checks_passed"
+          },
+          {
+            "case_id": "load:𝔫",
+            "causes": [],
+            "code": "NUMERICAL_INTEGRITY_CHECKS_PASSED",
+            "conditioning_sensitive": false,
+            "integrity_diagnostic_id": "diagnostic:numerical-integrity:load:𝔫",
+            "rcond": 0.0006086693999980505,
+            "record_eligible": true,
+            "state": "checks_passed"
+          }
+        ],
+        "combinations": [
+          {
+            "cases": [
+              "load:é",
+              "load:𝔫"
+            ],
+            "combination_id": "combination:Σ",
+            "state": "checks_passed",
+            "withheld": false
+          }
+        ],
+        "route": "generic",
+        "verdict_only": false
+      }
+    },
+    {
+      "document": "C1",
+      "eligible": false,
+      "findings": [
+        "NUMERICAL_INTEGRITY_NOT_QUALIFIED",
+        "NUMERICAL_AGGREGATE_CONTRADICTION"
+      ],
+      "health": {
+        "cases": [
+          {
+            "case_id": "load:L-100",
+            "causes": [],
+            "code": "NUMERICAL_INTEGRITY_CHECKS_PASSED",
+            "conditioning_sensitive": false,
+            "integrity_diagnostic_id": "diagnostic:numerical-integrity:load:L-100",
+            "rcond": null,
+            "record_eligible": true,
+            "state": "checks_passed"
+          },
+          {
+            "case_id": "load:L-200",
+            "causes": [],
+            "code": "NUMERICAL_INTEGRITY_CHECKS_PASSED",
+            "conditioning_sensitive": false,
+            "integrity_diagnostic_id": "diagnostic:numerical-integrity:load:L-200",
+            "rcond": null,
+            "record_eligible": true,
+            "state": "checks_passed"
+          }
+        ],
+        "combinations": [
+          {
+            "cases": [],
+            "combination_id": "combination:C-OPER-ALT",
+            "state": null,
+            "withheld": true
+          }
+        ],
+        "route": "generic",
+        "verdict_only": false
+      }
+    },
+    {
+      "document": "C2",
+      "eligible": false,
+      "findings": [
+        "NUMERICAL_CASE_EVIDENCE_INCOMPLETE"
+      ],
+      "health": {
+        "cases": [
+          {
+            "case_id": "load:L-100",
+            "causes": [],
+            "code": "NUMERICAL_INTEGRITY_CHECKS_PASSED",
+            "conditioning_sensitive": false,
+            "integrity_diagnostic_id": "diagnostic:numerical-integrity:load:L-100",
+            "rcond": null,
+            "record_eligible": false,
+            "state": "checks_passed"
+          },
+          {
+            "case_id": "load:L-200",
+            "causes": [],
+            "code": "NUMERICAL_INTEGRITY_CHECKS_PASSED",
+            "conditioning_sensitive": false,
+            "integrity_diagnostic_id": "diagnostic:numerical-integrity:load:L-200",
+            "rcond": null,
+            "record_eligible": false,
+            "state": "checks_passed"
+          }
+        ],
+        "combinations": [
+          {
+            "cases": [],
+            "combination_id": "combination:C-OPER-ALT",
+            "state": null,
+            "withheld": true
+          }
+        ],
+        "route": "generic",
+        "verdict_only": false
+      }
+    },
+    {
+      "document": "M",
+      "eligible": false,
+      "findings": [
+        "NUMERICAL_CASE_EVIDENCE_INCOMPLETE"
+      ],
+      "health": {
+        "cases": [
+          {
+            "case_id": "load:L-100",
+            "causes": [],
+            "code": "NUMERICAL_INTEGRITY_CHECKS_PASSED",
+            "conditioning_sensitive": false,
+            "integrity_diagnostic_id": "diagnostic:numerical-integrity:load:L-100",
+            "rcond": null,
+            "record_eligible": false,
+            "state": "checks_passed"
+          },
+          {
+            "case_id": "load:L-200",
+            "causes": [],
+            "code": "NUMERICAL_INTEGRITY_CHECKS_PASSED",
+            "conditioning_sensitive": false,
+            "integrity_diagnostic_id": "diagnostic:numerical-integrity:load:L-200",
+            "rcond": null,
+            "record_eligible": true,
+            "state": "checks_passed"
+          }
+        ],
+        "combinations": [
+          {
+            "cases": [],
+            "combination_id": "combination:C-OPER-ALT",
+            "state": null,
+            "withheld": true
+          }
+        ],
+        "route": "generic",
+        "verdict_only": false
+      }
+    }
+  ],
+  "note": "Written by core/model_operations/operation_applier/tests/numerical_reading_corpus.rs (NUMERICAL_HEALTH_PARITY_WRITE=1) from the native reader and projection; numericalReadingCorpus.test.ts compares the wasm build's with it. Each document of numerical_reading_corpus.json and the given documents C1, C2 and M, read with its model."
+}
