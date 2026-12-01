@@ -548,7 +548,13 @@ mod second {
         for mode in MODES {
             let (out, calls) = run(&doc, mode, None);
             if out["status"]["mechanics"] != "MECHANICS_SOLVED" {
-                assert!(calls.is_empty() && !out["diagnostics"].as_array().unwrap().iter().any(|d| d["code"] == open_pipe_stress_result_export::support_law::CODE), "{mode:?}: refused before the gate");
+                // The two solver modes differ on this request on main itself (seen at main
+                // 653ebe3931, a runner built there, from all six entered starts): sparse
+                // settles and dense refuses as a cycle, before the gate. This asserts that
+                // refusal as main's own; it is not the gate's.
+                let codes: Vec<&str> = out["diagnostics"].as_array().unwrap().iter().map(|d| d["code"].as_str().unwrap()).collect();
+                assert!(calls.is_empty() && !codes.contains(&open_pipe_stress_result_export::support_law::CODE), "{mode:?}: refused before the gate: {codes:?}");
+                assert!(codes.contains(&"NONLINEAR_SUPPORT_NONCONVERGENCE"), "{mode:?}: refused by the loop: {codes:?}");
                 continue;
             }
             judged += 1;
@@ -690,7 +696,12 @@ mod second {
         for mode in MODES {
             let (out, calls) = run(&doc, mode, None);
             published(&out, "G3 unaltered");
-            let Some(bound) = calls[0].bounds.iter().find(|(id, _)| id == "support:rest").and_then(|b| b.1) else { continue };
+            // A rest published holding its row (active) has no free-row bound, and the
+            // finding needs one: that mode publishes lawfully and is not altered.
+            let Some(bound) = calls[0].bounds.iter().find(|(id, _)| id == "support:rest").and_then(|b| b.1) else {
+                assert_eq!(super::value(&out, STATE, "support:rest"), 1.0, "{mode:?}: a rest with no free-row bound holds its row");
+                continue;
+            };
             shown += 1;
             let (out, calls) = run(&doc, mode, Some(Box::new(move |rows, reactions| {
                 set_row(rows, STATE, "support:rest", 1.0);
