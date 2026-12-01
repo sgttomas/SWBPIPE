@@ -30,7 +30,7 @@ function model(): PreviewModel {
 const standing: ResultOverlayStanding = (() => {
   const parsed = parseNumericalHealth({
     route: "generic", verdict_only: false, combinations: [],
-    cases: ["load:L-1", "load:L-2"].map((caseId) => ({ case_id: caseId, state: "checks_passed", code: null, integrity_diagnostic_id: null, rcond: null, digits: null, conditioning_sensitive: false, causes: [] }))
+    cases: ["load:L-1", "load:L-2"].map((caseId) => ({ case_id: caseId, state: "checks_passed", code: null, integrity_diagnostic_id: null, rcond: null, conditioning_sensitive: false, causes: [] }))
   });
   return { eligible: true, health: numericalHealthView(parsed, { eligible: true, verdictHold: false }) };
 })();

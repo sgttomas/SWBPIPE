@@ -128,7 +128,9 @@ fn check_cases(envelope: &Value, out: &Value, label: &str) -> (usize, usize) {
                     .unwrap_or_else(|| panic!("{label} {case}: no figure"));
                 assert_eq!(parsed.to_bits(), rcond.to_bits(), "{label} {case}");
                 assert!(parsed.is_finite() && parsed > 0.0 && parsed <= 1.0);
-                assert_eq!(health["digits"].as_f64().unwrap(), 0.0 - parsed.log10());
+                // The projection forms no figure from rcond (the desktop prints it
+                // from rcond by exact comparisons), so nothing in it is platform-computed.
+                assert!(health.get("digits").is_none(), "{label} {case}");
                 assert_eq!(
                     health["conditioning_sensitive"],
                     parsed < f64::EPSILON.sqrt()
@@ -140,11 +142,8 @@ fn check_cases(envelope: &Value, out: &Value, label: &str) -> (usize, usize) {
                 }
             }
             None => {
-                assert_eq!(
-                    (&health["rcond"], &health["digits"]),
-                    (&Value::Null, &Value::Null),
-                    "{label} {case}"
-                );
+                assert_eq!(health["rcond"], Value::Null, "{label} {case}");
+                assert!(health.get("digits").is_none(), "{label} {case}");
                 assert_eq!(health["conditioning_sensitive"], false);
             }
         }
@@ -951,14 +950,14 @@ fn a_blocked_documents_live_inspection_only_record_shows_no_passing_indicator() 
         let out = health(&blocked, None);
         let case = health_of(&out, &first);
         assert_eq!(case["state"], "not_assessed", "{wire}");
-        assert!(case["rcond"].is_null() && case["digits"].is_null(), "{wire}");
+        assert!(case["rcond"].is_null() && case.get("digits").is_none(), "{wire}");
         assert_eq!(case["causes"], json!([]), "{wire}");
         assert_eq!(case["code"], INSPECTION_ONLY, "{wire}: the inspection-only code stands");
         assert_eq!(case["integrity_diagnostic_id"], integrity_id.as_str(), "{wire}");
         // No case of the blocked document shows a passing or sensitive state.
         for case in out["cases"].as_array().unwrap() {
             assert_eq!(case["state"], "not_assessed", "{wire}: {}", case["case_id"]);
-            assert!(case["rcond"].is_null() && case["digits"].is_null(), "{wire}");
+            assert!(case["rcond"].is_null() && case.get("digits").is_none(), "{wire}");
             assert_ne!(case["code"], CHECKS_PASSED, "{wire}");
         }
     }
@@ -1033,7 +1032,7 @@ fn a_historical_blocked_document_with_passing_evidence_shows_no_passing_indicato
         assert_eq!(out["cases"].as_array().unwrap().len(), 1, "{wire}");
         let case = health_of(&out, case_id);
         assert_eq!(case["state"], "not_assessed", "{wire}");
-        assert!(case["rcond"].is_null() && case["digits"].is_null(), "{wire}");
+        assert!(case["rcond"].is_null() && case.get("digits").is_none(), "{wire}");
         assert_eq!(case["conditioning_sensitive"], false, "{wire}");
         assert_eq!(case["causes"], json!([]), "{wire}");
         assert!(case["code"].is_null(), "{wire}: no passing code beside a not-assessed state");
@@ -1107,7 +1106,7 @@ fn a_mixed_blocked_document_suppresses_only_the_passing_case() {
         let main = json!({"cases": as_main_showed(&blocked)});
         let pass = health_of(&out, "case:pass");
         assert_eq!(pass["state"], "not_assessed", "{wire}");
-        assert!(pass["rcond"].is_null() && pass["digits"].is_null(), "{wire}");
+        assert!(pass["rcond"].is_null() && pass.get("digits").is_none(), "{wire}");
         assert_eq!(pass["causes"], json!([]), "{wire}");
         assert_eq!(pass["code"], INSPECTION_ONLY, "{wire}: the inspection-only code stands");
         let fail = health_of(&out, &failing_id);

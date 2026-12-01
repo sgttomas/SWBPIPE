@@ -519,7 +519,7 @@
     {
       "id": "result:nonlinear-support:max-force-reaction-delta",
       "kind": "nonlinear_support_observed_max_force_reaction_delta",
-      "value": 0.5692828036844725,
+      "value": 0.5692828036844728,
       "unit": "N",
       "entity_ref": "nonlinear_supports",
       "basis_ref": {
@@ -8186,7 +8186,7 @@
     {
       "id": "result:loadcase:load-L-200:nonlinear-support:max-force-reaction-delta",
       "kind": "nonlinear_support_observed_max_force_reaction_delta",
-      "value": 0.28464140184223635,
+      "value": 0.2846414018422364,
       "unit": "N",
       "entity_ref": "nonlinear_supports",
       "basis_ref": {
