@@ -6633,7 +6633,7 @@
         ]
       },
       "core/solver/nonlinear_integration/tests/sparse_loop_memory.rs": {
-        "sha256": "e39e0cc5698d5dfd09bfcbce3573c27dddaa76e0ee28a64db863311577d3868d",
+        "sha256": "ee725436791fd606253e537b55594a73ae1c897052e8036e9d0ea8d1aceaee21",
         "source_trees": [
           "core/solver/nonlinear_integration/Cargo.toml"
         ],
@@ -6655,7 +6655,7 @@
         }
       },
       "core/product_physics/src/sparse_loop_memory_tests.rs": {
-        "sha256": "9d0b7a661a41c84cdc5c1fb3d74cb13f8248429d770c6d4cc05385b5df0873cd",
+        "sha256": "b382293d88a38b7eed06aab9e0b2d1e524fd1d12daddd6cd8e8b46c84e35e946",
         "source_trees": [
           "core/analysis/hanger_sizing/Cargo.toml",
           "core/loads/self_weight_wasm/Cargo.toml",
@@ -6990,7 +6990,7 @@
         ]
       },
       "core/product_physics/tests/shared_dof_soundness.rs": {
-        "sha256": "272bfb14193cd1509ca90913280f98409b4bdc3c2706046c1b5f20b398276202",
+        "sha256": "475b33e67cbaaf94361129d0f6f1435d3fb42f9128bab1bea629cd7ef8172eb8",
         "source_trees": [
           "core/product_physics/Cargo.toml"
         ],
