@@ -10,7 +10,7 @@ import vm from "node:vm";
 
 const source = readFileSync(new URL("./driver.js", import.meta.url), "utf8");
 
-function load({ shown = {}, record = null, pool = null, poolError = null, projectRows = [], onMenu = null, commands = {} } = {}) {
+function load({ shown = {}, record = null, pool = null, poolError = null, projectRows = [], onMenu = null, commands = {}, clock = Date } = {}) {
   const logs = [];
   const elements = new Map(Object.entries(shown).map(([id, value]) => [id, { textContent: value, getAttribute: () => null }]));
   // The model tree's project rows, `tree-row-project-<encoded id>`, in order; the
@@ -48,7 +48,8 @@ function load({ shown = {}, record = null, pool = null, poolError = null, projec
       }
     },
     setTimeout,
-    Date,
+    Date: clock,
+    performance,
     Promise
   };
   context.window = context;
@@ -615,4 +616,56 @@ test("printShownReport takes no record after a refused print, and still closes",
   assert.deepEqual(JSON.parse(JSON.stringify(observed.events)), []);
   assert.equal(observed.closed, false);
   assert.match(observed.status, /^Not printed/);
+});
+
+// The export step reports its times (no wait, timeout or check changes): each line is the time
+// since the Exports page was asked for, in the page's clock.
+const TIMED = (label, what) => new RegExp(`^${label} export timing: ${what} at \\d+ ms after the Exports page was asked for$`);
+function exportWindow({ linkAt = 0, emptyFirst = false, clock } = {}) {
+  const status = { textContent: "", getAttribute: () => null };
+  const intent = { checked: false, click() { this.checked = true; } };
+  const link = { disabled: false, textContent: "Local result JSON", getAttribute: () => null, click() { setTimeout(() => { status.textContent = "Saved demo.json"; }, 50); } };
+  const loaded = load({ clock });
+  const { elements } = loaded;
+  elements.set("workspace-section-exports", { textContent: "", getAttribute: () => null, offsetParent: {} });
+  elements.set("result-export-link-local-private-intent", intent);
+  elements.set("result-export-summary", { textContent: "summary", getAttribute: () => null });
+  elements.set("result-export-link-native-save-status", status);
+  if (emptyFirst) elements.set("result-export-empty", { textContent: "Run mechanics to export.", getAttribute: () => null });
+  if (linkAt === 0) elements.set("result-export-link", link);
+  else if (linkAt > 0) setTimeout(() => elements.set("result-export-link", link), linkAt);
+  return loaded;
+}
+
+test("the export step prints the time of each of its states, from the Exports page asked for to the save done", async () => {
+  const { hooks, logs } = exportWindow();
+  const outcome = await hooks.exportResult("demo");
+  assert.equal(outcome.available, true);
+  const timed = logs.filter((line) => line.startsWith("demo export timing: "));
+  ["panel first seen as the link", "link seen", "intent ticked", "export enabled", "export clicked", "save done"]
+    .forEach((what, index) => assert.match(timed[index], TIMED("demo", what)));
+  assert.equal(timed.length, 6);
+  assert.equal(logs.at(-1), "demo export: Saved demo.json");
+});
+
+test("an export first shown as the empty line prints when the empty line and then the link were seen", async () => {
+  const { hooks, logs } = exportWindow({ emptyFirst: true, linkAt: 300 });
+  await hooks.exportResult("demo");
+  const timed = logs.filter((line) => line.startsWith("demo export timing: "));
+  assert.match(timed[0], TIMED("demo", "panel first seen as the empty line"));
+  assert.match(timed[1], TIMED("demo", "link seen"));
+  assert.ok(Number(/at (\d+) ms/.exec(timed[1])[1]) >= 250);
+});
+
+test("a result rightly not offered prints when the empty line was seen and when the wait gave up", async () => {
+  // A clock that runs 5 s a reading, so the driver's unchanged 30 s wait ends at once.
+  let now = 0;
+  const clock = { now: () => (now += 5000) };
+  const { hooks, logs } = exportWindow({ emptyFirst: true, linkAt: -1, clock });
+  const outcome = await hooks.exportResult("milestone");
+  assert.deepEqual({ ...outcome }, { label: "milestone", available: false, reason: "Run mechanics to export." });
+  const timed = logs.filter((line) => line.startsWith("milestone export timing: "));
+  assert.equal(timed.length, 2);
+  assert.match(timed[0], TIMED("milestone", "panel first seen as the empty line"));
+  assert.match(timed[1], TIMED("milestone", "the wait for the link gave up"));
 });
