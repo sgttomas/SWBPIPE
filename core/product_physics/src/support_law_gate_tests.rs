@@ -1008,6 +1008,125 @@ mod table {
         assert!(*margin == 0.0, "the node's balance at {margin:.3e} of its tolerance (largest recorded): {worst}");
     }
 
+    /// The stiff-neighbour family's grouped half: groups of nonlinear supports on UX at
+    /// the junction of the lone half's 10 m pipe and its three neighbours, the loads at
+    /// the neighbour's end (along X and across Y), at 1e-3 and 1e3 N, both routes and
+    /// modes. Each publishes with no finding, in a state the laws accept. The expected
+    /// states are my own statics' (the lane's `work/grouped.py`, which enumerates every
+    /// lawful state of each document with a frame solve written from beam theory, no
+    /// solver source read): where it finds one state, that state; where the group holds
+    /// at one position and statics does not choose (a tie at a seat, shares not
+    /// determined), any of its lawful states that is not sliding at zero slip (a sliding
+    /// support moves; DEL-04-04's friction law). Main 653ebe3931 publishes every one of
+    /// these 216 documents' solves in a lawful state by the same script.
+    /// The node's balance (the members' published forces against the reaction total at
+    /// node:1 UX), in units of the balance law's own tolerance, is held below a tenth of
+    /// it, its largest recorded in the failure message (Agent 0, round two).
+    #[test]
+    fn round_two_a_group_beside_a_stiff_neighbour_publishes() {
+        let stubs = [(10.0, 0.12, 0.01), (0.05, 0.5, 0.05), (0.009488369010721408, 0.5, 0.249)];
+        let gap_open = || json!({"behavior": "gap", "initial_state": "inactive", "closes_when": "positive_displacement", "gap": q(10.0, "m")});
+        let gap_zero = || json!({"behavior": "gap", "initial_state": "inactive", "closes_when": "positive_displacement", "gap": q(0.0, "m")});
+        let rest = || json!({"behavior": "one_way", "initial_state": "active", "active_when": "positive_reaction"});
+        let hold = || json!({"behavior": "lift_off", "initial_state": "inactive", "contact_when": "negative_reaction"});
+        let shoe = |cap_over_f: f64, f: f64, start: &str| json!({"behavior": "friction", "initial_state": start, "friction_coefficient": q(0.3, "1"), "normal_reaction": q(cap_over_f * f / 0.3, "N")});
+        let derived = |start: &str| json!({"behavior": "friction", "initial_state": start, "friction_coefficient": q(0.3, "1"), "normal_reaction_source": {"support_ref": "support:bearing", "dof": "UY"}});
+        let at = |id: &str, dof: &str, spec: Value| (id.to_string(), dof.to_string(), spec);
+        type Supports = Vec<(String, String, Value)>;
+        // (name, supports at f, along, across, the allowed published states by id: 0
+        // inactive, 1 active, 2 sticking, 3 sliding)
+        let configs: Vec<(&str, Box<dyn Fn(f64) -> Supports>, f64, f64, Vec<Vec<(&str, f64)>>)> = vec![
+            ("gap closed at zero beside a sticking shoe", Box::new(move |f| vec![at("support:gap", "UX", gap_zero()), at("support:shoe", "UX", shoe(2.0, f, "sticking"))]), 1.0, 0.1,
+                vec![vec![("support:gap", 1.0), ("support:shoe", 2.0)], vec![("support:gap", 0.0), ("support:shoe", 2.0)]]),
+            ("rest bearing beside an open gap", Box::new(move |_| vec![at("support:rest", "UX", rest()), at("support:gap", "UX", gap_open())]), -1.0, 0.1,
+                vec![vec![("support:rest", 1.0), ("support:gap", 0.0)]]),
+            ("rest and hold-down, the rest bearing", Box::new(move |_| vec![at("support:rest", "UX", rest()), at("support:hold", "UX", hold())]), -1.0, 0.1,
+                vec![vec![("support:rest", 1.0), ("support:hold", 0.0)], vec![("support:rest", 1.0), ("support:hold", 1.0)]]),
+            ("rest and hold-down, the hold-down bearing", Box::new(move |_| vec![at("support:rest", "UX", rest()), at("support:hold", "UX", hold())]), 1.0, 0.1,
+                vec![vec![("support:rest", 0.0), ("support:hold", 1.0)], vec![("support:rest", 1.0), ("support:hold", 1.0)]]),
+            ("shoe sticking beside an open gap", Box::new(move |f| vec![at("support:shoe", "UX", shoe(2.0, f, "sticking")), at("support:gap", "UX", gap_open())]), 1.0, 0.1,
+                vec![vec![("support:shoe", 2.0), ("support:gap", 0.0)]]),
+            ("shoe sliding beside an open gap", Box::new(move |f| vec![at("support:shoe", "UX", shoe(0.5, f, "sliding")), at("support:gap", "UX", gap_open())]), 1.0, 0.1,
+                vec![vec![("support:shoe", 3.0), ("support:gap", 0.0)]]),
+            ("two shoes sticking together", Box::new(move |f| vec![at("support:shoe", "UX", shoe(2.0, f, "sticking")), at("support:shoe-2", "UX", shoe(1.0, f, "sticking"))]), 1.0, 0.1,
+                vec![vec![("support:shoe", 2.0), ("support:shoe-2", 2.0)]]),
+            ("derived shoe sliding beside an open gap", Box::new(move |_| vec![at("support:bearing", "UY", rest()), at("support:shoe", "UX", derived("sliding")), at("support:gap", "UX", gap_open())]), 1.0, -1.0,
+                vec![vec![("support:bearing", 1.0), ("support:shoe", 3.0), ("support:gap", 0.0)]]),
+            ("derived shoe sticking beside an open gap", Box::new(move |_| vec![at("support:bearing", "UY", rest()), at("support:shoe", "UX", derived("sticking")), at("support:gap", "UX", gap_open())]), 0.1, -1.0,
+                vec![vec![("support:bearing", 1.0), ("support:shoe", 2.0), ("support:gap", 0.0)]]),
+        ];
+        let doc = |route: Route, (length, od, wall): (f64, f64, f64), supports: Supports, f: f64, along: f64, across: f64| {
+            let exact = route == Route::Exact;
+            let section = |od: f64, wall: f64| {
+                let mut s = json!({"outside_diameter": q(od, "m"), "wall_thickness": q(wall, "m")});
+                if exact {
+                    s["mill_tolerance"] = q(0.0, "m");
+                    s["corrosion_allowance"] = q(0.0, "m");
+                }
+                s
+            };
+            let mut base = document(route, vec![], &[]);
+            let model = &mut base["model"];
+            let norm = (1.0f64 + 0.04).sqrt();
+            model["nodes"].as_array_mut().unwrap()[1]["position"] = json!({"x": 10.0, "y": 0.0, "z": 0.0});
+            model["nodes"].as_array_mut().unwrap().push(json!({"id": "node:2", "position": {"x": 10.0 + length / norm, "y": 0.2 * length / norm, "z": 0.0}, "provenance": PROV}));
+            model["pipe_segments"][0]["section"] = section(0.12, 0.01);
+            let stub = json!({"id": "pipe:stub", "from": "node:1", "to": "node:2", "section": section(od, wall), "material": "material:m", "y_reference": {"x": 0.0, "y": 0.0, "z": 1.0}, "provenance": PROV});
+            model["pipe_segments"].as_array_mut().unwrap().push(stub);
+            for (id, dof, mut spec) in supports {
+                spec["dof"] = json!(dof);
+                model["supports"].as_array_mut().unwrap().push(json!({"id": id, "node": "node:1", "family": "nonlinear", "restraints": [], "provenance": PROV, "nonlinear": spec}));
+            }
+            let load = |i: usize, axis: &str, v: f64| json!({"id": format!("load:{i}"), "category": "concentrated_force", "target": {"type": "node", "node": "node:2"}, "direction": format!("global_{axis}"), "magnitude": q(v, "N"), "dimension": "force", "provenance": PROV});
+            model["load_cases"][0]["primitive_loads"] = json!([load(0, "x", along * f), load(1, "y", across * f)]);
+            base
+        };
+        let mut balance: Vec<(String, f64)> = Vec::new();
+        for route in ROUTES {
+            for mode in MODES {
+                for stub in stubs {
+                    for f in [1e-3, 1e3] {
+                        for (name, supports, along, across, allowed) in &configs {
+                            let doc = doc(route, stub, supports(f), f, *along, *across);
+                            let (envelope, calls) = solve_recorded(&doc, mode, None);
+                            let label = format!("{name}, neighbour {stub:?}, {f} N [{route:?} {mode:?}]");
+                            assert_published(&envelope, &label);
+                            assert!(calls[0].laws.is_empty(), "{label}: {:?}", calls[0].laws);
+                            let state = |id: &str| envelope["results"].as_array().unwrap().iter().find(|r| r["kind"] == STATE && r["entity_ref"] == id).unwrap()["value"].as_f64().unwrap();
+                            let published: Vec<(&str, f64)> = allowed[0].iter().map(|(id, _)| (*id, state(id))).collect();
+                            assert!(allowed.iter().any(|a| a.iter().all(|(id, code)| state(id) == *code)), "{label}: published {published:?}, allowed {allowed:?}");
+                            let members: Vec<&str> = allowed[0].iter().map(|(id, _)| *id).filter(|id| *id != "support:bearing").collect();
+                            balance.push((label, group_balance_margin(&envelope, &calls[0], &members)));
+                        }
+                    }
+                }
+            }
+        }
+        balance.sort_by(|a, b| b.1.total_cmp(&a.1));
+        for (label, margin) in &balance {
+            eprintln!("group balance, in units of its tolerance: {margin:.3e}  {label}");
+        }
+        let (worst, margin) = &balance[0];
+        assert!(*margin < 0.1, "the group's balance at {margin:.3e} of its tolerance (largest recorded): {worst}");
+    }
+
+    /// A group's published forces at node:1 UX summed, against the reaction total the
+    /// gate judged there, in units of the balance law's tolerance (the case's force
+    /// tolerance, or, where no member holds, the members' largest free-row bound), as
+    /// the module forms it.
+    fn group_balance_margin(envelope: &Value, call: &GateCall, members: &[&str]) -> f64 {
+        use open_pipe_stress_result_export::support_law as law;
+        let total = call.totals.iter().find(|t| t.0 == "node:1" && t.1 == "UX").and_then(|t| t.2).expect("the node's total");
+        let results = envelope["results"].as_array().unwrap();
+        let sum: f64 = members.iter().map(|id| results.iter().find(|r| r["kind"] == "nonlinear_support_final_reaction" && r["entity_ref"] == *id).unwrap()["value"].as_f64().unwrap()).sum();
+        let judged: Vec<_> = call.supports.iter().filter(|s| members.contains(&s.0.as_str())).collect();
+        let holder = judged.iter().any(|s| matches!(s.3, "active" | "sticking"));
+        let bound = judged.iter().filter_map(|s| s.5).reduce(f64::max);
+        let scale = law::Scale { force: call.scale[0], moment: call.scale[1], translation: call.scale[2], rotation: call.scale[3] };
+        let tol = law::tolerance(&scale, law::Fact::Total, law::Dof::Ux, law::free_row_total(law::Fact::Total, law::State::Inactive, bound.is_some(), holder), bound);
+        (sum - total).abs() / tol
+    }
+
     /// The lone support's published force at node:1 UX against the reaction total the
     /// gate judged there, in units of the balance law's tolerance (the column's: the
     /// case's force tolerance, or the free row's bound where no member holds the row).
