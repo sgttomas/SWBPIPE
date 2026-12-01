@@ -44,6 +44,11 @@ export type ResultExportLineState = "idle" | "held" | "assembling" | "not_offere
 export type ResultExportHeld = "not_eligible" | "not_current";
 export const RESULT_EXPORT_IDLE_TEXT = "Run mechanics preview with valid Current input proof to assemble a local result JSON for review.";
 export const RESULT_EXPORT_ASSEMBLING_TEXT = "Assembling the local result JSON for this result.";
+export const RESULT_EXPORT_HELD_TEXT: Readonly<Record<ResultExportHeld, string>> = {
+  not_eligible: "This result is not offered as a local result JSON: its numerical standing is not eligible for export. Results shows its standing.",
+  not_current: "This result is not offered as a local result JSON: the export takes only a Current result, solved in this session from the model as it now is. Run mechanics to make one.",
+};
+export const RESULT_EXPORT_NOT_OFFERED_TEXT = "The local result JSON is not offered: the model or the result changed after this export began. Run mechanics again to assemble it.";
 
 export function ResultExportPanel({
   model,
@@ -83,7 +88,8 @@ export function ResultExportPanel({
     : session.historicalRun !== null ? "not_current" : null;
   const lineState: ResultExportLineState = !result || !analysisRun ? (held ? "held" : "idle")
     : outcome === null ? "assembling" : outcome.finding !== null ? "refused" : "not_offered";
-  const lineText = lineState === "refused" ? outcome!.finding : lineState === "assembling" ? RESULT_EXPORT_ASSEMBLING_TEXT : RESULT_EXPORT_IDLE_TEXT;
+  const lineText = lineState === "refused" ? outcome!.finding : lineState === "assembling" ? RESULT_EXPORT_ASSEMBLING_TEXT
+    : lineState === "held" ? RESULT_EXPORT_HELD_TEXT[held!] : lineState === "not_offered" ? RESULT_EXPORT_NOT_OFFERED_TEXT : RESULT_EXPORT_IDLE_TEXT;
   return (
     <section className="panel result-export-panel" aria-label="Result export audit" data-testid="result-export-panel">
       <div className="panel-title">

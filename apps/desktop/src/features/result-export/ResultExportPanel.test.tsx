@@ -28,6 +28,9 @@ afterEach(()=>{delete (window as any).__TAURI_INTERNALS__;vi.mocked(invoke).mock
 // v3 twin of the retired physics-1) is recorded but has no desktop export.
 const IDLE='Run mechanics preview with valid Current input proof to assemble a local result JSON for review.';
 const ASSEMBLING='Assembling the local result JSON for this result.';
+const HELD_NOT_ELIGIBLE='This result is not offered as a local result JSON: its numerical standing is not eligible for export. Results shows its standing.';
+const HELD_NOT_CURRENT='This result is not offered as a local result JSON: the export takes only a Current result, solved in this session from the model as it now is. Run mechanics to make one.';
+const NOT_OFFERED='The local result JSON is not offered: the model or the result changed after this export began. Run mechanics again to assemble it.';
 const line=()=>screen.getByTestId('result-export-empty');
 /** What the line states, by its attributes and its words. */
 const stated=()=>({state:line().getAttribute('data-state'),held:line().getAttribute('data-held'),text:line().textContent});
@@ -101,7 +104,7 @@ it.each(['source','model','analysis','manifest','mode'] as const)('rejects an in
  expect(fireEvent.click(button)).toBe(false);expect(invoke).not.toHaveBeenCalled();
  expect(view.queryByTestId('result-export-link')).toBeNull();
  // The link withdrawn at the click: the build had settled and published; nothing is offered now.
- expect(stated()).toEqual({state:'not_offered',held:null,text:IDLE});
+ expect(stated()).toEqual({state:'not_offered',held:null,text:NOT_OFFERED});
 });
 
 /* The line in the link's place states which of its five states it is in (data-state), and the
@@ -114,15 +117,15 @@ it('given no result outside a session, the line states idle with its sentence',(
 });
 
 it.each([
- ['no result and no historical run in the session','idle',null,{result:null,currentSolvedResult:null,numericallyEligible:false,historicalRun:null}],
- ['a result whose numerical standing is not eligible','held','not_eligible',{result:{},currentSolvedResult:null,numericallyEligible:false,historicalRun:null}],
- ['a result at eligible standing that is not Current','held','not_current',{result:{},currentSolvedResult:null,numericallyEligible:true,historicalRun:null}],
- ['no result and a historical run shown, whatever the standing read','held','not_current',{result:null,currentSolvedResult:null,numericallyEligible:false,historicalRun:{}}],
-] as const)('given no result, with %s in the session, the line states %s (%s)',(_name,state,held,results)=>{
+ ['no result and no historical run in the session','idle',null,IDLE,{result:null,currentSolvedResult:null,numericallyEligible:false,historicalRun:null}],
+ ['a result whose numerical standing is not eligible','held','not_eligible',HELD_NOT_ELIGIBLE,{result:{},currentSolvedResult:null,numericallyEligible:false,historicalRun:null}],
+ ['a result at eligible standing that is not Current','held','not_current',HELD_NOT_CURRENT,{result:{},currentSolvedResult:null,numericallyEligible:true,historicalRun:null}],
+ ['no result and a historical run shown, whatever the standing read','held','not_current',HELD_NOT_CURRENT,{result:null,currentSolvedResult:null,numericallyEligible:false,historicalRun:{}}],
+] as const)('given no result, with %s in the session, the line states %s (%s)',(_name,state,held,text,results)=>{
  const {model}=nativeMechanicsReplayPair('sparse_interactive',{profile:'preview'});
  const session={results} as unknown as WorkspaceSession;
  render(<WorkspaceSessionProvider session={session}><ResultExportPanel model={model} result={null} analysisRun={null}/></WorkspaceSessionProvider>);
- expect(stated()).toEqual({state,held,text:IDLE});
+ expect(stated()).toEqual({state,held,text});
 });
 
 it('while its build is pending the line states assembling, and gives way to the link',async()=>{
@@ -162,7 +165,7 @@ it('a build that settles after the result changed in place publishes nothing, an
  build.after=()=>{props.result.results[0].value+=1;};
  render(<ResultExportPanel {...props}/>);
  await waitFor(()=>expect(stated().state).toBe('not_offered'));
- expect(stated()).toEqual({state:'not_offered',held:null,text:IDLE});
+ expect(stated()).toEqual({state:'not_offered',held:null,text:NOT_OFFERED});
  expect(screen.queryByTestId('result-export-link')).toBeNull();
 });
 
@@ -171,5 +174,5 @@ it('a published link whose result is changed in place and rendered again is with
  await screen.findByTestId('result-export-link');
  props.result.results[0].value+=1;view.rerender(<ResultExportPanel {...props}/>);
  expect(screen.queryByTestId('result-export-link')).toBeNull();
- expect(stated()).toEqual({state:'not_offered',held:null,text:IDLE});
+ expect(stated()).toEqual({state:'not_offered',held:null,text:NOT_OFFERED});
 });

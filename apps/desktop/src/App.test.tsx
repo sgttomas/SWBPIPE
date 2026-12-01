@@ -8828,7 +8828,7 @@ describe("SWBPIPE desktop preview", () => {
     // Results: it is not a Current result, so the line states it held, not current.
     expect(within(resultExportAudit()).getByTestId("result-export-empty")).toHaveAttribute("data-state", "held");
     expect(within(resultExportAudit()).getByTestId("result-export-empty")).toHaveAttribute("data-held", "not_current");
-    expect(within(resultExportAudit()).getByTestId("result-export-empty").textContent).toBe("Run mechanics preview with valid Current input proof to assemble a local result JSON for review.");
+    expect(within(resultExportAudit()).getByTestId("result-export-empty").textContent).toBe("This result is not offered as a local result JSON: the export takes only a Current result, solved in this session from the model as it now is. Run mechanics to make one.");
   });
 
   it("links reference diagnostics to preserved model and review-only proposal context", async () => {
