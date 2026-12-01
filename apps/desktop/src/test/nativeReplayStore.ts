@@ -29,12 +29,16 @@
  *    (`NATIVE_REPLAY_RECORD=<dir> npx vitest run <file>`), until it passes, and make step 2's check
  *    again. Each key still missing must be shown unsent with every reply in place: a request no
  *    test sends, or a fallback (one the window sends only after an earlier reply failed, recorded
- *    by a pass in which that reply was missing). The merge with `--replace` deletes every key the
- *    directory lacks: never run it before each one is accounted for. The merge's refusal in step 2
- *    does not make this check: a directory with no new key can still lack requests the tests send,
- *    and only this accounting finds them.
+ *    by a pass in which that reply was missing). A request missing with every reply in place may
+ *    also be one that only a rewritten reply leads to: if step 5 changes a reply, the next pass
+ *    asks it again and adds it back, which is why the re-record ends only at the pass that changes
+ *    neither file (step 6). The merge with `--replace` deletes every key the directory lacks: never
+ *    run it before each one is accounted for. The merge's refusal in step 2 does not make this
+ *    check: a directory with no new key can still lack requests the tests send, and only this
+ *    accounting finds them.
  * 4. `node scripts/native-replay-merge.mjs <dir> --replace`. It prints each request it removes:
- *    each must be one step 3 accounted for.
+ *    each must be one step 3 accounted for. It refuses a directory that holds no request at all
+ *    (a mistyped path) and removes nothing.
  * 5. `NATIVE_REPLAY_OUTCOMES_WRITE=1 cargo test --manifest-path src-tauri/Cargo.toml native_replay_tests`
  *    writes the reply of every request.
  * 6. A pass that changed the requests file or the replies is followed by another, from step 1 with
