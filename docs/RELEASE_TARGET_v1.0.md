@@ -364,12 +364,15 @@ alone justify relaxing it.
     that run are met. A run without a counterpart, such as an NRL mode-sum run
     or the member of an alternative pair that was not analysed, or one whose
     conditions are not met, is named with its reason and is not counted as
-    screened. So is a declared run that has no bound print: it is named with
-    its reason in the full record and is not counted as screened. A dynamics
-    run with a counterpart that was captured is kept as a reference and is
-    screened when modal and response-spectrum analysis are taken up after
-    v1.0; one that was not captured is named with its reason. Unmatched
-    results stay in the full record, which the owner has reviewed.
+    screened. So is a declared run for which no print exists that DEL-17-05's
+    batch or window route can compare (its *Bound result*): it is named with
+    its reason in the full record and is not counted as screened. Naming a
+    reason leaves no run unscreened that has such a print, a counterpart and
+    its conditions met. A dynamics run with a counterpart that was captured
+    is kept as a reference and is screened when modal and response-spectrum
+    analysis are taken up after v1.0; one that was not captured is named with
+    its reason in the full record. Unmatched results stay in the full record,
+    which the owner has reviewed.
 
     *Owning deliverables:* DEL-17-05.
 12. **Reproduction.** A fresh reproduction bundle exists at the release
