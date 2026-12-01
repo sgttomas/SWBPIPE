@@ -540,9 +540,22 @@ impl<K: Keychain> fmt::Debug for Store<K> {
     }
 }
 /// Own an OS file lock across both durable journal commit and native calls.
-/// Closing this original File releases the lock on error, unwind or process exit.
-/// No stored PID, process-global lock or descriptor inheritance is used.
-fn gate(directory: &Path) -> Result<std::fs::File, Error> {
+/// The lock (`flock`) is on the open file, not on this process: a child process
+/// that another thread starts while the file is open holds a copy of that open
+/// file until the child's exec closes it, and without an explicit unlock the
+/// lock lasts until the last copy is closed. Dropping the [`Gate`], when its
+/// operation returns, fails or unwinds, therefore unlocks the open file
+/// explicitly, which releases the lock at once whatever copies remain, and then
+/// closes it. Process exit also releases it. No stored PID or process-global
+/// lock is used.
+struct Gate(std::fs::File);
+impl Drop for Gate {
+    fn drop(&mut self) {
+        // A failed unlock leaves the release to the close that follows.
+        let _ = self.0.unlock();
+    }
+}
+fn gate(directory: &Path) -> Result<Gate, Error> {
     let path = directory.join("provider-settings.lock");
     let file = match OpenOptions::new()
         .read(true)
@@ -569,7 +582,7 @@ fn gate(directory: &Path) -> Result<std::fs::File, Error> {
         std::fs::TryLockError::WouldBlock => Error::Busy,
         _ => Error::Unavailable,
     })?;
-    Ok(file)
+    Ok(Gate(file))
 }
 fn nonce() -> Result<String, Error> {
     let mut bytes = [0u8; 24];
@@ -1370,6 +1383,54 @@ mod tests {
             Error::Stale
         );
         assert_eq!(a.snapshot().unwrap(), saved);
+    }
+    /// The gate's lock is on the open file, and a child process started while
+    /// it is open holds a copy of that file until the child's exec. Here each
+    /// round opens a new Store and saves, as an application action does, so the
+    /// gate is taken in open and again at once in save, while another thread
+    /// keeps starting children. The explicit unlock leaves no copy holding the
+    /// lock, so no round is refused as Busy however the threads interleave.
+    #[test]
+    fn a_child_process_started_elsewhere_never_keeps_the_gate_after_its_operation() {
+        use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+        const ROUNDS: usize = 200;
+        let f = Fixture::new();
+        let k = Keys(Arc::new(Mutex::new(Vault::default())));
+        let r = SolveJobRegistry::new(MemoryPool::new(ScriptedHost::normal())).expect("the registry is constructed");
+        let stop = Arc::new(AtomicBool::new(false));
+        let children = Arc::new(AtomicU32::new(0));
+        let spawner = {
+            let (stop, children) = (stop.clone(), children.clone());
+            std::thread::spawn(move || {
+                while !stop.load(Ordering::Acquire) {
+                    std::process::Command::new("/usr/bin/true")
+                        .stdin(std::process::Stdio::null())
+                        .stdout(std::process::Stdio::null())
+                        .stderr(std::process::Stdio::null())
+                        .status()
+                        .expect("a trivial child process starts");
+                    children.fetch_add(1, Ordering::Release);
+                }
+            })
+        };
+        while children.load(Ordering::Acquire) == 0 {
+            std::thread::yield_now();
+        }
+        let mut revision: Option<String> = None;
+        let mut refused = Vec::new();
+        for round in 0..ROUNDS {
+            let saved = Store::open(&f.0, k.clone(), r.clone()).and_then(|mut s| {
+                s.save(revision.as_deref(), "http://127.0.0.1:8123/v1", "invented-model", 32768, CredentialChange::NoKey)
+            });
+            match saved {
+                Ok(snapshot) => revision = snapshot.provider.map(|p| p.revision),
+                Err(error) => refused.push((round, error)),
+            }
+        }
+        stop.store(true, Ordering::Release);
+        spawner.join().expect("the child-starting thread ends");
+        assert!(children.load(Ordering::Acquire) > 0);
+        assert_eq!(refused, Vec::new(), "rounds refused while children were started");
     }
     #[test]
     fn corrupted_binding_and_unknown_schema_refuse_before_reading_any_credential() {
