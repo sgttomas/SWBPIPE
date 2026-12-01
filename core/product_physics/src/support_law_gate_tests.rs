@@ -840,6 +840,61 @@ mod table {
         }
     }
 
+    /// A derived normal whose bearing source shares its degree of freedom with a second
+    /// bearing support of the same sense (two rests on UY, 10 kN down, 1 kN across on
+    /// UZ to a shoe whose normal is one of the rests'), the source first or second in
+    /// the model's order. Statics does not divide the 10 kN between two rests at one
+    /// position; DEL-04-04 REQ-016's convention does: "of two stops of one sense at one
+    /// position, the first in the model's order carries the whole", and the other
+    /// carries exactly zero (REQ-014). The normal follows its source's own force (the
+    /// scope's friction normal source: "N = s·R while that support is active and
+    /// s·R > 0, its bearing sense s, else +0"), and a friction support is "inactive
+    /// while its normal does not bear". So with the first rest as the source the shoe
+    /// bears 10 kN and sticks with the 1 kN across (capacity 3 kN, by hand); with the
+    /// second it has no normal and is inactive. Each publishes with no finding, both
+    /// routes and modes, in a state the lane's statics find lawful (`work/bearing_source.py`;
+    /// main 653ebe3931 publishes the same replies byte for byte). The second rest's label
+    /// is not fixed by the scope (it carries zero either way), so either is allowed. The
+    /// shares swapped, written into the second source's rows, are refused: its published
+    /// normal is no longer its source's force.
+    #[test]
+    fn round_two_a_bearing_source_beside_a_second_rest_takes_the_convention_s_share() {
+        for (source, normal, shoe_state) in [("support:rest-a", 10000.0, 2.0), ("support:rest-b", 0.0, 0.0)] {
+            for route in ROUTES {
+                let doc = document(
+                    route,
+                    vec![one_way("support:rest-a", "UY", "positive", "active"), one_way("support:rest-b", "UY", "positive", "active"), shoe("support:shoe", "UZ", 0.3, json!({"support_ref": source, "dof": "UY"}))],
+                    &[("y", -10000.0), ("z", 1000.0)],
+                );
+                for mode in MODES {
+                    let label = format!("source {source} [{route:?} {mode:?}]");
+                    let (envelope, calls) = solve_recorded(&doc, mode, None);
+                    assert_published(&envelope, &label);
+                    assert!(calls[0].laws.is_empty(), "{label}: {:?}", calls[0].laws);
+                    let results = envelope["results"].as_array().unwrap();
+                    let row = |kind: &str, id: &str| results.iter().find(|r| r["kind"] == kind && r["entity_ref"] == id).map(|r| r["value"].as_f64().unwrap());
+                    let tolerance = 1e-9 * 10000.0;
+                    assert_eq!(row(STATE, "support:rest-a"), Some(1.0), "{label}");
+                    assert!((row(REACTION, "support:rest-a").unwrap() - 10000.0).abs() <= tolerance, "{label}");
+                    assert!(matches!(row(STATE, "support:rest-b"), Some(0.0) | Some(1.0)) && row(REACTION, "support:rest-b") == Some(0.0), "{label}");
+                    assert_eq!(row(NORMAL_DERIVED, "support:shoe"), Some(normal), "{label}");
+                    assert_eq!(row(STATE, "support:shoe"), Some(shoe_state), "{label}");
+                    let shoe_force = row(REACTION, "support:shoe").unwrap();
+                    let expected = if shoe_state == 2.0 { -1000.0 } else { 0.0 };
+                    assert!((shoe_force - expected).abs() <= tolerance, "{label}: the shoe at {shoe_force} N");
+                    if source == "support:rest-b" {
+                        let altered = solve_altering(&doc, mode, "case:c", false, |rows, _| {
+                            set_force(rows, "support:rest-a", "Fy", 0.0);
+                            set_force(rows, "support:rest-b", "Fy", 10000.0);
+                            set(rows, STATE, "support:rest-b", 1.0);
+                        });
+                        assert!(altered[0].laws.contains(&Law::NormalNotSourceForce), "{label} shares swapped: {:?}", altered[0].laws);
+                    }
+                }
+            }
+        }
+    }
+
     /// The second arrangement of the four solves counted (the 646 reviewer's group
     /// with a second stop, re-entered here): a sliding shoe on UY whose normal is a
     /// lift-off's on UZ, that lift-off the only holder beside a released rest, and two
