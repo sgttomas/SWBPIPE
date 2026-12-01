@@ -282,14 +282,19 @@ const CASES: [&Case; 6] = [&GUIDE, &LIFTOFF_NORETURN, &LIFTOFF_REPEAT, &RISER_LI
 /// test of the solved state, separate from the transition. With a wrong
 /// transition in place (it never moves; it moves against the law's drive; it
 /// returns to the start every pass), every converged result is still the
-/// reference state, and a start the wrong transition cannot bring there is refused
-/// at the cap: a wrong path costs a refusal, never a published wrong state.
+/// reference state, and a start the wrong transition cannot bring there is refused (with the
+/// walk on, as the product runs it, each such start of these cases is refused as a cycle of a
+/// walk begun at a repeat): a wrong path costs a refusal, never a published wrong state.
 ///
 /// The first transcription of the joint law did not keep the two apart: it
 /// counted a pass as converged when the transition proposed no new state, so a
 /// "never move" transition would have accepted the start's own state, wherever it
 /// was (for the guide case from gap+ entered active, the pipe held at +1 mm with
 /// gap+ pulling 2532.5 N).
+///
+/// Each refusal is a non-convergence that ends as a cycle or at the walk's bound (DEL-04-04
+/// AC-011), never at the cap: with the walk on, as the product runs it, every refused start of
+/// these cases ends as a cycle.
 #[test]
 fn acceptance_is_the_laws_own_test() {
     let mut refused = 0usize;
@@ -304,6 +309,12 @@ fn acceptance_is_the_laws_own_test() {
                             panic!("{wrong:?} {} {start:?} {mode:?}: converged to a state that is not the reference: {why}", case.name);
                         }
                     } else {
+                        let ends: Vec<&str> = result.diagnostics.iter().filter(|d| d.code == SolverDiagnosticCode::NonConvergence).map(|d| d.message.as_str()).collect();
+                        assert!(
+                            result.is_blocked() && ends.len() == 1 && (ends[0].contains("a cycle; the iteration does not settle") || ends[0].contains("reached its bound")),
+                            "{wrong:?} {} {start:?} {mode:?}: refused otherwise than as a cycle or at the walk's bound: {ends:?}",
+                            case.name
+                        );
                         refused += 1;
                     }
                 }
@@ -317,7 +328,7 @@ fn acceptance_is_the_laws_own_test() {
     hooks::set_wrong(Wrong::NeverMove);
     let result = solve(&guide_input(&[("g+", A), ("g-", I), ("f", Sl)]), LinearSolveMode::DenseScrutiny);
     hooks::set_wrong(Wrong::None);
-    assert!(!result.converged && result.is_blocked(), "never-move must be refused at the cap");
+    assert!(!result.converged && result.is_blocked(), "never-move must be refused");
     assert!(refused > 0);
 }
 
@@ -338,8 +349,8 @@ fn every_admitted_start_reaches_the_reference() {
 }
 
 /// The case `case` from `start` reaches the reference with every clause and stops
-/// at the cap with `clause` switched off. The fallback after a repeat is off for
-/// both solves: this pins what the clause does in the simultaneous phase.
+/// at the cap with `clause` switched off. The walk is off for both solves
+/// (`hooks::set_fallback_off`): this pins what the clause does in the simultaneous phase.
 fn pinned(case: &Case, start: &[(&str, ActiveSetState)], clause: Clause) {
     for mode in MODES {
         hooks::set_fallback_off(true);
@@ -352,20 +363,6 @@ fn pinned(case: &Case, start: &[(&str, ActiveSetState)], clause: Clause) {
         hooks::set_off(&[]);
         hooks::set_fallback_off(false);
         assert!(!without.converged, "{} {mode:?}: converged without {clause:?}", case.name);
-    }
-}
-
-/// The case `case` from `start` reaches the reference with the fallback after a
-/// repeat, and stops at the cap without it.
-fn pinned_fallback(case: &Case, start: &[(&str, ActiveSetState)]) {
-    for mode in MODES {
-        let with = solve(&(case.build)(start), mode);
-        assert!(with.converged, "{} {mode:?}: not converged with the fallback", case.name);
-        is_reference(case, &with).unwrap();
-        hooks::set_fallback_off(true);
-        let without = solve(&(case.build)(start), mode);
-        hooks::set_fallback_off(false);
-        assert!(!without.converged, "{} {mode:?}: converged without the fallback", case.name);
     }
 }
 
@@ -403,7 +400,7 @@ fn no_return_is_needed_where_sliding_has_no_equilibrium() {
 /// too. Read as evidence about the free piece, the no-return entry sends the UY
 /// group on although the normal it slid against has changed; the iteration cycles
 /// and is refused. With the narrowing the case settles in 4 passes, in both modes,
-/// with the fallback after a repeat in place as the product runs it. The two starts
+/// with the walk in place as the product runs it. The two starts
 /// shown are the only two of the 48 that need it.
 #[test]
 fn the_no_return_entry_is_narrowed_to_passes_that_changed_nothing_else() {
@@ -497,7 +494,8 @@ fn the_loops_limit_is_the_cap_and_with_a_group_four_walk_passes_per_support() {
     assert_eq!(loop_pass_limit(&grouped), 12 + FALLBACK_PASSES_PER_SUPPORT * 3);
 }
 
-/// The walk's bound counts the walk's passes only, from the pass that saw the repeat:
+/// The walk's bound counts the walk's passes only, from the pass at which the walk began (a
+/// whole repeat, or the twelfth pass):
 /// after 4·m − 1 of them it is not reached, at 4·m it is (and so 4·m + 1 is never run).
 #[test]
 fn the_walks_bound_counts_its_own_passes() {
@@ -521,24 +519,101 @@ fn the_clause_may_act_first_only_once_and_before_the_cap() {
     assert!(!the_clause_may_act_first(true, 7, 12), "after the clause has acted, the next whole repeat begins the walk");
 }
 
+/// The cycle's message names what began the walk (DEL-04-04 REQ-015): a walk begun at the
+/// twelfth pass opens on that pass and says "a state repeated"; a walk begun at a repeat opens
+/// on the repeat and says "a state repeated again". The two are read whole here side by side; a
+/// solve that ends in a cycle of a walk begun at the twelfth pass is read whole in the product test
+/// `shared_dof_walk::a_cycle_of_a_walk_begun_at_the_twelfth_pass_is_refused_with_its_message`.
+#[test]
+fn the_cycle_message_names_what_began_the_walk() {
+    let active_set = ActiveSetIteration {
+        iteration: 15,
+        states: vec![SupportStateRecord::new("g", I), SupportStateRecord::new("f", Sl)],
+        changed_supports: vec!["f".to_string()],
+        residual_norm: 1.0,
+        converged: false,
+        diagnostics: Vec::new(),
+    };
+    let cap = fallback_end_message(FallbackEnd::Cycle, FallbackBegan::Cap, 12, 15, 2, &active_set);
+    assert_eq!(cap, concat!(
+        "solver did not converge: after 12 iterations without settling it changed one support, or one group of supports that share a degree of freedom, ",
+        "per pass, and at iteration 15 a state repeated, a cycle; the iteration does not settle from this starting state; ",
+        "active-set changed supports: f; active-set states: g=inactive,f=sliding",
+    ));
+    let repeat = fallback_end_message(FallbackEnd::Cycle, FallbackBegan::Repeat, 9, 15, 2, &active_set);
+    assert_eq!(repeat, concat!(
+        "solver did not converge: after a repeated support state at iteration 9 it changed one support, or one group of supports that share a degree of freedom, ",
+        "per pass, and at iteration 15 a state repeated again, a cycle; the iteration does not settle from this starting state; ",
+        "active-set changed supports: f; active-set states: g=inactive,f=sliding",
+    ));
+    // The two differ only in the opening and in "again".
+    assert_eq!(
+        cap.replacen("after 12 iterations without settling", "OPENING", 1),
+        repeat.replacen("after a repeated support state at iteration 9", "OPENING", 1).replacen("repeated again,", "repeated,", 1),
+    );
+}
+
+/// The applied sliding force's sign is in the full state for a friction support alone on its
+/// degree of freedom as for one in a group: two passes alike in every record, piece, branch and
+/// flag, and differing only in one such sign, are not a repeat (DEL-04-04 REQ-015). The sign is
+/// what the pass applied, not the slip direction a lone shoe's pass used: with a derived normal
+/// both directions can give one sign, so the direction is carried apart
+/// (`a_lone_shoes_direction_tells_two_passes_apart`).
+#[test]
+fn a_sliding_sign_alone_on_its_dof_or_in_a_group_tells_two_passes_apart() {
+    let states = vec![SupportStateRecord::new("g+", A), SupportStateRecord::new("g-", I), SupportStateRecord::new("f", Sl), SupportStateRecord::new("z", Sl)];
+    let groups = vec![shared_dof::Group { dof: UY, members: vec![0, 1, 2], piece: shared_dof::Piece::Held(0.001), start: shared_dof::Piece::Held(0.001), entry: None }];
+    let applied = |grouped: f64, lone: f64| vec![AppliedSlidingFrictionForce { support_id: "f".into(), global_dof: UY, force: grouped }, AppliedSlidingFrictionForce { support_id: "z".into(), global_dof: UZ, force: lone }];
+    let none = HashMap::new();
+    let base = full_state(&states, &groups, &applied(-30.0, -20.0), &[], None, &none, false);
+    let lone = full_state(&states, &groups, &applied(-30.0, 20.0), &[], None, &none, false);
+    let grouped = full_state(&states, &groups, &applied(30.0, -20.0), &[], None, &none, false);
+    assert_eq!(lone.state, base.state, "the records and pieces are alike");
+    assert_eq!(grouped.state, base.state, "the records and pieces are alike");
+    assert_ne!(lone, base, "a lone shoe's sliding sign alone tells two passes apart");
+    assert_ne!(grouped, base, "a grouped shoe's sliding sign alone tells two passes apart");
+}
+
+/// The slip direction a lone sliding shoe's pass used is in the full state (DEL-04-04 REQ-015):
+/// two passes alike in everything else the full state carries, the applied force's sign included,
+/// and differing only in that direction, are not a repeat; nor are two that apply no force (a
+/// force of zero carries no sign). With a normal derived from another support, a pass sliding one
+/// way and a pass sliding the other can apply forces of one sign
+/// (`shared_dof_walk::two_passes_alike_but_for_a_lone_shoes_direction_are_not_a_cycle`).
+#[test]
+fn a_lone_shoes_direction_tells_two_passes_apart() {
+    let states = vec![SupportStateRecord::new("g+", A), SupportStateRecord::new("g-", I), SupportStateRecord::new("z", Sl)];
+    let groups = vec![shared_dof::Group { dof: UY, members: vec![0, 1], piece: shared_dof::Piece::Held(0.001), start: shared_dof::Piece::Held(0.001), entry: None }];
+    let applied = vec![AppliedSlidingFrictionForce { support_id: "z".into(), global_dof: UZ, force: -20.0 }];
+    let none = HashMap::new();
+    for force in [applied.as_slice(), &[]] {
+        let up = full_state(&states, &groups, force, &[("z".into(), 1)], None, &none, false);
+        let down = full_state(&states, &groups, force, &[("z".into(), -1)], None, &none, false);
+        assert_eq!(up.state, down.state, "the records and pieces are alike");
+        assert_eq!((&up.senses.sliding, &up.senses.branches, up.senses.strict_gap, up.clause_acted), (&down.senses.sliding, &down.senses.branches, down.senses.strict_gap, down.clause_acted), "the sliding signs, branches, strict-gap path and clause flag are alike");
+        assert_ne!(up, down, "a lone shoe's direction alone tells two passes apart (applied forces {force:?})");
+    }
+}
+
 /// Each bit of the signature is its own: two passes differing only in the strict-gap
-/// path, only in whether the clause has acted, only in a sliding force's sign, or only
-/// in a derived normal's branch, are not a repeat. Their state parts are equal, which is
-/// where the fourth clause acts.
+/// path, only in whether the clause has acted, only in a sliding force's sign, only in a
+/// lone shoe's direction, or only in a derived normal's branch, are not a repeat. Their state
+/// parts are equal, which is where the fourth clause acts.
 #[test]
 fn every_bit_of_the_signature_tells_two_passes_apart() {
     let states = vec![SupportStateRecord::new("g+", A), SupportStateRecord::new("g-", I), SupportStateRecord::new("f", Sl)];
     let groups = vec![shared_dof::Group { dof: UY, members: vec![0, 1, 2], piece: shared_dof::Piece::Held(0.001), start: shared_dof::Piece::Held(0.001), entry: None }];
     let slide = |force: f64| vec![AppliedSlidingFrictionForce { support_id: "f".into(), global_dof: UY, force }];
     let none = HashMap::new();
-    let base = full_state(&states, &groups, &slide(-30.0), None, &none, false);
+    let base = full_state(&states, &groups, &slide(-30.0), &[], None, &none, false);
     let variants = [
-        ("the strict-gap path", full_state(&states, &groups, &slide(-30.0), None, &none, true)),
+        ("the strict-gap path", full_state(&states, &groups, &slide(-30.0), &[], None, &none, true)),
         ("the clause has acted", FullState { clause_acted: true, ..base.clone() }),
-        ("a sliding sign", full_state(&states, &groups, &slide(30.0), None, &none, false)),
+        ("a sliding sign", full_state(&states, &groups, &slide(30.0), &[], None, &none, false)),
+        ("a lone shoe's direction", full_state(&states, &groups, &slide(-30.0), &[("z".into(), 1)], None, &none, false)),
         ("a derived normal's branch", FullState { senses: SensePart { branches: vec![("f".into(), -1)], ..base.senses.clone() }, ..base.clone() }),
     ];
-    assert_eq!(base, full_state(&states, &groups, &slide(-12.5), None, &none, false), "a sign, not a magnitude, is in the signature");
+    assert_eq!(base, full_state(&states, &groups, &slide(-12.5), &[], None, &none, false), "a sign, not a magnitude, is in the signature");
     for (what, other) in variants {
         assert_ne!(other, base, "two passes differing only in {what} are not a repeat");
         assert_eq!(other.state, base.state, "{what}: the state part repeats, where the fourth clause acts");
@@ -572,7 +647,7 @@ fn where_the_clause_acts_at_the_first_whole_repeat_the_iteration_settles_without
                 message,
                 concat!(
                     "solver did not converge: after a repeated support state at iteration 4 it changed one support, or one group of supports that share a degree of freedom, per pass, and at iteration 7 a state ",
-                    "repeated again, a cycle; from this starting state the iteration cannot end; active-set changed supports: lo; ",
+                    "repeated again, a cycle; the iteration does not settle from this starting state; active-set changed supports: lo; ",
                     "active-set states: f=sliding,g+=inactive,g-=inactive,lo=active",
                 ),
                 "{start:?} {mode:?}: the cycle's message names the walk's second whole repeat"

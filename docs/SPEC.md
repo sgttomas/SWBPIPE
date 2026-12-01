@@ -478,8 +478,10 @@ The assembled nonlinear active-set loop slice is
 `core/solver/nonlinear_integration`, created under `DEC-044`. It wraps the
 linear frame assembly/reduction/dense solve path around the active-set
 classifier, applies base restraints plus active nonlinear restraints, and stops
-when the classifier converges or the explicit iteration cap produces
-nonconvergence diagnostics.
+when the classifier converges; otherwise, without nonlinear supports that share a
+degree of freedom, the explicit iteration cap produces nonconvergence diagnostics,
+and with them the walk past the cap (DEL-04-04 REQ-015) settles the case or
+refuses it as a cycle or at its bound.
 
 These slices do not select the live sparse solve path, define release-quality
 numeric convergence values, perform load-case algebra, provide public

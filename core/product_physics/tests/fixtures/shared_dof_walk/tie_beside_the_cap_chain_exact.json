@@ -1,0 +1,1094 @@
+{
+ "materials": [],
+ "model": {
+  "analysis_status": {
+   "mechanics": "ready_for_preview_diagnostics",
+   "professional_acceptance": "not_provided",
+   "rule_check": "not_performed_user_rule_inputs_missing"
+  },
+  "combinations": [],
+  "components": [],
+  "document_kind": "openpipestress.product_preview.model",
+  "load_cases": [
+   {
+    "id": "case:walk",
+    "pressure_regions": [],
+    "primitive_loads": [
+     {
+      "category": "concentrated_force",
+      "dimension": "force",
+      "direction": "global_y",
+      "id": "load:tip",
+      "magnitude": {
+       "unit": "N",
+       "value": 6163.013005838126
+      },
+      "provenance": "invented shared-DOF walk model: the seat tie beside the active-set cap chain",
+      "target": {
+       "node": "node:S",
+       "type": "node"
+      }
+     },
+     {
+      "category": "concentrated_force",
+      "dimension": "force",
+      "direction": "global_x",
+      "id": "load:cap-chain-tip",
+      "magnitude": {
+       "unit": "N",
+       "value": 1000.0
+      },
+      "provenance": "invented shared-DOF walk model: the seat tie beside the active-set cap chain",
+      "target": {
+       "node": "node:cap-chain-12",
+       "type": "node"
+      }
+     },
+     {
+      "category": "concentrated_force",
+      "dimension": "force",
+      "direction": "global_y",
+      "id": "load:cap-chain-rest",
+      "magnitude": {
+       "unit": "N",
+       "value": -100.0
+      },
+      "provenance": "invented shared-DOF walk model: the seat tie beside the active-set cap chain",
+      "target": {
+       "node": "node:cap-chain-1",
+       "type": "node"
+      }
+     }
+    ],
+    "provenance": "invented shared-DOF walk model: the seat tie beside the active-set cap chain"
+   }
+  ],
+  "materials": [
+   {
+    "constitutive_basis": "homogeneous_isotropic_E_nu_v1",
+    "elastic_modulus": {
+     "unit": "Pa",
+     "value": 200000000000.0
+    },
+    "id": "material:m",
+    "poisson_ratio": {
+     "unit": "1",
+     "value": 0.25
+    },
+    "provenance": "invented shared-DOF walk model: the seat tie beside the active-set cap chain"
+   },
+   {
+    "constitutive_basis": "homogeneous_isotropic_E_nu_v1",
+    "elastic_modulus": {
+     "unit": "Pa",
+     "value": 200000000000.0
+    },
+    "id": "material:cap-chain",
+    "poisson_ratio": {
+     "unit": "1",
+     "value": 0.2987012987012987
+    },
+    "provenance": "invented shared-DOF walk model: the seat tie beside the active-set cap chain"
+   }
+  ],
+  "nodes": [
+   {
+    "id": "node:A",
+    "position": {
+     "x": 0.0,
+     "y": 0.0,
+     "z": 0.0
+    },
+    "provenance": "invented shared-DOF walk model: the seat tie beside the active-set cap chain"
+   },
+   {
+    "id": "node:S",
+    "position": {
+     "x": 1.0,
+     "y": 0.0,
+     "z": 0.0
+    },
+    "provenance": "invented shared-DOF walk model: the seat tie beside the active-set cap chain"
+   },
+   {
+    "id": "node:cap-chain-0",
+    "position": {
+     "x": 0.0,
+     "y": -10.0,
+     "z": 0.0
+    },
+    "provenance": "invented shared-DOF walk model: the seat tie beside the active-set cap chain"
+   },
+   {
+    "id": "node:cap-chain-1",
+    "position": {
+     "x": 1.0,
+     "y": -10.0,
+     "z": 0.0
+    },
+    "provenance": "invented shared-DOF walk model: the seat tie beside the active-set cap chain"
+   },
+   {
+    "id": "node:cap-chain-2",
+    "position": {
+     "x": 2.0,
+     "y": -10.0,
+     "z": 0.0
+    },
+    "provenance": "invented shared-DOF walk model: the seat tie beside the active-set cap chain"
+   },
+   {
+    "id": "node:cap-chain-3",
+    "position": {
+     "x": 3.0,
+     "y": -10.0,
+     "z": 0.0
+    },
+    "provenance": "invented shared-DOF walk model: the seat tie beside the active-set cap chain"
+   },
+   {
+    "id": "node:cap-chain-4",
+    "position": {
+     "x": 4.0,
+     "y": -10.0,
+     "z": 0.0
+    },
+    "provenance": "invented shared-DOF walk model: the seat tie beside the active-set cap chain"
+   },
+   {
+    "id": "node:cap-chain-5",
+    "position": {
+     "x": 5.0,
+     "y": -10.0,
+     "z": 0.0
+    },
+    "provenance": "invented shared-DOF walk model: the seat tie beside the active-set cap chain"
+   },
+   {
+    "id": "node:cap-chain-6",
+    "position": {
+     "x": 6.0,
+     "y": -10.0,
+     "z": 0.0
+    },
+    "provenance": "invented shared-DOF walk model: the seat tie beside the active-set cap chain"
+   },
+   {
+    "id": "node:cap-chain-7",
+    "position": {
+     "x": 7.0,
+     "y": -10.0,
+     "z": 0.0
+    },
+    "provenance": "invented shared-DOF walk model: the seat tie beside the active-set cap chain"
+   },
+   {
+    "id": "node:cap-chain-8",
+    "position": {
+     "x": 8.0,
+     "y": -10.0,
+     "z": 0.0
+    },
+    "provenance": "invented shared-DOF walk model: the seat tie beside the active-set cap chain"
+   },
+   {
+    "id": "node:cap-chain-9",
+    "position": {
+     "x": 9.0,
+     "y": -10.0,
+     "z": 0.0
+    },
+    "provenance": "invented shared-DOF walk model: the seat tie beside the active-set cap chain"
+   },
+   {
+    "id": "node:cap-chain-10",
+    "position": {
+     "x": 10.0,
+     "y": -10.0,
+     "z": 0.0
+    },
+    "provenance": "invented shared-DOF walk model: the seat tie beside the active-set cap chain"
+   },
+   {
+    "id": "node:cap-chain-11",
+    "position": {
+     "x": 11.0,
+     "y": -10.0,
+     "z": 0.0
+    },
+    "provenance": "invented shared-DOF walk model: the seat tie beside the active-set cap chain"
+   },
+   {
+    "id": "node:cap-chain-12",
+    "position": {
+     "x": 12.0,
+     "y": -10.0,
+     "z": 0.0
+    },
+    "provenance": "invented shared-DOF walk model: the seat tie beside the active-set cap chain"
+   }
+  ],
+  "pipe_segments": [
+   {
+    "from": "node:A",
+    "id": "pipe:AS",
+    "material": "material:m",
+    "provenance": "invented shared-DOF walk model: the seat tie beside the active-set cap chain",
+    "section": {
+     "corrosion_allowance": {
+      "unit": "m",
+      "value": 0.0
+     },
+     "mill_tolerance": {
+      "unit": "m",
+      "value": 0.0
+     },
+     "outside_diameter": {
+      "unit": "m",
+      "value": 0.12
+     },
+     "wall_thickness": {
+      "unit": "m",
+      "value": 0.01
+     }
+    },
+    "to": "node:S",
+    "y_reference": {
+     "x": 0.0,
+     "y": 1.0,
+     "z": 0.0
+    }
+   },
+   {
+    "from": "node:cap-chain-0",
+    "id": "pipe:cap-chain-1",
+    "material": "material:cap-chain",
+    "provenance": "invented shared-DOF walk model: the seat tie beside the active-set cap chain",
+    "section": {
+     "corrosion_allowance": {
+      "unit": "m",
+      "value": 0.0
+     },
+     "mill_tolerance": {
+      "unit": "m",
+      "value": 0.0
+     },
+     "outside_diameter": {
+      "unit": "m",
+      "value": 0.168
+     },
+     "wall_thickness": {
+      "unit": "m",
+      "value": 0.007
+     }
+    },
+    "to": "node:cap-chain-1",
+    "y_reference": {
+     "x": 0.0,
+     "y": 1.0,
+     "z": 0.0
+    }
+   },
+   {
+    "from": "node:cap-chain-1",
+    "id": "pipe:cap-chain-2",
+    "material": "material:cap-chain",
+    "provenance": "invented shared-DOF walk model: the seat tie beside the active-set cap chain",
+    "section": {
+     "corrosion_allowance": {
+      "unit": "m",
+      "value": 0.0
+     },
+     "mill_tolerance": {
+      "unit": "m",
+      "value": 0.0
+     },
+     "outside_diameter": {
+      "unit": "m",
+      "value": 0.168
+     },
+     "wall_thickness": {
+      "unit": "m",
+      "value": 0.007
+     }
+    },
+    "to": "node:cap-chain-2",
+    "y_reference": {
+     "x": 0.0,
+     "y": 1.0,
+     "z": 0.0
+    }
+   },
+   {
+    "from": "node:cap-chain-2",
+    "id": "pipe:cap-chain-3",
+    "material": "material:cap-chain",
+    "provenance": "invented shared-DOF walk model: the seat tie beside the active-set cap chain",
+    "section": {
+     "corrosion_allowance": {
+      "unit": "m",
+      "value": 0.0
+     },
+     "mill_tolerance": {
+      "unit": "m",
+      "value": 0.0
+     },
+     "outside_diameter": {
+      "unit": "m",
+      "value": 0.168
+     },
+     "wall_thickness": {
+      "unit": "m",
+      "value": 0.007
+     }
+    },
+    "to": "node:cap-chain-3",
+    "y_reference": {
+     "x": 0.0,
+     "y": 1.0,
+     "z": 0.0
+    }
+   },
+   {
+    "from": "node:cap-chain-3",
+    "id": "pipe:cap-chain-4",
+    "material": "material:cap-chain",
+    "provenance": "invented shared-DOF walk model: the seat tie beside the active-set cap chain",
+    "section": {
+     "corrosion_allowance": {
+      "unit": "m",
+      "value": 0.0
+     },
+     "mill_tolerance": {
+      "unit": "m",
+      "value": 0.0
+     },
+     "outside_diameter": {
+      "unit": "m",
+      "value": 0.168
+     },
+     "wall_thickness": {
+      "unit": "m",
+      "value": 0.007
+     }
+    },
+    "to": "node:cap-chain-4",
+    "y_reference": {
+     "x": 0.0,
+     "y": 1.0,
+     "z": 0.0
+    }
+   },
+   {
+    "from": "node:cap-chain-4",
+    "id": "pipe:cap-chain-5",
+    "material": "material:cap-chain",
+    "provenance": "invented shared-DOF walk model: the seat tie beside the active-set cap chain",
+    "section": {
+     "corrosion_allowance": {
+      "unit": "m",
+      "value": 0.0
+     },
+     "mill_tolerance": {
+      "unit": "m",
+      "value": 0.0
+     },
+     "outside_diameter": {
+      "unit": "m",
+      "value": 0.168
+     },
+     "wall_thickness": {
+      "unit": "m",
+      "value": 0.007
+     }
+    },
+    "to": "node:cap-chain-5",
+    "y_reference": {
+     "x": 0.0,
+     "y": 1.0,
+     "z": 0.0
+    }
+   },
+   {
+    "from": "node:cap-chain-5",
+    "id": "pipe:cap-chain-6",
+    "material": "material:cap-chain",
+    "provenance": "invented shared-DOF walk model: the seat tie beside the active-set cap chain",
+    "section": {
+     "corrosion_allowance": {
+      "unit": "m",
+      "value": 0.0
+     },
+     "mill_tolerance": {
+      "unit": "m",
+      "value": 0.0
+     },
+     "outside_diameter": {
+      "unit": "m",
+      "value": 0.168
+     },
+     "wall_thickness": {
+      "unit": "m",
+      "value": 0.007
+     }
+    },
+    "to": "node:cap-chain-6",
+    "y_reference": {
+     "x": 0.0,
+     "y": 1.0,
+     "z": 0.0
+    }
+   },
+   {
+    "from": "node:cap-chain-6",
+    "id": "pipe:cap-chain-7",
+    "material": "material:cap-chain",
+    "provenance": "invented shared-DOF walk model: the seat tie beside the active-set cap chain",
+    "section": {
+     "corrosion_allowance": {
+      "unit": "m",
+      "value": 0.0
+     },
+     "mill_tolerance": {
+      "unit": "m",
+      "value": 0.0
+     },
+     "outside_diameter": {
+      "unit": "m",
+      "value": 0.168
+     },
+     "wall_thickness": {
+      "unit": "m",
+      "value": 0.007
+     }
+    },
+    "to": "node:cap-chain-7",
+    "y_reference": {
+     "x": 0.0,
+     "y": 1.0,
+     "z": 0.0
+    }
+   },
+   {
+    "from": "node:cap-chain-7",
+    "id": "pipe:cap-chain-8",
+    "material": "material:cap-chain",
+    "provenance": "invented shared-DOF walk model: the seat tie beside the active-set cap chain",
+    "section": {
+     "corrosion_allowance": {
+      "unit": "m",
+      "value": 0.0
+     },
+     "mill_tolerance": {
+      "unit": "m",
+      "value": 0.0
+     },
+     "outside_diameter": {
+      "unit": "m",
+      "value": 0.168
+     },
+     "wall_thickness": {
+      "unit": "m",
+      "value": 0.007
+     }
+    },
+    "to": "node:cap-chain-8",
+    "y_reference": {
+     "x": 0.0,
+     "y": 1.0,
+     "z": 0.0
+    }
+   },
+   {
+    "from": "node:cap-chain-8",
+    "id": "pipe:cap-chain-9",
+    "material": "material:cap-chain",
+    "provenance": "invented shared-DOF walk model: the seat tie beside the active-set cap chain",
+    "section": {
+     "corrosion_allowance": {
+      "unit": "m",
+      "value": 0.0
+     },
+     "mill_tolerance": {
+      "unit": "m",
+      "value": 0.0
+     },
+     "outside_diameter": {
+      "unit": "m",
+      "value": 0.168
+     },
+     "wall_thickness": {
+      "unit": "m",
+      "value": 0.007
+     }
+    },
+    "to": "node:cap-chain-9",
+    "y_reference": {
+     "x": 0.0,
+     "y": 1.0,
+     "z": 0.0
+    }
+   },
+   {
+    "from": "node:cap-chain-9",
+    "id": "pipe:cap-chain-10",
+    "material": "material:cap-chain",
+    "provenance": "invented shared-DOF walk model: the seat tie beside the active-set cap chain",
+    "section": {
+     "corrosion_allowance": {
+      "unit": "m",
+      "value": 0.0
+     },
+     "mill_tolerance": {
+      "unit": "m",
+      "value": 0.0
+     },
+     "outside_diameter": {
+      "unit": "m",
+      "value": 0.168
+     },
+     "wall_thickness": {
+      "unit": "m",
+      "value": 0.007
+     }
+    },
+    "to": "node:cap-chain-10",
+    "y_reference": {
+     "x": 0.0,
+     "y": 1.0,
+     "z": 0.0
+    }
+   },
+   {
+    "from": "node:cap-chain-10",
+    "id": "pipe:cap-chain-11",
+    "material": "material:cap-chain",
+    "provenance": "invented shared-DOF walk model: the seat tie beside the active-set cap chain",
+    "section": {
+     "corrosion_allowance": {
+      "unit": "m",
+      "value": 0.0
+     },
+     "mill_tolerance": {
+      "unit": "m",
+      "value": 0.0
+     },
+     "outside_diameter": {
+      "unit": "m",
+      "value": 0.168
+     },
+     "wall_thickness": {
+      "unit": "m",
+      "value": 0.007
+     }
+    },
+    "to": "node:cap-chain-11",
+    "y_reference": {
+     "x": 0.0,
+     "y": 1.0,
+     "z": 0.0
+    }
+   },
+   {
+    "from": "node:cap-chain-11",
+    "id": "pipe:cap-chain-12",
+    "material": "material:cap-chain",
+    "provenance": "invented shared-DOF walk model: the seat tie beside the active-set cap chain",
+    "section": {
+     "corrosion_allowance": {
+      "unit": "m",
+      "value": 0.0
+     },
+     "mill_tolerance": {
+      "unit": "m",
+      "value": 0.0
+     },
+     "outside_diameter": {
+      "unit": "m",
+      "value": 0.168
+     },
+     "wall_thickness": {
+      "unit": "m",
+      "value": 0.007
+     }
+    },
+    "to": "node:cap-chain-12",
+    "y_reference": {
+     "x": 0.0,
+     "y": 1.0,
+     "z": 0.0
+    }
+   }
+  ],
+  "pressure_contract": {
+   "mode": "exact_pressure_v3",
+   "shear_model": "euler_bernoulli",
+   "version": "3.0.0"
+  },
+  "project": {
+   "id": "project:shared-dof-walk",
+   "units": {
+    "angle": "rad",
+    "force": "N",
+    "length": "m",
+    "pressure": "Pa",
+    "stress": "Pa",
+    "temperature": "degC"
+   }
+  },
+  "schema_version": "0.9.0",
+  "supports": [
+   {
+    "family": "anchor",
+    "id": "support:anchor",
+    "node": "node:A",
+    "provenance": "invented shared-DOF walk model: the seat tie beside the active-set cap chain",
+    "restraints": [
+     "UX",
+     "UY",
+     "UZ",
+     "RX",
+     "RY",
+     "RZ"
+    ]
+   },
+   {
+    "family": "spring",
+    "id": "support:spring",
+    "node": "node:S",
+    "provenance": "invented shared-DOF walk model: the seat tie beside the active-set cap chain",
+    "restraints": [],
+    "stiffness": {
+     "dof": "UY",
+     "value": {
+      "unit": "N/m",
+      "value": 1000.0
+     }
+    }
+   },
+   {
+    "family": "nonlinear",
+    "id": "support:stop",
+    "node": "node:S",
+    "nonlinear": {
+     "behavior": "gap",
+     "closes_when": "positive_displacement",
+     "dof": "UY",
+     "gap": {
+      "unit": "m",
+      "value": 0.001
+     },
+     "initial_state": "active"
+    },
+    "provenance": "invented shared-DOF walk model: the seat tie beside the active-set cap chain",
+    "restraints": []
+   },
+   {
+    "family": "nonlinear",
+    "id": "support:shoe",
+    "node": "node:S",
+    "nonlinear": {
+     "behavior": "friction",
+     "dof": "UY",
+     "friction_coefficient": {
+      "unit": "1",
+      "value": 0.3
+     },
+     "initial_state": "sliding",
+     "normal_reaction": {
+      "unit": "N",
+      "value": 10000.0
+     }
+    },
+    "provenance": "invented shared-DOF walk model: the seat tie beside the active-set cap chain",
+    "restraints": []
+   },
+   {
+    "family": "anchor",
+    "id": "support:cap-chain-anchor",
+    "node": "node:cap-chain-0",
+    "provenance": "invented shared-DOF walk model: the seat tie beside the active-set cap chain",
+    "restraints": [
+     "UX",
+     "UY",
+     "UZ",
+     "RX",
+     "RY",
+     "RZ"
+    ]
+   },
+   {
+    "family": "anchor",
+    "id": "support:cap-chain-hold-1",
+    "node": "node:cap-chain-1",
+    "provenance": "invented shared-DOF walk model: the seat tie beside the active-set cap chain",
+    "restraints": [
+     "UZ",
+     "RX",
+     "RY",
+     "RZ"
+    ]
+   },
+   {
+    "family": "nonlinear",
+    "id": "support:cap-chain-gap-1",
+    "node": "node:cap-chain-1",
+    "nonlinear": {
+     "behavior": "gap",
+     "closes_when": "positive_displacement",
+     "dof": "UX",
+     "gap": {
+      "unit": "mm",
+      "value": 0.01
+     },
+     "initial_state": "active"
+    },
+    "provenance": "invented shared-DOF walk model: the seat tie beside the active-set cap chain",
+    "restraints": []
+   },
+   {
+    "family": "anchor",
+    "id": "support:cap-chain-hold-2",
+    "node": "node:cap-chain-2",
+    "provenance": "invented shared-DOF walk model: the seat tie beside the active-set cap chain",
+    "restraints": [
+     "UY",
+     "UZ",
+     "RX",
+     "RY",
+     "RZ"
+    ]
+   },
+   {
+    "family": "nonlinear",
+    "id": "support:cap-chain-gap-2",
+    "node": "node:cap-chain-2",
+    "nonlinear": {
+     "behavior": "gap",
+     "closes_when": "positive_displacement",
+     "dof": "UX",
+     "gap": {
+      "unit": "mm",
+      "value": 0.03
+     },
+     "initial_state": "active"
+    },
+    "provenance": "invented shared-DOF walk model: the seat tie beside the active-set cap chain",
+    "restraints": []
+   },
+   {
+    "family": "anchor",
+    "id": "support:cap-chain-hold-3",
+    "node": "node:cap-chain-3",
+    "provenance": "invented shared-DOF walk model: the seat tie beside the active-set cap chain",
+    "restraints": [
+     "UY",
+     "UZ",
+     "RX",
+     "RY",
+     "RZ"
+    ]
+   },
+   {
+    "family": "nonlinear",
+    "id": "support:cap-chain-gap-3",
+    "node": "node:cap-chain-3",
+    "nonlinear": {
+     "behavior": "gap",
+     "closes_when": "positive_displacement",
+     "dof": "UX",
+     "gap": {
+      "unit": "mm",
+      "value": 0.06
+     },
+     "initial_state": "active"
+    },
+    "provenance": "invented shared-DOF walk model: the seat tie beside the active-set cap chain",
+    "restraints": []
+   },
+   {
+    "family": "anchor",
+    "id": "support:cap-chain-hold-4",
+    "node": "node:cap-chain-4",
+    "provenance": "invented shared-DOF walk model: the seat tie beside the active-set cap chain",
+    "restraints": [
+     "UY",
+     "UZ",
+     "RX",
+     "RY",
+     "RZ"
+    ]
+   },
+   {
+    "family": "nonlinear",
+    "id": "support:cap-chain-gap-4",
+    "node": "node:cap-chain-4",
+    "nonlinear": {
+     "behavior": "gap",
+     "closes_when": "positive_displacement",
+     "dof": "UX",
+     "gap": {
+      "unit": "mm",
+      "value": 0.1
+     },
+     "initial_state": "active"
+    },
+    "provenance": "invented shared-DOF walk model: the seat tie beside the active-set cap chain",
+    "restraints": []
+   },
+   {
+    "family": "anchor",
+    "id": "support:cap-chain-hold-5",
+    "node": "node:cap-chain-5",
+    "provenance": "invented shared-DOF walk model: the seat tie beside the active-set cap chain",
+    "restraints": [
+     "UY",
+     "UZ",
+     "RX",
+     "RY",
+     "RZ"
+    ]
+   },
+   {
+    "family": "nonlinear",
+    "id": "support:cap-chain-gap-5",
+    "node": "node:cap-chain-5",
+    "nonlinear": {
+     "behavior": "gap",
+     "closes_when": "positive_displacement",
+     "dof": "UX",
+     "gap": {
+      "unit": "mm",
+      "value": 0.15000000000000002
+     },
+     "initial_state": "active"
+    },
+    "provenance": "invented shared-DOF walk model: the seat tie beside the active-set cap chain",
+    "restraints": []
+   },
+   {
+    "family": "anchor",
+    "id": "support:cap-chain-hold-6",
+    "node": "node:cap-chain-6",
+    "provenance": "invented shared-DOF walk model: the seat tie beside the active-set cap chain",
+    "restraints": [
+     "UY",
+     "UZ",
+     "RX",
+     "RY",
+     "RZ"
+    ]
+   },
+   {
+    "family": "nonlinear",
+    "id": "support:cap-chain-gap-6",
+    "node": "node:cap-chain-6",
+    "nonlinear": {
+     "behavior": "gap",
+     "closes_when": "positive_displacement",
+     "dof": "UX",
+     "gap": {
+      "unit": "mm",
+      "value": 0.21
+     },
+     "initial_state": "active"
+    },
+    "provenance": "invented shared-DOF walk model: the seat tie beside the active-set cap chain",
+    "restraints": []
+   },
+   {
+    "family": "anchor",
+    "id": "support:cap-chain-hold-7",
+    "node": "node:cap-chain-7",
+    "provenance": "invented shared-DOF walk model: the seat tie beside the active-set cap chain",
+    "restraints": [
+     "UY",
+     "UZ",
+     "RX",
+     "RY",
+     "RZ"
+    ]
+   },
+   {
+    "family": "nonlinear",
+    "id": "support:cap-chain-gap-7",
+    "node": "node:cap-chain-7",
+    "nonlinear": {
+     "behavior": "gap",
+     "closes_when": "positive_displacement",
+     "dof": "UX",
+     "gap": {
+      "unit": "mm",
+      "value": 0.28
+     },
+     "initial_state": "active"
+    },
+    "provenance": "invented shared-DOF walk model: the seat tie beside the active-set cap chain",
+    "restraints": []
+   },
+   {
+    "family": "anchor",
+    "id": "support:cap-chain-hold-8",
+    "node": "node:cap-chain-8",
+    "provenance": "invented shared-DOF walk model: the seat tie beside the active-set cap chain",
+    "restraints": [
+     "UY",
+     "UZ",
+     "RX",
+     "RY",
+     "RZ"
+    ]
+   },
+   {
+    "family": "nonlinear",
+    "id": "support:cap-chain-gap-8",
+    "node": "node:cap-chain-8",
+    "nonlinear": {
+     "behavior": "gap",
+     "closes_when": "positive_displacement",
+     "dof": "UX",
+     "gap": {
+      "unit": "mm",
+      "value": 0.36
+     },
+     "initial_state": "active"
+    },
+    "provenance": "invented shared-DOF walk model: the seat tie beside the active-set cap chain",
+    "restraints": []
+   },
+   {
+    "family": "anchor",
+    "id": "support:cap-chain-hold-9",
+    "node": "node:cap-chain-9",
+    "provenance": "invented shared-DOF walk model: the seat tie beside the active-set cap chain",
+    "restraints": [
+     "UY",
+     "UZ",
+     "RX",
+     "RY",
+     "RZ"
+    ]
+   },
+   {
+    "family": "nonlinear",
+    "id": "support:cap-chain-gap-9",
+    "node": "node:cap-chain-9",
+    "nonlinear": {
+     "behavior": "gap",
+     "closes_when": "positive_displacement",
+     "dof": "UX",
+     "gap": {
+      "unit": "mm",
+      "value": 0.44999999999999996
+     },
+     "initial_state": "active"
+    },
+    "provenance": "invented shared-DOF walk model: the seat tie beside the active-set cap chain",
+    "restraints": []
+   },
+   {
+    "family": "anchor",
+    "id": "support:cap-chain-hold-10",
+    "node": "node:cap-chain-10",
+    "provenance": "invented shared-DOF walk model: the seat tie beside the active-set cap chain",
+    "restraints": [
+     "UY",
+     "UZ",
+     "RX",
+     "RY",
+     "RZ"
+    ]
+   },
+   {
+    "family": "nonlinear",
+    "id": "support:cap-chain-gap-10",
+    "node": "node:cap-chain-10",
+    "nonlinear": {
+     "behavior": "gap",
+     "closes_when": "positive_displacement",
+     "dof": "UX",
+     "gap": {
+      "unit": "mm",
+      "value": 0.55
+     },
+     "initial_state": "active"
+    },
+    "provenance": "invented shared-DOF walk model: the seat tie beside the active-set cap chain",
+    "restraints": []
+   },
+   {
+    "family": "anchor",
+    "id": "support:cap-chain-hold-11",
+    "node": "node:cap-chain-11",
+    "provenance": "invented shared-DOF walk model: the seat tie beside the active-set cap chain",
+    "restraints": [
+     "UY",
+     "UZ",
+     "RX",
+     "RY",
+     "RZ"
+    ]
+   },
+   {
+    "family": "nonlinear",
+    "id": "support:cap-chain-gap-11",
+    "node": "node:cap-chain-11",
+    "nonlinear": {
+     "behavior": "gap",
+     "closes_when": "positive_displacement",
+     "dof": "UX",
+     "gap": {
+      "unit": "mm",
+      "value": 0.66
+     },
+     "initial_state": "active"
+    },
+    "provenance": "invented shared-DOF walk model: the seat tie beside the active-set cap chain",
+    "restraints": []
+   },
+   {
+    "family": "anchor",
+    "id": "support:cap-chain-hold-12",
+    "node": "node:cap-chain-12",
+    "provenance": "invented shared-DOF walk model: the seat tie beside the active-set cap chain",
+    "restraints": [
+     "UY",
+     "UZ",
+     "RX",
+     "RY",
+     "RZ"
+    ]
+   },
+   {
+    "family": "nonlinear",
+    "id": "support:cap-chain-gap-12",
+    "node": "node:cap-chain-12",
+    "nonlinear": {
+     "behavior": "gap",
+     "closes_when": "positive_displacement",
+     "dof": "UX",
+     "gap": {
+      "unit": "mm",
+      "value": 0.78
+     },
+     "initial_state": "active"
+    },
+    "provenance": "invented shared-DOF walk model: the seat tie beside the active-set cap chain",
+    "restraints": []
+   },
+   {
+    "family": "nonlinear",
+    "id": "support:cap-chain-rest",
+    "node": "node:cap-chain-1",
+    "nonlinear": {
+     "active_when": "positive_reaction",
+     "behavior": "one_way",
+     "dof": "UY",
+     "initial_state": "active"
+    },
+    "provenance": "invented shared-DOF walk model: the seat tie beside the active-set cap chain",
+    "restraints": []
+   }
+  ]
+ }
+}
