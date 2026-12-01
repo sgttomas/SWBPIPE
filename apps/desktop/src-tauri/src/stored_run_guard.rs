@@ -204,7 +204,7 @@ impl Missing {
 /// The refusal of a save with no result over a stored run of the same model.
 pub(crate) fn not_replaced(project_id: &str, missing: Missing) -> String {
     format!(
-        "{STORED_RUN_NOT_REPLACED}: Not saved. Project `{}` holds a stored run of this same model, and this save carries {} to put in its place. The stored run is kept unchanged. Run mechanics and save when it has finished; to store this model under a new project id, choose File > Save as New Local Project and, in the prompt it opens, \"Save as a new project\"; opening the project again reads the stored run.",
+        "{STORED_RUN_NOT_REPLACED}: Not saved. Project `{}` holds a stored run of this same model, and this save carries {} to put in its place. The stored run is kept unchanged. Run mechanics and save when it has finished; to store this model under a new project id, choose File > Save as New Local Project and, in the prompt it opens, \"Save as a new project\".",
         stored_read::shown(project_id),
         missing.words()
     )

@@ -119,7 +119,7 @@ fn create(store: &Path, model: &Value, confirmed: Option<String>, held: Option<&
 
 /// The two refusals word for word, as decided, for what the save lacks (`no result` or `no analysis-run record`).
 fn not_replaced_words(missing: &str) -> String {
-    format!("STORED-RUN-NOT-REPLACED: Not saved. Project `{ID}` holds a stored run of this same model, and this save carries {missing} to put in its place. The stored run is kept unchanged. Run mechanics and save when it has finished; to store this model under a new project id, choose File > Save as New Local Project and, in the prompt it opens, \"Save as a new project\"; opening the project again reads the stored run.")
+    format!("STORED-RUN-NOT-REPLACED: Not saved. Project `{ID}` holds a stored run of this same model, and this save carries {missing} to put in its place. The stored run is kept unchanged. Run mechanics and save when it has finished; to store this model under a new project id, choose File > Save as New Local Project and, in the prompt it opens, \"Save as a new project\".")
 }
 
 fn not_held_words(missing: &str) -> String {
