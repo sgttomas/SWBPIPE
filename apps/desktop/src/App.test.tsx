@@ -12909,6 +12909,10 @@ describe("primitive case selection display", () => {
 });
 
 describe("historical lifecycle history transitions", () => {
+  // The waits for historical-run-context straight after a native open here follow a host round trip, the rebuild of
+  // the stored run's historical context and a render: about 0.3 s on a quiet machine, over 1 s on a loaded hosted
+  // runner. They take 5 s, as the guard family's waits that follow a host round trip do (test-support/workLossHost.ts,
+  // PR 644); a wait ends as soon as its element appears, so no test's meaning changes.
   it("never sends a pending private report preparation to the renderer after a project reopen (W-3)", async () => {
     const { model, replay } = await installPreviewReplay();
     const replacement = inventedOpenEnvelope(model);
@@ -13154,7 +13158,7 @@ describe("historical lifecycle history transitions", () => {
     await screen.findByTestId("desktop-preview-shell");
     (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__ = {};
     act(() => nativeMenuCommand("file.open-local"));
-    await screen.findByTestId("historical-run-context");
+    await screen.findByTestId("historical-run-context", {}, { timeout: 5_000 });
     delete (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__;
     let savedRequest: Record<string, unknown> | undefined;
     invokeMock.mockImplementation((command: string, args: { request: Record<string, unknown> }) => {
@@ -13242,7 +13246,7 @@ describe("historical lifecycle history transitions", () => {
     await screen.findByTestId("desktop-preview-shell");
     (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__ = {};
     act(() => nativeMenuCommand("file.open-local"));
-    await screen.findByTestId("historical-run-context");
+    await screen.findByTestId("historical-run-context", {}, { timeout: 5_000 });
     act(() => nativeMenuCommand("file.save-local"));
     await waitFor(() => expect(invokeMock).toHaveBeenCalledWith("save_local_project", expect.any(Object)));
     // The fresh solve stays on the matching native unit replay.
@@ -13273,7 +13277,7 @@ describe("historical lifecycle history transitions", () => {
     await screen.findByTestId("desktop-preview-shell");
     (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__ = {};
     act(() => nativeMenuCommand("file.open-local"));
-    await screen.findByTestId("historical-run-context");
+    await screen.findByTestId("historical-run-context", {}, { timeout: 5_000 });
     await waitFor(() => expect(screen.getByTestId("project-save")).toBeEnabled());
     act(() => nativeMenuCommand("file.save-local"));
     await waitFor(() => expect(screen.getByTestId("local-project-message")).toHaveTextContent("PROJECT-PERSISTENCE-RESPONSE-INTEGRITY"));
