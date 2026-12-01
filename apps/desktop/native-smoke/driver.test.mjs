@@ -618,8 +618,9 @@ test("printShownReport takes no record after a refused print, and still closes",
   assert.match(observed.status, /^Not printed/);
 });
 
-// The export step reports its times (no wait, timeout or check changes): each line is the time
-// since the Exports page was asked for, in the page's clock.
+// The export step reports its times: each line is the time since the Exports page was asked for,
+// in the page's clock. The timeouts' numbers and the checks are unchanged; the wait for the link
+// also ends on a line that states held, not offered or refused.
 const TIMED = (label, what) => new RegExp(`^${label} export timing: ${what} at \\d+ ms after the Exports page was asked for$`);
 /** The export panel in a fake window. `line` is the empty line's state, or null for none;
  * `later` changes it after `at` ms (its state, held reason and words). */
@@ -712,4 +713,3 @@ test("a line that never leaves assembling is ended by the unchanged timeout, and
   assert.match(timed[0], TIMED("milestone", "panel first seen as the empty line"));
   assert.match(timed[1], TIMED("milestone", "the wait for the link gave up, the line stating assembling"));
 });
-

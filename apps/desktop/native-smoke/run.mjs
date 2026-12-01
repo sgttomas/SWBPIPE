@@ -807,10 +807,10 @@ for (const item of first.exports ?? []) {
   check(`${item.label}: export accounts for every solved row`, accounted === solvedRows, `${accounted} accounted; ${solvedRows} solved`);
 }
 // Each case's export is offered and written, or not offered as `expected.json`
-// says. Under K-D5 (DEL-04-01 kd5-member-relative-bound.md §5) the nonlinear-
-// support demo is Sensitive like the milestone; a Sensitive result is not
-// Current, so no case offers a result export and nothing may be written. The
-// demo's refusal is named by its standing (checked above) and by the saved run.
+// says. The bundled demo's converged nonlinear cases are published with their
+// checks passed (K-D5 on the converged active set, DEL-04-01), so the demo is
+// Current and offers its export, which is written; the milestone is Sensitive,
+// not Current, and offers none: its line begins with its expected prefix.
 for (const doc of documents) {
   const item = first.exports?.find((entry) => entry.label === doc.case);
   const want = doc.result_export ?? { offered: true };

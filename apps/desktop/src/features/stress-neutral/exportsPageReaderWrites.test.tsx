@@ -408,7 +408,9 @@ it.each(REPORT_PANELS)("the $name panel writes the whole result a number of time
 /* -------------------------------------------------------------------------- *
  * The plain-data walk on its own. Each clause refuses a case below by itself: a hole and an
  * array's own extra member each by the keys count, the two together (the count then right) by
- * the index test. An accessor is refused twice over, by the `"value" in descriptor` test and
+ * the index test's pattern half (`/^(0|[1-9][0-9]*)$/`). Its bound half (`Number(key) < length`)
+ * is held by no case here: it needs a hole together with a key of 2^32 − 1 or more, which matches
+ * the pattern and is not an index. An accessor is refused twice over, by the `"value" in descriptor` test and
  * by the walk of its absent value (undefined), so that half of the enumerable-data test holds
  * nothing by itself.
  * -------------------------------------------------------------------------- */
@@ -417,7 +419,8 @@ describe("plainDataNegativeZeros: the places of negative zeros in plain data, an
   const cyclic = () => { const value: Record<string, unknown> = { a: 1 }; value.self = value; return value; };
   const withHole = () => { const value = [1, 2, 3]; delete value[1]; return value; };
   const extraMember = () => Object.assign([1, 2], { extra: 1 });
-  // Keys "0", "length" and "extra": as many as a full array of two has, so only the index test refuses it.
+  // Keys "0", "length" and "extra": as many as a full array of two has, so only the index test's
+  // pattern half refuses it.
   const holeAndExtraMember = () => { const value: number[] = [1, 2]; delete value[1]; return Object.assign(value, { extra: 3 }); };
   const objectAccessor = () => Object.defineProperty({ a: 1 }, "b", { get: () => 2, enumerable: true });
   const indexAccessor = () => Object.defineProperty([1, 2], "1", { get: () => 2, enumerable: true });
