@@ -136,6 +136,16 @@ code_paths:
 - apps/desktop/src-tauri/src/stored_save.rs
 - apps/desktop/src-tauri/src/native_persistence_tests.rs
 - apps/desktop/src-tauri/src/stored_save_tests.rs
+# The stored-run rule every writer of the project row applies, and the run's name in requests and
+# replies (REQ-028). The window's half (the name it holds, its refusal while a solve runs) is in the
+# workspace session, which is DEL-07-11's; its tests are listed here for what they show of REQ-028.
+- apps/desktop/src-tauri/src/stored_run_guard.rs
+- apps/desktop/src-tauri/src/stored_run_guard_tests.rs
+- apps/desktop/src/services/storedRunName.test.ts
+- apps/desktop/src/features/workspace/heldStoredRun.session.test.tsx
+- apps/desktop/src/features/workspace/projectSaveWhileSolving.session.test.tsx
+- apps/desktop/src/features/workspace/storedRunReplacePrompt.session.test.tsx
+- apps/desktop/src/test/storedRunGuardSession.tsx
 - apps/desktop/e2e/b3b-project-persistence.spec.ts
 checks:
 - tests/test_persistence_schema.py
@@ -164,5 +174,10 @@ checks:
 - apps/desktop/src/features/workspace/projectSessionState.test.ts
 - apps/desktop/src-tauri/src/native_persistence_tests.rs
 - apps/desktop/src-tauri/src/stored_save_tests.rs
+- apps/desktop/src-tauri/src/stored_run_guard_tests.rs
+- apps/desktop/src/services/storedRunName.test.ts
+- apps/desktop/src/features/workspace/heldStoredRun.session.test.tsx
+- apps/desktop/src/features/workspace/projectSaveWhileSolving.session.test.tsx
+- apps/desktop/src/features/workspace/storedRunReplacePrompt.session.test.tsx
 - apps/desktop/e2e/b3b-project-persistence.spec.ts
 - apps/desktop/native-smoke/evidence-journeys.mjs
