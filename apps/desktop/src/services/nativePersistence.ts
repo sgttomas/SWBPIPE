@@ -43,7 +43,8 @@ import type {
   ModelHashEvidence,
   PreviewModel,
   ProjectEnvelopeHashEvidence,
-  SelectedReviewTarget
+  SelectedReviewTarget,
+  StoredRunName
 } from "../types";
 
 export const NATIVE_RECORD_RUN_COMMAND = "record_preview_mechanics_job_analysis_run";
@@ -120,6 +121,9 @@ export type NativeProjectFields = {
   /** Issue 519: a save in place that keeps the stored proposal as stored (sent only as true, with no
    * proposal); absent otherwise, so every other request is unchanged. */
   keepStoredProposal?: true;
+  /** The stored run the session held for this project (DEL-02-05 REQ-028), for a model-only save; sent
+   * only when named. */
+  heldRun?: StoredRunName;
 };
 
 /** What happened to the result in a native save. */
@@ -154,10 +158,16 @@ export type NativeProjectSave = Readonly<{
   result: NativeSavedResult;
   /** A reopened saved run's re-save only. */
   restored?: NativeRestoredSave;
+  /** The name of the run the store holds for the project after the write; absent when it holds none. */
+  stored_run_name?: StoredRunName;
 }>;
 
 const isObject = (value: unknown): value is Record<string, unknown> => !!value && typeof value === "object" && !Array.isArray(value);
 const count = (value: unknown) => typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
+/** A stored run's name as the store gives it: two SHA-256 digests in lowercase hex. */
+export const isStoredRunName = (value: unknown): value is StoredRunName => isObject(value) && Object.keys(value).length === 2
+  && typeof value.result_sha256 === "string" && /^[0-9a-f]{64}$/.test(value.result_sha256)
+  && typeof value.record_sha256 === "string" && /^[0-9a-f]{64}$/.test(value.record_sha256);
 
 /** The reply as the session reads it, or `NATIVE-PROJECT-SAVE-MALFORMED`. */
 export function decodeNativeProjectSave(value: unknown): NativeProjectSave {
@@ -201,6 +211,7 @@ function decodeSave(value: unknown, restored: RestoredRun | null, keptStoredProp
   } else {
     fail("the result outcome is neither saved nor not_saved");
   }
+  if ("stored_run_name" in value && !isStoredRunName(value.stored_run_name)) fail("the stored run's name is not one");
   if (!restored) {
     if ("restored" in value) fail("a fresh save's reply carries a restored run");
   } else {
@@ -246,7 +257,8 @@ export async function saveNativeLocalProject(request: NativePersistenceRequest, 
     modelHash: fields.modelHash,
     confirmedRevision: fields.confirmedRevision,
     expectedBase: fields.expectedBase,
-    ...(fields.keepStoredProposal ? { keepStoredProposal: true } : {})
+    ...(fields.keepStoredProposal ? { keepStoredProposal: true } : {}),
+    ...(fields.heldRun ? { heldRun: fields.heldRun } : {})
   });
   return decodeSave(reply, null, Boolean(fields.keepStoredProposal));
 }
@@ -272,7 +284,8 @@ export async function saveRestoredLocalProject(restored: RestoredRun, basis: Res
     selectedReviewTarget: fields.selectedReviewTarget,
     confirmedRevision: fields.confirmedRevision,
     expectedBase: fields.expectedBase,
-    ...(fields.keepStoredProposal ? { keepStoredProposal: true } : {})
+    ...(fields.keepStoredProposal ? { keepStoredProposal: true } : {}),
+    ...(fields.heldRun ? { heldRun: fields.heldRun } : {})
   });
   return decodeSave(reply, restored, Boolean(fields.keepStoredProposal), basis);
 }

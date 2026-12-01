@@ -17,7 +17,8 @@ import type {
   ModelHashEvidence,
   PreviewModel,
   ProjectEnvelopeHashEvidence,
-  SelectedReviewTarget
+  SelectedReviewTarget,
+  StoredRunName
 } from "../types";
 
 // The browser preview's in-memory project store: one snapshot per project id,
@@ -543,7 +544,8 @@ export async function createLocalProject(
   analysisRun: AnalysisRunEnvelope | null = null,
   modelHash: ModelHashEvidence | null = null,
   projectEnvelopeHash: ProjectEnvelopeHashEvidence | null = null,
-  confirmedRevision: string | null = null
+  confirmedRevision: string | null = null,
+  heldRun: StoredRunName | null = null
 ): Promise<LocalProjectEnvelope> {
   if (!hasTauriRuntime()) {
     await loadValidatorEngine();
@@ -569,7 +571,9 @@ export async function createLocalProject(
     analysisRun,
     modelHash,
     projectEnvelopeHash,
-    confirmedRevision
+    confirmedRevision,
+    // The stored run the session held for this project (DEL-02-05 REQ-028), sent only when named.
+    ...(heldRun ? { heldRun } : {})
   });
 }
 
@@ -700,7 +704,8 @@ export async function saveLocalProject(
   modelHash: ModelHashEvidence | null = null,
   projectEnvelopeHash: ProjectEnvelopeHashEvidence | null = null,
   confirmedRevision: string | null = null,
-  expectedBase: string | null = null
+  expectedBase: string | null = null,
+  heldRun: StoredRunName | null = null
 ): Promise<LocalProjectEnvelope> {
   if (!hasTauriRuntime()) {
     await loadValidatorEngine();
@@ -730,7 +735,9 @@ export async function saveLocalProject(
       model_hash: modelHash,
       project_envelope_hash: projectEnvelopeHash,
       confirmed_revision: confirmedRevision,
-      expected_base: expectedBase
+      expected_base: expectedBase,
+      // The stored run the session held for this project (DEL-02-05 REQ-028), sent only when named.
+      ...(heldRun ? { held_run: heldRun } : {})
     }
   });
 }
@@ -778,7 +785,8 @@ export async function saveLocalProjectKeepingStoredProposal(
   modelHash: ModelHashEvidence | null,
   confirmedRevision: string | null,
   expectedBase: string | null,
-  historical: KeptSaveHistory | null = null
+  historical: KeptSaveHistory | null = null,
+  heldRun: StoredRunName | null = null
 ): Promise<LocalProjectEnvelope> {
   if (confirmedRevision !== null) {
     throw new Error(`${STORED_PROPOSAL_KEEP_REFUSED}: a save keeping the stored proposal cannot confirm replacing the stored project; Replace does not keep the stored proposal. Nothing was saved.`);
@@ -827,7 +835,9 @@ export async function saveLocalProjectKeepingStoredProposal(
       model_hash: modelHash,
       keep_stored_proposal: true,
       confirmed_revision: confirmedRevision,
-      expected_base: expectedBase
+      expected_base: expectedBase,
+      // The stored run the session held for this project (DEL-02-05 REQ-028), sent only when named.
+      ...(heldRun ? { held_run: heldRun } : {})
     }
   });
   // The store keeps the stored proposal and computes the envelope hash over what it stores: its reply
