@@ -1715,33 +1715,37 @@ mod without_model_flag {
     }
 
     /// A reply's digest as the corpus baseline holds it, BY POSITION: the planes' digest (every row's
-    /// values in order), every number the tables carry at its JSON path (`path=bits`, in the tables'
-    /// order), and the path of every standing they state as a pass; each list as its count and the
-    /// digest of its lines (a difference names the part that differs; rewriting the baseline on a
-    /// branch and comparing shows each cell).
+    /// values in order), every number the tables carry at its JSON path (`path=bits`), the path of
+    /// every standing they state as a pass, and every string the tables carry at its JSON path
+    /// (`path="text"`, a pass or not: each standing's text, short, state and basis, the support-state
+    /// row standings, each summary's line), the lists in the tables' order; each list as its count and
+    /// the digest of its lines (a difference names the reading and the part that differs; rewriting the
+    /// baseline on a branch and comparing shows each cell).
     fn held(bytes: &[u8]) -> Value {
         let decoded = decode(bytes).unwrap();
-        let mut numbers = Vec::new();
-        fn walk(value: &Value, path: String, numbers: &mut Vec<String>) {
+        let (mut numbers, mut strings) = (Vec::new(), Vec::new());
+        fn walk(value: &Value, path: String, numbers: &mut Vec<String>, strings: &mut Vec<String>) {
             match value {
-                Value::Object(map) => map.iter().for_each(|(k, v)| walk(v, format!("{path}/{k}"), numbers)),
-                Value::Array(items) => items.iter().enumerate().for_each(|(i, v)| walk(v, format!("{path}/{i}"), numbers)),
+                Value::Object(map) => map.iter().for_each(|(k, v)| walk(v, format!("{path}/{k}"), numbers, strings)),
+                Value::Array(items) => items.iter().enumerate().for_each(|(i, v)| walk(v, format!("{path}/{i}"), numbers, strings)),
                 Value::Number(n) => numbers.push(format!("{path}={:016x}", n.as_f64().unwrap().to_bits())),
+                Value::String(_) => strings.push(format!("{path}={value}")),
                 _ => {}
             }
         }
-        walk(&decoded.header["tables"], String::new(), &mut numbers);
+        walk(&decoded.header["tables"], String::new(), &mut numbers, &mut strings);
         let summary = digest(bytes);
         let list = |items: Vec<String>| json!({"count": items.len(), "sha256": format!("{:x}", Sha256::digest(items.join("\n").as_bytes()))});
         let passes = summary["passes"].as_array().unwrap().iter().map(|v| v.as_str().unwrap().to_string()).collect();
-        json!({"planes": summary["planes"], "numbers": list(numbers), "passes": list(passes)})
+        json!({"planes": summary["planes"], "numbers": list(numbers), "passes": list(passes), "strings": list(strings)})
     }
 
     /// The native store's half of the before-and-after (`statedStatesBeforeAfter.test.tsx` is the
     /// session's): every committed result document on the ordinary routes, read with its model and
     /// reopened (the model "null"), with the reader's findings as the app sends them, a recorded run
     /// held under its recorded table and read under it (`recorded_binding`), gives every row's values,
-    /// every number at its place in the tables (its JSON path) and every pass the tables stated at main
+    /// every number and every string at its place in the tables (its JSON path; every standing, a pass
+    /// or not, the support-state rows and each summary's line) and every pass the tables stated at main
     /// 4c6b3fff4e. The reopened request carries
     /// `withoutModel: true` as the app now sends it; main's carried nothing. Written on main with
     /// NATIVE_SUMMARY_CORPUS_BEFORE_WRITE=1 (this test, the corpus and its mixed result copied in).
@@ -1779,7 +1783,7 @@ mod without_model_flag {
         }
         if write {
             let record = json!({"document_kind": "swbpipe.desktop.native_summary_corpus_before_req023",
-                "note": "The native summary command's replies for every committed result document on the ordinary routes (numerical_reading_corpus.json), read with its model and reopened, before DEL-07-05 REQ-023's one rule (main 4c6b3fff4e): written by result_summary_tests.rs without_model_flag every_committed_document_states_what_it_stated with NATIVE_SUMMARY_CORPUS_BEFORE_WRITE=1 on that commit. Per reading, by position: a digest of the planes, every number the tables carry at its JSON path, and the paths of every standing they state as a pass.",
+                "note": "The native summary command's replies for every committed result document on the ordinary routes (numerical_reading_corpus.json), read with its model and reopened, before DEL-07-05 REQ-023's one rule (main 4c6b3fff4e): written by result_summary_tests.rs without_model_flag every_committed_document_states_what_it_stated with NATIVE_SUMMARY_CORPUS_BEFORE_WRITE=1 on that commit. Per reading, by position: a digest of the planes, every number the tables carry at its JSON path, the paths of every standing they state as a pass, and every string the tables carry at its JSON path (every standing's text, short, state and basis, a pass or not, the support-state row standings and each summary's line); each list as its count and the SHA-256 of its lines.",
                 "readings": now});
             std::fs::write(root().join(CORPUS_BEFORE), format!("{}\n", serde_json::to_string_pretty(&record).unwrap())).unwrap();
             return;
@@ -1787,13 +1791,17 @@ mod without_model_flag {
         let before: Value = serde_json::from_str(&read_text(CORPUS_BEFORE)).unwrap();
         let before = before["readings"].as_array().unwrap();
         assert_eq!(before.len(), now.len());
-        let mut passes = 0;
+        let (mut passes, mut strings) = (0, 0);
         for (was, now) in before.iter().zip(&now) {
             assert_eq!(was["reading"], now["reading"]);
-            assert_eq!(was["digest"], now["digest"], "{}: the planes, every number at its place and every pass are what they were", now["reading"]);
+            for part in ["planes", "numbers", "passes", "strings"] {
+                assert_eq!(was["digest"][part], now["digest"][part], "{}: {part} differ from main's, by position", now["reading"]);
+            }
+            assert_eq!(was["digest"], now["digest"], "{}: the reading's digest is what it was", now["reading"]);
             passes += now["digest"]["passes"]["count"].as_u64().unwrap();
+            strings += now["digest"]["strings"]["count"].as_u64().unwrap();
         }
-        println!("{} readings, {passes} passes stated, all as at main", now.len());
+        println!("{} readings, {passes} passes and {strings} strings stated, all as at main", now.len());
     }
 }
 

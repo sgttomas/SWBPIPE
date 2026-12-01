@@ -1,6 +1,6 @@
 {
   "document_kind": "swbpipe.desktop.native_summary_corpus_before_req023",
-  "note": "The native summary command's replies for every committed result document on the ordinary routes (numerical_reading_corpus.json), read with its model and reopened, before DEL-07-05 REQ-023's one rule (main 4c6b3fff4e): written by result_summary_tests.rs without_model_flag every_committed_document_states_what_it_stated with NATIVE_SUMMARY_CORPUS_BEFORE_WRITE=1 on that commit. Per reading, by position: a digest of the planes, every number the tables carry at its JSON path, and the paths of every standing they state as a pass.",
+  "note": "The native summary command's replies for every committed result document on the ordinary routes (numerical_reading_corpus.json), read with its model and reopened, before DEL-07-05 REQ-023's one rule (main 4c6b3fff4e): written by result_summary_tests.rs without_model_flag every_committed_document_states_what_it_stated with NATIVE_SUMMARY_CORPUS_BEFORE_WRITE=1 on that commit. Per reading, by position: a digest of the planes, every number the tables carry at its JSON path, the paths of every standing they state as a pass, and every string the tables carry at its JSON path (every standing's text, short, state and basis, a pass or not, the support-state row standings and each summary's line); each list as its count and the SHA-256 of its lines.",
   "readings": [
     {
       "digest": {
@@ -12,7 +12,11 @@
           "count": 0,
           "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
-        "planes": "96df0af85bc8b08f592e0c4f07efd8b10c5c6b34f665e8475cc4846a224fe49b"
+        "planes": "96df0af85bc8b08f592e0c4f07efd8b10c5c6b34f665e8475cc4846a224fe49b",
+        "strings": {
+          "count": 1011,
+          "sha256": "4af4efb565409f6f780398413f0c0956647b9ae935d2b3b0e17fd2048407ca37"
+        }
       },
       "reading": "core/reporting/result_export/tests/fixtures/load_reference_fallback_uz-dense_scrutiny.raw.json, with its model"
     },
@@ -26,7 +30,11 @@
           "count": 0,
           "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
-        "planes": "96df0af85bc8b08f592e0c4f07efd8b10c5c6b34f665e8475cc4846a224fe49b"
+        "planes": "96df0af85bc8b08f592e0c4f07efd8b10c5c6b34f665e8475cc4846a224fe49b",
+        "strings": {
+          "count": 103,
+          "sha256": "b90b70eacc90ed18ca0ef26b00b78847c87fa9e1953f1efd811fc764239da599"
+        }
       },
       "reading": "core/reporting/result_export/tests/fixtures/load_reference_fallback_uz-dense_scrutiny.raw.json, reopened"
     },
@@ -40,7 +48,11 @@
           "count": 0,
           "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
-        "planes": "11897167cc9f9c4aefd5fef755274879afbf45accc106652e0395a2e69ba9099"
+        "planes": "11897167cc9f9c4aefd5fef755274879afbf45accc106652e0395a2e69ba9099",
+        "strings": {
+          "count": 1011,
+          "sha256": "4af4efb565409f6f780398413f0c0956647b9ae935d2b3b0e17fd2048407ca37"
+        }
       },
       "reading": "core/reporting/result_export/tests/fixtures/load_reference_fallback_uz-sparse_interactive.raw.json, with its model"
     },
@@ -54,7 +66,11 @@
           "count": 0,
           "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
-        "planes": "11897167cc9f9c4aefd5fef755274879afbf45accc106652e0395a2e69ba9099"
+        "planes": "11897167cc9f9c4aefd5fef755274879afbf45accc106652e0395a2e69ba9099",
+        "strings": {
+          "count": 103,
+          "sha256": "b90b70eacc90ed18ca0ef26b00b78847c87fa9e1953f1efd811fc764239da599"
+        }
       },
       "reading": "core/reporting/result_export/tests/fixtures/load_reference_fallback_uz-sparse_interactive.raw.json, reopened"
     },
@@ -68,7 +84,11 @@
           "count": 376,
           "sha256": "717d9e5179a11060acee7838bbce06492e9111b73206aae9fdca6c1cd43d733b"
         },
-        "planes": "67b528c7410aa276e2063766500fac5edb5ba97a83ef1c0bb3bc88dcd9adf0d7"
+        "planes": "67b528c7410aa276e2063766500fac5edb5ba97a83ef1c0bb3bc88dcd9adf0d7",
+        "strings": {
+          "count": 3787,
+          "sha256": "017188d9642f2f03207ab14f46242525f8681b55ad224021155210608a306da0"
+        }
       },
       "reading": "fixtures/persistence/recorded_pre_rt_a4_pf/preview_physics_2/invented_demo_result_preview_physics_1_sparse.json, with its model"
     },
@@ -82,7 +102,11 @@
           "count": 0,
           "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
-        "planes": "ec2d87e58c2e5708b5ea3ce0e07abe9a4cfe3caae048eda01fd309519647d7d8"
+        "planes": "ec2d87e58c2e5708b5ea3ce0e07abe9a4cfe3caae048eda01fd309519647d7d8",
+        "strings": {
+          "count": 176,
+          "sha256": "eb626092bfb9ff6b8a833dfb1431005f746067fe45ba554278f43cdfccfef223"
+        }
       },
       "reading": "fixtures/persistence/recorded_pre_rt_a4_pf/preview_physics_2/invented_demo_result_preview_physics_1_sparse.json, reopened"
     },
@@ -96,7 +120,11 @@
           "count": 58,
           "sha256": "d313329c1093009f1f0c7fbf5285c0d1d4b0718d41c1c5f9db0ffa33ceefa6c6"
         },
-        "planes": "402fa3c0ce26bbd04a19d9fcdbbc5806e93f878b3e6c2d3f8f7aba2e57340813"
+        "planes": "402fa3c0ce26bbd04a19d9fcdbbc5806e93f878b3e6c2d3f8f7aba2e57340813",
+        "strings": {
+          "count": 631,
+          "sha256": "43f588aa0358c260a503108601de27605a664d10b12797440db01b8766ee3861"
+        }
       },
       "reading": "fixtures/persistence/recorded_pre_rt_a4_pf/preview_physics_2/preview_physics_connected_sparse.json, with its model"
     },
@@ -110,7 +138,11 @@
           "count": 0,
           "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
-        "planes": "0b5c0178e4eb5347f48ea10f8655f8c98b02c60d18a05a5fa02aefe0b7d08954"
+        "planes": "0b5c0178e4eb5347f48ea10f8655f8c98b02c60d18a05a5fa02aefe0b7d08954",
+        "strings": {
+          "count": 103,
+          "sha256": "c5796167f73679ab49f82d5ece1324c5c3eec82ee5d3bfc90eebde98e7e753a1"
+        }
       },
       "reading": "fixtures/persistence/recorded_pre_rt_a4_pf/preview_physics_2/preview_physics_connected_sparse.json, reopened"
     },
@@ -124,7 +156,11 @@
           "count": 64,
           "sha256": "ee1110cab7aa2c8756e17a988de38ccc5ee8a91455c14e4ec0bd48b62e9e56ca"
         },
-        "planes": "b3e0155bf7ef6e5ec41be9c9d11c3545a9279aed3b76148e9909b1f8f851990f"
+        "planes": "b3e0155bf7ef6e5ec41be9c9d11c3545a9279aed3b76148e9909b1f8f851990f",
+        "strings": {
+          "count": 895,
+          "sha256": "d5932a0752f2b5ac17f3a0832edeff29121a33ec259aeb89a479a40ab2b35999"
+        }
       },
       "reading": "fixtures/persistence/recorded_pre_rt_a4_pf/preview_physics_timoshenko_1/preview_physics_timoshenko_straight_sparse.json, with its model"
     },
@@ -138,7 +174,11 @@
           "count": 0,
           "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
-        "planes": "d9d22448469a1611af51407c49c81b93245959cf0cbaa94fee1b2eca928b352e"
+        "planes": "d9d22448469a1611af51407c49c81b93245959cf0cbaa94fee1b2eca928b352e",
+        "strings": {
+          "count": 256,
+          "sha256": "336c3b95e1a39d849f9075b4b7289dc0edcffeee69d4220ea7642cfbb136497f"
+        }
       },
       "reading": "fixtures/persistence/recorded_pre_rt_a4_pf/preview_physics_timoshenko_1/preview_physics_timoshenko_straight_sparse.json, reopened"
     },
@@ -152,7 +192,11 @@
           "count": 58,
           "sha256": "d313329c1093009f1f0c7fbf5285c0d1d4b0718d41c1c5f9db0ffa33ceefa6c6"
         },
-        "planes": "402fa3c0ce26bbd04a19d9fcdbbc5806e93f878b3e6c2d3f8f7aba2e57340813"
+        "planes": "402fa3c0ce26bbd04a19d9fcdbbc5806e93f878b3e6c2d3f8f7aba2e57340813",
+        "strings": {
+          "count": 631,
+          "sha256": "43f588aa0358c260a503108601de27605a664d10b12797440db01b8766ee3861"
+        }
       },
       "reading": "fixtures/persistence/recorded_pre_rt_a5_1b_pf/preview_physics_2/preview_physics_connected_sparse.json, with its model"
     },
@@ -166,7 +210,11 @@
           "count": 0,
           "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
-        "planes": "0b5c0178e4eb5347f48ea10f8655f8c98b02c60d18a05a5fa02aefe0b7d08954"
+        "planes": "0b5c0178e4eb5347f48ea10f8655f8c98b02c60d18a05a5fa02aefe0b7d08954",
+        "strings": {
+          "count": 103,
+          "sha256": "c5796167f73679ab49f82d5ece1324c5c3eec82ee5d3bfc90eebde98e7e753a1"
+        }
       },
       "reading": "fixtures/persistence/recorded_pre_rt_a5_1b_pf/preview_physics_2/preview_physics_connected_sparse.json, reopened"
     },
@@ -180,7 +228,11 @@
           "count": 64,
           "sha256": "ee1110cab7aa2c8756e17a988de38ccc5ee8a91455c14e4ec0bd48b62e9e56ca"
         },
-        "planes": "b3e0155bf7ef6e5ec41be9c9d11c3545a9279aed3b76148e9909b1f8f851990f"
+        "planes": "b3e0155bf7ef6e5ec41be9c9d11c3545a9279aed3b76148e9909b1f8f851990f",
+        "strings": {
+          "count": 895,
+          "sha256": "d5932a0752f2b5ac17f3a0832edeff29121a33ec259aeb89a479a40ab2b35999"
+        }
       },
       "reading": "fixtures/persistence/recorded_pre_rt_a5_1b_pf/preview_physics_timoshenko_1/preview_physics_timoshenko_straight_sparse.json, with its model"
     },
@@ -194,7 +246,11 @@
           "count": 0,
           "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
-        "planes": "d9d22448469a1611af51407c49c81b93245959cf0cbaa94fee1b2eca928b352e"
+        "planes": "d9d22448469a1611af51407c49c81b93245959cf0cbaa94fee1b2eca928b352e",
+        "strings": {
+          "count": 256,
+          "sha256": "336c3b95e1a39d849f9075b4b7289dc0edcffeee69d4220ea7642cfbb136497f"
+        }
       },
       "reading": "fixtures/persistence/recorded_pre_rt_a5_1b_pf/preview_physics_timoshenko_1/preview_physics_timoshenko_straight_sparse.json, reopened"
     },
@@ -208,7 +264,11 @@
           "count": 58,
           "sha256": "d313329c1093009f1f0c7fbf5285c0d1d4b0718d41c1c5f9db0ffa33ceefa6c6"
         },
-        "planes": "402fa3c0ce26bbd04a19d9fcdbbc5806e93f878b3e6c2d3f8f7aba2e57340813"
+        "planes": "402fa3c0ce26bbd04a19d9fcdbbc5806e93f878b3e6c2d3f8f7aba2e57340813",
+        "strings": {
+          "count": 631,
+          "sha256": "43f588aa0358c260a503108601de27605a664d10b12797440db01b8766ee3861"
+        }
       },
       "reading": "fixtures/persistence/recorded_pre_rt_a5_mf_pf/preview_physics_2/preview_physics_connected_sparse.json, with its model"
     },
@@ -222,7 +282,11 @@
           "count": 0,
           "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
-        "planes": "0b5c0178e4eb5347f48ea10f8655f8c98b02c60d18a05a5fa02aefe0b7d08954"
+        "planes": "0b5c0178e4eb5347f48ea10f8655f8c98b02c60d18a05a5fa02aefe0b7d08954",
+        "strings": {
+          "count": 103,
+          "sha256": "c5796167f73679ab49f82d5ece1324c5c3eec82ee5d3bfc90eebde98e7e753a1"
+        }
       },
       "reading": "fixtures/persistence/recorded_pre_rt_a5_mf_pf/preview_physics_2/preview_physics_connected_sparse.json, reopened"
     },
@@ -236,7 +300,11 @@
           "count": 64,
           "sha256": "ee1110cab7aa2c8756e17a988de38ccc5ee8a91455c14e4ec0bd48b62e9e56ca"
         },
-        "planes": "b3e0155bf7ef6e5ec41be9c9d11c3545a9279aed3b76148e9909b1f8f851990f"
+        "planes": "b3e0155bf7ef6e5ec41be9c9d11c3545a9279aed3b76148e9909b1f8f851990f",
+        "strings": {
+          "count": 895,
+          "sha256": "d5932a0752f2b5ac17f3a0832edeff29121a33ec259aeb89a479a40ab2b35999"
+        }
       },
       "reading": "fixtures/persistence/recorded_pre_rt_a5_mf_pf/preview_physics_timoshenko_1/preview_physics_timoshenko_straight_sparse.json, with its model"
     },
@@ -250,7 +318,11 @@
           "count": 0,
           "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
-        "planes": "d9d22448469a1611af51407c49c81b93245959cf0cbaa94fee1b2eca928b352e"
+        "planes": "d9d22448469a1611af51407c49c81b93245959cf0cbaa94fee1b2eca928b352e",
+        "strings": {
+          "count": 256,
+          "sha256": "336c3b95e1a39d849f9075b4b7289dc0edcffeee69d4220ea7642cfbb136497f"
+        }
       },
       "reading": "fixtures/persistence/recorded_pre_rt_a5_mf_pf/preview_physics_timoshenko_1/preview_physics_timoshenko_straight_sparse.json, reopened"
     },
@@ -264,7 +336,11 @@
           "count": 376,
           "sha256": "717d9e5179a11060acee7838bbce06492e9111b73206aae9fdca6c1cd43d733b"
         },
-        "planes": "01300c7e626197027488e53f2bd9675bede555ef1e5f913fd0db36a03dd835bd"
+        "planes": "01300c7e626197027488e53f2bd9675bede555ef1e5f913fd0db36a03dd835bd",
+        "strings": {
+          "count": 3787,
+          "sha256": "de514f6421086e540e35d24a49c1e582dee1f0b7d75949b56fc207fa58df6168"
+        }
       },
       "reading": "fixtures/product_preview/invented_demo_result_preview_physics_1_dense.json, with its model"
     },
@@ -278,7 +354,11 @@
           "count": 0,
           "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
-        "planes": "0b6a06e9b719929dde7a94194de47586900cd82771ef8012089d4edc5f9c1aac"
+        "planes": "0b6a06e9b719929dde7a94194de47586900cd82771ef8012089d4edc5f9c1aac",
+        "strings": {
+          "count": 176,
+          "sha256": "eb626092bfb9ff6b8a833dfb1431005f746067fe45ba554278f43cdfccfef223"
+        }
       },
       "reading": "fixtures/product_preview/invented_demo_result_preview_physics_1_dense.json, reopened"
     },
@@ -292,7 +372,11 @@
           "count": 376,
           "sha256": "717d9e5179a11060acee7838bbce06492e9111b73206aae9fdca6c1cd43d733b"
         },
-        "planes": "5ee9742dd549d24f7c974463671efde8a32f981eabe19f62c69ceb7bc5b8f607"
+        "planes": "5ee9742dd549d24f7c974463671efde8a32f981eabe19f62c69ceb7bc5b8f607",
+        "strings": {
+          "count": 3787,
+          "sha256": "017188d9642f2f03207ab14f46242525f8681b55ad224021155210608a306da0"
+        }
       },
       "reading": "fixtures/product_preview/invented_demo_result_preview_physics_1_sparse.json, with its model"
     },
@@ -306,7 +390,11 @@
           "count": 0,
           "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
-        "planes": "7f116defa3e0fe4dce0a7bafc1829f22f67d558c94d724e2ee8c011b7dd95a45"
+        "planes": "7f116defa3e0fe4dce0a7bafc1829f22f67d558c94d724e2ee8c011b7dd95a45",
+        "strings": {
+          "count": 176,
+          "sha256": "eb626092bfb9ff6b8a833dfb1431005f746067fe45ba554278f43cdfccfef223"
+        }
       },
       "reading": "fixtures/product_preview/invented_demo_result_preview_physics_1_sparse.json, reopened"
     },
@@ -320,7 +408,11 @@
           "count": 118,
           "sha256": "f9b131458b4ebead991ca9d8ad4774d83fbd664bcc0519e11bbc959f44283890"
         },
-        "planes": "11bbca2bba23fc456406d06175fb8fea3decf0a23610b5c9a9dcc24a84a13001"
+        "planes": "11bbca2bba23fc456406d06175fb8fea3decf0a23610b5c9a9dcc24a84a13001",
+        "strings": {
+          "count": 1290,
+          "sha256": "4fcbad03ebc82d45d5d565d754713af36e0f9934ff5e65727f4fbf044abbbb7e"
+        }
       },
       "reading": "fixtures/product_preview/pressure/load_reference/connected-dense_scrutiny.raw.json, with its model"
     },
@@ -334,7 +426,11 @@
           "count": 0,
           "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
-        "planes": "a0abb6e7af0b4b1435479c42e8fc961d2d8f7a3b95624b24efb7831d399ad52b"
+        "planes": "a0abb6e7af0b4b1435479c42e8fc961d2d8f7a3b95624b24efb7831d399ad52b",
+        "strings": {
+          "count": 154,
+          "sha256": "fc816b11a3e4bf48b1d6b8a6432b804c682ef4aff3beb0d2f89cc4cf88c5c906"
+        }
       },
       "reading": "fixtures/product_preview/pressure/load_reference/connected-dense_scrutiny.raw.json, reopened"
     },
@@ -348,7 +444,11 @@
           "count": 118,
           "sha256": "f9b131458b4ebead991ca9d8ad4774d83fbd664bcc0519e11bbc959f44283890"
         },
-        "planes": "11bbca2bba23fc456406d06175fb8fea3decf0a23610b5c9a9dcc24a84a13001"
+        "planes": "11bbca2bba23fc456406d06175fb8fea3decf0a23610b5c9a9dcc24a84a13001",
+        "strings": {
+          "count": 1290,
+          "sha256": "4fcbad03ebc82d45d5d565d754713af36e0f9934ff5e65727f4fbf044abbbb7e"
+        }
       },
       "reading": "fixtures/product_preview/pressure/load_reference/connected-sparse_interactive.raw.json, with its model"
     },
@@ -362,7 +462,11 @@
           "count": 0,
           "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
-        "planes": "a0abb6e7af0b4b1435479c42e8fc961d2d8f7a3b95624b24efb7831d399ad52b"
+        "planes": "a0abb6e7af0b4b1435479c42e8fc961d2d8f7a3b95624b24efb7831d399ad52b",
+        "strings": {
+          "count": 154,
+          "sha256": "fc816b11a3e4bf48b1d6b8a6432b804c682ef4aff3beb0d2f89cc4cf88c5c906"
+        }
       },
       "reading": "fixtures/product_preview/pressure/load_reference/connected-sparse_interactive.raw.json, reopened"
     },
@@ -376,7 +480,11 @@
           "count": 118,
           "sha256": "f9b131458b4ebead991ca9d8ad4774d83fbd664bcc0519e11bbc959f44283890"
         },
-        "planes": "ed99b80beb2f05f80cf919520762b2fa189f474cc29a76ba7d24b069ab8e8a27"
+        "planes": "ed99b80beb2f05f80cf919520762b2fa189f474cc29a76ba7d24b069ab8e8a27",
+        "strings": {
+          "count": 1273,
+          "sha256": "c62f56723c13bb6a8680fd9cf2c0250642c4b428d210a47529ba20b9ba14de69"
+        }
       },
       "reading": "fixtures/product_preview/pressure/load_reference/pressure-dense_scrutiny.raw.json, with its model"
     },
@@ -390,7 +498,11 @@
           "count": 0,
           "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
-        "planes": "47bb733edf43373e6d33a2ffa918e7b37da92bc9e687bffa55fb851926b21a39"
+        "planes": "47bb733edf43373e6d33a2ffa918e7b37da92bc9e687bffa55fb851926b21a39",
+        "strings": {
+          "count": 184,
+          "sha256": "82e0961a4711e5cf3d1c41c72428d29603f44b1cfbd079406452a850d3857729"
+        }
       },
       "reading": "fixtures/product_preview/pressure/load_reference/pressure-dense_scrutiny.raw.json, reopened"
     },
@@ -404,7 +516,11 @@
           "count": 118,
           "sha256": "f9b131458b4ebead991ca9d8ad4774d83fbd664bcc0519e11bbc959f44283890"
         },
-        "planes": "ed99b80beb2f05f80cf919520762b2fa189f474cc29a76ba7d24b069ab8e8a27"
+        "planes": "ed99b80beb2f05f80cf919520762b2fa189f474cc29a76ba7d24b069ab8e8a27",
+        "strings": {
+          "count": 1273,
+          "sha256": "c62f56723c13bb6a8680fd9cf2c0250642c4b428d210a47529ba20b9ba14de69"
+        }
       },
       "reading": "fixtures/product_preview/pressure/load_reference/pressure-sparse_interactive.raw.json, with its model"
     },
@@ -418,7 +534,11 @@
           "count": 0,
           "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
-        "planes": "47bb733edf43373e6d33a2ffa918e7b37da92bc9e687bffa55fb851926b21a39"
+        "planes": "47bb733edf43373e6d33a2ffa918e7b37da92bc9e687bffa55fb851926b21a39",
+        "strings": {
+          "count": 184,
+          "sha256": "82e0961a4711e5cf3d1c41c72428d29603f44b1cfbd079406452a850d3857729"
+        }
       },
       "reading": "fixtures/product_preview/pressure/load_reference/pressure-sparse_interactive.raw.json, reopened"
     },
@@ -432,7 +552,11 @@
           "count": 0,
           "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
-        "planes": "dc04aae3f355ce67e3cd815f2bf0875b7bcd78c5cdb0c787805611f61d00ad0f"
+        "planes": "dc04aae3f355ce67e3cd815f2bf0875b7bcd78c5cdb0c787805611f61d00ad0f",
+        "strings": {
+          "count": 1288,
+          "sha256": "04527394e28ab0b32ae3516ec71d7fefee5a62cc6c3f561e20e7eee2fa331db7"
+        }
       },
       "reading": "fixtures/product_preview/rf_skew_t_cant_off_122_r1e-04.desktop_result_dense_scrutiny.json, with its model"
     },
@@ -446,7 +570,11 @@
           "count": 0,
           "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
-        "planes": "dc04aae3f355ce67e3cd815f2bf0875b7bcd78c5cdb0c787805611f61d00ad0f"
+        "planes": "dc04aae3f355ce67e3cd815f2bf0875b7bcd78c5cdb0c787805611f61d00ad0f",
+        "strings": {
+          "count": 103,
+          "sha256": "f64f37a628540883f69c08376a943b3169f42f60dbd459faf5ed9d9e954ca8b5"
+        }
       },
       "reading": "fixtures/product_preview/rf_skew_t_cant_off_122_r1e-04.desktop_result_dense_scrutiny.json, reopened"
     },
@@ -460,7 +588,11 @@
           "count": 0,
           "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
-        "planes": "094ae7ae3c71f36e53968a8576356c06e8e1149f42a2cedae38fb0f207177d51"
+        "planes": "094ae7ae3c71f36e53968a8576356c06e8e1149f42a2cedae38fb0f207177d51",
+        "strings": {
+          "count": 1288,
+          "sha256": "04527394e28ab0b32ae3516ec71d7fefee5a62cc6c3f561e20e7eee2fa331db7"
+        }
       },
       "reading": "fixtures/product_preview/rf_skew_t_cant_off_122_r1e-04.desktop_result_sparse_interactive.json, with its model"
     },
@@ -474,7 +606,11 @@
           "count": 0,
           "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
-        "planes": "094ae7ae3c71f36e53968a8576356c06e8e1149f42a2cedae38fb0f207177d51"
+        "planes": "094ae7ae3c71f36e53968a8576356c06e8e1149f42a2cedae38fb0f207177d51",
+        "strings": {
+          "count": 103,
+          "sha256": "f64f37a628540883f69c08376a943b3169f42f60dbd459faf5ed9d9e954ca8b5"
+        }
       },
       "reading": "fixtures/product_preview/rf_skew_t_cant_off_122_r1e-04.desktop_result_sparse_interactive.json, reopened"
     },
@@ -488,7 +624,11 @@
           "count": 0,
           "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
-        "planes": "0811229ea0e5891e56645c1463e3d510e986f1b49738f8ebd1a1e9065ed75429"
+        "planes": "0811229ea0e5891e56645c1463e3d510e986f1b49738f8ebd1a1e9065ed75429",
+        "strings": {
+          "count": 886,
+          "sha256": "9d72b57c3fe6626733efdd53c93b7d0ac2630a0cb051be4d9798232ca6d2257f"
+        }
       },
       "reading": "fixtures/product_preview/w1_controls/ui/multicase-dense_scrutiny.raw.json, with its model"
     },
@@ -502,7 +642,11 @@
           "count": 0,
           "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
-        "planes": "0811229ea0e5891e56645c1463e3d510e986f1b49738f8ebd1a1e9065ed75429"
+        "planes": "0811229ea0e5891e56645c1463e3d510e986f1b49738f8ebd1a1e9065ed75429",
+        "strings": {
+          "count": 154,
+          "sha256": "3b1e8dda3955f6d9c7d3970b6d559051a4d92bedc8d1fb3d28ea612a66d7ebe9"
+        }
       },
       "reading": "fixtures/product_preview/w1_controls/ui/multicase-dense_scrutiny.raw.json, reopened"
     },
@@ -516,7 +660,11 @@
           "count": 0,
           "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
-        "planes": "0e3785b962b471f23b043838e0d67155079298d1bc83defcd2cded59490cf228"
+        "planes": "0e3785b962b471f23b043838e0d67155079298d1bc83defcd2cded59490cf228",
+        "strings": {
+          "count": 886,
+          "sha256": "9d72b57c3fe6626733efdd53c93b7d0ac2630a0cb051be4d9798232ca6d2257f"
+        }
       },
       "reading": "fixtures/product_preview/w1_controls/ui/multicase-sparse_interactive.raw.json, with its model"
     },
@@ -530,7 +678,11 @@
           "count": 0,
           "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
-        "planes": "0e3785b962b471f23b043838e0d67155079298d1bc83defcd2cded59490cf228"
+        "planes": "0e3785b962b471f23b043838e0d67155079298d1bc83defcd2cded59490cf228",
+        "strings": {
+          "count": 154,
+          "sha256": "3b1e8dda3955f6d9c7d3970b6d559051a4d92bedc8d1fb3d28ea612a66d7ebe9"
+        }
       },
       "reading": "fixtures/product_preview/w1_controls/ui/multicase-sparse_interactive.raw.json, reopened"
     },
@@ -544,7 +696,11 @@
           "count": 58,
           "sha256": "d313329c1093009f1f0c7fbf5285c0d1d4b0718d41c1c5f9db0ffa33ceefa6c6"
         },
-        "planes": "cd25f4bb14c901a89340f5e57871714ad0a6279db372404ea6f330c45fa17ec0"
+        "planes": "cd25f4bb14c901a89340f5e57871714ad0a6279db372404ea6f330c45fa17ec0",
+        "strings": {
+          "count": 669,
+          "sha256": "70f0c297caf7409e2a350df49c737a8c553b91b35c9bd3e8d08c634ab95c004b"
+        }
       },
       "reading": "fixtures/reports/invented/exact_report_witness_inputs/pressure_2_connector-sparse_interactive.raw.json, with its model"
     },
@@ -558,7 +714,11 @@
           "count": 0,
           "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
-        "planes": "5ebeb67f4b079ec2a0eb4899d1971336d75efac41e92d6b0635b7207bcedc1d8"
+        "planes": "5ebeb67f4b079ec2a0eb4899d1971336d75efac41e92d6b0635b7207bcedc1d8",
+        "strings": {
+          "count": 124,
+          "sha256": "6a049c399aa0b328a3562b573b74688adba0863b2ee354df894bc471bce387b3"
+        }
       },
       "reading": "fixtures/reports/invented/exact_report_witness_inputs/pressure_2_connector-sparse_interactive.raw.json, reopened"
     },
@@ -572,7 +732,11 @@
           "count": 124,
           "sha256": "6d1e9db549191c460df99aa3932d9f5914d00c6674c19fcd4ddb37b5daa494d1"
         },
-        "planes": "7784d92456ce7bc21b2947aa1c0d2491df41da7fbf2490afc26f0b8f1fdf0926"
+        "planes": "7784d92456ce7bc21b2947aa1c0d2491df41da7fbf2490afc26f0b8f1fdf0926",
+        "strings": {
+          "count": 1564,
+          "sha256": "46c5ee8f13b00ae21840ecb81f132cd4635bc6f652a275ec18ae6a5cab4e6768"
+        }
       },
       "reading": "fixtures/reports/invented/exact_report_witness_inputs/pressure_2_connector_combinations-sparse_interactive.raw.json, with its model"
     },
@@ -586,7 +750,11 @@
           "count": 0,
           "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
-        "planes": "f753e3bcef980e66115390cdd36a3dca0fe0a453362bdc9faf96c30c9c18ae02"
+        "planes": "f753e3bcef980e66115390cdd36a3dca0fe0a453362bdc9faf96c30c9c18ae02",
+        "strings": {
+          "count": 228,
+          "sha256": "1d43ee97d0bb9096dc07cf12d368cd064f0d54719177533a87b6e9fef46dd3bd"
+        }
       },
       "reading": "fixtures/reports/invented/exact_report_witness_inputs/pressure_2_connector_combinations-sparse_interactive.raw.json, reopened"
     },
@@ -600,7 +768,11 @@
           "count": 115,
           "sha256": "d037702640d5d0c52aa5b795c6894f146cd41952e839edb80ddfe690fa63a3fa"
         },
-        "planes": "4934f1473452abc5677cd6f2bb5e092ea450cd86c189417195002ac5b3ef62f8"
+        "planes": "4934f1473452abc5677cd6f2bb5e092ea450cd86c189417195002ac5b3ef62f8",
+        "strings": {
+          "count": 1190,
+          "sha256": "8b30404e518f624b41991b1466cea1b853f799afe31d1f177dee9e2734d9188a"
+        }
       },
       "reading": "fixtures/reports/invented/exact_report_witness_inputs/pressure_2_realized_bend-sparse_interactive.raw.json, with its model"
     },
@@ -614,7 +786,11 @@
           "count": 0,
           "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
-        "planes": "a0d154f22edc36fc150178ddea10d3b939c1e53327c3e926cdbaeddff012aabc"
+        "planes": "a0d154f22edc36fc150178ddea10d3b939c1e53327c3e926cdbaeddff012aabc",
+        "strings": {
+          "count": 146,
+          "sha256": "0400d28cad1a8840e4f43c351dd3f0b3aad2c7af3db462f9d378ac10ce56fec6"
+        }
       },
       "reading": "fixtures/reports/invented/exact_report_witness_inputs/pressure_2_realized_bend-sparse_interactive.raw.json, reopened"
     },
@@ -628,7 +804,11 @@
           "count": 0,
           "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
-        "planes": "c309ff5e603ae84da425f4cd8c9a4daafb3425a6fdd9f33276208f7ef4f09709"
+        "planes": "c309ff5e603ae84da425f4cd8c9a4daafb3425a6fdd9f33276208f7ef4f09709",
+        "strings": {
+          "count": 4568,
+          "sha256": "f4da3d03708f7e69c9221923d336d0fc19848e1465755e771f272c277706d944"
+        }
       },
       "reading": "fixtures/reports/invented/report_standing_witnesses/pressure_3_coupled_friction_sensitive-sparse_interactive.raw.json, with its model"
     },
@@ -642,7 +822,11 @@
           "count": 0,
           "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
-        "planes": "c309ff5e603ae84da425f4cd8c9a4daafb3425a6fdd9f33276208f7ef4f09709"
+        "planes": "c309ff5e603ae84da425f4cd8c9a4daafb3425a6fdd9f33276208f7ef4f09709",
+        "strings": {
+          "count": 193,
+          "sha256": "db359d6b24b0301b5722e08d45c3a5fdfd7d6d2b314f41e128335897c1418d95"
+        }
       },
       "reading": "fixtures/reports/invented/report_standing_witnesses/pressure_3_coupled_friction_sensitive-sparse_interactive.raw.json, reopened"
     },
@@ -656,7 +840,11 @@
           "count": 0,
           "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
-        "planes": "b1a1147f495b21a7b933924801336b00ecbbd3fa8bc11282a0eba1ab4e06f10b"
+        "planes": "b1a1147f495b21a7b933924801336b00ecbbd3fa8bc11282a0eba1ab4e06f10b",
+        "strings": {
+          "count": 188,
+          "sha256": "5bd5e7d03ba1c0055b3b49b1cd7f168a720a4e19d91014d8afbff73931f496f9"
+        }
       },
       "reading": "fixtures/reports/invented/report_standing_witnesses/pressure_3_gap_unresolved-sparse_interactive.raw.json, with its model"
     },
@@ -670,7 +858,11 @@
           "count": 0,
           "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
-        "planes": "b1a1147f495b21a7b933924801336b00ecbbd3fa8bc11282a0eba1ab4e06f10b"
+        "planes": "b1a1147f495b21a7b933924801336b00ecbbd3fa8bc11282a0eba1ab4e06f10b",
+        "strings": {
+          "count": 188,
+          "sha256": "5bd5e7d03ba1c0055b3b49b1cd7f168a720a4e19d91014d8afbff73931f496f9"
+        }
       },
       "reading": "fixtures/reports/invented/report_standing_witnesses/pressure_3_gap_unresolved-sparse_interactive.raw.json, reopened"
     },
@@ -684,7 +876,11 @@
           "count": 34,
           "sha256": "f8aaa29b92cc0921f1966a5c25264427645dc0cde14cb22b5b7ea1a9f3caf617"
         },
-        "planes": "e6347875b9cc61b1f13e515c6d59ddbd0a5f3dbf0d4cedf8fb17a37a240605bd"
+        "planes": "e6347875b9cc61b1f13e515c6d59ddbd0a5f3dbf0d4cedf8fb17a37a240605bd",
+        "strings": {
+          "count": 790,
+          "sha256": "c8126e33142c930830dbe63b4e0d7755f12e282d08cb9fca0aa9f740a70bd837"
+        }
       },
       "reading": "fixtures/results/health_one_rule_mixed-sparse_interactive.raw.json, with its model"
     },
@@ -698,7 +894,11 @@
           "count": 0,
           "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
-        "planes": "e6347875b9cc61b1f13e515c6d59ddbd0a5f3dbf0d4cedf8fb17a37a240605bd"
+        "planes": "e6347875b9cc61b1f13e515c6d59ddbd0a5f3dbf0d4cedf8fb17a37a240605bd",
+        "strings": {
+          "count": 154,
+          "sha256": "b46adc85525624b8d48b089d0fd6dce04668b566fe5b56cbd0c72667e2320c05"
+        }
       },
       "reading": "fixtures/results/health_one_rule_mixed-sparse_interactive.raw.json, reopened"
     },
@@ -712,7 +912,11 @@
           "count": 286,
           "sha256": "a71c1b616077b74a15fe125695fdac9408266cdca264874270d6ac81d8b06d82"
         },
-        "planes": "468a2323a22beb9fedece18df4cc321d04b0437ab501d4308fa3aee67b574043"
+        "planes": "468a2323a22beb9fedece18df4cc321d04b0437ab501d4308fa3aee67b574043",
+        "strings": {
+          "count": 2719,
+          "sha256": "3c6f78cd5c5943e061583c2ef3c2ecb4491b02aeee4b6d2bf2160b86d11b974c"
+        }
       },
       "reading": "fixtures/results/hydrostatic_test_journey-sparse_interactive.raw.json, with its model"
     },
@@ -726,7 +930,11 @@
           "count": 0,
           "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
-        "planes": "296482e7851913dec473bbe0a646f2b398fe818d6884962f85098b7014d61902"
+        "planes": "296482e7851913dec473bbe0a646f2b398fe818d6884962f85098b7014d61902",
+        "strings": {
+          "count": 126,
+          "sha256": "1e274cf57f5e702b3d8418983ba1f6373bdff8968a58580df478609b6345f3e0"
+        }
       },
       "reading": "fixtures/results/hydrostatic_test_journey-sparse_interactive.raw.json, reopened"
     },
@@ -740,7 +948,11 @@
           "count": 292,
           "sha256": "4629266c2d5048e25591155675ac867a299a807a200821dc3d1eecfe66e72b0a"
         },
-        "planes": "bddcfc2dbaf6101f2954036482075fe2f964a852554a93b023df0e85ca0029f5"
+        "planes": "bddcfc2dbaf6101f2954036482075fe2f964a852554a93b023df0e85ca0029f5",
+        "strings": {
+          "count": 2987,
+          "sha256": "d721575700a60cb13fb7444486d0a38d2d588477b5309ac036996276cf156bef"
+        }
       },
       "reading": "fixtures/results/hydrostatic_test_load_state_twin-sparse_interactive.raw.json, with its model"
     },
@@ -754,7 +966,11 @@
           "count": 0,
           "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
-        "planes": "0cacafd6e318c2f2fe814b843aa2667441e8e62e5ed837d107959438c7e2b3e2"
+        "planes": "0cacafd6e318c2f2fe814b843aa2667441e8e62e5ed837d107959438c7e2b3e2",
+        "strings": {
+          "count": 187,
+          "sha256": "515f6b5f7884958309beec2079ed27014d5aebe4e8ec64a6b32de71d7b345f95"
+        }
       },
       "reading": "fixtures/results/hydrostatic_test_load_state_twin-sparse_interactive.raw.json, reopened"
     },
@@ -768,7 +984,11 @@
           "count": 60,
           "sha256": "55fe12f06fc6034457cdfaa46e33d78f02845e20317619e71b5af206833b7b2d"
         },
-        "planes": "2ac38238d0b6061b17f8bf7c8398e2eb62a56dd3da0e0caa53f46036967e0534"
+        "planes": "2ac38238d0b6061b17f8bf7c8398e2eb62a56dd3da0e0caa53f46036967e0534",
+        "strings": {
+          "count": 734,
+          "sha256": "ff17b6e45ed2df03ddad21114795807db8ec99554e4c0237b06c7fd311e2f112"
+        }
       },
       "reading": "fixtures/results/pressure_connected_mechanics_dense.json, with its model"
     },
@@ -782,7 +1002,11 @@
           "count": 0,
           "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
-        "planes": "86039f9ccf3839bef407123ba4be11487a192575b50b8edb2c71d07234327af8"
+        "planes": "86039f9ccf3839bef407123ba4be11487a192575b50b8edb2c71d07234327af8",
+        "strings": {
+          "count": 179,
+          "sha256": "0b2341e08b758a96392c31ec4f73e8b0cae2547abd39f109b443d7ce1acbfca2"
+        }
       },
       "reading": "fixtures/results/pressure_connected_mechanics_dense.json, reopened"
     },
@@ -796,7 +1020,11 @@
           "count": 60,
           "sha256": "55fe12f06fc6034457cdfaa46e33d78f02845e20317619e71b5af206833b7b2d"
         },
-        "planes": "2ac38238d0b6061b17f8bf7c8398e2eb62a56dd3da0e0caa53f46036967e0534"
+        "planes": "2ac38238d0b6061b17f8bf7c8398e2eb62a56dd3da0e0caa53f46036967e0534",
+        "strings": {
+          "count": 734,
+          "sha256": "ff17b6e45ed2df03ddad21114795807db8ec99554e4c0237b06c7fd311e2f112"
+        }
       },
       "reading": "fixtures/results/pressure_connected_mechanics_sparse.json, with its model"
     },
@@ -810,7 +1038,11 @@
           "count": 0,
           "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
-        "planes": "86039f9ccf3839bef407123ba4be11487a192575b50b8edb2c71d07234327af8"
+        "planes": "86039f9ccf3839bef407123ba4be11487a192575b50b8edb2c71d07234327af8",
+        "strings": {
+          "count": 179,
+          "sha256": "0b2341e08b758a96392c31ec4f73e8b0cae2547abd39f109b443d7ce1acbfca2"
+        }
       },
       "reading": "fixtures/results/pressure_connected_mechanics_sparse.json, reopened"
     },
@@ -824,7 +1056,11 @@
           "count": 60,
           "sha256": "55fe12f06fc6034457cdfaa46e33d78f02845e20317619e71b5af206833b7b2d"
         },
-        "planes": "2ac38238d0b6061b17f8bf7c8398e2eb62a56dd3da0e0caa53f46036967e0534"
+        "planes": "2ac38238d0b6061b17f8bf7c8398e2eb62a56dd3da0e0caa53f46036967e0534",
+        "strings": {
+          "count": 734,
+          "sha256": "90590bc30ee5baabc388a5bd467a1e9bec639620b151f433b80c211627e71e4d"
+        }
       },
       "reading": "fixtures/results/pressure_connected_ui_mechanics_dense.json, with its model"
     },
@@ -838,7 +1074,11 @@
           "count": 0,
           "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
-        "planes": "86039f9ccf3839bef407123ba4be11487a192575b50b8edb2c71d07234327af8"
+        "planes": "86039f9ccf3839bef407123ba4be11487a192575b50b8edb2c71d07234327af8",
+        "strings": {
+          "count": 179,
+          "sha256": "0b2341e08b758a96392c31ec4f73e8b0cae2547abd39f109b443d7ce1acbfca2"
+        }
       },
       "reading": "fixtures/results/pressure_connected_ui_mechanics_dense.json, reopened"
     },
@@ -852,7 +1092,11 @@
           "count": 60,
           "sha256": "55fe12f06fc6034457cdfaa46e33d78f02845e20317619e71b5af206833b7b2d"
         },
-        "planes": "2ac38238d0b6061b17f8bf7c8398e2eb62a56dd3da0e0caa53f46036967e0534"
+        "planes": "2ac38238d0b6061b17f8bf7c8398e2eb62a56dd3da0e0caa53f46036967e0534",
+        "strings": {
+          "count": 734,
+          "sha256": "90590bc30ee5baabc388a5bd467a1e9bec639620b151f433b80c211627e71e4d"
+        }
       },
       "reading": "fixtures/results/pressure_connected_ui_mechanics_sparse.json, with its model"
     },
@@ -866,7 +1110,11 @@
           "count": 0,
           "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
-        "planes": "86039f9ccf3839bef407123ba4be11487a192575b50b8edb2c71d07234327af8"
+        "planes": "86039f9ccf3839bef407123ba4be11487a192575b50b8edb2c71d07234327af8",
+        "strings": {
+          "count": 179,
+          "sha256": "0b2341e08b758a96392c31ec4f73e8b0cae2547abd39f109b443d7ce1acbfca2"
+        }
       },
       "reading": "fixtures/results/pressure_connected_ui_mechanics_sparse.json, reopened"
     },
@@ -880,7 +1128,11 @@
           "count": 60,
           "sha256": "55fe12f06fc6034457cdfaa46e33d78f02845e20317619e71b5af206833b7b2d"
         },
-        "planes": "40af37a200d6635dfbcff275b3763703faa7e387e04d89c61686c46ac8885507"
+        "planes": "40af37a200d6635dfbcff275b3763703faa7e387e04d89c61686c46ac8885507",
+        "strings": {
+          "count": 734,
+          "sha256": "90590bc30ee5baabc388a5bd467a1e9bec639620b151f433b80c211627e71e4d"
+        }
       },
       "reading": "fixtures/results/pressure_thermal_ui_mechanics_dense.json, with its model"
     },
@@ -894,7 +1146,11 @@
           "count": 0,
           "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
-        "planes": "a74a88e092e3678907f61893d919316b46333e3dc409f9aef9cfd4deb38c9235"
+        "planes": "a74a88e092e3678907f61893d919316b46333e3dc409f9aef9cfd4deb38c9235",
+        "strings": {
+          "count": 179,
+          "sha256": "0b2341e08b758a96392c31ec4f73e8b0cae2547abd39f109b443d7ce1acbfca2"
+        }
       },
       "reading": "fixtures/results/pressure_thermal_ui_mechanics_dense.json, reopened"
     },
@@ -908,7 +1164,11 @@
           "count": 60,
           "sha256": "55fe12f06fc6034457cdfaa46e33d78f02845e20317619e71b5af206833b7b2d"
         },
-        "planes": "40af37a200d6635dfbcff275b3763703faa7e387e04d89c61686c46ac8885507"
+        "planes": "40af37a200d6635dfbcff275b3763703faa7e387e04d89c61686c46ac8885507",
+        "strings": {
+          "count": 734,
+          "sha256": "90590bc30ee5baabc388a5bd467a1e9bec639620b151f433b80c211627e71e4d"
+        }
       },
       "reading": "fixtures/results/pressure_thermal_ui_mechanics_sparse.json, with its model"
     },
@@ -922,7 +1182,11 @@
           "count": 0,
           "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
-        "planes": "a74a88e092e3678907f61893d919316b46333e3dc409f9aef9cfd4deb38c9235"
+        "planes": "a74a88e092e3678907f61893d919316b46333e3dc409f9aef9cfd4deb38c9235",
+        "strings": {
+          "count": 179,
+          "sha256": "0b2341e08b758a96392c31ec4f73e8b0cae2547abd39f109b443d7ce1acbfca2"
+        }
       },
       "reading": "fixtures/results/pressure_thermal_ui_mechanics_sparse.json, reopened"
     },
@@ -936,7 +1200,11 @@
           "count": 58,
           "sha256": "d313329c1093009f1f0c7fbf5285c0d1d4b0718d41c1c5f9db0ffa33ceefa6c6"
         },
-        "planes": "02c696eef1a8610ac3ba21302de862bd54d762699013f41bfea79b5f9eb2fb88"
+        "planes": "02c696eef1a8610ac3ba21302de862bd54d762699013f41bfea79b5f9eb2fb88",
+        "strings": {
+          "count": 691,
+          "sha256": "5d47b2bc023015f697bf8f7169147e678031c4f5332a5f9ecb7347e574b7d6e7"
+        }
       },
       "reading": "fixtures/results/pressure_u4b_arc_sparse.json, with its model"
     },
@@ -950,7 +1218,11 @@
           "count": 0,
           "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
-        "planes": "4bf24dcc1781229a105d901b6a913603707334595ee985f7f6427118c5f865d9"
+        "planes": "4bf24dcc1781229a105d901b6a913603707334595ee985f7f6427118c5f865d9",
+        "strings": {
+          "count": 166,
+          "sha256": "e17454eb09439fa37c53ba8833b1c2b1142cda6ad6335c92bd9a8ff327cd9f69"
+        }
       },
       "reading": "fixtures/results/pressure_u4b_arc_sparse.json, reopened"
     },
@@ -964,7 +1236,11 @@
           "count": 58,
           "sha256": "d313329c1093009f1f0c7fbf5285c0d1d4b0718d41c1c5f9db0ffa33ceefa6c6"
         },
-        "planes": "402fa3c0ce26bbd04a19d9fcdbbc5806e93f878b3e6c2d3f8f7aba2e57340813"
+        "planes": "402fa3c0ce26bbd04a19d9fcdbbc5806e93f878b3e6c2d3f8f7aba2e57340813",
+        "strings": {
+          "count": 631,
+          "sha256": "43f588aa0358c260a503108601de27605a664d10b12797440db01b8766ee3861"
+        }
       },
       "reading": "fixtures/results/preview_physics_connected_dense.json, with its model"
     },
@@ -978,7 +1254,11 @@
           "count": 0,
           "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
-        "planes": "0b5c0178e4eb5347f48ea10f8655f8c98b02c60d18a05a5fa02aefe0b7d08954"
+        "planes": "0b5c0178e4eb5347f48ea10f8655f8c98b02c60d18a05a5fa02aefe0b7d08954",
+        "strings": {
+          "count": 103,
+          "sha256": "c5796167f73679ab49f82d5ece1324c5c3eec82ee5d3bfc90eebde98e7e753a1"
+        }
       },
       "reading": "fixtures/results/preview_physics_connected_dense.json, reopened"
     },
@@ -992,7 +1272,11 @@
           "count": 58,
           "sha256": "d313329c1093009f1f0c7fbf5285c0d1d4b0718d41c1c5f9db0ffa33ceefa6c6"
         },
-        "planes": "402fa3c0ce26bbd04a19d9fcdbbc5806e93f878b3e6c2d3f8f7aba2e57340813"
+        "planes": "402fa3c0ce26bbd04a19d9fcdbbc5806e93f878b3e6c2d3f8f7aba2e57340813",
+        "strings": {
+          "count": 631,
+          "sha256": "43f588aa0358c260a503108601de27605a664d10b12797440db01b8766ee3861"
+        }
       },
       "reading": "fixtures/results/preview_physics_connected_sparse.json, with its model"
     },
@@ -1006,7 +1290,11 @@
           "count": 0,
           "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
-        "planes": "0b5c0178e4eb5347f48ea10f8655f8c98b02c60d18a05a5fa02aefe0b7d08954"
+        "planes": "0b5c0178e4eb5347f48ea10f8655f8c98b02c60d18a05a5fa02aefe0b7d08954",
+        "strings": {
+          "count": 103,
+          "sha256": "c5796167f73679ab49f82d5ece1324c5c3eec82ee5d3bfc90eebde98e7e753a1"
+        }
       },
       "reading": "fixtures/results/preview_physics_connected_sparse.json, reopened"
     },
@@ -1020,7 +1308,11 @@
           "count": 376,
           "sha256": "717d9e5179a11060acee7838bbce06492e9111b73206aae9fdca6c1cd43d733b"
         },
-        "planes": "3838a353241113e872db560e64baf971b1b0134b0e26fa86beb7fc87e274f812"
+        "planes": "3838a353241113e872db560e64baf971b1b0134b0e26fa86beb7fc87e274f812",
+        "strings": {
+          "count": 3787,
+          "sha256": "45c138b27cda5db745e18a073656711ce9107200e141dd08f531e6b5860edeab"
+        }
       },
       "reading": "fixtures/results/preview_physics_invented_dense.json, with its model"
     },
@@ -1034,7 +1326,11 @@
           "count": 0,
           "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
-        "planes": "33a6c6a65ae3d5356c3fed0ef58d5893be77f775927511fb6046fd969c0c8227"
+        "planes": "33a6c6a65ae3d5356c3fed0ef58d5893be77f775927511fb6046fd969c0c8227",
+        "strings": {
+          "count": 176,
+          "sha256": "eb626092bfb9ff6b8a833dfb1431005f746067fe45ba554278f43cdfccfef223"
+        }
       },
       "reading": "fixtures/results/preview_physics_invented_dense.json, reopened"
     },
@@ -1048,7 +1344,11 @@
           "count": 376,
           "sha256": "717d9e5179a11060acee7838bbce06492e9111b73206aae9fdca6c1cd43d733b"
         },
-        "planes": "574fdfa20fa2a014e5f1f31676d6bebd819f9d5df3b6dc17a141024d6aa7a050"
+        "planes": "574fdfa20fa2a014e5f1f31676d6bebd819f9d5df3b6dc17a141024d6aa7a050",
+        "strings": {
+          "count": 3787,
+          "sha256": "a07aac1b55ec1e14ce2eb1275f3c360f7bcfec975d3f9318aecb0a26baedd1c2"
+        }
       },
       "reading": "fixtures/results/preview_physics_invented_sparse.json, with its model"
     },
@@ -1062,7 +1362,11 @@
           "count": 0,
           "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
-        "planes": "dc356b218c1224c1ddd89c2dab7c632d3e6e393f5bfc36ab2a0f0ba4cd0cc8b5"
+        "planes": "dc356b218c1224c1ddd89c2dab7c632d3e6e393f5bfc36ab2a0f0ba4cd0cc8b5",
+        "strings": {
+          "count": 176,
+          "sha256": "eb626092bfb9ff6b8a833dfb1431005f746067fe45ba554278f43cdfccfef223"
+        }
       },
       "reading": "fixtures/results/preview_physics_invented_sparse.json, reopened"
     },
@@ -1076,7 +1380,11 @@
           "count": 384,
           "sha256": "746f8ee402199ff98649f0160d3b6e36cf4761bff9a401f335a56687d0adb98d"
         },
-        "planes": "ecd4419e3eb2f452c93f7f6df673fdb1ae0984d5bed0203ca63f0ca5ee526075"
+        "planes": "ecd4419e3eb2f452c93f7f6df673fdb1ae0984d5bed0203ca63f0ca5ee526075",
+        "strings": {
+          "count": 4045,
+          "sha256": "13288bb47bde694becdb0455887064af02feaf819e5859f662a02fe167eb17f4"
+        }
       },
       "reading": "fixtures/results/preview_physics_range_envelope_sparse.json, with its model"
     },
@@ -1090,7 +1398,11 @@
           "count": 0,
           "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
-        "planes": "c81b333f7de46601ec0b3b2a03076392ceba99ebbe29153f801f8fa384768e12"
+        "planes": "c81b333f7de46601ec0b3b2a03076392ceba99ebbe29153f801f8fa384768e12",
+        "strings": {
+          "count": 205,
+          "sha256": "2d6c439ddfd4d9c94a91d56da173f179429cf607ea028a4e161bf5c0ef5d2e63"
+        }
       },
       "reading": "fixtures/results/preview_physics_range_envelope_sparse.json, reopened"
     },
@@ -1104,7 +1416,11 @@
           "count": 60,
           "sha256": "55fe12f06fc6034457cdfaa46e33d78f02845e20317619e71b5af206833b7b2d"
         },
-        "planes": "4040b8a1efa364016f854ff8e9a48947693478f925a3c757fe48cb60022f7d2b"
+        "planes": "4040b8a1efa364016f854ff8e9a48947693478f925a3c757fe48cb60022f7d2b",
+        "strings": {
+          "count": 774,
+          "sha256": "40ebb802ff65555461e9314b8edf1da928eee25ede39b22e0621cb1ff570920c"
+        }
       },
       "reading": "fixtures/results/preview_physics_timoshenko_arc_sparse.json, with its model"
     },
@@ -1118,7 +1434,11 @@
           "count": 0,
           "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
-        "planes": "63aa5f07cef457ef1bc087d45a2c0a698a872305d1a4c60b36d42f3b558e6ab8"
+        "planes": "63aa5f07cef457ef1bc087d45a2c0a698a872305d1a4c60b36d42f3b558e6ab8",
+        "strings": {
+          "count": 157,
+          "sha256": "2bcd9e50d90809ff6330f07c00c15479d4d06f20a9dd8dde80db475946c773e3"
+        }
       },
       "reading": "fixtures/results/preview_physics_timoshenko_arc_sparse.json, reopened"
     },
@@ -1132,7 +1452,11 @@
           "count": 0,
           "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
-        "planes": "5a2ffa78bfb89267f96458c911c6d2501b224e439d765ef6fe49897584fea2ee"
+        "planes": "5a2ffa78bfb89267f96458c911c6d2501b224e439d765ef6fe49897584fea2ee",
+        "strings": {
+          "count": 727,
+          "sha256": "5c2c3e72f4d3a6c36accd21b7dc8d2b09682eff9135224ec2be34e550f92ad73"
+        }
       },
       "reading": "fixtures/results/preview_physics_timoshenko_sensitive_torsion_sparse.json, with its model"
     },
@@ -1146,7 +1470,11 @@
           "count": 0,
           "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
-        "planes": "5a2ffa78bfb89267f96458c911c6d2501b224e439d765ef6fe49897584fea2ee"
+        "planes": "5a2ffa78bfb89267f96458c911c6d2501b224e439d765ef6fe49897584fea2ee",
+        "strings": {
+          "count": 103,
+          "sha256": "f64f37a628540883f69c08376a943b3169f42f60dbd459faf5ed9d9e954ca8b5"
+        }
       },
       "reading": "fixtures/results/preview_physics_timoshenko_sensitive_torsion_sparse.json, reopened"
     },
@@ -1160,7 +1488,11 @@
           "count": 64,
           "sha256": "ee1110cab7aa2c8756e17a988de38ccc5ee8a91455c14e4ec0bd48b62e9e56ca"
         },
-        "planes": "b3e0155bf7ef6e5ec41be9c9d11c3545a9279aed3b76148e9909b1f8f851990f"
+        "planes": "b3e0155bf7ef6e5ec41be9c9d11c3545a9279aed3b76148e9909b1f8f851990f",
+        "strings": {
+          "count": 895,
+          "sha256": "d5932a0752f2b5ac17f3a0832edeff29121a33ec259aeb89a479a40ab2b35999"
+        }
       },
       "reading": "fixtures/results/preview_physics_timoshenko_straight_sparse.json, with its model"
     },
@@ -1174,7 +1506,11 @@
           "count": 0,
           "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
-        "planes": "d9d22448469a1611af51407c49c81b93245959cf0cbaa94fee1b2eca928b352e"
+        "planes": "d9d22448469a1611af51407c49c81b93245959cf0cbaa94fee1b2eca928b352e",
+        "strings": {
+          "count": 256,
+          "sha256": "336c3b95e1a39d849f9075b4b7289dc0edcffeee69d4220ea7642cfbb136497f"
+        }
       },
       "reading": "fixtures/results/preview_physics_timoshenko_straight_sparse.json, reopened"
     },
@@ -1188,7 +1524,11 @@
           "count": 58,
           "sha256": "d313329c1093009f1f0c7fbf5285c0d1d4b0718d41c1c5f9db0ffa33ceefa6c6"
         },
-        "planes": "8eb8f211b390052ee9ecff8980e3a538b83e0864885d3010108f4e1515036cac"
+        "planes": "8eb8f211b390052ee9ecff8980e3a538b83e0864885d3010108f4e1515036cac",
+        "strings": {
+          "count": 700,
+          "sha256": "8ca030d00f0388bf8d83052c5a089136ce95bead9308f194b6be585185acc299"
+        }
       },
       "reading": "fixtures/results/preview_physics_u4b_arc_sparse.json, with its model"
     },
@@ -1202,7 +1542,11 @@
           "count": 0,
           "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
-        "planes": "8b7590d2525abbaa3e79c287083687e96d504e8b88427724d567a462522a1e82"
+        "planes": "8b7590d2525abbaa3e79c287083687e96d504e8b88427724d567a462522a1e82",
+        "strings": {
+          "count": 126,
+          "sha256": "ea4ec9b1c5d2efc2c744d0a5230735f4d757cfd3fc13723b749c0caee2e6ab95"
+        }
       },
       "reading": "fixtures/results/preview_physics_u4b_arc_sparse.json, reopened"
     },
@@ -1216,7 +1560,11 @@
           "count": 89,
           "sha256": "c1e44a3a0b3708dcaa25968c26db118930dba607614b0017888e40e7a0c10552"
         },
-        "planes": "6ebc9a20acff1722226e8ddfec485a4228ed95e032a882261e863701f7c93e20"
+        "planes": "6ebc9a20acff1722226e8ddfec485a4228ed95e032a882261e863701f7c93e20",
+        "strings": {
+          "count": 1136,
+          "sha256": "87215ebdc119e4dd9e6a455978dcbf08db5cf0131e1d2331d2ed3c6971a2c386"
+        }
       },
       "reading": "fixtures/results/preview_physics_unicode_ids_sparse.json, with its model"
     },
@@ -1230,7 +1578,11 @@
           "count": 0,
           "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
-        "planes": "1a32ed457f1865f66479eb8e165b22375cf40cf8a50c974dbd15ae33d11a09bd"
+        "planes": "1a32ed457f1865f66479eb8e165b22375cf40cf8a50c974dbd15ae33d11a09bd",
+        "strings": {
+          "count": 208,
+          "sha256": "5941fe7f4183f7f333dd02eb246b67f8985670a4976030fa26be41a87b77084b"
+        }
       },
       "reading": "fixtures/results/preview_physics_unicode_ids_sparse.json, reopened"
     }
