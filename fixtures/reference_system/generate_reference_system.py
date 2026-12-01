@@ -359,11 +359,13 @@ LEDGER = [
     ("Eccentric reducer RS-R1 in region RG-R", "in tranche 1", "—", "—"),
     ("Constant-effort support RS-CE1", "in tranche 1", "—", "—"),
     ("Lift-off support RS-LO1", "in tranche 1", "—", "—"),
-    ("Friction and gap (RS-FR1, RS-G1)", "pending: the repair of the active-set iteration (LIM-019)",
-     "DEL-04-04 / LIM-019", "absent"),
+    ("Friction and gap (RS-FR1, RS-G1)", "pending: adopted with the last regeneration, with the other pending rows",
+     "DEL-09-01 (the last regeneration)", "absent"),
     ("RS-FR1 with RS-FR1V: a friction shoe on a one-way rest",
-     "pending, with RS-FR1 (LIM-019); RS-FR1V is in tranche 1 as an interim linear `vertical_support` UZ",
-     "DEL-04-04 / LIM-019", "RS-FR1V solved as a linear vertical support; no one-way support and no friction"),
+     "pending, with RS-FR1 (adopted with the last regeneration); RS-FR1V is in tranche 1 as an interim linear "
+     "`vertical_support` UZ",
+     "DEL-09-01 (the last regeneration)", "RS-FR1V solved as a linear vertical support; no one-way support and no "
+     "friction"),
     ("RS-SUS, RS-OPE and RS-OPE-REF (thermal; modulus by temperature, or the 20 °C modulus with its stated basis)",
      "in tranche 1 (load/reference-state group); with RS-LO1 in the model each is a nonlinear solve with its own "
      "support status (§8)", "—", "—"),

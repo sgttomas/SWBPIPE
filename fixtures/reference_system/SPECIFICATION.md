@@ -650,8 +650,8 @@ and the sizing request.
 | Eccentric reducer RS-R1 in region RG-R | in tranche 1 | `component:RS-R1` | solved; RS-P150 is its body, in its own region RG-R |
 | Constant-effort support RS-CE1 | in tranche 1 | `support:RS-CE1` | solved; its 9.3 kN applied and published in every case that does not hold it |
 | Lift-off support RS-LO1 | in tranche 1 | `support:RS-LO1` | solved; its state published in every case |
-| Friction and gap (RS-FR1, RS-G1) | pending: the repair of the active-set iteration (LIM-019) | `support:RS-FR1`, `support:RS-G1` | absent |
-| RS-FR1 with RS-FR1V: a friction shoe on a one-way rest | pending, with RS-FR1 (LIM-019); RS-FR1V is in tranche 1 as an interim linear `vertical_support` UZ | `support:RS-FR1V` | RS-FR1V solved as a linear vertical support; no one-way support and no friction |
+| Friction and gap (RS-FR1, RS-G1) | pending: adopted with the last regeneration, with the other pending rows | `support:RS-FR1`, `support:RS-G1` | absent |
+| RS-FR1 with RS-FR1V: a friction shoe on a one-way rest | pending, with RS-FR1 (adopted with the last regeneration); RS-FR1V is in tranche 1 as an interim linear `vertical_support` UZ | `support:RS-FR1V` | RS-FR1V solved as a linear vertical support; no one-way support and no friction |
 | RS-SUS, RS-OPE and RS-OPE-REF (thermal; modulus by temperature, or the 20 °C modulus with its stated basis) | in tranche 1 (load/reference-state group); with RS-LO1 in the model each is a nonlinear solve with its own support status (§8) | — | solved |
 | RS-EXP | in tranche 1 as a subtraction, RS-OPE-REF - RS-SUS; `difference_basis` pending; on the exact route the declared basis follows after v1.0 (LIM-038) | — | solved as a subtraction of RS-OPE-REF and RS-SUS, with no `difference_basis` |
 | RS-SAM (`boundary_motion` on rigid anchor RS-C) | in tranche 1, on the load/reference-state document beside the temperature state | — | solved |

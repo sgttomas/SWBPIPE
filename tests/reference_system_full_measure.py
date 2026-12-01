@@ -1,11 +1,17 @@
-"""Solve, read and measure the specified reference system headless (DEL-09-01; tests/test_reference_system_full.py).
+"""Measures the size of the full reference system's result; asserts nothing (DEL-09-01).
+
+It measures the length in bytes of the compact mechanics envelope, the bytes the desktop compares with its 64 MiB
+limit, and attributes each byte once, by case or combination and by table family ("What is measured" below). It is
+a helper of tests/test_reference_system_full.py and a command, not a test: pytest does not collect it (no test_
+prefix), and it checks nothing.
 
 Shared by the test and by a person who wants the measurement without pytest:
 
     python3 tests/reference_system_full_measure.py <runner> <out-dir> [sparse_interactive|dense_scrutiny ...]
 
-writes, per solver mode, the runner's reply (`<mode>.runner.json`, as the runner prints it), the mechanics envelope as
-compact JSON (`<mode>.envelope.json`) and the size breakdown (`<mode>.sizes.json`), and prints the breakdown.
+writes, per solver mode, the mechanics envelope as compact JSON (`<mode>.envelope.json`) and the size breakdown
+(`<mode>.sizes.json`), and prints the breakdown. The runner's reply (`<mode>.runner.json`, pretty-printed, about
+1.5 GB for this result) is written first and removed once its envelope is compacted.
 
 **What is measured.** The desktop holds a solve's result as the bytes of `serde_json::to_string` of the mechanics
 envelope (`apps/desktop/src-tauri/src/lib.rs` `solve_preview_mechanics_with_mode`) and refuses it to the web view above
