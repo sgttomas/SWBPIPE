@@ -374,6 +374,10 @@ fn review_linear_supports_sharing_a_dof_pins() {
                 let (out, calls) = run(&shared(linear.clone(), exact), mode, None);
                 published(&out, &label);
                 assert!(calls[0].laws.is_empty(), "{label}: {:?}", calls[0].laws);
+                // The one lawful state, by independent statics: the shoe sticking with the gap
+                // open. With the constant-effort support (whose 20 N load the lane's statics
+                // do not model) by a hand step: the shoe then holds 520 N, inside its
+                // 3,000 N, so sticking is still the one lawful state (Agent 0's ruling (c)).
                 assert_eq!((value(&out, STATE, "shoe"), value(&out, STATE, "stop")), (2.0, 0.0), "{label}");
                 let (out, calls) = run(&shared(linear.clone(), exact), mode, Some(Box::new(|rows, reactions| impossible_group(rows, reactions, ("stop", "shoe", "tip"), ("Fz", 8), 2.0, 3000.0))));
                 refused(&out, &label);
