@@ -443,10 +443,10 @@ pub(crate) const CASE_TOLERANCE_PART: f64 = 1e-9;
 /// The part of a sliding friction support's capacity mu*N within which the force the
 /// solve applied is the law's (DEL-04-04, Convergence): one hundredth. With a normal
 /// derived from another support, the applied force and mu times the recovered normal
-/// differ by the solve's own rounding of a reaction recovered at a stiff junction, a
-/// difference that does not depend on the load and grows with the junction's stiffness
-/// ratio; DEL-04-04 states the figures surveyed and why one hundredth lies far inside
-/// what a friction coefficient is known to. The one definition: the check, its edge
+/// come from separate solves and differ. DEL-04-04 states what was surveyed of that
+/// difference, on one host and one arrangement, and why one hundredth lies far inside
+/// what a friction coefficient is known to.
+/// The one definition: the check, its edge
 /// tests and the family test read it from here.
 pub const SLIDING_FORCE_CAPACITY_FRACTION: f64 = 1e-2;
 
