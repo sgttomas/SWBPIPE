@@ -142,34 +142,56 @@ pub(crate) fn refuse_dropping_stored_run(
     if !(stored.holds_result && mechanics_result.is_null() || stored.holds_record && analysis_run.is_null()) {
         return Ok(());
     }
+    // What the save lacks, as the sentences name it: the result (alone or with the record), or only the record.
+    let missing = if mechanics_result.is_null() { Missing::Result } else { Missing::Record };
     if same_model(connection, project_id, stored.model_bytes, &model, memory)? {
-        return Err(not_replaced(project_id));
+        return Err(not_replaced(project_id, missing));
     }
     match held {
         Some(name) => match stored_run_name(connection, project_id)? {
             Some(stored_name) if stored_name == *name => Ok(()),
-            _ => Err(not_held(project_id)),
+            _ => Err(not_held(project_id, missing)),
         },
         None => match crate::StoredResultWithheld::over(stored.result_bytes, stored.record_bytes, limit) {
             Some(withheld) => Err(withheld.save_refusal(project_id)),
-            None => Err(not_held(project_id)),
+            None => Err(not_held(project_id, missing)),
         },
     }
 }
 
+/// What a refused save lacks, as its sentence names it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Missing {
+    /// The request's result is null (with or without its record).
+    Result,
+    /// The request carries a result, and only its record is null.
+    Record,
+}
+
+impl Missing {
+    fn words(self) -> &'static str {
+        match self {
+            Missing::Result => "no result",
+            Missing::Record => "no analysis-run record",
+        }
+    }
+}
+
 /// The refusal of a save with no result over a stored run of the same model.
-pub(crate) fn not_replaced(project_id: &str) -> String {
+pub(crate) fn not_replaced(project_id: &str, missing: Missing) -> String {
     format!(
-        "{STORED_RUN_NOT_REPLACED}: Not saved. Project `{}` holds a stored run of this same model, and this save carries no result to put in its place. The stored run is kept unchanged. Run mechanics and save when it has finished; to store this model under a new project id, choose File > Save as New Local Project and, in the prompt it opens, \"Save as a new project\"; opening the project again reads the stored run.",
-        stored_read::shown(project_id)
+        "{STORED_RUN_NOT_REPLACED}: Not saved. Project `{}` holds a stored run of this same model, and this save carries {} to put in its place. The stored run is kept unchanged. Run mechanics and save when it has finished; to store this model under a new project id, choose File > Save as New Local Project and, in the prompt it opens, \"Save as a new project\"; opening the project again reads the stored run.",
+        stored_read::shown(project_id),
+        missing.words()
     )
 }
 
 /// The refusal of a save with no result, of another model, over a stored run it does not name.
-pub(crate) fn not_held(project_id: &str) -> String {
+pub(crate) fn not_held(project_id: &str, missing: Missing) -> String {
     format!(
-        "{STORED_RUN_NOT_HELD}: Not saved. Project `{}` holds a stored run that is not the run this session holds, and this save carries no result to put in its place. The stored run is kept unchanged. Model edits can be kept with File > Save Model Document…; a new solve replaces the stored run when the project is saved; to store this model under a new project id, choose File > Save as New Local Project and, in the prompt it opens, \"Save as a new project\".",
-        stored_read::shown(project_id)
+        "{STORED_RUN_NOT_HELD}: Not saved. Project `{}` holds a stored run that is not the run this session holds, and this save carries {} to put in its place. The stored run is kept unchanged. Model edits can be kept with File > Save Model Document…; a new solve replaces the stored run when the project is saved; to store this model under a new project id, choose File > Save as New Local Project and, in the prompt it opens, \"Save as a new project\".",
+        stored_read::shown(project_id),
+        missing.words()
     )
 }
 

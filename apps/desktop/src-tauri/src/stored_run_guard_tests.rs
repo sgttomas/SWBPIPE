@@ -117,6 +117,15 @@ fn create(store: &Path, model: &Value, confirmed: Option<String>, held: Option<&
     crate::create_project_in_store_within(store.to_path_buf(), model.clone(), None, None, None, None, None, None, None, confirmed, held, &stored_read::UnmeteredReadMemory)
 }
 
+/// The two refusals word for word, as decided, for what the save lacks (`no result` or `no analysis-run record`).
+fn not_replaced_words(missing: &str) -> String {
+    format!("STORED-RUN-NOT-REPLACED: Not saved. Project `{ID}` holds a stored run of this same model, and this save carries {missing} to put in its place. The stored run is kept unchanged. Run mechanics and save when it has finished; to store this model under a new project id, choose File > Save as New Local Project and, in the prompt it opens, \"Save as a new project\"; opening the project again reads the stored run.")
+}
+
+fn not_held_words(missing: &str) -> String {
+    format!("STORED-RUN-NOT-HELD: Not saved. Project `{ID}` holds a stored run that is not the run this session holds, and this save carries {missing} to put in its place. The stored run is kept unchanged. Model edits can be kept with File > Save Model Document…; a new solve replaces the stored run when the project is saved; to store this model under a new project id, choose File > Save as New Local Project and, in the prompt it opens, \"Save as a new project\".")
+}
+
 fn assert_code(outcome: Result<crate::LocalProjectEnvelope, String>, code: &str) -> String {
     let error = outcome.map(|_| ()).unwrap_err();
     assert!(error.starts_with(&format!("{code}: Not saved. Project `{ID}` holds a stored ")), "{error}");
@@ -134,7 +143,7 @@ fn route_a_a_save_in_place_of_the_unchanged_model_with_no_result_keeps_the_store
     let before = snapshot(&store);
     for when in ["while the re-solve runs", "after it failed or was cancelled"] {
         let error = assert_code(save(&store, &model(), Value::Null, Some(BASE), None, None), STORED_RUN_NOT_REPLACED);
-        assert_eq!(error, not_replaced(ID), "{when}");
+        assert_eq!(error, not_replaced_words("no result"), "{when}");
         assert_eq!(snapshot(&store), before, "{when}: the stored run and the store are unchanged");
     }
     // Naming the run changes nothing for the same model.
@@ -167,7 +176,7 @@ fn route_b_save_as_new_under_the_stored_id_then_replace_keeps_the_stored_run() {
     assert_code(create(&store, &model(), Some(revision(&store)), None), STORED_RUN_NOT_REPLACED);
     assert_eq!(snapshot(&store), before, "unedited: the stored run is kept");
     let error = assert_code(create(&store, &edited(), Some(revision(&store)), None), STORED_RUN_NOT_HELD);
-    assert_eq!(error, not_held(ID));
+    assert_eq!(error, not_held_words("no result"));
     assert_eq!(snapshot(&store), before, "edited: the stored run is kept");
     // "Save as a new project": the same document under an unused id.
     let mut copy = edited();
@@ -387,9 +396,12 @@ fn either_run_column_written_empty_over_a_stored_one_is_held_to_the_rule() {
     let before = snapshot(&store);
     let held = name(&store).unwrap();
     // A record and no result over the stored result; a result and no record over the stored record.
-    for (result, record) in [(Value::Null, record_of("run:new")), (result_of("run:new"), Value::Null)] {
-        assert_code(raw(&store, &model(), result.clone(), record.clone(), Some(BASE), None), STORED_RUN_NOT_REPLACED);
-        assert_code(raw(&store, &edited(), result.clone(), record.clone(), Some(BASE), None), STORED_RUN_NOT_HELD);
+    // Each sentence names what the save lacks: the result (with or without the record), or only the record.
+    for (result, record, missing) in [(Value::Null, record_of("run:new"), "no result"), (result_of("run:new"), Value::Null, "no analysis-run record")] {
+        let error = raw(&store, &model(), result.clone(), record.clone(), Some(BASE), None).map(|_| ()).unwrap_err();
+        assert_eq!(error, not_replaced_words(missing));
+        let error = raw(&store, &edited(), result.clone(), record.clone(), Some(BASE), None).map(|_| ()).unwrap_err();
+        assert_eq!(error, not_held_words(missing));
         assert_eq!(snapshot(&store), before, "the stored run is kept");
     }
     raw(&store, &edited(), result_of("run:new"), Value::Null, Some(BASE), Some(&held)).expect("an edited model naming the run writes it");
