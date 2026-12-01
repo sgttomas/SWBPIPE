@@ -17,6 +17,7 @@ import type { ViewportViewCommand } from "./features/viewport/viewportSelection"
 import {
   act,
   cleanup,
+  configure,
   fireEvent,
   render,
   screen,
@@ -24,6 +25,15 @@ import {
   within,
 } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+
+// This file's asynchronous wait: much of what these tests wait for follows a host round trip and a render (a native
+// open, with the rebuild of the stored run's historical context, above all; a save's reply), about 0.3 s here and
+// over 1 s on a loaded hosted runner (run 46733535697). 5 s, as the guard family's (test-support/workLossHost.ts,
+// PR 644); a wait only ends sooner when its condition holds, and no test here relies on a wait running out. Every
+// test's own timeout (30 s from vite.config.ts, or longer) is well past one wait, so a wait that fails reports as
+// itself unless earlier waits in the same test have already used most of that timeout. Testing Library's
+// configuration is per test file, so this reaches only this file.
+configure({ asyncUtilTimeout: 5_000 });
 
 const invokeMock = vi.hoisted(() => vi.fn());
 vi.mock("@tauri-apps/api/core", async () => ({ invoke: (await import("./test/nativeIngress")).ingressDecodingInvoke(invokeMock) }));
@@ -8805,7 +8815,7 @@ describe("SWBPIPE desktop preview", () => {
     expect(packet.result_envelope.row_accounting).toHaveLength(pair.source.results.length);
     expect(packet.result_envelope.producer).toEqual(pair.source.producer);
     // Inspection first retains the native result, then loads the bundled reference and publishes it only if its
-    // generation is still current. On hosted runners that path takes longer than the default 1 s query, so wait
+    // generation is still current. On hosted runners that path took longer than the 1 s query this file then had, so wait
     // for the inspection's own reference load (a call-through spy) to settle, then query as before. If inspection
     // never reaches the load, the test times out; if the load fails or never publishes, the query fails.
     const previewServiceModule = await import("./services/previewService");
@@ -12342,7 +12352,7 @@ describe("workflow current and historical result boundaries", () => {
     await screen.findByTestId("desktop-preview-shell");
     (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__ = {};
     act(() => nativeMenuCommand("file.open-local"));
-    // Five seconds, as the guard family waits: hosted run 46438224039 did not find the panel within the default second at this
+    // Five seconds, as the guard family waits: hosted run 46438224039 did not find the panel within the one second then allowed at this
     // wait after the open (this file took 394 s for its 238 tests on that runner; the test alone takes about 1 s).
     await waitFor(() => expect(screen.getByTestId("historical-run-context")).toHaveTextContent(envelope.mechanics_result!.run_id), { timeout: 5_000 });
     expect(screen.getByTestId("historical-run-context")).toHaveTextContent("HISTORICAL_INPUT_MANIFEST_MISSING");
