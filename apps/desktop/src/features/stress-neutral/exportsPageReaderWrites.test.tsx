@@ -60,6 +60,10 @@ import type { PreviewModel } from "../../types";
 import { ResultExportPanel } from "../result-export/ResultExportPanel";
 import { LocalFeaHandoffPanel } from "../local-fea-handoff/LocalFeaHandoffPanel";
 import { StressNeutralExportPanel } from "./StressNeutralExportPanel";
+import { ReportPanel } from "../report/ReportPanel";
+import { RenderedReportPanel } from "../report/RenderedReportPanel";
+import { ComparisonPanel } from "../comparison/ComparisonPanel";
+import { loadDesignKnowledge } from "../../services/previewService";
 
 afterEach(() => { cleanup(); writes.on = false; writes.lengths = []; vi.mocked(invoke).mockReset(); delete (window as any).__TAURI_INTERNALS__; });
 
@@ -218,3 +222,42 @@ describe("the stress-neutral link checks its document again exactly when what it
     await waitFor(() => expect(linkState()).toBe(outcome), { timeout: 30_000 });
   }, 60_000);
 });
+
+/* -------------------------------------------------------------------------- *
+ * The other consumers of the full copy (C2ResultGate): the Report page's two, and comparisons
+ * -------------------------------------------------------------------------- *
+ * The rule-pack editor's solved-result selector, the gate's seventh consumer, writes no whole
+ * result (measured at both sizes): it is not held here. */
+type ReportCounts = Record<Size, Counts>;
+/** Each panel's exact count, read at render time only: the report reads the route twice (its
+ * load/reference output gate, and the gate's refusal for its withheld-words line), the rendered
+ * report once (its load/reference output gate), comparisons once (the result's route). None
+ * reads a row. The rendered report's own render (a native command) is not driven here. */
+const REPORT_PANELS: ReadonlyArray<{ name: string; ready: string; exact: ReportCounts; element: (props: Props, knowledge: Awaited<ReturnType<typeof loadDesignKnowledge>>) => ReactElement }> = [
+  { name: "report", ready: "report-panel", exact: { "preview-89": { first: 2, second: 2 }, "demo-837": { first: 2, second: 2 } }, element: (p, knowledge) => <ReportPanel model={p.model} knowledge={knowledge} result={p.result} analysisRun={p.analysisRun} comparison={null} editorIntents={[]} projectOperation="idle" projectSummary={null} proposal={null} selectedReviewTarget={null} storageCapability={null} /> },
+  { name: "comparisons", ready: "comparison-panel", exact: { "preview-89": { first: 1, second: 1 }, "demo-837": { first: 1, second: 1 } }, element: p => <ComparisonPanel comparison={null} result={p.result} onSelectResult={() => {}} /> },
+  { name: "rendered report", ready: "rendered-report-render", exact: { "preview-89": { first: 1, second: 1 }, "demo-837": { first: 1, second: 1 } }, element: p => <RenderedReportPanel model={p.model} result={p.result} analysisRun={p.analysisRun} projectSummary={null} inputManifest={p.inputManifest} /> },
+];
+
+it.each(REPORT_PANELS)("the $name panel writes the whole result a number of times that does not grow with its rows, for a first result and for the same session's second", async (panel) => {
+  const knowledge = await loadDesignKnowledge();
+  const counts: Record<string, Counts> = {};
+  for (const size of SIZES) {
+    const phase = async (whole: number, start: () => void) => {
+      writes.lengths = []; writes.on = true;
+      start();
+      await waitFor(() => expect(screen.getByTestId(panel.ready)).toBeTruthy(), { timeout: 30_000 });
+      await act(async () => {});
+      writes.on = false;
+      return writes.lengths.filter(length => length * 2 >= whole).length;
+    };
+    const first = await solve(size, "sparse_interactive");
+    let view!: ReturnType<typeof render>;
+    const firstCount = await phase(first.whole, () => { view = render(panel.element(first, knowledge)); });
+    const second = await solve(size, "dense_scrutiny");
+    const secondCount = await phase(second.whole, () => view.rerender(panel.element(second, knowledge)));
+    counts[size] = { first: firstCount, second: secondCount };
+    cleanup();
+  }
+  expect(counts, panel.name).toStrictEqual(panel.exact);
+}, 60_000);
