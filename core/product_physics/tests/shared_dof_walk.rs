@@ -1,7 +1,8 @@
 //! DEL-04-04 REQ-015, the walk after a repeat, through the product: at the first repeat of
 //! the whole signature the walk begins at once, unless the fourth clause changes that pass,
 //! in which case the iteration goes on as at the head and the walk begins at the next whole
-//! repeat; it changes one support per pass, refuses a second repeat as a cycle, and stops at
+//! repeat; it changes one support, or one group's transition (which may change more than one of
+//! that group's supports), per pass, refuses a second repeat as a cycle, and stops at
 //! four passes per nonlinear support. The loop's limit is one definition: twelve for a model
 //! without a group; with a group, twelve for the simultaneous phase and the walk's bound
 //! after it. A model without a group takes the loop as on main
@@ -143,7 +144,7 @@ fn the_walk_stops_at_its_bound_with_its_message() {
         let messages: Vec<&str> = env["diagnostics"].as_array().unwrap().iter()
             .filter(|d| d["code"] == "NONLINEAR_SUPPORT_NONCONVERGENCE").map(|d| d["message"].as_str().unwrap()).collect();
         assert_eq!(messages, [concat!(
-            "solver did not converge: after a repeated support state at iteration 10 it changed one support at a time and reached its bound of 32 iterations ",
+            "solver did not converge: after a repeated support state at iteration 10 it changed one support, or one group of supports that share a degree of freedom, per pass and reached its bound of 32 iterations ",
             "(four per nonlinear support, 8 supports) at iteration 41 without settling; another starting state may settle; active-set changed supports: support:shoe-0; ",
             "active-set states: support:limit-0=inactive,support:limit-1=inactive,support:limit-2=inactive,support:limit-3=inactive,",
             "support:shoe-0=sticking,support:shoe-1=sticking,support:shoe-2=sliding,support:shoe-3=sliding",
@@ -180,7 +181,7 @@ fn the_walk_stops_at_its_bound_on_the_exact_route_too() {
         codes.sort();
         assert_eq!(codes, ["NONLINEAR_SUPPORT_NONCONVERGENCE", "SOLVER_SYSTEM_BLOCKED"], "{mode:?}");
         let message = env["diagnostics"].as_array().unwrap().iter().find(|d| d["code"] == "NONLINEAR_SUPPORT_NONCONVERGENCE").unwrap()["message"].as_str().unwrap();
-        assert!(message.contains("it changed one support at a time and reached its bound of 32 iterations (four per nonlinear support, 8 supports)"), "{mode:?}: {message}");
+        assert!(message.contains("it changed one support, or one group of supports that share a degree of freedom, per pass and reached its bound of 32 iterations (four per nonlinear support, 8 supports)"), "{mode:?}: {message}");
         assert!(message.contains("another starting state may settle"), "{mode:?}: {message}");
     }
 }

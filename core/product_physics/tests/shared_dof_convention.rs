@@ -214,3 +214,45 @@ fn a_rotational_group_states_its_ranges_in_newton_metres() {
         }
     }
 }
+
+/// A friction support without a bearing normal is no holder (DEL-04-04: it is inactive and
+/// free, and carries exactly zero). A rest bearing a positive reaction and a hold-down bearing
+/// a negative one hold the tip's UY at the ground under +3700 N, so R = -3700 N: the rest may
+/// carry [0, inf) and the hold-down (-inf, 0], so the rest's range is [0, inf) and the
+/// hold-down's (-inf, -3700]; the convention gives the hold-down, the stop bearing in R's
+/// sense, the whole. A shoe at the same DOF (mu 0.3) takes its normal from a rigid guide on
+/// UZ that carries nothing, so it does not bear: it is published inactive at 0 N, its row
+/// states no range, and the warning names two holders, not three.
+#[test]
+fn a_friction_support_without_a_bearing_normal_is_no_holder() {
+    let hold = json!({"id": "support:hold", "node": "node:S", "family": "nonlinear", "restraints": [], "provenance": PROV,
+        "nonlinear": {"behavior": "one_way", "dof": "UY", "initial_state": "active", "active_when": "negative_reaction"}});
+    let free = json!({"id": "support:free", "node": "node:S", "family": "nonlinear", "restraints": [], "provenance": PROV,
+        "nonlinear": {"behavior": "friction", "dof": "UY", "initial_state": "sticking", "friction_coefficient": q(0.3, "1"),
+            "normal_reaction_source": {"support_ref": "support:guide", "dof": "UZ"}}});
+    let guide = json!({"id": "support:guide", "node": "node:S", "family": "guide", "restraints": ["UZ"], "provenance": PROV});
+    check("a shoe without a bearing normal", vec![rest("rest", "active"), hold, free, guide], 3700.0, &Expected {
+        forces: &[("hold", -3700.0), ("rest", 0.0), ("free", 0.0)],
+        ranges: &[("hold", "-inf..-3700"), ("rest", "0..inf")],
+        message: concat!("Load case case:conv: 2 supports hold node node:S direction UY at one position; statics without loading history does not determine how they share the total reaction -3700 N. ",
+            "support support:hold carries -3700 N, range -inf to -3700; support support:rest carries 0 N, range 0 to inf. 0 more supports hold there. ",
+            "Convention: a stop bearing in its direction carries the whole, a friction support beside it none; friction supports holding together share by capacity; of two stops of one direction, the first in model order. Each support's range is on its reaction row for this case, node and direction."),
+    });
+    for exact in [true, false] {
+        let doc = document(exact, vec![rest("rest", "active"), json!({"id": "support:hold", "node": "node:S", "family": "nonlinear", "restraints": [], "provenance": PROV,
+            "nonlinear": {"behavior": "one_way", "dof": "UY", "initial_state": "active", "active_when": "negative_reaction"}}),
+            json!({"id": "support:free", "node": "node:S", "family": "nonlinear", "restraints": [], "provenance": PROV,
+            "nonlinear": {"behavior": "friction", "dof": "UY", "initial_state": "sticking", "friction_coefficient": q(0.3, "1"),
+                "normal_reaction_source": {"support_ref": "support:guide", "dof": "UZ"}}}),
+            json!({"id": "support:guide", "node": "node:S", "family": "guide", "restraints": ["UZ"], "provenance": PROV})], 3700.0);
+        for mode in MODES {
+            let at = format!("exact={exact} {mode:?}");
+            let env = solve(&doc, mode);
+            let basis = reaction(&env, "free").1;
+            assert!(!basis.contains("share_range="), "{at}: the free shoe's row states no range: {basis}");
+            assert!(basis.contains("final_state=inactive"), "{at}: it is published inactive: {basis}");
+            let refs = warnings(&env)[0]["affected_refs"].as_array().unwrap().clone();
+            assert!(!refs.iter().any(|r| r == "support:free"), "{at}: the warning does not name it: {refs:?}");
+        }
+    }
+}

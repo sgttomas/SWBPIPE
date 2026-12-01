@@ -127,6 +127,7 @@ struct Case {
 
 const GUIDE_ADMITTED: &[(&str, &[ActiveSetState])] = &[("g+", &[A, I]), ("g-", &[A, I]), ("f", &[St, Sl, I])];
 const COUPLED_ADMITTED: &[(&str, &[ActiveSetState])] = &[("lo", &[A, I]), ("f", &[St, Sl, I]), ("g+", &[A, I]), ("g-", &[A, I])];
+const TWO_GROUP_ADMITTED: &[(&str, &[ActiveSetState])] = &[("lo", &[A, I]), ("gz+", &[A, I]), ("f", &[St, Sl, I]), ("g+", &[A, I]), ("g-", &[A, I])];
 
 fn guide_input(starts: &[(&str, ActiveSetState)]) -> NonlinearFrameSolveInput {
     let mut supports = guide(FrameDof::Uy);
@@ -142,12 +143,20 @@ fn liftoff_repeat_input(starts: &[(&str, ActiveSetState)]) -> NonlinearFrameSolv
     input(coupled_member([[1.0e5, -9.0e5], [-9.0e5, 1.0e7]]), &[(UY, 100.0), (UZ, -2000.0)], coupled_supports(0.3), starts, &[], &[("f", "lo")])
 }
 
-fn riser_narrowing_input(starts: &[(&str, ActiveSetState)]) -> NonlinearFrameSolveInput {
+fn riser_lifts_input(starts: &[(&str, ActiveSetState)]) -> NonlinearFrameSolveInput {
     input(riser(0.05), &[(UY, -500.0), (UZ, -500.0)], coupled_supports(0.3), starts, &[], &[("f", "lo")])
 }
 
 fn riser_repeat_input(starts: &[(&str, ActiveSetState)]) -> NonlinearFrameSolveInput {
     input(riser(0.005), &[(UY, 100.0), (UZ, -1000.0)], coupled_supports(0.3), starts, &[], &[("f", "lo")])
+}
+
+/// The riser with a second group: a 2 mm gap on UZ beside the lift-off, so the
+/// friction's normal source is itself a member of a group.
+fn riser_two_groups_input(starts: &[(&str, ActiveSetState)]) -> NonlinearFrameSolveInput {
+    let mut supports = coupled_supports(0.3);
+    supports.insert(1, NonlinearSupport::gap("gz+", 1, FrameDof::Uz, 0.002, GapDirection::PositiveDisplacement).unwrap());
+    input(riser(0.05), &[(UY, 300.0), (UZ, -500.0)], supports, starts, &[], &[("f", "lo")])
 }
 
 /// Point 1: the guide, friction 3000 N, 500 N across: stick at 0, both gaps open.
@@ -180,9 +189,9 @@ const LIFTOFF_REPEAT: Case = Case {
 };
 /// The riser family, theta 0.05 rad, mu 0.3, W 500 N, -500 N across: the source
 /// lifts, gap- holds at -1 mm.
-const RISER_NARROWING: Case = Case {
+const RISER_LIFTS: Case = Case {
     name: "riser 0.05 rad",
-    build: riser_narrowing_input,
+    build: riser_lifts_input,
     admitted: COUPLED_ADMITTED,
     states: &[("lo", I), ("f", I), ("g+", I), ("g-", A)],
     displacement: [-0.001, 4.742037651894574e-5],
@@ -196,6 +205,20 @@ const RISER_REPEAT: Case = Case {
     states: &[("lo", A), ("f", St), ("g+", I), ("g-", I)],
     displacement: [0.0, 0.0],
     forces: &[("lo", 1000.0), ("f", -100.0), ("g+", 0.0), ("g-", 0.0)],
+};
+/// The two-group riser, theta 0.05 rad, mu 0.3, W 500 N, 300 N across: the
+/// lift-off bears, the friction slides at its capacity, every gap is open. Of the
+/// 48 combinations of per-support states this is the only one that every
+/// support's own law accepts (scratch `shared-dof-repair/r3/pin/enum_two_group_riser.py`,
+/// on the tip's 2x2 translational stiffness): u_y = (300 - 0.3 * 500) / (k_yy + 0.3 * k_zy),
+/// the lift-off's reaction 500 + k_zy * u_y.
+const RISER_TWO_GROUPS: Case = Case {
+    name: "riser with two groups, 0.05 rad",
+    build: riser_two_groups_input,
+    admitted: TWO_GROUP_ADMITTED,
+    states: &[("lo", A), ("gz+", I), ("f", Sl), ("g+", I), ("g-", I)],
+    displacement: [4.441203938060546e-5, 0.0],
+    forces: &[("lo", 925.0247117352599), ("gz+", 0.0), ("f", -277.5074135205779), ("g+", 0.0), ("g-", 0.0)],
 };
 
 fn solve(input: &NonlinearFrameSolveInput, mode: LinearSolveMode) -> NonlinearFrameSolveResult {
@@ -253,7 +276,7 @@ impl LoneReaction for NonlinearFrameSolveResult {
     }
 }
 
-const CASES: [&Case; 5] = [&GUIDE, &LIFTOFF_NORETURN, &LIFTOFF_REPEAT, &RISER_NARROWING, &RISER_REPEAT];
+const CASES: [&Case; 6] = [&GUIDE, &LIFTOFF_NORETURN, &LIFTOFF_REPEAT, &RISER_LIFTS, &RISER_REPEAT, &RISER_TWO_GROUPS];
 
 /// The first statement a reviewer should attack: acceptance is the group law's own
 /// test of the solved state, separate from the transition. With a wrong
@@ -375,13 +398,51 @@ fn no_return_is_needed_where_sliding_has_no_equilibrium() {
     pinned(&LIFTOFF_NORETURN, &[("lo", A), ("f", St), ("g+", A), ("g-", A)], Clause::NoReturn);
 }
 
-/// Clause 2's narrowing: on the riser, a pass that moved the group off gap- also
-/// released the lift-off; read as evidence about the free piece, the no-return
-/// entry sends the group the wrong way and the iteration cycles (530 of the riser
-/// family's starts with the narrowing removed).
+/// Clause 2's narrowing: on the two-group riser from gap- holding with the lift-off
+/// and its gap open, a pass moves the UY group off gap- while the UZ group changes
+/// too. Read as evidence about the free piece, the no-return entry sends the UY
+/// group on although the normal it slid against has changed; the iteration cycles
+/// and is refused. With the narrowing the case settles in 4 passes, in both modes,
+/// with the fallback after a repeat in place as the product runs it. The two starts
+/// shown are the only two of the 48 that need it.
 #[test]
 fn the_no_return_entry_is_narrowed_to_passes_that_changed_nothing_else() {
-    pinned(&RISER_NARROWING, &[("lo", A), ("f", St), ("g+", A), ("g-", A)], Clause::NarrowedEntry);
+    for start in [
+        [("lo", I), ("gz+", I), ("f", Sl), ("g+", I), ("g-", A)],
+        [("lo", I), ("gz+", I), ("f", I), ("g+", I), ("g-", A)],
+    ] {
+        for mode in MODES {
+            hooks::set_off(&[]);
+            let with = solve(&riser_two_groups_input(&start), mode);
+            assert!(with.converged, "{start:?} {mode:?}: not converged with the narrowing");
+            is_reference(&RISER_TWO_GROUPS, &with).unwrap();
+            assert_eq!(with.iterations.len(), 4, "{start:?} {mode:?}");
+            hooks::set_off(&[Clause::NarrowedEntry]);
+            let without = solve(&riser_two_groups_input(&start), mode);
+            hooks::set_off(&[]);
+            assert!(!without.converged && without.is_blocked(), "{start:?} {mode:?}: converged without the narrowing");
+        }
+    }
+}
+
+/// The one-group riser no longer needs the narrowing: from every one of its 48
+/// starts, in both modes, both riser cases reach their reference with the
+/// narrowing switched off. (On the first transcription 530 of the riser family's
+/// starts stopped at the cap without it; the case that needs it now is the
+/// two-group riser above.)
+#[test]
+fn the_one_group_riser_settles_from_every_start_without_the_narrowing() {
+    hooks::set_off(&[Clause::NarrowedEntry]);
+    for case in [&RISER_LIFTS, &RISER_REPEAT] {
+        for start in starts(case) {
+            for mode in MODES {
+                let result = solve(&(case.build)(&start), mode);
+                assert!(result.converged, "{} {start:?} {mode:?}: not converged without the narrowing", case.name);
+                is_reference(case, &result).unwrap_or_else(|why| panic!("{} {start:?} {mode:?}: {why}", case.name));
+            }
+        }
+    }
+    hooks::set_off(&[]);
 }
 
 /// Clause 4: the group and its normal source change out of phase, coupled through
@@ -510,7 +571,7 @@ fn where_the_clause_acts_at_the_first_whole_repeat_the_iteration_settles_without
             assert_eq!(
                 message,
                 concat!(
-                    "solver did not converge: after a repeated support state at iteration 4 it changed one support at a time, and at iteration 7 a state ",
+                    "solver did not converge: after a repeated support state at iteration 4 it changed one support, or one group of supports that share a degree of freedom, per pass, and at iteration 7 a state ",
                     "repeated again, a cycle; from this starting state the iteration cannot end; active-set changed supports: lo; ",
                     "active-set states: f=sliding,g+=inactive,g-=inactive,lo=active",
                 ),
@@ -643,4 +704,179 @@ fn the_case_force_scale_reads_translational_loads_restrained_reactions_and_capac
     assert_eq!(case_force_scale(&force, &reactions, &restrained, [(UY, 90.0)]), 90.0);
     assert_eq!(case_force_scale(&force, &[0.0; 12], &[], []), 40.0);
     assert_eq!(case_force_scale(&[0.0; 12], &[0.0; 12], &[], []), 0.0);
+}
+
+/// The guide at 5000 N across (the package's D-LIM-T-III-POS arrangement): the friction
+/// (mu 0.3 on an entered 10 000 N) slides at -3000 N and gap+ holds at 1 mm, carrying
+/// 2000 N less the tip stiffness times 1 mm; gap- is open with zero.
+fn guide_sliding_input(starts: &[(&str, ActiveSetState)]) -> NonlinearFrameSolveInput {
+    let mut supports = guide(FrameDof::Uy);
+    supports.push(NonlinearSupport::friction("f", 1, FrameDof::Uy, 0.3).unwrap());
+    input(guide_member(), &[(UY, 5000.0)], supports, starts, &[("f", 10000.0)], &[])
+}
+
+/// The construction check's rounding rule (DEL-04-04, own force), on each side of it:
+/// |sum of own forces - total| <= 4 n eps (|total| + sum |own|). On a held piece a
+/// write-back within the bound passes and one beyond it fails; on a free piece there is
+/// no remainder and nothing is checked.
+#[test]
+fn the_shares_must_sum_to_the_total_within_the_stated_rounding() {
+    use crate::shared_dof::{shares_balance, Piece};
+    let share = |id: &str, own_force: f64| SharedDofShare { support_id: id.to_string(), own_force, share_range: None, state: ActiveSetState::Inactive };
+    let publication = |total: f64| SharedDofPublication {
+        global_dof: UY,
+        total_reaction: total,
+        shares: vec![share("f", -3000.0), share("g+", 500.0), share("g-", 2000.0)],
+        shares_not_determined: false,
+    };
+    let held = Piece::Held(0.001);
+    let size = 500.0 + 5500.0;
+    let bound = 4.0 * 3.0 * f64::EPSILON * size;
+    assert!(shares_balance(held, &publication(-500.0)), "exact");
+    assert!(shares_balance(held, &publication(-500.0 + 0.5 * bound)), "just inside the bound");
+    assert!(!shares_balance(held, &publication(-500.0 + 2.0 * bound)), "just outside it");
+    assert!(!shares_balance(held, &publication(-500.0 + 2000.0)), "a dropped share");
+    assert!(shares_balance(Piece::Free(-0.001, 0.001), &publication(-500.0 + 2000.0)), "a free piece has no remainder to drop");
+}
+
+/// The law's judgment of a held piece, on its publication's fields alone (DEL-04-04,
+/// own force), and the transition on the same remainder. Two gaps of 1 mm at the tip's
+/// UY: held at the lower stop, a remainder in its bearing sense (r >= 0) that the stop
+/// carries is accepted; a remainder the stop would have to pull (r < 0) is not the law's,
+/// and the transition, reading that same r, releases the stop upwards onto the free
+/// piece; a stop asked to bear that the write left at zero is a broken construction.
+#[test]
+fn a_held_piece_is_judged_and_moved_on_the_remainder_its_publication_carries() {
+    use crate::shared_dof::{judge, next_piece, Judgment, Law, Piece};
+    use std::collections::BTreeMap;
+    let supports = guide(FrameDof::Uy);
+    let members = [0, 1];
+    let capacity = BTreeMap::new();
+    let law = Law { supports: &supports, ground_motion: &[], members: &members, capacity: &capacity };
+    let lower = Piece::Held(-0.001);
+    let share = |id: &str, own_force: f64, state: ActiveSetState| SharedDofShare { support_id: id.to_string(), own_force, share_range: None, state };
+    let publication = |total: f64, lower_force: f64, lower_state: ActiveSetState| SharedDofPublication {
+        global_dof: UY,
+        total_reaction: total,
+        shares: vec![share("g+", 0.0, I), share("g-", lower_force, lower_state)],
+        shares_not_determined: false,
+    };
+    assert_eq!(judge(&law, lower, -0.001, &publication(250.0, 250.0, A)), Judgment::Accepted);
+    assert_eq!(judge(&law, lower, -0.001, &publication(-250.0, 0.0, I)), Judgment::NotAccepted, "the lower stop cannot pull");
+    assert_eq!(next_piece(&law, lower, None, -0.001, -250.0, true).0, Piece::Free(-0.001, 0.001), "released upwards on the same remainder");
+    assert_eq!(judge(&law, lower, -0.001, &publication(250.0, 0.0, I)), Judgment::Broken, "a bearing remainder the write left at zero");
+    assert_eq!(judge(&law, lower, -0.001, &publication(250.0, -250.0, A)), Judgment::Broken, "a share against the stop's bearing sense");
+}
+
+/// A deliberately broken write-back (the remainder assigned to no holder) is refused by
+/// name by the loop, never published: the guide's sticking friction holds the remainder
+/// at its seat, the hook drops it, and the construction check stops the loop.
+#[test]
+fn a_write_back_that_drops_the_remainder_is_refused_by_name() {
+    for mode in MODES {
+        crate::shared_dof::hooks::set_drop_remainder(true);
+        let result = solve_active_set_frame_with_mode(&guide_input(&[("g+", I), ("g-", I), ("f", St)]), mode);
+        crate::shared_dof::hooks::set_drop_remainder(false);
+        match result {
+            Err(error @ NonlinearIntegrationError::SharedDofConstruction { .. }) => {
+                let NonlinearIntegrationError::SharedDofConstruction { global_dof, ref support_ids, sum, total } = error else { unreachable!() };
+                assert_eq!((global_dof, support_ids.as_slice(), sum, total), (UY, ["g+", "g-", "f"].map(String::from).as_slice(), 0.0, -500.0), "{mode:?}");
+                assert_eq!(
+                    error.to_string(),
+                    "DEL-04-04 construction check: the shares written for the supports g+, g-, f at node index 1 UY sum to 0, not their total reaction -500; nothing is published",
+                    "{mode:?}"
+                );
+            }
+            other => panic!("{mode:?}: the broken write-back was not refused by name: {:?}", other.map(|r| r.converged)),
+        }
+        assert!(solve(&guide_input(&[("g+", I), ("g-", I), ("f", St)]), mode).converged, "{mode:?}: the unbroken write-back settles");
+    }
+}
+
+/// The construction error's own text lists at most three supports and says how many more.
+#[test]
+fn the_construction_error_lists_three_supports_and_how_many_more() {
+    let error = NonlinearIntegrationError::SharedDofConstruction { global_dof: 6 * 2 + 5, support_ids: (0..5).map(|i| format!("s{i}")).collect(), sum: 1.0, total: 2.0 };
+    assert_eq!(error.to_string(), "DEL-04-04 construction check: the shares written for the supports s0, s1, s2 and 2 more at node index 2 RZ sum to 1, not their total reaction 2; nothing is published");
+}
+
+/// The publication-time check of the sliding forces (Finding 2 of the second review): the
+/// converged result of the guide at 5000 N across (the friction sliding at -3000 N on an
+/// entered 10 000 N) is published; the same result read against a normal of 11 000 N,
+/// whose law gives -3300 N, is refused, because the applied -3000 N is no longer the law's
+/// (300 N apart, outside the check's tolerance), while the solve's equilibrium, the
+/// states, the publication and the total are unchanged. Deleting the sliding-force check
+/// from the recheck publishes it.
+#[test]
+fn a_published_sliding_force_that_is_not_the_laws_is_refused_at_publication() {
+    let start = [("g+", I), ("g-", I), ("f", Sl)];
+    let input = guide_sliding_input(&start);
+    let mut stiffer = guide_sliding_input(&start);
+    for normal in stiffer.friction_normal_reactions.iter_mut().filter(|n| n.support_id == "f") {
+        normal.normal_reaction = 11000.0;
+    }
+    for mode in MODES {
+        let solved = solve(&input, mode);
+        assert!(solved.converged, "{mode:?}");
+        let published = |input: &NonlinearFrameSolveInput| {
+            product_selected_state_is_qualified(input, &[], &solved).unwrap() || product_unsupported_gap_state_is_inspectable(input, &[], &solved).unwrap()
+        };
+        let f = solved.shared_dof[0].shares.iter().position(|share| share.support_id == "f").unwrap();
+        assert_eq!(solved.shared_dof[0].shares[f].state, ActiveSetState::Sliding, "{mode:?}");
+        assert_eq!(solved.shared_dof[0].shares[f].own_force, -3000.0, "{mode:?}: an entered normal applies mu N exactly");
+        assert!(published(&input), "{mode:?}: the converged group is published");
+        assert!(!published(&stiffer), "{mode:?}: the same force read against a law of -3300 N is refused at publication");
+        // The group's own recheck says so itself, by the sliding-force check alone: the
+        // publication, the states and the holder's share are those the law writes.
+        let last = solved.iterations.last().unwrap();
+        let holds = |input: &NonlinearFrameSolveInput| {
+            let (normals, derived) = (friction_normal_map(input).unwrap(), derived_friction_normal_map(input).unwrap());
+            recheck_groups(input, &solved, last, &normals, &derived).1
+        };
+        assert!(holds(&input), "{mode:?}: the group holds at publication");
+        assert!(!holds(&stiffer), "{mode:?}: the group's recheck refuses a sliding force that is not the law's");
+    }
+}
+
+/// The reader that names a rejected recheck's reason (DEL-04-04): a converged held group's
+/// published shares sum to its total reaction; the same publication with one share moved
+/// by 1 N does not, and the recheck refuses it.
+#[test]
+fn published_shares_that_do_not_sum_to_the_total_are_named() {
+    let start = [("g+", I), ("g-", I), ("f", St)];
+    let input = guide_input(&start);
+    for mode in MODES {
+        let solved = solve(&input, mode);
+        assert!(solved.converged, "{mode:?}");
+        let last = solved.iterations.last().unwrap();
+        assert!(last.active_restrained_dofs.contains(&UY), "{mode:?}: the guide case is held at its seat");
+        assert!(published_shares_sum_to_totals(&solved), "{mode:?}");
+        let mut skewed = solved.clone();
+        skewed.shared_dof[0].shares[2].own_force += 1.0;
+        assert!(!published_shares_sum_to_totals(&skewed), "{mode:?}: a share moved by 1 N");
+        let (normals, derived) = (friction_normal_map(&input).unwrap(), derived_friction_normal_map(&input).unwrap());
+        assert!(!recheck_groups(&input, &skewed, skewed.iterations.last().unwrap(), &normals, &derived).1, "{mode:?}: the recheck refuses it");
+    }
+}
+
+/// A slip that reverses within one pass cannot converge (DEL-04-04, own force): the force
+/// applied on the old sense is -mu N where the law's on the new sense is +mu N, twice the
+/// capacity apart, far outside the check's tolerance; so at convergence the applied and
+/// the law's forces differ only by the conditioning of that pass's own coupled solve (the
+/// survey's largest, beside a 2 mm fitting, 1.26e-3 of the capacity; DEL-04-04).
+#[test]
+fn a_slip_reversed_within_a_pass_is_not_the_laws_force() {
+    use crate::shared_dof::{sliding_forces_applied, Law, Piece};
+    use std::collections::BTreeMap;
+    let supports = vec![
+        NonlinearSupport::gap("g+", 1, FrameDof::Uy, 0.001, GapDirection::PositiveDisplacement).unwrap(),
+        NonlinearSupport::friction("f", 1, FrameDof::Uy, 0.3).unwrap(),
+    ];
+    let members = [0, 1];
+    let capacity = BTreeMap::from([(1, (3000.0, true))]);
+    let law = Law { supports: &supports, ground_motion: &[], members: &members, capacity: &capacity };
+    let applied = |force: f64| vec![AppliedSlidingFrictionForce { support_id: "f".to_string(), global_dof: UY, force }];
+    let case_tolerance = 3000.0e-9;
+    assert!(sliding_forces_applied(&law, Piece::Free(0.0, 0.001), UY, &applied(-3000.0), case_tolerance), "slipping up, -mu N");
+    assert!(!sliding_forces_applied(&law, Piece::Free(-f64::INFINITY, 0.0), UY, &applied(-3000.0), case_tolerance), "the slip reversed: the old force is not the law's");
 }

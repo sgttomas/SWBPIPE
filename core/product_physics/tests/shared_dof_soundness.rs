@@ -1,6 +1,7 @@
-//! DEL-04-04 REQ-014: each nonlinear support at a shared degree of freedom is published
-//! on its own force WITH THE STATE ITS LAW GIVES THAT FORCE, decided once (the group's
-//! allocation) and read by the labels, the derived normals and the final re-check. These
+//! DEL-04-04 REQ-014: each nonlinear support at a shared degree of freedom, where its rows
+//! are published, is published on its own force WITH THE STATE ITS LAW GIVES THAT FORCE,
+//! decided once (the group's allocation) and read by the labels, the derived normals and
+//! the final re-check. These
 //! are the first-round reviews' defects, each as the model that showed it, on both
 //! routes and in both solver modes:
 //!
@@ -27,7 +28,11 @@
 //!   0.002 N beside an open gap): each open member carries exact zero and the slider -mu N;
 //! - a lone shoe beside a stiff stub publishes as main does, its rows bit for bit.
 //! - a grouped shoe on a normal derived beside a stiff stub settles, its acting force within
-//!   a tenth of the sliding-force check's tolerance (DEL-04-04, Convergence).
+//!   a regression pin near what it measures (DEL-04-04, Convergence);
+//! - a stop that holds is never published inactive with its remainder dropped: a shoe on two
+//!   axes beside a gap, free, pushed onto the gap and at the tie between, by statics.
+//! - a group member whose own record also restrains a degree of freedom a spring acts on is
+//!   withheld whole on the pressure-free route, and its force published on the exact route.
 //!
 //! The expected values are statics of the model, or the first review's independent
 //! derivation (its `rigid-normal.py`), stated beside each.
@@ -728,13 +733,11 @@ fn the_shares_warning_names_its_case_node_and_holders_never_a_combination() {
 /// Each settles with the shoe sliding and the gap inactive with exact zero. The force
 /// acting on the shoe is taken by statics, not from the solver (the anchor alone carries X
 /// beside the shoe and the open gap: minus the anchor's Fx, minus the load along X), and
-/// agrees with the coefficient times the published derived normal within a tenth of
-/// [`SLIDING_FORCE_CAPACITY_FRACTION`] of that capacity, which is never more than a tenth
-/// of the check's tolerance (the larger of the case tolerance and that fraction of the
-/// capacity). The failure message gives the largest relative difference of the family.
+/// agrees with the coefficient times the published derived normal within 1e-6 of that
+/// capacity, a regression pin for this family near what it measures (8.76e-9), far inside
+/// the check's own tolerance. The failure message gives the largest relative difference.
 #[test]
 fn a_grouped_shoe_on_a_normal_derived_beside_a_stiff_stub_settles_within_a_tenth_of_the_tolerance() {
-    use open_pipe_stress_nonlinear_integration::SLIDING_FORCE_CAPACITY_FRACTION;
     let family: [(f64, f64, f64, f64, f64, f64, &str); 5] = [
         (0.12, 0.01, 0.5, 0.249, 0.01, 1.0, "120 mm, near-solid stub 0.01 m, 1 N"),
         (0.12, 0.01, 0.5, 0.249, 0.01, 1.0e5, "120 mm, near-solid stub 0.01 m, 100 kN"),
@@ -743,7 +746,10 @@ fn a_grouped_shoe_on_a_normal_derived_beside_a_stiff_stub_settles_within_a_tenth
         (0.6, 0.02, 1.5, 0.747, 0.01, 1.0e6, "600 mm, near-solid stub 0.01 m, 1 MN"),
     ];
     let lean = (1.0_f64 + 0.04).sqrt();
-    let bound = 0.1 * SLIDING_FORCE_CAPACITY_FRACTION;
+    // A regression pin for this family, not the law's tolerance: the largest relative
+    // difference measured on this host is 8.76e-9 (600 mm, 1 MN, exact, sparse); the bound
+    // is the smallest power of ten at least a hundred times that.
+    let bound = 1.0e-6;
     let mut largest = (0.0_f64, String::new());
     for (pipe_od, pipe_wall, stub_od, stub_wall, stub_length, load, name) in family {
         let tangential = 0.6 * load;
@@ -792,5 +798,195 @@ fn a_grouped_shoe_on_a_normal_derived_beside_a_stiff_stub_settles_within_a_tenth
             }
         }
     }
-    assert!(largest.0 < bound, "the largest relative difference of the family is {:e} ({}), not below a tenth of the hundredth, {bound:e}", largest.0, largest.1);
+    assert!(largest.0 < bound, "the largest relative difference of the family is {:e} ({}), above its regression pin {bound:e}", largest.0, largest.1);
+}
+
+/// A member of a group whose own record also rigidly restrains a degree of freedom a
+/// spring acts on (DEL-04-04 REQ-014's exception; LIM-048). At the tip of a 2 m cantilever
+/// (OD 120 mm, wall 10 mm) two gaps share UY: "mixed", closing upwards at 1 mm, whose
+/// record also restrains UZ rigidly, and "lower", closing downwards at 1 mm; a spring of
+/// 92,000 N/m acts on UZ. Under 3,700 N up and 6,100 N down along Z, "mixed" closes and
+/// carries, by statics, R = −(3,700 − k·0.001) N with k = 3EI/L³ the tip's bending
+/// stiffness; "lower" stays open with exact zero.
+///
+/// On the pressure-free route the rigid UZ restraint beside the spring makes "mixed"
+/// ambiguous by its support id, so all its rows are withheld, its final reaction
+/// included: no final reaction and no action rows, and `SUPPORT_ACTION_ATTRIBUTION_WITHHELD`
+/// names it. "lower" publishes its own row. The exact route publishes "mixed"'s force.
+/// Publishing the gap's row on the pressure-free route is a later change, which opens
+/// the contract with the result's reader; that change makes this test fail, and changes
+/// it with its reason.
+#[test]
+fn a_group_member_whose_record_also_restrains_a_spring_dof_is_withheld_on_the_pressure_free_route() {
+    let (length, od, wall, clearance, up) = (2.0_f64, 0.12_f64, 0.01_f64, 0.001, 3700.0);
+    let inertia = std::f64::consts::PI / 64.0 * (od.powi(4) - (od - 2.0 * wall).powi(4));
+    let k = 3.0 * 2.0e11 * inertia / length.powi(3);
+    let expected = -(up - k * clearance);
+    let gap = |id: &str, closes: &str, start: &str| nonlinear(id, json!({"behavior": "gap", "dof": "UY", "gap": q(clearance, "m"), "closes_when": closes, "initial_state": start}));
+    let mut mixed = gap("mixed", "positive_displacement", "active");
+    mixed["restraints"] = json!(["UZ"]);
+    let spring = json!({"id": "support:k", "node": "node:S", "family": "spring", "restraints": [], "stiffness": {"dof": "UZ", "value": q(92000.0, "N/m")}, "provenance": PROV});
+    let supports = vec![mixed, gap("lower", "negative_displacement", "inactive"), spring];
+    for exact in [false, true] {
+        let doc = document(exact, length, od, wall, 0.3, supports.clone(), &[("global_y", up), ("global_z", -6100.0)]);
+        for mode in MODES {
+            let at = format!("{} {mode:?}", if exact { "exact" } else { "pressure-free" });
+            let envelope = solve(&doc, mode);
+            solved(&envelope, &at);
+            assert_eq!(state(&envelope, "mixed"), "active", "{at}");
+            assert_eq!(state(&envelope, "lower"), "inactive", "{at}");
+            assert_eq!(force(&envelope, "lower"), 0.0, "{at}: the open member publishes its own exact zero");
+            let rows_of = |id: &str, kind: &str| envelope["results"].as_array().unwrap().iter().filter(|r| r["kind"] == kind && r["entity_ref"] == id).count();
+            let named: Vec<&Value> = envelope["diagnostics"].as_array().unwrap().iter()
+                .filter(|d| d["code"] == "SUPPORT_ACTION_ATTRIBUTION_WITHHELD" && d["affected_refs"][0] == "support:mixed").collect();
+            if exact {
+                close(force(&envelope, "mixed"), expected, &at);
+                assert!(named.is_empty(), "{at}: the exact route withholds nothing");
+            } else {
+                assert_eq!(rows_of("support:mixed", "nonlinear_support_final_reaction"), 0, "{at}: the loaded member's final reaction is withheld");
+                assert_eq!(rows_of("support:mixed", "support_reaction_component_v2"), 0, "{at}: and its action rows");
+                assert_eq!(named.len(), 1, "{at}: the warning names it");
+                assert!(rows_of("support:lower", "support_reaction_component_v2") > 0, "{at}: the other member publishes its action rows");
+            }
+        }
+    }
+}
+
+/// A shoe on two axes beside a gap (the second review's arrangement): a pipe 4 m from the
+/// anchor at A to S, then a stub of `fitting` m to T, all along `lean`; at S a one-way rest
+/// on UY, friction shoes (0.3) on UX and on UZ whose normals are derived from the rest, and
+/// on UX a gap closing upwards at `clearance`; loads -`down` N along Y at T, `fx` along X at
+/// S and `fz` along Z at S.
+#[allow(clippy::too_many_arguments)]
+fn two_axis(exact: bool, lean: [f64; 3], stub: (f64, f64, f64), shear_modulus: f64, clearance: f64, gap_start: &str, down: f64, fx: f64, fz: f64) -> Value {
+    let n = (lean[0] * lean[0] + lean[1] * lean[1] + lean[2] * lean[2]).sqrt();
+    let at = |s: f64| json!({"x": s * lean[0] / n, "y": s * lean[1] / n, "z": s * lean[2] / n});
+    let node = |id: &str, s: f64| json!({"id": id, "position": at(s), "provenance": PROV});
+    let section = |od: f64, wall: f64| json!({"outside_diameter": q(od, "m"), "wall_thickness": q(wall, "m")});
+    let load = |id: &str, node: &str, direction: &str, value: f64| json!({"id": id, "category": "concentrated_force",
+        "target": {"type": "node", "node": node}, "direction": direction, "magnitude": q(value, "N"), "dimension": "force", "provenance": PROV});
+    let shoe = |id: &str, dof: &str| nonlinear(id, json!({"behavior": "friction", "dof": dof, "initial_state": "sliding", "friction_coefficient": q(0.3, "1"),
+        "normal_reaction_source": {"support_ref": "support:rest", "dof": "UY"}}));
+    let doc = json!({"model": {"schema_version": MODEL_SCHEMA_VERSION, "document_kind": "openpipestress.product_preview.model",
+        "project": {"id": "project:shared-dof-soundness", "units": {"length": "m", "force": "N", "angle": "rad", "pressure": "Pa", "stress": "Pa", "temperature": "degC"}},
+        "analysis_status": {"mechanics": "ready_for_preview_diagnostics", "rule_check": "not_performed_user_rule_inputs_missing", "professional_acceptance": "not_provided"},
+        "nodes": [node("node:A", 0.0), node("node:S", 4.0), node("node:T", 4.0 + stub.0)],
+        "pipe_segments": [
+            {"id": "pipe:AS", "from": "node:A", "to": "node:S", "section": section(0.12, 0.01), "material": "material:m", "y_reference": {"x": 0.0, "y": 1.0, "z": 0.0}, "provenance": PROV},
+            {"id": "pipe:ST", "from": "node:S", "to": "node:T", "section": section(stub.1, stub.2), "material": "material:m", "y_reference": {"x": 0.0, "y": 1.0, "z": 0.0}, "provenance": PROV}],
+        "materials": [{"id": "material:m", "elastic_modulus": q(2.0e11, "Pa"), "shear_modulus": q(shear_modulus, "Pa"), "provenance": PROV}],
+        "supports": [
+            {"id": "support:anchor", "node": "node:A", "family": "anchor", "restraints": ["UX", "UY", "UZ", "RX", "RY", "RZ"], "provenance": PROV},
+            nonlinear("rest", json!({"behavior": "one_way", "dof": "UY", "initial_state": "active", "active_when": "positive_reaction"})),
+            shoe("shoex", "UX"),
+            nonlinear("gapx", json!({"behavior": "gap", "dof": "UX", "initial_state": gap_start, "closes_when": "positive_displacement", "gap": q(clearance, "m")})),
+            shoe("shoez", "UZ")],
+        "components": [],
+        "load_cases": [{"id": CASE, "primitive_loads": [load("load:down", "node:T", "global_y", -down), load("load:x", "node:S", "global_x", fx), load("load:z", "node:S", "global_z", fz)], "provenance": PROV}],
+        "combinations": []}, "materials": []});
+    if exact { on_the_exact_route(doc) } else { doc }
+}
+
+fn anchor_fx(envelope: &Value) -> f64 {
+    let rows: Vec<f64> = envelope["results"].as_array().unwrap().iter()
+        .filter(|r| r["kind"] == "support_reaction_component_v2" && r["entity_ref"] == "support:anchor" && r["metadata"]["component"] == "Fx" && r["basis_ref"]["ref_id"] == CASE)
+        .map(|r| r["value"].as_f64().unwrap()).collect();
+    assert_eq!(rows.len(), 1);
+    rows[0]
+}
+
+/// The second review's Finding 1, on a well-conditioned twin (a 1 m stub of the pipe's own
+/// section, lean (1, 0.2, 0.7), 10 kN down at T, 6 kN along Z, the gap 0.05 mm, from the
+/// gap's open start), judged by statics and by each support's own law on both routes and
+/// in both modes: the anchor is the only other support carrying X, so the anchor's Fx, the
+/// shoe's and the gap's forces and the load along X balance.
+/// - 8 kN along X: the pipe stops short of the gap (0.0367 mm), which is open with zero,
+///   and the shoe slides at 0.3 N;
+/// - 12 kN: the pipe is held at 0.05 mm by the gap, which bears (R < 0);
+/// - the tie, located from two open solves (8 and 8.5 kN) by linearity, and the loads 1 N and
+///   up to four units in the last place either side: the gap never pulls, a gap left open
+///   stands short of or at its position, and the forces always balance.
+/// The bounds are regression pins for this model, the smallest power of ten at least a
+/// hundred times the figure measured on this host: the shoe against 0.3 N, 4.4e-15 of the
+/// capacity, pinned at 1e-12; the X balance, 2.7e-10 N, pinned at 1e-7 N.
+#[test]
+fn a_stop_that_holds_is_never_published_open_with_its_remainder_dropped() {
+    let lean = [1.0, 0.2, 0.7];
+    let stub = (1.0, 0.12, 0.01);
+    for exact in [false, true] {
+        for mode in MODES {
+            let solve_at = |fx: f64| solve(&two_axis(exact, lean, stub, 8.0e10, 0.00005, "inactive", 10000.0, fx, 6000.0), mode);
+            let ux = |e: &Value| row(e, "global_nodal_displacement_x", "node:S");
+            let check = |fx: f64, at: &str| -> Value {
+                let e = solve_at(fx);
+                solved(&e, at);
+                let (gap, shoe) = (force(&e, "gapx"), force(&e, "shoex"));
+                let normal = row(&e, "nonlinear_support_friction_normal_reaction_derived", "support:shoex");
+                assert_eq!(state(&e, "shoex"), "sliding", "{at}");
+                assert!((shoe.abs() - 0.3 * normal).abs() <= 1.0e-12 * 0.3 * normal, "{at}: the shoe {shoe} against 0.3 N = {}", 0.3 * normal);
+                let balance = anchor_fx(&e) + shoe + gap + fx;
+                assert!(balance.abs() <= 1.0e-7, "{at}: X does not balance by {balance:e} N");
+                assert!(gap <= 0.0, "{at}: the gap pulls with {gap} N");
+                match state(&e, "gapx").as_str() {
+                    "active" => assert_eq!(ux(&e), 0.05, "{at}: held at the gap"),
+                    "inactive" => {
+                        assert_eq!(gap, 0.0, "{at}");
+                        assert!(ux(&e) <= 0.05, "{at}: an open gap behind the pipe at {} mm", ux(&e));
+                    }
+                    other => panic!("{at}: gap {other}"),
+                }
+                e
+            };
+            let route = if exact { "exact" } else { "pressure-free" };
+            let free = check(8000.0, &format!("{route} {mode:?} 8 kN"));
+            assert_eq!(state(&free, "gapx"), "inactive");
+            assert!(ux(&free) < 0.05);
+            let pushed = check(12000.0, &format!("{route} {mode:?} 12 kN"));
+            assert_eq!(state(&pushed, "gapx"), "active");
+            assert!(force(&pushed, "gapx") < -1000.0, "the gap bears the push");
+            let (u1, u2) = (ux(&free) / 1000.0, ux(&check(8500.0, &format!("{route} {mode:?} 8.5 kN"))) / 1000.0);
+            let tie = 8000.0 + (0.00005 - u1) * 500.0 / (u2 - u1);
+            let mut loads = vec![tie - 1.0, tie + 1.0];
+            loads.extend((-4..=4).map(|n: i64| f64::from_bits((tie.to_bits() as i64 + n) as u64)));
+            for fx in loads {
+                check(fx, &format!("{route} {mode:?} at the tie {fx:?}"));
+            }
+        }
+    }
+}
+
+/// The same defect beside a stiff part (the second review's own arrangement: a 5 mm fitting,
+/// OD 0.5 m, wall 0.24 m, lean (1, 1, 1), Poisson's ratio 0.3, 100 kN down at T, 80 kN along
+/// -Z, the gap 50 mm, from the gap's active start). Its statics close only to about 0.7 N here (measured), so
+/// it is judged on its states: a solved case never has the pipe held at the gap's position
+/// with the gap open (the head before this repair published exactly that on the exact route,
+/// sparse mode, at the review's load, 55 530.41 N along -X, dropping 0.47 N), and a refusal,
+/// where the free and the held solves disagree within their own rounding near the tie, is
+/// the walk's cycle, never a published wrong state. Measured on this host, refusals fall at
+/// isolated loads within about 1 N beyond the tie in sparse mode, none in dense mode.
+#[test]
+fn beside_a_stiff_part_a_held_position_is_never_published_with_the_stop_open() {
+    for exact in [false, true] {
+        for mode in MODES {
+            for fx in [-55530.41168885329, -60000.0, -50000.0, -55530.7, -55531.3] {
+                let at = format!("exact={exact} {mode:?} {fx:?}");
+                let e = solve(&two_axis(exact, [1.0, 1.0, 1.0], (0.005, 0.5, 0.24), 2.0e11 / 2.6, 0.05, "active", 100000.0, fx, -80000.0), mode);
+                if e["status"]["mechanics"] != "MECHANICS_SOLVED" {
+                    let (codes, message) = refusal(&e, &at);
+                    assert_eq!(codes, ["NONLINEAR_SUPPORT_NONCONVERGENCE", "SOLVER_SYSTEM_BLOCKED"], "{at}");
+                    assert!(message.contains("a state repeated again, a cycle"), "{at}: {message}");
+                    assert!(fx > -55532.0 && fx < -55529.0, "{at}: refused away from the tie");
+                    continue;
+                }
+                let ux = row(&e, "global_nodal_displacement_x", "node:S");
+                if ux == 50.0 {
+                    assert_eq!(state(&e, "gapx"), "active", "{at}: the pipe is held at the gap, so the gap holds it");
+                    assert!(force(&e, "gapx") <= 0.0, "{at}: and bears");
+                } else {
+                    assert!(ux < 50.0, "{at}: the pipe beyond the gap at {ux} mm");
+                    assert_eq!(state(&e, "gapx"), "inactive", "{at}");
+                }
+            }
+        }
+    }
 }
