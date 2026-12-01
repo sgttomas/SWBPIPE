@@ -7,13 +7,32 @@ import {buildCurrentResultExport,resultDigest} from './resultExportAdapter';
 import {ResultExportPanel} from './ResultExportPanel';
 import {createNativeMechanicsReplay,nativeMechanicsReplayPair} from '../../test/nativeMechanicsReplay';
 import {ingressArgs} from '../../test/nativeIngress';
+import {WorkspaceSessionProvider} from '../workspace/WorkspaceSessionContext';
+import type {WorkspaceSession} from '../workspace/workspaceSession';
 vi.mock('@tauri-apps/api/core',()=>({invoke:vi.fn()}));
-afterEach(()=>{delete (window as any).__TAURI_INTERNALS__;vi.mocked(invoke).mockReset();});
+// The builder, passed through: a test may hold a build before it starts (`gates`, one per build
+// in order) or act once it has returned its document (`after`).
+const build=vi.hoisted(()=>({gates:[] as Promise<void>[],after:null as null|(()=>void)}));
+vi.mock('./resultExportAdapter',async importOriginal=>{
+ const actual=await importOriginal<typeof import('./resultExportAdapter')>();
+ return {...actual,buildCurrentResultExport:async(...args:Parameters<typeof actual.buildCurrentResultExport>)=>{
+  const gate=build.gates.shift();if(gate)await gate;
+  const doc=await actual.buildCurrentResultExport(...args);build.after?.();return doc;
+ }};
+});
+afterEach(()=>{delete (window as any).__TAURI_INTERNALS__;vi.mocked(invoke).mockReset();build.gates=[];build.after=null;});
 
 // Scoped IPC simulation of a genuine supported input/output pair, not a native
 // product witness. Registration goes through the production invocation path.
 // B7b: the exportable pair is preview-physics-2's; the exact route's pressure-2 (the
 // v3 twin of the retired physics-1) is recorded but has no desktop export.
+const IDLE='Run mechanics preview with valid Current input proof to assemble a local result JSON for review.';
+const ASSEMBLING='Assembling the local result JSON for this result.';
+const line=()=>screen.getByTestId('result-export-empty');
+/** What the line states, by its attributes and its words. */
+const stated=()=>({state:line().getAttribute('data-state'),held:line().getAttribute('data-held'),text:line().textContent});
+function gate(){let open!:()=>void;build.gates.push(new Promise<void>(resolve=>{open=resolve;}));return ()=>open();}
+
 async function currentProps(){
  const {model}=nativeMechanicsReplayPair('sparse_interactive',{profile:'preview'});
  (window as any).__TAURI_INTERNALS__={};
@@ -66,6 +85,7 @@ it('a bundled record stays unavailable even with a correctly bound reference ana
  // (its nonlinear cases are confirmed),
  // so the invocation gate refuses it (no native solve produced it).
  await waitFor(()=>expect(screen.getByTestId('result-export-empty')).toHaveTextContent('CURRENT_NATIVE_INVOCATION_REQUIRED'));
+ expect(line()).toHaveAttribute('data-state','refused');
  expect(screen.queryByTestId('result-export-link')).toBeNull();
 });
 
@@ -80,4 +100,76 @@ it.each(['source','model','analysis','manifest','mode'] as const)('rejects an in
  else props.inputManifest.manifest.solver_basis.solver_mode='dense_scrutiny';
  expect(fireEvent.click(button)).toBe(false);expect(invoke).not.toHaveBeenCalled();
  expect(view.queryByTestId('result-export-link')).toBeNull();
+ // The link withdrawn at the click: the build had settled and published; nothing is offered now.
+ expect(stated()).toEqual({state:'not_offered',held:null,text:IDLE});
+});
+
+/* The line in the link's place states which of its five states it is in (data-state), and the
+ * session's reason for a held result (data-held). */
+it('given no result outside a session, the line states idle with its sentence',()=>{
+ const {model}=nativeMechanicsReplayPair('sparse_interactive',{profile:'preview'});
+ render(<ResultExportPanel model={model} result={null} analysisRun={null}/>);
+ expect(stated()).toEqual({state:'idle',held:null,text:IDLE});
+ expect(line()).toHaveAttribute('role','status');
+});
+
+it.each([
+ ['no result and no historical run in the session','idle',null,{result:null,currentSolvedResult:null,numericallyEligible:false,historicalRun:null}],
+ ['a result whose numerical standing is not eligible','held','not_eligible',{result:{},currentSolvedResult:null,numericallyEligible:false,historicalRun:null}],
+ ['a result at eligible standing that is not Current','held','not_current',{result:{},currentSolvedResult:null,numericallyEligible:true,historicalRun:null}],
+ ['no result and a historical run shown, whatever the standing read','held','not_current',{result:null,currentSolvedResult:null,numericallyEligible:false,historicalRun:{}}],
+] as const)('given no result, with %s in the session, the line states %s (%s)',(_name,state,held,results)=>{
+ const {model}=nativeMechanicsReplayPair('sparse_interactive',{profile:'preview'});
+ const session={results} as unknown as WorkspaceSession;
+ render(<WorkspaceSessionProvider session={session}><ResultExportPanel model={model} result={null} analysisRun={null}/></WorkspaceSessionProvider>);
+ expect(stated()).toEqual({state,held,text:IDLE});
+});
+
+it('while its build is pending the line states assembling, and gives way to the link',async()=>{
+ const props=await currentProps();render(<ResultExportPanel {...props}/>);
+ expect(stated()).toEqual({state:'assembling',held:null,text:ASSEMBLING});
+ expect(line()).toHaveAttribute('role','status');
+ await screen.findByTestId('result-export-link');
+ expect(screen.queryByTestId('result-export-empty')).toBeNull();
+});
+
+it('the same props rendered again keep the line assembling, and then the link',async()=>{
+ const props=await currentProps(),open=gate(),view=render(<ResultExportPanel {...props}/>);
+ view.rerender(<ResultExportPanel {...props}/>);view.rerender(<ResultExportPanel {...props}/>);
+ await act(async()=>{});
+ expect(stated()).toEqual({state:'assembling',held:null,text:ASSEMBLING});
+ open();
+ await screen.findByTestId('result-export-link');
+ view.rerender(<ResultExportPanel {...props}/>);
+ expect(screen.getByTestId('result-export-link')).toBeTruthy();
+});
+
+it('a result replaced while its build is pending is assembled for the new props, and the old build settling later states nothing',async()=>{
+ const props=await currentProps(),open=gate(),view=render(<ResultExportPanel {...props}/>);
+ const changed=structuredClone(props.model);(changed as any).unknown_metadata='replaced';
+ view.rerender(<ResultExportPanel {...props} model={changed}/>);
+ expect(stated().state).toBe('assembling');
+ await waitFor(()=>expect(stated().state).toBe('refused'));
+ const refused=stated();expect(refused.text).toContain('MISMATCH');
+ // The first build, for the props replaced, now settles with its document: it publishes nothing.
+ await act(async()=>{open();});await act(async()=>{});
+ expect(stated()).toEqual(refused);
+ expect(screen.queryByTestId('result-export-link')).toBeNull();
+});
+
+it('a build that settles after the result changed in place publishes nothing, and the line states not offered',async()=>{
+ const props=await currentProps();
+ build.after=()=>{props.result.results[0].value+=1;};
+ render(<ResultExportPanel {...props}/>);
+ await waitFor(()=>expect(stated().state).toBe('not_offered'));
+ expect(stated()).toEqual({state:'not_offered',held:null,text:IDLE});
+ expect(screen.queryByTestId('result-export-link')).toBeNull();
+});
+
+it('a published link whose result is changed in place and rendered again is withdrawn, and the line states not offered',async()=>{
+ const props=await currentProps(),view=render(<ResultExportPanel {...props}/>);
+ await screen.findByTestId('result-export-link');
+ props.result.results[0].value+=1;view.rerender(<ResultExportPanel {...props}/>);
+ expect(screen.queryByTestId('result-export-link')).toBeNull();
+ expect(stated()).toEqual({state:'not_offered',held:null,text:IDLE});
 });

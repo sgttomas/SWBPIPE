@@ -621,11 +621,21 @@
     timed(available === "empty" ? "panel first seen as the empty line" : "panel first seen as the link");
     if (available === "empty") {
       // The packet is assembled asynchronously after a solve: the demo's took
-      // 8.5 s on a loaded Mac, so a fixed 2 s sample missed it. A result the
-      // product does not offer (the milestone) still reads as not offered.
-      const offered = await waitFor("result export packet", () => byTestId("result-export-link"), 30000).catch(() => null);
-      if (!offered) {
-        timed("the wait for the link gave up");
+      // 8.5 s on a loaded Mac, so a fixed 2 s sample missed it. The line states its
+      // state (`data-state`, ResultExportPanel.tsx): the link is waited for while it
+      // says idle or assembling; held, not offered and refused end the wait at once,
+      // and the result (the milestone's) reads as not offered.
+      const stated = () => {
+        const line = byTestId("result-export-empty");
+        const state = line?.getAttribute("data-state") ?? null;
+        const held = line?.getAttribute("data-held") ?? null;
+        return state === null ? "no state" : held === null ? state : `${state} (${held})`;
+      };
+      const ended = (state) => state === "held" || state === "not_offered" || state === "refused";
+      const seen = await waitFor("result export packet", () => byTestId("result-export-link") ? "link"
+        : ended(byTestId("result-export-empty")?.getAttribute("data-state")) ? "ended" : null, 30000).catch(() => null);
+      if (seen !== "link") {
+        timed(seen === "ended" ? `the line stated ${stated()}` : `the wait for the link gave up, the line stating ${stated()}`);
         return { label, available: false, reason: text("result-export-empty") };
       }
     }
