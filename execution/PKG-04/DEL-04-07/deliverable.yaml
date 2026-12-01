@@ -108,7 +108,9 @@ needs:
     the force and the displacement from its ground the support may have, in its published sign
     convention (support on pipe; a positive-reaction support bears against negative motion; a gap
     closing positive bears with a negative reaction), and that a sliding support carries its
-    coefficient times its normal against its slip. The check of them over published facts is
+    coefficient times its normal against its slip, within the capacity fraction its Convergence
+    states (open_pipe_stress_nonlinear_integration::SLIDING_FORCE_CAPACITY_FRACTION, which the gate
+    passes to the check). The check of them over published facts is
     core/reporting/result_export/src/support_law.rs.
   gating: true
 - from: DEL-04-06
