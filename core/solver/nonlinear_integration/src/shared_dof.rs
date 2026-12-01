@@ -28,7 +28,7 @@
 //! u lies strictly inside the piece. The transition ([`next_piece`]) is used only
 //! when the solved piece is not accepted; it chooses which piece is solved next and
 //! never what is accepted. The loop converges only on a pass every group accepts,
-//! so a wrong transition can cost a refusal at the cap and cannot publish a state
+//! so a wrong transition can cost a refusal (as a cycle, or at the walk's bound) and cannot publish a state
 //! the law does not accept (`shared_dof_tests::acceptance_is_the_laws_own_test`).
 //!
 //! # The four path clauses
@@ -55,7 +55,7 @@
 //!
 //! The narrowing was measured again where acceptance, the transition and the
 //! recheck all read the group's one publication ([`write_back`]), with the
-//! fallback after a repeat in place as the product runs it. The one-group riser
+//! walk in place as the product then ran it (begun only at a repeat). The one-group riser
 //! now settles from all 48 starts in both modes without it
 //! (`shared_dof_tests::the_one_group_riser_settles_from_every_start_without_the_narrowing`).
 //! It stays because a pass that moves one group while another group or a support
@@ -130,8 +130,8 @@ pub(crate) mod hooks {
     pub(crate) fn set_drop_remainder(on: bool) {
         DROP_REMAINDER.with(|cell| cell.set(on));
     }
-    /// The fallback after a repeat switched off, to pin what a path clause does in
-    /// the simultaneous phase alone.
+    /// The walk switched off (at both its entries: a whole repeat and the cap's pass), to pin
+    /// what a path clause does in the simultaneous phase alone.
     pub(crate) fn fallback_off() -> bool {
         NO_FALLBACK.with(Cell::get)
     }
@@ -470,8 +470,8 @@ pub(crate) const CASE_TOLERANCE_PART: f64 = 1e-9;
 /// come from separate solves and differ. DEL-04-04 states what was surveyed of that
 /// difference, on one host and one arrangement, and why one hundredth lies far inside
 /// what a friction coefficient is known to.
-/// The one definition: the check, its edge
-/// tests and the family test read it from here.
+/// The one definition: the check and its edge
+/// tests read it from here.
 pub const SLIDING_FORCE_CAPACITY_FRACTION: f64 = 1e-2;
 
 /// The case's force scale (DEL-04-04, Convergence): the largest magnitude among the
@@ -607,7 +607,7 @@ pub(crate) fn locate(law: &Law<'_>, u: f64) -> Piece {
 /// acceptance judged, is below what the supports there can carry) or down: [`release_to_seat`] where a stop lets go,
 /// else the adjacent piece. Free on (a, b): [`no_return`], else the first
 /// breakpoint the solved displacement reached or passed.
-/// `paths` is false inside the fallback after a repeat (DEL-04-04 REQ-015): every
+/// `paths` is false inside the walk, however it began (DEL-04-04 REQ-015): every
 /// path clause is off there, and the group moves one piece, one stop or seat.
 pub(crate) fn next_piece(law: &Law<'_>, piece: Piece, entry: Option<bool>, displacement: f64, remainder: f64, paths: bool) -> (Piece, Option<bool>) {
     #[cfg(test)]
@@ -701,8 +701,8 @@ pub(crate) fn narrowed_entry(entry: Option<bool>, outside_changed: bool) -> Opti
 /// state at a pass (every support's record and every group's piece) equals one seen
 /// in this solve while the senses differ, changing everything at once is
 /// oscillating; for that pass a group that moves moves, and the supports outside every
-/// group keep their states. (A repeat of the whole full state begins the fallback,
-/// where the clauses are off.)
+/// group keep their states. (A repeat of the whole full state begins the walk, as does the
+/// cap's pass where it has not begun by then; inside the walk the clauses are off.)
 pub(crate) fn after_a_repeat_the_group_moves_first(repeated: bool, a_group_moves: bool, outside_changed: bool) -> bool {
     clause_on(Clause::RepeatGroupFirst) && repeated && a_group_moves && outside_changed
 }

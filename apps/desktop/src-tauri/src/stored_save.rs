@@ -45,8 +45,9 @@
 //! - **The save contract, unchanged.** The model document checks, the
 //!   replacement guard (`expected_base` / confirmed revision), SQLite's exact
 //!   lengths, the model-only save (`PROJECT-SAVE-RESULT-TOO-LARGE`, a
-//!   successful save without the result), the withheld-run guard before a
-//!   model-only save drops a stored run, the no-save refusal
+//!   successful save without the result), the stored-run rule
+//!   (`stored_run_guard`) before a model-only save drops a stored run, the
+//!   name of the stored run in the reply, the no-save refusal
 //!   (`PROJECT-SAVE-TOO-LARGE`, rolled back) and the reply are the fresh native
 //!   save's (`native_persistence::stage_save` and `finish_save`, shared).
 //! - **Leases** (no new budget or rule): one running total per command
@@ -123,6 +124,9 @@ struct Request {
     /// Issue 519: a save in place that keeps the stored proposal as stored
     /// ([`crate::keep_stored_proposal`]).
     keep_stored_proposal: bool,
+    /// The stored run the session held for the project, by name
+    /// (`stored_run_guard`), for the model-only save.
+    held_run: Option<crate::stored_run_guard::StoredRunName>,
 }
 
 fn decode(args: &mut command_ingress::Args) -> Result<Request, CommandError<String>> {
@@ -150,6 +154,7 @@ fn decode(args: &mut command_ingress::Args) -> Result<Request, CommandError<Stri
         confirmed_revision,
         expected_base: args.decode("expectedBase")?,
         keep_stored_proposal,
+        held_run: args.decode("heldRun")?,
     })
 }
 
@@ -270,7 +275,7 @@ fn parse(memory: &NativeLeaseMemory<'_>, what: &str, text: &str) -> Result<(Valu
 /// Order: the arguments, the handle's binding, the small fields, the held
 /// texts' parses, the model document checks, then in one write transaction
 /// the replacement guard, the shared stage (exact lengths, the model-only
-/// save or the refusal, the withheld-run guard, the envelope hash and the
+/// save or the refusal, the stored-run rule, the envelope hash and the
 /// texts), the findings of what is stored (the parses end here), the shared
 /// finish (the other texts, the writes, the reply) and the commit; then the
 /// committed basis is recorded for the handle.
@@ -297,7 +302,7 @@ pub(crate) fn run_save(
     let bound = bound_restored(registry, &request).map_err(refusal)?;
     #[cfg(test)]
     tests::command_gate::pass(tests::command_gate::key(registry, "stored_save:bound"));
-    let Request { job_id, create, project_id, project_name, model, editor_intents, proposal, selected_review_target, confirmed_revision, expected_base, keep_stored_proposal, .. } = request;
+    let Request { job_id, create, project_id, project_name, model, editor_intents, proposal, selected_review_target, confirmed_revision, expected_base, keep_stored_proposal, held_run, .. } = request;
     let (project_id, project_name, expected_base) = if create {
         (crate::project_id_from_model(&model), crate::project_name_from_model(&model), None)
     } else {
@@ -345,7 +350,7 @@ pub(crate) fn run_save(
         kept = if keep_stored_proposal { Some(crate::read_kept_proposal(&transaction, &project_id, &memory).map_err(refusal)?) } else { None };
         kept_small = persistence::keeping_small(small, kept.as_ref());
         fields = fields.keeping(kept.as_ref(), &kept_small);
-        let staged = persistence::stage_save(&transaction, &SaveRun::Stored { result: &result, record: &record }, &fields, confirmed_revision.as_deref(), limits, now, &memory, Some(&basis))
+        let staged = persistence::stage_save(&transaction, &SaveRun::Stored { result: &result, record: &record }, &fields, held_run.as_ref(), now, &memory, Some(&basis))
             .map_err(refusal)?;
         // The findings of the project as stored: its values as serde_json reads the stored texts.
         let findings = if staged.saved {

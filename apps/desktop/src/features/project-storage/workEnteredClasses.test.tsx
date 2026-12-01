@@ -484,8 +484,11 @@ describe("1: the prompt shows what is at stake as it stands, and takes a press o
     // The save wrote what the prompt showed: no record of the proposal, which had not arrived.
     if (choice === "save") expect(JSON.stringify(host.saves[0])).not.toContain("embedded_agent");
     // The question answered and the operation ended, the proposal goes through the gate.
-    await act(async () => { await registered; });
-    expect(session.operations.queuedBatches).toHaveLength(1);
+    await act(async () => { expect(await registered).toBe(true); });
+    // The registration resolves once the session's live queue holds the batch; the rendered queue read here follows
+    // at React's next commit, which the gate's timer turn schedules outside this act (guardRules.test.tsx,
+    // RENDERED_FOLLOWS_LIVE). So it is waited for, as exactly this list.
+    await waitFor(() => expect(session.operations.queuedBatches.map((entry) => entry.batch.batch_id)).toEqual(["batch:agent-while-open"]));
   }, 30_000);
 
   it.each(["discard", "save"] as const)("rule 2 (C1): a single change pressed while the prompt is open is held at the sink; the prompt is answered for what it showed (%s), the quit does not go on past it, and the change is queued after", async (choice) => {

@@ -354,8 +354,9 @@ describe("a stored proposal without its members, on the browser preview's store"
     expect(keeping).not.toHaveBeenCalled();
     expect(saving).toHaveBeenCalledTimes(1);
     const envelopeHash = await computeProjectEnvelopeHash({ model: opened.model, editor_intents: [], proposal: opened.proposal, selected_review_target: null, mechanics_result: null, analysis_run: null, model_hash: opened.model_hash });
-    // The request main's session sends for this store: its proposal, the hash over it, the base it opened.
-    expect(saving.mock.calls[0]).toEqual([opened.model, [], opened.proposal, null, null, null, opened.model_hash, envelopeHash, null, opened.project_envelope_hash!.value]);
+    // The request main's session sends for this store: its proposal, the hash over it, the base it opened. Then the
+    // held run (none) and the ingress's options (DEL-02-05 REQ-028: re-sent only while no solve runs), never sent.
+    expect(saving.mock.calls[0]).toEqual([opened.model, [], opened.proposal, null, null, null, opened.model_hash, envelopeHash, null, opened.project_envelope_hash!.value, null, { stillCurrent: expect.any(Function) }]);
     expect((await openLocalProject(model.project.id))!.proposal).toEqual(proposal);
   });
 });

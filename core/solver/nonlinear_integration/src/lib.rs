@@ -990,25 +990,39 @@ struct LoopState {
     /// groups. A loop state belongs to one solve of one case, so the record starts
     /// empty for every case.
     seen: Vec<FullState>,
-    /// DEL-04-04 REQ-015: the fallback after a repeated full state, once begun.
+    /// DEL-04-04 REQ-015: the walk, once begun (at a whole repeat, or at the cap's pass where it
+    /// has not begun by then).
     fallback: Option<Fallback>,
     /// DEL-04-04 REQ-015: the fourth clause has acted at a whole repeat, so the next
     /// whole repeat begins the walk. Carried in the signature (`FullState`).
     clause_acted: bool,
 }
 
-/// DEL-04-04 REQ-015: after a full state is seen again, the iteration changes one
-/// support per pass, the least in model order whose own law the solved pass breaks,
-/// with every path clause off, to the end of the case.
+/// DEL-04-04 REQ-015: from a whole repeat at which the fourth clause does not act, or
+/// from the twelfth pass where the walk has not begun by then, the iteration changes one
+/// support per pass, the least in model order
+/// whose own law the solved pass breaks, with every path clause off, to the end of the
+/// case.
 struct Fallback {
-    /// The pass at which the repeat was seen; it is the fallback's first pass.
+    /// The pass at which the walk began; it is the fallback's first pass.
     entered_at: usize,
-    /// The full states seen since: one seen again is a cycle, since the rule is
-    /// deterministic in the full state.
+    /// What began it: a repeat, or the cap's pass reached with the walk not yet begun.
+    began: FallbackBegan,
+    /// The full states of the walk's passes, its first included: one seen again ends the
+    /// walk as a cycle.
     seen: Vec<FullState>,
 }
 
-/// Passes allowed after the repeat, per nonlinear support of the case: a safety
+/// What began the walk (DEL-04-04 REQ-015); read only by its message.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum FallbackBegan {
+    /// A whole repeat of the full state.
+    Repeat,
+    /// The cap's pass reached with the walk not yet begun: it begins there.
+    Cap,
+}
+
+/// Passes allowed after the walk begins, per nonlinear support of the case: a safety
 /// bound (DEL-04-04 AX-001). The least-index rule's termination is proved without a
 /// count for one-sided stops each alone on its DOF; one-at-a-time moves need passes
 /// of the order of the supports; the measured maximum on the ordinary lines is
@@ -1016,7 +1030,7 @@ struct Fallback {
 pub const FALLBACK_PASSES_PER_SUPPORT: usize = 4;
 
 /// The last pass a solve may take: the cap, and for a model with a group the fallback's
-/// bound beyond it (the fallback begins within the cap). Read by the loop, by the
+/// bound beyond it (the fallback begins at the latest at the cap's pass). Read by the loop, by the
 /// classifiers' non-convergence diagnostic inside the fallback, and by the product's
 /// completion check, so that the three agree.
 fn loop_pass_limit(input: &NonlinearFrameSolveInput) -> usize {
@@ -1037,7 +1051,9 @@ fn the_clause_may_act_first(clause_acted: bool, iteration: usize, cap: usize) ->
     !clause_acted && iteration < cap
 }
 
-/// The one condition on which the fallback begins: a full state seen again.
+/// Whether the walk begins where its entry is reached (at a whole repeat, or at the cap's pass
+/// with the walk not yet begun; each caller passes `true`): always, but under the crate's test
+/// hook that switches the walk off.
 fn enters_fallback(repeated: bool) -> bool {
     #[cfg(test)]
     if shared_dof::hooks::fallback_off() {
@@ -1047,7 +1063,7 @@ fn enters_fallback(repeated: bool) -> bool {
 }
 
 /// Whether the pass `iteration` reaches the fallback's bound: the passes from the
-/// one that saw the repeat (`entered_at`) to this one, counted inclusively, reach
+/// one at which the walk began (`entered_at`) to this one, counted inclusively, reach
 /// `FALLBACK_PASSES_PER_SUPPORT` per nonlinear support.
 fn fallback_bound_reached(entered_at: usize, iteration: usize, supports: usize) -> bool {
     iteration + 1 - entered_at >= FALLBACK_PASSES_PER_SUPPORT * supports
@@ -1060,15 +1076,23 @@ enum FallbackEnd {
     Bound,
 }
 
-fn fallback_end_message(end: FallbackEnd, entered_at: usize, iteration: usize, supports: usize, active_set: &ActiveSetIteration) -> String {
+fn fallback_end_message(end: FallbackEnd, began: FallbackBegan, entered_at: usize, iteration: usize, supports: usize, active_set: &ActiveSetIteration) -> String {
+    let opening = match began {
+        FallbackBegan::Repeat => format!("after a repeated support state at iteration {entered_at}"),
+        FallbackBegan::Cap => format!("after {entered_at} iterations without settling"),
+    };
+    let again = match began {
+        FallbackBegan::Repeat => " again",
+        FallbackBegan::Cap => "",
+    };
     let changed = if active_set.changed_supports.is_empty() { "none".to_string() } else { active_set.changed_supports.join(",") };
     let states = active_set.states.iter().map(|record| format!("{}={}", record.support_id, record.state.as_str())).collect::<Vec<_>>().join(",");
     match end {
         FallbackEnd::Cycle => format!(
-            "solver did not converge: after a repeated support state at iteration {entered_at} it changed one support, or one group of supports that share a degree of freedom, per pass, and at iteration {iteration} a state repeated again, a cycle; from this starting state the iteration cannot end; active-set changed supports: {changed}; active-set states: {states}"
+            "solver did not converge: {opening} it changed one support, or one group of supports that share a degree of freedom, per pass, and at iteration {iteration} a state repeated{again}, a cycle; the iteration does not settle from this starting state; active-set changed supports: {changed}; active-set states: {states}"
         ),
         FallbackEnd::Bound => format!(
-            "solver did not converge: after a repeated support state at iteration {entered_at} it changed one support, or one group of supports that share a degree of freedom, per pass and reached its bound of {} iterations (four per nonlinear support, {supports} supports) at iteration {iteration} without settling; another starting state may settle; active-set changed supports: {changed}; active-set states: {states}",
+            "solver did not converge: {opening} it changed one support, or one group of supports that share a degree of freedom, per pass and reached its bound of {} iterations (four per nonlinear support, {supports} supports) at iteration {iteration} without settling; another starting state may settle; active-set changed supports: {changed}; active-set states: {states}",
             FALLBACK_PASSES_PER_SUPPORT * supports
         ),
     }
@@ -1148,21 +1172,26 @@ fn one_change_per_pass(
 /// One full state of a pass of a solve with groups, the signature of a repeat
 /// (DEL-04-04 REQ-015): every support's record, in id order; each group's piece (by
 /// its bits, so that equality is exact); the sign of each sliding force applied in
-/// the pass; each derived normal's bearing branch (the sign of its source DOF's
+/// the pass; the sign of the slip direction the pass used for each sliding friction
+/// support alone on its DOF (taken from the previous iterate, and not recoverable from the
+/// applied force's sign, which with a derived normal can be the same for both directions,
+/// or zero); each derived normal's bearing branch (the sign of its source DOF's
 /// reaction at the previous iterate; a nonlinear source's branch is its record); and
-/// whether the pass took the strict-gap path. A pass is a function of these, so two
-/// passes with one full state solve and classify alike.
+/// whether the pass took the strict-gap path. Two passes whose full states are equal are a
+/// repeat.
 ///
 /// It has two parts, each read in one place: the STATE part (records and pieces) and
-/// the SENSE part (the sliding signs, the derived-normal branches and the strict-gap
-/// path), and whether the fourth clause has acted at a whole repeat in this solve. A
+/// the SENSE part (the sliding signs, the lone shoes' directions, the derived-normal
+/// branches and the strict-gap path), and whether the fourth clause has acted at a whole repeat in this solve. A
 /// repeat of the whole begins the walk, at once or after the clause's pass
 /// (`the_clause_may_act_first`). A repeat of the state part with the senses differing is
-/// not a repeat of the iteration; there clause 4 acts
+/// not a whole repeat; there clause 4 acts
 /// (`shared_dof::after_a_repeat_the_group_moves_first`). The strict-gap
 /// path is in the sense part because the exact-gap scrutiny's work budget counts down
 /// across passes: when it runs out a pass classifies by the ordinary path, so two
-/// passes alike in everything else are not alike.
+/// passes alike in everything else are not alike. In a model with a group the scrutiny
+/// does not apply (`structural_adapter::scrutinize_gaps` returns before reading the budget),
+/// so the path is never taken there and this member is always false.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct FullState {
     state: StatePart,
@@ -1181,6 +1210,7 @@ struct StatePart {
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct SensePart {
     sliding: Vec<(String, i8)>,
+    directions: Vec<(String, i8)>,
     branches: Vec<(String, i8)>,
     strict_gap: bool,
 }
@@ -1199,6 +1229,7 @@ fn full_state(
     states: &[SupportStateRecord],
     groups: &[shared_dof::Group],
     applied: &[AppliedSlidingFrictionForce],
+    directions: &[(String, i8)],
     previous: Option<&NonlinearFrameIteration>,
     derived_friction_normals: &HashMap<&str, &DerivedFrictionNormalReaction>,
     strict_gap: bool,
@@ -1215,7 +1246,7 @@ fn full_state(
     branches.sort();
     FullState {
         clause_acted: false,
-        senses: SensePart { sliding, branches, strict_gap },
+        senses: SensePart { sliding, directions: directions.to_vec(), branches, strict_gap },
         state: StatePart {
         records: states.iter().map(|record| (record.support_id.clone(), record.state.as_str())).collect(),
         pieces: groups
@@ -1233,7 +1264,8 @@ fn full_state(
 /// RT-A5 S2: when `complete_iteration` finishes the solve.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum IterationExit {
-    /// The loop: on convergence, a blocking classification or the iteration cap.
+    /// The loop: on convergence, a blocking classification, the iteration cap (a model
+    /// without a group) or the walk's end (a cycle or its bound).
     AtConvergenceOrCap,
     /// After this iterate, whatever its outcome: the held-status wrapper
     /// (`solve_held_status_iteration`, `operating-case.md` §7.3) is its only caller.
@@ -1281,7 +1313,9 @@ fn complete_iteration(
         )
     });
     // DEL-04-04 REQ-015: the full state of this pass; one seen before is a repeat.
-    // The fallback begins on the first repeat; inside it, one seen again is a cycle.
+    // The fallback begins at a whole repeat (at the next one where the fourth clause acts
+    // first), or at the cap's pass where it has not begun by then; inside it, one seen
+    // again is a cycle.
     let mut fallback_end = None;
     let mut clause_four = false;
     // A whole repeat at which the fourth clause may act first: the walk's entry waits
@@ -1292,6 +1326,7 @@ fn complete_iteration(
             &state.current_states,
             &state.groups,
             &sliding_solve.applied_forces,
+            &sliding_solve.lone_directions,
             state.iterations.last(),
             ctx.derived_friction_normals,
             matches!(strict_gap, StrictGapEvidence::Qualified(_)),
@@ -1304,8 +1339,15 @@ fn complete_iteration(
             if the_clause_may_act_first(state.clause_acted, iteration_index, ctx.input.convergence.max_iterations) {
                 awaiting_clause = Some(now.clone());
             } else if enters_fallback(true) {
-                state.fallback = Some(Fallback { entered_at: iteration_index, seen: Vec::new() });
+                state.fallback = Some(Fallback { entered_at: iteration_index, began: FallbackBegan::Repeat, seen: Vec::new() });
             }
+        }
+        // Where the walk has not begun by the cap's pass, it begins there (REQ-015): a model
+        // with a group is never stopped at the cap. A whole repeat at the cap's pass began
+        // it above already (no simultaneous pass remains for the clause), so no repeat
+        // awaits the clause here.
+        if state.fallback.is_none() && awaiting_clause.is_none() && iteration_index >= ctx.input.convergence.max_iterations && enters_fallback(true) {
+            state.fallback = Some(Fallback { entered_at: iteration_index, began: FallbackBegan::Cap, seen: Vec::new() });
         }
         if let Some(fallback) = state.fallback.as_mut() {
             if fallback.seen.contains(&now) {
@@ -1385,7 +1427,7 @@ fn complete_iteration(
         if group_step.as_ref().is_some_and(|step| step.clause_four_acted) {
             state.clause_acted = true;
         } else if enters_fallback(true) {
-            state.fallback = Some(Fallback { entered_at: iteration_index, seen: vec![repeat] });
+            state.fallback = Some(Fallback { entered_at: iteration_index, began: FallbackBegan::Repeat, seen: vec![repeat] });
             let (evaluations, _) = evaluate_groups(
                 ctx.input,
                 &state.current_states,
@@ -1422,13 +1464,14 @@ fn complete_iteration(
     // ends the case on a cycle, or at its bound.
     let supports = ctx.input.nonlinear_supports.len();
     let fallback_entered_at = state.fallback.as_ref().map(|fallback| fallback.entered_at);
+    let fallback_began = state.fallback.as_ref().map(|fallback| fallback.began);
     if converged {
         fallback_end = None;
     } else if fallback_end.is_none() && fallback_entered_at.is_some_and(|at| fallback_bound_reached(at, iteration_index, supports)) {
         fallback_end = Some(FallbackEnd::Bound);
     }
-    if let (Some(end), Some(at)) = (fallback_end, fallback_entered_at) {
-        let message = fallback_end_message(end, at, iteration_index, supports, &active_set);
+    if let (Some(end), Some(at), Some(began)) = (fallback_end, fallback_entered_at, fallback_began) {
+        let message = fallback_end_message(end, began, at, iteration_index, supports, &active_set);
         active_set.diagnostics.retain(|diagnostic| diagnostic.code != SolverDiagnosticCode::NonConvergence);
         active_set.diagnostics.push(SolverDiagnostic::new(SolverDiagnosticCode::NonConvergence, DiagnosticSeverity::Failure, DiagnosticSource::SolverIteration, message));
     }
@@ -1465,7 +1508,8 @@ fn complete_iteration(
     };
     state.iterations.push(iteration);
 
-    // The cap ends the simultaneous phase; inside the fallback its own ends apply.
+    // The cap ends the simultaneous phase of a model without a group; a model with one
+    // has begun the walk by the cap's pass, and inside it the walk's own ends apply.
     let capped = state.fallback.is_none() && iteration_index >= ctx.input.convergence.max_iterations;
     if converged || blocked || capped || fallback_end.is_some() || exit == IterationExit::Now {
         let final_iteration = state
@@ -1716,9 +1760,9 @@ struct GroupStep {
 /// narrowing reads whether any support outside the group changed in the pass: one
 /// alone on its DOF, or one in another group (that group's piece moved); clause 4
 /// reads whether one alone on its DOF changed, and may keep their states for this
-/// pass. `paths` is false inside the fallback after a repeat, where every path
+/// pass. `paths` is false inside the walk, however it began, where every path
 /// clause is off; `repeated` is clause 4's trigger, a repeat of the full state's
-/// state part outside the fallback.
+/// state part outside the walk.
 #[allow(clippy::too_many_arguments)]
 fn group_advance(
     ctx: &IterationContext<'_>,
@@ -2437,6 +2481,10 @@ struct SlidingIterationSolve {
     linearized: LinearizedSolve,
     reactions: DenseVector,
     applied_forces: Vec<AppliedSlidingFrictionForce>,
+    /// The sign of the slip direction this pass used for each sliding friction support
+    /// alone on its DOF that formed a force candidate, in id order (DEL-04-04 REQ-015's
+    /// full state).
+    lone_directions: Vec<(String, i8)>,
     friction_evidence: Vec<SlidingFrictionEvidence>,
     derived_normal_branches_admissible: bool,
 }
@@ -2544,6 +2592,13 @@ fn solve_iteration_with_sliding_friction_grouped(
         derived_friction_normals,
         groups,
     )?;
+    let grouped: HashSet<&str> = groups.iter().flat_map(|group| group.members.iter().map(|&member| input.nonlinear_supports[member].support_id.as_str())).collect();
+    let mut lone_directions: Vec<(String, i8)> = candidates
+        .iter()
+        .filter(|candidate| !grouped.contains(candidate.support_id.as_str()))
+        .map(|candidate| (candidate.support_id.clone(), sign_of(candidate.direction)))
+        .collect();
+    lone_directions.sort();
     let group_dofs: HashSet<usize> = groups.iter().map(|group| group.dof).collect();
     // The source force a derived normal is read from: the reported reaction, or
     // at a group's DOF the raw one (`reported_reactions` adds the sliding forces).
@@ -2766,6 +2821,7 @@ fn solve_iteration_with_sliding_friction_grouped(
         linearized,
         reactions,
         applied_forces,
+        lone_directions,
         friction_evidence,
         derived_normal_branches_admissible,
     })

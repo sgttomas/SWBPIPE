@@ -43,6 +43,7 @@ mod result_js_text;
 mod stored_read;
 mod stored_custody;
 mod stored_save;
+mod stored_run_guard;
 #[allow(unsafe_code)]
 mod stored_model_document_export;
 #[cfg(feature = "native-smoke")]
@@ -506,6 +507,11 @@ struct LocalProjectEnvelope {
     /// (`mechanics_result` and `analysis_run` are then null); absent otherwise.
     #[serde(skip_serializing_if = "Option::is_none")]
     stored_result_withheld: Option<StoredResultWithheld>,
+    /// A save's or a create's reply: the name of the run the store holds for
+    /// the project after the write (`stored_run_guard::StoredRunName`), computed
+    /// from the stored texts; absent when it holds none, and on an open.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    stored_run_name: Option<stored_run_guard::StoredRunName>,
 }
 
 /// A project's stored run (its result and analysis-run record) withheld at open
@@ -530,18 +536,6 @@ impl StoredResultWithheld {
             limit_bytes: limit,
         })
     }
-
-    /// The refusal of a save in place that would replace the withheld run with no result.
-    fn save_refusal(&self, project_id: &str) -> String {
-        format!(
-            "{}: Not saved. Project `{}` holds a stored result of {} (its analysis-run record {}), above the desktop's display limit of {}, so it was not opened, and saving the project in place would replace it with no result. The stored result is kept unchanged. Model edits can be kept with File > Save Model Document…; a new solve within the limit replaces the stored result when the project is saved.",
-            self.code,
-            stored_read::shown(project_id),
-            solve_jobs::display_size(self.result_bytes),
-            solve_jobs::display_size(self.analysis_run_bytes),
-            solve_jobs::display_size(self.limit_bytes)
-        )
-    }
 }
 
 /// The `save_local_project` request. Decoded by
@@ -565,6 +559,10 @@ struct SaveLocalProjectRequest {
     /// The stored envelope hash value this session last opened or saved, sent
     /// when the session is that stored project (an ordinary save in place).
     expected_base: Option<String>,
+    /// The stored run this session held for the project, by name
+    /// (`stored_run_guard`): a save of another model with no result replaces
+    /// the stored run only when it names it.
+    held_run: Option<stored_run_guard::StoredRunName>,
 }
 
 impl SaveLocalProjectRequest {
@@ -586,6 +584,7 @@ impl SaveLocalProjectRequest {
             project_envelope_hash: fields.value_or_null("project_envelope_hash"),
             confirmed_revision: fields.optional("confirmed_revision")?,
             expected_base: fields.optional("expected_base")?,
+            held_run: fields.optional("held_run")?,
         })
     }
 }
@@ -1166,6 +1165,8 @@ fn upsert_project(
 /// is held from before the caller's preparation reads through the check and the
 /// write, so two writers (two windows or processes) cannot both pass the check
 /// for the same id: the second waits, then sees the first's row and is refused.
+/// [`guarded_write_project_rows_naming`] with no named run, unmetered (tests).
+#[cfg(test)]
 fn guarded_write_project_rows(
     transaction: &rusqlite::Transaction<'_>,
     confirmed_revision: Option<&str>,
@@ -1181,41 +1182,39 @@ fn guarded_write_project_rows(
     model_hash: &Value,
     project_envelope_hash: &Value,
 ) -> Result<(), String> {
-    refuse_unconfirmed_replacement(transaction, project_id, confirmed_revision, expected_base)?;
-    refuse_dropping_withheld_run(transaction, project_id, confirmed_revision, mechanics_result, solve_jobs::MAX_DISPLAYABLE_RESULT_BYTES)?;
-    write_project_rows(transaction, project_id, project_name, model, editor_intents, proposal, selected_review_target,
-        mechanics_result, analysis_run, model_hash, project_envelope_hash)
+    guarded_write_project_rows_naming(transaction, confirmed_revision, expected_base, None, &stored_read::UnmeteredReadMemory, project_id, project_name, model,
+        editor_intents, proposal, selected_review_target, mechanics_result, analysis_run, model_hash, project_envelope_hash).map(|_| ())
 }
 
-/// A session that opened a project whose stored run was withheld for its size
-/// holds no result for it, so an ordinary save in place would write none over
-/// the stored run. Such a save is refused, keeping the stored run unchanged
-/// (RT-U4); a save carrying a result (a new solve) replaces it as any save
-/// does, and a Replace the user confirmed in the prompt is theirs to make.
-/// Reads only the stored lengths.
-fn refuse_dropping_withheld_run(
+/// The replacement check, the stored-run rule (`stored_run_guard`: the request's
+/// model text is made first, and compared under `memory`; `held_run` is the run
+/// the request names) and the write; then the name of the run the store holds
+/// after the write, from the stored texts (none when it holds none).
+#[allow(clippy::too_many_arguments)]
+fn guarded_write_project_rows_naming(
     transaction: &rusqlite::Transaction<'_>,
-    project_id: &str,
     confirmed_revision: Option<&str>,
+    expected_base: Option<&str>,
+    held_run: Option<&stored_run_guard::StoredRunName>,
+    memory: &dyn stored_read::ReadMemory,
+    project_id: &str,
+    project_name: &str,
+    model: &Value,
+    editor_intents: &Value,
+    proposal: &Value,
+    selected_review_target: &Value,
     mechanics_result: &Value,
-    limit: u64,
-) -> Result<(), String> {
-    if confirmed_revision.is_some() || !mechanics_result.is_null() {
-        return Ok(());
-    }
-    let lengths: Option<(i64, i64)> = transaction
-        .query_row(
-            "SELECT octet_length(mechanics_result_json), octet_length(analysis_run_json) FROM local_projects WHERE project_id = ?1",
-            params![project_id],
-            |row| Ok((row.get(0)?, row.get(1)?)),
-        )
-        .optional()
-        .map_err(|error| error.to_string())?;
-    let length = |value: i64| u64::try_from(value).unwrap_or(0);
-    match lengths.and_then(|(result, run)| StoredResultWithheld::over(length(result), length(run), limit)) {
-        Some(withheld) => Err(withheld.save_refusal(project_id)),
-        None => Ok(()),
-    }
+    analysis_run: &Value,
+    model_hash: &Value,
+    project_envelope_hash: &Value,
+) -> Result<Option<stored_run_guard::StoredRunName>, String> {
+    refuse_unconfirmed_replacement(transaction, project_id, confirmed_revision, expected_base)?;
+    let model_json = serde_json::to_string(model).map_err(|error| error.to_string())?;
+    stored_run_guard::refuse_dropping_stored_run(transaction, project_id, mechanics_result, analysis_run, stored_run_guard::RequestModel::Text { value: model, text: &model_json },
+        held_run, memory)?;
+    write_project_texts_of(transaction, project_id, project_name, &model_json, editor_intents, proposal, selected_review_target,
+        mechanics_result, analysis_run, model_hash, project_envelope_hash)?;
+    stored_run_guard::stored_run_name(transaction, project_id)
 }
 
 fn immediate_transaction(connection: &mut Connection) -> Result<rusqlite::Transaction<'_>, String> {
@@ -1238,6 +1237,25 @@ fn write_project_rows(
     project_envelope_hash: &Value,
 ) -> Result<(), String> {
     let model_json = serde_json::to_string(model).map_err(|error| error.to_string())?;
+    write_project_texts_of(transaction, project_id, project_name, &model_json, editor_intents, proposal, selected_review_target,
+        mechanics_result, analysis_run, model_hash, project_envelope_hash)
+}
+
+/// [`write_project_rows`] with the model's text already made.
+#[allow(clippy::too_many_arguments)]
+fn write_project_texts_of(
+    transaction: &rusqlite::Transaction<'_>,
+    project_id: &str,
+    project_name: &str,
+    model_json: &str,
+    editor_intents: &Value,
+    proposal: &Value,
+    selected_review_target: &Value,
+    mechanics_result: &Value,
+    analysis_run: &Value,
+    model_hash: &Value,
+    project_envelope_hash: &Value,
+) -> Result<(), String> {
     let editor_intents_json =
         serde_json::to_string(editor_intents).map_err(|error| error.to_string())?;
     let proposal_json = serde_json::to_string(proposal).map_err(|error| error.to_string())?;
@@ -1251,7 +1269,7 @@ fn write_project_rows(
     let project_envelope_hash_json =
         serde_json::to_string(project_envelope_hash).map_err(|error| error.to_string())?;
     let texts = ProjectTexts {
-        model_json: &model_json,
+        model_json,
         editor_intents_json: &editor_intents_json,
         proposal_json: &proposal_json,
         selected_review_target_json: &selected_review_target_json,
@@ -3583,15 +3601,30 @@ fn create_local_project(
     invoke: tauri::ipc::Request<'_>,
     registry: tauri::State<'_, SolveJobRegistry>,
 ) -> Result<tauri::ipc::Response, CommandError> {
-    let (mut args, _lease) = command_ingress::admit(&registry, &invoke, "create_local_project", ArgsDecoding::Moved)?;
-    respond(create_local_project_args(&mut args, || app_store_path(&app)))
+    create_local_project_ingress(&registry, invoke.body(), invoke.headers(), || app_store_path(&app))
+}
+
+/// `create_local_project` on a body and headers (testable without Tauri). The
+/// admission comes first: a refusal there (the only typed refusal the window
+/// re-sends) returns before the arguments exist and before `store` is called.
+fn create_local_project_ingress(
+    registry: &SolveJobRegistry,
+    body: &tauri::ipc::InvokeBody,
+    headers: &tauri::http::HeaderMap,
+    store: impl FnOnce() -> Result<PathBuf, String>,
+) -> Result<tauri::ipc::Response, CommandError> {
+    let (mut args, lease) = command_ingress::admit_body(registry, body, headers, "create_local_project", ArgsDecoding::Moved)?;
+    // The stored-run rule's comparison of the stored model runs under the command's own admission.
+    let memory = stored_read::PoolReadMemory::new(registry, &lease);
+    respond(create_local_project_args(&mut args, store, &memory))
 }
 
 /// `{model, editorIntents?, proposal?, selectedReviewTarget?, mechanicsResult?,
-/// analysisRun?, modelHash?, projectEnvelopeHash?, confirmedRevision?}`.
+/// analysisRun?, modelHash?, projectEnvelopeHash?, confirmedRevision?, heldRun?}`.
 fn create_local_project_args(
     args: &mut Args,
     store: impl FnOnce() -> Result<PathBuf, String>,
+    memory: &dyn stored_read::ReadMemory,
 ) -> Result<LocalProjectEnvelope, CommandError> {
     let model = args.value("model")?;
     let editor_intents = args.opt_value("editorIntents");
@@ -3602,9 +3635,10 @@ fn create_local_project_args(
     let model_hash = args.opt_value("modelHash");
     let project_envelope_hash = args.opt_value("projectEnvelopeHash");
     let confirmed_revision = args.decode::<Option<String>>("confirmedRevision")?;
+    let held_run = args.decode::<Option<stored_run_guard::StoredRunName>>("heldRun")?;
     store()
         .and_then(|path| {
-            create_project_in_store(path, model, editor_intents, proposal, selected_review_target, mechanics_result, analysis_run, model_hash, project_envelope_hash, confirmed_revision)
+            create_project_in_store_within(path, model, editor_intents, proposal, selected_review_target, mechanics_result, analysis_run, model_hash, project_envelope_hash, confirmed_revision, held_run.as_ref(), memory)
         })
         .map_err(CommandError::Command)
 }
@@ -3612,6 +3646,7 @@ fn create_local_project_args(
 /// `create_local_project` on a given store: one `BEGIN IMMEDIATE` transaction
 /// from the preparation's reads through the replacement check, the write and
 /// the commit (HELP_HUMAN rulings 2026-10-10). The race tests call this path.
+#[cfg(test)]
 fn create_project_in_store(
     path: PathBuf,
     model: Value,
@@ -3623,6 +3658,26 @@ fn create_project_in_store(
     model_hash: Option<Value>,
     project_envelope_hash: Option<Value>,
     confirmed_revision: Option<String>,
+) -> Result<LocalProjectEnvelope, String> {
+    create_project_in_store_within(path, model, editor_intents, proposal, selected_review_target, mechanics_result, analysis_run, model_hash, project_envelope_hash,
+        confirmed_revision, None, &stored_read::UnmeteredReadMemory)
+}
+
+/// `create_project_in_store` with the run the request names and the command's memory.
+#[allow(clippy::too_many_arguments)]
+fn create_project_in_store_within(
+    path: PathBuf,
+    model: Value,
+    editor_intents: Option<Value>,
+    proposal: Option<Value>,
+    selected_review_target: Option<Value>,
+    mechanics_result: Option<Value>,
+    analysis_run: Option<Value>,
+    model_hash: Option<Value>,
+    project_envelope_hash: Option<Value>,
+    confirmed_revision: Option<String>,
+    held_run: Option<&stored_run_guard::StoredRunName>,
+    memory: &dyn stored_read::ReadMemory,
 ) -> Result<LocalProjectEnvelope, String> {
     let (mut connection, migration) = open_project_store(&path)?;
     // One write transaction from the preparation's reads to the commit.
@@ -3637,10 +3692,12 @@ fn create_project_in_store(
     let model_hash = model_hash.unwrap_or(Value::Null);
     let project_envelope_hash = project_envelope_hash.unwrap_or(Value::Null);
     let document_version = check_model_document_for_persist(&model)?;
-    guarded_write_project_rows(
+    let stored_run_name = guarded_write_project_rows_naming(
         &transaction,
         confirmed_revision.as_deref(),
         None,
+        held_run,
+        memory,
         &project_id,
         &project_name,
         &model,
@@ -3680,6 +3737,7 @@ fn create_project_in_store(
         model_document_version: serde_json::to_value(document_version)
             .map_err(|error| error.to_string())?,
         stored_result_withheld: None,
+        stored_run_name,
     })
 }
 
@@ -3737,6 +3795,7 @@ fn open_project_in_store(
                 model_document_version: serde_json::to_value(status)
                     .map_err(|error| error.to_string())?,
                 stored_result_withheld: record.withheld,
+                stored_run_name: None,
             })
         })
         .transpose()
@@ -3755,10 +3814,21 @@ fn save_local_project(
     invoke: tauri::ipc::Request<'_>,
     registry: tauri::State<'_, SolveJobRegistry>,
 ) -> Result<tauri::ipc::Response, CommandError> {
-    let (mut args, lease) = command_ingress::admit(&registry, &invoke, "save_local_project", ArgsDecoding::Moved)?;
+    save_local_project_ingress(&registry, invoke.body(), invoke.headers(), || app_store_path(&app))
+}
+
+/// `save_local_project` on a body and headers (testable without Tauri), as
+/// [`create_local_project_ingress`]: the admission first, then the store.
+fn save_local_project_ingress(
+    registry: &SolveJobRegistry,
+    body: &tauri::ipc::InvokeBody,
+    headers: &tauri::http::HeaderMap,
+    store: impl FnOnce() -> Result<PathBuf, String>,
+) -> Result<tauri::ipc::Response, CommandError> {
+    let (mut args, lease) = command_ingress::admit_body(registry, body, headers, "save_local_project", ArgsDecoding::Moved)?;
     // Issue 519: a stored proposal the save keeps is read under the command's own admission.
-    let memory = stored_read::PoolReadMemory::new(&registry, &lease);
-    respond(save_local_project_args_within(&mut args, || app_store_path(&app), &memory))
+    let memory = stored_read::PoolReadMemory::new(registry, &lease);
+    respond(save_local_project_args_within(&mut args, store, &memory))
 }
 
 /// `{request}` (snake_case fields, see `SaveLocalProjectRequest`).
@@ -3814,12 +3884,15 @@ fn save_project_in_store_keeping(path: PathBuf, request: SaveLocalProjectRequest
     let model_hash = request.model_hash;
     let mut project_envelope_hash = request.project_envelope_hash;
     let mut kept_count = None;
+    let stored_run_name;
     let document_version = check_model_document_for_persist(&model)?;
     if keep {
         // The checks of `guarded_write_project_rows`, then the stored proposal read in this
         // transaction: the envelope hash is computed over it and its text is left as stored.
         refuse_unconfirmed_replacement(&transaction, &request.project_id, request.confirmed_revision.as_deref(), request.expected_base.as_deref())?;
-        refuse_dropping_withheld_run(&transaction, &request.project_id, request.confirmed_revision.as_deref(), &mechanics_result, solve_jobs::MAX_DISPLAYABLE_RESULT_BYTES)?;
+        let model_json = serde_json::to_string(&model).map_err(|error| error.to_string())?;
+        stored_run_guard::refuse_dropping_stored_run(&transaction, &request.project_id, &mechanics_result, &analysis_run, stored_run_guard::RequestModel::Text { value: &model, text: &model_json },
+            request.held_run.as_ref(), memory)?;
         let kept = read_kept_proposal(&transaction, &request.project_id, memory)?;
         // The canonical writer's key-order scratch over the request's values (the kept value's is reserved with it).
         let scratch = [&model, &editor_intents, &selected_review_target, &mechanics_result, &analysis_run, &model_hash]
@@ -3833,7 +3906,7 @@ fn save_project_in_store_keeping(path: PathBuf, request: SaveLocalProjectRequest
         project_envelope_hash = kept_proposal_envelope_hash(&model, &editor_intents, &kept.value, &selected_review_target, &mechanics_result, &analysis_run, &model_hash);
         drop(hashing);
         let text = |value: &Value| serde_json::to_string(value).map_err(|error| error.to_string());
-        let (model_json, editor_intents_json, selected_review_target_json) = (text(&model)?, text(&editor_intents)?, text(&selected_review_target)?);
+        let (editor_intents_json, selected_review_target_json) = (text(&editor_intents)?, text(&selected_review_target)?);
         let (mechanics_result_json, analysis_run_json, model_hash_json, project_envelope_hash_json) = (text(&mechanics_result)?, text(&analysis_run)?, text(&model_hash)?, text(&project_envelope_hash)?);
         let texts = ProjectTexts {
             model_json: &model_json,
@@ -3846,14 +3919,17 @@ fn save_project_in_store_keeping(path: PathBuf, request: SaveLocalProjectRequest
             project_envelope_hash_json: &project_envelope_hash_json,
         };
         update_project_texts_keeping_proposal(&transaction, &request.project_id, &request.project_name, &texts, now_unix_seconds()?).map_err(|error| error.to_string())?;
+        stored_run_name = stored_run_guard::stored_run_name(&transaction, &request.project_id)?;
         // Only the summary's count reads the kept value; the reply carries no stored proposal.
         kept_count = Some(proposal_count(&kept.value));
         proposal = Value::Null;
     } else {
-        guarded_write_project_rows(
+        stored_run_name = guarded_write_project_rows_naming(
             &transaction,
             request.confirmed_revision.as_deref(),
             request.expected_base.as_deref(),
+            request.held_run.as_ref(),
+            memory,
             &request.project_id,
             &request.project_name,
             &model,
@@ -3898,6 +3974,7 @@ fn save_project_in_store_keeping(path: PathBuf, request: SaveLocalProjectRequest
         model_document_version: serde_json::to_value(document_version)
             .map_err(|error| error.to_string())?,
         stored_result_withheld: None,
+        stored_run_name,
     })
 }
 
@@ -12357,7 +12434,7 @@ mod tests {
             let mut model = load_preview_model().unwrap();
             model["project"]["id"] = json!("project:ingress-create");
             let (mut args, _lease) = admit("create_local_project", json!({"model": model, "confirmedRevision": null}));
-            let created = create_local_project_args(&mut args, || Ok(store.clone())).unwrap();
+            let created = create_local_project_args(&mut args, || Ok(store.clone()), &stored_read::UnmeteredReadMemory).unwrap();
             assert_eq!(created.model["project"]["id"], json!("project:ingress-create"));
             assert_eq!(serde_json::to_value(&created).unwrap()["editor_intents"], json!([]));
 
@@ -12373,7 +12450,7 @@ mod tests {
             let refused = command_error(save_local_project_args(&mut args, || Ok(store.clone())).unwrap_err());
             assert!(refused.starts_with("PROJECT-ID-EXISTS"), "{refused}");
             let (mut args, _lease) = admit("create_local_project", json!({"model": model, "confirmedRevision": 7}));
-            let message = invalid_args(create_local_project_args(&mut args, || Ok(store.clone())).unwrap_err());
+            let message = invalid_args(create_local_project_args(&mut args, || Ok(store.clone()), &stored_read::UnmeteredReadMemory).unwrap_err());
             assert!(message.contains("`confirmedRevision`"), "{message}");
             fs::remove_dir_all(store.parent().unwrap()).unwrap();
         }
@@ -13426,13 +13503,12 @@ mod stored_result_limit_tests {
         ).unwrap()
     }
 
-    /// An ordinary save in place of the session's model with no result, as a
-    /// session that opened a withheld run sends it.
-    fn save_in_place(store: &Path, result: Value, confirmed: Option<String>) -> Result<LocalProjectEnvelope, String> {
-        let model = invented_model();
+    /// An ordinary save in place of `model` with `result`, naming `held` (the
+    /// run the session held), as a session sends it.
+    fn save_in_place(store: &Path, model: &Value, result: Value, held: Option<&stored_run_guard::StoredRunName>) -> Result<LocalProjectEnvelope, String> {
         save_project_in_store(store.to_path_buf(), SaveLocalProjectRequest::from_value(json!({
             "project_id": ID, "project_name": "Invented", "model": model, "mechanics_result": result,
-            "model_hash": computed_model_hash(&model, ID), "expected_base": BASE, "confirmed_revision": confirmed
+            "model_hash": computed_model_hash(model, ID), "expected_base": BASE, "held_run": held
         })).unwrap())
     }
 
@@ -13470,33 +13546,52 @@ mod stored_result_limit_tests {
         assert_eq!(record.withheld.map(|w| (w.result_bytes, w.analysis_run_bytes)), Some((5, RESULT)));
     }
 
+    /// The model of a session that edited the stored one.
+    fn edited_model() -> Value {
+        let mut model = invented_model();
+        model["project"]["name"] = json!("Invented, edited");
+        model
+    }
+
+    /// The stored-run rule (`stored_run_guard`) as a save of `model` with `result` and no named run sees it.
+    fn guard(transaction: &rusqlite::Transaction<'_>, project_id: &str, result: &Value, model: &Value) -> Result<(), String> {
+        stored_run_guard::refuse_dropping_stored_run(transaction, project_id, result, &Value::Null, stored_run_guard::RequestModel::Value(model), None, &stored_read::UnmeteredReadMemory)
+    }
+
+    /// The refusal of a save of another model with no result that names no run
+    /// (`STORED-RUN-NOT-HELD`), word for word, at any size of the stored run.
+    fn not_held_words() -> String {
+        format!("STORED-RUN-NOT-HELD: Not saved. Project `{ID}` holds a stored run that is not the run this session holds, and this save carries no result to put in its place. The stored run is kept unchanged. Model edits can be kept with File > Save Model Document…; a new solve replaces the stored run when the project is saved; to store this model under a new project id, choose File > Save as New Local Project and, in the prompt it opens, \"Save as a new project\".")
+    }
+
+    /// With no result and no named run: the same model is refused
+    /// (STORED-RUN-NOT-REPLACED) and another model as not held
+    /// (STORED-RUN-NOT-HELD); the stored run's size never enters the rule. A
+    /// result passes.
     #[test]
-    fn the_save_guard_refuses_writing_no_result_over_a_withheld_run() {
+    fn the_save_guard_refuses_writing_no_result_over_a_stored_run() {
         let store = scratch_store("stored-limit-guard");
         const RESULT: u64 = 40;
         seed(&store, &text_of(RESULT), &Value::Null);
         let (mut connection, _) = open_project_store(&store).unwrap();
         let transaction = immediate_transaction(&mut connection).unwrap();
-        let guard = |limit, result: &Value, confirmed| refuse_dropping_withheld_run(&transaction, ID, confirmed, result, limit);
-        // At and one byte under the limit the stored run was opened: nothing to refuse.
-        assert_eq!(guard(RESULT, &Value::Null, None), Ok(()));
-        assert_eq!(guard(RESULT + 1, &Value::Null, None), Ok(()));
-        // One byte over: a save carrying no result is refused, naming the sizes.
-        let error = guard(RESULT - 1, &Value::Null, None).unwrap_err();
-        assert!(error.starts_with(&format!(
-            "STORED-RESULT-TOO-LARGE: Not saved. Project `{ID}` holds a stored result of 40 bytes (0 MiB) (its analysis-run record 4 bytes (0 MiB)), above the desktop's display limit of 39 bytes (0 MiB)"
-        )), "{error}");
-        // A save carrying a result (a new solve) and a confirmed Replace proceed.
-        assert_eq!(guard(RESULT - 1, &json!({"run_id": "run:new"}), None), Ok(()));
-        assert_eq!(guard(RESULT - 1, &Value::Null, Some("revision")), Ok(()));
-        // An unstored project has no withheld run.
-        assert_eq!(refuse_dropping_withheld_run(&transaction, "project:absent", None, &Value::Null, 0), Ok(()));
+        let (same, edited) = (invented_model(), edited_model());
+        // Another model with no name is not held.
+        assert_eq!(guard(&transaction, ID, &Value::Null, &edited), Err(not_held_words()));
+        // The same model is refused as the same model's run.
+        let error = guard(&transaction, ID, &Value::Null, &same).unwrap_err();
+        assert!(error.starts_with(&format!("STORED-RUN-NOT-REPLACED: Not saved. Project `{ID}` holds a stored run of this same model")), "{error}");
+        // A save carrying a result (a new solve) proceeds.
+        assert_eq!(guard(&transaction, ID, &json!({"run_id": "run:new"}), &same), Ok(()));
+        // An unstored project has no stored run.
+        assert_eq!(guard(&transaction, "project:absent", &Value::Null, &same), Ok(()));
     }
 
     /// The project's run record (`analysis_run_json`, a v0.3 record with one
     /// result reference and checksum per published row, so it grows with the
-    /// result) is held to the same limit by its own stored length, at open and
-    /// in the save guard, with a result well within it.
+    /// result) is held to the same limit by its own stored length at open, with
+    /// a result well within it; a save of another model that would put nothing
+    /// over it is refused as not held, as at any size, and the row is kept.
     #[test]
     fn a_stored_run_record_above_the_limit_is_withheld_and_kept() {
         let store = scratch_store("stored-limit-record");
@@ -13512,10 +13607,7 @@ mod stored_result_limit_tests {
         assert_eq!((record.mechanics_result, record.analysis_run), (Value::Null, Value::Null));
         assert_eq!(record.withheld, Some(StoredResultWithheld { code: "STORED-RESULT-TOO-LARGE", result_bytes: 5, analysis_run_bytes: RECORD, limit_bytes: RECORD - 1 }));
         let transaction = immediate_transaction(&mut connection).unwrap();
-        assert_eq!(refuse_dropping_withheld_run(&transaction, ID, None, &Value::Null, RECORD + 1), Ok(()));
-        assert_eq!(refuse_dropping_withheld_run(&transaction, ID, None, &Value::Null, RECORD), Ok(()));
-        let error = refuse_dropping_withheld_run(&transaction, ID, None, &Value::Null, RECORD - 1).unwrap_err();
-        assert!(error.contains("(its analysis-run record 40 bytes (0 MiB)), above the desktop's display limit of 39 bytes (0 MiB)"), "{error}");
+        assert_eq!(guard(&transaction, ID, &Value::Null, &edited_model()), Err(not_held_words()));
         drop(transaction);
         drop(connection);
         assert_eq!(stored(&store), before, "the stored row is unchanged");
@@ -13538,13 +13630,16 @@ mod stored_result_limit_tests {
         let sent = serde_json::to_value(&opened).unwrap();
         assert_eq!(sent["stored_result_withheld"], json!({"code": "STORED-RESULT-TOO-LARGE", "result_bytes": 67_108_865u64, "analysis_run_bytes": 4, "limit_bytes": 67_108_864u64}));
         assert!(serde_json::to_string(&opened).unwrap().len() < 1 << 20, "the stored result never crosses IPC");
-        // The save in place that would write no result is refused; the stored row is untouched.
-        let error = save_in_place(&store, Value::Null, None).map(|_| ()).unwrap_err();
-        assert!(error.starts_with("STORED-RESULT-TOO-LARGE: Not saved."), "{error}");
-        assert!(error.contains("67108865 bytes (64 MiB)") && error.contains("67108864 bytes (64 MiB)"), "{error}");
+        // A save in place of an edited model that would write no result and names no run is
+        // refused as not held; of the same model, as the same model's run. The stored row is untouched.
+        let error = save_in_place(&store, &edited_model(), Value::Null, None).map(|_| ()).unwrap_err();
+        assert_eq!(error, not_held_words());
+        assert_eq!(stored(&store), before);
+        let error = save_in_place(&store, &invented_model(), Value::Null, None).map(|_| ()).unwrap_err();
+        assert!(error.starts_with("STORED-RUN-NOT-REPLACED: Not saved."), "{error}");
         assert_eq!(stored(&store), before);
         // A new solve's result replaces it, as any save does.
-        let saved = save_in_place(&store, json!({"run_id": "run:new"}), None).unwrap();
+        let saved = save_in_place(&store, &invented_model(), json!({"run_id": "run:new"}), None).unwrap();
         assert_eq!(saved.mechanics_result, json!({"run_id": "run:new"}));
         assert!(saved.stored_result_withheld.is_none());
 
@@ -13556,7 +13651,17 @@ mod stored_result_limit_tests {
         assert_eq!(serde_json::to_string(&opened.mechanics_result).unwrap().len() as u64, limit);
         assert!(serde_json::to_value(&opened).unwrap().get("stored_result_withheld").is_none());
         drop(opened);
-        save_in_place(&store, Value::Null, None).expect("a run the session opened is its to replace");
+        // A run the session held is its to replace by an edited model that names it; not by
+        // the same model with no result, nor by one that names no run.
+        let before = stored(&store);
+        let (connection, _) = open_project_store(&store).unwrap();
+        let name = stored_run_guard::stored_run_name(&connection, ID).unwrap().unwrap();
+        drop(connection);
+        assert!(save_in_place(&store, &invented_model(), Value::Null, Some(&name)).unwrap_err().starts_with("STORED-RUN-NOT-REPLACED: "));
+        assert!(save_in_place(&store, &edited_model(), Value::Null, None).unwrap_err().starts_with("STORED-RUN-NOT-HELD: "));
+        assert_eq!(stored(&store), before);
+        let saved = save_in_place(&store, &edited_model(), Value::Null, Some(&name)).expect("a run the session held is its to replace");
+        assert!(saved.stored_run_name.is_none(), "the store holds no run after it");
     }
 }
 

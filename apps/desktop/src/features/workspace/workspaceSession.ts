@@ -65,6 +65,7 @@ import {
 import { jsonTextKeepingNegativeZero } from "../../services/jsonText";
 import { lookupNativeRows } from "../../services/nativeResult";
 import { NativeReplyUnreadableError,
+  isStoredRunName,
   nativePersistenceRequest,
   saveNativeLocalProject,
   saveRestoredLocalProject,
@@ -176,7 +177,8 @@ import type {
   ModelHashEvidence,
   ProjectEnvelopeHashEvidence,
   PreviewModel,
-  SolveJobAuditState
+  SolveJobAuditState,
+  StoredRunName
 } from "../../types";
 import { defaultSelection } from "../model-workspace/modelView";
 import { intentKey } from "../operations/OperationApplyPanel";
@@ -331,6 +333,9 @@ async function libraryReferenceWarnings(model: PreviewModel): Promise<string> {
     return ` Library references were not checked: ${String(error)}.`;
   }
 }
+
+/** DEL-02-05 REQ-028: a project save or create while a solve runs is refused before anything is sent. */
+const PROJECT_SAVE_SOLVE_RUNNING = "Not saved: a solve was running. Save the project when it has finished.";
 
 // Diagnostics generations must not repeat across real same-page App remounts.
 let nextUiModelPublicationGeneration = 0;
@@ -1065,6 +1070,17 @@ export function useWorkspaceSession() {
   /** C1 slice 6: the project whose stored run the open left unopened, and why by code: refused (not
    * admitted into native custody) or restored but not read (its handle released). */
   const unopenedStoredRun = useRef<{ projectId: string; code: typeof STORED_RESULT_RESTORE_REFUSED | typeof STORED_RESULT_READ_FAILED } | null>(null);
+  /** DEL-02-05 REQ-028: the stored run this session holds for a project, by name (the SHA-256 of its
+   * stored texts, as the store gives it), with the model revision at which the session held it. Set when
+   * an open's restored run is adopted and when a save or create of this session stored a run; kept
+   * through an edit, an undo, Open State and a solve's start; replaced or cleared at every open that
+   * commits, at a document, autosave or MBF open, at New Blank and when a reply says the store holds no
+   * run. A write sends it only for its own project id and only when the model changed since: a save of
+   * the same model with no result is refused by the store whatever it names. */
+  const heldStoredRun = useRef<{ projectId: string; name: StoredRunName; revision: number } | null>(null);
+  /** The run generation of the solve the session started (the person's Run or the agent's solve); a
+   * solve runs while the solve gate still holds it ([`solveIsRunning`]). */
+  const solveRunGeneration = useRef<number | null>(null);
   /** Issue 519: the open project's stored review proposal that was not admitted, for the project and
    * session generation it was opened in. Only its notice (identifier and member names) is held, never
    * the stored value, and the ref is private to the session: no view, report, export or agent read
@@ -1662,6 +1678,56 @@ export function useWorkspaceSession() {
     throw new Error(`${unopened.code}: Not saved. Project \`${unopened.projectId}\`'s stored run was not opened, and saving the project in place would replace it with no result. The stored run is kept unchanged. Model edits can be kept with File > Save Model Document…; a new solve replaces the stored run when the project is saved.`);
   }
 
+  /** DEL-02-05 REQ-028: the name a write of `requestModel` (at the model revision `revision`) sends: the
+   * stored run this session holds for that project, when the model changed since it was held. */
+  function heldRunFor(requestModel: PreviewModel, revision: number): StoredRunName | null {
+    const held = heldStoredRun.current;
+    return held && held.projectId === requestModel.project.id && held.revision !== revision ? held.name : null;
+  }
+
+  /** What a write's reply says the store now holds for its project: the run this session stored (held
+   * from the request's revision on; the project's refused-run marker then describes nothing stored), or
+   * no run (the name for that project is cleared). */
+  function recordStoredRunOf(reply: WrittenProjectEnvelope, requestModel: PreviewModel, revision: number) {
+    const projectId = reply.summary?.project_id;
+    const name = reply.native ? reply.native.stored_run_name : reply.stored_run_name;
+    if (isStoredRunName(name) && projectId === requestModel.project.id) {
+      heldStoredRun.current = { projectId, name, revision };
+      if (unopenedStoredRun.current?.projectId === projectId) unopenedStoredRun.current = null;
+    } else if (heldStoredRun.current?.projectId === projectId) {
+      heldStoredRun.current = null;
+    }
+  }
+
+  /** Whether a solve this session started still runs, read from the solve gate at the call (never from a
+   * render): its generation is the one the gate holds. A reference inspection's load holds the gate with
+   * a generation of its own and is not a solve. */
+  function solveIsRunning(): boolean {
+    const generation = solveRunGeneration.current;
+    return generation !== null && solveRunGate.current.isCurrent(generation);
+  }
+
+  /** The store's stored-run refusals of a save (DEL-02-05 REQ-028), read at the start of the error's text as the
+   * Replace prompt's routing reads the store's codes. Each is returned by the command from inside its write
+   * transaction, after the base check passed under the store's write lock, and the transaction is rolled back:
+   * nothing was written and the base the write carried is still the stored revision. */
+  const storedRunRefusal = (error: unknown) => /^(?:Error: )?(STORED-RUN-NOT-REPLACED|STORED-RUN-NOT-HELD): /.test(String(error));
+
+  /** Puts back the base that a write retired where the write is known to have written nothing: it was never
+   * sent (`sent` 0), or its first dispatch, which carried that base, came back as one of the store's stored-run
+   * refusals with no reply read, or was retired by the ingress while a solve ran (`IngressRequestRetiredError`:
+   * checked before every send; before its first send nothing was sent, a re-send follows only a headroom refusal,
+   * and each is made before the command calls its store). Only that value, for that project, while the project
+   * session is the same and no base was recorded since. A confirmed Replace is a later dispatch and gets nothing
+   * back; an unverified or unreadable reply, or any other error, leaves the base retired, so the next save asks. */
+  function putBackRetiredBase(projectId: string, base: string | null, generation: number, sent: number, error: unknown | null) {
+    const unsent = sent === 0;
+    const refusedFirst = sent === 1 && error !== null && (storedRunRefusal(error) || error instanceof IngressRequestRetiredError);
+    if (base === null || !(unsent || refusedFirst)) return;
+    if (storedBaseRef.current !== null || generation !== projectSessionGenerationRef.current || currentModel.current?.project.id !== projectId) return;
+    storedBaseRef.current = { projectId, value: base };
+  }
+
   /** C1 slice 5: the native persistence request of a native result and its native record (the job,
    * the inputs the record was built with, the previewed record), or null for any other pair. */
   function nativePersistenceRequestFor(target: SessionResult | null, run: SessionAnalysisRun | null): NativePersistenceRequest | null {
@@ -1888,6 +1954,7 @@ export function useWorkspaceSession() {
     solveGateListener.current = null;
     const runGeneration = solveRunGate.current.tryStart();
     if (runGeneration === null) return { kind: "not_started", message: "Another solve is running; nothing was started." };
+    solveRunGeneration.current = runGeneration;
     const gate = solveGateAllows(runGeneration);
     const gateOutcome = gate instanceof Promise ? await gate : gate;
     reportGate?.(gateOutcome);
@@ -3760,8 +3827,21 @@ export function useWorkspaceSession() {
   ): Promise<StoredProjectWrite> {
     const refusalCode = (error: unknown) => /^(?:Error: )?(PROJECT-ID-EXISTS|PROJECT-BASE-MOVED): /.exec(String(error))?.[1];
     let stale = false;
+    // DEL-02-05 REQ-028: no project write is sent while a solve runs. Checked directly before each dispatch,
+    // in the same turn, so a solve started while the write was prepared or the prompt was open stops it; and
+    // before each of the ingress's re-sends after a headroom refusal (the `write`'s `stillCurrent`), which
+    // retires the request: nothing more is sent, and the headroom refusals before it reached no store.
+    const dispatch = async (confirmedRevision: string | null): Promise<StoredProjectWrite> => {
+      if (solveIsRunning()) return { outcome: "solve-running", error: null };
+      try {
+        return { outcome: "written", envelope: await write(confirmedRevision) };
+      } catch (error) {
+        if (error instanceof IngressRequestRetiredError) return { outcome: "solve-running", error };
+        throw error;
+      }
+    };
     try {
-      return { outcome: "written", envelope: await write(null) };
+      return await dispatch(null);
     } catch (error) {
       const code = refusalCode(error);
       if (!code) throw error;
@@ -3769,7 +3849,7 @@ export function useWorkspaceSession() {
     }
     for (;;) {
       const existing = await findLocalProject(requestModel.project.id);
-      if (!existing) return { outcome: "written", envelope: await write(null) };
+      if (!existing) return await dispatch(null);
       const choice = await new Promise<ReplaceProjectChoice>((resolve) => {
         const release = holdModal();
         // Captured before the workspace turns inert, which drops its focus.
@@ -3800,7 +3880,7 @@ export function useWorkspaceSession() {
       // the project while the prompt was open, the store refuses and the user is
       // asked again about the revision now stored.
       try {
-        return { outcome: "written", envelope: await write(existing.revision) };
+        return await dispatch(existing.revision);
       } catch (error) {
         if (refusalCode(error) !== "PROJECT-BASE-MOVED") throw error;
         stale = true;
@@ -3922,6 +4002,13 @@ export function useWorkspaceSession() {
    * identity is not written under the new one. */
   async function createProject(copy: CopyRequest | null, heldOwner: symbol | null = null) {
     if (!currentModel.current) return;
+    // A project write while a solve runs would store no result (the solve's start cleared it): refused
+    // before anything is sent, in every mode.
+    if (solveIsRunning()) {
+      setProjectMessage(PROJECT_SAVE_SOLVE_RUNNING);
+      setProjectOperation(copy ? "create_as_new_failed" : "create_failed");
+      return;
+    }
     const owner = heldOwner ?? acquireProjectOperation("create");
     if (!owner) return;
     // Issue 519: the status line's publications when this write began, so that a late outcome never
@@ -3957,6 +4044,10 @@ export function useWorkspaceSession() {
     const retainedRun = dropRun ? null : retainedReferencePersistence(requestModel);
     const requestHistoricalRun = dropRun ? null : historicalRun?.designation === "historical_saved_run" ? historicalRun : retainedRun?.history ?? null;
     let pendingObservation: { envelope: LocalProjectEnvelope; ordinal: number } | null = null;
+    // DEL-02-05 REQ-028: the base this write retired where it is dispatched, and how many of its writes were sent,
+    // so that a write known to have written nothing puts that base back (putBackRetiredBase).
+    let retiredBase: string | null = null;
+    let writesSent = 0;
     // Before the write, as a save (saveProject): a selection made while it is prepared does not stop it; a
     // changed model or project session does, and says so.
     const preparedCurrent = () => request === projectRequest.current && sameProjectSession() &&
@@ -4009,18 +4100,24 @@ export function useWorkspaceSession() {
       const envelopeHash = requestHistoricalRun && computedEnvelopeHash?.value === requestHistoricalRun.envelopePayloadHash
         ? requestHistoricalRun.envelopeHash : computedEnvelopeHash;
       if (!preparedCurrent()) return notPrepared();
+      // DEL-02-05 REQ-028: the stored run this session holds for the project, named when the model changed since.
+      const sentRevision = requestRevision;
+      const heldRun = heldRunFor(requestModel, sentRevision);
+      const named = heldRun ? { heldRun } : {};
+      // DEL-02-05 REQ-028: the ingress re-sends a headroom refusal only while no solve runs.
+      const ingress = { stillCurrent: () => !solveIsRunning() };
       // Repair b, as saveProject: a create over the open stored project retires its base where it is dispatched.
-      retireStoredBase(copy ? null : requestModel.project.id);
-      const written = await writeWithReplaceConfirmation("create", requestModel, (confirmedRevision) => restored
+      retiredBase = retireStoredBase(copy ? null : requestModel.project.id);
+      const written = await writeWithReplaceConfirmation("create", requestModel, (confirmedRevision) => (writesSent += 1, restored
         ? saveRestoredLocalProject(restored, restoredEnvelopeBasis(requestHistoricalRun!), {
           mode: "create", model: requestModel, editorIntents: combinedContext, proposal, selectedReviewTarget,
-          modelHash: snapshotModelHash, confirmedRevision, expectedBase: null
-        }).then((reply) => adoptNativeSave(reply, requestModel, combinedContext))
+          modelHash: snapshotModelHash, confirmedRevision, expectedBase: null, ...named
+        }, ingress).then((reply) => adoptNativeSave(reply, requestModel, combinedContext))
         : native
         ? saveNativeLocalProject(native, {
           mode: "create", model: requestModel, editorIntents: combinedContext, proposal, selectedReviewTarget,
-          modelHash: snapshotModelHash, confirmedRevision, expectedBase: null
-        }).then((reply) => adoptNativeSave(reply, requestModel, combinedContext))
+          modelHash: snapshotModelHash, confirmedRevision, expectedBase: null, ...named
+        }, ingress).then((reply) => adoptNativeSave(reply, requestModel, combinedContext))
         : createLocalProject(
           requestModel,
           combinedContext,
@@ -4030,8 +4127,16 @@ export function useWorkspaceSession() {
           snapshotAnalysisRun,
           snapshotModelHash,
           envelopeHash,
-          confirmedRevision
-        ));
+          confirmedRevision,
+          heldRun,
+          ingress
+        )));
+      if (written.outcome === "solve-running") {
+        putBackRetiredBase(requestModel.project.id, retiredBase, generation, writesSent, written.error);
+        setProjectMessage(PROJECT_SAVE_SOLVE_RUNNING);
+        setProjectOperation(copy ? "create_as_new_failed" : "create_failed");
+        return;
+      }
       if (written.outcome === "kept") {
         setProjectMessage(keptStoredProjectMessage(written.existing));
         setProjectOperation("create_kept_stored_project");
@@ -4045,6 +4150,8 @@ export function useWorkspaceSession() {
       const created = written.envelope;
       replied = true;
       if (!created || typeof created !== "object") throw new Error("PROJECT-PERSISTENCE-RESPONSE-INTEGRITY: the store returned no readable reply");
+      // What the store now holds for the project (DEL-02-05 REQ-028), whatever becomes of the reply's verification.
+      recordStoredRunOf(created, requestModel, sentRevision);
       const writeObservation = ++persistedWriteObservation.current;
       if (!sameProjectSession()) return;
       pendingObservation = { envelope: created, ordinal: writeObservation };
@@ -4207,6 +4314,7 @@ export function useWorkspaceSession() {
         setProjectOperation(copy ? "create_as_new_not_adopted" : "create_reply_unverified");
         return;
       }
+      putBackRetiredBase(requestModel.project.id, retiredBase, generation, writesSent, error);
       if (!mayReport()) return;
       setProjectMessage(`Create failed: ${nativeFailureText(error)}`);
       setProjectOperation("create_failed");
@@ -4385,6 +4493,8 @@ export function useWorkspaceSession() {
       advanceProjectSession(created.model.project.id);
       // Issue 519: the blank holds no stored proposal; the open project's notice ends here.
       unadmittedStoredProposal.current = null;
+      // DEL-02-05 REQ-028: nor a stored run.
+      heldStoredRun.current = null;
       recordPersistenceObservation(created, returnedHash, returnedEnvelopeHash, "create", projectSessionGenerationRef.current, ++persistedWriteObservation.current, blankOwnReply, blankModel.project.id);
       // A successful New Blank starts the first-open shell context. Failed or
       // superseded creates never reach this commit boundary or change chrome.
@@ -4528,6 +4638,9 @@ export function useWorkspaceSession() {
       recordStoredBase(opened);
       const openedGeneration = projectSessionGenerationRef.current;
       const openedRevision = uiModelRevisionRef.current;
+      // DEL-02-05 REQ-028: the stored run this open adopts is the one the session holds, by its stored source's name.
+      heldStoredRun.current = restoredRun?.source.kind === "saved_project_run" && restoredRun.source.record_sha256
+        ? { projectId: opened.model.project.id, name: { result_sha256: restoredRun.source.result_sha256, record_sha256: restoredRun.source.record_sha256 }, revision: openedRevision } : null;
       const openedBasisSequence = ++savedBasisSequence.current;
       const observationOwner = { request, generation: openedGeneration, projectId: opened.model.project.id, basisSequence: openedBasisSequence };
       const stillOwnsOpenedObservation = () => ownsOpenPersistenceObservation(observationOwner, {
@@ -4684,8 +4797,9 @@ export function useWorkspaceSession() {
       advanceProjectSession(document.project.id);
       commitModel(document);
       storedBaseRef.current = null;
-      // A document from a file (or an autosave or MBF): no store holds its records.
+      // A document from a file (or an autosave or MBF): no store holds its records, and the session holds no stored run.
       unopenedStoredRun.current = null;
+      heldStoredRun.current = null;
       unadmittedStoredProposal.current = null;
       const generation = projectSessionGenerationRef.current;
       const revision = uiModelRevisionRef.current;
@@ -5107,6 +5221,12 @@ export function useWorkspaceSession() {
    * storage conflict, under the operation the conflicting save already owns (`heldOwner`, C2). */
   async function saveProject(copy: CopyRequest | null, heldOwner: symbol | null = null) {
     if (!currentModel.current) return;
+    // As createProject: refused before anything is sent while a solve runs, in every mode.
+    if (solveIsRunning()) {
+      setProjectMessage(PROJECT_SAVE_SOLVE_RUNNING);
+      setProjectOperation(copy ? "save_as_new_failed" : "save_failed");
+      return;
+    }
     const owner = heldOwner ?? acquireProjectOperation("save");
     if (!owner) return;
     // Issue 519: the status line's publications when this write began, so that a late outcome never
@@ -5142,6 +5262,10 @@ export function useWorkspaceSession() {
     const retainedRun = dropRun ? null : retainedReferencePersistence(requestModel);
     const requestHistoricalRun = dropRun ? null : historicalRun?.designation === "historical_saved_run" ? historicalRun : retainedRun?.history ?? null;
     let pendingObservation: { envelope: LocalProjectEnvelope; ordinal: number } | null = null;
+    // DEL-02-05 REQ-028: the base this write retired where it is dispatched, and how many of its writes were sent,
+    // so that a write known to have written nothing puts that base back (putBackRetiredBase).
+    let retiredBase: string | null = null;
+    let writesSent = 0;
     // Before the write, the save the person chose goes ahead while it would still write the working model of
     // this project session: a selection made while it is prepared (the model's hash takes a moment on a large
     // model) does not stop it. A changed model or project session does, and says so; a save is never dropped
@@ -5213,27 +5337,36 @@ export function useWorkspaceSession() {
         ? requestHistoricalRun.envelopeHash : computedEnvelopeHash;
       if (!preparedCurrent()) return notPrepared();
       // The session's own stored project: a save in place from the revision it last opened or wrote. Retired here,
-      // where the write is dispatched, and recorded again only from this write's verified reply (repair b): every
-      // other ending (a refusal, a failure, an unverified or mismatched reply, a cancelled conflict) leaves no base,
-      // so the next save asks rather than naming a revision this window has not confirmed.
+      // where the write is dispatched, and recorded again from this write's verified reply (repair b), or put back
+      // where the write is known to have written nothing (`putBackRetiredBase`: never sent, or its first dispatch
+      // refused by a stored-run code or retired while a solve runs). Every other ending (another refusal, a
+      // failure, an unverified or mismatched reply, a cancelled conflict) leaves no base, so the next save asks
+      // rather than naming a revision this window has not confirmed.
       const expectedBase = retireStoredBase(copy ? null : requestModel.project.id);
       const keepFor = (confirmedRevision: string | null) => keeping(confirmedRevision) ? { keepStoredProposal: true as const } : {};
-      const written = await writeWithReplaceConfirmation("save", requestModel, (confirmedRevision) => restored
+      // DEL-02-05 REQ-028: the stored run this session holds for the project, named when the model changed since.
+      const sentRevision = requestRevision;
+      const heldRun = heldRunFor(requestModel, sentRevision);
+      const named = heldRun ? { heldRun } : {};
+      // DEL-02-05 REQ-028: the ingress re-sends a headroom refusal only while no solve runs.
+      const ingress = { stillCurrent: () => !solveIsRunning() };
+      retiredBase = expectedBase;
+      const written = await writeWithReplaceConfirmation("save", requestModel, (confirmedRevision) => (writesSent += 1, restored
         ? saveRestoredLocalProject(restored, restoredEnvelopeBasis(requestHistoricalRun!), {
           mode: "save", model: requestModel, editorIntents: combinedContext, proposal, selectedReviewTarget,
-          modelHash: snapshotModelHash, confirmedRevision, expectedBase, ...keepFor(confirmedRevision)
-        }).then((reply) => adoptNativeSave(reply, requestModel, combinedContext))
+          modelHash: snapshotModelHash, confirmedRevision, expectedBase, ...keepFor(confirmedRevision), ...named
+        }, ingress).then((reply) => adoptNativeSave(reply, requestModel, combinedContext))
         : native
         ? saveNativeLocalProject(native, {
           mode: "save", model: requestModel, editorIntents: combinedContext, proposal, selectedReviewTarget,
-          modelHash: snapshotModelHash, confirmedRevision, expectedBase, ...keepFor(confirmedRevision)
-        }).then((reply) => adoptNativeSave(reply, requestModel, combinedContext))
+          modelHash: snapshotModelHash, confirmedRevision, expectedBase, ...keepFor(confirmedRevision), ...named
+        }, ingress).then((reply) => adoptNativeSave(reply, requestModel, combinedContext))
         : keeping(confirmedRevision)
         ? saveLocalProjectKeepingStoredProposal(requestModel, combinedContext, selectedReviewTarget, snapshotResult,
           snapshotAnalysisRun, snapshotModelHash, confirmedRevision, expectedBase, requestHistoricalRun ? {
             basis: { payloadHash: requestHistoricalRun.envelopePayloadHash, envelopeHash: requestHistoricalRun.envelopeHash },
             readHistory: async (storedEnvelope) => { keptBrowserHistory = await buildHistoricalRunContext(storedEnvelope); }
-          } : null)
+          } : null, heldRun, ingress)
         : saveLocalProject(
           requestModel,
           combinedContext,
@@ -5246,8 +5379,16 @@ export function useWorkspaceSession() {
           confirmedRevision,
           // The base this write was dispatched from (retired above). Without one there is no base to check, and
           // the save asks.
-          expectedBase
-        ));
+          expectedBase,
+          heldRun,
+          ingress
+        )));
+      if (written.outcome === "solve-running") {
+        putBackRetiredBase(requestModel.project.id, retiredBase, generation, writesSent, written.error);
+        setProjectMessage(PROJECT_SAVE_SOLVE_RUNNING);
+        setProjectOperation(copy ? "save_as_new_failed" : "save_failed");
+        return;
+      }
       if (written.outcome === "kept") {
         setProjectMessage(keptStoredProjectMessage(written.existing));
         setProjectOperation("save_kept_stored_project");
@@ -5263,6 +5404,8 @@ export function useWorkspaceSession() {
       const saved = written.envelope;
       replied = true;
       if (!saved || typeof saved !== "object") throw new Error("PROJECT-PERSISTENCE-RESPONSE-INTEGRITY: the store returned no readable reply");
+      // What the store now holds for the project (DEL-02-05 REQ-028), whatever becomes of the reply's verification.
+      recordStoredRunOf(saved, requestModel, sentRevision);
       const writeObservation = ++persistedWriteObservation.current;
       if (!sameProjectSession()) return;
       pendingObservation = { envelope: saved, ordinal: writeObservation };
@@ -5492,6 +5635,7 @@ export function useWorkspaceSession() {
         setProjectOperation("save_reply_unverified");
         return;
       }
+      putBackRetiredBase(requestModel.project.id, retiredBase, generation, writesSent, error);
       if (!mayReport()) return;
       setProjectMessage(`Save failed: ${nativeFailureText(error)}`);
       setProjectOperation("save_failed");

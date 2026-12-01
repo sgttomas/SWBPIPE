@@ -533,7 +533,7 @@ fn a_lift_off_friction_cycle_is_refused_by_name_with_no_result() {
 
 /// LIM-019's chord, built as in the cycle witness above, is a model without a group that
 /// repeats; it takes the loop as on main
-/// (DEL-04-04 REQ-015: the walk after a repeat begins only in a model with a group): it is
+/// (DEL-04-04 REQ-015: the walk, at either of its entries, begins only in a model with a group): it is
 /// refused at twelve with today's message, and its whole diagnostics are main's, byte for
 /// byte, in both modes (`fixtures/shared_dof_walk/lone_cycle_diagnostics_main.json`,
 /// captured from main a879e710e8 with this document).

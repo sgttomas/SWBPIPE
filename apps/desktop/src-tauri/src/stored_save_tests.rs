@@ -125,6 +125,7 @@ fn legacy_resave(path: &Path, stored_result: &str, stored_record: &str, opened: 
                 project_envelope_hash: envelope,
                 confirmed_revision: confirmed,
                 expected_base: args["expectedBase"].as_str().map(str::to_string),
+                held_run: None,
             },
         )
     }
@@ -179,6 +180,7 @@ pub(crate) fn resave_matches_legacy(registry: &SolveJobRegistry, path: &Path, op
     let legacy_json = serde_json::to_value(&legacy).unwrap();
     assert_eq!(reply["project_envelope_hash"], legacy_json["project_envelope_hash"], "{id}: the envelope hash stored");
     assert_eq!(reply["model_hash"], legacy_json["model_hash"], "{id}: the historical model hash evidence");
+    assert_eq!(reply["stored_run_name"], legacy_json["stored_run_name"], "{id}: the stored run's name (DEL-02-05 REQ-028)");
     let mut summary = reply["summary"].clone();
     let mut expected = legacy_json["summary"].clone();
     for value in [&mut summary, &mut expected] {
@@ -513,8 +515,11 @@ fn refused_at(registry: &SolveJobRegistry, path: &Path, args: &Value) -> String 
 /// saved; one byte lower (the result and the record each fit, their row does
 /// not) the model-only save, its envelope hash over what was stored and no
 /// findings, the handle still held; below the model-only row nothing is saved
-/// and the transaction rolls back. A model-only save over a stored run
-/// withheld for its size needs the confirmed Replace.
+/// and the transaction rolls back. The model-only save goes through the
+/// stored-run rule (DEL-02-05 REQ-028): over the stored run of the same model it
+/// is refused, confirmed or not and at any size; of an edited model it needs the
+/// run's name, and without it is refused as not held, whatever the stored run's
+/// size.
 #[test]
 fn the_resave_keeps_the_saves_limits_and_guards() {
     let host = ScriptedHost::normal();
@@ -528,17 +533,37 @@ fn the_resave_keeps_the_saves_limits_and_guards() {
     std::fs::copy(&path, &reference).unwrap();
     native_resave(&registry, &reference, &in_place(&opened), &unlimited()).unwrap();
     let row_with = stored_row_record(&reference, "local_projects");
-    let at = |limit: u64, withheld_bytes: u64, args: &Value| {
-        let target = dir.join(format!("at-{limit}-{withheld_bytes}.sqlite"));
+    let at = |limit: u64, args: &Value| {
+        let target = dir.join(format!("at-{limit}.sqlite"));
         std::fs::copy(&path, &target).unwrap();
-        let outcome = native_resave(&registry, &target, args, &SaveLimits { sqlite_length: Some(limit as i32), withheld_bytes });
+        let outcome = native_resave(&registry, &target, args, &SaveLimits { sqlite_length: Some(limit as i32) });
         (target, outcome)
     };
-    let display = crate::solve_jobs::MAX_DISPLAYABLE_RESULT_BYTES;
-    let (target, saved) = at(row_with, display, &in_place(&opened));
+    let (target, saved) = at(row_with, &in_place(&opened));
     assert_eq!(saved.unwrap()["result"]["outcome"], "saved", "SQLite writes the row at its computed size");
     same_rows(&reference, &target, "local_projects", &SKIP_TIMES, "at the row's size");
-    let (target, fallback) = at(row_with - 1, display, &in_place(&opened));
+    // The unchanged model one byte under: its own stored run is kept (the rule), nothing written.
+    let (target, refused) = at(row_with - 1, &in_place(&opened));
+    assert!(refused.unwrap_err().starts_with("STORED-RUN-NOT-REPLACED: Not saved."));
+    assert_eq!(file_digest(&target), file_digest(&path), "the stored run of the same model is kept");
+    // An edited model that names the run its session held: the model-only save.
+    let mut fields = opened_fields(&opened);
+    fields["model"]["project"]["name"] = json!("Invented, edited");
+    let source = &opened["stored_run"]["source"];
+    let held = json!({"result_sha256": source["result_sha256"], "record_sha256": source["record_sha256"]});
+    let edited = |expected_base: Value, confirmed: Value, named: bool| {
+        let mut args = resave_args(&opened, &fields, "save", expected_base, confirmed);
+        if named {
+            args["heldRun"] = held.clone();
+        }
+        args
+    };
+    let edited_reference = dir.join("edited-reference.sqlite");
+    std::fs::copy(&path, &edited_reference).unwrap();
+    native_resave(&registry, &edited_reference, &edited(opened["project_envelope_hash"]["value"].clone(), Value::Null, true), &unlimited()).unwrap();
+    let row_with = stored_row_record(&edited_reference, "local_projects");
+    let in_place_edited = edited(opened["project_envelope_hash"]["value"].clone(), Value::Null, true);
+    let (target, fallback) = at(row_with - 1, &in_place_edited);
     let fallback = fallback.unwrap();
     let result = &fallback["result"];
     assert_eq!(result["outcome"], "not_saved", "{fallback}");
@@ -547,26 +572,30 @@ fn the_resave_keeps_the_saves_limits_and_guards() {
     assert!(result["result_bytes"].as_u64().unwrap() < row_with - 1 && result["record_bytes"].as_u64().unwrap() < row_with - 1, "each fits alone");
     assert!(fallback["restored"]["findings"].is_null() && fallback["restored"]["handle"] == json!(handle), "{fallback}");
     let model_hash = &opened["model_hash"];
-    let fields = opened_fields(&opened);
     let expected = crate::computed_project_envelope_hash(&project_id, &fields["model"], &fields["editorIntents"], &fields["proposal"], &fields["selectedReviewTarget"], &Value::Null, &Value::Null, model_hash);
     assert_eq!(fallback["project_envelope_hash"], expected, "the envelope hash of what was stored");
     assert_eq!(column(&target, "SELECT mechanics_result_json FROM local_projects"), "null");
     assert_eq!(column(&target, "SELECT analysis_run_json FROM local_projects"), "null");
     let row_without = stored_row_record(&target, "local_projects");
-    let (target, refused) = at(row_without - 1, display, &in_place(&opened));
+    let (target, refused) = at(row_without - 1, &in_place_edited);
     let text = refused.unwrap_err();
     assert!(text.starts_with(crate::native_persistence::PROJECT_SAVE_TOO_LARGE) && text.contains("even without the result"), "{text}");
     assert_eq!(file_digest(&target), file_digest(&path), "nothing was saved");
-    // The withheld-run guard: the stored run above a lowered withholding size is kept unless confirmed.
-    let (target, refused) = at(row_with - 1, 100, &in_place(&opened));
-    assert!(refused.unwrap_err().starts_with("STORED-RESULT-TOO-LARGE: Not saved."));
-    assert_eq!(file_digest(&target), file_digest(&path), "the withheld run is kept");
-    let confirmed = resave_args(&opened, &fields, "save", Value::Null, json!(revision(&path, &project_id)));
-    let (_, replaced) = at(row_with - 1, 100, &confirmed);
-    assert_eq!(replaced.unwrap()["result"]["outcome"], "not_saved", "the confirmed Replace saves without the run");
+    // An edited model that names no run is refused as not held, confirmed or not (the stored run's size never
+    // enters the rule); named, the confirmed Replace saves without the run.
+    let revision = json!(revision(&path, &project_id));
+    let not_held = format!("STORED-RUN-NOT-HELD: Not saved. Project `{project_id}` holds a stored run that is not the run this session holds, and this save carries no result to put in its place. The stored run is kept unchanged. Model edits can be kept with File > Save Model Document…; a new solve replaces the stored run when the project is saved; to store this model under a new project id, choose File > Save as New Local Project and, in the prompt it opens, \"Save as a new project\".");
+    for args in [edited(opened["project_envelope_hash"]["value"].clone(), Value::Null, false), edited(Value::Null, revision.clone(), false)] {
+        let (target, refused) = at(row_with - 1, &args);
+        assert_eq!(refused.unwrap_err(), not_held);
+        assert_eq!(file_digest(&target), file_digest(&path), "the stored run is kept");
+    }
+    let (_, replaced) = at(row_with - 1, &edited(Value::Null, revision, true));
+    assert_eq!(replaced.unwrap()["result"]["outcome"], "not_saved", "the named, confirmed Replace saves without the run");
     // The handle is untouched by all of it; a model-only save establishes no basis.
-    // An unchanged re-save keeps the reopen's basis (nothing new); a model-only save establishes none.
-    assert_eq!(registry.restored_basis(&handle).unwrap().envelopes.len(), 1);
+    // An unchanged re-save keeps the reopen's basis (nothing new); a model-only save establishes none; the
+    // edited model's reference re-save (which stored the run) established the one other.
+    assert_eq!(registry.restored_basis(&handle).unwrap().envelopes.len(), 2);
     assert!(registry.dispose_result(&handle).unwrap().released);
     std::fs::remove_dir_all(&dir).unwrap();
     assert_eq!(registry.pool().reserved_total(), 0);
@@ -592,8 +621,8 @@ fn a_run_above_the_lowered_display_limit_is_resaved_without_a_webview_copy() {
     assert_eq!(reply["result"]["outcome"], "saved");
     // The stored form of a store-written run is itself: the exact bytes.
     assert_eq!(stored_texts(&path, case.project_id()), (result, record));
-    // A lowered withholding size does not hold back a save that carries the run.
-    let again = native_resave(&registry, &path, &resave_args(&opened, &opened_fields(&opened), "save", reply["project_envelope_hash"]["value"].clone(), Value::Null), &SaveLimits { sqlite_length: None, withheld_bytes: lowered });
+    // The size of a stored run never holds back a save that carries the run.
+    let again = native_resave(&registry, &path, &resave_args(&opened, &opened_fields(&opened), "save", reply["project_envelope_hash"]["value"].clone(), Value::Null), &SaveLimits { sqlite_length: None });
     assert_eq!(again.unwrap()["result"]["outcome"], "saved");
     registry.dispose_all_results();
     std::fs::remove_dir_all(&dir).unwrap();
@@ -940,4 +969,163 @@ fn a_resave_refuses_a_kept_proposal_above_its_allowance() {
     registry.dispose_all_results();
     std::fs::remove_dir_all(&dir).unwrap();
     assert_eq!(registry.pool().reserved_total(), 0);
+}
+
+/// The stored run's name (`stored_run_guard`): the name a save's reply gives is
+/// the name the guard computes from the store is the name a later restore of
+/// the same row reports as its source, for a fresh save and for a restored
+/// run's re-save.
+#[test]
+fn the_runs_name_in_a_saves_reply_is_the_guards_and_the_restores() {
+    let host = ScriptedHost::normal();
+    let (registry, gate) = gated(&host);
+    let dir = scratch("run-name");
+    let path = dir.join("store.sqlite");
+    let case = persistence_cases().into_iter().next().unwrap();
+    let job = held(&registry, &gate, &case.text, &case.intake, &case.mode, ResultCustody::Native);
+    let created = native_save(&registry, &path, &case.save_args(&job, "create", Value::Null, Value::Null), &unlimited()).unwrap();
+    let guards = |path: &Path| {
+        let (connection, _) = crate::open_project_store(path).unwrap();
+        serde_json::to_value(crate::stored_run_guard::stored_run_name(&connection, case.project_id()).unwrap().unwrap()).unwrap()
+    };
+    let named = created["stored_run_name"].clone();
+    assert!(named["result_sha256"].as_str().is_some_and(|hash| hash.len() == 64), "{created}");
+    assert_eq!(named, guards(&path), "the reply's name is the guard's");
+    registry.dispose_all_results();
+    let opened = native_open(&registry, &path, Some(case.project_id())).unwrap();
+    let source = &opened["stored_run"]["source"];
+    assert_eq!((&source["result_sha256"], &source["record_sha256"]), (&named["result_sha256"], &named["record_sha256"]), "the restore reports the same name");
+    // The restored run's re-save: its reply names what it stored, and so does the next restore.
+    let resaved = native_resave(&registry, &path, &in_place(&opened), &unlimited()).unwrap();
+    assert_eq!(resaved["stored_run_name"], guards(&path));
+    registry.dispose_all_results();
+    let reopened = native_open(&registry, &path, Some(case.project_id())).unwrap();
+    let source = &reopened["stored_run"]["source"];
+    assert_eq!((&source["result_sha256"], &source["record_sha256"]), (&resaved["stored_run_name"]["result_sha256"], &resaved["stored_run_name"]["record_sha256"]));
+    assert!(registry.dispose_result(&reopened["stored_run"]["handle"].as_str().unwrap().to_string()).unwrap().released);
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// The model-only save of a restored run's re-save goes through the
+/// stored-run rule: of an edited model it replaces the stored run only when the
+/// request names it (`heldRun`); with no name it is refused with nothing written.
+#[test]
+fn the_model_only_resave_of_an_edited_model_needs_the_runs_name() {
+    let host = ScriptedHost::normal();
+    let (registry, gate) = gated(&host);
+    let dir = scratch("resave-named");
+    let path = dir.join("store.sqlite");
+    let (case, opened) = reopened(&registry, &gate, &path);
+    let mut fields = opened_fields(&opened);
+    fields["model"]["project"]["name"] = json!("Invented, edited");
+    let args = |held: Value| {
+        let mut args = resave_args(&opened, &fields, "save", opened["project_envelope_hash"]["value"].clone(), Value::Null);
+        args["heldRun"] = held;
+        args
+    };
+    let reference = dir.join("reference.sqlite");
+    std::fs::copy(&path, &reference).unwrap();
+    native_resave(&registry, &reference, &args(Value::Null), &unlimited()).unwrap();
+    let squeezed = SaveLimits { sqlite_length: Some((stored_row_record(&reference, "local_projects") - 1) as i32) };
+    let before = file_digest(&path);
+    let refused = native_resave(&registry, &path, &args(Value::Null), &squeezed).unwrap_err();
+    assert!(refused.starts_with(&format!("STORED-RUN-NOT-HELD: Not saved. Project `{}`", case.project_id())), "{refused}");
+    assert_eq!(file_digest(&path), before, "nothing written");
+    let source = &opened["stored_run"]["source"];
+    let named = json!({"result_sha256": source["result_sha256"], "record_sha256": source["record_sha256"]});
+    let saved = native_resave(&registry, &path, &args(named), &squeezed).unwrap();
+    assert_eq!(saved["result"]["outcome"], "not_saved", "{saved}");
+    assert!(saved.get("stored_run_name").is_none(), "the store holds no run: {saved}");
+    assert_eq!(column(&path, "SELECT mechanics_result_json FROM local_projects"), "null");
+    assert!(registry.dispose_result(&opened["stored_run"]["handle"].as_str().unwrap().to_string()).unwrap().released);
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// A stored run with one run column `null` (a result with no record, and a
+/// record with no result), restored: the name its restore reports (the
+/// SHA-256 of each stored text, `null`'s included) is the store's name, the
+/// window can send it as `held_run`, and an edited model's save that names it
+/// replaces the run.
+#[test]
+fn a_restored_run_with_one_column_null_round_trips_its_name() {
+    let host = ScriptedHost::normal();
+    let (registry, gate) = gated(&host);
+    let dir = scratch("one-column-null");
+    let case = persistence_cases().into_iter().next().unwrap();
+    for column in ["analysis_run_json", "mechanics_result_json"] {
+        let path = dir.join(format!("{column}.sqlite"));
+        let job = held(&registry, &gate, &case.text, &case.intake, &case.mode, ResultCustody::Native);
+        native_save(&registry, &path, &case.save_args(&job, "create", Value::Null, Value::Null), &unlimited()).unwrap();
+        registry.dispose_all_results();
+        Connection::open(&path).unwrap().execute(&format!("UPDATE local_projects SET {column} = 'null'"), []).unwrap();
+        let opened = native_open(&registry, &path, Some(case.project_id())).unwrap();
+        assert_eq!(opened["stored_run"]["state"], "restored", "{column} null: {}", opened["stored_run"]);
+        let source = &opened["stored_run"]["source"];
+        let named = json!({"result_sha256": source["result_sha256"], "record_sha256": source["record_sha256"]});
+        let stored = {
+            let (connection, _) = crate::open_project_store(&path).unwrap();
+            serde_json::to_value(crate::stored_run_guard::stored_run_name(&connection, case.project_id()).unwrap().unwrap()).unwrap()
+        };
+        assert_eq!(named, stored, "{column} null: the restore's name is the store's");
+        let mut model = opened["model"].clone();
+        model["project"]["name"] = json!("Invented, edited");
+        let save = |held: Value| crate::save_project_in_store(path.clone(), crate::SaveLocalProjectRequest::from_value(json!({
+            "project_id": case.project_id(), "project_name": "Invented, edited", "model": model,
+            "model_hash": opened["model_hash"], "project_envelope_hash": opened["project_envelope_hash"],
+            "expected_base": opened["project_envelope_hash"]["value"], "held_run": held
+        })).unwrap());
+        let before = file_digest(&path);
+        assert!(save(Value::Null).map(|_| ()).unwrap_err().starts_with("STORED-RUN-NOT-HELD: "), "{column} null");
+        assert_eq!(file_digest(&path), before);
+        let saved = save(named).unwrap_or_else(|error| panic!("{column} null: the named save: {error}"));
+        assert!(saved.stored_run_name.is_none(), "{column} null: the store holds no run");
+        registry.dispose_all_results();
+    }
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// A restored run with one member `null`, re-saved by Replace over a complete
+/// run another writer stored since: the re-save would put `null` where the
+/// store holds a result (or a record), so the stored-run rule judges it like
+/// any save. Of the same model it is refused (STORED-RUN-NOT-REPLACED), of an
+/// edited model that names no run likewise (STORED-RUN-NOT-HELD), the store's
+/// file unchanged; re-saved over its own row (a stored `null` replaced by
+/// `null`) it is written.
+#[test]
+fn a_partial_restored_run_never_puts_null_over_another_writers_run() {
+    let host = ScriptedHost::normal();
+    let (registry, gate) = gated(&host);
+    let dir = scratch("partial-resave");
+    let case = persistence_cases().into_iter().next().unwrap();
+    for column in ["mechanics_result_json", "analysis_run_json"] {
+        let path = dir.join(format!("{column}.sqlite"));
+        let job = held(&registry, &gate, &case.text, &case.intake, &case.mode, ResultCustody::Native);
+        native_save(&registry, &path, &case.save_args(&job, "create", Value::Null, Value::Null), &unlimited()).unwrap();
+        registry.dispose_all_results();
+        Connection::open(&path).unwrap().execute(&format!("UPDATE local_projects SET {column} = 'null'"), []).unwrap();
+        let opened = native_open(&registry, &path, Some(case.project_id())).unwrap();
+        assert_eq!(opened["stored_run"]["state"], "restored", "{column} null");
+        // Over its own row: the stored `null` is replaced by `null`, the other member by its own text.
+        let own = dir.join(format!("{column}-own.sqlite"));
+        std::fs::copy(&path, &own).unwrap();
+        native_resave(&registry, &own, &in_place(&opened), &unlimited()).unwrap_or_else(|error| panic!("{column} null over its own row: {error}"));
+        // Another writer stores a complete run for the project.
+        {
+            let (mut connection, _) = crate::open_project_store(&path).unwrap();
+            crate::upsert_project(&mut connection, case.project_id(), "Another writer", &opened["model"], &json!([]), &Value::Null, &Value::Null,
+                &json!({"run_id": "run:another-writer"}), &json!({"analysis_run": {"run_id": "run:another-writer"}}), &opened["model_hash"], &json!({"value": "sha256:another-writer"})).unwrap();
+        }
+        let before = file_digest(&path);
+        let confirmed = json!(revision(&path, case.project_id()));
+        let refused = native_resave(&registry, &path, &resave_args(&opened, &opened_fields(&opened), "save", Value::Null, confirmed.clone()), &unlimited()).unwrap_err();
+        assert!(refused.starts_with("STORED-RUN-NOT-REPLACED: Not saved."), "{column} null, same model: {refused}");
+        let mut edited = opened_fields(&opened);
+        edited["model"]["project"]["name"] = json!("Invented, edited");
+        let refused = native_resave(&registry, &path, &resave_args(&opened, &edited, "save", Value::Null, confirmed), &unlimited()).unwrap_err();
+        assert!(refused.starts_with("STORED-RUN-NOT-HELD: Not saved."), "{column} null, edited model: {refused}");
+        assert_eq!(file_digest(&path), before, "{column} null: the other writer's run is kept");
+        assert_eq!(stored_texts(&path, case.project_id()), (r#"{"run_id":"run:another-writer"}"#.to_string(), r#"{"analysis_run":{"run_id":"run:another-writer"}}"#.to_string()));
+        registry.dispose_all_results();
+    }
+    std::fs::remove_dir_all(&dir).unwrap();
 }

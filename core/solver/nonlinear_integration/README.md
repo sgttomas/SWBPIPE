@@ -20,7 +20,7 @@ Current slice:
   interactive by default, dense scrutiny when explicitly selected;
 - reconstructs full displacement and reaction vectors;
 - feeds trial support facts into `evaluate_active_set_iteration`;
-- stops when the active set converges or the explicit iteration cap is reached;
+- stops when the active set converges or the explicit iteration cap is reached, or, where nonlinear supports share a degree of freedom, when the walk past it settles, cycles or reaches its bound;
 - guarantees every non-converged exit carries a visible `NonConvergence`
   failure diagnostic, including the zero-residual capped exit where a
   sliding-seeded first iterate defers convergence at `max_iterations == 1`

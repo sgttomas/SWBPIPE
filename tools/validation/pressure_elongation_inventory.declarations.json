@@ -2052,7 +2052,10 @@
     "fixtures/model_operations/condition_set_contract_corpus.json",
     "core/product_physics/tests/fixtures/shared_dof_reviews/lone_shoe_beside_stiff_stub_exact.json",
     "core/product_physics/tests/fixtures/shared_dof_reviews/small_shoe_beside_open_gap_exact.json",
-    "core/product_physics/tests/fixtures/shared_dof_reviews/two_open_gaps_exact.json"
+    "core/product_physics/tests/fixtures/shared_dof_reviews/two_open_gaps_exact.json",
+    "core/product_physics/tests/fixtures/shared_dof_walk/lone_shoe_direction_lever_exact.json",
+    "core/product_physics/tests/fixtures/shared_dof_walk/tie_beside_the_cap_chain_exact.json",
+    "core/product_physics/tests/fixtures/shared_dof_walk/two_groups_and_a_lone_shoe_exact.json"
    ]
   },
   {
