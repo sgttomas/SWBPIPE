@@ -137,7 +137,7 @@ export type IngressOptions = { stillCurrent?: () => boolean };
 export async function invokeWithIngress<T>(
   command: NativeIngressCommand,
   args: Record<string, unknown>,
-  options: IngressOptions = {}
+  options: { stillCurrent?: () => boolean } = {}
 ): Promise<T> {
   const body = new TextEncoder().encode(JSON.stringify(args));
   const deadline = performance.now() + HEADROOM_RESEND_WINDOW_MS;
