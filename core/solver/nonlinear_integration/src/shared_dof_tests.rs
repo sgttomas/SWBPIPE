@@ -540,43 +540,67 @@ fn the_cycle_message_names_what_began_the_walk() {
     );
 }
 
-/// The applied sliding sign is in the full state for a friction support alone on its
-/// degree of freedom as for one in a group: two passes alike in every record, piece,
-/// branch and flag, and differing only in one such sign, are not a repeat, so the
-/// walk's cycle check, which compares full states, tells them apart (DEL-04-04 REQ-015).
+/// The applied sliding force's sign is in the full state for a friction support alone on its
+/// degree of freedom as for one in a group: two passes alike in every record, piece, branch and
+/// flag, and differing only in one such sign, are not a repeat (DEL-04-04 REQ-015). The sign is
+/// what the pass applied, not the slip direction a lone shoe's pass used: with a derived normal
+/// both directions can give one sign, so the direction is carried apart
+/// (`a_lone_shoes_direction_tells_two_passes_apart`).
 #[test]
 fn a_sliding_sign_alone_on_its_dof_or_in_a_group_tells_two_passes_apart() {
     let states = vec![SupportStateRecord::new("g+", A), SupportStateRecord::new("g-", I), SupportStateRecord::new("f", Sl), SupportStateRecord::new("z", Sl)];
     let groups = vec![shared_dof::Group { dof: UY, members: vec![0, 1, 2], piece: shared_dof::Piece::Held(0.001), start: shared_dof::Piece::Held(0.001), entry: None }];
     let applied = |grouped: f64, lone: f64| vec![AppliedSlidingFrictionForce { support_id: "f".into(), global_dof: UY, force: grouped }, AppliedSlidingFrictionForce { support_id: "z".into(), global_dof: UZ, force: lone }];
     let none = HashMap::new();
-    let base = full_state(&states, &groups, &applied(-30.0, -20.0), None, &none, false);
-    let lone = full_state(&states, &groups, &applied(-30.0, 20.0), None, &none, false);
-    let grouped = full_state(&states, &groups, &applied(30.0, -20.0), None, &none, false);
+    let base = full_state(&states, &groups, &applied(-30.0, -20.0), &[], None, &none, false);
+    let lone = full_state(&states, &groups, &applied(-30.0, 20.0), &[], None, &none, false);
+    let grouped = full_state(&states, &groups, &applied(30.0, -20.0), &[], None, &none, false);
     assert_eq!(lone.state, base.state, "the records and pieces are alike");
     assert_eq!(grouped.state, base.state, "the records and pieces are alike");
     assert_ne!(lone, base, "a lone shoe's sliding sign alone tells two passes apart");
     assert_ne!(grouped, base, "a grouped shoe's sliding sign alone tells two passes apart");
 }
 
+/// The slip direction a lone sliding shoe's pass used is in the full state (DEL-04-04 REQ-015):
+/// two passes alike in everything else the full state carries, the applied force's sign included,
+/// and differing only in that direction, are not a repeat; nor are two that apply no force (a
+/// force of zero carries no sign). With a normal derived from another support, a pass sliding one
+/// way and a pass sliding the other can apply forces of one sign
+/// (`shared_dof_walk::two_passes_alike_but_for_a_lone_shoes_direction_are_not_a_cycle`).
+#[test]
+fn a_lone_shoes_direction_tells_two_passes_apart() {
+    let states = vec![SupportStateRecord::new("g+", A), SupportStateRecord::new("g-", I), SupportStateRecord::new("z", Sl)];
+    let groups = vec![shared_dof::Group { dof: UY, members: vec![0, 1], piece: shared_dof::Piece::Held(0.001), start: shared_dof::Piece::Held(0.001), entry: None }];
+    let applied = vec![AppliedSlidingFrictionForce { support_id: "z".into(), global_dof: UZ, force: -20.0 }];
+    let none = HashMap::new();
+    for force in [applied.as_slice(), &[]] {
+        let up = full_state(&states, &groups, force, &[("z".into(), 1)], None, &none, false);
+        let down = full_state(&states, &groups, force, &[("z".into(), -1)], None, &none, false);
+        assert_eq!(up.state, down.state, "the records and pieces are alike");
+        assert_eq!((&up.senses.sliding, &up.senses.branches, up.senses.strict_gap, up.clause_acted), (&down.senses.sliding, &down.senses.branches, down.senses.strict_gap, down.clause_acted), "the sliding signs, branches, strict-gap path and clause flag are alike");
+        assert_ne!(up, down, "a lone shoe's direction alone tells two passes apart (applied forces {force:?})");
+    }
+}
+
 /// Each bit of the signature is its own: two passes differing only in the strict-gap
-/// path, only in whether the clause has acted, only in a sliding force's sign, or only
-/// in a derived normal's branch, are not a repeat. Their state parts are equal, which is
-/// where the fourth clause acts.
+/// path, only in whether the clause has acted, only in a sliding force's sign, only in a
+/// lone shoe's direction, or only in a derived normal's branch, are not a repeat. Their state
+/// parts are equal, which is where the fourth clause acts.
 #[test]
 fn every_bit_of_the_signature_tells_two_passes_apart() {
     let states = vec![SupportStateRecord::new("g+", A), SupportStateRecord::new("g-", I), SupportStateRecord::new("f", Sl)];
     let groups = vec![shared_dof::Group { dof: UY, members: vec![0, 1, 2], piece: shared_dof::Piece::Held(0.001), start: shared_dof::Piece::Held(0.001), entry: None }];
     let slide = |force: f64| vec![AppliedSlidingFrictionForce { support_id: "f".into(), global_dof: UY, force }];
     let none = HashMap::new();
-    let base = full_state(&states, &groups, &slide(-30.0), None, &none, false);
+    let base = full_state(&states, &groups, &slide(-30.0), &[], None, &none, false);
     let variants = [
-        ("the strict-gap path", full_state(&states, &groups, &slide(-30.0), None, &none, true)),
+        ("the strict-gap path", full_state(&states, &groups, &slide(-30.0), &[], None, &none, true)),
         ("the clause has acted", FullState { clause_acted: true, ..base.clone() }),
-        ("a sliding sign", full_state(&states, &groups, &slide(30.0), None, &none, false)),
+        ("a sliding sign", full_state(&states, &groups, &slide(30.0), &[], None, &none, false)),
+        ("a lone shoe's direction", full_state(&states, &groups, &slide(-30.0), &[("z".into(), 1)], None, &none, false)),
         ("a derived normal's branch", FullState { senses: SensePart { branches: vec![("f".into(), -1)], ..base.senses.clone() }, ..base.clone() }),
     ];
-    assert_eq!(base, full_state(&states, &groups, &slide(-12.5), None, &none, false), "a sign, not a magnitude, is in the signature");
+    assert_eq!(base, full_state(&states, &groups, &slide(-12.5), &[], None, &none, false), "a sign, not a magnitude, is in the signature");
     for (what, other) in variants {
         assert_ne!(other, base, "two passes differing only in {what} are not a repeat");
         assert_eq!(other.state, base.state, "{what}: the state part repeats, where the fourth clause acts");

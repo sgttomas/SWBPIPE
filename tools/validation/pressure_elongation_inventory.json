@@ -28,11 +28,11 @@
    ".json",
    ".jsonl"
   ],
-  "files": 580,
+  "files": 581,
   "claimed_by": {
    "group": 147,
    "in_code": 71,
-   "exemption": 362
+   "exemption": 363
   }
  },
  "counts": {
@@ -12537,6 +12537,7 @@
     "core/product_physics/tests/fixtures/shared_dof_reviews/lone_shoe_beside_stiff_stub_exact.json",
     "core/product_physics/tests/fixtures/shared_dof_reviews/small_shoe_beside_open_gap_exact.json",
     "core/product_physics/tests/fixtures/shared_dof_reviews/two_open_gaps_exact.json",
+    "core/product_physics/tests/fixtures/shared_dof_walk/lone_shoe_direction_lever_exact.json",
     "core/product_physics/tests/fixtures/shared_dof_walk/two_groups_and_a_lone_shoe_exact.json"
    ],
    "files": [
@@ -12548,6 +12549,7 @@
     "core/product_physics/tests/fixtures/shared_dof_reviews/lone_shoe_beside_stiff_stub_exact.json",
     "core/product_physics/tests/fixtures/shared_dof_reviews/small_shoe_beside_open_gap_exact.json",
     "core/product_physics/tests/fixtures/shared_dof_reviews/two_open_gaps_exact.json",
+    "core/product_physics/tests/fixtures/shared_dof_walk/lone_shoe_direction_lever_exact.json",
     "core/product_physics/tests/fixtures/shared_dof_walk/two_groups_and_a_lone_shoe_exact.json",
     "core/product_physics/tests/fixtures/silent_zero/load_state_prestressed_connector_unlisted.request.json",
     "core/product_physics/tests/fixtures/silent_zero/stress_free_connector_empty.request.json",

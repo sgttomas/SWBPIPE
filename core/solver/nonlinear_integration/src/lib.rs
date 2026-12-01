@@ -1007,8 +1007,8 @@ struct Fallback {
     entered_at: usize,
     /// What began it: a repeat, or the cap's pass reached with the walk not yet begun.
     began: FallbackBegan,
-    /// The full states seen since: one seen again is a cycle, since the rule is
-    /// deterministic in the full state.
+    /// The full states of the walk's passes, its first included: one seen again ends the
+    /// walk as a cycle.
     seen: Vec<FullState>,
 }
 
@@ -1169,17 +1169,20 @@ fn one_change_per_pass(
 /// One full state of a pass of a solve with groups, the signature of a repeat
 /// (DEL-04-04 REQ-015): every support's record, in id order; each group's piece (by
 /// its bits, so that equality is exact); the sign of each sliding force applied in
-/// the pass; each derived normal's bearing branch (the sign of its source DOF's
+/// the pass; the sign of the slip direction the pass used for each sliding friction
+/// support alone on its DOF (taken from the previous iterate, and not recoverable from the
+/// applied force's sign, which with a derived normal can be the same for both directions,
+/// or zero); each derived normal's bearing branch (the sign of its source DOF's
 /// reaction at the previous iterate; a nonlinear source's branch is its record); and
-/// whether the pass took the strict-gap path. A pass is a function of these, so two
-/// passes with one full state solve and classify alike.
+/// whether the pass took the strict-gap path. Two passes whose full states are equal are a
+/// repeat.
 ///
 /// It has two parts, each read in one place: the STATE part (records and pieces) and
-/// the SENSE part (the sliding signs, the derived-normal branches and the strict-gap
-/// path), and whether the fourth clause has acted at a whole repeat in this solve. A
+/// the SENSE part (the sliding signs, the lone shoes' directions, the derived-normal
+/// branches and the strict-gap path), and whether the fourth clause has acted at a whole repeat in this solve. A
 /// repeat of the whole begins the walk, at once or after the clause's pass
 /// (`the_clause_may_act_first`). A repeat of the state part with the senses differing is
-/// not a repeat of the iteration; there clause 4 acts
+/// not a whole repeat; there clause 4 acts
 /// (`shared_dof::after_a_repeat_the_group_moves_first`). The strict-gap
 /// path is in the sense part because the exact-gap scrutiny's work budget counts down
 /// across passes: when it runs out a pass classifies by the ordinary path, so two
@@ -1202,6 +1205,7 @@ struct StatePart {
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct SensePart {
     sliding: Vec<(String, i8)>,
+    directions: Vec<(String, i8)>,
     branches: Vec<(String, i8)>,
     strict_gap: bool,
 }
@@ -1220,6 +1224,7 @@ fn full_state(
     states: &[SupportStateRecord],
     groups: &[shared_dof::Group],
     applied: &[AppliedSlidingFrictionForce],
+    directions: &[(String, i8)],
     previous: Option<&NonlinearFrameIteration>,
     derived_friction_normals: &HashMap<&str, &DerivedFrictionNormalReaction>,
     strict_gap: bool,
@@ -1236,7 +1241,7 @@ fn full_state(
     branches.sort();
     FullState {
         clause_acted: false,
-        senses: SensePart { sliding, branches, strict_gap },
+        senses: SensePart { sliding, directions: directions.to_vec(), branches, strict_gap },
         state: StatePart {
         records: states.iter().map(|record| (record.support_id.clone(), record.state.as_str())).collect(),
         pieces: groups
@@ -1315,6 +1320,7 @@ fn complete_iteration(
             &state.current_states,
             &state.groups,
             &sliding_solve.applied_forces,
+            &sliding_solve.lone_directions,
             state.iterations.last(),
             ctx.derived_friction_normals,
             matches!(strict_gap, StrictGapEvidence::Qualified(_)),
@@ -2469,6 +2475,10 @@ struct SlidingIterationSolve {
     linearized: LinearizedSolve,
     reactions: DenseVector,
     applied_forces: Vec<AppliedSlidingFrictionForce>,
+    /// The sign of the slip direction this pass used for each sliding friction support
+    /// alone on its DOF that formed a force candidate, in id order (DEL-04-04 REQ-015's
+    /// full state).
+    lone_directions: Vec<(String, i8)>,
     friction_evidence: Vec<SlidingFrictionEvidence>,
     derived_normal_branches_admissible: bool,
 }
@@ -2576,6 +2586,13 @@ fn solve_iteration_with_sliding_friction_grouped(
         derived_friction_normals,
         groups,
     )?;
+    let grouped: HashSet<&str> = groups.iter().flat_map(|group| group.members.iter().map(|&member| input.nonlinear_supports[member].support_id.as_str())).collect();
+    let mut lone_directions: Vec<(String, i8)> = candidates
+        .iter()
+        .filter(|candidate| !grouped.contains(candidate.support_id.as_str()))
+        .map(|candidate| (candidate.support_id.clone(), sign_of(candidate.direction)))
+        .collect();
+    lone_directions.sort();
     let group_dofs: HashSet<usize> = groups.iter().map(|group| group.dof).collect();
     // The source force a derived normal is read from: the reported reaction, or
     // at a group's DOF the raw one (`reported_reactions` adds the sliding forces).
@@ -2798,6 +2815,7 @@ fn solve_iteration_with_sliding_friction_grouped(
         linearized,
         reactions,
         applied_forces,
+        lone_directions,
         friction_evidence,
         derived_normal_branches_admissible,
     })

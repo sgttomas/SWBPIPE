@@ -286,3 +286,121 @@ fn with_no_whole_repeat_by_twelve_the_walk_begins_there_and_settles_two_groups_a
         }
     }
 }
+
+/// The published state of a support named without the `support:` prefix.
+fn bare_state(envelope: &Value, id: &str) -> String {
+    let rows: Vec<&Value> = envelope["results"].as_array().unwrap().iter()
+        .filter(|r| r["kind"] == "nonlinear_support_active_set_state_code" && r["entity_ref"] == id && r["basis_ref"]["ref_id"] == CASE).collect();
+    assert_eq!(rows.len(), 1, "state {id}");
+    rows[0]["metadata"]["basis"].as_str().unwrap().split("final_state=").nth(1).unwrap().split(';').next().unwrap().to_string()
+}
+
+/// A support's published reaction component (`Fx`, `Fz`, ...).
+fn component(envelope: &Value, id: &str, comp: &str) -> f64 {
+    let rows: Vec<&Value> = envelope["results"].as_array().unwrap().iter()
+        .filter(|r| r["kind"] == "support_reaction_component_v2" && r["entity_ref"] == id && r["metadata"]["component"] == comp && r["basis_ref"]["ref_id"] == CASE).collect();
+    assert_eq!(rows.len(), 1, "{id} {comp}");
+    rows[0]["value"].as_f64().unwrap()
+}
+
+/// Two walk passes alike in everything the compared state carried before the slip direction of a
+/// lone shoe was added to it, and differing in that direction, are not a cycle (DEL-04-04 REQ-015).
+///
+/// The model (`fixtures/shared_dof_walk/lone_shoe_direction_lever_{pf,exact}.json`): an L-shaped
+/// lever of 0.1683 m x 0.00711 m pipe (E 200 GPa, G 76.92 GPa), from an anchor at the origin 0.4 m
+/// along +X to n1, held on UZ by a vertical support, then up +Z to n2 (2 m), n3 (3 m), n4 (3.5 m) and
+/// n5 (4 m). At n2 a friction shoe on UX, mu 0.8, takes its normal from n1's vertical support and is
+/// alone on its DOF; at n3 two 50 mm gaps on UY closing either way (a group), a 60 mm and a 20 mm gap
+/// on UX closing negative; at n4 a 10 mm gap on UX closing negative; at n5 a 0.2 mm gap on UX closing
+/// positive. Loads: 150 kN along +X and 25 kN along -Z at n2, 500 N along +Y at n3. Beside it the
+/// reader's 13-gap cap chain. Found by a seeded search over 3,000 variants of an independent
+/// reader's lever (2 changed their outcome; 20 had two walk passes alike but for the direction).
+///
+/// At 082f92124a, before the direction was in the compared state, this model was refused on both
+/// routes and in both modes, with `NONLINEAR_SUPPORT_NONCONVERGENCE` beside `SOLVER_SYSTEM_BLOCKED`:
+/// "solver did not converge: after 12 iterations without settling it changed one support, or one
+/// group of supports that share a degree of freedom, per pass, and at iteration 14 a state repeated,
+/// a cycle; the iteration does not settle from this starting state; active-set changed supports:
+/// sup_gx_pos; active-set states: cg01=active,cg02=active,cg03=inactive,cg04=inactive,cg05=inactive,
+/// cg06=inactive,cg07=inactive,cg08=inactive,cg09=inactive,cg10=inactive,cg11=inactive,cg12=inactive,
+/// cg13=inactive,sup_a_G=inactive,sup_gneg_y=inactive,sup_gpos_y=inactive,sup_gx_big=inactive,
+/// sup_gx_pos=active,sup_gx_small=inactive,sup_shoe=sliding". Its passes 12 and 14 had equal
+/// records, pieces, sliding sign (-1) and branch (+1), but the shoe slid with direction -1 at pass 12
+/// (the normal's source reacting -230,000 N, outside its branch) and +1 at pass 14 (+164,286 N,
+/// within it), and pass 14 would have changed another support. This test cannot run that compared
+/// state; the head's replies are kept for the reviewers.
+///
+/// Now the walk goes on and settles at pass 17, on both routes and in both modes. Its state by
+/// statics (the pressure-free sparse solve's numbers): the shoe slides along +X (+11.4575 mm) and
+/// carries -mu N = -0.8 x 135,053.72 = -108,042.97 N, N being n1's vertical reaction; the 0.2 mm gap
+/// at n5 holds at its clearance, bearing -13,641.60 N; every other gap is open with nothing, short
+/// of its clearance in its closing sense (n3 +8.74 mm on UX against 60 and 20 mm closing negative,
+/// +2.92 mm on UY against 50 mm either way; n4 +4.83 mm against 10 mm closing negative). The lever
+/// is in balance: along X, 150,000 N in, out through the anchor (-28,315.43 N), the shoe and the
+/// n5 gap; along Z, -25,000 N in, the vertical support +135,053.72 N and the anchor -110,053.72 N.
+#[test]
+fn two_passes_alike_but_for_a_lone_shoes_direction_are_not_a_cycle() {
+    let fixtures = [
+        ("pressure-free", include_str!("fixtures/shared_dof_walk/lone_shoe_direction_lever_pf.json")),
+        ("exact", include_str!("fixtures/shared_dof_walk/lone_shoe_direction_lever_exact.json")),
+    ];
+    for (route, text) in fixtures {
+        let doc: Value = serde_json::from_str(text).unwrap();
+        for mode in MODES {
+            let at = format!("{route} {mode:?}");
+            let env = solve(&doc, mode);
+            assert_eq!(env["status"]["mechanics"], "MECHANICS_SOLVED", "{at}: {}", env["diagnostics"]);
+            assert_eq!(passes(&env), 17.0, "{at}: the walk begins at pass 12 and settles at pass 17");
+            assert_eq!(bare_state(&env, "sup_shoe"), "sliding", "{at}");
+            assert_eq!(bare_state(&env, "sup_gx_pos"), "active", "{at}");
+            let force = |id: &str| row(&env, "nonlinear_support_final_reaction", id);
+            let u = |id: &str| row(&env, "nonlinear_support_final_displacement", id);
+            let normal = row(&env, "nonlinear_support_friction_normal_reaction_derived", "sup_shoe");
+            close(normal, component(&env, "sup_norm", "Fz"), &format!("{at}: the shoe's normal is n1's vertical reaction"));
+            assert!(u("sup_shoe") > 0.0, "{at}: the shoe slips along +X: {}", u("sup_shoe"));
+            close(force("sup_shoe"), -0.8 * normal, &format!("{at}: the shoe slides at mu N against its slip"));
+            close(u("sup_gx_pos"), 0.2, &format!("{at}: the n5 gap at its clearance"));
+            assert!(force("sup_gx_pos") < 0.0, "{at}: the n5 gap bears against +X: {}", force("sup_gx_pos"));
+            for (id, clearance_mm, closes_positive) in [("sup_gx_big", 60.0, false), ("sup_a_G", 20.0, false), ("sup_gx_small", 10.0, false), ("sup_gpos_y", 50.0, true), ("sup_gneg_y", 50.0, false)] {
+                assert_eq!(bare_state(&env, id), "inactive", "{at}: {id}");
+                assert!(force(id).abs() <= 1e-9 * 150_000.0, "{at}: {id} open carries nothing: {}", force(id));
+                let toward = if closes_positive { u(id) } else { -u(id) };
+                assert!(toward < clearance_mm, "{at}: {id} short of its clearance: {}", u(id));
+            }
+            for k in 1..=13 {
+                assert_eq!(bare_state(&env, &format!("cg{k:02}")), "inactive", "{at}: cg{k:02}");
+            }
+            let along_x = 150_000.0 + component(&env, "sup_anc", "Fx") + force("sup_shoe") + force("sup_gx_pos");
+            assert!(along_x.abs() <= 1e-6 * 150_000.0, "{at}: the lever in balance along X: {along_x}");
+            let along_z = -25_000.0 + component(&env, "sup_anc", "Fz") + component(&env, "sup_norm", "Fz");
+            assert!(along_z.abs() <= 1e-6 * 150_000.0, "{at}: the lever in balance along Z: {along_z}");
+        }
+    }
+}
+
+/// An independent reader's lever (round 1 of PR #672; `fixtures/shared_dof_walk/readers_lever_pf.json`):
+/// the lever above with its shoe at mu 0.3, the normal's support 0.2 m from the anchor, gaps of 30,
+/// 5 and 0.1 mm on UX and no 20 mm gap or cap chain, under 100 kN along +X and 100 kN along -Z at n2
+/// and 500 N along +Y at n3. The walk begins at a repeat at pass 7. Passes 8 and 11 have equal
+/// records, pieces, sliding sign and branch, but the shoe's direction is -1 at pass 8 and +1 at pass
+/// 11; pass 11 settles, so the outcome was the same before the direction was compared. Settled at
+/// pass 11 in both modes: the shoe sliding along +X (+6.97 mm) at -0.3 x 244,610.25 = -73,383.07 N,
+/// the 0.1 mm gap at n5 holding, every other gap open.
+#[test]
+fn an_independent_readers_lever_settles_at_the_pass_its_old_compared_state_repeats() {
+    let doc: Value = serde_json::from_str(include_str!("fixtures/shared_dof_walk/readers_lever_pf.json")).unwrap();
+    for mode in MODES {
+        let at = format!("{mode:?}");
+        let env = solve(&doc, mode);
+        assert_eq!(env["status"]["mechanics"], "MECHANICS_SOLVED", "{at}: {}", env["diagnostics"]);
+        assert_eq!(passes(&env), 11.0, "{at}");
+        for (id, expected) in [("sup_shoe", "sliding"), ("sup_gx_pos", "active"), ("sup_gx_big", "inactive"), ("sup_gx_small", "inactive"), ("sup_gpos_y", "inactive"), ("sup_gneg_y", "inactive")] {
+            assert_eq!(bare_state(&env, id), expected, "{at}: {id}");
+        }
+        let normal = row(&env, "nonlinear_support_friction_normal_reaction_derived", "sup_shoe");
+        close(normal, component(&env, "sup_norm", "Fz"), &format!("{at}: the shoe's normal is n1's vertical reaction"));
+        assert!(row(&env, "nonlinear_support_final_displacement", "sup_shoe") > 0.0, "{at}: the shoe slips along +X");
+        close(row(&env, "nonlinear_support_final_reaction", "sup_shoe"), -0.3 * normal, &format!("{at}: the shoe slides at mu N against its slip"));
+        close(row(&env, "nonlinear_support_final_displacement", "sup_gx_pos"), 0.1, &format!("{at}: the n5 gap at its clearance"));
+    }
+}

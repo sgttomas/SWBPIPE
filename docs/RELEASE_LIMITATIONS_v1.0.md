@@ -823,7 +823,7 @@ A new refusal is listed in the same PR that makes it standing. A previously unli
   - A result solved before PR #646 keeps the rows it was published with, which at a shared degree of freedom were wrong: solve it again.
 - **Why:** the confirmation of a support's state is formed for a support alone on its degree of freedom. Where supports hold one position together, statics alone does not divide the load between them.
 - **Instead:** none in v1.0 for the confirmation. Where shares are not determined, read each holder's range on its row or in the warning. For a moved ground, LIM-053.
-- **Status:** narrowed by PR #646, which repaired the loads published at a shared degree of freedom, and by PR #672, which begins the walk at the twelfth pass where it has not begun by then; what is stated here remains. Declared acceptable for v1.0 by Agent 0.
+- **Status:** narrowed by PR #646, which repaired the loads published at a shared degree of freedom, and by PR #672, which begins the walk at the twelfth pass where it has not begun by then and adds to the state compared for a repeat the slip direction of each sliding friction support alone on its degree of freedom; what is stated here remains. Declared acceptable for v1.0 by Agent 0.
 
 ### LIM-049 — Friction acts on each degree of freedom separately, so friction on two axes of one rest has a square capacity
 
