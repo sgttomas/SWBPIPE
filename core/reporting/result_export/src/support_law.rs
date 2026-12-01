@@ -110,7 +110,9 @@
 //!   ([`Law::GroupInfeasible`]). A member's set follows its state: `{0}`
 //!   released; `[0, ∞)·sigma` an active one-way or lift-off support;
 //!   `(−∞, 0]·sigma` a closed gap; `[−muN, muN]` sticking; `{−sign(delta)·muN}`
-//!   sliding (`[−muN, muN]` at zero slip), and `(−∞, ∞)` for friction whose
+//!   sliding, widened by `phi·muN` on each side where the normal is derived (the
+//!   same term its own law admits; Tolerance), and `[−muN, muN]` at zero slip;
+//!   `(−∞, ∞)` for friction whose
 //!   normal is not published (a held-status solve publishes no derived normal);
 //!   `(−∞, ∞)` a support a held-status report names, unless it is published
 //!   inactive. Where every share is
@@ -169,14 +171,15 @@
 //! publishes the per-row bound.
 //!
 //! A sliding support's force against its capacity takes the same form: the larger
-//! of `tolF` and a term in the capacity, where `phi` is the case's
+//! of `tolF` and a term in the capacity, `phi·muN`, where `phi` is the case's
 //! [`Case::capacity_fraction`] (DEL-04-04, Convergence, states the number and its
-//! reason). For an entered normal on a free row the term is the smaller of that
-//! row's `B` and `phi·muN` ([`entered_capacity_tolerance`]): a published sliding
-//! force that far from its capacity is not the friction law's answer to anyone who
-//! will use the row. Off a free row an entered normal's term is `tolF` alone. Never
-//! below `tolF`, so a frictionless slider keeps `tolF`. For a derived normal the
-//! term is, for now, the column's (`B` on a free row).
+//! reason). For a derived normal the term is `phi·muN` itself
+//! ([`derived_capacity_tolerance`]); no row bound enters it. For an entered normal on
+//! a free row the term is the smaller of that row's `B` and `phi·muN`
+//! ([`entered_capacity_tolerance`]): a published sliding force that far from its
+//! capacity is not the friction law's answer to anyone who will use the row. Off a
+//! free row an entered normal's term is `tolF` alone. Never below `tolF`, so a
+//! frictionless slider keeps `tolF`.
 //!
 //! **Where `phi` lives.** This module declares no such number. `phi` is
 //! `open_pipe_stress_nonlinear_integration::SLIDING_FORCE_CAPACITY_FRACTION`, the
@@ -675,6 +678,13 @@ pub fn entered_capacity_tolerance(scale: &Scale, dof: Dof, total_of_free_row: bo
         (true, Some(bound)) => case.max(bound.min(fraction * capacity.abs())),
         _ => case,
     }
+}
+
+/// The tolerance of a derived normal's sliding force against its capacity (module
+/// docs, "Tolerance"): the larger of the case tolerance and `fraction` of the
+/// capacity ([`Case::capacity_fraction`]); no row bound enters it.
+pub fn derived_capacity_tolerance(scale: &Scale, dof: Dof, capacity: f64, fraction: f64) -> f64 {
+    tolerance(scale, Fact::Force, dof, false, None).max(fraction * capacity.abs())
 }
 
 /// One nonlinear support's facts in one case (module docs, "Facts per support"),
@@ -1497,12 +1507,12 @@ pub fn check<'a>(case: &Case<'a>) -> Vec<Finding<'a>> {
                             push(Law::SlidingWithoutSlip, Quantity::Slip, j.delta, Bound::Value(0.0), 0.0, motion_unit(s.dof));
                         }
                         if let Some(f) = j.force {
-                            // An entered normal's capacity is a model value: a free row's bound
-                            // is added only up to phi of it. A derived normal's keeps the
-                            // column's tolerance (its form is decided for after the repair).
+                            // phi of the capacity (module docs, "Tolerance"): an entered
+                            // normal's free row adds its bound only up to it; a derived
+                            // normal's force is held to it with no row bound.
                             let tc = match normal {
                                 Normal::Entered(_) => entered_capacity_tolerance(&scale, s.dof, free_row_total(Fact::Force, j.state, j.bound.is_some(), false), j.bound, capacity, case.capacity_fraction),
-                                Normal::Linear { .. } | Normal::Bearing(_) => tf,
+                                Normal::Linear { .. } | Normal::Bearing(_) => derived_capacity_tolerance(&scale, s.dof, capacity, case.capacity_fraction),
                             };
                             if !((f.abs() - capacity).abs() <= tc) {
                                 push(Law::SlidingNotAtCapacity, Quantity::Force, f, Bound::Value(capacity), tc, force_unit(s.dof));
@@ -1573,7 +1583,7 @@ pub fn check<'a>(case: &Case<'a>) -> Vec<Finding<'a>> {
         }
         let (mut lo, mut hi) = (0.0_f64, 0.0_f64);
         for m in &members {
-            let (a, b) = admissible_set(m);
+            let (a, b) = admissible_set(m, case.capacity_fraction);
             lo += a;
             hi += b;
         }
@@ -1591,8 +1601,8 @@ pub fn check<'a>(case: &Case<'a>) -> Vec<Finding<'a>> {
 }
 
 /// A member's admissible force set in its published state (module docs, the
-/// group law).
-fn admissible_set(m: &Judged<'_, '_>) -> (f64, f64) {
+/// group law); `fraction` is [`Case::capacity_fraction`].
+fn admissible_set(m: &Judged<'_, '_>, fraction: f64) -> (f64, f64) {
     const INF: f64 = f64::INFINITY;
     if m.state == State::Inactive {
         return (0.0, 0.0);
@@ -1609,7 +1619,7 @@ fn admissible_set(m: &Judged<'_, '_>) -> (f64, f64) {
             Sense::Positive => (-INF, 0.0),
             Sense::Negative => (0.0, INF),
         },
-        (Kind::Friction { coefficient: Read::One(coefficient), .. }, State::Sticking | State::Sliding) => {
+        (Kind::Friction { coefficient: Read::One(coefficient), normal: published_normal }, State::Sticking | State::Sliding) => {
             // Only a held-status solve has no normal here: it bounds nothing.
             let Some(normal) = m.normal else {
                 return (-INF, INF);
@@ -1617,7 +1627,13 @@ fn admissible_set(m: &Judged<'_, '_>) -> (f64, f64) {
             let capacity = capacity(coefficient, normal);
             if m.state == State::Sliding && m.delta != 0.0 {
                 let force = -capacity.copysign(m.delta);
-                (force, force)
+                // A derived normal's sliding force is the law's within phi of its
+                // capacity (module docs, "Tolerance"); an entered one's is the point.
+                let widen = match published_normal {
+                    Normal::Entered(_) => 0.0,
+                    Normal::Linear { .. } | Normal::Bearing(_) => fraction * capacity.abs(),
+                };
+                (force - widen, force + widen)
             } else {
                 (-capacity, capacity)
             }
