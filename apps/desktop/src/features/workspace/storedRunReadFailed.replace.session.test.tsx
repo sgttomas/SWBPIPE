@@ -17,7 +17,7 @@ const invokeMock = vi.hoisted(() => vi.fn());
 vi.mock("@tauri-apps/api/core", async () => ({ invoke: (await import("../../test/nativeIngress")).ingressDecodingInvoke(invokeMock, { nativeReopen: "actual" }) }));
 import { isNativeJobLive } from "../../services/nativeResult";
 import { resetSessionResultCustodyForTests } from "../../services/previewService";
-import { storedRunGuardSession } from "../../test/storedRunGuardSession";
+import { REFUSED_OPEN, storedRunGuardSession } from "../../test/storedRunGuardSession";
 
 type Json = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -65,10 +65,8 @@ it("after a failed read: no name is held, Save is refused by the window, and Sav
 
   // (b) Save Local Project in place: refused by the window, nothing sent to the store.
   await h.save();
-  // The window's refusal, under the save's "Save failed: " (the save's catch puts the error as it is; it is not
-  // this change's to word).
-  expect(h.state().project.projectMessage).toMatch(/^Save failed: /);
-  expect(h.state().project.projectMessage).toContain(`STORED-RESULT-READ-FAILED: Not saved. Project \`${id}\`'s stored run was not opened, and saving the project in place would replace it with no result. The stored run is kept unchanged.`);
+  // The window's refusal, in the save's line, in the product's plain form (no thrown object's class name).
+  expect(h.state().project.projectMessage).toBe(`Save failed: STORED-RESULT-READ-FAILED: Not saved. Project \`${id}\`'s stored run was not opened, and saving the project in place would replace it with no result. The stored run is kept unchanged. Model edits can be kept with File > Save Model Document…; a new solve replaces the stored run when the project is saved.`);
   expect(h.writes).toEqual([]);
 
   // (c) Save as New Local Project under the stored id, then Replace: the store answers as its rule does for a
@@ -107,7 +105,45 @@ it("after a failed read: no name is held, Save is refused by the window, and Sav
   // And a save in place after the edit is still refused by the window, with nothing sent.
   const writes = h.writes.length;
   await h.save();
-  expect(h.state().project.projectMessage).toMatch(/^Save failed: /);
-  expect(h.state().project.projectMessage).toContain("STORED-RESULT-READ-FAILED: Not saved.");
+  expect(h.state().project.projectMessage).toMatch(/^Save failed: STORED-RESULT-READ-FAILED: Not saved\. /);
   expect(h.writes).toHaveLength(writes);
+}, 90_000);
+
+/** The Replace of Save as New Local Project under the stored id (the store asks first), its last write. */
+async function replaceAsNew(h: Awaited<ReturnType<typeof storedRunGuardSession>>) {
+  const id = h.model.project.id;
+  h.store.find = (projectId) => projectId === id
+    ? { project_id: id, project_name: "Invented stored", storage_mode: "sqlite_local", created_at_unix: 1, updated_at_unix: 2, revision: "invented-revision" } : null;
+  h.store.refuse = (write) => write.projectId === id && write.confirmed === null ? `PROJECT-ID-EXISTS: project \`${id}\` is already stored; replacing it needs the user's confirmation.` : "STORED-RUN-NOT-HELD: invented";
+  let creating!: Promise<void>;
+  act(() => { creating = h.state().project.handleCreateProject(); });
+  await waitFor(() => expect(h.state().project.replaceProjectPrompt).not.toBeNull());
+  await act(async () => { h.state().project.replaceProjectPrompt!.choose("replace"); await creating; });
+  const last = h.writes.at(-1)!;
+  expect(last).toMatchObject({ command: "create_local_project", confirmed: "invented-revision" });
+  return last;
+}
+
+it("a refused restore takes no name: after an edit, Save as New then Replace names no run", async () => {
+  const h = await storedRunGuardSession(invokeMock);
+  await h.open(REFUSED_OPEN.stored_run);
+  expect(h.state().project.storedRunNotOpened).toBe(true);
+  await h.edit();
+  expect((await replaceAsNew(h)).held).toBeNull();
+}, 90_000);
+
+it("an open that finds nothing leaves the name as it was: after an edit, the run this session saved is still named", async () => {
+  const h = await storedRunGuardSession(invokeMock);
+  await h.solve();
+  await h.save();
+  const saved = h.writes.at(-1)!;
+  expect(saved).toMatchObject({ command: "native:save", result: true });
+  h.native.opened = null;
+  await act(async () => { await h.state().project.handleOpenProject(h.model.project.id); });
+  expect(h.state().project.projectMessage).toBe(`No local project snapshot found for ${h.model.project.id}.`);
+  await h.edit();
+  await h.save();
+  const named = h.writes.at(-1)!;
+  expect(named).toMatchObject({ command: "save_local_project", result: false });
+  expect(named.held).not.toBeNull();
 }, 90_000);

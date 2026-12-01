@@ -636,8 +636,8 @@ export function useWorkspaceSession() {
   }
   /** Repair e: a write in place whose reply named another model or project, or could not be read. The store may
    * hold it: the write's sentence says its reply could not be verified, never that it failed or was not saved. */
-  const replyUnverified = (kind: "save" | "create", reason: string) =>
-    `The ${kind}'s reply could not be verified: ${reasonText(reason)}. The store may hold this write; the next save asks before anything is replaced.`;
+  const replyUnverified = (kind: "save" | "create", reason: string | null) =>
+    `The ${kind}'s reply could not be verified${reason ? `: ${reasonText(reason)}` : ""}. The store may hold this write; the next save asks before anything is replaced.`;
   /** A reason inside a sentence: without the transport's "Error: " and without its own closing period. */
   const reasonText = (reason: string) => reason.replace(/^Error: /, "").replace(/\.$/, "");
   /** Agent 0 (PR 644, after the bounded reading): a dispatched write whose reply verified (whole, naming this project and
@@ -4310,13 +4310,15 @@ export function useWorkspaceSession() {
       // After the write was dispatched, its reply could not be read or verified: the store may hold it (C).
       if (afterDispatch(replied, error) && !recorded) {
         if (!mayReport()) return;
-        setProjectMessage(copy ? copyNotAdoptedMessage(copy.renamed.project.name, copy.renamed.project.id, "unconfirmed") : replyUnverified("create", nativeFailureText(error)));
+        setProjectMessage(copy ? copyNotAdoptedMessage(copy.renamed.project.name, copy.renamed.project.id, "unconfirmed") : replyUnverified("create", plainFailureText(error)));
         setProjectOperation(copy ? "create_as_new_not_adopted" : "create_reply_unverified");
         return;
       }
       putBackRetiredBase(requestModel.project.id, retiredBase, generation, writesSent, error);
       if (!mayReport()) return;
-      setProjectMessage(`Create failed: ${nativeFailureText(error)}`);
+      // The failure in the product's plain form, as the open says it (DEL-02-05 REQ-011): no thrown object's class name.
+      const failure = plainFailureText(error);
+      setProjectMessage(failure ? `Create failed: ${failure}` : "Create failed.");
       setProjectOperation("create_failed");
     } finally {
       if (!heldOwner) releaseProjectOperation(owner);
@@ -4639,7 +4641,8 @@ export function useWorkspaceSession() {
       const openedGeneration = projectSessionGenerationRef.current;
       const openedRevision = uiModelRevisionRef.current;
       // DEL-02-05 REQ-028: the stored run this open adopts is the one the session holds, by its stored source's name.
-      // A restored run that could not be read is not adopted: its handle is released and the session holds no run.
+      // A name is taken only for a run this session has held: one it adopted and read at an open, or one its own
+      // save stored. A restored run that could not be read is released, not adopted, so no name is taken for it.
       heldStoredRun.current = !unreadRun && restoredRun?.source.kind === "saved_project_run" && restoredRun.source.record_sha256
         ? { projectId: opened.model.project.id, name: { result_sha256: restoredRun.source.result_sha256, record_sha256: restoredRun.source.record_sha256 }, revision: openedRevision } : null;
       const openedBasisSequence = ++savedBasisSequence.current;
@@ -5632,13 +5635,15 @@ export function useWorkspaceSession() {
         }
         projectSaveLanded.current = { projectId: requestModel.project.id, base: null, model: requestModel, verified: false, written: sentIds, withdrawn: [], unverifiable: true };
         if (!mayReport()) return;
-        setProjectMessage(replyUnverified("save", nativeFailureText(error)));
+        setProjectMessage(replyUnverified("save", plainFailureText(error)));
         setProjectOperation("save_reply_unverified");
         return;
       }
       putBackRetiredBase(requestModel.project.id, retiredBase, generation, writesSent, error);
       if (!mayReport()) return;
-      setProjectMessage(`Save failed: ${nativeFailureText(error)}`);
+      // The failure in the product's plain form, as the open says it (DEL-02-05 REQ-011): no thrown object's class name.
+      const failure = plainFailureText(error);
+      setProjectMessage(failure ? `Save failed: ${failure}` : "Save failed.");
       setProjectOperation("save_failed");
     } finally {
       // C2: the operation is held from the press to its last await, the copy's included (a copy runs

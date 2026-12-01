@@ -543,7 +543,7 @@ describe("project handlers: a failed save or create leaves the open project's in
         : Promise.reject(new Error(`Unexpected command ${command}`)),
     );
     act(() => nativeMenuCommand("file.save-local"));
-    await waitFor(() => expect(projectMessage()).toHaveTextContent("Save failed: Error: Invented save failure"));
+    await waitFor(() => expect(projectMessage()).toHaveTextContent("Save failed: Invented save failure"));
     expect(modelHashLine()).toHaveTextContent("integrity=mismatch_review_required");
     expect(envelopeHashLine()).toHaveTextContent("integrity=mismatch_review_required");
     expect(screen.getByTestId(`tree-row-project-${encodeURIComponent(envelope.model.project.id)}`)).toBeInTheDocument();
@@ -561,7 +561,7 @@ describe("project handlers: a failed save or create leaves the open project's in
         : Promise.reject(new Error(`Unexpected command ${command}`)),
     );
     act(() => nativeMenuCommand("file.new-local"));
-    await waitFor(() => expect(projectMessage()).toHaveTextContent("Create failed: Error: Invented create failure"));
+    await waitFor(() => expect(projectMessage()).toHaveTextContent("Create failed: Invented create failure"));
     expect(modelHashLine()).toHaveTextContent("integrity=mismatch_review_required");
     expect(envelopeHashLine()).toHaveTextContent("integrity=mismatch_review_required");
     expect(screen.getByTestId(`tree-row-project-${encodeURIComponent(envelope.model.project.id)}`)).toBeInTheDocument();

@@ -116,7 +116,7 @@ function installStore(kind: Store) {
     copySent: () => sent.filter((id) => COPY.test(id)).at(-1) ?? "",
     /** A refusal as each store gives it: the browser preview's store throws an Error, the native host a string. */
     refusal: (reason: string) => () => { throw kind === "native" ? reason : new Error(reason); },
-    refused: (reason: string) => `Save failed: ${kind === "native" ? "" : "Error: "}${reason}`,
+    refused: (reason: string) => `Save failed: ${reason}`,
     /** Reader G: after this write committed, another writer commits another revision of the same project (the same model,
      * another review record), and the store answers with that revision's reply, its hashes agreeing with its own content. */
     async anotherRevision(own: LocalProjectEnvelope, record: unknown): Promise<LocalProjectEnvelope> {

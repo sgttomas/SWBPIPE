@@ -311,6 +311,19 @@ describe("an open that still fails says its failure in the product's plain form 
   });
 });
 
+describe("the save's and the create's lines say a failure in the same plain form", () => {
+  it("a memory refusal of the native save and of the native create reads as the pool's sentence, as it did", async () => {
+    const { state } = await session();
+    boundary.failAny = { command: NATIVE_SAVE_PROJECT_COMMAND, error: POOL_REFUSAL };
+    boundary.calls = [];
+    await act(async () => { await state().project.handleSaveProject(); });
+    expect(state().project.projectMessage).toBe(`Save failed: ${POOL_PLAIN}.`);
+    await act(async () => { await state().project.handleCreateProject(); });
+    expect(state().project.projectMessage).toBe(`Create failed: ${POOL_PLAIN}.`);
+    expect(boundary.calls.filter(({ command }) => command === NATIVE_SAVE_PROJECT_COMMAND)).toHaveLength(2);
+  });
+});
+
 describe("the plain form and the sentence", () => {
   const failed = (read: "verdict" | "summary" | "recovery", failure: unknown) => describeStoredRunReadFailed("project:p", new StoredRunReadFailed(read, failure));
   it("a memory refusal is its refusal sentence; an Error its message; a string itself", () => {
