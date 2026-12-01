@@ -77,7 +77,9 @@ export type NativeBinding = Readonly<{
   /** The model text S was built with (the panels' model). */
   summaryModelText: string;
   /** The standing S was built with. */
-  standing: Readonly<{ eligible: boolean; findings: readonly string[] }> | null;
+  /** `readWithoutModel`: the standing was read without a model (a restored run), so the findings that
+   * reading raises of itself are the reading's, not the result's (REQ-023). */
+  standing: Readonly<{ eligible: boolean; findings: readonly string[]; readWithoutModel?: boolean }> | null;
 }>;
 
 /** Where a native handle's bytes came from (C1 slice 6). Only `fresh_job` is a native solve:
@@ -451,7 +453,7 @@ export function readNativeValidation(jobId: string, reader: ReaderName, request:
  * "confirmations" (a restored run, release exit criterion 18): the model is read for S's support-state
  * confirmations only, and every table is read with no model. */
 export function readNativeSummary(jobId: string, modelText: string, standing: NativeBinding["standing"], modelUse?: "confirmations"): Promise<ResultSummary> {
-  const standingArg = standing ? { eligible: standing.eligible, findings: [...standing.findings] } : null;
+  const standingArg = standing ? { eligible: standing.eligible, findings: [...standing.findings], ...(standing.readWithoutModel ? { withoutModel: true } : {}) } : null;
   return cached(jobId, keyOf("summary", modelText, JSON.stringify(standingArg), modelUse ?? null), async () => {
     const delivered = await bytesInvoke(NATIVE_SUMMARY_COMMAND, { jobId, modelJson: modelText, standing: standingArg, ...(modelUse ? { modelUse } : {}) });
     if (typeof delivered === "string") throw new Error("RESULT-SUMMARY-MALFORMED: a text response where bytes were expected");

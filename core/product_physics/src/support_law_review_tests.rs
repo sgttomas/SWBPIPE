@@ -98,8 +98,12 @@ fn refused(out: &Value, label: &str) {
 
 /// Finding 1: a 6 m cantilever, 500 N at the tip, a 2 mm positive gap and a 3,000 N
 /// shoe started sliding on the tip's UZ, with (and without) a 125 N/m spring there.
-/// The beam and spring need the pair to carry −470.47 N; the slider alone carries
-/// −3,000 N, so the closed gap would have to pull. Both are refused, in both modes.
+/// Before PR 646 the solve published the impossible group (the gap closed and the
+/// shoe sliding at 3,000 N, so the closed gap had to pull) and the gate refused it.
+/// Since 646 the solve publishes the one lawful state (by independent statics: the
+/// shoe sticks at -500 N, inside its 3,000 N, and the gap is open), and the gate
+/// publishes it; the impossible group, written into those rows, is refused, with and
+/// without the spring, in both modes.
 #[test]
 fn review_1_a_soft_parallel_spring_does_not_hide_an_impossible_group() {
     let clearance = 0.002;
@@ -111,16 +115,33 @@ fn review_1_a_soft_parallel_spring_does_not_hide_an_impossible_group() {
         "stiffness": {"dof": "UZ", "value": q(125.0, "N/m")}, "provenance": PROVENANCE
     }));
     for mode in MODES {
-        let (control, calls) = run(&bare, mode, None);
-        refused(&control, "no spring");
-        assert_eq!(calls[0].laws, [Law::GroupInfeasible]);
-        let seen = std::rc::Rc::new(std::cell::Cell::new(f64::NAN));
-        let keep = seen.clone();
-        let (out, calls) = run(&spring, mode, Some(Box::new(move |_, reactions| keep.set(reactions[8]))));
-        eprintln!("review 1 {mode:?}: reaction vector at tip UZ = {:.17e}; totals {:?}; laws {:?}", seen.get(), calls[0].totals, calls[0].laws);
-        refused(&out, "with the spring");
-        assert!(calls[0].laws.contains(&Law::GroupInfeasible), "{:?}", calls[0].laws);
+        for (label, doc) in [("no spring", &bare), ("with the spring", &spring)] {
+            let (out, calls) = run(doc, mode, None);
+            published(&out, label);
+            assert!(calls[0].laws.is_empty(), "{label}: {:?}", calls[0].laws);
+            assert_eq!((value(&out, STATE, "shoe"), value(&out, FORCE, "shoe"), value(&out, STATE, "stop")), (2.0, -load, 0.0), "{label}");
+            let (out, calls) = run(doc, mode, Some(Box::new(|rows, reactions| impossible_group(rows, reactions, ("stop", "shoe", "tip"), ("Fz", 8), 2.0, 3000.0))));
+            refused(&out, label);
+            assert!(calls[0].laws.contains(&Law::GroupInfeasible), "{label}: {:?}", calls[0].laws);
+        }
     }
+}
+
+/// The impossible group the solve published before PR 646 at a stop beside a
+/// shoe, written into the published rows of the right state: the stop closed at its
+/// clearance (`clearance_mm`) and the shoe sliding at its `capacity` against a slip
+/// the same way, the stop carrying the rest of the node total in reaction-vector
+/// `slot`, so the node balances and the closed stop must pull.
+fn impossible_group(rows: &mut [ResultItem], reactions: &mut [f64], (stop, shoe, node): (&str, &str, &str), (axis, slot): (&str, usize), clearance_mm: f64, capacity: f64) {
+    let total = reactions[slot];
+    set(rows, STATE, stop, 1.0);
+    set(rows, STATE, shoe, 3.0);
+    set(rows, FORCE, shoe, -capacity);
+    component(rows, shoe, axis, -capacity);
+    set(rows, FORCE, stop, total + capacity);
+    component(rows, stop, axis, total + capacity);
+    set_motion(rows, stop, node, clearance_mm);
+    set_motion(rows, shoe, node, clearance_mm);
 }
 
 fn set(rows: &mut [ResultItem], kind: &str, entity: &str, value: f64) {
@@ -209,8 +230,10 @@ fn review_1_the_pressure_free_scale_takes_the_published_magnitudes() {
 
 /// Finding 5 (first review), pinned as what it is: on the exact route a lift-off
 /// support and an open gap on UY of a 0.18 m cantilever, −0.00025 N on UY beside
-/// 500 kN along X: each publishes +0.00025 N (the shared-DOF duplicate), within
-/// the check's tolerance of 1e-9 of the case's largest force, so it publishes.
+/// 500 kN along X. Before PR 646 each published +0.00025 N (the shared-DOF
+/// duplicate, within the check's tolerance of 1e-9 of the case's largest force, so
+/// it published); since 646 the holder carries its own +0.00025 N and the open gap
+/// none, which my statics finds lawful, and it publishes.
 #[test]
 fn review_1_a_shared_load_within_the_tolerance_publishes() {
     let doc = document(true, [0.18, 0.0, 0.0], vec![rest("holder", "UY", "positive_reaction"), gap("open", "UY", "positive_displacement", 0.01)], &[("global_y", -2.5e-4), ("global_x", 5.0e5)]);
@@ -220,20 +243,20 @@ fn review_1_a_shared_load_within_the_tolerance_publishes() {
         let holder = value(&out, FORCE, "holder");
         assert_eq!(value(&out, STATE, "holder"), 1.0);
         assert_eq!(value(&out, STATE, "open"), 0.0);
-        assert!(holder > 2.0e-4 && holder == value(&out, FORCE, "open"));
+        assert_eq!((holder, value(&out, FORCE, "open")), (2.5e-4, 0.0));
         assert!(holder <= 1e-9 * scale_of(&out, "N"));
     }
 }
 
 /// Finding 2 (first review): two sliding shoes of 2 and 3 pN on the pressure-free
-/// route at the 1,270 m member's free UX, one published slip reversed. Their forces
-/// are withheld, so only the group is judged: its point set misses the total by
-/// about 4 pN, inside the row's bound (about 1.4e-11 N). Round one admitted it on
-/// that bound; since round two (part B) the reversed slip is refused first, because
-/// the two sliders' displacement rows and the node's row at their DOF state one
-/// displacement and the reversal contradicts them.
+/// route at the 1,270 m member's free UX, one published slip reversed. The group's
+/// point set with that slip reversed misses the total by about 4 pN, inside the
+/// row's bound (about 1.4e-11 N), so the group law alone would admit it; the
+/// reversed slip is refused first, because the two sliders' displacement rows and
+/// the node's row at their DOF state one displacement and the reversal contradicts
+/// them.
 #[test]
-fn review_1_two_withheld_sliders_with_one_slip_reversed_contradict_the_node_row() {
+fn review_1_two_sliders_with_one_slip_reversed_contradict_the_node_row() {
     let doc = document(false, [1270.0, 421.0, 193.0], vec![shoe("slider-a", "UX", 2.0e-12, "sliding"), shoe("slider-b", "UX", 3.0e-12, "sliding")], &[("global_z", 7.2e-7)]);
     for mode in MODES {
         let (out, calls) = run(&doc, mode, None);
@@ -318,9 +341,11 @@ fn review_linear_supports_sharing_a_dof_hand_checks() {
     }
 }
 
-/// The soft-spring witness with each other elastic kind in the spring's place: the
-/// impossible group (a closed gap beside a 3,000 N slider needing it to pull) is
-/// refused, on both routes and in both modes.
+/// The soft-spring witness with each other elastic kind in the spring's place, on
+/// both routes and in both modes: since PR 646 the solve publishes the lawful state
+/// (the shoe sticking, the stop open; my statics agrees), and the impossible group (a
+/// closed gap beside a 3,000 N slider needing it to pull), written into those rows,
+/// is refused.
 #[test]
 fn review_linear_supports_sharing_a_dof_pins() {
     let shared = |linear: Value, exact: bool| {
@@ -343,9 +368,14 @@ fn review_linear_supports_sharing_a_dof_pins() {
     for linear in linears {
         for exact in [false, true] {
             for mode in MODES {
+                let label = format!("{} exact={exact} {mode:?}", linear["family"]);
                 let (out, calls) = run(&shared(linear.clone(), exact), mode, None);
-                eprintln!("pin {} exact={exact} {mode:?}: {} {:?}", linear["family"], out["status"]["mechanics"], calls.first().map(|c| (&c.totals, &c.laws)));
-                refused(&out, &format!("{} exact={exact}", linear["family"]));
+                published(&out, &label);
+                assert!(calls[0].laws.is_empty(), "{label}: {:?}", calls[0].laws);
+                assert_eq!((value(&out, STATE, "shoe"), value(&out, STATE, "stop")), (2.0, 0.0), "{label}");
+                let (out, calls) = run(&shared(linear.clone(), exact), mode, Some(Box::new(|rows, reactions| impossible_group(rows, reactions, ("stop", "shoe", "tip"), ("Fz", 8), 2.0, 3000.0))));
+                refused(&out, &label);
+                assert!(calls[0].laws.contains(&Law::GroupInfeasible), "{label}: {:?}", calls[0].laws);
             }
         }
     }
@@ -470,7 +500,10 @@ mod second {
 
     /// Its S2 (its `repro_pf_wrong_state_with_spring.json`): LIM-048's 6 m cantilever,
     /// 2 mm gap and 10 kN shoe started sliding, 500 N up, with a 100 N/m spring, on the
-    /// pressure-free route; unaltered. Refused in both modes.
+    /// pressure-free route. Before PR 646 the solve published the wrong state and the
+    /// gate refused it; since 646 it publishes the lawful one (the shoe sticking at
+    /// -500 N, the gap open; my statics agrees), and the wrong state, written into those
+    /// rows, is refused, in both modes.
     #[test]
     fn review_2_s2_the_pressure_free_wrong_state_beside_a_spring_is_refused() {
         let doc = base_cantilever(false, (6.0, 0.0, 0.0), vec![
@@ -480,6 +513,9 @@ mod second {
         ], &[("z", 500.0)]);
         for mode in MODES {
             let (out, calls) = run(&doc, mode, None);
+            published(&out, "S2 unaltered");
+            assert!(calls[0].laws.is_empty(), "{:?}", calls[0].laws);
+            let (out, calls) = run(&doc, mode, Some(Box::new(|rows, reactions| super::impossible_group(rows, reactions, ("support:gap", "support:shoe", "node:1"), ("Fz", 8), 2.0, 3000.0))));
             refused(&out, "S2");
             assert!(calls[0].laws.contains(&Law::GroupInfeasible), "{:?}", calls[0].laws);
         }
@@ -487,8 +523,12 @@ mod second {
 
     /// Its S3 (its `repro_exact_out_of_balance_with_spring.json`): a 1 m exact-route
     /// cantilever, a 1,000 N/m spring, a 1 mm gap and a 10 kN shoe started sliding on
-    /// UY, the tip load set so the nonlinear total is −3,000 N; unaltered. Main publishes
-    /// −3,000 N under both; refused in both modes.
+    /// UY, the tip load set so the nonlinear total is −3,000 N. Before PR 646 main
+    /// published −3,000 N under both supports (the duplicate) and the gate refused it.
+    /// Since 646 the sparse solve publishes the shoe sliding at −3,000 N and the gap open
+    /// at its clearance (a tie my statics finds lawful), and the duplicate, written
+    /// into those rows, is refused; the dense solve is refused by the loop itself
+    /// (`NONLINEAR_SUPPORT_NONCONVERGENCE`), so the gate is not reached there.
     #[test]
     fn review_2_s3_the_exact_route_duplicate_beside_a_spring_is_refused() {
         let od: f64 = 0.12;
@@ -502,11 +542,24 @@ mod second {
             nl_sup("support:gap", "node:1", json!({"behavior": "gap", "dof": "UY", "initial_state": "active", "closes_when": "positive_displacement", "gap": q(0.001, "m")})),
             nl_sup("support:shoe", "node:1", json!({"behavior": "friction", "dof": "UY", "initial_state": "sliding", "friction_coefficient": q(0.3, "1"), "normal_reaction": q(10000.0, "N")})),
         ], &[("y", f_ext)]);
+        let mut judged = 0;
         for mode in MODES {
             let (out, calls) = run(&doc, mode, None);
+            if out["status"]["mechanics"] != "MECHANICS_SOLVED" {
+                assert!(calls.is_empty() && !out["diagnostics"].as_array().unwrap().iter().any(|d| d["code"] == open_pipe_stress_result_export::support_law::CODE), "{mode:?}: refused before the gate");
+                continue;
+            }
+            judged += 1;
+            published(&out, "S3 unaltered");
+            let (out, calls) = run(&doc, mode, Some(Box::new(|rows, _| {
+                set_row(rows, STATE, "support:gap", 1.0);
+                set_row(rows, REACTION, "support:gap", -3000.0);
+                rows.iter_mut().find(|r| r.kind == COMPONENT && r.entity_ref == "support:gap" && r.metadata.as_ref().unwrap().component == "Fy").unwrap().value = -3000.0;
+            })));
             refused(&out, "S3");
             assert!(calls[0].laws.contains(&Law::NodeOutOfBalance), "{:?}", calls[0].laws);
         }
+        assert!(judged > 0, "S3 reached the gate in no mode");
     }
 
     /// Its S4: a released rest's state code set to 4.0 and its reaction to 99,999 N.
@@ -592,7 +645,9 @@ mod second {
     /// unaltered total is about 14 case tolerances off the shoe's point, inside the row's
     /// bound (no member active or sticking). And its alteration to a total 1,499
     /// capacities the wrong side, at 0.9999 of the bound: also inside the bound, so
-    /// admitted; reported to Agent 0 with its magnitude. At 1.0001 of the bound, refused.
+    /// admitted; reported to Agent 0 with its magnitude. At 1.0001 of the bound, refused:
+    /// since PR 646 the members' forces are published, so the altered total breaks the
+    /// node balance as well as the group's feasibility.
     #[test]
     fn review_2_g2b_a_right_slider_beside_a_stiff_neighbour_is_admitted() {
         let doc = g2b();
@@ -611,7 +666,7 @@ mod second {
                     published(&out, "G2b altered within the bound");
                 } else {
                     refused(&out, "G2b altered past the bound");
-                    assert_eq!(calls[0].laws, [Law::GroupInfeasible]);
+                    assert_eq!(calls[0].laws, [Law::NodeOutOfBalance, Law::GroupInfeasible]);
                 }
             }
         }
@@ -619,17 +674,22 @@ mod second {
 
     /// Its G3: a one-way rest published active at its seat beside an open gap on the
     /// stiff neighbour's free UX, the total pulling it by 0.999 of the row bound: the
-    /// holder on a free row is a finding (and the group is on the case scale).
+    /// holder on a free row is a finding (and the group is on the case scale). Since PR
+    /// 646 the sparse solve publishes the rest holding its row (1.3e-5 N, lawful by my
+    /// statics: a fixed row has no free-row bound), so the finding is shown where the
+    /// rest is published released on a free row (the dense solve).
     #[test]
     fn review_2_g3_a_holder_on_a_free_row_is_refused() {
         let doc = make_stiff_pf(vec![
             nl_sup("support:rest", "node:1", json!({"behavior": "one_way", "dof": "UX", "initial_state": "inactive", "active_when": "positive_reaction"})),
             nl_sup("support:gap", "node:1", json!({"behavior": "gap", "dof": "UX", "initial_state": "inactive", "closes_when": "positive_displacement", "gap": q(0.05, "m")})),
         ], 100.0);
+        let mut shown = 0;
         for mode in MODES {
             let (out, calls) = run(&doc, mode, None);
             published(&out, "G3 unaltered");
-            let bound = calls[0].bounds[0].1.unwrap();
+            let Some(bound) = calls[0].bounds.iter().find(|(id, _)| id == "support:rest").and_then(|b| b.1) else { continue };
+            shown += 1;
             let (out, calls) = run(&doc, mode, Some(Box::new(move |rows, reactions| {
                 set_row(rows, STATE, "support:rest", 1.0);
                 super::set_motion(rows, "support:rest", "node:1", 0.0);
@@ -638,6 +698,7 @@ mod second {
             refused(&out, "G3");
             assert!(calls[0].laws.contains(&Law::HolderOnFreeRow), "{:?}", calls[0].laws);
         }
+        assert!(shown > 0, "no mode published the rest on a free row");
     }
 }
 
@@ -661,10 +722,10 @@ fn review_the_probe_can_express_a_group_it_cannot_judge_and_a_fact_that_is_not_a
 }
 
 /// The gate's scale is the scale of what is published: on both routes, the force
-/// family's largest published magnitude (on the pressure-free route the withheld
-/// shared rows do not enter; the magnitudes its render publishes do). A two-sided
-/// clearance of 1 mm with 50,000 N across: the closed gap's 49,992.8 N is withheld on
-/// the pressure-free route, and the scale there is the anchor's published force.
+/// family's largest published magnitude (rows a route withholds do not enter; the
+/// magnitudes its render publishes do). A two-sided clearance of 1 mm with 50,000 N
+/// across, whose closed gap's own force is published on both routes, and a released
+/// gap on a free UX.
 #[test]
 fn review_the_gate_s_scale_is_the_published_scale() {
     let clearance = |exact: bool| document(exact, [1.0, 0.0, 0.0], vec![gap("gap-neg", "UZ", "negative_displacement", 0.001), gap("gap-pos", "UZ", "positive_displacement", 0.001)], &[("global_z", 50_000.0)]);
@@ -673,11 +734,7 @@ fn review_the_gate_s_scale_is_the_published_scale() {
         for mode in MODES {
             for (label, doc) in [("two-sided clearance", clearance(exact)), ("released UX gap", released(exact))] {
                 let (out, calls) = run(&doc, mode, None);
-                if out["status"]["mechanics"] != "MECHANICS_SOLVED" {
-                    // The exact route refuses the loaded two-sided clearance (LIM-048).
-                    assert!(exact && label == "two-sided clearance", "{label} exact={exact}: {}", out["diagnostics"]);
-                    continue;
-                }
+                published(&out, label);
                 let published = scale_of(&out, "N");
                 eprintln!("scale {label} exact={exact} {mode:?}: gate {:.9e}, published {published:.9e}", calls[0].scale[0]);
                 assert_eq!(calls[0].scale[0], published, "{label} exact={exact} {mode:?}");

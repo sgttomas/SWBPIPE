@@ -3,17 +3,15 @@
 //! Two kinds of test, said of each:
 //! - **Untouched where right** (`committed_nonlinear_documents_publish_untouched`):
 //!   every committed request with nonlinear supports that solves is published and
-//!   carries no `NONLINEAR_SUPPORT_LAW_UNMET`. It holds before and after the
-//!   shared-DOF repair.
-//! - **Main's own shared-DOF rows** (`mains_shared_dof_rows_*`): main publishes the
-//!   whole reaction of a degree of freedom under each nonlinear support there
-//!   (LIM-048); the gate refuses such a case on the exact route, while the
-//!   pressure-free route withholds those rows and publishes a right state. These
-//!   pin main's defect and change when the repair lands: the repair's own rows
-//!   then publish, and these expectations are revised with it.
+//!   carries no `NONLINEAR_SUPPORT_LAW_UNMET`.
+//! - **LIM-048's shared-DOF arrangements** (`shared_dof_arrangements_publish_each_member_s_own_force`):
+//!   nonlinear supports sharing a node and DOF (a group) publish each member's own
+//!   force on both routes, with no withheld attribution; each arrangement publishes
+//!   the one state the laws allow, with each member's force as hand statics gives it.
+//!   A started state the laws do not allow settles to the lawful one before the gate.
 //!
 //! The refusal of each law on each route, on altered rows that need no defect of
-//! the product, is in `src/support_law_gate_tests.rs`, and survives the repair.
+//! the product, is in `src/support_law_gate_tests.rs`.
 use open_pipe_stress_product_physics::{run_linear_static_preview_value_with_mode, PreviewSolverMode, MODEL_SCHEMA_VERSION, SUPPORT_LAW_PROBE};
 use serde_json::{json, Value};
 
@@ -221,8 +219,8 @@ fn the_model_build_refuses_what_the_linear_source_guard_judges() {
 /// LIM-048's arrangements: a rest and a hold-down on one DOF; a two-sided
 /// clearance (two opposed 1 mm gaps) with 50 kN across, as its entry gives it; and
 /// a shoe beside a gap, the admissibility sweep's smallest wrong state, started
-/// sticking (right) and sliding (wrong).
-fn arrangements(exact: bool) -> Vec<(&'static str, Value, bool)> {
+/// sticking and started sliding (a start the laws do not allow).
+fn arrangements(exact: bool) -> Vec<(&'static str, Value)> {
     let rest_hold = vec![
         nl("support:rest", json!({"behavior": "one_way", "dof": "UY", "initial_state": "active", "active_when": "positive_reaction"})),
         nl("support:hold-down", json!({"behavior": "lift_off", "dof": "UY", "initial_state": "inactive", "contact_when": "negative_reaction"})),
@@ -238,47 +236,46 @@ fn arrangements(exact: bool) -> Vec<(&'static str, Value, bool)> {
         nl("support:shoe", json!({"behavior": "friction", "dof": "UZ", "initial_state": start, "friction_coefficient": q(0.3, "1"), "normal_reaction": q(10000.0, "N")})),
     ];
     vec![
-        // (name, document, the pressure-free route's state is right)
-        ("rest and hold-down", document(exact, 1.0, rest_hold, &[("y", 5000.0)]), true),
-        ("two-sided clearance", document(exact, 1.0, guide("UZ"), &[("z", 50000.0)]), true),
-        ("shoe beside a gap, started sticking", document(exact, 6.0, shoe("sticking"), &[("z", 500.0)]), true),
-        ("shoe beside a gap, started sliding", document(exact, 6.0, shoe("sliding"), &[("z", 500.0)]), false),
+        ("rest and hold-down", document(exact, 1.0, rest_hold, &[("y", 5000.0)])),
+        ("two-sided clearance", document(exact, 1.0, guide("UZ"), &[("z", 50000.0)])),
+        ("shoe beside a gap, started sticking", document(exact, 6.0, shoe("sticking"), &[("z", 500.0)])),
+        ("shoe beside a gap, started sliding", document(exact, 6.0, shoe("sliding"), &[("z", 500.0)])),
     ]
 }
 
-/// Main's own shared-DOF rows on the exact route: every such case that carries
-/// load is refused, and nothing of it is published (changes with the repair).
+/// Each arrangement, on both routes and in both modes, publishes the one state the
+/// laws allow (the expected state and forces from hand statics of the invented
+/// cantilever, not from the solver): the hold-down carries the 5 kN whole and the rest
+/// is released; the positive gap closes and carries the load less the cantilever's own
+/// stiffness over its 1 mm clearance (3 E I c / L^3), the negative one open; the shoe
+/// sticks with the 500 N whole and the gap stays open, whether it was started sticking
+/// or sliding. Nothing is withheld and the gate adds nothing.
 #[test]
-fn mains_shared_dof_rows_are_refused_on_the_exact_route() {
-    for (name, doc, _) in arrangements(true) {
-        for mode in MODES {
-            let envelope = solve(&doc, mode);
-            let found = law_codes(&envelope);
-            assert_eq!(found.len(), 1, "{name} [{mode:?}]: {}", envelope["diagnostics"]);
-            assert_eq!(found[0]["severity"], "blocking");
-            assert_eq!(envelope["status"]["mechanics"], "MODEL_INCOMPLETE", "{name}");
-            assert!(envelope["results"].as_array().unwrap().is_empty(), "{name}");
-        }
-    }
-}
-
-/// The pressure-free route withholds those rows: a right state publishes as
-/// before; LIM-048's wrong state is refused there too (changes with the repair).
-#[test]
-fn mains_shared_dof_rows_on_the_pressure_free_route_publish_a_right_state_and_refuse_a_wrong_one() {
-    for (name, doc, right) in arrangements(false) {
-        for mode in MODES {
-            let envelope = solve(&doc, mode);
-            if right {
-                assert!(law_codes(&envelope).is_empty(), "{name} [{mode:?}]: {:?}", law_codes(&envelope));
-                assert_eq!(envelope["status"]["mechanics"], "MECHANICS_SOLVED", "{name}");
-                assert!(envelope["diagnostics"].as_array().unwrap().iter().any(|d| d["code"] == "SUPPORT_ACTION_ATTRIBUTION_WITHHELD"), "{name}");
-            } else {
-                let found = law_codes(&envelope);
-                assert_eq!(found.len(), 1, "{name} [{mode:?}]: {}", envelope["diagnostics"]);
-                assert!(found[0]["message"].as_str().unwrap().contains("the published states admit forces that sum to the node's reaction total"), "{}", found[0]["message"]);
-                assert_eq!(envelope["status"]["mechanics"], "MODEL_INCOMPLETE");
-                assert!(envelope["results"].as_array().unwrap().is_empty());
+fn shared_dof_arrangements_publish_each_member_s_own_force() {
+    let i = std::f64::consts::PI / 64.0 * (0.12f64.powi(4) - 0.10f64.powi(4));
+    let clearance = -(50000.0 - 3.0 * 200e9 * i * 0.001 / 1.0f64.powi(3));
+    let expected: [&[(&str, f64, f64)]; 4] = [
+        &[("support:rest", 0.0, 0.0), ("support:hold-down", 1.0, -5000.0)],
+        &[("support:guide-neg", 0.0, 0.0), ("support:guide-pos", 1.0, clearance)],
+        &[("support:gap", 0.0, 0.0), ("support:shoe", 2.0, -500.0)],
+        &[("support:gap", 0.0, 0.0), ("support:shoe", 2.0, -500.0)],
+    ];
+    for exact in [true, false] {
+        for ((name, doc), want) in arrangements(exact).into_iter().zip(expected) {
+            for mode in MODES {
+                let envelope = solve(&doc, mode);
+                let at = format!("{name} [exact {exact}, {mode:?}]");
+                assert!(law_codes(&envelope).is_empty(), "{at}: {:?}", law_codes(&envelope));
+                assert_eq!(envelope["status"]["mechanics"], "MECHANICS_SOLVED", "{at}");
+                assert!(!envelope["diagnostics"].as_array().unwrap().iter().any(|d| d["code"] == "SUPPORT_ACTION_ATTRIBUTION_WITHHELD"), "{at}");
+                let row = |kind: &str, id: &str| {
+                    envelope["results"].as_array().unwrap().iter().find(|r| r["kind"] == kind && r["entity_ref"] == id).map(|r| r["value"].as_f64().unwrap()).unwrap_or_else(|| panic!("{at}: no {kind} for {id}"))
+                };
+                for (id, state, force) in want {
+                    assert_eq!(row("nonlinear_support_active_set_state_code", id), *state, "{at}: {id}");
+                    let published = row("nonlinear_support_final_reaction", id);
+                    assert!((published - force).abs() <= 1e-9 * 50000.0, "{at}: {id} published {published}, hand statics {force}");
+                }
             }
         }
     }

@@ -539,8 +539,10 @@
   }
 
   // A save onto a stored project id asks first (HELP_HUMAN ruling 2026-10-10):
-  // record the prompt as shown, then answer it with `choice`.
-  async function saveThroughPrompt(command, choice, label) {
+  // record the prompt as shown, then answer it with `choice`. With `refused`, the
+  // answer is expected to end in the store's refusal ("Create failed" or "Save
+  // failed"), which is recorded as the outcome instead of ending the phase.
+  async function saveThroughPrompt(command, choice, label, { refused = false } = {}) {
     const before = message();
     await menu(command);
     await waitFor(`${label}: replace prompt`, () => byTestId("replace-project-prompt"));
@@ -561,6 +563,7 @@
       : command === "file.new-local" ? "Created local SQLite project snapshot" : "Saved current project model snapshot";
     prompt.message = await waitFor(`${label}: ${choice}`, () => {
       const now = message();
+      if (refused) return now !== before && /^(Create|Save) failed/.test(now) ? now : null;
       if (/^(Create|Save) failed/.test(now)) throw new Error(now);
       return now !== before && (choice === "cancel" ? now.startsWith(wanted) : now.includes(wanted)) ? now : null;
     }).catch((error) => {
@@ -601,35 +604,68 @@
     // The session is now the copy: Save Local Project saves it in place.
     report.prompts.push(await saveInPlace(`${doc.case}/copy/own-save`));
     // Another writer saves the copy (smoke-only, through the product's own
-    // persistence functions): this session's base is no longer the stored
-    // revision, so its next save asks; Cancel keeps the other writer's copy.
+    // persistence functions, with no run): this session's base is no longer the
+    // stored revision, so its next save asks; Cancel keeps the other writer's copy,
+    // which the app's own copy of the store, taken now, shows to the judge.
     await call("native_smoke_external_save", { projectId: prompt.new_project_id });
     report.prompts.push(await saveThroughPrompt("file.save-local", "cancel", `${doc.case}/copy/stale-base`));
-    // Replace: the reopened file saved over its stored project, with confirmation.
+    await call("native_smoke_checkpoint", { name: "stale-cancel", report: { label: `${doc.case}/copy/stale-base`, at: Date.now() }, storeSnapshot: true });
+    // Then Replace: a confirmed replacement is written. The session still holds its own
+    // solve of the copy, so the save carries that run over a row the other writer left
+    // with none: the store's stored-run rule has nothing to keep (DEL-02-05 REQ-028).
+    report.prompts.push(await saveThroughPrompt("file.save-local", "replace", `${doc.case}/copy/stale-base-replace`));
+    // Replace of the stored original by its own document, reopened from file: the
+    // session holds no result for it and the stored original holds its run of this
+    // same model, so the store refuses the replacement by name and keeps the run
+    // (DEL-02-05 REQ-028, STORED-RUN-NOT-REPLACED).
     await openModelDocument(doc.path);
     await waitFor(`${doc.case} reopened from file`, () => treeRow(doc.project_id));
-    report.prompts.push(await saveThroughPrompt("file.new-local", "replace", `${doc.case}/replace`));
+    report.prompts.push(await saveThroughPrompt("file.new-local", "replace", `${doc.case}/replace`, { refused: true }));
   }
 
   async function exportResult(label) {
+    // Times only, in the page's own clock from the moment the Exports page is asked for. Each
+    // line's send is started at once, its rejection caught and the send not awaited, so the step
+    // it times does not wait for it; a send that throws synchronously aborts the step (`call` is
+    // not async, and `log` catches only a rejected promise).
+    const asked = performance.now();
+    const timed = (what) => { void log(`${label} export timing: ${what} at ${Math.round(performance.now() - asked)} ms after the Exports page was asked for`); };
     await showSection("exports");
     const available = await waitFor("result export panel", () => byTestId("result-export-link") ? "available" : byTestId("result-export-empty") ? "empty" : null, 30000);
+    timed(available === "empty" ? "panel first seen as the empty line" : "panel first seen as the link");
     if (available === "empty") {
       // The packet is assembled asynchronously after a solve: the demo's took
-      // 8.5 s on a loaded Mac, so a fixed 2 s sample missed it. A result the
-      // product does not offer (the milestone) still reads as not offered.
-      const offered = await waitFor("result export packet", () => byTestId("result-export-link"), 30000).catch(() => null);
-      if (!offered) return { label, available: false, reason: text("result-export-empty") };
+      // 8.5 s on a loaded Mac, so a fixed 2 s sample missed it. The line states its
+      // state (`data-state`, ResultExportPanel.tsx): the link is waited for while it
+      // says idle or assembling; held, not offered and refused end the wait at once,
+      // and the result (the milestone's) reads as not offered.
+      const stated = () => {
+        const line = byTestId("result-export-empty");
+        const state = line?.getAttribute("data-state") ?? null;
+        const held = line?.getAttribute("data-held") ?? null;
+        return state === null ? "no state" : held === null ? state : `${state} (${held})`;
+      };
+      const ended = (state) => state === "held" || state === "not_offered" || state === "refused";
+      const seen = await waitFor("result export packet", () => byTestId("result-export-link") ? "link"
+        : ended(byTestId("result-export-empty")?.getAttribute("data-state")) ? "ended" : null, 30000).catch(() => null);
+      if (seen !== "link") {
+        timed(seen === "ended" ? `the line stated ${stated()}` : `the wait for the link gave up, the line stating ${stated()}`);
+        return { label, available: false, reason: text("result-export-empty") };
+      }
     }
+    timed("link seen");
     const intentId = "result-export-link-local-private-intent";
     if (byTestId(intentId) && !byTestId(intentId).checked) {
       click(intentId);
       await waitFor("local-private intent recorded", () => byTestId(intentId)?.checked, 30000);
+      timed("intent ticked");
       await sleep(250);
     }
     await waitFor("export enabled", () => byTestId("result-export-link") && !byTestId("result-export-link").disabled, 30000);
+    timed("export enabled");
     const summary = text("result-export-summary");
     click("result-export-link");
+    timed("export clicked");
     const status = await waitFor("export saved", () => {
       const now = text("result-export-link-native-save-status") ?? "";
       if (now.startsWith("Save failed")) throw new Error(now);
@@ -637,6 +673,7 @@
     }, 60000).catch((error) => {
       throw new Error(`${error.message}; status="${text("result-export-link-native-save-status")}"; intent=${byTestId(intentId)?.checked}`);
     });
+    timed("save done");
     await log(`${label} export: ${status}`);
     return { label, available: true, summary, status };
   }
@@ -769,10 +806,13 @@
   // an edit made meanwhile lands in that project and supersedes the create
   // (workspaceSession.ts createBlankProjectFrom). So the wait is for the create's
   // own status line and a tree whose project is no longer `previousId`.
+  const BLANK_NOT_CREATED = ["Blank create failed", "Not created: the model's hash could not be computed", "The create's reply could not be verified"];
   function blankInstalled(previousId) {
     return () => {
       const now = message();
-      if (now.startsWith("Blank create failed")) throw Object.assign(new Error(now), { hard: true });
+      // Every ending of New Blank that did not create it (PR 644, C): failed, refused for an empty hash, or a reply
+      // that could not be verified.
+      if (BLANK_NOT_CREATED.some((start) => now.startsWith(start))) throw Object.assign(new Error(now), { hard: true });
       if (!now.startsWith("Created blank local model document")) return null;
       const ids = [...new Set(projectRowIds())];
       return ids.length === 1 && ids[0] !== previousId ? ids[0] : null;
@@ -1126,7 +1166,7 @@
   // Under the driver's node test only: hand over the helpers instead of running.
   const testHooks = globalThis.__SWBPIPE_NATIVE_SMOKE_DRIVER_TEST__;
   if (testHooks) {
-    Object.assign(testHooks, { waitFor, waitForSolve, solveDone, solveJobDiagnostics, composeSolveDiagnostics, awaitBlankProject, showSection, showOperations, closeSection, ensureInspector, openC2Gate, runRuleChecks, openProjectById, handoffRoundTrip, printShownReport });
+    Object.assign(testHooks, { waitFor, waitForSolve, solveDone, solveJobDiagnostics, composeSolveDiagnostics, awaitBlankProject, showSection, showOperations, closeSection, ensureInspector, openC2Gate, runRuleChecks, openProjectById, handoffRoundTrip, printShownReport, exportResult });
     return;
   }
 

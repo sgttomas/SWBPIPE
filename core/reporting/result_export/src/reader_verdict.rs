@@ -905,18 +905,7 @@ pub(crate) fn ordinary_findings(source: &Value, requested: &[&Value]) -> Vec<Str
     let nonempty = |v: &Value| v.as_str().is_some_and(|s| !s.is_empty());
     let results = source["results"].as_array().map(Vec::as_slice).unwrap_or(&[]);
     let diagnostics = source["diagnostics"].as_array().map(Vec::as_slice).unwrap_or(&[]);
-    // TS: a diagnostic contributes its id only when it has a truthy one.
-    let truthy = |v: &Value| !(v.is_null() || v == &json!(false) || v == &json!(0) || v == &json!(""))
-        && !v.as_f64().is_some_and(|n| n == 0.0);
-    let emitted_ids: Vec<&Value> = results
-        .iter()
-        .map(|r| &r["id"])
-        .chain(diagnostics.iter().map(|d| &d["id"]).filter(|id| truthy(id)))
-        .collect();
-    let mut emitted = IdSet::default();
-    for id in &emitted_ids {
-        emitted.insert(id);
-    }
+    let (emitted_ids, emitted) = emitted_evidence(source);
     if !results.iter().all(|r| nonempty(&r["id"]))
         || !diagnostics.iter().all(|d| nonempty(&d["id"]))
         || emitted.len() != emitted_ids.len()
@@ -989,6 +978,34 @@ impl<'a> IdSet<'a> {
     pub(crate) fn len(&self) -> usize {
         self.strings.len() + self.others.len()
     }
+}
+/// The ids a `numerical_quality` case's evidence may name: every result row's id and
+/// every diagnostic's truthy id, in order, and their distinct set.
+fn emitted_evidence(source: &Value) -> (Vec<&Value>, IdSet<'_>) {
+    let results = source["results"].as_array().map(Vec::as_slice).unwrap_or(&[]);
+    let diagnostics = source["diagnostics"].as_array().map(Vec::as_slice).unwrap_or(&[]);
+    // TS: a diagnostic contributes its id only when it has a truthy one.
+    let truthy = |v: &Value| !(v.is_null() || v == &json!(false) || v == &json!(0) || v == &json!(""))
+        && !v.as_f64().is_some_and(|n| n == 0.0);
+    let emitted_ids: Vec<&Value> = results
+        .iter()
+        .map(|r| &r["id"])
+        .chain(diagnostics.iter().map(|d| &d["id"]).filter(|id| truthy(id)))
+        .collect();
+    let mut emitted = IdSet::default();
+    for id in &emitted_ids {
+        emitted.insert(id);
+    }
+    (emitted_ids, emitted)
+}
+/// Whether the reader's case check accepts each `numerical_quality` case's record, in the
+/// order of `numerical_quality.cases`: the check whose failure on any case is
+/// `NUMERICAL_CASE_EVIDENCE_INCOMPLETE` in [`ordinary_findings`]. It returns no finding
+/// and decides no standing.
+pub fn ordinary_case_records(source: &Value) -> Vec<bool> {
+    let cases = source["numerical_quality"]["cases"].as_array().map(Vec::as_slice).unwrap_or(&[]);
+    let (_, emitted) = emitted_evidence(source);
+    cases.iter().map(|c| ordinary_case_eligible(c, &emitted)).collect()
 }
 /// One `numerical_quality` case's ordinary eligibility (TS `ordinaryCaseEligible`).
 fn ordinary_case_eligible(case: &Value, emitted: &IdSet<'_>) -> bool {

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useHandOver } from "../workspace/handOvers";
 import { canonicalJsonString, computeModelHash } from "../../services/hashService";
 import { validateModelOperation } from "../../services/operationService";
 import type { EditorOperationIntent, OperationOutcomeDiagnostic, PreviewModel } from "../../types";
@@ -106,6 +107,7 @@ export function useLoadStateQueue(props: RichFormProps) {
   latest.current = props;
   const live = useRef(false);
   const pending = useRef(false);
+  const handOver = useHandOver();
   useEffect(() => { live.current = true; return () => { live.current = false; }; }, []);
   const epoch = (current: RichFormProps) => current.getPreparationEpoch?.() ?? current.preparationEpoch ?? 0;
   async function submit(spec: LoadStateTarget, before: unknown, after: () => unknown | typeof NOT_PRESENT) {
@@ -114,31 +116,35 @@ export function useLoadStateQueue(props: RichFormProps) {
     const capturedEpoch = epoch(captured);
     pending.current = true;
     setBusy(true); setError(""); setNotice(""); setDiagnostics([]);
-    try {
-      if (captured.queuedIntents?.some(i => i.target.ref === spec.target.ref && i.change.field_path === spec.path))
-        throw new Error("Review or remove the pending change for this record before queuing another.");
-      const payload = after();
-      const intent = await buildLoadStateIntent(spec, clone(before), clone(payload));
-      const hash = await computeModelHash(captured.model);
-      const outcome = await validateModelOperation(captured.model, intent, hash);
-      const current = latest.current;
-      if (!live.current) return;
-      if (epoch(current) !== capturedEpoch || current.model !== captured.model || current.operationBusy || current.queuedIntents !== captured.queuedIntents)
-        throw new Error("The model or pending changes changed. Review this draft and queue it again.");
-      const blocking = blockingDiagnostics(outcome.diagnostics);
-      setDiagnostics(outcome.diagnostics);
-      if (blocking.length) {
-        setError(`${spec.label} was refused by the operation engine; nothing was queued. Correct the fields and queue again.`);
-        return;
+    // Rule 2 (`useHandOver`): from the press until the change is queued or refused.
+    return handOver(async (attempt) => {
+      try {
+        if (captured.queuedIntents?.some(i => i.target.ref === spec.target.ref && i.change.field_path === spec.path))
+          throw new Error("Review or remove the pending change for this record before queuing another.");
+        const payload = after();
+        const intent = await buildLoadStateIntent(spec, clone(before), clone(payload));
+        const hash = await computeModelHash(captured.model);
+        const outcome = await validateModelOperation(captured.model, intent, hash);
+        const current = latest.current;
+        const why = attempt.stands();
+        if (why) { attempt.notQueued(why); return; }
+        if (epoch(current) !== capturedEpoch || current.model !== captured.model || current.operationBusy || current.queuedIntents !== captured.queuedIntents)
+          throw new Error("The model or pending changes changed. Review this draft and queue it again.");
+        const blocking = blockingDiagnostics(outcome.diagnostics);
+        setDiagnostics(outcome.diagnostics);
+        if (blocking.length) {
+          setError(`${spec.label} was refused by the operation engine; nothing was queued. Correct the fields and queue again.`);
+          return;
+        }
+        attempt.within(() => current.onQueueIntent(intent));
+        setNotice(`${spec.label} checked by the operation engine and queued for Review/Apply.`);
+      } catch (e) {
+        attempt.notQueued(e instanceof Error ? e.message : String(e), setError);
+      } finally {
+        pending.current = false;
+        if (live.current) setBusy(false);
       }
-      current.onQueueIntent(intent);
-      setNotice(`${spec.label} checked by the operation engine and queued for Review/Apply.`);
-    } catch (e) {
-      if (live.current) setError(e instanceof Error ? e.message : String(e));
-    } finally {
-      pending.current = false;
-      if (live.current) setBusy(false);
-    }
+    });
   }
   return { busy: busy || Boolean(props.operationBusy), error, notice, diagnostics, submit };
 }

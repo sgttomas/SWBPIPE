@@ -373,7 +373,7 @@ def test_python_gate_and_result_are_independent_of_cargo():
     # The registered build's Rust tests join it for a registration-path candidate (docs/CI_STRATEGY.md), and the
     # broad browser matrix on a full run.
     assert set(jobs['desktop-e2e']['needs']) == {'selection', 'product', 'desktop', 'desktop-rust', 'numerical', 'python-product',
-                                                 'retained-registration', 'browser-matrix'}
+                                                 'retained-registration', 'browser-matrix', 'dist-specs'}
 
 
 def test_selected_desktop_rust_tests_run_on_macos_and_gate_the_aggregate(tmp_path):

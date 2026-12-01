@@ -24,13 +24,13 @@ function view(raw: unknown, options: Parameters<typeof numericalHealthView>[1]):
 const genericResult = () => structuredClone(unicodeSparse) as unknown as MechanicsResult;
 const SENSITIVE = {
   case_id: "load:é", state: "sensitive", code: "NUMERICAL_INTEGRITY_SENSITIVE", integrity_diagnostic_id: "diagnostic:numerical-integrity:load:é",
-  rcond: 1e-11, digits: 11, conditioning_sensitive: true,
+  rcond: 1e-11, conditioning_sensitive: true, record_eligible: false,
   causes: [
     { kind: "formation", diagnostic_id: "diagnostic:numerical-integrity:load:é", locations: [{ kind: "node_dof", node: "node:α", dof: "UX" }, { kind: "node_dof", node: "node:missing", dof: "RZ" }] },
     { kind: "curved_bend_short", diagnostic_id: "diagnostic:bend", locations: [{ kind: "ref", ref: "pipe:α-β" }, { kind: "text", text: "member end forces" }] }
   ]
 };
-const PASSED = { case_id: "load:𝔫", state: "checks_passed", code: "NUMERICAL_INTEGRITY_CHECKS_PASSED", integrity_diagnostic_id: "diagnostic:numerical-integrity:load:𝔫", rcond: 0.01, digits: 2, conditioning_sensitive: false, causes: [] };
+const PASSED = { case_id: "load:𝔫", state: "checks_passed", code: "NUMERICAL_INTEGRITY_CHECKS_PASSED", integrity_diagnostic_id: "diagnostic:numerical-integrity:load:𝔫", rcond: 0.01, conditioning_sensitive: false, causes: [], record_eligible: true };
 const genericHealth = (verdictOnly: boolean) => ({
   route: "generic", verdict_only: verdictOnly, cases: [SENSITIVE, PASSED],
   combinations: [{ combination_id: "combination:Σ", state: "sensitive", cases: ["load:é", "load:𝔫"], withheld: false }]
@@ -266,7 +266,7 @@ describe("the boundary sentence", () => {
   const BOUNDARY = "These checks look for numerical trouble; they do not measure the error, and they say nothing about whether the model, its inputs or its design are right.";
   const count = () => (screen.getByTestId("numerical-health-detail").textContent ?? "").split(BOUNDARY).length - 1;
   it("is carried once by every detail, whatever its cases' states (REQ-023, AC-008)", () => {
-    const notAssessed = { case_id: "load:é", state: "not_assessed", code: null, integrity_diagnostic_id: null, rcond: null, digits: null, conditioning_sensitive: false, causes: [] };
+    const notAssessed = { case_id: "load:é", state: "not_assessed", code: null, integrity_diagnostic_id: null, rcond: null, conditioning_sensitive: false, causes: [], record_eligible: false };
     const failed = { ...notAssessed, case_id: "load:𝔫", state: "solve_failed" };
     for (const [label, cases] of [
       ["a blocked document, every case suppressed or unassessed", [notAssessed]],

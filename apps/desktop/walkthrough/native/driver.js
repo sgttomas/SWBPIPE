@@ -51,6 +51,60 @@
   const text = (id, root) => byTestId(id, root)?.textContent?.replace(/\s+/g, " ").trim() ?? null;
   const menu = (commandId) => call("native_smoke_menu", { commandId });
   const visible = (element) => Boolean(element && element.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }));
+  // What a picture made now shows of `root`, as text: the text of elements that are rendered, not inside a closed
+  // details (its own summary excepted), and whose place is inside the window and inside every ancestor that clips
+  // what overflows it (a scrolled table's cells out of view are not read). Null when none is shown. The notes of
+  // the save-and-reopen journeys read the window only through this.
+  function seenText(root) {
+    if (!root || !visible(root)) return null;
+    const parts = [];
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const words = node.textContent.replace(/\s+/g, " ").trim();
+      const parent = node.parentElement;
+      // Text kept for assistive technology only (`.visually-hidden`) is not in the picture.
+      if (!words || !parent || !visible(parent) || parent.closest(".visually-hidden")) continue;
+      const closed = parent.closest("details:not([open])");
+      if (closed && parent.closest("summary")?.parentElement !== closed) continue;
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      const box = range.getBoundingClientRect();
+      if (box.width === 0 || box.height === 0 || !insideClips(parent, box)) continue;
+      // Text an ellipsis cuts is drawn only in part: said as cut, so a note never quotes a word the picture
+      // does not show whole.
+      parts.push(cutByEllipsis(parent, root) ? `${words} [drawn cut off by an ellipsis]` : words);
+    }
+    return parts.join(" ").replace(/\s+/g, " ").trim() || null;
+  }
+  /** Where keyboard focus is, read from the page (focus rings are not drawn in the pictures). */
+  function focusSays() {
+    const at = document.activeElement;
+    if (!at || at === document.body || at === document.documentElement) return "keyboard focus is on the document's body (read from the page; focus is not drawn in the picture)";
+    const named = at.getAttribute("data-testid") ?? at.closest("[data-testid]")?.getAttribute("data-testid") ?? at.tagName.toLowerCase();
+    return `keyboard focus is on ${at.tagName.toLowerCase()} ${named}${at.getAttribute("data-cell") ? ` (cell ${at.getAttribute("data-cell")})` : ""} (read from the page; focus is not drawn in the picture)`;
+  }
+  /** Whether `element`, or an ancestor up to `root`, draws its text cut off by an ellipsis (its text is wider
+   * than its box and its style ends overflowing text with one). */
+  function cutByEllipsis(element, root) {
+    for (let node = element; node; node = node.parentElement) {
+      const style = getComputedStyle(node);
+      if (style.textOverflow === "ellipsis" && node.scrollWidth > node.clientWidth + 1) return true;
+      if (node === root) break;
+    }
+    return false;
+  }
+  /** Whether the middle of `box` lies inside the window and inside every ancestor of `element` that clips overflow. */
+  function insideClips(element, box) {
+    const x = (box.left + box.right) / 2, y = (box.top + box.bottom) / 2;
+    if (x < 0 || y < 0 || x > window.innerWidth || y > window.innerHeight) return false;
+    for (let node = element; node && node !== document.documentElement; node = node.parentElement) {
+      const style = getComputedStyle(node);
+      if (!/(auto|scroll|hidden|clip)/.test(`${style.overflowX} ${style.overflowY}`)) continue;
+      const clip = node.getBoundingClientRect();
+      if (x < clip.left || x > clip.right || y < clip.top || y > clip.bottom) return false;
+    }
+    return true;
+  }
   const disabledReason = (element) => {
     const described = element.getAttribute("aria-describedby");
     const fromIds = described ? described.split(/\s+/).map((id) => document.getElementById(id)?.textContent ?? "").join(" ").trim() : "";
@@ -416,6 +470,38 @@
     await press("toolbar-run");
     return "Run pressed in the toolbar";
   }
+  // The solve's phases as the page shows them, timed from Run: the Solve panel's state before its job reports
+  // ("Starting"), each job event it lists (state and message, in the order listed), and the outcome line. Neither the
+  // panel nor the native job record it shows carries a time, so the clock is the page's own, read on every change of
+  // the document (a MutationObserver, which runs whether or not the page draws; a timer or an animation frame is
+  // slowed or stopped in a hidden page). Events listed in the same change are first seen together and cannot be told
+  // apart: such a phase reads 0.0 s.
+  function watchSolvePhases(startedAt) {
+    const seen = [];
+    const keys = new Set();
+    const note = (key, label) => { if (keys.has(key)) return; keys.add(key); seen.push({ label, at: Date.now() - startedAt }); };
+    const read = () => {
+      const panel = byTestId("solve-progress-panel");
+      if (!panel) return;
+      if (panel.getAttribute("data-state") === "starting") note("starting", "Starting");
+      [...panel.querySelectorAll('[data-testid="solve-progress-events"] li[data-event-id]')].forEach((item, index) =>
+        note(`event:${index}:${item.getAttribute("data-event-id")}`, item.textContent.replace(/\s+/g, " ").trim().slice(0, 100)));
+      if (byTestId("solve-progress-completed")) note("outcome", "the outcome");
+    };
+    const observer = new MutationObserver(read);
+    observer.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ["data-state"] });
+    read();
+    return () => { read(); observer.disconnect(); return seen; };
+  }
+  /** "(N s after Run: phase A a s, phase B b s, …)": each phase's time from its first sight to the next's. */
+  function phaseClock(totalMs, seen) {
+    const s = (ms) => (Math.round(ms / 100) / 10).toFixed(1);
+    const ending = seen.findIndex((phase) => phase.label === "the outcome");
+    const phases = [{ label: "Run pressed", at: 0 }, ...(ending >= 0 ? seen.slice(0, ending) : seen)];
+    const end = ending >= 0 ? seen[ending].at : totalMs;
+    const parts = phases.map((phase, index) => `${phase.label} ${s((index + 1 < phases.length ? phases[index + 1].at : end) - phase.at)} s`);
+    return `${s(totalMs)} s after Run: ${parts.join(", ")}${ending >= 0 ? "" : "; the outcome line was not seen"}`;
+  }
   async function awaitSolve() {
     const outcome = await waitFor("the solve's outcome", solveOutcome, T.solve);
     if (outcome.failed) throw new Error(outcome.failed);
@@ -694,7 +780,11 @@
 
   // A prepared project (run.mjs JOURNEYS `place` and `open`): the files were placed in the home before the app
   // started; it is opened here by the File menu, as a person opens it. One step, "opened".
-  async function openPrepared(journey, plan, what) {
+  /** `seenOnly`: the note reads only what the step's picture shows (`seenText`); the open's outcome is waited for on
+   * the Project page's line either way. */
+  async function openPrepared(journey, plan, what, { seenOnly = false } = {}) {
+    const outcome = (shown) => !seenOnly ? shown
+      : seenText(byTestId("local-project-message")) ?? `the open ended; its line is on the Project page, not in this picture; the model tree: ${seenText(byTestId(`tree-row-project-${encodeURIComponent(open.project_id)}`)) ?? "(not shown)"}`;
     const open = plan.open;
     if (!open) throw new Error("the journey declares nothing to open");
     if (open.by === "model-document") {
@@ -709,15 +799,15 @@
         }, T.step);
         if (!shown.includes("Opened model document")) throw new Error(shown);
         await waitFor("the opened project in the model tree", () => byTestId(`tree-row-project-${encodeURIComponent(open.project_id)}`), T.step);
-        return shown;
+        return outcome(shown);
       });
     } else if (open.by === "local-project") {
-      await journey.step("opened", `File > Open Local Project… of ${what}, from the store placed in the home`, async () => {
+      await journey.step("opened", `File > Open Most Recent Local Project of ${what}, from the store placed in the home`, async () => {
         const before = text("local-project-message") ?? "";
         await menu("file.open-local");
         const shown = await waitFor("the open's outcome", () => { const now = text("local-project-message") ?? ""; return now && now !== before ? now : null; }, T.step);
         if (open.project_id) await waitFor("the opened project in the model tree", () => byTestId(`tree-row-project-${encodeURIComponent(open.project_id)}`), T.ui).catch(() => { throw new Error(shown); });
-        return shown;
+        return outcome(shown);
       });
     } else {
       throw new Error(`the journey declares an unknown way to open: ${open.by}`);
@@ -741,6 +831,9 @@
   // snapshot) as `<report>.store-<name>.store.sqlite3`; the runner reads its stored runs after the launch
   // (run.mjs storedRunEvidence). Nothing in the store is written.
   const storeCopy = (name) => call("native_smoke_checkpoint", { name: `store-${name}`, report: { nonce, store_copy: name, at: Date.now() }, storeSnapshot: true });
+  // Stands in a note for the stored records the runner counts after the launch in the store copy `name` (run.mjs
+  // storeCountsInNotes): what the store held at the moment of the step, not something its picture shows.
+  const storeCountMark = (name) => `[store records at copy ${name}]`;
   const projectMessage = () => text("local-project-message") ?? "";
 
   // F. A saved project whose stored run's record binds its result rules at a revision this version does not read,
@@ -832,6 +925,9 @@
     });
     await journey.step("key-results-contact", "Key results: support contact and lift-off rows in the results table, each with what is written beside it", async () => {
       if (!visible(byTestId("key-results-panel"))) await press("key-results-open");
+      // Where the product offers no such view (no nonlinear support state), what it says is the step's outcome.
+      const contact = byTestId("key-results-contact");
+      if (visible(contact) && (contact.disabled || contact.getAttribute("aria-disabled") === "true")) return `the support contact view is not offered: "${disabledReason(contact)}"`;
       await press("key-results-contact");
       await sleep(800);
       // The panel is closed so the table's rows are seen; the kind filter it set stays until cleared below.
@@ -1072,7 +1168,586 @@
     });
   }
 
-  const JOURNEYS = { "solve-and-results": solveAndResults, report, exports: exportsPage, "reference-system": referenceSystem, "mixed-standing": (journey, plan) => standingJourney(journey, plan, "the friction-sliding model"), "mixed-standing-one-way": (journey, plan) => standingJourney(journey, plan, "the one-way-pressed model"), "prepared-project": preparedProject, "refused-stored-run": refusedStoredRun };
+  // G. Save, reopen and quit: a saved local project reopened within the launch, and what Quit says of work entered and
+  // not in the model (a queued change whose value must be entered again, a cell being typed, a drafted row). Each
+  // step's note says only what its picture shows: text on a page or in a part of the window not shown is not read.
+  async function saveAndReopen(journey, plan) {
+    const saved = plan.open?.project_id ?? plan.bundled_project_id;
+    const savedRow = () => byTestId(`tree-row-project-${encodeURIComponent(saved)}`);
+    // Every note reads the window through `seenText`: what the step's picture shows.
+    const shownText = (id, root) => seenText(byTestId(id, root));
+    // The toolbar, which is on every screen: the project's name, and the save, backup, autosave and opening statuses.
+    // The save note shows a short line; its full sentence is its title and accessible text, not on screen.
+    const noteShown = () => shownText("toolbar-save-not-kept");
+    const toolbarSays = () => [...["toolbar-project-name", "project-edited", "autosave-status", "backup-status", "toolbar-opening-status"].map((id) => shownText(id)), noteShown()].filter(Boolean).join(" · ");
+    const prompted = () => { const prompt = byTestId("unsaved-changes-prompt"); return visible(prompt) ? prompt : null; };
+    const promptSays = (prompt) => seenText(prompt) ?? "(the prompt shows no text)";
+    const toRunSheet = async () => {
+      await closeOverlays();
+      await press("rail-stage-model");
+      const table = byTestId("view-switch-table");
+      if (table && table.getAttribute("aria-pressed") !== "true") await press("view-switch-table");
+      await press("layout-mode-grid");
+      await press("entity-grid-type-run-sheet");
+      return control("run-sheet", { timeoutMs: T.ui });
+    };
+    await journey.step("first-open", "The application as first opened, with its demonstration model");
+    if (plan.open) await openPrepared(journey, plan, "the model to save", { seenOnly: true });
+    let runAt = 0;
+    // The saved project's name, read from the toolbar once it is saved: whichever stage shows, the toolbar names it.
+    let savedName = null;
+    // The solve's phases, watched from the press of Run to the outcome (watchSolvePhases).
+    let phasesSeen = () => [];
+    await journey.step("run", "Run pressed", async () => { runAt = Date.now(); phasesSeen = watchSolvePhases(runAt); return pressRun(); });
+    await journey.step("solved", "The solve, once it ended", async () => {
+      try {
+        const outcome = await awaitSolve();
+        return `${outcome} (${phaseClock(Date.now() - runAt, phasesSeen())})`;
+      } finally {
+        phasesSeen();
+      }
+    });
+    await journey.step("saved", "File > Save as New Local Project: the solved model saved as a local project, and the Project page's line about it", async () => {
+      await closeOverlays();
+      const before = projectMessage();
+      const started = Date.now();
+      await menu("file.new-local");
+      await waitFor("the save's outcome", () => { const now = projectMessage(); return now && now !== before ? now : null; }, T.save);
+      const took = Math.round((Date.now() - started) / 100) / 10;
+      savedName = text("toolbar-project-name");
+      // The save's sentence is the Project page's: shown there so that the picture holds what the note says.
+      await showSection("project");
+      return `the Project page says: ${shownText("local-project-message") ?? "(not shown)"} (${took} s after the command); the toolbar: ${toolbarSays()}`;
+    });
+    await journey.step("new-blank-dialog", "File > New Blank Project: the dialog", async () => {
+      await menu("file.new-blank");
+      await waitFor("the New blank project dialog", () => visible(byTestId("project-units-dialog")), T.ui);
+    });
+    await journey.step("blank-project", "The blank project, created", async () => {
+      await press("project-units-create");
+      await waitFor("the blank project in place of the saved one", () => !byTestId("project-units-dialog") && !savedRow(), T.step);
+      return `the toolbar: ${toolbarSays()}`;
+    });
+    await journey.step("project-page", "The Project page, with its saved projects", async () => {
+      await showSection("project");
+      const list = await control("project-saved-list", { timeoutMs: T.ui });
+      await waitFor("the saved projects listed", () => list.querySelector("button"), T.ui);
+      return [...list.querySelectorAll("li")].map((item) => seenText(item)).filter(Boolean).join(" | ");
+    });
+    let pressedAt = 0;
+    await journey.step("reopen-from-list", "The saved project's row pressed in the Project page's list: what the window says at once", async () => {
+      const before = projectMessage();
+      const started = Date.now();
+      await press(`project-saved-open-${saved}`);
+      pressedAt = started;
+      await sleep(300);
+      // Read from the page at that moment. The step's picture is made after the read and may show the project already open.
+      const line = shownText("local-project-message");
+      return `read a third of a second after the press, and not in the picture, which is made later and may show the project already open: the Project page said: ${line && projectMessage() !== before ? line : "nothing new"}; the row read: ${shownText(`project-saved-open-${saved}`) ?? "(not shown)"}; the toolbar: ${toolbarSays()}`;
+    });
+    await journey.step("reopened", "The saved project, once it opened", async () => {
+      const opened = await waitFor("the saved project in the model tree", savedRow, T.step).then(() => true, () => false);
+      if (!opened) throw new Error(`the saved project did not open: ${projectMessage()}`);
+      const openedAfter = Math.round((Date.now() - pressedAt) / 100) / 10;
+      // The picture is made after this note: let the window settle (the opened model's hash is computed after it
+      // opens, and the toolbar says "Edited" until it is), so that the note reads what the picture shows.
+      await sleep(1500);
+      return `opened ${openedAfter} s after the press; read 1.5 s later, the toolbar: ${toolbarSays()}${shownText("local-project-message") ? `; the Project page says: ${shownText("local-project-message")}` : ""}`;
+    });
+    await journey.step("reopened-results", "The reopened project's Results stage", async () => {
+      await closeOverlays();
+      const stage = await waitFor("the Results stage in the rail", () => { const item = byTestId("rail-stage-results"); return visible(item) ? item : null; }, T.ui);
+      if (stage.disabled || stage.getAttribute("aria-disabled") === "true") return `the Results stage is disabled: "${disabledReason(stage)}"`;
+      await openStage("results");
+      const section = await waitFor("the Results section", () => { const item = byTestId("workspace-section-results"); return visible(item) ? item : null; }, T.ui);
+      await sleep(1500);
+      return (seenText(section) ?? "").slice(0, 300);
+    });
+    await journey.step("enter-again-queued", "A bend's SIF typed in the Inspector and added to the review queue: a value only the person enters", async () => {
+      await closeOverlays();
+      await press("rail-stage-model");
+      const componentRow = () => [...document.querySelectorAll('[data-testid^="tree-row-component-"]')].find(visible) ?? null;
+      if (!componentRow()) {
+        const group = [...document.querySelectorAll('[data-testid^="tree-group-"]')].find((item) => visible(item) && /component/i.test(item.textContent) && item.getAttribute("aria-expanded") !== "true");
+        if (group) { acting(group, group.getAttribute("data-testid")).click(); await settle(); }
+      }
+      const row = await waitFor("a component in the model tree", componentRow, T.ui);
+      acting(row, row.getAttribute("data-testid")).click();
+      await settle();
+      const toggle = byTestId("toggle-inspector");
+      if (toggle && toggle.getAttribute("aria-expanded") !== "true") await press("toggle-inspector");
+      const tab = await waitFor("the Inspector's Task tab", () => [...document.querySelectorAll('#shell-inspector [role="tab"]')].find((item) => visible(item) && item.textContent.trim() === "Task") ?? null, T.ui);
+      acting(tab, "Inspector Task tab").click();
+      await settle();
+      if (visible(byTestId("inspector-start-task"))) await press("inspector-start-task");
+      const field = await control("editor-intent-field", { timeoutMs: T.ui });
+      acting(field, "editor-intent-field").click();
+      await settle();
+      const list = await waitFor("the property list", () => { const id = field.getAttribute("aria-controls"); return id ? document.getElementById(id) : null; }, T.ui);
+      const option = await waitFor("the SIF user value property", () => list.querySelector('[role="option"][data-value="modifiers.sif_user_value.value"]'), T.ui);
+      acting(option, "SIF user value").click();
+      await settle();
+      setValue(await control("editor-intent-value", { timeoutMs: T.ui }), "1.5");
+      await settle();
+      await press("queue-editor-intent");
+      await sleep(400);
+      return `the component chosen: ${(seenText(row) ?? "(not shown)").slice(0, 80)}; the Inspector says: ${shownText("editor-intent-panel")?.slice(0, 200) ?? "(not shown)"}`;
+    });
+    await journey.step("quit-with-enter-again", "Quit asked with that change queued: what the window asks of a change whose value must be entered again", async () => {
+      await log("quit requested with a queued change whose stored record cannot be queued again");
+      await call("native_smoke_request_close", { kind: "quit" });
+      // Without a prompt the application quits here, and the launch ends at this step with no later record.
+      return promptSays(await waitFor("a prompt about the queued change", prompted, 15000));
+    });
+    await journey.step("quit-enter-again-cancelled", "Cancel: the application stays open with the change queued", async () => {
+      await press("unsaved-changes-cancel", { root: prompted() ?? document });
+      await waitFor("the prompt closed", () => !byTestId("unsaved-changes-prompt"), T.ui);
+      return `the toolbar: ${toolbarSays()}`;
+    });
+    await journey.step("blank-again-asked", "File > New Blank Project again, to work on a model with nothing applied: what the window asks of the queued change", async () => {
+      await menu("file.new-blank");
+      const prompt = await waitFor("the prompt or the New blank project dialog", () => prompted() ?? (visible(byTestId("project-units-dialog")) ? "dialog" : null), T.ui);
+      return prompt === "dialog" ? "no prompt: the New blank project dialog opened at once" : promptSays(prompt);
+    });
+    await journey.step("blank-again", "Discard, then Create: the blank project in place of the reopened one", async () => {
+      const prompt = prompted();
+      if (prompt) await press("unsaved-changes-discard", { root: prompt });
+      await press("project-units-create", { timeoutMs: T.ui });
+      await waitFor("the blank project in place of the saved one", () => !byTestId("project-units-dialog") && !savedRow(), T.step);
+      return `the toolbar: ${toolbarSays()}`;
+    });
+    await journey.step("open-local-menu", "File > Open Local Project…: the Project page with its saved projects", async () => {
+      await closeOverlays();
+      await press("rail-stage-model");
+      await menu("file.list-local");
+      const list = await waitFor("the saved projects on the Project page", () => { const item = byTestId("project-saved-list"); return visible(item) && item.querySelector("button") ? item : null; }, T.step);
+      return [...list.querySelectorAll("li")].map((item) => seenText(item)).filter(Boolean).join(" | ");
+    });
+    let typingCell = null;
+    await journey.step("typing-cell", "The run sheet: a row added and a value being typed into its dX cell, the editor still open", async () => {
+      await toRunSheet();
+      const rowsBefore = document.querySelectorAll('[data-testid^="run-sheet-row-header-"]').length;
+      await press("run-sheet-add-row");
+      await waitFor("the added row", () => document.querySelectorAll('[data-testid^="run-sheet-row-header-"]').length > rowsBefore, T.ui);
+      const rows = [...document.querySelectorAll('tr[data-testid^="run-sheet-row-"]')];
+      const cell = rows[rows.length - 1].querySelector('td[data-cell$="|dx"]');
+      if (!cell) throw new Error("the added row shows no dX cell");
+      acting(cell, cell.getAttribute("data-testid")).focus();
+      cell.dispatchEvent(new KeyboardEvent("keydown", { key: "2", bubbles: true, cancelable: true }));
+      const input = await waitFor("the cell's editor", () => cell.querySelector("input"), T.ui);
+      setValue(input, "2.5");
+      typingCell = cell;
+      await sleep(300);
+      return `the cell's editor holds "${input.value}", not committed; the toolbar: ${toolbarSays()}`;
+    });
+    await journey.step("quit-while-typing", "Quit asked while the value is being typed: what the window asks", async () => {
+      await log("quit requested with a run sheet cell being typed");
+      await call("native_smoke_request_close", { kind: "quit" });
+      return promptSays(await waitFor("a prompt about the cell being typed", prompted, 15000));
+    });
+    await journey.step("draft-row", "Cancel: the typed value kept as a drafted row, not queued", async () => {
+      await press("unsaved-changes-cancel", { root: prompted() ?? document });
+      await waitFor("the prompt closed", () => !byTestId("unsaved-changes-prompt"), T.ui);
+      await sleep(300);
+      // The editor commits what it holds when it loses focus (the prompt took it); if it is still open, Enter commits it.
+      const input = typingCell?.querySelector("input");
+      const how = input ? "the editor was still open after Cancel; Enter committed it" : "the editor committed the value when the prompt took focus";
+      if (input) {
+        acting(input, "the cell's editor").focus();
+        input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+        await sleep(400);
+      }
+      const row = typingCell?.closest("tr");
+      if (!row || !/2\.5/.test(row.textContent)) throw new Error(`the typed value is not in the row after Cancel: ${row?.textContent?.replace(/\s+/g, " ").trim() ?? "(row gone)"}`);
+      return `${how}; the row reads: ${(seenText(row) ?? "(not shown)").slice(0, 120)}; the footer says: ${shownText("run-sheet-queue-reason") ?? "(not shown)"}; ${focusSays()}`;
+    });
+    await journey.step("save-with-draft", "File > Save Local Project with the drafted row unqueued: what the toolbar says beside it", async () => {
+      const before = projectMessage();
+      await menu("file.save-local");
+      // The save's outcome is waited for on the Project page's line; the note reads only what this screen shows.
+      await waitFor("the save's outcome", () => { const now = projectMessage(); return now && now !== before ? now : null; }, T.save).catch(() => null);
+      await waitFor("the toolbar's save status", noteShown, T.ui).catch(() => null);
+      return `the toolbar: ${toolbarSays()}; the run sheet footer says: ${shownText("run-sheet-queue-reason") ?? "(not shown)"}`;
+    });
+    await journey.step("quit-with-draft", "Quit asked with the drafted row unqueued: what the window asks", async () => {
+      await log("quit requested with a drafted, unqueued run sheet row");
+      await call("native_smoke_request_close", { kind: "quit" });
+      // Without a prompt the application quits here, and the launch ends at this step with no later record.
+      return promptSays(await waitFor("a prompt about the drafted row", prompted, 15000));
+    });
+    await journey.step("quit-cancelled", "Cancel: the application stays open with the drafted row", async () => {
+      await press("unsaved-changes-cancel", { root: prompted() ?? document });
+      await waitFor("the prompt closed", () => !byTestId("unsaved-changes-prompt"), T.ui);
+      await showSection("project");
+      return `the Project page says: ${shownText("local-project-message") ?? "(not shown)"}; the toolbar: ${toolbarSays()}`;
+    });
+    // A change queued after a save, and the prompt following the work while it is open: the saved demonstration
+    // reopened (Discard gives up the drafted row), a node coordinate queued, then Apply pressed and Quit asked at
+    // once. The prompt first names the queued change; when the apply lands, the same prompt, still open, names
+    // the model's unsaved edits instead.
+    await journey.step("reopen-saved", "The saved project reopened from the Project page; Discard gives up the drafted row", async () => {
+      await showSection("project");
+      await waitFor("the saved row", () => byTestId(`project-saved-open-${saved}`), T.ui);
+      await press(`project-saved-open-${saved}`);
+      const prompt = await waitFor("the prompt about the drafted row", prompted, T.ui).catch(() => null);
+      if (prompt) await press("unsaved-changes-discard", { root: prompt });
+      await waitFor("the saved project named in the toolbar", () => text("toolbar-project-name") === savedName && !byTestId("toolbar-opening-status"), T.step);
+      await sleep(1500);
+      return `the toolbar: ${toolbarSays()}`;
+    });
+    let queuedNode = false;
+    await journey.step("queued-after-save", "A node's Y changed in the grid and queued, after the last save: what the toolbar says of it", async () => {
+      await closeOverlays();
+      await press("rail-stage-model");
+      const table = byTestId("view-switch-table");
+      if (table && table.getAttribute("aria-pressed") !== "true") await press("view-switch-table");
+      await press("layout-mode-grid");
+      const nodes = byTestId("entity-grid-type-nodes");
+      if (nodes && nodes.getAttribute("aria-pressed") !== "true") await press("entity-grid-type-nodes");
+      const disclosure = await control("node-grid-review-disclosure", { timeoutMs: T.ui });
+      if (disclosure.getAttribute("aria-expanded") !== "true") { acting(disclosure, "node-grid-review-disclosure").click(); await settle(); }
+      const cell = await waitFor("a node's Y cell", () => [...document.querySelectorAll('[data-testid^="review-cell-node:"][data-testid$="-y"]')].find(visible) ?? null, T.ui);
+      acting(cell, cell.getAttribute("data-testid")).dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+      const input = await waitFor("the cell's editor", () => byTestId("engineering-table-review")?.querySelector("input"), T.ui);
+      setValue(input, "0.75");
+      await settle();
+      await press("queue-entity-grid-intents");
+      await waitFor("the queued change", () => document.querySelector('[data-testid^="apply-intent-editor-intent-"]'), T.ui);
+      queuedNode = true;
+      await sleep(400);
+      return `the toolbar: ${toolbarSays()}`;
+    });
+    // DEL-07-11 L1: an Apply is work in hand from its press until the model holds the change. Quit while it runs asks
+    // whether to keep waiting, and that question closes as Keep waiting when the apply lands; an apply that landed
+    // before the request is asked about as the model's unsaved edits.
+    const waitingAsked = () => { const question = byTestId("quit-while-busy-prompt"); return visible(question) ? question : null; };
+    let askedToWait = false;
+    await journey.step("apply-then-quit", "Apply pressed on the queued change and Quit asked at once: what the window asked first", async () => {
+      if (!queuedNode) return "skipped: nothing was queued";
+      const apply = [...document.querySelectorAll('[data-testid^="apply-intent-editor-intent-"]')].find(visible);
+      if (!apply || apply.disabled) return `Apply is not available: ${apply ? disabledReason(apply) : "no Apply shown"}`;
+      acting(apply, apply.getAttribute("data-testid")).click();
+      await call("native_smoke_request_close", { kind: "quit" });
+      // The keep-waiting question can open and close between two reads when the apply is quick; its closing sentence
+      // on the Project page is read then.
+      const closedSaying = () => /no longer being added to the review queue or applied to the working model/.test(projectMessage()) ? projectMessage() : null;
+      const asked = await waitFor("a question, or its closing sentence", () => waitingAsked() ?? prompted() ?? closedSaying(), 15000);
+      askedToWait = typeof asked === "string" || asked === waitingAsked();
+      return `read when it first showed, and not in the picture, which is made later and may show it already closed: ${typeof asked === "string" ? `the keep-waiting question opened and closed as the apply landed: the Project page says: ${asked}` : `${askedToWait ? "while the apply ran, whether to keep waiting: " : "the apply had landed: "}${promptSays(asked)}`}`;
+    });
+    await journey.step("prompt-updated", "Once the apply landed, Quit asks about the model's unsaved edits", async () => {
+      if (!queuedNode) return "skipped: nothing was queued";
+      let said = "";
+      if (askedToWait) {
+        await waitFor("the keep-waiting question closed when the apply landed", () => !waitingAsked(), T.ui);
+        said = `the keep-waiting question closed, and the Project page says: ${projectMessage()}; Quit asked again: `;
+        await call("native_smoke_request_close", { kind: "quit" });
+      }
+      const prompt = await waitFor("the prompt naming unsaved edits", () => { const open = prompted(); return open && !byTestId("unsaved-changes-queued", open) && /unsaved edits/.test(open.textContent) ? open : null; }, T.ui).catch(() => prompted());
+      return `${said}${prompt ? promptSays(prompt) : "the prompt is not open"}`;
+    });
+    await journey.step("quit-cancelled-again", "Cancel: the application stays open with the applied edit", async () => {
+      if (prompted()) await press("unsaved-changes-cancel", { root: prompted() });
+      await waitFor("the prompt closed", () => !byTestId("unsaved-changes-prompt"), T.ui);
+      await sleep(300);
+      return `the toolbar: ${toolbarSays()}`;
+    });
+  }
+
+  // H. The unsaved-changes guard on the real store (DEL-07-11 REQ-006, rule 1): the third reviewer of PR 631's last
+  // round's sequence. The solved reference system saved and reopened with its stored run; a proposal imported and
+  // saved while a node is selected; the queue cleared and saved empty; the same proposal imported again; the
+  // project's row pressed. The question is asked, and Cancel keeps the proposal. The store is copied at three moments
+  // and its records counted after the launch (run.mjs storedRecordEvidence). Every note reads only what its picture
+  // shows (`seenText`).
+  async function guardRealStore(journey, plan) {
+    const saved = plan.open.project_id;
+    const shownText = (id, root) => seenText(byTestId(id, root));
+    const toolbarSays = () => ["toolbar-project-name", "project-edited", "autosave-status", "backup-status", "toolbar-opening-status", "toolbar-save-not-kept"].map((id) => shownText(id)).filter(Boolean).join(" · ");
+    const prompted = () => { const prompt = byTestId("unsaved-changes-prompt"); return visible(prompt) ? prompt : null; };
+    let savedName = null;
+    await openPrepared(journey, plan, "the reference system", { seenOnly: true });
+    await journey.step("run", "Run pressed", async () => pressRun());
+    await journey.step("solved", "The solve, once it ended", async () => awaitSolve());
+    await journey.step("saved-new", "File > Save as New Local Project: the solved model stored with its run", async () => {
+      await closeOverlays();
+      const before = projectMessage();
+      await menu("file.new-local");
+      await waitFor("the save's outcome", () => { const now = projectMessage(); return now && now !== before ? now : null; }, T.save);
+      savedName = text("toolbar-project-name");
+      await showSection("project");
+      return `the Project page says: ${shownText("local-project-message") ?? "(not shown)"}; the toolbar: ${toolbarSays()}`;
+    });
+    await journey.step("blank", "File > New Blank Project, created: a blank in its place", async () => {
+      await menu("file.new-blank");
+      await press("project-units-create", { timeoutMs: T.ui });
+      await waitFor("the blank", () => !byTestId("project-units-dialog") && text("toolbar-project-name") !== savedName, T.step);
+      return `the toolbar: ${toolbarSays()}`;
+    });
+    await journey.step("reopened", "The saved project reopened from its row on the Project page, its stored run restored", async () => {
+      await showSection("project");
+      await waitFor("the saved row", () => { const row = byTestId(`project-saved-open-${saved}`); return visible(row) && !row.disabled ? row : null; }, T.ui);
+      await press(`project-saved-open-${saved}`);
+      await waitFor("the saved project named in the toolbar", () => text("toolbar-project-name") === savedName && !byTestId("toolbar-opening-status"), T.step);
+      await sleep(1500);
+      return `the toolbar: ${toolbarSays()}`;
+    });
+    const proposal = { batch_id: "walkthrough-guard-coordinate", operations: [{ operation_id: "op:walkthrough-guard-coordinate", operation_kind: "modify", operation_status: "proposed", author_type: "user", target: { object_type: "Node", ref: "node:RS-010" }, source: { source_ref: "walkthrough:coordinate", source_channel: "walkthrough" }, change: { change_id: "chg:walkthrough-guard-coordinate", change_kind: "set_field", field_label: "Y", field_path: "position.y", before: "0", after: '{"value":0.713,"unit":"m"}', unit: "m" } }] };
+    const importProposal = async () => {
+      await closeOverlays();
+      await showSection("operations");
+      await press("operation-tab-agent");
+      const form = await waitFor("the offline proposal intake", () => document.querySelector("#offline-proposal-intake"), T.ui);
+      const area = await waitFor("its text field", () => form.querySelector("textarea"), T.ui);
+      setValue(area, JSON.stringify(proposal));
+      await settle();
+      const queue = [...form.querySelectorAll("button")].find((button) => button.textContent.includes("Queue imported"));
+      if (!queue) throw new Error("the intake shows no Queue imported button");
+      queue.scrollIntoView();
+      acting(queue, "Queue imported").click();
+      await waitFor("the imported proposal in the queue", () => text("batch-review-summary")?.includes("1 queued batches"), T.ui);
+      await press("operation-tab-review");
+      await sleep(300);
+      return `Batch review says: ${shownText("batch-review-summary") ?? "(not shown)"}; the toolbar: ${toolbarSays()}`;
+    };
+    await journey.step("proposal-queued", "One proposal imported (offline intake) and queued", importProposal);
+    await journey.step("saved-while-selecting", "File > Save Local Project, and a node selected while the save runs", async () => {
+      await openStage("model");
+      if (visible(byTestId("stage-tab-model-tree"))) await press("stage-tab-model-tree");
+      if (visible(byTestId("layout-mode-tree"))) await press("layout-mode-tree");
+      const nodes = [...document.querySelectorAll('[data-testid^="tree-row-node-"]')].filter(visible);
+      if (!nodes.length) throw new Error("no node row in the model tree");
+      const before = projectMessage();
+      await menu("file.save-local");
+      await sleep(235);
+      const chosen = nodes.find((row) => row.getAttribute("aria-selected") !== "true") ?? nodes[0];
+      acting(chosen, "a node row, selected while the save runs").click();
+      await waitFor("the save's outcome", () => { const now = projectMessage(); return now && now !== before ? now : null; }, T.save);
+      await waitFor("the save finished", () => !byTestId("project-save")?.disabled, T.save).catch(() => null);
+      await sleep(1000);
+      await storeCopy("after-first-save");
+      return `the toolbar: ${toolbarSays()} (the save's line is on the Project page, not in this picture)`;
+    });
+    // Rule 1's headline case, the one PR 631 failed on: the proposal saved (the store holds its record) and still
+    // queued; the question is asked all the same. The app copies its store at the moment it asks, and the runner
+    // puts that copy's count in this step's note after the launch (STORE_COUNT_MARK, run.mjs storeCountsInNotes).
+    await journey.step("saved-and-asked", "With the proposal saved and still queued, the project's row pressed: the question asked about it", async () => {
+      await menu("file.list-local");
+      await waitFor("the row", () => { const row = byTestId(`project-saved-open-${saved}`); return visible(row) && !row.disabled ? row : null; }, T.ui);
+      await press(`project-saved-open-${saved}`);
+      const prompt = await waitFor("the question", prompted, T.ui);
+      await storeCopy("saved-asked");
+      return `${seenText(prompt) ?? "(the prompt shows no text)"}; ${storeCountMark("saved-asked")}`;
+    });
+    await journey.step("saved-and-asked-cancelled", "Cancel: the project not reopened, and the saved proposal still queued", async () => {
+      await press("unsaved-changes-cancel", { root: prompted() ?? document });
+      await waitFor("the prompt closed", () => !byTestId("unsaved-changes-prompt"), T.ui);
+      await showSection("operations");
+      await press("operation-tab-review");
+      await sleep(500);
+      return `Batch review says: ${shownText("batch-review-summary") ?? "(not shown)"}; the toolbar: ${toolbarSays()}`;
+    });
+    await journey.step("cleared-and-saved-empty", "Clear pending changes and batches, then File > Save Local Project with the queue empty", async () => {
+      await showSection("operations");
+      await press("operation-tab-review");
+      await press("clear-pending-batches");
+      await waitFor("no queued batch", () => text("batch-review-summary")?.includes("0 queued batches"), T.ui);
+      const before = projectMessage();
+      await menu("file.save-local");
+      await waitFor("the save's outcome", () => { const now = projectMessage(); return now && now !== before ? now : null; }, T.save);
+      await waitFor("the save finished", () => !byTestId("project-save")?.disabled, T.save).catch(() => null);
+      await sleep(1000);
+      await storeCopy("after-empty-save");
+      return `Batch review says: ${shownText("batch-review-summary") ?? "(not shown)"}; the toolbar: ${toolbarSays()}`;
+    });
+    await journey.step("proposal-queued-again", "The same proposal imported and queued again", importProposal);
+    await journey.step("row-pressed-asked", "The project's row pressed on the Project page: the question asked about the queued proposal", async () => {
+      await menu("file.list-local");
+      await waitFor("the row", () => { const row = byTestId(`project-saved-open-${saved}`); return visible(row) && !row.disabled ? row : null; }, T.ui);
+      await press(`project-saved-open-${saved}`);
+      const prompt = await waitFor("the question", prompted, T.ui);
+      return seenText(prompt) ?? "(the prompt shows no text)";
+    });
+    await journey.step("cancel-kept", "Cancel: the project not reopened, and the proposal still queued", async () => {
+      await press("unsaved-changes-cancel", { root: prompted() ?? document });
+      await waitFor("the prompt closed", () => !byTestId("unsaved-changes-prompt"), T.ui);
+      await showSection("operations");
+      await press("operation-tab-review");
+      await sleep(500);
+      await storeCopy("after-asked");
+      return `Batch review says: ${shownText("batch-review-summary") ?? "(not shown)"}; the toolbar: ${toolbarSays()}`;
+    });
+    // C5 on the real store: Save as a new project with a withdrawn batch, chosen from "Save Local Project, then quit".
+    // The placed reference document is opened again over the stored project's id (the session then holds no stored
+    // base, so a save meets the storage conflict), a plan bound to the model's hash is queued, and Quit is asked: the
+    // save chosen becomes Save as a new project, which withdraws the bound plan. The copy is saved, the withdrawal is
+    // said, and the application stays open (a quit that went ahead would end the app and this journey).
+    await journey.step("document-over-the-store", "File > Open Model Document… of the reference system again, over the stored project's id (Open without saving gives up the queued proposal)", async () => {
+      const name = plan.open.file.split("/").pop();
+      await closeOverlays();
+      const before = text("local-project-message") ?? "";
+      await call("native_smoke_choose", { path: plan.open.file });
+      await menu("file.open-model");
+      const prompt = await waitFor("the question", prompted, T.ui);
+      const asked = seenText(prompt) ?? "(the prompt shows no text)";
+      await press("unsaved-changes-discard", { root: prompt });
+      await waitFor(`the open of ${name}`, () => { const now = text("local-project-message") ?? ""; return now !== before && now.includes(`Opened model document ${name} `) ? now : null; }, T.step);
+      await showSection("project");
+      return `asked first: ${asked}; then the Project page says: ${shownText("local-project-message") ?? "(not shown)"}`;
+    });
+    const boundPlan = { ...proposal, batch_id: "walkthrough-guard-plan", source_model_hash: `sha256:${"0".repeat(64)}`, operations: proposal.operations.map((operation) => ({ ...operation, operation_id: "op:walkthrough-guard-plan", change: { ...operation.change, change_id: "chg:walkthrough-guard-plan" } })) };
+    await journey.step("plan-queued", "A plan bound to the model's hash imported (offline intake) and queued", async () => {
+      await closeOverlays();
+      await showSection("operations");
+      await press("operation-tab-agent");
+      const form = await waitFor("the offline proposal intake", () => document.querySelector("#offline-proposal-intake"), T.ui);
+      const area = await waitFor("its text field", () => form.querySelector("textarea"), T.ui);
+      setValue(area, JSON.stringify(boundPlan));
+      await settle();
+      const queue = [...form.querySelectorAll("button")].find((button) => button.textContent.includes("Queue imported"));
+      if (!queue) throw new Error("the intake shows no Queue imported button");
+      queue.scrollIntoView();
+      acting(queue, "Queue imported").click();
+      await waitFor("the plan in the queue", () => text("batch-review-summary")?.includes("1 queued batches"), T.ui);
+      await press("operation-tab-review");
+      await sleep(300);
+      return `Batch review says: ${shownText("batch-review-summary") ?? "(not shown)"}; the toolbar: ${toolbarSays()}`;
+    });
+    await journey.step("quit-asked-plan", "Quit asked with the plan queued: what the window asks", async () => {
+      await log("quit requested with a plan bound to the model's hash queued");
+      await call("native_smoke_request_close", { kind: "quit" });
+      const prompt = await waitFor("the question", prompted, T.ui);
+      return seenText(prompt) ?? "(the prompt shows no text)";
+    });
+    await journey.step("quit-save-conflict", "Save Local Project, then quit: the store holds this project's id, and the window asks; Save as a new project says it withdraws the plan", async () => {
+      await press("unsaved-changes-save", { root: prompted() ?? document });
+      const dialog = await waitFor("the storage conflict", () => { const shown = byTestId("replace-project-prompt"); return visible(shown) ? shown : null; }, T.save);
+      await sleep(300);
+      return seenText(dialog) ?? "(the dialog shows no text)";
+    });
+    await journey.step("copy-saved-still-open", "Save as a new project: the copy saved, the withdrawal said, and the application still open", async () => {
+      const before = projectMessage();
+      await press("replace-project-save-as-new");
+      await waitFor("the outcome", () => { const now = projectMessage(); return now && now !== before && /^Not quit: /.test(now) ? now : null; }, T.save);
+      await sleep(1000);
+      await storeCopy("after-copy");
+      await showSection("project");
+      return `the Project page says: ${shownText("local-project-message") ?? "(not shown)"}; the toolbar: ${toolbarSays()}; ${storeCountMark("after-copy")}`;
+    });
+  }
+
+  // DEL-07-05 REQ-023: the solver-written mixed result, read as mixed-standing reads its result, then its rows.
+  async function healthOneRuleMixed(journey, plan) {
+    await standingJourney(journey, plan, "the mixed result's model");
+    await journey.step("rows", "The results table with every kind shown: the rows' numerical health badges, by case", async () => {
+      await closeOverlays();
+      const row = document.querySelector('tr[data-testid^="result-row-"]');
+      if (row) await scrollTo(row, "start");
+      const counts = {};
+      for (const item of document.querySelectorAll('[data-testid^="result-row-health-"]')) { const words = item.textContent.replace(/\s+/g, " ").trim(); counts[words] = (counts[words] ?? 0) + 1; }
+      return Object.entries(counts).map(([words, count]) => `${count} × ${words}`).join(" | ") || "no row badge on this page";
+    });
+  }
+
+  // I. DEL-07-05 REQ-023 (AC-008, VER-007): the given documents C1, C2 and M, each a saved project with its stored run
+  // (the placed store, written by the product's own writers: stored_custody_tests.rs health_one_rule_store), opened
+  // from the Project page's list as a person reopens a stored result, and read where the one rule states each case.
+  async function healthOneRuleStored(journey, plan) {
+    await journey.step("first-open", "The application as first opened, before the store's projects are opened");
+    await journey.step("project-list", "File > Open Local Project…: the Project page with the store's saved projects", async () => {
+      await closeOverlays();
+      await menu("file.list-local");
+      const list = await waitFor("the saved projects on the Project page", () => { const item = byTestId("project-saved-list"); return visible(item) && item.querySelector("button") ? item : null; }, T.step);
+      return [...list.querySelectorAll("li")].map((item) => seenText(item)).filter(Boolean).join(" | ");
+    });
+    const cases = (root) => [...root.querySelectorAll('[data-testid^="numerical-health-case-badge-"], [data-testid^="numerical-health-case-text-"]')].map((item) => seenText(item)).filter(Boolean);
+    // The store's projects (stored_custody_tests.rs given_projects).
+    for (const [given, id] of [["C1", "project:health-one-rule-c1"], ["C2", "project:health-one-rule-c2"], ["M", "project:health-one-rule-m"]]) {
+      const tag = given.toLowerCase();
+      await journey.step(`${tag}-opened`, `${given}: its row pressed on the Project page, once its project opened`, async () => {
+        await closeOverlays();
+        await showSection("project");
+        await press(`project-saved-open-${id}`);
+        await waitFor(`${given}'s project in the model tree`, () => byTestId(`tree-row-project-${encodeURIComponent(id)}`), T.step).catch(() => { throw new Error(projectMessage() || `${given} did not open`); });
+        await sleep(1500);
+        return projectMessage() || "the Project page shows no message";
+      });
+      await journey.step(`${tag}-indicator`, `${given}: the Results stage, the numerical health indicator with its detail open`, async () => {
+        await openStage("results");
+        const details = await control("numerical-health-detail", { timeoutMs: T.step });
+        if (!details.open) { acting(details.querySelector(":scope > summary"), "numerical-health-detail summary").click(); await settle(); }
+        await scrollTo(byTestId("numerical-health-header-line") ?? details, "start");
+        return [text("numerical-health-header-line"), ...cases(details)].filter(Boolean).join(" | ");
+      });
+      await journey.step(`${tag}-results-line`, `${given}: the results line, its section opened`, async () => {
+        // The line sits in the result's standing section, closed until a person opens it.
+        const fold = byTestId("result-standing-details");
+        if (visible(fold) && !fold.open) { acting(fold.querySelector(":scope > summary"), "result-standing-details summary").click(); await settle(); }
+        const line = await control("numerical-result-standing", { timeoutMs: T.ui });
+        await scrollTo(line, "center");
+        return seenText(line) ?? "no results line";
+      });
+      const rowMarks = () => [...document.querySelectorAll('[data-testid^="result-row-health-"], [data-testid^="result-row-standing-"]')].map((item) => item.textContent.replace(/\s+/g, " ").trim());
+      await journey.step(`${tag}-key-results`, `${given}: Key results opened (from the Results section's actions), then the loads section shown beside it: its standing line`, async () => {
+        await closeOverlays();
+        await openStage("results");
+        await press("key-results-open");
+        await waitFor("the Key results panel", () => visible(byTestId("key-results-panel")), T.ui);
+        await showSection("loads");
+        const stays = visible(byTestId("key-results-panel"));
+        return `${text("key-results-standing") ?? "no standing line"}${stays ? "" : " (the panel closed when the loads section was shown; read before)"}`;
+      });
+      await journey.step(`${tag}-key-results-table`, `${given}: Key results' "Results table" action: where it takes the person`, async () => {
+        if (!visible(byTestId("key-results-panel"))) { await openStage("results"); await press("key-results-open"); }
+        await press("key-results-results-table");
+        const header = await waitFor("the indicator", () => { const item = byTestId("numerical-health-header-line"); return visible(item) ? item : null; }, T.ui);
+        await scrollTo(header, "start");
+        return `${seenText(header)}; the first rows: ${rowMarks().slice(0, 4).join(" | ") || "none marked"}`;
+      });
+      await journey.step(`${tag}-rows-contact`, `${given}: Key results' support contact view as the window offers it (for a reopened run, the note that no view is offered)`, async () => {
+        if (!visible(byTestId("key-results-panel"))) { await openStage("results"); await press("key-results-open"); }
+        const contact = byTestId("key-results-contact");
+        // Where the product offers no such view (a reopened run), what it says is the step's outcome.
+        if (visible(contact) && (contact.disabled || contact.getAttribute("aria-disabled") === "true")) return `the support contact view is not offered: "${disabledReason(contact)}"`;
+        await press("key-results-contact");
+        await sleep(800);
+        await closeOverlays();
+        const shown = byTestId("results-kind-filter") ?? document.querySelector('tr[data-testid^="result-row-"]');
+        if (shown) await scrollTo(shown, "start");
+        const marks = rowMarks();
+        return `${marks.length} marks; first: ${marks.slice(0, 3).join(" | ") || "none"}; ${text("results-kind-filter") ?? ""}`;
+      });
+      await journey.step(`${tag}-rows-all-kinds`, `${given}: the results table with every kind shown ("Show all kinds" pressed where a kind filter was set), the rows with their badges`, async () => {
+        await closeOverlays();
+        const clear = byTestId("results-kind-filter-clear");
+        if (visible(clear)) { acting(clear, "results-kind-filter-clear").click(); await settle(); }
+        const row = document.querySelector('tr[data-testid^="result-row-"]');
+        if (row) await scrollTo(row, "start");
+        const marks = rowMarks();
+        return `${marks.length} marks on this page; first: ${marks.slice(0, 3).join(" | ") || "none"}`;
+      });
+      for (const [name, panelId, lineIds] of [["support load summary", "support-load-summary", ["support-load-standing-line"]], ["displacement extremes", "displacement-extremes-panel", ["displacement-extremes-standing-line", "displacement-extremes-no-case"]], ["stress and ratio table", "stress-ratio-panel", ["stress-ratio-standing", "stress-ratio-unavailable"]]]) {
+        await journey.step(`${tag}-${panelId}`, `${given}: the ${name} and its line`, async () => {
+          await closeOverlays();
+          const panel = byTestId(panelId);
+          if (!visible(panel)) return `the window shows no ${name}`;
+          await scrollTo(panel, "start");
+          if (panelId === "support-load-summary") await frameSupportExtremes();
+          return lineIds.map((lineId) => text(lineId)).find(Boolean) ?? "no line";
+        });
+      }
+      await journey.step(`${tag}-solve-badge`, `${given}: the Analyze section's numerical health badge`, async () => {
+        await closeOverlays();
+        await showSection("solve");
+        const badge = byTestId("solve-numerical-health-badge");
+        if (!visible(badge)) return "the Analyze section shows no numerical health badge";
+        await scrollTo(badge, "center");
+        return seenText(badge);
+      });
+    }
+  }
+
+  const JOURNEYS = { "solve-and-results": solveAndResults, report, exports: exportsPage, "reference-system": referenceSystem, "mixed-standing": (journey, plan) => standingJourney(journey, plan, "the friction-sliding model"), "mixed-standing-one-way": (journey, plan) => standingJourney(journey, plan, "the one-way-pressed model"), "prepared-project": preparedProject, "refused-stored-run": refusedStoredRun, "save-and-reopen": saveAndReopen, "save-and-reopen-reference": saveAndReopen, "guard-real-store": guardRealStore, "health-one-rule-mixed": healthOneRuleMixed, "health-one-rule-stored": healthOneRuleStored };
 
   (async () => {
     const result = { nonce: null, ok: false, journey: null, user_agent: navigator.userAgent };

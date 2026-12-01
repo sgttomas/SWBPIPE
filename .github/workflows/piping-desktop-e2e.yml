@@ -575,6 +575,93 @@ jobs:
           if-no-files-found: warn
           retention-days: 7
 
+  dist-specs:
+    # The production-dist browser specs (apps/desktop/playwright.dist.config.ts) against the built application, served
+    # by `vite preview`, on a full run. Four of the five: ui-foundation-dist is not run while its tests are repaired
+    # (docs/CI_STRATEGY.md, "Nightly full run"). Focused tests (.only) are refused; the step then fails unless each
+    # named file has tests in Playwright's report and every reported test passed.
+    name: Production-dist browser specs (built application)
+    needs: selection
+    if: github.event_name != 'pull_request' && github.event_name != 'merge_group' && needs.selection.outputs.mode == 'full'
+    # Playwright 1.60.0 supports Ubuntu 24.04; ubuntu-latest may select 26.04.
+    runs-on: ubuntu-24.04
+    # The four specs took 36 s with both builds on a development host; the allowance is for a cold setup (the
+    # wasm-bindgen CLI and the engines built). A CI execution allowance only, not a performance bound.
+    timeout-minutes: 45
+    env:
+      DIST_SPECS: report-package-dist.spec.ts toolkit-batch-dist.spec.ts wasm-engine-dist.spec.ts result-compatibility-dist.spec.ts
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha || github.sha }}
+          fetch-depth: 0
+          filter: blob:none
+          sparse-checkout: |
+            /*
+            !/execution/
+            !/execution/
+          sparse-checkout-cone-mode: false
+      # The setup action builds the three engines, or restores them from cache and verifies them. Vite's guard
+      # (apps/desktop/vite.config.ts) fails the build without the operation engine's two assets.
+      - uses: ./.github/actions/setup-piping-e2e
+      - name: Production build
+        run: npm run build:desktop
+        working-directory: .
+      # CI is set for the workflow, so a busy port 5175 fails the run rather than reusing another server. With
+      # --forbid-only a test focused with .only fails the run instead of hiding the others. The list reporter names
+      # each test; the check then requires each named file to have tests in the JSON report, every reported test
+      # passed and none skipped, and no other file in it.
+      - name: Production-dist browser specs and their check
+        shell: bash
+        env:
+          REPORT: ${{ runner.temp }}/dist-specs/report.json
+        run: |
+          set -euo pipefail
+          rm -rf "$(dirname "$REPORT")"
+          echo "Production-dist specs: $DIST_SPECS"
+          PLAYWRIGHT_JSON_OUTPUT_FILE="$REPORT" npx playwright test --config playwright.dist.config.ts --forbid-only --reporter=list,json $DIST_SPECS
+          python3 - "$REPORT" $DIST_SPECS <<'PYTHON'
+          import json
+          import sys
+          report = json.load(open(sys.argv[1]))
+          named = sys.argv[2:]
+          ran = {}
+          def walk(suite):
+              for spec in suite.get('specs') or []:
+                  for test in spec['tests']:
+                      ran.setdefault(spec['file'], []).append((spec['title'], test))
+              for child in suite.get('suites') or []:
+                  walk(child)
+          for suite in report['suites']:
+              walk(suite)
+          problems = [f"report error: {error.get('message', error)}" for error in report.get('errors') or []]
+          problems += [f'{name}: ran but is not a named spec' for name in sorted(set(ran) - set(named))]
+          problems += ['no spec is named'] if not named else []
+          for name in named:
+              if not ran.get(name):
+                  problems.append(f'{name}: no test ran')
+              for title, test in ran.get(name, []):
+                  statuses = [result['status'] for result in test['results']]
+                  passed = (test['status'] == 'expected' and test['expectedStatus'] == 'passed' and bool(statuses)
+                            and all(status == 'passed' for status in statuses))
+                  print(f"{name}: {'passed' if passed else 'NOT PASSED'}: {title} ({test['status']}, {statuses})")
+                  if not passed:
+                      problems.append(f'{name}: {title} did not pass')
+          for problem in problems:
+              print(problem)
+          if problems:
+              raise SystemExit('each production-dist spec must run and pass, none skipped or missing')
+          print(f'{len(named)} production-dist specs ran and passed')
+          PYTHON
+        working-directory: apps/desktop
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: piping-dist-specs-failure
+          path: apps/desktop/test-results
+          if-no-files-found: warn
+          retention-days: 7
+
   retained-registration:
     # A pull request or queue group that changes the pricing tool or the registration, or whose complete diff is
     # unavailable: the registered build's Rust tests with the drift check's switch, the same called job the
@@ -585,7 +672,8 @@ jobs:
 
   desktop-e2e:
     name: Desktop E2E (source mode)
-    needs: [selection, product, desktop, desktop-rust, numerical, python-product, retained-registration, browser-matrix]
+    needs: [selection, product, desktop, desktop-rust, numerical, python-product, retained-registration, browser-matrix,
+            dist-specs]
     if: always()
     runs-on: ubuntu-latest
     steps:
@@ -631,6 +719,13 @@ jobs:
           RESULT: ${{ needs.browser-matrix.result }}
         run: |
           echo "browser-matrix: event=$EVENT result=$RESULT"
+          if [ "$EVENT" = schedule ] || [ "$EVENT" = workflow_dispatch ]; then test "$RESULT" = success; else test "$RESULT" = skipped; fi
+      - name: Require the production-dist browser specs on a full run
+        env:
+          EVENT: ${{ github.event_name }}
+          RESULT: ${{ needs.dist-specs.result }}
+        run: |
+          echo "dist-specs: event=$EVENT result=$RESULT"
           if [ "$EVENT" = schedule ] || [ "$EVENT" = workflow_dispatch ]; then test "$RESULT" = success; else test "$RESULT" = skipped; fi
       - name: Download successful Python shard markers
         if: needs.selection.outputs.python_mode == 'full'

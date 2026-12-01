@@ -187,6 +187,8 @@ function savedEnvelopeFor(model: PreviewModel, saveRequest: Record<string, unkno
   return {
     ...base,
     ...(saveRequest as Partial<LocalProjectEnvelope>),
+    // A correct store echoes the records it was sent: a create passes them flat (`editorIntents`).
+    editor_intents: (saveRequest.editor_intents ?? saveRequest.editorIntents ?? base.editor_intents) as LocalProjectEnvelope["editor_intents"],
     model_hash: (saveRequest.model_hash ?? saveRequest.modelHash ?? null) as ModelHashEvidence | null,
     project_envelope_hash: (saveRequest.project_envelope_hash ?? saveRequest.projectEnvelopeHash ?? null) as ProjectEnvelopeHashEvidence | null,
     model: saveRequest.model as PreviewModel,
@@ -209,6 +211,9 @@ async function flushPendingWork() {
     await new Promise((resolve) => setTimeout(resolve, 0));
   });
 }
+
+// C (round four): the words of a dispatched save whose reply names the requested model and project but whose hashes do not match.
+const HASHES_UNVERIFIED = "The save's reply could not be verified: PROJECT-PERSISTENCE-RESPONSE-INTEGRITY: the reply's hashes do not match what was written. The store may hold this write; the next save asks before anything is replaced.";
 
 describe("project handlers: open clears the previous project's operation diagnostics (B2F item 1)", () => {
   it("drops the earlier project's operation diagnostics from the issue count and the drawer when a project is opened", async () => {
@@ -626,15 +631,29 @@ describe("project handlers: a failed save or create leaves the open project's in
 // or create that was pending drops its response after its bytes were written.
 // The open-time verification then no longer describes the stored bytes.
 async function applyGridEditWhilePending() {
+  queueGridEdit();
+  await applyQueuedGridEdit();
+}
+// DEL-07-11 C1: a Queue press while a project operation runs waits at the gate until the operation has ended. An
+// edit that lands during a pending write is therefore a change queued before the write and applied while it runs.
+function queueGridEdit() {
   fireEvent.click(screen.getByTestId("layout-mode-grid"));
   openNodeGridReview();
   fireEvent.change(reviewEditor("node:N-100-y"), { target: { value: "0.5" } });
   fireEvent.click(screen.getByTestId("queue-entity-grid-intents"));
+}
+async function applyQueuedGridEdit() {
   // The operation engine runs in the browser route for this one call.
   setTauriRuntime(false);
-  fireEvent.click(screen.getByTestId("apply-intent-editor-intent-1"));
+  fireEvent.click(await screen.findByTestId("apply-intent-editor-intent-1", undefined, { timeout: 10000 }));
   await waitFor(() => expect(screen.getByTestId("operation-apply-summary")).toHaveTextContent("1 applied"), { timeout: 10000 });
   setTauriRuntime(true);
+}
+/** New Blank Project with a change queued: the unsaved-changes question first, answered without saving. */
+async function discardQueuedForNewBlank() {
+  fireEvent.click(await screen.findByTestId("unsaved-changes-discard"));
+  // The units dialog opens once the question is answered.
+  await screen.findByTestId("project-units-create");
 }
 
 describe("project handlers: a landed write records snapshot verification even when an edit drops model adoption (B3B)", () => {
@@ -653,9 +672,10 @@ describe("project handlers: a landed write records snapshot verification even wh
       }
       return Promise.reject(new Error(`Unexpected command ${command}`));
     });
+    queueGridEdit();
     act(() => nativeMenuCommand("file.save-local"));
     await waitFor(() => expect(invokeMock).toHaveBeenCalledWith("save_local_project", expect.any(Object)));
-    await applyGridEditWhilePending();
+    await applyQueuedGridEdit();
     await act(async () => {
       pendingSave.resolve(savedEnvelopeFor(envelope.model, saveRequest!, "Saved invented project under a model edit."));
       await pendingSave.promise;
@@ -681,9 +701,10 @@ describe("project handlers: a landed write records snapshot verification even wh
       }
       return Promise.reject(new Error(`Unexpected command ${command}`));
     });
+    queueGridEdit();
     act(() => nativeMenuCommand("file.new-local"));
     await waitFor(() => expect(invokeMock).toHaveBeenCalledWith("create_local_project", expect.any(Object)));
-    await applyGridEditWhilePending();
+    await applyQueuedGridEdit();
     await act(async () => {
       pendingCreate.resolve(savedEnvelopeFor(envelope.model, createRequest!, "Created invented project under a model edit."));
       await pendingCreate.promise;
@@ -712,10 +733,12 @@ describe("project handlers: a landed write records snapshot verification even wh
       }
       return Promise.reject(new Error(`Unexpected command ${command}`));
     });
+    queueGridEdit();
     act(() => nativeMenuCommand("file.new-blank"));
+    await discardQueuedForNewBlank();
     confirmProjectUnits();
     await waitFor(() => expect(invokeMock).toHaveBeenCalledWith("create_local_project", expect.any(Object)));
-    await applyGridEditWhilePending();
+    await applyQueuedGridEdit();
     // This reachable model edit supersedes Create; a second project command is now blocked.
     act(() => nativeMenuCommand("view.stage.loads"));
     act(() => nativeMenuCommand("view.view.table"));
@@ -735,7 +758,7 @@ describe("project handlers: a landed write records snapshot verification even wh
     // the store, so the stored blank is kept.
     const storedBlank = (createRequest!.model as PreviewModel).project;
     expect(projectMessage()).toHaveTextContent(
-      `NEW-BLANK-SUPERSEDED: the new blank project "${storedBlank.name}" (${storedBlank.id}) was created but not opened, because the model changed while it was being created. This session keeps the changed model. The blank is stored locally: open it from List Local Projects.`);
+      `NEW-BLANK-SUPERSEDED: the new blank project "${storedBlank.name}" (${storedBlank.id}) was created but not opened, because the model changed while it was being created. This session keeps the changed model. The blank is stored locally: open it from File > Open Local Project….`);
     const commands = invokeMock.mock.calls.map(([command]) => String(command));
     const afterCreate = commands.slice(commands.indexOf("create_local_project") + 1);
     // Reads are not writes: the autosave settings read and listing (D5) match
@@ -859,10 +882,12 @@ describe("Save Handoff: a stale state-list response is dropped", () => {
 
   it("keeps NEW-BLANK-SUPERSEDED when the earlier listing rejects after New Blank and an edit", async () => {
     const { pendingList, pendingCreate, createRequest } = await pendingStateList();
+    queueGridEdit();
     act(() => nativeMenuCommand("file.new-blank"));
+    await discardQueuedForNewBlank();
     confirmProjectUnits();
     await waitFor(() => expect(invokeMock).toHaveBeenCalledWith("create_local_project", expect.any(Object)));
-    await applyGridEditWhilePending();
+    await applyQueuedGridEdit();
     const blank = createRequest()!.model as PreviewModel;
     await act(async () => {
       pendingCreate.resolve(savedEnvelopeFor(blank, createRequest()!, "Created blank after the model was edited."));
@@ -1047,9 +1072,16 @@ describe("B3A asynchronous canonical comparison", () => {
     act(() => nativeMenuCommand("file.open-local"));
     await flushPendingWork();
     expect(invokeMock.mock.calls.filter(([command]) => command === "open_local_project")).toHaveLength(1);
-    await applyGridEditWhilePending();
+    // C1: the Queue press waits at the gate while the open's verification runs; the change is queued once it ends.
+    queueGridEdit();
+    await flushPendingWork();
+    expect(screen.queryByTestId("apply-intent-editor-intent-1")).not.toBeInTheDocument();
     await act(async () => gate.resolve());
     await flushPendingWork();
+    await applyQueuedGridEdit();
+    await flushPendingWork();
+    // The runtime flag was set back after the apply with no render since: the native menu command opens the page.
+    act(() => nativeMenuCommand("view.section.project"));
     expect(modelHashLine()).toHaveTextContent("integrity=not_persisted");
     expect(modelHashLine()).toHaveTextContent("source=open");
     expect(envelopeHashLine()).toHaveTextContent("source=open");
@@ -1074,7 +1106,7 @@ describe("B3A asynchronous canonical comparison", () => {
       return Promise.resolve(saved);
     });
     act(() => nativeMenuCommand("file.save-local"));
-    await waitFor(() => expect(projectMessage()).toHaveTextContent(failure === "write failure" || failure === "wrong project identity" ? "Save failed:" : "Invalid response"));
+    await waitFor(() => expect(projectMessage()).toHaveTextContent(failure === "write failure" ? "Save failed:" : failure === "wrong project identity" ? "The save's reply could not be verified:" : HASHES_UNVERIFIED));
     expect(screen.getByTestId("project-edited")).toBeInTheDocument();
     fireEvent.click(screen.getByTestId("workspace-undo"));
     await waitFor(() => expect(screen.queryByTestId("project-edited")).not.toBeInTheDocument());
@@ -1102,12 +1134,14 @@ describe("B3A baseline ownership after asynchronous persistence", () => {
     setTauriRuntime(true);
     act(() => nativeMenuCommand("file.open-local"));
     await waitFor(() => expect(screen.getByTestId("toolbar-project-name")).toHaveTextContent(opened.model.project.name));
-    await applyGridEditWhilePending();
+    // C1: the Queue press waits at the gate while the open's verification runs.
+    queueGridEdit();
     act(() => nativeMenuCommand("file.save-local"));
     await flushPendingWork();
     expect(invokeMock.mock.calls.some(([command]) => command === "save_local_project")).toBe(false);
     await act(async () => gate.resolve());
     await flushPendingWork();
+    await applyQueuedGridEdit();
     act(() => nativeMenuCommand("file.save-local"));
     await waitFor(() => expect(projectMessage()).toHaveTextContent("Newer verified save"));
     expect(screen.queryByTestId("project-edited")).not.toBeInTheDocument();
@@ -1175,9 +1209,10 @@ describe("the Project page's stored-project binding", () => {
       return Promise.resolve({});
     });
     expect(savedLine()).toHaveTextContent(/^Not saved as a project\.$/);
+    queueGridEdit();
     act(() => nativeMenuCommand("file.save-local"));
     await waitFor(() => expect(saveRequest).toBeDefined());
-    await applyGridEditWhilePending();
+    await applyQueuedGridEdit();
     await act(async () => {
       pendingSave.resolve(savedEnvelopeFor(model, saveRequest!, "Saved invented project under a first-save edit."));
       await pendingSave.promise;
@@ -1202,9 +1237,10 @@ describe("the Project page's stored-project binding", () => {
       return Promise.resolve({});
     });
     expect(savedLine()).toHaveTextContent(/^Not saved as a project\.$/);
+    queueGridEdit();
     act(() => nativeMenuCommand("file.new-local"));
     await waitFor(() => expect(createRequest).toBeDefined());
-    await applyGridEditWhilePending();
+    await applyQueuedGridEdit();
     await act(async () => {
       pendingCreate.resolve(savedEnvelopeFor(model, createRequest!, "Created invented project under a model edit."));
       await pendingCreate.promise;
@@ -1284,7 +1320,7 @@ describe("the Project page's stored-project binding", () => {
     await waitFor(() => expect(savedLine()).toHaveTextContent(`Saved project; no edits in this window. Latest in store: ${time}.`));
     refuse = true;
     act(() => nativeMenuCommand("file.save-local"));
-    await waitFor(() => expect(projectMessage()).toHaveTextContent("Save failed: PROJECT-PERSISTENCE-RESPONSE-INTEGRITY"));
+    await waitFor(() => expect(projectMessage()).toHaveTextContent("The save's reply could not be verified: PROJECT-PERSISTENCE-RESPONSE-INTEGRITY"));
     await flushPendingWork();
     expect(savedLine()).toHaveTextContent(`Saved project; no edits in this window. Latest in store: ${time}.`);
     expect(within(projectPage()).getByTestId(`project-saved-open-${model.project.id}`)).toHaveTextContent(`saved ${time}`);
@@ -1312,7 +1348,7 @@ describe("B3A persisted model comparison", () => {
       return returned;
     });
     act(() => nativeMenuCommand("file.save-local"));
-    await waitFor(() => expect(projectMessage()).toHaveTextContent("Save failed:"));
+    await waitFor(() => expect(projectMessage()).toHaveTextContent("The save's reply could not be verified:"));
     expect(projectMessage()).toHaveTextContent("the store never rewrites a model document");
     expect(screen.getByTestId("project-edited")).toBeInTheDocument();
   });
@@ -1505,7 +1541,8 @@ describe("B3A P2 landed-write observation", () => {
       const secondResponse = savedEnvelopeFor(model, requests[1], "Second response A");
       if (!laterValid) secondResponse.model_hash = { ...secondResponse.model_hash!, value: "sha256:unverified-later-claim" };
       await act(async () => second.resolve(secondResponse));
-      await waitFor(() => expect(projectMessage()).toHaveTextContent("Second response A"));
+      // C (round four): a reply whose hashes do not verify is never said as saved.
+      await waitFor(() => expect(projectMessage()).toHaveTextContent(laterValid ? "Second response A" : HASHES_UNVERIFIED));
       if (laterValid) expect(screen.queryByTestId("project-edited")).not.toBeInTheDocument();
       else expect(screen.getByTestId("project-edited")).toBeInTheDocument();
       await act(async () => gate.resolve());
@@ -1522,7 +1559,7 @@ describe("B3A P2 landed-write observation", () => {
       await waitFor(() => laterValid
         ? expect(screen.queryByTestId("project-edited")).not.toBeInTheDocument()
         : expect(screen.getByTestId("project-edited")).toBeInTheDocument());
-      expect(projectMessage()).toHaveTextContent("Second response A");
+      expect(projectMessage()).toHaveTextContent(laterValid ? "Second response A" : HASHES_UNVERIFIED);
     } finally { await act(async () => gate.resolve()); }
   });
 });
@@ -1543,7 +1580,11 @@ describe("B3B synchronous project ownership", () => {
     expect(invokeMock.mock.calls.filter(([name]) => /^(create|open|save|list)_local_project/.test(name)).map(([name]) => name)).toEqual(["list_local_projects"]);
     expect(invokeMock).toHaveBeenCalledWith("sync_native_shell_state", { state: expect.objectContaining({ projectBusy: true }) });
     await act(async () => { pending.resolve([]); await pending.promise; });
-    await waitFor(() => expect(invokeMock).toHaveBeenLastCalledWith("sync_native_shell_state", { state: expect.objectContaining({ projectBusy: false }) }));
+    // The listing shows the Project page, which then reads the store itself: the last shell sync,
+    // not the last command, says the project is no longer busy.
+    await waitFor(() => expect(invokeMock.mock.calls.filter(([name]) => name === "sync_native_shell_state").at(-1)).toEqual(
+      ["sync_native_shell_state", { state: expect.objectContaining({ projectBusy: false }) }]));
+    expect(screen.getByTestId("workspace-section-project")).toBeVisible();
   });
 });
 
@@ -1608,7 +1649,8 @@ it.each([["Save", "file.save-local", "save_local_project", null], ["Save", "file
   invokeMock.mockImplementation((command: string) => command === service ? Promise.resolve(response) : Promise.resolve({}));
   setTauriRuntime(true);
   act(() => nativeMenuCommand(menu));
-  await waitFor(() => expect(projectMessage()).toHaveTextContent(`${label} failed:`));
+  // The command returned, so the store may hold the write: its reply could not be verified (DEL-07-11 repair e).
+  await waitFor(() => expect(projectMessage()).toHaveTextContent(`The ${label.toLowerCase()}'s reply could not be verified: PROJECT-PERSISTENCE-RESPONSE-INTEGRITY: the store returned no readable reply`));
   await waitFor(() => expect(screen.getByTestId("project-save")).toBeEnabled());
   expect(modelHashLine()).toHaveTextContent("integrity=persistence_verification_not_run_this_session");
   expect(envelopeHashLine()).toHaveTextContent("integrity=persistence_verification_not_run_this_session");

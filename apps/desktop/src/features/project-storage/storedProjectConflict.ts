@@ -15,6 +15,8 @@ export type ReplaceProjectPromptState = {
   stale: boolean;
   /** A further sentence the prompt shows after its description (absent: none). */
   note?: string;
+  /** Queued batches Save as a new project would withdraw (generated plans bound to this model). */
+  saveAsNewWithdraws?: readonly string[];
   /** Where focus was when the prompt opened; it returns there on close. */
   opener: HTMLElement | null;
   choose: (choice: ReplaceProjectChoice) => void;
@@ -27,7 +29,10 @@ export type WrittenProjectEnvelope = LocalProjectEnvelope & { readonly native?: 
 export type StoredProjectWrite =
   | { outcome: "written"; envelope: WrittenProjectEnvelope }
   | { outcome: "save-as-new"; model: PreviewModel }
-  | { outcome: "kept"; existing: LocalProjectIndexEntry };
+  | { outcome: "kept"; existing: LocalProjectIndexEntry }
+  // DEL-02-05 REQ-028: a solve ran when the write was to be sent, so nothing was sent (`error` null), or
+  // started before an ingress re-send, which retired the request (`error`, an `IngressRequestRetiredError`).
+  | { outcome: "solve-running"; error: unknown | null };
 
 export function lastSavedText(updatedAtUnix: number): string {
   return new Date(updatedAtUnix * 1000).toLocaleString();

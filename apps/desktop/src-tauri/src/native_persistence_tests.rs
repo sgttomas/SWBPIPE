@@ -201,7 +201,7 @@ pub(crate) fn native_save(registry: &SolveJobRegistry, path: &Path, args: &Value
 }
 
 pub(crate) fn unlimited() -> SaveLimits {
-    SaveLimits { sqlite_length: None, withheld_bytes: crate::solve_jobs::MAX_DISPLAYABLE_RESULT_BYTES }
+    SaveLimits { sqlite_length: None }
 }
 
 /// A stored project with base `base`, as a session that saved it leaves it.
@@ -386,6 +386,7 @@ fn save_and_create_store_the_submitted_paths_rows_and_the_sessions_envelope_hash
                         project_envelope_hash: save["envelope_hash"].clone(),
                         confirmed_revision: None,
                         expected_base: None,
+                        held_run: None,
                     },
                 )
             } else {
@@ -547,7 +548,7 @@ fn save_falls_back_to_the_model_only_save_at_the_rows_limit() {
     let row_with = stored_row_record(&reference, "local_projects");
     let at = |limit: u64| {
         let path = dir.join(format!("at-{limit}.sqlite"));
-        let outcome = native_save(&registry, &path, &args, &SaveLimits { sqlite_length: Some(limit as i32), withheld_bytes: crate::solve_jobs::MAX_DISPLAYABLE_RESULT_BYTES });
+        let outcome = native_save(&registry, &path, &args, &SaveLimits { sqlite_length: Some(limit as i32) });
         (path, outcome)
     };
     let (path, saved) = at(row_with);
@@ -579,11 +580,15 @@ fn save_falls_back_to_the_model_only_save_at_the_rows_limit() {
     assert_eq!(registry.pool().reserved_total(), 0);
 }
 
-/// The model-only save keeps a stored run withheld for its size unless the
-/// user confirmed the Replace, as a save with no result does; a stored run
-/// that is not withheld is replaced in place, as before.
+/// The model-only save writes no result, so it goes through the stored-run rule
+/// (`stored_run_guard`, DEL-02-05 REQ-028): over a stored run of the same model
+/// it is refused and the run kept, at any size and whether or not the Replace
+/// was confirmed (before the rule, a run under the withholding size, or any run
+/// with a confirmed Replace, was replaced with none). Another model's run is
+/// replaced only by name (`stored_save_tests`, the restored re-save's model-only
+/// save of an edited model).
 #[test]
-fn the_model_only_save_never_erases_a_withheld_run_without_a_confirmed_replace() {
+fn the_model_only_save_never_erases_a_stored_run_of_the_same_model() {
     let host = ScriptedHost::normal();
     let (registry, gate) = gated(&host);
     let dir = scratch("withheld");
@@ -593,25 +598,27 @@ fn the_model_only_save_never_erases_a_withheld_run_without_a_confirmed_replace()
     let first = native_save(&registry, &path, &case.save_args(&job, "save", Value::Null, Value::Null), &unlimited()).unwrap();
     let base = first["project_envelope_hash"]["value"].clone();
     let row_with = stored_row_record(&path, "local_projects");
-    let squeezed = |withheld_bytes: u64| SaveLimits { sqlite_length: Some((row_with - 1) as i32), withheld_bytes };
+    let squeezed = SaveLimits { sqlite_length: Some((row_with - 1) as i32) };
     let before = dump(&path, "local_projects", &[]);
-    let refused = native_save(&registry, &path, &case.save_args(&job, "save", base.clone(), Value::Null), &squeezed(100)).unwrap_err();
-    assert!(refused.starts_with("STORED-RESULT-TOO-LARGE: Not saved."), "{refused}");
-    assert_eq!(dump(&path, "local_projects", &[]), before, "the withheld run is kept");
     let revision = {
         let (connection, _) = crate::open_project_store(&path).unwrap();
         let entry = crate::stored_project_entry(&connection, case.model()["project"]["id"].as_str().unwrap()).unwrap().unwrap();
         crate::stored_revision(&connection, &entry).unwrap()
     };
-    let replaced = native_save(&registry, &path, &case.save_args(&job, "save", Value::Null, json!(revision)), &squeezed(100)).unwrap();
-    assert_eq!(replaced["result"]["outcome"], "not_saved");
-    let stored = dump(&path, "local_projects", &[]);
-    assert_eq!(stored[0].iter().find(|(column, _)| column == "mechanics_result_json").unwrap().1, rusqlite::types::Value::Text("null".into()));
-    // Not withheld: an ordinary save in place replaces the stored run with none.
+    // In place and with a confirmed Replace: refused, the run kept (the size of a stored run never enters the rule).
+    for args in [
+        case.save_args(&job, "save", base.clone(), Value::Null),
+        case.save_args(&job, "save", Value::Null, json!(revision)),
+    ] {
+        let refused = native_save(&registry, &path, &args, &squeezed).unwrap_err();
+        assert!(refused.starts_with("STORED-RUN-NOT-REPLACED: Not saved."), "{refused}");
+        assert_eq!(dump(&path, "local_projects", &[]), before, "the stored run is kept");
+    }
+    // With no stored run there is nothing to keep: the model-only save writes the project.
     let other = dir.join("other.sqlite");
-    let first = native_save(&registry, &other, &case.save_args(&job, "save", Value::Null, Value::Null), &unlimited()).unwrap();
-    let in_place = native_save(&registry, &other, &case.save_args(&job, "save", first["project_envelope_hash"]["value"].clone(), Value::Null), &squeezed(crate::solve_jobs::MAX_DISPLAYABLE_RESULT_BYTES)).unwrap();
-    assert_eq!(in_place["result"]["outcome"], "not_saved");
+    let fallback = native_save(&registry, &other, &case.save_args(&job, "save", Value::Null, Value::Null), &squeezed).unwrap();
+    assert_eq!(fallback["result"]["outcome"], "not_saved");
+    assert!(fallback.get("stored_run_name").is_none(), "the store holds no run: {fallback}");
     assert!(registry.dispose_result(&job).unwrap().released);
     std::fs::remove_dir_all(&dir).unwrap();
     assert_eq!(registry.pool().reserved_total(), 0);
@@ -1088,7 +1095,7 @@ fn the_webviews_persistence_replies_are_the_commands_replies() {
     let row_with = stored_row_record(&store, "local_projects");
     let small = dir.join("small.sqlite");
     let args = save_args();
-    let fallback = save(&small, &args, &SaveLimits { sqlite_length: Some((row_with - 1) as i32), withheld_bytes: crate::solve_jobs::MAX_DISPLAYABLE_RESULT_BYTES });
+    let fallback = save(&small, &args, &SaveLimits { sqlite_length: Some((row_with - 1) as i32) });
     assert_eq!(fallback["value"]["result"]["outcome"], "not_saved", "{fallback}");
     scenarios.push(json!({"store": "small", "command": SAVE_COMMAND, "args": args, "reply": fallback, "sqlite_length_limit": row_with - 1}));
     let small_base = fallback["value"]["project_envelope_hash"]["value"].clone();
@@ -1401,10 +1408,23 @@ fn parity_rows(path: &Path, table: &str, into: &mut std::collections::BTreeMap<S
     }
 }
 
+/// The reply's digest, without the members a run makes local and without the
+/// stored run's name (DEL-02-05 REQ-028, added after these pins; it is checked
+/// against the store instead, [`same_stored_run_name`]).
 fn parity_reply(reply: &Value, into: &mut std::collections::BTreeMap<String, String>, key: String) {
     let mut reply = reply.clone();
     without_run_local(&mut reply);
+    if let Some(members) = reply.as_object_mut() {
+        members.remove("stored_run_name");
+    }
     into.insert(key, parity_digest(&serde_json::to_string(&reply).unwrap()));
+}
+
+/// A save's reply names the run the store holds for the project after it.
+fn same_stored_run_name(reply: &Value, path: &Path, project_id: &str, what: &str) {
+    let (connection, _) = crate::open_project_store(path).unwrap();
+    let stored = crate::stored_run_guard::stored_run_name(&connection, project_id).unwrap();
+    assert_eq!(reply.get("stored_run_name").cloned().unwrap_or(Value::Null), serde_json::to_value(stored).unwrap(), "{what}: the reply names the stored run");
 }
 
 /// For every persistence case: Record Run twice (a new post-solve snapshot,
@@ -1442,9 +1462,11 @@ fn p1_stored_bytes_hashes_and_replies_are_the_pre_change_implementations() {
         let saved = dir.join(format!("{name}-save.sqlite"));
         let created = native_save(&registry, &saved, &case.save_args(&job, "create", Value::Null, Value::Null), &unlimited()).unwrap_or_else(|e| panic!("{}: {e}", case.id));
         parity_reply(&created, &mut found, format!("{} create reply", case.id));
+        same_stored_run_name(&created, &saved, case.project_id(), &format!("{} create", case.id));
         let base = created["project_envelope_hash"]["value"].clone();
         let again = native_save(&registry, &saved, &case.save_args(&job, "save", base, Value::Null), &unlimited()).unwrap_or_else(|e| panic!("{}: {e}", case.id));
         parity_reply(&again, &mut found, format!("{} save reply", case.id));
+        same_stored_run_name(&again, &saved, case.project_id(), &format!("{} save", case.id));
         parity_rows(&saved, "local_projects", &mut found, &format!("{} save", case.id));
         no_fts_sidecar(&saved, &case.id);
         registry.dispose_all_results();
@@ -1460,6 +1482,7 @@ fn p1_stored_bytes_hashes_and_replies_are_the_pre_change_implementations() {
         let base = opened["project_envelope_hash"]["value"].clone();
         let resaved = native_resave(&registry, &saved, &resave_args(&opened, &opened_fields(&opened), "save", base, Value::Null), &unlimited()).unwrap_or_else(|e| panic!("{}: {e}", case.id));
         parity_reply(&resaved, &mut found, format!("{} resave reply", case.id));
+        same_stored_run_name(&resaved, &saved, case.project_id(), &format!("{} resave", case.id));
         parity_rows(&saved, "local_projects", &mut found, &format!("{} resave", case.id));
         no_fts_sidecar(&saved, &case.id);
         registry.dispose_all_results();

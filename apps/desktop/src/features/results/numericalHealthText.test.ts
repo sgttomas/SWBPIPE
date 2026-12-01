@@ -104,17 +104,28 @@ describe("numerical health text pins", () => {
     expect(text.LOCATED_CAUSES_LABEL).toBe("Named locations");
     expect(text.DETAIL_SECTION_LABEL).toBe("Numerical health by load case");
     expect(text.reportLineText("checks_passed")).toBe("Numerical health of the ordinary solve: solver checks found no problem.");
+    // REQ-023: a case the verdict reports checks passed for that is not numerically eligible.
+    expect(text.NOT_ELIGIBLE_TEXT).toBe("not numerically eligible");
+    expect(text.STATED_HEALTH_STATE_TEXT).toEqual({ ...text.NUMERICAL_HEALTH_STATE_TEXT, not_eligible: "not numerically eligible" });
+    expect(text.findingsText([])).toBe("no finding stated");
+    expect(text.findingsText(["A", "B"])).toBe("A, B");
+    expect(text.notEligibleHeadline(["NUMERICAL_CASE_EVIDENCE_INCOMPLETE"])).toBe("Numerical health: not numerically eligible (NUMERICAL_CASE_EVIDENCE_INCOMPLETE)");
+    expect(text.notEligibleHeadline(["F"], true)).toBe("Ordinary solve — Numerical health: not numerically eligible (F)");
+    expect(text.notEligibleCaseText("load:L-100", ["F", "G"], "record")).toBe("The result reader does not find the numerical record of load:L-100 eligible (F, G). Its values are kept for inspection.");
+    expect(text.notEligibleCaseText("load:L-100", ["F", "G"], "result")).toBe("The result reader does not find this result numerically eligible (F, G): the finding is of the whole result, so no case of it reads as checked. The values of load:L-100 are kept for inspection.");
+    expect(text.numericalHealthCountText("not_eligible")).toBe("not numerically eligible");
+    expect(text.numericalHealthCountHeadline([["not_eligible", 2]])).toBe("Numerical health: 2 not numerically eligible");
   });
 
   it("pins the module's exports, so a new literal comes with a pin", () => {
     expect(Object.keys(text).sort()).toEqual([
       "BOUNDARY_SENTENCE", "CONDITIONING_CAUSE_TEXT", "DETAIL_SECTION_LABEL", "DIGITS_BELOW_FIRST_DECIMAL",
       "ELIGIBLE_RECOVERY_TEXT", "KEPT_FOR_INSPECTION_TEXT", "LOCATED_CAUSES_LABEL", "MECHANISM_TEXT",
-      "NEGATIVE_ENERGY_TEXT", "NUMERICAL_HEALTH_LABEL", "NUMERICAL_HEALTH_STATE_TEXT", "ORDINARY_SOLVE_PREFIX",
+      "NEGATIVE_ENERGY_TEXT", "NOT_ELIGIBLE_TEXT", "NUMERICAL_HEALTH_LABEL", "NUMERICAL_HEALTH_STATE_TEXT", "ORDINARY_SOLVE_PREFIX",
       "QUALITY_UNRESOLVED_CLOSING_TEXT", "RECOVERY_BASIS_UNQUALIFIED_TEXT", "SEE_DIAGNOSTIC_TEXT",
-      "SENSITIVE_CLOSING_TEXT", "SHOW_SOLVER_DIAGNOSTIC", "checksPassedText", "combinationText",
-      "conditioningDetailText", "formationCauseText", "formationRecoveryCauseText", "loadFidelityCauseText",
-      "nodeDofLocationText", "notAssessedText", "numericalHealthCountHeadline", "numericalHealthCountText", "numericalHealthHeadline",
+      "SENSITIVE_CLOSING_TEXT", "SHOW_SOLVER_DIAGNOSTIC", "STATED_HEALTH_STATE_TEXT", "checksPassedText", "combinationText",
+      "conditioningDetailText", "findingsText", "formationCauseText", "formationRecoveryCauseText", "loadFidelityCauseText",
+      "nodeDofLocationText", "notAssessedText", "notEligibleCaseText", "notEligibleHeadline", "numericalHealthCountHeadline", "numericalHealthCountText", "numericalHealthHeadline",
       "outputSentence", "qualityUnresolvedLeadText", "reportLineText", "sensitiveLeadText", "solveFailedLeadText"
     ].sort());
   });
@@ -123,7 +134,8 @@ describe("numerical health text pins", () => {
 describe("the rendered indicator", () => {
   const STATES = Object.keys(text.NUMERICAL_HEALTH_STATE_TEXT) as text.NumericalHealthState[];
   // The health header, its detail and the status bar's chip and popover, rendered for each of the
-  // five states and for the pressure-source route.
+  // five states for what the solve's verdict reports (the indicator also states "not numerically
+  // eligible", REQ-023, held in healthOneRule.test.tsx) and for the pressure-source route.
   const root = resolve(__dirname, "../../../../..");
   const fixture = (path: string) => JSON.parse(readFileSync(resolve(root, path), "utf8")) as MechanicsResult;
   const UNICODE = "fixtures/results/preview_physics_unicode_ids_sparse.json";
@@ -139,7 +151,7 @@ describe("the rendered indicator", () => {
     const variants = CAUSES[state];
     const health = parseNumericalHealth({
       route, verdict_only: !eligible && route === "generic",
-      cases: caseIds.map((case_id, index) => ({ case_id, state, code: variants[index % variants.length].code, integrity_diagnostic_id: `diagnostic:numerical-integrity:${case_id}`, rcond: state === "checks_passed" || state === "sensitive" ? 1e-11 : null, digits: state === "checks_passed" || state === "sensitive" ? 11 : null, conditioning_sensitive: state === "sensitive", causes: variants[index % variants.length].causes })),
+      cases: caseIds.map((case_id, index) => ({ case_id, state, code: variants[index % variants.length].code, integrity_diagnostic_id: `diagnostic:numerical-integrity:${case_id}`, rcond: state === "checks_passed" || state === "sensitive" ? 1e-11 : null, conditioning_sensitive: state === "sensitive", record_eligible: state === "checks_passed", causes: variants[index % variants.length].causes })),
       combinations: []
     });
     expect(health, `${route} ${state}`).not.toBeNull();
@@ -189,7 +201,7 @@ describe("the rendered indicator", () => {
     expect(shown.detail).toContain(text.BOUNDARY_SENTENCE);
   });
 
-  it("the five states have five headlines", () => {
+  it("the five states of the solve's verdict have five headlines", () => {
     expect(new Set(STATES.map((state) => stateView("generic", state, ["load:é"], state === "checks_passed").headline)).size).toBe(5);
   });
 });

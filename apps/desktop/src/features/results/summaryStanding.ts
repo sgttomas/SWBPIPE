@@ -15,11 +15,13 @@
  *   a load case the health view holds as recovered (`caseRecovered`, the method the result records
  *   for it); an ordinary companion of a mixed run, and a combination, are stated with the result's
  *   standing alone, as the health view says nothing of their recovery.
- * - On an ordinary route where the reader's own finding that the document's aggregate numerical
- *   quality contradicts its cases (`NUMERICAL_AGGREGATE_CONTRADICTION`) is why the result is not
- *   numerically eligible, it is the result's standing with the reader's findings for every value, in
- *   the pressure-source route's words: no case's state is stated as the value's standing there, so
- *   nothing reads as a pass for such a document.
+ * - On an ordinary route, a case's state is the one the health view states for it (`statedCase`,
+ *   REQ-023): where the reader finds against the result what its cases' own states and records do not
+ *   account for (the health view's `wholeResult`, such as `NUMERICAL_AGGREGATE_CONTRADICTION`), it is
+ *   the result's standing with the reader's findings for every value, in the pressure-source route's
+ *   words; where the reader does not find a case's own record eligible, it is that case's "not
+ *   numerically eligible" with the record's finding. So nothing reads as a pass the reader does not
+ *   find.
  * - Where there is no health view (a retained or unsupported route, a missing engine, a findings
  *   mismatch, no standing) the standing is unavailable and the values are historical (REQ-002).
  *
@@ -35,8 +37,8 @@
  * standings, word for word. */
 
 import type { ResultBasisRef } from "../../types";
-import type { ResultOverlayStanding } from "./numericalHealth";
-import { NUMERICAL_HEALTH_STATE_TEXT, numericalHealthHeadline, type NumericalHealthState } from "./numericalHealthText";
+import type { ResultOverlayStanding, StatedCase } from "./numericalHealth";
+import { NUMERICAL_HEALTH_STATE_TEXT, findingsText, numericalHealthHeadline, type NumericalHealthState, type StatedHealthState } from "./numericalHealthText";
 
 export type SummaryStandingBasis = "case_health" | "result_standing" | "unavailable";
 
@@ -45,9 +47,9 @@ export type SummaryStanding = Readonly<{
   /** `case_health`: the case's numerical health (ordinary routes); `result_standing`: the result's
    * standing (pressure-source route); `unavailable`: no health view, the values are historical. */
   basis: SummaryStandingBasis;
-  /** The case's state on the ordinary routes ("not assessed" where the health gives none); null
-   * otherwise. */
-  state: NumericalHealthState | null;
+  /** The case's stated state on the ordinary routes ("not assessed" where the health gives none;
+   * "not_eligible" where the reader does not find its record eligible); null otherwise. */
+  state: StatedHealthState | null;
   /** Whether the value is one of a case whose solver checks found no problem: the case's state on the
    * ordinary routes, the result being numerically eligible on the pressure-source route, never where
    * the standing is unavailable. The second value is taken over these. */
@@ -70,11 +72,14 @@ export const SUMMARY_RESULT_ELIGIBLE =
 /** The pressure-source route, numerically eligible, for a case the health view does not hold as
  * recovered: an ordinary companion of a mixed run, or a combination. */
 export const SUMMARY_RESULT_ELIGIBLE_NOT_RECOVERED = "Result standing: numerically eligible.";
-/** The reader's finding that the document's aggregate numerical quality contradicts its cases. */
-export const AGGREGATE_CONTRADICTION_FINDING = "NUMERICAL_AGGREGATE_CONTRADICTION";
-/** The pressure-source route, not numerically eligible, with the reader's findings. */
+/** The result's standing, not numerically eligible, with the reader's findings: the pressure-source
+ * route's, and an ordinary route's where the reader's finding is of the whole result (REQ-023). */
 export function summaryResultNotEligibleText(findings: readonly string[]): string {
-  return `Result standing: not numerically eligible (${findings.length > 0 ? findings.join(", ") : "no finding stated"}).`;
+  return `Result standing: not numerically eligible (${findingsText(findings)}).`;
+}
+/** A case whose own record the reader does not find eligible (REQ-023). */
+export function caseRecordNotEligibleText(findings: readonly string[]): string {
+  return `Numerical standing: this case's record is not numerically eligible (${findingsText(findings)}).`;
 }
 
 const PASSED = NUMERICAL_HEALTH_STATE_TEXT.checks_passed;
@@ -83,6 +88,7 @@ export const SUMMARY_COMBINATION_NOT_ASSESSED_SHORT = `${NUMERICAL_HEALTH_STATE_
 export const SUMMARY_STANDING_UNAVAILABLE_SHORT = "standing unavailable; historical";
 export const SUMMARY_RESULT_ELIGIBLE_SHORT = "result numerically eligible";
 export const SUMMARY_RESULT_NOT_ELIGIBLE_SHORT = "result not numerically eligible";
+export const SUMMARY_RECORD_NOT_ELIGIBLE_SHORT = "record not numerically eligible";
 
 /** The name of the second value: the largest (or smallest) value among the cases whose solver checks
  * found no problem. */
@@ -98,8 +104,8 @@ export function checksPassedNotNeededText(which: "max" | "min" | "largest"): str
 export const CHECKS_PASSED_NO_CASE = `not given: no case here has "${PASSED}"`;
 /** Where such cases exist but none of them states this value. */
 export const CHECKS_PASSED_VALUE_NONE = `none among cases with "${PASSED}"`;
-/** Where every value carries the result's standing (the pressure-source route, the aggregate
- * contradiction): no case's own state is stated, so there is no second value. */
+/** Where every value carries the result's standing (the pressure-source route, or a finding of the
+ * whole result: REQ-019, REQ-023): no case's own state is stated, so there is no second value. */
 export const CHECKS_PASSED_RESULT_STANDING = "not given: each value here carries the result's standing";
 /** Where the standing is unavailable: no case's state is known. */
 export const CHECKS_PASSED_STANDING_UNAVAILABLE = "not given: the numerical standing is unavailable";
@@ -111,7 +117,7 @@ export function summarySomeCasesNotPassedText(notPassed: number, total: number):
   return `${notPassed} of ${total} case${total === 1 ? "" : "s"} here ${notPassed === 1 ? "does" : "do"} not have "${PASSED}": each value is shown with its case's numerical health, and where such a case governs a value, the value among cases with "${PASSED}" is given beside it.`;
 }
 
-function freeze(basis: SummaryStandingBasis, state: NumericalHealthState | null, checksPassed: boolean, text: string, short: string): SummaryStanding {
+function freeze(basis: SummaryStandingBasis, state: StatedHealthState | null, checksPassed: boolean, text: string, short: string): SummaryStanding {
   return Object.freeze({ basis, state, checksPassed, text, short });
 }
 const ofState = (state: NumericalHealthState) => freeze("case_health", state, state === "checks_passed", numericalHealthHeadline(state), NUMERICAL_HEALTH_STATE_TEXT[state]);
@@ -126,13 +132,17 @@ export function summaryStanding(standing: ResultOverlayStanding | null | undefin
     const recovered = basis?.ref_type === "load_case" && health.caseRecovered(basis.ref_id);
     return freeze("result_standing", null, true, recovered ? SUMMARY_RESULT_ELIGIBLE : SUMMARY_RESULT_ELIGIBLE_NOT_RECOVERED, SUMMARY_RESULT_ELIGIBLE_SHORT);
   }
-  // The reader's own finding, not a case's state, is why the result is not eligible.
-  if (!standing.eligible && health.findings.includes(AGGREGATE_CONTRADICTION_FINDING)) return notEligible();
-  if (basis?.ref_type === "combination") {
-    const state = health.combinationState(basis.ref_id)?.state ?? null;
-    return state ? ofState(state) : freeze("case_health", "not_assessed", false, SUMMARY_COMBINATION_NOT_ASSESSED, SUMMARY_COMBINATION_NOT_ASSESSED_SHORT);
+  // REQ-023: a finding of the whole result is why the result is not eligible; every value carries it.
+  if (health.wholeResult) return freeze("result_standing", null, false, summaryResultNotEligibleText(health.resultFindings), SUMMARY_RESULT_NOT_ELIGIBLE_SHORT);
+  const stated = health.statedCase(basis);
+  if (!stated) {
+    return basis?.ref_type === "combination"
+      ? freeze("case_health", "not_assessed", false, SUMMARY_COMBINATION_NOT_ASSESSED, SUMMARY_COMBINATION_NOT_ASSESSED_SHORT)
+      : ofState("not_assessed");
   }
-  return ofState((basis?.ref_type === "load_case" ? health.caseState(basis.ref_id) : null) ?? "not_assessed");
+  // REQ-023: the reader does not find the case's own record (a combination: one of its load cases') eligible.
+  if (stated.notEligible) return freeze("case_health", "not_eligible", false, caseRecordNotEligibleText(stated.findings), SUMMARY_RECORD_NOT_ELIGIBLE_SHORT);
+  return ofState(stated.state);
 }
 
 /** The line a standing that covers the whole result gives (no health view; the result's standing not
@@ -210,19 +220,30 @@ export function anyChecksPassed(standings: readonly SummaryStanding[]): boolean 
   return standings.some((item) => item.checksPassed);
 }
 
-/** A results-table row's Numerical health cell in its CSV export: the case's own state, but nothing
- * where the row carries another standing (Key results' mark, `supportStateRowStandings`, that is not
- * the case's own state): there the row's Standing cell states what applies, and no column of the
+/** A results-table row's Numerical health cell in its CSV export: the case's stated state (REQ-023),
+ * but nothing where the row carries another standing: a case stated "not numerically eligible"
+ * (`rowStandingCell` states it), or Key results' mark (`supportStateRowStandings`) that is not the
+ * case's own stated headline; there the row's Standing cell states what applies, and no column of the
  * export states the case's own state beside it. The browser export and the native stream both read it. */
-export function rowHealthCell(state: NumericalHealthState | null, mark: string | undefined): string {
-  if (!state) return "";
-  if (mark && mark !== numericalHealthHeadline(state)) return "";
-  return NUMERICAL_HEALTH_STATE_TEXT[state];
+export function rowHealthCell(stated: StatedCase | null, mark: string | undefined): string {
+  if (!stated || stated.notEligible) return "";
+  if (mark && mark !== stated.headline) return "";
+  return stated.words;
+}
+
+/** A results-table row's Standing cell in its CSV export: Key results' mark where the row has one, else
+ * the standing of a case stated "not numerically eligible" (REQ-023), the result's or the case record's,
+ * else nothing. The browser export and the native stream both read it. */
+export function rowStandingCell(stated: StatedCase | null, mark: string | undefined): string {
+  if (mark) return mark;
+  if (!stated?.notEligible) return "";
+  return stated.notEligible === "result" ? summaryResultNotEligibleText(stated.findings) : caseRecordNotEligibleText(stated.findings);
 }
 
 /** The words a results-table row shows beside its health badge for its standing (Key results' support
- * state rows): none where the badge already says it (the row's own case state), else the words. */
-export function rowStandingWords(words: string | undefined, badgeState: NumericalHealthState | null): string | null {
+ * state rows): none where the badge already says it (the row's own stated headline, for a case not
+ * stated as passed), else the words. */
+export function rowStandingWords(words: string | undefined, stated: StatedCase | null): string | null {
   if (!words) return null;
-  return badgeState !== null && badgeState !== "checks_passed" && words === numericalHealthHeadline(badgeState) ? null : words;
+  return stated !== null && !stated.passed && words === stated.headline ? null : words;
 }

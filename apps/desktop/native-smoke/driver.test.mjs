@@ -10,7 +10,7 @@ import vm from "node:vm";
 
 const source = readFileSync(new URL("./driver.js", import.meta.url), "utf8");
 
-function load({ shown = {}, record = null, pool = null, poolError = null, projectRows = [], onMenu = null, commands = {} } = {}) {
+function load({ shown = {}, record = null, pool = null, poolError = null, projectRows = [], onMenu = null, commands = {}, clock = Date } = {}) {
   const logs = [];
   const elements = new Map(Object.entries(shown).map(([id, value]) => [id, { textContent: value, getAttribute: () => null }]));
   // The model tree's project rows, `tree-row-project-<encoded id>`, in order; the
@@ -48,7 +48,8 @@ function load({ shown = {}, record = null, pool = null, poolError = null, projec
       }
     },
     setTimeout,
-    Date,
+    Date: clock,
+    performance,
     Promise
   };
   context.window = context;
@@ -190,6 +191,16 @@ test("a blank create that failed ends the wait at once with its message; one tha
   const started = Date.now();
   await assert.rejects(hooks.awaitBlankProject(previous, 3000), { message: /^Blank create failed: Error: PROJECT-STORE-UNAVAILABLE; message="Blank create failed/ });
   assert.ok(Date.now() - started < 1000);
+  // New Blank's other endings that did not create it (PR 644, C) end the wait at once too.
+  for (const ending of [
+    "Not created: the model's hash could not be computed, so nothing was written. Choose New Blank again.",
+    "The create's reply could not be verified: PROJECT-PERSISTENCE-RESPONSE-INTEGRITY: the reply's hashes do not match what was written. The store may hold this write, as the new blank project \"Untitled\" (project:blank-local-x); this window did not open it and kept the working model."
+  ]) {
+    const refused = load({ shown: { "local-project-message": ending }, projectRows: [previous] });
+    const at = Date.now();
+    await assert.rejects(refused.hooks.awaitBlankProject(previous, 3000), { message: new RegExp(`^${ending.slice(0, 40).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`) });
+    assert.ok(Date.now() - at < 1000);
+  }
   const superseded = load({ shown: { "local-project-message": "Opened model document exact_pressure_authoring_model.json." }, projectRows: [previous] });
   await assert.rejects(superseded.hooks.awaitBlankProject(previous, 150),
     { message: `timed out after 150 ms waiting for blank project in the tree in place of ${previous}; message="Opened model document exact_pressure_authoring_model.json."; tree projects=["${previous}"]` });
@@ -605,4 +616,100 @@ test("printShownReport takes no record after a refused print, and still closes",
   assert.deepEqual(JSON.parse(JSON.stringify(observed.events)), []);
   assert.equal(observed.closed, false);
   assert.match(observed.status, /^Not printed/);
+});
+
+// The export step reports its times: each line is the time since the Exports page was asked for,
+// in the page's clock. The timeouts' numbers and the checks are unchanged; the wait for the link
+// also ends on a line that states held, not offered or refused.
+const TIMED = (label, what) => new RegExp(`^${label} export timing: ${what} at \\d+ ms after the Exports page was asked for$`);
+/** The export panel in a fake window. `line` is the empty line's state, or null for none;
+ * `later` changes it after `at` ms (its state, held reason and words). */
+function exportWindow({ linkAt = 0, line = null, later = null, clock } = {}) {
+  const status = { textContent: "", getAttribute: () => null };
+  const intent = { checked: false, click() { this.checked = true; } };
+  const link = { disabled: false, textContent: "Local result JSON", getAttribute: () => null, click() { setTimeout(() => { status.textContent = "Saved demo.json"; }, 50); } };
+  const loaded = load({ clock });
+  const { elements } = loaded;
+  elements.set("workspace-section-exports", { textContent: "", getAttribute: () => null, offsetParent: {} });
+  elements.set("result-export-link-local-private-intent", intent);
+  elements.set("result-export-summary", { textContent: "summary", getAttribute: () => null });
+  elements.set("result-export-link-native-save-status", status);
+  if (line) {
+    const shown = { textContent: line.text ?? "Run mechanics to export.", attributes: { "data-state": line.state, "data-held": line.held ?? null } };
+    shown.getAttribute = (name) => shown.attributes[name] ?? null;
+    elements.set("result-export-empty", shown);
+    if (later) setTimeout(() => {
+      shown.attributes = { "data-state": later.state, "data-held": later.held ?? null };
+      if (later.text) shown.textContent = later.text;
+    }, later.at);
+  }
+  if (linkAt === 0) elements.set("result-export-link", link);
+  else if (linkAt > 0) setTimeout(() => elements.set("result-export-link", link), linkAt);
+  return loaded;
+}
+
+test("the export step prints the time of each of its states, from the Exports page asked for to the save done", async () => {
+  const { hooks, logs } = exportWindow();
+  const outcome = await hooks.exportResult("demo");
+  assert.equal(outcome.available, true);
+  const timed = logs.filter((line) => line.startsWith("demo export timing: "));
+  ["panel first seen as the link", "link seen", "intent ticked", "export enabled", "export clicked", "save done"]
+    .forEach((what, index) => assert.match(timed[index], TIMED("demo", what)));
+  assert.equal(timed.length, 6);
+  assert.equal(logs.at(-1), "demo export: Saved demo.json");
+});
+
+test("an export first shown as the empty line stating assembling prints when the empty line and then the link were seen", async () => {
+  const { hooks, logs } = exportWindow({ line: { state: "assembling" }, linkAt: 300 });
+  await hooks.exportResult("demo");
+  const timed = logs.filter((line) => line.startsWith("demo export timing: "));
+  assert.match(timed[0], TIMED("demo", "panel first seen as the empty line"));
+  assert.match(timed[1], TIMED("demo", "link seen"));
+  assert.ok(Number(/at (\d+) ms/.exec(timed[1])[1]) >= 250);
+});
+
+test("a held result ends the wait at once: it prints when the empty line was seen and the state it stated", async () => {
+  const { hooks, logs } = exportWindow({ line: { state: "held", held: "not_eligible" }, linkAt: -1 });
+  const started = Date.now();
+  const outcome = await hooks.exportResult("milestone");
+  assert.ok(Date.now() - started < 1000);
+  assert.deepEqual({ ...outcome }, { label: "milestone", available: false, reason: "Run mechanics to export." });
+  const timed = logs.filter((line) => line.startsWith("milestone export timing: "));
+  assert.equal(timed.length, 2);
+  assert.match(timed[0], TIMED("milestone", "panel first seen as the empty line"));
+  assert.match(timed[1], TIMED("milestone", "the line stated held \\(not_eligible\\)"));
+});
+
+test("a line that says assembling and then not offered ends the wait when it says so, with no link", async () => {
+  const { hooks, logs } = exportWindow({ line: { state: "assembling" }, later: { at: 300, state: "not_offered" }, linkAt: -1 });
+  const started = Date.now();
+  const outcome = await hooks.exportResult("demo");
+  const took = Date.now() - started;
+  assert.ok(took >= 250 && took < 5000, `took ${took} ms`);
+  assert.deepEqual({ ...outcome }, { label: "demo", available: false, reason: "Run mechanics to export." });
+  const timed = logs.filter((line) => line.startsWith("demo export timing: "));
+  assert.equal(timed.length, 2);
+  assert.match(timed[0], TIMED("demo", "panel first seen as the empty line"));
+  assert.match(timed[1], TIMED("demo", "the line stated not_offered"));
+});
+
+test("a line that says assembling and then refused ends the wait, its finding the reason", async () => {
+  const { hooks, logs } = exportWindow({ line: { state: "assembling" }, later: { at: 300, state: "refused", text: "Error: CURRENT_MODEL_PAYLOAD_MISMATCH" }, linkAt: -1 });
+  const outcome = await hooks.exportResult("demo");
+  assert.deepEqual({ ...outcome }, { label: "demo", available: false, reason: "Error: CURRENT_MODEL_PAYLOAD_MISMATCH" });
+  const timed = logs.filter((line) => line.startsWith("demo export timing: "));
+  assert.match(timed[1], TIMED("demo", "the line stated refused"));
+});
+
+test("a line that never leaves assembling is ended by the unchanged timeout, and says what it stated", async () => {
+  // A clock that runs 5 s a reading, so the driver's unchanged 30 s wait ends at once.
+  let now = 0;
+  const clock = { now: () => (now += 5000) };
+  const { hooks, logs } = exportWindow({ line: { state: "assembling" }, linkAt: -1, clock });
+  const outcome = await hooks.exportResult("milestone");
+  assert.deepEqual({ ...outcome }, { label: "milestone", available: false, reason: "Run mechanics to export." });
+  const timed = logs.filter((line) => line.startsWith("milestone export timing: "));
+  assert.equal(timed.length, 2);
+  assert.match(timed[0], TIMED("milestone", "panel first seen as the empty line"));
+  assert.match(timed[1], TIMED("milestone", "the wait for the link gave up, the line stating assembling"));
 });

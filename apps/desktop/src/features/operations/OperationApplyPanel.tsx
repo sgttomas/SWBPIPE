@@ -14,6 +14,7 @@ export function OperationApplyPanel({
   onValidate,
   onApply,
   onReviewAllAsBatch,
+  movingToBatch = false,
   onUndo,
   onRedo
 }: {
@@ -29,6 +30,8 @@ export function OperationApplyPanel({
   onApply: (intent: EditorOperationIntent) => void;
   /** G9: moves the person's queued changes into batch review as one batch. */
   onReviewAllAsBatch?: () => void;
+  /** A move to batch review is running: its control is inert until it ends (repair c). */
+  movingToBatch?: boolean;
   onUndo: () => void;
   onRedo: () => void;
 }) {
@@ -89,7 +92,7 @@ export function OperationApplyPanel({
             <button
               aria-describedby="operation-review-all-as-batch-help"
               data-testid="review-all-as-batch"
-              disabled={busy}
+              disabled={busy || movingToBatch}
               onClick={onReviewAllAsBatch}
               type="button"
             >

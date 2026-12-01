@@ -609,10 +609,14 @@ function checkPrompt(name, prompt, storedName, storedId) {
     stale?.detail?.includes(`has been saved since this session last saw it`) && stale.detail.includes(`(${copy?.new_project_id}), last saved `), stale?.detail);
   check("own project saved elsewhere since: Cancel is the default (focused)", stale?.cancel_focused === true);
   check("own project saved elsewhere since, Cancel: the stored copy is kept", stale?.message?.startsWith("Not saved: the stored project "), stale?.message);
+  const staleReplace = promptFor(first, `${promptCase.case}/copy/stale-base-replace`);
+  check("own project saved elsewhere since, Replace: written only after confirmation", staleReplace?.message?.includes("Saved current project model snapshot"), staleReplace?.message);
   check("save as a new project: same rows and probed value", seen && original && seen.proof_rows === original.proof_rows && seen.probe_entered === original.probe_entered, `${seen?.proof_rows}; ${seen?.probe_entered}`);
+  // The stored original holds its run of this same model and the reopened file carries no
+  // result: the confirmed replacement is refused by name (DEL-02-05 REQ-028).
   const replace = promptFor(first, `${promptCase.case}/replace`);
   checkPrompt("save over the stored project", replace, promptCase.document.project.name, promptCase.project_id);
-  check("Replace: written only after confirmation", replace?.message?.includes("Created local SQLite project snapshot"), replace?.message);
+  check("Replace with no result over the stored run of this same model: refused by name", replace?.message?.includes("STORED-RUN-NOT-REPLACED: Not saved. "), replace?.message);
 }
 
 // W-4. The bundled demo pack's two inputs are named missing on every model the smoke checks.
@@ -727,12 +731,28 @@ const signedTimoshenkoTip = (observed) => {
 const storePath = path.join(home, "Library", "Application Support", IDENTIFIER, "openpipestress-projects.sqlite3");
 const stored = {};
 const storedRuns = {};
+const storedRecords = {};
 if (existsSync(storePath)) {
   const { DatabaseSync } = await import("node:sqlite");
   const db = new DatabaseSync(storePath, { readOnly: true });
-  for (const row of db.prepare("SELECT project_id, model_json, mechanics_result_json FROM local_projects").all()) {
+  for (const row of db.prepare("SELECT project_id, model_json, mechanics_result_json, analysis_run_json FROM local_projects").all()) {
     stored[row.project_id] = JSON.parse(row.model_json);
     storedRuns[row.project_id] = JSON.parse(row.mechanics_result_json);
+    storedRecords[row.project_id] = JSON.parse(row.analysis_run_json);
+  }
+  db.close();
+}
+// The app's own copy of the store, taken after the stale-base Cancel and before the
+// Replaces that follow it (driver.js, checkpoint "stale-cancel").
+const staleCancelPath = path.join(root, "report-open-solve-save.json.stale-cancel.store.sqlite3");
+const staleCancelRuns = {};
+const staleCancelRecords = {};
+if (existsSync(staleCancelPath)) {
+  const { DatabaseSync } = await import("node:sqlite");
+  const db = new DatabaseSync(staleCancelPath, { readOnly: true });
+  for (const row of db.prepare("SELECT project_id, mechanics_result_json, analysis_run_json FROM local_projects").all()) {
+    staleCancelRuns[row.project_id] = row.mechanics_result_json;
+    staleCancelRecords[row.project_id] = row.analysis_run_json;
   }
   db.close();
 }
@@ -763,7 +783,13 @@ for (const doc of documents) {
     copyModel && originalModel && canonical({ ...copyModel, project: { ...copyModel.project, id: originalModel.project.id } }) === canonical(originalModel), copyId);
   check("save as a new project: the solve proof's model hash is the copy's, not the original's",
     copyModel && copySeen?.proof_model_sha256 === modelSha256(copyModel) && modelSha256(copyModel) !== modelSha256(originalModel), copySeen?.proof_model_sha256);
-  check("own project saved elsewhere since, Cancel: the other writer's revision (no run) is what the store holds", copyModel && storedRuns[copyId] === null);
+  check("own project saved elsewhere since, Cancel: the other writer's revision (no run) is what the store holds", copyId in staleCancelRuns && JSON.parse(staleCancelRuns[copyId]) === null, staleCancelPath);
+  check("own project saved elsewhere since, Replace: the session's run of the copy is what the store holds",
+    copyModel && storedRuns[copyId] != null && storedRecords[copyId] != null);
+  const keptRun = (runs, records) => [runs, records].every((column) => typeof column[promptCase.project_id] === "string" && JSON.parse(column[promptCase.project_id]) !== null);
+  check("Replace refused: the stored original's run is kept unchanged", keptRun(staleCancelRuns, staleCancelRecords)
+    && canonical(storedRuns[promptCase.project_id]) === canonical(JSON.parse(staleCancelRuns[promptCase.project_id]))
+    && canonical(storedRecords[promptCase.project_id]) === canonical(JSON.parse(staleCancelRecords[promptCase.project_id])));
   check("store holds exactly the expected projects", canonical(Object.keys(stored).sort()) === canonical([...documents.map((doc) => doc.project_id), copyId, ...(blankId ? [blankId] : [])].sort()), Object.keys(stored));
 }
 // W-4. The stored blank project is the model the GUI authored and solved.
@@ -806,11 +832,10 @@ for (const item of first.exports ?? []) {
   check(`${item.label}: exported rows match the export panel`, rows !== undefined && item.summary?.includes(`rows=${rows};`), `${rows}; ${item.summary}`);
   check(`${item.label}: export accounts for every solved row`, accounted === solvedRows, `${accounted} accounted; ${solvedRows} solved`);
 }
-// Each case's export is offered and written, or not offered as `expected.json`
-// says. Under K-D5 (DEL-04-01 kd5-member-relative-bound.md §5) the nonlinear-
-// support demo is Sensitive like the milestone; a Sensitive result is not
-// Current, so no case offers a result export and nothing may be written. The
-// demo's refusal is named by its standing (checked above) and by the saved run.
+// Each case's export is offered and written, or not offered, as `expected.json`
+// says: a case that declares no `result_export` (the demo) is expected to offer
+// its export, which is written; the milestone declares it not offered, and its
+// line must begin with its `panel_text_prefix`.
 for (const doc of documents) {
   const item = first.exports?.find((entry) => entry.label === doc.case);
   const want = doc.result_export ?? { offered: true };

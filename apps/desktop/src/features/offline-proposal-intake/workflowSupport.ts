@@ -5,7 +5,7 @@ export type WorkflowProps = {
   model: PreviewModel;
   selection: EntityRef;
   /** `importContext` is passed only by offline intake: the file's claimed attribution, for display. */
-  onQueueBatch: (batch: OperationBatch, options?: { importContext?: import("../../services/operationAuthorship").ImportContext }) => void;
+  onQueueBatch: (batch: OperationBatch, options?: { importContext?: import("../../services/operationAuthorship").ImportContext }) => void | Promise<unknown>;
   busy?: boolean;
   requestEpoch?: number;
 };
@@ -31,6 +31,9 @@ export function draftIntent(input: Pick<EditorOperationIntent, "operation_kind" 
   };
 }
 // Every asynchronous preparation is invalidated by inputs, model, selection or external busy changes.
+/** Why a prepared result was not used: what it was prepared from changed, or its form was closed, meanwhile. */
+export const PREPARATION_SUPERSEDED = "the model, the selection or the form's entries changed, or the form was closed, while it was prepared; prepare it again.";
+
 export function usePreparation(props: WorkflowProps, inputs: unknown) {
   const basis = [props.model, props.selection.id, props.selection.type, props.busy, props.requestEpoch, inputs];
   const current = useRef(basis);
@@ -47,16 +50,22 @@ export function usePreparation(props: WorkflowProps, inputs: unknown) {
   useEffect(() => () => { epoch.current += 1; }, []);
   return {
     pending, error, setError, revision: revision.current,
-    async run<T>(prepare: () => Promise<T>, consume: (result: T) => void) {
+    /** Prepares, then consumes the result while the model, selection and inputs are those it was prepared
+     * from and the form is shown. A result or failure that no longer applies is passed to `dropped` (a form
+     * that queues says it, `useHandOver`'s notQueued), never discarded unsaid by a form that gave one. */
+    async run<T>(prepare: () => Promise<T>, consume: (result: T) => void | Promise<void>, dropped?: (reason: string) => void) {
       if (props.busy || inFlight.current) return;
       inFlight.current = true;
       const token = ++epoch.current;
       setPending(true); setError("");
       try {
         const result = await prepare();
-        if (epoch.current === token) consume(result);
+        if (epoch.current === token) await consume(result);
+        else dropped?.(PREPARATION_SUPERSEDED);
       } catch (cause) {
-        if (epoch.current === token) setError(cause instanceof Error ? cause.message : String(cause));
+        const message = cause instanceof Error ? cause.message : String(cause);
+        if (epoch.current === token) setError(message);
+        else dropped?.(message);
       } finally { inFlight.current = false; setPending(false); }
     }
   };

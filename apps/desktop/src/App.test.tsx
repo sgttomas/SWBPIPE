@@ -6623,6 +6623,9 @@ describe("SWBPIPE desktop preview", () => {
     );
 
     act(() => nativeMenuCommand("file.open-local"));
+    // The change is still queued, so the open asks about it whatever the save wrote (DEL-07-11
+    // REQ-006, rule 1); Open without saving gives it up, as its stored record is kept.
+    fireEvent.click(await screen.findByTestId("unsaved-changes-discard"));
     await waitFor(() =>
       expect(screen.getByTestId("local-project-message")).toHaveTextContent(
         "Opened local browser-preview project snapshot.",
@@ -8821,6 +8824,11 @@ describe("SWBPIPE desktop preview", () => {
     expect(screen.queryByTestId("status-pill-solve-proof")).not.toBeInTheDocument();
     expect(renderedReportButton()).toBeDisabled();
     expect(within(resultExportAudit()).getByTestId("result-export-empty")).toBeInTheDocument();
+    // Inspection empties the session's result and shows the bundled reference as a historical run in
+    // Results: it is not a Current result, so the line states it held, not current.
+    expect(within(resultExportAudit()).getByTestId("result-export-empty")).toHaveAttribute("data-state", "held");
+    expect(within(resultExportAudit()).getByTestId("result-export-empty")).toHaveAttribute("data-held", "not_current");
+    expect(within(resultExportAudit()).getByTestId("result-export-empty").textContent).toBe("This result is not offered as a local result JSON: the export takes only a Current result, solved in this session from the model as it now is. Run mechanics to make one.");
   });
 
   it("links reference diagnostics to preserved model and review-only proposal context", async () => {
@@ -10990,7 +10998,7 @@ describe("toolkit navigation integration", () => {
 });
 
 describe("existing toolkit v2", () => {
-  it("discards a delayed apply after opening a replacement model without creating a checkpoint", async () => {
+  it("does not replace the model while an apply runs: the open is refused and says why; once the apply has ended, the open asks (DEL-07-11 L1)", async () => {
     const basis = await loadPreviewModel(); const replacement = inventedOpenEnvelope(basis); const pending = deferred<unknown>();
     render(<App />); await screen.findByTestId("desktop-preview-shell");
     fireEvent.click(screen.getByTestId("layout-mode-grid"));
@@ -11006,10 +11014,19 @@ describe("existing toolkit v2", () => {
     fireEvent.click(screen.getByTestId("apply-intent-editor-intent-1"));
     await waitFor(() => expect(invokeMock).toHaveBeenCalledWith("apply_model_operation", expect.any(Object)));
     act(() => nativeMenuCommand("file.open-local"));
-    await waitFor(() => expect(screen.getByTestId("command-selection-readout")).toHaveTextContent(replacement.model.project.id));
-    await act(async () => { pending.resolve({ validation: { application_status: "applied_to_session_model" }, applied_model: basis }); await pending.promise; });
-    expect(screen.getByTestId("command-selection-readout")).toHaveTextContent(replacement.model.project.id);
-    expect(reviewControl("undo-session-model-edit")).toBeDisabled();
+    // The apply is work in hand from its press until the model holds the change or it is refused (L1): the open is
+    // refused at once, with no question, and nothing is read.
+    await waitFor(() => expect(screen.getByTestId("local-project-message")).toHaveTextContent(/^Not opened: a change is still being added to the review queue or applied to the working model/));
+    expect(screen.queryByTestId("unsaved-changes-prompt")).toBeNull();
+    expect(invokeMock).not.toHaveBeenCalledWith("open_local_project", expect.anything());
+    expect(screen.getByTestId("command-selection-readout")).not.toHaveTextContent(replacement.model.project.id);
+    // The apply ends (here it fails to run): the change stays queued, and the open chosen again asks about it.
+    await act(async () => { pending.reject(new Error("invented engine failure")); await pending.promise.catch(() => undefined); });
+    await waitFor(() => expect(screen.getByTestId("operation-apply-message")).toHaveTextContent("Operation apply failed to run: Error: invented engine failure"));
+    act(() => nativeMenuCommand("file.open-local"));
+    expect(await screen.findByTestId("unsaved-changes-prompt")).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("unsaved-changes-cancel"));
+    expect(screen.getByTestId("command-selection-readout")).not.toHaveTextContent(replacement.model.project.id);
     expect(reviewControl("operation-apply-summary")).toHaveTextContent("0 applied");
   });
   it("surfaces a native memory-pool refusal of an apply instead of a silent no-op", async () => {
@@ -11357,7 +11374,7 @@ describe("native straight-route Add and Apply", () => {
     expect(within(panel).getByTestId("apply-reviewed-draft")).toBeDisabled();
   });
 
-  it("does not continue a delayed route from a coincident pipe in an externally opened project", async () => {
+  it("does not replace the model while the viewport's Review and Apply runs: the open is refused and says why; once the apply has ended, the open asks (DEL-07-11 A)", async () => {
     const model = await loadPreviewModel();
     const pending = deferred<unknown>();
     render(<App />);
@@ -11386,13 +11403,19 @@ describe("native straight-route Add and Apply", () => {
     const complete = await applyModelOperation(request.model, request.intent, request.claimedModelHash);
     (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__ = {};
     act(() => nativeMenuCommand("file.open-local"));
-    await waitFor(() => expect(screen.getByTestId("command-selection-readout")).toHaveTextContent(replacement!.model.project.id));
-    expect(within(panel).getByTestId("continue-pipe-after-queue")).not.toBeChecked();
-    expectVirtualTargetEmpty(panel, "viewport-create-pipe-from");
+    // The viewport's Review and Apply is work in hand from its press until the model holds the change or it is refused
+    // (round four, A): the open is refused at once, with no question, and nothing is read.
+    await waitFor(() => expect(screen.getByTestId("local-project-message")).toHaveTextContent(/^Not opened: a change is still being added to the review queue or applied to the working model/));
+    expect(screen.queryByTestId("unsaved-changes-prompt")).toBeNull();
+    expect(invokeMock).not.toHaveBeenCalledWith("open_local_project", expect.anything());
+    expect(screen.getByTestId("command-selection-readout")).not.toHaveTextContent(replacement!.model.project.id);
+    // The apply lands on the model it was pressed on; the open chosen again then asks about the edit.
     await act(async () => { pending.resolve(complete); await pending.promise; });
-    expect(reviewControl("operation-apply-summary")).toHaveTextContent("0 applied");
-    expect(reviewControl("undo-session-model-edit")).toBeDisabled();
-    expect(within(panel).queryByTestId("viewport-draft-review-preview")).not.toBeInTheDocument();
+    await waitFor(() => expect(reviewControl("undo-session-model-edit")).toBeEnabled());
+    act(() => nativeMenuCommand("file.open-local"));
+    expect(await screen.findByTestId("unsaved-changes-prompt")).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("unsaved-changes-cancel"));
+    expect(screen.getByTestId("command-selection-readout")).not.toHaveTextContent(replacement!.model.project.id);
   });
 
   it("starts node and route provenance blank and keeps Add disabled until explicit entry", async () => {
@@ -11819,6 +11842,10 @@ describe("Tier3 adversarial batch publication", () => {
     expect(saved!.editor_intents).toEqual([intent, null]);
     await waitFor(() => expect(screen.getByTestId("project-save")).toBeEnabled());
     act(() => nativeMenuCommand("file.open-local"));
+    // The saved null member cannot be queued again after reopening (requeue refuses it, below), so the save kept only
+    // its record and it stays at stake: the open asks first (DEL-07-11 REQ-006), and Discard goes ahead.
+    expect(await screen.findByTestId("unsaved-changes-enter-again")).toHaveTextContent("1 queued change cannot be queued again after reopening");
+    fireEvent.click(screen.getByTestId("unsaved-changes-discard"));
     await waitFor(() => expect(screen.getByTestId("retained-context-summary")).toHaveTextContent("2 retained operation records"));
     expect(screen.getByTestId("batch-review-summary")).toHaveTextContent("0 queued batches; 0 batches applied");
     expect(reviewControl("undo-session-model-edit")).toBeDisabled();
@@ -11875,6 +11902,9 @@ describe("Tier3 adversarial batch publication", () => {
     await act(async () => { save.reject(new Error("Synthetic save failure before replacement")); await save.promise.catch(() => undefined); });
     await waitFor(() => expect(screen.getByTestId("project-save")).toBeEnabled());
     act(() => nativeMenuCommand("file.open-local"));
+    // The pending batch is still queued, so the open asks first (DEL-07-11 REQ-006, rule 1), whatever the
+    // store holds.
+    fireEvent.click(await screen.findByTestId("unsaved-changes-discard"));
     await waitFor(() => expect(screen.getByTestId("command-selection-readout")).toHaveTextContent("project:second-replacement"));
     await act(async () => { apply.resolve({ deliberately: "unreadable stale application" }); await apply.promise; });
     expect(screen.getByTestId("command-selection-readout")).toHaveTextContent("project:second-replacement");
@@ -12312,7 +12342,9 @@ describe("workflow current and historical result boundaries", () => {
     await screen.findByTestId("desktop-preview-shell");
     (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__ = {};
     act(() => nativeMenuCommand("file.open-local"));
-    await waitFor(() => expect(screen.getByTestId("historical-run-context")).toHaveTextContent(envelope.mechanics_result!.run_id));
+    // Five seconds, as the guard family waits: hosted run 46438224039 did not find the panel within the default second at this
+    // wait after the open (this file took 394 s for its 238 tests on that runner; the test alone takes about 1 s).
+    await waitFor(() => expect(screen.getByTestId("historical-run-context")).toHaveTextContent(envelope.mechanics_result!.run_id), { timeout: 5_000 });
     expect(screen.getByTestId("historical-run-context")).toHaveTextContent("HISTORICAL_INPUT_MANIFEST_MISSING");
     expect(screen.getByTestId("historical-run-context")).toHaveTextContent("HISTORICAL_MODEL_HASH_MISMATCH");
     expectNoDeformationOffered();
@@ -12327,7 +12359,7 @@ describe("workflow current and historical result boundaries", () => {
     act(() => nativeMenuCommand("file.save-report-package"));
     expect(invokeMock.mock.calls.some(([command]) => command === "save_report_package")).toBe(false);
     act(() => nativeMenuCommand("file.save-local"));
-    await waitFor(() => expect(saved).toBeDefined());
+    await waitFor(() => expect(saved).toBeDefined(), { timeout: 5_000 });
     expect(saved!.mechanics_result).toEqual(envelope.mechanics_result);
     expect(saved!.analysis_run).toEqual(envelope.analysis_run);
     expect(saved!.model_hash).toEqual(envelope.model_hash);
@@ -13089,6 +13121,10 @@ describe("historical lifecycle history transitions", () => {
       const reopenedExports = screen.getByTestId("workspace-section-exports");
       expect(reopenedExports).not.toHaveClass("inactive");
       expect(within(reopenedExports).getByTestId("result-export-empty")).toBeInTheDocument();
+      // The reopened project carries no stored run: the session holds no result and shows no
+      // historical run, so the line states idle with its words.
+      expect(within(reopenedExports).getByTestId("result-export-empty")).toHaveAttribute("data-state", "idle");
+      expect(within(reopenedExports).getByTestId("result-export-empty").textContent).toBe("Run mechanics preview with valid Current input proof to assemble a local result JSON for review.");
       expect(within(reopenedExports).getByTestId("stress-neutral-empty")).toBeInTheDocument();
       expect(within(reopenedExports).queryByTestId("result-export-summary")).not.toBeInTheDocument();
       expect(within(reopenedExports).queryByTestId("stress-neutral-summary")).not.toBeInTheDocument();

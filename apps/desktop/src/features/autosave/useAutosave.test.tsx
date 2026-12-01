@@ -140,7 +140,7 @@ function Harness({ deps, expose }: { deps: AutosaveDeps; expose: (session: Autos
   );
 }
 
-function mount(options: { edited?: boolean; busy?: boolean; blockers?: Array<{ current: boolean }>; working?: { name: string; edited: boolean } | null } = {}) {
+function mount(options: { edited?: boolean; busy?: boolean; blockers?: Array<{ current: boolean }>; working?: { name: string; edited: boolean; unapplied?: string } | null } = {}) {
   const edited = { current: options.edited ?? true };
   const busy = { current: options.busy ?? false };
   const modelHash = { value: DEMO_HASH } as ModelHashEvidence;
@@ -913,6 +913,15 @@ describe("the recovery offer", () => {
     expect(screen.getByTestId("autosave-recovery-stored")).toHaveTextContent(
       `The stored project \`Stored invented demo\`, last saved ${formatAutosaveTime(SAVED_AT * 1000)}, stays unchanged until you save and confirm the replace prompt.`
     );
+  });
+
+  it("says what is true of work entered and not in the model: never \"no unsaved edits\" while a queued change or a drafted row is at stake", async () => {
+    const record = newerRecord();
+    native({ entries: [record], projects: projects(), read: () => ({ outcome: "read", ...record, byte_count: 4321, document: structuredClone(DEMO) }) });
+    mount({ working: { name: "Working invented model", edited: false, unapplied: "1 drafted run sheet row and 1 queued change" } });
+    await offered();
+    expect(screen.getByTestId("autosave-recovery-replaces")).toHaveTextContent("Open autosave replaces the working model now open, `Working invented model`, with 1 drafted run sheet row and 1 queued change not yet in the model (you are asked about them first).");
+    expect(screen.getByTestId("autosave-recovery-replaces")).not.toHaveTextContent("no unsaved edits");
   });
 
   it("never applies a record by itself: Keep for later is the focused default, holds the window and keeps the record", async () => {

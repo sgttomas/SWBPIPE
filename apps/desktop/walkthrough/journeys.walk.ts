@@ -186,9 +186,25 @@ test("03 blank to released report (DEL-07-06 AC-007)", async ({ page }) => {
   await journey.step("load-armed", "Insert > Load Case armed", async () => { await page.getByTestId("command-load").click(); });
   await journey.step("loads-stage", "The Loads stage on the blank project", async () => { await page.getByTestId("rail-stage-loads").click(); });
   await journey.scrolled("loads-stage", "The Loads stage on the blank project", 3);
-  await journey.step("run", "Run pressed on the unfinished model", async () => { await showCanvas(page); await page.getByTestId("toolbar-run").click(); });
-  await journey.step("run-outcome", "What the application says after Run", async () => { await openWorkspaceSection(page, "solve"); });
-  await journey.step("issues-after-run", "The Issues drawer after Run", async () => { await page.getByTestId("issues-drawer-toggle").click(); });
+  // The model checks run without being asked whenever the model changes, so on the unfinished model
+  // Run is already withheld, with its reason, before it is pressed. The control is marked
+  // aria-disabled and still takes a press, which a person makes from the keyboard or the pointer:
+  // the step presses it with Enter, since the test browser will not click an aria-disabled control.
+  await journey.step("run", "Run on the unfinished model: withheld with its reason, then pressed", async () => {
+    await showCanvas(page);
+    const run = page.getByTestId("toolbar-run");
+    await expect(run).toHaveAttribute("aria-disabled", "true");
+    const reason = await run.getAttribute("title");
+    await run.focus();
+    await page.keyboard.press("Enter");
+    return `withheld, "${reason ?? "no reason given"}"`;
+  });
+  await journey.step("issues-after-run", "The Issues drawer after Run was pressed", async () => {
+    // Pressing a withheld Run opens the drawer on the model checks; the toggle is pressed only if it did not.
+    if (!(await page.getByTestId("issues-home").isVisible())) await page.getByTestId("issues-drawer-toggle").click();
+  });
+  await clearOverlays(page);
+  await journey.step("run-outcome", "What the Solve panel says after Run", async () => { await openWorkspaceSection(page, "solve"); });
   await clearOverlays(page);
   await journey.step("results-after-run", "Results after Run", async () => { await openWorkspaceSection(page, "results"); });
   await journey.step("report-after-run", "The Report page after Run", async () => { await openWorkspaceSection(page, "report"); });
@@ -352,9 +368,26 @@ test("08 save, close and resume (DEL-07-06 AC-007)", async ({ page }) => {
   await journey.step("saved", "File > Save Local Project", async () => { await page.getByTestId("menu-item-file.save-local").click(); });
   await journey.step("project-page", "The Project page after saving", async () => { await openWorkspaceSection(page, "project"); });
   await journey.scrolled("project-page", "The Project page", 4);
-  await journey.step("list-local", "File > List Local Projects", async () => { await menu(page, "file", "file.list-local"); });
-  await journey.step("reopened", "The application opened again in the same browser", async () => { await open(page); });
-  await journey.step("open-local", "File > Open Local Project", async () => { await menu(page, "file", "file.open-local"); });
+  await journey.step("list-local", "File > Open Local Project…: the Project page with its saved projects", async () => { await menu(page, "file", "file.list-local"); });
+  // The browser preview keeps saved projects in the page itself: a reload discards the only copy, so the page asks
+  // first (DEL-07-11 REQ-006). The journey answers that prompt on purpose, and the step fails if none came.
+  await journey.step("reopened", "The application opened again in the same browser", async () => {
+    let asked: string | null = null;
+    const answer = async (dialog: import("@playwright/test").Dialog) => {
+      asked = dialog.type();
+      if (dialog.type() === "beforeunload") await dialog.accept();
+      else await dialog.dismiss();
+    };
+    page.on("dialog", answer);
+    try {
+      await open(page);
+    } finally {
+      page.off("dialog", answer);
+    }
+    if (asked !== "beforeunload") throw new Error(`the page did not ask before reloading (dialog: ${asked ?? "none"}), though its own store held the saved project`);
+    return "the page asked before reloading, since its own store held the only copy of the saved project; the prompt was accepted";
+  });
+  await journey.step("open-local", "File > Open Most Recent Local Project", async () => { await menu(page, "file", "file.open-local"); });
   journey.finish();
 });
 

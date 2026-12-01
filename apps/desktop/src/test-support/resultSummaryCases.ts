@@ -81,7 +81,7 @@ function health(states: Record<string, string>, options: { route?: string; combi
     route: options.route ?? "generic",
     verdict_only: false,
     cases: Object.entries(states).map(([caseId, state]) => ({
-      case_id: caseId, state, code: null, integrity_diagnostic_id: null, rcond: null, digits: null, conditioning_sensitive: false, causes: []
+      case_id: caseId, state, code: null, integrity_diagnostic_id: null, rcond: null, conditioning_sensitive: false, causes: [], record_eligible: state === "checks_passed"
     })),
     combinations: Object.entries(options.combinations ?? {}).map(([id, state]) => ({
       combination_id: id, state, cases: Object.keys(states), withheld: (options.withheld ?? []).includes(id)

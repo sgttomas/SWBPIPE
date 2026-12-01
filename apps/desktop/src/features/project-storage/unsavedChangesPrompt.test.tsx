@@ -7,6 +7,7 @@ vi.mock("@tauri-apps/api/core", async () => ({ invoke: (await import("../../test
 import demoModel from "../../../../../fixtures/product_preview/invented_demo_model.json";
 import { App } from "../../App";
 import type { LocalProjectEnvelope, PreviewModel } from "../../types";
+import { verifiedSaveReply } from "../../test-support/workLossHost";
 
 // The unsaved-changes guard (W-12 S1; Agent 0, 2026-10-24): Open Local
 // Project, New Blank and Open Model Document ask before they replace a working
@@ -70,7 +71,9 @@ function nativeCommands(options: { saveRefusal?: string; storedDemo?: boolean } 
             return Promise.reject(`PROJECT-ID-EXISTS: project \`${DEMO.project.id}\` ("Stored invented demo", last saved at unix 1760086400) is already stored; replacing it needs the user's confirmation.`);
           }
         }
-        return Promise.resolve(envelope((args!.request as { model: PreviewModel }).model, "Saved current project model snapshot without external file copies."));
+        // A correct store's reply: the request's own model and editor intents, with hashes over them, which the
+        // session verifies (a save first goes ahead only after a verified reply).
+        return verifiedSaveReply((args!.request as { model: PreviewModel }).model, (args!.request as { editor_intents: unknown[] }).editor_intents, "Saved current project model snapshot without external file copies.");
       case "open_local_project": return Promise.resolve(envelope(otherProject(), "Opened local SQLite project snapshot."));
       case "open_model_document_file": return Promise.resolve({ outcome: "cancelled" });
       default: return Promise.reject(new Error(`Unexpected command ${command}`));

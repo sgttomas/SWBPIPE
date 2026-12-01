@@ -354,8 +354,9 @@ describe("a stored proposal without its members, on the browser preview's store"
     expect(keeping).not.toHaveBeenCalled();
     expect(saving).toHaveBeenCalledTimes(1);
     const envelopeHash = await computeProjectEnvelopeHash({ model: opened.model, editor_intents: [], proposal: opened.proposal, selected_review_target: null, mechanics_result: null, analysis_run: null, model_hash: opened.model_hash });
-    // The request main's session sends for this store: its proposal, the hash over it, the base it opened.
-    expect(saving.mock.calls[0]).toEqual([opened.model, [], opened.proposal, null, null, null, opened.model_hash, envelopeHash, null, opened.project_envelope_hash!.value]);
+    // The request main's session sends for this store: its proposal, the hash over it, the base it opened. Then the
+    // held run (none) and the ingress's options (DEL-02-05 REQ-028: re-sent only while no solve runs), never sent.
+    expect(saving.mock.calls[0]).toEqual([opened.model, [], opened.proposal, null, null, null, opened.model_hash, envelopeHash, null, opened.project_envelope_hash!.value, null, { stillCurrent: expect.any(Function) }]);
     expect((await openLocalProject(model.project.id))!.proposal).toEqual(proposal);
   });
 });
@@ -426,7 +427,8 @@ describe("the notice at the write's commit, while the session moved on (issue 51
     changeSelection(result);
     // The window is asked to close while the write runs; the person keeps waiting.
     act(() => { window.dispatchEvent(new CustomEvent(NATIVE_CLOSE_REQUEST_DOM_EVENT, { detail: { requestId: 1, attempt: 1, kind: "window" } })); });
-    await waitFor(() => expect(result.current.project.quitWhileBusyPrompt).not.toBeNull());
+    // The question follows the close request's acknowledgement, a host round trip (PR 644: 5 s, as the guard family's waits).
+    await waitFor(() => expect(result.current.project.quitWhileBusyPrompt).not.toBeNull(), { timeout: 5_000 });
     act(() => result.current.project.quitWhileBusyPrompt!.choose("wait"));
     await waitFor(() => expect(result.current.project.projectOperation).toBe("close_kept_waiting"));
     const refusal = result.current.project.projectMessage;
@@ -515,6 +517,29 @@ describe("a kept save of a reopened saved run on the browser preview's store (is
   });
 });
 
+describe("a reopened saved run's unchanged plain re-save on the browser preview's store keeps its base (PR 644, the reply of this write)", () => {
+  it("sends the history's stored claim, the store holds and returns it, so the reply is of this write: the next save names that claim as its base and goes ahead", async () => {
+    const { result } = await readySession();
+    const model = await storedWithRun(result.current.model.model!, "project:pr644-reopened-plain", null, "valid");
+    const stored = (await openLocalProject(model.project.id))!.project_envelope_hash!;
+    await act(async () => { await result.current.project.handleOpenProject(model.project.id); });
+    expect(result.current.results.historicalRun?.designation).toBe("historical_saved_run");
+    const sent: Array<{ claim: string | null; base: string | null }> = [];
+    const real = projectService.saveLocalProject;
+    vi.spyOn(projectService, "saveLocalProject").mockImplementation((...args) => {
+      sent.push({ claim: args[7]?.value ?? null, base: args[9] ?? null });
+      return real(...args);
+    });
+    await act(async () => { await result.current.project.handleSaveProject(); });
+    expect(result.current.project.projectOperation).toBe("save");
+    await act(async () => { await result.current.project.handleSaveProject(); });
+    expect(result.current.project.projectOperation).toBe("save");
+    // The first re-save sent the history's stored claim, not a fresh one; the store returned it, so the next save
+    // names it as its base and goes ahead without asking.
+    expect(sent).toEqual([{ claim: stored.value, base: stored.value }, { claim: stored.value, base: stored.value }]);
+  });
+});
+
 describe("a kept save of a reopened saved run stored without an envelope claim (issue 519 review 2)", () => {
   it("is never a save in place on the browser preview's store: the store asks for a Replace, which keeps nothing", async () => {
     const hook = await readySession();
@@ -574,7 +599,8 @@ describe("a kept save's reply (issue 519 review 2, item 3)", () => {
     await act(async () => { await result.current.project.handleOpenProject(model.project.id); });
     keptReplyChanged((reply) => ({ ...reply, proposal: structuredClone(UNADMITTED) }));
     await act(async () => { await result.current.project.handleSaveProject(); });
-    expect(result.current.project.projectOperation).toBe("save_failed");
+    // The write returned: its reply could not be verified, and the store may hold it (DEL-07-11 repair e).
+    expect(result.current.project.projectOperation).toBe("save_reply_unverified");
     expect(result.current.project.projectMessage).toContain("PROJECT-PERSISTENCE-RESPONSE-INTEGRITY");
     expect(result.current.results.proposal).toBeNull();
     expect(result.current.project.projectEnvelopeHashIntegrity?.integrity_status).not.toBe("verified_match");
@@ -680,7 +706,8 @@ describe("a kept save's reply shape (issue 519 review 2, final)", () => {
     await act(async () => { await result.current.project.handleOpenProject(model.project.id); });
     keptReplyChanged((reply) => { const changed = { ...reply }; delete changed.proposal; return changed; });
     await act(async () => { await result.current.project.handleSaveProject(); });
-    expect(result.current.project.projectOperation).toBe("save_failed");
+    // The write returned: its reply could not be verified, and the store may hold it (DEL-07-11 repair e).
+    expect(result.current.project.projectOperation).toBe("save_reply_unverified");
     expect(result.current.project.projectMessage).toContain("PROJECT-PERSISTENCE-RESPONSE-INTEGRITY");
     expect(result.current.project.projectEnvelopeHashIntegrity?.integrity_status).not.toBe("verified_match");
   });
@@ -752,7 +779,9 @@ describe("stored editor intents that are not a list", () => {
 
 describe("a stored proposal without its members, on the desktop store", () => {
   /** The native open's committed reply with no stored run and `proposal`; the save's request is captured. */
-  async function openedNatively(proposal: unknown) {
+  // `save`: the first save, captured by a store that refuses it. DEL-07-11 repair b: a write that did not verify leaves
+  // no stored base, so a test of a later save takes no first capture.
+  async function openedNatively(proposal: unknown, save = true) {
     const reply = JSON.parse(readFileSync(resolve(__dirname, "../../test-support/native-reopen/native_reopen_replies.json"), "utf8")).open_refused.reply.value;
     reply.stored_run = { state: "none" };
     reply.proposal = proposal;
@@ -776,7 +805,7 @@ describe("a stored proposal without its members, on the desktop store", () => {
     (window as Json).__TAURI_INTERNALS__ = {};
     await act(async () => { await result.current.project.handleOpenProject(reply.model.project.id); });
     expect(result.current.model.model?.project.id).toBe(reply.model.project.id);
-    await act(async () => { await result.current.project.handleSaveProject(); });
+    if (save) await act(async () => { await result.current.project.handleSaveProject(); });
     return { result, reply, saves };
   }
 
@@ -792,14 +821,14 @@ describe("a stored proposal without its members, on the desktop store", () => {
   });
 
   it("asks the store to keep it on the save after Open State of the same project", async () => {
-    const { result, reply, saves } = await openedNatively(UNADMITTED);
-    expect(saves).toHaveLength(1);
+    const { result, reply, saves } = await openedNatively(UNADMITTED, false);
+    expect(saves).toHaveLength(0);
     await openStateOfTheOpenProject(result);
     await act(async () => { await result.current.project.handleSaveProject(); });
-    expect(saves).toHaveLength(2);
-    expect(saves[1].keep_stored_proposal).toBe(true);
-    expect("proposal" in saves[1]).toBe(false);
-    expect(saves[1].expected_base).toBe(reply.project_envelope_hash.value);
+    expect(saves).toHaveLength(1);
+    expect(saves[0].keep_stored_proposal).toBe(true);
+    expect("proposal" in saves[0]).toBe(false);
+    expect(saves[0].expected_base).toBe(reply.project_envelope_hash.value);
   });
 
   it("sends a well-formed stored proposal as before, without the keep member", async () => {

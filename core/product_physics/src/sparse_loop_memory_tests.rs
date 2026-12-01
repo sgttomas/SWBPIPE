@@ -584,6 +584,7 @@ fn measure_document(name: &str, family: &str, sha: &str, request: Value) {
                     NonlinearIntegrationError::FrameKernel(_) => "FrameKernel",
                     NonlinearIntegrationError::NonlinearSupport(_) => "NonlinearSupport",
                     NonlinearIntegrationError::InvalidInput { .. } => "InvalidInput",
+                    NonlinearIntegrationError::SharedDofConstruction { .. } => "SharedDofConstruction",
                 }, "error": error.to_string()}),
                 json!({"product_has_case_rows": product.is_some()}),
             ),

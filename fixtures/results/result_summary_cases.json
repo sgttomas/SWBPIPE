@@ -508,9 +508,9 @@
               "code": null,
               "integrity_diagnostic_id": null,
               "rcond": null,
-              "digits": null,
               "conditioning_sensitive": false,
-              "causes": []
+              "causes": [],
+              "record_eligible": true
             },
             {
               "case_id": "load:L-2",
@@ -518,9 +518,9 @@
               "code": null,
               "integrity_diagnostic_id": null,
               "rcond": null,
-              "digits": null,
               "conditioning_sensitive": false,
-              "causes": []
+              "causes": [],
+              "record_eligible": true
             }
           ],
           "combinations": []
@@ -547,9 +547,9 @@
               "code": null,
               "integrity_diagnostic_id": null,
               "rcond": null,
-              "digits": null,
               "conditioning_sensitive": false,
-              "causes": []
+              "causes": [],
+              "record_eligible": true
             },
             {
               "case_id": "load:L-2",
@@ -557,9 +557,9 @@
               "code": null,
               "integrity_diagnostic_id": null,
               "rcond": null,
-              "digits": null,
               "conditioning_sensitive": false,
-              "causes": []
+              "causes": [],
+              "record_eligible": false
             }
           ],
           "combinations": []
@@ -586,9 +586,9 @@
               "code": null,
               "integrity_diagnostic_id": null,
               "rcond": null,
-              "digits": null,
               "conditioning_sensitive": false,
-              "causes": []
+              "causes": [],
+              "record_eligible": true
             },
             {
               "case_id": "load:L-2",
@@ -596,9 +596,9 @@
               "code": null,
               "integrity_diagnostic_id": null,
               "rcond": null,
-              "digits": null,
               "conditioning_sensitive": false,
-              "causes": []
+              "causes": [],
+              "record_eligible": true
             }
           ],
           "combinations": []
@@ -625,9 +625,9 @@
               "code": null,
               "integrity_diagnostic_id": null,
               "rcond": null,
-              "digits": null,
               "conditioning_sensitive": false,
-              "causes": []
+              "causes": [],
+              "record_eligible": true
             },
             {
               "case_id": "load:L-2",
@@ -635,9 +635,9 @@
               "code": null,
               "integrity_diagnostic_id": null,
               "rcond": null,
-              "digits": null,
               "conditioning_sensitive": false,
-              "causes": []
+              "causes": [],
+              "record_eligible": true
             }
           ],
           "combinations": []
@@ -664,9 +664,9 @@
               "code": null,
               "integrity_diagnostic_id": null,
               "rcond": null,
-              "digits": null,
               "conditioning_sensitive": false,
-              "causes": []
+              "causes": [],
+              "record_eligible": true
             },
             {
               "case_id": "load:L-2",
@@ -674,9 +674,9 @@
               "code": null,
               "integrity_diagnostic_id": null,
               "rcond": null,
-              "digits": null,
               "conditioning_sensitive": false,
-              "causes": []
+              "causes": [],
+              "record_eligible": true
             }
           ],
           "combinations": []
@@ -735,9 +735,9 @@
               "code": null,
               "integrity_diagnostic_id": null,
               "rcond": null,
-              "digits": null,
               "conditioning_sensitive": false,
-              "causes": []
+              "causes": [],
+              "record_eligible": true
             },
             {
               "case_id": "load:L-2",
@@ -745,9 +745,9 @@
               "code": null,
               "integrity_diagnostic_id": null,
               "rcond": null,
-              "digits": null,
               "conditioning_sensitive": false,
-              "causes": []
+              "causes": [],
+              "record_eligible": true
             }
           ],
           "combinations": []
@@ -774,9 +774,9 @@
               "code": null,
               "integrity_diagnostic_id": null,
               "rcond": null,
-              "digits": null,
               "conditioning_sensitive": false,
-              "causes": []
+              "causes": [],
+              "record_eligible": true
             },
             {
               "case_id": "load:L-2",
@@ -784,9 +784,9 @@
               "code": null,
               "integrity_diagnostic_id": null,
               "rcond": null,
-              "digits": null,
               "conditioning_sensitive": false,
-              "causes": []
+              "causes": [],
+              "record_eligible": false
             }
           ],
           "combinations": []
@@ -813,9 +813,9 @@
               "code": null,
               "integrity_diagnostic_id": null,
               "rcond": null,
-              "digits": null,
               "conditioning_sensitive": false,
-              "causes": []
+              "causes": [],
+              "record_eligible": true
             },
             {
               "case_id": "load:L-2",
@@ -823,9 +823,9 @@
               "code": null,
               "integrity_diagnostic_id": null,
               "rcond": null,
-              "digits": null,
               "conditioning_sensitive": false,
-              "causes": []
+              "causes": [],
+              "record_eligible": true
             }
           ],
           "combinations": [
@@ -862,9 +862,9 @@
               "code": null,
               "integrity_diagnostic_id": null,
               "rcond": null,
-              "digits": null,
               "conditioning_sensitive": false,
-              "causes": []
+              "causes": [],
+              "record_eligible": true
             },
             {
               "case_id": "load:L-2",
@@ -872,9 +872,9 @@
               "code": null,
               "integrity_diagnostic_id": null,
               "rcond": null,
-              "digits": null,
               "conditioning_sensitive": false,
-              "causes": []
+              "causes": [],
+              "record_eligible": true
             }
           ],
           "combinations": [
@@ -920,9 +920,9 @@
               "code": null,
               "integrity_diagnostic_id": null,
               "rcond": null,
-              "digits": null,
               "conditioning_sensitive": false,
-              "causes": []
+              "causes": [],
+              "record_eligible": true
             },
             {
               "case_id": "load:L-2",
@@ -930,9 +930,9 @@
               "code": null,
               "integrity_diagnostic_id": null,
               "rcond": null,
-              "digits": null,
               "conditioning_sensitive": false,
-              "causes": []
+              "causes": [],
+              "record_eligible": false
             }
           ],
           "combinations": [
@@ -978,9 +978,9 @@
               "code": null,
               "integrity_diagnostic_id": null,
               "rcond": null,
-              "digits": null,
               "conditioning_sensitive": false,
-              "causes": []
+              "causes": [],
+              "record_eligible": false
             },
             {
               "case_id": "load:L-2",
@@ -988,9 +988,9 @@
               "code": null,
               "integrity_diagnostic_id": null,
               "rcond": null,
-              "digits": null,
               "conditioning_sensitive": false,
-              "causes": []
+              "causes": [],
+              "record_eligible": false
             }
           ],
           "combinations": [
@@ -1036,9 +1036,9 @@
               "code": null,
               "integrity_diagnostic_id": null,
               "rcond": null,
-              "digits": null,
               "conditioning_sensitive": false,
-              "causes": []
+              "causes": [],
+              "record_eligible": true
             },
             {
               "case_id": "load:L-2",
@@ -1046,9 +1046,9 @@
               "code": null,
               "integrity_diagnostic_id": null,
               "rcond": null,
-              "digits": null,
               "conditioning_sensitive": false,
-              "causes": []
+              "causes": [],
+              "record_eligible": false
             }
           ],
           "combinations": [
@@ -1094,9 +1094,9 @@
               "code": null,
               "integrity_diagnostic_id": null,
               "rcond": null,
-              "digits": null,
               "conditioning_sensitive": false,
-              "causes": []
+              "causes": [],
+              "record_eligible": true
             },
             {
               "case_id": "load:L-2",
@@ -1104,9 +1104,9 @@
               "code": null,
               "integrity_diagnostic_id": null,
               "rcond": null,
-              "digits": null,
               "conditioning_sensitive": false,
-              "causes": []
+              "causes": [],
+              "record_eligible": false
             }
           ],
           "combinations": [
@@ -1152,9 +1152,9 @@
               "code": null,
               "integrity_diagnostic_id": null,
               "rcond": null,
-              "digits": null,
               "conditioning_sensitive": false,
-              "causes": []
+              "causes": [],
+              "record_eligible": true
             },
             {
               "case_id": "load:L-2",
@@ -1162,9 +1162,9 @@
               "code": null,
               "integrity_diagnostic_id": null,
               "rcond": null,
-              "digits": null,
               "conditioning_sensitive": false,
-              "causes": []
+              "causes": [],
+              "record_eligible": true
             }
           ],
           "combinations": []
@@ -1195,9 +1195,9 @@
               "code": null,
               "integrity_diagnostic_id": null,
               "rcond": null,
-              "digits": null,
               "conditioning_sensitive": false,
-              "causes": []
+              "causes": [],
+              "record_eligible": true
             },
             {
               "case_id": "load:L-2",
@@ -1205,9 +1205,9 @@
               "code": null,
               "integrity_diagnostic_id": null,
               "rcond": null,
-              "digits": null,
               "conditioning_sensitive": false,
-              "causes": []
+              "causes": [],
+              "record_eligible": true
             }
           ],
           "combinations": []
@@ -1234,9 +1234,9 @@
               "code": null,
               "integrity_diagnostic_id": null,
               "rcond": null,
-              "digits": null,
               "conditioning_sensitive": false,
-              "causes": []
+              "causes": [],
+              "record_eligible": true
             },
             {
               "case_id": "load:L-2",
@@ -1244,9 +1244,9 @@
               "code": null,
               "integrity_diagnostic_id": null,
               "rcond": null,
-              "digits": null,
               "conditioning_sensitive": false,
-              "causes": []
+              "causes": [],
+              "record_eligible": true
             }
           ],
           "combinations": []
@@ -1283,9 +1283,9 @@
               "code": null,
               "integrity_diagnostic_id": null,
               "rcond": null,
-              "digits": null,
               "conditioning_sensitive": false,
-              "causes": []
+              "causes": [],
+              "record_eligible": true
             },
             {
               "case_id": "load:L-2",
@@ -1293,9 +1293,9 @@
               "code": null,
               "integrity_diagnostic_id": null,
               "rcond": null,
-              "digits": null,
               "conditioning_sensitive": false,
-              "causes": []
+              "causes": [],
+              "record_eligible": true
             }
           ],
           "combinations": [
@@ -1341,9 +1341,9 @@
               "code": null,
               "integrity_diagnostic_id": null,
               "rcond": null,
-              "digits": null,
               "conditioning_sensitive": false,
-              "causes": []
+              "causes": [],
+              "record_eligible": true
             },
             {
               "case_id": "load:L-2",
@@ -1351,9 +1351,9 @@
               "code": null,
               "integrity_diagnostic_id": null,
               "rcond": null,
-              "digits": null,
               "conditioning_sensitive": false,
-              "causes": []
+              "causes": [],
+              "record_eligible": false
             }
           ],
           "combinations": [
@@ -1399,9 +1399,9 @@
               "code": null,
               "integrity_diagnostic_id": null,
               "rcond": null,
-              "digits": null,
               "conditioning_sensitive": false,
-              "causes": []
+              "causes": [],
+              "record_eligible": true
             },
             {
               "case_id": "load:L-2",
@@ -1409,9 +1409,9 @@
               "code": null,
               "integrity_diagnostic_id": null,
               "rcond": null,
-              "digits": null,
               "conditioning_sensitive": false,
-              "causes": []
+              "causes": [],
+              "record_eligible": true
             }
           ],
           "combinations": [
@@ -1457,9 +1457,9 @@
               "code": null,
               "integrity_diagnostic_id": null,
               "rcond": null,
-              "digits": null,
               "conditioning_sensitive": false,
-              "causes": []
+              "causes": [],
+              "record_eligible": true
             },
             {
               "case_id": "load:L-2",
@@ -1467,9 +1467,9 @@
               "code": null,
               "integrity_diagnostic_id": null,
               "rcond": null,
-              "digits": null,
               "conditioning_sensitive": false,
-              "causes": []
+              "causes": [],
+              "record_eligible": false
             }
           ],
           "combinations": []
@@ -1496,9 +1496,9 @@
               "code": null,
               "integrity_diagnostic_id": null,
               "rcond": null,
-              "digits": null,
               "conditioning_sensitive": false,
-              "causes": []
+              "causes": [],
+              "record_eligible": true
             },
             {
               "case_id": "load:L-2",
@@ -1506,9 +1506,9 @@
               "code": null,
               "integrity_diagnostic_id": null,
               "rcond": null,
-              "digits": null,
               "conditioning_sensitive": false,
-              "causes": []
+              "causes": [],
+              "record_eligible": true
             }
           ],
           "combinations": []
@@ -1535,9 +1535,9 @@
               "code": null,
               "integrity_diagnostic_id": null,
               "rcond": null,
-              "digits": null,
               "conditioning_sensitive": false,
-              "causes": []
+              "causes": [],
+              "record_eligible": true
             },
             {
               "case_id": "load:L-2",
@@ -1545,9 +1545,9 @@
               "code": null,
               "integrity_diagnostic_id": null,
               "rcond": null,
-              "digits": null,
               "conditioning_sensitive": false,
-              "causes": []
+              "causes": [],
+              "record_eligible": true
             }
           ],
           "combinations": []
@@ -1574,9 +1574,9 @@
               "code": null,
               "integrity_diagnostic_id": null,
               "rcond": null,
-              "digits": null,
               "conditioning_sensitive": false,
-              "causes": []
+              "causes": [],
+              "record_eligible": true
             },
             {
               "case_id": "load:L-2",
@@ -1584,9 +1584,9 @@
               "code": null,
               "integrity_diagnostic_id": null,
               "rcond": null,
-              "digits": null,
               "conditioning_sensitive": false,
-              "causes": []
+              "causes": [],
+              "record_eligible": true
             }
           ],
           "combinations": []

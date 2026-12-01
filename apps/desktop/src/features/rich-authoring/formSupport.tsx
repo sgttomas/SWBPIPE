@@ -1,4 +1,5 @@
 import { CompactSelect } from "../workspace/CompactSelect";
+import { useHandOver } from "../workspace/handOvers";
 import { useEffect, useRef, useState } from "react";
 import type { EditorOperationIntent, EntityRef, OperationOutcomeDiagnostic, PreviewModel } from "../../types";
 import { canonicalJsonString } from "../../services/hashService";
@@ -199,6 +200,7 @@ export function useRichQueue(props: RichFormProps) {
   fallbackContext.current = nextContext;
   const live = useRef(false);
   const pending = useRef(false);
+  const handOver = useHandOver();
   useEffect(() => {
     live.current = true;
     return () => {
@@ -219,37 +221,45 @@ export function useRichQueue(props: RichFormProps) {
     setBusy(true);
     setError("");
     setNotice("");
-    try {
-      if (props.queuedIntents?.some(i => i.target.ref === target.ref && (i.change.field_path === path || i.change.change_kind === "create_support")))
-        throw new Error("Review or remove the pending change for this record before queuing another.");
-      const canonical = absent ? "not_present" : await canonicalJsonString(old);
-      if (!live.current)
-        return;
-      if (stale(latest.current))
-        throw new Error(STALE_QUEUE_CONTEXT);
-      const intent = makeRichIntent(target, kind, path, canonical, snapshot, label);
-      if (check) {
-        const diagnostics = await check.validate(intent, captured.model);
-        if (!live.current)
+    // Rule 2 (`useHandOver`): from the press until the change is queued or refused.
+    return handOver(async (attempt) => {
+      try {
+        if (props.queuedIntents?.some(i => i.target.ref === target.ref && (i.change.field_path === path || i.change.change_kind === "create_support")))
+          throw new Error("Review or remove the pending change for this record before queuing another.");
+        const canonical = absent ? "not_present" : await canonicalJsonString(old);
+        const why = attempt.stands();
+        if (why) {
+          attempt.notQueued(why);
           return;
+        }
         if (stale(latest.current))
           throw new Error(STALE_QUEUE_CONTEXT);
-        check.show(diagnostics);
-        if (check.refuses(diagnostics))
-          throw new Error(check.refusal);
+        const intent = makeRichIntent(target, kind, path, canonical, snapshot, label);
+        if (check) {
+          const diagnostics = await check.validate(intent, captured.model);
+          const stillWhy = attempt.stands();
+          if (stillWhy) {
+            attempt.notQueued(stillWhy);
+            return;
+          }
+          if (stale(latest.current))
+            throw new Error(STALE_QUEUE_CONTEXT);
+          check.show(diagnostics);
+          if (check.refuses(diagnostics))
+            throw new Error(check.refusal);
+        }
+        attempt.within(() => latest.current.onQueueIntent(intent));
+        setNotice(`${label} queued for validation and review.`);
       }
-      latest.current.onQueueIntent(intent);
-      setNotice(`${label} queued for validation and review.`);
-    }
-    catch (e) {
-      if (live.current)
-        setError(e instanceof Error ? e.message : String(e));
-    }
-    finally {
-      pending.current = false;
-      if (live.current)
-        setBusy(false);
-    }
+      catch (e) {
+        attempt.notQueued(e instanceof Error ? e.message : String(e), setError);
+      }
+      finally {
+        pending.current = false;
+        if (live.current)
+          setBusy(false);
+      }
+    });
   };
   return {
     busy: busy || Boolean(props.operationBusy),

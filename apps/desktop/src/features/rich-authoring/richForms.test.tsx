@@ -5,6 +5,8 @@ import { MaterialTemperatureForm } from "../material-temperature/MaterialTempera
 import { WindExposureForm } from "../wind-exposure/WindExposureForm";
 import { SupportConfigurationForm } from "../support-configuration/SupportConfigurationForm";
 import type { PreviewModel, EditorOperationIntent } from "../../types";
+import type { RichFormProps } from "./formSupport";
+import { HandOverContext, MODEL_CHANGED_AFTER_CLOSE, createHandOvers } from "../workspace/handOvers";
 import { canonicalJsonString } from "../../services/hashService";
 import { chooseVirtualTarget, removeVirtualMultiTarget } from "../../test-support/workspaceTestControls";
 vi.mock("../../services/hashService", () => ({ canonicalJsonString: vi.fn(async (value: unknown) => JSON.stringify(value)) }));
@@ -144,28 +146,43 @@ describe("rich authoring structured forms", () => {
     expect(canonicalJsonString).toHaveBeenCalledWith(m.materials![0].temperature_points);
     expect(queue.mock.calls[0][0].change.after).toBe("[]");
   });
-  it("drops an async result after selection changes", async () => {
+  // Repair d: a change pressed in a form that then closes (the selection moved) is queued for the record it was
+  // pressed on while the working model is the one of the press; where the model changed after the press it is not
+  // queued, and the review queue says why (the form is gone). Both under the session's hand-overs.
+  function closedAfterPress(changeModel: boolean) {
     let finish!: (value: string) => void;
     vi.mocked(canonicalJsonString).mockImplementation(() => new Promise(resolve => {
       finish = resolve;
     }));
     const m = model();
     m.materials![0].temperature_points = [];
+    let working: unknown = m;
+    const report = vi.fn();
+    const handOvers = createHandOvers(() => false, report, () => 0, () => working);
     const queue = vi.fn();
-    const rendered = render(<MaterialTemperatureForm
-      model={m}
-      selection={{ type: "material", id: "material:a" }}
-      onQueueIntent={queue}
-    />);
+    const form = (selection: RichFormProps["selection"]) => <HandOverContext.Provider value={handOvers}>
+      <MaterialTemperatureForm model={m} selection={selection} onQueueIntent={queue} />
+    </HandOverContext.Provider>;
+    const rendered = render(form({ type: "material", id: "material:a" }));
     fireEvent.click(screen.getByText("Queue temperature points"));
-    rendered.rerender(<MaterialTemperatureForm
-      model={m}
-      selection={{ type: "node", id: "node:a" }}
-      onQueueIntent={queue}
-    />);
-    finish("[]");
-    await Promise.resolve();
+    rendered.rerender(form({ type: "node", id: "node:a" }));
+    if (changeModel) working = structuredClone(m);
+    return { queue, report, finish: async () => { finish("[]"); await waitFor(() => expect(handOvers.active()).toBe(false)); } };
+  }
+  it("queues the pressed change for the record it was pressed on after the selection changes (repair d)", async () => {
+    const { queue, report, finish } = closedAfterPress(false);
+    await finish();
+    expect(queue).toHaveBeenCalledOnce();
+    expect(queue.mock.calls[0][0].target).toEqual({ object_type: "Material", ref: "material:a" });
+    expect(queue.mock.calls[0][0].change.field_path).toBe("temperature_points");
+    expect(report).not.toHaveBeenCalled();
+  });
+  it("does not queue it where the model changed after the press, and says why beside the review queue (repair d)", async () => {
+    const { queue, report, finish } = closedAfterPress(true);
+    await finish();
     expect(queue).not.toHaveBeenCalled();
+    expect(report).toHaveBeenCalledOnce();
+    expect(report).toHaveBeenCalledWith(`Not queued: ${MODEL_CHANGED_AFTER_CLOSE}`, 0);
   });
   it("atomically switches whole-pipe wind exposure to an entered partial span", async () => {
     const m = model(), queue = vi.fn(), original = JSON.stringify(m);

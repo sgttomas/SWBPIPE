@@ -58,6 +58,14 @@ async function installPreviewReplay() {
 function nativeMenuCommand(command: string) {
   act(() => { window.dispatchEvent(new CustomEvent("openpipestress-native-menu-command", { detail: command })); });
 }
+/** Focus taken, and held: the retention notice takes focus in a passive effect that runs after its
+ * panel is in the document, and the shell's own focus restore (a layout effect) runs before it. Wait
+ * until the element has focus, let pending effects and timers run once, then require it still has it. */
+async function expectFocusTakenAndHeld(element: HTMLElement) {
+  await waitFor(() => expect(element).toHaveFocus());
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+  expect(element).toHaveFocus();
+}
 async function settle() {
   await act(async () => { await new Promise((resolve) => setTimeout(resolve, 50)); });
 }
@@ -198,7 +206,7 @@ describe("a native result's first paint in the app", () => {
     const visibleNotice = within(referencePanel).getByTestId("reference-retention-notice");
     expect(visibleNotice).toHaveAttribute("role", "status");
     expect(visibleNotice).toHaveAttribute("tabindex", "-1");
-    expect(visibleNotice).toHaveFocus();
+    await expectFocusTakenAndHeld(visibleNotice);
     expect(visibleNotice).toHaveTextContent(expectedLine);
     expect(visibleNotice.textContent).not.toMatch(/RESULT-DETAIL|bytes|webview|native/i);
     const visibleDetails = within(referencePanel).getByTestId("reference-retention-details") as HTMLDetailsElement;
@@ -211,7 +219,7 @@ describe("a native result's first paint in the app", () => {
     await waitFor(() => expect(within(resultsSection).getByTestId("historical-run-context")).not.toBe(referencePanel));
     const repeatPanel = within(resultsSection).getByTestId("historical-run-context");
     const repeatNotice = within(repeatPanel).getByTestId("reference-retention-notice");
-    expect(repeatNotice).toHaveFocus();
+    await expectFocusTakenAndHeld(repeatNotice);
     expect(repeatNotice).toHaveTextContent(expectedLine);
     const repeatDetails = within(repeatPanel).getByTestId("reference-retention-details") as HTMLDetailsElement;
     expect(repeatDetails.open).toBe(false);

@@ -793,8 +793,17 @@ fn replacing_the_project_row_keeps_its_runs_and_the_prompt_counts_them() {
     let entry = crate::stored_project_entry(&connection, PROJECT).unwrap().unwrap();
     let revision = crate::stored_revision(&connection, &entry).unwrap();
     let transaction = crate::immediate_transaction(&mut connection).unwrap();
-    crate::guarded_write_project_rows(
+    // DEL-02-05 REQ-028: the project row holds a run, so a confirmed replacement by another model with no
+    // result is refused unless it names that run; named, it replaces the row.
+    let refused = crate::guarded_write_project_rows(
         &transaction, Some(&revision), None, PROJECT, "Replaced", &model("A different model"), &json!([]),
+        &Value::Null, &Value::Null, &Value::Null, &Value::Null, &Value::Null, &json!({ "value": "sha256:base-3" }),
+    )
+    .unwrap_err();
+    assert!(refused.starts_with(crate::stored_run_guard::STORED_RUN_NOT_HELD), "{refused}");
+    let held = crate::stored_run_guard::stored_run_name(&transaction, PROJECT).unwrap().expect("the project row holds a run");
+    crate::guarded_write_project_rows_naming(
+        &transaction, Some(&revision), None, Some(&held), &crate::stored_read::UnmeteredReadMemory, PROJECT, "Replaced", &model("A different model"), &json!([]),
         &Value::Null, &Value::Null, &Value::Null, &Value::Null, &Value::Null, &json!({ "value": "sha256:base-3" }),
     )
     .unwrap();
@@ -2941,7 +2950,7 @@ fn the_history_commands_reach_long_project_ids_written_by_the_real_writers() {
         solved["project"]["id"] = json!(project);
         let (mut args, lease) = admit_json(&pool, "create_local_project", ArgsDecoding::Moved,
             &json!({ "model": solved, "projectEnvelopeHash": { "value": BASE }, "confirmedRevision": null })).unwrap();
-        crate::create_local_project_args(&mut args, store).unwrap();
+        crate::create_local_project_args(&mut args, store, &crate::stored_read::UnmeteredReadMemory).unwrap();
         drop((args, lease));
         // A state, through Save Model State's decoder.
         let canonical = canonical_json(&solved);

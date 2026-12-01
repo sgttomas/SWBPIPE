@@ -37,9 +37,13 @@
 //   prepared-project   24  A model document placed in the throwaway home before launch (the journey's `place`),
 //                          opened by File > Open Model Document…: the start other journeys build on.
 //   refused-stored-run 25  A local project store placed before launch, its saved run's record binding the result
-//                          rules at a revision this version does not read: File > Open Local Project…, the Project
-//                          page, the Results stage, File > Save Local Project, and whether the stored run's texts
+//                          rules at a revision this version does not read: File > Open Most Recent Local Project,
+//                          the Project page, the Results stage, File > Save Local Project, and whether the stored run's texts
 //                          are still the placed ones in copies of the store taken after the open and the save.
+//   health-one-rule-mixed 33  The solver-written mixed result's model as a model document, Run,
+//                          read as mixed-standing reads its result (DEL-07-05 REQ-023).
+//   health-one-rule-stored 34  A local project store placed before launch holding the given documents C1, C2 and M,
+//                          each opened from the Project page and read where the one rule states its cases.
 //
 // Each launch reads the menu the app built once (`native_smoke_menu_items`, a command of the scripted-run build), and
 // the index records it (`native_menus`). --show-window, off by default, has the app bring its own window to the front
@@ -123,8 +127,9 @@ const NAME = "native walkthrough";
  * carries), never a hand-edited copy; the index records both files' SHA-256. `open`
  * says how the journey opens what was placed, by the app's own File menu: `{ by: "model-document", file: key }`
  * (File > Open Model Document…, the chooser's answer the placed file) or `{ by: "local-project", project_id }` (File >
- * Open Local Project…, from a placed store). The driver's journey of the same name opens it (driver.js
- * openPrepared).
+ * Open Most Recent Local Project, the newest project of a placed store). The driver's journey of the same name opens it (driver.js
+ * openPrepared). `needs_3d_view: true` (off by default, set on none today) declares a journey whose evidence is the 3D
+ * view: it is refused while the console's screen is locked (screenLockGate).
  */
 export const JOURNEYS = Object.freeze({
   "solve-and-results": {
@@ -179,18 +184,77 @@ export const JOURNEYS = Object.freeze({
     // Copies of the store the driver has the app write at these moments (driver.js storeCopy), read after the launch
     // for whether the stored run's texts are still the placed ones (storedRunEvidence).
     store_copies: ["after-open", "after-save"]
+  },
+  "save-and-reopen": {
+    number: 30, title: "Save, reopen and quit (launched app): the demonstration model solved and saved as a local project, a blank project made, the saved project reopened from the Project page, a bend's SIF queued and what Quit says of it, a blank project again, File > Open Local Project…, a run sheet cell being typed and what Quit says, then a save beside a drafted row and what the toolbar and Quit say",
+    use_case: "DEL-07-06 AC-007 Save, close and resume, in part: a saved project reopened within one launch, and what a save and Quit say of work not in the model (DEL-07-11 REQ-006); no reopen after a quit and no autosave recovery"
+  },
+  "save-and-reopen-reference": {
+    number: 31, title: "Save, reopen and quit on the reference system (launched app): as save-and-reopen, from the reference system opened as a model document",
+    use_case: "DEL-07-06 AC-007 Save, close and resume, in part: the solved reference system saved and reopened within one launch, and what Quit says of drafted work; no reopen after a quit and no autosave recovery",
+    place: [{ key: "model", at: "chooser/models/reference_system.json", from: "fixtures/reference_system/reference_system.json" }],
+    open: { by: "model-document", file: "model" },
+    timeouts: { solve: 45 * 60 * 1000 }, launch_ms: 75 * 60 * 1000
+  },
+  "guard-real-store": {
+    number: 32, title: "The unsaved-changes guard on the real store (launched app): the solved reference system saved and reopened, a proposal queued and saved while a node is selected, the queue cleared and saved empty, the same proposal queued again, and the project's row pressed: the question is asked, and Cancel keeps the proposal; then, over the stored id, a plan bound to the model queued and Save Local Project, then quit chosen: Save as a new project withdraws the plan, the copy is saved and the application stays open",
+    use_case: "DEL-07-11 REQ-006, rule 1: a queued change is asked about whatever an earlier save wrote; the third reviewer of PR 631's last round's real-store sequence, with the store's records read back at each copy",
+    place: [{ key: "model", at: "chooser/models/reference_system.json", from: "fixtures/reference_system/reference_system.json" }],
+    open: { by: "model-document", file: "model" },
+    timeouts: { solve: 45 * 60 * 1000 }, launch_ms: 75 * 60 * 1000,
+    // Copies of the store the driver has the app write (driver.js storeCopy), whose stored records are read after
+    // the launch (storedRecordEvidence).
+    store_copies: ["after-first-save", "saved-asked", "after-empty-save", "after-asked", "after-copy"],
+    store_records: true
+  },
+  "health-one-rule-mixed": {
+    number: 33, title: "One rule on a result the product solves into a mixed state (launched app): the mixed result's model solved, load:A sensitive and load:B with solver checks found no problem, on the indicator, the rows and the summaries",
+    use_case: "DEL-07-05 AC-008, VER-007, in part: the solver-written mixed result's model (fixtures/results/health_one_rule_mixed.model.json: the request's /model member with only the members a model document requires added), solved in the launched application, read as mixed-standing reads its result",
+    place: [{ key: "model", at: "chooser/models/health_one_rule_mixed.json", from: "fixtures/results/health_one_rule_mixed.model.json" }],
+    open: { by: "model-document", file: "model" }
+  },
+  "health-one-rule-stored": {
+    number: 34, title: "One rule on stored results reopened (launched app): the given documents C1, C2 and M, each a saved project, opened from the Project page; the indicator with its detail open, the results line, Key results and its Results table action, Key results' support contact view as the window offers it (for a reopened run, its note that none is offered), the rows with every kind shown, and the three summaries and the Analyze badge where the window shows them (for a reopened run, none)",
+    use_case: "DEL-07-05 AC-008, VER-007, in part: the given documents as a person meets them, a saved project's stored run reopened: its standing is read without a model, as every reopened run's is (nativeReopen.ts restoredNativeResult; way 3), and the saved model is read only for the support-state confirmations; the store is written by the product's own writers (stored_custody_tests.rs the_health_one_rule_walkthrough_store_opens_each_given_document) and built from its SQL text",
+    place: [{ key: "store", at: "{app-data}/openpipestress-projects.sqlite3", from: "fixtures/persistence/health_one_rule_stored/openpipestress-projects.sql", build: "sqlite3-from-sql" }],
+    open: { by: "local-project", project_id: "project:health-one-rule-c1" }
   }
 });
 export const DEFAULT_JOURNEYS = Object.freeze(["solve-and-results", "report", "exports"]);
 // Named alone: its solve is long, as evidence-journeys.mjs keeps it apart.
-export const SEPARATE_JOURNEYS = Object.freeze(["reference-system"]);
+export const SEPARATE_JOURNEYS = Object.freeze(["reference-system", "save-and-reopen-reference", "guard-real-store"]);
 
-/** The command line: { buildOnly, journeys, out, showWindow } or { error }. --build-only takes nothing else. */
+/** The cargo profile a bound build was made in, read from the command its binding record keeps. */
+export const buildProfile = (command) => (Array.isArray(command) && command.includes("--release") ? "release" : "debug");
+
+/** The profile a launch states, from the binding record: its build command's profile, which must
+ * agree with where the bound executable lies, `<src-tauri>/target/<profile>/<name>` (cargo puts a
+ * debug build in `debug/` and a release build in `release/`). A record whose command and executable
+ * disagree describes some other build than the one it binds: { error }, and nothing is launched. */
+export function boundLaunchProfile(record, tauriDirectory = tauriDir) {
+  const commanded = buildProfile(record?.build?.command);
+  const binary = record?.binary?.path;
+  if (typeof binary !== "string") return { error: "the app binding record names no executable; bind the build again with --build-only" };
+  const relative = path.relative(path.join(tauriDirectory, "target"), binary);
+  const parts = relative.split(path.sep);
+  const located = !relative.startsWith("..") && !path.isAbsolute(relative) && parts.length === 2 && (parts[0] === "debug" || parts[0] === "release") ? parts[0] : null;
+  if (located !== commanded) {
+    return { error: `the app binding record's build command is a ${commanded} build, but the executable it binds, ${binary}, lies ${located ? `in the ${located} profile's folder` : "outside the app's target/debug and target/release folders"}; the profile of what would run is not known, so nothing is launched. Bind the build again with --build-only${located === "release" ? " --release" : ""}.` };
+  }
+  return { profile: commanded };
+}
+
+/** The command line: { buildOnly, journeys, out, showWindow } or { error }. --build-only takes --release and nothing else. */
 export function parseArguments(argv, { defaultOut = path.join(walkthrough, "output") } = {}) {
-  const options = { buildOnly: false, journeys: null, out: null, showWindow: false };
+  const options = { buildOnly: false, journeys: null, out: null, showWindow: false, release: false };
   for (let index = 0; index < argv.length; index += 1) {
     const name = argv[index];
     if (name === "--build-only") { options.buildOnly = true; continue; }
+    if (name === "--release") {
+      if (options.release) return { error: `${name} is given twice` };
+      options.release = true;
+      continue;
+    }
     if (name === "--show-window") {
       if (options.showWindow) return { error: `${name} is given twice` };
       options.showWindow = true;
@@ -206,8 +270,9 @@ export function parseArguments(argv, { defaultOut = path.join(walkthrough, "outp
   }
   if (options.buildOnly) {
     if (options.journeys !== null || options.out !== null || options.showWindow) return { error: "--build-only builds and binds the app and takes no journey, output folder or --show-window" };
-    return { buildOnly: true, journeys: [], out: null, showWindow: false };
+    return { buildOnly: true, journeys: [], out: null, showWindow: false, ...(options.release ? { release: true } : {}) };
   }
+  if (options.release) return { error: "--release is given with --build-only: a launch runs the build that is bound, in the profile it was built in" };
   const journeys = options.journeys ?? [...DEFAULT_JOURNEYS];
   const unknown = journeys.filter((item) => !Object.hasOwn(JOURNEYS, item));
   if (journeys.length === 0 || unknown.length > 0) return { error: `choose --journey with one or more of ${DEFAULT_JOURNEYS.join(", ")} (or ${SEPARATE_JOURNEYS.join(", ")} alone)${unknown.length ? `; unknown: ${unknown.join(", ")}` : ""}` };
@@ -343,7 +408,9 @@ const STORE_AT = `${APP_DATA}/openpipestress-projects.sqlite3`;
  * A journey's `store_copies`: names (a-z, 0-9 and -, up to 26 characters) of the moments its driver has the app copy
  * its own store (driver.js storeCopy). A name is not a path: the copy is written by the app, through a read-only
  * connection, beside the launch's report in the run's folder. Refused by name when an entry is not such a name, is
- * repeated, or the journey places no store at {app-data}/openpipestress-projects.sqlite3. None declared is [].
+ * repeated, or the journey places no store at {app-data}/openpipestress-projects.sqlite3 and does not declare
+ * `store_records` (its copies' stored runs are compared with the placed store's; a journey that counts the records in
+ * the store the app makes, `store_records: true`, compares with nothing placed). None declared is [].
  */
 export function storeCopiesFor(spec) {
   if (spec.store_copies === undefined) return [];
@@ -352,7 +419,7 @@ export function storeCopiesFor(spec) {
     if (typeof name !== "string" || !/^[a-z0-9][a-z0-9-]{0,25}$/.test(name)) throw new Error(`store_copies[${index}] (${String(name)}): a store copy is named by a-z, 0-9 and -, up to 26 characters; it is not a path`);
   });
   if (new Set(spec.store_copies).size !== spec.store_copies.length) throw new Error("store_copies names a copy twice");
-  if (!(spec.place ?? []).some((entry) => entry?.at === STORE_AT)) throw new Error(`store_copies needs a store placed at ${STORE_AT}`);
+  if (spec.store_records !== true && !(spec.place ?? []).some((entry) => entry?.at === STORE_AT)) throw new Error(`store_copies needs a store placed at ${STORE_AT}`);
   return [...spec.store_copies];
 }
 
@@ -366,6 +433,46 @@ export async function readStoredRuns(file) {
   } finally {
     db.close();
   }
+}
+
+/** The stored projects' record counts in a copy of the store: how many editor intents each project's row holds. */
+export async function readStoredRecordCounts(file) {
+  const { DatabaseSync } = await import("node:sqlite");
+  const db = new DatabaseSync(file, { readOnly: true });
+  try {
+    return db.prepare("SELECT project_id, editor_intents_json AS intents FROM local_projects ORDER BY project_id").all()
+      .map((row) => ({ project_id: row.project_id, records: Array.isArray(JSON.parse(row.intents ?? "[]")) ? JSON.parse(row.intents ?? "[]").length : null }));
+  } finally {
+    db.close();
+  }
+}
+
+/**
+ * A step's note that marks a store copy (driver.js storeCountMark, "[store records at copy <name>]") gets that copy's
+ * counted records in place of the mark: what the store held at the moment of the step, counted after the launch in
+ * the copy the app made then, and said to be outside the picture. A copy not read says so.
+ */
+export function storeCountsInNotes(screens, storedRecords) {
+  const at = storedRecords?.at ?? {};
+  const counted = (name) => {
+    const rows = at[name];
+    if (!Array.isArray(rows)) return `the store's records at this step were not read (${rows?.missing ?? storedRecords?.error ?? `no copy named ${name}`})`;
+    const held = rows.map((row) => `${row.records} record${row.records === 1 ? "" : "s"} for ${row.project_id}`).join(", ");
+    return `the store held ${held || "no project"} at this step (counted after the launch in the copy of the store the app made at this step; not in the picture)`;
+  };
+  return screens.map((screen) => typeof screen.note === "string" && screen.note.includes("[store records at copy ")
+    ? { ...screen, note: screen.note.replace(/\[store records at copy ([a-z0-9-]+)\]/g, (_, name) => counted(name)) }
+    : screen);
+}
+
+/** The stored records at each copy of the store the app wrote at a named moment (a journey's `store_records`). */
+export async function storedRecordEvidence({ names, report }) {
+  const at = {};
+  for (const name of names) {
+    const file = `${report}.store-${name}.store.sqlite3`;
+    at[name] = fs.existsSync(file) ? await readStoredRecordCounts(file) : { missing: "the app wrote no copy of the store at this moment (the journey stopped before it)" };
+  }
+  return { what: "each stored project's editor intents (the records a reopen offers to queue again), counted in the copies of the store the app wrote at these moments through a read-only connection", at };
 }
 
 /**
@@ -424,6 +531,45 @@ export function screenLockState(text) {
   if (typeof text !== "string") return null;
   const match = text.match(/<key>CGSSessionScreenIsLocked<\/key>\s*<(true|false)\/>/);
   return match ? match[1] === "true" : (text.includes("<key>IOConsoleUsers</key>") ? false : null);
+}
+
+/** The console session's screen lock state now (screenLockState over `ioreg -n Root -d1 -a`; null when unread). */
+export function readConsoleScreenLock(run = execFileSync) {
+  try { return screenLockState(run("/usr/sbin/ioreg", ["-n", "Root", "-d1", "-a"], { encoding: "utf8", timeout: 15000, maxBuffer: 16 * 1024 * 1024 })); } catch { return null; }
+}
+
+/** What a locked console screen means for a launch, said before anything is launched. */
+export const SCREEN_LOCKED_LINE = "the console's screen is locked: the 3D view will not be captured";
+
+/**
+ * The console's screen lock state, read before a launch (`locked`: screenLockState's true, false or null), and what
+ * it means for the journeys named: a line said at once and kept in the index (`record`), and a refusal only where a
+ * journey declares that it needs the 3D view (`needs_3d_view`) and the screen is locked. A locked screen does not
+ * otherwise refuse a launch: a set without the 3D view serves a change that is not about it. A state that cannot be
+ * read is said, and the launch goes on.
+ */
+export function screenLockGate(locked, journeys, specs = JOURNEYS) {
+  const needing = journeys.filter((name) => specs[name]?.needs_3d_view === true);
+  if (locked === true) {
+    return {
+      line: SCREEN_LOCKED_LINE,
+      refusal: needing.length ? `${needing.join(", ")} ${needing.length === 1 ? "needs" : "need"} the 3D view, and ${SCREEN_LOCKED_LINE}; nothing was launched` : null,
+      record: { read: true, locked: true, said: SCREEN_LOCKED_LINE }
+    };
+  }
+  if (locked === false) return { line: "the console's screen is not locked", refusal: null, record: { read: true, locked: false, said: "the console's screen is not locked" } };
+  const said = "the console's screen lock state could not be read; the launch goes on, and whether the 3D view is captured is said at each step";
+  return { line: said, refusal: null, record: { read: false, locked: null, said } };
+}
+
+/**
+ * Whether every store copy's records were read (C, the repair's rule c): a usable read is a list of rows; a copy the
+ * app did not write, or a read that failed, is no read. `unread` names each copy without one.
+ */
+export function storedRecordsReadAtEvery(storedRecords, names) {
+  if (!storedRecords || storedRecords.error) return { ok: false, unread: [...names], why: storedRecords?.error ?? "nothing was read" };
+  const unread = names.filter((name) => !Array.isArray(storedRecords.at?.[name]) || storedRecords.at[name].some((row) => row == null || typeof row.records !== "number"));
+  return unread.length ? { ok: false, unread, why: unread.map((name) => `${name}: ${storedRecords.at?.[name]?.missing ?? "no usable count"}`).join("; ") } : { ok: true, unread: [] };
 }
 
 /** Removes the earlier output of the journeys this run replaces (their numbers), keeping every other journey's. */
@@ -1045,6 +1191,23 @@ async function main() {
     process.exit(2);
   }
   const { buildOnly, journeys: selected, out, showWindow, attended } = parsed;
+  // The console's screen lock state, read before a launch (below, once the output folder's refusals are made).
+  let screenLock = null;
+  // The profile: as asked for a build; for a launch, the bound build's own, so that a launch never rebuilds for it,
+  // checked against where the bound executable lies (a record whose command and executable disagree is refused).
+  const boundRecord = () => { try { return JSON.parse(readFileSync(bindingPathFor(desktop), "utf8")); } catch { return null; } };
+  let PROFILE = parsed.release ? "release" : "debug";
+  if (!buildOnly) {
+    const record = boundRecord();
+    // No readable record: the binding check below refuses the launch by name.
+    const decided = record ? boundLaunchProfile(record) : { profile: "debug" };
+    if (decided.error) {
+      refuseLine(decided.error);
+      process.exit(2);
+    }
+    PROFILE = decided.profile;
+  }
+  const BUILD_KIND = `scripted-run build (native-smoke feature, ${PROFILE} profile), launched as a private copy`;
 
   // The named timeouts (ms), passed to the driver, and each launch's hard limit.
   const TIMEOUTS = { ui: 60_000, step: 300_000, solve: 900_000, save: 900_000 };
@@ -1098,6 +1261,14 @@ async function main() {
       }
       attended.marksAtCheck = marks;
     }
+    // Before a launch, and before anything in --out changes: whether the console's screen is locked (a locked screen
+    // draws no 3D view), said at once. Only a journey that declares it needs the 3D view is refused for it.
+    screenLock = screenLockGate(readConsoleScreenLock(), attended ? [] : selected);
+    console.log(`${NAME}: ${screenLock.line}`);
+    if (screenLock.refusal) {
+      refuseLine(screenLock.refusal);
+      await exitAfterSignals(2);
+    }
     // A journey's run empties what it replaces here. An attended launch changes nothing in --out until judgedPhase's own
     // marks check, directly before the start, has admitted it (walkAttended, beforeStart).
     try {
@@ -1148,7 +1319,7 @@ async function main() {
       engineFolders: ENGINE_BUILDS.map(({ destination }) => path.basename(destination)),
       engineHashes: () => Object.fromEntries(engineStates().map((engine) => [engine.name, engine.hash])),
       build: {
-        command: ["cargo", "build", "--locked", "--offline", "--manifest-path", path.join(tauriDir, "Cargo.toml"), "--message-format=json-render-diagnostics", "--features", "native-smoke,tauri/custom-protocol"],
+        command: ["cargo", "build", ...(PROFILE === "release" ? ["--release"] : []), "--locked", "--offline", "--manifest-path", path.join(tauriDir, "Cargo.toml"), "--message-format=json-render-diagnostics", "--features", "native-smoke,tauri/custom-protocol"],
         tauri_config: SMOKE_TAURI_CONFIG
       },
       context: engineStampContext(tauriDir),
@@ -1169,7 +1340,7 @@ async function main() {
   }
   const fileSha = (file) => (fs.existsSync(file) ? sha256Hex(readFileSync(file)) : null);
   const bindingSha = fileSha(bindingPathFor(desktop));
-  console.log(`${NAME}: app ${app.binary} (sha256 ${app.identity.sha256}, ${app.identity.size} bytes); binding record sha256 ${bindingSha}`);
+  console.log(`${NAME}: app ${app.binary} (${PROFILE} profile; sha256 ${app.identity.sha256}, ${app.identity.size} bytes); binding record sha256 ${bindingSha}`);
   if (buildOnly) {
     delete process.env[BUILD_LOCK_TOKEN_ENV];
     buildLock.release();
@@ -1225,9 +1396,7 @@ async function main() {
   process.on("exit", closeOnExit);
   console.log(`${NAME}: launching ${binary}, a private copy of ${app.binary} (${app.identity.sha256}); evidence in ${RUN_ROOT}; pictures in ${out}`);
 
-  function readScreenLock() {
-    try { return screenLockState(execFileSync("/usr/sbin/ioreg", ["-n", "Root", "-d1", "-a"], { encoding: "utf8", timeout: 15000, maxBuffer: 16 * 1024 * 1024 })); } catch { return null; }
-  }
+  const readScreenLock = () => readConsoleScreenLock();
   function check(name, ok, detail) {
     checks.push({ journey, name, ok: Boolean(ok), detail });
     console.log(`${ok ? "PASS" : "FAIL"}  ${journey}: ${name}${detail === undefined ? "" : `  [${(typeof detail === "string" ? detail : JSON.stringify(detail) ?? "").slice(0, 600)}]`}`);
@@ -1346,7 +1515,8 @@ async function main() {
       const placements = placementsFor(spec.place, { home: where.home, identifier: IDENTIFIER, projectRoot: project });
       plan.placed = placeFiles(placements, { built });
       // The placed store's stored runs, read before the launch from the runner's copy of it in the run's own folder.
-      if (storeCopies.length > 0) {
+      // A journey that starts from no store (its copies are of the store the app makes) has none to read.
+      if (storeCopies.length > 0 && spec.place?.some((entry) => entry.at === STORE_AT)) {
         // Found by its declared `at`, so `{app-data}` is expanded in one place (placementsFor).
         const store = plan.placed[spec.place.find((entry) => entry.at === STORE_AT).key];
         const copy = path.join(where.root, "placed-store.sqlite3");
@@ -1375,7 +1545,19 @@ async function main() {
     check("the menu the app built was read", nativeMenu.read, nativeMenu.read ? `${nativeMenu.menus.length} menus` : nativeMenu.error);
     if (showWindow) check("the window was brought to the front (--show-window)", shown.shown, shown);
     let storedRuns;
-    if (storeCopies.length > 0) {
+    let storedRecords;
+    if (storeCopies.length > 0 && spec.store_records) {
+      try {
+        storedRecords = await storedRecordEvidence({ names: storeCopies, report });
+        // A usable read at every copy (a list of counted rows), or the check fails and names the copies without one.
+        const readAt = storedRecordsReadAtEvery(storedRecords, storeCopies);
+        check("the store's records are read at each store copy", readAt.ok, readAt.ok ? storedRecords.at : readAt.why);
+      } catch (error) {
+        storedRecords = { error: error.message };
+        check("the store's records are read at each store copy", false, error.message);
+      }
+    }
+    if (storeCopies.length > 0 && placedRuns !== null) {
       try {
         storedRuns = await storedRunEvidence({ names: storeCopies, report, placed: placedRuns });
         // Read, not judged: the line says which, so a pass here is not taken for custody shown.
@@ -1386,15 +1568,15 @@ async function main() {
       }
     }
     const launchFailure = failures.length > 0 ? failures.join("; ") : (seen?.ok === false ? seen.error?.split("\n")[0] ?? "the driver did not finish" : null);
-    const screens = screensFromRecords(records, { journey: name, number: spec.number, launchFailure });
+    const screens = storeCountsInNotes(screensFromRecords(records, { journey: name, number: spec.number, launchFailure }), storedRecords);
     const { chromium } = await import("@playwright/test");
     const executablePath = process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH || undefined;
     await renderScreens(records, screens, { out, snapshots: path.join(where.root, "snapshots"), launchBrowser: () => chromium.launch({ executablePath }) });
     writePart(out, {
-      number: spec.number, name, title: spec.title, use_case: spec.use_case, screens, native_menu: nativeMenu, window_shown: shown,
+      number: spec.number, name, title: spec.title, use_case: spec.use_case, screens, native_menu: nativeMenu, window_shown: shown, screen_lock: screenLock?.record ?? null,
       revision: { commit: revision, uncommitted_paths: uncommitted, driver_sha256: DRIVER_SHA256 },
-      build: { kind: "scripted-run build (native-smoke feature), launched as a private copy", app_sha256: app.identity.sha256, app_bytes: app.identity.size, binding_record_sha256: bindingSha }, launch: { ended_cleanly: failures.length === 0, failures, driver_finished: seen?.ok === true, window_shown: shown.shown },
-      ...(built.length ? { built_placements: built } : {}), ...(storedRuns ? { stored_runs: storedRuns } : {}) });
+      build: { kind: BUILD_KIND, profile: PROFILE, app_sha256: app.identity.sha256, app_bytes: app.identity.size, binding_record_sha256: bindingSha }, launch: { ended_cleanly: failures.length === 0, failures, driver_finished: seen?.ok === true, window_shown: shown.shown },
+      ...(built.length ? { built_placements: built } : {}), ...(storedRuns ? { stored_runs: storedRuns } : {}), ...(storedRecords ? { stored_records: storedRecords } : {}) });
     const pictured = screens.filter((screen) => screen.file).length;
     const stop = screens.find((screen) => screen.failed);
     const drawn = screens.filter((screen) => screen.view_3d === "captured").length;
@@ -1517,7 +1699,7 @@ async function main() {
     writeAttendedPart(out, {
       title: `Attended launch (launched app): the actual window, driven by an attendant, from ${start ? `the start of ${start}` : "the application as first opened"}`,
       revision: { commit: revision, uncommitted_paths: uncommitted, driver_sha256: DRIVER_SHA256 },
-      build: { kind: "scripted-run build (native-smoke feature), launched as a private copy", app_sha256: app.identity.sha256, app_bytes: app.identity.size, binding_record_sha256: bindingSha },
+      build: { kind: BUILD_KIND, profile: PROFILE, app_sha256: app.identity.sha256, app_bytes: app.identity.size, binding_record_sha256: bindingSha },
       native_menu: nativeMenu, window_shown: shown, captures: found,
       launch: {
         attended: true,

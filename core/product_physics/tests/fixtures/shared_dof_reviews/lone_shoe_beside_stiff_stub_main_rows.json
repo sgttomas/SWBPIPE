@@ -1,0 +1,1121 @@
+{
+ "captured_from": "main 68ff7e780c release runner, the replies' results filtered to support, nonlinear-support and nodal-displacement rows",
+ "cases": {
+  "pf/sparse_interactive": {
+   "status": "MECHANICS_SOLVED",
+   "rows": [
+    {
+     "kind": "nonlinear_support_active_set_iteration_count",
+     "entity_ref": "nonlinear_supports",
+     "component": "active_set_iteration_count",
+     "basis": "case:c",
+     "value": 2.0
+    },
+    {
+     "kind": "nonlinear_support_active_set_final_residual_count",
+     "entity_ref": "nonlinear_supports",
+     "component": "active_set_final_residual_count",
+     "basis": "case:c",
+     "value": 0.0
+    },
+    {
+     "kind": "nonlinear_support_active_set_converged_flag",
+     "entity_ref": "nonlinear_supports",
+     "component": "active_set_converged_flag",
+     "basis": "case:c",
+     "value": 1.0
+    },
+    {
+     "kind": "nonlinear_support_observed_max_translation_delta",
+     "entity_ref": "nonlinear_supports",
+     "component": "observed_max_translation_delta",
+     "basis": "case:c",
+     "value": 0.004340589357056038
+    },
+    {
+     "kind": "nonlinear_support_observed_max_rotation_delta",
+     "entity_ref": "nonlinear_supports",
+     "component": "observed_max_rotation_delta",
+     "basis": "case:c",
+     "value": 0.0
+    },
+    {
+     "kind": "nonlinear_support_observed_max_force_reaction_delta",
+     "entity_ref": "nonlinear_supports",
+     "component": "observed_max_force_reaction_delta",
+     "basis": "case:c",
+     "value": 300.0000000003005
+    },
+    {
+     "kind": "nonlinear_support_observed_max_moment_reaction_delta",
+     "entity_ref": "nonlinear_supports",
+     "component": "observed_max_moment_reaction_delta",
+     "basis": "case:c",
+     "value": 0.0
+    },
+    {
+     "kind": "nonlinear_support_observed_free_dof_force_residual",
+     "entity_ref": "nonlinear_supports",
+     "component": "observed_free_dof_force_residual",
+     "basis": "case:c",
+     "value": 8.058547973632812e-05
+    },
+    {
+     "kind": "nonlinear_support_observed_free_dof_moment_residual",
+     "entity_ref": "nonlinear_supports",
+     "component": "observed_free_dof_moment_residual",
+     "basis": "case:c",
+     "value": 1.1473894119262695e-06
+    },
+    {
+     "kind": "nonlinear_support_free_dof_work_residual",
+     "entity_ref": "nonlinear_supports",
+     "component": "free_dof_work_residual",
+     "basis": "case:c",
+     "value": 2.548359833716651e-06
+    },
+    {
+     "kind": "nonlinear_support_friction_normal_reaction_input",
+     "entity_ref": "support:shoe",
+     "component": "friction_normal_reaction_input",
+     "basis": "case:c",
+     "value": 1000.0
+    },
+    {
+     "kind": "nonlinear_support_active_set_state_code",
+     "entity_ref": "support:shoe",
+     "component": "active_set_state_code",
+     "basis": "case:c",
+     "value": 3.0
+    },
+    {
+     "kind": "nonlinear_support_final_displacement",
+     "entity_ref": "support:shoe",
+     "component": "nonlinear_support_final_displacement",
+     "basis": "case:c",
+     "value": 0.010128041833130753
+    },
+    {
+     "kind": "nonlinear_support_final_reaction",
+     "entity_ref": "support:shoe",
+     "component": "nonlinear_support_final_reaction",
+     "basis": "case:c",
+     "value": -300.00002348423004
+    },
+    {
+     "kind": "global_nodal_displacement_x",
+     "entity_ref": "node:0",
+     "component": "nodal_displacement_x",
+     "basis": "case:c",
+     "value": 0.0
+    },
+    {
+     "kind": "global_nodal_displacement_y",
+     "entity_ref": "node:0",
+     "component": "nodal_displacement_y",
+     "basis": "case:c",
+     "value": 0.0
+    },
+    {
+     "kind": "global_nodal_displacement_z",
+     "entity_ref": "node:0",
+     "component": "nodal_displacement_z",
+     "basis": "case:c",
+     "value": 0.0
+    },
+    {
+     "kind": "global_nodal_displacement_x",
+     "entity_ref": "node:1",
+     "component": "nodal_displacement_x",
+     "basis": "case:c",
+     "value": 0.010128041833130753
+    },
+    {
+     "kind": "global_nodal_displacement_y",
+     "entity_ref": "node:1",
+     "component": "nodal_displacement_y",
+     "basis": "case:c",
+     "value": 31.388245070045077
+    },
+    {
+     "kind": "global_nodal_displacement_z",
+     "entity_ref": "node:1",
+     "component": "nodal_displacement_z",
+     "basis": "case:c",
+     "value": 0.0
+    },
+    {
+     "kind": "global_nodal_displacement_x",
+     "entity_ref": "node:2",
+     "component": "nodal_displacement_x",
+     "basis": "case:c",
+     "value": -0.0368321906450535
+    },
+    {
+     "kind": "global_nodal_displacement_y",
+     "entity_ref": "node:2",
+     "component": "nodal_displacement_y",
+     "basis": "case:c",
+     "value": 31.62306462721031
+    },
+    {
+     "kind": "global_nodal_displacement_z",
+     "entity_ref": "node:2",
+     "component": "nodal_displacement_z",
+     "basis": "case:c",
+     "value": 0.0
+    },
+    {
+     "kind": "support_reaction_component_v2",
+     "entity_ref": "support:root",
+     "component": "Fx",
+     "basis": "case:c",
+     "value": -700.000000000701
+    },
+    {
+     "kind": "support_reaction_component_v2",
+     "entity_ref": "support:root",
+     "component": "Fy",
+     "basis": "case:c",
+     "value": -100.00003905820836
+    },
+    {
+     "kind": "support_reaction_component_v2",
+     "entity_ref": "support:root",
+     "component": "Fz",
+     "basis": "case:c",
+     "value": 0.0
+    },
+    {
+     "kind": "support_reaction_component_v2",
+     "entity_ref": "support:root",
+     "component": "Mx",
+     "basis": "case:c",
+     "value": 0.0
+    },
+    {
+     "kind": "support_reaction_component_v2",
+     "entity_ref": "support:root",
+     "component": "My",
+     "basis": "case:c",
+     "value": 0.0
+    },
+    {
+     "kind": "support_reaction_component_v2",
+     "entity_ref": "support:root",
+     "component": "Mz",
+     "basis": "case:c",
+     "value": -995.0003911401412
+    },
+    {
+     "kind": "support_reaction_force_magnitude_v2",
+     "entity_ref": "support:root",
+     "component": "force_magnitude",
+     "basis": "case:c",
+     "value": 707.1067867109073
+    },
+    {
+     "kind": "support_reaction_moment_magnitude_v2",
+     "entity_ref": "support:root",
+     "component": "moment_magnitude",
+     "basis": "case:c",
+     "value": 995.0003911401412
+    },
+    {
+     "kind": "support_reaction_component_v2",
+     "entity_ref": "support:shoe",
+     "component": "Fx",
+     "basis": "case:c",
+     "value": -300.00002348423004
+    },
+    {
+     "kind": "support_reaction_component_v2",
+     "entity_ref": "support:shoe",
+     "component": "Fy",
+     "basis": "case:c",
+     "value": 0.0
+    },
+    {
+     "kind": "support_reaction_component_v2",
+     "entity_ref": "support:shoe",
+     "component": "Fz",
+     "basis": "case:c",
+     "value": 0.0
+    },
+    {
+     "kind": "support_reaction_component_v2",
+     "entity_ref": "support:shoe",
+     "component": "Mx",
+     "basis": "case:c",
+     "value": 0.0
+    },
+    {
+     "kind": "support_reaction_component_v2",
+     "entity_ref": "support:shoe",
+     "component": "My",
+     "basis": "case:c",
+     "value": 0.0
+    },
+    {
+     "kind": "support_reaction_component_v2",
+     "entity_ref": "support:shoe",
+     "component": "Mz",
+     "basis": "case:c",
+     "value": 0.0
+    },
+    {
+     "kind": "support_reaction_force_magnitude_v2",
+     "entity_ref": "support:shoe",
+     "component": "force_magnitude",
+     "basis": "case:c",
+     "value": 300.00002348423004
+    },
+    {
+     "kind": "support_reaction_moment_magnitude_v2",
+     "entity_ref": "support:shoe",
+     "component": "moment_magnitude",
+     "basis": "case:c",
+     "value": 0.0
+    }
+   ],
+   "total_rows": 208
+  },
+  "pf/dense_scrutiny": {
+   "status": "MECHANICS_SOLVED",
+   "rows": [
+    {
+     "kind": "nonlinear_support_active_set_iteration_count",
+     "entity_ref": "nonlinear_supports",
+     "component": "active_set_iteration_count",
+     "basis": "case:c",
+     "value": 2.0
+    },
+    {
+     "kind": "nonlinear_support_active_set_final_residual_count",
+     "entity_ref": "nonlinear_supports",
+     "component": "active_set_final_residual_count",
+     "basis": "case:c",
+     "value": 0.0
+    },
+    {
+     "kind": "nonlinear_support_active_set_converged_flag",
+     "entity_ref": "nonlinear_supports",
+     "component": "active_set_converged_flag",
+     "basis": "case:c",
+     "value": 1.0
+    },
+    {
+     "kind": "nonlinear_support_observed_max_translation_delta",
+     "entity_ref": "nonlinear_supports",
+     "component": "observed_max_translation_delta",
+     "basis": "case:c",
+     "value": 0.0043405893571221
+    },
+    {
+     "kind": "nonlinear_support_observed_max_rotation_delta",
+     "entity_ref": "nonlinear_supports",
+     "component": "observed_max_rotation_delta",
+     "basis": "case:c",
+     "value": 1.5178830414797062e-15
+    },
+    {
+     "kind": "nonlinear_support_observed_max_force_reaction_delta",
+     "entity_ref": "nonlinear_supports",
+     "component": "observed_max_force_reaction_delta",
+     "basis": "case:c",
+     "value": 300.0000259876251
+    },
+    {
+     "kind": "nonlinear_support_observed_max_moment_reaction_delta",
+     "entity_ref": "nonlinear_supports",
+     "component": "observed_max_moment_reaction_delta",
+     "basis": "case:c",
+     "value": 2.6673078536987305e-06
+    },
+    {
+     "kind": "nonlinear_support_observed_free_dof_force_residual",
+     "entity_ref": "nonlinear_supports",
+     "component": "observed_free_dof_force_residual",
+     "basis": "case:c",
+     "value": 7.2479248046875e-05
+    },
+    {
+     "kind": "nonlinear_support_observed_free_dof_moment_residual",
+     "entity_ref": "nonlinear_supports",
+     "component": "observed_free_dof_moment_residual",
+     "basis": "case:c",
+     "value": 3.427267074584961e-06
+    },
+    {
+     "kind": "nonlinear_support_free_dof_work_residual",
+     "entity_ref": "nonlinear_supports",
+     "component": "free_dof_work_residual",
+     "basis": "case:c",
+     "value": 2.2920173496675606e-06
+    },
+    {
+     "kind": "nonlinear_support_friction_normal_reaction_input",
+     "entity_ref": "support:shoe",
+     "component": "friction_normal_reaction_input",
+     "basis": "case:c",
+     "value": 1000.0
+    },
+    {
+     "kind": "nonlinear_support_active_set_state_code",
+     "entity_ref": "support:shoe",
+     "component": "active_set_state_code",
+     "basis": "case:c",
+     "value": 3.0
+    },
+    {
+     "kind": "nonlinear_support_final_displacement",
+     "entity_ref": "support:shoe",
+     "component": "nonlinear_support_final_displacement",
+     "basis": "case:c",
+     "value": 0.010128041835580978
+    },
+    {
+     "kind": "nonlinear_support_final_reaction",
+     "entity_ref": "support:shoe",
+     "component": "nonlinear_support_final_reaction",
+     "basis": "case:c",
+     "value": -300.00000977516174
+    },
+    {
+     "kind": "global_nodal_displacement_x",
+     "entity_ref": "node:0",
+     "component": "nodal_displacement_x",
+     "basis": "case:c",
+     "value": 0.0
+    },
+    {
+     "kind": "global_nodal_displacement_y",
+     "entity_ref": "node:0",
+     "component": "nodal_displacement_y",
+     "basis": "case:c",
+     "value": 0.0
+    },
+    {
+     "kind": "global_nodal_displacement_z",
+     "entity_ref": "node:0",
+     "component": "nodal_displacement_z",
+     "basis": "case:c",
+     "value": 0.0
+    },
+    {
+     "kind": "global_nodal_displacement_x",
+     "entity_ref": "node:1",
+     "component": "nodal_displacement_x",
+     "basis": "case:c",
+     "value": 0.010128041835580978
+    },
+    {
+     "kind": "global_nodal_displacement_y",
+     "entity_ref": "node:1",
+     "component": "nodal_displacement_y",
+     "basis": "case:c",
+     "value": 31.388264304291862
+    },
+    {
+     "kind": "global_nodal_displacement_z",
+     "entity_ref": "node:1",
+     "component": "nodal_displacement_z",
+     "basis": "case:c",
+     "value": 0.0
+    },
+    {
+     "kind": "global_nodal_displacement_x",
+     "entity_ref": "node:2",
+     "component": "nodal_displacement_x",
+     "basis": "case:c",
+     "value": -0.03683221952221393
+    },
+    {
+     "kind": "global_nodal_displacement_y",
+     "entity_ref": "node:2",
+     "component": "nodal_displacement_y",
+     "basis": "case:c",
+     "value": 31.62308400585542
+    },
+    {
+     "kind": "global_nodal_displacement_z",
+     "entity_ref": "node:2",
+     "component": "nodal_displacement_z",
+     "basis": "case:c",
+     "value": 0.0
+    },
+    {
+     "kind": "support_reaction_component_v2",
+     "entity_ref": "support:root",
+     "component": "Fx",
+     "basis": "case:c",
+     "value": -700.0000001700485
+    },
+    {
+     "kind": "support_reaction_component_v2",
+     "entity_ref": "support:root",
+     "component": "Fy",
+     "basis": "case:c",
+     "value": -100.00009969821946
+    },
+    {
+     "kind": "support_reaction_component_v2",
+     "entity_ref": "support:root",
+     "component": "Fz",
+     "basis": "case:c",
+     "value": 0.0
+    },
+    {
+     "kind": "support_reaction_component_v2",
+     "entity_ref": "support:root",
+     "component": "Mx",
+     "basis": "case:c",
+     "value": 0.0
+    },
+    {
+     "kind": "support_reaction_component_v2",
+     "entity_ref": "support:root",
+     "component": "My",
+     "basis": "case:c",
+     "value": 0.0
+    },
+    {
+     "kind": "support_reaction_component_v2",
+     "entity_ref": "support:root",
+     "component": "Mz",
+     "basis": "case:c",
+     "value": -995.0009987331015
+    },
+    {
+     "kind": "support_reaction_force_magnitude_v2",
+     "entity_ref": "support:root",
+     "component": "force_magnitude",
+     "basis": "case:c",
+     "value": 707.1067954543512
+    },
+    {
+     "kind": "support_reaction_moment_magnitude_v2",
+     "entity_ref": "support:root",
+     "component": "moment_magnitude",
+     "basis": "case:c",
+     "value": 995.0009987331015
+    },
+    {
+     "kind": "support_reaction_component_v2",
+     "entity_ref": "support:shoe",
+     "component": "Fx",
+     "basis": "case:c",
+     "value": -300.00000977516174
+    },
+    {
+     "kind": "support_reaction_component_v2",
+     "entity_ref": "support:shoe",
+     "component": "Fy",
+     "basis": "case:c",
+     "value": 0.0
+    },
+    {
+     "kind": "support_reaction_component_v2",
+     "entity_ref": "support:shoe",
+     "component": "Fz",
+     "basis": "case:c",
+     "value": 0.0
+    },
+    {
+     "kind": "support_reaction_component_v2",
+     "entity_ref": "support:shoe",
+     "component": "Mx",
+     "basis": "case:c",
+     "value": 0.0
+    },
+    {
+     "kind": "support_reaction_component_v2",
+     "entity_ref": "support:shoe",
+     "component": "My",
+     "basis": "case:c",
+     "value": 0.0
+    },
+    {
+     "kind": "support_reaction_component_v2",
+     "entity_ref": "support:shoe",
+     "component": "Mz",
+     "basis": "case:c",
+     "value": 0.0
+    },
+    {
+     "kind": "support_reaction_force_magnitude_v2",
+     "entity_ref": "support:shoe",
+     "component": "force_magnitude",
+     "basis": "case:c",
+     "value": 300.00000977516174
+    },
+    {
+     "kind": "support_reaction_moment_magnitude_v2",
+     "entity_ref": "support:shoe",
+     "component": "moment_magnitude",
+     "basis": "case:c",
+     "value": 0.0
+    }
+   ],
+   "total_rows": 208
+  },
+  "exact/sparse_interactive": {
+   "status": "MECHANICS_SOLVED",
+   "rows": [
+    {
+     "kind": "nonlinear_support_active_set_iteration_count",
+     "entity_ref": "nonlinear_supports",
+     "component": "active_set_iteration_count",
+     "basis": "case:c",
+     "value": 2.0
+    },
+    {
+     "kind": "nonlinear_support_active_set_final_residual_count",
+     "entity_ref": "nonlinear_supports",
+     "component": "active_set_final_residual_count",
+     "basis": "case:c",
+     "value": 0.0
+    },
+    {
+     "kind": "nonlinear_support_active_set_converged_flag",
+     "entity_ref": "nonlinear_supports",
+     "component": "active_set_converged_flag",
+     "basis": "case:c",
+     "value": 1.0
+    },
+    {
+     "kind": "nonlinear_support_observed_max_translation_delta",
+     "entity_ref": "nonlinear_supports",
+     "component": "observed_max_translation_delta",
+     "basis": "case:c",
+     "value": 0.004340589357056038
+    },
+    {
+     "kind": "nonlinear_support_observed_max_rotation_delta",
+     "entity_ref": "nonlinear_supports",
+     "component": "observed_max_rotation_delta",
+     "basis": "case:c",
+     "value": 2.220446049250313e-16
+    },
+    {
+     "kind": "nonlinear_support_observed_max_force_reaction_delta",
+     "entity_ref": "nonlinear_supports",
+     "component": "observed_max_force_reaction_delta",
+     "basis": "case:c",
+     "value": 300.0000000003005
+    },
+    {
+     "kind": "nonlinear_support_observed_max_moment_reaction_delta",
+     "entity_ref": "nonlinear_supports",
+     "component": "observed_max_moment_reaction_delta",
+     "basis": "case:c",
+     "value": 2.4884939193725586e-06
+    },
+    {
+     "kind": "nonlinear_support_observed_free_dof_force_residual",
+     "entity_ref": "nonlinear_supports",
+     "component": "observed_free_dof_force_residual",
+     "basis": "case:c",
+     "value": 8.821487426757812e-05
+    },
+    {
+     "kind": "nonlinear_support_observed_free_dof_moment_residual",
+     "entity_ref": "nonlinear_supports",
+     "component": "observed_free_dof_moment_residual",
+     "basis": "case:c",
+     "value": 1.5348196029663086e-06
+    },
+    {
+     "kind": "nonlinear_support_free_dof_work_residual",
+     "entity_ref": "nonlinear_supports",
+     "component": "free_dof_work_residual",
+     "basis": "case:c",
+     "value": 2.78962467011414e-06
+    },
+    {
+     "kind": "nonlinear_support_friction_normal_reaction_input",
+     "entity_ref": "support:shoe",
+     "component": "friction_normal_reaction_input",
+     "basis": "case:c",
+     "value": 1000.0
+    },
+    {
+     "kind": "nonlinear_support_active_set_state_code",
+     "entity_ref": "support:shoe",
+     "component": "active_set_state_code",
+     "basis": "case:c",
+     "value": 3.0
+    },
+    {
+     "kind": "nonlinear_support_final_displacement",
+     "entity_ref": "support:shoe",
+     "component": "nonlinear_support_final_displacement",
+     "basis": "case:c",
+     "value": 0.010128041833130753
+    },
+    {
+     "kind": "nonlinear_support_final_reaction",
+     "entity_ref": "support:shoe",
+     "component": "nonlinear_support_final_reaction",
+     "basis": "case:c",
+     "value": -299.9999761581421
+    },
+    {
+     "kind": "global_nodal_displacement_x",
+     "entity_ref": "node:0",
+     "component": "nodal_displacement_x",
+     "basis": "case:c",
+     "value": 0.0
+    },
+    {
+     "kind": "global_nodal_displacement_y",
+     "entity_ref": "node:0",
+     "component": "nodal_displacement_y",
+     "basis": "case:c",
+     "value": 0.0
+    },
+    {
+     "kind": "global_nodal_displacement_z",
+     "entity_ref": "node:0",
+     "component": "nodal_displacement_z",
+     "basis": "case:c",
+     "value": 0.0
+    },
+    {
+     "kind": "global_nodal_displacement_x",
+     "entity_ref": "node:1",
+     "component": "nodal_displacement_x",
+     "basis": "case:c",
+     "value": 0.010128041833130753
+    },
+    {
+     "kind": "global_nodal_displacement_y",
+     "entity_ref": "node:1",
+     "component": "nodal_displacement_y",
+     "basis": "case:c",
+     "value": 31.38824507082272
+    },
+    {
+     "kind": "global_nodal_displacement_z",
+     "entity_ref": "node:1",
+     "component": "nodal_displacement_z",
+     "basis": "case:c",
+     "value": 0.0
+    },
+    {
+     "kind": "global_nodal_displacement_x",
+     "entity_ref": "node:2",
+     "component": "nodal_displacement_x",
+     "basis": "case:c",
+     "value": -0.036832190646608504
+    },
+    {
+     "kind": "global_nodal_displacement_y",
+     "entity_ref": "node:2",
+     "component": "nodal_displacement_y",
+     "basis": "case:c",
+     "value": 31.623064627995724
+    },
+    {
+     "kind": "global_nodal_displacement_z",
+     "entity_ref": "node:2",
+     "component": "nodal_displacement_z",
+     "basis": "case:c",
+     "value": 0.0
+    },
+    {
+     "kind": "support_reaction_component_v2",
+     "entity_ref": "support:root",
+     "component": "Fx",
+     "basis": "case:c",
+     "value": -700.000000000701
+    },
+    {
+     "kind": "support_reaction_component_v2",
+     "entity_ref": "support:root",
+     "component": "Fy",
+     "basis": "case:c",
+     "value": -100.0000390582083
+    },
+    {
+     "kind": "support_reaction_component_v2",
+     "entity_ref": "support:root",
+     "component": "Fz",
+     "basis": "case:c",
+     "value": 0.0
+    },
+    {
+     "kind": "support_reaction_component_v2",
+     "entity_ref": "support:root",
+     "component": "Mx",
+     "basis": "case:c",
+     "value": 0.0
+    },
+    {
+     "kind": "support_reaction_component_v2",
+     "entity_ref": "support:root",
+     "component": "My",
+     "basis": "case:c",
+     "value": 0.0
+    },
+    {
+     "kind": "support_reaction_component_v2",
+     "entity_ref": "support:root",
+     "component": "Mz",
+     "basis": "case:c",
+     "value": -995.0003911565337
+    },
+    {
+     "kind": "support_reaction_force_magnitude_v2",
+     "entity_ref": "support:root",
+     "component": "force_magnitude",
+     "basis": "case:c",
+     "value": 707.1067867109073
+    },
+    {
+     "kind": "support_reaction_moment_magnitude_v2",
+     "entity_ref": "support:root",
+     "component": "moment_magnitude",
+     "basis": "case:c",
+     "value": 995.0003911565337
+    },
+    {
+     "kind": "support_reaction_component_v2",
+     "entity_ref": "support:shoe",
+     "component": "Fx",
+     "basis": "case:c",
+     "value": -299.9999761581421
+    },
+    {
+     "kind": "support_reaction_component_v2",
+     "entity_ref": "support:shoe",
+     "component": "Fy",
+     "basis": "case:c",
+     "value": 0.0
+    },
+    {
+     "kind": "support_reaction_component_v2",
+     "entity_ref": "support:shoe",
+     "component": "Fz",
+     "basis": "case:c",
+     "value": 0.0
+    },
+    {
+     "kind": "support_reaction_component_v2",
+     "entity_ref": "support:shoe",
+     "component": "Mx",
+     "basis": "case:c",
+     "value": 0.0
+    },
+    {
+     "kind": "support_reaction_component_v2",
+     "entity_ref": "support:shoe",
+     "component": "My",
+     "basis": "case:c",
+     "value": 0.0
+    },
+    {
+     "kind": "support_reaction_component_v2",
+     "entity_ref": "support:shoe",
+     "component": "Mz",
+     "basis": "case:c",
+     "value": 0.0
+    },
+    {
+     "kind": "support_reaction_force_magnitude_v2",
+     "entity_ref": "support:shoe",
+     "component": "force_magnitude",
+     "basis": "case:c",
+     "value": 299.9999761581421
+    },
+    {
+     "kind": "support_reaction_moment_magnitude_v2",
+     "entity_ref": "support:shoe",
+     "component": "moment_magnitude",
+     "basis": "case:c",
+     "value": 0.0
+    }
+   ],
+   "total_rows": 280
+  },
+  "exact/dense_scrutiny": {
+   "status": "MECHANICS_SOLVED",
+   "rows": [
+    {
+     "kind": "nonlinear_support_active_set_iteration_count",
+     "entity_ref": "nonlinear_supports",
+     "component": "active_set_iteration_count",
+     "basis": "case:c",
+     "value": 2.0
+    },
+    {
+     "kind": "nonlinear_support_active_set_final_residual_count",
+     "entity_ref": "nonlinear_supports",
+     "component": "active_set_final_residual_count",
+     "basis": "case:c",
+     "value": 0.0
+    },
+    {
+     "kind": "nonlinear_support_active_set_converged_flag",
+     "entity_ref": "nonlinear_supports",
+     "component": "active_set_converged_flag",
+     "basis": "case:c",
+     "value": 1.0
+    },
+    {
+     "kind": "nonlinear_support_observed_max_translation_delta",
+     "entity_ref": "nonlinear_supports",
+     "component": "observed_max_translation_delta",
+     "basis": "case:c",
+     "value": 0.004340589357069904
+    },
+    {
+     "kind": "nonlinear_support_observed_max_rotation_delta",
+     "entity_ref": "nonlinear_supports",
+     "component": "observed_max_rotation_delta",
+     "basis": "case:c",
+     "value": 2.9152028013790243e-15
+    },
+    {
+     "kind": "nonlinear_support_observed_max_force_reaction_delta",
+     "entity_ref": "nonlinear_supports",
+     "component": "observed_max_force_reaction_delta",
+     "basis": "case:c",
+     "value": 299.99999999965996
+    },
+    {
+     "kind": "nonlinear_support_observed_max_moment_reaction_delta",
+     "entity_ref": "nonlinear_supports",
+     "component": "observed_max_moment_reaction_delta",
+     "basis": "case:c",
+     "value": 6.5267086029052734e-06
+    },
+    {
+     "kind": "nonlinear_support_observed_free_dof_force_residual",
+     "entity_ref": "nonlinear_supports",
+     "component": "observed_free_dof_force_residual",
+     "basis": "case:c",
+     "value": 4.0531158447265625e-05
+    },
+    {
+     "kind": "nonlinear_support_observed_free_dof_moment_residual",
+     "entity_ref": "nonlinear_supports",
+     "component": "observed_free_dof_moment_residual",
+     "basis": "case:c",
+     "value": 2.995133399963379e-06
+    },
+    {
+     "kind": "nonlinear_support_free_dof_work_residual",
+     "entity_ref": "nonlinear_supports",
+     "component": "free_dof_work_residual",
+     "basis": "case:c",
+     "value": 1.2817190341650786e-06
+    },
+    {
+     "kind": "nonlinear_support_friction_normal_reaction_input",
+     "entity_ref": "support:shoe",
+     "component": "friction_normal_reaction_input",
+     "basis": "case:c",
+     "value": 1000.0
+    },
+    {
+     "kind": "nonlinear_support_active_set_state_code",
+     "entity_ref": "support:shoe",
+     "component": "active_set_state_code",
+     "basis": "case:c",
+     "value": 3.0
+    },
+    {
+     "kind": "nonlinear_support_final_displacement",
+     "entity_ref": "support:shoe",
+     "component": "nonlinear_support_final_displacement",
+     "basis": "case:c",
+     "value": 0.010128041828299543
+    },
+    {
+     "kind": "nonlinear_support_final_reaction",
+     "entity_ref": "support:shoe",
+     "component": "nonlinear_support_final_reaction",
+     "basis": "case:c",
+     "value": -299.9999625682831
+    },
+    {
+     "kind": "global_nodal_displacement_x",
+     "entity_ref": "node:0",
+     "component": "nodal_displacement_x",
+     "basis": "case:c",
+     "value": 0.0
+    },
+    {
+     "kind": "global_nodal_displacement_y",
+     "entity_ref": "node:0",
+     "component": "nodal_displacement_y",
+     "basis": "case:c",
+     "value": 0.0
+    },
+    {
+     "kind": "global_nodal_displacement_z",
+     "entity_ref": "node:0",
+     "component": "nodal_displacement_z",
+     "basis": "case:c",
+     "value": 0.0
+    },
+    {
+     "kind": "global_nodal_displacement_x",
+     "entity_ref": "node:1",
+     "component": "nodal_displacement_x",
+     "basis": "case:c",
+     "value": 0.010128041828299543
+    },
+    {
+     "kind": "global_nodal_displacement_y",
+     "entity_ref": "node:1",
+     "component": "nodal_displacement_y",
+     "basis": "case:c",
+     "value": 31.38823505842559
+    },
+    {
+     "kind": "global_nodal_displacement_z",
+     "entity_ref": "node:1",
+     "component": "nodal_displacement_z",
+     "basis": "case:c",
+     "value": 0.0
+    },
+    {
+     "kind": "global_nodal_displacement_x",
+     "entity_ref": "node:2",
+     "component": "nodal_displacement_x",
+     "basis": "case:c",
+     "value": -0.03683217561964328
+    },
+    {
+     "kind": "global_nodal_displacement_y",
+     "entity_ref": "node:2",
+     "component": "nodal_displacement_y",
+     "basis": "case:c",
+     "value": 31.623054540439565
+    },
+    {
+     "kind": "global_nodal_displacement_z",
+     "entity_ref": "node:2",
+     "component": "nodal_displacement_z",
+     "basis": "case:c",
+     "value": 0.0
+    },
+    {
+     "kind": "support_reaction_component_v2",
+     "entity_ref": "support:root",
+     "component": "Fx",
+     "basis": "case:c",
+     "value": -699.9999996667917
+    },
+    {
+     "kind": "support_reaction_component_v2",
+     "entity_ref": "support:root",
+     "component": "Fy",
+     "basis": "case:c",
+     "value": -100.00000748242104
+    },
+    {
+     "kind": "support_reaction_component_v2",
+     "entity_ref": "support:root",
+     "component": "Fz",
+     "basis": "case:c",
+     "value": 0.0
+    },
+    {
+     "kind": "support_reaction_component_v2",
+     "entity_ref": "support:root",
+     "component": "Mx",
+     "basis": "case:c",
+     "value": 0.0
+    },
+    {
+     "kind": "support_reaction_component_v2",
+     "entity_ref": "support:root",
+     "component": "My",
+     "basis": "case:c",
+     "value": 0.0
+    },
+    {
+     "kind": "support_reaction_component_v2",
+     "entity_ref": "support:root",
+     "component": "Mz",
+     "basis": "case:c",
+     "value": -995.00007484171
+    },
+    {
+     "kind": "support_reaction_force_magnitude_v2",
+     "entity_ref": "support:root",
+     "component": "force_magnitude",
+     "basis": "case:c",
+     "value": 707.1067819148624
+    },
+    {
+     "kind": "support_reaction_moment_magnitude_v2",
+     "entity_ref": "support:root",
+     "component": "moment_magnitude",
+     "basis": "case:c",
+     "value": 995.00007484171
+    },
+    {
+     "kind": "support_reaction_component_v2",
+     "entity_ref": "support:shoe",
+     "component": "Fx",
+     "basis": "case:c",
+     "value": -299.9999625682831
+    },
+    {
+     "kind": "support_reaction_component_v2",
+     "entity_ref": "support:shoe",
+     "component": "Fy",
+     "basis": "case:c",
+     "value": 0.0
+    },
+    {
+     "kind": "support_reaction_component_v2",
+     "entity_ref": "support:shoe",
+     "component": "Fz",
+     "basis": "case:c",
+     "value": 0.0
+    },
+    {
+     "kind": "support_reaction_component_v2",
+     "entity_ref": "support:shoe",
+     "component": "Mx",
+     "basis": "case:c",
+     "value": 0.0
+    },
+    {
+     "kind": "support_reaction_component_v2",
+     "entity_ref": "support:shoe",
+     "component": "My",
+     "basis": "case:c",
+     "value": 0.0
+    },
+    {
+     "kind": "support_reaction_component_v2",
+     "entity_ref": "support:shoe",
+     "component": "Mz",
+     "basis": "case:c",
+     "value": 0.0
+    },
+    {
+     "kind": "support_reaction_force_magnitude_v2",
+     "entity_ref": "support:shoe",
+     "component": "force_magnitude",
+     "basis": "case:c",
+     "value": 299.9999625682831
+    },
+    {
+     "kind": "support_reaction_moment_magnitude_v2",
+     "entity_ref": "support:shoe",
+     "component": "moment_magnitude",
+     "basis": "case:c",
+     "value": 0.0
+    }
+   ],
+   "total_rows": 280
+  }
+ }
+}

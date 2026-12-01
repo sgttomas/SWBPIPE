@@ -13,7 +13,7 @@ import { numericField, readCsv, textField, type ReadCsv } from "../../test/csvRe
 import { DisplacementExtremesPanel } from "./DisplacementExtremesPanel";
 import { KeyResultsPanel } from "./KeyResultsPanel";
 import { SUPPORT_STATE_ROW_KIND, supportStateRowStandings } from "./keyResults";
-import { gatedState, numericalHealthView, parseNumericalHealth, type NumericalHealthState, type ResultOverlayStanding } from "./numericalHealth";
+import { numericalHealthView, parseNumericalHealth, statedCaseOf, worstState, type NumericalHealthState, type ResultOverlayStanding } from "./numericalHealth";
 import { ResultsHeadline } from "./ResultsHeadline";
 import { ResultsPanel, resultViewIdentity } from "./ResultsPanel";
 import { SupportLoadSummaryPanel } from "./SupportLoadSummaryPanel";
@@ -74,7 +74,7 @@ function health(options: {
 }): ResultOverlayStanding {
   const parsed = parseNumericalHealth({
     route: options.route ?? "generic", verdict_only: false,
-    cases: Object.entries(options.states).map(([caseId, state]) => ({ case_id: caseId, state, code: null, integrity_diagnostic_id: null, rcond: null, digits: null, conditioning_sensitive: false, causes: [] })),
+    cases: Object.entries(options.states).map(([caseId, state]) => ({ case_id: caseId, state, code: null, integrity_diagnostic_id: null, rcond: null, conditioning_sensitive: false, causes: [], record_eligible: state === "checks_passed" })),
     combinations: options.combination === undefined ? [] : [{ combination_id: "comb:C1", state: options.combination, cases: ["load:L-1", "load:L-2"], withheld: false }]
   });
   return {
@@ -243,7 +243,7 @@ const lineOf = (csv: ReadCsv, name: string) => csv.rows.find((cells) => textFiel
 const rowOf = (csv: ReadCsv, id: string) => csv.rows.find((cells) => textField(csv, cells, "Result id") === id) ?? null;
 
 describe.each(TABLE)("$state", (item) => {
-  const data = result(item.combination, item.documentStatus ?? DOCUMENT_STATUS[gatedState(item.standing?.health)], item.low);
+  const data = result(item.combination, item.documentStatus ?? DOCUMENT_STATUS[item.standing?.health?.cases.length ? worstState(item.standing.health.cases) : "not_assessed"], item.low);
   const theModel = () => model(item.low);
   const at = governing(item);
   const low = governingMin(item);
@@ -442,12 +442,10 @@ async function readsAsPassOnNone(theModel: PreviewModel, data: MechanicsResult, 
         viewRequest={{ viewKey: resultViewIdentity(data)!, serial: 1, runId: data.run_id, kind: SUPPORT_STATE_ROW_KIND, standings: supportStateRowStandings(data, standing) }} />
     </>
   );
-  // Every title and every word on screen, the hidden statements included, but for the Results panel's
-  // numerical health detail: there each case's detail is its own state's sentence (REQ-023's words), on
-  // main and left by this change; one rule for the indicator, the row tables and the summaries is the
-  // lane's next results piece. The row table, the headline line and the standing statement are read.
-  const screenRead = view.container.cloneNode(true) as Element;
-  screenRead.querySelectorAll("[data-testid='numerical-health-detail']").forEach((element) => element.remove());
+  // Every title and every word on screen, the hidden statements and the Results panel's numerical
+  // health detail included (REQ-023: each case there is stated by the one rule). The row table, the
+  // headline line and the standing statement are read.
+  const screenRead = view.container;
   expect(view.container.querySelectorAll("[data-testid='result-row-standing-state:L1'], [data-testid='numerical-result-standing']")).toHaveLength(2);
   const titles = [...screenRead.querySelectorAll("[title]")].map((element) => element.getAttribute("title")).join("\n");
   expect(screenRead.textContent).not.toContain(PASSED);
@@ -895,11 +893,11 @@ describe("given cases from round three's reviews", () => {
     const { rowHealthCell } = await import("./summaryStanding");
     expect(rowHealthCell(null, undefined)).toBe("");
     expect(rowHealthCell(null, "Result standing: not numerically eligible (F).")).toBe("");
-    expect(rowHealthCell("checks_passed", undefined)).toBe(PASSED);
-    expect(rowHealthCell("checks_passed", `Numerical health: ${PASSED}`)).toBe(PASSED);
-    expect(rowHealthCell("checks_passed", `Result standing: not numerically eligible (${CONTRADICTION}).`)).toBe("");
-    expect(rowHealthCell("sensitive", "Numerical health: sensitive")).toBe("sensitive");
-    expect(rowHealthCell("sensitive", `Result standing: not numerically eligible (${CONTRADICTION}).`)).toBe("");
-    expect(rowHealthCell("checks_passed", UNAVAILABLE)).toBe("");
+    expect(rowHealthCell(statedCaseOf("checks_passed"), undefined)).toBe(PASSED);
+    expect(rowHealthCell(statedCaseOf("checks_passed"), `Numerical health: ${PASSED}`)).toBe(PASSED);
+    expect(rowHealthCell(statedCaseOf("checks_passed"), `Result standing: not numerically eligible (${CONTRADICTION}).`)).toBe("");
+    expect(rowHealthCell(statedCaseOf("sensitive"), "Numerical health: sensitive")).toBe("sensitive");
+    expect(rowHealthCell(statedCaseOf("sensitive"), `Result standing: not numerically eligible (${CONTRADICTION}).`)).toBe("");
+    expect(rowHealthCell(statedCaseOf("checks_passed"), UNAVAILABLE)).toBe("");
   });
 });

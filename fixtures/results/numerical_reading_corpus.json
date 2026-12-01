@@ -1,0 +1,422 @@
+{
+ "document_kind": "swbpipe.desktop.numerical_reading_corpus",
+ "note": "Every committed result document on the ordinary routes (preview-physics-2, preview-physics-timoshenko-1, pressure-3; pressure-2 is retired and refused by the reader, pressure-source-1 runs its own checks) under fixtures/ and core/reporting/result_export/tests/fixtures/, each with the model it was solved from where the repository holds it (the summary cases' model, the request beside the result, or the model of the same run's other copy); `model: null` reads it with a model naming exactly its own load cases; `set` names members set on the model as its own generator sets them (the sensitive torsion result is that model with Timoshenko members selected, pf_timoshenko_envelopes.rs); `recorded_binding` is the recorded table the app reads a recorded run of the document under (HistoricalRunContext.tsx, recordedPreRtA4RecordBinding), under which statedStatesBeforeAfter.test.tsx reads it. Read by numericalReadingCorpus.test.ts (wasm) and core/model_operations/operation_applier/tests/numerical_reading_corpus.rs (native): read without a model, each raises exactly REQUESTED_NUMERICAL_BASIS_UNAVAILABLE and NUMERICAL_CASE_COVERAGE_INCOMPLETE beyond what it raises read with its model (DEL-07-05 REQ-023). The wasm test also checks this list names every such document. `recorded_bindings` are the recorded tables of the ordinary routes (recordedPreRtA4.ts RECORDED_PRE_RT_A4_TABLES); a document a recorded table reads is also read under it, as a recorded run is reopened (recordedResultStanding; reader_verdict::dispatch_recorded).",
+ "documents": [
+  {
+   "result": "core/reporting/result_export/tests/fixtures/load_reference_fallback_uz-dense_scrutiny.raw.json",
+   "contract": "pressure-3",
+   "model": {
+    "path": "core/reporting/result_export/tests/fixtures/load_reference_fallback_uz.request.json",
+    "pointer": "/model"
+   }
+  },
+  {
+   "result": "core/reporting/result_export/tests/fixtures/load_reference_fallback_uz-sparse_interactive.raw.json",
+   "contract": "pressure-3",
+   "model": {
+    "path": "core/reporting/result_export/tests/fixtures/load_reference_fallback_uz.request.json",
+    "pointer": "/model"
+   }
+  },
+  {
+   "result": "fixtures/persistence/recorded_pre_rt_a4_pf/preview_physics_2/invented_demo_result_preview_physics_1_sparse.json",
+   "contract": "preview-physics-2",
+   "model": {
+    "path": "fixtures/product_preview/invented_demo_model.json",
+    "pointer": ""
+   },
+   "recorded_binding": {
+    "id": "openpipestress.result_semantics/0.3.0/preview-physics-2",
+    "sha256": "1ccc9561cb4ce59d047f3dab7927a927c44a707efb3acb90e7b07a21b3bad0a2"
+   }
+  },
+  {
+   "result": "fixtures/persistence/recorded_pre_rt_a4_pf/preview_physics_2/preview_physics_connected_sparse.json",
+   "contract": "preview-physics-2",
+   "model": {
+    "path": "fixtures/model_operations/precision_connected_ui_model.json",
+    "pointer": ""
+   },
+   "recorded_binding": {
+    "id": "openpipestress.result_semantics/0.3.0/preview-physics-2",
+    "sha256": "1ccc9561cb4ce59d047f3dab7927a927c44a707efb3acb90e7b07a21b3bad0a2"
+   }
+  },
+  {
+   "result": "fixtures/persistence/recorded_pre_rt_a4_pf/preview_physics_timoshenko_1/preview_physics_timoshenko_straight_sparse.json",
+   "contract": "preview-physics-timoshenko-1",
+   "model": {
+    "path": "validation/references/pf_timoshenko/requests/PFT-SB-L1-CM0-TIMOSHENKO.request.json",
+    "pointer": "/model"
+   },
+   "recorded_binding": {
+    "id": "openpipestress.result_semantics/0.3.0/preview-physics-timoshenko-1",
+    "sha256": "a7b83c37a4af9bf70f56513f80883003a2a3860387319311ea2e967dd0cf764b"
+   }
+  },
+  {
+   "result": "fixtures/persistence/recorded_pre_rt_a5_1b_pf/preview_physics_2/preview_physics_connected_sparse.json",
+   "contract": "preview-physics-2",
+   "model": {
+    "path": "fixtures/model_operations/precision_connected_ui_model.json",
+    "pointer": ""
+   },
+   "recorded_binding": {
+    "id": "openpipestress.result_semantics/0.3.0/preview-physics-2",
+    "sha256": "e7b93f416f700f8efdb31bf1ba26dedde52963d768d6ead5a73dbf1c645a360c"
+   }
+  },
+  {
+   "result": "fixtures/persistence/recorded_pre_rt_a5_1b_pf/preview_physics_timoshenko_1/preview_physics_timoshenko_straight_sparse.json",
+   "contract": "preview-physics-timoshenko-1",
+   "model": {
+    "path": "validation/references/pf_timoshenko/requests/PFT-SB-L1-CM0-TIMOSHENKO.request.json",
+    "pointer": "/model"
+   },
+   "recorded_binding": {
+    "id": "openpipestress.result_semantics/0.3.0/preview-physics-timoshenko-1",
+    "sha256": "ce49ebe07bc05431ea1f770c1933b5bf58f4b1c8b66fb6f36810f2ef7a58cd43"
+   }
+  },
+  {
+   "result": "fixtures/persistence/recorded_pre_rt_a5_mf_pf/preview_physics_2/preview_physics_connected_sparse.json",
+   "contract": "preview-physics-2",
+   "model": {
+    "path": "fixtures/model_operations/precision_connected_ui_model.json",
+    "pointer": ""
+   },
+   "recorded_binding": {
+    "id": "openpipestress.result_semantics/0.3.0/preview-physics-2",
+    "sha256": "f41b9d3ed0c1b7abaee0b98ca1a28aa1a2d109bce443b98d53a2080c1c504ce9"
+   }
+  },
+  {
+   "result": "fixtures/persistence/recorded_pre_rt_a5_mf_pf/preview_physics_timoshenko_1/preview_physics_timoshenko_straight_sparse.json",
+   "contract": "preview-physics-timoshenko-1",
+   "model": {
+    "path": "validation/references/pf_timoshenko/requests/PFT-SB-L1-CM0-TIMOSHENKO.request.json",
+    "pointer": "/model"
+   },
+   "recorded_binding": {
+    "id": "openpipestress.result_semantics/0.3.0/preview-physics-timoshenko-1",
+    "sha256": "6f6494907e3ead979ea27e5ff85f54617589c9195dc84d40a02752a0b006ef44"
+   }
+  },
+  {
+   "result": "fixtures/product_preview/invented_demo_result_preview_physics_1_dense.json",
+   "contract": "preview-physics-2",
+   "model": {
+    "path": "fixtures/product_preview/invented_demo_model.json",
+    "pointer": ""
+   }
+  },
+  {
+   "result": "fixtures/product_preview/invented_demo_result_preview_physics_1_sparse.json",
+   "contract": "preview-physics-2",
+   "model": {
+    "path": "fixtures/product_preview/invented_demo_model.json",
+    "pointer": ""
+   }
+  },
+  {
+   "result": "fixtures/product_preview/pressure/load_reference/connected-dense_scrutiny.raw.json",
+   "contract": "pressure-3",
+   "model": {
+    "path": "fixtures/product_preview/pressure/load_reference/connected.request.json",
+    "pointer": "/model"
+   }
+  },
+  {
+   "result": "fixtures/product_preview/pressure/load_reference/connected-sparse_interactive.raw.json",
+   "contract": "pressure-3",
+   "model": {
+    "path": "fixtures/product_preview/pressure/load_reference/connected.request.json",
+    "pointer": "/model"
+   }
+  },
+  {
+   "result": "fixtures/product_preview/pressure/load_reference/pressure-dense_scrutiny.raw.json",
+   "contract": "pressure-3",
+   "model": {
+    "path": "fixtures/product_preview/pressure/load_reference/pressure.request.json",
+    "pointer": "/model"
+   }
+  },
+  {
+   "result": "fixtures/product_preview/pressure/load_reference/pressure-sparse_interactive.raw.json",
+   "contract": "pressure-3",
+   "model": {
+    "path": "fixtures/product_preview/pressure/load_reference/pressure.request.json",
+    "pointer": "/model"
+   }
+  },
+  {
+   "result": "fixtures/product_preview/rf_skew_t_cant_off_122_r1e-04.desktop_result_dense_scrutiny.json",
+   "contract": "preview-physics-2",
+   "model": {
+    "path": "fixtures/product_preview/rf_skew_t_cant_off_122_r1e-04.request.json",
+    "pointer": "/model"
+   }
+  },
+  {
+   "result": "fixtures/product_preview/rf_skew_t_cant_off_122_r1e-04.desktop_result_sparse_interactive.json",
+   "contract": "preview-physics-2",
+   "model": {
+    "path": "fixtures/product_preview/rf_skew_t_cant_off_122_r1e-04.request.json",
+    "pointer": "/model"
+   }
+  },
+  {
+   "result": "fixtures/product_preview/w1_controls/ui/multicase-dense_scrutiny.raw.json",
+   "contract": "preview-physics-2",
+   "model": {
+    "path": "fixtures/product_preview/w1_controls/ui/multicase-dense_scrutiny.request.json",
+    "pointer": "/model"
+   }
+  },
+  {
+   "result": "fixtures/product_preview/w1_controls/ui/multicase-sparse_interactive.raw.json",
+   "contract": "preview-physics-2",
+   "model": {
+    "path": "fixtures/product_preview/w1_controls/ui/multicase-sparse_interactive.request.json",
+    "pointer": "/model"
+   }
+  },
+  {
+   "result": "fixtures/reports/invented/exact_report_witness_inputs/pressure_2_connector-sparse_interactive.raw.json",
+   "contract": "pressure-3",
+   "model": {
+    "path": "fixtures/reports/invented/exact_report_witness_inputs/pressure_2_connector.request.json",
+    "pointer": "/model"
+   }
+  },
+  {
+   "result": "fixtures/reports/invented/exact_report_witness_inputs/pressure_2_connector_combinations-sparse_interactive.raw.json",
+   "contract": "pressure-3",
+   "model": {
+    "path": "fixtures/reports/invented/exact_report_witness_inputs/pressure_2_connector_combinations.request.json",
+    "pointer": "/model"
+   }
+  },
+  {
+   "result": "fixtures/reports/invented/exact_report_witness_inputs/pressure_2_realized_bend-sparse_interactive.raw.json",
+   "contract": "pressure-3",
+   "model": {
+    "path": "fixtures/reports/invented/exact_report_witness_inputs/pressure_2_realized_bend.request.json",
+    "pointer": "/model"
+   }
+  },
+  {
+   "result": "fixtures/reports/invented/report_standing_witnesses/pressure_3_coupled_friction_sensitive-sparse_interactive.raw.json",
+   "contract": "pressure-3",
+   "model": {
+    "path": "fixtures/reports/invented/report_standing_witnesses/coupled_friction.request.json",
+    "pointer": "/model"
+   }
+  },
+  {
+   "result": "fixtures/reports/invented/report_standing_witnesses/pressure_3_gap_unresolved-sparse_interactive.raw.json",
+   "contract": "pressure-3",
+   "model": null
+  },
+  {
+   "result": "fixtures/results/health_one_rule_mixed-sparse_interactive.raw.json",
+   "contract": "preview-physics-2",
+   "model": {
+    "path": "fixtures/results/health_one_rule_mixed.request.json",
+    "pointer": "/model"
+   }
+  },
+  {
+   "result": "fixtures/results/hydrostatic_test_journey-sparse_interactive.raw.json",
+   "contract": "pressure-3",
+   "model": {
+    "path": "fixtures/hydrostatic_test/four_span_reader_models.json",
+    "pointer": "/models/journey"
+   }
+  },
+  {
+   "result": "fixtures/results/hydrostatic_test_load_state_twin-sparse_interactive.raw.json",
+   "contract": "pressure-3",
+   "model": {
+    "path": "fixtures/hydrostatic_test/four_span_reader_models.json",
+    "pointer": "/models/load_state_twin"
+   }
+  },
+  {
+   "result": "fixtures/results/pressure_connected_mechanics_dense.json",
+   "contract": "pressure-3",
+   "model": {
+    "path": "core/product_physics/tests/fixtures/exact_pressure_connected_request.json",
+    "pointer": "/model"
+   }
+  },
+  {
+   "result": "fixtures/results/pressure_connected_mechanics_sparse.json",
+   "contract": "pressure-3",
+   "model": {
+    "path": "core/product_physics/tests/fixtures/exact_pressure_connected_request.json",
+    "pointer": "/model"
+   }
+  },
+  {
+   "result": "fixtures/results/pressure_connected_ui_mechanics_dense.json",
+   "contract": "pressure-3",
+   "model": {
+    "path": "fixtures/model_operations/exact_pressure_authoring_model.json",
+    "pointer": ""
+   }
+  },
+  {
+   "result": "fixtures/results/pressure_connected_ui_mechanics_sparse.json",
+   "contract": "pressure-3",
+   "model": {
+    "path": "fixtures/model_operations/exact_pressure_authoring_model.json",
+    "pointer": ""
+   }
+  },
+  {
+   "result": "fixtures/results/pressure_thermal_ui_mechanics_dense.json",
+   "contract": "pressure-3",
+   "model": {
+    "path": "fixtures/model_operations/physics_thermal_ui_model.json",
+    "pointer": ""
+   }
+  },
+  {
+   "result": "fixtures/results/pressure_thermal_ui_mechanics_sparse.json",
+   "contract": "pressure-3",
+   "model": {
+    "path": "fixtures/model_operations/physics_thermal_ui_model.json",
+    "pointer": ""
+   }
+  },
+  {
+   "result": "fixtures/results/pressure_u4b_arc_sparse.json",
+   "contract": "pressure-3",
+   "model": {
+    "path": "core/product_physics/tests/fixtures/u4b_l90_p_model.json",
+    "pointer": ""
+   }
+  },
+  {
+   "result": "fixtures/results/preview_physics_connected_dense.json",
+   "contract": "preview-physics-2",
+   "model": {
+    "path": "fixtures/model_operations/precision_connected_ui_model.json",
+    "pointer": ""
+   }
+  },
+  {
+   "result": "fixtures/results/preview_physics_connected_sparse.json",
+   "contract": "preview-physics-2",
+   "model": {
+    "path": "fixtures/model_operations/precision_connected_ui_model.json",
+    "pointer": ""
+   }
+  },
+  {
+   "result": "fixtures/results/preview_physics_invented_dense.json",
+   "contract": "preview-physics-2",
+   "model": {
+    "path": "core/product_physics/tests/fixtures/preview_physics_invented_model.json",
+    "pointer": ""
+   }
+  },
+  {
+   "result": "fixtures/results/preview_physics_invented_sparse.json",
+   "contract": "preview-physics-2",
+   "model": {
+    "path": "core/product_physics/tests/fixtures/preview_physics_invented_model.json",
+    "pointer": ""
+   }
+  },
+  {
+   "result": "fixtures/results/preview_physics_range_envelope_sparse.json",
+   "contract": "preview-physics-2",
+   "model": {
+    "path": "core/product_physics/tests/fixtures/preview_physics_range_envelope_model.json",
+    "pointer": ""
+   }
+  },
+  {
+   "result": "fixtures/results/preview_physics_timoshenko_arc_sparse.json",
+   "contract": "preview-physics-timoshenko-1",
+   "model": {
+    "path": "validation/references/pf_timoshenko/requests/PFT-ARC-TIP-TIMOSHENKO.request.json",
+    "pointer": "/model"
+   }
+  },
+  {
+   "result": "fixtures/results/preview_physics_timoshenko_sensitive_torsion_sparse.json",
+   "contract": "preview-physics-timoshenko-1",
+   "model": {
+    "path": "fixtures/product_preview/numerical_sensitive_torsion_model.json",
+    "pointer": ""
+   },
+   "set": {
+    "model_settings": {
+     "shear_model": "timoshenko_annulus_energy_v1"
+    }
+   }
+  },
+  {
+   "result": "fixtures/results/preview_physics_timoshenko_straight_sparse.json",
+   "contract": "preview-physics-timoshenko-1",
+   "model": {
+    "path": "validation/references/pf_timoshenko/requests/PFT-SB-L1-CM0-TIMOSHENKO.request.json",
+    "pointer": "/model"
+   }
+  },
+  {
+   "result": "fixtures/results/preview_physics_u4b_arc_sparse.json",
+   "contract": "preview-physics-2",
+   "model": {
+    "path": "core/product_physics/tests/fixtures/u4b_z_preview_rev_model.json",
+    "pointer": ""
+   }
+  },
+  {
+   "result": "fixtures/results/preview_physics_unicode_ids_sparse.json",
+   "contract": "preview-physics-2",
+   "model": {
+    "path": "core/product_physics/tests/fixtures/preview_physics_unicode_ids_model.json",
+    "pointer": ""
+   }
+  }
+ ],
+ "recorded_bindings": [
+  {
+   "id": "openpipestress.result_semantics/0.3.0/preview-physics-2",
+   "sha256": "1ccc9561cb4ce59d047f3dab7927a927c44a707efb3acb90e7b07a21b3bad0a2"
+  },
+  {
+   "id": "openpipestress.result_semantics/0.3.0/preview-physics-timoshenko-1",
+   "sha256": "a7b83c37a4af9bf70f56513f80883003a2a3860387319311ea2e967dd0cf764b"
+  },
+  {
+   "id": "openpipestress.result_semantics/0.3.0/preview-physics-2",
+   "sha256": "e7b93f416f700f8efdb31bf1ba26dedde52963d768d6ead5a73dbf1c645a360c"
+  },
+  {
+   "id": "openpipestress.result_semantics/0.3.0/preview-physics-timoshenko-1",
+   "sha256": "ce49ebe07bc05431ea1f770c1933b5bf58f4b1c8b66fb6f36810f2ef7a58cd43"
+  },
+  {
+   "id": "openpipestress.result_semantics/0.3.0/preview-physics-2",
+   "sha256": "f41b9d3ed0c1b7abaee0b98ca1a28aa1a2d109bce443b98d53a2080c1c504ce9"
+  },
+  {
+   "id": "openpipestress.result_semantics/0.3.0/preview-physics-timoshenko-1",
+   "sha256": "6f6494907e3ead979ea27e5ff85f54617589c9195dc84d40a02752a0b006ef44"
+  },
+  {
+   "id": "openpipestress.result_semantics/0.3.0/preview-physics-2",
+   "sha256": "563db3c7c44279face3adc60a76a512de38520357e89ea4b49ad11d20946db89"
+  },
+  {
+   "id": "openpipestress.result_semantics/0.3.0/preview-physics-timoshenko-1",
+   "sha256": "f64473f5a60ac2bb34d8006b40bf044800f0c97454c570bbe88d1f1d96b7bdfc"
+  }
+ ]
+}

@@ -6,6 +6,18 @@ import { defineConfig, devices } from "@playwright/test";
 // caught the wasm-engine assets never reaching `dist`. The tauri:// asset
 // protocol itself is not reachable from a browser; that last hop stays on
 // the packaged manual pass (TP-MAC-141).
+// The full run of main runs four of these specs as a job of its own
+// (docs/CI_STRATEGY.md, "Nightly full run"); ui-foundation-dist is not run
+// there while its tests are repaired.
+// Two rules for running this lane on a shared development host:
+// - Run it with CI=1. Without CI, Playwright reuses a server that already
+//   answers its availability check at http://127.0.0.1:5175
+//   (reuseExistingServer), so a run can silently test another worktree's
+//   preview. With CI=1 such a server fails the run, and the preview's
+//   --strictPort fails it when anything else holds the port.
+// - Build the engines first through the host's maintained cargo wrapper.
+//   `npm run build:wasm` (and so `test:e2e:dist`) runs cargo itself when an
+//   engine's sources differ from its stamp, outside that wrapper.
 // Browser: Playwright's pinned Chromium, the build matching the installed
 // @playwright/test (`npx playwright install chromium`). An explicit
 // PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH overrides it, and a missing override

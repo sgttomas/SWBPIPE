@@ -9,10 +9,11 @@
 //! reader verdict or output admission; it reads the published envelope only.
 //!
 //! - The state follows `numerical_quality.cases[].solve_quality` (§3).
-//! - The conditioning figure is read from the integrity diagnostic's
+//! - The conditioning estimate (rcond) is read from the integrity diagnostic's
 //!   `StructuralReport` text under the exact parse contract of §2.6, for linear
-//!   cases only (§2 decision 4); any clause that fails leaves the figure absent
-//!   and the state unchanged.
+//!   cases only (§2 decision 4); any clause that fails leaves the estimate absent
+//!   and the state unchanged. No figure is formed from it here: the desktop
+//!   prints the figure from rcond by exact comparisons.
 //! - Causes are emitted only where their evidence is present (§3). Evidence
 //!   records appended to the integrity message are recognized only at their
 //!   fixed positions after the base message, never by searching text that
@@ -124,10 +125,20 @@ pub(crate) struct CaseHealth {
     pub(crate) state: &'static str,
     pub(crate) code: Option<String>,
     pub(crate) integrity_diagnostic_id: Option<String>,
+    /// The parsed estimate, 0 < rcond <= 1. The record carries no figure formed
+    /// from it: a logarithm here would be the platform's, so the desktop forms
+    /// the printed figure from rcond by exact comparisons.
     rcond: Option<f64>,
-    digits: Option<f64>,
     conditioning_sensitive: bool,
     pub(crate) causes: Vec<Cause>,
+    /// Whether the result reader's case check accepts this case's
+    /// `numerical_quality` record (`reader_verdict::ordinary_case_records`, the
+    /// check whose failure on any case is NUMERICAL_CASE_EVIDENCE_INCOMPLETE):
+    /// false for a case the record does not hold. Presentation only (DEL-07-05
+    /// REQ-023): the desktop states a checks-passed case whose record the check
+    /// rejects as not numerically eligible. No standing record copies it
+    /// (`report_standing::historical_standing_record` copies chosen fields).
+    record_eligible: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -309,7 +320,9 @@ fn projection(source: &Value, reader_findings: Option<&Value>, gated: bool) -> H
     let index = Diagnostics::new(source);
     let mut cases = Vec::new();
     let mut seen = HashSet::new();
-    for entry in array(&source["numerical_quality"]["cases"]) {
+    // The reader's own case check, one boolean per `numerical_quality.cases` entry, in order.
+    let records = rv::ordinary_case_records(source);
+    for (position, entry) in array(&source["numerical_quality"]["cases"]).iter().enumerate() {
         // One entry per case id; a duplicate is refused by `verdict_only`.
         let Some(case_id) = load_case_id(entry) else {
             continue;
@@ -320,14 +333,15 @@ fn projection(source: &Value, reader_findings: Option<&Value>, gated: bool) -> H
                 case_id,
                 state_of(entry["solve_quality"].as_str()),
                 suppress,
+                records.get(position).copied().unwrap_or(false),
             ));
         }
     }
     // A load case the envelope names but `numerical_quality` omits is not
-    // assessed.
+    // assessed, and has no record the check accepts.
     for case_id in named_load_cases(source) {
         if seen.insert(case_id.to_string()) {
-            cases.push(case_health(&index, case_id, "not_assessed", suppress));
+            cases.push(case_health(&index, case_id, "not_assessed", suppress, false));
         }
     }
     let states: HashMap<&str, &'static str> = cases
@@ -394,7 +408,7 @@ fn named_load_cases(source: &Value) -> Vec<&str> {
         .collect()
 }
 
-fn case_health(index: &Diagnostics, case_id: &str, state: &'static str, suppress: bool) -> CaseHealth {
+fn case_health(index: &Diagnostics, case_id: &str, state: &'static str, suppress: bool, record_eligible: bool) -> CaseHealth {
     // A passing or sensitive case of a document whose mechanics are not solved:
     // not assessed, and its message is never read. Any other case keeps the
     // attempt's recorded diagnostic unchanged.
@@ -482,10 +496,9 @@ fn case_health(index: &Diagnostics, case_id: &str, state: &'static str, suppress
         code: code.filter(|_| !suppressed).map(String::from),
         integrity_diagnostic_id: integrity_id,
         rcond,
-        // `0.0 -` keeps rcond = 1 at +0 (the display is the desktop's).
-        digits: rcond.map(|r| 0.0 - r.log10()),
         conditioning_sensitive,
         causes,
+        record_eligible,
     }
 }
 
@@ -1299,7 +1312,7 @@ mod tests {
         let out = health(&blocked, None);
         let case = &out["cases"][0];
         assert_eq!(case["state"], "not_assessed");
-        assert!(case["rcond"].is_null() && case["digits"].is_null());
+        assert!(case["rcond"].is_null() && case.get("digits").is_none());
         assert_eq!(case["causes"], json!([]));
         assert!(case["code"].is_null(), "no passing code beside a not-assessed state");
         assert_eq!(solved["cases"][0]["code"], CHECKS_PASSED);
@@ -1445,7 +1458,7 @@ mod tests {
     }
 
     #[test]
-    fn a_linear_report_yields_its_rcond_and_digits() {
+    fn a_linear_report_yields_its_rcond_and_no_figure_formed_from_it() {
         let c = one_case(
             "case",
             CHECKS_PASSED,
@@ -1469,9 +1482,22 @@ mod tests {
             c["rcond"].as_f64().unwrap().to_bits(),
             1.0578136350861028e-3_f64.to_bits()
         );
+        // The record's members: no field formed from rcond by floating point (record_eligible is a
+        // boolean from the reader's case check, DEL-07-05 REQ-023).
+        let mut keys: Vec<&str> = c.as_object().unwrap().keys().map(String::as_str).collect();
+        keys.sort_unstable();
         assert_eq!(
-            c["digits"].as_f64().unwrap(),
-            -(1.0578136350861028e-3_f64.log10())
+            keys,
+            [
+                "case_id",
+                "causes",
+                "code",
+                "conditioning_sensitive",
+                "integrity_diagnostic_id",
+                "rcond",
+                "record_eligible",
+                "state"
+            ]
         );
         assert_eq!(c["conditioning_sensitive"], false);
         assert_eq!(c["causes"], json!([]));
@@ -1520,15 +1546,14 @@ mod tests {
     }
 
     #[test]
-    fn rcond_one_is_zero_digits_and_out_of_range_tokens_give_no_figure() {
+    fn rcond_one_is_carried_and_out_of_range_tokens_give_no_figure() {
         let c = one_case(
             "case",
             CHECKS_PASSED,
             "checks_passed",
             message("case", "Passed", "1.0", RESIDUAL_FIELD, MAP, ""),
         );
-        assert_eq!(c["rcond"], json!(1.0));
-        assert_eq!(c["digits"].as_f64().unwrap().to_bits(), 0.0_f64.to_bits());
+        assert_eq!(c["rcond"].as_f64().unwrap().to_bits(), 1.0_f64.to_bits());
         for token in [
             "0.0",
             "-0.0",
@@ -1552,11 +1577,7 @@ mod tests {
                 "checks_passed",
                 message("case", "Passed", token, RESIDUAL_FIELD, MAP, ""),
             );
-            assert_eq!(
-                (c["rcond"].clone(), c["digits"].clone()),
-                (Value::Null, Value::Null),
-                "{token}"
-            );
+            assert_eq!(c["rcond"], Value::Null, "{token}");
             assert_eq!(
                 c["state"], "checks_passed",
                 "a missing figure never changes a state"
@@ -1890,12 +1911,8 @@ mod tests {
         m = m.replace(LINEAR_TEXT, "M03-PRODUCT-EQUILIBRIUM-v1 final same-state evaluated equilibrium and derived residual-work evidence: X");
         let c = one_case("case", CHECKS_PASSED, "checks_passed", m);
         assert_eq!(
-            (
-                c["rcond"].clone(),
-                c["digits"].clone(),
-                c["conditioning_sensitive"].clone()
-            ),
-            (Value::Null, Value::Null, json!(false))
+            (c["rcond"].clone(), c["conditioning_sensitive"].clone()),
+            (Value::Null, json!(false))
         );
         // A nonlinear support loop naming the case also refuses the figure.
         let case = "case";

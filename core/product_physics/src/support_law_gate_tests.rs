@@ -22,7 +22,6 @@ const NORMAL_INPUT: &str = "nonlinear_support_friction_normal_reaction_input";
 const NORMAL_DERIVED: &str = "nonlinear_support_friction_normal_reaction_derived";
 /// The tip node's global DOF indices (node index 1, six per node).
 const TIP_UY: usize = 7;
-const TIP_UZ: usize = 8;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum Route {
@@ -274,11 +273,11 @@ fn a_case_whose_nonlinear_supports_are_all_released_passes_and_one_newton_is_ref
     }
 }
 
-/// The pressure-free route withholds the shares of supports on one degree of
-/// freedom: their states are judged against the node total, and a right state
-/// publishes (LIM-048's pressure-free behaviour).
+/// Supports on one degree of freedom (a group) publish each its own force on both
+/// routes (DEL-04-04's group law): each member is judged by its own law, the group
+/// against the node total, and a right state publishes.
 #[test]
-fn withheld_shares_are_judged_by_the_states_against_the_node_total() {
+fn group_shares_are_published_and_judged_against_the_node_total() {
     let pair = || vec![one_way("support:rest", "UY", "positive", "active"), lift_off("support:hold-down", "UY", "negative", "inactive")];
     let two_stops = || vec![gap("support:near", "UY", "positive", 0.001), one_way("support:far", "UY", "positive", "active")];
     for mode in MODES {
@@ -286,27 +285,31 @@ fn withheld_shares_are_judged_by_the_states_against_the_node_total() {
         let (envelope, findings) = solve(&doc, mode, None);
         assert_published(&envelope, "rest and hold-down");
         assert_eq!(findings, [("case:c".to_string(), false, vec![])]);
-        assert!(!envelope["results"].as_array().unwrap().iter().any(|r| r["kind"] == REACTION), "the pair's force rows are withheld");
-        // The hold-down published released: no admissible shares sum to the total.
+        for id in ["support:rest", "support:hold-down"] {
+            assert!(envelope["results"].as_array().unwrap().iter().any(|r| r["kind"] == REACTION && r["entity_ref"] == id), "{id}'s force row is published");
+        }
+        // The hold-down published released while it carries the 5,000 N: its own law
+        // refuses the force, and no admissible shares sum to the total.
         let (envelope, findings) = solve(&doc, mode, Some(|_, _, rows, _| set(rows, STATE, "support:hold-down", 0.0)));
-        assert_eq!(findings, [("case:c".to_string(), false, vec![Law::GroupInfeasible])]);
-        assert_refused(&envelope, "support:hold-down", Law::GroupInfeasible.sentence(), "hold-down released");
+        assert_eq!(findings, [("case:c".to_string(), false, vec![Law::ReleasedCarriesForce, Law::GroupInfeasible])]);
+        assert_refused(&envelope, "support:hold-down", Law::ReleasedCarriesForce.sentence(), "hold-down released");
         // Two holders at different positions: the seat at 0 cannot hold where the gap closes at 1 mm.
         let doc = document(Route::PressureFree, two_stops(), &[("y", 20000.0)]);
         let (envelope, findings) = solve(&doc, mode, None);
         assert_published(&envelope, "two stops");
         assert_eq!(findings, [("case:c".to_string(), false, vec![])]);
         let (envelope, findings) = solve(&doc, mode, Some(|_, _, rows, _| set(rows, STATE, "support:far", 1.0)));
-        assert_eq!(findings, [("case:c".to_string(), false, vec![Law::ActiveNotAtSeat])]);
+        assert!(findings[0].2.contains(&Law::ActiveNotAtSeat), "{findings:?}");
         assert_refused(&envelope, "support:far", Law::ActiveNotAtSeat.sentence(), "two holders");
     }
 }
 
 /// The shapes PR 646's reviewer found at its head (B1, B3), written as altered
 /// shares over main's own solve of the same model, so that the test needs no
-/// product path that publishes them. On the exact route the right shares publish
-/// and the reviewer's are refused; on the pressure-free route the shares are
-/// withheld and B1's labels are refused by the states against the node total.
+/// product path that publishes them. On both routes the right shares publish and the
+/// reviewer's are refused (since PR 646 the pressure-free route publishes the shares
+/// too, so B1's labels there are refused by the hold-down's own law as on the exact
+/// route, and by the states against the node total).
 fn shares(rows: &mut [ResultItem], entries: &[(&str, f64, f64)]) {
     for (id, state, force) in entries {
         set(rows, STATE, id, *state);
@@ -333,8 +336,8 @@ fn the_reviewer_s_wrong_shares_are_refused_and_right_shares_publish() {
         assert_refused(&envelope, "support:hold-down", Law::ReleasedCarriesForce.sentence(), "B1 exact");
         let doc = document(Route::PressureFree, pair(), &[("y", 5000.0)]);
         let (envelope, findings) = solve(&doc, mode, Some(|_, _, rows, _| shares(rows, &[("support:rest", 1.0, 0.0), ("support:hold-down", 0.0, -5000.0)])));
-        assert_eq!(findings, [("case:c".to_string(), false, vec![Law::GroupInfeasible])], "B1 pressure-free");
-        assert_refused(&envelope, "support:rest", Law::GroupInfeasible.sentence(), "B1 pressure-free");
+        assert_eq!(findings, [("case:c".to_string(), false, vec![Law::ReleasedCarriesForce, Law::GroupInfeasible])], "B1 pressure-free");
+        assert_refused(&envelope, "support:hold-down", Law::ReleasedCarriesForce.sentence(), "B1 pressure-free");
         // B3: a closed 1 mm gap and a shoe sliding at 0.3 x 10 kN (its normal from a guide),
         // 10 kN across. Right shares: the shoe at -3,000 N and the gap at the rest.
         let doc = document(Route::Exact, vec![
@@ -808,13 +811,14 @@ mod table {
         }
     }
 
-    /// A derived normal whose bearing source's force the pressure-free route withholds
-    /// (the source shares its DOF): it is judged on the source's published state and
-    /// its group's total, not on the source's own force (Agent 0's rule, round two).
-    /// The right case publishes; the same case with the source published released is
-    /// refused (a sticking support's normal does not bear on a released source).
+    /// A derived normal whose bearing source shares its DOF with another nonlinear
+    /// support (a group): since PR 646 the source's own force is published on the
+    /// pressure-free route too, and the normal is compared with it. The right case
+    /// publishes; the same case with the source published released is refused (a
+    /// sticking support's normal does not bear on a released source); a false normal is
+    /// refused.
     #[test]
-    fn round_two_a_withheld_bearing_source_is_judged_by_its_state() {
+    fn round_two_a_bearing_source_in_a_group_is_judged_by_its_published_force() {
         let doc = document(
             Route::PressureFree,
             vec![one_way("support:rest", "UY", "positive", "active"), lift_off("support:hold-down", "UY", "negative", "inactive"), shoe("support:shoe", "UZ", 0.3, json!({"support_ref": "support:rest", "dof": "UY"}))],
@@ -822,27 +826,27 @@ mod table {
         );
         for mode in MODES {
             let (envelope, calls) = solve_recorded(&doc, mode, None);
-            assert_published(&envelope, "withheld bearing source");
-            assert!(!envelope["results"].as_array().unwrap().iter().any(|r| r["kind"] == REACTION && r["entity_ref"] == "support:rest"), "the source's force is withheld");
+            assert_published(&envelope, "bearing source in a group");
+            let source = envelope["results"].as_array().unwrap().iter().find(|r| r["kind"] == REACTION && r["entity_ref"] == "support:rest").expect("the source's force is published")["value"].as_f64().unwrap();
+            assert_eq!(source, 10000.0, "the source carries the vertical load");
             assert!(calls[0].laws.is_empty());
             let altered = solve_altering(&doc, mode, "case:c", false, |rows, _| set(rows, STATE, "support:rest", 0.0));
             assert!(altered[0].laws.contains(&Law::FrictionWithoutBearingNormal), "{:?}", altered[0].laws);
-            // The source alone holds its group (the hold-down is released): the normal
-            // is compared with the group's total, 10,000 N, and a false one refused.
+            // The normal is the source's published force, 10,000 N; a false one is refused.
             let normal = envelope["results"].as_array().unwrap().iter().find(|r| r["kind"] == NORMAL_DERIVED && r["entity_ref"] == "support:shoe").unwrap()["value"].as_f64().unwrap();
             assert_eq!(normal, 10000.0);
             let altered = solve_altering(&doc, mode, "case:c", false, |rows, _| set(rows, NORMAL_DERIVED, "support:shoe", 10100.0));
-            assert_eq!(altered[0].laws, [Law::NormalNotSourceForce], "a false normal beside a withheld source");
+            assert_eq!(altered[0].laws, [Law::NormalNotSourceForce], "a false normal beside a source in a group");
         }
     }
 
     /// The second arrangement of the four solves counted (the 646 reviewer's group
     /// with a second stop, re-entered here): a sliding shoe on UY whose normal is a
     /// lift-off's on UZ, that lift-off the only holder beside a released rest, and two
-    /// opposed open gaps on UY; the lift-off's force withheld. Published; its normal
-    /// compared with the group's total (5,000 N); a false normal refused.
+    /// opposed open gaps on UY; the lift-off's own force published. Published; its
+    /// normal the source's bearing force (5,000 N); a false normal refused.
     #[test]
-    fn round_two_a_withheld_bearing_source_beside_a_released_rest_is_compared() {
+    fn round_two_a_bearing_source_beside_a_released_rest_is_compared() {
         let friction = nonlinear("support:friction", json!({"behavior": "friction", "dof": "UY", "initial_state": "sliding", "friction_coefficient": q(0.5, "1"),
             "normal_reaction_source": {"support_ref": "support:hold-down", "dof": "UZ"}}));
         let doc = document(
@@ -1035,8 +1039,7 @@ mod table {
     /// total bit for bit; a normal altered by 1 N is refused by the comparison.
     #[test]
     fn round_two_c7_s_withheld_guide_is_compared_with_its_total() {
-        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../validation/references/w16_nonlinear_motion/requests/c7.json");
-        let mut doc: Value = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+        let mut doc: Value = serde_json::from_str(include_str!("../../../validation/references/w16_nonlinear_motion/requests/c7.json")).unwrap();
         doc["model"]["schema_version"] = json!("0.9.0");
         let model = doc["model"].clone();
         let spring = model["supports"].as_array().unwrap().iter().find(|s| s["id"] == "support:KY").unwrap()["stiffness"]["value"]["value"].as_f64().unwrap();

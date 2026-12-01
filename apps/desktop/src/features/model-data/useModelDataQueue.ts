@@ -4,6 +4,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { EditorOperationIntent, PreviewModel } from "../../types";
 import { canonicalJsonString } from "../../services/hashService";
+import { useHandOver } from "../workspace/handOvers";
 import type { Canonicalize } from "./modelDataIntents";
 
 export type ModelDataQueueProps = {
@@ -20,6 +21,7 @@ export function useModelDataQueue(props: ModelDataQueueProps, canonicalize: Cano
   const latest = useRef(props);
   latest.current = props;
   const live = useRef(false);
+  const handOver = useHandOver();
   useEffect(() => {
     live.current = true;
     return () => {
@@ -33,27 +35,31 @@ export function useModelDataQueue(props: ModelDataQueueProps, canonicalize: Cano
     setBusy(true);
     setError("");
     setNotice("");
-    try {
-      const intent = await build(canonicalize);
-      const current = latest.current;
-      if (!live.current) return false;
-      if (current.model !== captured.model || current.queuedIntents !== captured.queuedIntents || current.operationBusy) {
-        throw new Error("The model or pending changes changed. Review this draft and queue it again.");
+    // Rule 2 (`useHandOver`): from the press until the change is queued or refused.
+    return handOver(async (attempt) => {
+      try {
+        const intent = await build(canonicalize);
+        const current = latest.current;
+        const why = attempt.stands();
+        if (why) { attempt.notQueued(why); return false; }
+        if (current.model !== captured.model || current.queuedIntents !== captured.queuedIntents || current.operationBusy) {
+          throw new Error("The model or pending changes changed. Review this draft and queue it again.");
+        }
+        if (current.queuedIntents?.some((queued) =>
+          queued.target.object_type === intent.target.object_type && queued.target.ref === intent.target.ref &&
+          queued.change.field_path === intent.change.field_path)) {
+          throw new Error("Review or remove the pending change for this record before queuing another.");
+        }
+        attempt.within(() => current.onQueueIntent(intent));
+        setNotice(`${intent.change.field_label} queued for validation and review.`);
+        return true;
+      } catch (caught) {
+        attempt.notQueued(caught instanceof Error ? caught.message : String(caught), setError);
+        return false;
+      } finally {
+        if (live.current) setBusy(false);
       }
-      if (current.queuedIntents?.some((queued) =>
-        queued.target.object_type === intent.target.object_type && queued.target.ref === intent.target.ref &&
-        queued.change.field_path === intent.change.field_path)) {
-        throw new Error("Review or remove the pending change for this record before queuing another.");
-      }
-      current.onQueueIntent(intent);
-      setNotice(`${intent.change.field_label} queued for validation and review.`);
-      return true;
-    } catch (caught) {
-      if (live.current) setError(caught instanceof Error ? caught.message : String(caught));
-      return false;
-    } finally {
-      if (live.current) setBusy(false);
-    }
+    });
   }
 
   return { busy: busy || Boolean(props.operationBusy), error, notice, setError, queue };

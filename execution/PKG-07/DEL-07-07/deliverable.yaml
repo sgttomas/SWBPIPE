@@ -128,6 +128,7 @@ code_paths:
 # The committed cases and emulations the native and reference readings are held equal on.
 - apps/desktop/scripts/native-replay-merge.mjs
 - apps/desktop/src/test/nativeReplayStore.ts
+- apps/desktop/src/test/nativeReplayStore.test.ts
 - apps/desktop/src/test/nativePersistenceFake.ts
 - apps/desktop/src/test/nativePersistenceReplay.ts
 - apps/desktop/src/test/nativeReopenEmulation.ts

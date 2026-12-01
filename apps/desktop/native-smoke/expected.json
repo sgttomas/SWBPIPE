@@ -11,7 +11,7 @@
       "case": "milestone",
       "fixture": "fixtures/product_preview/rf_skew_t_cant_off_122_r1e-04.desktop_model.json",
       "probe": "result:disp:N1",
-      "result_export": { "offered": false, "panel_text_prefix": "Run mechanics preview with valid Current input proof" },
+      "result_export": { "offered": false, "panel_text_prefix": "This result is not offered as a local result JSON" },
       "observations": {
         "sparse_interactive": { "rows": 125, "probe_entered": "Entered: 0.09426732782247199 mm", "standing_prefix": "Numerical health: sensitive." },
         "dense_scrutiny": { "rows": 125, "probe_entered": "Entered: 0.0942673274792288 mm" }

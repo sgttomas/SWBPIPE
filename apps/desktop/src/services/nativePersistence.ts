@@ -26,7 +26,7 @@
  *   hash evidence, and the envelope hash over what was stored (the basis's stored evidence when the
  *   payload is unchanged). The reply adds `restored`: the handle (still held), its stored source and
  *   the findings of the project as stored. */
-import { invokeWithIngress } from "./nativeIngress";
+import { invokeWithIngress, type IngressOptions } from "./nativeIngress";
 import { previewChecksum } from "./analysisRunPreview";
 import { nativeCustody, nativeRunPreview, type NativeAnalysisRun, type NativeResult } from "./nativeResult";
 import { deliveredIntakeText } from "./previewService";
@@ -43,13 +43,18 @@ import type {
   ModelHashEvidence,
   PreviewModel,
   ProjectEnvelopeHashEvidence,
-  SelectedReviewTarget
+  SelectedReviewTarget,
+  StoredRunName
 } from "../types";
 
 export const NATIVE_RECORD_RUN_COMMAND = "record_preview_mechanics_job_analysis_run";
 export const NATIVE_SAVE_PROJECT_COMMAND = "save_preview_mechanics_job_local_project";
 export const NATIVE_SAVE_RESTORED_PROJECT_COMMAND = "save_restored_result_local_project";
 export const NATIVE_PROJECT_SAVE_MALFORMED = "NATIVE-PROJECT-SAVE-MALFORMED";
+/** An error raised in reading a native save's, create's or re-save's reply: the host call has resolved, so the store
+ * may hold the write (PR 644, the one classification: after dispatch). Every reader of such a reply raises only this
+ * (`decodeSave`'s `fail`); the session reads it by its class, not its text. */
+export class NativeReplyUnreadableError extends Error {}
 export const PROJECT_SAVE_RESULT_TOO_LARGE = "PROJECT-SAVE-RESULT-TOO-LARGE";
 export const PROJECT_SAVE_TOO_LARGE = "PROJECT-SAVE-TOO-LARGE";
 export const RUN_RECORD_RESULT_TOO_LARGE = "RUN-RECORD-RESULT-TOO-LARGE";
@@ -116,6 +121,9 @@ export type NativeProjectFields = {
   /** Issue 519: a save in place that keeps the stored proposal as stored (sent only as true, with no
    * proposal); absent otherwise, so every other request is unchanged. */
   keepStoredProposal?: true;
+  /** The stored run the session held for this project (DEL-02-05 REQ-028), for a model-only save; sent
+   * only when named. */
+  heldRun?: StoredRunName;
 };
 
 /** What happened to the result in a native save. */
@@ -150,10 +158,16 @@ export type NativeProjectSave = Readonly<{
   result: NativeSavedResult;
   /** A reopened saved run's re-save only. */
   restored?: NativeRestoredSave;
+  /** The name of the run the store holds for the project after the write; absent when it holds none. */
+  stored_run_name?: StoredRunName;
 }>;
 
 const isObject = (value: unknown): value is Record<string, unknown> => !!value && typeof value === "object" && !Array.isArray(value);
 const count = (value: unknown) => typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
+/** A stored run's name as the store gives it: two SHA-256 digests in lowercase hex. */
+export const isStoredRunName = (value: unknown): value is StoredRunName => isObject(value) && Object.keys(value).length === 2
+  && typeof value.result_sha256 === "string" && /^[0-9a-f]{64}$/.test(value.result_sha256)
+  && typeof value.record_sha256 === "string" && /^[0-9a-f]{64}$/.test(value.record_sha256);
 
 /** The reply as the session reads it, or `NATIVE-PROJECT-SAVE-MALFORMED`. */
 export function decodeNativeProjectSave(value: unknown): NativeProjectSave {
@@ -176,7 +190,7 @@ function sameEnvelopeClaim(expected: ProjectEnvelopeHashEvidence | null, actual:
 /** `keptStoredProposal`: the request asked the store to keep the stored proposal, so the reply carries
  * none. `expectedBasis`: a restored re-save's envelope basis as sent. */
 function decodeSave(value: unknown, restored: RestoredRun | null, keptStoredProposal: boolean, expectedBasis?: RestoredEnvelopeBasis): NativeProjectSave {
-  const fail = (detail: string): never => { throw new Error(`${NATIVE_PROJECT_SAVE_MALFORMED}: ${detail}`); };
+  const fail = (detail: string): never => { throw new NativeReplyUnreadableError(`${NATIVE_PROJECT_SAVE_MALFORMED}: ${detail}`); };
   if (!isObject(value)) return fail("the reply is not an object");
   for (const member of ["model", "mechanics_result", "analysis_run", "editor_intents"]) {
     if (member in value) fail(`the reply carries ${member}`);
@@ -197,6 +211,7 @@ function decodeSave(value: unknown, restored: RestoredRun | null, keptStoredProp
   } else {
     fail("the result outcome is neither saved nor not_saved");
   }
+  if ("stored_run_name" in value && !isStoredRunName(value.stored_run_name)) fail("the stored run's name is not one");
   if (!restored) {
     if ("restored" in value) fail("a fresh save's reply carries a restored run");
   } else {
@@ -229,7 +244,7 @@ function decodeSave(value: unknown, restored: RestoredRun | null, keptStoredProp
 }
 
 /** Saves or creates the project with the native result (module docs). */
-export async function saveNativeLocalProject(request: NativePersistenceRequest, fields: NativeProjectFields): Promise<NativeProjectSave> {
+export async function saveNativeLocalProject(request: NativePersistenceRequest, fields: NativeProjectFields, ingress: IngressOptions = {}): Promise<NativeProjectSave> {
   const reply = await invokeWithIngress<unknown>(NATIVE_SAVE_PROJECT_COMMAND, {
     ...request,
     mode: fields.mode,
@@ -242,8 +257,9 @@ export async function saveNativeLocalProject(request: NativePersistenceRequest, 
     modelHash: fields.modelHash,
     confirmedRevision: fields.confirmedRevision,
     expectedBase: fields.expectedBase,
-    ...(fields.keepStoredProposal ? { keepStoredProposal: true } : {})
-  });
+    ...(fields.keepStoredProposal ? { keepStoredProposal: true } : {}),
+    ...(fields.heldRun ? { heldRun: fields.heldRun } : {})
+  }, ingress);
   return decodeSave(reply, null, Boolean(fields.keepStoredProposal));
 }
 
@@ -254,7 +270,7 @@ export type RestoredEnvelopeBasis = Readonly<{ payload_sha256: string | null; ev
 
 /** Saves or creates the project whose saved run is `restored`, from its handle (module docs). The
  * model hash written is the stored project's, held natively; `fields.modelHash` is not sent. */
-export async function saveRestoredLocalProject(restored: RestoredRun, basis: RestoredEnvelopeBasis, fields: NativeProjectFields): Promise<NativeProjectSave> {
+export async function saveRestoredLocalProject(restored: RestoredRun, basis: RestoredEnvelopeBasis, fields: NativeProjectFields, ingress: IngressOptions = {}): Promise<NativeProjectSave> {
   const reply = await invokeWithIngress<unknown>(NATIVE_SAVE_RESTORED_PROJECT_COMMAND, {
     jobId: restored.handle,
     expectedSource: restored.source,
@@ -268,8 +284,9 @@ export async function saveRestoredLocalProject(restored: RestoredRun, basis: Res
     selectedReviewTarget: fields.selectedReviewTarget,
     confirmedRevision: fields.confirmedRevision,
     expectedBase: fields.expectedBase,
-    ...(fields.keepStoredProposal ? { keepStoredProposal: true } : {})
-  });
+    ...(fields.keepStoredProposal ? { keepStoredProposal: true } : {}),
+    ...(fields.heldRun ? { heldRun: fields.heldRun } : {})
+  }, ingress);
   return decodeSave(reply, restored, Boolean(fields.keepStoredProposal), basis);
 }
 

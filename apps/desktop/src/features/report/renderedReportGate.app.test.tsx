@@ -34,7 +34,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 const invokeMock = vi.hoisted(() => vi.fn());
 vi.mock("@tauri-apps/api/core", async () => ({ invoke: (await import("../../test/nativeIngress")).ingressDecodingInvoke(invokeMock) }));
 import { App } from "../../App";
-import { createSolveJobTransport, REPLAY_COMMANDS } from "../../test/nativeMechanicsReplay";
+import { createSolveJobTransport, nativeMechanicsReplayPair, REPLAY_COMMANDS } from "../../test/nativeMechanicsReplay";
 import { useModelledVisibility } from "../../test-support/modelledVisibility";
 import { REPORT_SOURCE_COMMANDS, reportSourceRegistration } from "../../test/reportSourceRegistration";
 import { REPORT_PACKAGE_DENIED_STATES } from "../../test/reportPackageDeniedStates";
@@ -56,7 +56,7 @@ const REQUEST = `${DIR}/coupled_friction.request.json`;
  * (`the_app_gate_render_request_renders_through_production_with_its_standing`). Both tests hold
  * its SHA-256, so each reads exactly the bytes the other makes or checks. */
 const APP_RENDER_REQUEST = `${DIR}/pressure_3_coupled_friction_sensitive.app_render_request.json`;
-const APP_RENDER_REQUEST_SHA256 = "217708dc55ad57f8c8a6ff241008ffdffa4a057fe980dadf8a7f5717e45ca27f";
+const APP_RENDER_REQUEST_SHA256 = "5660b40c0a232df4abf42d6d69d75781fd83da6e875c4f968e29859ead08d831";
 const WRITE_APP_RENDER_REQUEST = "OPENPIPESTRESS_WRITE_APP_RENDER_REQUEST";
 /** The render's clock, pinned so the request's generated_at is reproducible. */
 const PINNED_RENDER_TIME = new Date("2026-11-14T12:00:00.000Z");
@@ -213,6 +213,11 @@ describe("the rendered report of a solved exact-route result that is not numeric
     act(() => nativeMenuCommand("view.section.exports"));
     const exports = await screen.findByTestId("result-export-panel");
     expect(within(exports).getByTestId("result-export-empty")).toBeInTheDocument();
+    // The panel is given no result (it is not Current), and the session's result is not
+    // numerically eligible: the line states it held, not eligible.
+    expect(within(exports).getByTestId("result-export-empty")).toHaveAttribute("data-state", "held");
+    expect(within(exports).getByTestId("result-export-empty")).toHaveAttribute("data-held", "not_eligible");
+    expect(within(exports).getByTestId("result-export-empty").textContent).toBe("This result is not offered as a local result JSON: it has no numerical standing eligible for export. Results shows its standing.");
     expect(within(exports).queryByTestId("result-export-link")).toBeNull();
     act(() => nativeMenuCommand("view.section.solve"));
     expect(await screen.findByTestId("rule-check-run")).toBeDisabled();
@@ -545,5 +550,30 @@ describe.each(REPORT_PACKAGE_DENIED_STATES)("the report package's controls for %
     await waitFor(() => expect(within(screen.getByTestId("rendered-report-panel")).getByTestId("report-package-save-status"), why()).toHaveTextContent(message));
     expect(screen.queryByTestId("user-release-dialog")).toBeNull();
     expect(invokeMock.mock.calls.filter(([name]) => name === "save_report_package")).toHaveLength(0);
+  }, 120_000);
+});
+
+/** A solved result on the native smoke milestone's route (preview-physics-2) whose standing is not
+ * eligible: the committed preview pair, its one case marked sensitive by the solver's own quality
+ * fields (as `REPORT_PACKAGE_DENIED_STATES` makes it), solved through App. The milestone's own
+ * model is not solved here: the replay corpus holds no reply for its native verdict
+ * (NATIVE_REPLAY_REQUEST_UNRECORDED, read_preview_mechanics_job_verdict). The result JSON
+ * export's line says why nothing is offered, as the session knows it: held, not eligible. */
+describe("the result JSON export of a solved preview-physics-2 result that is not numerically eligible, through App's gate", () => {
+  it("states the solved result held, not eligible, and offers no link", async () => {
+    const { model, bytes } = nativeMechanicsReplayPair("sparse_interactive", { profile: "preview" });
+    const source = JSON.parse(bytes);
+    source.numerical_quality.status = "sensitive";
+    source.numerical_quality.cases[0].solve_quality = "sensitive";
+    const { why } = await mountApp(undefined, undefined, { model, raw: JSON.stringify(source) });
+    act(() => nativeMenuCommand("analyze.run"));
+    await waitFor(() => expect(screen.getByTestId("solve-progress-panel"), why()).toHaveAttribute("data-state", "completed"), { timeout: 60_000 });
+    act(() => nativeMenuCommand("view.section.exports"));
+    const exports = await screen.findByTestId("result-export-panel");
+    const line = () => within(exports).getByTestId("result-export-empty");
+    await waitFor(() => expect(line().getAttribute("data-state"), why()).toBe("held"), { timeout: 60_000 });
+    expect(line()).toHaveAttribute("data-held", "not_eligible");
+    expect(line().textContent).toBe("This result is not offered as a local result JSON: it has no numerical standing eligible for export. Results shows its standing.");
+    expect(within(exports).queryByTestId("result-export-link")).toBeNull();
   }, 120_000);
 });

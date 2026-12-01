@@ -27,7 +27,7 @@ function standing(l2: "checks_passed" | "sensitive", combinations: string[] = []
   const parsed = parseNumericalHealth({
     route: "generic",
     verdict_only: false,
-    cases: [["load:L-1", "checks_passed"], ["load:L-2", l2]].map(([caseId, state]) => ({ case_id: caseId, state, code: null, integrity_diagnostic_id: null, rcond: null, digits: null, conditioning_sensitive: false, causes: [] })),
+    cases: [["load:L-1", "checks_passed"], ["load:L-2", l2]].map(([caseId, state]) => ({ case_id: caseId, state, code: null, integrity_diagnostic_id: null, rcond: null, conditioning_sensitive: false, causes: [], record_eligible: state === "checks_passed" })),
     combinations: combinations.map((id) => ({ combination_id: id, state: "checks_passed", cases: ["load:L-1", "load:L-2"], withheld: false }))
   });
   return { eligible: true, health: numericalHealthView(parsed, { eligible: true, verdictHold: false }) };

@@ -65,14 +65,63 @@ A model solves on one of two routes:
 
 - **Projects.** Use File › New Blank Project (an empty model) or Open Model
   Document… to start. Save Local Project writes the project to the local
-  store (§3.2), and Open Local Project… reopens it; ⌘S is Save Local Project.
+  store (§3.2). Open Local Project… shows the Project page with your saved
+  projects, where a row opens its project, and Open Most Recent Local Project
+  opens the newest without asking which; ⌘S is Save Local Project.
   Save as New Local Project stores the model on screen as a local project of
-  its own; it does not start an empty model. Quitting (⌘Q) or closing the
+  its own; it does not start an empty model. Under an id already stored it
+  asks first. A save or a create that carries no run (neither a result nor
+  its record) keeps a stored run of the same model, and replaces one of
+  another model only when this session held it. Quitting (⌘Q) or closing the
   window while the model has unsaved edits (the toolbar shows "Edited") asks
-  first: Save Local Project and quit, discard the edits and quit, or Cancel.
+  first: Cancel, Save Local Project and quit, or Quit without saving (for an
+  open or a new project, Open or Create without saving). It also asks while
+  work is entered that is not yet in the model, and asks about every queued
+  change for as long as it is queued, whether or not a save has written it.
+  A change queued for review is kept by a save as a record you queue again
+  after reopening; without saving, it is kept only as far as an earlier save
+  wrote it. A record the reopen will refuse to queue again is named: the prompt
+  says why and what to do instead (a value only you enter, such as a
+  flexibility factor or a SIF, or a support's hanger selection, is entered
+  again; a generated self-weight refresh is regenerated from the model).
+  Run sheet rows that are drafted and not queued, a cell you are still
+  typing in, and an edit to an applied row are kept by no save; queue the
+  drafted rows first. The prompt says what each choice keeps, and follows
+  the work while it is open: work that arrives then is shown before a
+  choice is taken. The toolbar says in short whatever a quit would ask
+  about, for as long as it is so. Save as a new project keeps the queued
+  changes; a batch prepared on the old project's model (a generated plan)
+  is withdrawn, the copy prompt says so first and the save says so after.
+  The window switches to the copy only once the copy's save is confirmed.
+  When you chose Save Local Project before quitting, opening or creating,
+  and it became Save as a new project that withdrew such a batch, the copy
+  is saved and the quit, open or create does not go ahead.
+  Opening or creating another project asks the same. While a change is still
+  being added to the review queue or applied to the model (a proposal being
+  checked, rows being queued from the run sheet, a change being applied),
+  opening or creating another project does not start and says why, Quit asks
+  whether to keep waiting, and a save waits for a change being queued and writes it; a save pressed while a change is being applied writes nothing if that change landed meanwhile, and says to save again. A change you queue while a question is
+  open, or while a save, an open or a new project is running, waits; once
+  the question is answered or the operation has ended it is added or, where
+  it no longer applies, it is not, and Review changes says why. If the
+  question or operation was about to close or replace the working model, it
+  then does not, and says what became of your change. A change you queue
+  just after an opened document has appeared, while the open is finishing,
+  joins that document. If you close a form while the change you
+  pressed it to queue is still being checked, the change is either queued
+  or, where it is not, Review changes says why. If you enter work
+  while a save you chose is still running, or before an open or a new project
+  you chose has replaced the model on screen, nothing is closed or replaced:
+  the window keeps your work and says so. A value you have typed into a
+  form and not yet added to the review queue (in the Inspector, an Insert
+  form, a Loads editor or the support form) is not asked about yet: add it
+  before you quit or open another project. In the browser preview, projects
+  are saved in the page itself, so reloading the page asks first.
   While a dialog is open, ⌘Q and the close button do nothing; finish or
   cancel the dialog first. If a save is still running when you quit again,
-  you choose between waiting for it and quitting without saving. Quitting
+  you choose between waiting for it and quitting without saving; the
+  question closes when the save ends, and quitting again asks about what is
+  then at stake. Quitting
   from the Dock or at logout does not ask yet.
 - **Authoring.** Place nodes and pipes in the 3D viewport. Assign materials and
   sections, and add bends, expansion joints, supports, load cases and
@@ -336,10 +385,11 @@ In the desktop app the workflow is:
    has nodes. The display units can be switched.
    After Create, the new blank opens once it has been stored, usually at
    once. If you change the model on screen before then (an applied edit,
-   undo or redo), your change is kept and the blank is not opened. The status
-   line then shows `NEW-BLANK-SUPERSEDED` with the blank's name and id. The
-   blank is stored: open it from List Local Projects. Selecting or typing
-   into a form does not stop the blank from opening.
+   undo or redo) or enter work (a queued change, a run sheet value), your
+   change is kept and the blank is not opened. The status line then shows
+   `NEW-BLANK-SUPERSEDED` with the blank's name and id. The blank is stored:
+   open it from File › Open Local Project…. Selecting, or typing into a form
+   other than the run sheet, does not stop the blank from opening.
    New fields start in the project's units:
    - A load case's solve temperature starts in the temperature unit (a legacy
      `C` is shown as `degC`).
@@ -680,6 +730,62 @@ Use the status vocabulary exactly:
 | `USER_RULE_FAILED` | A user-defined rule pack produced at least one failing result. |
 | `HUMAN_REVIEW_REQUIRED` | Professional use still requires competent human review. |
 | `HUMAN_APPROVED_FOR_PROJECT` | Reserved for an external human acceptance record bound to the exact reviewed hashes and scope. It is not emitted by the solver or rule-pack evaluator. |
+
+**The two solver modes.** A solve runs in the sparse interactive mode or the dense scrutiny mode. The sparse mode is the default; the dense mode is its parity path, the same model solved a second way. The dense mode costs much more as the model grows: on the reference rack one pass of a nonlinear solve took about 0.6 s at 100 nodes, 6 s at 200 and 68 s at 400 in the dense mode, against about 0.02, 0.07 and 0.19 s in the sparse mode (measured on one machine under other load, in single runs; each right to within a factor of about two). A model with nonlinear supports takes several passes. One in which two or more nonlinear supports act at one node in one direction, and that has not settled by the twelfth pass, is walked, from a repeat or at the latest from the twelfth pass, for up to four passes per nonlinear support of the load case (every nonlinear support counts, whether or not it shares a direction) before it is refused, which at 400 nodes (40 nonlinear supports) comes to about 3 hours in the dense mode and about 30 s in the sparse mode. Each load case is solved, and walked, on its own. Another start, entered as a support's Initial state, may settle (the ordinary start is given below). For a model of a few hundred nodes, solve in the sparse mode. A running solve can be cancelled (Cancel preview). See [LIM-048](../RELEASE_LIMITATIONS_v1.0.md#lim-048--supports-that-share-a-degree-of-freedom-states-not-confirmed-shares-by-convention).
+
+**Nonlinear supports that share a direction.** Two or more nonlinear supports
+may act at one node in one direction, as a shoe with friction beside a guide, or
+the two gaps of a two-sided clearance. Each is solved and published on its own
+force: a sliding friction support carries its coefficient times its normal
+against its slip, the support that holds the pipe there carries the rest, and an
+open or released support carries zero. A sliding force is accepted as the law's
+within the larger of one part in a billion of the largest load, reaction or
+friction capacity in the case and one hundredth of the support's own capacity,
+whatever the model's conditioning: that allowance exists to refuse a grossly wrong
+force and is looser than the solve's own agreement, which on a well-conditioned
+model is about 1e-14 of the capacity and grows beside a stiff part: on the arrangements
+tried it reached about 1.6e-4 beside a fitting 5 mm long and about 2e-3 beside one
+2 mm long, the shortest the engine solved. On the pressure-free route a support
+whose own record also rigidly holds a direction that a spring or hanger acts on
+publishes its state and its movement but none of its loads, its reaction included,
+and a warning names it: read
+its load on the exact route, or enter that rigid restraint as a record of its
+own at the node. A solve is published only when it has
+ended in a state that each support's law accepts, with the forces at the node in
+balance with the pipe and any spring there; the supports that share the direction
+are checked against their law once more before anything is published, on both
+routes. A case that does not end so is refused. From
+the ordinary start (a gap open, a one-way or lift-off support bearing, a
+friction support sticking), the arrangements the product is tested on solve:
+lines of two to six guides with or without friction, a rest with a hold-down, a
+line stop among guides, and shoes on rests. Another arrangement or another start
+may not end; it is then refused, with `NONLINEAR_SUPPORT_NONCONVERGENCE`, and is
+never published wrong. Try another start; where the pipe may rest exactly at a stop or at the edge of a shoe's
+grip, change the load or the support's gap by a small amount and solve again. On one arrangement a gap entered closed beside a shoe entered
+sliding was refused at every load up to 2,750 N short of the stop, where the ordinary
+start settled: enter the ordinary start. Where the pipe comes to rest exactly at a stop, every start
+may be refused this way. On the one example tried (a 1 m cantilever with a spring,
+a 1 mm gap and a friction shoe at its tip), the refusals fell at the exact load and
+at loads up to five units above it in its last digit, varying with route and mode,
+and the loads one unit below it and two, six and seven units above it settled on
+both routes and in both modes. Beside a stiff part, where a friction support's normal
+is derived from another support, the window is wider: on the one stiff arrangement
+tried (a shoe whose normal comes from a rest, beside a 5 mm fitting, with a 50 mm
+gap), isolated loads up to about 1.6 N past the load at which the pipe just reaches
+the stop, about one six-thousandth of the shoe's capacity, were refused this way from
+every start on both routes in the sparse mode, and up to about 1.1 N in the dense
+mode; the loads between them and every load tried more than 2 N past settled.
+Where supports hold the pipe together at one position (a
+stop of zero clearance beside friction, or two friction supports both holding),
+statics does not decide how they share the load: the solve says so in the
+warning `NONLINEAR_SUPPORT_SHARES_NOT_DETERMINED`, which gives the ranges of the
+first three holders, says how many it does not list, and states the convention
+used for the published rows; each holder's own range is on its reaction row. On
+a result with combinations the product's readers do not yet check that warning,
+so the Diagnostics panel and the report quote it under the label "Supplied
+diagnostic text, unverified (not a combination certificate statement)". At such a node the loads are the solve's own
+and the product has not confirmed the support states there, so the case's
+numerical standing is short of checks passed.
 
 Solver diagnostics should distinguish singular or invalid topology/restraints,
 numeric invalidity, conditioning, nonconvergence, unsupported solver settings,

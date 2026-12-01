@@ -181,6 +181,14 @@ const KERNEL: &[Source] = &[
         name: "FK/restraint_basis.rs",
         text: include_str!("../../solver/frame_kernel/src/restraint_basis.rs"),
     },
+    // DEL-04-04: the group law of the supports that share a DOF, a module of
+    // `nonlinear_integration`; its sums are over a group's members at one DOF and
+    // its case force scale reads the case's nodal loads; appended so the indices
+    // above are unchanged.
+    Source {
+        name: "nonlinear_integration/shared_dof.rs",
+        text: include_str!("../../solver/nonlinear_integration/src/shared_dof.rs"),
+    },
 ];
 
 const RECOVERY: &[Source] = &[
@@ -227,7 +235,6 @@ const ALLOW_FORCE_MUTATION: &[(&str, &str, &str, &str)] = &[
     ("FK/lib.rs", "solve_dense", "rhs", "generic linear-algebra kernel (limit 1)"),
     ("FK/lib.rs", "solve_dense", "sum", "generic linear-algebra kernel (limit 1): back substitution"),
     ("FK/structural.rs", "finish_checked_factor", "y", "refinement update of the solution, bound from the prepared right-hand side (not a load sum)"),
-    ("nonlinear_integration/lib.rs", "solve_iteration_with_sliding_friction_evidence", "unit_force", "T5's: unit-force influence solves (R3-N1)"),
     ("nonlinear_integration/lib.rs", "add_applied_forces", "force", "T5's: E14 in-loop sliding-friction forces (S11 section 10 item 1)"),
 ];
 
@@ -462,8 +469,8 @@ const FORCE_FUNCTIONS: &[(&str, &str, &str)] = &[
     ),
     (
         "nonlinear_integration/lib.rs",
-        "solve_iteration_with_sliding_friction_evidence",
-        "T5's: E14 and the influence solves",
+        "solve_iteration_with_sliding_friction_grouped",
+        "T5's: E14 and the influence solves; moved from solve_iteration_with_sliding_friction_evidence, which now delegates here (DEL-04-04 groups)",
     ),
     (
         "nonlinear_integration/lib.rs",
@@ -750,11 +757,31 @@ const FORCE_FUNCTIONS: &[(&str, &str, &str)] = &[
         "straight_stress_spans",
         "K-D5 §3.2: certified stress controls from the member's re-formed primitives; read-only",
     ),
+    // Seen through the `force.iter()` token (a force read through a bare
+    // parameter named `force`), added with DEL-04-04's case force scale; the two
+    // older functions were there before the token and are listed elsewhere too
+    // (rule 3's `adjusted` site; the S11-K table's observation lane).
+    (
+        "FK/structural/sparse.rs",
+        "reduce_sparse_system_with_prescribed_displacements_binary64",
+        "RT-A3 P: the option (c) binary64 pattern reduction reads the force's length and finiteness before reducing it (rule 3's `adjusted` site)",
+    ),
+    (
+        "nonlinear_integration/lib.rs",
+        "max_abs_entry_residual",
+        "read-only: the DEC-050/053 sparse parity observation's residual |K*u - f| (section 4.3 limit 2); forms no load",
+    ),
+    (
+        "nonlinear_integration/shared_dof.rs",
+        "case_force_scale",
+        "read-only (DEL-04-04, Convergence): the largest translational nodal load magnitude, one input of the case's force scale; forms no load",
+    ),
 ];
 const FORCE_TOKENS: &[&str] = &[
     ".force[",
     ".force.",
     "force.values()",
+    "force.iter()",
     "accumulate_dof(",
     "terms_for(",
     "force_terms",

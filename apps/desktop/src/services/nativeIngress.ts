@@ -123,6 +123,9 @@ export class IngressRequestRetiredError extends Error {
   }
 }
 
+/** What a caller may pass `invokeWithIngress` besides its arguments; never sent. */
+export type IngressOptions = { stillCurrent?: () => boolean };
+
 /** Invokes a raw-body command with the UTF-8 JSON of `args`. A typed native
  * rejection becomes a `ResourceUnavailableError` (or an `INVALID_REQUEST`
  * error); a plain string rejection is the command's own failure and passes

@@ -1531,7 +1531,15 @@ export type LocalProjectEnvelope = {
   /** Set at open when the stored run (result and analysis-run record) was
    * withheld for its size (RT-U4); `mechanics_result` and `analysis_run` are then null. */
   stored_result_withheld?: StoredResultWithheld | null;
+  /** A save's or a create's reply on the desktop: the name of the run the store holds for the project
+   * after the write, from the stored texts; absent when it holds none. */
+  stored_run_name?: StoredRunName;
 };
+
+/** A project's stored run by name (DEL-02-05 REQ-028): the SHA-256 (lowercase hex) of its stored result
+ * text and of its stored record text, as a restore reports its source. A save of another model with no
+ * result replaces a stored run only when its request names it. */
+export type StoredRunName = { result_sha256: string; record_sha256: string };
 
 /** A project's stored run withheld at open because a stored column exceeds the
  * desktop's display limit, judged by its stored byte length; the stored run is unchanged. */
