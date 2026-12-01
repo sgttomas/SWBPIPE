@@ -17,6 +17,7 @@ import type { ViewportViewCommand } from "./features/viewport/viewportSelection"
 import {
   act,
   cleanup,
+  configure,
   fireEvent,
   render,
   screen,
@@ -24,6 +25,14 @@ import {
   within,
 } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+
+// This file's asynchronous wait: much of what these tests wait for follows a host round trip and a render (a native
+// open, with the rebuild of the stored run's historical context, above all; a save's reply), about 0.3 s here and
+// over 1 s on a loaded hosted runner (run 46733535697). 5 s, as the guard family's (test-support/workLossHost.ts,
+// PR 644); a wait only ends sooner when its condition holds, no test here relies on a wait running out, and every
+// test's own timeout (30 s from vite.config.ts, or longer) stays well past it, so a wait that fails still reports
+// as itself. Testing Library's configuration is per test file, so this reaches only this file.
+configure({ asyncUtilTimeout: 5_000 });
 
 const invokeMock = vi.hoisted(() => vi.fn());
 vi.mock("@tauri-apps/api/core", async () => ({ invoke: (await import("./test/nativeIngress")).ingressDecodingInvoke(invokeMock) }));
@@ -12909,10 +12918,6 @@ describe("primitive case selection display", () => {
 });
 
 describe("historical lifecycle history transitions", () => {
-  // The waits for historical-run-context straight after a native open here follow a host round trip, the rebuild of
-  // the stored run's historical context and a render: about 0.3 s on a quiet machine, over 1 s on a loaded hosted
-  // runner. They take 5 s, as the guard family's waits that follow a host round trip do (test-support/workLossHost.ts,
-  // PR 644); a wait ends as soon as its element appears, so no test's meaning changes.
   it("never sends a pending private report preparation to the renderer after a project reopen (W-3)", async () => {
     const { model, replay } = await installPreviewReplay();
     const replacement = inventedOpenEnvelope(model);
@@ -13158,7 +13163,7 @@ describe("historical lifecycle history transitions", () => {
     await screen.findByTestId("desktop-preview-shell");
     (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__ = {};
     act(() => nativeMenuCommand("file.open-local"));
-    await screen.findByTestId("historical-run-context", {}, { timeout: 5_000 });
+    await screen.findByTestId("historical-run-context");
     delete (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__;
     let savedRequest: Record<string, unknown> | undefined;
     invokeMock.mockImplementation((command: string, args: { request: Record<string, unknown> }) => {
@@ -13246,7 +13251,7 @@ describe("historical lifecycle history transitions", () => {
     await screen.findByTestId("desktop-preview-shell");
     (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__ = {};
     act(() => nativeMenuCommand("file.open-local"));
-    await screen.findByTestId("historical-run-context", {}, { timeout: 5_000 });
+    await screen.findByTestId("historical-run-context");
     act(() => nativeMenuCommand("file.save-local"));
     await waitFor(() => expect(invokeMock).toHaveBeenCalledWith("save_local_project", expect.any(Object)));
     // The fresh solve stays on the matching native unit replay.
@@ -13277,7 +13282,7 @@ describe("historical lifecycle history transitions", () => {
     await screen.findByTestId("desktop-preview-shell");
     (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__ = {};
     act(() => nativeMenuCommand("file.open-local"));
-    await screen.findByTestId("historical-run-context", {}, { timeout: 5_000 });
+    await screen.findByTestId("historical-run-context");
     await waitFor(() => expect(screen.getByTestId("project-save")).toBeEnabled());
     act(() => nativeMenuCommand("file.save-local"));
     await waitFor(() => expect(screen.getByTestId("local-project-message")).toHaveTextContent("PROJECT-PERSISTENCE-RESPONSE-INTEGRITY"));
