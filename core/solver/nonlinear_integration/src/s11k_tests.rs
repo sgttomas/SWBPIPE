@@ -1596,14 +1596,15 @@ fn kd5_derived_force(
 /// unit solve's source reaction and the derived force have the same bits on
 /// both paths in all four combinations; its displacement bits match in the
 /// dense comparisons and differ in the sparse ones only because the checked
-/// solve below runs in DenseScrutiny.) The unit solve is held by the source
-/// scans instead, which are lexical, over the present non-test modules of
-/// this crate and of product_physics, for the named entry points:
+/// solve below runs in DenseScrutiny.) The unit solve is held by source
+/// scans instead, which are lexical and name their entry points:
 /// `kd5_nonlinear_sources_name_no_formation_check_entry_point` (the
-/// formation-checked entry and its plumbing),
+/// formation-checked entry and its plumbing) and
 /// `k2b_force_scaled_entries_are_reached_by_neither_the_loop_nor_the_product`
-/// and `structural_adapter::skew_tests::the_loop_never_carries_a_basis` (its
-/// two sibling entries).
+/// (the force-scaled sibling), each over the present non-test modules of this
+/// crate and of product_physics; and
+/// `structural_adapter::skew_tests::the_loop_never_carries_a_basis` (the skew
+/// sibling), a substring check of `lib.rs` and `confirmation.rs` only.
 #[test]
 fn kd5_nonlinear_loop_derived_friction_solves_reach_no_formation_check() {
     const TANGENT: usize = 6;
