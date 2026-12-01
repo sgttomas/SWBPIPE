@@ -1705,6 +1705,25 @@ export function useWorkspaceSession() {
     return generation !== null && solveRunGate.current.isCurrent(generation);
   }
 
+  /** The store's stored-run refusals (DEL-02-05 REQ-028), read at the start of the error's text as the Replace
+   * prompt's routing reads the store's codes. Each is returned by the command from inside its write transaction,
+   * after the base check passed under the store's write lock, and the transaction is rolled back: nothing was
+   * written and the base the write carried is still the stored revision. */
+  const storedRunRefusal = (error: unknown) => /^(?:Error: )?(STORED-RUN-NOT-REPLACED|STORED-RUN-NOT-HELD|STORED-RESULT-TOO-LARGE): /.test(String(error));
+
+  /** Puts back the base that a write retired where the write is known to have written nothing: it was never
+   * sent (`sent` 0), or its first dispatch, which carried that base, came back as one of the store's stored-run
+   * refusals with no reply read. Only that value, for that project, while the project session is the same and no
+   * base was recorded since. A confirmed Replace carries no base and gets none back; an unverified or unreadable
+   * reply, or any other error, leaves the base retired, so the next save asks. */
+  function putBackRetiredBase(projectId: string, base: string | null, generation: number, sent: number, error: unknown | null) {
+    const unsent = sent === 0;
+    const refusedFirst = sent === 1 && error !== null && storedRunRefusal(error);
+    if (base === null || !(unsent || refusedFirst)) return;
+    if (storedBaseRef.current !== null || generation !== projectSessionGenerationRef.current || currentModel.current?.project.id !== projectId) return;
+    storedBaseRef.current = { projectId, value: base };
+  }
+
   /** C1 slice 5: the native persistence request of a native result and its native record (the job,
    * the inputs the record was built with, the previewed record), or null for any other pair. */
   function nativePersistenceRequestFor(target: SessionResult | null, run: SessionAnalysisRun | null): NativePersistenceRequest | null {
@@ -4015,6 +4034,10 @@ export function useWorkspaceSession() {
     const retainedRun = dropRun ? null : retainedReferencePersistence(requestModel);
     const requestHistoricalRun = dropRun ? null : historicalRun?.designation === "historical_saved_run" ? historicalRun : retainedRun?.history ?? null;
     let pendingObservation: { envelope: LocalProjectEnvelope; ordinal: number } | null = null;
+    // DEL-02-05 REQ-028: the base this write retired where it is dispatched, and how many of its writes were sent,
+    // so that a write known to have written nothing puts that base back (putBackRetiredBase).
+    let retiredBase: string | null = null;
+    let writesSent = 0;
     // Before the write, as a save (saveProject): a selection made while it is prepared does not stop it; a
     // changed model or project session does, and says so.
     const preparedCurrent = () => request === projectRequest.current && sameProjectSession() &&
@@ -4074,8 +4097,8 @@ export function useWorkspaceSession() {
       // Passed only when named, so every other call is as before.
       const namedArgument = heldRun ? [heldRun] as const : [] as const;
       // Repair b, as saveProject: a create over the open stored project retires its base where it is dispatched.
-      retireStoredBase(copy ? null : requestModel.project.id);
-      const written = await writeWithReplaceConfirmation("create", requestModel, (confirmedRevision) => restored
+      retiredBase = retireStoredBase(copy ? null : requestModel.project.id);
+      const written = await writeWithReplaceConfirmation("create", requestModel, (confirmedRevision) => (writesSent += 1, restored
         ? saveRestoredLocalProject(restored, restoredEnvelopeBasis(requestHistoricalRun!), {
           mode: "create", model: requestModel, editorIntents: combinedContext, proposal, selectedReviewTarget,
           modelHash: snapshotModelHash, confirmedRevision, expectedBase: null, ...named
@@ -4096,8 +4119,9 @@ export function useWorkspaceSession() {
           envelopeHash,
           confirmedRevision,
           ...namedArgument
-        ));
+        )));
       if (written.outcome === "solve-running") {
+        putBackRetiredBase(requestModel.project.id, retiredBase, generation, writesSent, null);
         setProjectMessage(PROJECT_SAVE_SOLVE_RUNNING);
         setProjectOperation(copy ? "create_as_new_failed" : "create_failed");
         return;
@@ -4279,6 +4303,7 @@ export function useWorkspaceSession() {
         setProjectOperation(copy ? "create_as_new_not_adopted" : "create_reply_unverified");
         return;
       }
+      putBackRetiredBase(requestModel.project.id, retiredBase, generation, writesSent, error);
       if (!mayReport()) return;
       setProjectMessage(`Create failed: ${nativeFailureText(error)}`);
       setProjectOperation("create_failed");
@@ -5218,6 +5243,10 @@ export function useWorkspaceSession() {
     const retainedRun = dropRun ? null : retainedReferencePersistence(requestModel);
     const requestHistoricalRun = dropRun ? null : historicalRun?.designation === "historical_saved_run" ? historicalRun : retainedRun?.history ?? null;
     let pendingObservation: { envelope: LocalProjectEnvelope; ordinal: number } | null = null;
+    // DEL-02-05 REQ-028: the base this write retired where it is dispatched, and how many of its writes were sent,
+    // so that a write known to have written nothing puts that base back (putBackRetiredBase).
+    let retiredBase: string | null = null;
+    let writesSent = 0;
     // Before the write, the save the person chose goes ahead while it would still write the working model of
     // this project session: a selection made while it is prepared (the model's hash takes a moment on a large
     // model) does not stop it. A changed model or project session does, and says so; a save is never dropped
@@ -5300,7 +5329,8 @@ export function useWorkspaceSession() {
       const named = heldRun ? { heldRun } : {};
       // Passed only when named, so every other call is as before.
       const namedArgument = heldRun ? [heldRun] as const : [] as const;
-      const written = await writeWithReplaceConfirmation("save", requestModel, (confirmedRevision) => restored
+      retiredBase = expectedBase;
+      const written = await writeWithReplaceConfirmation("save", requestModel, (confirmedRevision) => (writesSent += 1, restored
         ? saveRestoredLocalProject(restored, restoredEnvelopeBasis(requestHistoricalRun!), {
           mode: "save", model: requestModel, editorIntents: combinedContext, proposal, selectedReviewTarget,
           modelHash: snapshotModelHash, confirmedRevision, expectedBase, ...keepFor(confirmedRevision), ...named
@@ -5330,8 +5360,9 @@ export function useWorkspaceSession() {
           // the save asks.
           expectedBase,
           ...namedArgument
-        ));
+        )));
       if (written.outcome === "solve-running") {
+        putBackRetiredBase(requestModel.project.id, retiredBase, generation, writesSent, null);
         setProjectMessage(PROJECT_SAVE_SOLVE_RUNNING);
         setProjectOperation(copy ? "save_as_new_failed" : "save_failed");
         return;
@@ -5582,6 +5613,7 @@ export function useWorkspaceSession() {
         setProjectOperation("save_reply_unverified");
         return;
       }
+      putBackRetiredBase(requestModel.project.id, retiredBase, generation, writesSent, error);
       if (!mayReport()) return;
       setProjectMessage(`Save failed: ${nativeFailureText(error)}`);
       setProjectOperation("save_failed");
