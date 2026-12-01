@@ -1,0 +1,109 @@
+/** DEL-02-05 REQ-028, the window's half: a project save or create while a solve runs would store no result
+ * (the solve's start cleared it), so it is refused before anything is sent, in every mode: Save Local Project
+ * (the menu and the shortcut), Save as New Local Project, the copy chosen at the Replace prompt, and the
+ * unsaved-changes prompt's Save first, whose command then does not go ahead. "A solve runs" is read from the
+ * solve gate at the call: the bundled reference's load holds the gate too, and a save then is not refused by
+ * this check. Through the actual workspace session (`test/storedRunGuardSession.tsx`); NOT a native UI
+ * witness. All data are invented. */
+import { act, cleanup, waitFor } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+const invokeMock = vi.hoisted(() => vi.fn());
+const reference = vi.hoisted(() => ({ hold: null as Promise<void> | null, arrived: null as (() => void) | null }));
+vi.mock("@tauri-apps/api/core", async () => ({ invoke: (await import("../../test/nativeIngress")).ingressDecodingInvoke(invokeMock, { nativeReopen: "actual" }) }));
+vi.mock("../../services/previewService", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../services/previewService")>();
+  return {
+    ...actual,
+    loadBundledMechanicsReference: async (...args: Parameters<typeof actual.loadBundledMechanicsReference>) => {
+      reference.arrived?.();
+      if (reference.hold) await reference.hold;
+      return actual.loadBundledMechanicsReference(...args);
+    }
+  };
+});
+import { resetSessionResultCustodyForTests } from "../../services/previewService";
+import { NATIVE_OPEN_PROJECT_COMMAND } from "../../services/nativeReopen";
+import { PROJECT_SAVE_SOLVE_RUNNING, storedRunGuardSession } from "../../test/storedRunGuardSession";
+
+type Json = any; // eslint-disable-line @typescript-eslint/no-explicit-any
+
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+  invokeMock.mockReset();
+  resetSessionResultCustodyForTests();
+  window.localStorage.clear();
+  reference.hold = null;
+  reference.arrived = null;
+  delete (window as Json).__TAURI_INTERNALS__;
+});
+
+describe("a project save or create while a solve runs is refused before anything is sent", () => {
+  it("Save Local Project and Save as New Local Project; once the solve has finished, the save carries its result", async () => {
+    const h = await storedRunGuardSession(invokeMock);
+    await h.solve();
+    await h.save();
+    expect(h.writes.map((write) => write.command)).toEqual(["native:save"]);
+    const { release, done } = await h.startHeldSolve();
+    await h.save();
+    expect(h.state().project.projectMessage).toBe(PROJECT_SAVE_SOLVE_RUNNING);
+    expect(h.state().project.projectOperation).toBe("save_failed");
+    await h.create();
+    expect(h.state().project.projectMessage).toBe(PROJECT_SAVE_SOLVE_RUNNING);
+    expect(h.state().project.projectOperation).toBe("create_failed");
+    expect(h.writes).toHaveLength(1);
+    await act(async () => { release(); await done; });
+    await waitFor(() => expect(h.state().results.running).toBe(false));
+    await h.save();
+    expect(h.writes.map((write) => [write.command, write.result])).toEqual([["native:save", true], ["native:save", true]]);
+  }, 90_000);
+
+  it("the copy chosen at the Replace prompt (\"Save as a new project\")", async () => {
+    const h = await storedRunGuardSession(invokeMock);
+    const id = h.model.project.id;
+    h.store.find = (projectId) => projectId === id
+      ? { project_id: id, project_name: "Invented stored", storage_mode: "sqlite_local", created_at_unix: 1, updated_at_unix: 2, revision: "invented-revision" } : null;
+    h.store.refuse = (write) => write.projectId === id && write.confirmed === null ? `PROJECT-ID-EXISTS: project \`${id}\` is already stored; replacing it needs the user's confirmation.` : null;
+    let saving!: Promise<void>;
+    act(() => { saving = h.state().project.handleSaveProject(); });
+    await waitFor(() => expect(h.state().project.replaceProjectPrompt).not.toBeNull());
+    const { release, done } = await h.startHeldSolve();
+    await act(async () => { h.state().project.replaceProjectPrompt!.choose("save-as-new"); await saving; });
+    expect(h.state().project.projectMessage).toBe(PROJECT_SAVE_SOLVE_RUNNING);
+    expect(h.state().project.projectOperation).toBe("save_as_new_failed");
+    expect(h.writes.map((write) => write.projectId)).toEqual([id]);
+    expect(h.state().model.model!.project.id).toBe(id);
+    await act(async () => { release(); await done; });
+  }, 90_000);
+
+  it("the unsaved-changes prompt's Save first: refused, and the open it was for does not go ahead", async () => {
+    const h = await storedRunGuardSession(invokeMock);
+    await h.solve();
+    await h.save();
+    await h.edit();
+    const { release, done } = await h.startHeldSolve();
+    let opening!: Promise<void>;
+    act(() => { opening = h.state().project.handleOpenProject("project:invented-other"); });
+    await waitFor(() => expect(h.state().project.unsavedChangesPrompt).not.toBeNull());
+    await act(async () => { h.state().project.unsavedChangesPrompt!.choose("save"); await opening; });
+    expect(h.writes).toHaveLength(1);
+    expect(invokeMock.mock.calls.filter(([command]) => command === NATIVE_OPEN_PROJECT_COMMAND)).toHaveLength(0);
+    expect(h.state().model.model!.project.id).toBe(h.model.project.id);
+    expect(h.state().project.projectMessage).toMatch(/^Not opened: the local project was not saved/);
+    await act(async () => { release(); await done; });
+  }, 90_000);
+
+  it("is not the check that answers a save while the bundled reference loads (no solve runs then)", async () => {
+    const h = await storedRunGuardSession(invokeMock);
+    let releaseReference!: () => void;
+    reference.hold = new Promise<void>((resolve) => { releaseReference = resolve; });
+    const arrived = new Promise<void>((resolve) => { reference.arrived = resolve; });
+    let inspecting!: Promise<void>;
+    act(() => { inspecting = h.state().results.handleInspectBundledReference(); });
+    await arrived;
+    await h.save();
+    expect(h.state().project.projectMessage).not.toBe(PROJECT_SAVE_SOLVE_RUNNING);
+    expect(h.writes).toHaveLength(1);
+    await act(async () => { releaseReference(); await inspecting; });
+  }, 90_000);
+});

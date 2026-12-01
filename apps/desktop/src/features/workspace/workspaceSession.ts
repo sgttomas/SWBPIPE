@@ -334,6 +334,9 @@ async function libraryReferenceWarnings(model: PreviewModel): Promise<string> {
   }
 }
 
+/** DEL-02-05 REQ-028: a project save or create while a solve runs is refused before anything is sent. */
+const PROJECT_SAVE_SOLVE_RUNNING = "Not saved: a solve was running. Save the project when it has finished.";
+
 // Diagnostics generations must not repeat across real same-page App remounts.
 let nextUiModelPublicationGeneration = 0;
 
@@ -1074,6 +1077,9 @@ export function useWorkspaceSession() {
    * run. A write sends it only for its own project id and only when the model changed since: a save of
    * the same model with no result is refused by the store whatever it names. */
   const heldStoredRun = useRef<{ projectId: string; name: StoredRunName; revision: number } | null>(null);
+  /** The run generation of the solve the session started (the person's Run or the agent's solve); a
+   * solve runs while the solve gate still holds it ([`solveIsRunning`]). */
+  const solveRunGeneration = useRef<number | null>(null);
   /** Issue 519: the open project's stored review proposal that was not admitted, for the project and
    * session generation it was opened in. Only its notice (identifier and member names) is held, never
    * the stored value, and the ref is private to the session: no view, report, export or agent read
@@ -1691,6 +1697,14 @@ export function useWorkspaceSession() {
     }
   }
 
+  /** Whether a solve this session started still runs, read from the solve gate at the call (never from a
+   * render): its generation is the one the gate holds. A reference inspection's load holds the gate with
+   * a generation of its own and is not a solve. */
+  function solveIsRunning(): boolean {
+    const generation = solveRunGeneration.current;
+    return generation !== null && solveRunGate.current.isCurrent(generation);
+  }
+
   /** C1 slice 5: the native persistence request of a native result and its native record (the job,
    * the inputs the record was built with, the previewed record), or null for any other pair. */
   function nativePersistenceRequestFor(target: SessionResult | null, run: SessionAnalysisRun | null): NativePersistenceRequest | null {
@@ -1917,6 +1931,7 @@ export function useWorkspaceSession() {
     solveGateListener.current = null;
     const runGeneration = solveRunGate.current.tryStart();
     if (runGeneration === null) return { kind: "not_started", message: "Another solve is running; nothing was started." };
+    solveRunGeneration.current = runGeneration;
     const gate = solveGateAllows(runGeneration);
     const gateOutcome = gate instanceof Promise ? await gate : gate;
     reportGate?.(gateOutcome);
@@ -3951,6 +3966,13 @@ export function useWorkspaceSession() {
    * identity is not written under the new one. */
   async function createProject(copy: CopyRequest | null, heldOwner: symbol | null = null) {
     if (!currentModel.current) return;
+    // A project write while a solve runs would store no result (the solve's start cleared it): refused
+    // before anything is sent, in every mode.
+    if (solveIsRunning()) {
+      setProjectMessage(PROJECT_SAVE_SOLVE_RUNNING);
+      setProjectOperation(copy ? "create_as_new_failed" : "create_failed");
+      return;
+    }
     const owner = heldOwner ?? acquireProjectOperation("create");
     if (!owner) return;
     // Issue 519: the status line's publications when this write began, so that a late outcome never
@@ -5141,6 +5163,12 @@ export function useWorkspaceSession() {
    * storage conflict, under the operation the conflicting save already owns (`heldOwner`, C2). */
   async function saveProject(copy: CopyRequest | null, heldOwner: symbol | null = null) {
     if (!currentModel.current) return;
+    // As createProject: refused before anything is sent while a solve runs, in every mode.
+    if (solveIsRunning()) {
+      setProjectMessage(PROJECT_SAVE_SOLVE_RUNNING);
+      setProjectOperation(copy ? "save_as_new_failed" : "save_failed");
+      return;
+    }
     const owner = heldOwner ?? acquireProjectOperation("save");
     if (!owner) return;
     // Issue 519: the status line's publications when this write began, so that a late outcome never
