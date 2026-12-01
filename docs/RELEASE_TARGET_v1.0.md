@@ -364,10 +364,12 @@ alone justify relaxing it.
     that run are met. A run without a counterpart, such as an NRL mode-sum run
     or the member of an alternative pair that was not analysed, or one whose
     conditions are not met, is named with its reason and is not counted as
-    screened. Dynamics runs with a counterpart are captured as references and
-    are screened when modal and response-spectrum analysis are taken up after
-    v1.0. Unmatched results stay in the full record, which the owner has
-    reviewed.
+    screened. So is a declared run that has no bound print: it is named with
+    its reason in the full record and is not counted as screened. A dynamics
+    run with a counterpart that was captured is kept as a reference and is
+    screened when modal and response-spectrum analysis are taken up after
+    v1.0; one that was not captured is named with its reason. Unmatched
+    results stay in the full record, which the owner has reviewed.
 
     *Owning deliverables:* DEL-17-05.
 12. **Reproduction.** A fresh reproduction bundle exists at the release
