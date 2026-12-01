@@ -1083,3 +1083,49 @@ fn a_restored_run_with_one_column_null_round_trips_its_name() {
     }
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+/// A restored run with one member `null`, re-saved by Replace over a complete
+/// run another writer stored since: the re-save would put `null` where the
+/// store holds a result (or a record), so the stored-run rule judges it like
+/// any save. Of the same model it is refused (STORED-RUN-NOT-REPLACED), of an
+/// edited model that names no run likewise (STORED-RUN-NOT-HELD), the store's
+/// file unchanged; re-saved over its own row (a stored `null` replaced by
+/// `null`) it is written.
+#[test]
+fn a_partial_restored_run_never_puts_null_over_another_writers_run() {
+    let host = ScriptedHost::normal();
+    let (registry, gate) = gated(&host);
+    let dir = scratch("partial-resave");
+    let case = persistence_cases().into_iter().next().unwrap();
+    for column in ["mechanics_result_json", "analysis_run_json"] {
+        let path = dir.join(format!("{column}.sqlite"));
+        let job = held(&registry, &gate, &case.text, &case.intake, &case.mode, ResultCustody::Native);
+        native_save(&registry, &path, &case.save_args(&job, "create", Value::Null, Value::Null), &unlimited()).unwrap();
+        registry.dispose_all_results();
+        Connection::open(&path).unwrap().execute(&format!("UPDATE local_projects SET {column} = 'null'"), []).unwrap();
+        let opened = native_open(&registry, &path, Some(case.project_id())).unwrap();
+        assert_eq!(opened["stored_run"]["state"], "restored", "{column} null");
+        // Over its own row: the stored `null` is replaced by `null`, the other member by its own text.
+        let own = dir.join(format!("{column}-own.sqlite"));
+        std::fs::copy(&path, &own).unwrap();
+        native_resave(&registry, &own, &in_place(&opened), &unlimited()).unwrap_or_else(|error| panic!("{column} null over its own row: {error}"));
+        // Another writer stores a complete run for the project.
+        {
+            let (mut connection, _) = crate::open_project_store(&path).unwrap();
+            crate::upsert_project(&mut connection, case.project_id(), "Another writer", &opened["model"], &json!([]), &Value::Null, &Value::Null,
+                &json!({"run_id": "run:another-writer"}), &json!({"analysis_run": {"run_id": "run:another-writer"}}), &opened["model_hash"], &json!({"value": "sha256:another-writer"})).unwrap();
+        }
+        let before = file_digest(&path);
+        let confirmed = json!(revision(&path, case.project_id()));
+        let refused = native_resave(&registry, &path, &resave_args(&opened, &opened_fields(&opened), "save", Value::Null, confirmed.clone()), &unlimited()).unwrap_err();
+        assert!(refused.starts_with("STORED-RUN-NOT-REPLACED: Not saved."), "{column} null, same model: {refused}");
+        let mut edited = opened_fields(&opened);
+        edited["model"]["project"]["name"] = json!("Invented, edited");
+        let refused = native_resave(&registry, &path, &resave_args(&opened, &edited, "save", Value::Null, confirmed), &unlimited()).unwrap_err();
+        assert!(refused.starts_with("STORED-RUN-NOT-HELD: Not saved."), "{column} null, edited model: {refused}");
+        assert_eq!(file_digest(&path), before, "{column} null: the other writer's run is kept");
+        assert_eq!(stored_texts(&path, case.project_id()), (r#"{"run_id":"run:another-writer"}"#.to_string(), r#"{"analysis_run":{"run_id":"run:another-writer"}}"#.to_string()));
+        registry.dispose_all_results();
+    }
+    std::fs::remove_dir_all(&dir).unwrap();
+}

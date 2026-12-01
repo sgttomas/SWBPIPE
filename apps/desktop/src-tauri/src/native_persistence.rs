@@ -1059,6 +1059,14 @@ impl SaveRun<'_, '_> {
         }
     }
 
+    /// Whether the record written is other than JSON `null` (a fresh solve's always is).
+    fn carries_record(&self) -> bool {
+        match self {
+            SaveRun::Fresh(_) => true,
+            SaveRun::Stored { record, .. } => !record.is_null(),
+        }
+    }
+
     /// The result's stored text's exact length (nothing allocated).
     fn result_length(&self) -> u64 {
         let mut count = Count::default();
@@ -1232,9 +1240,9 @@ fn project_lengths(
 /// Save Project's steps inside its transaction while the record is alive:
 /// the exact lengths with the result against the connection's limit, else
 /// without it (the model-only save, or [`PROJECT_SAVE_TOO_LARGE`] with nothing
-/// written); the stored-run rule for a model-only save (`stored_run_guard`,
-/// with the run the request names, `held_run`); the envelope hash over what
-/// will be stored; the result's and record's texts.
+/// written); the stored-run rule for every save, with the run as it will be
+/// written (`stored_run_guard`, with the run the request names, `held_run`);
+/// the envelope hash over what will be stored; the result's and record's texts.
 ///
 /// `basis` (a restored saved run's re-save, `stored_save`): the envelope
 /// basis the session holds, established by the host. When the payload hash of
@@ -1304,12 +1312,12 @@ pub(crate) fn stage_save(
             over.bytes
         ));
     }
-    if !saved {
-        // The model-only save writes no result: the stored-run rule as for any save
-        // with none, whether or not the Replace was confirmed.
-        crate::stored_run_guard::refuse_dropping_stored_run(transaction, fields.project_id, &Value::Null, &Value::Null, crate::stored_run_guard::RequestModel::Value(fields.model),
-            held_run, limits.withheld_bytes, memory)?;
-    }
+    // Every save goes through the stored-run rule with the run as it will be written, whether or
+    // not the Replace was confirmed: the model-only save writes neither member, and a restored run
+    // may hold one member `null` (a fresh solve's result and record are always something).
+    let (carries_result, carries_record) = if saved { (!run.result().is_null(), run.carries_record()) } else { (false, false) };
+    crate::stored_run_guard::refuse_dropping_stored_run_carrying(transaction, fields.project_id, carries_result, carries_record,
+        crate::stored_run_guard::RequestModel::Value(fields.model), held_run, limits.withheld_bytes, memory)?;
     let (envelope_payload, envelope) = match known_envelope {
         Some(known) => known,
         None => envelope_for(saved),

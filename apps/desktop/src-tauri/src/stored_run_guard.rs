@@ -6,8 +6,13 @@
 //! applies whether or not the user confirmed a replacement. Every writer of the
 //! project row calls it: the create and the plain save
 //! (`guarded_write_project_rows`), the plain save that keeps the stored
-//! proposal, and the model-only save of the native and restored saves
-//! (`native_persistence::stage_save`).
+//! proposal, and every native and restored save, with the run it will write
+//! (`native_persistence::stage_save`; a restored run may hold one member
+//! `null`, and the model-only save writes both `null`). Outside the rule, and
+//! outside the product's own saves: the native-smoke build's stand-in for
+//! another writer (`native_smoke_external_save`) and the packaged self-test,
+//! which writes only its own disposable store; both use the unguarded
+//! `upsert_project`.
 //!
 //! It acts when the write would put nothing where the store holds something,
 //! column by column: the stored result text is not JSON `null` and the
@@ -135,15 +140,34 @@ pub(crate) fn refuse_dropping_stored_run(
     limit: u64,
     memory: &dyn ReadMemory,
 ) -> Result<(), String> {
+    refuse_dropping_stored_run_carrying(connection, project_id, !mechanics_result.is_null(), !analysis_run.is_null(), model, held, limit, memory)
+}
+
+/// [`refuse_dropping_stored_run`] for a writer that knows only whether each
+/// member it will write is something (a native save's run, which it holds as
+/// built or restored values rather than the request's): `carries_result` and
+/// `carries_record` are whether the written result and record are other than
+/// JSON `null`.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn refuse_dropping_stored_run_carrying(
+    connection: &Connection,
+    project_id: &str,
+    carries_result: bool,
+    carries_record: bool,
+    model: RequestModel<'_>,
+    held: Option<&StoredRunName>,
+    limit: u64,
+    memory: &dyn ReadMemory,
+) -> Result<(), String> {
     let Some(stored) = stored_row(connection, project_id)? else {
         return Ok(());
     };
     // Nothing is put where the store holds something, in either column: nothing to keep.
-    if !(stored.holds_result && mechanics_result.is_null() || stored.holds_record && analysis_run.is_null()) {
+    if !(stored.holds_result && !carries_result || stored.holds_record && !carries_record) {
         return Ok(());
     }
     // What the save lacks, as the sentences name it: the result (alone or with the record), or only the record.
-    let missing = if mechanics_result.is_null() { Missing::Result } else { Missing::Record };
+    let missing = if carries_result { Missing::Record } else { Missing::Result };
     if same_model(connection, project_id, stored.model_bytes, &model, memory)? {
         return Err(not_replaced(project_id, missing));
     }
