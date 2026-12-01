@@ -18,8 +18,8 @@
  *   or under 64 MiB (`read_preview_mechanics_job_rows_all`, `read_restored_result_record_all`); above it
  *   they are refused by name (`RESULT-DETAIL-WEBVIEW-LIMIT`), the run staying held natively. */
 import { invoke } from "@tauri-apps/api/core";
-import { invokeWithIngress } from "./nativeIngress";
-import { nativeInvokeError } from "./memoryPool";
+import { invokeWithIngress, nativeFailureText } from "./nativeIngress";
+import { nativeInvokeError, ResourceUnavailableError } from "./memoryPool";
 import { disposePreviewMechanicsResult } from "./previewService";
 import {
   createNativeResult,
@@ -198,10 +198,11 @@ export function restoredHistoricalStanding(verdict: ReaderDispatch, recordedVerd
  * still read with no model). That read is optional: on any failure of it (a refusal, a parse
  * failure, anything) S is read with no model exactly as before, the project opens, and each case
  * states that its confirmation record could not be read (`supportConfirmations`). A failure of the
- * plain read fails as it always did. */
+ * verdict, the plain read or the recovery query rejects with `StoredRunReadFailed`, naming that read
+ * and keeping its failure; the open then withholds the run as it does a refused one. */
 export async function restoredNativeResult(restored: RestoredRun, readModel: unknown = null): Promise<NativeResult> {
   const jobId = restored.handle;
-  const verdict = await readNativeVerdict(jobId, {});
+  const verdict = await reading("verdict", () => readNativeVerdict(jobId, {}));
   const recordedTable = restored.findings.recorded_table_read;
   const recordedVerdict = recordedTable ? restored.recorded_dispatch : null;
   const historicalStanding = restoredHistoricalStanding(verdict, recordedVerdict);
@@ -214,8 +215,8 @@ export async function restoredNativeResult(restored: RestoredRun, readModel: unk
     try { summary = await readNativeSummary(jobId, jsonTextKeepingNegativeZero(readModel), summaryStanding, "confirmations"); } catch { summary = null; }
   }
   const supportConfirmations: NativeCustody["supportConfirmations"] = summary ? "read" : knowledge === "none" ? "no_nonlinear_support" : "not_read";
-  if (!summary) summary = await readNativeSummary(jobId, RESTORED_SUMMARY_MODEL_TEXT, summaryStanding);
-  const recovery = verdict.route === "pressure_source" || summary.header.omitted_members.includes("source_block_recovery") ? await queryNativeRecovery(jobId, 0, 1) : null;
+  if (!summary) summary = await reading("summary", () => readNativeSummary(jobId, RESTORED_SUMMARY_MODEL_TEXT, summaryStanding));
+  const recovery = verdict.route === "pressure_source" || summary.header.omitted_members.includes("source_block_recovery") ? await reading("recovery", () => queryNativeRecovery(jobId, 0, 1)) : null;
   return createNativeResult({
     jobId,
     origin: restored.origin,
@@ -277,4 +278,41 @@ export function restoredRecordDiagnostics(restored: RestoredRun): { analysis_run
 /** The person-facing text of a refused restoration (the model opened for editing). */
 export function describeRestoreRefused(run: Extract<NativeStoredRun, { state: "refused" }>): string {
   return run.message;
+}
+
+/** A stored run restored but not read: the restore did not refuse, a later read of it failed. */
+export const STORED_RESULT_READ_FAILED = "STORED-RESULT-READ-FAILED";
+/** The reads of a restored run the open needs, by what a person calls each. */
+const STORED_RUN_READS = { verdict: "numerical verdict", summary: "results summary", recovery: "recovery record" } as const;
+export type StoredRunRead = keyof typeof STORED_RUN_READS;
+
+/** One of `restoredNativeResult`'s reads failed: which one, and its failure as it arrived. */
+export class StoredRunReadFailed extends Error {
+  constructor(readonly read: StoredRunRead, readonly failure: unknown) {
+    super(`${STORED_RESULT_READ_FAILED}: the stored run's ${STORED_RUN_READS[read]} could not be read`);
+    this.name = "StoredRunReadFailed";
+  }
+}
+
+async function reading<T>(read: StoredRunRead, run: () => Promise<T>): Promise<T> {
+  try { return await run(); } catch (error) { throw new StoredRunReadFailed(read, error); }
+}
+
+/** A failure in the product's plain form: a memory refusal as its refusal sentence
+ * (`nativeFailureText`), an error as its message, a rejection's text as it is. Null where that is
+ * empty or there is no text (an Error without a message, whose `String` is its bare class name; an
+ * object, whose `String` is `[object Object]`; undefined; null): a class name is never shown. */
+export function plainFailureText(error: unknown): string | null {
+  const text = error instanceof ResourceUnavailableError ? nativeFailureText(error)
+    : error instanceof Error ? error.message : typeof error === "string" ? error : "";
+  return text.trim() || null;
+}
+
+/** The status line's sentence for a stored run restored but not read (the model opened for editing),
+ * as the refused restoration's (`stored_custody.rs` `refused`) clause for clause, made here because a
+ * read failure has only its error. The failure's plain form is given in parentheses, without its own
+ * final period; with none, the parentheses are left out. */
+export function describeStoredRunReadFailed(projectId: string, failed: StoredRunReadFailed): string {
+  const plain = plainFailureText(failed.failure)?.replace(/\.$/, "") || null;
+  return `${STORED_RESULT_READ_FAILED}: project \`${projectId}\`'s stored run was not opened: its ${STORED_RUN_READS[failed.read]} could not be read${plain ? ` (${plain})` : ""}. The stored run is kept unchanged and the model is open for editing. Opening the project again may read the run; saving the project in place is refused until a new solve replaces the run (model edits can be kept with File > Save Model Document…).`;
 }

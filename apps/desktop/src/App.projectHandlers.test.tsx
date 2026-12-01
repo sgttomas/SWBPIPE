@@ -394,7 +394,7 @@ describe("project handlers: a failed or empty open leaves the open project as it
         : Promise.reject(new Error(`Unexpected command ${command}`)),
     );
     act(() => nativeMenuCommand("file.open-local"));
-    await waitFor(() => expect(projectMessage()).toHaveTextContent("Open failed: Error: Invented open failure"));
+    await waitFor(() => expect(projectMessage()).toHaveTextContent("Open failed: Invented open failure"));
     expect(modelHashLine()).toHaveTextContent("integrity=mismatch_review_required");
     expect(screen.getByTestId(`tree-row-project-${encodeURIComponent(envelope.model.project.id)}`)).toBeInTheDocument();
   });
@@ -543,7 +543,7 @@ describe("project handlers: a failed save or create leaves the open project's in
         : Promise.reject(new Error(`Unexpected command ${command}`)),
     );
     act(() => nativeMenuCommand("file.save-local"));
-    await waitFor(() => expect(projectMessage()).toHaveTextContent("Save failed: Error: Invented save failure"));
+    await waitFor(() => expect(projectMessage()).toHaveTextContent("Save failed: Invented save failure"));
     expect(modelHashLine()).toHaveTextContent("integrity=mismatch_review_required");
     expect(envelopeHashLine()).toHaveTextContent("integrity=mismatch_review_required");
     expect(screen.getByTestId(`tree-row-project-${encodeURIComponent(envelope.model.project.id)}`)).toBeInTheDocument();
@@ -561,7 +561,7 @@ describe("project handlers: a failed save or create leaves the open project's in
         : Promise.reject(new Error(`Unexpected command ${command}`)),
     );
     act(() => nativeMenuCommand("file.new-local"));
-    await waitFor(() => expect(projectMessage()).toHaveTextContent("Create failed: Error: Invented create failure"));
+    await waitFor(() => expect(projectMessage()).toHaveTextContent("Create failed: Invented create failure"));
     expect(modelHashLine()).toHaveTextContent("integrity=mismatch_review_required");
     expect(envelopeHashLine()).toHaveTextContent("integrity=mismatch_review_required");
     expect(screen.getByTestId(`tree-row-project-${encodeURIComponent(envelope.model.project.id)}`)).toBeInTheDocument();
@@ -937,7 +937,7 @@ describe("Save Handoff: a stale state-list response is dropped", () => {
     const dialog = await screen.findByTestId("model-document-save-dialog");
     fireEvent.click(within(dialog).getByTestId("model-document-save-cancel"));
     await waitFor(() => expect(screen.queryByTestId("model-document-save-dialog")).not.toBeInTheDocument());
-    const refused = "Open failed: Error: Model document refused: MODEL-FILE-SHAPE at project.units";
+    const refused = "Open failed: Model document refused: MODEL-FILE-SHAPE at project.units";
     expect(projectMessage()).toHaveTextContent(refused);
     await rejectList(pendingList, "Invented stale state-list failure");
     expect(projectMessage()).toHaveTextContent(refused);
@@ -1481,7 +1481,7 @@ describe("B3A P2 landed-write observation", () => {
     await waitFor(() => expect(request).toBeDefined());
     expect((request!.model as PreviewModel).nodes[0].position.y).toBe(0.5);
     act(() => nativeMenuCommand("file.open-local"));
-    const openMessage = openOutcome === "missing" ? "No local project snapshot found." : "Open failed: Error: Invented later Open failure";
+    const openMessage = openOutcome === "missing" ? "No local project snapshot found." : "Open failed: Invented later Open failure";
     await flushPendingWork();
     expect(invokeMock.mock.calls.filter(([command]) => command === "open_local_project")).toHaveLength(1);
     await act(async () => pending.resolve(savedEnvelopeFor(opened.model, request!, "Obsolete UI response, real landed B")));
