@@ -110,6 +110,12 @@ needs:
   condition: The desktop shell's suggested file names have the form swbpipe-<kind>[-<qualifier>].<ext>,
     with a fixed kind for a result JSON and for each CSV table kind and no project or model identity.
   gating: false
+- from: DEL-07-11
+  condition: The workspace session's results, read through the shell's session context, give the session's
+    result, its Current solved result, whether its numerical standing is eligible, and the historical run
+    shown in Results.
+  when: Stating why Export Result JSON offers no link.
+  gating: false
 - from: DEL-01-04
   condition: The claims registry gives the validation-posture statement one canonical text, used word for
     word as the CSV notice, and one display form for each automatic analysis status.

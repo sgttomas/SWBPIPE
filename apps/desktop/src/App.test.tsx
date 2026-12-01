@@ -8824,6 +8824,11 @@ describe("SWBPIPE desktop preview", () => {
     expect(screen.queryByTestId("status-pill-solve-proof")).not.toBeInTheDocument();
     expect(renderedReportButton()).toBeDisabled();
     expect(within(resultExportAudit()).getByTestId("result-export-empty")).toBeInTheDocument();
+    // Inspection empties the session's result and shows the bundled reference as a historical run in
+    // Results: it is not a Current result, so the line states it held, not current.
+    expect(within(resultExportAudit()).getByTestId("result-export-empty")).toHaveAttribute("data-state", "held");
+    expect(within(resultExportAudit()).getByTestId("result-export-empty")).toHaveAttribute("data-held", "not_current");
+    expect(within(resultExportAudit()).getByTestId("result-export-empty").textContent).toBe("This result is not offered as a local result JSON: the export takes only a Current result, solved in this session from the model as it now is. Run mechanics to make one.");
   });
 
   it("links reference diagnostics to preserved model and review-only proposal context", async () => {
@@ -13116,6 +13121,10 @@ describe("historical lifecycle history transitions", () => {
       const reopenedExports = screen.getByTestId("workspace-section-exports");
       expect(reopenedExports).not.toHaveClass("inactive");
       expect(within(reopenedExports).getByTestId("result-export-empty")).toBeInTheDocument();
+      // The reopened project carries no stored run: the session holds no result and shows no
+      // historical run, so the line states idle with its words.
+      expect(within(reopenedExports).getByTestId("result-export-empty")).toHaveAttribute("data-state", "idle");
+      expect(within(reopenedExports).getByTestId("result-export-empty").textContent).toBe("Run mechanics preview with valid Current input proof to assemble a local result JSON for review.");
       expect(within(reopenedExports).getByTestId("stress-neutral-empty")).toBeInTheDocument();
       expect(within(reopenedExports).queryByTestId("result-export-summary")).not.toBeInTheDocument();
       expect(within(reopenedExports).queryByTestId("stress-neutral-summary")).not.toBeInTheDocument();

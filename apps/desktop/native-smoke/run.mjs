@@ -806,11 +806,10 @@ for (const item of first.exports ?? []) {
   check(`${item.label}: exported rows match the export panel`, rows !== undefined && item.summary?.includes(`rows=${rows};`), `${rows}; ${item.summary}`);
   check(`${item.label}: export accounts for every solved row`, accounted === solvedRows, `${accounted} accounted; ${solvedRows} solved`);
 }
-// Each case's export is offered and written, or not offered as `expected.json`
-// says. Under K-D5 (DEL-04-01 kd5-member-relative-bound.md §5) the nonlinear-
-// support demo is Sensitive like the milestone; a Sensitive result is not
-// Current, so no case offers a result export and nothing may be written. The
-// demo's refusal is named by its standing (checked above) and by the saved run.
+// Each case's export is offered and written, or not offered, as `expected.json`
+// says: a case that declares no `result_export` (the demo) is expected to offer
+// its export, which is written; the milestone declares it not offered, and its
+// line must begin with its `panel_text_prefix`.
 for (const doc of documents) {
   const item = first.exports?.find((entry) => entry.label === doc.case);
   const want = doc.result_export ?? { offered: true };

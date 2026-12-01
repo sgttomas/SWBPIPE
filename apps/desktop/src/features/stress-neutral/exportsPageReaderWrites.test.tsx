@@ -19,8 +19,10 @@
  *   (`fixtures/product_preview/invented_demo_*`, preview-physics-2, two load cases), solved
  *   through the same native transport replay (`createSolveJobTransport`).
  * Each result is Current: it carries the live native invocation of the model rendered, and
- * its run record and input manifest are the desktop's own. Every panel must OFFER its export,
- * not refuse it: a bound held by a refusal holds nothing.
+ * its run record and input manifest are the desktop's own. Each of these three panels must
+ * OFFER its export, not refuse it: a bound held by a refusal holds nothing. The Report page's
+ * panels and comparisons, below, are each counted in the one state named there: the report
+ * offered, the rendered report as shown (not rendered), comparisons with none shown.
  * Unit transport replay of committed producer bytes through mocked IPC; NOT a native UI
  * qualification. */
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
@@ -28,13 +30,19 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
 import type { ReactElement } from "react";
 
-const writes = vi.hoisted(() => ({ on: false, lengths: [] as number[] }));
+const writes = vi.hoisted(() => ({ on: false, lengths: [] as number[], views: 0 }));
 vi.mock("../../services/jsonText", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../services/jsonText")>();
-  // A counting pass-through: the writer's text, unchanged.
+  // A counting pass-through: the writer's text, unchanged. Beside every length it counts the
+  // writes of a metadata view: an object with its own run_id and producer and no rows of its own
+  // (the stress-neutral annotation pass's view; the transport header has no run_id).
   return { ...actual, jsonTextKeepingNegativeZero: (value: unknown) => {
     const text = actual.jsonTextKeepingNegativeZero(value);
-    if (writes.on) writes.lengths.push(text.length);
+    if (writes.on) {
+      writes.lengths.push(text.length);
+      if (value !== null && typeof value === "object" && !Array.isArray(value)
+        && Object.hasOwn(value, "run_id") && Object.hasOwn(value, "producer") && !Object.hasOwn(value, "results")) writes.views += 1;
+    }
     return text;
   } };
 });
@@ -73,13 +81,14 @@ import { createNativeMechanicsReplay, createSolveJobTransport, nativeMechanicsRe
 import type { PreviewModel } from "../../types";
 import { ResultExportPanel } from "../result-export/ResultExportPanel";
 import { LocalFeaHandoffPanel } from "../local-fea-handoff/LocalFeaHandoffPanel";
-import { StressNeutralExportPanel, liveStressBinding, plainDataNegativeZeros } from "./StressNeutralExportPanel";
+import { StressNeutralExportPanel, buildStressNeutralExportPacket, liveStressBinding, plainDataNegativeZeros, validateDesktopStressNeutralExportPacket } from "./StressNeutralExportPanel";
+import { modelLoadBasisRefs } from "../../services/analysisRunCompatibility";
 import { ReportPanel } from "../report/ReportPanel";
 import { RenderedReportPanel } from "../report/RenderedReportPanel";
 import { ComparisonPanel } from "../comparison/ComparisonPanel";
 import { loadDesignKnowledge } from "../../services/previewService";
 
-afterEach(() => { cleanup(); writes.on = false; writes.lengths = []; vi.mocked(invoke).mockReset(); delete (window as any).__TAURI_INTERNALS__; });
+afterEach(() => { cleanup(); writes.on = false; writes.lengths = []; writes.views = 0; vi.mocked(invoke).mockReset(); delete (window as any).__TAURI_INTERNALS__; });
 
 type Size = "preview-89" | "demo-837";
 const SIZES: readonly Size[] = ["preview-89", "demo-837"];
@@ -158,6 +167,25 @@ it.each(PANELS)("the $name panel writes the whole result a number of times that 
     cleanup();
     expect(counts[size], measured).toStrictEqual(panel.exact[size]);
   }
+}, 60_000);
+
+/** One validation pass of a stress-neutral document runs its source-annotation pass
+ * (`validateRetainedSourceAnnotations`, on every route), which reads the rows through one
+ * metadata view (`{...header, run_id}`, without the rows) and one reader of it: the reader
+ * writes the view's text once. A view made for each row writes it once a row (89 and 837 here,
+ * measured with the view made per row by hand). The view is far shorter than the whole result,
+ * so the counts above do not see it; this counts its writes alone, at both sizes. */
+it("the stress-neutral annotation pass writes its metadata view once, whatever the rows", async () => {
+  const views: Record<string, number> = {};
+  for (const size of SIZES) {
+    const { model, result, analysisRun } = await solve(size, "sparse_interactive");
+    const packet = await buildStressNeutralExportPacket({ model, result, analysisRun });
+    writes.views = 0; writes.on = true;
+    await validateDesktopStressNeutralExportPacket(packet, result, analysisRun, modelLoadBasisRefs(model));
+    writes.on = false;
+    views[size] = writes.views;
+  }
+  expect(views).toStrictEqual({ "preview-89": 1, "demo-837": 1 });
 }, 60_000);
 
 /* -------------------------------------------------------------------------- *
@@ -378,13 +406,22 @@ it.each(REPORT_PANELS)("the $name panel writes the whole result a number of time
 }, 60_000);
 
 /* -------------------------------------------------------------------------- *
- * The plain-data walk on its own: each clause refuses its kind by itself
+ * The plain-data walk on its own. Each clause refuses a case below by itself: a hole and an
+ * array's own extra member each by the keys count, the two together (the count then right) by
+ * the index test's pattern half (`/^(0|[1-9][0-9]*)$/`). Its bound half (`Number(key) < length`)
+ * is held by no case here: it needs a hole together with a key of 2^32 − 1 or more, which matches
+ * the pattern and is not an index. An accessor is refused twice over, by the `"value" in descriptor` test and
+ * by the walk of its absent value (undefined), so that half of the enumerable-data test holds
+ * nothing by itself.
  * -------------------------------------------------------------------------- */
 describe("plainDataNegativeZeros: the places of negative zeros in plain data, and null for anything else", () => {
   const withPrototype = <T extends object>(value: T, prototype: object | null): T => Object.setPrototypeOf(value, prototype);
   const cyclic = () => { const value: Record<string, unknown> = { a: 1 }; value.self = value; return value; };
   const withHole = () => { const value = [1, 2, 3]; delete value[1]; return value; };
   const extraMember = () => Object.assign([1, 2], { extra: 1 });
+  // Keys "0", "length" and "extra": as many as a full array of two has, so only the index test's
+  // pattern half refuses it.
+  const holeAndExtraMember = () => { const value: number[] = [1, 2]; delete value[1]; return Object.assign(value, { extra: 3 }); };
   const objectAccessor = () => Object.defineProperty({ a: 1 }, "b", { get: () => 2, enumerable: true });
   const indexAccessor = () => Object.defineProperty([1, 2], "1", { get: () => 2, enumerable: true });
   const hidden = () => Object.defineProperty({ a: 1 }, "b", { value: 2, enumerable: false });
@@ -394,6 +431,7 @@ describe("plainDataNegativeZeros: the places of negative zeros in plain data, an
     ["an array with another prototype", () => [withPrototype([1], Object.create(Array.prototype))]],
     ["an array with an own member that is not an index", () => [extraMember()]],
     ["an array with a hole", () => [withHole()]],
+    ["an array with a hole and an own member that is not an index", () => [holeAndExtraMember()]],
     ["an accessor on an object", () => [objectAccessor()]],
     ["an accessor on an array index", () => [indexAccessor()]],
     ["a non-enumerable member", () => [hidden()]],
