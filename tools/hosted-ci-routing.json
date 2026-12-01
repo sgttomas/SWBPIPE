@@ -4158,7 +4158,7 @@
         }
       },
       "core/solver/nonlinear_integration/src/s11k_tests.rs": {
-        "sha256": "d27c9241065cc7fe1680258db3f533482429638785f9d7d621f60ee14228e83a",
+        "sha256": "d2ca7882109e83d545a76335945155542ff49a746d37b469929c84e281dd8c8e",
         "source_trees": [
           "core/analysis/hanger_sizing/Cargo.toml",
           "core/loads/self_weight_wasm/Cargo.toml",
@@ -4350,6 +4350,7 @@
               "core/solver/nonlinear_integration/src/confirmation_tests.rs",
               "core/solver/nonlinear_integration/src/dense_memory_guard_tests.rs",
               "core/solver/nonlinear_integration/src/held_tests.rs",
+              "core/solver/nonlinear_integration/src/influence_tests.rs",
               "core/solver/nonlinear_integration/src/lib.rs",
               "core/solver/nonlinear_integration/src/oneway_source_tests.rs",
               "core/solver/nonlinear_integration/src/p_tests.rs",

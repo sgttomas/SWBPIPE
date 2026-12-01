@@ -1550,8 +1550,9 @@ fn kd5_friction_probe_input(g: f64) -> NonlinearFrameSolveInput {
 }
 
 /// The derived sliding force of one iteration, recomputed from the loop's own
-/// previous iterate and boundary with the given base and unit reactions (the
-/// loop's one-candidate Coulomb coupling, in its operation order).
+/// previous iterate and boundary with the given base reactions and the
+/// reactions of the unit load alone (the loop's one-candidate Coulomb
+/// coupling, in its operation order).
 fn kd5_derived_force(
     previous: &NonlinearFrameIteration,
     base_reactions: &[f64],
@@ -1574,23 +1575,38 @@ fn kd5_derived_force(
     };
     let c = direction * 0.3 * branch;
     let right_hand_side = -c * base_reactions[SOURCE];
-    let mut coupling = c * (unit_reactions[SOURCE] - base_reactions[SOURCE]);
+    let mut coupling = c * unit_reactions[SOURCE];
     coupling += 1.0;
     open_pipe_stress_frame_kernel::solve_dense(&[vec![coupling]], &[right_hand_side]).unwrap()[0]
 }
 
-/// RV5 E4: the loop's derived-friction unit-force solves (and every other
-/// linearized solve over several gap iterations) stay on the binary64 legacy
-/// path and never reach the formation-checked typed entry. For every
-/// iteration after the first that applies the derived friction force, the
-/// force is recomputed from the loop's own previous iterate and boundary with
-/// base and unit solves on the binary64 path (`solve_linearized_system_evidence`,
-/// pinned above). Precondition (the paths differ): the same unit solve through
-/// `solve_assembled_with_formation_check` gives different displacement bits
-/// and a different derived force, so a loop that routed any of these solves
-/// through the formation-checked entry fails the bitwise assertion.
+/// RV5 E4: the loop's derived-friction solves stay on the binary64 legacy
+/// path. For every iteration after the first that applies the derived
+/// friction force, the force is recomputed from the loop's own previous
+/// iterate and boundary with the base solve and the unit-load-alone solve on
+/// the binary64 path (`solve_linearized_system_evidence`, pinned above), and
+/// the loop's force must equal it bit for bit. Precondition (the paths
+/// differ): the base solve through `solve_assembled_with_formation_check`,
+/// with the binary64 unit solve, gives different displacement bits and a
+/// different derived force, so the assertion shows the base solve stays on
+/// the binary64 path. It shows nothing about the unit solve: on this straight
+/// bar the tangent DOF is axial and the normal's source is in bending, so the
+/// unit load's reaction at the source is exactly zero on both paths and in
+/// both modes, and the unit solve's path cannot reach the derived force. (The
+/// unit solve's source reaction and the derived force have the same bits on
+/// both paths in all four combinations; its displacement bits match in the
+/// dense comparisons and differ in the sparse ones only because the checked
+/// solve below runs in DenseScrutiny.) The unit solve is held by source
+/// scans instead, which are lexical and name their entry points:
+/// `kd5_nonlinear_sources_name_no_formation_check_entry_point` (the
+/// formation-checked entry and its plumbing) and
+/// `k2b_force_scaled_entries_are_reached_by_neither_the_loop_nor_the_product`
+/// (the force-scaled sibling), each over the present non-test modules of this
+/// crate and of product_physics; and
+/// `structural_adapter::skew_tests::the_loop_never_carries_a_basis` (the skew
+/// sibling), a substring check of `lib.rs` and `confirmation.rs` only.
 #[test]
-fn kd5_nonlinear_loop_unit_force_solves_reach_no_formation_check() {
+fn kd5_nonlinear_loop_derived_friction_solves_reach_no_formation_check() {
     const TANGENT: usize = 6;
     let elements = probe_p_elements();
     let k = assemble_global_stiffness(3, &elements).unwrap();
@@ -1618,59 +1634,70 @@ fn kd5_nonlinear_loop_unit_force_solves_reach_no_formation_check() {
                     displacements: current.active_prescribed_displacements.clone(),
                 };
                 assert!(!boundary.dofs.contains(&TANGENT), "{ctx}: friction sliding");
-                let mut unit_force = input.force.clone();
-                unit_force[TANGENT] += 1.0;
+                // The unit load alone, on the same restrained set with zero
+                // prescribed values.
+                let mut unit_force = vec![0.0; input.force.len()];
+                unit_force[TANGENT] = 1.0;
+                let unit_boundary = BoundaryState {
+                    dofs: boundary.dofs.clone(),
+                    displacements: vec![0.0; boundary.displacements.len()],
+                };
                 // RT-A3 P step 4: the coupling solves run in the loop's mode
                 // (they were DenseScrutiny in both modes before P).
-                let legacy = |force: &Vec<f64>| {
+                let legacy = |force: &Vec<f64>, boundary: &BoundaryState| {
                     crate::solve_linearized_system_evidence(
                         Some(&assembly),
                         &k,
                         force,
-                        &boundary,
+                        boundary,
                         mode,
                     )
                     .unwrap()
                 };
-                let base = legacy(&input.force);
-                let unit = legacy(&unit_force);
+                let base = legacy(&input.force, &boundary);
+                let unit = legacy(&unit_force, &unit_boundary);
                 let expected = kd5_derived_force(previous, &base.reactions, &unit.reactions);
-                // Precondition: the formation-checked typed entry gives a
-                // different unit solve and a different derived force.
-                let prescribed: Vec<(usize, f64)> = boundary
-                    .dofs
-                    .iter()
-                    .copied()
-                    .zip(boundary.displacements.iter().copied())
-                    .collect();
+                // Precondition: the base solve through the formation-checked
+                // typed entry, with the binary64 unit solve, gives a different
+                // derived force.
                 let free: Vec<usize> = (0..unit_force.len())
                     .filter(|d| !boundary.dofs.contains(d))
                     .collect();
-                let checked_unit = assembly
-                    .solve_assembled_with_formation_check(
-                        &k,
-                        &ledger_force(&unit_force),
-                        &free,
-                        &prescribed,
-                        LinearSolveMode::DenseScrutiny,
-                        &[],
-                        true,
-                    )
-                    .unwrap();
-                assert_ne!(
-                    bits(&checked_unit.displacements),
-                    bits(&unit.displacements),
-                    "{ctx}: precondition, the unit solve paths differ"
-                );
-                let checked_reactions: Vec<f64> =
-                    crate::multiply_matrix_vector(&k, &checked_unit.displacements)
-                        .unwrap()
-                        .into_iter()
-                        .zip(&unit_force)
-                        .map(|(internal, applied)| internal - applied)
+                let checked = |force: &Vec<f64>, boundary: &BoundaryState| {
+                    let prescribed: Vec<(usize, f64)> = boundary
+                        .dofs
+                        .iter()
+                        .copied()
+                        .zip(boundary.displacements.iter().copied())
                         .collect();
+                    let solved = assembly
+                        .solve_assembled_with_formation_check(
+                            &k,
+                            &ledger_force(force),
+                            &free,
+                            &prescribed,
+                            LinearSolveMode::DenseScrutiny,
+                            &[],
+                            true,
+                        )
+                        .unwrap();
+                    let reactions: Vec<f64> =
+                        crate::multiply_matrix_vector(&k, &solved.displacements)
+                            .unwrap()
+                            .into_iter()
+                            .zip(force)
+                            .map(|(internal, applied)| internal - applied)
+                            .collect();
+                    (solved.displacements, reactions)
+                };
+                let (checked_base, checked_base_reactions) = checked(&input.force, &boundary);
+                assert_ne!(
+                    bits(&checked_base),
+                    bits(&base.displacements),
+                    "{ctx}: precondition, the base solve paths differ"
+                );
                 let through_check =
-                    kd5_derived_force(previous, &base.reactions, &checked_reactions);
+                    kd5_derived_force(previous, &checked_base_reactions, &unit.reactions);
                 assert_ne!(
                     through_check.to_bits(),
                     expected.to_bits(),
