@@ -59,7 +59,7 @@ import { createNativeMechanicsReplay, createSolveJobTransport, nativeMechanicsRe
 import type { PreviewModel } from "../../types";
 import { ResultExportPanel } from "../result-export/ResultExportPanel";
 import { LocalFeaHandoffPanel } from "../local-fea-handoff/LocalFeaHandoffPanel";
-import { StressNeutralExportPanel } from "./StressNeutralExportPanel";
+import { StressNeutralExportPanel, liveStressBinding, plainDataNegativeZeros } from "./StressNeutralExportPanel";
 import { ReportPanel } from "../report/ReportPanel";
 import { RenderedReportPanel } from "../report/RenderedReportPanel";
 import { ComparisonPanel } from "../comparison/ComparisonPanel";
@@ -174,6 +174,10 @@ const CHANGES: ReadonlyArray<readonly [string, "no link" | "offered" | "held", (
   ["a member set to undefined in place", "no link", (p, again) => { (p.result.results[0] as any).extra = undefined; again(p); }],
   ["a non-enumerable property added in place", "no link", (p, again) => { Object.defineProperty(p.result, "hidden", { value: 1, enumerable: false }); again(p); }],
   ["a symbol-keyed property added in place", "no link", (p, again) => { (p.result as any)[Symbol("added")] = 1; again(p); }],
+  // Not plain data, and refused by the fingerprint's own walk too, so the link is withdrawn at
+  // once (held by both, not by the plain-data walk alone).
+  ["an own member that is not an index added to an array in place", "no link", (p, again) => { (p.result.results as any).extra = 1; again(p); }],
+  ["an accessor put in place of a row's value", "no link", (p, again) => { const row = p.result.results[0], value = row.value; Object.defineProperty(row, "value", { get: () => value, enumerable: true, configurable: true }); again(p); }],
   ["the producer's keys reordered in place", "no link", (p, again) => { const producer = p.result.producer as any, entries = Object.entries(producer).reverse(); for (const key of Object.keys(producer)) delete producer[key]; for (const [key, value] of entries) producer[key] = value; again(p); }],
   ["a row value changed in place", "no link", (p, again) => { const row = p.result.results.find(item => item.value !== 0)!; row.value += 1; again(p); }],
   ["the model edited in place (unknown_metadata)", "no link", (p, again) => { (p.model as any).unknown_metadata = "edited"; again(p); }],
@@ -213,6 +217,58 @@ describe("the stress-neutral link checks its document again exactly when what it
     expect(linkState()).toBe("held");
     await waitFor(() => expect(linkState()).toBe("offered"), { timeout: 30_000 });
     expect(checks.passes).toBe(1);
+  }, 60_000);
+
+  // What the fingerprint's checked JSON walk admits and its text does not carry, and the check
+  // can read: a replaced prototype. Such data is not plain, so the check is not held and runs
+  // on every render, with 7c0f022be0's outcome.
+  it("an array of the run record given another prototype in place is checked again, and refused as at 7c0f022be0", async () => {
+    const props = await solve("preview-89", "sparse_interactive");
+    const view = await offeredStressNeutral(props);
+    const before = liveStressBinding(props.model, props.result, props.analysisRun);
+    const prototype = Object.create(Array.prototype);
+    Object.defineProperty(prototype, "includes", { value: () => false });
+    Object.setPrototypeOf(props.analysisRun.analysis_run.analysis_status, prototype);
+    expect(liveStressBinding(props.model, props.result, props.analysisRun)).toBe(before);
+    view.rerender(<StressNeutralExportPanel model={props.model} result={props.result} analysisRun={props.analysisRun} />);
+    await waitFor(() => expect(screen.queryByTestId("stress-neutral-export-link-canonical-block-reason")?.textContent).toBe("PAYLOAD_VALIDATION_FAILED"), { timeout: 30_000 });
+    expect(checks.passes).toBe(1);
+  }, 60_000);
+
+  it.each([
+    ["the run record's analysis_run", (p: Props) => p.analysisRun.analysis_run as object],
+    ["the result's producer", (p: Props) => p.result.producer as object],
+    ["the model's project", (p: Props) => p.model.project as object],
+  ] as const)("%s made a null-prototype object in place is checked again, and offered as at 7c0f022be0", async (_name, part) => {
+    const props = await solve("preview-89", "sparse_interactive");
+    const view = await offeredStressNeutral(props);
+    const before = liveStressBinding(props.model, props.result, props.analysisRun);
+    Object.setPrototypeOf(part(props), null);
+    expect(liveStressBinding(props.model, props.result, props.analysisRun)).toBe(before);
+    view.rerender(<StressNeutralExportPanel model={props.model} result={props.result} analysisRun={props.analysisRun} />);
+    // The check is under way (the link is held), then admits the same document.
+    expect(linkState()).toBe("held");
+    await waitFor(() => expect(linkState()).toBe("offered"), { timeout: 30_000 });
+    expect(checks.passes).toBe(1);
+  }, 60_000);
+
+  it("data that is not plain is checked on every render, and once made plain again is not", async () => {
+    const props = await solve("preview-89", "sparse_interactive");
+    const view = await offeredStressNeutral(props);
+    const statuses = props.analysisRun.analysis_run.analysis_status;
+    Object.setPrototypeOf(statuses, Object.create(Array.prototype));
+    const again = async () => {
+      view.rerender(<StressNeutralExportPanel model={props.model} result={props.result} analysisRun={props.analysisRun} />);
+      await waitFor(() => expect(linkState()).toBe("offered"), { timeout: 30_000 });
+    };
+    for (let i = 0; i < 3; i++) await again();
+    expect(checks.passes).toBe(3);
+    Object.setPrototypeOf(statuses, Array.prototype);
+    // The first render with plain data gives a new function once (its dependency is text again).
+    await again();
+    expect(checks.passes).toBe(4);
+    for (let i = 0; i < 3; i++) await again();
+    expect(checks.passes).toBe(4);
   }, 60_000);
 
   it.each(CHANGES)("%s: the link shows %s, as at 7c0f022be0", async (_name, outcome, change) => {
@@ -261,3 +317,33 @@ it.each(REPORT_PANELS)("the $name panel writes the whole result a number of time
   }
   expect(counts, panel.name).toStrictEqual(panel.exact);
 }, 60_000);
+
+/* -------------------------------------------------------------------------- *
+ * The plain-data walk on its own: each clause refuses its kind by itself
+ * -------------------------------------------------------------------------- */
+describe("plainDataNegativeZeros: the places of negative zeros in plain data, and null for anything else", () => {
+  const withPrototype = <T extends object>(value: T, prototype: object | null): T => Object.setPrototypeOf(value, prototype);
+  const cyclic = () => { const value: Record<string, unknown> = { a: 1 }; value.self = value; return value; };
+  const withHole = () => { const value = [1, 2, 3]; delete value[1]; return value; };
+  const extraMember = () => Object.assign([1, 2], { extra: 1 });
+  const objectAccessor = () => Object.defineProperty({ a: 1 }, "b", { get: () => 2, enumerable: true });
+  const indexAccessor = () => Object.defineProperty([1, 2], "1", { get: () => 2, enumerable: true });
+  const hidden = () => Object.defineProperty({ a: 1 }, "b", { value: 2, enumerable: false });
+  it("plain data with no negative zero: no places", () => expect(plainDataNegativeZeros([{ a: [1, "x", true, null, 0] }, { b: { c: 2 } }])).toStrictEqual([]));
+  it("plain data with negative zeros at two depths: their exact places", () => expect(plainDataNegativeZeros({ a: -0, b: [{ "c d": [0, -0] }] })).toStrictEqual(['/"a"', '/"b"/0/"c d"/1']));
+  it.each([
+    ["an array with another prototype", () => [withPrototype([1], Object.create(Array.prototype))]],
+    ["an array with an own member that is not an index", () => [extraMember()]],
+    ["an array with a hole", () => [withHole()]],
+    ["an accessor on an object", () => [objectAccessor()]],
+    ["an accessor on an array index", () => [indexAccessor()]],
+    ["a non-enumerable member", () => [hidden()]],
+    ["a symbol key", () => [{ a: 1, [Symbol("k")]: 2 }]],
+    ["a null-prototype object", () => [withPrototype({ a: 1 }, null)]],
+    ["an object with another prototype", () => [withPrototype({ a: 1 }, Object.create({ b: 2 }))]],
+    ["a cycle", () => [cyclic()]],
+    ["undefined", () => [{ a: undefined }]],
+    ["a function", () => [{ a: () => 1 }]],
+    ["a bigint", () => [{ a: 1n }]],
+  ] as const)("%s: null", (_name, make) => expect(plainDataNegativeZeros(make())).toBeNull());
+});

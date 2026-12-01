@@ -90,18 +90,23 @@ export function StressNeutralExportPanel({
     && currentFingerprint !== null && currentFingerprint === publicationFingerprint
     ? packet
     : null;
-  // The link checks its decoded document again whenever this function changes, so it is the
-  // same function until what it checks changes: the bound model, result and run record, by
-  // identity (`binding`) and by content. Their content is their checked JSON text
+  // The link checks its decoded document again whenever this function changes, so it is held
+  // the same only while what it checks cannot have changed: the bound model, result and run
+  // record, by identity (`binding`) and by content. Their content is held only while they are
+  // plain data throughout (`plainDataNegativeZeros`): then it is their checked JSON text
   // (`currentFingerprint`) and the places of their negative zeros, which that text writes as 0
-  // and the check reads (a row's received bits). The link is shown only while `binding` holds
-  // the current props and `currentFingerprint` is the published one. A new function on every
-  // render re-ran the whole check on each of App's re-renders while the Exports section was
-  // hidden.
-  const negativeZeros = currentFingerprint === null ? null : negativeZeroPlaces([model, result, analysisRun]).join("\n");
+  // and the check reads (a row's received bits). Anything else (a replaced prototype, an
+  // accessor, an array's own extra member) can change what the check reads and not that text,
+  // so then the function is new on every render and the check runs on every render, as it
+  // always did before. The link is shown only while `binding` holds the current props and
+  // `currentFingerprint` is the published one.
+  const plainNegativeZeros = currentFingerprint === null ? null : plainDataNegativeZeros([model, result, analysisRun]);
+  // Where the data is not plain the places of its negative zeros are not recorded, which is
+  // right only because the fresh `{}` then makes the check run on every render.
+  const contentBeyondText = currentFingerprint === null ? null : plainNegativeZeros === null ? {} : plainNegativeZeros.join("\n");
   const validateDecodedPayload = useCallback(
     (payload: unknown) => validateDesktopStressNeutralExportPacket(payload, binding?.[1], binding?.[2], binding ? modelLoadBasisRefs(binding[0]) : undefined),
-    [binding, currentFingerprint, negativeZeros]
+    [binding, currentFingerprint, contentBeyondText]
   );
   useEffect(() => {
     let current = true;
@@ -219,13 +224,37 @@ export function StressNeutralExportPanel({
   );
 }
 
-/** The place of every negative zero in a checked JSON value (one `currentFingerprint` admits:
- * no cycle, plain objects and arrays only), each as its path of JSON-quoted keys and indexes. */
-function negativeZeroPlaces(value: unknown, place = "", found: string[] = []): string[] {
-  if (typeof value === "number") { if (Object.is(value, -0)) found.push(place); }
-  else if (Array.isArray(value)) value.forEach((item, index) => negativeZeroPlaces(item, `${place}/${index}`, found));
-  else if (value !== null && typeof value === "object") for (const [key, item] of Object.entries(value)) negativeZeroPlaces(item, `${place}/${JSON.stringify(key)}`, found);
-  return found;
+/** The places of the negative zeros in `value`, each as its path of JSON-quoted keys and
+ * indexes, when `value` is plain data throughout; null otherwise. Plain data is what parsed
+ * JSON text gives: every object's prototype the ordinary object's, every array's the ordinary
+ * array's, an array's own keys its indexes and length only with no hole, every other own
+ * property an enumerable data property with a string key, no cycle, and no value that is not
+ * null, a boolean, a number, a string, an object or an array. Exported for its own test. */
+export function plainDataNegativeZeros(value: unknown): string[] | null {
+  const found: string[] = [], open = new Set<object>();
+  const plain = (item: unknown, place: string): boolean => {
+    if (item === null || typeof item === "boolean" || typeof item === "string") return true;
+    if (typeof item === "number") { if (Object.is(item, -0)) found.push(place); return true; }
+    if (typeof item !== "object" || open.has(item)) return false;
+    const array = Array.isArray(item);
+    if (Object.getPrototypeOf(item) !== (array ? Array.prototype : Object.prototype)) return false;
+    const descriptors = Object.getOwnPropertyDescriptors(item), keys = Reflect.ownKeys(descriptors);
+    const length = array ? (item as unknown[]).length : 0;
+    if (array && keys.length !== length + 1) return false;
+    open.add(item);
+    try {
+      for (const key of keys) {
+        if (typeof key !== "string") return false;
+        if (array && key === "length") continue;
+        if (array && !(/^(0|[1-9][0-9]*)$/.test(key) && Number(key) < length)) return false;
+        const descriptor = descriptors[key];
+        if (!("value" in descriptor) || !descriptor.enumerable) return false;
+        if (!plain(descriptor.value, `${place}/${array ? key : JSON.stringify(key)}`)) return false;
+      }
+      return true;
+    } finally { open.delete(item); }
+  };
+  return plain(value, "") ? found : null;
 }
 
 function StressNeutralLine({ label, value, testId }: { label: string; value: string; testId: string }) {
