@@ -4066,6 +4066,8 @@ export function useWorkspaceSession() {
       const sentRevision = requestRevision;
       const heldRun = heldRunFor(requestModel, sentRevision);
       const named = heldRun ? { heldRun } : {};
+      // Passed only when named, so every other call is as before.
+      const namedArgument = heldRun ? [heldRun] as const : [] as const;
       const written = await writeWithReplaceConfirmation("create", requestModel, (confirmedRevision) => restored
         ? saveRestoredLocalProject(restored, restoredEnvelopeBasis(requestHistoricalRun!), {
           mode: "create", model: requestModel, editorIntents: combinedContext, proposal, selectedReviewTarget,
@@ -4086,7 +4088,7 @@ export function useWorkspaceSession() {
           snapshotModelHash,
           envelopeHash,
           confirmedRevision,
-          heldRun
+          ...namedArgument
         ));
       if (written.outcome === "kept") {
         setProjectMessage(keptStoredProjectMessage(written.existing));
@@ -5284,6 +5286,8 @@ export function useWorkspaceSession() {
       const sentRevision = requestRevision;
       const heldRun = heldRunFor(requestModel, sentRevision);
       const named = heldRun ? { heldRun } : {};
+      // Passed only when named, so every other call is as before.
+      const namedArgument = heldRun ? [heldRun] as const : [] as const;
       const written = await writeWithReplaceConfirmation("save", requestModel, (confirmedRevision) => restored
         ? saveRestoredLocalProject(restored, restoredEnvelopeBasis(requestHistoricalRun!), {
           mode: "save", model: requestModel, editorIntents: combinedContext, proposal, selectedReviewTarget,
@@ -5299,7 +5303,7 @@ export function useWorkspaceSession() {
           snapshotAnalysisRun, snapshotModelHash, confirmedRevision, expectedBase, requestHistoricalRun ? {
             basis: { payloadHash: requestHistoricalRun.envelopePayloadHash, envelopeHash: requestHistoricalRun.envelopeHash },
             readHistory: async (storedEnvelope) => { keptBrowserHistory = await buildHistoricalRunContext(storedEnvelope); }
-          } : null, heldRun)
+          } : null, ...namedArgument)
         : saveLocalProject(
           requestModel,
           combinedContext,
@@ -5313,7 +5317,7 @@ export function useWorkspaceSession() {
           // The base this write was dispatched from (retired above). Without one there is no base to check, and
           // the save asks.
           expectedBase,
-          heldRun
+          ...namedArgument
         ));
       if (written.outcome === "kept") {
         setProjectMessage(keptStoredProjectMessage(written.existing));
