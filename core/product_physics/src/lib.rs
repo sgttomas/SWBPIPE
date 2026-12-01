@@ -201,7 +201,7 @@ pub use joint::authoring_findings as validate_joint_pressure_authoring;
 
 const DEC_046_PRODUCT_PREVIEW_ACTIVE_SET_POLICY_REF: &str =
     "DEC-046-CV-B-product-preview-active-set-count-v1";
-const DEC_046_PRODUCT_PREVIEW_ACTIVE_SET_MAX_ITERATIONS: usize = 12;
+#[doc = "The product's active-set iteration cap (DEC-046; DEL-09-03 REQ-007); public so that tests build models that need one pass more (`tests/common/iteration_cap_chain.rs`)."] pub const DEC_046_PRODUCT_PREVIEW_ACTIVE_SET_MAX_ITERATIONS: usize = 12;
 const DEC_046_PRODUCT_PREVIEW_ACTIVE_SET_RESIDUAL_TOLERANCE: f64 = 0.0;
 const DEC_046_PRODUCT_PREVIEW_ACTIVE_SET_ABSOLUTE_FLOOR: f64 = 0.0;
 const DEC_046_PRODUCT_PREVIEW_FREE_DOF_FORCE_MOMENT_POLICY_REF: &str =
@@ -6606,7 +6606,11 @@ fn solve_prepared_load_case(
             {
                 let slot = dof_index(nonlinear.dof);
                 if slot < 6 {
-                    vector[slot] = reactions[index * DOF_PER_NODE + slot];
+                    // DEL-04-04: at a shared DOF, the support's own force.
+                    let own = selected_nonlinear.as_ref().and_then(|solve| {
+                        solve.shared_dof.iter().flat_map(|group| group.shares.iter()).find(|share| share.support_id == support.id).map(|share| share.own_force)
+                    });
+                    vector[slot] = own.unwrap_or(reactions[index * DOF_PER_NODE + slot]);
                 }
             }
             } if let Some(attributed) = skew_reactions.as_ref().and_then(|skew| skew.records.get(&support.id)) { vector = [attributed.global[0], attributed.global[1], attributed.global[2], 0.0, 0.0, 0.0]; }
@@ -7922,7 +7926,7 @@ fn append_nonlinear_support_loop_results(
     let input = match nonlinear_frame_input(built, restrained_dofs, base_motion, ground_motion, force) {
         Ok(input) => input,
         Err(error) => {
-            diagnostics.push(nonlinear_loop_blocked_diag(&load_case.id, error));
+            diagnostics.push(nonlinear_loop_blocked_diag(&load_case.id, error, model));
             return None;
         }
     };
@@ -7990,10 +7994,17 @@ fn append_nonlinear_support_loop_results(
                         qualification = Some(NonlinearQualification::InspectableUnqualifiedGap);
                     }
                     outcome => {
-                        let error=StructuralError::NumericallyUnresolved{reason:"M03 product final same-state equilibrium/contact qualification failed",global_dof:None};
+                        // DEL-04-04: where a held group's published shares do not sum to its
+                        // total reaction, the refusal says so; the code is the same.
+                        let reason = if open_pipe_stress_nonlinear_integration::published_shares_sum_to_totals(&solve) {
+                            "M03 product final same-state equilibrium/contact qualification failed"
+                        } else {
+                            "DEL-04-04 group shares do not sum to the group's total reaction"
+                        };
+                        let error=StructuralError::NumericallyUnresolved{reason,global_dof:None};
                         append_integrity_failure(diagnostics, &load_case.id, &error, model);
                         if let Err(error) = outcome {
-                            diagnostics.push(nonlinear_loop_blocked_diag(&load_case.id, error));
+                            diagnostics.push(nonlinear_loop_blocked_diag(&load_case.id, error, model));
                         }
                         return None;
                     }
@@ -8005,6 +8016,11 @@ fn append_nonlinear_support_loop_results(
                     &load_case.id,
                     index,
                 ));
+            }
+            if solve.converged {
+                for group in solve.shared_dof.iter().filter(|group| group.shares_not_determined) {
+                    diagnostics.push(shares_not_determined_diag(&load_case.id, model, group));
+                }
             }
             let final_residual = solve
                 .iterations
@@ -8079,6 +8095,21 @@ fn append_nonlinear_support_loop_results(
             // confirmed state's certified reactions (§3.1: each nonlinear
             // support's certified slot row and the certified source reaction of
             // each derived normal) are staged, for that decision alone to release.
+            // DEL-04-04: at a DOF two or more nonlinear supports share, each
+            // support's reaction is its own force (`solve.shared_dof`); every other
+            // support keeps the loop's reaction at its DOF. Empty without such a DOF.
+            let shares: HashMap<&str, &open_pipe_stress_nonlinear_integration::SharedDofShare> =
+                solve.shared_dof.iter().flat_map(|group| group.shares.iter()).map(|share| (share.support_id.as_str(), share)).collect();
+            // The holders the shares warning names (`shares_not_determined_diag`): each one's
+            // row states its range, a zero-width one included (REQ-016).
+            let warned: HashSet<&str> = solve
+                .shared_dof
+                .iter()
+                .filter(|group| group.shares_not_determined)
+                .flat_map(|group| group.shares.iter())
+                .filter(|share| share.share_range.is_some())
+                .map(|share| share.support_id.as_str())
+                .collect();
             let emit_dependent_rows = |results: &mut Vec<ResultItem>, reactions: &[f64]| {
                 append_nonlinear_friction_normal_evidence(
                     results,
@@ -8087,6 +8118,7 @@ fn append_nonlinear_support_loop_results(
                     &built.nonlinear_supports,
                     &solve.final_states,
                     reactions,
+                    &shares,
                     &solve.policy_ref,
                     solver_mode,
                 );
@@ -8150,17 +8182,25 @@ fn append_nonlinear_support_loop_results(
                     } else {
                         "N*m"
                     };
+                    let share = (!shares.is_empty()).then(|| shares.get(support.support_id.as_str())).flatten();
+                    // Where statics does not determine the share, the row's basis
+                    // states the range it can take (NONLINEAR_SUPPORT_SHARES_NOT_DETERMINED).
+                    let range = share
+                        .filter(|share| warned.contains(share.support_id.as_str()))
+                        .and_then(|share| share.share_range)
+                        .map(|(lo, hi)| format!("; share_range={}..{}", range_bound(lo), range_bound(hi)))
+                        .unwrap_or_default();
                     append_nonlinear_scalar_result(
                         results,
                         &format!("result:nonlinear-support:{suffix}:{dof}-reaction"),
                         "nonlinear_support_final_reaction",
-                        reactions[global],
+                        share.map_or(reactions[global], |share| share.own_force),
                         reaction_unit,
                         &support.support_id,
                         "nonlinear_support_final_reaction",
                         dof,
                         &format!(
-                            "{}_active_set_loop; policy_ref={}; final_state={}",
+                            "{}_active_set_loop; policy_ref={}; final_state={}{range}",
                             solver_mode.as_str(),
                             solve.policy_ref,
                             state.state.as_str()
@@ -8251,7 +8291,7 @@ fn append_nonlinear_support_loop_results(
             if let NonlinearIntegrationError::Structural(structural) = &error {
                 append_integrity_failure(diagnostics, &load_case.id, structural, model);
             }
-            diagnostics.push(nonlinear_loop_blocked_diag(&load_case.id, error));
+            diagnostics.push(nonlinear_loop_blocked_diag(&load_case.id, error, model));
             None
         }
     }
@@ -8643,7 +8683,199 @@ fn append_nonlinear_residual_observation_results(
     );
 }
 
-fn nonlinear_loop_blocked_diag(load_case_id: &str, error: NonlinearIntegrationError) -> Diagnostic {
+/// A share range's bound for a row basis or a message: "inf", "-inf" or the value in N.
+/// A share bound or force as the row's basis and the warning state it: `inf`
+/// and `-inf` for an unbounded side; plain decimals where they are short
+/// (1e-5 <= |v| < 1e16, or zero), else Rust's shortest round-trip scientific
+/// form, so that no value takes more than 25 characters.
+fn range_bound(value: f64) -> String {
+    if value == f64::INFINITY {
+        "inf".to_string()
+    } else if value == f64::NEG_INFINITY {
+        "-inf".to_string()
+    } else if value == 0.0 {
+        // Either zero reads "0": a bound is a value, and -0 and 0 are one.
+        "0".to_string()
+    } else if (1e-5..1e16).contains(&value.abs()) {
+        format!("{value}")
+    } else {
+        format!("{value:e}")
+    }
+}
+
+/// The most supports the shares warning names with their ranges, those that
+/// bear first; every holder is in its references and every range on its row.
+/// The rule (Agent 0): the ranges of the first three holders, those that bear
+/// first, are never dropped, and the message always says how many holders it does
+/// not list.
+const SHARES_MESSAGE_SUPPORTS: usize = 3;
+/// The most characters of an identity the warning quotes; a longer one is cut
+/// and ends in "..." (the whole identity is in the references).
+const SHARES_MESSAGE_ID_CHARS: usize = 24;
+
+fn shares_message_id(id: &str) -> String {
+    if id.chars().count() <= SHARES_MESSAGE_ID_CHARS {
+        id.to_string()
+    } else {
+        format!("{}...", id.chars().take(SHARES_MESSAGE_ID_CHARS - 3).collect::<String>())
+    }
+}
+
+/// The shares warning's text, bounded by construction below the report's 1000
+/// characters (`shares_message_tests`): the case, node and direction, the number
+/// of holders, the total, at most [`SHARES_MESSAGE_SUPPORTS`] holders with their
+/// published share and range (those that bear first, then in the model's order),
+/// how many more there are, and the convention.
+fn shares_message(load_case_id: &str, node: &str, dof: &str, unit: &str, total: f64, holders: &[(&str, f64, (f64, f64))]) -> String {
+    let mut ordered: Vec<&(&str, f64, (f64, f64))> = holders.iter().filter(|(_, own, _)| *own != 0.0).collect();
+    ordered.extend(holders.iter().filter(|(_, own, _)| *own == 0.0));
+    let listed = ordered
+        .iter()
+        .take(SHARES_MESSAGE_SUPPORTS)
+        .map(|(id, own, (lo, hi))| format!("support {} carries {} {unit}, range {} to {}", shares_message_id(id), range_bound(*own), range_bound(*lo), range_bound(*hi)))
+        .collect::<Vec<_>>()
+        .join("; ");
+    // How many holders it does not list, always, zero included (REQ-016).
+    let more = match holders.len().saturating_sub(SHARES_MESSAGE_SUPPORTS) {
+        1 => " 1 more support holds there.".to_string(),
+        n => format!(" {n} more supports hold there."),
+    };
+    format!(
+        "Load case {}: {} supports hold node {} direction {dof} at one position; statics without loading history does not determine how they share the total reaction {} {unit}. {listed}.{more} Convention: a stop bearing in its direction carries the whole, a friction support beside it none; friction supports holding together share by capacity; of two stops of one direction, the first in model order. Each support's range is on its reaction row for this case, node and direction.",
+        shares_message_id(load_case_id),
+        holders.len(),
+        shares_message_id(node),
+        range_bound(total),
+    )
+}
+
+/// DEL-04-04: one warning per case and DOF where two or more nonlinear supports
+/// hold the DOF at one position and statics without loading history does not
+/// determine their shares ([`shares_message`]). Its references are every holder,
+/// the node and the case, never a combination.
+fn shares_not_determined_diag(
+    load_case_id: &str,
+    model: &PreviewModel,
+    group: &open_pipe_stress_nonlinear_integration::SharedDofPublication,
+) -> Diagnostic {
+    let node_index = group.global_dof / DOF_PER_NODE;
+    let dof = ["UX", "UY", "UZ", "RX", "RY", "RZ"][group.global_dof % DOF_PER_NODE];
+    let node = model.nodes.get(node_index).map_or_else(|| node_index.to_string(), |node| node.id.clone());
+    let unit = if group.global_dof % DOF_PER_NODE < 3 { "N" } else { "N*m" };
+    let holders: Vec<(&str, f64, (f64, f64))> = group
+        .shares
+        .iter()
+        .filter_map(|share| share.share_range.map(|range| (share.support_id.as_str(), share.own_force, range)))
+        .collect();
+    let message = shares_message(load_case_id, &node, dof, unit, group.total_reaction, &holders);
+    let mut refs: Vec<String> = holders.iter().map(|(id, _, _)| id.to_string()).collect();
+    refs.push(node.clone());
+    refs.push(load_case_id.to_string());
+    diag(
+        &format!(
+            "diagnostic:nonlinear-support:shares-not-determined:{}",
+            exact_source_identity(&[load_case_id, &node, dof])
+        ),
+        SHARES_NOT_DETERMINED,
+        "warning",
+        message,
+        refs,
+    )
+}
+
+#[cfg(test)]
+mod shares_message_tests {
+    use super::*;
+
+    /// The bound by construction: the longest message for the most supports it
+    /// lists and more, with identities longer than any it quotes, values in their
+    /// longest form and the rotational unit, stays below 1000 characters. The rule
+    /// it keeps (Agent 0): the ranges of the first three holders, those that bear
+    /// first, are never dropped, and the message always says how many holders it
+    /// does not list.
+    #[test]
+    fn the_shares_warning_is_below_1000_characters_for_any_input() {
+        let long = "\u{10FFFF}".repeat(4096);
+        let widest = [-1.2345678901234567e-308, -0.000012345678901234567, -9999999999999998.0, f64::NEG_INFINITY, -2.2250738585072014e-308];
+        let longest = widest.iter().map(|v| range_bound(*v)).max_by_key(|t| t.chars().count()).unwrap();
+        assert!(widest.iter().all(|v| range_bound(*v).chars().count() <= 25), "{longest}");
+        let value = widest.iter().copied().max_by_key(|v| range_bound(*v).chars().count()).unwrap();
+        for count in 2..=8 {
+            let ids: Vec<String> = (0..count).map(|i| format!("{long}{i}")).collect();
+            let holders: Vec<(&str, f64, (f64, f64))> = ids.iter().map(|id| (id.as_str(), value, (value, value))).collect();
+            let message = shares_message(&long, &long, "RZ", "N*m", value, &holders);
+            assert!(message.chars().count() < 1000, "{} characters for {count}: {message}", message.chars().count());
+        }
+        // The two counts at their widest (usize::MAX, 20 digits) fit too.
+        let ids: Vec<String> = (0..4).map(|i| format!("{long}{i}")).collect();
+        let holders: Vec<(&str, f64, (f64, f64))> = ids.iter().map(|id| (id.as_str(), value, (value, value))).collect();
+        let message = shares_message(&long, &long, "RZ", "N*m", value, &holders)
+            .replace(" 1 more support holds", &format!(" {} more supports hold", usize::MAX))
+            .replacen(": 4 supports", &format!(": {} supports", usize::MAX), 1);
+        assert!(message.chars().count() < 1000, "{} characters: {message}", message.chars().count());
+    }
+
+    /// Those that bear are listed first; the others follow in the model's order.
+    #[test]
+    fn the_supports_that_bear_are_listed_first() {
+        let holders = [("support:f1", 0.0, (0.0, 3000.0)), ("support:f2", 0.0, (0.0, 3000.0)), ("support:f3", 0.0, (0.0, 3000.0)), ("support:stop", -500.0, (-500.0, 0.0))];
+        let message = shares_message("case:1", "node:b", "UY", "N", -500.0, &holders);
+        assert!(message.contains("4 supports hold node node:b direction UY at one position"), "{message}");
+        assert!(message.find("support:stop").unwrap() < message.find("support:f1").unwrap(), "{message}");
+        assert!(!message.contains("support:f3") && message.contains(" 1 more support holds there."), "{message}");
+        // The first three holders' ranges are never dropped.
+        for text in ["support:stop carries -500 N, range -500 to 0", "support:f1 carries 0 N, range 0 to 3000", "support:f2 carries 0 N, range 0 to 3000"] {
+            assert!(message.contains(text), "{text}: {message}");
+        }
+    }
+}
+
+/// DEL-04-04: the warning of [`shares_not_determined_diag`].
+pub(crate) const SHARES_NOT_DETERMINED: &str = "NONLINEAR_SUPPORT_SHARES_NOT_DETERMINED";
+
+/// DEL-04-04: what a person reads of the loop's construction refusal: the node by its
+/// id, the group's supports by their ids (at most [`SHARES_MESSAGE_SUPPORTS`], each cut
+/// as the shares warning cuts it, and how many more), and the two figures in their unit.
+/// Bounded below the report's 1000 characters by construction
+/// (`construction_message_tests`).
+fn construction_message(node: &str, dof: &str, unit: &str, support_ids: &[String], sum: f64, total: f64) -> String {
+    let listed = support_ids.iter().take(SHARES_MESSAGE_SUPPORTS).map(|id| shares_message_id(id)).collect::<Vec<_>>().join(", ");
+    let more = match support_ids.len().saturating_sub(SHARES_MESSAGE_SUPPORTS) {
+        0 => String::new(),
+        1 => " and 1 more".to_string(),
+        n => format!(" and {n} more"),
+    };
+    format!(
+        "the construction check refused the shares written for the {} supports that share node {} direction {dof} ({listed}{more}): they sum to {} {unit}, not their total reaction {} {unit}; nothing is published (DEL-04-04)",
+        support_ids.len(),
+        shares_message_id(node),
+        range_bound(sum),
+        range_bound(total),
+    )
+}
+
+/// The loop's error as a person reads it, and the references it names: the construction
+/// refusal by the node's id and its supports' ids ([`construction_message`]); any other
+/// error as the loop states it.
+pub(crate) fn nonlinear_error_text(error: &NonlinearIntegrationError, model: &PreviewModel) -> (String, Vec<String>) {
+    match error {
+        NonlinearIntegrationError::SharedDofConstruction { global_dof, support_ids, sum, total } => {
+            let node_index = global_dof / DOF_PER_NODE;
+            let node = model.nodes.get(node_index).map_or_else(|| node_index.to_string(), |node| node.id.clone());
+            let dof = ["UX", "UY", "UZ", "RX", "RY", "RZ"][global_dof % DOF_PER_NODE];
+            let unit = if global_dof % DOF_PER_NODE < 3 { "N" } else { "N*m" };
+            let mut refs = support_ids.clone();
+            refs.push(node.clone());
+            (construction_message(&node, dof, unit, support_ids, *sum, *total), refs)
+        }
+        other => (other.to_string(), Vec::new()),
+    }
+}
+
+fn nonlinear_loop_blocked_diag(load_case_id: &str, error: NonlinearIntegrationError, model: &PreviewModel) -> Diagnostic {
+    let (text, named) = nonlinear_error_text(&error, model);
+    let mut refs = vec![load_case_id.to_string()];
+    refs.extend(named);
     diag(
         &format!(
             "diagnostic:nonlinear:{}:blocked",
@@ -8651,9 +8883,41 @@ fn nonlinear_loop_blocked_diag(load_case_id: &str, error: NonlinearIntegrationEr
         ),
         "NONLINEAR_SUPPORT_LOOP_BLOCKED",
         "blocking",
-        format!("nonlinear support dense preview loop could not run: {error}"),
-        vec![load_case_id.to_string()],
+        format!("nonlinear support dense preview loop could not run: {text}"),
+        refs,
     )
+}
+
+#[cfg(test)]
+mod construction_message_tests {
+    use super::*;
+
+    /// What a person reads names the node by its id, the supports by their ids and both
+    /// figures with their unit.
+    #[test]
+    fn the_construction_refusal_names_the_node_and_its_supports() {
+        let ids: Vec<String> = ["support:g+", "support:g-", "support:shoe"].map(String::from).to_vec();
+        assert_eq!(
+            construction_message("node:tip", "UY", "N", &ids, 0.0, -500.0),
+            "the construction check refused the shares written for the 3 supports that share node node:tip direction UY (support:g+, support:g-, support:shoe): they sum to 0 N, not their total reaction -500 N; nothing is published (DEL-04-04)"
+        );
+        let four: Vec<String> = (0..4).map(|i| format!("support:s{i}")).collect();
+        assert!(construction_message("node:tip", "RZ", "N*m", &four, 1.0, 2.0).contains("(support:s0, support:s1, support:s2 and 1 more): they sum to 1 N*m, not their total reaction 2 N*m"));
+    }
+
+    /// The bound by construction: the most supports it lists and more, identities longer
+    /// than any it quotes, values in their longest form and the rotational unit, behind the
+    /// diagnostic's prefix, stay below 1000 characters.
+    #[test]
+    fn the_construction_refusal_is_below_1000_characters_for_any_input() {
+        let long = "x".repeat(400);
+        let value = -1.2345678901234567e-300;
+        let ids: Vec<String> = (0..4).map(|i| format!("{long}{i}")).collect();
+        let message = format!("nonlinear support dense preview loop could not run: {}", construction_message(&long, "RZ", "N*m", &ids, value, value))
+            .replace(" and 1 more", &format!(" and {} more", usize::MAX))
+            .replacen("the 4 supports", &format!("the {} supports", usize::MAX), 1);
+        assert!(message.chars().count() < 1000, "{} characters: {message}", message.chars().count());
+    }
 }
 
 fn product_diag_from_solver_diag(
@@ -15803,6 +16067,7 @@ fn append_nonlinear_friction_normal_evidence(
     nonlinear_supports: &[NonlinearSupport],
     final_states: &[SupportStateRecord],
     reactions: &[f64],
+    shares: &HashMap<&str, &open_pipe_stress_nonlinear_integration::SharedDofShare>,
     policy_ref: &str,
     solver_mode: PreviewSolverMode,
 ) {
@@ -15830,6 +16095,8 @@ fn append_nonlinear_friction_normal_evidence(
         let Some(&reaction) = reactions.get(global) else {
             continue;
         };
+        // DEL-04-04: a source that shares its DOF gives its own force.
+        let reaction = (!shares.is_empty()).then(|| shares.get(source.source_ref.as_str())).flatten().map_or(reaction, |share| share.own_force);
         // DEL-04-04 REQ-012: |R| from a linear source; from a one-way or lift-off
         // source, its bearing reaction while active and +0 otherwise.
         let bearing_source = nonlinear_supports.iter().any(|support| {

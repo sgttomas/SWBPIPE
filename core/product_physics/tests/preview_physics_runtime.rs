@@ -15,6 +15,9 @@ use open_pipe_stress_product_physics::{
 use serde_json::{json, Value};
 use std::collections::HashSet;
 
+#[path = "common/iteration_cap_chain.rs"]
+mod iteration_cap_chain;
+
 const PREVIEW: &str = "openpipestress.result_semantics/0.3.0/preview-physics-2";
 const MODES: [PreviewSolverMode; 2] = [PreviewSolverMode::SparseInteractive, PreviewSolverMode::DenseScrutiny];
 const SQRT1_2: f64 = std::f64::consts::FRAC_1_SQRT_2;
@@ -587,23 +590,27 @@ fn m05_ambiguous_attribution_is_withheld_not_zero_filled() {
     }
 }
 
+/// DEL-04-04 REQ-014 (LIM-048 repaired): two nonlinear supports alone on one DOF
+/// are neither withheld nor refused. Each publishes its own force: the gap with
+/// the smaller clearance is the one stop of that sense that can bear, so the
+/// other carries exactly zero, and the anchor and the two gaps balance the load.
 #[test]
-fn m05_two_nonlinear_devices_on_one_dof_are_withheld_or_refused() {
+fn m05_two_nonlinear_devices_on_one_dof_publish_their_own_forces() {
     let gap = |id: &str, gap: f64| json!({"id":id,"node":"node:b","family":"nonlinear","restraints":[],"provenance":"t0r",
         "nonlinear":{"behavior":"gap","dof":"UY","initial_state":"inactive","closes_when":"positive_displacement","gap":{"value":gap,"unit":"m"}}});
     let wire = cantilever(vec![gap("support:g1", 0.0001), gap("support:g2", 0.0002)], json!([case("case:nn", json!([force("f", "node:b", "global_y", 5000.0)]))]), json!([]));
     for mode in MODES {
-        let v = solve(&wire, mode);
-        if v["status"]["mechanics"] != "MECHANICS_SOLVED" {
-            assert!(results(&v).is_empty());
-            println!("nonlinear+nonlinear: refused before solving: {:?}", codes(&v));
-            continue;
-        }
+        let v = solved(&wire, mode);
         assert_contract(&v);
-        let withheld: HashSet<String> = v["contract_evidence"]["preview_cases"][0]["support_attribution"]["withheld"].as_array().unwrap().iter().map(|w| w["support_id"].as_str().unwrap().to_string()).collect();
-        assert_eq!(withheld, HashSet::from(["support:g1".to_string(), "support:g2".to_string()]));
-        assert!(!results(&v).iter().any(|r| r["kind"] == "nonlinear_support_final_reaction"));
-        println!("nonlinear+nonlinear: solved and withheld");
+        let withheld = v["contract_evidence"]["preview_cases"][0]["support_attribution"]["withheld"].as_array().unwrap();
+        assert!(withheld.is_empty(), "{withheld:?}");
+        assert!(diag(&v, "SUPPORT_ACTION_ATTRIBUTION_WITHHELD").is_empty());
+        for id in ["support:g1", "support:g2"] {
+            assert!(results(&v).iter().any(|r| r["kind"] == "nonlinear_support_final_reaction" && r["entity_ref"] == id), "{id} row");
+        }
+        assert_eq!(case_action(&v, "support:g2", "case:nn"), [0.0; 6], "the second stop of the sense carries exactly zero");
+        let (a, g1) = (case_action(&v, "support:a", "case:nn"), case_action(&v, "support:g1", "case:nn"));
+        close(a[1] + g1[1] + 5000.0, 0.0, 5000.0, "anchor, gaps and load balance in y");
     }
 }
 
@@ -1306,16 +1313,16 @@ fn joint_element_without_moment_coupling_is_refused() {
 }
 
 /// R1 SF-1: a case that blocks after earlier cases pushed row-naming
-/// diagnostics must still give a blocked envelope that satisfies S1 §9.
+/// diagnostics must still give a blocked envelope that satisfies S1 §9. The later
+/// case fails by non-convergence at the product's cap (`iteration_cap_chain`); it
+/// used to fail on two gaps sharing a DOF, which now solve (DEL-04-04 REQ-014).
 #[test]
 fn blocked_envelope_after_a_later_case_fails_keeps_its_reason_and_no_dangling_refs() {
-    let gap = |id: &str, g: f64| json!({"id":id,"node":"node:c","family":"nonlinear","restraints":[],"provenance":"t0r",
-        "nonlinear":{"behavior":"gap","dof":"UZ","initial_state":"inactive","closes_when":"negative_displacement","gap":{"value":g,"unit":"m"}}});
     let mut wire = l_model(sif(Some(1.08)), json!([
         case("case:small", json!([force("s", "node:c", "global_z", -1.0)])),
         case("case:large", json!([force("l", "node:c", "global_z", -50000.0)])),
     ]), json!([]));
-    wire["model"]["supports"].as_array_mut().unwrap().extend([gap("support:g1", 0.0001), gap("support:g2", 0.0002)]);
+    iteration_cap_chain::add_cap_chain(&mut wire, &["case:large"]);
     for mode in MODES {
         let v = solve(&wire, mode);
         assert_eq!(v["status"]["mechanics"], "MODEL_INCOMPLETE");
@@ -1323,6 +1330,10 @@ fn blocked_envelope_after_a_later_case_fails_keeps_its_reason_and_no_dangling_re
         assert_eq!(v["contract_evidence"], json!({"preview_cases": [], "combination_gates": []}));
         let all = v["diagnostics"].as_array().unwrap();
         assert!(all.iter().any(|d| d["severity"] == "blocking"), "blocking reason kept");
+        // The means: the later case fails by non-convergence at the cap, not by a refusal
+        // of the whole document before any case is solved.
+        assert!(all.iter().any(|d| d["code"] == "NONLINEAR_SUPPORT_NONCONVERGENCE"
+            && d["message"].as_str().is_some_and(|m| m.contains(&iteration_cap_chain::non_convergence_message()))), "{all:?}");
         for d in all {
             assert!(!["COMPONENT_STRESS_MULTIPLIER_APPLIED", "COMBINATION_STRESS_SUMMARY_SKIPPED"].contains(&d["code"].as_str().unwrap()));
             assert!(d["affected_refs"].as_array().into_iter().flatten().all(|r| !r.as_str().unwrap().starts_with("result:")), "{d}");

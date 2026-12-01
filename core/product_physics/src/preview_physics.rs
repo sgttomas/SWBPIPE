@@ -185,19 +185,23 @@ fn final_id(case_index: usize, case_id: &str, row: &ResultItem) -> String {
     }
 }
 
-/// Residual-determined devices on one node-DOF are ambiguous when there are
-/// two or more of them (rigid + nonlinear, nonlinear + nonlinear).
+/// A node-DOF is ambiguous when two or more devices act there and one is a rigid
+/// restraint (rigid + spring; rigid + nonlinear is refused before solving); one held
+/// only by nonlinear supports is not (DEL-04-04's group law). Each support at an
+/// ambiguous DOF is withheld whole by id, its nonlinear reaction too (LIM-048).
 fn ambiguous_supports(
     linear: &[LinearSupport],
     nonlinear: &[NonlinearSupport],
     restrained: &HashSet<usize>,
 ) -> HashSet<String> {
     let mut devices: BTreeMap<usize, Vec<&str>> = BTreeMap::new();
+    let mut linear_at: HashSet<usize> = HashSet::new();
     for support in linear {
         for dof in &support.restrained_dofs {
             let global = support.node_index * DOF_PER_NODE + dof_index(*dof);
             if restrained.contains(&global) {
                 devices.entry(global).or_default().push(&support.support_id);
+                linear_at.insert(global);
             }
         }
     }
@@ -206,9 +210,9 @@ fn ambiguous_supports(
         devices.entry(global).or_default().push(&support.support_id);
     }
     devices
-        .values()
-        .filter(|ids| ids.len() > 1)
-        .flatten()
+        .iter()
+        .filter(|(global, ids)| ids.len() > 1 && linear_at.contains(*global))
+        .flat_map(|(_, ids)| ids)
         .map(|id| id.to_string())
         .collect()
 }
@@ -1592,8 +1596,10 @@ mod tests {
         assert_eq!(diagnostics[0].affected_refs, vec!["case:1".to_string(), "pipe:c".to_string()]);
     }
 
-    /// Both ambiguous shapes are refused before solving today (REF-ATTR and the
-    /// nonlinear+nonlinear runtime variant), so the rule is pinned here directly.
+    /// The rule pinned directly. Rigid + nonlinear on one DOF is refused before
+    /// solving (`SUPPORT_LINEAR_NONLINEAR_DOF_CONFLICT`), so it is pinned only
+    /// here; rigid + spring solves and is withheld (`w16_nonlinear_motion` c6
+    /// and c7); nonlinear + nonlinear solves and each carries its own force.
     #[test]
     fn only_two_residual_devices_on_one_node_dof_are_ambiguous() {
         let guide = LinearSupport { support_id: "support:guide".into(), family: SupportFamily::Guide, node_index: 1, restrained_dofs: vec![FrameDof::Uy], stiffness: None, imposed_displacement: None };
@@ -1602,9 +1608,17 @@ mod tests {
         // Rigid + nonlinear on UY at node 1.
         let found = ambiguous_supports(&[anchor.clone(), guide.clone()], &[nonlinear("support:one-way", 1, FrameDof::Uy)], &restrained);
         assert_eq!(found, HashSet::from(["support:guide".to_string(), "support:one-way".to_string()]));
-        // Nonlinear + nonlinear on one DOF.
-        let found = ambiguous_supports(&[anchor.clone()], &[nonlinear("support:g1", 1, FrameDof::Uz), nonlinear("support:g2", 1, FrameDof::Uz)], &restrained);
-        assert_eq!(found, HashSet::from(["support:g1".to_string(), "support:g2".to_string()]));
+        // Rigid + spring on UY at node 1, the spring's DOF rigidly restrained.
+        let spring = LinearSupport { support_id: "support:k".into(), family: SupportFamily::Spring, node_index: 1, restrained_dofs: vec![FrameDof::Uy], stiffness: None, imposed_displacement: None };
+        let found = ambiguous_supports(&[anchor.clone(), guide.clone(), spring.clone()], &[], &restrained);
+        assert_eq!(found, HashSet::from(["support:guide".to_string(), "support:k".to_string()]));
+        // A spring beside a nonlinear support on a DOF no rigid restraint holds is not ambiguous.
+        let spring_restrained: HashSet<usize> = (0..6).collect();
+        assert!(ambiguous_supports(&[anchor.clone(), spring], &[nonlinear("support:gap", 1, FrameDof::Uy)], &spring_restrained).is_empty());
+        // Nonlinear + nonlinear on one DOF (DEL-04-04): not ambiguous, restrained or not.
+        let pair = [nonlinear("support:g1", 1, FrameDof::Uz), nonlinear("support:g2", 1, FrameDof::Uz)];
+        assert!(ambiguous_supports(&[anchor.clone()], &pair, &restrained).is_empty());
+        assert!(ambiguous_supports(&[anchor.clone()], &pair, &spring_restrained).is_empty());
         // Different DOFs, or a rigid row that is not restrained (a spring DOF), are not ambiguous.
         assert!(ambiguous_supports(&[anchor.clone(), guide.clone()], &[nonlinear("support:one-way", 1, FrameDof::Uz)], &restrained).is_empty());
         let spring_restrained: HashSet<usize> = (0..6).collect();

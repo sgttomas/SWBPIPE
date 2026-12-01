@@ -256,6 +256,7 @@ code_paths:
 - validation/references/rt_a3_reducer_2b/**
 - validation/references/rt_a3_constant_effort/**
 - validation/references/rt_a3_nonlinear/**
+- validation/references/shared_dof_supports/**
 - validation/references/rt_a3_s6/**
 - validation/references/t4_u5a/**
 - validation/references/t4_u5b/**

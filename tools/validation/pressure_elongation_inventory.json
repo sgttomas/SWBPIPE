@@ -28,11 +28,11 @@
    ".json",
    ".jsonl"
   ],
-  "files": 569,
+  "files": 579,
   "claimed_by": {
    "group": 147,
    "in_code": 71,
-   "exemption": 351
+   "exemption": 361
   }
  },
  "counts": {
@@ -12161,6 +12161,12 @@
     "core/product_physics/tests/rt_a3_nonlinear_k1_twins.rs",
     "core/product_physics/tests/rt_a3_reducer_2b_pf_controls.rs",
     "core/product_physics/tests/rt_a4_combinations.rs",
+    "core/product_physics/tests/shared_dof_convention.rs",
+    "core/product_physics/tests/shared_dof_lines.rs",
+    "core/product_physics/tests/shared_dof_soundness.rs",
+    "core/product_physics/tests/shared_dof_supports_family.rs",
+    "core/product_physics/tests/shared_dof_supports_references.rs",
+    "core/product_physics/tests/shared_dof_walk.rs",
     "core/product_physics/tests/silent_zero_guard_runtime.rs",
     "core/product_physics/tests/stress_maximum_coverage.rs",
     "core/product_physics/tests/support_reactions_runtime.rs",
@@ -12195,6 +12201,12 @@
     "core/product_physics/tests/rt_a3_nonlinear_k1_twins.rs",
     "core/product_physics/tests/rt_a3_reducer_2b_pf_controls.rs",
     "core/product_physics/tests/rt_a4_combinations.rs",
+    "core/product_physics/tests/shared_dof_convention.rs",
+    "core/product_physics/tests/shared_dof_lines.rs",
+    "core/product_physics/tests/shared_dof_soundness.rs",
+    "core/product_physics/tests/shared_dof_supports_family.rs",
+    "core/product_physics/tests/shared_dof_supports_references.rs",
+    "core/product_physics/tests/shared_dof_walk.rs",
     "core/product_physics/tests/silent_zero_guard_runtime.rs",
     "core/product_physics/tests/stress_maximum_coverage.rs",
     "core/product_physics/tests/support_reactions_runtime.rs",
@@ -12521,7 +12533,10 @@
     "validation/references/t4_i12/u3_reference_cases.json",
     "validation/references/t4_u8/requests/LOAD-STATE-PER-CASE-NU-*.request.json",
     "validation/references/t4_u8/requests/S-*.request.json",
-    "fixtures/model_operations/condition_set_contract_corpus.json"
+    "fixtures/model_operations/condition_set_contract_corpus.json",
+    "core/product_physics/tests/fixtures/shared_dof_reviews/lone_shoe_beside_stiff_stub_exact.json",
+    "core/product_physics/tests/fixtures/shared_dof_reviews/small_shoe_beside_open_gap_exact.json",
+    "core/product_physics/tests/fixtures/shared_dof_reviews/two_open_gaps_exact.json"
    ],
    "files": [
     "core/product_physics/src/source_recovery/j7_i12_request.json",
@@ -12529,6 +12544,9 @@
     "core/product_physics/tests/fixtures/pre04_failure_unification/pexact_a_r1e-08_zero_timo.request.json",
     "core/product_physics/tests/fixtures/rf_source_method/order_four_sensitive.request.json",
     "core/product_physics/tests/fixtures/rt_a3_nonlinear/b1_loaded_inactive_reaction.json",
+    "core/product_physics/tests/fixtures/shared_dof_reviews/lone_shoe_beside_stiff_stub_exact.json",
+    "core/product_physics/tests/fixtures/shared_dof_reviews/small_shoe_beside_open_gap_exact.json",
+    "core/product_physics/tests/fixtures/shared_dof_reviews/two_open_gaps_exact.json",
     "core/product_physics/tests/fixtures/silent_zero/load_state_prestressed_connector_unlisted.request.json",
     "core/product_physics/tests/fixtures/silent_zero/stress_free_connector_empty.request.json",
     "core/reporting/result_export/tests/fixtures/generated_identities.json",
@@ -12797,6 +12815,15 @@
    ],
    "files": [
     "tools/caepipe_correlation/stated_bases.py"
+   ]
+  },
+  {
+   "reason": "the shared-DOF inertness comparison: the exact twins it builds have empty region lists, and the committed documents it reads (claimed where they are) are solved as committed by two runners and compared with each other, row for row; it owns no model or response expectation",
+   "paths": [
+    "tests/test_shared_dof_lone_regression.py"
+   ],
+   "files": [
+    "tests/test_shared_dof_lone_regression.py"
    ]
   }
  ]

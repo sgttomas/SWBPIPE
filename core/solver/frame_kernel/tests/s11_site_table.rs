@@ -93,6 +93,10 @@ const SOURCES: &[Source] = &[
         text: include_str!("../../nonlinear_integration/src/lib.rs"),
     },
     Source {
+        name: "nonlinear_integration/shared_dof.rs",
+        text: include_str!("../../nonlinear_integration/src/shared_dof.rs"),
+    },
+    Source {
         name: "SP/lib.rs",
         text: include_str!("../../straight_pipe/src/lib.rs"),
     },
@@ -303,7 +307,8 @@ const TABLE: &[(&str, &str, usize, &str)] = &[
     // RT-A3 P: the dense loop's assembly moved from the loop entry into `LoopSystem::assemble`.
     ("nonlinear_integration/lib.rs", "assemble", 1, "exempt: linear spring stiffness formation"),
     ("nonlinear_integration/lib.rs", "add_curved_bend_stiffness_contributions", 1, "exempt: stiffness assembly"),
-    ("nonlinear_integration/lib.rs", "solve_iteration_with_sliding_friction_evidence", 1, "allow-listed as T5's: the identity term added to the coupling matrix's diagonal for the unit-force influence solves (the unit load itself is stored into a zeroed vector, not accumulated)"),
+    ("nonlinear_integration/lib.rs", "solve_iteration_with_sliding_friction_grouped", 1, "allow-listed as T5's: the identity term added to the coupling matrix's diagonal for the unit-force influence solves (the unit load itself is stored into a zeroed vector, not accumulated); moved from solve_iteration_with_sliding_friction_evidence, which now delegates here and accumulates nothing (DEL-04-04 groups)"),
+    ("nonlinear_integration/lib.rs", "group_advance", 1, "allow-listed (DEL-04-04 groups): the sum of a group's written shares, quoted only in the construction check's error message; forms no force"),
     ("nonlinear_integration/lib.rs", "add_applied_forces", 1, "allow-listed as T5's: E14 in-loop sliding-friction forces (S11 section 10 item 1)"),
     ("nonlinear_integration/lib.rs", "max_abs_free_dof_work_residual", 1, "exempt: max fold of residual observation"),
     ("nonlinear_integration/lib.rs", "max_abs_delta_by_dof_group", 1, "exempt: max fold of delta observation"),
@@ -312,6 +317,13 @@ const TABLE: &[(&str, &str, usize, &str)] = &[
     ("nonlinear_integration/lib.rs", "max_abs_entry_residual", 3, "allow-listed: DEC-050/053 sparse parity observation lane (section 4.3 limit 2)"),
     ("nonlinear_integration/lib.rs", "max_abs_by_dof_group", 1, "exempt: max fold of residual observation"),
     ("nonlinear_integration/lib.rs", "multiply_matrix_vector", 1, "exempt: formed elastic action K*u"),
+    // DEL-04-04 (supports that share a DOF): the group's law sums over its members at one node DOF,
+    // a handful of terms, in binary64 as the sliding forces it adds (add_applied_forces).
+    ("nonlinear_integration/shared_dof.rs", "seated_capacity", 1, "allow-listed (DEL-04-04 groups): the capacities mu*N of the friction supports seated at one position"),
+    ("nonlinear_integration/shared_dof.rs", "held_remainder", 1, "allow-listed (DEL-04-04 groups): the published own forces of the members that do not hold at b, summed in member order as write_back sums the applied forces; the remainder the judgment and the transition read"),
+    ("nonlinear_integration/shared_dof.rs", "shares_balance", 2, "allow-listed (DEL-04-04 groups): the construction check's sum of a group's written shares and the magnitudes its rounding bound scales"),
+    ("nonlinear_integration/shared_dof.rs", "write_back", 4, "allow-listed (DEL-04-04 groups): the allocation of the DOF's reaction among its members, the sliding forces, the seated capacity and the other holders' range bounds at one DOF"),
+    ("nonlinear_integration/shared_dof.rs", "case_force_scale", 1, "exempt (DEL-04-04 groups): max fold of the case's force scale, the largest magnitude among its translational nodal loads, restrained rows' reactions and group capacities; forms no force"),
     // ---- SP
     ("SP/lib.rs", "transform_global_displacements_to_local", 1, "exempt: formed transform (section 2.2 declared formation)"),
     ("SP/lib.rs", "transform_local_element_vector_to_global", 1, "exempt: formed transform (section 2.2 declared formation)"),

@@ -426,6 +426,65 @@ fn moved_friction_reader_uses_relative_slip_in_both_modes() {
     }
 }
 
+/// DEL-04-03 REQ-013 and LIM-053 on the exact route: a load state's boundary
+/// motion on a nonlinear support's own DOF is refused, and nothing in the
+/// document is solved or published, where another nonlinear support acts on
+/// that DOF of the same node (`LOAD_STATE_BOUNDARY_MOTION_COINCIDENT`), as
+/// `w16_nonlinear_motion_tests` `r_b_refusals_are_named` pins the
+/// pressure-free code. The controls make the test fail if the check is removed
+/// (the shared motion would solve) or widened: the same motion on the support
+/// alone on its DOF, with or without a second nonlinear support at the node on
+/// another DOF, is admitted, and the shared pair without the motion solves.
+#[test]
+fn a_moved_ground_at_a_shared_dof_is_refused_whole_on_the_exact_route() {
+    const CODE: &str = "LOAD_STATE_BOUNDARY_MOTION_COINCIDENT";
+    let (request, _) = bound("ls1_a1");
+    assert_eq!(request["model"]["pressure_contract"]["mode"], "exact_pressure_v3");
+    let base = single_case(&request, "load:ACTIVE");
+    // A second nonlinear support at the prop's node, on `dof`, listed active in the load state.
+    let with_neighbour = |wire: &Value, dof: &str| {
+        let mut wire = wire.clone();
+        wire["model"]["supports"].as_array_mut().unwrap().push(json!({
+            "id": "support:PROP2", "node": "node:T", "family": "nonlinear", "restraints": [],
+            "nonlinear": {"behavior": "one_way", "dof": dof, "initial_state": "active", "active_when": "positive_reaction"},
+            "provenance": "invented LIM-053 shared-ground control"}));
+        wire["model"]["load_cases"][0]["analysis_state"]["support_states"].as_array_mut().unwrap()
+            .push(json!({"support_ref": "support:PROP2", "participation": {"kind": "active_model_device"}}));
+        wire
+    };
+    // The prop's ground moved on its own DOF, UZ.
+    let moved = |wire: &Value| {
+        let mut wire = wire.clone();
+        let states = wire["model"]["load_cases"][0]["analysis_state"]["support_states"].as_array_mut().unwrap();
+        let prop = states.iter_mut().find(|s| s["support_ref"] == "support:PROP").unwrap();
+        assert!(prop.get("boundary_motion").is_none());
+        prop["boundary_motion"] = json!([{"dof": "UZ", "value": {"value": 2.0_f64.powi(-11), "unit": "m"},
+                                          "meaning": "absolute_reference_displacement"}]);
+        wire
+    };
+    let has_code = |output: &MechanicsEnvelope| output.diagnostics.iter().any(|d| d.code == CODE);
+    for mode in MODES {
+        // Refused whole: the code is blocking, nothing is solved and no result is published.
+        let shared = solve(&moved(&with_neighbour(&base, "UZ")), mode);
+        assert!(shared.diagnostics.iter().any(|d| d.code == CODE && d.severity == "blocking"), "{mode:?}: {:?}",
+            shared.diagnostics.iter().map(|d| &d.code).collect::<Vec<_>>());
+        assert_ne!(shared.status.mechanics, "MECHANICS_SOLVED", "{mode:?}");
+        assert!(shared.results.is_empty(), "{mode:?}: the whole document is withheld");
+        // Admitted: the same motion where the prop is alone on its DOF, with and
+        // without a second nonlinear support at the node on another DOF.
+        for (at, wire) in [("alone", moved(&base)), ("neighbour on UY", moved(&with_neighbour(&base, "UY")))] {
+            let output = solve(&wire, mode);
+            assert_eq!(output.status.mechanics, "MECHANICS_SOLVED", "{at} {mode:?}: {:?}", output.diagnostics);
+            assert!(!has_code(&output), "{at} {mode:?}");
+            assert!(!output.results.is_empty(), "{at} {mode:?}");
+        }
+        // The shared pair without the motion solves: the refusal is the motion's.
+        let unmoved = solve(&with_neighbour(&base, "UZ"), mode);
+        assert_eq!(unmoved.status.mechanics, "MECHANICS_SOLVED", "{mode:?}: {:?}", unmoved.diagnostics);
+        assert!(!has_code(&unmoved), "{mode:?}");
+    }
+}
+
 /// One C-1 case in one mode.
 fn run_c1(name: &str, request: &Value, record: &Value, case: &str, mode: PreviewSolverMode) -> MechanicsEnvelope {
     let at = format!("{name} {case} {mode:?}");

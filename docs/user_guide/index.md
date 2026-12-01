@@ -728,6 +728,59 @@ Use the status vocabulary exactly:
 | `HUMAN_REVIEW_REQUIRED` | Professional use still requires competent human review. |
 | `HUMAN_APPROVED_FOR_PROJECT` | Reserved for an external human acceptance record bound to the exact reviewed hashes and scope. It is not emitted by the solver or rule-pack evaluator. |
 
+**Nonlinear supports that share a direction.** Two or more nonlinear supports
+may act at one node in one direction, as a shoe with friction beside a guide, or
+the two gaps of a two-sided clearance. Each is solved and published on its own
+force: a sliding friction support carries its coefficient times its normal
+against its slip, the support that holds the pipe there carries the rest, and an
+open or released support carries zero. A sliding force is accepted as the law's
+within the larger of one part in a billion of the largest load, reaction or
+friction capacity in the case and one hundredth of the support's own capacity,
+whatever the model's conditioning: that allowance exists to refuse a grossly wrong
+force and is looser than the solve's own agreement, which on a well-conditioned
+model is about 1e-14 of the capacity and grows beside a stiff part: on the arrangements
+tried it reached about 1.6e-4 beside a fitting 5 mm long and about 2e-3 beside one
+2 mm long, the shortest the engine solved. On the pressure-free route a support
+whose own record also rigidly holds a direction that a spring or hanger acts on
+publishes its state and its movement but none of its loads, its reaction included,
+and a warning names it: read
+its load on the exact route, or enter that rigid restraint as a record of its
+own at the node. A solve is published only when it has
+ended in a state that each support's law accepts, with the forces at the node in
+balance with the pipe and any spring there; the supports that share the direction
+are checked against their law once more before anything is published, on both
+routes. A case that does not end so is refused. From
+the ordinary start (a gap open, a one-way or lift-off support bearing, a
+friction support sticking), the arrangements the product is tested on solve:
+lines of two to six guides with or without friction, a rest with a hold-down, a
+line stop among guides, and shoes on rests. Another arrangement or another start
+may not end; it is then refused, with `NONLINEAR_SUPPORT_NONCONVERGENCE`, and is
+never published wrong. On one arrangement a gap entered closed beside a shoe entered
+sliding was refused at every load up to 2,750 N short of the stop, where the ordinary
+start settled: enter the ordinary start. Where the pipe comes to rest exactly at a stop, every start
+may be refused this way. On the one example tried (a 1 m cantilever with a spring,
+a 1 mm gap and a friction shoe at its tip), the refusals fell at the exact load and
+at loads up to five units above it in its last digit, varying with route and mode,
+and the loads one unit below it and two, six and seven units above it settled on
+both routes and in both modes. Beside a stiff part, where a friction support's normal
+is derived from another support, the window is wider: on the one stiff arrangement
+tried (a shoe whose normal comes from a rest, beside a 5 mm fitting, with a 50 mm
+gap), isolated loads up to about 1.6 N past the load at which the pipe just reaches
+the stop, about one six-thousandth of the shoe's capacity, were refused this way from
+every start on both routes in the sparse mode, and up to about 1.1 N in the dense
+mode; the loads between them and every load tried more than 2 N past settled.
+Where supports hold the pipe together at one position (a
+stop of zero clearance beside friction, or two friction supports both holding),
+statics does not decide how they share the load: the solve says so in the
+warning `NONLINEAR_SUPPORT_SHARES_NOT_DETERMINED`, which gives the ranges of the
+first three holders, says how many it does not list, and states the convention
+used for the published rows; each holder's own range is on its reaction row. On
+a result with combinations the product's readers do not yet check that warning,
+so the Diagnostics panel and the report quote it under the label "Supplied
+diagnostic text, unverified (not a combination certificate statement)". At such a node the loads are the solve's own
+and the product has not confirmed the support states there, so the case's
+numerical standing is short of checks passed.
+
 Solver diagnostics should distinguish singular or invalid topology/restraints,
 numeric invalidity, conditioning, nonconvergence, unsupported solver settings,
 and unresolved `TBD` decisions. Production sparse solver selection, release

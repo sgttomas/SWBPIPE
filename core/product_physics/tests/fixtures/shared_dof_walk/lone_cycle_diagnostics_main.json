@@ -1,0 +1,161 @@
+{
+ "captured_from": "main a879e710e8 (core/product_physics and core/solver as at 7b21df27ed), product test friction_one_way_normal_source's LIM-019 chord, both modes",
+ "modes": {
+  "DenseScrutiny": [
+   {
+    "affected_refs": [
+     "load:x",
+     "case:main"
+    ],
+    "code": "LOAD_CATEGORY_PREVIEW_MAPPED",
+    "id": "diagnostic:load:load-x:category-mapping",
+    "message": "authored load category concentrated_force is applied under the equivalent-static preview category occasional; the preview classification is not a user-selected engineering classification",
+    "severity": "warning",
+    "source": "core/product_physics"
+   },
+   {
+    "affected_refs": [
+     "load:y",
+     "case:main"
+    ],
+    "code": "LOAD_CATEGORY_PREVIEW_MAPPED",
+    "id": "diagnostic:load:load-y:category-mapping",
+    "message": "authored load category concentrated_force is applied under the equivalent-static preview category occasional; the preview classification is not a user-selected engineering classification",
+    "severity": "warning",
+    "source": "core/product_physics"
+   },
+   {
+    "affected_refs": [
+     "case:main",
+     "active-set:support:friction-S"
+    ],
+    "code": "NONLINEAR_SUPPORT_NONCONVERGENCE",
+    "id": "diagnostic:nonlinear:case-main:1:NONLINEAR_SUPPORT_NONCONVERGENCE",
+    "message": "solver did not converge after 12 iterations; residual 1 exceeds tolerance 0; active-set changed supports: support:friction-S; active-set states: support:friction-S=sticking,support:one-way-S=active",
+    "severity": "blocking",
+    "source": "core/product_physics"
+   },
+   {
+    "affected_refs": [
+     "support:friction-S",
+     "case:main"
+    ],
+    "code": "NONLINEAR_SUPPORT_STATE_REVIEW",
+    "id": "diagnostic:nonlinear:case-main:support-friction-S:state",
+    "message": "nonlinear support support:friction-S ended in sticking state for load case case:main; dense_scrutiny preview loop evidence only",
+    "severity": "info",
+    "source": "core/product_physics"
+   },
+   {
+    "affected_refs": [
+     "support:one-way-S",
+     "case:main"
+    ],
+    "code": "NONLINEAR_SUPPORT_STATE_REVIEW",
+    "id": "diagnostic:nonlinear:case-main:support-one-way-S:state",
+    "message": "nonlinear support support:one-way-S ended in active state for load case case:main; dense_scrutiny preview loop evidence only",
+    "severity": "info",
+    "source": "core/product_physics"
+   },
+   {
+    "affected_refs": [
+     "case:main",
+     "DEC-046"
+    ],
+    "code": "NONLINEAR_SUPPORT_LOOP_NOT_CONVERGED",
+    "id": "diagnostic:nonlinear:case-main:loop",
+    "message": "dense_scrutiny nonlinear support active-set preview completed 12 iteration(s); final residual count 1; accepted active-set-count policy_ref=DEC-046-CV-B-product-preview-active-set-count-v1; prospective evaluated force/moment equilibrium policy_ref=M03-PRODUCT-PREVIEW-EQUILIBRIUM-v1; derived per-row residual-work policy_ref=M03-PRODUCT-PREVIEW-EQUILIBRIUM-v1; historical general-energy alias is residual work, not total energy balance; historical policy_ref=DEC-046-CV-B-product-preview-general-energy-residual-v1; accepted displacement/reaction-delta policy_ref=DEC-046-CV-B-product-preview-displacement-reaction-delta-threshold-v1 for emitted product-preview delta rows; timing/RSS/hardware sparse evidence remains observational, not thresholded",
+    "severity": "warning",
+    "source": "core/product_physics"
+   },
+   {
+    "affected_refs": [
+     "case:main"
+    ],
+    "code": "SOLVER_SYSTEM_BLOCKED",
+    "id": "diagnostic:physics:selected-state-unavailable",
+    "message": "nonlinear selected mechanics state is unavailable or did not converge",
+    "severity": "blocking",
+    "source": "core/product_physics"
+   }
+  ],
+  "SparseInteractive": [
+   {
+    "affected_refs": [
+     "load:x",
+     "case:main"
+    ],
+    "code": "LOAD_CATEGORY_PREVIEW_MAPPED",
+    "id": "diagnostic:load:load-x:category-mapping",
+    "message": "authored load category concentrated_force is applied under the equivalent-static preview category occasional; the preview classification is not a user-selected engineering classification",
+    "severity": "warning",
+    "source": "core/product_physics"
+   },
+   {
+    "affected_refs": [
+     "load:y",
+     "case:main"
+    ],
+    "code": "LOAD_CATEGORY_PREVIEW_MAPPED",
+    "id": "diagnostic:load:load-y:category-mapping",
+    "message": "authored load category concentrated_force is applied under the equivalent-static preview category occasional; the preview classification is not a user-selected engineering classification",
+    "severity": "warning",
+    "source": "core/product_physics"
+   },
+   {
+    "affected_refs": [
+     "case:main",
+     "active-set:support:friction-S"
+    ],
+    "code": "NONLINEAR_SUPPORT_NONCONVERGENCE",
+    "id": "diagnostic:nonlinear:case-main:1:NONLINEAR_SUPPORT_NONCONVERGENCE",
+    "message": "solver did not converge after 12 iterations; residual 1 exceeds tolerance 0; active-set changed supports: support:friction-S; active-set states: support:friction-S=sticking,support:one-way-S=active",
+    "severity": "blocking",
+    "source": "core/product_physics"
+   },
+   {
+    "affected_refs": [
+     "support:friction-S",
+     "case:main"
+    ],
+    "code": "NONLINEAR_SUPPORT_STATE_REVIEW",
+    "id": "diagnostic:nonlinear:case-main:support-friction-S:state",
+    "message": "nonlinear support support:friction-S ended in sticking state for load case case:main; sparse_interactive preview loop evidence only",
+    "severity": "info",
+    "source": "core/product_physics"
+   },
+   {
+    "affected_refs": [
+     "support:one-way-S",
+     "case:main"
+    ],
+    "code": "NONLINEAR_SUPPORT_STATE_REVIEW",
+    "id": "diagnostic:nonlinear:case-main:support-one-way-S:state",
+    "message": "nonlinear support support:one-way-S ended in active state for load case case:main; sparse_interactive preview loop evidence only",
+    "severity": "info",
+    "source": "core/product_physics"
+   },
+   {
+    "affected_refs": [
+     "case:main",
+     "DEC-046"
+    ],
+    "code": "NONLINEAR_SUPPORT_LOOP_NOT_CONVERGED",
+    "id": "diagnostic:nonlinear:case-main:loop",
+    "message": "sparse_interactive nonlinear support active-set preview completed 12 iteration(s); final residual count 1; accepted active-set-count policy_ref=DEC-046-CV-B-product-preview-active-set-count-v1; prospective evaluated force/moment equilibrium policy_ref=M03-PRODUCT-PREVIEW-EQUILIBRIUM-v1; derived per-row residual-work policy_ref=M03-PRODUCT-PREVIEW-EQUILIBRIUM-v1; historical general-energy alias is residual work, not total energy balance; historical policy_ref=DEC-046-CV-B-product-preview-general-energy-residual-v1; accepted displacement/reaction-delta policy_ref=DEC-046-CV-B-product-preview-displacement-reaction-delta-threshold-v1 for emitted product-preview delta rows; timing/RSS/hardware sparse evidence remains observational, not thresholded",
+    "severity": "warning",
+    "source": "core/product_physics"
+   },
+   {
+    "affected_refs": [
+     "case:main"
+    ],
+    "code": "SOLVER_SYSTEM_BLOCKED",
+    "id": "diagnostic:physics:selected-state-unavailable",
+    "message": "nonlinear selected mechanics state is unavailable or did not converge",
+    "severity": "blocking",
+    "source": "core/product_physics"
+   }
+  ]
+ }
+}
