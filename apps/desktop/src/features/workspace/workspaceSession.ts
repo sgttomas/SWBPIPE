@@ -4060,14 +4060,14 @@ export function useWorkspaceSession() {
       const envelopeHash = requestHistoricalRun && computedEnvelopeHash?.value === requestHistoricalRun.envelopePayloadHash
         ? requestHistoricalRun.envelopeHash : computedEnvelopeHash;
       if (!preparedCurrent()) return notPrepared();
-      // Repair b, as saveProject: a create over the open stored project retires its base where it is dispatched.
-      retireStoredBase(copy ? null : requestModel.project.id);
       // DEL-02-05 REQ-028: the stored run this session holds for the project, named when the model changed since.
       const sentRevision = requestRevision;
       const heldRun = heldRunFor(requestModel, sentRevision);
       const named = heldRun ? { heldRun } : {};
       // Passed only when named, so every other call is as before.
       const namedArgument = heldRun ? [heldRun] as const : [] as const;
+      // Repair b, as saveProject: a create over the open stored project retires its base where it is dispatched.
+      retireStoredBase(copy ? null : requestModel.project.id);
       const written = await writeWithReplaceConfirmation("create", requestModel, (confirmedRevision) => restored
         ? saveRestoredLocalProject(restored, restoredEnvelopeBasis(requestHistoricalRun!), {
           mode: "create", model: requestModel, editorIntents: combinedContext, proposal, selectedReviewTarget,
