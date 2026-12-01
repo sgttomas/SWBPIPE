@@ -1,10 +1,10 @@
-"""The full run's production-dist job runs the four named specs against the built application and cannot pass
-without them.
+"""The full run's production-dist job: its condition, steps and command, and its report check run on invented reports.
 
 Playwright ORs its file arguments and stops with "No tests found" only when the whole run has no test, so a named
-file that matches nothing is otherwise silent. The job's own check, read here from the workflow file, requires each
-named file to have contributed tests that ran and passed, and no other file to have run (docs/CI_STRATEGY.md,
-"Nightly full run").
+file that matches nothing is otherwise silent; and without --forbid-only a test focused with .only drops the others
+from the report. The job runs Playwright with --forbid-only. Its check, extracted here from the workflow file and run
+as it stands there, requires each named file to have tests in the JSON report, every reported test passed and none
+skipped, and no other file in it (docs/CI_STRATEGY.md, "Nightly full run").
 """
 import json
 import os
@@ -50,20 +50,24 @@ def test_the_job_runs_on_a_full_run_only_and_names_the_four_specs():
     assert 'CI' not in job['env']
 
 
-def test_the_job_builds_then_runs_and_checks_with_no_step_skippable():
+def test_the_job_builds_then_runs_and_checks_with_no_conditional_step():
     steps, index, step = the_step()
     uses = [s.get('uses', '') for s in steps]
     names = [s.get('name') for s in steps]
     assert uses.index('./.github/actions/setup-piping-e2e') < names.index('Production build') < index
     assert steps[names.index('Production build')]['run'] == 'npm run build:desktop'
-    # Only the failure upload carries a condition; no step that builds, runs or checks can be skipped into a pass.
+    # Only the failure upload carries a condition; no step that builds, runs or checks has one or continues on error.
     for s in steps:
         assert 'if' not in s or s.get('uses') == 'actions/upload-artifact@v4' and s['if'] == 'failure()', s
         assert 'continue-on-error' not in s, s
     assert step['working-directory'] == 'apps/desktop' and step['shell'] == 'bash'
     run = step['run']
     assert run.startswith('set -euo pipefail\n')
-    playwright = run.index('npx playwright test --config playwright.dist.config.ts --reporter=list,json $DIST_SPECS')
+    playwright = run.index('npx playwright test --config playwright.dist.config.ts --forbid-only --reporter=list,json $DIST_SPECS')
+    # A test focused with .only fails the run instead of dropping the file's other tests before the report is written.
+    # The flag is on the job's command, not in the configuration, so a local run is unchanged.
+    assert re.findall(r'npx playwright test [^\n]*', run) == [run[playwright:].split('\n', 1)[0]]
+    assert 'forbidOnly' not in (ROOT / 'apps/desktop/playwright.dist.config.ts').read_text()
     assert run.index('rm -rf "$(dirname "$REPORT")"') < playwright
     assert 'PLAYWRIGHT_JSON_OUTPUT_FILE="$REPORT" npx playwright test' in run
     assert playwright < run.index('python3 - "$REPORT" $DIST_SPECS <<\'PYTHON\'')
@@ -104,6 +108,22 @@ def report(files, errors=()):
     return {'suites': suites, 'errors': list(errors), 'stats': {}}
 
 
+def file_suite(name, specs=(), suites=()):
+    """A file suite with its own specs side by side and its child suites side by side, each child holding one spec."""
+    def spec(t):
+        return {'title': t['title'], 'file': name, 'tests': [t['test']]}
+    suite = {'title': name, 'file': name, 'specs': [spec(t) for t in specs]}
+    if suites:
+        suite['suites'] = [{'title': f'group {i}', 'file': name, 'specs': [spec(t)]} for i, t in enumerate(suites)]
+    return suite
+
+
+def sibling_report(spec, specs=(), suites=()):
+    """The passing report, with one named file's tests given as sibling specs or as sibling child suites."""
+    files = [file_suite(name, tests) for name, tests in passing().items() if name != spec]
+    return {'suites': files + [file_suite(spec, specs, suites)], 'errors': [], 'stats': {}}
+
+
 def check(tmp_path, content, specs=SPECS):
     _, _, step = the_step()
     match = re.search(r"<<'PYTHON'\n(.*?)\nPYTHON", step['run'], re.S)
@@ -131,6 +151,9 @@ def test_the_check_passes_only_when_each_named_file_ran_and_passed(tmp_path):
     # Tests inside a describe count too.
     two = {**passing(), SPECS[0]: [entry('a'), entry('b')]}
     assert check(tmp_path, report(two)).returncode == 0
+    # Sibling specs and sibling child suites that all pass are a pass.
+    assert check(tmp_path, sibling_report(SPECS[1], specs=[entry('a'), entry('b')])).returncode == 0
+    assert check(tmp_path, sibling_report(SPECS[2], suites=[entry('a'), entry('b')])).returncode == 0
 
     renamed = {spec: tests for spec, tests in passing().items() if spec != SPECS[2]}
     cases = {
@@ -142,16 +165,22 @@ def test_the_check_passes_only_when_each_named_file_ran_and_passed(tmp_path):
         'one of two tests skipped': report({**passing(), SPECS[0]: [entry('a'), entry('s', 'skipped', 'skipped', ('skipped',))]}),
         'a test.fail() that failed as expected': report({**passing(), SPECS[3]: [entry('f', 'expected', 'failed', ('failed',))]}),
         'a test.fail() whose run passed': report({**passing(), SPECS[3]: [entry('f', 'unexpected', 'failed', ('passed',))]}),
-        'a failed test':report({**passing(), SPECS[3]: [entry('f', 'unexpected', 'passed', ('failed',))]}),
+        'a failed test': report({**passing(), SPECS[3]: [entry('f', 'unexpected', 'passed', ('failed',))]}),
         'a timed-out test': report({**passing(), SPECS[3]: [entry('f', 'unexpected', 'passed', ('timedOut',))]}),
         'a flaky test': report({**passing(), SPECS[3]: [entry('f', 'flaky', 'passed', ('failed', 'passed'))]}),
         # Playwright's outcome is "expected" when the other results passed and one was interrupted or did not run.
         'an expected test with an interrupted result': report({**passing(), SPECS[3]: [entry('f', 'expected', 'passed', ('passed', 'interrupted'))]}),
         'an expected test with a result that did not run': report({**passing(), SPECS[3]: [entry('f', 'expected', 'passed', ('passed', 'skipped'))]}),
-        'a passed test with no result':report({**passing(), SPECS[3]: [entry('f', 'expected', 'passed', ())]}),
+        'a passed test with no result': report({**passing(), SPECS[3]: [entry('f', 'expected', 'passed', ())]}),
         'an unnamed file ran': report({**passing(), 'ui-foundation-dist.spec.ts': [entry('u')]}),
         'a report error': report(passing(), errors=[{'message': 'Error: Timed out waiting 30000ms from config.webServer.'}]),
         'an empty run': report({}),
+        # The non-passing test is the SECOND of two sibling specs, or in the SECOND of two sibling child suites, so a
+        # reader that visits only the first at either level passes it.
+        'the second sibling spec skipped': sibling_report(SPECS[1], specs=[entry('a'), entry('s', 'skipped', 'skipped', ('skipped',))]),
+        'the second sibling spec failed': sibling_report(SPECS[1], specs=[entry('a'), entry('f', 'unexpected', 'passed', ('failed',))]),
+        'the second sibling suite skipped': sibling_report(SPECS[2], suites=[entry('a'), entry('s', 'skipped', 'skipped', ('skipped',))]),
+        'the second sibling suite failed': sibling_report(SPECS[2], suites=[entry('a'), entry('f', 'unexpected', 'passed', ('failed',))]),
         'no report': None,
     }
     for case, content in cases.items():

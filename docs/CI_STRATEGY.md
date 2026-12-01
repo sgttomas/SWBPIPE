@@ -725,21 +725,24 @@ jobs:
 
 The product workflow's aggregate requires the broad browser matrix to have
 succeeded on these events, so a skipped matrix cannot leave the suite green.
+The run does not reuse or record verified results.
 
 The production-dist job, `Production-dist browser specs (built application)`,
-runs on the same events and is required in the same way. After the setup action
-has built the engines and `npm run build:desktop` has built the application, it
-runs Playwright with `apps/desktop/playwright.dist.config.ts` against the built
-application served by `vite preview`, for four specs: `report-package-dist`,
-`toolkit-batch-dist`, `wasm-engine-dist` and `result-compatibility-dist`.
-Playwright stops a run that finds no test at all, but not one in which a single
-named file matches none, so a check in the same step reads Playwright's JSON
-report and fails the job unless each of the four files contributed tests that
-ran and passed, none skipped, and no other file ran. The fifth spec,
+runs on the same events and is required in the same way. The setup action
+builds the three engines, or restores them from cache and verifies them, and
+`npm run build:desktop` builds the application. The job then runs Playwright
+with `apps/desktop/playwright.dist.config.ts` and `--forbid-only` against the
+built application served by `vite preview`, for four specs:
+`report-package-dist`, `toolkit-batch-dist`, `wasm-engine-dist` and
+`result-compatibility-dist`. With `--forbid-only`, a test focused with `.only`
+fails the run rather than dropping the others from the report. Playwright stops
+a run that finds no test at all, but not one in which a single named file
+matches none, so a check in the same step reads Playwright's JSON report and
+fails the job unless each of the four files has tests in it, every reported
+test passed and none was skipped, and no other file is in it. The fifth spec,
 `ui-foundation-dist`, is not run: 23 of its 49 tests were left behind by
 interface changes of 21 November 2026 and are being repaired, so a green run
 does not cover it.
-The run does not reuse or record verified results.
 
 Every scheduled run runs every job, whatever ran before; a dispatch does the
 same. With no skip, the verdict never has to tell a skipped suite from a passed

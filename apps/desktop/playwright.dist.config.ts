@@ -10,9 +10,11 @@ import { defineConfig, devices } from "@playwright/test";
 // (docs/CI_STRATEGY.md, "Nightly full run"); ui-foundation-dist is not run
 // there while its tests are repaired.
 // Two rules for running this lane on a shared development host:
-// - Run it with CI=1. Without CI the web server below reuses whatever already
-//   listens on port 5175 (reuseExistingServer), so a run can silently test
-//   another worktree's preview. With CI=1 a busy port fails the run instead.
+// - Run it with CI=1. Without CI, Playwright reuses a server that already
+//   answers its availability check at http://127.0.0.1:5175
+//   (reuseExistingServer), so a run can silently test another worktree's
+//   preview. With CI=1 such a server fails the run, and the preview's
+//   --strictPort fails it when anything else holds the port.
 // - Build the engines first through the host's maintained cargo wrapper.
 //   `npm run build:wasm` (and so `test:e2e:dist`) runs cargo itself when an
 //   engine's sources differ from its stamp, outside that wrapper.

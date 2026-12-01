@@ -578,7 +578,8 @@ jobs:
   dist-specs:
     # The production-dist browser specs (apps/desktop/playwright.dist.config.ts) against the built application, served
     # by `vite preview`, on a full run. Four of the five: ui-foundation-dist is not run while its tests are repaired
-    # (docs/CI_STRATEGY.md, "Nightly full run"). The step fails unless each named file's tests ran and passed.
+    # (docs/CI_STRATEGY.md, "Nightly full run"). Focused tests (.only) are refused; the step then fails unless each
+    # named file has tests in Playwright's report and every reported test passed.
     name: Production-dist browser specs (built application)
     needs: selection
     if: github.event_name != 'pull_request' && github.event_name != 'merge_group' && needs.selection.outputs.mode == 'full'
@@ -600,13 +601,16 @@ jobs:
             !/execution/
             !/execution/
           sparse-checkout-cone-mode: false
-      # The setup action builds the engines, or restores and verifies them; the build's guard fails on a missing one.
+      # The setup action builds the three engines, or restores them from cache and verifies them. Vite's guard
+      # (apps/desktop/vite.config.ts) fails the build without the operation engine's two assets.
       - uses: ./.github/actions/setup-piping-e2e
       - name: Production build
         run: npm run build:desktop
         working-directory: .
-      # CI is set for the workflow, so a busy port 5175 fails the run rather than reusing another server. The report
-      # names each test; the check then requires every named file to have run and passed, none skipped or missing.
+      # CI is set for the workflow, so a busy port 5175 fails the run rather than reusing another server. With
+      # --forbid-only a test focused with .only fails the run instead of hiding the others. The list reporter names
+      # each test; the check then requires each named file to have tests in the JSON report, every reported test
+      # passed and none skipped, and no other file in it.
       - name: Production-dist browser specs and their check
         shell: bash
         env:
@@ -615,7 +619,7 @@ jobs:
           set -euo pipefail
           rm -rf "$(dirname "$REPORT")"
           echo "Production-dist specs: $DIST_SPECS"
-          PLAYWRIGHT_JSON_OUTPUT_FILE="$REPORT" npx playwright test --config playwright.dist.config.ts --reporter=list,json $DIST_SPECS
+          PLAYWRIGHT_JSON_OUTPUT_FILE="$REPORT" npx playwright test --config playwright.dist.config.ts --forbid-only --reporter=list,json $DIST_SPECS
           python3 - "$REPORT" $DIST_SPECS <<'PYTHON'
           import json
           import sys
