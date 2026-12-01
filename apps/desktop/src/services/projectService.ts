@@ -1,6 +1,6 @@
 import { disposeRestoredRun, openLocalProjectNative, type NativeProjectEnvelope } from "./nativeReopen";
 import { invoke } from "@tauri-apps/api/core";
-import { invokeWithIngress } from "./nativeIngress";
+import { invokeWithIngress, type IngressOptions } from "./nativeIngress";
 import { computeProjectEnvelopeHash } from "./hashService";
 import { MODEL_SCHEMA_VERSION, RETIRED_MODEL_SCHEMA_VERSIONS, RETIRED_PROJECT_RUNS_NOTE } from "./modelSchemaVersion";
 import { loadWasmEngine } from "./wasmEngine/loadWasmEngine";
@@ -17,7 +17,8 @@ import type {
   ModelHashEvidence,
   PreviewModel,
   ProjectEnvelopeHashEvidence,
-  SelectedReviewTarget
+  SelectedReviewTarget,
+  StoredRunName
 } from "../types";
 
 // The browser preview's in-memory project store: one snapshot per project id,
@@ -543,7 +544,9 @@ export async function createLocalProject(
   analysisRun: AnalysisRunEnvelope | null = null,
   modelHash: ModelHashEvidence | null = null,
   projectEnvelopeHash: ProjectEnvelopeHashEvidence | null = null,
-  confirmedRevision: string | null = null
+  confirmedRevision: string | null = null,
+  heldRun: StoredRunName | null = null,
+  ingress: IngressOptions = {}
 ): Promise<LocalProjectEnvelope> {
   if (!hasTauriRuntime()) {
     await loadValidatorEngine();
@@ -569,8 +572,10 @@ export async function createLocalProject(
     analysisRun,
     modelHash,
     projectEnvelopeHash,
-    confirmedRevision
-  });
+    confirmedRevision,
+    // The stored run the session held for this project (DEL-02-05 REQ-028), sent only when named.
+    ...(heldRun ? { heldRun } : {})
+  }, ingress);
 }
 
 /** A stored project's index entry and the revision a Replace of it confirms.
@@ -700,7 +705,9 @@ export async function saveLocalProject(
   modelHash: ModelHashEvidence | null = null,
   projectEnvelopeHash: ProjectEnvelopeHashEvidence | null = null,
   confirmedRevision: string | null = null,
-  expectedBase: string | null = null
+  expectedBase: string | null = null,
+  heldRun: StoredRunName | null = null,
+  ingress: IngressOptions = {}
 ): Promise<LocalProjectEnvelope> {
   if (!hasTauriRuntime()) {
     await loadValidatorEngine();
@@ -730,9 +737,11 @@ export async function saveLocalProject(
       model_hash: modelHash,
       project_envelope_hash: projectEnvelopeHash,
       confirmed_revision: confirmedRevision,
-      expected_base: expectedBase
+      expected_base: expectedBase,
+      // The stored run the session held for this project (DEL-02-05 REQ-028), sent only when named.
+      ...(heldRun ? { held_run: heldRun } : {})
     }
-  });
+  }, ingress);
 }
 
 /** The store's refusal of a save that asks it to keep a stored proposal it cannot keep. */
@@ -778,7 +787,9 @@ export async function saveLocalProjectKeepingStoredProposal(
   modelHash: ModelHashEvidence | null,
   confirmedRevision: string | null,
   expectedBase: string | null,
-  historical: KeptSaveHistory | null = null
+  historical: KeptSaveHistory | null = null,
+  heldRun: StoredRunName | null = null,
+  ingress: IngressOptions = {}
 ): Promise<LocalProjectEnvelope> {
   if (confirmedRevision !== null) {
     throw new Error(`${STORED_PROPOSAL_KEEP_REFUSED}: a save keeping the stored proposal cannot confirm replacing the stored project; Replace does not keep the stored proposal. Nothing was saved.`);
@@ -827,9 +838,11 @@ export async function saveLocalProjectKeepingStoredProposal(
       model_hash: modelHash,
       keep_stored_proposal: true,
       confirmed_revision: confirmedRevision,
-      expected_base: expectedBase
+      expected_base: expectedBase,
+      // The stored run the session held for this project (DEL-02-05 REQ-028), sent only when named.
+      ...(heldRun ? { held_run: heldRun } : {})
     }
-  });
+  }, ingress);
   // The store keeps the stored proposal and computes the envelope hash over what it stores: its reply
   // carries no stored proposal and a claim of that form, or it is not read.
   if (saved?.proposal !== null) throw new Error(`${PERSISTENCE_RESPONSE_INTEGRITY}: a kept save's reply must not carry a stored proposal.`);

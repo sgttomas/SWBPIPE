@@ -277,11 +277,12 @@ export function helperArguments(file: string, text: string): Array<{ site: strin
 
 describe("the stored base, part 1: where it is written and what a write names", () => {
   const session = readFileSync(resolve(__dirname, "../workspace/workspaceSession.ts"), "utf8");
-  it("the base is set in recordStoredBase (a verified reply), retireStoredBase (a dispatched write), the project's change and a state's binding only", () => {
+  it("the base is set in recordStoredBase (a verified reply), retireStoredBase (a dispatched write), putBackRetiredBase (a write known to have written nothing), the project's change and a state's binding only", () => {
     const writes = [...session.matchAll(/storedBaseRef\.current = ([^;]+);/g)].map((match) => match[1]);
     expect(writes).toEqual([
       "null", // retireStoredBase
       "{ projectId: envelope.summary.project_id, value: envelope.project_envelope_hash?.value ?? null }", // recordStoredBase
+      "{ projectId, value: base }", // putBackRetiredBase: a write the store refused by a stored-run code, or never sent, wrote nothing (DEL-02-05 REQ-028)
       "null", // adoptSavedAsNewModel: the session's project is now the copy
       "null", // a replacing open adopts another project
       "bound ? binding.base : null" // a stored state's binding

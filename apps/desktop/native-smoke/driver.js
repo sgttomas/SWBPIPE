@@ -539,8 +539,10 @@
   }
 
   // A save onto a stored project id asks first (HELP_HUMAN ruling 2026-10-10):
-  // record the prompt as shown, then answer it with `choice`.
-  async function saveThroughPrompt(command, choice, label) {
+  // record the prompt as shown, then answer it with `choice`. With `refused`, the
+  // answer is expected to end in the store's refusal ("Create failed" or "Save
+  // failed"), which is recorded as the outcome instead of ending the phase.
+  async function saveThroughPrompt(command, choice, label, { refused = false } = {}) {
     const before = message();
     await menu(command);
     await waitFor(`${label}: replace prompt`, () => byTestId("replace-project-prompt"));
@@ -561,6 +563,7 @@
       : command === "file.new-local" ? "Created local SQLite project snapshot" : "Saved current project model snapshot";
     prompt.message = await waitFor(`${label}: ${choice}`, () => {
       const now = message();
+      if (refused) return now !== before && /^(Create|Save) failed/.test(now) ? now : null;
       if (/^(Create|Save) failed/.test(now)) throw new Error(now);
       return now !== before && (choice === "cancel" ? now.startsWith(wanted) : now.includes(wanted)) ? now : null;
     }).catch((error) => {
@@ -601,14 +604,23 @@
     // The session is now the copy: Save Local Project saves it in place.
     report.prompts.push(await saveInPlace(`${doc.case}/copy/own-save`));
     // Another writer saves the copy (smoke-only, through the product's own
-    // persistence functions): this session's base is no longer the stored
-    // revision, so its next save asks; Cancel keeps the other writer's copy.
+    // persistence functions, with no run): this session's base is no longer the
+    // stored revision, so its next save asks; Cancel keeps the other writer's copy,
+    // which the app's own copy of the store, taken now, shows to the judge.
     await call("native_smoke_external_save", { projectId: prompt.new_project_id });
     report.prompts.push(await saveThroughPrompt("file.save-local", "cancel", `${doc.case}/copy/stale-base`));
-    // Replace: the reopened file saved over its stored project, with confirmation.
+    await call("native_smoke_checkpoint", { name: "stale-cancel", report: { label: `${doc.case}/copy/stale-base`, at: Date.now() }, storeSnapshot: true });
+    // Then Replace: a confirmed replacement is written. The session still holds its own
+    // solve of the copy, so the save carries that run over a row the other writer left
+    // with none: the store's stored-run rule has nothing to keep (DEL-02-05 REQ-028).
+    report.prompts.push(await saveThroughPrompt("file.save-local", "replace", `${doc.case}/copy/stale-base-replace`));
+    // Replace of the stored original by its own document, reopened from file: the
+    // session holds no result for it and the stored original holds its run of this
+    // same model, so the store refuses the replacement by name and keeps the run
+    // (DEL-02-05 REQ-028, STORED-RUN-NOT-REPLACED).
     await openModelDocument(doc.path);
     await waitFor(`${doc.case} reopened from file`, () => treeRow(doc.project_id));
-    report.prompts.push(await saveThroughPrompt("file.new-local", "replace", `${doc.case}/replace`));
+    report.prompts.push(await saveThroughPrompt("file.new-local", "replace", `${doc.case}/replace`, { refused: true }));
   }
 
   async function exportResult(label) {

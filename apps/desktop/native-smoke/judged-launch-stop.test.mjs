@@ -149,7 +149,7 @@ function glueProblems(text, keys) {
 // diff (PIN_MESSAGE). Recompute after the applicable reading clears; merging main does not waive that reading:
 //   shasum -a 256 apps/desktop/native-smoke/run.mjs apps/desktop/native-smoke/mbf-journey.mjs apps/desktop/native-smoke/judged-launch.mjs
 const PIN = {
-  "run.mjs": "2dec7ab9940144d4ee760a9db1a96c5bae8382fffc4f9f5eabfb643e7c684bdf",
+  "run.mjs": "b21e786a41c5ccd4ff0fe965faebee0cdcd26b9a431592845c9ac50221893d3e",
   "mbf-journey.mjs": "34ca4d4e08e739918dcdceba80e6c3b4c6e8bf2e4164a18fa67fc5e43e49bd71",
   "judged-launch.mjs": "72621e4e032a9afb45d0b674652131e5f6350532b2cde8c7165e3ac587dd92c0"
 };

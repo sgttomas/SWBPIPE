@@ -24,7 +24,7 @@ import type { AnalysisRunEnvelope, LocalProjectEnvelope, MechanicsResult } from 
 type Json = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 
 /** The members a native request may carry; anything else (a result, a record, a full copy) fails. */
-const SAVE_MEMBERS = ["jobId", "inputManifest", "ruleCheckAggregate", "rulePackExclusions", "expectedRecord", "intakeText", "mode", "projectId", "projectName", "model", "editorIntents", "proposal", "selectedReviewTarget", "modelHash", "confirmedRevision", "expectedBase"];
+const SAVE_MEMBERS = ["jobId", "inputManifest", "ruleCheckAggregate", "rulePackExclusions", "expectedRecord", "intakeText", "mode", "projectId", "projectName", "model", "editorIntents", "proposal", "selectedReviewTarget", "modelHash", "confirmedRevision", "expectedBase", "heldRun"];
 const RECORD_MEMBERS = ["jobId", "inputManifest", "ruleCheckAggregate", "rulePackExclusions", "expectedRecord", "intakeText", "request"];
 
 export type SubmittedSave = { mode: "create" | "save"; request: Json };
@@ -83,8 +83,8 @@ export function createNativePersistenceFake(options: NativePersistenceFakeOption
     const fields = { model: args.model, editor_intents: args.editorIntents, proposal: args.proposal, selected_review_target: args.selectedReviewTarget, model_hash: args.modelHash };
     const envelopeHash = await computeProjectEnvelopeHash({ ...fields, mechanics_result: result, analysis_run: record });
     const stored = await options.save(args.mode === "save"
-      ? { mode: "save", request: { project_id: args.projectId, project_name: args.projectName, ...fields, mechanics_result: result, analysis_run: record, project_envelope_hash: envelopeHash, confirmed_revision: args.confirmedRevision, expected_base: args.expectedBase } }
-      : { mode: "create", request: { model: args.model, editorIntents: args.editorIntents, proposal: args.proposal, selectedReviewTarget: args.selectedReviewTarget, mechanicsResult: result, analysisRun: record, modelHash: args.modelHash, projectEnvelopeHash: envelopeHash, confirmedRevision: args.confirmedRevision } });
+      ? { mode: "save", request: { project_id: args.projectId, project_name: args.projectName, ...fields, mechanics_result: result, analysis_run: record, project_envelope_hash: envelopeHash, confirmed_revision: args.confirmedRevision, expected_base: args.expectedBase, ...(args.heldRun ? { held_run: args.heldRun } : {}) } }
+      : { mode: "create", request: { model: args.model, editorIntents: args.editorIntents, proposal: args.proposal, selectedReviewTarget: args.selectedReviewTarget, mechanicsResult: result, analysisRun: record, modelHash: args.modelHash, projectEnvelopeHash: envelopeHash, confirmedRevision: args.confirmedRevision, ...(args.heldRun ? { heldRun: args.heldRun } : {}) } });
     const reply: NativeProjectSave = {
       summary: stored.summary,
       proposal: stored.proposal ?? null,
@@ -93,7 +93,9 @@ export function createNativePersistenceFake(options: NativePersistenceFakeOption
       project_envelope_hash: stored.project_envelope_hash ?? envelopeHash!,
       model_document_version: stored.model_document_version ?? null,
       stored_model_hash: (await computeModelHash(stored.model))!.value,
-      result: { outcome: "saved", run_id: result.run_id, result_bytes: JSON.stringify(result).length, record_bytes: JSON.stringify(record).length }
+      result: { outcome: "saved", run_id: result.run_id, result_bytes: JSON.stringify(result).length, record_bytes: JSON.stringify(record).length },
+      // The name of the run the store holds after the write, where the test's store gives one (DEL-02-05 REQ-028).
+      ...(stored.stored_run_name ? { stored_run_name: stored.stored_run_name } : {})
     };
     return reply;
   }
