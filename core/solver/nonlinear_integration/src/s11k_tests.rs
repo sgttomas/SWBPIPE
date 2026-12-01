@@ -1580,18 +1580,20 @@ fn kd5_derived_force(
     open_pipe_stress_frame_kernel::solve_dense(&[vec![coupling]], &[right_hand_side]).unwrap()[0]
 }
 
-/// RV5 E4: the loop's derived-friction unit-force solves (and every other
-/// linearized solve over several gap iterations) stay on the binary64 legacy
-/// path and never reach the formation-checked typed entry. For every
-/// iteration after the first that applies the derived friction force, the
-/// force is recomputed from the loop's own previous iterate and boundary with
-/// base and unit solves on the binary64 path (`solve_linearized_system_evidence`,
-/// pinned above). Precondition (the paths differ): the same unit solve through
-/// `solve_assembled_with_formation_check` gives different displacement bits
-/// and a different derived force, so a loop that routed any of these solves
-/// through the formation-checked entry fails the bitwise assertion.
+/// RV5 E4: the loop's derived-friction solves stay on the binary64 legacy
+/// path. For every iteration after the first that applies the derived
+/// friction force, the force is recomputed from the loop's own previous
+/// iterate and boundary with the base solve and the unit-load-alone solve on
+/// the binary64 path (`solve_linearized_system_evidence`, pinned above), and
+/// the loop's force must equal it bit for bit. Precondition (the paths
+/// differ): the base solve through `solve_assembled_with_formation_check`
+/// gives different displacement bits and a different derived force, so the
+/// assertion shows the base solve stays on the binary64 path. The unit load
+/// alone at zero prescribed values gives the same bits on both paths on this
+/// model, so this test does not show where the unit solve runs; that is held
+/// by the source scan `kd5_nonlinear_sources_name_no_formation_check_entry_point`.
 #[test]
-fn kd5_nonlinear_loop_unit_force_solves_reach_no_formation_check() {
+fn kd5_nonlinear_loop_derived_friction_solves_reach_no_formation_check() {
     const TANGENT: usize = 6;
     let elements = probe_p_elements();
     let k = assemble_global_stiffness(3, &elements).unwrap();
