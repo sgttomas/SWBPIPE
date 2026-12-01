@@ -28,7 +28,8 @@ function liveResultBinding(model: PreviewModel, result: MechanicsResult | null, 
 
 /** What the line in the link's place states (`data-state`), when no link is shown:
  * - `idle`: the panel was given no result to export, and the session holds none and shows no
- *   historical run (or the panel is outside a session);
+ *   historical run (or the panel is outside a session); also a result given without its run
+ *   record (no build starts), and a Current session result the caller did not pass;
  * - `held`: the panel was given no result, and the session holds or shows one that is not
  *   offered for it, `data-held` saying why: for the session's result, by its numerical standing
  *   (`numericallyEligible`), `not_eligible` (not eligible, or none could be read; another
@@ -38,13 +39,19 @@ function liveResultBinding(model: PreviewModel, result: MechanicsResult | null, 
  *   `historicalRun` is set) is `not_current`, whatever its own standing;
  * - `assembling`: the document for the panel's present props is being built;
  * - `not_offered`: after the export began, the live binding (the checked text of the model, the
- *   result, the run record and the input manifest, `liveResultBinding`) no longer matches: an
- *   in-place change to one of the four after the builder's last comparison (a change while it
- *   runs is refused by the builder, `CURRENT_BINDING_CHANGED_DURING_EXPORT`), or, after the
- *   link is published, the binding ceasing to admit the result with none of them changed (its
- *   native capture invalidated or its job no longer live); seen at a render or at the click. A
- *   result the binding does not admit when the build begins is refused by the builder, which
- *   checks each of the same conditions (`refused`);
+ *   result, the run record and the input manifest, `liveResultBinding`) no longer matches the
+ *   fingerprint taken when the build began: an in-place change to one of the four once the
+ *   builder has returned (a change while it runs is refused by whichever of the builder's checks
+ *   sees it), or the binding ceasing to admit the result with none of the four changed, when
+ *   the native capture it reads is invalidated (`hasNativeMechanicsInvocation`); either is seen
+ *   when the build's document arrives, at a render after the link is published, or at the
+ *   click. A copy's admission reads its capture and not its job's liveness
+ *   (previewService.ts, `hasNativeMechanicsInvocation`), while a handle's reads both
+ *   (`nativeRegistrationHolds`); ordinary native disposal ends the job and invalidates the
+ *   shared capture together (`disposeNativeResult`), and the C2 gate's next render then
+ *   removes this panel (C2ResultGate.tsx, `retired`). A result the binding does not admit when
+ *   the build begins is refused by the builder, which checks each of the same conditions
+ *   (`refused`);
  * - `refused`: that build was refused; the line is its finding. */
 export type ResultExportLineState = "idle" | "held" | "assembling" | "not_offered" | "refused";
 export type ResultExportHeld = "not_eligible" | "not_current";
