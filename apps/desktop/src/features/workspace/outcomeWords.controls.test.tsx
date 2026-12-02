@@ -25,7 +25,7 @@ const NATIVE_FILE_MENU = /const NATIVE_FILE_MENU[^=]*= &\[([\s\S]*?)\n\];/.exec(
 const SENTENCE_GOES_ON = /^(?:$|[.,;:)]|\s+[a-z"])/;
 /** The sentences outside the module that name a menu path (Agent 0, decisions 17: the seven turned in commit 14, each
  * looked up like the module's): their files' code, comments left out, JSX text joined and its entities read. */
-const OUTSIDE = ["workspaceSession.ts", "../project-storage/unsavedChangesGuard.ts", "../model-file/storedDocumentExport.ts", "../history/HistoryPanel.tsx", "../model-file/ModelDocumentSaveDialog.tsx", "../history/useModelStateHistory.ts"]
+const OUTSIDE = ["workspaceSession.ts", "../project-storage/unsavedChangesGuard.ts", "../model-file/storedDocumentExport.ts", "../history/HistoryPanel.tsx", "../model-file/ModelDocumentSaveDialog.tsx", "../history/useModelStateHistory.ts", "../handoff/HandoffPanel.tsx"]
   .map((file) => readFileSync(resolve(__dirname, file), "utf8").split("\n").filter((line) => !/^\s*(\/\/|\/\*\*|\*|\{\/\*)/.test(line)).join(" ").replace(/&gt;/g, ">").replace(/\s+/g, " "))
   .join("\n");
 
@@ -101,6 +101,20 @@ describe("every control a sentence names is there, as it is named (Agent 0, comm
     // The page's heading, as a person sees it, is "Project": the Project page.
     expect([...document.querySelectorAll("h2")].map((heading) => heading.textContent?.trim())).toContain("Project");
     expect(within(section).getByTestId("model-history-panel").querySelector(".panel-title")?.textContent?.trim()).toBe("Model History");
+  }, 30_000);
+
+  // Commit 15 (Agent 0, decisions 23): the user guide's New Blank sentence, turned so it no longer ends on the label, names
+  // the File menu's item exactly.
+  it("the user guide's New Blank sentence names File › Open Local Project… exactly, and does not end on it", async () => {
+    const guide = readFileSync(resolve(__dirname, "../../../../../docs/user_guide/index.md"), "utf8").replace(/\s*\n\s*/g, " ");
+    const sentence = /The blank is stored: [^.]*\./.exec(guide)?.[0];
+    expect(sentence).toBe("The blank is stored: use File › Open Local Project… to open it.");
+    await g.render();
+    const labels = renderedFileMenu();
+    const rest = /File › (.+)$/.exec(sentence!)![1];
+    const named = labels.filter((label) => label && rest.startsWith(label) && SENTENCE_GOES_ON.test(rest.slice(label.length)));
+    expect(named).toEqual(["Open Local Project…"]);
+    expect(NATIVE_FILE_MENU).toContain('"Open Local Project…"');
   }, 30_000);
 
   it("\"Run\", the verb the sentences use for solving, is the toolbar's button", async () => {

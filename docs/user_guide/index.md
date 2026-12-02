@@ -404,7 +404,7 @@ In the desktop app the workflow is:
    change is kept and the blank is not opened. The band under the toolbar then
    says so with the blank's name, and ends its line with the code
    `NEW-BLANK-SUPERSEDED`; the blank's id is behind its Details. The blank is
-   stored: open it from File › Open Local Project…. Selecting, or typing into a form
+   stored: use File › Open Local Project… to open it. Selecting, or typing into a form
    other than the run sheet, does not stop the blank from opening.
    New fields start in the project's units:
    - A load case's solve temperature starts in the temperature unit (a legacy
