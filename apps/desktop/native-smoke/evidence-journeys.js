@@ -37,6 +37,14 @@
   const byTestId = (id, root = document) => root.querySelector(`[data-testid="${CSS.escape(id)}"]`);
   const text = (id, root) => byTestId(id, root)?.textContent?.trim() ?? null;
   const message = () => text("local-project-message") ?? "";
+  // DEL-07-07: a window that can no longer write ends a wait at once and says so. After the page's IPC fell back, every
+  // raw-body command is refused INGRESS-RAW-BODY-REQUIRED; a save or a create that meets it says the native sentence as
+  // its message (the wording piece's ninth commit), not "Create failed" or "Save failed", and the band's notice carries
+  // the code whatever command met it first (an autosave included). Null while the window can write.
+  const RAW_BODY_REQUIRED = "INGRESS-RAW-BODY-REQUIRED";
+  const windowCannotWrite = (now = message()) => (now.includes(RAW_BODY_REQUIRED) || text("project-notice-band-code") === RAW_BODY_REQUIRED
+    ? `the window can no longer write (${RAW_BODY_REQUIRED}): ${text("project-notice-band-message") ?? now}` : null);
+  const failIfCannotWrite = (now) => { const cannot = windowCannotWrite(now); if (cannot) throw Object.assign(new Error(cannot), { hard: true }); };
   const menu = (commandId) => call("native_smoke_menu", { commandId });
   const treeRow = (projectId) => byTestId(`tree-row-project-${encodeURIComponent(projectId)}`);
   const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -435,6 +443,15 @@
     return { node: nodeId, value, summary, edited, started_at: startedAt, at: Date.now() };
   }
 
+  /** The wait for File > New Local Project's outcome: the create's message; a failed create or a window that can no
+   * longer write ends it at once. */
+  const savedAsProject = (before) => () => {
+    const now = message();
+    if (now !== before && now.startsWith("Create failed")) throw new Error(now);
+    failIfCannotWrite(now);
+    return now !== before && now.includes("Created local SQLite project snapshot") ? now : null;
+  };
+
   async function phaseAutosaveEnd(plan, report) {
     await act("the autosave interval: read, turned off, turned on at the shortest choice");
     await openAppearance();
@@ -447,11 +464,7 @@
     const before = message();
     await act("File > New Local Project (the demo saved as a local project)");
     await menu("file.new-local");
-    report.saved_project = await waitFor("demo saved as a local project", () => {
-      const now = message();
-      if (now !== before && now.startsWith("Create failed")) throw new Error(now);
-      return now !== before && now.includes("Created local SQLite project snapshot") ? now : null;
-    });
+    report.saved_project = await waitFor("demo saved as a local project", savedAsProject(before));
     report.before_edit_at = Date.now();
     await call("native_smoke_checkpoint", { name: "before-edit", report, storeSnapshot: true });
     await act("first edit (node N-100)");
@@ -629,6 +642,13 @@
     };
     met.recompute_sentences_exports = recomputeSentences();
     return met;
+  }
+
+  // The test's handle on the waits (`evidence-journeys.test.mjs`): with it set, nothing is run.
+  const testHooks = globalThis.__SWBPIPE_EVIDENCE_JOURNEYS_TEST__;
+  if (testHooks) {
+    Object.assign(testHooks, { savedAsProject, windowCannotWrite });
+    return;
   }
 
   (async () => {

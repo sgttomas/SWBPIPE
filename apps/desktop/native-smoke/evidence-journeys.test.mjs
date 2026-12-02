@@ -97,3 +97,22 @@ test("the runner starts the app only through judgedPhase or, in the declared fau
   assert.equal((source.match(/judgedPhase\(\{/g) ?? []).length, 1, "one judged launch path");
   assert.match(source, /runUnderLock\(binary, \[\], \{[^}]*abort: controller\.signal \}\)/);
 });
+
+// DEL-07-07: the autosave journey's save of the demonstration model fails at once in a window that can no longer write.
+test("the demonstration model's save as a local project ends its wait at once in a window that can no longer write", () => {
+  const hooks = {};
+  const load = (shown) => {
+    const context = {
+      __SWBPIPE_EVIDENCE_JOURNEYS_TEST__: hooks, CSS: { escape: (value) => value }, setTimeout, Date, Promise,
+      document: { querySelector: (selector) => { const id = /^\[data-testid="(.*)"\]$/.exec(selector)?.[1]; return id in shown ? { textContent: shown[id] } : null; } },
+      __TAURI_INTERNALS__: { invoke: async () => null }
+    };
+    context.window = context;
+    vm.runInNewContext(readFileSync(path.join(here, "evidence-journeys.js"), "utf8"), context);
+    return hooks;
+  };
+  const sentence = "INVALID_REQUEST: INGRESS-RAW-BODY-REQUIRED: send `create_local_project`'s arguments as raw UTF-8 JSON bytes.";
+  assert.throws(() => load({ "local-project-message": sentence }).savedAsProject("before")(), (error) => /^the window can no longer write \(INGRESS-RAW-BODY-REQUIRED\): /.test(error.message) && error.hard === true);
+  assert.throws(() => load({ "local-project-message": "before", "project-notice-band-code": "INGRESS-RAW-BODY-REQUIRED" }).savedAsProject("before")(), /the window can no longer write/);
+  assert.equal(load({ "local-project-message": "Created local SQLite project snapshot of the demo." }).savedAsProject("before")(), "Created local SQLite project snapshot of the demo.");
+});

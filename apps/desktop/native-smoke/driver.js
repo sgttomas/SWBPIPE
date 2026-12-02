@@ -102,6 +102,14 @@
   }
   const treeRow = (projectId) => byTestId(`tree-row-project-${encodeURIComponent(projectId)}`);
   const message = () => text("local-project-message") ?? "";
+  // DEL-07-07: a window that can no longer write ends a wait at once and says so. After the page's IPC fell back, every
+  // raw-body command is refused INGRESS-RAW-BODY-REQUIRED; a save or a create that meets it says the native sentence as
+  // its message (the wording piece's ninth commit), not "Create failed" or "Save failed", and the band's notice carries
+  // the code whatever command met it first (an autosave included). Null while the window can write.
+  const RAW_BODY_REQUIRED = "INGRESS-RAW-BODY-REQUIRED";
+  const windowCannotWrite = (now = message()) => (now.includes(RAW_BODY_REQUIRED) || text("project-notice-band-code") === RAW_BODY_REQUIRED
+    ? `the window can no longer write (${RAW_BODY_REQUIRED}): ${text("project-notice-band-message") ?? now}` : null);
+  const failIfCannotWrite = (now) => { const cannot = windowCannotWrite(now); if (cannot) throw Object.assign(new Error(cannot), { hard: true }); };
   // Choosing the page that is already open closes it (View menu), so the command
   // is sent only when the section is not shown; then the wait is for it to show.
   // Sending it regardless raced: right after a second choice of an open page the
@@ -593,6 +601,7 @@
     const shown = await waitFor(`save ${projectId}`, () => {
       const now = message();
       if (now !== before && now.startsWith("Create failed")) throw new Error(now);
+      failIfCannotWrite(now);
       return now !== before && now.includes("Created local SQLite project snapshot") ? now : null;
     });
     await log(`saved ${projectId}: ${shown}`);
@@ -624,6 +633,8 @@
       : command === "file.new-local" ? "Created local SQLite project snapshot" : "Saved current project model snapshot";
     prompt.message = await waitFor(`${label}: ${choice}`, () => {
       const now = message();
+      // The expected refusal is the store's; a window that can no longer write is not it.
+      failIfCannotWrite(now);
       if (refused) return now !== before && /^(Create|Save) failed/.test(now) ? now : null;
       if (/^(Create|Save) failed/.test(now)) throw new Error(now);
       return now !== before && (choice === "cancel" ? now.startsWith(wanted) : now.includes(wanted)) ? now : null;
@@ -644,6 +655,7 @@
       if (byTestId("replace-project-prompt")) { prompted = true; click("replace-project-cancel"); }
       const now = message();
       if (/^(Create|Save) failed/.test(now)) throw new Error(now);
+      failIfCannotWrite(now);
       return now !== before && (now.includes("Saved current project model snapshot") || now.startsWith("Not saved")) ? now : null;
     });
     const record = { label, command: "file.save-local", prompted, message: shown };
@@ -745,6 +757,7 @@
     const status = await waitFor("export saved", () => {
       const now = text("result-export-link-native-save-status") ?? "";
       if (now.startsWith("Save failed")) throw new Error(now);
+      failIfCannotWrite(message());
       return now.startsWith("Saved ") ? now : null;
     }, 60000).catch((error) => {
       throw new Error(`${error.message}; status="${text("result-export-link-native-save-status")}"; intent=${byTestId(intentId)?.checked}`);
@@ -896,7 +909,8 @@
   }
   // After Create: the blank's project id, once it is the session.
   function awaitBlankProject(previousId, timeoutMs = 120000) {
-    return waitFor(`blank project in the tree in place of ${previousId}`, blankInstalled(previousId), timeoutMs).catch((error) => {
+    const installed = blankInstalled(previousId);
+    return waitFor(`blank project in the tree in place of ${previousId}`, () => { failIfCannotWrite(message()); return installed(); }, timeoutMs).catch((error) => {
       throw Object.assign(new Error(`${error.message}; message="${message()}"; tree projects=${JSON.stringify(projectRowIds())}`), { hard: error.hard });
     });
   }
@@ -1242,7 +1256,7 @@
   // Under the driver's node test only: hand over the helpers instead of running.
   const testHooks = globalThis.__SWBPIPE_NATIVE_SMOKE_DRIVER_TEST__;
   if (testHooks) {
-    Object.assign(testHooks, { waitFor, waitForSolve, solveDone, solveJobDiagnostics, composeSolveDiagnostics, awaitBlankProject, showSection, showOperations, closeSection, ensureInspector, openC2Gate, runRuleChecks, openProjectById, handoffRoundTrip, printShownReport, exportResult, reportStarvedWaits });
+    Object.assign(testHooks, { waitFor, waitForSolve, solveDone, solveJobDiagnostics, composeSolveDiagnostics, awaitBlankProject, saveAsProject, saveInPlace, windowCannotWrite, showSection, showOperations, closeSection, ensureInspector, openC2Gate, runRuleChecks, openProjectById, handoffRoundTrip, printShownReport, exportResult, reportStarvedWaits });
     return;
   }
 

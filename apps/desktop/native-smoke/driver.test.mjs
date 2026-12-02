@@ -919,3 +919,28 @@ test("a starved wait is named with the time its largest gap ended, not the time 
   await hooks.reportStarvedWaits();
   assert.deepEqual(logs, ["waits with a gap above 5 s: result export packet 40000 ms, ended 00:00:30Z"]);
 });
+
+// DEL-07-07: a smoke that meets a window that can no longer write fails at once and says so. On that path a save's or a
+// create's message is the native refusal's sentence (the wording piece's ninth commit), never "Create failed" or "Save
+// failed", so the earlier catches waited out their timeout; and a fault met first by another command (an autosave)
+// shows only the band's notice.
+const RAW_SENTENCE = "INVALID_REQUEST: INGRESS-RAW-BODY-REQUIRED: send `save_local_project`'s arguments as raw UTF-8 JSON bytes.";
+const NOTICE = { "project-notice-band-code": "INGRESS-RAW-BODY-REQUIRED", "project-notice-band-message": "This window can no longer save. INGRESS-RAW-BODY-REQUIRED" };
+
+test("a save or a create that meets a window that can no longer write ends its wait at once, saying so", { timeout: 5000 }, async () => {
+  for (const [what, shown] of [["the message", { "local-project-message": RAW_SENTENCE }], ["the band's notice", { "local-project-message": "Opened the demonstration model.", ...NOTICE }]]) {
+    for (const wait of ["saveInPlace", "saveAsProject"]) {
+      const { hooks } = load({ shown, onMenu: () => {} });
+      const started = Date.now();
+      await assert.rejects(hooks[wait]("invented"), (error) => /^the window can no longer write \(INGRESS-RAW-BODY-REQUIRED\): /.test(error.message) && error.hard === true, `${wait}, by ${what}`);
+      assert.ok(Date.now() - started < 1000, `${wait}, by ${what}`);
+    }
+    const { hooks } = load({ shown, projectRows: ["project:invented"] });
+    await assert.rejects(hooks.awaitBlankProject("project:invented", 3000), /the window can no longer write \(INGRESS-RAW-BODY-REQUIRED\)/);
+  }
+});
+
+test("a window that can still write is not taken for one that cannot", () => {
+  const { hooks } = load({ shown: { "local-project-message": "Saved current project model snapshot.", "project-notice-band-code": "OTHER-CODE" } });
+  assert.equal(hooks.windowCannotWrite(), null);
+});
