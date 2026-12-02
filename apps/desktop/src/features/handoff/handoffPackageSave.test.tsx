@@ -128,7 +128,9 @@ describe("Save Handoff…: adapters", () => {
     const outcome = handoffSaveMessage({ outcome: "refused", diagnostics: [diagnostic] });
     expect(outcome.kind).toBe("unconfirmed");
     expect(projectStatusWords({ operation: "save_handoff_unconfirmed", outcome } as never)).toBe("Save not confirmed");
-    expect("said" in outcome && outcome.said).toEqual(fromDiagnostics("the handoff package", [diagnostic], outcome.message));
+    // Commit 17 (decision 25, A): class (ii), the package may be at the place chosen; its own sentence behind Details.
+    expect("said" in outcome && outcome.said).toMatchObject({ line: "the handoff package may be at the place you chose; check there before saving it again.", code: HANDOFF_SAVE_RECEIPT_INVALID });
+    expect("said" in outcome && outcome.said?.details.join(" ")).toContain(diagnostic.message);
   });
 
   // Commit 10 (the second reader's blocking 4; Agent 0's words): the package write refused INGRESS-RAW-BODY-REQUIRED may
@@ -289,6 +291,46 @@ describe("File > Save Handoff…", () => {
     // The native sentence, word for word, behind Details.
     expect(screen.getByTestId("project-outcome-band-details").textContent).toContain(`${diag.code}: ${diag.message}`);
   });
+  // Commit 17 (Agent 0, decision 25, A; wording/c17-handoff-refusal-table.md): the package's refusals by class, with a new
+  // basis state and with an existing one. Codes from the table: (i) HANDOFF-PUBLISH-FAILED, (ii) HANDOFF-DESTINATION-CHANGED
+  // (the swap not undone: the new package is at the destination), (iii) HANDOFF-BASIS-STATE-MISSING.
+  const CLASS_I = { code: "HANDOFF-PUBLISH-FAILED", path: "", message: "The staging folder could not be created (Permission denied (os error 13)); nothing was written." };
+  const CLASS_II = { code: "HANDOFF-DESTINATION-CHANGED", path: "", message: "`Loop.swbhandoff` changed while the package was written (it is no longer the handoff package that was there); nothing was replaced. Save again. The folder that was there is now Loop.swbhandoff.staging-1; the new package is `Loop.swbhandoff`. Check both before deleting either." };
+  const CLASS_III = { code: "HANDOFF-BASIS-STATE-MISSING", path: "", message: "Project `project:invented-demo-loop-01` has no saved state `state:00000000000000000000000000000001`; the handoff needs its saved basis state." };
+  async function saveWithExistingBasis() {
+    const hash = (await hashOf(DEMO)).value;
+    return state({ state_id: "state:invented-basis", model_hash: hash, state_name: "Invented basis" });
+  }
+  async function confirmExisting() {
+    act(() => nativeMenuCommand("file.save-handoff"));
+    const dialog = await screen.findByTestId("handoff-save-dialog");
+    fireEvent.click(within(dialog).getByTestId("handoff-save-intent"));
+    fireEvent.click(within(dialog).getByTestId("handoff-save-confirm"));
+  }
+  it.each([
+    ["(i), a new basis", CLASS_I, true, "Not saved", 'the handoff package was not written; the basis state "Cooling loop basis" saved for it stays saved.'],
+    ["(i), an existing basis", CLASS_I, false, "Not saved", "the staging folder could not be created (Permission denied (os error 13)); nothing was written."],
+    ["(ii), a new basis", CLASS_II, true, "Save not confirmed", 'the handoff package may be at the place you chose; check there before saving it again. The basis state "Cooling loop basis" saved for it stays saved.'],
+    ["(ii), an existing basis", CLASS_II, false, "Save not confirmed", "the handoff package may be at the place you chose; check there before saving it again."],
+    ["(iii), a new basis", CLASS_III, true, "Not saved", "project project:invented-demo-loop-01 has no saved state state:00000000000000000000000000000001; the handoff needs its saved basis state."]
+  ] as const)("the package refused, class %s: the first line by what the native sentence establishes", async (_label, diag, fresh, lead, line) => {
+    if (fresh) nativeHost({ handoff: () => ({ outcome: "refused", diagnostics: [diag] }) });
+    else nativeHost({ states: [await saveWithExistingBasis()], handoff: () => ({ outcome: "refused", diagnostics: [diag] }) });
+    await renderApp();
+    setTauriRuntime();
+    if (fresh) await saveWithNewBasis("Cooling loop basis"); else await confirmExisting();
+    await waitFor(() => expect(screen.getByTestId("project-outcome-band-code")).toHaveTextContent(diag.code));
+    expect(screen.getByTestId("project-outcome-band-lead")).toHaveTextContent(new RegExp(`^${lead}$`));
+    expect(screen.getByTestId("project-outcome-band-message").textContent).toBe(line);
+    const details = screen.getByTestId("project-outcome-band-details").textContent ?? "";
+    expect(details).toContain(`${diag.code}: ${diag.message}`);
+    // (iii): nothing of ours about the basis state staying, anywhere in the statement.
+    if (diag === CLASS_III) {
+      expect(details).not.toContain("stays saved");
+      expect(projectMessage().textContent).not.toContain("stays saved");
+    }
+  });
+
   it("S3: the basis state's reply unreadable: \"Save not confirmed\", told as the basis, and no package sent", async () => {
     const store = nativeHost();
     const native = invokeMock.getMockImplementation()!;
@@ -328,6 +370,8 @@ describe("File > Save Handoff…", () => {
       'The handoff package was not saved. The basis state "Handoff invented" saved for it stays saved.'
     ));
     expect(projectMessage().textContent).not.toContain("nothing was written");
+    // Commit 17 (D): the notice's Details hold the basis state's own sentence, never the cancel's "nothing was written".
+    expect(screen.getByTestId("project-notice-band-details").textContent ?? "").not.toContain("nothing was written");
     // Round three's S1 (Agent 0, decisions 24): the chooser's cancel takes no statement (AC-010), and the basis state this
     // command saved is told as a notice of its write.
     expect(screen.getByTestId("toolbar-project-status")).toHaveTextContent(/^Not saved: cancelled$/);

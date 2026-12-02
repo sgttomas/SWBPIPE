@@ -5498,7 +5498,7 @@ export function useWorkspaceSession() {
       // S1: the chooser cancelled after the basis state was saved. The cancel takes no statement (AC-010); the write that did
       // happen is told as a notice of a write the command made, which goes at the next command.
       if (outcome.outcome === "cancelled" && basisKept !== null) {
-        const notice = basisKeptNotice(basisKept, said.message);
+        const notice = basisKeptNotice(basisKept, basisNote);
         publishProjectNotice(notice.line, notice, null, "basis-kept");
       }
     } catch (error) {

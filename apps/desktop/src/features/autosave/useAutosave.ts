@@ -481,7 +481,7 @@ export function useAutosave(deps: AutosaveDeps) {
         publish(BACKUP_LINE.off, BACKUP_LINE.off);
       }
     } catch (error) {
-      // Word for word (R1): the service's sentence is not cleaned; the toolbar's title is (its own line, `publish`).
+      // Word for word (R1): the service's sentence is not cleaned, in the notice or in the toolbar line's title (`publish`).
       const failure = plainFailureText(error) ?? nativeFailureText(error);
       publish(BACKUP_LINE.unknown, `Saved. Backup outcome unknown: ${failure}`, { kind: "unknown", code: failureCode(failure), details: failure });
     }

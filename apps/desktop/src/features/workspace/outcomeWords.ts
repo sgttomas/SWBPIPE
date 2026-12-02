@@ -320,6 +320,11 @@ export function basisUnconfirmed(failure: string | null, raw = true): Said {
 export function packageRefusedBasisKept(basisName: string, code: string | null, details: readonly string[]): Said {
   return said(join(`the handoff package was not written; the basis state "${basisName}" saved for it stays saved`), code, details);
 }
+/** Commit 17, class (ii) (Agent 0, decision 25): a package refusal whose native sentence says the package is, or may be,
+ * at the destination, or one that cannot be placed with certainty: "Save not confirmed". */
+export function packageMayBeThere(basisName: string | null, code: string | null, details: readonly string[]): Said {
+  return said(join("the handoff package may be at the place you chose; check there before saving it again", basisName !== null ? `The basis state "${basisName}" saved for it stays saved` : null), code, details);
+}
 /** S1, the native folder chooser cancelled after the basis state was saved: a notice of the write the command made (the
  * status stays "Not saved: cancelled", which takes no statement, AC-010). */
 export function basisKeptNotice(basisName: string, service: string): Said {
@@ -330,7 +335,8 @@ export function basisKeptNotice(basisName: string, service: string): Said {
 export const IMPORT_SOURCE_CHANGED = "MBF-IMPORT-SOURCE-CHANGED";
 export function importRefusedByCode(diagnostics: readonly Diagnostic[], service: string): Said | null {
   if (diagnostics.length !== 1 || diagnostics[0].code !== IMPORT_SOURCE_CHANGED) return null;
-  return said(join("the chosen file or its identity file changed or was removed after it was reviewed", "Use File > Import MBF… to choose the file again"), IMPORT_SOURCE_CHANGED, [service, listed(diagnostics[0])]);
+  // Commit 17 (Agent 0, decision 25, B): one sentence true of every cause (changed, removed, or not looked up).
+  return said(join("SWBPIPE could not confirm that the chosen file and its identity file are as they were when reviewed", "Use File > Import MBF… to choose a file"), IMPORT_SOURCE_CHANGED, [service, listed(diagnostics[0])]);
 }
 /** (b) The basis write failed otherwise: nothing of the handoff was saved. */
 export function basisNotSaved(failure: string | null, service: string): Said {

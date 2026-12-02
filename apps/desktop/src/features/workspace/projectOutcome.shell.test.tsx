@@ -869,11 +869,13 @@ describe("a save or a create refused INGRESS-RAW-BODY-REQUIRED is unconfirmed, n
     await waitFor(() => expect(h.session.project.projectStatus.statement?.said.code).toBe("MODEL-DOC-SAVE-RECEIPT-INVALID"));
     expect(writes).toBe(1);
     expect(bandLead()).toHaveTextContent(/^Save not confirmed$/);
+    // Commit 17 (decision 25, C): the export's own wrapper says "not confirmed", never "refused", on the Project page.
+    expect(h.session.project.projectStatus.message).toMatch(/^Save of the stored project `[^`]+` not confirmed: MODEL-DOC-SAVE-RECEIPT-INVALID/);
   }, 30_000);
 
-  // Round three's S4 (Agent 0, decisions 24; Astra's launched B27 retake): the chosen file changed or gone between review
-  // and Adopt: the first line ours, how to choose it again, the native sentence behind Details.
-  it("S4: an import whose chosen file changed or was removed after its review says so, and how to choose it again", async () => {
+  // Round three's S4, commit 17 (Agent 0, decision 25, B; the readers' causes: changed, removed, not looked up): the
+  // native code is the same for each, so one sentence true of every cause; the native sentence behind Details.
+  it.each(["the file changed", "the file removed", "the file could not be looked up"])("S4, %s: an import whose chosen file is not confirmed as reviewed says so, and to choose a file", async () => {
     await g.render();
     const native = "The chosen file or its identity file changed since it was chosen. Choose it again.";
     const source = { action: "Importing a model batch file", operation: "import_mbf", fileName: "units_si.mbf", opened: () => "",
@@ -881,10 +883,9 @@ describe("a save or a create refused INGRESS-RAW-BODY-REQUIRED is unconfirmed, n
     await act(async () => { await h.session.project.handleOpenModelDocument(source as never); });
     const statement = h.session.project.projectStatus.statement!;
     expect(statement.lead).toBe("Not imported");
-    expect(statement.said.line).toBe("the chosen file or its identity file changed or was removed after it was reviewed. Use File > Import MBF… to choose the file again.");
+    expect(statement.said.line).toBe("SWBPIPE could not confirm that the chosen file and its identity file are as they were when reviewed. Use File > Import MBF… to choose a file.");
     expect(statement.said.code).toBe("MBF-IMPORT-SOURCE-CHANGED");
     expect(statement.said.details.join(" ")).toContain(native);
-    expect(statement.said.line).not.toContain("Choose it again");
   }, 30_000);
 
   it("the stored project's recovery export refused INGRESS-RAW-BODY-REQUIRED keeps the project's id behind Details", async () => {

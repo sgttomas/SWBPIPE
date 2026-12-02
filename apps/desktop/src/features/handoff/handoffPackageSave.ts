@@ -24,7 +24,7 @@ import type { ModelStateSummary } from "../../services/modelStateService";
 import type { ModelDocumentSaveArgs, ModelFileDiagnostic } from "../model-file/modelDocumentSave";
 import { listedItems } from "../model-file/diagnosticList";
 import { cancelled, done, notDone, unconfirmed, type ProjectOutcome } from "../workspace/projectOutcome";
-import { alsoBehind, basisNotSaved, basisUnconfirmed, packageRefusedBasisKept, couldNot, failed, fromDiagnostics, isRawBodyRefusal, notSafelyOnDisk, plain, writerUnconfirmed } from "../workspace/outcomeWords";
+import { alsoBehind, basisNotSaved, basisUnconfirmed, packageRefusedBasisKept, packageMayBeThere, DIAGNOSTICS_NOT_SHOWN, couldNot, failed, fromDiagnostics, isRawBodyRefusal, notSafelyOnDisk, plain, writerUnconfirmed } from "../workspace/outcomeWords";
 import { plainFailureText } from "../../services/nativeReopen";
 
 export const HANDOFF_PACKAGE_ROUTE_ID = "DOTH-HANDOFF-PACKAGE-008";
@@ -155,12 +155,47 @@ export function handoffSaveMessage(outcome: HandoffSaveOutcome, basisNote = "", 
 /** A refused handoff save (rule 3), in the project line's words and the band's. An invalid receipt is written without
  * its reply being confirmed (the wording piece's third defect, Agent 0): unconfirmed, its message the reason. */
 export function handoffSaveRefused(diagnostics: ReadonlyArray<ModelFileDiagnostic>, note = "", basisKept: string | null = null): ProjectOutcome {
-  const message = `${handoffSaveRefusalMessage(diagnostics)}${note}`;
+  const placed = handoffRefusalClass(diagnostics);
+  // (iii): the basis state is gone; nothing is said of it staying, not even the note's "it stays saved".
+  const message = `${handoffSaveRefusalMessage(diagnostics)}${placed === "basis-gone" ? "" : note}`;
   const said = fromDiagnostics("the handoff package", diagnostics, message);
-  if (diagnostics.some((item) => item.code === HANDOFF_SAVE_RECEIPT_INVALID)) return unconfirmed(message, said);
-  // Round three's S1 (Agent 0, decisions 24): a refusal after this command saved the basis state never says nothing was
-  // written; the native sentence stays behind Details, word for word.
-  return notDone(message, basisKept !== null ? packageRefusedBasisKept(basisKept, said.code, said.details) : said);
+  switch (placed) {
+    // (ii) (Agent 0, decision 25): the package is, or may be, at the destination: never "not written".
+    case "may-be-there": return unconfirmed(message, packageMayBeThere(basisKept, diagnostics.find((item) => classOf(item.code) === "may-be-there")?.code ?? said.code, said.details));
+    // (iii): rule 2, the native sentence as the first line.
+    case "basis-gone": return notDone(message, said);
+    // (i): as round three's S1 left it.
+    case "not-there": return notDone(message, basisKept !== null ? packageRefusedBasisKept(basisKept, said.code, said.details) : said);
+  }
+}
+
+/** Commit 17 (Agent 0, decision 25, A): what each refusal of the package write establishes, by its code, from the native
+ * source (wording/c17-handoff-refusal-table.md, which the reader checks). (i) nothing of the package is at the destination;
+ * (ii) it is, or may be, or the code cannot be placed with certainty; (iii) the basis state is no longer there. */
+const MAY_BE_THERE: ReadonlySet<string> = new Set([
+  "HANDOFF-DESTINATION-CHANGED", "HANDOFF-ROLLBACK-WITHHELD", "HANDOFF-PUBLISH-UNVERIFIED", "HANDOFF-WORKER-FAILED",
+  "STORE-READ-MEMORY-UNAVAILABLE", HANDOFF_SAVE_RECEIPT_INVALID
+]);
+const NOT_THERE: ReadonlySet<string> = new Set([
+  "HANDOFF-DESTINATION-INVALID", "HANDOFF-DESTINATION-NOT-PACKAGE", "HANDOFF-PUBLISH-FAILED", "HANDOFF-REPLACE-UNSUPPORTED",
+  "HANDOFF-NEW-NAME-UNSUPPORTED", "HANDOFF-DESTINATION-APPEARED", "HANDOFF-LABEL-INVALID", "HANDOFF-DISPOSITION-MALFORMED",
+  "HANDOFF-STATE-STORE-UNAVAILABLE", "HANDOFF-BASIS-STATE-MISMATCH", "HANDOFF-UNIT-UNDERIVABLE", "HANDOFF-ID-UNMAPPABLE",
+  "HANDOFF-RULE-PACK-STORE-UNAVAILABLE", "HANDOFF-PICKER-PATH-INVALID", HANDOFF_SAVE_DESKTOP_ONLY
+]);
+export const HANDOFF_BASIS_STATE_MISSING = "HANDOFF-BASIS-STATE-MISSING";
+type RefusalClass = "not-there" | "may-be-there" | "basis-gone";
+/** A code's class. Any code not beginning HANDOFF- is the preparation's (the publish stage builds only HANDOFF- codes), so
+ * nothing was written; an unlisted HANDOFF- code is (ii). */
+function classOf(code: string): RefusalClass {
+  if (MAY_BE_THERE.has(code)) return "may-be-there";
+  if (code === HANDOFF_BASIS_STATE_MISSING) return "basis-gone";
+  return NOT_THERE.has(code) || !code.startsWith("HANDOFF-") ? "not-there" : "may-be-there";
+}
+/** A refusal's class: (ii) if any of its codes is; else (iii) if any is; else (i). The bounded list's count does not count. */
+export function handoffRefusalClass(diagnostics: ReadonlyArray<ModelFileDiagnostic>): RefusalClass {
+  const classes = diagnostics.filter((item) => item.code !== DIAGNOSTICS_NOT_SHOWN).map((item) => classOf(item.code));
+  if (classes.length === 0 || classes.includes("may-be-there")) return "may-be-there";
+  return classes.includes("basis-gone") ? "basis-gone" : "not-there";
 }
 
 /** The handoff's first write, its basis state, refused or failed: told as itself, never as the package (round two's
