@@ -13,6 +13,8 @@ import {
   keptStored, notAllConfirmed, noticeFromService, notSafelyOnDisk, ownRefusal, plain, projectNotFound, projectUnconfirmed,
   saveFailed, saveRefusedByCode, sentence, withDidNot, withheldRun, atTheMinute, withoutContained, checkSentence, WINDOW_CANNOT_WRITE, RAW_BODY_AUTOSAVE, isRawBodyRefusal, writerUnconfirmed, DIAGNOSTICS_NOT_SHOWN
 } from "./outcomeWords";
+import { mbfFailureDiagnostic, mbfSaveOutcomeUnknown } from "../caepipe-mbf/mbfExport";
+import { importFailureDiagnostic } from "../caepipe-mbf/mbfImport";
 
 const SERVICE = "the service's own sentence";
 /** An attempt sent at 12:40:11 local time on 2 December 2026: its check names "2026-12-02 12:40" (the listing's form). */
@@ -239,6 +241,21 @@ describe("rule 5: an unconfirmed write (Agent 0)", () => {
     expect(isRawBodyRefusal(refused)).toBe(false);
     expect(failureCode(refused)).toBe("STORED-RESULT-RESTORE-REFUSED");
     expect(isRawBodyRefusal("The save's reply could not be verified: project INGRESS-RAW-BODY-REQUIRED was renamed.")).toBe(false);
+  });
+  // R2 (Agent 0, decisions 15: "A code is read only from the refusal's code field, in every classifier"; round two's
+  // finding 5 and finding 6, the readers' identifier probes as standing cases).
+  it("R2: the MBF export's and import's classifiers read a code only where the refusal puts it, never inside a name", () => {
+    const inName = new Error("MBF-EXPORT-FAILED: could not write 'Loop INGRESS-RAW-BODY-REQUIRED.mbf'.");
+    expect(mbfFailureDiagnostic(inName).code).toBe("MBF-EXPORT-FAILED");
+    expect(mbfSaveOutcomeUnknown([mbfFailureDiagnostic(inName)])).toBe(false);
+    expect(mbfFailureDiagnostic(new Error(RAW)).code).toBe("INGRESS-RAW-BODY-REQUIRED");
+    expect(mbfSaveOutcomeUnknown([mbfFailureDiagnostic(new Error(RAW))])).toBe(true);
+    expect(importFailureDiagnostic(new Error("could not read 'Loop INGRESS-RAW-BODY-REQUIRED.mbf' (MBF-IMPORT-REVIEW-STALE)")).code).toBe("MBF-IMPORT-FAILED");
+    expect(importFailureDiagnostic(new Error(RAW)).code).toBe("INGRESS-RAW-BODY-REQUIRED");
+    expect(importFailureDiagnostic(new Error("MBF-IMPORT-REVIEW-STALE: the review is stale.")).code).toBe("MBF-IMPORT-REVIEW-STALE");
+    expect(importFailureDiagnostic("MBF-IMPORT-WORKER-PROTOCOL").code).toBe("MBF-IMPORT-WORKER-PROTOCOL");
+    // The message stays the product's text for the code (the boundary productDiagnostics keeps).
+    expect(importFailureDiagnostic(new Error(RAW)).message).not.toContain("raw UTF-8");
   });
   it("Save Model Document, the handoff's package and the recovery export refused INGRESS-RAW-BODY-REQUIRED (Agent 0's words)", () => {
     expect(writerUnconfirmed("model-document", RAW)).toMatchObject({

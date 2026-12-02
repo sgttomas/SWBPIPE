@@ -15,6 +15,7 @@
 // review does not carry it), and the unit conversions by their exact factors; the writer's assumptions are not
 // displayed. Nothing here transmits anything (F-PIP-1).
 import type { ModelDocumentSaveArgs, ModelFileDiagnostic } from "../model-file/modelDocumentSave";
+import { failureCode } from "../workspace/outcomeWords";
 
 /** The export dialog's writer settings (§3.1, §3.6). */
 export type MbfExportSettings = {
@@ -507,6 +508,7 @@ export function mbfSaveRefusalText(item: ModelFileDiagnostic): string {
  * code (its product text says what to do), anything else as the export's own failure with the native text. */
 export function mbfFailureDiagnostic(error: unknown): ModelFileDiagnostic {
   const message = String(error instanceof Error ? error.message : error);
-  if (message.includes(INGRESS_RAW_BODY_REQUIRED)) return { code: INGRESS_RAW_BODY_REQUIRED, path: "", message };
+  // R2 (round two's finding 6): the code read only where the refusal puts it, so a file name that contains it is not it.
+  if (failureCode(message) === INGRESS_RAW_BODY_REQUIRED) return { code: INGRESS_RAW_BODY_REQUIRED, path: "", message };
   return { code: MBF_EXPORT_FAILED, path: "", message };
 }

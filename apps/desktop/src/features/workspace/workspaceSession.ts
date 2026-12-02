@@ -665,9 +665,17 @@ export function useWorkspaceSession() {
     `The create's reply is not this write's own: the store may hold this write, as the new blank project "${asked.name}"${asked.id ? ` (${asked.id})` : ""}; this window did not open it and kept the working model. ${checkSentence(asked.name, writeSentAt.current)}`;
   /** C (round four): the reply of a dispatched write named the requested model and project, but its hashes do not match. */
   const REPLY_HASHES_UNVERIFIED = "PROJECT-PERSISTENCE-RESPONSE-INTEGRITY: the reply's hashes do not match what was written";
+  const REPLY_IDENTITY_MISMATCH = "PROJECT-PERSISTENCE-RESPONSE-INTEGRITY: the returned project identity does not match the requested project";
+  const REPLY_MODEL_DIFFERS = "PROJECT-PERSISTENCE-RESPONSE-INTEGRITY: the returned model differs from the requested model; the store never rewrites a model document";
+  /** Round two (Gemini's should-fix 2; commit 10's rule, every unconfirmed statement carries the service's sentence and
+   * code): why a copy's reply did not confirm it, in the integrity check's own sentence. */
+  const copyReplyReason = (identityMismatch: boolean, responseModelChanged: boolean, verifiedResponse: boolean) =>
+    identityMismatch ? REPLY_IDENTITY_MISMATCH : responseModelChanged ? REPLY_MODEL_DIFFERS : !verifiedResponse ? REPLY_HASHES_UNVERIFIED : null;
   /** C: whether a failure came after the write was dispatched: the write returned, a native reply was delivered and could
    * not be read (`NativeReplyUnreadableError`, raised only once the host call resolved), or the failure names its reply. */
-  const afterDispatch = (replied: boolean, error: unknown) => replied || error instanceof NativeReplyUnreadableError || /PROJECT-PERSISTENCE-RESPONSE-INTEGRITY/.test(String(error))
+  // R2 (round two's finding 5): the integrity code is read only where a refusal puts it, never searched for in the
+  // whole text, so an identifier that contains it (a project id in a stored-run refusal) changes nothing.
+  const afterDispatch = (replied: boolean, error: unknown) => replied || error instanceof NativeReplyUnreadableError || failureCode(String(error)) === "PROJECT-PERSISTENCE-RESPONSE-INTEGRITY"
     // The wording piece's sixth commit (Agent 0, on the read-only determination): the ingress refuses the transport's
     // fallback resend of a call whose first send may already have committed (Tauri 2.11.1's ipc-protocol.js), so the
     // store may hold this write.
@@ -4322,15 +4330,15 @@ export function useWorkspaceSession() {
         // taken up, and the window says so (and what the store holds), never only that the write failed.
         projectSaveLanded.current = { projectId: copy.source.project.id, base: null, model: copy.source, verified: false, written: writtenIds, withdrawn: withdrawnLabels, adopted: false, notTakenUp: copyAsked(copy, "unconfirmed") };
         recorded = true;
-        publish(status, "create_as_new_not_adopted", copyNotAdoptedMessage(copy.renamed.project.name, copy.renamed.project.id, "unconfirmed"));
+        publish(status, "create_as_new_not_adopted", copyNotAdoptedMessage(copy.renamed.project.name, copy.renamed.project.id, "unconfirmed", copyReplyReason(identityMismatch, responseModelChanged, verifiedResponse)));
         return;
       }
       if (identityMismatch || responseModelChanged) {
         // The write returned, and the store may hold it: its reply could not be verified (repair e).
         if (!mayReport()) return;
         publish(status, "create_reply_unverified", replyUnverifiedOutcome("create", identityMismatch
-          ? "PROJECT-PERSISTENCE-RESPONSE-INTEGRITY: the returned project identity does not match the requested project"
-          : "PROJECT-PERSISTENCE-RESPONSE-INTEGRITY: the returned model differs from the requested model; the store never rewrites a model document"));
+          ? REPLY_IDENTITY_MISMATCH
+          : REPLY_MODEL_DIFFERS));
         return;
       }
       if (!copy && !verifiedResponse) {
@@ -4358,7 +4366,7 @@ export function useWorkspaceSession() {
           const why = !ownReply ? "unconfirmed" : entered ? "entered" : moved ? "changed" : "unconfirmed";
           projectSaveLanded.current = { projectId: copy.source.project.id, base: null, model: copy.source, verified: false, written: writtenIds, withdrawn: withdrawnLabels, adopted: false, notTakenUp: copyAsked(copy, why) };
           recorded = true;
-          publish(status, "create_as_new_not_adopted", copyNotAdoptedMessage(copy.renamed.project.name, copy.renamed.project.id, why));
+          publish(status, "create_as_new_not_adopted", copyNotAdoptedMessage(copy.renamed.project.name, copy.renamed.project.id, why, why === "unconfirmed" ? copyReplyReason(false, false, verifiedResponse) : null));
           return;
         }
         adoptSavedAsNewModel(copy);
@@ -4550,7 +4558,8 @@ export function useWorkspaceSession() {
           // A new blank has no identity of its own to keep. If its time-stamped
           // id is already stored, it takes a suffixed id; the stored project is
           // never replaced (HELP_HUMAN ruling 2026-10-10).
-          if (!String(error).includes("PROJECT-ID-EXISTS") || attempt > 20) throw error;
+          // R2 (round two, Gemini's nit 2): the refusal's code read where it puts it.
+          if (failureCode(String(error)) !== "PROJECT-ID-EXISTS" || attempt > 20) throw error;
           blankModel = { ...blankModel, project: { ...blankModel.project, id: `${blankId}-${attempt}` } };
         }
       }
@@ -4582,9 +4591,9 @@ export function useWorkspaceSession() {
           return;
         }
         const reason = created.model?.project?.id !== blankModel.project.id || created.summary?.project_id !== blankModel.project.id
-          ? "PROJECT-PERSISTENCE-RESPONSE-INTEGRITY: the returned project identity does not match the requested project"
+          ? REPLY_IDENTITY_MISMATCH
           : returnedHash?.value !== blankModelHash?.value
-          ? "PROJECT-PERSISTENCE-RESPONSE-INTEGRITY: the returned model differs from the requested model; the store never rewrites a model document"
+          ? REPLY_MODEL_DIFFERS
           : REPLY_HASHES_UNVERIFIED;
         publish(status, "create_blank_reply_unverified", blankUnconfirmedOutcome(blankReplyUnverified(blankModel.project, reason), blankModel.project.name, reason));
       };
@@ -5748,7 +5757,7 @@ export function useWorkspaceSession() {
         // taken up, and the window says so (and what the store holds), never only that the write failed.
         projectSaveLanded.current = { projectId: copy.source.project.id, base: null, model: copy.source, verified: false, written: writtenIds, withdrawn: withdrawnLabels, adopted: false, notTakenUp: copyAsked(copy, "unconfirmed") };
         recorded = true;
-        say("save_as_new_not_adopted", copyNotAdoptedMessage(copy.renamed.project.name, copy.renamed.project.id, "unconfirmed"));
+        say("save_as_new_not_adopted", copyNotAdoptedMessage(copy.renamed.project.name, copy.renamed.project.id, "unconfirmed", copyReplyReason(identityMismatch, responseModelChanged, verifiedResponse)));
         return;
       }
       if (identityMismatch || responseModelChanged) {
@@ -5758,8 +5767,8 @@ export function useWorkspaceSession() {
         recorded = true;
         if (!mayReport()) return;
         say("save_reply_unverified", replyUnverifiedOutcome("save", identityMismatch
-          ? "PROJECT-PERSISTENCE-RESPONSE-INTEGRITY: the returned project identity does not match the requested project"
-          : "PROJECT-PERSISTENCE-RESPONSE-INTEGRITY: the returned model differs from the requested model; the store never rewrites a model document"));
+          ? REPLY_IDENTITY_MISMATCH
+          : REPLY_MODEL_DIFFERS));
         return;
       }
       if (!copy && !verifiedResponse) {
@@ -5796,7 +5805,7 @@ export function useWorkspaceSession() {
           const why = !ownReply ? "unconfirmed" : entered ? "entered" : moved ? "changed" : "unconfirmed";
           projectSaveLanded.current = { projectId: copy.source.project.id, base: null, model: copy.source, verified: false, written: writtenIds, withdrawn: withdrawnLabels, adopted: false, notTakenUp: copyAsked(copy, why) };
           recorded = true;
-          say("save_as_new_not_adopted", copyNotAdoptedMessage(copy.renamed.project.name, copy.renamed.project.id, why));
+          say("save_as_new_not_adopted", copyNotAdoptedMessage(copy.renamed.project.name, copy.renamed.project.id, why, why === "unconfirmed" ? copyReplyReason(false, false, verifiedResponse) : null));
           return;
         }
         adoptSavedAsNewModel(copy);

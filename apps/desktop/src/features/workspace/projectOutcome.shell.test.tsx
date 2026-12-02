@@ -731,6 +731,48 @@ describe("a save or a create refused INGRESS-RAW-BODY-REQUIRED is unconfirmed, n
     for (const text of surfaces()) expect(text).not.toMatch(OURS_UNTRUE);
   }, 30_000);
 
+  // R2 (round two, Gemini's nit 2): New Blank takes a suffixed id only on the store's own PROJECT-ID-EXISTS refusal, read
+  // where the refusal puts its code; a failure that merely names it is the failure, and nothing is sent again.
+  it("New Blank: a failure whose text contains PROJECT-ID-EXISTS elsewhere is not read as that refusal", async () => {
+    await g.render();
+    const create = vi.spyOn(projectService, "createLocalProject").mockRejectedValue(new Error("STORE-SQL-ERROR: the row for project:PROJECT-ID-EXISTS could not be written"));
+    await act(async () => { await h.session.project.handleCreateBlankProject(); });
+    await waitFor(() => expect(h.session.project.projectBusy).toBe(false));
+    expect(create).toHaveBeenCalledTimes(1);
+    expect(h.session.project.projectStatus.statement!.said.code).toBe("STORE-SQL-ERROR");
+    create.mockReset();
+    create.mockRejectedValueOnce(new Error("PROJECT-ID-EXISTS: project `p` is already stored.")).mockRejectedValueOnce(new Error("STORE-SQL-ERROR: stop"));
+    await act(async () => { await h.session.project.handleCreateBlankProject(); });
+    await waitFor(() => expect(h.session.project.projectBusy).toBe(false));
+    expect(create).toHaveBeenCalledTimes(2);
+  }, 30_000);
+
+  // R2 / commit 10's rule (round two, Gemini's should-fix 2, its tampered summary.project_id probe): a copy whose reply
+  // names another project is unconfirmed with the integrity check's own sentence and code, never with no code.
+  it("Save as a new project whose reply names another project: the integrity sentence behind Details, and its code", async () => {
+    await g.render();
+    g.native(true);
+    const stored = { project_id: FIXTURE_ID, project_name: "Stored invented", storage_mode: "local_sqlite", created_at_unix: 1760000000, updated_at_unix: 1760086400, revision: "rev:stored", saved_state_count: 0 };
+    g.overlayHost(async (command, args, next) => {
+      if (command === "find_local_project") return args.projectId === FIXTURE_ID ? stored : null;
+      const model = command === "save_local_project" ? (args.request as { model: PreviewModel }).model : null;
+      if (model?.project.id === FIXTURE_ID) {
+        throw `PROJECT-ID-EXISTS: project \`${FIXTURE_ID}\` is already stored; replacing it needs the user's confirmation.`;
+      }
+      if (model) {
+        const reply = await next() as { summary: { project_id: string } };
+        return { ...reply, summary: { ...reply.summary, project_id: "project:tampered" } };
+      }
+      return next();
+    });
+    g.menu("file.save-local");
+    fireEvent.click(await screen.findByTestId("replace-project-save-as-new"));
+    await waitFor(() => expect(status()).toHaveTextContent(/^Save not confirmed$/));
+    const statement = h.session.project.projectStatus.statement!;
+    expect(statement.said.code).toBe("PROJECT-PERSISTENCE-RESPONSE-INTEGRITY");
+    expect(statement.said.details).toContain("PROJECT-PERSISTENCE-RESPONSE-INTEGRITY: the returned project identity does not match the requested project");
+  }, 30_000);
+
   it("Save as New: \"Save not confirmed\", the native sentence alone as its message, the copy's id behind Details", async () => {
     await g.render();
     g.native(true);

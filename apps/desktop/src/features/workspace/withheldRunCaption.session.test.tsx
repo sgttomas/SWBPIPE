@@ -115,8 +115,8 @@ describe("the withheld run's caption follows the run on screen (DEL-07-11 REQ-01
 // Commit 10 (the second reader's blocking 1, its own sequence: review-astra/probe-withheld.txt; Agent 0: "A code is read
 // only where the service puts it"): a project id that contains INGRESS-RAW-BODY-REQUIRED does not make the save's own
 // refusal, which wrote nothing, read as the transport's fault.
-describe("a code is read only where the service puts it (commit 10)", () => {
-  it("a project id holding INGRESS-RAW-BODY-REQUIRED: the save's refusal stays \"Not saved\" with its own code", async () => {
+describe("a code is read only where the service puts it (commit 10; R2, round two's finding 5)", () => {
+  it.each(["project:INGRESS-RAW-BODY-REQUIRED", "project:PROJECT-PERSISTENCE-RESPONSE-INTEGRITY"])("a project id %s: the save's refusal stays \"Not saved\" with its own code", async (id) => {
     const h = await storedRunGuardSession(invokeMock, {
       view: (session) => (
         <WorkspaceSessionProvider session={session}>
@@ -125,10 +125,11 @@ describe("a code is read only where the service puts it (commit 10)", () => {
         </WorkspaceSessionProvider>
       )
     });
-    await h.open(REFUSED_OPEN.stored_run, "project:INGRESS-RAW-BODY-REQUIRED");
+    await h.open(REFUSED_OPEN.stored_run, id);
     await h.save();
     expect(h.writes).toHaveLength(0);
-    expect(screen.getByTestId("project-outcome-band-lead")).toHaveTextContent("Not saved");
+    expect(screen.getByTestId("project-outcome-band-lead")).toHaveTextContent(/^Not saved$/);
     expect(screen.getByTestId("project-outcome-band-code")).toHaveTextContent(/^STORED-RESULT-RESTORE-REFUSED$/);
+    expect(screen.getByTestId("project-outcome-band-details")).not.toHaveTextContent("next save asks");
   });
 });
