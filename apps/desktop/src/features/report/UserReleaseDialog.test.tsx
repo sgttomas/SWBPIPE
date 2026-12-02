@@ -23,12 +23,12 @@ afterEach(() => {
 });
 
 const root = path.resolve(__dirname, "../../../../..");
-/** A witness's frame statements as the native host gives them, committed and held equal to the
- * native operation by `report_standing_package_tests.rs`. */
 /** The renderer's integrity-bound line (`report_renderer::standing::integrity_bound_frame_statement`),
  * the last of every exact-route result's frame statements (release exit criterion 18). */
 const INTEGRITY_BOUND_LINE = "Integrity bound: Reported by the solver; not verified by SWBPIPE.";
 
+/** A witness's frame statements as the native host gives them, committed and held equal to the
+ * native operation by `report_standing_package_tests.rs`. */
 function committedFrameStatements(name: string): string[] {
   return JSON.parse(readFileSync(path.join(root, "fixtures/reports/invented/report_standing_witnesses", `${name}.frame_statements.json`), "utf8")).frame_statements;
 }
@@ -62,6 +62,7 @@ describe("UserReleaseDialog", () => {
     const block = screen.getByTestId("user-release-frame-statements");
     expect(block.firstElementChild).toHaveTextContent(USER_RELEASE_FRAME_STATEMENTS_LEAD);
     expect(screen.getAllByTestId("user-release-frame-statement").map((line) => line.textContent)).toEqual(gap);
+    expect(screen.getAllByTestId("user-release-frame-statement").at(-1)?.textContent).toBe(INTEGRITY_BOUND_LINE);
     // Before the statement control in the dialog's order, and the save waits for the statement.
     const statement = screen.getByTestId("user-release-statement");
     expect(block.compareDocumentPosition(statement) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -77,6 +78,7 @@ describe("UserReleaseDialog", () => {
     expect(friction[1]).toBe(INTEGRITY_BOUND_LINE);
     render(<UserReleaseDialog request={request({ frameStatements: friction })} />);
     expect(screen.getAllByTestId("user-release-frame-statement").map((line) => line.textContent)).toEqual(friction);
+    expect(screen.getAllByTestId("user-release-frame-statement").at(-1)?.textContent).toBe(INTEGRITY_BOUND_LINE);
     expect(screen.getByTestId("user-release-dialog")).not.toHaveTextContent("Kept for inspection.");
   });
 
