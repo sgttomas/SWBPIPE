@@ -68,7 +68,8 @@ export const AUTOSAVE_MINUTE_CHOICES = [1, 2, 5, 10, 15, 30] as const;
 export const DEFAULT_AUTOSAVE_SETTINGS: AutosaveSettings = { autosave_minutes: DEFAULT_AUTOSAVE_MINUTES, backup_folder: null, backup_keep: null };
 
 export function writeProjectAutosave(canonicalText: string, claimedModelHash: string): Promise<AutosaveWriteOutcome> {
-  return invokeWithIngress<AutosaveWriteOutcome>("write_project_autosave", { canonicalText, claimedModelHash });
+  // Sent on the product's own tick, not by the person's act (a refusal of the window's writes then says no notice again).
+  return invokeWithIngress<AutosaveWriteOutcome>("write_project_autosave", { canonicalText, claimedModelHash }, { background: true });
 }
 
 export function listProjectAutosaves(): Promise<AutosaveListOutcome> {

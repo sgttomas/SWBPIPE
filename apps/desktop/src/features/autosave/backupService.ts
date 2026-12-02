@@ -22,5 +22,6 @@ export function configureProjectBackup(enabled: boolean, backupKeep: number | nu
 /** Called after a verified Save Local Project response. The native worker reads
  * the stored canonical model and refuses if its full hash no longer matches. */
 export function writeProjectBackup(projectId: string, expectedModelHash: string): Promise<BackupWriteOutcome> {
-  return invokeWithIngress<BackupWriteOutcome>("write_project_backup", { projectId, expectedModelHash });
+  // Written after a save, not by the person's act (a refusal of the window's writes then says no notice again).
+  return invokeWithIngress<BackupWriteOutcome>("write_project_backup", { projectId, expectedModelHash }, { background: true });
 }

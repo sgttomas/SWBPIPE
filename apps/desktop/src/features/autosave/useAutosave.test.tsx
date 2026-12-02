@@ -34,7 +34,8 @@ import { formatAutosaveTime } from "./autosaveRecovery";
 import { autosaveSlot, type AutosaveEntry, type AutosaveReadOutcome, type AutosaveSettingsRead, type AutosaveWriteOutcome } from "./autosaveService";
 import type { BackupSettingsOutcome, BackupWriteOutcome } from "./backupService";
 import { AUTOSAVE_OFF_NOTICE, useAutosave, type AutosaveDeps, type AutosaveSession } from "./useAutosave";
-import { BACKUP_LINE, backupNotice } from "../workspace/outcomeWords";
+import { AUTOSAVE_CANNOT_WRITE, BACKUP_LINE, backupNotice } from "../workspace/outcomeWords";
+import { subscribeWindowCannotWrite, windowCannotWrite, type CannotWriteRefusal } from "../../services/nativeIngress";
 
 const DEMO = demoModel as unknown as PreviewModel;
 const OTHER_ID = "project:invented-autosave-older";
@@ -303,6 +304,28 @@ describe("the autosave timer", () => {
     await advance(10_000);
     expect(status()).toHaveTextContent(`Autosaved at ${formatAutosaveTime(WRITTEN + 1000)}.`);
     expect(calls("write_project_autosave")).toHaveLength(3);
+  });
+
+  // DEL-07-07 (Agent 0's decision and words): once the window's IPC has fallen back, its writes are refused
+  // INGRESS-RAW-BODY-REQUIRED; the line takes the short form, and the native sentence stays in its title.
+  it("after the window can no longer write, says the short form with the native sentence in its title, as a background refusal", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "setTimeout", "clearTimeout"] });
+    const told: CannotWriteRefusal[] = [];
+    subscribeWindowCannotWrite((_fact, refusal) => told.push(refusal));
+    native({ write: () => Promise.reject({ code: "INVALID_REQUEST", message: "INGRESS-RAW-BODY-REQUIRED: send `write_project_autosave`'s arguments as raw UTF-8 JSON bytes." }) });
+    mount();
+    await advance(0);
+    await advance(5 * MINUTE);
+    expect(status()).toHaveTextContent(AUTOSAVE_CANNOT_WRITE);
+    expect(status()).not.toHaveTextContent("INGRESS-RAW-BODY-REQUIRED");
+    expect(status()).toHaveAttribute("title", "INVALID_REQUEST: INGRESS-RAW-BODY-REQUIRED: send write_project_autosave's arguments as raw UTF-8 JSON bytes.");
+    expect(status()).toHaveAttribute("aria-description", "INVALID_REQUEST: INGRESS-RAW-BODY-REQUIRED: send write_project_autosave's arguments as raw UTF-8 JSON bytes.");
+    expect(windowCannotWrite()?.command).toBe("write_project_autosave");
+    expect(told).toEqual([{ first: true, background: true }]);
+    // Its retry: the same short form, still a background refusal.
+    await advance(5_000);
+    expect(status()).toHaveTextContent(AUTOSAVE_CANNOT_WRITE);
+    expect(told).toEqual([{ first: true, background: true }, { first: false, background: true }]);
   });
 });
 
