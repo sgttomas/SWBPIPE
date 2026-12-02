@@ -427,11 +427,11 @@ export function useAutosave(deps: AutosaveDeps) {
   /** Independent of autosave cleanup and never awaited by the successful save.
    * Native settings are authoritative even if this window's settings are stale.
    * A later session/save cannot inherit the completion's status. */
-  /** `isCurrent`: whether this backup's line may stand in the toolbar (its save is the latest write). `sameSession`: whether
-   * the project session it belongs to is still open; an outcome the person must be told is told by its own write's
-   * number then, whatever writes followed (DEL-02-05 REQ-035 under DEL-07-11 REQ-011). */
-  /** `projectName`: the saved project's name, which the notice names (it may be read after another project is opened). */
-  async function backupProjectSaved(projectId: string, savedHash: string, isCurrent: () => boolean, of: number | null = null, sameSession: () => boolean = isCurrent, projectName: string = projectId): Promise<void> {
+  /** `isCurrent`: whether this backup's line may stand in the toolbar (its save is the latest write in its own project
+   * session). An outcome the person must be told is told by its own write's number `of`, whatever writes, settings
+   * changes or project sessions followed (DEL-02-05 REQ-035 under DEL-07-11 REQ-011, rule 5). `projectName`: the saved
+   * project's name, which the notice names (it may be read after another project is opened). */
+  async function backupProjectSaved(projectId: string, savedHash: string, isCurrent: () => boolean, of: number | null = null, projectName: string = projectId): Promise<void> {
     if (!depsRef.current.native) return;
     const sequence = ++backupSequence.current;
     if (mounted.current && isCurrent()) setBackupStatusLine(null);
@@ -442,9 +442,10 @@ export function useAutosave(deps: AutosaveDeps) {
       // The settings sequence still keeps a stale line from standing (a later backup, or a backup settings change).
       const lineStood = sequence === backupSequence.current && isCurrent();
       if (lineStood) setBackupStatus({ line: message, of });
-      // Not gated by a later write, a later backup or a settings change: the session says it as a notice wherever its
-      // line did not stand, or its own save no longer stands (Agent 0).
-      if (told && of !== null && sameSession()) depsRef.current.lateBackup?.(backupNoticeSentence(told.kind, projectName, told.details), of, lineStood);
+      // Not gated by a later write, a later backup, a settings change or a later project session: the session says it as
+      // a notice, naming its project, wherever its line did not stand, or its own save no longer stands (Agent 0, repair 4;
+      // DEL-02-05 REQ-035). A backup that succeeded is said only on its line, under the line's own gate.
+      if (told && of !== null) depsRef.current.lateBackup?.(backupNoticeSentence(told.kind, projectName, told.details), of, lineStood);
     };
     try {
       const outcome = await writeProjectBackup(projectId, savedHash);

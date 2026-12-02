@@ -48,8 +48,9 @@ export function useProjectSessionState(advanceReportSource?: () => number, sessi
     statusRef.current = next(statusRef.current);
     setProjectStatus(statusRef.current);
   }, []);
-  // Issue 519: every publication of the status line, counted when it is made (identical text
-  // included), so that a write settling late can tell whether anything was published since it began.
+  // The number of each publication of the status line (identical text included): the `seq` a slot's Close names. Nothing
+  // reads it as a count of what was said since a write began: a write's late outcome is published by its command's
+  // ownership (`settledLate`, round three's E1).
   const projectMessagePublications = useRef(0);
   /** DEL-07-11 REQ-011 (Agent 0): a command begins, once, at its first act, and takes the status: a newer request, in the
    * project session as it stands. The only source of a `StatusOwner`, which every publication that sets the status

@@ -5598,7 +5598,7 @@ export function useWorkspaceSession() {
       // their own status and never change the save's result or session basis.
       if (ownReply && returnedModelHash) {
         void autosave.backupProjectSaved(saved.summary.project_id, returnedModelHash.value,
-          () => sameProjectSession() && persistedWriteObservation.current === writeObservation, writeObservation, () => sameProjectSession(), saved.model.project.name);
+          () => sameProjectSession() && persistedWriteObservation.current === writeObservation, writeObservation, saved.model.project.name);
       }
       if (!copy) recordPersistenceObservation(saved, returnedModelHash, recomputedReturnedEnvelopeHash, "save", generation, writeObservation, ownReply, requestModel.project.id, Boolean(ownReply && requestHistoricalRun && !responseModelChanged));
       pendingObservation = null;
@@ -7204,10 +7204,9 @@ export function useWorkspaceSession() {
     openAutosave: (fileName, writtenAt) => handleOpenModelDocument(openAutosaveSource(fileName, writtenAt)),
     // DEL-02-05 REQ-035 under DEL-07-11 REQ-011: told as a notice where its line did not stand or its save no longer
     // stands as the status. Read once the project operation in progress has ended, so that the save that wrote it has
-    // said its outcome (a backup can finish before its save's done is published). It returned in its own project
-    // session (`sameSession`, read when it returned); an operation that opens another project while it waits does not
-    // silence it: a notice about a write is not ended by the session's change, and its sentence names its project
-    // (Agent 0, round three, reader E 4).
+    // said its outcome (a backup can finish before its save's done is published). Whatever project session it returns
+    // in, or the operation it waited on opened, it is told: a notice about a write is not ended by the session's change,
+    // and its sentence names its project (Agent 0, round three, reader E 4, and repair 4).
     lateBackup: (line, of, lineStood) => {
       const tell = () => publishLateBackup(line, of, lineStood);
       if (projectOperationOwner.current === null) { tell(); return; }

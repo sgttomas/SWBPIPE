@@ -609,3 +609,44 @@ describe("a late write's notice across a replacing command's prompt (SEQ-4a, 4b)
     expect(bandMessage()).toBeNull();
   }, 30_000);
 });
+
+// Repair 4 (Agent 0, decision (A): "a refused write left untold with no second command's prompt or dialog open when the
+// reply comes, and DEL-02-05 REQ-035 requires it told"; the returned reader's sequence): a clean project saved, its backup
+// pending; File > Open Local Project (no prompt: nothing is unsaved); the backup refused before, or after, the open adopts
+// the next project session. Either way it is told, as a notice naming the saved project.
+describe("a backup refused across a clean Open Local Project (repair 4)", () => {
+  it.each(["before adoption", "after adoption"])("a refusal received %s is told, naming its project", async (timing) => {
+    await g.render();
+    g.native(true);
+    const savedName = h.session.model.model!.project.name;
+    const backup = g.deferred<unknown>();
+    const open = g.deferred<ReturnType<typeof g.storedEnvelope>>();
+    let backups = 0;
+    let opens = 0;
+    g.overlayHost((command, _args, next) => {
+      if (command === "write_project_backup") { backups += 1; return backup.promise; }
+      if (command === "open_local_project") { opens += 1; return open.promise; }
+      return next();
+    });
+    g.menu("file.save-local");
+    await waitFor(() => expect(status()).toHaveTextContent(/^Saved$/));
+    expect(backups).toBe(1);
+    g.menu("file.open-local");
+    await waitFor(() => expect(opens).toBe(1));
+    expect(document.querySelector('[aria-modal="true"]')).toBeNull();
+    const refuse = async () => {
+      await act(async () => { backup.resolve({ outcome: "refused", diagnostics: [{ code: "BACKUP-FOLDER-UNAVAILABLE", message: "Invented refusal." }] }); });
+      await g.settle();
+    };
+    if (timing === "before adoption") await refuse();
+    await act(async () => { open.resolve(g.storedEnvelope(h.host.other)); });
+    await waitFor(() => expect(status()).toHaveTextContent(/^Opened$/));
+    await waitFor(() => expect(h.session.project.projectBusy).toBe(false));
+    expect(h.session.model.model!.project.id).toBe(h.host.other.project.id);
+    if (timing === "after adoption") await refuse();
+    expect(document.querySelector('[aria-modal="true"]')).toBeNull();
+    expect(screen.queryByTestId("backup-status")).toBeNull();
+    expect(expectShown(noticeMessage()).textContent).toBe(`The backup of "${savedName}" was not written: BACKUP-FOLDER-UNAVAILABLE: Invented refusal. The project itself was saved.`);
+    expect(expectShown(status())).toHaveTextContent(/^Opened$/);
+  }, 30_000);
+});
