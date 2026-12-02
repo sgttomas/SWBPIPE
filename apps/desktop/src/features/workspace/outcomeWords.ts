@@ -18,8 +18,10 @@
 //  6. A notice takes the same form without a lead, and does not say the status again.
 //  7. Menu paths as the product writes them ("File > Name…"); the solve verb is the toolbar's ("Run").
 //  8. No empty part is joined, and a part's own closing period is not doubled.
-// Details always holds the service's sentence word for word (markup backticks dropped, and the desktop's own wrapper in
-// front of it left out: `DETAILS_WRAPPERS`), so nothing readable before is unreachable.
+// Details holds the session's message word for word, exactly as the Project page shows it, and the service's own
+// sentence where the message does not carry it: nothing is stripped, cleaned or cut out of a Details paragraph, so a name
+// is never altered and nothing readable before is unreachable (Agent 0, decisions 15, item 1, withdrawing commit 12's
+// wrapper stripping). The first line is ours and clean; the no-backticks rule is for our words only.
 
 declare const issued: unique symbol;
 
@@ -33,37 +35,9 @@ export type Said = Readonly<{
   unconfirmed?: Readonly<{ head: string; check: string }>;
 }> & { readonly [issued]: true };
 
-/** The wrappers the desktop's own code puts in front of a service's or a producer's sentence (the project line's
- * messages, which the Project page and the smoke read, keep them). Behind Details they are not shown: the sentence
- * itself is, word for word, from its code onward (Agent 0, after round one). */
-export const DETAILS_WRAPPERS = [
-  "Save failed", "Create failed", "Open failed", "Blank create failed", "List failed",
-  "Open model document failed", "Import MBF failed", "Opening the autosave failed",
-  "Save model document failed", "Save model document refused", "Save handoff failed", "Save handoff refused"
-] as const;
-/** Two wrappers that carry an identifier (Agent 0, decisions 11): removed like the rest, and what they carried goes
- * behind Details as its own item, "File: <name>" or "Stored project: <id>". "Open model document refused (<file>): "
- * is also an import's, where it would name a command the person did not choose. */
-const OPEN_REFUSED = /^Open model document refused \((.*?)\): (?=[A-Z][A-Z0-9]*(?:-[A-Z0-9]+)+)/;
-const STORED_SAVE = /^Save of the stored project `([^`]+)` (?:failed|refused): /;
-/** A Details paragraph without the desktop's wrapper in front of it, and the identifier the wrapper carried. */
-export function unwrapped(text: string): { text: string; identifier: string | null } {
-  const opened = OPEN_REFUSED.exec(text);
-  if (opened) return { text: text.slice(opened[0].length), identifier: opened[1] ? `File: ${opened[1]}` : null };
-  const stored = STORED_SAVE.exec(text);
-  if (stored) return { text: text.slice(stored[0].length), identifier: `Stored project: ${stored[1]}` };
-  const wrapper = DETAILS_WRAPPERS.find((words) => text.startsWith(`${words}: `));
-  return { text: wrapper ? text.slice(wrapper.length + 2) : text, identifier: null };
-}
-
 function said(line: string, code: string | null, details: readonly (string | null | undefined)[], unconfirmed?: { head: string; check: string }): Said {
-  // An identifier a wrapper carried, exactly as it is, unless the first line already names it (Agent 0, decisions 11).
-  const kept = details.flatMap((item) => {
-    if (!item) return [""];
-    const { text, identifier } = unwrapped(item);
-    const name = identifier?.replace(/^(File|Stored project): /, "") ?? "";
-    return identifier && !line.includes(name) ? [identifier, plain(text)] : [plain(text)];
-  }).filter((item, index, all) => item !== "" && item !== line && all.indexOf(item) === index);
+  // Word for word: an empty item and an exact repeat (of the first line or of an earlier item) are the only ones left out.
+  const kept = details.filter((item, index, all): item is string => typeof item === "string" && item.trim() !== "" && item !== line && all.indexOf(item) === index);
   return (unconfirmed ? { line, code, details: kept, unconfirmed } : { line, code, details: kept }) as unknown as Said;
 }
 
@@ -96,12 +70,14 @@ export function codeOf(text: string): { code: string | null; rest: string } {
 }
 
 /** The first letter fitted: lower after a lead's colon, upper at a notice's start. A word in capitals (a code, "SWBPIPE",
- * "MBF") and a quoted or file name is left as it is. */
+ * "MBF"), a word with a capital after its first letter ("SQLite") and a quoted or file name are left as they are. */
 export function fitted(text: string, lower: boolean): string {
   const first = text.charAt(0);
   if (!/[A-Za-z]/.test(first)) return text;
   const word = /^[A-Za-z][A-Za-z0-9-]*/.exec(text)?.[0] ?? first;
   if (word.length > 1 && word === word.toUpperCase()) return text;
+  // A word with a capital after its first letter ("SQLite", "IDs") is a name: left as it is (round two, Gemini's nit).
+  if (/^[A-Za-z][a-z0-9-]*[A-Z]/.test(word)) return text;
   if (/\.[A-Za-z0-9]+$/.test(/^\S+/.exec(text)?.[0] ?? "")) return text;
   return (lower ? first.toLowerCase() : first.toUpperCase()) + text.slice(1);
 }
@@ -375,10 +351,11 @@ export const importFailed = (fileName: string | null, failure: string | null, se
 /** B31: a New Blank whose create failed (a coded failure takes rule 2). */
 export const blankFailed = (failure: string | null, service: string) => failed(failure, couldNot("the new project", "stored"), service);
 
-/** B42: an export whose outcome is not known. */
-export const exportUnconfirmed = (code: string | null, service: string) => said(
+/** B42: an export whose outcome is not known. `native`: the service's own sentences, which the message gives in the
+ * product's words instead (round two's finding 6): handed over as their own field, shown beside the message. */
+export const exportUnconfirmed = (code: string | null, service: string, native: readonly string[] = []) => said(
   join("SWBPIPE could not confirm whether the export wrote its files", "If you chose a folder for it, look there for the model batch file and its identity file", "Reload the window or restart SWBPIPE to export again"),
-  code, [service]
+  code, [service, ...native]
 );
 
 /** B36 (accepted as drafted): why the handoff package was not written, after its own refusal or its save-first's. */

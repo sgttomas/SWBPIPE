@@ -326,6 +326,11 @@ describe("File > Export MBF… (the mounted dialog)", () => {
     await waitFor(() => expect(projectMessage()).toHaveTextContent(closedSaveStatusLine({ kind: "unknown", diagnostics }, attribution)));
     expect(projectMessage()).toHaveTextContent(`has no confirmed result. ${INGRESS_RAW_BODY_REQUIRED}: ${MBF_SAVE_OUTCOME_UNKNOWN_TEXT}`);
     expect(projectMessage().textContent).not.toMatch(/Nothing was written|isn't available|did not finish|raw UTF-8/);
+    // R1 (round two's finding 6): the service's own sentence, which the message gives in the product's words, is handed
+    // over as its own field and shown behind Details beside the message.
+    const details = [...screen.getByTestId("project-outcome-band-details").querySelectorAll("p")].map((p) => p.textContent);
+    expect(details).toContain(projectMessage().textContent);
+    expect(details).toContain(`${FALLBACK_REFUSAL.code}: ${FALLBACK_REFUSAL.message}`);
   }, 60000);
 
   it("a save in the open dialog whose original committed, whose reply was lost and whose resend was refused after the fallback: the dialog says the outcome is unknown", async () => {
@@ -343,6 +348,12 @@ describe("File > Export MBF… (the mounted dialog)", () => {
     expect(refusal).toHaveTextContent(`${INGRESS_RAW_BODY_REQUIRED}: ${MBF_SAVE_OUTCOME_UNKNOWN_TEXT}`);
     expect(refusal.textContent).not.toMatch(/Nothing was written|isn't available|raw UTF-8/);
     expect(within(opened).getByTestId("mbf-export-status").textContent).toBe("");
+    // R1 (round two's finding 6): once the dialog closes, the band's Details shows the service's own sentence beside the
+    // message.
+    fireEvent.click(within(opened).getByTestId("mbf-export-cancel"));
+    await waitFor(() => expect(screen.queryByTestId("project-outcome-band-details")).not.toBeNull());
+    const details = [...screen.getByTestId("project-outcome-band-details").querySelectorAll("p")].map((p) => p.textContent);
+    expect(details).toContain(`${FALLBACK_REFUSAL.code}: ${FALLBACK_REFUSAL.message}`);
   }, 60000);
 
   // After a save whose outcome is unknown this page sends no review and no save until it is reloaded or SWBPIPE

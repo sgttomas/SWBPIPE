@@ -11,7 +11,7 @@ import {
   afterDone, alsoBehind, asSaid, backupNotice, blankFailed, blankNotOpened, blankUnconfirmed, carrying, codeOf, copyNotSwitched, copyUnconfirmed,
   couldNot, exportUnconfirmed, failed, failureCode, fitted, fromDiagnostics, fromService, handoffAfterKept, handoffNotWritten, importFailed, join,
   keptStored, notAllConfirmed, noticeFromService, notSafelyOnDisk, ownRefusal, plain, projectNotFound, projectUnconfirmed,
-  saveFailed, saveRefusedByCode, sentence, withDidNot, withheldRun, atTheMinute, DETAILS_WRAPPERS, unwrapped, checkSentence, WINDOW_CANNOT_WRITE, RAW_BODY_AUTOSAVE, isRawBodyRefusal, writerUnconfirmed, DIAGNOSTICS_NOT_SHOWN
+  saveFailed, saveRefusedByCode, sentence, withDidNot, withheldRun, atTheMinute, withoutContained, checkSentence, WINDOW_CANNOT_WRITE, RAW_BODY_AUTOSAVE, isRawBodyRefusal, writerUnconfirmed, DIAGNOSTICS_NOT_SHOWN
 } from "./outcomeWords";
 
 const SERVICE = "the service's own sentence";
@@ -78,44 +78,62 @@ describe("the form's builders", () => {
   });
   it("a file's name is shown exactly: its case kept, and a backtick inside it kept on the line and behind Details", () => {
     const fileName = "Loop A`1.mbf";
-    const said = fromDiagnostics(fileName, [{ code: "ONE-A", message: "first" }, { code: "TWO-B", message: "second" }], `Open model document refused (${fileName}): ONE-A: first | TWO-B: x\`y`);
+    const message = `Open model document refused (${fileName}): ONE-A: first | TWO-B: x\`y`;
+    const said = fromDiagnostics(fileName, [{ code: "ONE-A", message: "first" }, { code: "TWO-B", message: "second" }], message);
     expect(said.line).toBe("Loop A`1.mbf was refused for 2 reasons.");
-    expect(said.details[0]).toBe("ONE-A: first | TWO-B: x`y");
+    expect(said.details[0]).toBe(message);
     expect(fromDiagnostics("Pipe Loop.mbf", [{ code: "ONE-A", message: "first" }, { code: "TWO-B", message: "second" }]).line).toBe("Pipe Loop.mbf was refused for 2 reasons.");
-    // A pair of backticks marking a token is markup, and is dropped.
+    // On our first line a pair of backticks marking a token is markup, and is dropped (rule 2).
     expect(plain("project `project:p`'s stored run")).toBe("project project:p's stored run");
   });
-  // Agent 0, after round one (commit 12): behind Details, the wrapper the desktop's own code puts in front of a service's or
-  // producer's sentence is not shown; the sentence is, from its code onward. The message keeps it (the Project page,
-  // the smoke). A wrapper that carries an identifier is kept, so the name or the id stays reachable.
-  it("behind Details, the desktop's wrappers are not shown; the sentence is, from its code onward", () => {
-    for (const wrapper of DETAILS_WRAPPERS) {
-      expect(fromService(`${wrapper}: CODE-X: the service's sentence.`).details).toEqual(["CODE-X: the service's sentence."]);
-      expect(fromService(`${wrapper}: Error: the producer's sentence.`).details).toEqual(["the producer's sentence."]);
+  // R1 (Agent 0, decisions 15, item 1, withdrawing commit 12's stripping): behind Details, every paragraph word for word.
+  // No wrapper is stripped, no backtick removed, nothing cut out, so a name is never altered (round two: Astra's shell12
+  // probes, finding 10's paired backticks; Gemini's commit-12 probes).
+  it("R1: behind Details every paragraph is word for word: no wrapper stripped, no backtick removed, nothing cut out", () => {
+    for (const message of [
+      "Save failed: CODE-X: the service's sentence.",
+      "Save failed: Error: the producer's sentence.",
+      "Import MBF refused (Loop): ID-WEST.mbf): MBF-IMPORT-REVIEW-STALE: The review is stale.",
+      "Import MBF refused (Loop `A` 1.mbf): MBF-IMPORT-REVIEW-STALE: The review is stale.",
+      "Save of the stored project `project:p` failed: Error: invented",
+      "Save handoff refused: the working model changed while the dialog was open; nothing was saved."
+    ]) {
+      expect(fromService(message).details).toEqual([message]);
+      expect(failed(message, couldNot("the file", "imported"), message).details).toEqual([message]);
     }
+    // A service's sentence that begins with words like a wrapper keeps them, here and when carried again.
+    const service = "Open failed: permission denied";
+    expect(saveFailed(service, `Save failed: ${service}`).details).toEqual([`Save failed: ${service}`, service]);
+    expect(alsoBehind(saveFailed(service, `Save failed: ${service}`), service).details).toEqual([`Save failed: ${service}`, service]);
     const failure = "STORED-RESULT-READ-FAILED: Not saved. Project `p`'s stored run was not opened.";
-    expect(saveFailed(failure, `Save failed: ${failure}`).details).toEqual(["STORED-RESULT-READ-FAILED: Not saved. Project p's stored run was not opened."]);
-    expect(DETAILS_WRAPPERS).toEqual(["Save failed", "Create failed", "Open failed", "Blank create failed", "List failed", "Open model document failed", "Import MBF failed", "Opening the autosave failed", "Save model document failed", "Save model document refused", "Save handoff failed", "Save handoff refused"]);
-    // Agent 0, decisions 11: the two wrappers that carry an identifier are removed too, and what they carried goes
-    // behind Details as its own item, exactly as it is, unless the first line already names it.
-    expect(unwrapped("Open model document refused (Pipe Loop`1.mbf): A-B: one")).toEqual({ text: "A-B: one", identifier: "File: Pipe Loop`1.mbf" });
-    expect(unwrapped("Save of the stored project `project:p` failed: x")).toEqual({ text: "x", identifier: "Stored project: project:p" });
+    // B1's own sentence carries the message; the service's, contained in it, is the message's own words.
+    expect(saveFailed(failure, `Save failed: ${failure}`).details).toEqual([`Save failed: ${failure}`]);
   });
-  it("one diagnostic: the first line names no file, and the file's name is behind Details; an import's names no other command", () => {
-    const message = "Open model document refused (Loop A`1.mbf): MBF-IMPORT-REVIEW-STALE: The review is stale.";
+  it("one diagnostic: the first line names no file; behind Details the message names the file and the command chosen", () => {
+    const message = "Import MBF refused (Loop A`1.mbf): MBF-IMPORT-REVIEW-STALE: The review is stale.";
     const said = fromDiagnostics("Loop A`1.mbf", [{ code: "MBF-IMPORT-REVIEW-STALE", message: "The review is stale." }], message);
     expect(said.line).toBe("the review is stale.");
-    expect(said.details).toEqual(["File: Loop A`1.mbf", "MBF-IMPORT-REVIEW-STALE: The review is stale."]);
+    expect(said.details).toEqual([message, "MBF-IMPORT-REVIEW-STALE: The review is stale."]);
     expect(said.details.join(" ")).not.toMatch(/Open model document/);
-    // Several: the first line names the file, so no "File:" item is added.
-    const several = fromDiagnostics("Loop A`1.mbf", [{ code: "ONE-A", message: "first" }, { code: "TWO-B", message: "second" }], "Open model document refused (Loop A`1.mbf): ONE-A: first | TWO-B: second");
-    expect(several.details).toEqual(["ONE-A: first | TWO-B: second", "ONE-A: first", "TWO-B: second"]);
-    // The recovery export's: "Stored project: <id>".
-    expect(failed("Error: invented", couldNot("the stored model", "written to a file"), "Save of the stored project `project:p` failed: Error: invented").details).toEqual(["Stored project: project:p", "invented"]);
+    // The band shows the listed item once: it is contained in the message (13b).
+    expect(withoutContained(said.details)).toEqual([message]);
   });
   it("rule 4: what could not be done, the failure behind Details; a failure with a code takes rule 2", () => {
-    expect(failed("Error: invented failure", couldNot("the model document", "written"), SERVICE)).toMatchObject({ line: "the model document could not be written.", code: null, details: [SERVICE, "invented failure"] });
+    expect(failed("Error: invented failure", couldNot("the model document", "written"), SERVICE)).toMatchObject({ line: "the model document could not be written.", code: null, details: [SERVICE, "Error: invented failure"] });
     expect(failed("PROJECT-STORE-UNAVAILABLE: the store is closed", couldNot("the project", "written"))).toMatchObject({ line: "the store is closed.", code: "PROJECT-STORE-UNAVAILABLE" });
+  });
+  // Round two (Gemini's nit 1): a word with a capital after its first letter is a name, kept as it is.
+  it("the first letter fitted leaves \"SQLite\" as it is (STORE-SQL-ERROR's sentence)", () => {
+    const sql = "STORE-SQL-ERROR: SQLite DatabaseBusy (5): database is locked";
+    expect(fromService(sql).line).toBe("SQLite DatabaseBusy (5): database is locked.");
+    expect(noticeFromService(sql).line).toBe("SQLite DatabaseBusy (5): database is locked.");
+    expect(fitted("Save failed", true)).toBe("save failed");
+  });
+  // R1 (round two's finding 6): an export whose outcome is unknown hands the service's own sentence over as its own
+  // field; Details shows it beside the message, which gives it in the product's words.
+  it("B42: the service's own sentence beside the message, behind Details", () => {
+    const native = "INVALID_REQUEST: INGRESS-RAW-BODY-REQUIRED: send `save_mbf_export`'s arguments as raw UTF-8 JSON bytes.";
+    expect(exportUnconfirmed("INGRESS-RAW-BODY-REQUIRED", SERVICE, [native]).details).toEqual([SERVICE, native]);
   });
   it("rule 6's default: a notice in the service's words, its code moved", () => {
     expect(noticeFromService("The export of \"Loop\", closed before its result came back, finished.").line).toBe("The export of \"Loop\", closed before its result came back, finished.");
@@ -186,7 +204,7 @@ describe("rule 5: an unconfirmed write (Agent 0)", () => {
       const code = failureCode(failure);
       const write = { message: SERVICE, failure, sentAt: AT };
       for (const built of [projectUnconfirmed(write), projectUnconfirmed(write, "quit"), copyUnconfirmed("Loop B", write), copyUnconfirmed("Loop B", write, "open-project"), blankUnconfirmed("Untitled", write)]) {
-        expect(built.details).toContain(plain(failure));
+        expect(built.details).toContain(failure);
         expect(built.details).toContain(SERVICE);
         expect(built.code).toBe(code);
       }
@@ -201,7 +219,7 @@ describe("rule 5: an unconfirmed write (Agent 0)", () => {
     expect(projectUnconfirmed({ message: RAW, failure: RAW })).toMatchObject({
       line: "the project may or may not have been written. This window can no longer save or export the model, or apply a change to it. Anything still unsaved in it will be lost when it is reloaded. Reload the window or restart SWBPIPE, then open the project.",
       code: "INGRESS-RAW-BODY-REQUIRED",
-      details: [plain(RAW), "File > Open Local Project… shows when the project was last saved.", "When the project is opened, an autosave written before this is offered if it was written at or after the project's last save and holds a different model. An older autosave that holds a different model is listed by Recover autosave… in Appearance on the toolbar; one that holds the same model as the project is not listed."]
+      details: [RAW, "File > Open Local Project… shows when the project was last saved.", "When the project is opened, an autosave written before this is offered if it was written at or after the project's last save and holds a different model. An older autosave that holds a different model is listed by Recover autosave… in Appearance on the toolbar; one that holds the same model as the project is not listed."]
     });
     expect(projectUnconfirmed({ message: RAW, failure: RAW }, "quit").line).toBe("the project may or may not have been written. SWBPIPE did not quit. This window can no longer save or export the model, or apply a change to it. Anything still unsaved in it will be lost when it is reloaded. Reload the window or restart SWBPIPE, then open the project.");
     expect(copyUnconfirmed("Loop B", { sentAt: AT, message: RAW, failure: RAW }).line).toBe("the copy \"Loop B\" may or may not have been saved. This window stayed on your model and can no longer save or export the model, or apply a change to it. Anything still unsaved in it will be lost when it is reloaded. Reload the window or restart SWBPIPE, then look for the copy.");
@@ -225,7 +243,7 @@ describe("rule 5: an unconfirmed write (Agent 0)", () => {
   it("Save Model Document, the handoff's package and the recovery export refused INGRESS-RAW-BODY-REQUIRED (Agent 0's words)", () => {
     expect(writerUnconfirmed("model-document", RAW)).toMatchObject({
       line: "SWBPIPE could not confirm whether the model document was written. This window can no longer save or export the model, or apply a change to it. Anything still unsaved in it will be lost when it is reloaded. Reload the window or restart SWBPIPE; if you chose a place for the file, look for it there.",
-      code: "INGRESS-RAW-BODY-REQUIRED", details: [plain(RAW)]
+      code: "INGRESS-RAW-BODY-REQUIRED", details: [RAW]
     });
     expect(writerUnconfirmed("handoff", RAW).line).toBe("SWBPIPE could not confirm whether the handoff package was written. This window can no longer save or export the model, or apply a change to it. Anything still unsaved in it will be lost when it is reloaded. Reload the window or restart SWBPIPE; if you chose a folder for the package, look for it there.");
     expect(writerUnconfirmed("stored-document", RAW).line).toBe("SWBPIPE could not confirm whether the stored model's file was written. This window can no longer save or export the model, or apply a change to it. Anything still unsaved in it will be lost when it is reloaded. Reload the window or restart SWBPIPE; if you chose a place for the file, look for it there.");
@@ -315,7 +333,7 @@ describe("Agent 0's sentences, by kind and code", () => {
       autosave: "The model's hash could not be computed after the autosave was opened.",
       import: "The model's hash could not be computed after the file was imported."
     });
-    expect(afterDone("document", "Error: invented")).toMatchObject({ code: null, details: ["invented"] });
+    expect(afterDone("document", "Error: invented")).toMatchObject({ code: null, details: ["Error: invented"] });
   });
   it("K1 to K7, R1 and R2, the S words", () => {
     expect(BACKUP_LINE).toEqual({

@@ -37,7 +37,7 @@ import type { LocalProjectEnvelope, PreviewModel } from "../../types";
 import { FIXTURE_ID, OTHER, guardHarness } from "../../test-support/guardHarness";
 import { modelledVisibility } from "../../test-support/modelledVisibility";
 import { deferred, storedEnvelope, verifiedSaveReply } from "../../test-support/workLossHost";
-import { BACKUP_LINE, PROGRESS_WORDS, copyUnconfirmed, RAIL_WITHHELD_CAPTION, RAIL_WITHHELD_TITLE, afterDone, blankUnconfirmed, checkSentence, unwrapped, writerUnconfirmed, ownRefusal, plain, projectUnconfirmed, saveFailed, withheldRun } from "./outcomeWords";
+import { BACKUP_LINE, PROGRESS_WORDS, withoutContained, copyUnconfirmed, RAIL_WITHHELD_CAPTION, RAIL_WITHHELD_TITLE, afterDone, blankUnconfirmed, checkSentence, writerUnconfirmed, ownRefusal, plain, projectUnconfirmed, saveFailed, withheldRun } from "./outcomeWords";
 import * as hashService from "../../services/hashService";
 import { describeStoredResultWithheld, storedResultWithheldSizes } from "../../services/previewService";
 
@@ -80,8 +80,8 @@ function expectStatement(own: string | RegExp, words?: ReturnType<typeof ownRefu
   if (typeof own === "string") expect(statement.message).toBe(own); else expect(statement.message).toMatch(own);
   expect(expectShown(bandMessage()).textContent).toBe(statement.said.line);
   // Behind Details (closed, so not shown until opened), in the band's statement.
-  // (Without the desktop's wrapper in front of it, Agent 0's commit 12; the message keeps it.)
-  expect(bandDetails()).toHaveTextContent(plain(unwrapped(statement.message).text));
+  // Word for word, as the Project page shows it (Agent 0, decisions 15, item 1).
+  expect(bandDetails()).toHaveTextContent(statement.message);
   if (words) expect(statement.said).toEqual(words);
 }
 /** The withheld run's notice (N3, Agent 0), its service's sentence behind Details. */
@@ -562,10 +562,57 @@ describe("what fails after an open is done is a notice, and the open stays done"
     await g.render();
     const source = { action: "Opening an invented document", read: async () => { throw new Error("invented read failure"); }, opened: () => "", operation, fileName: "invented.mbf" };
     await act(async () => { await h.session.project.handleOpenModelDocument(source as never); });
-    // The message (the Project page, the smoke) keeps its wrapper; behind Details the sentence is shown without it
-    // (Agent 0, commit 12).
-    expect(h.session.project.projectStatus.message).toMatch(said);
-    expect(h.session.project.projectStatus.statement!.said.details).toEqual(["invented read failure"]);
+    // Behind Details the message word for word, as the Project page shows it (Agent 0, decisions 15, item 1, withdrawing
+    // commit 12's stripping); the failure's own text, contained in it, is not shown twice (13b).
+    const message = h.session.project.projectStatus.message;
+    expect(message).toMatch(said);
+    expect(h.session.project.projectStatus.statement!.said.details).toEqual([message, "Error: invented read failure"]);
+    expect(withoutContained(h.session.project.projectStatus.statement!.said.details)).toEqual([message]);
+  }, 30_000);
+
+  // R1 (Agent 0, decisions 15, item 1, withdrawing commit 12's stripping; round two's readers' shell12 probes and
+  // finding 10): behind Details the session's message word for word, as the Project page shows it; a refusal's wrapper
+  // names the command the person chose (decisions 20: "Import MBF refused (<file>):", "Opening the autosave was refused
+  // (<file>):"); nothing names a command not run, and no name is cut, shortened or cleaned.
+  it.each([
+    ["import_mbf", "Loop): ID-WEST.mbf", "Import MBF refused", "Not imported"],
+    ["import_mbf", "Loop\nwest.mbf", "Import MBF refused", "Not imported"],
+    ["import_mbf", "Loop `A` 1.mbf", "Import MBF refused", "Not imported"],
+    ["open_autosave", "Loop `A`.json", "Opening the autosave was refused", "Not opened"],
+    ["open_model", "Loop): ID-WEST.json", "Open model document refused", "Not opened"]
+  ] as const)("R1: a %s refusal of %j shows its message word for word, naming the command chosen", async (operation, file, wrapper, lead) => {
+    await g.render();
+    for (const diagnostics of [
+      [{ code: "MBF-IMPORT-REVIEW-STALE", path: "", message: "The review is stale." }],
+      [{ code: "MBF-IMPORT-REVIEW-STALE", path: "", message: "The review is stale." }, { code: "MODEL-FILE-SHAPE", path: "/nodes/0", message: "Shape `x` is invalid." }]
+    ]) {
+      const source = { action: "Reading an invented document", operation, fileName: file, opened: () => "", read: async () => ({ outcome: "refused", file_name: file, diagnostics }) };
+      await act(async () => { await h.session.project.handleOpenModelDocument(source as never); });
+      const statement = h.session.project.projectStatus.statement!;
+      expect(statement.lead).toBe(lead);
+      expect(statement.message.startsWith(`${wrapper} (${file}): MBF-IMPORT-REVIEW-STALE: The review is stale.`)).toBe(true);
+      expect(statement.said.details[0]).toBe(statement.message);
+      for (const paragraph of statement.said.details) {
+        expect(paragraph).not.toMatch(/^File: |^Stored project: /);
+        if (operation !== "open_model") expect(paragraph).not.toContain("Open model document");
+      }
+      // Rendered: the band's Details shows the message whole, the name exactly as it is.
+      expect([...bandDetails()!.querySelectorAll("p")].map((p) => p.textContent)).toContain(statement.message);
+    }
+  }, 30_000);
+
+  it("R1: a service's sentence that begins with words like a wrapper (\"Save failed:\") is shown whole behind Details", async () => {
+    await g.render();
+    const original = "Save failed: the producer could not finish.";
+    const real = hashService.computeModelHash;
+    vi.spyOn(projectService, "openStoredProject").mockResolvedValue({ envelope: storedEnvelope(OTHER), native: null } as never);
+    vi.spyOn(hashService, "computeModelHash").mockImplementation(async (model) => {
+      if (model.project.id === OTHER.project.id) throw new Error(original);
+      return real(model);
+    });
+    await act(async () => { await h.session.project.handleOpenProject(OTHER.project.id, OTHER.project.name); });
+    await waitFor(() => expect(noticeDetails()).not.toBeNull());
+    expect([...noticeDetails()!.querySelectorAll("p")].map((p) => p.textContent).some((text) => text?.includes(original))).toBe(true);
   }, 30_000);
 
   // Commit 10 (the second reader's blocking 6, its own sequence: review-astra/probe-after.txt; Agent 0: "A notice that says

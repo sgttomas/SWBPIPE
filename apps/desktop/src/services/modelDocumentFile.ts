@@ -77,9 +77,17 @@ export function modelFileWarningSuffix(warnings: ModelFileDiagnostic[]): string 
   return ` Warnings: ${shown.join(" | ")}${more}.`;
 }
 
-/** One status line naming every refusal diagnostic. */
-export function modelFileRefusalMessage(file_name: string, diagnostics: ModelFileDiagnostic[]): string {
+/** The words a refusal's line opens with, naming the command the person chose (DEL-07-11 REQ-011; Agent 0, decisions 15
+ * and 20: a wrapper that named another command is corrected here, at its producer). */
+export const REFUSED_BY_OPERATION: Readonly<Record<ModelDocumentSource["operation"], string>> = {
+  open_model: "Open model document refused",
+  import_mbf: "Import MBF refused",
+  open_autosave: "Opening the autosave was refused"
+};
+
+/** One status line naming every refusal diagnostic, opened by the command the person chose. */
+export function modelFileRefusalMessage(file_name: string, diagnostics: ModelFileDiagnostic[], operation: ModelDocumentSource["operation"] = "open_model"): string {
   const shown = diagnostics.slice(0, 8).map((item) => `${item.code}${item.path ? ` at ${item.path}` : ""}: ${item.message}`);
   const more = diagnostics.length > shown.length ? ` (+${diagnostics.length - shown.length} more)` : "";
-  return `Open model document refused${file_name ? ` (${file_name})` : ""}: ${shown.join(" | ")}${more}`;
+  return `${REFUSED_BY_OPERATION[operation]}${file_name ? ` (${file_name})` : ""}: ${shown.join(" | ")}${more}`;
 }

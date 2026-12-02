@@ -85,7 +85,7 @@ export type MbfSaveAttempt =
   | { outcome: "saved"; sentence: string; durable: boolean; fileName: string }
   | { outcome: "refused"; sentence: string; items: readonly ModelFileDiagnostic[] }
   /** Refused after the window's fallback: the file may have been written (`mbfSaveOutcomeUnknown`). */
-  | { outcome: "unknown"; sentence: string; items: readonly ModelFileDiagnostic[] }
+  | { outcome: "unknown"; sentence: string; items: readonly ModelFileDiagnostic[]; service: readonly string[] }
   | { outcome: "cancelled" };
 
 /** A refusal's item as the dialog lists it: its code, its path where it has one, and the product-side description. */
@@ -98,7 +98,9 @@ function refusalAttempt(items: readonly ModelFileDiagnostic[]): MbfSaveAttempt {
   const sentence = items.map(refusalItemText).join(" ");
   // Each item with its product text (`mbfSaveRefusalText`), for the band's words (rule 3; B42 for an unknown outcome).
   const shown = items.map((item) => ({ ...item, message: mbfSaveRefusalText(item) }));
-  return mbfSaveOutcomeUnknown(items) ? { outcome: "unknown", sentence, items: shown } : { outcome: "refused", sentence, items: shown };
+  // An unknown outcome also hands over the service's own sentences, which `sentence` gives in the product's words
+  // (B42; Agent 0, decisions 15, item 1): shown behind Details beside the message.
+  return mbfSaveOutcomeUnknown(items) ? { outcome: "unknown", sentence, items: shown, service: items.map((item) => item.message) } : { outcome: "refused", sentence, items: shown };
 }
 
 type ReviewState =

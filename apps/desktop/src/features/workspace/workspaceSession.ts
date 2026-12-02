@@ -4918,7 +4918,7 @@ export function useWorkspaceSession() {
       }
       if (!stillCurrent()) { notAdopted(); return; }
       if (opened.outcome === "refused") {
-        const message = modelFileRefusalMessage(opened.file_name, opened.diagnostics);
+        const message = modelFileRefusalMessage(opened.file_name, opened.diagnostics, source.operation);
         publish(status, ending.refused, notDone(message, fromDiagnostics(opened.file_name || null, opened.diagnostics, message)));
         return;
       }
@@ -4929,7 +4929,7 @@ export function useWorkspaceSession() {
         buildModelIndex(document, 0, 0);
       } catch (error) {
         const diagnostics = [{ code: MODEL_FILE_SHAPE, path: "", message: `The desktop could not index the document: ${String(error)}.` }];
-        const message = modelFileRefusalMessage(opened.file_name, diagnostics);
+        const message = modelFileRefusalMessage(opened.file_name, diagnostics, source.operation);
         publish(status, ending.refused, notDone(message, fromDiagnostics(opened.file_name || null, diagnostics, message)));
         return;
       }
@@ -5075,7 +5075,7 @@ export function useWorkspaceSession() {
           // The commit 10 repair (second reader's should-fix 4): no added "look for the file where you chose to save it", which
           // presumes a chooser was used; the first line's folder advice is conditional (B42).
           const message = words;
-          report("export_mbf_outcome_unknown_after_close", unconfirmed(message, exportUnconfirmed(closed.diagnostics[0]?.code ?? null, message)));
+          report("export_mbf_outcome_unknown_after_close", unconfirmed(message, exportUnconfirmed(closed.diagnostics[0]?.code ?? null, message, closed.diagnostics.map((item) => item.message))));
           break;
         }
         case "failed": report("export_mbf_failed_after_close", notDone(words, fromDiagnostics("the export", closed.diagnostics.map((item) => ({ ...item, message: mbfSaveRefusalText(item) })), words))); break;
@@ -5120,7 +5120,7 @@ export function useWorkspaceSession() {
           case "refused": publish(attempt, "export_mbf_refused", notDone(ending.sentence, fromDiagnostics("the export", ending.items, ending.sentence))); break;
           case "unknown": {
             const message = ending.sentence;
-            publish(attempt, "export_mbf_outcome_unknown", unconfirmed(message, exportUnconfirmed(ending.items[0]?.code ?? null, message)));
+            publish(attempt, "export_mbf_outcome_unknown", unconfirmed(message, exportUnconfirmed(ending.items[0]?.code ?? null, message, ending.service)));
             break;
           }
           // Said when the dialog closes, unless a later attempt says otherwise.
