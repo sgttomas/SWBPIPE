@@ -27,6 +27,10 @@ const invokeMock = vi.hoisted(() => vi.fn());
 vi.mock("@tauri-apps/api/core", async () => ({ invoke: (await import("../../test/nativeIngress")).ingressDecodingInvoke(invokeMock) }));
 
 import * as projectService from "../../services/projectService";
+import * as historyService from "../../services/modelStateService";
+import * as modelDocumentSave from "../model-file/modelDocumentSave";
+import * as storedDocumentExport from "../model-file/storedDocumentExport";
+import * as handoffPackageSave from "../handoff/handoffPackageSave";
 import type { LocalProjectEnvelope, PreviewModel } from "../../types";
 import { FIXTURE_ID, OTHER, guardHarness } from "../../test-support/guardHarness";
 import { modelledVisibility } from "../../test-support/modelledVisibility";
@@ -301,5 +305,109 @@ describe("the band (DEL-07-11 REQ-011)", () => {
     expect(["", "static", "relative"]).toContain(style.position);
     expect(style.display).toBe("flex");
     expect(style.flexWrap).toBe("wrap");
+  }, 30_000);
+});
+
+// Agent 0: a save and a creation say they are in progress, in the open's form, and nothing earlier stands beside the
+// progress words while they do (no "Opened", no "Saved", no backup line). Their outcome then replaces them.
+describe("a command in progress says so, alone (DEL-07-11 REQ-011)", () => {
+  /** The status beside the project's name is the progress words and nothing else of an earlier outcome. */
+  function expectProgressAlone(words: string) {
+    expect(expectShown(progressStatus())).toHaveTextContent(new RegExp(`^${words.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`));
+    expect(status()).toBeNull();
+    expect(backupLine()).toBeNull();
+    expect(band()).toBeNull();
+  }
+
+  it("Save Local Project: \"Saving <name>…\" alone while the store writes, after an earlier save's \"Saved. Backups are off.\"; then \"Saved\"", async () => {
+    await g.render();
+    g.native(true);
+    g.menu("file.save-local");
+    await waitFor(() => expect(backupLine()).not.toBeNull());
+    h.host.pendingSave = deferred();
+    g.menu("file.save-local");
+    const name = h.session.model.model!.project.name;
+    await waitFor(() => expect(progressStatus()).not.toBeNull());
+    expectProgressAlone(`Saving ${name}…`);
+    await act(async () => { h.host.pendingSave!.resolve(undefined); });
+    await waitFor(() => expect(backupLine()).toHaveTextContent("Saved. Backups are off."));
+    expect(progressStatus()).toBeNull();
+  }, 30_000);
+
+  it("Save as New Local Project: \"Saving <name>…\" alone while the store writes", async () => {
+    await g.render();
+    const held = deferred<LocalProjectEnvelope>();
+    const create = vi.spyOn(projectService, "createLocalProject").mockReturnValue(held.promise);
+    g.menu("file.new-local");
+    await waitFor(() => expect(create).toHaveBeenCalled());
+    expectProgressAlone(`Saving ${h.session.model.model!.project.name}…`);
+    const [model, intents] = create.mock.calls[0] as unknown as [PreviewModel, unknown[]];
+    await act(async () => { held.resolve(await verifiedSaveReply(model, intents, "Created local browser-preview project snapshot without external file copies.")); });
+    await waitFor(() => expect(expectShown(status())).toHaveTextContent(/^Saved$/));
+  }, 30_000);
+
+  it("New Blank: \"Creating <name>…\" alone while the store writes; then \"Created\"", async () => {
+    await g.render();
+    const held = deferred<LocalProjectEnvelope>();
+    const create = vi.spyOn(projectService, "createLocalProject").mockReturnValue(held.promise);
+    act(() => { void h.session.project.handleCreateBlankProject(); });
+    await waitFor(() => expect(create).toHaveBeenCalled());
+    const [model] = create.mock.calls[0] as unknown as [PreviewModel];
+    expectProgressAlone(`Creating ${model.project.name}…`);
+    await act(async () => { held.resolve(await verifiedSaveReply(model, [], "Created local SQLite project snapshot without external file copies.")); });
+    await waitFor(() => expect(expectShown(status())).toHaveTextContent(/^Created$/));
+  }, 30_000);
+
+  it("Save Model Document: \"Saving <name>…\" alone while the file is chosen and written", async () => {
+    await g.render();
+    const held = deferred<Awaited<ReturnType<typeof modelDocumentSave.saveModelDocumentFile>>>();
+    const save = vi.spyOn(modelDocumentSave, "saveModelDocumentFile").mockReturnValue(held.promise);
+    g.menu("file.save-model-document");
+    fireEvent.click(await screen.findByTestId("model-document-save-intent"));
+    fireEvent.click(screen.getByTestId("model-document-save-confirm"));
+    await waitFor(() => expect(save).toHaveBeenCalled());
+    expectProgressAlone(`Saving ${h.session.model.model!.project.name}…`);
+    await act(async () => { held.resolve({ outcome: "cancelled" }); });
+    await waitFor(() => expect(expectShown(status())).toHaveTextContent(/^Not saved: cancelled$/));
+  }, 30_000);
+
+  it("the recovery export: \"Saving <the stored document>…\" alone while it is written", async () => {
+    await g.render();
+    g.native(true);
+    vi.spyOn(projectService, "openStoredProject").mockRejectedValue(new projectService.StoredProjectUnitsRefusal("Model document refused: MODEL-FILE-SHAPE at project.units.", OTHER.project.id));
+    const held = deferred<Awaited<ReturnType<typeof storedDocumentExport.saveStoredModelDocumentFile>>>();
+    const save = vi.spyOn(storedDocumentExport, "saveStoredModelDocumentFile").mockReturnValue(held.promise);
+    act(() => { void h.session.project.handleOpenProject(OTHER.project.id, OTHER.project.name); });
+    fireEvent.click(await screen.findByTestId("model-document-save-intent"));
+    fireEvent.click(screen.getByTestId("model-document-save-confirm"));
+    await waitFor(() => expect(save).toHaveBeenCalled());
+    expectProgressAlone(`Saving ${storedDocumentExport.storedProjectDescription(OTHER.project.id)}…`);
+    await act(async () => { held.resolve({ outcome: "cancelled" }); });
+    await waitFor(() => expect(expectShown(status())).toHaveTextContent(/^Not saved: cancelled$/));
+  }, 30_000);
+
+  it("Save Handoff: its save-first in its own words, then \"Saving <name>…\" alone while the package is written", async () => {
+    await g.render();
+    g.native(true);
+    h.host.pendingSave = deferred();
+    const held = deferred<Awaited<ReturnType<typeof handoffPackageSave.saveHandoffPackage>>>();
+    const pack = vi.spyOn(handoffPackageSave, "saveHandoffPackage").mockReturnValue(held.promise);
+    vi.spyOn(historyService, "saveModelState").mockImplementation((async () => ({ outcome: "saved", state: { state_id: "state:invented", state_name: "Invented basis", project_id: h.session.model.model!.project.id } })) as never);
+    g.menu("file.save-handoff");
+    const dialog = await screen.findByTestId("handoff-save-dialog");
+    const stateName = dialog.querySelector<HTMLInputElement>("[data-testid=handoff-save-state-name]");
+    if (stateName) {
+      fireEvent.change(stateName, { target: { value: "Invented basis" } });
+      fireEvent.click(screen.getByTestId("handoff-save-state-confirm"));
+    }
+    fireEvent.click(screen.getByTestId("handoff-save-intent"));
+    fireEvent.click(screen.getByTestId("handoff-save-confirm"));
+    await waitFor(() => expect(progressStatus()).not.toBeNull());
+    expectProgressAlone("A handoff basis state needs its project's stored copy: saving the local project first.");
+    await act(async () => { h.host.pendingSave!.resolve(undefined); });
+    await waitFor(() => expect(pack).toHaveBeenCalled());
+    expectProgressAlone(`Saving ${h.session.model.model!.project.name}…`);
+    await act(async () => { held.resolve({ outcome: "cancelled" }); });
+    await waitFor(() => expect(expectShown(status())).toHaveTextContent(/^Not saved: cancelled$/));
   }, 30_000);
 });

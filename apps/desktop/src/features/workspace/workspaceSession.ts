@@ -4046,6 +4046,9 @@ export function useWorkspaceSession() {
     }
     const owner = heldOwner ?? acquireProjectOperation("create");
     if (!owner) return;
+    // DEL-07-11 REQ-011 (Agent 0): the command says it is in progress, in the open's form, until its outcome replaces it.
+    // Published before the line's publications are counted, so that a late outcome still takes the line from it.
+    publishProject("saving", progress(`Saving ${(copy ? copy.renamed : currentModel.current!).project.name}…`));
     // Issue 519: the status line's publications when this write began, so that a late outcome never
     // hides a newer one.
     const publicationsAtStart = projectMessagePublications.current;
@@ -4435,6 +4438,8 @@ export function useWorkspaceSession() {
     let blankSentComputed: ProjectEnvelopeHashEvidence | null = null;
     try {
       let blankModel = buildBlankModel();
+      // DEL-07-11 REQ-011 (Agent 0): the command says it is in progress, in the open's form, until its outcome replaces it.
+      publishProject("creating", progress(`Creating ${blankModel.project.name}…`));
       const blankId = blankModel.project.id;
       let blankModelHash: ModelHashEvidence | null;
       let created: LocalProjectEnvelope;
@@ -5079,6 +5084,8 @@ export function useWorkspaceSession() {
     const owner = acquireProjectOperation("export");
     if (!owner) return;
     ++projectRequest.current;
+    // DEL-07-11 REQ-011 (Agent 0): the command says it is in progress, in the open's form, until its outcome replaces it.
+    report("export_stored_document_saving", progress(`Saving ${target.description}…`));
     try {
       const outcome = await saveStoredModelDocumentFile(target, explicitLocalPrivateIntent);
       const words = storedDocumentExportMessage(target, outcome);
@@ -5104,6 +5111,8 @@ export function useWorkspaceSession() {
     const owner = acquireProjectOperation("export");
     if (!owner) return;
     ++projectRequest.current;
+    // DEL-07-11 REQ-011 (Agent 0): the command says it is in progress, in the open's form, until its outcome replaces it.
+    publishProject("save_model_document_saving", progress(`Saving ${saveModel.project.name}…`));
     try {
       const libraries = await resolveLibraryDispositions(saveModel);
       const prepared = await prepareModelDocumentSave({ model: saveModel, modelHash: saveHash, explicitLocalPrivateIntent, libraries });
@@ -5193,7 +5202,7 @@ export function useWorkspaceSession() {
     let parentStateId = history.basisStateId;
     if (stateId === null && !isStoredProjectFor(saveModel.project.id)) {
       publishProject("save_handoff_saving_project", progress("A handoff basis state needs its project's stored copy: saving the local project first."));
-      const landed = await saveLocalProjectFirst();
+      const landed = await saveLocalProjectFirst(true);
       if (!landed) return refuse("the local project was not saved, so no basis state and no package were saved.", "save_handoff_needs_project");
       // A copy written and not taken up by this window (C3; reader K): said from the landed save's record, as Save Model
       // State and Record Run say it (`copyNotTakenUpSentence`), never as a save that could not be confirmed.
@@ -5210,6 +5219,8 @@ export function useWorkspaceSession() {
     // runs between that save and this package: the state and package are written from the model the person chose.
     const owner = acquireProjectOperation("export");
     if (!owner) return refuse("another project operation is in progress; try again when it finishes.", "save_handoff_busy");
+    // DEL-07-11 REQ-011 (Agent 0): the command says it is in progress, in the open's form, until its outcome replaces it.
+    publishProject("save_handoff_saving", progress(`Saving ${saveModel.project.name}…`));
     let basisNote = "";
     try {
       if (saveHash === null) saveHash = await computeModelHash(saveModel);
@@ -5259,7 +5270,8 @@ export function useWorkspaceSession() {
    * identity is not written under the new one. */
   /** Save Local Project, or (`copy`) the write of a copy the person chose as "Save as a new project" at a
    * storage conflict, under the operation the conflicting save already owns (`heldOwner`, C2). */
-  async function saveProject(copy: CopyRequest | null, heldOwner: symbol | null = null) {
+  /** `progressSaid`: the caller has already said this save is in progress in its own words (a handoff's save-first). */
+  async function saveProject(copy: CopyRequest | null, heldOwner: symbol | null = null, progressSaid = false) {
     if (!currentModel.current) return;
     // As createProject: refused before anything is sent while a solve runs, in every mode.
     if (solveIsRunning()) {
@@ -5268,6 +5280,9 @@ export function useWorkspaceSession() {
     }
     const owner = heldOwner ?? acquireProjectOperation("save");
     if (!owner) return;
+    // DEL-07-11 REQ-011 (Agent 0): the command says it is in progress, in the open's form, until its outcome replaces it.
+    // Published before the line's publications are counted, so that a late outcome still takes the line from it.
+    if (!progressSaid) publishProject("saving", progress(`Saving ${(copy ? copy.renamed : currentModel.current!).project.name}…`));
     // Issue 519: the status line's publications when this write began, so that a late outcome never
     // hides a newer one.
     const publicationsAtStart = projectMessagePublications.current;
@@ -7027,9 +7042,9 @@ export function useWorkspaceSession() {
       || modelDocumentSaveDialogOpenRef.current || handoffSaveDialogOpenRef.current || userReleaseDialogOpenRef.current || mbfExportDialogOpenRef.current || mbfImportDialogOpenRef.current;
   }
 
-  async function saveLocalProjectFirst(): Promise<LandedProjectSave | null> {
+  async function saveLocalProjectFirst(progressSaid = false): Promise<LandedProjectSave | null> {
     projectSaveLanded.current = null;
-    await saveProject(null);
+    await saveProject(null, null, progressSaid);
     return projectSaveLanded.current;
   }
 
