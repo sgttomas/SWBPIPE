@@ -443,6 +443,33 @@ describe("File > Export MBF… (the mounted dialog)", () => {
     await waitFor(() => expect(projectMessage()).toHaveTextContent(attributed));
     expect(projectMessage()).toHaveTextContent(`The export of "${projectName}" from an earlier project session`);
     expect(projectMessage().textContent).not.toContain("Second invented project");
+    // DEL-07-11 REQ-011 (Agent 0, after reader B's finding 3): the earlier export no longer owns the status. The new
+    // project's status stands ("Opened"), and the earlier export's sentence is a notice, never over it.
+    const status = screen.getByTestId("toolbar-project-status");
+    expect(status).toHaveTextContent(/^Opened$/);
+    expect(status).toHaveAttribute("data-outcome", "done");
+    expect(screen.getByTestId("project-notice-band-message")).toHaveTextContent(attributed);
+    expect(screen.queryByTestId("project-outcome-band")).toBeNull();
+  }, 60000);
+
+  // Round two, reader D 1 (Agent 0: a prompt's opening is its command's begin): an export closed while it finishes, then
+  // Save Model Document's prompt opens, then the export fails. The export no longer owns the status: its failure is a
+  // notice, never the statement; the prompt's Cancel is the status, and no statement of the export's stands.
+  it("a closed export that fails after Save Model Document's prompt began is a notice; the prompt's Cancel is the status", async () => {
+    const { save, attribution } = await closeDuringCommittedSave();
+    act(() => nativeMenuCommand("file.save-model-document"));
+    await screen.findByTestId("model-document-save-dialog");
+    const diagnostics = [{ code: "MBF-EXPORT-ROLLBACK-INCOMPLETE", path: "", message: "Invented: kept as .swbpipe-mbf-0.bak; rename it back by hand." }];
+    await act(async () => { save.resolve({ outcome: "refused", diagnostics }); });
+    const failed = closedSaveStatusLine({ kind: "failed", diagnostics }, attribution);
+    // Said where the session attributes it (the project line), never as the status or the statement.
+    await waitFor(() => expect(projectMessage()).toHaveTextContent(failed));
+    fireEvent.click(screen.getByTestId("model-document-save-cancel"));
+    await waitFor(() => expect(screen.queryByTestId("model-document-save-dialog")).toBeNull());
+    // The prompt closed: its Cancel is the status; the export's failure is the notice; no statement of the export's.
+    expect(screen.getByTestId("toolbar-project-status")).toHaveTextContent(/^Not saved: cancelled$/);
+    expect(screen.getByTestId("project-notice-band-message")).toHaveTextContent(failed);
+    expect(screen.queryByTestId("project-outcome-band")).toBeNull();
   }, 60000);
 
   it("closing during a save leaves the next dialog usable, before and after the old save settles", async () => {
@@ -518,4 +545,244 @@ describe("File > Export MBF… (the mounted dialog)", () => {
     await act(async () => { host.held[0].resolve({ outcome: "reviewed", review: payload("degc-default") }); });
     expect(screen.queryByTestId("mbf-export-dialog")).toBeNull();
   }, 60000);
+});
+
+// DEL-07-11 REQ-011 (Agent 0): an Export MBF completed inside its dialog is the command's outcome, said as done
+// ("Saved", in the dialog's own sentence), so an earlier refusal is not left standing as the last thing said.
+describe("Export MBF… completed inside its dialog, on the status beside the project's name", () => {
+  it("after a refused save, a completed export leaves the status \"Saved\", done, with nothing of \"Not saved\" left", async () => {
+    const refusal = "STORED-RUN-NOT-REPLACED: Not saved. Project `project:invented` holds a stored run of this same model, and this save carries no result.";
+    nativeHost({
+      other: (command) => {
+        if (command === "save_local_project") throw refusal;
+        return null;
+      }
+    });
+    await renderApp();
+    setTauriRuntime();
+    act(() => nativeMenuCommand("file.save-local"));
+    await waitFor(() => expect(screen.getByTestId("toolbar-project-status")).toHaveTextContent(/^Not saved$/));
+    expect(projectMessage()).toHaveTextContent(`Save failed: ${refusal}`);
+    const opened = await openFromMenu();
+    await within(opened).findByTestId("mbf-export-profile", {}, { timeout: 20000 });
+    fireEvent.click(within(opened).getByTestId("mbf-export-intent"));
+    fireEvent.click(within(opened).getByTestId("mbf-export-save"));
+    const sentence = "Saved swbpipe-model.mbf and its identity file swbpipe-model.swbpipe-ids.json";
+    await waitFor(() => expect(within(opened).getByTestId("mbf-export-status")).toHaveTextContent(sentence));
+    fireEvent.click(within(opened).getByTestId("mbf-export-cancel"));
+    await waitFor(() => expect(screen.queryByTestId("mbf-export-dialog")).toBeNull());
+    const status = screen.getByTestId("toolbar-project-status");
+    expect(status).toHaveTextContent(/^Saved$/);
+    expect(status).toHaveAttribute("data-outcome", "done");
+    expect(status.closest("[hidden], [inert], .inactive")).toBeNull();
+    // The dialog's sentence, word for word, is the command's; a done opens no band, and nothing says "Not saved".
+    expect(projectMessage().textContent).toMatch(new RegExp(`^${sentence.replace(/[.]/g, "\\.")}; \\d+ omitted entr(y|ies)\\.$`));
+    expect(screen.queryByTestId("project-outcome-band")).toBeNull();
+    expect(screen.queryByText(/Not saved/)).toBeNull();
+  }, 60000);
+});
+
+// DEL-07-11 REQ-011 (Agent 0, after reader B's finding 4 and reader A's addendum): every save attempt inside the dialog is
+// handed to the session in the dialog's own sentences; the LAST attempt's outcome stands. A dialog closed when its last
+// attempt wrote nothing (no attempt, or the chooser cancelled) says "Export MBF cancelled; nothing was written.", unless
+// that attempt was refused (said, not done, which stands).
+describe("Export MBF… attempts inside its dialog: the last attempt's outcome stands", () => {
+  const status = () => screen.getByTestId("toolbar-project-status");
+  async function saveOnce(opened: HTMLElement, first = true) {
+    if (first) fireEvent.click(within(opened).getByTestId("mbf-export-intent"));
+    await waitFor(() => expect((within(opened).getByTestId("mbf-export-save") as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(within(opened).getByTestId("mbf-export-save"));
+    await waitFor(() => expect(within(opened).getByTestId("mbf-export-save")).toHaveTextContent("Choose file and save…"));
+  }
+  async function closeDialog(opened: HTMLElement) {
+    fireEvent.click(within(opened).getByTestId("mbf-export-cancel"));
+    await waitFor(() => expect(screen.queryByTestId("mbf-export-dialog")).toBeNull());
+  }
+
+  it("the chooser cancelled, then the dialog closed: \"Not saved: cancelled\", the cancel's words", async () => {
+    nativeHost({ save: () => ({ outcome: "cancelled" }) });
+    await renderApp();
+    setTauriRuntime();
+    const opened = await openFromMenu();
+    await within(opened).findByTestId("mbf-export-profile", {}, { timeout: 20000 });
+    await saveOnce(opened);
+    await closeDialog(opened);
+    await waitFor(() => expect(status()).toHaveTextContent(/^Not saved: cancelled$/));
+    expect(projectMessage()).toHaveTextContent(/^Export MBF cancelled; nothing was written\.$/);
+    expect(screen.queryByTestId("project-outcome-band")).toBeNull();
+  }, 60000);
+
+  it("saved, then the chooser cancelled at a second attempt: the last attempt stands, and nothing of \"Saved\" is left", async () => {
+    const outcomes: unknown[] = [SAVED, { outcome: "cancelled" }];
+    nativeHost({ save: () => outcomes.shift() });
+    await renderApp();
+    setTauriRuntime();
+    const opened = await openFromMenu();
+    await within(opened).findByTestId("mbf-export-profile", {}, { timeout: 20000 });
+    await saveOnce(opened);
+    await waitFor(() => expect(status()).toHaveTextContent(/^Saved$/));
+    await saveOnce(opened, false);
+    await closeDialog(opened);
+    await waitFor(() => expect(status()).toHaveTextContent(/^Not saved: cancelled$/));
+    expect(screen.queryByText(/^Saved$/)).toBeNull();
+  }, 60000);
+
+  it("saved, then a second attempt refused: the refusal is said, not done, in the dialog's own words, and stands after the close", async () => {
+    const refused = { outcome: "refused", diagnostics: [{ code: "MBF-EXPORT-WRITE-FAILED", path: "", message: "Invented: the folder could not be written." }] };
+    const outcomes: unknown[] = [SAVED, refused];
+    nativeHost({ save: () => outcomes.shift() });
+    await renderApp();
+    setTauriRuntime();
+    const opened = await openFromMenu();
+    await within(opened).findByTestId("mbf-export-profile", {}, { timeout: 20000 });
+    await saveOnce(opened);
+    await waitFor(() => expect(status()).toHaveTextContent(/^Saved$/));
+    await saveOnce(opened, false);
+    const listed = await within(opened).findByTestId("mbf-export-refusal");
+    const words = listed.querySelector("li")!.textContent!;
+    expect(words).toMatch(/^MBF-EXPORT-WRITE-FAILED: /);
+    await waitFor(() => expect(status()).toHaveTextContent(/^Not saved$/));
+    expect(status()).toHaveAttribute("data-outcome", "not-done");
+    await closeDialog(opened);
+    expect(status()).toHaveTextContent(/^Not saved$/);
+    expect(screen.getByTestId("project-outcome-band-lead")).toHaveTextContent("Not saved");
+    expect(screen.getByTestId("project-outcome-band-message").textContent).toBe(words);
+  }, 60000);
+
+  it("refused inside the dialog before the chooser opens (the save's preparation): said as not done", async () => {
+    const modelDocumentSave = await import("./features/model-file/modelDocumentSave");
+    vi.spyOn(modelDocumentSave, "prepareModelDocumentSave").mockResolvedValue({ status: "refused", diagnostics: [{ code: "MODEL-DOC-SAVE-HASH-PENDING", path: "", message: "Invented: the model hash is not computed yet." }] } as never);
+    const host = nativeHost();
+    await renderApp();
+    setTauriRuntime();
+    const opened = await openFromMenu();
+    await within(opened).findByTestId("mbf-export-profile", {}, { timeout: 20000 });
+    fireEvent.click(within(opened).getByTestId("mbf-export-intent"));
+    await waitFor(() => expect((within(opened).getByTestId("mbf-export-save") as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(within(opened).getByTestId("mbf-export-save"));
+    const listed = await within(opened).findByTestId("mbf-export-refusal");
+    await waitFor(() => expect(status()).toHaveTextContent(/^Not saved$/));
+    expect(host.count("save_mbf_export")).toBe(0);
+    await closeDialog(opened);
+    expect(status()).toHaveTextContent(/^Not saved$/);
+    expect(screen.getByTestId("project-outcome-band-message").textContent).toBe(listed.querySelector("li")!.textContent);
+  }, 60000);
+
+  // Round two, reader D 2 and reader C 1 (Agent 0: each attempt is a begin): a refused attempt, then a retry that saves, or
+  // whose chooser is cancelled. The retry's begin clears the refusal's statement; the last attempt's outcome stands alone.
+  const refusedFirst = { outcome: "refused", diagnostics: [{ code: "MBF-EXPORT-WRITE-FAILED", path: "", message: "Invented: the folder could not be written." }] };
+  it("refused, then a retry that saves: \"Saved\", and no statement of the first attempt's refusal", async () => {
+    const outcomes: unknown[] = [refusedFirst, SAVED];
+    nativeHost({ save: () => outcomes.shift() });
+    await renderApp();
+    setTauriRuntime();
+    const opened = await openFromMenu();
+    await within(opened).findByTestId("mbf-export-profile", {}, { timeout: 20000 });
+    await saveOnce(opened);
+    await waitFor(() => expect(status()).toHaveTextContent(/^Not saved$/));
+    await saveOnce(opened, false);
+    await waitFor(() => expect(status()).toHaveTextContent(/^Saved$/));
+    await closeDialog(opened);
+    expect(status()).toHaveTextContent(/^Saved$/);
+    expect(screen.queryByTestId("project-outcome-band")).toBeNull();
+  }, 60000);
+
+  it("refused, then a retry whose chooser is cancelled: \"Not saved: cancelled\", and no statement of the refusal", async () => {
+    const outcomes: unknown[] = [refusedFirst, { outcome: "cancelled" }];
+    nativeHost({ save: () => outcomes.shift() });
+    await renderApp();
+    setTauriRuntime();
+    const opened = await openFromMenu();
+    await within(opened).findByTestId("mbf-export-profile", {}, { timeout: 20000 });
+    await saveOnce(opened);
+    await waitFor(() => expect(status()).toHaveTextContent(/^Not saved$/));
+    await saveOnce(opened, false);
+    await closeDialog(opened);
+    await waitFor(() => expect(status()).toHaveTextContent(/^Not saved: cancelled$/));
+    expect(screen.queryByTestId("project-outcome-band")).toBeNull();
+  }, 60000);
+
+  // Round two, reader C 2: an attempt closed while in flight, before its commit (the close retires it, and it writes
+  // nothing), after an earlier attempt saved. The attempt is said as the cancel, by its own ownership; nothing of "Saved".
+  it("saved, then a second attempt closed in flight before its commit: \"Not saved: cancelled\", nothing of \"Saved\"", async () => {
+    let second: ((value: unknown) => void) | null = null;
+    let calls = 0;
+    nativeHost({ save: () => (++calls === 1 ? SAVED : new Promise((resolve) => { second = resolve; })) });
+    await renderApp();
+    setTauriRuntime();
+    const opened = await openFromMenu();
+    await within(opened).findByTestId("mbf-export-profile", {}, { timeout: 20000 });
+    await saveOnce(opened);
+    await waitFor(() => expect(status()).toHaveTextContent(/^Saved$/));
+    fireEvent.click(within(opened).getByTestId("mbf-export-save"));
+    await waitFor(() => expect(second).not.toBeNull());
+    await closeDialog(opened);
+    // The close retired it before its commit: it settles having written nothing.
+    await act(async () => { second!({ outcome: "cancelled" }); });
+    await waitFor(() => expect(status()).toHaveTextContent(/^Not saved: cancelled$/));
+    expect(projectMessage()).toHaveTextContent(/^Export MBF cancelled; nothing was written\.$/);
+    expect(screen.queryByText(/^Saved$/)).toBeNull();
+  }, 60000);
+
+  it("saved, then a second attempt closed during its preparation: \"Not saved: cancelled\", nothing of \"Saved\"", async () => {
+    const modelDocumentSave = await import("./features/model-file/modelDocumentSave");
+    const real = modelDocumentSave.prepareModelDocumentSave;
+    let preparing: (() => void) | null = null;
+    let prepares = 0;
+    vi.spyOn(modelDocumentSave, "prepareModelDocumentSave").mockImplementation(async (input) => {
+      if (++prepares === 2) await new Promise<void>((resolve) => { preparing = resolve; });
+      return real(input);
+    });
+    const host = nativeHost();
+    await renderApp();
+    setTauriRuntime();
+    const opened = await openFromMenu();
+    await within(opened).findByTestId("mbf-export-profile", {}, { timeout: 20000 });
+    await saveOnce(opened);
+    await waitFor(() => expect(status()).toHaveTextContent(/^Saved$/));
+    fireEvent.click(within(opened).getByTestId("mbf-export-save"));
+    await waitFor(() => expect(preparing).not.toBeNull());
+    await closeDialog(opened);
+    await waitFor(() => expect(status()).toHaveTextContent(/^Not saved: cancelled$/));
+    await act(async () => { preparing!(); });
+    expect(host.count("save_mbf_export")).toBe(1);
+    expect(status()).toHaveTextContent(/^Not saved: cancelled$/);
+    expect(screen.queryByText(/^Saved$/)).toBeNull();
+  }, 60000);
+
+  // Round three, reader F 1 (Agent 0: "a refusal held by an open prompt is kept apart from the begins inside that prompt
+  // and is shown when the prompt closes, however it closes"): Quit refused while the dialog is open; Choose file and
+  // save (an attempt: a begin inside the dialog); the chooser cancelled; the dialog cancelled.
+  it("a Quit refused while the dialog is open survives an attempt's begin: shown when the dialog closes", async () => {
+    const host = nativeHost({
+      save: () => ({ outcome: "cancelled" }),
+      other: (command) => {
+        if (command === "acknowledge_close_request") return true;
+        if (command === "resolve_close_request") return null;
+        throw new Error(command);
+      }
+    });
+    await renderApp();
+    setTauriRuntime();
+    const opened = await openFromMenu();
+    await within(opened).findByTestId("mbf-export-profile");
+    fireEvent.click(within(opened).getByTestId("mbf-export-intent"));
+    const save = within(opened).getByTestId("mbf-export-save");
+    act(() => window.dispatchEvent(new CustomEvent("openpipestress-native-close-request", {
+      detail: { requestId: 1, attempt: 1, kind: "quit" }
+    })));
+    await waitFor(() => expect(host.named("resolve_close_request")[0]?.args.proceed).toBe(false));
+    expect(status()).toHaveTextContent(/^Not quit$/);
+    // Held while the dialog is open (the band says nothing over a prompt).
+    expect(screen.queryByTestId("project-outcome-band-message")).toBeNull();
+    fireEvent.click(save);
+    await waitFor(() => expect(host.count("save_mbf_export")).toBe(1));
+    await waitFor(() => expect(save).toBeEnabled());
+    fireEvent.click(within(opened).getByTestId("mbf-export-cancel"));
+    // The attempt's own outcome beside the name; the held Quit refusal in full under the toolbar.
+    await waitFor(() => expect(status()).toHaveTextContent(/^Not saved: cancelled$/));
+    expect(screen.getByTestId("project-outcome-band-lead")).toHaveTextContent("Not quit");
+    expect(screen.getByTestId("project-outcome-band-message")).toHaveTextContent(/^Not quit: a dialog is open\. Finish or cancel it first; nothing was closed\.$/);
+    expect(screen.queryByTestId("project-notice-band-message")).toBeNull();
+  }, 30_000);
 });

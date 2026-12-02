@@ -277,17 +277,19 @@ export type RunPresence = {
   historicalRunShown: boolean;
   /** `solveJob.state`. */
   solveJobState: SolveJobEvent["state"];
+  /** DEL-07-11 REQ-011: the project's stored run was withheld when it was opened, and still is (no saved run has replaced it). */
+  storedRunNotOpened?: boolean;
 };
 
 /** The fixed captions, or a numerical-health short form ("Numerical health: {worst state}"). */
-export type RailCaption = "Failed" | "Refused" | "Historical" | "Needs recompute" | `Numerical health: ${string}`;
+export type RailCaption = "Failed" | "Refused" | "Historical" | "Needs recompute" | "Not opened" | `Numerical health: ${string}`;
 
 export type RailStageState = {
   stage: ShellStage;
   label: string;
   enabled: boolean;
   /** Why the stage is disabled; shown as the tooltip and reachable by keyboard focus. Null when enabled. */
-  reason: "No run yet" | "No solved run" | "Needs a current run" | "Needs recompute" | `Numerical health: ${string}` | null;
+  reason: "No run yet" | "Stored run not opened" | "No solved run" | "Needs a current run" | "Needs recompute" | `Numerical health: ${string}` | null;
   /** A state name under the label, not a status. */
   caption: RailCaption | null;
   tooltip: string;
@@ -311,7 +313,15 @@ export function railStageState(stage: ShellStage, run: RunPresence): RailStageSt
   if (stage === "results") {
     // There is a run to show once a run has completed, stopped or failed, or a saved run is reopened.
     enabled = run.hasResult || run.historicalRunShown || runEnded(run.solveJobState);
-    if (!enabled) reason = "No run yet";
+    // DEL-07-11 REQ-011: a stored run withheld at the open is said for as long as it is withheld, not "No run yet".
+    if (!enabled) reason = run.storedRunNotOpened ? "Stored run not opened" : "No run yet";
+    // Agent 0: said at rest too, under the label, while two things are both true: the stored run is withheld, and the
+    // session holds no result of its own to show. A solve that completes ends it (Results then shows a run, and "Not
+    // opened" under it would contradict what the person sees); a cancelled, failed or refused solve does not, since nothing
+    // is shown (it wins over "Failed" or "Refused"). If the session's result goes again (the model edited, and the result
+    // dropped) while the stored run is still withheld, it returns: it is again why Results is empty. The save's own rule is
+    // separate: a save in place is refused until a new solve can replace the stored run (`refuseDroppingUnopenedRun`).
+    if (run.storedRunNotOpened && !run.hasResult && !run.historicalRunShown) caption = "Not opened";
     // What is shown names the caption: a reopened saved run stays on screen while a later run fails.
     else if (run.historicalRunShown) caption = "Historical";
     else if (run.needsRecompute) caption = numericalHealthCaption(run) ?? "Needs recompute";
@@ -461,6 +471,8 @@ export function runPresenceFromCells(cells: {
   numericalHealthHold?: NumericalHealthHold | null;
   historicalRun: object | null;
   solveJob: { state: SolveJobEvent["state"] };
+  /** The session's `storedRunNotOpened`. */
+  storedRunNotOpened?: boolean;
 }): RunPresence {
   const needsRecompute = cells.result?.status.mechanics === "MECHANICS_SOLVED" && cells.hasQualifiedCurrentResult !== true;
   return {
@@ -469,7 +481,8 @@ export function runPresenceFromCells(cells: {
     ...(needsRecompute ? { needsRecompute: true } : {}),
     ...(needsRecompute && cells.numericalHealthHold ? { numericalHealthHold: cells.numericalHealthHold } : {}),
     historicalRunShown: cells.historicalRun !== null,
-    solveJobState: cells.solveJob.state
+    solveJobState: cells.solveJob.state,
+    ...(cells.storedRunNotOpened ? { storedRunNotOpened: true } : {})
   };
 }
 

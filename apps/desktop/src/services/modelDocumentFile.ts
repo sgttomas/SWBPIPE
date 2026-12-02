@@ -44,8 +44,11 @@ export type ModelDocumentSource = {
   /** The status line's first sentence for an opened document. */
   opened: (opened: Extract<ModelDocumentOpenOutcome, { outcome: "opened" }>) => string;
   /** The session's project operation for a landed open. */
-  operation: string;
+  operation: "open_model" | "open_autosave" | "import_mbf";
 };
+
+/** DEL-07-11 REQ-011: the person's cancel of Open Model Document…'s chooser. */
+export const OPEN_MODEL_DOCUMENT_CANCELLED = "Open model document cancelled; nothing was opened.";
 
 export const MODEL_DOCUMENT_FILE_SOURCE: ModelDocumentSource = {
   action: "Opening a model document",

@@ -1,12 +1,13 @@
 import { BookOpen, Box, ClipboardCheck, Flag, Layers, LineChart, Scale } from "lucide-react";
 import { RAIL_FOOT_ITEMS, railStageStates, runPresenceFromCells, shellLocation } from "../shellLayout";
 import type { ShellStage } from "../shellLayout";
-import { useSessionChrome, useSessionResults } from "../WorkspaceSessionContext";
+import { useSessionChrome, useSessionProject, useSessionResults } from "../WorkspaceSessionContext";
 import { DisabledReason } from "./DisabledReason";
 
 const STAGE_ICONS: Record<ShellStage, typeof Box> = { model: Box, loads: Layers, results: LineChart, review: ClipboardCheck };
 
-/** The caption's colour family (tokens rail.caption*): an ended run, a stale one, or a reopened one. */
+/** The caption's colour family (tokens rail.caption*): an ended run, a stale one, or a reopened one. A stored run
+ * withheld at its open ("Not opened") is a run held back that needs the person's act, as a stale one does. */
 function captionKind(caption: string): "failed" | "stale" | "historical" {
   if (caption === "Failed" || caption === "Refused") return "failed";
   if (caption === "Historical") return "historical";
@@ -22,8 +23,9 @@ function captionKind(caption: string): "failed" | "stale" | "historical" {
 export function StageRail({ issueCount }: { issueCount: number }) {
   const { result, currentSolvedResult, numericalHealthHold, historicalRun, solveJob } = useSessionResults();
   const { activeSection, stageSurface, enterStage, setActiveSection, closeShellPage, issuesDrawerOpen, setIssuesDrawerOpen } = useSessionChrome();
+  const { storedRunNotOpened, showWithheldRun } = useSessionProject();
   const location = shellLocation(activeSection, stageSurface);
-  const stages = railStageStates(runPresenceFromCells({ result, historicalRun, solveJob, hasQualifiedCurrentResult: currentSolvedResult !== null, numericalHealthHold }));
+  const stages = railStageStates(runPresenceFromCells({ result, historicalRun, solveJob, hasQualifiedCurrentResult: currentSolvedResult !== null, numericalHealthHold, storedRunNotOpened }));
   return (
     <nav className="shell-rail" aria-label="Stages" data-testid="stage-rail">
       <ul>
@@ -42,7 +44,8 @@ export function StageRail({ issueCount }: { issueCount: number }) {
                 aria-disabled={!state.enabled || undefined}
                 aria-describedby={state.enabled ? undefined : reasonId}
                 title={state.tooltip}
-                onClick={() => { if (state.enabled) enterStage(state.stage); }}
+                // DEL-07-11 REQ-011: the Results item pressed while the stored run is withheld says the sentence again.
+                onClick={() => { if (state.enabled) enterStage(state.stage); else if (state.stage === "results" && storedRunNotOpened) showWithheldRun(); }}
               >
                 <Icon size={20} aria-hidden="true" />
                 <span className="shell-rail-label">{state.label}</span>

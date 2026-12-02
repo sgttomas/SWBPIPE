@@ -58,6 +58,7 @@ import { evaluateModelDocumentLocal } from "../../services/projectService";
 import { RETIRED_PROJECT_RUNS_NOTE } from "../../services/modelSchemaVersion";
 import type { LocalProjectSummary, ModelHashEvidence, PreviewModel, ProjectEnvelopeHashEvidence } from "../../types";
 import { buildModelIndex } from "../workspace/modelIndex";
+import type { StatusReport } from "../workspace/projectOutcome";
 import { enteredWhileAskedRefusal, unsavedChangesRefusal, workEnteredRefusal, type UnappliedWork, type UnsavedChangesDecision, type UnsavedChangesRequest, type WorkStake } from "../project-storage/unsavedChangesGuard";
 
 export type ModelStateHistoryDeps = {
@@ -99,7 +100,7 @@ export type ModelStateHistoryDeps = {
   /** W-17 recovery export: offers to save a stored document the open refused
    * for lacking `project.units` to a file, as stored (the Save Model Document
    * dialog's intent first). False when nothing was offered (the session is busy). */
-  requestStoredDocumentExport?: (target: StoredDocumentExportTarget, report: (message: string, operation: string) => void) => boolean;
+  requestStoredDocumentExport?: (target: StoredDocumentExportTarget, report: StatusReport) => boolean;
 };
 
 /** Why a received snapshot that does not hash to its state's stored model hash is
@@ -599,8 +600,9 @@ export function useModelStateHistory(deps: ModelStateHistoryDeps) {
     const target = refusedStateExport;
     const request = depsRef.current.requestStoredDocumentExport;
     if (!target || !request || target.projectId !== depsRef.current.currentModel.current?.project.id) return false;
-    return request(target, (message, operation) => {
-      setHistoryMessage(message);
+    // The history line is not the project status: the command's ownership of it is not read here.
+    return request(target, (_owner, operation, outcome) => {
+      setHistoryMessage(outcome.message);
       setHistoryOperation(operation);
     });
   }

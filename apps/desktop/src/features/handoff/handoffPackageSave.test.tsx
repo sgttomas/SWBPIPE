@@ -120,11 +120,11 @@ describe("Save Handoff…: adapters", () => {
   it("states every outcome on one status line", () => {
     const saved = { outcome: "saved" as const, package_name: "p.swbhandoff", model_hash: "sha256:m", export_hash: "sha256:e", basis_state_id: "state:s",
       replaced_existing: true, durability: "durable", warnings: [{ code: "MODEL-LIBRARY-REF-UNRESOLVED", path: "materials[0].provenance_record.library_ref", message: "m" }] };
-    expect(handoffSaveMessage(saved)).toBe("Saved handoff package p.swbhandoff (model hash sha256:m; export hash sha256:e; basis state state:s). Warnings: MODEL-LIBRARY-REF-UNRESOLVED at materials[0].provenance_record.library_ref.");
-    expect(handoffSaveMessage({ ...saved, warnings: [], durability: "saved_durability_uncertain" })).toContain("durability is uncertain");
-    expect(handoffSaveMessage({ outcome: "cancelled" }, "Saved model state \"H\" (state:s) as the handoff basis; it stays saved."))
+    expect(handoffSaveMessage(saved).message).toBe("Saved handoff package p.swbhandoff (model hash sha256:m; export hash sha256:e; basis state state:s). Warnings: MODEL-LIBRARY-REF-UNRESOLVED at materials[0].provenance_record.library_ref.");
+    expect(handoffSaveMessage({ ...saved, warnings: [], durability: "saved_durability_uncertain" }).message).toContain("durability is uncertain");
+    expect(handoffSaveMessage({ outcome: "cancelled" }, "Saved model state \"H\" (state:s) as the handoff basis; it stays saved.").message)
       .toBe("Save handoff cancelled; nothing was written. Saved model state \"H\" (state:s) as the handoff basis; it stays saved.");
-    expect(handoffSaveMessage({ outcome: "refused", diagnostics: [{ code: "HANDOFF-UNIT-UNDERIVABLE", path: "project.units.stress", message: "m" }] }))
+    expect(handoffSaveMessage({ outcome: "refused", diagnostics: [{ code: "HANDOFF-UNIT-UNDERIVABLE", path: "project.units.stress", message: "m" }] }).message)
       .toBe("Save handoff refused: HANDOFF-UNIT-UNDERIVABLE at project.units.stress: m");
   });
 });

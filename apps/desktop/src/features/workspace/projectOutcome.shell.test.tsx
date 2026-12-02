@@ -1,0 +1,464 @@
+// DEL-07-11 REQ-011, AC-010, VER-010: the outcome of a project command, as the rendered shell shows it. The mounted
+// application over the run sheet's invented fixture and a native host whose replies the test sets (`guardHarness`).
+// What is asserted is what is SHOWN: an element attached, not under [hidden], [inert] or an `.inactive` pane (which
+// the shell's stylesheet hides: `modelledVisibility`), with the stylesheet loaded so that jsdom's computed style
+// applies its `display` rules (`toBeVisible`). jsdom lays nothing out, so where the band sits in the window is read
+// from the document's order and the stylesheet's rules; the launched walkthrough's pictures carry the rest (VER-010).
+//
+// What this file holds, each from the Model stage (the page a person is on) and from the Libraries page:
+// - each kind's status beside the project's name: progress ("Opening …"), done ("Opened", "Saved"), not done ("Not
+//   saved"), cancelled ("Not saved: cancelled"), unconfirmed ("Save not confirmed"), and a notice (the withheld run:
+//   status "Opened");
+// - the band's region: the statement shown for not done and unconfirmed, absent for done, cancelled and progress; the
+//   notice in its own region beneath it; neither replaces the other;
+// - after a refused save nothing reads "Saved": neither the status nor the backup's "Saved. …" line;
+// - a band that arrives while the Replace prompt is open is not shown over it, and is shown when it closes; the
+//   store's refusal after Replace is shown in the band;
+// - Close, and focus returned to where it was; the next project command closes the band;
+// - the Results item's words while the stored run is withheld ("Stored run not opened"), and pressing it says the
+//   sentence again as the notice, beside a refusal's statement (the caption through solves, an edit and the replacing save is
+//   `withheldRunCaption.session`'s);
+// - at a window 1024 wide the band is in the page's flow, between the toolbar and the workspace.
+// All data are invented.
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const invokeMock = vi.hoisted(() => vi.fn());
+vi.mock("@tauri-apps/api/core", async () => ({ invoke: (await import("../../test/nativeIngress")).ingressDecodingInvoke(invokeMock) }));
+
+import * as projectService from "../../services/projectService";
+import * as historyService from "../../services/modelStateService";
+import * as modelDocumentSave from "../model-file/modelDocumentSave";
+import * as storedDocumentExport from "../model-file/storedDocumentExport";
+import * as handoffPackageSave from "../handoff/handoffPackageSave";
+import type { LocalProjectEnvelope, PreviewModel } from "../../types";
+import { FIXTURE_ID, OTHER, guardHarness } from "../../test-support/guardHarness";
+import { modelledVisibility } from "../../test-support/modelledVisibility";
+import { deferred, storedEnvelope, verifiedSaveReply } from "../../test-support/workLossHost";
+
+const g = guardHarness(invokeMock);
+const { h } = g;
+
+// The shell's stylesheet, so that a pane it hides is hidden to the computed style too.
+const STYLESHEET = readFileSync(resolve(process.cwd(), "src/styles.css"), "utf8");
+let sheet: HTMLStyleElement | null = null;
+beforeEach(() => {
+  sheet = document.createElement("style");
+  sheet.textContent = STYLESHEET;
+  document.head.appendChild(sheet);
+});
+afterEach(() => { sheet?.remove(); sheet = null; });
+
+/** Shown: attached, under nothing hidden or inert, in no pane the stylesheet hides, and displayed. */
+function expectShown(element: HTMLElement | null): HTMLElement {
+  expect(element).not.toBeNull();
+  expect(modelledVisibility(element!)).toBe(true);
+  expect(element).toBeVisible();
+  return element!;
+}
+const status = () => screen.queryByTestId("toolbar-project-status");
+const progressStatus = () => screen.queryByTestId("toolbar-opening-status");
+const band = () => screen.queryByTestId("project-outcome-band");
+const bandLead = () => screen.queryByTestId("project-outcome-band-lead");
+const bandMessage = () => screen.queryByTestId("project-outcome-band-message");
+const noticeBand = () => screen.queryByTestId("project-notice-band");
+const noticeMessage = () => screen.queryByTestId("project-notice-band-message");
+const backupLine = () => screen.queryByTestId("backup-status");
+const RESULTS_REASON = () => document.getElementById("rail-reason-results");
+
+const REFUSAL = "STORED-RUN-NOT-REPLACED: Not saved. Project `project:invented` holds a stored run of this same model, and this save carries no result.";
+const WITHHELD = { code: "STORED-RESULT-TOO-LARGE", result_bytes: 70_000_000, analysis_run_bytes: 1_000, limit_bytes: 67_108_864 };
+
+type Page = "model" | "libraries";
+const PAGES: ReadonlyArray<[string, Page]> = [["on the Model stage", "model"], ["on the Libraries page", "libraries"]];
+
+async function onPage(page: Page) {
+  await g.render();
+  if (page === "libraries") {
+    fireEvent.click(screen.getByTestId("rail-page-libraries"));
+    await waitFor(() => expect(screen.getByTestId("workspace-dock")).toHaveAttribute("data-page", "libraries"));
+  }
+  // The Project page's strip, which holds the same sentence, is not shown on either page.
+  expect(modelledVisibility(screen.getByTestId("local-project-message"))).toBe(false);
+}
+
+/** The native host's save: refused by the store with `REFUSAL`, from the next call on. */
+function refuseSaves() {
+  g.overlayHost((command, _args, next) => {
+    if (command === "save_local_project") throw REFUSAL;
+    return next();
+  });
+}
+
+/** The browser store's open of `OTHER`, with its stored run withheld for size. AC-010's "an open that withholds its run",
+ * for the oversize run, is held here rather than by a picture (VER-010): a stored run over the 64 MiB limit needs a solve
+ * of a model large enough to give one, and the walkthrough's only such fixture (ui-foundation-10000) is never solved. The
+ * summary read refused and the restore refused are the launched walkthrough's pictures. */
+function openWithheld() {
+  const envelope = { ...storedEnvelope(OTHER), stored_result_withheld: WITHHELD } as unknown as LocalProjectEnvelope;
+  return vi.spyOn(projectService, "openStoredProject").mockResolvedValue({ envelope, native: null });
+}
+
+describe.each(PAGES)("the outcome of a project command, %s (DEL-07-11 REQ-011)", (_where, page) => {
+  it("progress and done: an open says it is opening, then \"Opened\"; neither opens the band", async () => {
+    await onPage(page);
+    const held = deferred<{ envelope: LocalProjectEnvelope; native: null } | null>();
+    vi.spyOn(projectService, "openStoredProject").mockReturnValue(held.promise as never);
+    act(() => { void h.session.project.handleOpenProject(OTHER.project.id, OTHER.project.name); });
+    await waitFor(() => expect(progressStatus()).not.toBeNull());
+    expect(expectShown(progressStatus())).toHaveTextContent(`Opening ${OTHER.project.name}…`);
+    expect(band()).toBeNull();
+    await act(async () => { held.resolve({ envelope: storedEnvelope(OTHER), native: null }); await held.promise; });
+    await waitFor(() => expect(status()).not.toBeNull());
+    expect(expectShown(status())).toHaveTextContent(/^Opened$/);
+    expect(progressStatus()).toBeNull();
+    expect(band()).toBeNull();
+  }, 30_000);
+
+  it("not done: a refused save says \"Not saved\" and opens the band; nothing of the earlier save's \"Saved.\" is left", async () => {
+    await onPage(page);
+    g.native(true);
+    g.menu("file.save-local");
+    // The earlier save: done, and its backup line is the one statement of it.
+    await waitFor(() => expect(backupLine()).not.toBeNull());
+    expect(expectShown(backupLine())).toHaveTextContent("Saved. Backups are off.");
+    expect(status()).toBeNull();
+    expect(band()).toBeNull();
+    refuseSaves();
+    g.menu("file.save-local");
+    await waitFor(() => expect(status()).not.toBeNull());
+    expect(expectShown(status())).toHaveTextContent(/^Not saved$/);
+    expect(backupLine()).toBeNull();
+    expect(screen.queryByText(/^Saved/)).toBeNull();
+    const shown = expectShown(band());
+    expect(shown.querySelector("[role=alert]")).not.toBeNull();
+    expect(expectShown(bandLead())).toHaveTextContent("Not saved");
+    expect(expectShown(bandMessage())).toHaveTextContent(`Save failed: ${REFUSAL}`);
+  }, 30_000);
+
+  it("cancelled: Cancel at the Replace prompt says \"Not saved: cancelled\", quietly, without the band", async () => {
+    await onPage(page);
+    g.native(true);
+    g.collideOnSave();
+    g.menu("file.save-local");
+    fireEvent.click(await screen.findByTestId("replace-project-cancel"));
+    await waitFor(() => expect(status()).not.toBeNull());
+    expect(expectShown(status())).toHaveTextContent(/^Not saved: cancelled$/);
+    expect(status()).not.toHaveAttribute("aria-live", "off");
+    expect(band()).toBeNull();
+    expect(g.projectMessage()).toMatch(/^Not saved: the stored project/);
+  }, 30_000);
+
+  // AC-010's "a save whose reply is not confirmed", held here rather than by a picture (VER-010): it needs a native reply
+  // whose hash disagrees with what was written, which the launched application cannot be made to give.
+  it("unconfirmed: a save whose reply is not verified says \"Save not confirmed\" and opens the band, with how to see", async () => {
+    await onPage(page);
+    g.native(true);
+    g.overlayHost((command, args, next) => {
+      if (command !== "save_local_project") return next();
+      const request = args.request as { model: PreviewModel; editor_intents: unknown[] };
+      return verifiedSaveReply(request.model, request.editor_intents, "Saved current project model snapshot without external file copies.")
+        .then((reply) => ({ ...reply, model_hash: { ...reply.model_hash!, value: `sha256:${"0".repeat(64)}` } }));
+    });
+    g.menu("file.save-local");
+    await waitFor(() => expect(status()).not.toBeNull());
+    expect(expectShown(status())).toHaveTextContent(/^Save not confirmed$/);
+    expect(expectShown(bandLead())).toHaveTextContent("Save not confirmed");
+    expect(expectShown(bandMessage())).toHaveTextContent(/^The save's reply could not be verified.*To see whether it does, open File > Open Local Project… and read when this project was last saved\.$/);
+  }, 30_000);
+
+  it("a notice: an open that withholds its run is \"Opened\" with the band's notice; the Results item reads \"Stored run not opened\"; a refusal then a press on it shows both", async () => {
+    await onPage(page);
+    openWithheld();
+    await act(async () => { await h.session.project.handleOpenProject(OTHER.project.id, OTHER.project.name); });
+    await waitFor(() => expect(status()).not.toBeNull());
+    expect(expectShown(status())).toHaveTextContent(/^Opened$/);
+    // A notice, in its own region: no statement, announced as a status, without the alert's first words.
+    expect(band()).toBeNull();
+    const shown = expectShown(noticeBand());
+    expect(shown).toHaveAccessibleName("Notice about the project");
+    expect(shown.querySelector("[role=status]")).not.toBeNull();
+    expect(shown.querySelector("[role=alert]")).toBeNull();
+    expect(expectShown(noticeMessage())).toHaveTextContent(/so its saved run was not opened/);
+    // The Results item, wherever the person is.
+    const results = expectShown(screen.getByTestId("rail-stage-results"));
+    expect(results).toHaveAttribute("aria-disabled", "true");
+    expect(results).toHaveAttribute("title", "Stored run not opened");
+    expect(RESULTS_REASON()).toHaveTextContent(/^Stored run not opened$/);
+    // Said at rest too, under the label, in the rail's caption (Agent 0).
+    const caption = expectShown(screen.queryByTestId("rail-caption-results"));
+    expect(caption).toHaveTextContent(/^Not opened$/);
+    expect(caption).toHaveAttribute("data-caption-kind", "stale");
+    // Closed by its own Close, then said again by pressing the item.
+    fireEvent.click(screen.getByTestId("project-notice-band-close"));
+    expect(noticeBand()).toBeNull();
+    fireEvent.click(results);
+    expect(expectShown(noticeMessage())).toHaveTextContent(/so its saved run was not opened/);
+    expect(expectShown(status())).toHaveTextContent(/^Opened$/);
+    // Reader B's finding 6 (Agent 0: neither replaces the other): a refused save's statement, then a press on the item.
+    // The save's start clears no notice that is still true; the press does not replace the refusal.
+    refuseSaves();
+    g.native(true);
+    g.menu("file.save-local");
+    await waitFor(() => expect(status()).toHaveTextContent(/^Not saved$/));
+    expect(expectShown(noticeMessage())).toHaveTextContent(/so its saved run was not opened/);
+    fireEvent.click(screen.getByTestId("rail-stage-results"));
+    expect(expectShown(bandLead())).toHaveTextContent("Not saved");
+    expect(expectShown(bandMessage())).toHaveTextContent(`Save failed: ${REFUSAL}`);
+    expect(expectShown(noticeMessage())).toHaveTextContent(/so its saved run was not opened/);
+    expect(expectShown(status())).toHaveTextContent(/^Not saved$/);
+    // Each Close closes its own.
+    fireEvent.click(screen.getByTestId("project-notice-band-close"));
+    expect(noticeBand()).toBeNull();
+    expect(expectShown(bandMessage())).toHaveTextContent(`Save failed: ${REFUSAL}`);
+    // The caption through solves, an edit and a run that replaces the stored one, which this mounted shell's host cannot
+    // run (it has no solver replay), is held in `withheldRunCaption.session.test.tsx`, over the session's rendered rail
+    // and band with the native job transport's replay, the operation applier and the store's save.
+  }, 30_000);
+});
+
+describe("the band (DEL-07-11 REQ-011)", () => {
+  it("a band that arrives while the Replace prompt is open is not shown over it, and is shown once it closes; the store's refusal after Replace is shown", async () => {
+    await g.render();
+    g.native(true);
+    const stored = { project_id: FIXTURE_ID, project_name: "Stored invented", storage_mode: "local_sqlite", created_at_unix: 1760000000, updated_at_unix: 1760086400, revision: "rev:stored", saved_state_count: 0 };
+    const gate = deferred<void>();
+    let saves = 0;
+    g.overlayHost(async (command, _args, next) => {
+      if (command === "find_local_project") return stored;
+      if (command === "save_local_project") {
+        saves += 1;
+        if (saves === 1) throw `PROJECT-ID-EXISTS: project \`${FIXTURE_ID}\` is already stored; replacing it needs the user's confirmation.`;
+        await gate.promise;
+        throw REFUSAL;
+      }
+      return next();
+    });
+    g.menu("file.save-local");
+    await screen.findByTestId("replace-project-prompt");
+    // A quit while the prompt is open is refused, and its band waits for the prompt.
+    g.closeRequest("quit");
+    await waitFor(() => expect(g.projectMessage()).toMatch(/^Not quit: a dialog is open/));
+    expect(band()).toBeNull();
+    fireEvent.click(screen.getByTestId("replace-project-replace"));
+    await waitFor(() => expect(screen.queryByTestId("replace-project-prompt")).toBeNull());
+    expect(expectShown(bandLead())).toHaveTextContent("Not quit");
+    expect(expectShown(bandMessage())).toHaveTextContent(/^Not quit: a dialog is open/);
+    await act(async () => { gate.resolve(); await gate.promise; });
+    await waitFor(() => expect(bandMessage()).toHaveTextContent(`Save failed: ${REFUSAL}`));
+    expect(expectShown(bandLead())).toHaveTextContent("Not saved");
+    expect(expectShown(status())).toHaveTextContent(/^Not saved$/);
+  }, 30_000);
+
+  it("Close closes it and returns focus to where it was; in the keyboard's order it follows the toolbar", async () => {
+    await g.render();
+    g.native(true);
+    refuseSaves();
+    // Focus is put on a toolbar control BEFORE the band mounts (reader C), then the refused save runs inside act: its
+    // band's render and effects are flushed, and the control still has focus, so the band never took it.
+    const before = screen.getByTestId("toggle-inspector");
+    act(() => before.focus());
+    expect(band()).toBeNull();
+    await act(async () => { await h.session.project.handleSaveProject(); });
+    expectShown(band());
+    expect(document.activeElement).toBe(before);
+    // In document order (the keyboard's, no positive tabindex) Close comes after every toolbar control and before the
+    // workspace; this publication has no details, so Close is the band's one control.
+    const close = screen.getByTestId("project-outcome-band-close");
+    expect(close).toHaveAccessibleName("Close message");
+    expect(close.tabIndex).toBe(0);
+    expect(before.compareDocumentPosition(close) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(band()!.querySelectorAll("button, summary, [tabindex]")).toHaveLength(1);
+    act(() => close.focus());
+    fireEvent.click(close);
+    expect(band()).toBeNull();
+    expect(document.activeElement).toBe(before);
+    // Closed, it stays closed: the status still says the outcome.
+    expect(expectShown(status())).toHaveTextContent(/^Not saved$/);
+  }, 30_000);
+
+  // AC-010's "each full statement stays until closed or until the next project command": its "never on a timer" half is
+  // held here (ten minutes on fake timers), as a ten-minute wait is not a walkthrough step; staying, Close and the next
+  // command are the walkthrough's pictures.
+  it("the next project command closes it, never a timer", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      await g.render();
+      g.native(true);
+      refuseSaves();
+      g.menu("file.save-local");
+      await waitFor(() => expect(band()).not.toBeNull());
+      await act(async () => { vi.advanceTimersByTime(10 * 60_000); });
+      expectShown(band());
+      // The next Save Local Project, held at the store: the band is gone from its start, which says it is in progress.
+      const gate = deferred<void>();
+      g.overlayHost(async (command, _args, next) => {
+        if (command !== "save_local_project") return next();
+        await gate.promise;
+        throw REFUSAL;
+      });
+      g.menu("file.save-local");
+      await waitFor(() => expect(band()).toBeNull());
+      expect(expectShown(progressStatus())).toHaveTextContent(`Saving ${h.session.model.model!.project.name}…`);
+      expect(status()).toBeNull();
+      // Its own outcome opens the band again.
+      await act(async () => { gate.resolve(); await gate.promise; });
+      await waitFor(() => expect(band()).not.toBeNull());
+    } finally {
+      vi.useRealTimers();
+    }
+  }, 30_000);
+
+  // The close at a command's start is the only means for the commands that publish no progress (Open Model Document,
+  // Import MBF, a listing, a quit or a close that does not save first): Open Model Document, held at its chooser before it
+  // publishes anything, closes the band by its start alone.
+  it("the next project command closes it even when it says nothing yet: Open Model Document held at its chooser", async () => {
+    await g.render();
+    g.native(true);
+    refuseSaves();
+    g.menu("file.save-local");
+    await waitFor(() => expect(band()).not.toBeNull());
+    const seen = h.session.project.projectStatus.seq;
+    h.host.pendingDocument = deferred();
+    g.menu("file.open-model");
+    await waitFor(() => expect(band()).toBeNull());
+    // Nothing was published, and only the start closed the band. Agent 0's first rule (round two): the status shows the
+    // progress or the outcome of the latest command that began, and of no other, so nothing of the refused save stands
+    // beside the name while the chooser is open (this replaces the earlier expectation that "Not saved" stood).
+    expect(h.session.project.projectStatus.seq).toBe(seen);
+    expect(status()).toBeNull();
+    expect(screen.queryByText(/^Not saved$/)).toBeNull();
+    await act(async () => { h.host.pendingDocument!.resolve({ outcome: "cancelled" }); });
+    await waitFor(() => expect(expectShown(status())).toHaveTextContent(/^Not opened: cancelled$/));
+  }, 30_000);
+
+  it("at a window 1024 wide it is in the page's flow, under the toolbar and above the workspace, and wraps", async () => {
+    await g.render();
+    Object.defineProperty(window, "innerWidth", { configurable: true, value: 1024 });
+    act(() => { window.dispatchEvent(new Event("resize")); });
+    g.native(true);
+    refuseSaves();
+    g.menu("file.save-local");
+    await waitFor(() => expect(band()).not.toBeNull());
+    const shown = expectShown(band());
+    const toolbar = screen.getByTestId("workspace-toolbar");
+    const body = document.querySelector(".shell-body")!;
+    // Directly after the toolbar in the shell's column, before the workspace; never inside it (the inspector, the
+    // view controls).
+    expect(toolbar.nextElementSibling).toBe(shown);
+    expect(shown.compareDocumentPosition(body) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(body.contains(shown)).toBe(false);
+    expect(toolbar.contains(shown)).toBe(false);
+    const style = getComputedStyle(shown);
+    // Not taken out of the flow: no rule places it (jsdom computes only declared values; the default is static).
+    expect(["", "static", "relative"]).toContain(style.position);
+    expect(style.display).toBe("flex");
+    expect(style.flexWrap).toBe("wrap");
+  }, 30_000);
+});
+
+// Agent 0: a save and a creation say they are in progress, in the open's form, and nothing earlier stands beside the
+// progress words while they do (no "Opened", no "Saved", no backup line). Their outcome then replaces them.
+describe("a command in progress says so, alone (DEL-07-11 REQ-011)", () => {
+  /** The status beside the project's name is the progress words and nothing else of an earlier outcome. */
+  function expectProgressAlone(words: string) {
+    expect(expectShown(progressStatus())).toHaveTextContent(new RegExp(`^${words.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`));
+    expect(status()).toBeNull();
+    expect(backupLine()).toBeNull();
+    expect(band()).toBeNull();
+  }
+
+  it("Save Local Project: \"Saving <name>…\" alone while the store writes, after an earlier save's \"Saved. Backups are off.\"; then \"Saved\"", async () => {
+    await g.render();
+    g.native(true);
+    g.menu("file.save-local");
+    await waitFor(() => expect(backupLine()).not.toBeNull());
+    h.host.pendingSave = deferred();
+    g.menu("file.save-local");
+    const name = h.session.model.model!.project.name;
+    await waitFor(() => expect(progressStatus()).not.toBeNull());
+    await waitFor(() => expectProgressAlone(`Saving ${name}…`));
+    await act(async () => { h.host.pendingSave!.resolve(undefined); });
+    await waitFor(() => expect(backupLine()).toHaveTextContent("Saved. Backups are off."));
+    expect(progressStatus()).toBeNull();
+  }, 30_000);
+
+  it("Save as New Local Project: \"Saving <name>…\" alone while the store writes", async () => {
+    await g.render();
+    const held = deferred<LocalProjectEnvelope>();
+    const create = vi.spyOn(projectService, "createLocalProject").mockReturnValue(held.promise);
+    g.menu("file.new-local");
+    await waitFor(() => expect(create).toHaveBeenCalled());
+    await waitFor(() => expectProgressAlone(`Saving ${h.session.model.model!.project.name}…`));
+    const [model, intents] = create.mock.calls[0] as unknown as [PreviewModel, unknown[]];
+    await act(async () => { held.resolve(await verifiedSaveReply(model, intents, "Created local browser-preview project snapshot without external file copies.")); });
+    await waitFor(() => expect(expectShown(status())).toHaveTextContent(/^Saved$/));
+  }, 30_000);
+
+  it("New Blank: \"Creating <name>…\" alone while the store writes; then \"Created\"", async () => {
+    await g.render();
+    const held = deferred<LocalProjectEnvelope>();
+    const create = vi.spyOn(projectService, "createLocalProject").mockReturnValue(held.promise);
+    act(() => { void h.session.project.handleCreateBlankProject(); });
+    await waitFor(() => expect(create).toHaveBeenCalled());
+    const [model] = create.mock.calls[0] as unknown as [PreviewModel];
+    await waitFor(() => expectProgressAlone(`Creating ${model.project.name}…`));
+    await act(async () => { held.resolve(await verifiedSaveReply(model, [], "Created local SQLite project snapshot without external file copies.")); });
+    await waitFor(() => expect(expectShown(status())).toHaveTextContent(/^Created$/));
+  }, 30_000);
+
+  it("Save Model Document: \"Saving <name>…\" alone while the file is chosen and written", async () => {
+    await g.render();
+    const held = deferred<Awaited<ReturnType<typeof modelDocumentSave.saveModelDocumentFile>>>();
+    const save = vi.spyOn(modelDocumentSave, "saveModelDocumentFile").mockReturnValue(held.promise);
+    g.menu("file.save-model-document");
+    fireEvent.click(await screen.findByTestId("model-document-save-intent"));
+    fireEvent.click(screen.getByTestId("model-document-save-confirm"));
+    await waitFor(() => expect(save).toHaveBeenCalled());
+    await waitFor(() => expectProgressAlone(`Saving ${h.session.model.model!.project.name}…`));
+    await act(async () => { held.resolve({ outcome: "cancelled" }); });
+    await waitFor(() => expect(expectShown(status())).toHaveTextContent(/^Not saved: cancelled$/));
+  }, 30_000);
+
+  it("the recovery export: \"Saving <the stored document>…\" alone while it is written", async () => {
+    await g.render();
+    g.native(true);
+    vi.spyOn(projectService, "openStoredProject").mockRejectedValue(new projectService.StoredProjectUnitsRefusal("Model document refused: MODEL-FILE-SHAPE at project.units.", OTHER.project.id));
+    const held = deferred<Awaited<ReturnType<typeof storedDocumentExport.saveStoredModelDocumentFile>>>();
+    const save = vi.spyOn(storedDocumentExport, "saveStoredModelDocumentFile").mockReturnValue(held.promise);
+    act(() => { void h.session.project.handleOpenProject(OTHER.project.id, OTHER.project.name); });
+    fireEvent.click(await screen.findByTestId("model-document-save-intent"));
+    fireEvent.click(screen.getByTestId("model-document-save-confirm"));
+    await waitFor(() => expect(save).toHaveBeenCalled());
+    await waitFor(() => expectProgressAlone(`Saving ${storedDocumentExport.storedProjectDescription(OTHER.project.id)}…`));
+    await act(async () => { held.resolve({ outcome: "cancelled" }); });
+    await waitFor(() => expect(expectShown(status())).toHaveTextContent(/^Not saved: cancelled$/));
+  }, 30_000);
+
+  it("Save Handoff: its save-first in its own words, then \"Saving <name>…\" alone while the package is written", async () => {
+    await g.render();
+    g.native(true);
+    h.host.pendingSave = deferred();
+    const held = deferred<Awaited<ReturnType<typeof handoffPackageSave.saveHandoffPackage>>>();
+    const pack = vi.spyOn(handoffPackageSave, "saveHandoffPackage").mockReturnValue(held.promise);
+    vi.spyOn(historyService, "saveModelState").mockImplementation((async () => ({ outcome: "saved", state: { state_id: "state:invented", state_name: "Invented basis", project_id: h.session.model.model!.project.id } })) as never);
+    g.menu("file.save-handoff");
+    const dialog = await screen.findByTestId("handoff-save-dialog");
+    const stateName = dialog.querySelector<HTMLInputElement>("[data-testid=handoff-save-state-name]");
+    if (stateName) {
+      fireEvent.change(stateName, { target: { value: "Invented basis" } });
+      fireEvent.click(screen.getByTestId("handoff-save-state-confirm"));
+    }
+    fireEvent.click(screen.getByTestId("handoff-save-intent"));
+    fireEvent.click(screen.getByTestId("handoff-save-confirm"));
+    await waitFor(() => expect(progressStatus()).not.toBeNull());
+    await waitFor(() => expectProgressAlone("A handoff basis state needs its project's stored copy: saving the local project first."));
+    await act(async () => { h.host.pendingSave!.resolve(undefined); });
+    await waitFor(() => expect(pack).toHaveBeenCalled());
+    await waitFor(() => expectProgressAlone(`Saving ${h.session.model.model!.project.name}…`));
+    await act(async () => { held.resolve({ outcome: "cancelled" }); });
+    await waitFor(() => expect(expectShown(status())).toHaveTextContent(/^Not saved: cancelled$/));
+  }, 30_000);
+});

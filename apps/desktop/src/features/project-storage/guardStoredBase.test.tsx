@@ -183,9 +183,15 @@ export function ownReplySites(file: string, text: string): OwnSite[] {
         // Reader I's finding 4: the places the scan did not read, each its own kind.
         if (callee === "superseded" && name === "createBlankProjectFrom") found.push({ site: at(node), kind: "New Blank's superseded words", reads: reads(node, "") });
         if (["setProjectSummary", "setProposal", "setSelectedReviewTarget", "setProjectEnvelopeHash", "setModelDocumentVersion", "setHistoricalRun"].includes(callee)) found.push({ site: at(node), kind: "the saved state taken up", reads: reads(node, "") });
-        if (callee === "setProjectOperation" && /^"(save|create|create_blank)"$/.test(args)) found.push({ site: at(node), kind: "the success operation", reads: reads(node, "") });
+        // DEL-07-11 REQ-011: the operation is published with the words in one call, which takes the command's ownership of
+        // the status first: `publish(owner, operation, …)`, Save Local Project's `say(operation, …)` (the same call, which
+        // also records the kind said for a stage that ran it first), `settleLate(owner, seen, operation, …)`.
+        const operationAt: Record<string, number> = { publish: 1, say: 0, settleLate: 2 };
+        const publishes = callee in operationAt;
+        const operation = publishes ? node.arguments[operationAt[callee]]?.getText() ?? "" : "";
+        if (/^"(save|create|create_blank)"$/.test(operation)) found.push({ site: at(node), kind: "the success operation", reads: reads(node, "") });
         if (callee === "autosave.afterProjectSaved") found.push({ site: at(node), kind: "the autosave's after-save", reads: reads(node, "") });
-        if ((callee === "setProjectMessage" || callee === "settleLateProjectMessage") && /summary\.message|createdSummary\.message/.test(args)) found.push({ site: at(node), kind: "the words", reads: reads(node, "") });
+        if (publishes && /summary\.message|createdSummary\.message/.test(args)) found.push({ site: at(node), kind: "the words", reads: reads(node, "") });
       }
       if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.EqualsToken && node.left.getText() === "projectSaveLanded.current" && ts.isObjectLiteralExpression(node.right)) {
         const verified = node.right.properties.find((property) => ts.isPropertyAssignment(property) && property.name.getText() === "verified") as ts.PropertyAssignment | undefined;
@@ -294,7 +300,8 @@ describe("the stored base, part 1: where it is written and what a write names", 
   });
 
   it("Save Handoff takes its operation in the turn its prerequisite save lands: no other operation moves the base before its state", () => {
-    const start = session.indexOf("const landed = await saveLocalProjectFirst();");
+    // (DEL-07-11 REQ-011: the save-first continues the handoff's command, `status`; the anchor follows the call.)
+    const start = session.indexOf("const landed = await saveLocalProjectFirst(true, status);");
     const body = session.slice(start, session.indexOf("const libraries = await resolveLibraryDispositions(saveModel);", start));
     const acquire = body.indexOf('const owner = acquireProjectOperation("export");');
     expect(acquire).toBeGreaterThan(0);

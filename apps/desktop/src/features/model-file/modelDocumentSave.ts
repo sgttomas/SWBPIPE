@@ -43,6 +43,7 @@ import {
 } from "../redaction-controls/redactionExportControls";
 import { modelDocumentShapeDiagnostics, modelDocumentSlotValidation, type ModelFileDiagnostic } from "./modelDocumentShape";
 import { listedItems } from "./diagnosticList";
+import { cancelled, done, notDone, type ProjectOutcome } from "../workspace/projectOutcome";
 
 export const MODEL_DOCUMENT_SAVE_ROUTE_ID = "DOTH-MODEL-DOC-007";
 export const MODEL_DOCUMENT_SAVE_INTENT_LABEL =
@@ -523,13 +524,18 @@ export function modelDocumentSaveRefusalMessage(diagnostics: ReadonlyArray<Model
   return `Save model document refused: ${listedItems(diagnostics, 8, true)}`;
 }
 
-/** The status line for a native outcome. */
-export function modelDocumentSaveMessage(outcome: ModelDocumentSaveOutcome): string {
-  if (outcome.outcome === "cancelled") return "Save model document cancelled; nothing was written.";
-  if (outcome.outcome === "refused") return modelDocumentSaveRefusalMessage(outcome.diagnostics);
-  const durability = outcome.durability === "durable" ? "" : " The file was saved, but its directory sync did not complete; its durability is uncertain.";
+/** The person's Cancel of the Save Model Document… dialog: the chooser's cancelled sentence. */
+export const MODEL_DOCUMENT_SAVE_CANCELLED = "Save model document cancelled; nothing was written.";
+
+/** The status line for a native outcome, with its kind (DEL-07-11 REQ-011): saved is done (raising a notice when its
+ * durability is uncertain), refused is not done, cancelled is cancelled. */
+export function modelDocumentSaveMessage(outcome: ModelDocumentSaveOutcome): ProjectOutcome {
+  if (outcome.outcome === "cancelled") return cancelled(MODEL_DOCUMENT_SAVE_CANCELLED);
+  if (outcome.outcome === "refused") return notDone(modelDocumentSaveRefusalMessage(outcome.diagnostics));
+  const uncertain = outcome.durability !== "durable";
+  const durability = uncertain ? " The file was saved, but its directory sync did not complete; its durability is uncertain." : "";
   const warnings = outcome.warnings.length > 0 ? ` Warnings: ${listedItems(outcome.warnings, 4, false)}.` : "";
-  return `Saved model document ${outcome.file_name} (${outcome.byte_count} bytes; model hash ${outcome.model_hash}).${durability}${warnings}`;
+  return done(`Saved model document ${outcome.file_name} (${outcome.byte_count} bytes; model hash ${outcome.model_hash}).${durability}${warnings}`, uncertain);
 }
 
 /** The status line for a failed save (an invoke error, a memory-pool refusal). */

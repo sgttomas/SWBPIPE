@@ -143,7 +143,7 @@ describe("words, part 5: after a save in place whose reply names another model o
       answer: async (_args, next) => { const reply = await next() as { summary: Record<string, unknown> }; return { ...reply, summary: { ...reply.summary, project_id: "project:another" } }; } }
   ];
   const CONTINUATIONS = ENTRIES.filter((entry) => ["Quit", "window close", "Open Most Recent Local Project", "New Blank Project"].includes(entry.name));
-  const saveSays = (reason: string) => `The save's reply could not be verified: ${reason}. The store may hold this write; the next save asks before anything is replaced.`;
+  const saveSays = (reason: string) => `The save's reply could not be verified: ${reason}. The store may hold this write; the next save asks before anything is replaced. To see whether it does, open File > Open Local Project… and read when this project was last saved.`;
   const cases = WRONG.flatMap((wrong) => CONTINUATIONS.map((entry) => ({ wrong, entry, label: `${wrong.name} × ${entry.name}` })));
   it.each(cases)("Save, then continue: $label", async ({ wrong, entry }) => {
     await g.render();
@@ -158,7 +158,7 @@ describe("words, part 5: after a save in place whose reply names another model o
     await g.settle(60);
     expect(h.session.model.model!.project.id).toBe(FIXTURE_ID);
     expect(screen.queryByTestId("project-units-dialog")).toBeNull();
-    expect(entry.message()).toBe(`${entry.refused}: the save could not be confirmed, because its reply could not be verified; the store may hold this write, and the next save asks before anything is replaced. Nothing was closed or replaced, and the working model and 1 queued change were kept.`);
+    expect(entry.message()).toBe(`${entry.refused}: the save could not be confirmed, because its reply could not be verified; the store may hold this write, and the next save asks before anything is replaced. Nothing was closed or replaced, and the working model and 1 queued change were kept. To see whether it does, open File > Open Local Project… and read when this project was last saved.`);
     expect(entry.message()).not.toMatch(/not saved|Save failed/);
   }, 30_000);
 

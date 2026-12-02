@@ -30,6 +30,7 @@ import {
 import { AgentStrip } from "./features/workspace/shell/AgentStrip";
 import { ShellStatusBar } from "./features/workspace/shell/ShellStatusBar";
 import { ShellToolbar } from "./features/workspace/shell/ShellToolbar";
+import { ProjectOutcomeBand } from "./features/workspace/shell/ProjectOutcomeBand";
 import { StageRail } from "./features/workspace/shell/StageRail";
 import { StageTabStrip } from "./features/workspace/shell/StageTabStrip";
 import {
@@ -453,6 +454,8 @@ function AppSession() {
   // The solve proof left the status bar (specification §5.5: no hashes, no proofs there).
   // It is read on the Results stage's Evidence tab, in the same words as before.
   const visibleSolveProof = solveProofStatus(model, modelHash, result, solveJob, solveProof);
+  // A prompt or dialog holds the window: the workspace is inert, and a project outcome's band waits for it to close.
+  const promptOpen = replaceProjectPrompt !== null || blankProjectUnitsRequest !== null || unsavedChangesPrompt !== null || quitWhileBusyPrompt !== null || modelDocumentSaveRequest !== null || handoffSaveRequest !== null || userReleaseRequest !== null || mbfExportRequest !== null || mbfImportRequest !== null || autosave.recoveryPrompt !== null;
 
   return (
     <WorkspaceSessionProvider session={session}>
@@ -465,7 +468,7 @@ function AppSession() {
       data-theme-preference={uiPreferences.theme}
       data-testid="desktop-preview-shell"
       // The replace prompt, the unsaved-changes prompt, the units dialog and the model-document save dialog are modal: the workspace takes no focus or input meanwhile.
-      inert={replaceProjectPrompt !== null || blankProjectUnitsRequest !== null || unsavedChangesPrompt !== null || quitWhileBusyPrompt !== null || modelDocumentSaveRequest !== null || handoffSaveRequest !== null || userReleaseRequest !== null || mbfExportRequest !== null || mbfImportRequest !== null || autosave.recoveryPrompt !== null}
+      inert={promptOpen}
       ref={workspaceShellRef}
       onFocusCapture={rememberShellFocus}
       onPointerDownCapture={rememberShellFocus}
@@ -488,7 +491,7 @@ function AppSession() {
           stage={shell.stage}
           stageViewMemory={stageViewMemory}
           pageOpen={shell.page !== null}
-          run={runPresenceFromCells({ result, historicalRun, solveJob, hasQualifiedCurrentResult: currentSolvedResult !== null, numericalHealthHold })}
+          run={runPresenceFromCells({ result, historicalRun, solveJob, hasQualifiedCurrentResult: currentSolvedResult !== null, numericalHealthHold, storedRunNotOpened })}
           theme={uiPreferences.theme}
           density={uiPreferences.density}
           keyResultsOpen={keyResults.open}
@@ -505,13 +508,14 @@ function AppSession() {
               stage: shell.stage,
               pageOpen: shell.page !== null,
               stageViewMemory,
-              run: runPresenceFromCells({ result, historicalRun, solveJob, hasQualifiedCurrentResult: currentSolvedResult !== null, numericalHealthHold }),
+              run: runPresenceFromCells({ result, historicalRun, solveJob, hasQualifiedCurrentResult: currentSolvedResult !== null, numericalHealthHold, storedRunNotOpened }),
               theme: uiPreferences.theme,
               density: uiPreferences.density,
               onCommand: runMenuCommand
             })}
           />
       </ShellToolbar>
+      <ProjectOutcomeBand promptOpen={promptOpen} />
       <ReportOutputStatus outcomes={reportOutput.outcomes} entries={reportOutput.entries} currentSequence={reportOutput.sequence}
         currentProjectId={model?.project.id ?? null} />
 
