@@ -6,7 +6,8 @@
 // form is read whole, so that a doubled or a missing antecedent fails. All data are invented.
 import { describe, expect, it } from "vitest";
 import { guardRefusalOutcome, NO_UNAPPLIED_WORK, type SaveWritten } from "./unsavedChangesGuard";
-import { copyUnconfirmed, notAllConfirmed, ownRefusal, projectUnconfirmed, type GuardedCommand } from "../workspace/outcomeWords";
+import { SAVE_AGAIN, copyUnconfirmed, notAllConfirmed, ownRefusal, projectUnconfirmed, type GuardedCommand } from "../workspace/outcomeWords";
+import { projectStatusWords, type ProjectOperation } from "../workspace/projectOutcome";
 
 const KEPT = { edited: true, unapplied: NO_UNAPPLIED_WORK };
 // The save's details, as `saveContinuation` gives them (workspaceSession.ts).
@@ -27,6 +28,11 @@ const COMMANDS: readonly (readonly [string, string, GuardedCommand])[] = [
   ["Close", "Window not closed", "close"]
 ];
 const COPY = { name: "Invented", id: "project:invented:copy-1" };
+/** The operation each guarded command's refusal is published under (workspaceSession.ts, `sayRefusal`). */
+const REFUSAL_OPERATION: Record<GuardedCommand, ProjectOperation | null> = {
+  "open-project": "open_kept_edits", "open-document": "open_model_kept_edits", "open-autosave": "open_model_kept_edits",
+  import: "import_mbf_kept_edits", "new-blank": "create_blank_kept_edits", quit: "quit_kept_edits", close: "close_kept_edits", handoff: null
+};
 
 describe.each(COMMANDS)("%s's save-first not confirmed, read whole", (_command, refused, command) => {
   const said = (written: SaveWritten | undefined, detail?: string) =>
@@ -70,6 +76,9 @@ describe.each(COMMANDS)("%s's save-first not confirmed, read whole", (_command, 
     });
     const notAll = said(undefined);
     expect(words(notAll)).toEqual(notAllConfirmed(command, notAll.message));
+    // B17 (Agent 0): led "Save not confirmed", never the command's own refusal, and it ends on what a person can do.
+    expect(projectStatusWords({ operation: REFUSAL_OPERATION[command]!, outcome: notAll } as never)).toBe("Save not confirmed");
+    expect(words(notAll)?.line.endsWith(` ${SAVE_AGAIN}`)).toBe(true);
     expect(notAll).toMatchObject({
       kind: "unconfirmed",
       message: `${refused}: the save's reply did not confirm everything it was to keep, so ${WHAT}`

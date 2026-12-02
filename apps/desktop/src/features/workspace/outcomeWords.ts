@@ -178,7 +178,11 @@ export const failureCode = (failure: string | null | undefined) => (isRawBodyRef
 /** Agent 0's middle for a window that can no longer write: once, here, because the next piece's notice reuses it. Undo,
  * Redo and an open of a model document still change the model in the page (the in-page check), so it says that nothing
  * can be written or applied, and that what is unsaved goes with a reload. */
-export const WINDOW_CANNOT_WRITE = "This window can no longer write to disk or apply a change to the model. Anything still unsaved in it will be lost when it is reloaded.";
+const CANNOT_WRITE = "can no longer write to disk or apply a change to the model";
+const UNSAVED_LOST = "Anything still unsaved in it will be lost when it is reloaded.";
+export const WINDOW_CANNOT_WRITE = join(`This window ${CANNOT_WRITE}.`, UNSAVED_LOST);
+/** A copy or a New Blank that the window did not take up (Agent 0's ruling (b)): the stay and the middle in one sentence. */
+const STAYED_CANNOT_WRITE = join(`This window stayed on your model and ${CANNOT_WRITE}.`, UNSAVED_LOST);
 const STAYED = "This window stayed on your model.";
 const RELOAD_THEN_OPEN = "Reload the window or restart SWBPIPE, then open the project: File > Open Local Project… shows when it was last saved.";
 const reloadThenLookFor = (name: string) => `Reload the window or restart SWBPIPE, then look for "${name}" in File > Open Local Project….`;
@@ -202,7 +206,7 @@ export function copyUnconfirmed(name: string, service: string, didNot: GuardedCo
   const head = `${UNCONFIRMED}, so the copy "${name}" may or may not have been saved.`;
   if (code === RAW_BODY_REQUIRED) {
     const check = reloadThenLookFor(name);
-    return said(join(head, didNot ? DID_NOT[didNot] : STAYED, WINDOW_CANNOT_WRITE, check), code, [service, RAW_BODY_AUTOSAVE], { head, check: join(WINDOW_CANNOT_WRITE, check) });
+    return said(join(head, didNot ? DID_NOT[didNot] : null, didNot ? WINDOW_CANNOT_WRITE : STAYED_CANNOT_WRITE, check), code, [service, RAW_BODY_AUTOSAVE], { head, check: join(WINDOW_CANNOT_WRITE, check) });
   }
   const check = checkFor(name);
   return said(join(head, didNot ? DID_NOT[didNot] : STAYED, check), null, [service], { head, check });
@@ -211,7 +215,7 @@ export function copyUnconfirmed(name: string, service: string, didNot: GuardedCo
 /** B32: a New Blank whose create was not confirmed (the raw-body form, Agent 0's, composed by the author). */
 export function blankUnconfirmed(name: string, code: string | null, service: string): Said {
   if (code === RAW_BODY_REQUIRED) {
-    return said(join(`${UNCONFIRMED}, so the new project "${name}" may or may not have been stored.`, STAYED, WINDOW_CANNOT_WRITE, reloadThenLookFor(name)), code, [service]);
+    return said(join(`${UNCONFIRMED}, so the new project "${name}" may or may not have been stored.`, STAYED_CANNOT_WRITE, reloadThenLookFor(name)), code, [service]);
   }
   return said(join(`${UNCONFIRMED}, so the new project "${name}" may or may not have been stored.`, STAYED, checkFor(name)), code, [service]);
 }
@@ -222,9 +226,11 @@ export function withDidNot(write: Said, didNot: GuardedCommand): Said {
   return said(join(write.unconfirmed.head, DID_NOT[didNot], write.unconfirmed.check), write.code, write.details, write.unconfirmed);
 }
 
-/** B17 and its command forms (Agent 0): the write is this write's own, and its reply did not confirm all it carried. */
+/** B17 and its command forms (Agent 0): the write is this write's own, and its reply did not confirm all it carried. Only a
+ * new save, which writes and confirms again, clears it; the sentence promises nothing about its result. */
+export const SAVE_AGAIN = "Save again to try once more.";
 export function notAllConfirmed(didNot: GuardedCommand, service: string): Said {
-  return said(join("the project was written, but the save did not confirm everything it was to keep", DID_NOT[didNot]), null, [service]);
+  return said(join("the project was written, but the save did not confirm everything it was to keep", DID_NOT[didNot], SAVE_AGAIN), null, [service]);
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
