@@ -100,6 +100,14 @@ It serves SOW-055 under OBJ-006 and OBJ-007 (`execution/_Decomposition/SOFTWARE_
 - **AX-002** — A run that cannot proceed says why and what to change. Better is a refusal with its exact code, the quantity and the limit, never a spinner that ends silently or a result cut short.
 - **AX-003** — One result, one copy, one reading. Better is every surface reading the held result through the same queries, measured by native and reference readings being equal on every committed case and by fewer consumers that take a whole copy, never a copy in the display that can drift from the held result.
 
+### What follows v1.0
+
+**A window that can no longer write.** Every model-sized command goes through `nativeIngress.ts`, which sends the raw body that DEL-04-07 prices before a parse. Tauri 2.11.1's IPC script (`ipc-protocol.js`) behaves as follows the first time a custom-protocol request, or the reading of its reply, fails. It switches the page to postMessage for the rest of the page's life and sends that call again there. postMessage cannot carry a raw body, so the native admission refuses that call and every later ingress call `INGRESS-RAW-BODY-REQUIRED`. The first call may already have been carried out.
+
+- *For v1.0 (Agent 0's decision; the owner may reverse it): telling.* The first such refusal from any command sets one page-wide state in `nativeIngress.ts`. The band then says at once that the window can no longer write (DEL-07-11 REQ-011). After a lost reply the window must be reloaded, and anything still unsaved in it is lost then. Because edits are refused as well, that is at most what a crash loses (DEL-02-05 REQ-032).
+- *Not taken now: the desktop's own send for these commands, which would never fall back and could be tried again.* Agent 0's reason: it "replaces the script that carries every call the page makes, not only saves"; `invoke_system` "substitutes only the invoke key, so we would vendor two of the framework's scripts and hard-code its internal channel command, and a fault in our copy, or a framework security fix missed behind a version pin, reaches every command. That is a larger risk than a fault nobody has seen, ahead of the scoring gate."
+- *What reopens it:* whichever comes first of the fault seen once in a launched app in use, or v1.0's release. The scripted-run build's instrument (DEL-07-11 REQ-010) only produces the fault on purpose, so the fault it produces does not reopen this.
+
 ## Output and Evaluation Matrix
 
 | Output | Objective refs | Requirement/claim refs | Acceptance refs | Verification refs | Evidence expectation |
