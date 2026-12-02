@@ -175,8 +175,11 @@ export const RAW_BODY_REQUIRED = "INGRESS-RAW-BODY-REQUIRED";
 export const isRawBodyRefusal = (failure: string | null | undefined) => Boolean(failure && failure.includes(RAW_BODY_REQUIRED));
 /** A failure's code for the code element: the raw-body refusal wherever it is named, else a leading code. */
 export const failureCode = (failure: string | null | undefined) => (isRawBodyRefusal(failure) ? RAW_BODY_REQUIRED : codeOf(plain(failure ?? "")).code);
-const NO_WRITE = "This window can no longer write to disk: anything you enter in it from now on will be lost.";
-const NO_WRITE_STAYED = "This window stayed on your model and can no longer write to disk: anything you enter in it from now on will be lost.";
+/** Agent 0's middle for a window that can no longer write: once, here, because the next piece's notice reuses it. Undo,
+ * Redo and an open of a model document still change the model in the page (the in-page check), so it says that nothing
+ * can be written or applied, and that what is unsaved goes with a reload. */
+export const WINDOW_CANNOT_WRITE = "This window can no longer write to disk or apply a change to the model. Anything still unsaved in it will be lost when it is reloaded.";
+const STAYED = "This window stayed on your model.";
 const RELOAD_THEN_OPEN = "Reload the window or restart SWBPIPE, then open the project: File > Open Local Project… shows when it was last saved.";
 const reloadThenLookFor = (name: string) => `Reload the window or restart SWBPIPE, then look for "${name}" in File > Open Local Project….`;
 /** Behind Details with the raw-body forms: when the next open offers an autosave written before this (PROPOSED; the
@@ -188,7 +191,7 @@ export const RAW_BODY_AUTOSAVE = "When the project is opened, an autosave writte
 export function projectUnconfirmed(code: string | null, service: string, didNot: GuardedCommand | null = null): Said {
   const head = `${UNCONFIRMED}, so the project may or may not have been written.`;
   if (code === RAW_BODY_REQUIRED) {
-    const check = join(NO_WRITE, RELOAD_THEN_OPEN);
+    const check = join(WINDOW_CANNOT_WRITE, RELOAD_THEN_OPEN);
     return said(join(head, didNot && DID_NOT[didNot], check), code, [service, RAW_BODY_AUTOSAVE], { head, check });
   }
   return said(join(head, didNot && DID_NOT[didNot], CHECK_PROJECT), code, [service], { head, check: CHECK_PROJECT });
@@ -199,18 +202,18 @@ export function copyUnconfirmed(name: string, service: string, didNot: GuardedCo
   const head = `${UNCONFIRMED}, so the copy "${name}" may or may not have been saved.`;
   if (code === RAW_BODY_REQUIRED) {
     const check = reloadThenLookFor(name);
-    return said(join(head, didNot ? DID_NOT[didNot] : NO_WRITE_STAYED, didNot ? NO_WRITE : null, check), code, [service, RAW_BODY_AUTOSAVE], { head, check: join(NO_WRITE, check) });
+    return said(join(head, didNot ? DID_NOT[didNot] : STAYED, WINDOW_CANNOT_WRITE, check), code, [service, RAW_BODY_AUTOSAVE], { head, check: join(WINDOW_CANNOT_WRITE, check) });
   }
   const check = checkFor(name);
-  return said(join(head, didNot ? DID_NOT[didNot] : "This window stayed on your model.", check), null, [service], { head, check });
+  return said(join(head, didNot ? DID_NOT[didNot] : STAYED, check), null, [service], { head, check });
 }
 
 /** B32: a New Blank whose create was not confirmed (the raw-body form, Agent 0's, composed by the author). */
 export function blankUnconfirmed(name: string, code: string | null, service: string): Said {
   if (code === RAW_BODY_REQUIRED) {
-    return said(join(`${UNCONFIRMED}, so the new project "${name}" may or may not have been stored.`, NO_WRITE_STAYED, reloadThenLookFor(name)), code, [service]);
+    return said(join(`${UNCONFIRMED}, so the new project "${name}" may or may not have been stored.`, STAYED, WINDOW_CANNOT_WRITE, reloadThenLookFor(name)), code, [service]);
   }
-  return said(join(`${UNCONFIRMED}, so the new project "${name}" may or may not have been stored.`, "This window stayed on your model.", checkFor(name)), code, [service]);
+  return said(join(`${UNCONFIRMED}, so the new project "${name}" may or may not have been stored.`, STAYED, checkFor(name)), code, [service]);
 }
 
 /** An unconfirmed write's statement with what a command that ran it first did not do (rule 5). */
@@ -357,7 +360,7 @@ export const BACKUP_LINE = {
 /** What failed after an open or an import was done (the wording piece's fourth defect, Agent 0's words): told as a
  * notice, the status staying "Opened" or "Imported", the failure behind Details. */
 export const AFTER_DONE = {
-  "project-model": "The model's hash could not be computed after the project was opened. SWBPIPE therefore shows the project as edited, although opening it changed nothing, and does not offer its autosaves. Open the project again to repeat the check.",
+  "project-model": "The model's hash could not be computed after the project was opened. SWBPIPE therefore shows the project as edited, although opening it changed nothing, and does not offer its autosaves. Open the project again to repeat the check. If you have edited nothing since, choose \"Open without saving\" when asked about unsaved edits.",
   "project-stored": "The stored project's hash could not be computed after the project was opened.",
   document: "The model's hash could not be computed after the document was opened.",
   autosave: "The model's hash could not be computed after the autosave was opened.",

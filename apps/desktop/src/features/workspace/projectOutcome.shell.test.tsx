@@ -522,6 +522,15 @@ describe("what fails after an open is done is a notice, and the open stays done"
     expect(noticeMessage()?.textContent).toBe(afterDone("project-model", "invented hash failure").line);
     expect(noticeDetails()).toHaveTextContent("invented hash failure");
     expect(expectShown(editedMark())).toHaveTextContent("Edited");
+    // Agent 0's added sentence names the unsaved-changes prompt's own button: opening the project again asks about
+    // the edit the failed hash implies, and its button that opens without saving carries exactly that label.
+    const named = /choose "([^"]+)" when asked about unsaved edits\.$/.exec(noticeMessage()?.textContent ?? "");
+    expect(named?.[1]).toBe("Open without saving");
+    let again: Promise<unknown> = Promise.resolve();
+    act(() => { again = h.session.project.handleOpenProject(OTHER.project.id, OTHER.project.name); });
+    expect(await screen.findByTestId("unsaved-changes-discard")).toHaveTextContent(new RegExp(`^${named![1]}$`));
+    fireEvent.click(screen.getByTestId("unsaved-changes-cancel"));
+    await act(async () => { await again; });
   }, 30_000);
 
   it("Open Local Project, the stored project's hash: \"Opened\" stands; the notice names that hash", async () => {
