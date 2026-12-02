@@ -11,7 +11,20 @@
 (() => {
   const ipc = window.__TAURI_INTERNALS__;
   const call = (command, args) => ipc.invoke(command, args ?? {});
-  const log = (line) => call("native_smoke_log", { line: String(line) }).catch(() => {});
+  // Every log request is kept until it has settled, whoever started it and whether or not it was
+  // awaited: the launch's epilogue awaits them all (`settleLogs`) before it names the starved waits
+  // and before native_smoke_finish, which exits the app once the report is written, so that no line
+  // still in flight is lost. A request that itself rejects stays swallowed, as before.
+  const pendingLogs = new Set();
+  const log = (line) => {
+    const sent = call("native_smoke_log", { line: String(line) }).catch(() => {});
+    pendingLogs.add(sent);
+    sent.then(() => pendingLogs.delete(sent));
+    return sent;
+  };
+  async function settleLogs() {
+    while (pendingLogs.size > 0) await Promise.allSettled([...pendingLogs]);
+  }
   const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
   const byTestId = (id) => document.querySelector(`[data-testid="${CSS.escape(id)}"]`);
   const text = (id) => byTestId(id)?.textContent?.trim() ?? null;
@@ -26,6 +39,9 @@
   // nothing to show why. The budget stays wall-clock: a starved page is reported, not hidden.
   // A wait that gives up prints its polls, its largest gap, the page's visibility and, when the
   // caller says how to read it (`stated`), the state of what it waited on; its error is unchanged.
+  // A call marked `watch` is one whose give-up the step catches and goes on from, and can still
+  // succeed (it only watches for a passing state): its line begins "watch ended:" in place of
+  // "wait gave up:", with the same facts. What it throws, and when, is the same.
   // Every wait of this launch whose largest gap exceeded 5 s, however it ended, is kept
   // (`starvedWaits`) and named in one line at the end of the launch (`reportStarvedWaits`): a
   // fact about the page, not a verdict and not a check.
@@ -34,15 +50,15 @@
   const starvedWaits = [];
   const pollsText = (wait) => `${wait.polls} polls, largest gap between two ${wait.largest_gap_ms} ms`;
   const visibility = () => document.visibilityState ?? "unknown";
-  async function waitFor(label, probe, timeoutMs = 120000, stated = null) {
+  async function waitFor(label, probe, timeoutMs = 120000, { stated = null, watch = false } = {}) {
     const started = Date.now();
-    const wait = { label, polls: 0, largest_gap_ms: 0 };
+    const wait = { label, polls: 0, largest_gap_ms: 0, largest_gap_ended_at: null };
     lastWait = wait;
     let previous = null;
     try {
       for (;;) {
         const at = Date.now();
-        if (previous !== null) wait.largest_gap_ms = Math.max(wait.largest_gap_ms, at - previous);
+        if (previous !== null && at - previous > wait.largest_gap_ms) { wait.largest_gap_ms = at - previous; wait.largest_gap_ended_at = at; }
         previous = at;
         wait.polls += 1;
         const value = probe();
@@ -50,19 +66,26 @@
         if (Date.now() - started > timeoutMs) {
           let state = "";
           if (stated) { try { state = `; stated: ${stated()}`; } catch (error) { state = `; stated: unreadable (${error?.message ?? error})`; } }
-          void log(`wait gave up: ${label}: after ${timeoutMs} ms; ${pollsText(wait)}; visibility ${visibility()}${state}`);
+          void log(`${watch ? "watch ended" : "wait gave up"}: ${label}: after ${timeoutMs} ms; ${pollsText(wait)}; visibility ${visibility()}${state}`);
           throw new Error(`timed out after ${timeoutMs} ms waiting for ${label}`);
         }
         await sleep(100);
       }
     } finally {
-      if (wait.largest_gap_ms > STARVED_GAP_MS) starvedWaits.push({ label, largest_gap_ms: wait.largest_gap_ms });
+      if (wait.largest_gap_ms > STARVED_GAP_MS) starvedWaits.push({ label, largest_gap_ms: wait.largest_gap_ms, ended_at: wait.largest_gap_ended_at });
     }
   }
-  // One line naming each wait whose largest gap exceeded 5 s, with the gap; nothing when none did.
+  // The UTC time of day, to the second, of a time in the page's own clock (milliseconds since the
+  // epoch), without the Date constructor: "00:45:24Z".
+  const utcSecond = (ms) => {
+    const second = Math.floor(ms / 1000) % 86400, two = (n) => String(n).padStart(2, "0");
+    return `${two(Math.floor(second / 3600))}:${two(Math.floor(second / 60) % 60)}:${two(second % 60)}Z`;
+  };
+  // One line naming each wait (a watch included) whose largest gap exceeded 5 s, with the gap and
+  // the time it ended, so that it can be placed against process readings; nothing when none did.
   async function reportStarvedWaits() {
     if (starvedWaits.length === 0) return;
-    await log(`waits with a gap above 5 s: ${starvedWaits.map((wait) => `${wait.label} ${wait.largest_gap_ms} ms`).join("; ")}`);
+    await log(`waits with a gap above 5 s: ${starvedWaits.map((wait) => `${wait.label} ${wait.largest_gap_ms} ms, ended ${utcSecond(wait.ended_at)}`).join("; ")}`);
   }
   const menu = (commandId) => call("native_smoke_menu", { commandId });
   function click(id) {
@@ -308,7 +331,8 @@
     for (;;) {
       await waitFor(`${label}: package save enabled`, () => byTestId("report-package-save") && !byTestId("report-package-save").disabled, 30000);
       await menu("file.save-report-package");
-      await waitFor(`${label}: package save started`, () => /Saving report package/.test(byTestId("report-package-save")?.textContent ?? "") || null, 10000).catch(() => null);
+      // A watch: a save that completes before a poll sees "Saving" is still judged by its outcome below.
+      await waitFor(`${label}: package save started`, () => /Saving report package/.test(byTestId("report-package-save")?.textContent ?? "") || null, 10000, { watch: true }).catch(() => null);
       record.status = await waitFor(`${label}: package saved`, () => {
         const now = text("report-package-save-status");
         return now && !/Saving report package/.test(byTestId("report-package-save")?.textContent ?? "") ? now : null;
@@ -696,7 +720,7 @@
       };
       const ended = (state) => state === "held" || state === "not_offered" || state === "refused";
       const seen = await waitFor("result export packet", () => byTestId("result-export-link") ? "link"
-        : ended(byTestId("result-export-empty")?.getAttribute("data-state")) ? "ended" : null, 30000, stated).catch(() => null);
+        : ended(byTestId("result-export-empty")?.getAttribute("data-state")) ? "ended" : null, 30000, { stated }).catch(() => null);
       linkWait = lastWait;
       if (seen !== "link") {
         timed(seen === "ended" ? `the line stated ${stated()}` : `the wait for the link gave up, the line stating ${stated()}`);
@@ -1240,8 +1264,12 @@
       if (error?.solve_job) report.solve_job_diagnostics = error.solve_job;
       await log(`FAILED: ${report.error}`);
     }
-    // Whatever the launch's end: a give-up that ended the phase was caught above.
+    // Whatever the launch's end: a give-up that ended the phase was caught above. Every log request
+    // still in flight (a give-up's line, the export's polls line) is settled first, and the starved
+    // waits are named, before finish exits the app.
+    await settleLogs();
     await reportStarvedWaits();
+    await settleLogs();
     await call("native_smoke_finish", { report });
   })();
 })();
