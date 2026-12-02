@@ -1,0 +1,287 @@
+// DEL-07-11 REQ-011 (Agent 0): the rules the piece promises, as invariants over the status module (`projectStatus.ts`),
+// tested over generated sequences of the events the product has, and over each reader's sequence as a named case.
+//
+// The five rules, in Agent 0's words:
+//  1. the status shows the progress or the outcome of the latest command that began, and of no other;
+//  2. a statement that must be shown, published by the latest command, stays until its Close or the next begin, and
+//     through any notice, any prompt's Cancel and any prompt's confirmation;
+//  3. a publication by a command that no longer owns the status changes neither the status nor the statement: it becomes
+//     a notice or nothing, by its rule;
+//  4. a refusal published while a prompt is open is shown when that prompt closes, however it closes;
+//  5. a backup outcome that must be told is told, whatever writes followed.
+// REQ-011's one exception to rule 1 is kept: a listing that succeeds leaves the status as it was.
+//
+// The model the module is checked against is written here, from the rules alone; it never reads the module's output. The
+// events: begin (each command; a prompt's opening is its command's begin), publish (each kind, by the owner or by an older
+// owner, with or without a place elsewhere), each slot's Close, a notice said, a prompt closing by Cancel or by
+// confirmation (a publication of that prompt's command: cancelled, or its progress), a begun write that ends with nothing
+// said (its cancel), and a backup returning each way for any earlier write. A seeded generator (mulberry32, no
+// dependency) makes SEQUENCES sequences of up to LENGTH events from SEED; a failure prints its sequence in full.
+//
+// What the module cannot hold: where the session calls it (whether a prompt's opening and each Export MBF attempt begin,
+// whether acquiring an operation clears nothing, whether a backup outcome reaches it at all). Those are held by session
+// tests (`projectOwnership.shell.test.tsx`, `App.mbfExportDialog.test.tsx`), which name the readers' sequences there.
+import { describe, expect, it } from "vitest";
+import { INITIAL_PROJECT_STATUS, backupTold, begun, noticeClosed, noticeSaid, publishedBy, statementClosed, type ProjectStatus } from "./projectStatus";
+import { cancelled, done, notDone, progress, unconfirmed, type NoticeSource, type ProjectOperation, type ProjectOutcome } from "./projectOutcome";
+
+export const SEED = 0x685;
+export const SEQUENCES = 3000;
+export const LENGTH = 40;
+
+/** mulberry32: a small seeded generator. */
+function generator(seed: number) {
+  let state = seed >>> 0;
+  const next = () => {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let t = state;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  return { next, pick: <T>(items: readonly T[]): T => items[Math.floor(next() * items.length)], int: (n: number) => Math.floor(next() * n) };
+}
+
+type Kind = "progress" | "done" | "done-notice" | "not-done" | "cancelled" | "unconfirmed";
+/** The events. `by`: the command that publishes, counted back from the latest that began (0: the latest, the owner). */
+export type Event =
+  | { e: "begin"; listing?: boolean; prompt?: boolean }
+  | { e: "publish"; by: number; kind: Kind; elsewhere?: boolean; write?: boolean }
+  | { e: "close-statement" }
+  | { e: "close-notice" }
+  | { e: "notice"; source: NoticeSource }
+  | { e: "prompt-cancel" }
+  | { e: "prompt-confirm" }
+  | { e: "unwritten" }
+  | { e: "backup"; write: number; told: boolean };
+
+/** What the rules say should be shown. Written from the rules; it never reads the module. */
+type Expected = {
+  commands: Array<{ listing: boolean }>;
+  status: { operation: ProjectOperation; kind: string; message: string; write: number | null } | null;
+  statement: { message: string; by: number } | null;
+  notice: { message: string; source: NoticeSource } | null;
+  prompt: number | null;
+  writes: number;
+};
+
+const OPERATION: Record<Kind, ProjectOperation> = {
+  progress: "saving", done: "save", "done-notice": "save_model_document", "not-done": "save_failed", cancelled: "save_kept_stored_project", unconfirmed: "save_reply_unverified"
+};
+const LIST_OPERATION: Partial<Record<Kind, ProjectOperation>> = { done: "list", "not-done": "list_failed" };
+function outcomeOf(kind: Kind, message: string): ProjectOutcome {
+  switch (kind) {
+    case "progress": return progress(message);
+    case "done": return done(message);
+    case "done-notice": return done(message, true);
+    case "not-done": return notDone(message);
+    case "cancelled": return cancelled(message);
+    case "unconfirmed": return unconfirmed(message);
+  }
+}
+
+/** Runs a sequence over the module and over the model, checking the rules after every event; returns the first broken
+ * rule with where it broke, or null. */
+export function check(events: readonly Event[], module = { begun, publishedBy, statementClosed, noticeClosed, noticeSaid, backupTold }): string | null {
+  let status: ProjectStatus = INITIAL_PROJECT_STATUS;
+  const expected: Expected = { commands: [], status: null, statement: null, notice: null, prompt: null, writes: 0 };
+  let seq = 0;
+  // The status module's request of each command (1-based, as the session's), by its place in `expected.commands`.
+  const requestOf = (index: number) => index + 1;
+  const latest = () => expected.commands.length - 1;
+  const endsAtNextCommand = (source: NoticeSource) => source === "durability" || source === "not-taken-up";
+
+  const publishAs = (index: number, kind: Kind, elsewhere: boolean, write: boolean) => {
+    seq += 1;
+    const listing = expected.commands[index]?.listing ?? false;
+    const operation = listing ? LIST_OPERATION[kind] ?? OPERATION[kind] : OPERATION[kind];
+    const message = `${operation} by command ${index} (#${seq})`;
+    const outcome = outcomeOf(kind, message);
+    const writeNumber = write && kind === "done" && !listing ? ++expected.writes : null;
+    status = module.publishedBy(status, index < 0 ? -1 : requestOf(index), operation, outcome, null, seq, writeNumber, 0, elsewhere ? "superseded-export" : null);
+    if (index === latest() && index >= 0) {
+      // Rule 1: the owner's publication is the status (a listing that succeeds leaves it as it was).
+      if (!(listing && kind === "done")) expected.status = { operation, kind: outcome.kind, message, write: writeNumber };
+      // Rule 2: a statement is set by an outcome that requires one, and by nothing else.
+      if (kind === "not-done" || kind === "unconfirmed") expected.statement = { message, by: index };
+      if (kind === "done-notice") expected.notice = { message, source: operation === "save_model_document" ? "durability" : "withheld-run" };
+    } else if (elsewhere && kind !== "progress" && kind !== "cancelled") {
+      // Rule 3: an older command's sentence becomes a notice where it has a place elsewhere, and changes nothing else.
+      expected.notice = { message, source: "superseded-export" };
+    }
+  };
+
+  for (let at = 0; at < events.length; at += 1) {
+    const event = events[at];
+    switch (event.e) {
+      case "begin": {
+        expected.commands.push({ listing: event.listing ?? false });
+        status = module.begun(status, requestOf(latest()), event.listing ?? false);
+        if (!event.listing) expected.status = null;
+        expected.statement = null;
+        if (expected.notice && endsAtNextCommand(expected.notice.source)) expected.notice = null;
+        expected.prompt = event.prompt ? latest() : null;
+        break;
+      }
+      case "publish": {
+        if (expected.commands.length === 0) break;
+        const index = Math.max(-1, latest() - event.by);
+        publishAs(index, event.kind, event.elsewhere ?? false, event.write ?? false);
+        break;
+      }
+      case "close-statement":
+        if (status.statement) status = module.statementClosed(status, status.statement.seq);
+        expected.statement = null;
+        break;
+      case "close-notice":
+        if (status.notice) status = module.noticeClosed(status, status.notice.seq);
+        expected.notice = null;
+        break;
+      case "notice": {
+        seq += 1;
+        const message = `notice ${event.source} (#${seq})`;
+        status = module.noticeSaid(status, message, null, event.source, seq, 0);
+        expected.notice = { message, source: event.source };
+        break;
+      }
+      case "prompt-cancel":
+      case "prompt-confirm": {
+        // A prompt closes: its command publishes its cancel, or goes on (its progress). Rule 4 is checked below.
+        if (expected.prompt === null) break;
+        const prompt = expected.prompt;
+        const before = expected.statement;
+        publishAs(prompt, event.e === "prompt-cancel" ? "cancelled" : "progress", false, false);
+        expected.prompt = null;
+        // Rule 4: a refusal held while the prompt was open is shown now, however it closed.
+        if (before && !(status.statement && status.statement.message === before.message)) return `rule 4 broken at event ${at}: the held refusal "${before.message}" is gone after the prompt's ${event.e}`;
+        break;
+      }
+      case "unwritten":
+        // A begun write that ended with nothing written is said as its cancel, by its own command.
+        if (expected.commands.length > 0) publishAs(latest(), "cancelled", false, false);
+        break;
+      case "backup": {
+        if (event.write < 1 || event.write > expected.writes) break;
+        seq += 1;
+        const line = `backup of write ${event.write} not written (#${seq})`;
+        if (!event.told) break;
+        status = module.backupTold(status, line, event.write, seq, 0);
+        // Rule 5: told, by its own write: by the toolbar's line while that write's save stands, else as a notice.
+        const stands = expected.status?.kind === "done" && expected.status.write === event.write;
+        if (!stands) expected.notice = { message: line, source: "late-backup" };
+        break;
+      }
+    }
+    // Rules 1 and 3: the status is the latest command's, and nothing else's.
+    const shown = status.command ? { operation: status.command.operation, kind: status.command.outcome.kind, message: status.command.outcome.message } : null;
+    const wanted = expected.status ? { operation: expected.status.operation, kind: expected.status.kind, message: expected.status.message } : null;
+    if (JSON.stringify(shown) !== JSON.stringify(wanted)) return `rule 1 or 3 broken at event ${at}: the status is ${JSON.stringify(shown)}, the rules say ${JSON.stringify(wanted)}`;
+    // Rules 2 and 3: the statement.
+    if ((status.statement?.message ?? null) !== (expected.statement?.message ?? null)) return `rule 2 or 3 broken at event ${at}: the statement is ${JSON.stringify(status.statement?.message ?? null)}, the rules say ${JSON.stringify(expected.statement?.message ?? null)}`;
+    // Rules 3 and 5: the notice.
+    const notice = status.notice ? { message: status.notice.message, source: status.notice.source } : null;
+    if (JSON.stringify(notice) !== JSON.stringify(expected.notice)) return `rule 3 or 5 broken at event ${at}: the notice is ${JSON.stringify(notice)}, the rules say ${JSON.stringify(expected.notice)}`;
+  }
+  return null;
+}
+
+/** A random sequence of up to LENGTH events. */
+export function sequence(random: ReturnType<typeof generator>): Event[] {
+  const kinds: Kind[] = ["progress", "done", "done-notice", "not-done", "cancelled", "unconfirmed"];
+  const sources: NoticeSource[] = ["withheld-run", "retention", "late-backup", "durability"];
+  const events: Event[] = [];
+  let writes = 0;
+  const length = 1 + random.int(LENGTH);
+  for (let i = 0; i < length; i += 1) {
+    const roll = random.next();
+    if (roll < 0.18) events.push({ e: "begin", listing: random.next() < 0.15, prompt: random.next() < 0.35 });
+    else if (roll < 0.55) {
+      const kind = random.pick(kinds);
+      const write = kind === "done" && random.next() < 0.6;
+      if (write) writes += 1;
+      events.push({ e: "publish", by: random.next() < 0.7 ? 0 : 1 + random.int(3), kind, elsewhere: random.next() < 0.4, write });
+    } else if (roll < 0.63) events.push({ e: "close-statement" });
+    else if (roll < 0.69) events.push({ e: "close-notice" });
+    else if (roll < 0.75) events.push({ e: "notice", source: random.pick(sources) });
+    else if (roll < 0.81) events.push({ e: "prompt-cancel" });
+    else if (roll < 0.86) events.push({ e: "prompt-confirm" });
+    else if (roll < 0.9) events.push({ e: "unwritten" });
+    else events.push({ e: "backup", write: 1 + random.int(Math.max(1, writes)), told: random.next() < 0.8 });
+  }
+  return events;
+}
+
+/** The readers' sequences that the status module can express, by name. */
+export const NAMED: Record<string, Event[]> = {
+  // Round one, reader B 6: a refusal, then the withheld run said again (a notice): both stand.
+  "round 1, B6: a notice never removes a refusal": [
+    { e: "begin" }, { e: "publish", by: 0, kind: "not-done" }, { e: "notice", source: "withheld-run" }
+  ],
+  // Round one, reader B 6: a Quit refusal published under the Save Model Document prompt (the prompt's command owns the
+  // status), then the prompt's Cancel: the refusal is shown when it closes.
+  "round 1, B6: a prompt's Cancel never removes the refusal it held": [
+    { e: "begin", prompt: true }, { e: "publish", by: 0, kind: "not-done" }, { e: "prompt-cancel" }
+  ],
+  // Round one, reader B 3: an earlier command's export finishes after a newer command began: a notice; the newer stands.
+  "round 1, B3: a late export of an earlier command is a notice": [
+    { e: "begin" }, { e: "begin" }, { e: "publish", by: 0, kind: "done" }, { e: "publish", by: 1, kind: "done", elsewhere: true }
+  ],
+  // Round one, reader B 4 and A 1: a save, then a write that wrote nothing: nothing of the earlier "Saved" stands.
+  "round 1, B4: a command that wrote nothing leaves no earlier save standing": [
+    { e: "begin" }, { e: "publish", by: 0, kind: "done", write: true }, { e: "begin", prompt: true }, { e: "prompt-cancel" }
+  ],
+  // Round one, reader B 7: a verified save whose backup is pending; a later refused save; the backup is refused.
+  "round 1, B7: a late backup refusal after a refused save is told": [
+    { e: "begin" }, { e: "publish", by: 0, kind: "done", write: true }, { e: "begin" }, { e: "publish", by: 0, kind: "not-done" },
+    { e: "backup", write: 1, told: true }
+  ],
+  // Round two, reader D 1: an export closed while finishing; Save Model Document's prompt opens (a begin); the export
+  // fails: a notice, never the statement; the prompt's Cancel is the status, with no statement of the export's.
+  "round 2, D1: an older export's refusal after a prompt began": [
+    { e: "begin" }, { e: "publish", by: 0, kind: "progress" }, { e: "begin", prompt: true },
+    { e: "publish", by: 1, kind: "not-done", elsewhere: true }, { e: "prompt-cancel" }
+  ],
+  // Round two, reader D 2 and reader C 1: an MBF attempt refused, then a retry (a begin) that saves, or is cancelled.
+  "round 2, D2 / C1: a retry after a refused attempt, saved": [
+    { e: "begin", prompt: true }, { e: "begin" }, { e: "publish", by: 0, kind: "not-done" }, { e: "begin" }, { e: "publish", by: 0, kind: "done" }
+  ],
+  "round 2, D2 / C1: a retry after a refused attempt, cancelled": [
+    { e: "begin", prompt: true }, { e: "begin" }, { e: "publish", by: 0, kind: "not-done" }, { e: "begin" }, { e: "unwritten" }
+  ],
+  // Round two, reader D 3: a Quit refusal held by Save Model Document's prompt, then the prompt's confirmation.
+  "round 2, D3: a prompt's confirmation never removes the refusal it held": [
+    { e: "begin", prompt: true }, { e: "publish", by: 0, kind: "not-done" }, { e: "prompt-confirm" }, { e: "publish", by: 0, kind: "done-notice" }
+  ],
+  // Round two, reader D 4: a verified save whose backup is pending; a later save whose reply is not confirmed; the backup
+  // is refused: told.
+  "round 2, D4: a backup refusal after a later unconfirmed save is told": [
+    { e: "begin" }, { e: "publish", by: 0, kind: "done", write: true }, { e: "begin" }, { e: "publish", by: 0, kind: "unconfirmed" },
+    { e: "backup", write: 1, told: true }
+  ],
+  // Round two, reader C 2: a save stands; an export attempt begins and is closed before its commit (nothing written).
+  "round 2, C2: an attempt closed before its commit leaves no earlier save standing": [
+    { e: "begin" }, { e: "publish", by: 0, kind: "done", write: true }, { e: "begin", prompt: true }, { e: "begin" }, { e: "unwritten" }
+  ],
+  // Round two, reader C 4: a Quit refusal held under a save's Replace prompt stays through the save's done, or its cancel.
+  "round 2, C4: a held Quit refusal stays through the save's done": [
+    { e: "begin" }, { e: "publish", by: 0, kind: "progress" }, { e: "publish", by: 0, kind: "not-done" }, { e: "publish", by: 0, kind: "done", write: true }
+  ],
+  "round 2, C4: a held Quit refusal stays through the save's cancel": [
+    { e: "begin" }, { e: "publish", by: 0, kind: "progress" }, { e: "publish", by: 0, kind: "not-done" }, { e: "publish", by: 0, kind: "cancelled" }
+  ]
+};
+
+describe("the status module's invariants (DEL-07-11 REQ-011, Agent 0)", () => {
+  it.each(Object.entries(NAMED))("%s", (_name, events) => {
+    expect(check(events)).toBeNull();
+  });
+
+  it(`hold over ${SEQUENCES} generated sequences of up to ${LENGTH} events (seed ${SEED})`, () => {
+    const random = generator(SEED);
+    for (let n = 0; n < SEQUENCES; n += 1) {
+      const events = sequence(random);
+      const broken = check(events);
+      if (broken) throw new Error(`sequence ${n} of seed ${SEED}: ${broken}\n${JSON.stringify(events)}`);
+    }
+  });
+});

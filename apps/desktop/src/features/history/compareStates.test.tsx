@@ -18,7 +18,7 @@ import { canonicalJsonString, computeModelHash } from "../../services/hashServic
 import { createHash } from "node:crypto";
 import { WorkspaceSessionProvider } from "../workspace/WorkspaceSessionContext";
 import type { WorkspaceSession } from "../workspace/workspaceSession";
-import type { StatusReport } from "../workspace/projectOutcome";
+import type { StatusOwner, StatusReport } from "../workspace/projectOutcome";
 import { HistoryPanel } from "./HistoryPanel";
 import { useModelStateHistory, type ModelStateHistoryDeps, type StateComparisonResult } from "./useModelStateHistory";
 
@@ -239,7 +239,8 @@ describe("Open State and project.units", () => {
   it("offers the refused state's recovery export, which adopts nothing", async () => {
     // The report carries the command's ownership of the project status (DEL-07-11 REQ-011); the history line does not read it.
     const requestStoredDocumentExport = vi.fn((_target: unknown, report: StatusReport) => {
-      report({ request: 1, generation: 0 }, "export_stored_document", { kind: "done", message: "Saved the saved state to invented.json exactly as stored." });
+      // A stand-in owner: only the session's beginCommand issues one, and the history line never reads it.
+      report({ request: 1, generation: 0 } as StatusOwner, "export_stored_document", { kind: "done", message: "Saved the saved state to invented.json exactly as stored." });
       return true;
     });
     const open = await openWith((_units, project) => { delete project.units; }, { requestStoredDocumentExport });

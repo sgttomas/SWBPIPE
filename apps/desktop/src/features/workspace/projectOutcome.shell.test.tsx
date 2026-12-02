@@ -256,13 +256,13 @@ describe("the band (DEL-07-11 REQ-011)", () => {
     await g.render();
     g.native(true);
     refuseSaves();
-    // The refused save inside act: its band's render and effects are flushed before focus moves (no reliance on the
-    // scheduler's order after a wait on the DOM).
-    await act(async () => { await h.session.project.handleSaveProject(); });
-    expectShown(band());
+    // Focus is put on a toolbar control BEFORE the band mounts (reader C), then the refused save runs inside act: its
+    // band's render and effects are flushed, and the control still has focus, so the band never took it.
     const before = screen.getByTestId("toggle-inspector");
     act(() => before.focus());
-    // The band never took focus.
+    expect(band()).toBeNull();
+    await act(async () => { await h.session.project.handleSaveProject(); });
+    expectShown(band());
     expect(document.activeElement).toBe(before);
     // In document order (the keyboard's, no positive tabindex) Close comes after every toolbar control and before the
     // workspace; this publication has no details, so Close is the band's one control.
@@ -324,9 +324,12 @@ describe("the band (DEL-07-11 REQ-011)", () => {
     h.host.pendingDocument = deferred();
     g.menu("file.open-model");
     await waitFor(() => expect(band()).toBeNull());
-    // Nothing was published: the status still says the refused save, and only the start closed the band.
+    // Nothing was published, and only the start closed the band. Agent 0's first rule (round two): the status shows the
+    // progress or the outcome of the latest command that began, and of no other, so nothing of the refused save stands
+    // beside the name while the chooser is open (this replaces the earlier expectation that "Not saved" stood).
     expect(h.session.project.projectStatus.seq).toBe(seen);
-    expect(expectShown(status())).toHaveTextContent(/^Not saved$/);
+    expect(status()).toBeNull();
+    expect(screen.queryByText(/^Not saved$/)).toBeNull();
     await act(async () => { h.host.pendingDocument!.resolve({ outcome: "cancelled" }); });
     await waitFor(() => expect(expectShown(status())).toHaveTextContent(/^Not opened: cancelled$/));
   }, 30_000);

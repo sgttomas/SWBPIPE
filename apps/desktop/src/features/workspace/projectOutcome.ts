@@ -206,7 +206,10 @@ export function statementOf(operation: ProjectOperation, outcome: ProjectOutcome
 
 /** DEL-07-11 REQ-011 (Agent 0): a project command's ownership of the status: its request and the project session it
  * holds the status in (`takeOwnership` in the session). A command that adopts a project carries it into the new one. */
-export type StatusOwner = { readonly request: number; generation: number };
+declare const issuedByBegin: unique symbol;
+/** Issued only by the session state's `beginCommand` (the one cast is there), so that the compiler holds "a command that
+ * did not begin cannot publish". */
+export type StatusOwner = { readonly request: number; generation: number; readonly [issuedByBegin]: true };
 /** Where a command that reports through its caller says its outcome (the recovery export): the caller decides, with
  * the command's ownership, whether it sets the status (the open's `publish`) or says it elsewhere (the history line). */
 export type StatusReport = (owner: StatusOwner, operation: ProjectOperation, outcome: ProjectOutcome) => void;

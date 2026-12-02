@@ -25,11 +25,13 @@ export type ProjectStatus = {
   statement: ProjectStatement | null;
   /** At most one notice; null once closed. Whether it is still true is the session's to read (its `projectNotice`). */
   notice: ProjectNotice | null;
+  /** The request of the latest command that began (0 before any): the only command whose publications set the status. */
+  owner: number;
 };
 
 export const INITIAL_PROJECT_STATUS: ProjectStatus = {
   message: "Local project store not opened.", details: null, kind: "progress",
-  operation: "not_started", command: null, seq: 0, backupOf: null, statement: null, notice: null
+  operation: "not_started", command: null, seq: 0, backupOf: null, statement: null, notice: null, owner: 0
 };
 
 /** A publication of a command's outcome over the status as it stood. A statement is set only by an
@@ -43,7 +45,7 @@ export function published(prev: ProjectStatus, operation: ProjectOperation, outc
     : prev.notice;
   // A listing that succeeds shows as the list: the status says what it said (Agent 0).
   if (outcome.kind === "notice" || (outcome.kind === "done" && PROJECT_OPERATION_COMMAND[operation] === "list")) return { ...prev, ...fields, statement, notice };
-  return { ...fields, command: { operation, outcome }, backupOf, statement, notice };
+  return { ...fields, command: { operation, outcome }, backupOf, statement, notice, owner: prev.owner };
 }
 
 /** A notice said (not a command's outcome): the notice slot, beside any statement, which it never removes. The project
@@ -53,10 +55,24 @@ export function noticeSaid(prev: ProjectStatus, message: string, details: string
   return strip ? { ...prev, message, details, kind: "notice", seq, notice } : { ...prev, notice };
 }
 
-/** The next project command starts: the statement is cleared, and a notice that was the last command's own outcome
- * with it; a notice of a standing fact stays while it is true. */
-export function commandBegun(prev: ProjectStatus): ProjectStatus {
-  return { ...prev, statement: null, notice: prev.notice && noticeEndsAtNextCommand(prev.notice.source) ? null : prev.notice };
+/** DEL-07-11 REQ-011 (Agent 0): a command begins, once, at its first act (a prompt's opening is its begin; each Export
+ * MBF attempt is one), and takes the status: from now on only its publications set it. The statement is cleared, and a
+ * notice that was the last command's own outcome with it (a notice of a standing fact stays while it is true). The
+ * status shows the progress or the outcome of this command, and of no other: until it says anything, it says nothing,
+ * so no earlier outcome stands beside it. A listing is the exception REQ-011 names: one that succeeds leaves the status
+ * as it was (`keepsStatus`). */
+export function begun(prev: ProjectStatus, request: number, keepsStatus = false): ProjectStatus {
+  const notice = prev.notice && noticeEndsAtNextCommand(prev.notice.source) ? null : prev.notice;
+  return keepsStatus ? { ...prev, statement: null, notice, owner: request } : { ...prev, statement: null, notice, owner: request, command: null, backupOf: null };
+}
+
+/** A publication by the command of `request`. The command that owns the status (the latest that began) sets it; an older
+ * one changes neither the status nor the statement: its sentence becomes a notice (`elsewhere`, where the session
+ * attributes it) or nothing, by its rule. A progress or a cancel of an older command is never a notice. */
+export function publishedBy(prev: ProjectStatus, request: number, operation: ProjectOperation, outcome: ProjectOutcome, details: string | null, seq: number, backupOf: number | null, generation: number, elsewhere: NoticeSource | null = null): ProjectStatus {
+  if (request === prev.owner) return published(prev, operation, outcome, details, seq, backupOf, generation);
+  if (!elsewhere || outcome.kind === "progress" || outcome.kind === "cancelled") return prev;
+  return noticeSaid(prev, outcome.message, details, elsewhere, seq, generation);
 }
 
 /** Each slot's own Close, by the publication it showed: a newer one is not closed by it. */
@@ -71,4 +87,10 @@ export function noticeClosed(prev: ProjectStatus, seq: number): ProjectStatus {
  * backup's outcome (otherwise a late outcome the person must be told is said as a notice). */
 export function backupStands(status: ProjectStatus, of: number): boolean {
   return status.command?.outcome.kind === "done" && status.backupOf === of;
+}
+
+/** A backup outcome the person must be told (not verified, refused or unknown) of its own write `of`, whatever writes
+ * followed: said by the toolbar's backup line while that write's save stands, otherwise as a notice in its own sentence. */
+export function backupTold(prev: ProjectStatus, line: string, of: number, seq: number, generation: number): ProjectStatus {
+  return backupStands(prev, of) ? prev : noticeSaid(prev, line, null, "late-backup", seq, generation);
 }

@@ -410,14 +410,18 @@ export function useAutosave(deps: AutosaveDeps) {
   /** Independent of autosave cleanup and never awaited by the successful save.
    * Native settings are authoritative even if this window's settings are stale.
    * A later session/save cannot inherit the completion's status. */
-  async function backupProjectSaved(projectId: string, savedHash: string, isCurrent: () => boolean, of: number | null = null): Promise<void> {
+  /** `isCurrent`: whether this backup's line may stand in the toolbar (its save is the latest write). `sameSession`: whether
+   * the project session it belongs to is still open; an outcome the person must be told is told by its own write's
+   * number then, whatever writes followed (DEL-02-05 REQ-035 under DEL-07-11 REQ-011). */
+  async function backupProjectSaved(projectId: string, savedHash: string, isCurrent: () => boolean, of: number | null = null, sameSession: () => boolean = isCurrent): Promise<void> {
     if (!depsRef.current.native) return;
     const sequence = ++backupSequence.current;
     if (mounted.current && isCurrent()) setBackupStatusLine(null);
     const publish = (message: string, mustBeTold = false) => {
-      if (!(mounted.current && sequence === backupSequence.current && isCurrent())) return;
-      setBackupStatus({ line: message, of });
-      if (mustBeTold && of !== null) depsRef.current.lateBackup?.(message, of);
+      if (!mounted.current) return;
+      if (sequence === backupSequence.current && isCurrent()) setBackupStatus({ line: message, of });
+      // Not gated by a later write or a later backup: the session says it where its own save no longer stands.
+      if (mustBeTold && of !== null && sameSession()) depsRef.current.lateBackup?.(message, of);
     };
     try {
       const outcome = await writeProjectBackup(projectId, savedHash);

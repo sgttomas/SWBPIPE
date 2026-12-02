@@ -9,7 +9,7 @@ import { useState } from "react";
 import { describe, expect, it } from "vitest";
 import { WorkspaceSessionProvider } from "../WorkspaceSessionContext";
 import type { WorkspaceSession } from "../workspaceSession";
-import { INITIAL_PROJECT_STATUS, commandBegun, noticeClosed, noticeSaid, published, statementClosed, type ProjectStatus } from "../projectStatus";
+import { INITIAL_PROJECT_STATUS, begun, noticeClosed, noticeSaid, published, statementClosed, type ProjectStatus } from "../projectStatus";
 import { cancelled, done, notDone, progress, projectStatusWords, statementOf, unconfirmed, type NoticeSource, type ProjectOperation, type ProjectOutcome } from "../projectOutcome";
 import { ProjectOutcomeBand } from "./ProjectOutcomeBand";
 
@@ -33,7 +33,7 @@ function harness() {
       projectStatus: status,
       publishProject: (operation, outcome) => { const at = ++seq; setStatus((prev) => published(prev, operation, outcome, null, at, null, 0)); },
       publishProjectNotice: (message, details, source, strip = true) => { const at = ++seq; setStatus((prev) => noticeSaid(prev, message, details, source, at, 0, strip)); },
-      beginProjectCommand: () => setStatus(commandBegun),
+      beginProjectCommand: () => setStatus((prev) => begun(prev, prev.owner + 1)),
       closeProjectStatement: (at) => setStatus((prev) => statementClosed(prev, at)),
       closeProjectNotice: (at) => setStatus((prev) => noticeClosed(prev, at))
     };

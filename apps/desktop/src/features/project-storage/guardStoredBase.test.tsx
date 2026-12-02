@@ -300,7 +300,8 @@ describe("the stored base, part 1: where it is written and what a write names", 
   });
 
   it("Save Handoff takes its operation in the turn its prerequisite save lands: no other operation moves the base before its state", () => {
-    const start = session.indexOf("const landed = await saveLocalProjectFirst(true);");
+    // (DEL-07-11 REQ-011: the save-first continues the handoff's command, `status`; the anchor follows the call.)
+    const start = session.indexOf("const landed = await saveLocalProjectFirst(true, status);");
     const body = session.slice(start, session.indexOf("const libraries = await resolveLibraryDispositions(saveModel);", start));
     const acquire = body.indexOf('const owner = acquireProjectOperation("export");');
     expect(acquire).toBeGreaterThan(0);

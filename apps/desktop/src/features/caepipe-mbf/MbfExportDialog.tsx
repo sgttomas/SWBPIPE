@@ -71,6 +71,8 @@ export type MbfExportDialogRequest = {
    * a refusal before the chooser included), or the chooser cancelled (the dialog says nothing of it). The session
    * publishes it as the command's outcome, and on close says a dialog whose last attempt wrote nothing as cancelled. */
   ended?: (attempt: MbfSaveAttempt) => void;
+  /** DEL-07-11 REQ-011 (Agent 0): each save attempt is its command's begin, told when Save is pressed. */
+  begin?: () => void;
   /** The native review (§3.9.5), or null in the browser-only route, which has no native review and no save: the
    * dialog then declines the review with `MBF-REVIEW-NATIVE-ONLY` and runs no writer. */
   reviewMbfExport: ReviewMbfExport | null;
@@ -247,6 +249,7 @@ export function MbfExportDialog({ request }: { request: MbfExportDialogRequest |
 
   const save = async () => {
     if (!canSave || !review || !settingsJson || !review.mbfSha256 || !review.sidecarSha256) return;
+    request.begin?.();
     setSaving(true);
     setRefusal([]);
     setStatus("");

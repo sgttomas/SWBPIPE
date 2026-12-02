@@ -86,7 +86,8 @@ describe("C5: the decision is made in one place", () => {
     const { resolve } = await import("node:path");
     const session = readFileSync(resolve(__dirname, "../workspace/workspaceSession.ts"), "utf8");
     // The guard's Save first is given the save and the decision together, and nothing else decides it.
-    expect(session).toMatch(/saveLocalProject: async \(stake\) => saveContinuation\(stake, await saveLocalProjectFirst\(\)\)/);
+    // (DEL-07-11 REQ-011: the save-first continues the guarded command, `guardedCommand`; the anchor follows the call.)
+    expect(session).toMatch(/saveLocalProject: async \(stake\) => saveContinuation\(stake, await saveLocalProjectFirst\(false, guardedCommand\.current\)\)/);
     expect(session.match(/saveContinuation\(/g)).toHaveLength(2);
     const guard = readFileSync(resolve(__dirname, "unsavedChangesGuard.ts"), "utf8");
     expect(guard).not.toMatch(/thisWriteConfirmed|landed\.verified|projectSaveLanded/);

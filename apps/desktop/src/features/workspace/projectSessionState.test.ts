@@ -8,19 +8,24 @@ import { done, notDone } from "./projectOutcome";
 describe("a late write's outcome on the status line", () => {
   it("takes the line, without the earlier details, when nothing was published since the write began", () => {
     const { result } = renderHook(() => useProjectSessionState());
-    act(() => result.current.publishProject("open", done("Opened."), "a detail of the open"));
+    // DEL-07-11 REQ-011: a publication is made by a command that began (its request).
+    let request = 0;
+    act(() => { request = result.current.beginCommand().request; });
+    act(() => result.current.publishProject(request, "open", done("Opened."), "a detail of the open"));
     const seen = result.current.projectMessagePublications.current;
-    act(() => result.current.settleLateProject(seen, "save", done("Saved. Replaced."), " Replaced."));
+    act(() => result.current.settleLateProject(request, seen, "save", done("Saved. Replaced."), " Replaced."));
     expect(result.current.projectMessage).toBe("Saved. Replaced.");
     expect(result.current.projectMessageDetails).toBeNull();
   });
 
   it("is added to a status published while the write ran, even one whose text equals the earlier one", () => {
     const { result } = renderHook(() => useProjectSessionState());
-    act(() => result.current.publishProject("close_dialog_open", notDone("Window not closed: a dialog is open.")));
+    let request = 0;
+    act(() => { request = result.current.beginCommand().request; });
+    act(() => result.current.publishProject(request, "close_dialog_open", notDone("Window not closed: a dialog is open.")));
     const seen = result.current.projectMessagePublications.current;
-    act(() => result.current.publishProject("close_dialog_open", notDone("Window not closed: a dialog is open."), "its detail"));
-    act(() => result.current.settleLateProject(seen, "save", done("Saved. Replaced."), " Replaced."));
+    act(() => result.current.publishProject(request, "close_dialog_open", notDone("Window not closed: a dialog is open."), "its detail"));
+    act(() => result.current.settleLateProject(request, seen, "save", done("Saved. Replaced."), " Replaced."));
     expect(result.current.projectMessage).toBe("Window not closed: a dialog is open. Replaced.");
     expect(result.current.projectMessageDetails).toBe("its detail");
   });

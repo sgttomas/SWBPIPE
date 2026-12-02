@@ -210,3 +210,4 @@ checks:
 - apps/desktop/src/features/project-storage/guardRefusalOutcome.test.ts
 - apps/desktop/src/features/workspace/withheldRunCaption.session.test.tsx
 - apps/desktop/src/features/workspace/shell/outcomeBandOverlays.test.tsx
+- apps/desktop/src/features/workspace/projectStatus.invariants.test.ts

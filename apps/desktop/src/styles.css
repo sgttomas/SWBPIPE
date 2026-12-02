@@ -705,8 +705,9 @@ button:focus-visible {
   flex-direction: column;
   gap: 10px;
   width: min(760px, calc(100vw - 36px));
-  /* Its top reaches up to the toolbar's foot at most; never over the outcome band beneath it (DEL-07-11 REQ-011). */
-  max-height: min(720px, calc(100vh - 120px - var(--layout-outcome-band, 0px)));
+  /* Its top reaches up to the toolbar's foot at most; never over the outcome band beneath it, measured to the band's foot
+     (DEL-07-11 REQ-011; the toolbar's foot when no band is shown). */
+  max-height: min(720px, calc(100vh - 120px + var(--layout-toolbar) - var(--layout-outcome-band-bottom, var(--layout-toolbar))));
   overflow: auto;
   padding: 12px;
   border: 1px solid #aeb9b3;
@@ -4826,7 +4827,7 @@ body { min-width: 760px; min-height: 540px; }
   box-sizing: border-box;
   width: min(420px, calc(100vw - 2 * var(--space-5)));
   /* Never so tall that its top rises over the toolbar or the outcome band beneath it (DEL-07-11 REQ-011). */
-  max-height: min(60vh, 520px, calc(100vh - var(--layout-toolbar) - var(--layout-outcome-band, 0px) - var(--layout-statusBar) - var(--space-4) - var(--space-5)));
+  max-height: min(60vh, 520px, calc(100vh - var(--layout-outcome-band-bottom, var(--layout-toolbar)) - var(--layout-statusBar) - var(--space-4) - var(--space-5)));
   overflow: hidden;
   padding: var(--space-4) var(--space-5);
   color: var(--ui-text);
@@ -4838,7 +4839,8 @@ body { min-width: 760px; min-height: 540px; }
 }
 /* An ended card is short enough, even with its Details open (its body then scrolls), to clear the
    foot of the Key results card above it at the product's window sizes. */
-.solve-progress-panel.finished { width: min(340px, calc(100vw - 2 * var(--space-5))); max-height: min(30vh, 280px); }
+/* Finished: shorter, and still never over the toolbar or the outcome band (DEL-07-11 REQ-011). */
+.solve-progress-panel.finished { width: min(340px, calc(100vw - 2 * var(--space-5))); max-height: min(30vh, 280px, calc(100vh - var(--layout-outcome-band-bottom, var(--layout-toolbar)) - var(--layout-statusBar) - var(--space-4) - var(--space-5))); }
 .solve-progress-header { display: flex; flex: none; align-items: center; gap: var(--space-3); }
 .solve-progress-header h2 { flex: none; margin: 0; font-size: var(--type-size-caption); }
 .solve-progress-job { flex: none; color: var(--ui-muted); overflow-wrap: anywhere; }
@@ -4883,18 +4885,18 @@ body { min-width: 760px; min-height: 540px; }
 
 /* Key results (A6; DEL-07-05 Design `key-results-panel.md` §5): a raised card over the
    workspace's top-right corner, below the toolbar and the outcome band (DEL-07-11 REQ-011: the band's
-   height, which it publishes on the shell, 0 when nothing is shown), clear of the solve progress card. */
+   foot, which it publishes on the shell; the toolbar's when no band is shown), clear of the solve progress card. */
 .key-results-panel {
   position: fixed;
   z-index: 54;
-  top: calc(var(--layout-toolbar) + var(--layout-outcome-band, 0px) + var(--space-5));
+  top: calc(var(--layout-outcome-band-bottom, var(--layout-toolbar)) + var(--space-5));
   right: var(--space-5);
   display: grid;
   gap: var(--space-3);
   box-sizing: border-box;
   width: min(340px, calc(100vw - 2 * var(--space-5)));
   /* Moved down by the band, it is shortened by the same, so that its foot stays where it was, clear of the solve progress card. */
-  max-height: min(calc(56vh - var(--layout-outcome-band, 0px)), 560px);
+  max-height: min(calc(56vh + var(--layout-toolbar) - var(--layout-outcome-band-bottom, var(--layout-toolbar))), 560px);
   overflow: auto;
   padding: var(--space-4) var(--space-5);
   color: var(--ui-text);

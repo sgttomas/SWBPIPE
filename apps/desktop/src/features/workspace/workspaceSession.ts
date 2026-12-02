@@ -870,41 +870,36 @@ export function useWorkspaceSession() {
   function captureStake(): WorkStake {
     return { model: workingModelIdentity(), edited: modelEditedRef.current, queued: liveRegistrations().map((registration) => registration.id), sheet: new Set(runSheetWorkRef.current().items) };
   }
-  /** DEL-07-11 REQ-011 (Agent 0): who may set the status. A command takes the status when it starts (its request) in
-   * the project session it starts in; a command that adopts a project carries its ownership into the new session
+  /** DEL-07-11 REQ-011 (Agent 0): who may set the status. A command begins once, at its first act (`beginCommand`, the
+   * only source of a `StatusOwner`): a prompt's opening is its command's begin, each Export MBF attempt is one, and the
+   * operation acquired after a prompt's confirmation continues the command and begins nothing. Its ownership is its
+   * request and the project session it began in; a command that adopts a project carries it into the new session
    * (`advanceProjectSession`). A publication that sets the status takes the ownership as an argument the compiler
-   * requires, and the call decides: still the owner, it sets the status; no longer the owner (a newer project command
-   * started, or the project session changed), its sentence goes where the session attributes it (`elsewhere`, a
-   * notice) or nowhere, where that is the rule (a later command's outcome is what is said). */
-  /** A project command starts and takes the status: a newer request, in the session as it stands. */
-  function takeOwnership(): StatusOwner {
-    return { request: ++projectRequest.current, generation: projectSessionGenerationRef.current };
-  }
-  /** The status as it is held now, taken by no new command: a publication made for whichever command holds it
-   * (Keep waiting at the quit-while-busy question, while the running command keeps the status). */
-  function ownershipHeld(): StatusOwner {
-    return { request: projectRequest.current, generation: projectSessionGenerationRef.current };
-  }
+   * requires, and the status decides (`publishedBy`): still the owner, it sets the status; no longer the owner (a newer
+   * command began, or the project session changed), its sentence goes where the session attributes it (`elsewhere`, a
+   * notice) or nowhere, where that is the rule. The table of where each command begins is in the PR's description. */
   function ownsStatus(owner: StatusOwner): boolean {
     return owner.request === projectRequest.current && owner.generation === projectSessionGenerationRef.current;
   }
+  /** The request a publication is made for: -1 for a command of an earlier project session, which owns nothing. */
+  const requestOf = (owner: StatusOwner) => (owner.generation === projectSessionGenerationRef.current ? owner.request : -1);
   function publish(owner: StatusOwner, operation: ProjectOperation, outcome: ProjectOutcome, details: string | null = null, backupOf: number | null = null, elsewhere: NoticeSource | null = null): boolean {
-    if (ownsStatus(owner)) {
-      publishProject(operation, outcome, details, backupOf);
-      return true;
-    }
-    if (elsewhere) publishProjectNotice(outcome.message, details, elsewhere);
-    return false;
+    const owned = ownsStatus(owner);
+    publishProject(requestOf(owner), operation, outcome, details, backupOf, elsewhere);
+    return owned;
   }
   /** Words added to the line the command still owns (library warnings found after an open). */
   function addToStatus(owner: StatusOwner, addition: string) {
-    if (ownsStatus(owner)) addToProjectMessage(addition);
+    addToProjectMessage(requestOf(owner), addition);
   }
   /** Issue 519 under ownership: a write's outcome that arrives late takes the status only while its command still owns
    * it and nothing was published since it began; otherwise it is added to the newer line, as Issue 519 rules. */
   function settleLate(owner: StatusOwner, seen: number, operation: ProjectOperation, outcome: ProjectOutcome, addition: string, backupOf: number | null = null) {
-    settleLateProject(ownsStatus(owner) ? seen : -1, operation, outcome, addition, backupOf);
+    settleLateProject(requestOf(owner), seen, operation, outcome, addition, backupOf);
   }
+  /** The command whose unsaved-changes guard is asking: its Save first continues it (Save Local Project's flow under its
+   * ownership), and begins nothing. */
+  const guardedCommand = useRef<StatusOwner | null>(null);
   /** Why a guarded command did not go ahead, said once the session has rendered what the guard and its save did
    * (rule b): the work kept, as it then stands. */
   function sayRefusal(owner: StatusOwner, operation: ProjectOperation, refused: string, decision: Pick<UnsavedChangesDecision, "detail" | "held" | "opened" | "written"> & { outcome: Exclude<UnsavedChangesOutcome, "proceed"> }) {
@@ -1193,7 +1188,7 @@ export function useWorkspaceSession() {
     projectMessage, projectMessageDetails, projectStatus,
     publishProject, publishProjectNotice, publishLateBackup, addToProjectMessage,
     projectMessagePublications, settleLateProject,
-    beginProjectCommand, closeProjectStatement, closeProjectNotice,
+    beginCommand, currentOwner, closeProjectStatement, closeProjectNotice,
     projectOperation,
     projectBusy, setProjectBusy
   } = useProjectSessionState(reportSource.owner.advance, () => projectSessionGenerationRef.current);
@@ -3847,10 +3842,10 @@ export function useWorkspaceSession() {
   // told when it ends.
   const projectOperationKind = useRef<ProjectOperationKind>("operation");
   const projectOperationEnded = useRef(new Set<() => void>());
+  /** The project operation: held from a command's first await to its last. It continues the command that began (at its
+   * prompt or its first act) and begins nothing (DEL-07-11 REQ-011, Agent 0: acquiring it never clears the statement). */
   function acquireProjectOperation(kind: ProjectOperationKind = "operation"): symbol | null {
     if (projectOperationOwner.current !== null) return null;
-    // DEL-07-11 REQ-011: a project command starts: the statement is cleared (a true notice stays).
-    beginProjectCommand();
     const owner = Symbol("project operation");
     projectOperationOwner.current = owner;
     projectOperationKind.current = kind;
@@ -4054,7 +4049,8 @@ export function useWorkspaceSession() {
   /** `saveAsNew`: the renamed document after the user chose Save as a new
    * project. The session already holds it; the run solved under the old
    * identity is not written under the new one. */
-  async function createProject(copy: CopyRequest | null, heldOwner: symbol | null = null) {
+  /** `begun`: the command this write continues (the copy at a storage conflict); otherwise it begins here. */
+  async function createProject(copy: CopyRequest | null, heldOwner: symbol | null = null, begun: StatusOwner | null = null) {
     if (!currentModel.current) return;
     // A project write while a solve runs would store no result (the solve's start cleared it): refused
     // before anything is sent, in every mode.
@@ -4062,7 +4058,7 @@ export function useWorkspaceSession() {
     // another project operation runs, nothing starts, as every project command).
     const owner = heldOwner ?? acquireProjectOperation("create");
     if (!owner) return;
-    const status = takeOwnership();
+    const status = begun ?? beginCommand();
     const request = status.request;
     if (solveIsRunning()) {
       publish(status, copy ? "create_as_new_failed" : "create_failed", notDone(PROJECT_SAVE_SOLVE_RUNNING));
@@ -4200,7 +4196,7 @@ export function useWorkspaceSession() {
       }
       if (written.outcome === "save-as-new") {
         const prepared = await prepareCopy(status, copy ? copy.source : requestModel, written.model, "create", preparedCurrent);
-        if (prepared) await createProject(prepared, owner);
+        if (prepared) await createProject(prepared, owner, status);
         return;
       }
       const created = written.envelope;
@@ -4379,11 +4375,11 @@ export function useWorkspaceSession() {
   function requestBlankProject(initialKind: BlankProjectKind = "local") {
     // A project operation in flight refuses a blank, as the create itself would.
     if (projectSessionBusy()) return;
-    // DEL-07-11 REQ-011: the next project command starts: the statement is cleared (a true notice stays).
-    beginProjectCommand();
+    // DEL-07-11 REQ-011: New Blank begins here, at its first act; its guard, its units dialog and its create continue it.
+    const status = beginCommand();
     // Rule 2: a change on its way into the review queue (handed over, or waiting at the gate) makes the session busy.
     if (workOnItsWay()) {
-      publish(takeOwnership(), "create_hand_over", notDone(unsavedChangesRefusal("hand-over", "Not created")));
+      publish(status, "create_hand_over", notDone(unsavedChangesRefusal("hand-over", "Not created")));
       return;
     }
     // Captured before the workspace turns inert, which drops its focus. A command chosen from
@@ -4401,10 +4397,10 @@ export function useWorkspaceSession() {
         kind: initialKind,
         opener,
         // DEL-07-11 REQ-011: the person's Cancel is said.
-        cancel: () => { close(); publish(takeOwnership(), "create_blank_cancelled", cancelled(NEW_BLANK_CANCELLED)); },
+        cancel: () => { close(); publish(status, "create_blank_cancelled", cancelled(NEW_BLANK_CANCELLED)); },
         create: (units, chosenKind = initialKind) => {
           close();
-          void (chosenKind === "load_state" ? handleCreateBlankLoadStateProject(units, decided) : handleCreateBlankProject(units, decided));
+          void (chosenKind === "load_state" ? handleCreateBlankLoadStateProject(units, decided, status) : handleCreateBlankProject(units, decided, status));
         }
       });
     };
@@ -4413,12 +4409,13 @@ export function useWorkspaceSession() {
       askUnits(captureStake());
       return;
     }
+    guardedCommand.current = status;
     void confirmReplacingEdits({
       action: initialKind === "load_state" ? "Creating a new blank load/reference model" : "Creating a new blank project",
       verb: "create it"
-    }).then(({ outcome, stake, detail, opened, held, written }) => {
+    }).finally(() => { guardedCommand.current = null; }).then(({ outcome, stake, detail, opened, held, written }) => {
       if (outcome !== "proceed") {
-        sayRefusal(takeOwnership(), "create_blank_kept_edits", "Not created", { outcome, detail, held, opened, written });
+        sayRefusal(status, "create_blank_kept_edits", "Not created", { outcome, detail, held, opened, written });
         return;
       }
       if (projectSessionBusy()) return;
@@ -4427,21 +4424,22 @@ export function useWorkspaceSession() {
   }
 
   /** Creates the blank at once with `units` (SI when omitted); the UI reaches it through requestBlankProject. */
-  async function handleCreateBlankProject(units: ProjectUnitMap = SI_PROJECT_UNITS, decided?: WorkStake) {
-    return createBlankProjectFrom(() => buildBlankLocalModelDocument(new Date(), units), "Created blank local model document without fixture entities or external file copies.", decided);
+  async function handleCreateBlankProject(units: ProjectUnitMap = SI_PROJECT_UNITS, decided?: WorkStake, begun: StatusOwner | null = null) {
+    return createBlankProjectFrom(() => buildBlankLocalModelDocument(new Date(), units), "Created blank local model document without fixture entities or external file copies.", decided, begun);
   }
 
   /** T1 WP3: a blank load/reference-state document (B7b: the current model version with the exact
    * pressure contract, no engineering content) through the same create path as New Blank. */
-  async function handleCreateBlankLoadStateProject(units: ProjectUnitMap = SI_PROJECT_UNITS, decided?: WorkStake) {
-    return createBlankProjectFrom(() => buildBlankLoadStateModelDocument(new Date(), units), `Created blank local load/reference-state model ${MODEL_SCHEMA_VERSION} document without fixture entities, engineering values or external file copies.`, decided);
+  async function handleCreateBlankLoadStateProject(units: ProjectUnitMap = SI_PROJECT_UNITS, decided?: WorkStake, begun: StatusOwner | null = null) {
+    return createBlankProjectFrom(() => buildBlankLoadStateModelDocument(new Date(), units), `Created blank local load/reference-state model ${MODEL_SCHEMA_VERSION} document without fixture entities, engineering values or external file copies.`, decided, begun);
   }
 
-  async function createBlankProjectFrom(buildBlankModel: () => PreviewModel, createdMessage: string, decidedStake?: WorkStake) {
+  /** `begun`: New Blank's command, begun when it was chosen; a create called directly begins here. */
+  async function createBlankProjectFrom(buildBlankModel: () => PreviewModel, createdMessage: string, decidedStake?: WorkStake, begun: StatusOwner | null = null) {
     const decided = decidedStake ?? captureStake();
     const owner = acquireProjectOperation("create");
     if (!owner) return;
-    const status = takeOwnership();
+    const status = begun ?? beginCommand();
     const request = status.request;
     let modelEpoch = modelCommitEpochRef.current;
     const stillCurrent = () => request === projectRequest.current && modelEpoch === modelCommitEpochRef.current;
@@ -4607,22 +4605,23 @@ export function useWorkspaceSession() {
   async function handleOpenProject(projectId: string | null = null, projectName: string | null = null) {
     // Another project operation or prompt owns the session: nothing starts.
     if (projectSessionBusy()) return;
-    // DEL-07-11 REQ-011: the next project command starts: the statement is cleared (a true notice stays).
-    beginProjectCommand();
+    // DEL-07-11 REQ-011: the command begins at its first act; its guard's Save first continues it.
+    const status = beginCommand();
     const what = projectName ?? projectId ?? "the most recent local project";
     // An open replaces the working model: with unsaved edits it asks first.
     // Without work at stake the open starts at once, as before (no prompt, no wait).
+    guardedCommand.current = status;
     const decision = replacingNeedsConfirmation() ? await confirmReplacingEdits({
       action: projectId ? `Opening the saved project ${projectName ?? projectId}` : "Opening the most recent local project",
       verb: "open it"
-    }) : { outcome: "proceed" as const, stake: captureStake() };
+    }).finally(() => { guardedCommand.current = null; }) : { outcome: "proceed" as const, stake: captureStake() };
+    guardedCommand.current = null;
     if (decision.outcome !== "proceed") {
-      sayRefusal(takeOwnership(), "open_kept_edits", "Not opened", { ...decision, outcome: decision.outcome });
+      sayRefusal(status, "open_kept_edits", "Not opened", { ...decision, outcome: decision.outcome });
       return;
     }
     const owner = acquireProjectOperation("open");
     if (!owner) return;
-    const status = takeOwnership();
     const request = status.request;
     let epoch = requestEpochRef.current;
     const stillCurrent = () => request === projectRequest.current && epoch === requestEpochRef.current;
@@ -4786,11 +4785,12 @@ export function useWorkspaceSession() {
   /** File > Open Model Document…: adopt a model document file from disk as the
    * session's model, unchanged. It starts unsaved, as the bundled demo does; New
    * Local Project saves it as a project. A refusal leaves the session as it was. */
-  async function handleOpenModelDocument(source: ModelDocumentSource = MODEL_DOCUMENT_FILE_SOURCE) {
+  /** `begun`: the command this open continues (Import MBF's Adopt, begun when its dialog opened); otherwise it begins here. */
+  async function handleOpenModelDocument(source: ModelDocumentSource = MODEL_DOCUMENT_FILE_SOURCE, begun: StatusOwner | null = null) {
     // Another project operation or prompt owns the session: nothing starts.
     if (projectSessionBusy()) return;
-    // DEL-07-11 REQ-011: the next project command starts: the statement is cleared (a true notice stays).
-    beginProjectCommand();
+    // DEL-07-11 REQ-011: the command begins at its first act; its guard's Save first continues it.
+    const status = begun ?? beginCommand();
     // DEL-07-11 REQ-011: an MBF import that does not adopt is said in the import's words and operations, by its
     // operation's command (`PROJECT_OPERATION_COMMAND`); an open, or an autosave's, in the open's.
     const imports = source.operation === "import_mbf";
@@ -4799,16 +4799,17 @@ export function useWorkspaceSession() {
       ? { keptEdits: "import_mbf_kept_edits", superseded: "import_mbf_superseded", refused: "import_mbf_refused", failed: "import_mbf_failed" } as const
       : { keptEdits: "open_model_kept_edits", superseded: "open_model_superseded", refused: "open_model_refused", failed: "open_model_failed" } as const;
     // An open replaces the working model: with unsaved edits it asks first.
+    guardedCommand.current = status;
     const decision = replacingNeedsConfirmation()
-      ? await confirmReplacingEdits({ action: source.action, verb: "open it" })
+      ? await confirmReplacingEdits({ action: source.action, verb: "open it" }).finally(() => { guardedCommand.current = null; })
       : { outcome: "proceed" as const, stake: captureStake() };
+    guardedCommand.current = null;
     if (decision.outcome !== "proceed") {
-      sayRefusal(takeOwnership(), ending.keptEdits, refused, { ...decision, outcome: decision.outcome });
+      sayRefusal(status, ending.keptEdits, refused, { ...decision, outcome: decision.outcome });
       return;
     }
     const owner = acquireProjectOperation("open");
     if (!owner) return;
-    const status = takeOwnership();
     const request = status.request;
     const epoch = requestEpochRef.current;
     const stillCurrent = () => request === projectRequest.current && epoch === requestEpochRef.current;
@@ -4907,7 +4908,8 @@ export function useWorkspaceSession() {
     if (!saveModel) return;
     if (replacePromptOpenRef.current || projectUnitsDialogOpenRef.current || modelDocumentSaveDialogOpenRef.current || handoffSaveDialogOpenRef.current || userReleaseDialogOpenRef.current || mbfExportDialogOpenRef.current || mbfImportDialogOpenRef.current || projectOperationOwner.current !== null) return;
     // DEL-07-11 REQ-011: the next project command starts: the statement is cleared (a true notice stays).
-    beginProjectCommand();
+    // DEL-07-11 REQ-011: the prompt's opening is the command's begin; its Cancel and its save continue it.
+    const status = beginCommand();
     // Captured before the workspace turns inert, which drops its focus.
     const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const close = () => { modelDocumentSaveDialogOpenRef.current = false; setModelDocumentSaveRequest(null); };
@@ -4916,10 +4918,10 @@ export function useWorkspaceSession() {
       projectName: saveModel.project.name,
       opener,
       // DEL-07-11 REQ-011: the person's Cancel is said, in the chooser's cancelled sentence.
-      cancel: () => { close(); publish(takeOwnership(), "save_model_document_cancelled", cancelled(MODEL_DOCUMENT_SAVE_CANCELLED)); },
+      cancel: () => { close(); publish(status, "save_model_document_cancelled", cancelled(MODEL_DOCUMENT_SAVE_CANCELLED)); },
       save: (explicitLocalPrivateIntent) => {
         close();
-        void handleSaveModelDocument(explicitLocalPrivateIntent);
+        void handleSaveModelDocument(explicitLocalPrivateIntent, status);
       }
     });
   }
@@ -4934,9 +4936,11 @@ export function useWorkspaceSession() {
   async function requestExportMbf() {
     const { model: exportModel, modelHash: exportHash } = modelDocumentSaveBasisRef.current;
     if (!exportModel || projectSessionBusy()) return;
-    // DEL-07-11 REQ-011: the next project command starts: the statement is cleared (a true notice stays).
-    beginProjectCommand();
-    const status = takeOwnership();
+    // DEL-07-11 REQ-011 (Agent 0): the dialog's opening is the command's begin, and so is each save attempt in it
+    // (`attempt`, its own ownership): a retry's begin clears the earlier attempt's statement, and an earlier attempt's
+    // late outcome no longer owns the status.
+    const status = beginCommand();
+    let attempt = status;
     if (!exportHash) return void publish(status, "export_mbf_refused", notDone(`${MODEL_DOC_SAVE_HASH_PENDING}: The session's model hash is not computed yet; try Export MBF… again once it is shown.`));
     // Captured before the workspace turns inert, which drops its focus.
     const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -4960,7 +4964,7 @@ export function useWorkspaceSession() {
     const retirement = mbfExportRetirement.openRequest((closed) => {
       const earlierSession = generation !== projectSessionGenerationRef.current;
       const words = closedSaveStatusLine(closed, { projectName, earlierSession });
-      const report = (operation: ProjectOperation, outcome: ProjectOutcome) => publish(status, operation, outcome, null, null, "superseded-export");
+      const report = (operation: ProjectOperation, outcome: ProjectOutcome) => publish(writing, operation, outcome, null, null, "superseded-export");
       // DEL-07-11 REQ-011: the kind from the closed save's outcome; a folder update that may not be durable raises a notice.
       switch (closed.kind) {
         case "finishing": report("export_mbf_finishing", progress(words)); break;
@@ -4968,15 +4972,21 @@ export function useWorkspaceSession() {
         case "unknown": report("export_mbf_outcome_unknown_after_close", unconfirmed(`${words} ${MBF_SAVE_LOOK_FOR_FILE}`)); break;
         case "failed": report("export_mbf_failed_after_close", notDone(words)); break;
       }
+    }, () => {
+      // An attempt that began and ended with nothing written (the close retired it before its commit, or its chooser
+      // was cancelled natively) is said as the cancel, through its own ownership (reader C).
+      publish(writing, "export_mbf_cancelled", cancelled(EXPORT_MBF_CANCELLED));
     });
-    // DEL-07-11 REQ-011 (Agent 0): the last save attempt's ending stands. A dialog closed with no attempt, or whose last
-    // attempt was the chooser cancelled, wrote nothing in its last attempt and is said as cancelled; one whose last
-    // attempt was refused has said so (not done stands); one saved has said so; one still writing at the close is
-    // reported by the retirement above, by its own outcome.
-    let lastAttempt: "none" | "writing" | MbfSaveAttempt["outcome"] = "none";
+    // DEL-07-11 REQ-011 (Agent 0): the last save attempt's ending stands. A dialog closed with no attempt, with an attempt
+    // begun and not yet writing (its preparation), or whose last attempt was the chooser cancelled, wrote nothing in its
+    // last attempt and is said as cancelled; one whose last attempt was refused has said so (not done stands); one saved
+    // has said so; one still writing at the close is reported by the retirement above, by its own outcome, and as the
+    // cancel if it wrote nothing. `writing`: the attempt whose save the retirement reports.
+    let lastAttempt: "none" | "begun" | "writing" | MbfSaveAttempt["outcome"] = "none";
+    let writing = status;
     const close = () => {
       retirement.release(); mbfExportDialogOpenRef.current = false; setMbfExportRequest(null);
-      if (lastAttempt === "none" || lastAttempt === "cancelled") publish(status, "export_mbf_cancelled", cancelled(EXPORT_MBF_CANCELLED));
+      if (lastAttempt === "none" || lastAttempt === "begun" || lastAttempt === "cancelled") publish(attempt, "export_mbf_cancelled", cancelled(EXPORT_MBF_CANCELLED));
     };
     mbfExportDialogOpenRef.current = true;
     setMbfExportRequest({
@@ -4990,18 +5000,23 @@ export function useWorkspaceSession() {
       // DEL-07-11 REQ-011 (Agent 0): a save attempt that ends inside the dialog is said, in the dialog's own sentences.
       // A newer command owns the status only through a refusal published while the dialog is open (a quit): the
       // dialog says the attempt, and the status is not set over that refusal.
-      ended: (attempt) => {
-        lastAttempt = attempt.outcome;
-        switch (attempt.outcome) {
-          case "saved": publish(status, "export_mbf_saved", done(attempt.sentence, !attempt.durable)); break;
-          case "refused": publish(status, "export_mbf_refused", notDone(attempt.sentence)); break;
-          case "unknown": publish(status, "export_mbf_outcome_unknown", unconfirmed(`${attempt.sentence} ${MBF_SAVE_LOOK_FOR_FILE}`)); break;
+      begin: () => {
+        attempt = beginCommand();
+        lastAttempt = "begun";
+      },
+      ended: (ending) => {
+        lastAttempt = ending.outcome;
+        switch (ending.outcome) {
+          case "saved": publish(attempt, "export_mbf_saved", done(ending.sentence, !ending.durable)); break;
+          case "refused": publish(attempt, "export_mbf_refused", notDone(ending.sentence)); break;
+          case "unknown": publish(attempt, "export_mbf_outcome_unknown", unconfirmed(`${ending.sentence} ${MBF_SAVE_LOOK_FOR_FILE}`)); break;
           // Said when the dialog closes, unless a later attempt says otherwise.
           case "cancelled": break;
         }
       },
       saveMbfExport: (args, stillCurrent) => {
         lastAttempt = "writing";
+        writing = attempt;
         const started = saveMbfExport(args, stillCurrent);
         retirement.trackSave(started);
         return started;
@@ -5045,9 +5060,10 @@ export function useWorkspaceSession() {
   function requestImportMbf() {
     if (projectSessionBusy()) return;
     // DEL-07-11 REQ-011: the next project command starts: the statement is cleared (a true notice stays).
-    beginProjectCommand();
+    // DEL-07-11 REQ-011: the dialog's opening is Import MBF's begin; its close, its refusals and its Adopt continue it.
+    const status = beginCommand();
     if (!isTauriRuntime()) {
-      publish(takeOwnership(), "import_mbf_refused", notDone(`${MBF_IMPORT_NATIVE_ONLY}: ${importCodeText(MBF_IMPORT_NATIVE_ONLY)}`));
+      publish(status, "import_mbf_refused", notDone(`${MBF_IMPORT_NATIVE_ONLY}: ${importCodeText(MBF_IMPORT_NATIVE_ONLY)}`));
       return;
     }
     // Captured before the workspace turns inert, which drops its focus.
@@ -5070,7 +5086,7 @@ export function useWorkspaceSession() {
         if (handedOff) return;
         retire();
         // DEL-07-11 REQ-011: closed before Adopt is a cancel, said.
-        publish(takeOwnership(), "import_mbf_cancelled", cancelled(IMPORT_MBF_CANCELLED));
+        publish(status, "import_mbf_cancelled", cancelled(IMPORT_MBF_CANCELLED));
       },
       open: () => openMbfImport(stillCurrent),
       review: (args, current) => reviewMbfImport(args, () => stillCurrent() && (current?.() ?? true)),
@@ -5080,13 +5096,13 @@ export function useWorkspaceSession() {
         handedOff = true;
         releaseHold();
         if (projectSessionBusy()) {
-          publish(takeOwnership(), "import_mbf_refused", notDone(MBF_IMPORT_BUSY_MESSAGE));
+          publish(status, "import_mbf_refused", notDone(MBF_IMPORT_BUSY_MESSAGE));
           retire();
           return;
         }
         const adoptGeneration = projectSessionGenerationRef.current;
         const source = mbfImportSource(capture, () => adoptGeneration === projectSessionGenerationRef.current);
-        void handleOpenModelDocument(source).finally(retire);
+        void handleOpenModelDocument(source, status).finally(retire);
       }
     });
   }
@@ -5098,6 +5114,8 @@ export function useWorkspaceSession() {
    * operation or modal owns the session (nothing is offered then). */
   function requestStoredDocumentExport(target: StoredDocumentExportTarget, report: StatusReport): boolean {
     if (projectSessionBusy()) return false;
+    // DEL-07-11 REQ-011: the prompt's opening is the command's begin; its Cancel and its save continue it.
+    const status = beginCommand();
     const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const close = () => { modelDocumentSaveDialogOpenRef.current = false; setModelDocumentSaveRequest(null); };
     modelDocumentSaveDialogOpenRef.current = true;
@@ -5105,20 +5123,19 @@ export function useWorkspaceSession() {
       projectName: target.projectId,
       opener,
       // DEL-07-11 REQ-011: the person's Cancel is said, in the chooser's cancelled sentence, where the export reports.
-      cancel: () => { close(); report(takeOwnership(), "export_stored_document_cancelled", cancelled(storedDocumentExportMessage(target, { outcome: "cancelled" }))); },
+      cancel: () => { close(); report(status, "export_stored_document_cancelled", cancelled(storedDocumentExportMessage(target, { outcome: "cancelled" }))); },
       recovery: { description: target.description, refusal: target.refusal },
       save: (explicitLocalPrivateIntent) => {
         close();
-        void handleStoredDocumentExport(target, explicitLocalPrivateIntent, report);
+        void handleStoredDocumentExport(target, explicitLocalPrivateIntent, report, status);
       }
     });
     return true;
   }
 
-  async function handleStoredDocumentExport(target: StoredDocumentExportTarget, explicitLocalPrivateIntent: boolean, report: StatusReport) {
+  async function handleStoredDocumentExport(target: StoredDocumentExportTarget, explicitLocalPrivateIntent: boolean, report: StatusReport, status: StatusOwner) {
     const owner = acquireProjectOperation("export");
     if (!owner) return;
-    const status = takeOwnership();
     // DEL-07-11 REQ-011 (Agent 0): the command says it is in progress, in the open's form, until its outcome replaces it.
     report(status, "export_stored_document_saving", progress(`Saving ${target.description}…`));
     try {
@@ -5140,12 +5157,11 @@ export function useWorkspaceSession() {
   /** Saves the session's model document under the dialog's intent. Reads the
    * session and changes only the status line: the model, its hash, the results
    * and the solve standing are untouched. */
-  async function handleSaveModelDocument(explicitLocalPrivateIntent: boolean) {
+  async function handleSaveModelDocument(explicitLocalPrivateIntent: boolean, status: StatusOwner) {
     const { model: saveModel, modelHash: saveHash } = modelDocumentSaveBasisRef.current;
     if (!saveModel) return;
     const owner = acquireProjectOperation("export");
     if (!owner) return;
-    const status = takeOwnership();
     // DEL-07-11 REQ-011 (Agent 0): the command says it is in progress, in the open's form, until its outcome replaces it.
     publish(status, "save_model_document_saving", progress(`Saving ${saveModel.project.name}…`));
     try {
@@ -5175,9 +5191,8 @@ export function useWorkspaceSession() {
     const { model: saveModel, modelHash: saveHash } = modelDocumentSaveBasisRef.current;
     if (!saveModel || projectSessionBusy()) return;
     // DEL-07-11 REQ-011: the next project command starts: the statement is cleared (a true notice stays).
-    beginProjectCommand();
-    // This request's project-command generation; nothing below advances it.
-    const status = takeOwnership();
+    // DEL-07-11 REQ-011: Save Handoff begins here; its dialog, its save-first and its package continue it.
+    const status = beginCommand();
     const refuse = (code: string, message: string) => {
       publish(status, "save_handoff_refused", notDone(handoffSaveRefusalMessage([{ code, path: "", message }])));
     };
@@ -5212,10 +5227,10 @@ export function useWorkspaceSession() {
       basis,
       opener,
       // DEL-07-11 REQ-011: the person's Cancel is said, in the chooser's cancelled sentence.
-      cancel: () => { close(); publish(takeOwnership(), "save_handoff_cancelled", cancelled(HANDOFF_SAVE_CANCELLED)); },
+      cancel: () => { close(); publish(status, "save_handoff_cancelled", cancelled(HANDOFF_SAVE_CANCELLED)); },
       save: (choice) => {
         close();
-        void handleSaveHandoff(choice, basis, saveModel);
+        void handleSaveHandoff(choice, basis, saveModel, status);
       }
     });
   }
@@ -5225,8 +5240,7 @@ export function useWorkspaceSession() {
    * session is not that stored project), then the package is published; a
    * state left by a refused or cancelled publication stays and is reused.
    * Changes only the status line (and, for a new state, the History list). */
-  async function handleSaveHandoff(choice: HandoffSaveChoice, basis: HandoffBasis, dialogModel: PreviewModel) {
-    let status = takeOwnership();
+  async function handleSaveHandoff(choice: HandoffSaveChoice, basis: HandoffBasis, dialogModel: PreviewModel, status: StatusOwner) {
     let saveModel = modelDocumentSaveBasisRef.current.model;
     let saveHash = modelDocumentSaveBasisRef.current.modelHash;
     const refuse = (message: string, operation: ProjectOperation = "save_handoff_refused") => {
@@ -5237,10 +5251,8 @@ export function useWorkspaceSession() {
     let parentStateId = history.basisStateId;
     if (stateId === null && !isStoredProjectFor(saveModel.project.id)) {
       publish(status, "save_handoff_saving_project", progress("A handoff basis state needs its project's stored copy: saving the local project first."));
-      const landed = await saveLocalProjectFirst(true);
-      // The save-first was this command's own stage, and took the status for its outcome; the handoff goes on (or says
-      // why it does not) as the command that owns the status again. Nothing else ran between: the save held the session.
-      status = takeOwnership();
+      // The save-first continues this command (Save Local Project's flow under its ownership), and begins nothing.
+      const landed = await saveLocalProjectFirst(true, status);
       // DEL-07-11 REQ-011 (Agent 0): a save-first that ended cancelled (its Replace prompt's Cancel) or not confirmed
       // leads the handoff's one statement, in its own sentence and kind, and the handoff's own not-done follows in its
       // existing words: the save was not confirmed (or was cancelled), so the handoff was not saved.
@@ -5322,14 +5334,16 @@ export function useWorkspaceSession() {
   /** Save Local Project, or (`copy`) the write of a copy the person chose as "Save as a new project" at a
    * storage conflict, under the operation the conflicting save already owns (`heldOwner`, C2). */
   /** `progressSaid`: the caller has already said this save is in progress in its own words (a handoff's save-first). */
-  async function saveProject(copy: CopyRequest | null, heldOwner: symbol | null = null, progressSaid = false) {
+  /** `begun`: the command this save continues (a guarded command's Save first, Save Handoff's save-first, the copy at a
+   * storage conflict); otherwise Save Local Project begins here. */
+  async function saveProject(copy: CopyRequest | null, heldOwner: symbol | null = null, progressSaid = false, begun: StatusOwner | null = null) {
     if (!currentModel.current) return;
     // As createProject: refused before anything is sent while a solve runs, in every mode.
     // Refused once this command holds the session (DEL-07-11 REQ-011: it then owns the status it refuses on; while
     // another project operation runs, nothing starts, as every project command).
     const owner = heldOwner ?? acquireProjectOperation("save");
     if (!owner) return;
-    const status = takeOwnership();
+    const status = begun ?? beginCommand();
     const request = status.request;
     projectSaveSaid.current = null;
     const say = (operation: ProjectOperation, outcome: ProjectOutcome, details: string | null = null, backupOf: number | null = null) => {
@@ -5508,7 +5522,7 @@ export function useWorkspaceSession() {
         // The copy, under this same operation (C2): prepared, written while this session still holds its
         // source, and adopted only on its own verified reply (C3).
         const prepared = await prepareCopy(status, copy ? copy.source : requestModel, written.model, "save", preparedCurrent);
-        if (prepared) await saveProject(prepared, owner);
+        if (prepared) await saveProject(prepared, owner, false, status);
         return;
       }
       const saved = written.envelope;
@@ -5593,7 +5607,7 @@ export function useWorkspaceSession() {
       // their own status and never change the save's result or session basis.
       if (ownReply && returnedModelHash) {
         void autosave.backupProjectSaved(saved.summary.project_id, returnedModelHash.value,
-          () => sameProjectSession() && persistedWriteObservation.current === writeObservation, writeObservation);
+          () => sameProjectSession() && persistedWriteObservation.current === writeObservation, writeObservation, () => sameProjectSession());
       }
       if (!copy) recordPersistenceObservation(saved, returnedModelHash, recomputedReturnedEnvelopeHash, "save", generation, writeObservation, ownReply, requestModel.project.id, Boolean(ownReply && requestHistoricalRun && !responseModelChanged));
       pendingObservation = null;
@@ -5753,7 +5767,8 @@ export function useWorkspaceSession() {
   async function handleListProjects() {
     const owner = acquireProjectOperation("list");
     if (!owner) return;
-    const status = takeOwnership();
+    // DEL-07-11 REQ-011: a listing begins as every command, and one that succeeds leaves the status as it was.
+    const status = beginCommand(true);
     try {
       const listed = await listLocalProjects();
       setProjectIndex(listed);
@@ -6672,13 +6687,16 @@ export function useWorkspaceSession() {
     // released its own hold: a dialog that opened behind it (a replace prompt
     // after a refused save) must be decided first (Codex r2 P2).
     const dialogOpen = () => replacePromptOpenRef.current || projectUnitsDialogOpenRef.current || modelDocumentSaveDialogOpenRef.current || handoffSaveDialogOpenRef.current || userReleaseDialogOpenRef.current || mbfExportDialogOpenRef.current || mbfImportDialogOpenRef.current;
-    // DEL-07-11 REQ-011 (Agent 0), the one rule for every quit or close that did not go ahead: it takes a fresh request
-    // (it is a command that starts and takes the status, as a guarded command's refusal does) only when no project
-    // operation runs. While one runs (the person chose Keep waiting, or a dialog of that operation's own is open, such as
-    // a save's Replace prompt), it publishes under that operation's ownership, and the operation's outcome replaces it:
-    // the person is waiting for that outcome, and a fresh request would also make the running open, create or save give
-    // up what it is reading or writing (it reads the request to decide whether to adopt).
-    const refusalOwnership = () => (projectOperationOwner.current !== null ? ownershipHeld() : takeOwnership());
+    // DEL-07-11 REQ-011 (Agent 0), the one rule for every quit or close that did not go ahead: it begins a command of its
+    // own (`beginCommand`) only when no command is in progress. While one is (its project operation runs, or a dialog or
+    // prompt of its own is open: a save's Replace prompt, Save Model Document's, an export's), the refusal is published
+    // under that command's ownership (`currentOwner`, issued by that command's begin), so that the running open, create or
+    // save still adopts what it reads or writes (it reads the request to decide whether to adopt). The refusal is then a
+    // statement of that command, and as every statement it STAYS through that command's later progress, done or cancel,
+    // until its own Close or the next command's begin (Agent 0's second invariant; reader C): the command's outcome goes
+    // to the status beside the name, never over the statement.
+    const commandInProgress = () => projectOperationOwner.current !== null || dialogOpen();
+    const refusalOwnership = () => (commandInProgress() && currentOwner.current ? currentOwner.current : beginCommand());
     const keptForDialog = () => {
       publish(refusalOwnership(), kind === "quit" ? "quit_dialog_open" : "close_dialog_open", notDone(`${refused}: a dialog is open. Finish or cancel it first; nothing was closed.`));
     };
@@ -6743,12 +6761,16 @@ export function useWorkspaceSession() {
           publish(refusalOwnership(), kind === "quit" ? "quit_kept_waiting" : "close_kept_waiting", notDone(`${refused}: the change is no longer being added to the review queue or applied to the working model; nothing was closed. ${kind === "quit" ? "Quit" : "Close the window"} again to be asked about what is at stake.`));
         }
       } else {
+        // No command is in progress: the quit or close is a command of its own, begun here; its guard's Save first continues it.
+        const quitting = beginCommand();
+        guardedCommand.current = quitting;
         const { outcome, detail, opened, held, written } = await confirmReplacingEdits(kind === "quit"
           ? { action: "Quitting SWBPIPE", verb: "quit", consequence: "Quitting SWBPIPE closes the working model." }
-          : { action: "Closing the window", verb: "close it", consequence: "Closing the window quits SWBPIPE and closes the working model." });
+          : { action: "Closing the window", verb: "close it", consequence: "Closing the window quits SWBPIPE and closes the working model." })
+          .finally(() => { guardedCommand.current = null; });
         proceed = outcome === "proceed";
         if (outcome !== "proceed") {
-          sayRefusal(refusalOwnership(), kind === "quit" ? "quit_kept_edits" : "close_kept_edits", refused, { outcome, detail, held, opened, written });
+          sayRefusal(quitting, kind === "quit" ? "quit_kept_edits" : "close_kept_edits", refused, { outcome, detail, held, opened, written });
         }
       }
     } finally {
@@ -7114,17 +7136,18 @@ export function useWorkspaceSession() {
       || modelDocumentSaveDialogOpenRef.current || handoffSaveDialogOpenRef.current || userReleaseDialogOpenRef.current || mbfExportDialogOpenRef.current || mbfImportDialogOpenRef.current;
   }
 
-  async function saveLocalProjectFirst(progressSaid = false): Promise<LandedProjectSave | null> {
+  /** `begun`: the command whose save-first this is, which the save continues. */
+  async function saveLocalProjectFirst(progressSaid = false, begun: StatusOwner | null = null): Promise<LandedProjectSave | null> {
     projectSaveLanded.current = null;
     // Cleared here as well as at the save's start: a save that returns before it starts (no model, the session busy)
     // never leaves an earlier save's outcome to be read as this one's.
     projectSaveSaid.current = null;
-    await saveProject(null, null, progressSaid);
+    await saveProject(null, null, progressSaid, begun);
     return projectSaveLanded.current;
   }
 
   const { unsavedChangesPrompt, replacingNeedsConfirmation, confirmReplacingEdits, enteredSince, workInHand, heldSettled, quitWhileBusyPrompt, confirmQuitWhileBusy, dismissQuitWhileBusy } = useUnsavedChangesGuard({
-    modelEditedRef, holdModal, projectSessionBusy, saveLocalProject: async (stake) => saveContinuation(stake, await saveLocalProjectFirst()), unappliedWork, captureStake,
+    modelEditedRef, holdModal, projectSessionBusy, saveLocalProject: async (stake) => saveContinuation(stake, await saveLocalProjectFirst(false, guardedCommand.current)), unappliedWork, captureStake,
     handOverInProgress: () => handOvers.current.active(),
     submissionWaiting: () => handOvers.current.waiting() > 0,
     heldTickets: () => handOvers.current.waitingTickets(),

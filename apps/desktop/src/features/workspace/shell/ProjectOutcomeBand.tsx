@@ -41,23 +41,23 @@ export function ProjectOutcomeBand({ promptOpen }: { promptOpen: boolean }) {
       returnFocus.current = null;
     };
   }, [shown]);
-  // The region's rendered height, published on the shell as `--layout-outcome-band` (removed, so 0, when nothing is shown):
-  // every overlay placed below the toolbar adds it to its top, so that none is drawn over the band (styles.css,
-  // `.key-results-panel`). Measured in the commit and again whenever either slot's size changes (a wrap at the narrow
-  // window, Details opened).
+  // The region's measured foot (its bottom edge in the window), published on the shell as `--layout-outcome-band-bottom`
+  // and removed when nothing is shown: every overlay placed below the toolbar starts below it (styles.css), whatever
+  // stands above the toolbar (the browser preview's in-window menu). Measured in the commit and again whenever either
+  // slot's size changes (a wrap at the narrow window, Details opened).
   const hasStatement = statement !== null;
   const hasNotice = notice !== null;
   useLayoutEffect(() => {
     const sections = [statementRef.current, noticeRef.current].filter((section): section is HTMLElement => section !== null);
     const shell = sections[0]?.parentElement ?? null;
     if (!shell) return;
-    const publish = () => shell.style.setProperty("--layout-outcome-band", `${sections.reduce((sum, section) => sum + section.getBoundingClientRect().height, 0)}px`);
+    const publish = () => shell.style.setProperty("--layout-outcome-band-bottom", `${Math.max(...sections.map((section) => section.getBoundingClientRect().bottom))}px`);
     publish();
     const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(publish);
     for (const section of sections) observer?.observe(section);
     return () => {
       observer?.disconnect();
-      shell.style.removeProperty("--layout-outcome-band");
+      shell.style.removeProperty("--layout-outcome-band-bottom");
     };
   }, [hasStatement, hasNotice]);
   const returnFocusAfter = (close: () => void) => {

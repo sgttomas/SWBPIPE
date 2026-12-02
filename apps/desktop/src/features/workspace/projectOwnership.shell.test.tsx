@@ -21,6 +21,7 @@ vi.mock("@tauri-apps/api/core", async () => ({ invoke: (await import("../../test
 
 import type { PreviewModel } from "../../types";
 import { FIXTURE_ID, OTHER, guardHarness } from "../../test-support/guardHarness";
+import { verifiedSaveReply } from "../../test-support/workLossHost";
 import { modelledVisibility } from "../../test-support/modelledVisibility";
 
 const g = guardHarness(invokeMock);
@@ -71,7 +72,7 @@ const ROWS: ReadonlyArray<{ row: string; owner: string; goes: string; run: () =>
   },
   {
     row: "a quit refused while the Save Model Document prompt is open",
-    owner: "the quit (a fresh request: no project operation runs while the prompt asks)",
+    owner: "the Save Model Document command (its prompt's opening began it; the quit begins nothing while it is in progress)",
     goes: "the statement, held while the prompt is open; the prompt's Cancel does not remove it",
     run: async () => {
       g.native(true);
@@ -85,6 +86,73 @@ const ROWS: ReadonlyArray<{ row: string; owner: string; goes: string; run: () =>
       // The Cancel is the status's last command; the refusal published while the prompt was open is shown now.
       expect(expectShown(status())).toHaveTextContent(/^Not saved: cancelled$/);
       expect(expectShown(bandLead())).toHaveTextContent("Not quit");
+      expect(expectShown(bandMessage())).toHaveTextContent(/^Not quit: a dialog is open/);
+    }
+  },
+  {
+    // Round two, reader D 3: the prompt's confirmation never removes the refusal it held (acquiring the operation after
+    // the prompt begins nothing and clears nothing).
+    row: "a quit refused under the Save Model Document prompt, then the prompt confirmed",
+    owner: "the Save Model Document command",
+    goes: "the statement, shown when the prompt closes and standing through the save's progress and its outcome",
+    run: async () => {
+      g.native(true);
+      const held = g.deferred<unknown>();
+      g.overlayHost((command, _args, next) => (command === "save_model_document_file" ? held.promise : next()));
+      g.menu("file.save-model-document");
+      const dialog = await screen.findByTestId("model-document-save-dialog");
+      g.closeRequest("quit");
+      await waitFor(() => expect(g.projectMessage()).toMatch(/^Not quit: a dialog is open/));
+      fireEvent.click(within(dialog).getByTestId("model-document-save-intent"));
+      fireEvent.click(within(dialog).getByTestId("model-document-save-confirm"));
+      await waitFor(() => expect(screen.queryByTestId("model-document-save-dialog")).toBeNull());
+      await waitFor(() => expect(progressStatus()).not.toBeNull());
+      expect(expectShown(bandLead())).toHaveTextContent("Not quit");
+      expect(expectShown(bandMessage())).toHaveTextContent(/^Not quit: a dialog is open/);
+      await act(async () => { held.resolve({ outcome: "cancelled" }); });
+      await waitFor(() => expect(expectShown(status())).toHaveTextContent(/^Not saved: cancelled$/));
+      expect(expectShown(bandMessage())).toHaveTextContent(/^Not quit: a dialog is open/);
+    }
+  },
+  {
+    // Round two, reader C 4: a Quit refusal held under a save's Replace prompt stays through the save's done (or its
+    // cancel), until its Close or the next begin; the save's outcome goes to the status beside the name.
+    row: "a quit refused under a save's Replace prompt, then Replace and the save done",
+    owner: "the save (its operation runs)",
+    goes: "the statement, standing through the save's done; the status says \"Saved. …\"",
+    run: async () => {
+      g.native(true);
+      let saves = 0;
+      g.overlayHost((command, args, next) => {
+        if (command === "find_local_project") return args.projectId === FIXTURE_ID ? STORED : null;
+        if (command === "save_local_project" && ++saves === 1) throw `PROJECT-ID-EXISTS: project \`${FIXTURE_ID}\` is already stored; replacing it needs the user's confirmation.`;
+        return next();
+      });
+      g.menu("file.save-local");
+      await screen.findByTestId("replace-project-prompt");
+      g.closeRequest("quit");
+      await waitFor(() => expect(g.projectMessage()).toMatch(/^Not quit: a dialog is open/));
+      fireEvent.click(screen.getByTestId("replace-project-replace"));
+      // The save's done, said with its backup line (one statement with it).
+      await waitFor(() => expect(screen.queryByTestId("backup-status")).not.toBeNull());
+      expect(expectShown(screen.getByTestId("backup-status"))).toHaveTextContent(/^Saved\. /);
+      expect(expectShown(bandLead())).toHaveTextContent("Not quit");
+      expect(expectShown(bandMessage())).toHaveTextContent(/^Not quit: a dialog is open/);
+    }
+  },
+  {
+    row: "a quit refused under a save's Replace prompt, then the prompt's Cancel",
+    owner: "the save (its operation runs)",
+    goes: "the statement, standing through the save's cancel; the status says \"Not saved: cancelled\"",
+    run: async () => {
+      g.native(true);
+      g.collideOnSave();
+      g.menu("file.save-local");
+      await screen.findByTestId("replace-project-prompt");
+      g.closeRequest("quit");
+      await waitFor(() => expect(g.projectMessage()).toMatch(/^Not quit: a dialog is open/));
+      fireEvent.click(screen.getByTestId("replace-project-cancel"));
+      await waitFor(() => expect(expectShown(status())).toHaveTextContent(/^Not saved: cancelled$/));
       expect(expectShown(bandMessage())).toHaveTextContent(/^Not quit: a dialog is open/);
     }
   },
@@ -143,6 +211,35 @@ const ROWS: ReadonlyArray<{ row: string; owner: string; goes: string; run: () =>
       expect(expectShown(bandLead())).toHaveTextContent("Not saved");
       expect(expectShown(bandMessage())).toHaveTextContent(`Save failed: ${REFUSAL}`);
       expect(expectShown(status())).toHaveTextContent(/^Not saved$/);
+    }
+  },
+  {
+    // Round two, reader D 4: a later save whose reply is not confirmed advances the writes, and schedules no backup; the
+    // earlier backup's refusal is still told, by its own write.
+    row: "a backup refused after a later save whose reply is not confirmed (DEL-02-05 REQ-035)",
+    owner: "the later save (not confirmed)",
+    goes: "a notice, in the backup's own sentence; the later save's statement stands",
+    run: async () => {
+      g.native(true);
+      const backup = g.deferred<unknown>();
+      let saves = 0;
+      g.overlayHost((command, args, next) => {
+        if (command === "write_project_backup") return backup.promise;
+        if (command === "save_local_project" && ++saves > 1) {
+          const request = args.request as { model: PreviewModel; editor_intents: unknown[] };
+          return verifiedSaveReply(request.model, request.editor_intents, "Saved current project model snapshot without external file copies.")
+            .then((reply) => ({ ...reply, model_hash: { ...reply.model_hash!, value: `sha256:${"0".repeat(64)}` } }));
+        }
+        return next();
+      });
+      g.menu("file.save-local");
+      await waitFor(() => expect(expectShown(status())).toHaveTextContent(/^Saved$/));
+      g.menu("file.save-local");
+      await waitFor(() => expect(status()).toHaveTextContent(/^Save not confirmed$/));
+      await act(async () => { backup.resolve({ outcome: "refused", diagnostics: [{ code: "BACKUP-FOLDER-UNAVAILABLE", message: "Invented: the folder is not there." }] }); });
+      await waitFor(() => expect(noticeMessage()).not.toBeNull());
+      expect(expectShown(noticeMessage())).toHaveTextContent(/^Saved\. Backup not written: BACKUP-FOLDER-UNAVAILABLE: Invented: the folder is not there\.$/);
+      expect(expectShown(bandLead())).toHaveTextContent("Save not confirmed");
     }
   },
   {
