@@ -163,7 +163,7 @@ references."
 - Material taken from any other listed source is kept in the private Root
   repository (`sgttomas/chirality`) and not here. A comparison made against it
   is private evaluation, and no public text states its agreement.
-- CAEPIPE is the exception to that place. Its evaluation stays in the owner's
+- CAEPIPE is excepted from the bullet above. Its evaluation stays in the owner's
   private exchange folder, outside Git, as
   [IP_AND_DATA_BOUNDARY.md](IP_AND_DATA_BOUNDARY.md) section 6.2 provides, and
   [RELEASE_TARGET_v1.0.md](RELEASE_TARGET_v1.0.md) ("Benchmark method")
