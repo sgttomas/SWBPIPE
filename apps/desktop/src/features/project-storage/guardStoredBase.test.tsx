@@ -183,9 +183,11 @@ export function ownReplySites(file: string, text: string): OwnSite[] {
         // Reader I's finding 4: the places the scan did not read, each its own kind.
         if (callee === "superseded" && name === "createBlankProjectFrom") found.push({ site: at(node), kind: "New Blank's superseded words", reads: reads(node, "") });
         if (["setProjectSummary", "setProposal", "setSelectedReviewTarget", "setProjectEnvelopeHash", "setModelDocumentVersion", "setHistoricalRun"].includes(callee)) found.push({ site: at(node), kind: "the saved state taken up", reads: reads(node, "") });
-        if (callee === "setProjectOperation" && /^"(save|create|create_blank)"$/.test(args)) found.push({ site: at(node), kind: "the success operation", reads: reads(node, "") });
+        // DEL-07-11 REQ-011: the operation is published with the words in one call (`publishProject`, `settleLateProject`).
+        const operation = callee === "publishProject" ? node.arguments[0]?.getText() ?? "" : callee === "settleLateProject" ? node.arguments[1]?.getText() ?? "" : "";
+        if (/^"(save|create|create_blank)"$/.test(operation)) found.push({ site: at(node), kind: "the success operation", reads: reads(node, "") });
         if (callee === "autosave.afterProjectSaved") found.push({ site: at(node), kind: "the autosave's after-save", reads: reads(node, "") });
-        if ((callee === "setProjectMessage" || callee === "settleLateProjectMessage") && /summary\.message|createdSummary\.message/.test(args)) found.push({ site: at(node), kind: "the words", reads: reads(node, "") });
+        if ((callee === "publishProject" || callee === "settleLateProject") && /summary\.message|createdSummary\.message/.test(args)) found.push({ site: at(node), kind: "the words", reads: reads(node, "") });
       }
       if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.EqualsToken && node.left.getText() === "projectSaveLanded.current" && ts.isObjectLiteralExpression(node.right)) {
         const verified = node.right.properties.find((property) => ts.isPropertyAssignment(property) && property.name.getText() === "verified") as ts.PropertyAssignment | undefined;

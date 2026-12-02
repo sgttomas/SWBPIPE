@@ -222,7 +222,11 @@ export type UnsavedChangesOutcome = "proceed" | "cancelled" | "not-saved" | "ent
  * `detail`. */
 /** `opened`: the project the window is on after the save, where it is not the one the command was chosen on (a copy
  * the save took up), named in the refusal (repair e). */
-export type SaveContinuation = { proceed: true } | { proceed: false; outcome: "not-saved" | "entered-during-save" | "not-confirmed" | "not-kept"; detail?: string; opened?: string };
+/** `written` (DEL-07-11 REQ-011), on a save that did not confirm: what the save left in the store, which decides the
+ * outcome's kind (a value, never the words): a write in place or a copy whose reply could not be verified, or a copy
+ * whose reply verified and that this window did not take up. */
+export type SaveWritten = "in-place-unverified" | "copy-unverified" | "copy-verified";
+export type SaveContinuation = { proceed: true } | { proceed: false; outcome: "not-saved" | "entered-during-save" | "not-confirmed" | "not-kept"; detail?: string; opened?: string; written?: SaveWritten };
 
 /** What was at stake when the person decided: the working model (as the session identifies it
  * across a rename), whether it had unsaved edits, the queued changes at stake (by registration: each
@@ -254,7 +258,7 @@ export function workEnteredSince(decided: WorkStake, now: WorkStake): boolean {
 /** The guard's answer, with the stake the command compares at adoption. */
 /** `held`: the tickets of the submissions waiting at the gate when the person chose (D, round four): the refusal of a
  * command stopped for them says what became of these, and of nothing else. */
-export type UnsavedChangesDecision = Readonly<{ outcome: UnsavedChangesOutcome; stake: WorkStake; detail?: string; opened?: string; held?: readonly number[] }>;
+export type UnsavedChangesDecision = Readonly<{ outcome: UnsavedChangesOutcome; stake: WorkStake; detail?: string; opened?: string; held?: readonly number[]; written?: SaveWritten }>;
 
 export type QuitWhileBusyChoice = "wait" | "quit";
 
@@ -498,7 +502,7 @@ export function useUnsavedChangesGuard(deps: {
     // A submission waiting since the question (`asked`) is said as such, not as work entered during the
     // save; a save that did not land, keep or confirm is said first.
     if (asked && (after.proceed || after.outcome === "entered-during-save")) return { outcome: "entered-while-asked", stake, held };
-    if (!after.proceed) return { outcome: after.outcome, stake, ...(after.detail ? { detail: after.detail } : {}), ...(after.opened ? { opened: after.opened } : {}) };
+    if (!after.proceed) return { outcome: after.outcome, stake, ...(after.detail ? { detail: after.detail } : {}), ...(after.opened ? { opened: after.opened } : {}), ...(after.written ? { written: after.written } : {}) };
     return { outcome: "proceed", stake };
   }
 

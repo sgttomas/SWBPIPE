@@ -23,6 +23,7 @@ import { isTauriRuntime } from "../../services/nativeMenu";
 import type { ModelStateSummary } from "../../services/modelStateService";
 import type { ModelDocumentSaveArgs, ModelFileDiagnostic } from "../model-file/modelDocumentSave";
 import { listedItems } from "../model-file/diagnosticList";
+import { cancelled, done, notDone, type ProjectOutcome } from "../workspace/projectOutcome";
 
 export const HANDOFF_PACKAGE_ROUTE_ID = "DOTH-HANDOFF-PACKAGE-008";
 export const HANDOFF_SAVE_INTENT_LABEL =
@@ -132,14 +133,19 @@ export function handoffSaveRefusalMessage(diagnostics: ReadonlyArray<ModelFileDi
   return `Save handoff refused: ${listed(diagnostics, 8, true)}`;
 }
 
-/** The status line for a native outcome; `basisNote` names a state saved for this handoff. */
-export function handoffSaveMessage(outcome: HandoffSaveOutcome, basisNote = ""): string {
+/** The person's Cancel of the Save Handoff… dialog: the chooser's cancelled sentence. */
+export const HANDOFF_SAVE_CANCELLED = "Save handoff cancelled; nothing was written.";
+
+/** The status line for a native outcome, with its kind (DEL-07-11 REQ-011): saved is done (raising a notice when its
+ * durability is uncertain), refused is not done, cancelled is cancelled; `basisNote` names a state saved for this handoff. */
+export function handoffSaveMessage(outcome: HandoffSaveOutcome, basisNote = ""): ProjectOutcome {
   const note = basisNote ? ` ${basisNote}` : "";
-  if (outcome.outcome === "cancelled") return `Save handoff cancelled; nothing was written.${note}`;
-  if (outcome.outcome === "refused") return `${handoffSaveRefusalMessage(outcome.diagnostics)}${note}`;
-  const durability = outcome.durability === "durable" ? "" : " The package was saved, but its folder sync did not complete; its durability is uncertain.";
+  if (outcome.outcome === "cancelled") return cancelled(`${HANDOFF_SAVE_CANCELLED}${note}`);
+  if (outcome.outcome === "refused") return notDone(`${handoffSaveRefusalMessage(outcome.diagnostics)}${note}`);
+  const uncertain = outcome.durability !== "durable";
+  const durability = uncertain ? " The package was saved, but its folder sync did not complete; its durability is uncertain." : "";
   const warnings = outcome.warnings.length > 0 ? ` Warnings: ${listed(outcome.warnings, 4, false)}.` : "";
-  return `Saved handoff package ${outcome.package_name} (model hash ${outcome.model_hash}; export hash ${outcome.export_hash}; basis state ${outcome.basis_state_id}).${durability}${warnings}${note}`;
+  return done(`Saved handoff package ${outcome.package_name} (model hash ${outcome.model_hash}; export hash ${outcome.export_hash}; basis state ${outcome.basis_state_id}).${durability}${warnings}${note}`, uncertain);
 }
 
 export function handoffSaveFailureMessage(error: unknown): string {

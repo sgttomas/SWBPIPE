@@ -9,6 +9,32 @@ import type {
   ProjectEnvelopeHashEvidence,
   ProjectEnvelopeHashIntegrityEvidence
 } from "../../types";
+import type { ProjectOperation, ProjectOutcome, ProjectOutcomeKind } from "./projectOutcome";
+
+/** The project status line: the last publication's words, kind and details, and the last
+ * command's operation and outcome (a notice leaves those standing). `seq` is the publication
+ * (0 before any); `backupOf` the write whose backup line belongs to this outcome. */
+export type ProjectStatus = {
+  message: string;
+  details: string | null;
+  kind: ProjectOutcomeKind;
+  /** A done that raises a notice. */
+  notice: boolean;
+  operation: ProjectOperation;
+  /** The last command's outcome; null before any. */
+  command: Exclude<ProjectOutcome, { kind: "notice" }> | null;
+  seq: number;
+  backupOf: number | null;
+};
+
+const INITIAL_PROJECT_STATUS: ProjectStatus = {
+  message: "Local project store not opened.", details: null, kind: "progress", notice: false,
+  operation: "not_started", command: null, seq: 0, backupOf: null
+};
+
+function outcomeFields(outcome: ProjectOutcome): Pick<ProjectStatus, "message" | "kind" | "notice"> {
+  return { message: outcome.message, kind: outcome.kind, notice: outcome.kind === "done" && outcome.notice === true };
+}
 
 /**
  * The project cells of the workspace session: the project request counter, the
@@ -38,32 +64,45 @@ export function useProjectSessionState(advanceReportSource?: () => number) {
   const [modelDocumentVersion, setModelDocumentVersion] = useState<ModelDocumentVersionStatus | null>(null);
   const [projectEnvelopeHashIntegrity, setProjectEnvelopeHashIntegrity] =
     useState<ProjectEnvelopeHashIntegrityEvidence | null>(null);
-  const [projectStatus, setProjectStatus] = useState<{ message: string; details: string | null }>({
-    message: "Local project store not opened.",
-    details: null
-  });
+  const [projectStatus, setProjectStatus] = useState<ProjectStatus>(INITIAL_PROJECT_STATUS);
   // Issue 519: every publication of the status line, counted when it is made (identical text
   // included), so that a write settling late can tell whether anything was published since it began.
   const projectMessagePublications = useRef(0);
-  const setProjectMessage = useCallback(
-    (next: string | ((prev: string) => string), details: string | null = null) => {
-      projectMessagePublications.current += 1;
-      setProjectStatus((prev) => ({
-        message: typeof next === "function" ? next(prev.message) : next,
-        details: typeof next === "function" ? prev.details : details
-      }));
+  /** DEL-07-11 REQ-011: the one publication of a project command's outcome: its words, its kind
+   * and its operation together, so that the three cannot disagree. `backupOf` is the write whose
+   * backup line belongs to this outcome (a save's done), the one statement of point 3. */
+  const publishProject = useCallback(
+    (operation: ProjectOperation, outcome: ProjectOutcome, details: string | null = null, backupOf: number | null = null) => {
+      const seq = ++projectMessagePublications.current;
+      setProjectStatus({ ...outcomeFields(outcome), details, operation, command: outcome.kind === "notice" ? null : outcome, seq, backupOf });
     },
     []
   );
-  /** Issue 519: a write's outcome that arrives after the session moved on. Where nothing was
-   * published since the write began (`seen`), `replacement` takes the line and its details are
-   * cleared; otherwise `addition` is added to the newer message, whose details stay. */
-  const settleLateProjectMessage = useCallback((seen: number, replacement: string, addition: string) => {
-    const unchanged = projectMessagePublications.current === seen;
-    projectMessagePublications.current += 1;
-    setProjectStatus((prev) => unchanged ? { message: replacement, details: null } : { message: `${prev.message}${addition}`, details: prev.details });
+  /** Something that is not the outcome of a command (the reference inspection's retention): the
+   * band without the alert's first words. The last command's operation and status stand. */
+  const publishProjectNotice = useCallback((message: string, details: string | null = null) => {
+    const seq = ++projectMessagePublications.current;
+    setProjectStatus((prev) => ({ ...prev, message, details, kind: "notice", notice: false, seq }));
   }, []);
-  const [projectOperation, setProjectOperation] = useState("not_started");
+  /** Words added to the standing line (library warnings found after an open): the kind, the
+   * operation, the details and the band's standing are kept. */
+  const addToProjectMessage = useCallback((addition: string) => {
+    projectMessagePublications.current += 1;
+    setProjectStatus((prev) => ({ ...prev, message: `${prev.message}${addition}` }));
+  }, []);
+  /** Issue 519: a write's outcome that arrives after the session moved on. Where nothing was
+   * published since the write began (`seen`), `outcome` takes the line and its details are
+   * cleared; otherwise `addition` is added to the newer message, whose kind and details stay. */
+  const settleLateProject = useCallback((seen: number, operation: ProjectOperation, outcome: ProjectOutcome, addition: string, backupOf: number | null = null) => {
+    const unchanged = projectMessagePublications.current === seen;
+    const seq = ++projectMessagePublications.current;
+    setProjectStatus((prev) => unchanged
+      ? { ...outcomeFields(outcome), details: null, operation, command: outcome.kind === "notice" ? null : outcome, seq, backupOf }
+      : { ...prev, message: `${prev.message}${addition}` });
+  }, []);
+  // The band the person closed (by the publication it showed); the next project command closes it too.
+  const [projectBandClosed, setProjectBandClosed] = useState(0);
+  const closeProjectBand = useCallback(() => setProjectBandClosed(projectMessagePublications.current), []);
   const [projectBusy, setProjectBusy] = useState(false);
   return {
     projectRequest,
@@ -77,9 +116,11 @@ export function useProjectSessionState(advanceReportSource?: () => number) {
     projectEnvelopeHashIntegrity, setProjectEnvelopeHashIntegrity,
     projectMessage: projectStatus.message,
     projectMessageDetails: projectStatus.details,
-    setProjectMessage,
-    projectMessagePublications, settleLateProjectMessage,
-    projectOperation, setProjectOperation,
+    projectOperation: projectStatus.operation as string,
+    projectStatus,
+    publishProject, publishProjectNotice, addToProjectMessage,
+    projectMessagePublications, settleLateProject,
+    projectBandClosed, closeProjectBand,
     projectBusy, setProjectBusy
   };
 }

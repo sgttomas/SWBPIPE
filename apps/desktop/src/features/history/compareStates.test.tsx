@@ -236,8 +236,8 @@ describe("Open State and project.units", () => {
   // The recovery export: the refused state can be saved to a file as stored,
   // through the session's dialog; its outcome is the history message.
   it("offers the refused state's recovery export, which adopts nothing", async () => {
-    const requestStoredDocumentExport = vi.fn((_target: unknown, done: (message: string, operation: string) => void) => {
-      done("Saved the saved state to invented.json exactly as stored.", "export_stored_document");
+    const requestStoredDocumentExport = vi.fn((_target: unknown, report: (operation: "export_stored_document", outcome: { kind: "done"; message: string }) => void) => {
+      report("export_stored_document", { kind: "done", message: "Saved the saved state to invented.json exactly as stored." });
       return true;
     });
     const open = await openWith((_units, project) => { delete project.units; }, { requestStoredDocumentExport });
