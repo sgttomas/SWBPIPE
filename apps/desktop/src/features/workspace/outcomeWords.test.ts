@@ -179,6 +179,7 @@ describe("Agent 0's sentences, by kind and code", () => {
   it("N11 and N12: a backup told as a notice", () => {
     expect(backupNotice("not-written", "Loop", "BACKUP-NO-SPACE", [SERVICE])).toMatchObject({ line: "The backup of \"Loop\" was not written. The project itself was saved.", code: "BACKUP-NO-SPACE" });
     expect(backupNotice("not-verified", "Loop", null, [SERVICE]).line).toBe("The backup of \"Loop\" was written but could not be verified. The project itself was saved.");
+    expect(backupNotice("already-there", "Loop", null, [SERVICE]).line).toBe("A backup of \"Loop\" already existed and could not be verified. The project itself was saved.");
     expect(backupNotice("unknown", "Loop", null, [SERVICE]).line).toBe("Whether the backup of \"Loop\" was written is not known. The project itself was saved.");
   });
   it("K1 to K7, R1 and R2, the S words", () => {

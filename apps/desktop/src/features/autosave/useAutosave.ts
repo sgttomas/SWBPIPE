@@ -130,7 +130,7 @@ const IDLE_POLL_MS = 250;
 const RETRY_BASE_MS = 5_000;
 const RETRY_MAX_MS = 60_000;
 
-export type BackupNoticeKind = "not-written" | "not-verified" | "unknown";
+export type BackupNoticeKind = "not-written" | "not-verified" | "already-there" | "unknown";
 
 /** DEL-02-05 REQ-035 under DEL-07-11 REQ-011, in Agent 0's words: a backup outcome told as a notice names its project,
  * so that it is not read as another project's once one has been opened. A backup is made only after a verified save of
@@ -142,6 +142,9 @@ export function backupNoticeSentence(kind: BackupNoticeKind, projectName: string
   switch (kind) {
     case "not-written": return `The backup of "${projectName}" was not written: ${said}. The project itself was saved.`;
     case "not-verified": return `The backup of "${projectName}" was written but could not be verified: ${said}. The project itself was saved.`;
+    // A reply with creation "existing" reports a copy already there, not a write of this attempt (the wording piece's
+    // second defect, Agent 0's words): it is never said to have been written.
+    case "already-there": return `A backup of "${projectName}" already existed and could not be verified: ${said}. The project itself was saved.`;
     case "unknown": return `Whether the backup of "${projectName}" was written is not known: ${said}. The project itself was saved.`;
   }
 }
@@ -467,7 +470,7 @@ export function useAutosave(deps: AutosaveDeps) {
         const details = `${outcome.file_name}. ${diagnosticsText(outcome.diagnostics)}`;
         const unknown = outcome.creation === "unknown";
         publish(unknown ? BACKUP_LINE.unknown : BACKUP_LINE["not-verified"], `Saved. Backup copy ${unknown ? "outcome unknown" : "not verified"}: ${details}`,
-          { kind: unknown ? "unknown" : "not-verified", code: firstCode(outcome.diagnostics), details });
+          { kind: unknown ? "unknown" : outcome.creation === "existing" ? "already-there" : "not-verified", code: firstCode(outcome.diagnostics), details });
       } else if (outcome.outcome === "refused") {
         publish(BACKUP_LINE["not-written"], `Saved. Backup not written: ${diagnosticsText(outcome.diagnostics)}`,
           { kind: "not-written", code: firstCode(outcome.diagnostics), details: diagnosticsText(outcome.diagnostics) });

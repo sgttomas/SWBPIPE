@@ -306,12 +306,13 @@ export function blankNotOpened(name: string, workEntered: boolean, code: string,
 }
 
 /** N11 and N12: a backup outcome told as a notice. */
-export type BackupTold = "not-written" | "not-verified" | "unknown";
+export type BackupTold = "not-written" | "not-verified" | "already-there" | "unknown";
 export function backupNotice(kind: BackupTold, projectName: string, code: string | null, details: readonly string[]): Said {
   const saved = "The project itself was saved.";
   switch (kind) {
     case "not-written": return said(join(`The backup of "${projectName}" was not written`, saved), code, details);
     case "not-verified": return said(join(`The backup of "${projectName}" was written but could not be verified`, saved), code, details);
+    case "already-there": return said(join(`A backup of "${projectName}" already existed and could not be verified`, saved), code, details);
     case "unknown": return said(join(`Whether the backup of "${projectName}" was written is not known`, saved), code, details);
   }
 }
