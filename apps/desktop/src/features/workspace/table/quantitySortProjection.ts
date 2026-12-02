@@ -50,9 +50,9 @@ export function useQuantitySortProjection(rows: readonly TableRow[], columns: re
       setProofs({ scope: plan.scope, cells: new Map([...plan.eligibleBases].filter(([id]) => values.has(id))) });
     };
     if (!plan.request.length) { publish(EMPTY_VALUES); return; }
-    // The table's own showing, never the person's act (DEL-07-07): a refusal of the window's writes says no closed notice
-    // again. Refused so, the cells are not convertible because the window can no longer write (`cannotWrite`).
-    void convertDisplayQuantities(plan.request, { background: true }).then((response) => {
+    // The table's own showing (DEL-07-07). Refused because the window can no longer write, the cells are not convertible
+    // for that reason (`cannotWrite`).
+    void convertDisplayQuantities(plan.request).then((response) => {
       if (!current) return;
       const values = new Map<string, number>();
       // Reject malformed envelopes/duplicates/unknown identities as a whole.

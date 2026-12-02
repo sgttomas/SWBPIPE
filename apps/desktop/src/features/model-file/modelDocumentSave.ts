@@ -514,7 +514,7 @@ export async function saveModelDocumentFile(args: ModelDocumentSaveArgs): Promis
   if (!isTauriRuntime()) {
     return { outcome: "refused", diagnostics: [{ code: MODEL_DOC_SAVE_DESKTOP_ONLY, path: "", message: "Saving a model document file needs the desktop app." }] };
   }
-  const outcome = readOutcome(await invokeWithIngress<unknown>("save_model_document_file", args));
+  const outcome = readOutcome(await invokeWithIngress<unknown>("save_model_document_file", args, { act: true }));
   if (outcome.outcome === "saved" && outcome.model_hash !== args.claimedModelHash) {
     return { outcome: "refused", diagnostics: [{ code: MODEL_DOC_SAVE_RECEIPT_INVALID, path: "", message: `The saved file's hash ${outcome.model_hash} is not the session's model hash ${args.claimedModelHash}; do not rely on ${outcome.file_name}.` }] };
   }

@@ -1037,8 +1037,7 @@ export function PipeViewport({
       return;
     }
     setActualOd({ radii: new Map(), status: "pending", reason: "Validating pipe outside diameters through the unit service…" });
-    // The view's own conversion, not the person's act (DEL-07-07): a refusal of the window's writes says no closed notice again.
-    convertDisplayQuantities(plan.requests, { background: true }).then((results) => {
+    convertDisplayQuantities(plan.requests).then((results) => {
       if (odRequestGateRef.current !== requestToken) return;
       const converted = new Map(results.flatMap((result) =>
         result.status === "converted" && result.unit === defaultLengthUnit && Number.isFinite(result.value) && result.value > 0
@@ -1100,14 +1099,13 @@ export function PipeViewport({
       dz: to.z - from.z
     };
     setMeasurementReadout({ status: "pending", values: new Map(), reason: "Converting authored measurement through the unit service…" });
-    // The view's own conversion, not the person's act (DEL-07-07): a refusal of the window's writes says no closed notice again.
     convertDisplayQuantities(Object.entries(values).map(([id, value]) => ({
       id: `viewport-measurement-${id}`,
       value,
       from_unit: defaultLengthUnit,
       to_unit: defaultLengthUnit,
       dimension_id: "length"
-    })), { background: true }).then((results) => {
+    }))).then((results) => {
       if (measurementGateRef.current !== requestToken) return;
       const converted = new Map(results.flatMap((result) =>
         result.status === "converted" && result.unit === defaultLengthUnit && Number.isFinite(result.value)
@@ -2487,8 +2485,10 @@ export function PipeViewport({
     const generation = placementGenerationRef.current.invalidate();
     setPlacementMessage(`Converting model coordinates from ${defaultLengthUnit} to ${coordinateUnit}…`);
     try {
+      // The point the person placed (DEL-07-07: the person's own act).
       const results = await convertDisplayQuantities(
-        routingConversionRequests(point, defaultLengthUnit, coordinateUnit)
+        routingConversionRequests(point, defaultLengthUnit, coordinateUnit),
+        { act: true }
       );
       if (!placementGenerationRef.current.isCurrent(generation)) return;
       const converted = convertedRoutingPoint(results, coordinateUnit);

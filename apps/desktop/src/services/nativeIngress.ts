@@ -123,10 +123,11 @@ export class IngressRequestRetiredError extends Error {
   }
 }
 
-/** What a caller may pass `invokeWithIngress` besides its arguments; never sent. `background`: the product sends this
- * call on its own (an autosave tick, a backup), not because the person acted; only what a refusal of the window's writes
- * says again depends on it (`subscribeWindowCannotWrite`). */
-export type IngressOptions = { stillCurrent?: () => boolean; background?: boolean };
+/** What a caller may pass `invokeWithIngress` besides its arguments; never sent. `act`: the person's own act sends this
+ * call (a Save, an Apply, an export they chose). A call not marked is the product's own (an autosave tick, a listing, a
+ * view's conversion), so a call nobody thought about is never taken for the person's. Only what a refusal of the
+ * window's writes says again depends on it (`subscribeWindowCannotWrite`). */
+export type IngressOptions = { stillCurrent?: () => boolean; act?: true };
 
 // A window that can no longer write (DEL-07-07, Agent 0's decision: telling, for v1.0). Tauri 2.11.1's IPC script
 // (`ipc-protocol.js`) switches the whole page to `postMessage` the first time a custom-protocol `fetch`, or the reading
@@ -145,7 +146,7 @@ export const INGRESS_RAW_BODY_REQUIRED = "INGRESS-RAW-BODY-REQUIRED";
 export type WindowCannotWrite = Readonly<{ command: NativeIngressCommand; sentence: string }>;
 
 /** One refusal as the listeners are told it: `first`, the one that set the state; `background`, a call the product sent on
- * its own (`IngressOptions.background`). */
+ * its own (any call not marked `IngressOptions.act`). */
 export type CannotWriteRefusal = Readonly<{ first: boolean; background: boolean }>;
 
 let cannotWrite: WindowCannotWrite | null = null;
@@ -210,7 +211,7 @@ export async function invokeWithIngress<T>(
       return await invoke<T>(command, body, { headers: { [NATIVE_INGRESS_HEADER]: NATIVE_INGRESS_FORMAT } });
     } catch (error) {
       const read = nativeInvokeError(error);
-      if (isRawBodyRequired(error)) metRawBodyRequired(command, read, options.background === true);
+      if (isRawBodyRequired(error)) metRawBodyRequired(command, read, options.act !== true);
       if (!(read instanceof ResourceUnavailableError) || read.refusal.kind !== "headroom_insufficient") throw read;
       refusal = read;
     }

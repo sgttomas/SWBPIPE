@@ -7,7 +7,7 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactElement } from "react";
 import { useHandOver, type HandOverAttempt } from "../../workspace/handOvers";
 import { computeModelHash } from "../../../services/hashService";
-import { validateOperationBatch, validateOperationBatchInBackground, type OperationBatch } from "../../../services/operationBatchService";
+import { validateOperationBatch, type OperationBatch } from "../../../services/operationBatchService";
 import { convertDisplayQuantities } from "../../../services/displayQuantityService";
 import { acceptedUnits, loadUnitCatalog, unitEntryMatchesDimension, type UnitCatalogRoute } from "../../../services/unitCatalogService";
 import type { EditorOperationIntent, EntityRef, PreviewModel } from "../../../types";
@@ -111,8 +111,7 @@ export function RunSheet({ host, model, operationBusy = false, viewCommand, onSe
     const missing = [...baseView.resolved.missingConversions, ...baseView.displayConversions];
     if (missing.length === 0) return;
     let active = true;
-    // The view's own conversion, not the person's act (DEL-07-07): a refusal of the window's writes says no closed notice again.
-    convertDisplayQuantities(missing, { background: true }).then((results) => {
+    convertDisplayQuantities(missing).then((results) => {
       if (!active) return;
       setConversions((current) => {
         const next = new Map(current);
@@ -133,8 +132,7 @@ export function RunSheet({ host, model, operationBusy = false, viewCommand, onSe
           const build = await buildDraftBatch(baseView, model);
           const hash = await computeModelHash(model);
           if (!hash || !active) return;
-          // The sheet's own advisory check after a delay, not the person's Validate (DEL-07-07): a background call.
-          const outcome = await validateOperationBatchInBackground(model, build.batch, hash);
+          const outcome = await validateOperationBatch(model, build.batch, hash);
           if (!active) return;
           setEngine({ version: at, refusals: engineFindings(mapOutcomeToRows(outcome, build), outcome.diagnostics, build.rows[0]?.key) });
         } catch {

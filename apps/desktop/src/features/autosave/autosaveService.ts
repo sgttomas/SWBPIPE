@@ -68,31 +68,30 @@ export const AUTOSAVE_MINUTE_CHOICES = [1, 2, 5, 10, 15, 30] as const;
 export const DEFAULT_AUTOSAVE_SETTINGS: AutosaveSettings = { autosave_minutes: DEFAULT_AUTOSAVE_MINUTES, backup_folder: null, backup_keep: null };
 
 export function writeProjectAutosave(canonicalText: string, claimedModelHash: string): Promise<AutosaveWriteOutcome> {
-  // Sent on the product's own tick, not by the person's act (a refusal of the window's writes then says no notice again).
-  return invokeWithIngress<AutosaveWriteOutcome>("write_project_autosave", { canonicalText, claimedModelHash }, { background: true });
+  return invokeWithIngress<AutosaveWriteOutcome>("write_project_autosave", { canonicalText, claimedModelHash });
 }
 
-/** `background`: listed on the product's own account (a page's line refreshed, a session's start), not because the
- * person acted; a refusal of the window's writes then says no closed notice again (DEL-07-07). */
-export function listProjectAutosaves(options: { background?: boolean } = {}): Promise<AutosaveListOutcome> {
-  return invokeWithIngress<AutosaveListOutcome>("list_project_autosaves", {}, { background: options.background === true });
+/** `act`: listed because the person asked (Recover autosave…), not on the product's own account (a page's line
+ * refreshed, a session's start); only what a refusal of the window's writes says again depends on it (DEL-07-07). */
+export function listProjectAutosaves(options: { act?: true } = {}): Promise<AutosaveListOutcome> {
+  return invokeWithIngress<AutosaveListOutcome>("list_project_autosaves", {}, options);
 }
 
 export function readProjectAutosave(fileName: string): Promise<AutosaveReadOutcome> {
-  return invokeWithIngress<AutosaveReadOutcome>("read_project_autosave", { fileName });
+  return invokeWithIngress<AutosaveReadOutcome>("read_project_autosave", { fileName }, { act: true });
 }
 
-export function discardProjectAutosave(fileName: string): Promise<AutosaveDiscardOutcome> {
-  return invokeWithIngress<AutosaveDiscardOutcome>("discard_project_autosave", { fileName });
+/** `act`: as `listProjectAutosaves`'s (the person's Discard, not the product's own after a save). */
+export function discardProjectAutosave(fileName: string, options: { act?: true } = {}): Promise<AutosaveDiscardOutcome> {
+  return invokeWithIngress<AutosaveDiscardOutcome>("discard_project_autosave", { fileName }, options);
 }
 
-/** `background`: as `listProjectAutosaves`'s (a session's start). */
-export function getAutosaveSettings(options: { background?: boolean } = {}): Promise<AutosaveSettingsRead> {
-  return invokeWithIngress<AutosaveSettingsRead>("get_autosave_settings", {}, { background: options.background === true });
+export function getAutosaveSettings(): Promise<AutosaveSettingsRead> {
+  return invokeWithIngress<AutosaveSettingsRead>("get_autosave_settings", {});
 }
 
 export function setAutosaveSettings(autosaveMinutes: number): Promise<AutosaveSettingsWriteOutcome> {
-  return invokeWithIngress<AutosaveSettingsWriteOutcome>("set_autosave_settings", { autosaveMinutes });
+  return invokeWithIngress<AutosaveSettingsWriteOutcome>("set_autosave_settings", { autosaveMinutes }, { act: true });
 }
 
 /** A record's slot for a project id: the first 32 hex digits of the SHA-256

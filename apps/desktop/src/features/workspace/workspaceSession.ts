@@ -2856,7 +2856,7 @@ export function useWorkspaceSession() {
           return;
         }
       }
-      const outcome = await (apply ? applyOperationBatch : validateOperationBatch)(entry.basisModel, entry.batch, entry.basisHash);
+      const outcome = await (apply ? applyOperationBatch : validateOperationBatch)(entry.basisModel, entry.batch, entry.basisHash, { act: true });
       if (!stillCurrent() || !currentModel.current) return abandon("The request was superseded while the batch ran; its result was discarded.");
       const currentHash = await computeModelHash(currentModel.current);
       if (!stillCurrent()) return abandon("The request was superseded while the batch ran; its result was discarded.");
@@ -2980,7 +2980,7 @@ export function useWorkspaceSession() {
       if (!stillCurrent() || !basisHash) return null;
       const outcome = frozenSubmission.kind === "single"
         ? await validateModelOperation(basisModel, frozenSubmission.intent, basisHash)
-        : await validateOperationBatch(basisModel, frozenSubmission.batch, basisHash);
+        : await validateOperationBatch(basisModel, frozenSubmission.batch, basisHash, { act: true });
       if (!stillCurrent() || !currentModel.current) return null;
       const currentHash = await computeModelHash(currentModel.current);
       if (!stillCurrent() || currentHash?.value !== basisHash.value) return null;
@@ -3519,7 +3519,7 @@ export function useWorkspaceSession() {
     const [basisHash, fingerprint] = await Promise.all([computeModelHash(basisModel), canonicalSha256Hex(batch)]);
     if (!stillCurrent()) return editorRefusal(EDITOR_SUPERSEDED);
     if (!basisHash) return editorRefusal("The current model hash is unavailable, so nothing was applied.");
-    const validation = await validateOperationBatch(basisModel, batch, basisHash);
+    const validation = await validateOperationBatch(basisModel, batch, basisHash, { act: true });
     if (!stillCurrent()) return editorRefusal(EDITOR_SUPERSEDED);
     if (validation.mode !== "validate_only") return editorRefusal("The engine's check came back in another mode than validate-only, so nothing was applied.");
     if (validation.batch_id !== batch.batch_id) return editorRefusal("The engine's check names another batch, so nothing was applied.");
@@ -5382,7 +5382,7 @@ export function useWorkspaceSession() {
     try {
       // The basis is chosen among the readable saved states; a row the store
       // cannot read (W-12) is never a basis.
-      basis = handoffBasis((await listModelStates(saveModel.project.id)).states, saveModel.project.id, saveHashValue);
+      basis = handoffBasis((await listModelStates(saveModel.project.id, { act: true })).states, saveModel.project.id, saveHashValue);
     } catch (error) {
       if (sessionMovedOn()) return;
       publish(status, "save_handoff_failed", handoffSaveFailed(error, "", "read-states"));
@@ -6629,7 +6629,7 @@ export function useWorkspaceSession() {
     nativeModelCheckInFlight.current = isTauriRuntime();
     let run: ModelCheckRun;
     try {
-      run = await runModelChecks(checked, () => libraryRefDiagnostics(currentLibraryRefFindings(checked)), { stillCurrent: current });
+      run = await runModelChecks(checked, () => libraryRefDiagnostics(currentLibraryRefFindings(checked)), { stillCurrent: current, ...(owner.kind === "recheck" ? {} : { act: true }) });
     } catch (error) {
       // A check that could not complete is read as the checks unavailable.
       run = modelChecksNotCompleted(checked, error);

@@ -15,7 +15,7 @@ vi.mock("@tauri-apps/api/core", async () => ({ invoke: (await import("../../test
 
 import { guardHarness } from "../../test-support/guardHarness";
 import { NATIVE_INGRESS_COMMANDS, invokeWithIngress, windowCannotWrite } from "../../services/nativeIngress";
-import { AUTOSAVE_CANNOT_WRITE, EDIT_CANNOT_WRITE, SORT_CANNOT_WRITE, windowCannotWriteNotice } from "./outcomeWords";
+import { AUTOSAVE_CANNOT_WRITE, CELL_CANNOT_WRITE, EDIT_CANNOT_WRITE, SORT_CANNOT_WRITE, windowCannotWriteNotice } from "./outcomeWords";
 import { NATIVE_INGRESS_COMMANDS as INGRESS } from "../../services/nativeIngress";
 
 const g = guardHarness(invokeMock);
@@ -74,10 +74,30 @@ describe("a window that can no longer write (DEL-07-07)", () => {
     await waitFor(() => expect(noticeCode()?.textContent).toBe("INGRESS-RAW-BODY-REQUIRED"));
   }, 30_000);
 
+  // Commit 16 (the lane and Agent 0): the default flipped. Marking each call the product sends on its own kept missing one
+  // (the launches found three); a call is now the person's act only where it is marked so, and a call nobody marked or
+  // thought about never brings a closed notice back. The stand-in is a call sent with no options at all.
+  it("an ingress call nobody marked, refused after the notice is closed, leaves it closed", async () => {
+    await g.render();
+    g.native(true);
+    fallBackAtSave();
+    g.menu("file.save-local");
+    await waitFor(() => expect(h.session.project.projectStatus.notice?.source).toBe("cannot-write"));
+    await waitFor(() => expect(h.session.project.projectBusy).toBe(false));
+    act(() => { screen.getByTestId("project-notice-band-close").click(); });
+    expect(noticeMessage()).toBeNull();
+    await act(async () => {
+      await expect(invokeWithIngress("embedded_agent_host", { request: { kind: "availability" } })).rejects.toThrow("INGRESS-RAW-BODY-REQUIRED");
+    });
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 50)); });
+    expect(h.session.project.projectStatus.notice).toBeNull();
+    expect(noticeMessage()).toBeNull();
+  }, 30_000);
+
   it("a session mounted in a page that already cannot write says it at once", async () => {
     // The page met the fault before this session mounted (an earlier workspace in the same page).
     invokeMock.mockRejectedValueOnce(RAW("write_project_autosave"));
-    await invokeWithIngress("write_project_autosave", { canonicalText: "{}", claimedModelHash: "h" }, { background: true }).catch(() => undefined);
+    await invokeWithIngress("write_project_autosave", { canonicalText: "{}", claimedModelHash: "h" }).catch(() => undefined);
     await g.render();
     await waitFor(() => expect(noticeCode()?.textContent).toBe("INGRESS-RAW-BODY-REQUIRED"));
     expect(h.session.project.projectStatus.notice?.said).toEqual(windowCannotWriteNotice("INVALID_REQUEST: INGRESS-RAW-BODY-REQUIRED: send `write_project_autosave`'s arguments as raw UTF-8 JSON bytes."));
@@ -172,9 +192,9 @@ describe("a window that can no longer write (DEL-07-07)", () => {
     return elastic;
   };
 
-  it("a quantity cell shown after the fault is read-only with the edit's short form as its reason, not \"cannot be converted\"", async () => {
+  it("a quantity cell shown after the fault is read-only and says what to do itself (Agent 0's words), not \"cannot be converted\"", async () => {
     const elastic = await materialsAfterFault(false);
-    await waitFor(() => expect(elastic.getAttribute("title")).toBe(EDIT_CANNOT_WRITE));
+    await waitFor(() => expect(elastic.getAttribute("title")).toBe(CELL_CANNOT_WRITE));
     expect(elastic.getAttribute("aria-readonly")).toBe("true");
   }, 30_000);
 

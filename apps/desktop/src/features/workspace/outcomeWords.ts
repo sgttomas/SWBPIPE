@@ -217,14 +217,17 @@ export const WINDOW_CANNOT_WRITE = join(`This window ${CANNOT_WRITE}.`, UNSAVED_
 const RELOAD = "Reload the window or restart SWBPIPE.";
 export const windowCannotWriteNotice = (service: string): Said => said(join(WINDOW_CANNOT_WRITE, RELOAD), RAW_BODY_REQUIRED, [service]);
 /** After that refusal, an edit refused (Validate or Apply, from the operation panel, a draft or an editor) and the
- * autosave line take a short form, and the notice carries the rest (Agent 0's words). The autosave's is "not confirmed":
- * the autosave call that itself met the fault may have been written before its reply was lost; the native sentence
- * stays in the line's title. */
+ * autosave line take a short form, and the notice carries the rest (Agent 0's words). The edit's stays true because the
+ * person's own act there brings a closed notice back. The autosave's is "not confirmed": the autosave call that itself
+ * met the fault may have been written before its reply was lost; the native sentence stays in the line's title. */
 export const EDIT_CANNOT_WRITE = "This window can no longer check or apply a change to the model. The notice under the toolbar says what to do.";
 export const AUTOSAVE_CANNOT_WRITE = "Autosave not confirmed: this window can no longer save.";
-/** A table's footer when its quantity sort could not be made because the window can no longer write (Agent 0's words,
- * for INGRESS-RAW-BODY-REQUIRED only; any other conversion failure keeps the table's own sentence). */
-export const SORT_CANNOT_WRITE = "Quantity sort unavailable in this window; showing input order. The notice under the toolbar says what to do.";
+/** The two places only the product's own reads reach, where no act of the person's brings a closed notice back, so they
+ * say what to do themselves (Agent 0's words, for INGRESS-RAW-BODY-REQUIRED only; any other conversion failure keeps
+ * the table's own sentence): a read-only quantity cell's title, and a table's footer when its quantity sort could not be
+ * made. */
+export const CELL_CANNOT_WRITE = join("This window can no longer check or apply a change to the model.", RELOAD);
+export const SORT_CANNOT_WRITE = join("Quantity sort unavailable in this window; showing input order.", RELOAD);
 const STAYED = "This window stayed on your model.";
 /** On the raw-body refusal the notice stands (DEL-07-07), so the command's statement says only its own outcome and its
  * own check, after the reload the notice asks for (Agent 0's five forms). The window's state is the notice's alone. One

@@ -199,8 +199,7 @@ export function useAutosave(deps: AutosaveDeps) {
     if (!deps.native) return () => { mounted.current = false; cancelWake(); };
     void (async () => {
       try {
-        // The session's start, not the person's act (DEL-07-07).
-        const read = await getAutosaveSettings({ background: true });
+        const read = await getAutosaveSettings();
         if (!mounted.current) return;
         if (typeof read?.settings?.autosave_minutes !== "number") throw new Error("AUTOSAVE-SETTINGS-RESPONSE: the settings response has no interval");
         setSettings(read.settings);
@@ -548,9 +547,9 @@ export function useAutosave(deps: AutosaveDeps) {
   }
 
   async function recoveryCheck(scope: Scope, mode: CheckMode): Promise<void> {
-    // The check at the session's start is the product's own (DEL-07-07); the one after an open and Recover autosave…
-    // follow the person's act.
-    const listed = await listProjectAutosaves({ background: scope === null && mode === "automatic" });
+    // The check after an open and Recover autosave… follow the person's act; the one at the session's start is the
+    // product's own (DEL-07-07: only what a refusal of the window's writes says again depends on it).
+    const listed = await listProjectAutosaves(scope === null && mode === "automatic" ? {} : { act: true });
     if (!mounted.current) return;
     if (listed?.outcome !== "listed") {
       setStatusLine(`Autosave recovery unavailable: ${listed?.outcome === "refused" ? diagnosticsText(listed.diagnostics) : "AUTOSAVE-LIST-RESPONSE: the listing response is not a listing"}`);
@@ -662,7 +661,7 @@ export function useAutosave(deps: AutosaveDeps) {
       setStatusLine(`Autosave kept for later (written ${writtenAt}); it is offered again at the next start or open of its project.`);
     } else if (choice === "discard") {
       try {
-        const discarded = await discardProjectAutosave(entry.file_name);
+        const discarded = await discardProjectAutosave(entry.file_name, { act: true });
         if (!mounted.current) return choice;
         recordsChanged();
         setStatusLine(discarded.outcome === "refused"

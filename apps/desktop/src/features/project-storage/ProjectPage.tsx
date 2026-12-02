@@ -72,8 +72,7 @@ function useRecoverableAutosave(active: boolean, native: boolean, refreshKey: st
     if (!native || !active) { if (!native) setRecoverable(null); return; }
     void (async () => {
       try {
-        // The page's own refresh (its key follows the autosave line), never the person's act (DEL-07-07).
-        const listed = await listProjectAutosaves({ background: true });
+        const listed = await listProjectAutosaves();
         if (current !== request.current) return;
         if (listed?.outcome !== "listed" || !Array.isArray(listed.entries) || listed.entries.length === 0) { setRecoverable(null); return; }
         const newest = [...listed.entries].sort((a, b) => b.written_unix_millis - a.written_unix_millis)[0];

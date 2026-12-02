@@ -107,7 +107,7 @@ export type CsvStreamInput = {
 
 /** The native stream commands (`native_csv_stream.rs`), raw-body ingress. */
 export type CsvStreamInvoke = (command: "begin_local_csv_stream" | "append_local_csv_stream" | "finish_local_csv_stream" | "abort_local_csv_stream", args: Record<string, unknown>) => Promise<unknown>;
-const ingressStreamInvoke: CsvStreamInvoke = (command, args) => invokeWithIngress<unknown>(command as NativeIngressCommand, args);
+const ingressStreamInvoke: CsvStreamInvoke = (command, args) => invokeWithIngress<unknown>(command as NativeIngressCommand, args, { act: true });
 
 /** `text` in parts of at most `units` UTF-16 units, none ending inside a surrogate pair. */
 export function splitCsvChunk(text: string, units = CSV_STREAM_CHUNK_UNITS): string[] {

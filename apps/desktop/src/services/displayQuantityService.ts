@@ -17,11 +17,11 @@ export type DisplayQuantityResult = {
   status: "unavailable";
   message: string;
 };
-/** `background`: converted for a view's own showing (a table's sort and edit eligibility), not because the person acted;
- * a refusal of the window's writes then says no closed notice again (DEL-07-07). */
+/** `act`: converted for the person's own act (a point they placed), not for a view's showing; only what a refusal of the
+ * window's writes says again depends on it (DEL-07-07). */
 export async function convertDisplayQuantities(
   items: DisplayQuantityRequest[],
-  options: { background?: boolean } = {}
+  options: { act?: true } = {}
 ): Promise<DisplayQuantityResult[]> {
   const input = { items };
   const result = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window
@@ -31,7 +31,7 @@ export async function convertDisplayQuantities(
         code: string;
         message: string;
       };
-    }>("convert_display_quantities", { input }, { background: options.background === true })
+    }>("convert_display_quantities", { input }, options)
     : JSON.parse((await loadWasmEngine()).convertDisplayQuantitiesJson(JSON.stringify(input)));
   if (result.error) {
     throw new Error(`${result.error.code}: ${result.error.message}`);

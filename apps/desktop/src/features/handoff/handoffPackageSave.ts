@@ -120,7 +120,7 @@ export async function saveHandoffPackage(args: HandoffSaveArgs): Promise<Handoff
   if (!isTauriRuntime()) {
     return { outcome: "refused", diagnostics: [{ code: HANDOFF_SAVE_DESKTOP_ONLY, path: "", message: "Saving a handoff package needs the desktop app." }] };
   }
-  const outcome = readHandoffOutcome(await invokeWithIngress<unknown>("save_handoff_package", args));
+  const outcome = readHandoffOutcome(await invokeWithIngress<unknown>("save_handoff_package", args, { act: true }));
   if (outcome.outcome === "saved" && (outcome.model_hash !== args.claimedModelHash || outcome.basis_state_id !== args.basisStateId)) {
     return { outcome: "refused", diagnostics: [{ code: HANDOFF_SAVE_RECEIPT_INVALID, path: "", message: `The saved package ${outcome.package_name} does not name the session's model hash and basis state; do not rely on it.` }] };
   }

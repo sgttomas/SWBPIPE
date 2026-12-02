@@ -298,8 +298,7 @@ function LoadCaseManagerPanelForDocument({
   const [primitiveUnitCheck, setPrimitiveUnitCheck] = useState<{ key: typeof primitiveUnitKey; valid: boolean; message: string } | null>(null);
   useEffect(() => {
     let active = true;
-    // The panel's own unit probe, not the person's act (DEL-07-07): a refusal of the window's writes says no closed notice again.
-    convertDisplayQuantities([{ id: "primitive-unit", value: 1, from_unit: primitiveUnitSymbol, to_unit: primitiveUnitSymbol, dimension_id: primitiveDimensionId }], { background: true })
+    convertDisplayQuantities([{ id: "primitive-unit", value: 1, from_unit: primitiveUnitSymbol, to_unit: primitiveUnitSymbol, dimension_id: primitiveDimensionId }])
       .then((results) => {
         if (!active) return;
         const result = results.find((item) => item.id === "primitive-unit");

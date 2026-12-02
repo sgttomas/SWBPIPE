@@ -610,7 +610,7 @@ export function RuleCheckRunPanel({
     // A native handle's rows are read natively, by handle.
     const request = beginScopedRequest();
     try {
-      const preview = await previewSolverRowsByHandle(result, [{ input_id: input.input_id, selector, bases }]);
+      const preview = await previewSolverRowsByHandle(result, [{ input_id: input.input_id, selector, bases }], { act: true });
       if (!isScopedRequestCurrent(request)) return;
       setSolverPreviews((current) => ({ ...current, [input.input_id]: solverResolutionFromPreview(preview, input.input_id, bases) }));
     } catch (error) {

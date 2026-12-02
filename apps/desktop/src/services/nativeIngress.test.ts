@@ -218,15 +218,28 @@ describe("a window that can no longer write", () => {
     expect(told).toEqual(["save_local_project"]);
   });
 
-  it("tells each refusal whether it set the state and whether the product sent the call on its own", async () => {
+  it("tells each refusal whether it set the state and whether the person's own act sent the call", async () => {
     const told: CannotWriteRefusal[] = [];
     subscribeWindowCannotWrite((_fact, refusal) => told.push(refusal));
     invokeMock.mockRejectedValue(rawBody("write_project_autosave"));
-    await invokeWithIngress("write_project_autosave", { canonicalText: "{}", claimedModelHash: "h" }, { background: true }).catch(() => undefined);
-    await invokeWithIngress("apply_model_operation", { model: {}, intent: {}, claimedModelHash: null }).catch(() => undefined);
-    await invokeWithIngress("write_project_backup", { projectId: "p", expectedModelHash: "h" }, { background: true }).catch(() => undefined);
+    await invokeWithIngress("write_project_autosave", { canonicalText: "{}", claimedModelHash: "h" }).catch(() => undefined);
+    await invokeWithIngress("apply_model_operation", { model: {}, intent: {}, claimedModelHash: null }, { act: true }).catch(() => undefined);
+    await invokeWithIngress("write_project_backup", { projectId: "p", expectedModelHash: "h" }).catch(() => undefined);
     expect(told).toEqual([{ first: true, background: true }, { first: false, background: false }, { first: false, background: true }]);
     // The option is never sent.
-    expect(invokeMock.mock.calls[0][2]).toEqual({ headers: { "x-swbpipe-ingress": "args-json-v1" } });
+    expect(invokeMock.mock.calls[1][2]).toEqual({ headers: { "x-swbpipe-ingress": "args-json-v1" } });
+  });
+
+  // Commit 16 (the lane and Agent 0): the default flipped. A call nobody marked is the product's own, so a call nobody
+  // thought about never brings a closed notice back; only a call marked as the person's own act does.
+  it("tells a refusal of a call nobody marked as the product's own, with options or none, and only `act` as the person's", async () => {
+    const told: CannotWriteRefusal[] = [];
+    subscribeWindowCannotWrite((_fact, refusal) => told.push(refusal));
+    invokeMock.mockRejectedValue(rawBody("embedded_agent_host"));
+    await invokeWithIngress("embedded_agent_host", { request: { kind: "availability" } }).catch(() => undefined);
+    await invokeWithIngress("list_model_states", { projectId: "p" }, {}).catch(() => undefined);
+    await invokeWithIngress("check_preview_model", { model: {} }, { stillCurrent: () => true }).catch(() => undefined);
+    await invokeWithIngress("save_local_project", { request: {} }, { stillCurrent: () => true, act: true }).catch(() => undefined);
+    expect(told.map((refusal) => refusal.background)).toEqual([true, true, true, false]);
   });
 });
