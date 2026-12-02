@@ -89,6 +89,14 @@ export function publishedBy(prev: ProjectStatus, request: number, operation: Pro
   return noticeSaid(prev, outcome.message, details, elsewhere, seq, generation);
 }
 
+/** Issue 519 under DEL-07-11 REQ-011 (Agent 0, round three, reader E 1): a write's outcome that arrives after the
+ * session moved on. While its command still OWNS the status it is published as that command's outcome (a statement
+ * standing, such as a quit refused while it ran, stays; a notice never changes the owner); once a newer command has
+ * begun, `addition` is added to the newer message, whose kind, details, status and statement stay. */
+export function settledLate(prev: ProjectStatus, request: number, operation: ProjectOperation, outcome: ProjectOutcome, addition: string, seq: number, backupOf: number | null, generation: number): ProjectStatus {
+  return request === prev.owner ? published(prev, operation, outcome, null, seq, backupOf, generation) : { ...prev, message: `${prev.message}${addition}` };
+}
+
 /** Each slot's own Close, by the publication it showed: a newer one is not closed by it. */
 export function statementClosed(prev: ProjectStatus, seq: number): ProjectStatus {
   return prev.statement?.seq === seq ? { ...prev, statement: null, held: null } : prev;

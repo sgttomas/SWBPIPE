@@ -21,7 +21,9 @@
 // change with no write (it displaces every pending backup's line). Agent 0's ruling for them: "a refusal held by an open
 // prompt is kept apart from the begins inside that prompt and is shown when the prompt closes, however it closes" (rule
 // 4 over rule 2's "next begin", for a begin inside that prompt), and "a backup outcome that must be told is told as a
-// notice whenever its line did not stand, whether a later write or a settings change displaced it" (rule 5). A seeded
+// notice whenever its line did not stand, whether a later write or a settings change displaced it" (rule 5). Reader E 1
+// adds a write's late settle (Issue 519: its outcome arriving after a selection moved the session on), published while
+// its command owns the status whatever notices or own refusals came while it ran (rules 1 and 2). A seeded
 // generator (mulberry32, no dependency) makes SEQUENCES sequences of up to LENGTH events from SEED; a failure prints its
 // sequence in full.
 //
@@ -29,7 +31,7 @@
 // whether acquiring an operation clears nothing, whether a backup outcome reaches it at all). Those are held by session
 // tests (`projectOwnership.shell.test.tsx`, `App.mbfExportDialog.test.tsx`), which name the readers' sequences there.
 import { describe, expect, it } from "vitest";
-import { INITIAL_PROJECT_STATUS, backupTold, begun, noticeClosed, noticeSaid, publishedBy, statementClosed, statementHeld, type ProjectStatus } from "./projectStatus";
+import { INITIAL_PROJECT_STATUS, backupTold, begun, noticeClosed, noticeSaid, publishedBy, settledLate, statementClosed, statementHeld, type ProjectStatus } from "./projectStatus";
 import { cancelled, done, notDone, progress, unconfirmed, type NoticeSource, type ProjectOperation, type ProjectOutcome } from "./projectOutcome";
 
 export const SEED = 0x685;
@@ -55,6 +57,7 @@ export type Event =
   | { e: "begin"; listing?: boolean; prompt?: boolean; inside?: boolean }
   | { e: "refusal" }
   | { e: "settings" }
+  | { e: "settle"; by: number }
   | { e: "publish"; by: number; kind: Kind; elsewhere?: boolean; write?: boolean }
   | { e: "close-statement" }
   | { e: "close-notice" }
@@ -95,8 +98,8 @@ function outcomeOf(kind: Kind, message: string): ProjectOutcome {
  * rule with where it broke, or null. */
 export function check(events: readonly Event[], module: {
   begun: typeof begun; publishedBy: typeof publishedBy; statementClosed: typeof statementClosed; noticeClosed: typeof noticeClosed;
-  noticeSaid: typeof noticeSaid; backupTold: typeof backupTold; statementHeld?: typeof statementHeld;
-} = { begun, publishedBy, statementClosed, noticeClosed, noticeSaid, backupTold, statementHeld }): string | null {
+  noticeSaid: typeof noticeSaid; backupTold: typeof backupTold; statementHeld?: typeof statementHeld; settledLate?: typeof settledLate;
+} = { begun, publishedBy, statementClosed, noticeClosed, noticeSaid, backupTold, statementHeld, settledLate }): string | null {
   let status: ProjectStatus = INITIAL_PROJECT_STATUS;
   const expected: Expected = { commands: [], status: null, statement: null, notice: null, prompt: null, writes: 0, displaced: new Set() };
   let seq = 0;
@@ -154,6 +157,23 @@ export function check(events: readonly Event[], module: {
         if (module.statementHeld) status = module.statementHeld(status);
         expected.status = { operation: "quit_dialog_open", kind: "not-done", message, write: null };
         expected.statement = { message, by: latest(), held: true };
+        break;
+      }
+      case "settle": {
+        // A write's outcome arriving late (Issue 519), by the command `by` back: its done, with its write. The module
+        // without the rule (before round three's E1) cannot be asked.
+        if (expected.commands.length === 0 || !module.settledLate) break;
+        const index = latest() - event.by;
+        // A listing writes nothing, so it never settles a write.
+        if (index < 0 || expected.commands[index].listing) break;
+        seq += 1;
+        const message = `save settled late by command ${index} (#${seq})`;
+        const writeNumber = ++expected.writes;
+        for (let w = 1; w < writeNumber; w += 1) expected.displaced.add(w);
+        status = module.settledLate(status, requestOf(index), "save", done(message), " (added)", seq, writeNumber, 0);
+        // Rules 1 and 2: the owner's outcome is the status, whatever notices or own refusals came while it ran; the
+        // statement and the notice stand. An older command's is added to the newer line, which is not the status.
+        if (index === latest()) expected.status = { operation: "save", kind: "done", message, write: writeNumber };
         break;
       }
       case "settings":
@@ -237,6 +257,7 @@ export function sequence(random: ReturnType<typeof generator>): Event[] {
     else if (roll < 0.25) events.push({ e: "begin", inside: true });
     else if (roll < 0.31) events.push({ e: "refusal" });
     else if (roll < 0.33) events.push({ e: "settings" });
+    else if (roll < 0.36) events.push({ e: "settle", by: random.next() < 0.75 ? 0 : 1 + random.int(2) });
     else if (roll < 0.55) {
       const kind = random.pick(kinds);
       const write = kind === "done" && random.next() < 0.6;
@@ -326,6 +347,12 @@ export const NAMED: Record<string, Event[]> = {
   // settings change, no write); the backup is refused: told as a notice, though the save still stands.
   "round 3, F2: a backup refusal whose line a settings change displaced is told": [
     { e: "begin" }, { e: "publish", by: 0, kind: "done", write: true }, { e: "settings" }, { e: "backup", write: 1, told: true }
+  ],
+  // Round three, reader E 1 (SEQ-1a, 1b, 1c): a save says it is in progress; while it runs a closed export settles (a
+  // notice) and a quit is refused under the save's ownership; a selection moves the session on; the save settles late.
+  "round 3, E1: a late settle after a notice and a refused quit is the save's outcome": [
+    { e: "begin" }, { e: "publish", by: 0, kind: "progress" }, { e: "notice", source: "retention" },
+    { e: "publish", by: 0, kind: "not-done" }, { e: "settle", by: 0 }
   ]
 };
 

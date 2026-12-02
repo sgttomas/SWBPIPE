@@ -10,7 +10,7 @@ import type {
   ProjectEnvelopeHashIntegrityEvidence
 } from "../../types";
 import type { NoticeSource, ProjectOperation, ProjectOutcome, StatusOwner } from "./projectOutcome";
-import { INITIAL_PROJECT_STATUS, backupTold, begun, noticeClosed, noticeSaid, published, publishedBy, statementClosed, statementHeld, type ProjectStatus } from "./projectStatus";
+import { INITIAL_PROJECT_STATUS, backupTold, begun, noticeClosed, noticeSaid, publishedBy, settledLate, statementClosed, statementHeld, type ProjectStatus } from "./projectStatus";
 
 /**
  * The project cells of the workspace session: the project request counter, the
@@ -93,16 +93,14 @@ export function useProjectSessionState(advanceReportSource?: () => number, sessi
     projectMessagePublications.current += 1;
     update((prev) => (prev.owner === request ? { ...prev, message: `${prev.message}${addition}` } : prev));
   }, [update]);
-  /** Issue 519: a write's outcome that arrives after the session moved on. Where its command still owns the status and
-   * nothing was published since the write began (`seen`), `outcome` takes the line and its details are cleared;
-   * otherwise `addition` is added to the newer message, whose kind, details, status and statement stay. */
-  const settleLateProject = useCallback((request: number, seen: number, operation: ProjectOperation, outcome: ProjectOutcome, addition: string, backupOf: number | null = null) => {
-    const unchanged = projectMessagePublications.current === seen;
+  /** Issue 519 under DEL-07-11 REQ-011 (Agent 0, round three): a write's outcome that arrives after the session moved
+   * on, published while its command still OWNS the status, else added to the newer line (`settledLate`). The count of
+   * publications made while it ran is no longer read: a notice or the command's own refusal of a quit does not change
+   * the owner. */
+  const settleLateProject = useCallback((request: number, operation: ProjectOperation, outcome: ProjectOutcome, addition: string, backupOf: number | null = null) => {
     const seq = ++projectMessagePublications.current;
     const generation = sessionGeneration();
-    update((prev) => unchanged && prev.owner === request
-      ? published(prev, operation, outcome, null, seq, backupOf, generation)
-      : { ...prev, message: `${prev.message}${addition}` });
+    update((prev) => settledLate(prev, request, operation, outcome, addition, seq, backupOf, generation));
   }, [update]);
   /** Each slot's own Close, by the publication it showed: a newer one is not closed by it. */
   const closeProjectStatement = useCallback((seq: number) => update((prev) => statementClosed(prev, seq)), [update]);

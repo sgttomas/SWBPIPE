@@ -892,10 +892,11 @@ export function useWorkspaceSession() {
   function addToStatus(owner: StatusOwner, addition: string) {
     addToProjectMessage(requestOf(owner), addition);
   }
-  /** Issue 519 under ownership: a write's outcome that arrives late takes the status only while its command still owns
-   * it and nothing was published since it began; otherwise it is added to the newer line, as Issue 519 rules. */
-  function settleLate(owner: StatusOwner, seen: number, operation: ProjectOperation, outcome: ProjectOutcome, addition: string, backupOf: number | null = null) {
-    settleLateProject(requestOf(owner), seen, operation, outcome, addition, backupOf);
+  /** Issue 519 under ownership: a write's outcome that arrives late takes the status while its command still owns it
+   * (a notice, or the command's own refusal of a quit, published while it ran, does not change that); otherwise it is
+   * added to the newer line, as Issue 519 rules. */
+  function settleLate(owner: StatusOwner, operation: ProjectOperation, outcome: ProjectOutcome, addition: string, backupOf: number | null = null) {
+    settleLateProject(requestOf(owner), operation, outcome, addition, backupOf);
   }
   /** The command whose unsaved-changes guard is asking: its Save first continues it (Save Local Project's flow under its
    * ownership), and begins nothing. */
@@ -908,10 +909,9 @@ export function useWorkspaceSession() {
       publish(owner, operation, guardRefusalOutcome(outcome, refused, { edited: modelEditedRef.current, unapplied: unappliedWork() }, decision));
       if (outcome !== "entered-while-asked") return;
       // Repair e: the held change is said as waiting until it has been handed over, then as added or not; the
-      // sentence is replaced only while nothing newer has taken the status line.
-      const seen = projectMessagePublications.current;
+      // sentence is replaced only while its command still owns the status (`publish`; a notice does not change that).
       void heldSettled(held).then((added) => {
-        if (added === null || projectMessagePublications.current !== seen) return;
+        if (added === null) return;
         publish(owner, operation, notDone(enteredWhileAskedRefusal(refused, added ? "added" : "not-added")));
       });
     };
@@ -1187,7 +1187,7 @@ export function useWorkspaceSession() {
     projectEnvelopeHashIntegrity, setProjectEnvelopeHashIntegrity,
     projectMessage, projectMessageDetails, projectStatus,
     publishProject, publishProjectNotice, publishLateBackup, addToProjectMessage,
-    projectMessagePublications, settleLateProject,
+    settleLateProject,
     beginCommand, currentOwner, closeProjectStatement, closeProjectNotice, holdProjectStatement,
     projectOperation,
     projectBusy, setProjectBusy
@@ -4066,11 +4066,7 @@ export function useWorkspaceSession() {
       return;
     }
     // DEL-07-11 REQ-011 (Agent 0): the command says it is in progress, in the open's form, until its outcome replaces it.
-    // Published before the line's publications are counted, so that a late outcome still takes the line from it.
     publish(status, "saving", progress(`Saving ${(copy ? copy.renamed : currentModel.current!).project.name}…`));
-    // Issue 519: the status line's publications when this write began, so that a late outcome never
-    // hides a newer one.
-    const publicationsAtStart = projectMessagePublications.current;
     let epoch = requestEpochRef.current;
     // C3, as saveProject: a copy is written while the session holds its source and adopted only on its
     // own verified reply.
@@ -4325,11 +4321,11 @@ export function useWorkspaceSession() {
         setProjectSummary(created.summary);
         // Issue 519: what this write did to the stored proposal stays true whatever came after it, and so
         // does what it wrote of the queue: a write is never left unsaid because a selection superseded its
-        // interface. It takes the line only if nothing newer was published there (a close refused while
-        // the write ran publishes without a new request); otherwise it is added to that newer message.
+        // interface. It takes the status while this command owns it (a notice, or a close refused while the
+        // write ran, does not change that: the refusal's statement stays beside it).
         const outcome = writtenStoredProposalSentence(unadmitted, { projectId: requestModel.project.id, generation, kept: false, replacedWhole: true });
         const work = savedWorkSentence(savedQueue, unappliedWork(), withdrawnLabels);
-        settleLate(status, publicationsAtStart, "create", done(`${created.summary.message}${outcome}${work}`), `${outcome}${work}`);
+        settleLate(status, "create", done(`${created.summary.message}${outcome}${work}`), `${outcome}${work}`);
       };
       if (!stillCurrent()) { keepStoredBinding(); return; }
       const returnedHistory = requestHistoricalRun
@@ -5354,11 +5350,7 @@ export function useWorkspaceSession() {
       return;
     }
     // DEL-07-11 REQ-011 (Agent 0): the command says it is in progress, in the open's form, until its outcome replaces it.
-    // Published before the line's publications are counted, so that a late outcome still takes the line from it.
     if (!progressSaid) say("saving", progress(`Saving ${(copy ? copy.renamed : currentModel.current!).project.name}…`));
-    // Issue 519: the status line's publications when this write began, so that a late outcome never
-    // hides a newer one.
-    const publicationsAtStart = projectMessagePublications.current;
     let epoch = requestEpochRef.current;
     // C3: a copy is written while the session still holds its source, and adopted only on the copy's own
     // verified reply; until then nothing in the session changes on its account.
@@ -5703,11 +5695,11 @@ export function useWorkspaceSession() {
         setProjectSummary(saved.summary);
         // Issue 519: what this write did to the stored proposal stays true whatever came after it, and so
         // does what it wrote of the queue: a write is never left unsaid because a selection superseded its
-        // interface. It takes the line only if nothing newer was published there (a close refused while
-        // the write ran publishes without a new request); otherwise it is added to that newer message.
+        // interface. It takes the status while this command owns it (a notice, or a close refused while the
+        // write ran, does not change that: the refusal's statement stays beside it).
         const outcome = writtenStoredProposalSentence(unadmitted, { projectId: requestModel.project.id, generation, kept, replacedWhole: keepStoredProposal && !kept });
         const work = savedWorkSentence(savedQueue, unappliedWork(), withdrawnLabels);
-        settleLate(status, publicationsAtStart, "save", done(`${saved.summary.message}${outcome}${work}`), `${outcome}${work}`, writeObservation);
+        settleLate(status, "save", done(`${saved.summary.message}${outcome}${work}`), `${outcome}${work}`, writeObservation);
       };
       if (!stillCurrent()) { keepStoredBinding(); return; }
       // A kept save's history is read from the stored envelope as written (the browser preview's

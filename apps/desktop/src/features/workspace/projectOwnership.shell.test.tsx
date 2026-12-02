@@ -21,6 +21,9 @@ const invokeMock = vi.hoisted(() => vi.fn());
 vi.mock("@tauri-apps/api/core", async () => ({ invoke: (await import("../../test/nativeIngress")).ingressDecodingInvoke(invokeMock) }));
 
 import type { PreviewModel } from "../../types";
+import reviewCases from "../../../../../fixtures/caepipe_mbf/invented/desktop_export/review_cases.json";
+import { RETIREMENT_ID, retireMbfExportSession, type MbfCancelReceipt, type MbfRetirementId } from "../caepipe-mbf/mbfExportCancel";
+import type { MbfReviewPayload } from "../caepipe-mbf/mbfExport";
 import { FIXTURE_ID, OTHER, guardHarness } from "../../test-support/guardHarness";
 import { verifiedSaveReply } from "../../test-support/workLossHost";
 import { modelledVisibility } from "../../test-support/modelledVisibility";
@@ -374,5 +377,115 @@ describe("a backup refusal whose line a settings change displaced (DEL-02-05 REQ
       expect(expectShown(screen.getByTestId("backup-status"))).toHaveTextContent("Saved. Backup not written: BACKUP-FOLDER-UNAVAILABLE");
       expect(noticeMessage()).toBeNull();
     }
+  }, 30_000);
+});
+
+// Round three, reader E 1 (Agent 0: a late settle publishes while its command OWNS the status; a notice does not change
+// the owner): a save runs; while it runs something is published under it or beside it (a Keep waiting, a closed export's
+// notice, a quit refused at its Replace prompt); a selection moves the session on (its outcome settles late, Issue 519);
+// the save succeeds. Its outcome is the status, never "Saving …" or the earlier line left standing.
+describe("a save's late outcome, published by its ownership (SEQ-1a, 1b, 1c)", () => {
+  const CASES = reviewCases.cases as Record<string, { review_text: string }>;
+  const mbfPayload = (name: string) => JSON.parse(CASES[name].review_text) as MbfReviewPayload;
+  let nativeEpoch = 0;
+  const receipt = (args: Record<string, unknown>, tooLate = 0): MbfCancelReceipt => ({
+    cancelled: 0, too_late: tooLate, epoch: ++nativeEpoch, retirement_id: args[RETIREMENT_ID] as MbfRetirementId
+  });
+  afterEach(async () => { await retireMbfExportSession(); });
+  const savedShown = () => {
+    // The save's done: said beside the name (or by its backup line, which replaces that element).
+    expect(h.session.project.projectStatus.command?.operation).toBe("save");
+    expect(h.session.project.projectStatus.command?.outcome.kind).toBe("done");
+    expect(progressStatus()).toBeNull();
+    expect(expectShown(status() ?? screen.getByTestId("backup-status")).textContent).toMatch(/^Saved/);
+  };
+
+  it("SEQ-1a: Keep waiting at a quit, a selection, the save done: \"Saved\", not \"Still open\"", async () => {
+    await g.render();
+    g.native(true);
+    const saveGate = g.deferred<unknown>();
+    g.overlayHost((command, args, next) => {
+      if (command === "save_local_project") {
+        const req = args.request as { model: PreviewModel; editor_intents: unknown[] };
+        return saveGate.promise.then(() => verifiedSaveReply(req.model, req.editor_intents, "Saved local project."));
+      }
+      return next();
+    });
+    g.menu("file.save-local");
+    await waitFor(() => expect(progressStatus()).not.toBeNull());
+    g.closeRequest("quit");
+    fireEvent.click(await screen.findByTestId("quit-while-busy-wait"));
+    await waitFor(() => expect(status()).toHaveTextContent(/^Still open: you chose to keep waiting$/));
+    act(() => { h.session.selection.handleSelectEntity({ type: "node", id: "node:A" }); });
+    await act(async () => { saveGate.resolve(undefined); });
+    await waitFor(() => expect(h.session.project.projectBusy).toBe(false));
+    await g.settle();
+    savedShown();
+    expect(screen.queryByText(/^Still open: you chose to keep waiting$/)).toBeNull();
+  }, 30_000);
+
+  it("SEQ-1b: a closed export's notice while the save runs, a selection, the save done: \"Saved\", not \"Saving …\"; the notice stays", async () => {
+    await g.render();
+    g.native(true);
+    const mbfSaveGate = g.deferred<unknown>();
+    const saveGate = g.deferred<unknown>();
+    let mbfSaveCalled = false;
+    g.overlayHost((command, args, next) => {
+      if (command === "review_mbf_export") return { outcome: "reviewed", review: mbfPayload("degc-default") };
+      if (command === "save_mbf_export") { mbfSaveCalled = true; return mbfSaveGate.promise; }
+      if (command === "cancel_mbf_export") return receipt(args, 1);
+      if (command === "save_local_project") {
+        const req = args.request as { model: PreviewModel; editor_intents: unknown[] };
+        return saveGate.promise.then(() => verifiedSaveReply(req.model, req.editor_intents, "Saved local project."));
+      }
+      return next();
+    });
+    g.menu("file.export-mbf");
+    await screen.findByTestId("mbf-export-dialog");
+    await waitFor(() => expect(screen.getByTestId("mbf-export-profile")).toBeTruthy());
+    fireEvent.click(screen.getByTestId("mbf-export-intent"));
+    fireEvent.click(screen.getByTestId("mbf-export-save"));
+    await waitFor(() => expect(mbfSaveCalled).toBe(true));
+    fireEvent.click(screen.getByTestId("mbf-export-cancel"));
+    await waitFor(() => expect(screen.queryByTestId("mbf-export-dialog")).toBeNull());
+    g.menu("file.save-local");
+    await waitFor(() => expect(progressStatus()).toHaveTextContent(/^Saving /));
+    await act(async () => { mbfSaveGate.resolve({ outcome: "saved", mbf: { file_name: "swbpipe-model.mbf", byte_count: 900, sha256: "a".repeat(64), replaced_existing: false, durability: "durable" }, identity_file: { file_name: "swbpipe-model.swbpipe-ids.json", byte_count: 2000, sha256: "b".repeat(64), replaced_existing: false, durability: "durable" }, durability: "durable", path_containment: "best_effort_non_adversarial", limitation: "invented limitation", warnings: [] }); });
+    await waitFor(() => expect(noticeMessage()).not.toBeNull());
+    act(() => { h.session.selection.handleSelectEntity({ type: "node", id: "node:A" }); });
+    await act(async () => { saveGate.resolve(undefined); });
+    await waitFor(() => expect(h.session.project.projectBusy).toBe(false));
+    await g.settle();
+    savedShown();
+    expect(expectShown(noticeMessage())).toHaveTextContent(/^The export of /);
+  }, 30_000);
+
+  it("SEQ-1c: a quit refused at the save's Replace prompt, Replace, a selection, the save done: \"Saved\" beside the name, the refusal in the band", async () => {
+    await g.render();
+    g.native(true);
+    const saveGate = g.deferred<unknown>();
+    let saves = 0;
+    g.overlayHost((command, args, next) => {
+      if (command === "find_local_project") return args.projectId === FIXTURE_ID ? STORED : null;
+      if (command === "save_local_project") {
+        if (++saves === 1) throw `PROJECT-ID-EXISTS: project \`${FIXTURE_ID}\` is already stored; replacing it needs the user's confirmation.`;
+        const req = args.request as { model: PreviewModel; editor_intents: unknown[] };
+        return saveGate.promise.then(() => verifiedSaveReply(req.model, req.editor_intents, "Saved local project."));
+      }
+      return next();
+    });
+    g.menu("file.save-local");
+    await screen.findByTestId("replace-project-prompt");
+    g.closeRequest("quit");
+    await waitFor(() => expect(h.session.project.projectStatus.statement?.lead).toBe("Not quit"));
+    fireEvent.click(screen.getByTestId("replace-project-replace"));
+    await waitFor(() => expect(screen.queryByTestId("replace-project-prompt")).toBeNull());
+    act(() => { h.session.selection.handleSelectEntity({ type: "node", id: "node:A" }); });
+    await act(async () => { saveGate.resolve(undefined); });
+    await waitFor(() => expect(h.session.project.projectBusy).toBe(false));
+    await g.settle();
+    savedShown();
+    expect(expectShown(bandLead())).toHaveTextContent("Not quit");
+    expect(expectShown(bandMessage())).toHaveTextContent(/^Not quit: a dialog is open/);
   }, 30_000);
 });
