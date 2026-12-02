@@ -106,8 +106,7 @@ code_paths:
 # componentBody.ts is DEL-03-05's; C2ResultGate.tsx, NativeResultsPanel.tsx, useNativeRowKey.ts and
 # useRuleCheckRows.ts are DEL-07-07's; outputPolicy.ts is shared with DEL-04-08, which owns the retained-precision
 # refusals it names. resultReader.ts, resultStanding.ts, resultSemantics.ts and
-# numericalResultQuality.ts are this deliverable's bindings to DEL-05-02's reader, and
-# hangerPreload.ts is its standing-line sentence for the solver's hanger-preload warnings; the
+# numericalResultQuality.ts are this deliverable's bindings to DEL-05-02's reader; the
 # meaning each returns is the provider's.
 - apps/desktop/src/features/results/**
 # The result drawings. They are drawn in DEL-07-01's scene; PipeViewport.tsx, viewportResource.ts,
