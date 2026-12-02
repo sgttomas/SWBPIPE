@@ -3,12 +3,13 @@
 //
 // The five rules, in Agent 0's words:
 //  1. the status shows the progress or the outcome of the latest command that began, and of no other;
-//  2. a statement that must be shown, published by the latest command, stays until its Close or the next begin, and
-//     through any notice, any prompt's Cancel and any prompt's confirmation;
+//  2. a statement that must be shown, published by the latest command, stays until its Close or the next begin (a
+//     refusal held by an open prompt stays through the begins inside that prompt), and through any notice, any prompt's
+//     Cancel and any prompt's confirmation;
 //  3. a publication by a command that no longer owns the status changes neither the status nor the statement: it becomes
 //     a notice or nothing, by its rule;
 //  4. a refusal published while a prompt is open is shown when that prompt closes, however it closes;
-//  5. a backup outcome that must be told is told, whatever writes followed.
+//  5. a backup outcome that must be told is told, whatever writes, backup settings changes or project sessions followed.
 // REQ-011's one exception to rule 1 is kept: a listing that succeeds leaves the status as it was.
 //
 // The model the module is checked against is written here, from the rules alone; it never reads the module's output. The
