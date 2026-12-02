@@ -277,7 +277,7 @@ export type RunPresence = {
   historicalRunShown: boolean;
   /** `solveJob.state`. */
   solveJobState: SolveJobEvent["state"];
-  /** DEL-07-11 REQ-011: the project's stored run was withheld when it was opened, and still is. */
+  /** DEL-07-11 REQ-011: the project's stored run was withheld when it was opened, and still is (no run has replaced it). */
   storedRunNotOpened?: boolean;
 };
 
@@ -315,8 +315,13 @@ export function railStageState(stage: ShellStage, run: RunPresence): RailStageSt
     enabled = run.hasResult || run.historicalRunShown || runEnded(run.solveJobState);
     // DEL-07-11 REQ-011: a stored run withheld at the open is said for as long as it is withheld, not "No run yet".
     if (!enabled) reason = run.storedRunNotOpened ? "Stored run not opened" : "No run yet";
-    // Agent 0: said at rest too, under the label, while the stored run is withheld (the reason is read on hover or focus).
-    if (!enabled && run.storedRunNotOpened) caption = "Not opened";
+    // Agent 0: said at rest too, under the label, for as long as the stored run is withheld, and on that fact alone: a
+    // solve that failed, was refused or was cancelled, or one that completed and is not yet saved, does not end it (Results
+    // is then enabled for that run, and the caption still says the stored run was not opened). Only a run that replaces
+    // the stored one does: a new solve's run saved with the project (the session's project summary is then the save's).
+    // It wins over the ended or shown run's own caption ("Failed", "Refused", "Historical", "Needs recompute", none for
+    // a cancelled solve).
+    if (run.storedRunNotOpened) caption = "Not opened";
     // What is shown names the caption: a reopened saved run stays on screen while a later run fails.
     else if (run.historicalRunShown) caption = "Historical";
     else if (run.needsRecompute) caption = numericalHealthCaption(run) ?? "Needs recompute";

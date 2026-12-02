@@ -28,6 +28,7 @@
 // Called only by the session (`useWorkspaceSession`).
 import { useEffect, useRef, useState } from "react";
 import type { MutableRefObject } from "react";
+import { cancelled, notDone, unconfirmed, type ProjectOutcome } from "../workspace/projectOutcome";
 
 export type UnsavedChangesChoice = "save" | "discard" | "cancel";
 
@@ -260,7 +261,8 @@ export function workEnteredSince(decided: WorkStake, now: WorkStake): boolean {
  * command stopped for them says what became of these, and of nothing else. */
 export type UnsavedChangesDecision = Readonly<{ outcome: UnsavedChangesOutcome; stake: WorkStake; detail?: string; opened?: string; held?: readonly number[]; written?: SaveWritten }>;
 
-export type QuitWhileBusyChoice = "wait" | "quit";
+/** `dismissed`: the question closed without the person's choice (the operation ended, or another prompt took the window). */
+export type QuitWhileBusyChoice = "wait" | "quit" | "dismissed";
 
 /** What the busy-quit prompt asks about. */
 export type QuitWhileBusyRequest = {
@@ -341,6 +343,38 @@ export function unsavedChangesRefusal(outcome: Exclude<UnsavedChangesOutcome, "p
   if (outcome === "not-kept" && opened) return `${refused}: ${detail ?? "the save did not keep everything that was at stake"}; nothing was closed. The window is now on the saved copy, ${opened}, and ${what}`;
   if (outcome === "not-kept") return `${refused}: ${detail ?? "the save did not keep everything that was at stake"}; nothing was closed or replaced, and ${what}`;
   return `${refused}: the local project was not saved, so ${what}`;
+}
+
+/** DEL-07-11 REQ-011: how a person sees whether an unconfirmed write is in the store. A write in place: the store's
+ * listing (File > Open Local Project…, which lists the store each time it opens) says when the project was last saved. */
+export const CHECK_LAST_SAVED = "To see whether it does, open File > Open Local Project… and read when this project was last saved.";
+/** A blank or a copy, under an id of its own: it is listed there, or not. */
+export const LOOK_FOR_IT = "To see whether it does, look for it under File > Open Local Project….";
+
+/** DEL-07-11 REQ-011: a guarded command that did not go ahead, its words and kind together, from the guard's outcome
+ * and what its save left (values, never the words). The person's Cancel is cancelled; a save-first whose reply did not
+ * confirm is unconfirmed, unless the copy it wrote verified (then the command is not done); every other is not done. A
+ * write in place says how to read whether the store holds it, a copy how to look for it; each after the words that
+ * the store may hold it (Agent 0), which a save's `detail` already says and which are then not said twice. A reply
+ * that did not confirm everything (no write named) has no antecedent for either, and none is added. */
+export function guardRefusalOutcome(
+  outcome: Exclude<UnsavedChangesOutcome, "proceed">,
+  refused: string,
+  kept: { edited: boolean; unapplied: UnappliedWork },
+  decision: { detail?: string; opened?: string; written?: SaveWritten } = {}
+): ProjectOutcome {
+  const { detail, opened, written } = decision;
+  const words = unsavedChangesRefusal(outcome, refused, kept, detail, opened);
+  switch (outcome) {
+    case "cancelled": return cancelled(words);
+    case "not-confirmed":
+      if (written === "copy-verified") return notDone(words);
+      if (written === "in-place-unverified") return unconfirmed(`${words}${detail ? "" : " The store may hold this save."} ${CHECK_LAST_SAVED}`);
+      if (written === "copy-unverified") return unconfirmed(`${words}${detail ? "" : " The store may hold this copy."} ${LOOK_FOR_IT}`);
+      return unconfirmed(words);
+    case "not-saved": case "entered-during-save": case "entered-while-asked": case "not-kept": case "busy": case "hand-over":
+      return notDone(words);
+  }
 }
 
 /** Repair e: a command stopped for a change submitted while its question was open. The change waits at the gate
@@ -530,7 +564,7 @@ export function useUnsavedChangesGuard(deps: {
 
   /** The operation finished first: the prompt closes as Keep waiting. */
   function dismissQuitWhileBusy() {
-    quitWhileBusyChoose.current?.("wait");
+    quitWhileBusyChoose.current?.("dismissed");
   }
 
   return { unsavedChangesPrompt, replacingNeedsConfirmation, confirmReplacingEdits, enteredSince, workInHand, heldSettled, quitWhileBusyPrompt, confirmQuitWhileBusy, dismissQuitWhileBusy };

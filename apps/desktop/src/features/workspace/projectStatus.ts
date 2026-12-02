@@ -1,0 +1,74 @@
+// DEL-07-11 REQ-011: the project status line and the band's two slots, as values: what each publication, a command's
+// start and each Close make of the status as it stood. Pure: the session's state (`projectSessionState.ts`) holds it,
+// and a test can build it without that state.
+import {
+  PROJECT_OPERATION_COMMAND, doneNoticeSource, noticeEndsAtNextCommand, statementOf,
+  type NoticeSource, type ProjectNotice, type ProjectOperation, type ProjectOutcome, type ProjectOutcomeKind, type ProjectStatement, type StatusCommand
+} from "./projectOutcome";
+
+/** The project status line (DEL-07-11 REQ-011): the last publication's words, kind and details;
+ * the last operation, as the panels and records read it; and the last command's outcome, which
+ * the status beside the project's name says (a notice, and a listing that succeeds, leave it
+ * standing). `seq` is the publication (0 before any); `backupOf` the write whose backup line
+ * belongs to the standing outcome. `statement` and `notice` are the band's two slots
+ * (`projectOutcome.ts`): neither replaces the other. */
+export type ProjectStatus = {
+  message: string;
+  details: string | null;
+  kind: ProjectOutcomeKind;
+  operation: ProjectOperation;
+  /** The last command's outcome; null before any. */
+  command: StatusCommand | null;
+  seq: number;
+  backupOf: number | null;
+  /** The full statement of an outcome not done or not confirmed; null once closed or when the next command starts. */
+  statement: ProjectStatement | null;
+  /** At most one notice; null once closed. Whether it is still true is the session's to read (its `projectNotice`). */
+  notice: ProjectNotice | null;
+};
+
+export const INITIAL_PROJECT_STATUS: ProjectStatus = {
+  message: "Local project store not opened.", details: null, kind: "progress",
+  operation: "not_started", command: null, seq: 0, backupOf: null, statement: null, notice: null
+};
+
+/** A publication of a command's outcome over the status as it stood. A statement is set only by an
+ * outcome that requires one, and a notice only by a done that raises one: a cancel, a progress or a
+ * plain done leaves both slots as they were (the command's start already cleared the statement). */
+export function published(prev: ProjectStatus, operation: ProjectOperation, outcome: ProjectOutcome, details: string | null, seq: number, backupOf: number | null, generation: number): ProjectStatus {
+  const fields = { message: outcome.message, kind: outcome.kind, details, operation, seq };
+  const statement = statementOf(operation, outcome, details, seq) ?? prev.statement;
+  const notice = outcome.kind === "done" && outcome.notice
+    ? { message: outcome.message, details, source: doneNoticeSource(operation), generation, seq }
+    : prev.notice;
+  // A listing that succeeds shows as the list: the status says what it said (Agent 0).
+  if (outcome.kind === "notice" || (outcome.kind === "done" && PROJECT_OPERATION_COMMAND[operation] === "list")) return { ...prev, ...fields, statement, notice };
+  return { ...fields, command: { operation, outcome }, backupOf, statement, notice };
+}
+
+/** A notice said (not a command's outcome): the notice slot, beside any statement, which it never removes. The project
+ * line says it too, unless `strip` is false (the withheld run said again, which the line said at the open). */
+export function noticeSaid(prev: ProjectStatus, message: string, details: string | null, source: NoticeSource, seq: number, generation: number, strip = true): ProjectStatus {
+  const notice = { message, details, source, generation, seq };
+  return strip ? { ...prev, message, details, kind: "notice", seq, notice } : { ...prev, notice };
+}
+
+/** The next project command starts: the statement is cleared, and a notice that was the last command's own outcome
+ * with it; a notice of a standing fact stays while it is true. */
+export function commandBegun(prev: ProjectStatus): ProjectStatus {
+  return { ...prev, statement: null, notice: prev.notice && noticeEndsAtNextCommand(prev.notice.source) ? null : prev.notice };
+}
+
+/** Each slot's own Close, by the publication it showed: a newer one is not closed by it. */
+export function statementClosed(prev: ProjectStatus, seq: number): ProjectStatus {
+  return prev.statement?.seq === seq ? { ...prev, statement: null } : prev;
+}
+export function noticeClosed(prev: ProjectStatus, seq: number): ProjectStatus {
+  return prev.notice?.seq === seq ? { ...prev, notice: null } : prev;
+}
+
+/** DEL-02-05 REQ-035: whether the save that wrote `of` stands as the status, so that the toolbar's backup line says its
+ * backup's outcome (otherwise a late outcome the person must be told is said as a notice). */
+export function backupStands(status: ProjectStatus, of: number): boolean {
+  return status.command?.outcome.kind === "done" && status.backupOf === of;
+}

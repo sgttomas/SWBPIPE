@@ -123,6 +123,14 @@ code_paths:
 - apps/desktop/src/test-support/guardHarness.tsx
 - apps/desktop/e2e/r2-smoke.spec.ts
 - apps/desktop/e2e/b3a-session-status.spec.ts
+# What the outcome of a project command (REQ-011) is shown through outside the workspace: the band's
+# and the status's styles (styles.css is DEL-07-06's); the backup line, one statement with a save's
+# done, and the late backup outcome told as a notice (the autosave display and state are DEL-02-05's);
+# the MBF export dialog, which hands each save attempt's ending to the session (DEL-17-04's).
+- apps/desktop/src/styles.css
+- apps/desktop/src/features/autosave/AutosaveStatus.tsx
+- apps/desktop/src/features/autosave/useAutosave.ts
+- apps/desktop/src/features/caepipe-mbf/MbfExportDialog.tsx
 # The suggested file name of every export (REQ-009) and the rule's shared cases.
 - apps/desktop/src/features/fileNames.ts
 - fixtures/file_names/suggested_name_cases.json

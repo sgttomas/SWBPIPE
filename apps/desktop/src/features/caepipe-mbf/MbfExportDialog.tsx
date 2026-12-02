@@ -66,15 +66,36 @@ export type MbfExportDialogRequest = {
    * writes; a save past its commit is not interrupted, and the session reports its outcome. */
   retire: () => void;
   saveMbfExport: SaveMbfExport;
-  /** DEL-07-11 REQ-011: a save completed while the dialog is open, said with the dialog's own sentence (whether the
-   * folder's update is durable decides whether it raises a notice); the session publishes it as the command's outcome. */
-  saved?: (sentence: string, durable: boolean) => void;
+  /** DEL-07-11 REQ-011: how a save attempt ended while the dialog is open, in the dialog's own sentences, word for word:
+   * saved (whether the folder's update is durable decides whether it raises a notice), refused (what the dialog lists,
+   * a refusal before the chooser included), or the chooser cancelled (the dialog says nothing of it). The session
+   * publishes it as the command's outcome, and on close says a dialog whose last attempt wrote nothing as cancelled. */
+  ended?: (attempt: MbfSaveAttempt) => void;
   /** The native review (§3.9.5), or null in the browser-only route, which has no native review and no save: the
    * dialog then declines the review with `MBF-REVIEW-NATIVE-ONLY` and runs no writer. */
   reviewMbfExport: ReviewMbfExport | null;
   /** The model's library references resolved against the local store (`resolveLibraryDispositions`). */
   libraries?: LibraryResolution;
 };
+
+/** A save attempt's ending inside the dialog (`ended`). */
+export type MbfSaveAttempt =
+  | { outcome: "saved"; sentence: string; durable: boolean }
+  | { outcome: "refused"; sentence: string }
+  /** Refused after the window's fallback: the file may have been written (`mbfSaveOutcomeUnknown`). */
+  | { outcome: "unknown"; sentence: string }
+  | { outcome: "cancelled" };
+
+/** A refusal's item as the dialog lists it: its code, its path where it has one, and the product-side description. */
+function refusalItemText(item: ModelFileDiagnostic): string {
+  return `${item.code}${item.path ? ` (${item.path})` : ""}: ${mbfSaveRefusalText(item)}`;
+}
+/** The refusal the dialog lists, as one statement for the session: its items in order, word for word; one whose
+ * outcome is unknown says so by its kind. */
+function refusalAttempt(items: readonly ModelFileDiagnostic[]): MbfSaveAttempt {
+  const sentence = items.map(refusalItemText).join(" ");
+  return mbfSaveOutcomeUnknown(items) ? { outcome: "unknown", sentence } : { outcome: "refused", sentence };
+}
 
 type ReviewState =
   | { key: string; phase: "running" }
@@ -242,6 +263,8 @@ export function MbfExportDialog({ request }: { request: MbfExportDialogRequest |
       });
       if (prepared.status === "refused") {
         setRefusal(prepared.diagnostics);
+        // DEL-07-11 REQ-011: refused before the chooser opened is a refused save, said as not done.
+        if (live()) request.ended?.(refusalAttempt(prepared.diagnostics));
         return;
       }
       if (!live()) return;
@@ -259,9 +282,12 @@ export function MbfExportDialog({ request }: { request: MbfExportDialogRequest |
       if (outcome.outcome === "saved") {
         const sentence = savedStatusLine(outcome, review.lists.omitted.total);
         setStatus(sentence);
-        request.saved?.(sentence, outcome.durability === "durable");
+        request.ended?.({ outcome: "saved", sentence, durable: outcome.durability === "durable" });
+      } else if (outcome.outcome === "cancelled") {
+        request.ended?.({ outcome: "cancelled" });
       } else if (outcome.outcome === "refused") {
         setRefusal(outcome.diagnostics);
+        request.ended?.(refusalAttempt(outcome.diagnostics));
         // The save's own run formed its review: it replaces the one shown, and blocks Save while it blocks.
         if (outcome.review && reviewKey) setState({ key: reviewKey, phase: "ready", review: mbfReview(outcome.review) });
         // The model or settings moved since the review: review again.
@@ -272,7 +298,10 @@ export function MbfExportDialog({ request }: { request: MbfExportDialogRequest |
       // and the page sends no further export.
       const failure = mbfFailureDiagnostic(error);
       if (mbfSaveOutcomeUnknown([failure])) markMbfExportUnavailable();
-      if (live()) setRefusal([failure]);
+      if (live()) {
+        setRefusal([failure]);
+        request.ended?.(refusalAttempt([failure]));
+      }
     } finally {
       if (live()) setSaving(false);
     }
@@ -349,7 +378,7 @@ export function MbfExportDialog({ request }: { request: MbfExportDialogRequest |
                 {/* A writer refusal is named by its code and the product-side description, not the engine's text; every
                     diagnostic of the native writer's refusal is an error. A save's own text where its meaning differs
                     from a review's: a save refused after the window's fallback has an unknown outcome. */}
-                {item.code}{item.path ? ` (${item.path})` : ""}: {mbfSaveRefusalText(item)}
+                {refusalItemText(item)}
               </li>
             ))}
           </ul>

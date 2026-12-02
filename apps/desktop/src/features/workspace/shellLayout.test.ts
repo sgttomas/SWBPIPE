@@ -208,11 +208,27 @@ describe("the rail's states (§2.3, §2.6)", () => {
   });
 
   // DEL-07-11 REQ-011 (Agent 0): a stored run withheld at its open is said on the Results item, at rest in its caption
-  // and in its reason, until a run replaces it.
+  // and in its reason, until a run replaces it (saved with the project, which ends `storedRunNotOpened`).
   it("with the stored run withheld at its open: Results reads Not opened, its reason Stored run not opened", () => {
     expect(row("results", { ...NO_RUN, storedRunNotOpened: true })).toEqual({ enabled: false, reason: "Stored run not opened", caption: "Not opened", tooltip: "Stored run not opened" });
     expect(row("review", { ...NO_RUN, storedRunNotOpened: true })).toEqual({ enabled: false, reason: "No run yet", caption: null, tooltip: "No run yet" });
-    expect(row("results", { ...SOLVED, storedRunNotOpened: true })).toEqual({ enabled: true, reason: null, caption: null, tooltip: "Results" });
+  });
+
+  // Agent 0, after reader B's finding 5: the caption follows the one fact that the stored run is withheld, and nothing
+  // else. A solve that ended (failed, refused or cancelled) enables Results for that run, and one that completed shows
+  // its run, but neither replaces the stored run until it is saved: "Not opened" stands and wins over the caption the
+  // run would have had ("Failed", "Refused", none for a cancelled or a completed solve). (This replaces the earlier
+  // expectation that a solved run's Results carried no caption while the stored run was still withheld.)
+  it("the withheld run's caption stands through a solve that ended or completed, and wins over that run's own caption", () => {
+    const withheld = (run: RunPresence) => row("results", { ...run, storedRunNotOpened: true });
+    expect(withheld(FAILED)).toEqual({ enabled: true, reason: null, caption: "Not opened", tooltip: "Not opened · Results" });
+    expect(withheld(STOPPED)).toEqual({ enabled: true, reason: null, caption: "Not opened", tooltip: "Not opened · Results" });
+    expect(withheld({ ...NO_RUN, solveJobState: "refused" })).toEqual({ enabled: true, reason: null, caption: "Not opened", tooltip: "Not opened · Results" });
+    expect(withheld(SOLVED)).toEqual({ enabled: true, reason: null, caption: "Not opened", tooltip: "Not opened · Results" });
+    // The same runs without a withheld stored run keep their own captions.
+    expect(row("results", FAILED).caption).toBe("Failed");
+    expect(row("results", { ...NO_RUN, solveJobState: "refused" }).caption).toBe("Refused");
+    expect(row("results", STOPPED).caption).toBeNull();
   });
 
   it("before a run: Results and Review disabled with No run yet", () => {

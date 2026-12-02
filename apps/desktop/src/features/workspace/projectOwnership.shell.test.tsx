@@ -1,0 +1,228 @@
+// DEL-07-11 REQ-011 (Agent 0): an outcome is published as the status only by the command that still owns it; a superseded
+// one's sentence goes where the session attributes it (a notice), or nowhere where that is the rule. The ownership list
+// of the repair, as a table: each row is a publication that can arrive after a newer command, or a refusal that meets a
+// running one, with what owns the status then and where the sentence goes. Mounted application, invented data, the shell's
+// stylesheet loaded so that what is asserted is what is SHOWN (as `projectOutcome.shell.test.tsx`).
+//
+// Rows held elsewhere, by the harness each needs:
+// - an MBF export closed after it committed, finishing after a new project session: a notice; the new project's status
+//   stands ("Opened"): `App.mbfExportDialog.test.tsx`;
+// - a quit refused while a save's own Replace prompt is open (an operation runs): under the save's ownership, and the
+//   save's later refusal replaces it: `projectOutcome.shell.test.tsx`, "the band";
+// - Issue 519's late write, added to a newer line: the Issue 519 tests (`guardC2Ownership.test.tsx` and its family);
+// - a withheld run's notice and a refusal's statement, neither replacing the other: `projectOutcome.shell.test.tsx`.
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const invokeMock = vi.hoisted(() => vi.fn());
+vi.mock("@tauri-apps/api/core", async () => ({ invoke: (await import("../../test/nativeIngress")).ingressDecodingInvoke(invokeMock) }));
+
+import type { PreviewModel } from "../../types";
+import { FIXTURE_ID, OTHER, guardHarness } from "../../test-support/guardHarness";
+import { modelledVisibility } from "../../test-support/modelledVisibility";
+
+const g = guardHarness(invokeMock);
+const { h } = g;
+
+const STYLESHEET = readFileSync(resolve(process.cwd(), "src/styles.css"), "utf8");
+let sheet: HTMLStyleElement | null = null;
+beforeEach(() => {
+  sheet = document.createElement("style");
+  sheet.textContent = STYLESHEET;
+  document.head.appendChild(sheet);
+});
+afterEach(() => { sheet?.remove(); sheet = null; });
+
+function expectShown(element: HTMLElement | null): HTMLElement {
+  expect(element).not.toBeNull();
+  expect(modelledVisibility(element!)).toBe(true);
+  expect(element).toBeVisible();
+  return element!;
+}
+const status = () => screen.queryByTestId("toolbar-project-status");
+const progressStatus = () => screen.queryByTestId("toolbar-opening-status");
+const bandLead = () => screen.queryByTestId("project-outcome-band-lead");
+const bandMessage = () => screen.queryByTestId("project-outcome-band-message");
+const noticeMessage = () => screen.queryByTestId("project-notice-band-message");
+
+const STORED = { project_id: FIXTURE_ID, project_name: "Stored invented", storage_mode: "local_sqlite", created_at_unix: 1760000000, updated_at_unix: 1760086400, revision: "rev:stored", saved_state_count: 0 };
+const REFUSAL = "STORED-RUN-NOT-REPLACED: Not saved. Project `project:invented` holds a stored run of this same model, and this save carries no result.";
+
+/** Each row: a publication, what owns the status when it is made, and where its sentence goes. */
+const ROWS: ReadonlyArray<{ row: string; owner: string; goes: string; run: () => Promise<void> }> = [
+  {
+    row: "Keep waiting at a quit while Open Local Project runs",
+    owner: "the open (no fresh request while a project operation runs: one rule for every quit or close)",
+    goes: "the status, until the open's outcome replaces it; the open is adopted",
+    run: async () => {
+      g.native(true);
+      h.host.pendingOpen = g.deferred();
+      act(() => { void h.session.project.handleOpenProject(OTHER.project.id, OTHER.project.name); });
+      await waitFor(() => expect(progressStatus()).not.toBeNull());
+      g.closeRequest("quit");
+      fireEvent.click(await screen.findByTestId("quit-while-busy-wait"));
+      await waitFor(() => expect(status()).toHaveTextContent(/^Still open: you chose to keep waiting$/));
+      await act(async () => { h.host.pendingOpen!.resolve(g.storedEnvelope(structuredClone(OTHER))); });
+      await waitFor(() => expect(h.session.model.model?.project.id).toBe(OTHER.project.id));
+      await waitFor(() => expect(expectShown(status())).toHaveTextContent(/^Opened$/));
+    }
+  },
+  {
+    row: "a quit refused while the Save Model Document prompt is open",
+    owner: "the quit (a fresh request: no project operation runs while the prompt asks)",
+    goes: "the statement, held while the prompt is open; the prompt's Cancel does not remove it",
+    run: async () => {
+      g.native(true);
+      g.menu("file.save-model-document");
+      await screen.findByTestId("model-document-save-dialog");
+      g.closeRequest("quit");
+      await waitFor(() => expect(g.projectMessage()).toMatch(/^Not quit: a dialog is open/));
+      expect(bandMessage()).toBeNull();
+      fireEvent.click(screen.getByTestId("model-document-save-cancel"));
+      await waitFor(() => expect(screen.queryByTestId("model-document-save-dialog")).toBeNull());
+      // The Cancel is the status's last command; the refusal published while the prompt was open is shown now.
+      expect(expectShown(status())).toHaveTextContent(/^Not saved: cancelled$/);
+      expect(expectShown(bandLead())).toHaveTextContent("Not quit");
+      expect(expectShown(bandMessage())).toHaveTextContent(/^Not quit: a dialog is open/);
+    }
+  },
+  {
+    row: "a quit-while-busy question the window dismissed (the save's own Replace prompt took the window)",
+    owner: "the save",
+    goes: "nowhere: the person chose nothing; the Replace prompt's outcome is what is said",
+    run: async () => {
+      g.native(true);
+      const gate = g.deferred<void>();
+      g.overlayHost(async (command, args, next) => {
+        if (command === "find_local_project") return args.projectId === FIXTURE_ID ? STORED : null;
+        if (command === "save_local_project" && (args.request as { model: PreviewModel }).model.project.id === FIXTURE_ID) {
+          await gate.promise;
+          throw `PROJECT-ID-EXISTS: project \`${FIXTURE_ID}\` is already stored; replacing it needs the user's confirmation.`;
+        }
+        return next();
+      });
+      g.menu("file.save-local");
+      await waitFor(() => expect(progressStatus()).not.toBeNull());
+      g.closeRequest("quit");
+      await screen.findByTestId("quit-while-busy-prompt");
+      await act(async () => { gate.resolve(); });
+      await screen.findByTestId("replace-project-prompt");
+      expect(screen.queryByTestId("quit-while-busy-prompt")).toBeNull();
+      expect(screen.queryByText(/you chose to keep waiting/)).toBeNull();
+      expect(g.projectMessage()).not.toMatch(/^Not quit/);
+      fireEvent.click(screen.getByTestId("replace-project-cancel"));
+      await waitFor(() => expect(expectShown(status())).toHaveTextContent(/^Not saved: cancelled$/));
+      expect(screen.queryByText(/you chose to keep waiting/)).toBeNull();
+    }
+  },
+  {
+    row: "a backup refused after its save no longer stands (DEL-02-05 REQ-035)",
+    owner: "a later refused save",
+    goes: "a notice, in the backup's own sentence; the refusal's statement stands",
+    run: async () => {
+      g.native(true);
+      const backup = g.deferred<unknown>();
+      let saves = 0;
+      g.overlayHost((command, _args, next) => {
+        if (command === "write_project_backup") return backup.promise;
+        if (command === "save_local_project" && ++saves > 1) throw REFUSAL;
+        return next();
+      });
+      // A verified save, its backup still writing.
+      g.menu("file.save-local");
+      await waitFor(() => expect(expectShown(status())).toHaveTextContent(/^Saved$/));
+      // A later save, refused: the earlier save no longer stands.
+      g.menu("file.save-local");
+      await waitFor(() => expect(status()).toHaveTextContent(/^Not saved$/));
+      // The earlier save's backup is refused now.
+      await act(async () => { backup.resolve({ outcome: "refused", diagnostics: [{ code: "BACKUP-FOLDER-UNAVAILABLE", message: "Invented: the folder is not there." }] }); });
+      await waitFor(() => expect(noticeMessage()).not.toBeNull());
+      expect(expectShown(noticeMessage())).toHaveTextContent(/^Saved\. Backup not written: BACKUP-FOLDER-UNAVAILABLE: Invented: the folder is not there\.$/);
+      expect(expectShown(bandLead())).toHaveTextContent("Not saved");
+      expect(expectShown(bandMessage())).toHaveTextContent(`Save failed: ${REFUSAL}`);
+      expect(expectShown(status())).toHaveTextContent(/^Not saved$/);
+    }
+  },
+  {
+    row: "a backup written after its save no longer stands",
+    owner: "a later refused save",
+    goes: "nowhere: a verified backup has nothing the person must be told",
+    run: async () => {
+      g.native(true);
+      const backup = g.deferred<unknown>();
+      let saves = 0;
+      g.overlayHost((command, _args, next) => {
+        if (command === "write_project_backup") return backup.promise;
+        if (command === "save_local_project" && ++saves > 1) throw REFUSAL;
+        return next();
+      });
+      g.menu("file.save-local");
+      await waitFor(() => expect(status()).toHaveTextContent(/^Saved$/));
+      g.menu("file.save-local");
+      await waitFor(() => expect(status()).toHaveTextContent(/^Not saved$/));
+      await act(async () => { backup.resolve({ outcome: "written", file_name: "invented-backup.json", warnings: [] }); });
+      await g.settle();
+      expect(noticeMessage()).toBeNull();
+      expect(screen.queryByTestId("backup-status")).toBeNull();
+      expect(expectShown(bandMessage())).toHaveTextContent(`Save failed: ${REFUSAL}`);
+    }
+  }
+];
+
+describe("who owns the status, by the table (DEL-07-11 REQ-011)", () => {
+  it.each(ROWS)("$row: owned by $owner; said $goes", async ({ run }) => {
+    await g.render();
+    await run();
+  }, 30_000);
+});
+
+// Agent 0's condition for not joining Save Model State's and Record Run's own not-done into the project statement: History's
+// line says their outcome, and it is SHOWN when it says it. Both are started only from the History panel's forms, on the
+// Project page (no menu item, palette entry or shortcut starts either: read in `HistoryPanel.tsx`, the menu table and the
+// toolkit), so the person is on the page whose line says the outcome.
+describe("Save Model State's outcome on History's line (DEL-07-11 REQ-011, Agent 0's condition)", () => {
+  it("started from the History panel, its save-first cancelled at Replace: History's line says it, shown", async () => {
+    await g.render();
+    g.native(true);
+    g.collideOnSave();
+    act(() => { h.session.chrome.setActiveSection("project"); });
+    const open = await screen.findByTestId("model-state-save-open");
+    fireEvent.click(open);
+    const form = await screen.findByTestId("model-state-save-form");
+    fireEvent.change(within(form).getByTestId("model-state-save-name"), { target: { value: "Invented basis" } });
+    fireEvent.click(within(form).getByTestId("model-state-save-submit"));
+    fireEvent.click(await screen.findByTestId("replace-project-cancel"));
+    const line = await screen.findByTestId("model-history-message");
+    await waitFor(() => expect(line).toHaveTextContent("Not saved: the local project was not saved, so the model state was not saved."));
+    expectShown(line);
+    expect(within(screen.getByTestId("model-history-panel")).getByTestId("model-history-message")).toBe(line);
+  }, 30_000);
+});
+
+// DEL-07-11 REQ-011 (Agent 0, option (d)): a command's prerequisite save that ended not confirmed or cancelled leads the
+// command's one statement, and the command's own not-done follows in its existing words. Save Handoff, with its save-first
+// cancelled at the Replace prompt: the person cancelled the save's Replace, not the handoff, so the handoff not saved is
+// the command's outcome, a statement led "Not saved" (H5). The unconfirmed forms (H1 to H4) are `guardWriteEndings`'s.
+describe("Save Handoff whose save-first ended cancelled: one statement, the save's sentence first", () => {
+  it("cancelled at Replace: \"Not saved\", and the band says the save's cancel and then that no package was saved", async () => {
+    await g.render();
+    g.native(true);
+    g.collideOnSave();
+    g.menu("file.save-handoff");
+    const dialog = await screen.findByTestId("handoff-save-dialog");
+    const stateName = dialog.querySelector<HTMLInputElement>("[data-testid=handoff-save-state-name]");
+    if (stateName) {
+      fireEvent.change(stateName, { target: { value: "Invented basis" } });
+      fireEvent.click(screen.getByTestId("handoff-save-state-confirm"));
+    }
+    fireEvent.click(screen.getByTestId("handoff-save-intent"));
+    fireEvent.click(screen.getByTestId("handoff-save-confirm"));
+    fireEvent.click(await screen.findByTestId("replace-project-cancel"));
+    await waitFor(() => expect(h.session.project.projectOperation).toBe("save_handoff_needs_project"));
+    expect(expectShown(status())).toHaveTextContent(/^Not saved$/);
+    expect(expectShown(bandLead())).toHaveTextContent("Not saved");
+    expect(expectShown(bandMessage()).textContent).toMatch(/^Not saved: the stored project "Stored invented" \(project:[^)]+\), last saved .+ was kept\. Save handoff refused: no basis state and no package were saved\.$/);
+  }, 30_000);
+});

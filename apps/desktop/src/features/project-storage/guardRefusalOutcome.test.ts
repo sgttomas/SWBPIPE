@@ -1,0 +1,81 @@
+// DEL-07-11 REQ-011 (Agent 0, choice (a)): a guarded command that did not go ahead because its save-first did not confirm
+// says how to see whether the store holds the write after the words that the store may hold it, and never says those
+// words twice. The save's `detail` already says them wherever the product produces an in-place or a copy ending today
+// (`saveContinuation`: SAVE_UNCONFIRMED, and the copy's "…the store may hold this copy"), so no sentence the product can
+// produce changes; the antecedent is added, by value, only to an ending without a detail. Each guarded command's every
+// form is read whole, so that a doubled or a missing antecedent fails. All data are invented.
+import { describe, expect, it } from "vitest";
+import { guardRefusalOutcome, NO_UNAPPLIED_WORK, type SaveWritten } from "./unsavedChangesGuard";
+
+const KEPT = { edited: true, unapplied: NO_UNAPPLIED_WORK };
+// The save's details, as `saveContinuation` gives them (workspaceSession.ts).
+const IN_PLACE_DETAIL = "the save could not be confirmed, because its reply could not be verified; the store may hold this write, and the next save asks before anything is replaced";
+const COPY_DETAIL = "a copy was sent to be saved as a new local project, \"Invented\" (project:invented:copy-1), and its reply could not be verified, so this window did not take it up; the store may hold this copy";
+const VERIFIED_COPY_DETAIL = "the save wrote a copy as a new local project, \"Invented\" (project:invented:copy-1), and this window did not take it up: work was entered while it was written";
+const CHECK = "To see whether it does, open File > Open Local Project… and read when this project was last saved.";
+const LOOK = "To see whether it does, look for it under File > Open Local Project….";
+const WHAT = "the working model and its unsaved edits were kept.";
+
+/** Every guarded command, by the words its refusal begins with. */
+const COMMANDS = [
+  ["Open Local Project", "Not opened"],
+  ["Open Model Document", "Not opened"],
+  ["Import MBF", "Not imported"],
+  ["New Blank", "Not created"],
+  ["Quit", "Not quit"],
+  ["Close", "Window not closed"]
+] as const;
+
+const said = (refused: string, written: SaveWritten | undefined, detail?: string) =>
+  guardRefusalOutcome("not-confirmed", refused, KEPT, { ...(detail ? { detail } : {}), ...(written ? { written } : {}) });
+
+describe.each(COMMANDS)("%s's save-first not confirmed, read whole", (_command, refused) => {
+  it("in place, as the product produces it: the detail says the store may hold this write; nothing is added before the ending", () => {
+    expect(said(refused, "in-place-unverified", IN_PLACE_DETAIL)).toEqual({
+      kind: "unconfirmed",
+      message: `${refused}: ${IN_PLACE_DETAIL}. Nothing was closed or replaced, and ${WHAT} ${CHECK}`
+    });
+  });
+  it("in place without a detail: the antecedent is said once, before the ending", () => {
+    expect(said(refused, "in-place-unverified")).toEqual({
+      kind: "unconfirmed",
+      message: `${refused}: the save's reply did not confirm everything it was to keep, so ${WHAT} The store may hold this save. ${CHECK}`
+    });
+  });
+  it("a copy, as the product produces it: the detail says the store may hold this copy; nothing is added before the ending", () => {
+    expect(said(refused, "copy-unverified", COPY_DETAIL)).toEqual({
+      kind: "unconfirmed",
+      message: `${refused}: ${COPY_DETAIL}. Nothing was closed or replaced, and ${WHAT} ${LOOK}`
+    });
+  });
+  it("a copy without a detail: the antecedent is said once, before the ending", () => {
+    expect(said(refused, "copy-unverified")).toEqual({
+      kind: "unconfirmed",
+      message: `${refused}: the save's reply did not confirm everything it was to keep, so ${WHAT} The store may hold this copy. ${LOOK}`
+    });
+  });
+  it("a copy whose reply verified is not done, with no ending; a reply that did not confirm everything names no write and has none", () => {
+    expect(said(refused, "copy-verified", VERIFIED_COPY_DETAIL)).toEqual({
+      kind: "not-done",
+      message: `${refused}: ${VERIFIED_COPY_DETAIL}. Nothing was closed or replaced, and ${WHAT}`
+    });
+    expect(said(refused, undefined)).toEqual({
+      kind: "unconfirmed",
+      message: `${refused}: the save's reply did not confirm everything it was to keep, so ${WHAT}`
+    });
+  });
+  it("no form says the store may hold the write twice", () => {
+    for (const [written, detail] of [["in-place-unverified", IN_PLACE_DETAIL], ["in-place-unverified", undefined], ["copy-unverified", COPY_DETAIL], ["copy-unverified", undefined]] as const) {
+      expect(said(refused, written, detail).message.match(/the store may hold this/gi)).toHaveLength(1);
+    }
+  });
+});
+
+describe("the other guard outcomes keep their kinds", () => {
+  it("the person's Cancel is cancelled; a save not made, work entered, a hand-over or a busy session is not done", () => {
+    expect(guardRefusalOutcome("cancelled", "Not imported", KEPT)).toEqual({ kind: "cancelled", message: `Not imported: ${WHAT}` });
+    for (const outcome of ["not-saved", "entered-during-save", "entered-while-asked", "not-kept", "busy", "hand-over"] as const) {
+      expect(guardRefusalOutcome(outcome, "Not imported", KEPT).kind).toBe("not-done");
+    }
+  });
+});

@@ -9,13 +9,14 @@
 // - each kind's status beside the project's name: progress ("Opening …"), done ("Opened", "Saved"), not done ("Not
 //   saved"), cancelled ("Not saved: cancelled"), unconfirmed ("Save not confirmed"), and a notice (the withheld run:
 //   status "Opened");
-// - the band: shown for not done, unconfirmed and a notice; absent for done, cancelled and progress;
+// - the band's region: the statement shown for not done and unconfirmed, absent for done, cancelled and progress; the
+//   notice in its own region beneath it; neither replaces the other;
 // - after a refused save nothing reads "Saved": neither the status nor the backup's "Saved. …" line;
 // - a band that arrives while the Replace prompt is open is not shown over it, and is shown when it closes; the
 //   store's refusal after Replace is shown in the band;
 // - Close, and focus returned to where it was; the next project command closes the band;
-// - the Results item's words while the stored run is withheld ("Stored run not opened"), pressing it says the
-//   sentence again, and after a save replaces the run it reads "No run yet";
+// - the Results item's words while the stored run is withheld ("Stored run not opened"), and pressing it says the
+//   sentence again as the notice, beside a refusal's statement (the replacement run is `storedRunNotOpened.session`'s);
 // - at a window 1024 wide the band is in the page's flow, between the toolbar and the workspace.
 // All data are invented.
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
@@ -61,6 +62,8 @@ const progressStatus = () => screen.queryByTestId("toolbar-opening-status");
 const band = () => screen.queryByTestId("project-outcome-band");
 const bandLead = () => screen.queryByTestId("project-outcome-band-lead");
 const bandMessage = () => screen.queryByTestId("project-outcome-band-message");
+const noticeBand = () => screen.queryByTestId("project-notice-band");
+const noticeMessage = () => screen.queryByTestId("project-notice-band-message");
 const backupLine = () => screen.queryByTestId("backup-status");
 const RESULTS_REASON = () => document.getElementById("rail-reason-results");
 
@@ -160,17 +163,19 @@ describe.each(PAGES)("the outcome of a project command, %s (DEL-07-11 REQ-011)",
     expect(expectShown(bandMessage())).toHaveTextContent(/^The save's reply could not be verified.*To see whether it does, open File > Open Local Project… and read when this project was last saved\.$/);
   }, 30_000);
 
-  it("a notice: an open that withholds its run is \"Opened\" with the band; the Results item reads \"Stored run not opened\" until a save replaces the run", async () => {
+  it("a notice: an open that withholds its run is \"Opened\" with the band's notice; the Results item reads \"Stored run not opened\"; a refusal then a press on it shows both", async () => {
     await onPage(page);
     openWithheld();
     await act(async () => { await h.session.project.handleOpenProject(OTHER.project.id, OTHER.project.name); });
     await waitFor(() => expect(status()).not.toBeNull());
     expect(expectShown(status())).toHaveTextContent(/^Opened$/);
-    const shown = expectShown(band());
+    // A notice, in its own region: no statement, announced as a status, without the alert's first words.
+    expect(band()).toBeNull();
+    const shown = expectShown(noticeBand());
+    expect(shown).toHaveAccessibleName("Notice about the project");
     expect(shown.querySelector("[role=status]")).not.toBeNull();
     expect(shown.querySelector("[role=alert]")).toBeNull();
-    expect(bandLead()).toBeNull();
-    expect(expectShown(bandMessage())).toHaveTextContent(/so its saved run was not opened/);
+    expect(expectShown(noticeMessage())).toHaveTextContent(/so its saved run was not opened/);
     // The Results item, wherever the person is.
     const results = expectShown(screen.getByTestId("rail-stage-results"));
     expect(results).toHaveAttribute("aria-disabled", "true");
@@ -180,20 +185,31 @@ describe.each(PAGES)("the outcome of a project command, %s (DEL-07-11 REQ-011)",
     const caption = expectShown(screen.queryByTestId("rail-caption-results"));
     expect(caption).toHaveTextContent(/^Not opened$/);
     expect(caption).toHaveAttribute("data-caption-kind", "stale");
-    // Closed, then said again by pressing the item.
-    fireEvent.click(screen.getByTestId("project-outcome-band-close"));
-    expect(band()).toBeNull();
+    // Closed by its own Close, then said again by pressing the item.
+    fireEvent.click(screen.getByTestId("project-notice-band-close"));
+    expect(noticeBand()).toBeNull();
     fireEvent.click(results);
-    expect(expectShown(bandMessage())).toHaveTextContent(/so its saved run was not opened/);
+    expect(expectShown(noticeMessage())).toHaveTextContent(/so its saved run was not opened/);
     expect(expectShown(status())).toHaveTextContent(/^Opened$/);
-    // A save that replaces the stored run (the browser store's, as this test sets it).
-    vi.spyOn(projectService, "saveLocalProject").mockImplementation(((model: PreviewModel, intents: unknown[]) =>
-      verifiedSaveReply(model, intents, "Saved current project model snapshot without external file copies.")) as never);
-    await act(async () => { await h.session.project.handleSaveProject(); });
-    await waitFor(() => expect(expectShown(status())).toHaveTextContent(/^Saved$/));
-    expect(screen.getByTestId("rail-stage-results")).toHaveAttribute("title", "No run yet");
-    expect(RESULTS_REASON()).toHaveTextContent(/^No run yet$/);
-    expect(screen.queryByTestId("rail-caption-results")).toBeNull();
+    // Reader B's finding 6 (Agent 0: neither replaces the other): a refused save's statement, then a press on the item.
+    // The save's start clears no notice that is still true; the press does not replace the refusal.
+    refuseSaves();
+    g.native(true);
+    g.menu("file.save-local");
+    await waitFor(() => expect(status()).toHaveTextContent(/^Not saved$/));
+    expect(expectShown(noticeMessage())).toHaveTextContent(/so its saved run was not opened/);
+    fireEvent.click(screen.getByTestId("rail-stage-results"));
+    expect(expectShown(bandLead())).toHaveTextContent("Not saved");
+    expect(expectShown(bandMessage())).toHaveTextContent(`Save failed: ${REFUSAL}`);
+    expect(expectShown(noticeMessage())).toHaveTextContent(/so its saved run was not opened/);
+    expect(expectShown(status())).toHaveTextContent(/^Not saved$/);
+    // Each Close closes its own.
+    fireEvent.click(screen.getByTestId("project-notice-band-close"));
+    expect(noticeBand()).toBeNull();
+    expect(expectShown(bandMessage())).toHaveTextContent(`Save failed: ${REFUSAL}`);
+    // A run that replaces the stored one ends the caption: a new solve saved with the project, which this mounted shell's
+    // host cannot run (it has no solver replay); held in `storedRunNotOpened.session.test.tsx` (f), over the session's
+    // rendered rail and band with the native job transport's replay and the store's save.
   }, 30_000);
 });
 

@@ -6,12 +6,13 @@
 /**
  * - `progress`: the command is running.
  * - `done`: it was done; `notice` when it leaves something the person must act on (a stored run
- *   withheld at an open, a saved file whose durability is uncertain).
+ *   withheld at an open, a saved file whose durability is uncertain): said in the notice slot,
+ *   beside any statement (`NoticeSource`).
  * - `not-done`: refused or failed (where a catch cannot tell the two apart, the screen has no use
  *   for the difference).
  * - `cancelled`: the person's own choice at a prompt or a chooser.
  * - `unconfirmed`: written or possibly written, its reply not verified or not this write's own.
- * - `notice`: something that is not the outcome of a command.
+ * - `notice`: something that is not the outcome of a command (the notice slot only).
  */
 export type ProjectOutcomeKind = "progress" | "done" | "not-done" | "cancelled" | "unconfirmed" | "notice";
 
@@ -53,6 +54,9 @@ export const PROJECT_OPERATION_COMMAND = {
   import_mbf: "import",
   import_mbf_refused: "import",
   import_mbf_cancelled: "import",
+  import_mbf_failed: "import",
+  import_mbf_superseded: "import",
+  import_mbf_kept_edits: "import",
   // Saves.
   save: "save",
   save_failed: "save",
@@ -88,6 +92,7 @@ export const PROJECT_OPERATION_COMMAND = {
   export_mbf_saved_after_close: "save",
   export_mbf_failed_after_close: "save",
   export_mbf_outcome_unknown_after_close: "save",
+  export_mbf_outcome_unknown: "save",
   // Save as New Local Project and its copy: they run the create path, and the person chose a save, so the status
   // follows the name of the command the person chose (Agent 0).
   create: "save",
@@ -127,7 +132,8 @@ type SaidKind = "done" | "not-done" | "cancelled" | "unconfirmed";
 /** The status's words by command and kind (Agent 0). Null: the command has no such outcome. */
 const STATUS_WORDS: Record<ProjectCommand, Record<SaidKind, string | null>> = {
   open: { done: "Opened", "not-done": "Not opened", cancelled: "Not opened: cancelled", unconfirmed: "Save not confirmed" },
-  import: { done: "Imported", "not-done": "Not imported", cancelled: "Not imported: cancelled", unconfirmed: null },
+  // An import whose save-first was not confirmed says so of the save (Agent 0).
+  import: { done: "Imported", "not-done": "Not imported", cancelled: "Not imported: cancelled", unconfirmed: "Save not confirmed" },
   save: { done: "Saved", "not-done": "Not saved", cancelled: "Not saved: cancelled", unconfirmed: "Save not confirmed" },
   create: { done: "Created", "not-done": "Not created", cancelled: "Not created: cancelled", unconfirmed: "Creation not confirmed" },
   // A listing that succeeds leaves the status as it was (it shows as the list).
@@ -151,15 +157,56 @@ export function projectStatusWords(command: StatusCommand | null): string | null
   return STATUS_WORDS[PROJECT_OPERATION_COMMAND[operation]][outcome.kind];
 }
 
-/** The band under the toolbar (DEL-07-11 REQ-011): an outcome not done or not confirmed, as an
- * alert led by the status's words; a notice, or a done that raises one, without them. None for
- * progress, done or cancelled. */
-export type ProjectBand = { alert: boolean; lead: string | null; message: string; details: string | null; seq: number };
+/**
+ * DEL-07-11 REQ-011 (Agent 0): an outcome that requires its full statement and a notice are two
+ * different things, and neither replaces the other. The band's region holds the last project
+ * command's full statement where one is required (not done, or not confirmed), and beneath it at
+ * most one notice. Each closes by its own Close. The next project command's start clears the
+ * statement and leaves a notice that is still true.
+ *
+ * Where a notice comes from, which says when it stops being true:
+ * - `withheld-run`: a stored run withheld at an open; true while that run is withheld.
+ * - `durability`: a saved file whose durability is uncertain; the outcome of that command, true
+ *   until the next project command starts.
+ * - `not-taken-up`: a copy or a blank written but not taken up by this session; likewise.
+ * - `retention`: the reference inspection's retention; true for the project session it was said in.
+ * - `late-backup`: a backup outcome the person must be told, arriving after its save no longer
+ *   stands; true for the project session it was said in.
+ * - `superseded-export`: an MBF export that finished after a newer command took the status; true
+ *   for the project session it was said in.
+ * Every notice also ends when the project session changes, by its Close, or when a later notice
+ * takes the slot.
+ */
+export type NoticeSource = "withheld-run" | "durability" | "not-taken-up" | "retention" | "late-backup" | "superseded-export";
 
-export function projectBand(status: { message: string; details: string | null; kind: ProjectOutcomeKind; notice: boolean; command: StatusCommand | null; seq: number }): ProjectBand | null {
-  if (status.seq === 0) return null;
-  const said = { message: status.message, details: status.details, seq: status.seq };
-  if (status.kind === "not-done" || status.kind === "unconfirmed") return { alert: true, lead: projectStatusWords(status.command), ...said };
-  if (status.kind === "notice" || (status.kind === "done" && status.notice)) return { alert: false, lead: null, ...said };
-  return null;
+/** Which notices end when the next project command starts: those that are a command's own outcome. */
+export function noticeEndsAtNextCommand(source: NoticeSource): boolean {
+  return source === "durability" || source === "not-taken-up";
 }
+
+/** The notice a done raises, by the operation that published it. */
+export function doneNoticeSource(operation: ProjectOperation): NoticeSource {
+  switch (operation) {
+    case "open": case "open_by_id": return "withheld-run";
+    case "create_blank_superseded": case "create_as_new_not_adopted": case "save_as_new_not_adopted": return "not-taken-up";
+    default: return "durability";
+  }
+}
+
+/** The statement slot: an outcome not done or not confirmed, said in full, led by the status's words. */
+export type ProjectStatement = { lead: string | null; message: string; details: string | null; seq: number };
+/** The notice slot. `generation` is the project session it was said in. */
+export type ProjectNotice = { message: string; details: string | null; source: NoticeSource; generation: number; seq: number };
+
+/** A statement is required for an outcome not done or not confirmed. */
+export function statementOf(operation: ProjectOperation, outcome: ProjectOutcome, details: string | null, seq: number): ProjectStatement | null {
+  if (outcome.kind !== "not-done" && outcome.kind !== "unconfirmed") return null;
+  return { lead: projectStatusWords({ operation, outcome }), message: outcome.message, details, seq };
+}
+
+/** DEL-07-11 REQ-011 (Agent 0): a project command's ownership of the status: its request and the project session it
+ * holds the status in (`takeOwnership` in the session). A command that adopts a project carries it into the new one. */
+export type StatusOwner = { readonly request: number; generation: number };
+/** Where a command that reports through its caller says its outcome (the recovery export): the caller decides, with
+ * the command's ownership, whether it sets the status (the open's `publish`) or says it elsewhere (the history line). */
+export type StatusReport = (owner: StatusOwner, operation: ProjectOperation, outcome: ProjectOutcome) => void;

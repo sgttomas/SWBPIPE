@@ -1,75 +1,203 @@
-// DEL-07-11 REQ-011: the band under the toolbar, rendered alone over a session whose status the test sets, for what the
-// mounted shell cannot be made to show cheaply: a publication with details (today only the reference inspection's
-// retention notice has any), so that the keyboard's order reaches Details and then Close; the prompt's hold; and the
-// status words of every command and kind. The mounted shell's cases are `projectOutcome.shell.test.tsx`.
+// DEL-07-11 REQ-011: the band's region under the toolbar, rendered alone over the status as the session's state makes it
+// (the same reducers, `projectStatus.ts`; the state hook itself is the session's alone, `sessionBoundary.test.ts`), for
+// what the mounted shell cannot be made to show cheaply: a publication with details (today only the reference
+// inspection's retention notice has any), so that the keyboard's order reaches Details and then Close; the two slots and
+// their own Closes; focus; the prompt's hold; and the status words of every command and kind. The mounted shell's cases
+// are `projectOutcome.shell.test.tsx`, `projectOwnership.shell.test.tsx` and `storedRunNotOpened.session.test.tsx`.
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
 import { describe, expect, it } from "vitest";
 import { WorkspaceSessionProvider } from "../WorkspaceSessionContext";
 import type { WorkspaceSession } from "../workspaceSession";
-import type { ProjectStatus } from "../projectSessionState";
-import { cancelled, done, notDone, progress, projectBand, projectStatusWords, unconfirmed, type ProjectOperation, type ProjectOutcome } from "../projectOutcome";
+import { INITIAL_PROJECT_STATUS, commandBegun, noticeClosed, noticeSaid, published, statementClosed, type ProjectStatus } from "../projectStatus";
+import { cancelled, done, notDone, progress, projectStatusWords, statementOf, unconfirmed, type NoticeSource, type ProjectOperation, type ProjectOutcome } from "../projectOutcome";
 import { ProjectOutcomeBand } from "./ProjectOutcomeBand";
 
-function statusOf(operation: ProjectOperation, outcome: ProjectOutcome, details: string | null = null, seq = 1): ProjectStatus {
-  return {
-    message: outcome.message, details, kind: outcome.kind, notice: outcome.kind === "done" && outcome.notice === true,
-    operation, command: outcome.kind === "notice" ? null : { operation, outcome }, seq, backupOf: null
-  };
+/** What the session's state offers the band and the test, over the same reducers. */
+type State = {
+  projectStatus: ProjectStatus;
+  publishProject: (operation: ProjectOperation, outcome: ProjectOutcome) => void;
+  publishProjectNotice: (message: string, details: string | null, source: NoticeSource, strip?: boolean) => void;
+  beginProjectCommand: () => void;
+  closeProjectStatement: (seq: number) => void;
+  closeProjectNotice: (seq: number) => void;
+};
+
+/** The band over the status; `state()` is the state as last rendered. */
+function harness() {
+  const state: { current: State | null } = { current: null };
+  let seq = 0;
+  function Harness({ promptOpen = false }: { promptOpen?: boolean }) {
+    const [status, setStatus] = useState<ProjectStatus>(INITIAL_PROJECT_STATUS);
+    const project: State = {
+      projectStatus: status,
+      publishProject: (operation, outcome) => { const at = ++seq; setStatus((prev) => published(prev, operation, outcome, null, at, null, 0)); },
+      publishProjectNotice: (message, details, source, strip = true) => { const at = ++seq; setStatus((prev) => noticeSaid(prev, message, details, source, at, 0, strip)); },
+      beginProjectCommand: () => setStatus(commandBegun),
+      closeProjectStatement: (at) => setStatus((prev) => statementClosed(prev, at)),
+      closeProjectNotice: (at) => setStatus((prev) => noticeClosed(prev, at))
+    };
+    state.current = project;
+    const session = { project: { ...project, projectNotice: status.notice } } as unknown as WorkspaceSession;
+    return (
+      <WorkspaceSessionProvider session={session}>
+        <button type="button" data-testid="before">Before</button>
+        <button type="button" data-testid="other">Other</button>
+        <ProjectOutcomeBand promptOpen={promptOpen} />
+      </WorkspaceSessionProvider>
+    );
+  }
+  return { Harness, state: () => state.current! };
 }
 
-function Harness({ initial, promptOpen = false }: { initial: ProjectStatus; promptOpen?: boolean }) {
-  const [closed, setClosed] = useState(0);
-  const session = { project: { projectStatus: initial, projectBandClosed: closed, closeProjectBand: () => setClosed(initial.seq) } } as unknown as WorkspaceSession;
-  return (
-    <WorkspaceSessionProvider session={session}>
-      <button type="button" data-testid="before">Before</button>
-      <ProjectOutcomeBand promptOpen={promptOpen} />
-    </WorkspaceSessionProvider>
-  );
-}
+const statement = () => screen.queryByTestId("project-outcome-band");
+const notice = () => screen.queryByTestId("project-notice-band");
 
-describe("the band (DEL-07-11 REQ-011)", () => {
-  it("with details, the keyboard reaches Details and then Close, and Close returns focus to where it was", () => {
-    const notice = { kind: "notice" as const, message: "The current solve's result is not retained while the reference is inspected." };
-    render(<Harness initial={{ ...statusOf("save", done("Saved.")), ...{ message: notice.message, kind: "notice", details: "REFERENCE-RETENTION: invented detail." } }} />);
-    const band = screen.getByTestId("project-outcome-band");
-    expect(band).toHaveAccessibleName("Outcome of the last project command");
-    // A notice: announced as a status, without the alert's first words.
-    expect(band.querySelector("[role=status]")).not.toBeNull();
-    expect(screen.queryByTestId("project-outcome-band-lead")).toBeNull();
-    const controls = [...band.querySelectorAll<HTMLElement>("summary, button")];
-    expect(controls.map((control) => control.textContent)).toEqual(["Details", "Close"]);
+describe("the band's two slots (DEL-07-11 REQ-011, Agent 0)", () => {
+  it("a refusal's statement and a notice are both shown, each with its own region, words and Close; neither replaces the other", () => {
+    const { Harness, state } = harness();
+    render(<Harness />);
+    act(() => state().publishProject("save_failed", notDone("Save failed: invented.")));
+    act(() => state().publishProjectNotice("The stored run was not opened: invented.", null, "withheld-run", false));
+    // The notice came after the refusal and did not replace it.
+    expect(statement()).toHaveAccessibleName("Outcome of the last project command");
+    expect(statement()!.querySelector("[role=alert]")).toHaveTextContent("Not savedSave failed: invented.");
+    expect(notice()).toHaveAccessibleName("Notice about the project");
+    expect(notice()!.querySelector("[role=status]")).toHaveTextContent("The stored run was not opened: invented.");
+    expect(notice()!.querySelector("[role=alert]")).toBeNull();
+    // The notice is beneath the statement, in the page's order.
+    expect(statement()!.compareDocumentPosition(notice()!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.getByTestId("project-outcome-band-close")).toHaveAccessibleName("Close message");
-    const before = screen.getByTestId("before");
-    act(() => before.focus());
-    act(() => controls[0].focus());
-    act(() => controls[1].focus());
-    fireEvent.click(controls[1]);
-    expect(screen.queryByTestId("project-outcome-band")).toBeNull();
-    expect(document.activeElement).toBe(before);
+    expect(screen.getByTestId("project-notice-band-close")).toHaveAccessibleName("Close notice");
+    expect(screen.getByTestId("project-notice-band-close")).toHaveTextContent(/^Close$/);
+    // A refusal published after the notice does not remove it either.
+    act(() => state().publishProject("save_failed", notDone("Save failed: again.")));
+    expect(screen.getByTestId("project-outcome-band-message")).toHaveTextContent("Save failed: again.");
+    expect(notice()).not.toBeNull();
   });
 
-  it("not done and not confirmed are alerts led by the status's words; done, cancelled and progress open no band", () => {
-    const alert = render(<Harness initial={statusOf("save_failed", notDone("Save failed: invented."))} />);
-    expect(screen.getByTestId("project-outcome-band").querySelector("[role=alert]")).toHaveTextContent("Not savedSave failed: invented.");
-    alert.unmount();
-    const unconfirmedView = render(<Harness initial={statusOf("create_blank_reply_unverified", unconfirmed("The create's reply could not be verified."))} />);
-    expect(screen.getByTestId("project-outcome-band-lead")).toHaveTextContent("Creation not confirmed");
-    unconfirmedView.unmount();
-    for (const status of [statusOf("save", done("Saved.")), statusOf("save_kept_stored_project", cancelled("Not saved: kept.")), statusOf("opening", progress("Opening …"))]) {
-      const view = render(<Harness initial={status} />);
-      expect(screen.queryByTestId("project-outcome-band")).toBeNull();
-      view.unmount();
+  it("each Close closes only its own slot", () => {
+    const { Harness, state } = harness();
+    render(<Harness />);
+    act(() => state().publishProject("save_failed", notDone("Save failed: invented.")));
+    act(() => state().publishProjectNotice("A notice: invented.", null, "retention"));
+    fireEvent.click(screen.getByTestId("project-notice-band-close"));
+    expect(notice()).toBeNull();
+    expect(statement()).not.toBeNull();
+    act(() => state().publishProjectNotice("A notice again: invented.", null, "retention"));
+    fireEvent.click(screen.getByTestId("project-outcome-band-close"));
+    expect(statement()).toBeNull();
+    expect(notice()).not.toBeNull();
+  });
+
+  it("a Close closes the publication it showed, never a newer one that arrived meanwhile", () => {
+    const { Harness, state } = harness();
+    render(<Harness />);
+    act(() => state().publishProject("save_failed", notDone("Save failed: first.")));
+    const shown = state().projectStatus.statement!.seq;
+    act(() => state().publishProject("save_failed", notDone("Save failed: second.")));
+    act(() => state().closeProjectStatement(shown));
+    expect(screen.getByTestId("project-outcome-band-message")).toHaveTextContent("Save failed: second.");
+  });
+
+  it("the next project command's start clears the statement and keeps a notice of a standing fact; a command's own notice goes with it", () => {
+    const { Harness, state } = harness();
+    render(<Harness />);
+    act(() => state().publishProject("save_failed", notDone("Save failed: invented.")));
+    act(() => state().publishProjectNotice("The stored run was not opened: invented.", null, "withheld-run", false));
+    act(() => state().beginProjectCommand());
+    expect(statement()).toBeNull();
+    expect(notice()).toHaveTextContent("The stored run was not opened: invented.");
+    // A saved file whose durability is uncertain is that command's own outcome: the next command's start ends it.
+    act(() => state().publishProject("save_model_document", done("Saved model document invented.json. Its durability is uncertain.", true)));
+    expect(notice()).toHaveTextContent("Saved model document invented.json.");
+    act(() => state().beginProjectCommand());
+    expect(notice()).toBeNull();
+  });
+
+  it("a cancel, a progress and a plain done leave both slots as they were", () => {
+    const { Harness, state } = harness();
+    render(<Harness />);
+    act(() => state().publishProject("quit_dialog_open", notDone("Not quit: a dialog is open.")));
+    act(() => state().publishProjectNotice("A notice: invented.", null, "retention"));
+    for (const [operation, outcome] of [["save_model_document_cancelled", cancelled("Cancelled.")], ["opening", progress("Opening …")], ["list", done("Listed.")]] as const) {
+      act(() => state().publishProject(operation, outcome));
+      expect(screen.getByTestId("project-outcome-band-message")).toHaveTextContent("Not quit: a dialog is open.");
+      expect(notice()).toHaveTextContent("A notice: invented.");
     }
   });
 
-  it("is not shown while a prompt holds the window, and is shown when it closes", () => {
-    const status = statusOf("quit_dialog_open", notDone("Not quit: a dialog is open."));
-    const view = render(<Harness initial={status} promptOpen />);
-    expect(screen.queryByTestId("project-outcome-band")).toBeNull();
-    view.rerender(<Harness initial={status} promptOpen={false} />);
+  it("is not shown while a prompt holds the window; what arrived meanwhile is shown when it closes", () => {
+    const { Harness, state } = harness();
+    const view = render(<Harness promptOpen />);
+    act(() => state().publishProject("quit_dialog_open", notDone("Not quit: a dialog is open.")));
+    expect(statement()).toBeNull();
+    // The prompt's Cancel publishes a cancel: it does not remove the refusal held meanwhile.
+    act(() => state().publishProject("save_model_document_cancelled", cancelled("Save model document cancelled; nothing was saved.")));
+    view.rerender(<Harness promptOpen={false} />);
     expect(screen.getByTestId("project-outcome-band-message")).toHaveTextContent("Not quit: a dialog is open.");
+  });
+});
+
+describe("the band and focus (DEL-07-11 REQ-011)", () => {
+  it("never takes focus: a control focused before the band mounts keeps it", () => {
+    const { Harness, state } = harness();
+    render(<Harness />);
+    const other = screen.getByTestId("other");
+    act(() => other.focus());
+    expect(statement()).toBeNull();
+    act(() => state().publishProject("save_failed", notDone("Save failed: invented.")));
+    act(() => state().publishProjectNotice("A notice: invented.", null, "retention"));
+    expect(statement()).not.toBeNull();
+    expect(notice()).not.toBeNull();
+    expect(document.activeElement).toBe(other);
+  });
+
+  it("with details, the document's sequential order reaches Details and then Close; Close returns focus to where it was", () => {
+    const { Harness, state } = harness();
+    render(<Harness />);
+    const before = screen.getByTestId("before");
+    act(() => before.focus());
+    act(() => state().publishProjectNotice("The current solve's result is not retained while the reference is inspected.", "REFERENCE-RETENTION: invented detail.", "retention"));
+    const band = notice()!;
+    // jsdom does not move focus on Tab, and no keyboard emulator is a dependency here: the order the keyboard takes is
+    // read from the document, as a browser's sequential navigation takes it (tree order of the focusable elements, none
+    // taken out of it). Details' summary is its details element's first child, which is what makes it focusable.
+    const sequential = [...document.querySelectorAll<HTMLElement>("button, summary, [tabindex]")]
+      .filter((element) => element.getAttribute("tabindex") !== "-1" && !element.closest("[hidden], [inert]"));
+    expect(sequential.map((element) => element.dataset.testid ?? element.textContent)).toEqual(["before", "other", "Details", "project-notice-band-close"]);
+    const summary = band.querySelector("summary")!;
+    expect(summary.parentElement!.tagName).toBe("DETAILS");
+    expect(summary.parentElement!.firstElementChild).toBe(summary);
+    // Keyboard on the band's controls: Tab to Details, Enter opens it, Tab to Close, Enter closes the notice.
+    act(() => summary.focus());
+    fireEvent.keyDown(summary, { key: "Enter" });
+    fireEvent.click(summary);
+    expect(band.querySelector("details")).toHaveProperty("open", true);
+    const close = screen.getByTestId("project-notice-band-close");
+    act(() => close.focus());
+    fireEvent.keyDown(close, { key: "Enter" });
+    fireEvent.click(close);
+    expect(notice()).toBeNull();
+    expect(document.activeElement).toBe(before);
+  });
+
+  it("forgets where focus was once the band closes by any means, so a later band's Close never returns it there", () => {
+    const { Harness, state } = harness();
+    render(<Harness />);
+    const before = screen.getByTestId("before");
+    act(() => before.focus());
+    act(() => state().publishProject("save_failed", notDone("Save failed: first.")));
+    // Closed by the next command's start, not by its Close.
+    act(() => state().beginProjectCommand());
+    expect(statement()).toBeNull();
+    // Focus leaves for the page's body; a later band is shown with nothing outside it focused.
+    act(() => before.blur());
+    expect(document.activeElement).toBe(document.body);
+    act(() => state().publishProject("save_failed", notDone("Save failed: second.")));
+    fireEvent.click(screen.getByTestId("project-outcome-band-close"));
+    expect(statement()).toBeNull();
+    expect(document.activeElement).not.toBe(before);
   });
 });
 
@@ -94,6 +222,10 @@ describe("the status's words (Agent 0), by the command the person chose", () => 
     expect(words("create_blank_reply_unverified", unconfirmed("x"))).toBe("Creation not confirmed");
     expect(words("create_blank_kept_edits", unconfirmed("x"))).toBe("Save not confirmed");
     expect(words("import_mbf_refused", notDone("x"))).toBe("Not imported");
+    expect(words("import_mbf_failed", notDone("x"))).toBe("Not imported");
+    expect(words("import_mbf_superseded", notDone("x"))).toBe("Not imported");
+    expect(words("import_mbf_kept_edits", notDone("x"))).toBe("Not imported");
+    expect(words("import_mbf_kept_edits", unconfirmed("x"))).toBe("Save not confirmed");
     expect(words("import_mbf_cancelled", cancelled("x"))).toBe("Not imported: cancelled");
     expect(words("list_failed", notDone("x"))).toBe("Projects not listed");
     expect(words("quit_dialog_open", notDone("x"))).toBe("Not quit");
@@ -102,11 +234,12 @@ describe("the status's words (Agent 0), by the command the person chose", () => 
     expect(words("close_kept_waiting", cancelled("x"))).toBe("Still open: you chose to keep waiting");
     expect(words("quit_kept_edits", cancelled("x"))).toBe("Still open: cancelled");
     expect(words("close_kept_edits", cancelled("x"))).toBe("Still open: cancelled");
+    expect(words("export_mbf_outcome_unknown", unconfirmed("x"))).toBe("Save not confirmed");
     expect(words("opening", progress("Opening Invented…"))).toBe("Opening Invented…");
   });
-  it("the band's kind follows the publication's kind, never its words", () => {
-    expect(projectBand(statusOf("save", notDone("Saved.")))?.alert).toBe(true);
-    expect(projectBand(statusOf("save_failed", done("Not saved: invented.")))).toBeNull();
-    expect(projectBand(statusOf("open", done("Opened.", true)))?.alert).toBe(false);
+  it("a statement follows the publication's kind, never its words", () => {
+    expect(statementOf("save", notDone("Saved."), null, 1)?.lead).toBe("Not saved");
+    expect(statementOf("save_failed", done("Not saved: invented."), null, 1)).toBeNull();
+    expect(statementOf("open", done("Opened.", true), null, 1)).toBeNull();
   });
 });

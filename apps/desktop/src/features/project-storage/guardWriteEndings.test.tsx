@@ -1266,12 +1266,16 @@ describe("Save handoff whose prerequisite save became a copy not taken up (reade
     await waitFor(() => expect(h.session.project.projectOperation).toBe("save_handoff_needs_project"));
     expect(g.projectMessage()).toBe(`Save handoff refused: the save wrote a new project, "${NAME}" (${store.copySent()}), and this window did not take it up: work was entered while it was written; the working model's project still has no stored copy, and no basis state and no package were saved.`);
   }, 30_000);
-  it("the copy's reply could not be verified: the copy was sent and not taken up", async () => {
+  // DEL-07-11 REQ-011 (Agent 0, option (d)): a prerequisite save that ended not confirmed leads the hand off's one
+  // statement in its own sentence and kind ("Save not confirmed"), and the hand off's own not-done follows in its existing
+  // words (this replaces the earlier expectation of the hand off's refusal alone).
+  it("the copy's reply could not be verified: the save's unconfirmed sentence leads, the hand off's not-done follows, in one statement", async () => {
     const store = await start("native");
     store.fault({ write: "save", id: COPY, after: (r) => ({ ...r, project_envelope_hash: BAD }) });
     await handoffOverStoredId(store);
     await waitFor(() => expect(h.session.project.projectOperation).toBe("save_handoff_needs_project"));
-    expect(g.projectMessage()).toBe(`Save handoff refused: the save sent a new project, "${NAME}" (${store.copySent()}), and its reply could not be verified, so this window did not take it up; the working model's project still has no stored copy, and no basis state and no package were saved.`);
+    expect(h.session.project.projectStatus.command?.outcome.kind).toBe("unconfirmed");
+    expect(g.projectMessage()).toBe(`A copy was sent to be saved as a new local project, "${NAME}" (${store.copySent()}), but its reply could not be verified, so this session did not switch to it. The store may hold this copy; the working model was kept. To see whether it does, look for it under File > Open Local Project…. Save handoff refused: the working model's project still has no stored copy, and no basis state and no package were saved.`);
   }, 30_000);
 });
 

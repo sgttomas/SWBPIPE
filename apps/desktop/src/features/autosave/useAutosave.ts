@@ -105,6 +105,10 @@ export type AutosaveDeps = {
   workingModel: () => { name: string; edited: boolean; unapplied?: string } | null;
   /** Runs the guard, then reads the record verified and adopts it. */
   openAutosave: (fileName: string, writtenAt: string) => Promise<void>;
+  /** DEL-02-05 REQ-035 under DEL-07-11 REQ-011: a backup outcome the person must be told (not verified, refused, or
+   * unknown) of the save `of`. The session tells it as a notice where that save no longer stands as the status (the
+   * toolbar's backup line says it while it does). */
+  lateBackup?: (line: string, of: number) => void;
 };
 
 type Scope = { projectId: string; storedHash: string | null } | null;
@@ -410,8 +414,10 @@ export function useAutosave(deps: AutosaveDeps) {
     if (!depsRef.current.native) return;
     const sequence = ++backupSequence.current;
     if (mounted.current && isCurrent()) setBackupStatusLine(null);
-    const publish = (message: string) => {
-      if (mounted.current && sequence === backupSequence.current && isCurrent()) setBackupStatus({ line: message, of });
+    const publish = (message: string, mustBeTold = false) => {
+      if (!(mounted.current && sequence === backupSequence.current && isCurrent())) return;
+      setBackupStatus({ line: message, of });
+      if (mustBeTold && of !== null) depsRef.current.lateBackup?.(message, of);
     };
     try {
       const outcome = await writeProjectBackup(projectId, savedHash);
@@ -420,14 +426,14 @@ export function useAutosave(deps: AutosaveDeps) {
       } else if (outcome.outcome === "unchanged") {
         publish(`Saved. Backup already holds this model: ${outcome.file_name}.${outcome.warnings.length ? ` ${diagnosticsText(outcome.warnings)}` : ""}`);
       } else if (outcome.outcome === "unverified") {
-        publish(`Saved. Backup copy ${outcome.creation === "unknown" ? "outcome unknown" : "not verified"}: ${outcome.file_name}. ${diagnosticsText(outcome.diagnostics)}`);
+        publish(`Saved. Backup copy ${outcome.creation === "unknown" ? "outcome unknown" : "not verified"}: ${outcome.file_name}. ${diagnosticsText(outcome.diagnostics)}`, true);
       } else if (outcome.outcome === "refused") {
-        publish(`Saved. Backup not written: ${diagnosticsText(outcome.diagnostics)}`);
+        publish(`Saved. Backup not written: ${diagnosticsText(outcome.diagnostics)}`, true);
       } else {
         publish("Saved. Backups are off.");
       }
     } catch (error) {
-      publish(`Saved. Backup outcome unknown: ${nativeFailureText(error)}`);
+      publish(`Saved. Backup outcome unknown: ${nativeFailureText(error)}`, true);
     }
   }
 

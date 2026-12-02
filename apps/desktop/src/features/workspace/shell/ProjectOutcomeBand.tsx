@@ -1,65 +1,103 @@
 import { useLayoutEffect, useRef } from "react";
 import { X } from "lucide-react";
-import { projectBand } from "../projectOutcome";
 import { useSessionProject } from "../WorkspaceSessionContext";
 
 /**
- * DEL-07-11 REQ-011: the band directly under the toolbar, across the window and in the page's
- * flow (never over the work). An outcome that was not done, or that was written without its
- * reply being confirmed, is said here in full as an alert led by the status's words; a notice
- * (a stored run withheld at an open, a saved file whose durability is uncertain, the reference
- * inspection's retention) without them. Details shows the publication's details where it has
- * some. One band: a later one replaces it. It stays until the person closes it or the next
- * project command starts; never on a timer. One that arrives while a prompt holds the window is
- * shown when the prompt closes. It never takes focus; Close returns focus to where it was.
+ * DEL-07-11 REQ-011: the band's region directly under the toolbar, across the window and in the
+ * page's flow (never over the work). An outcome that requires its full statement and a notice are
+ * two different things, and neither replaces the other (Agent 0):
+ * - the statement: an outcome that was not done, or written without its reply being confirmed,
+ *   said in full as an alert led by the status's words;
+ * - beneath it, at most one notice (a stored run withheld at an open, a saved file whose
+ *   durability is uncertain, a copy not taken up, the reference inspection's retention, a late
+ *   backup outcome, a superseded export), without them.
+ * Each closes by its own Close. The next project command's start clears the statement and leaves a
+ * notice that is still true; never on a timer. What arrives while a prompt holds the window is held
+ * and shown when the prompt closes; the prompt's Cancel does not remove it. Details shows a
+ * publication's details where it has some. Nothing here takes focus; a Close returns focus to
+ * where it was before it.
  */
 export function ProjectOutcomeBand({ promptOpen }: { promptOpen: boolean }) {
-  const { projectStatus, projectBandClosed, closeProjectBand } = useSessionProject();
-  // Where focus last was outside the band while it is shown, for Close to return it there.
+  const { projectStatus, projectNotice, closeProjectStatement, closeProjectNotice } = useSessionProject();
+  // Where focus last was outside the band's region while any of it is shown, for a Close to return it there.
   const returnFocus = useRef<HTMLElement | null>(null);
-  const bandRef = useRef<HTMLElement | null>(null);
-  const band = projectBand(projectStatus);
-  const shown = band !== null && band.seq > projectBandClosed && !promptOpen;
+  const statementRef = useRef<HTMLElement | null>(null);
+  const noticeRef = useRef<HTMLElement | null>(null);
+  const statement = promptOpen ? null : projectStatus.statement;
+  const notice = promptOpen ? null : projectNotice;
+  const shown = statement !== null || notice !== null;
   // Learned in the commit, before paint: nothing can focus or press Close before the target is known (a passive effect
-  // left about one frame in which Close returned focus to the body).
+  // left about one frame in which Close returned focus to the body). Forgotten whenever the region closes, by any means,
+  // so a later band never returns focus to an element remembered for an earlier one.
   useLayoutEffect(() => {
     if (!shown) return;
-    const outside = (target: EventTarget | null) => target instanceof HTMLElement && target !== document.body && !bandRef.current?.contains(target);
+    const outside = (target: EventTarget | null) => target instanceof HTMLElement && target !== document.body
+      && !statementRef.current?.contains(target) && !noticeRef.current?.contains(target);
     if (outside(document.activeElement)) returnFocus.current = document.activeElement as HTMLElement;
     const remember = (event: FocusEvent) => { if (outside(event.target)) returnFocus.current = event.target as HTMLElement; };
     document.addEventListener("focusin", remember);
-    return () => document.removeEventListener("focusin", remember);
+    return () => {
+      document.removeEventListener("focusin", remember);
+      returnFocus.current = null;
+    };
   }, [shown]);
-  const close = () => {
+  const returnFocusAfter = (close: () => void) => {
     const target = returnFocus.current;
-    returnFocus.current = null;
-    closeProjectBand();
+    close();
     if (target?.isConnected) target.focus();
   };
   if (!shown) return null;
   return (
-    <section
-      className="shell-outcome-band"
-      aria-label="Outcome of the last project command"
-      data-testid="project-outcome-band"
-      data-alert={band.alert || undefined}
-      ref={bandRef}
-    >
-      {/* Announced without taking focus: an alert for not done and not confirmed, a status for a notice. */}
-      <p className="shell-outcome-band-text" role={band.alert ? "alert" : "status"}>
-        {band.lead ? <strong className="shell-outcome-band-lead" data-testid="project-outcome-band-lead">{band.lead}</strong> : null}
-        <span data-testid="project-outcome-band-message">{band.message}</span>
-      </p>
-      {band.details ? (
-        <details className="shell-outcome-band-details" data-testid="project-outcome-band-details">
-          <summary>Details</summary>
-          <p>{band.details}</p>
-        </details>
+    <>
+      {statement ? (
+        <section
+          className="shell-outcome-band"
+          aria-label="Outcome of the last project command"
+          data-testid="project-outcome-band"
+          data-alert="true"
+          ref={statementRef}
+        >
+          {/* Announced without taking focus. */}
+          <p className="shell-outcome-band-text" role="alert">
+            {statement.lead ? <strong className="shell-outcome-band-lead" data-testid="project-outcome-band-lead">{statement.lead}</strong> : null}
+            <span data-testid="project-outcome-band-message">{statement.message}</span>
+          </p>
+          {statement.details ? (
+            <details className="shell-outcome-band-details" data-testid="project-outcome-band-details">
+              <summary>Details</summary>
+              <p>{statement.details}</p>
+            </details>
+          ) : null}
+          <button type="button" className="shell-outcome-band-close" data-testid="project-outcome-band-close" aria-label="Close message"
+            onClick={() => returnFocusAfter(() => closeProjectStatement(statement.seq))}>
+            <X size={14} aria-hidden="true" />
+            <span>Close</span>
+          </button>
+        </section>
       ) : null}
-      <button type="button" className="shell-outcome-band-close" data-testid="project-outcome-band-close" aria-label="Close message" onClick={close}>
-        <X size={14} aria-hidden="true" />
-        <span>Close</span>
-      </button>
-    </section>
+      {notice ? (
+        <section
+          className="shell-outcome-band"
+          aria-label="Notice about the project"
+          data-testid="project-notice-band"
+          ref={noticeRef}
+        >
+          <p className="shell-outcome-band-text" role="status">
+            <span data-testid="project-notice-band-message">{notice.message}</span>
+          </p>
+          {notice.details ? (
+            <details className="shell-outcome-band-details" data-testid="project-notice-band-details">
+              <summary>Details</summary>
+              <p>{notice.details}</p>
+            </details>
+          ) : null}
+          <button type="button" className="shell-outcome-band-close" data-testid="project-notice-band-close" aria-label="Close notice"
+            onClick={() => returnFocusAfter(() => closeProjectNotice(notice.seq))}>
+            <X size={14} aria-hidden="true" />
+            <span>Close</span>
+          </button>
+        </section>
+      ) : null}
+    </>
   );
 }
