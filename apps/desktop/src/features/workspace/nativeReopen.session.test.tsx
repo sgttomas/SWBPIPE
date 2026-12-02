@@ -60,6 +60,16 @@ function delivered(reply: Json): unknown {
   return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
 }
 
+/** The recorded Save Project from the restored handle that this session sends: the entry whose expected source
+ * names `record` (by default the record the open reply holds, `stored_run.source.record_sha256`, which the session's
+ * save names), never by position. None, or more than one, fails the test naming the request it sends; no other entry
+ * stands in for it. */
+function recordedSave(document: Json, record: string = document.open.reply.value.stored_run.source.record_sha256): Json {
+  const found = (document.requests as Json[]).filter((entry) => entry.command === NATIVE_SAVE_RESTORED_PROJECT_COMMAND && entry.args.expectedSource?.record_sha256 === record);
+  if (found.length !== 1) throw new Error(`${NATIVE_SAVE_RESTORED_PROJECT_COMMAND} naming record ${record}: ${found.length} recorded entries, not one (NATIVE_REOPEN_RECORD=1, then NATIVE_REOPEN_REPLIES_WRITE=1 in stored_custody_tests)`);
+  return found[0];
+}
+
 /** `override` answers a request on the handle before the recorded replies (a test's own variant). */
 async function session(handle = HANDLE, override?: (command: string, args: Json) => unknown) {
   const document = JSON.parse(readFileSync(REPLIES, "utf8")) as Json;
@@ -184,7 +194,7 @@ describe("saved and recorded runs reopen into native custody (C1 slice 6)", () =
     expect(args.expectedBase).toBe(openReply.project_envelope_hash.value);
     for (const member of ["modelHash", "projectEnvelopeHash", "mechanicsResult", "analysisRun", "intakeText", "inputManifest"]) expect(args, member).not.toHaveProperty(member);
     // The actual command's reply: saved with the stored run, the stored evidence kept (unchanged project).
-    const reply = (document.requests as Json[]).find((entry) => entry.command === NATIVE_SAVE_RESTORED_PROJECT_COMMAND)!.reply.value;
+    const reply = recordedSave(document, args.expectedSource.record_sha256).reply.value;
     expect(reply.result.outcome).toBe("saved");
     expect(reply.restored.envelope_basis_kept).toBe(true);
     expect(state().project.projectMessage).toBe(reply.summary.message);
@@ -212,7 +222,7 @@ describe("saved and recorded runs reopen into native custody (C1 slice 6)", () =
   // confirmed, whether its payload hash is the named basis's or contradicts its own flag
   // (`envelope_basis_kept`, stored_save.rs run_save).
   it.each([["consistent with its flag", false], ["contradicting its flag", true]] as const)("a kept reply %s: the next open asks about the change still queued", async (_label, contradict) => {
-    const recorded = (JSON.parse(readFileSync(REPLIES, "utf8")).requests as Json[]).find((entry) => entry.command === NATIVE_SAVE_RESTORED_PROJECT_COMMAND)!;
+    const recorded = recordedSave(JSON.parse(readFileSync(REPLIES, "utf8")) as Json);
     expect(recorded.reply.value.restored.envelope_basis_kept).toBe(true);
     const KEPT_HANDLE = contradict ? "restored-stored-result-replay-10" : "restored-stored-result-replay-9";
     let sent: unknown[] | null = null;
@@ -249,7 +259,7 @@ describe("saved and recorded runs reopen into native custody (C1 slice 6)", () =
   it("keeps the history and the handle when the re-save is refused or saves the model only", async () => {
     const SAVE = NATIVE_SAVE_RESTORED_PROJECT_COMMAND;
     const document = JSON.parse(readFileSync(REPLIES, "utf8")) as Json;
-    const actual = (document.requests as Json[]).find((entry) => entry.command === SAVE).reply.value;
+    const actual = recordedSave(document).reply.value;
     // Variants of the actual reply: a binding refusal, and a model-only save (the run not stored).
     const modelOnly = { ...structuredClone(actual), result: { outcome: "not_saved", code: "PROJECT-SAVE-RESULT-TOO-LARGE", message: "PROJECT-SAVE-RESULT-TOO-LARGE (result_bytes=1, record_bytes=1, row_bytes=3, limit_bytes=2): the result was not saved.", result_bytes: 1, record_bytes: 1, row_bytes: 3, limit_bytes: 2, refused: { what: "project row", bytes: 3 } } };
     modelOnly.restored = { ...modelOnly.restored, findings: null, envelope_basis_kept: false };
