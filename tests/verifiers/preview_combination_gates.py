@@ -442,7 +442,8 @@ LINEAR_STATE_KINDS = frozenset({
     "element_local_bending_moment_y", "element_local_bending_moment_z", "element_local_axial_normal_stress",
     "element_local_bending_normal_stress_y", "element_local_bending_normal_stress_z", "element_local_torsional_shear_stress",
     "pipe_section_pressure_hoop_stress", "pipe_section_pressure_longitudinal_stress", "support_reaction_component_v2",
-    "constant_effort_support_applied_load", "element_global_end_force_v1", "element_global_end_moment_v1",
+    "constant_effort_support_applied_load", "variable_spring_hanger_applied_load", "element_global_end_force_v1",
+    "element_global_end_moment_v1",
     # a skewed record's along-direction value.
     "support_reaction_along_direction_v1"})
 DIMENSIONS = {"mm": "displacement", "m": "displacement", "rad": "rotation", "N": "force", "N*m": "moment", "MPa": "pressure", "Pa": "pressure"}

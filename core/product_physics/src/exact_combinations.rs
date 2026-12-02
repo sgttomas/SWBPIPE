@@ -80,7 +80,7 @@ const SECTION_SEPARATOR: &str = "; section_basis=";
 
 /// The pressure-2 table's `signed_linear` kinds (its `combination_policy.linear_state_kinds`;
 /// pinned to the table's `combination_algebra` by this module's test).
-pub(crate) const SIGNED_LINEAR_KINDS: [&str; 39] = [
+pub(crate) const SIGNED_LINEAR_KINDS: [&str; 40] = [
     "global_nodal_displacement_x",
     "global_nodal_displacement_y",
     "global_nodal_displacement_z",
@@ -120,6 +120,8 @@ pub(crate) const SIGNED_LINEAR_KINDS: [&str; 39] = [
     "connector_pressure_force_v1",
     "connector_effective_axial_force_v1",
     "connector_tie_rod_force_v1",
+    // DEL-04-11 REQ-014: a variable spring hanger's applied cold load.
+    "variable_spring_hanger_applied_load",
 ];
 /// The pressure-2 table's `recomputed_from_combined` kinds.
 pub(crate) const RECOMPUTED_KINDS: [&str; 3] =

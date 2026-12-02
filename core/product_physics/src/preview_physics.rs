@@ -22,7 +22,7 @@ const SUPPORT_COMPONENTS: [&str; 6] = ["Fx", "Fy", "Fz", "Mx", "My", "Mz"];
 
 /// The linear state kinds admitted to combination algebra (table
 /// `combination_policy.linear_state_kinds`).
-const LINEAR_STATE_KINDS: [&str; 23] = [
+const LINEAR_STATE_KINDS: [&str; 24] = [
     "global_nodal_displacement_x",
     "global_nodal_displacement_y",
     "global_nodal_displacement_z",
@@ -49,6 +49,8 @@ const LINEAR_STATE_KINDS: [&str; 23] = [
     // R-6/R-7 S-K1 (DEL-04-03 skew-restraints.md §7.1): a skewed record's along-direction
     // value, a signed linear state combined as any scalar of its kind.
     "support_reaction_along_direction_v1",
+    // DEL-04-11 REQ-014: a variable spring hanger's applied cold load.
+    "variable_spring_hanger_applied_load",
 ];
 const ARC_STRESS_KINDS: [&str; 6] = [
     "element_local_axial_normal_stress",

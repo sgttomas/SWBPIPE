@@ -106,12 +106,13 @@ pub const PRESSURE_TABLE_SHA256: &str = "757e5b18e97b5f5c5dcca235a682abfb25768d6
 /// signatures over 59 kinds, T4-U5b: plus the tie-rod force, 107 over 60, T4-U4b:
 /// plus 22 section stress, toroidal and directional signatures, 129 over 66,
 /// W-7: plus the six global end-action signatures, 135 over 68, RT-A3 increment
-/// 1: plus the two branch intensified signatures, 137 over 69;
-/// pressure-source-1 88 over 51).
-pub const PRESSURE_SIGNATURE_COUNT: u64 = 137;
-pub const PRESSURE_KIND_COUNT: u64 = 69;
+/// 1: plus the two branch intensified signatures, 137 over 69, DEL-04-11 REQ-014: plus
+/// the variable spring hanger's applied load, 138 over 70; pressure-source-1 88 over 51).
+pub const PRESSURE_SIGNATURE_COUNT: u64 = 138;
+pub const PRESSURE_KIND_COUNT: u64 = 70;
 /// T4-U4b §4.3 (S4): + the straight derived signatures (sigma+, sigma-, tau on both bases), 88 -> 94
-/// over 51 -> 53 kinds.
+/// over 51 -> 53 kinds. DEL-04-11 REQ-014's applied-load row is not on this table: its
+/// route cannot publish it (a model with a variable spring hanger gets no source recovery).
 pub const PRESSURE_SOURCE_SIGNATURE_COUNT: u64 = 94;
 pub const PRESSURE_SOURCE_KIND_COUNT: u64 = 53;
 /// B1 (b7-plan): precision-1 is no longer read. A stored precision-1 result is
@@ -422,9 +423,11 @@ mod b7b_current_table_tests {
         let source = pressure_source_contract();
         // T4-U5b's tie-rod force (107), then T4-U4b's 22 per-basis signatures (129), then
         // W-7's six global end-action signatures (135), then RT-A3's two branch
-        // intensified signatures (137).
-        assert_eq!(ordinary["rows"].as_array().unwrap().len(), 137);
-        // T4-U4b §4.3: + six straight derived signatures over two kinds.
+        // intensified signatures (137), then DEL-04-11 REQ-014's variable spring hanger
+        // applied load (138).
+        assert_eq!(ordinary["rows"].as_array().unwrap().len(), 138);
+        // T4-U4b §4.3: + six straight derived signatures over two kinds (not DEL-04-11 REQ-014's
+        // applied-load row, which the source route cannot publish).
         assert_eq!(source["rows"].as_array().unwrap().len(), 94);
         assert_eq!(source["source_kind_count"], 53);
         assert!(ordinary.get("inherited_semantic_contract_sha256").is_none());

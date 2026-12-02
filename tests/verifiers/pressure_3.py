@@ -72,8 +72,8 @@ TABLE_PATH = PROJECT / "fixtures/results/semantic_contract_v0_3_pressure_3.json"
 # T4-U4b its 22 per-basis signatures: 129 signatures over 66 kinds; W-7 (DEL-04-01) the six global end-action
 # signatures: 135 over 68; RT-A3 increment 1 the two branch intensified signatures: 137 over 69.
 TABLE_SHA256 = "757e5b18e97b5f5c5dcca235a682abfb25768d6af6c70bc81cb10813998200d9"
-TABLE_SIGNATURE_COUNT = 137
-TABLE_KIND_COUNT = 69
+TABLE_SIGNATURE_COUNT = 138
+TABLE_KIND_COUNT = 70
 
 # Refusals by name.
 CONTRACT_UNKNOWN = "SOURCE_PHYSICS_PRESSURE_CONTRACT_UNKNOWN"

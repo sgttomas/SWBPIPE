@@ -100,9 +100,10 @@ code_paths:
 - core/reporting/result_export/src/combination_certificate.rs
 - core/reporting/result_export/src/exact_combination_evidence.rs
 # A variable spring's applied cold load as a fixed-load source (DEL-04-11 REQ-014), as the readers
-# re-derive it from the model.
+# re-derive it from the model, and its test through the product's own readers.
 - core/reporting/result_export/src/spring_preload.rs
 - tests/verifiers/spring_preload.py
+- core/product_physics/tests/spring_preload_readers.rs
 - core/reporting/result_export/src/preview_combination_gates.rs
 - core/reporting/result_export/src/preview_combination_operands.rs
 - core/reporting/result_export/src/preview_difference_basis.rs
@@ -247,6 +248,7 @@ checks:
 - core/product_physics/tests/op1b_difference_basis.rs
 - core/product_physics/tests/op_mf_held_status.rs
 - core/product_physics/tests/combination_certificate.rs
+- core/product_physics/tests/spring_preload_readers.rs
 - tests/test_spring_preload_verifier.py
 - core/reporting/result_export/tests/combination_algebra.rs
 - core/reporting/result_export/tests/exact_combination_contract.rs

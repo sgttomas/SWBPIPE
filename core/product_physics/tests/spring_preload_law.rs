@@ -77,7 +77,7 @@ fn si(row: &Value) -> f64 {
 ///   load counted once. Its rows are 0.5·a + 0.5·b of the two frozen cases (the
 ///   superposition of two solved states of one linear system): u_N3 =
 ///   0.5·(-0.0019236636147800458) + 0.5·(0.0033664113258650803), and so for every node
-///   and support force.
+///   and support force; its applied force is 0.5·6000 + 0.5·6000 = 6000 N.
 /// - `comb:abs` = |PA-WT| + |PA-B| (absolute sum): its operands' κ are 1, not exactly 0,
 ///   so each would count the cold load with its sign discarded: withheld under the
 ///   unsigned code.
@@ -119,6 +119,9 @@ fn the_combination_gate_counts_the_cold_load_by_the_fixed_load_rule() {
                 let hand = 0.5 * force.as_f64().unwrap() + 0.5 * b["published_support_force_n"][support].as_f64().unwrap();
                 assert_close(one("support_reaction_component_v2", support, Some("Fz")), hand, &format!("{what} comb:once {support}"));
             }
+            // The applied force is a signed linear state (the tables' linear_state_kinds): the
+            // admitted combination carries it once, 0.5·6000 + 0.5·6000 = 6000 N.
+            assert_close(one(APPLIED, "SH-3", None), 6000.0, &format!("{what} comb:once applied"));
         }
     }
 }

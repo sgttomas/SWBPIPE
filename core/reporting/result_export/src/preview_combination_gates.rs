@@ -572,7 +572,7 @@ const SUPPORT_COMPONENTS: [&str; 6] = ["Fx", "Fy", "Fz", "Mx", "My", "Mz"];
 const DISPLACEMENT_AXES: [(&str, &str); 3] = [("ux", "global_nodal_displacement_x"), ("uy", "global_nodal_displacement_y"), ("uz", "global_nodal_displacement_z")];
 /// The producer's `LINEAR_STATE_KINDS` (`preview_physics.rs`): with
 /// `displacement_magnitude`, the kinds a combination combines, except `_v2` kinds.
-const LINEAR_STATE_KINDS: [&str; 23] = [
+const LINEAR_STATE_KINDS: [&str; 24] = [
     "global_nodal_displacement_x",
     "global_nodal_displacement_y",
     "global_nodal_displacement_z",
@@ -596,6 +596,7 @@ const LINEAR_STATE_KINDS: [&str; 23] = [
     "element_global_end_force_v1",
     "element_global_end_moment_v1",
     "support_reaction_along_direction_v1",
+    "variable_spring_hanger_applied_load",
 ];
 
 fn stable_suffix(id: &str) -> String {
