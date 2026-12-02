@@ -1109,6 +1109,99 @@ mod table {
         }
     }
 
+    /// Reader K's arrangement (round three, K1) as a model: a 3-node pipe along X
+    /// (node:0 anchored, node:1 at 1 m, node:2 at 2 m). At node:1 a one-way rest on UY
+    /// whose record also restrains UZ, beside a 1,000 N/m spring on UZ (so the
+    /// pressure-free route withholds the rest's force), a slider on UY whose normal is
+    /// derived from a guide at node:2 on UZ, and a shoe on UX whose normal is the
+    /// rest's; 20 kN down and 1 kN along X at node:1, 10 kN down at node:2. `ground`
+    /// moves the rest's ground on UY (m).
+    fn k1_document(route: Route, ground: Option<f64>) -> Value {
+        let mut doc = document_at(route, (1.0, 0.0, 0.0), vec![], &[("y", -20000.0), ("x", 1000.0)]);
+        let model = &mut doc["model"];
+        let pipe = model["pipe_segments"][0].clone();
+        let mut second = pipe.clone();
+        second["id"] = json!("pipe:1-2");
+        second["from"] = json!("node:1");
+        second["to"] = json!("node:2");
+        model["pipe_segments"] = json!([pipe, second]);
+        model["nodes"].as_array_mut().unwrap().push(json!({"id": "node:2", "position": {"x": 2.0, "y": 0.0, "z": 0.0}, "provenance": PROV}));
+        let rest = json!({"id": "support:rest", "node": "node:1", "family": "nonlinear", "restraints": ["UZ"], "provenance": PROV,
+            "nonlinear": {"behavior": "one_way", "dof": "UY", "initial_state": "active", "active_when": "positive_reaction"}});
+        let spring = json!({"id": "support:spring", "node": "node:1", "family": "spring", "restraints": ["UZ"], "stiffness": {"dof": "UZ", "value": q(1000.0, "N/m")}, "provenance": PROV});
+        let mut slider = shoe("support:slider", "UY", 0.3, json!({"support_ref": "support:guide", "dof": "UZ"}));
+        slider["nonlinear"]["initial_state"] = json!("sliding");
+        let guide = json!({"id": "support:guide", "node": "node:2", "family": "guide", "restraints": ["UZ"], "provenance": PROV});
+        let supports = model["supports"].as_array_mut().unwrap();
+        supports.extend([rest, spring, slider, shoe("support:shoe", "UX", 0.3, json!({"support_ref": "support:rest", "dof": "UY"})), guide]);
+        let loads = model["load_cases"][0]["primitive_loads"].as_array_mut().unwrap();
+        loads.push(json!({"id": "load:z2", "category": "concentrated_force", "target": {"type": "node", "node": "node:2"}, "direction": "global_z", "magnitude": q(-10000.0, "N"), "dimension": "force", "provenance": PROV}));
+        if let Some(g) = ground {
+            loads.push(json!({"id": "load:ground", "category": "imposed_displacement", "dimension": "displacement", "direction": "UY", "magnitude": q(g, "m"), "provenance": PROV, "target": {"type": "support", "support": "support:rest", "dof": "UY"}}));
+        }
+        doc
+    }
+
+    /// K1's reachability, answered by solving (Agent 0's condition): the active rest
+    /// holds node:1's UY at its seat, so the slider beside it has no slip and is
+    /// published sticking at 0 N (the share is then not determined, and not compared);
+    /// both routes and modes publish with no finding. A moved ground on the rest, the
+    /// one way to give the slider a slip beside it, is refused at input on both routes.
+    /// Written into the solved pressure-free case through the test entry, K's rows
+    /// (the slider sliding at -2,985 N, 0.5% inside its 3,000 N capacity, the node
+    /// total moved with it) cannot be made consistent either: with the slider's own row
+    /// slipped 0.1 mm, its displacement disagrees with the node's, which the rest
+    /// holds (DisplacementRowsDisagree); with the node's row slipped too, the rest,
+    /// published active, is off its seat (ActiveNotAtSeat). K1's share is reached only
+    /// as the laws module's own case (`support_law::tests`).
+    #[test]
+    fn round_three_k1_s_arrangement_is_not_reached_by_a_solve() {
+        for route in ROUTES {
+            let doc = k1_document(route, None);
+            for mode in MODES {
+                let label = format!("[{route:?} {mode:?}]");
+                let (envelope, calls) = solve_recorded(&doc, mode, None);
+                assert_published(&envelope, &label);
+                assert!(calls[0].laws.is_empty(), "{label}: {:?}", calls[0].laws);
+                let results = envelope["results"].as_array().unwrap();
+                let row = |kind: &str, id: &str| results.iter().find(|r| r["kind"] == kind && r["entity_ref"] == id).map(|r| r["value"].as_f64().unwrap());
+                assert_eq!(row(STATE, "support:rest"), Some(1.0), "{label}");
+                assert_eq!((row(STATE, "support:slider"), row(REACTION, "support:slider"), row(DISPLACEMENT, "support:slider")), (Some(2.0), Some(0.0), Some(0.0)), "{label}");
+                let withheld = route == Route::PressureFree;
+                assert_eq!(row(REACTION, "support:rest").is_none(), withheld, "{label}");
+                if route == Route::PressureFree {
+                    let laws = solve_altering(&doc, mode, "case:c", false, |rows, reactions| {
+                        set(rows, STATE, "support:slider", 3.0);
+                        set_force(rows, "support:slider", "Fy", -2985.0);
+                        for r in rows.iter_mut().filter(|r| r.kind == DISPLACEMENT && r.entity_ref == "support:slider") {
+                            r.value = 1e-4;
+                        }
+                        reactions[TIP_UY] -= 2985.0;
+                    })[0].laws.clone();
+                    eprintln!("K1 through the test entry, the slider's own row slipped {label}: {laws:?}");
+                    assert_eq!(laws, [Law::DisplacementRowsDisagree], "{label}: the slider's row against the node's, which the rest holds");
+                    let laws = solve_altering(&doc, mode, "case:c", false, |rows, reactions| {
+                        set(rows, STATE, "support:slider", 3.0);
+                        set_force(rows, "support:slider", "Fy", -2985.0);
+                        set_motion(rows, "support:slider", "node:1", 1e-4);
+                        for r in rows.iter_mut().filter(|r| r.kind == DISPLACEMENT && r.entity_ref == "support:rest") {
+                            r.value = 1e-4;
+                        }
+                        reactions[TIP_UY] -= 2985.0;
+                    })[0].laws.clone();
+                    eprintln!("K1 through the test entry, the node slipped {label}: {laws:?}");
+                    assert_eq!(laws, [Law::ActiveNotAtSeat], "{label}: the rest, published active, off its seat");
+                }
+            }
+            for g in [1e-3, -1e-3] {
+                let envelope = solve(&k1_document(route, Some(g)), PreviewSolverMode::SparseInteractive, None).0;
+                let blocking: Vec<&str> = envelope["diagnostics"].as_array().unwrap().iter().filter(|d| d["severity"] == "blocking").map(|d| d["code"].as_str().unwrap()).collect();
+                let refusal = if route == Route::Exact { "EXACT_IMPOSED_DISPLACEMENT_PRIMITIVE_UNSUPPORTED" } else { "IMPOSED_DISPLACEMENT_COINCIDENT_RESTRAINT" };
+                assert_eq!(blocking, [refusal], "[{route:?}] ground {g}");
+            }
+        }
+    }
+
     /// The second arrangement of the four solves counted (the 646 reviewer's group
     /// with a second stop, re-entered here): a sliding shoe on UY whose normal is a
     /// lift-off's on UZ, that lift-off the only holder beside a released rest, and two

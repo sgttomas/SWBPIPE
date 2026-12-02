@@ -59,10 +59,15 @@
 //! freedom, and a spring, a variable spring hanger or a constant-effort support there
 //! acts through the stiffness or the loads. Where the law's input has a second holder
 //! all the same, or no total (unreachable through the model build today), the normal
-//! cannot be judged and is refused. A one-way or lift-off source published active is compared with
-//! its group's total less every other member's determined share; where another
-//! member that holds shares the degree of freedom, its share is not determined
-//! (REQ-014's stated limit): its state and its group's feasibility are judged.
+//! cannot be judged and is refused. A one-way or lift-off source published active
+//! whose force the route withholds is compared with its group's total less what
+//! every other member carries, each within its own admitted tolerance: a published
+//! force as published; a withheld member's determined share (a released member's
+//! 0, a slipped slider's point), the comparison's tolerance widened by the capacity
+//! fraction of a derived normal slider's capacity, as in the group's set. Where
+//! another member that holds shares the degree of freedom, its share is not
+//! determined (REQ-014's stated limit): its state and its group's feasibility are
+//! judged.
 //!
 //! **Where a row belongs** ([`belongs`]). Every published row that names a
 //! nonlinear support is one its kind publishes: its state, displacement and force
@@ -1282,26 +1287,39 @@ pub fn check<'a>(case: &Case<'a>) -> Vec<Finding<'a>> {
         }
     }
     // A withheld support's share of its group's total, where it is the group's only
-    // member published active or sticking: the total less every other member's
-    // determined share (a released member's 0, a slipped slider's point opposing its
-    // slip); `None` where another member holds, or a share or the total is unknown.
-    let withheld_share = |at: usize| -> Option<f64> {
+    // member published active or sticking: the total less what every other member
+    // carries, each within its own admitted tolerance (REQ-014; round three, K1). A
+    // member whose force is published counts by that force, which its own laws judge;
+    // a withheld one by its determined share: a released member's 0, a slipped
+    // slider's point opposing its slip, which a derived normal's slider may miss by
+    // the capacity fraction of its capacity (as in the group's set, `admissible_set`)
+    // and an entered normal's may not. The result is the share and that widening,
+    // which the comparison adds to its tolerance; `None` where another member holds,
+    // or a share or the total is unknown.
+    let withheld_share = |at: usize| -> Option<(f64, f64)> {
         let s = &case.supports[at];
         // A rigid restraint of the model at the same degree of freedom holds there too.
         if case.holders.iter().any(|h| h.node == s.node && h.dof == s.dof) {
             return None;
         }
         let total = case.totals.iter().find(|t| t.node == s.node && t.dof == s.dof)?.total.one().filter(|v| v.is_finite())?;
-        let mut others = 0.0;
+        let (mut others, mut widen) = (0.0, 0.0);
         for (other, j) in case.supports.iter().zip(&judged).enumerate().filter(|(i, (o, _))| *i != at && o.node == s.node && o.dof == s.dof).map(|(_, x)| x) {
             let j = j.as_ref()?;
-            others += match (j.state, other.kind) {
-                (State::Inactive, _) => 0.0,
-                (State::Sliding, Kind::Friction { coefficient: Read::One(mu), .. }) if j.delta != 0.0 => -capacity(mu, j.normal?).copysign(j.delta),
+            others += match (j.state, other.kind, j.force) {
+                (State::Inactive | State::Sliding, _, Some(force)) => force,
+                (State::Inactive, _, None) => 0.0,
+                (State::Sliding, Kind::Friction { coefficient: Read::One(mu), normal }, None) if j.delta != 0.0 => {
+                    let capacity = capacity(mu, j.normal?);
+                    if matches!(normal, Normal::Linear { .. } | Normal::Bearing(_)) {
+                        widen += case.capacity_fraction * capacity;
+                    }
+                    -capacity.copysign(j.delta)
+                }
                 _ => return None,
             };
         }
-        Some(total - others)
+        Some((total - others, widen))
     };
     for j in judged.iter().flatten() {
         let s = j.s;
@@ -1434,7 +1452,8 @@ pub fn check<'a>(case: &Case<'a>) -> Vec<Finding<'a>> {
                                 // The source's force: its own row, or where the route
                                 // withholds it, its share of its group's total when it is
                                 // the group's only holder (round two, Agent 0's rule).
-                                let force = src.force.or_else(|| withheld_share(at));
+                                let share = if src.force.is_some() { None } else { withheld_share(at) };
+                                let force = src.force.or(share.map(|(f, _)| f));
                                 let expected = match (sigma_s, src.state, force) {
                                     (Some(_), State::Inactive, _) => Some(0.0),
                                     (Some(sg), State::Active, Some(f)) => Some((sg * f).max(0.0)),
@@ -1445,9 +1464,9 @@ pub fn check<'a>(case: &Case<'a>) -> Vec<Finding<'a>> {
                                 };
                                 if let (Some(n), Some(e)) = (j.normal, expected) {
                                     // The tolerance of the force it is compared with: the
-                                    // source's own (a fixed DOF), or its group's total.
-                                    let te = if src.force.is_some() { tol_normal } else { tolerance(&scale, Fact::Total, src.s.dof, false, None) };
-                                    let te = te.max(tol_normal);
+                                    // source's own (a fixed DOF), or its group's total widened
+                                    // by what its withheld sliders may miss their points by.
+                                    let te = if src.force.is_some() { tol_normal } else { tolerance(&scale, Fact::Total, src.s.dof, false, None).max(tol_normal) + share.map_or(0.0, |(_, widen)| widen) };
                                     if !((n - e).abs() <= te) {
                                         push(Law::NormalNotSourceForce, Quantity::Normal, n, Bound::Value(e), te, Unit::Newton);
                                     }

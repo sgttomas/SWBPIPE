@@ -1129,6 +1129,42 @@ fn round_two_a_withheld_source_s_share_is_its_group_total_where_it_alone_holds()
     assert_eq!(group(vec![shoe(600.0), released, other], 500.0), [Law::FrictionWithoutBearingNormal, Law::NormalNotSourceForce]);
 }
 
+/// Round three, K1 (reader K's case): a withheld bearing source's share counts every
+/// other member within its own admitted tolerance (REQ-014). A withheld one-way rest
+/// on UY beside a slider whose normal is derived (10,000 N from a guide, capacity
+/// 3,000 N, slipped +), and a shoe whose normal is the rest's. The rest carries
+/// 10,000 N, so the shoe's normal is 10,000 N.
+/// - The slider published at -2,985 N, 0.5% inside its capacity (its own law admits
+///   it: 15 N within its 30 N): the total is 7,015 N and the share is the total less
+///   the slider's published force, 10,000 N. Admitted; a shoe 1 N off it is refused
+///   (the case tolerance, 1e-5 N here).
+/// - The slider withheld too: its share is its point, -3,000 N, which it may miss by
+///   30 N; the share is 10,015 N within 30 N. Admitted; a shoe 31 N off it is refused.
+///   No solve reaches this arrangement (an active rest holds the row the slider
+///   shares at its seat, and a moved ground at a shared DOF is refused at input);
+///   it is the law's own.
+#[test]
+fn round_three_a_withheld_source_s_share_counts_each_member_within_its_tolerance() {
+    let at_uy = |s: Support<'static>| Support { dof: Dof::Uy, ..s };
+    let rest = at_uy(support("rest", UP, State::Active, 0.0, None));
+    let derived = Normal::Linear { source: "guide", dof: Dof::Uz, published: Read::One(-10_000.0), withheld: false };
+    let slider = |force: Option<f64>| at_uy(friction("slider", derived, 10_000.0, State::Sliding, 0.4, force));
+    let shoe = |n: f64| Support { dof: Dof::Uz, ..friction("shoe", Normal::Bearing("rest"), n, State::Sticking, 0.0, Some(0.0)) };
+    let group = |supports, total| laws(&with_total(case(supports), Read::One(total)));
+    // The slider's own law admits it 15 N inside its capacity.
+    assert_eq!(group(vec![slider(Some(-2985.0))], -2985.0), Vec::<Law>::new());
+    // Published: the share is 7,015 - (-2,985) = 10,000 N.
+    assert_eq!(group(vec![shoe(10_000.0), rest.clone(), slider(Some(-2985.0))], 7015.0), Vec::<Law>::new());
+    assert_eq!(group(vec![shoe(10_001.0), rest.clone(), slider(Some(-2985.0))], 7015.0), [Law::NormalNotSourceForce]);
+    // Withheld: the share is 7,015 + 3,000 = 10,015 N, within PHI x 3,000 = 30 N.
+    assert_eq!(30.0, PHI * 3000.0);
+    assert_eq!(group(vec![shoe(10_000.0), rest.clone(), slider(None)], 7015.0), Vec::<Law>::new());
+    assert_eq!(group(vec![shoe(10_015.0 - 29.0), rest.clone(), slider(None)], 7015.0), Vec::<Law>::new());
+    assert_eq!(group(vec![shoe(10_015.0 - 31.0), rest.clone(), slider(None)], 7015.0), [Law::NormalNotSourceForce]);
+    assert_eq!(group(vec![shoe(10_015.0 + 31.0), rest.clone(), slider(None)], 7015.0), [Law::NormalNotSourceForce]);
+    // An entered normal's withheld slider is its point exactly (round two's test above).
+}
+
 /// The published record of a moved ground is required wherever the record
 /// publishes ground evidence and the model enters a moved ground: its absence is a
 /// finding naming it, held or not (stated here apart from `need`, which the table
