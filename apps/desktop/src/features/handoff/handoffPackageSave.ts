@@ -23,7 +23,7 @@ import { isTauriRuntime } from "../../services/nativeMenu";
 import type { ModelStateSummary } from "../../services/modelStateService";
 import type { ModelDocumentSaveArgs, ModelFileDiagnostic } from "../model-file/modelDocumentSave";
 import { listedItems } from "../model-file/diagnosticList";
-import { cancelled, done, notDone, type ProjectOutcome } from "../workspace/projectOutcome";
+import { cancelled, done, notDone, unconfirmed, type ProjectOutcome } from "../workspace/projectOutcome";
 import { couldNot, failed, fromDiagnostics, notSafelyOnDisk } from "../workspace/outcomeWords";
 
 export const HANDOFF_PACKAGE_ROUTE_ID = "DOTH-HANDOFF-PACKAGE-008";
@@ -151,10 +151,12 @@ export function handoffSaveMessage(outcome: HandoffSaveOutcome, basisNote = ""):
   return done(message, uncertain ? notSafelyOnDisk("handoff", outcome.package_name, message) : null);
 }
 
-/** A refused handoff save (rule 3), in the project line's words and the band's. */
+/** A refused handoff save (rule 3), in the project line's words and the band's. An invalid receipt is written without
+ * its reply being confirmed (the wording piece's third defect, Agent 0): unconfirmed, its message the reason. */
 export function handoffSaveRefused(diagnostics: ReadonlyArray<ModelFileDiagnostic>, note = ""): ProjectOutcome {
   const message = `${handoffSaveRefusalMessage(diagnostics)}${note}`;
-  return notDone(message, fromDiagnostics("the handoff package", diagnostics, message));
+  const said = fromDiagnostics("the handoff package", diagnostics, message);
+  return diagnostics.some((item) => item.code === HANDOFF_SAVE_RECEIPT_INVALID) ? unconfirmed(message, said) : notDone(message, said);
 }
 
 export function handoffSaveFailureMessage(error: unknown): string {

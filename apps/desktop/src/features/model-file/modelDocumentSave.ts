@@ -43,7 +43,7 @@ import {
 } from "../redaction-controls/redactionExportControls";
 import { modelDocumentShapeDiagnostics, modelDocumentSlotValidation, type ModelFileDiagnostic } from "./modelDocumentShape";
 import { listedItems } from "./diagnosticList";
-import { cancelled, done, notDone, type ProjectOutcome } from "../workspace/projectOutcome";
+import { cancelled, done, notDone, unconfirmed, type ProjectOutcome } from "../workspace/projectOutcome";
 import { couldNot, failed, fromDiagnostics, notSafelyOnDisk } from "../workspace/outcomeWords";
 
 export const MODEL_DOCUMENT_SAVE_ROUTE_ID = "DOTH-MODEL-DOC-007";
@@ -541,10 +541,13 @@ export function modelDocumentSaveMessage(outcome: ModelDocumentSaveOutcome): Pro
   return done(message, uncertain ? notSafelyOnDisk("model-document", outcome.file_name, message) : null);
 }
 
-/** A refused model document save (rule 3), in the project line's words and the band's. */
+/** A refused model document save (rule 3), in the project line's words and the band's. An invalid receipt is not a
+ * refusal (the wording piece's third defect, Agent 0): the native save may have written the file and the service says
+ * not to rely on it, so it is written without its reply being confirmed: unconfirmed, its message the reason. */
 export function modelDocumentSaveRefused(diagnostics: ReadonlyArray<ModelFileDiagnostic>): ProjectOutcome {
   const message = modelDocumentSaveRefusalMessage(diagnostics);
-  return notDone(message, fromDiagnostics("the model document", diagnostics, message));
+  const said = fromDiagnostics("the model document", diagnostics, message);
+  return diagnostics.some((item) => item.code === MODEL_DOC_SAVE_RECEIPT_INVALID) ? unconfirmed(message, said) : notDone(message, said);
 }
 
 /** The status line for a failed save (an invoke error, a memory-pool refusal). */

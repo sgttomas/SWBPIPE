@@ -19,6 +19,8 @@ import type { LibraryOpenRoute } from "../../services/libraryImportService";
 import type { ModelHashEvidence, PreviewModel } from "../../types";
 import { controlRouteExport } from "../redaction-controls/redactionExportControls";
 import { useWorkspaceSession } from "../workspace/workspaceSession";
+import { projectStatusWords } from "../workspace/projectOutcome";
+import { fromDiagnostics } from "../workspace/outcomeWords";
 import {
   MODEL_DOCUMENT_SAVE_INTENT_LABEL,
   MODEL_DOCUMENT_SAVE_ROUTE_ID,
@@ -320,6 +322,18 @@ describe("Save Model Document…: the native adapter", () => {
     expect(modelDocumentSaveMessage({ ...saved, durability: "durable" })).toEqual({ kind: "done", message: "Saved model document a.json (2 bytes; model hash sha256:h)." });
     expect(modelDocumentSaveMessage({ outcome: "cancelled" }).kind).toBe("cancelled");
     expect(modelDocumentSaveMessage({ outcome: "refused", diagnostics: [{ code: "X", path: "", message: "m" }] }).kind).toBe("not-done");
+  });
+
+  // The wording piece's third defect (Agent 0): a file the native save wrote, whose receipt names another hash ("do not
+  // rely on" it), was said "Not saved". It is written without its reply being confirmed: "Save not confirmed", the
+  // service's message the first line, its code in the code element.
+  it("tells an invalid receipt as a save not confirmed, never as not saved", () => {
+    const diagnostic = { code: MODEL_DOC_SAVE_RECEIPT_INVALID, path: "", message: "The saved file's hash sha256:other is not the session's model hash sha256:h; do not rely on a.json." };
+    const outcome = modelDocumentSaveMessage({ outcome: "refused", diagnostics: [diagnostic] });
+    expect(outcome.kind).toBe("unconfirmed");
+    expect(projectStatusWords({ operation: "save_model_document_unconfirmed", outcome } as never)).toBe("Save not confirmed");
+    expect("said" in outcome && outcome.said).toEqual(fromDiagnostics("the model document", [diagnostic], outcome.message));
+    expect("said" in outcome && outcome.said?.code).toBe(MODEL_DOC_SAVE_RECEIPT_INVALID);
   });
 
   it("names uncertain durability", () => {

@@ -12,6 +12,8 @@ import { canonicalJsonString, computeModelHash, computeProjectEnvelopeHash } fro
 import type { ModelStateSummary, StateLabels } from "../../services/modelStateService";
 import type { LocalProjectEnvelope, ModelHashEvidence, PreviewModel } from "../../types";
 import { isMenuCommandId } from "../workspace/menuCommands";
+import { projectStatusWords } from "../workspace/projectOutcome";
+import { fromDiagnostics } from "../workspace/outcomeWords";
 import { MODEL_DOC_SAVE_INTENT_REQUIRED, prepareModelDocumentSave } from "../model-file/modelDocumentSave";
 import {
   HANDOFF_NEW_STATE_LABEL,
@@ -115,6 +117,17 @@ describe("Save Handoff…: adapters", () => {
     invokeMock.mockResolvedValueOnce(saved).mockResolvedValueOnce({ ...saved, basis_state_id: "state:other" });
     expect(await saveHandoffPackage(args)).toEqual(saved);
     expect(await saveHandoffPackage(args)).toMatchObject({ outcome: "refused", diagnostics: [{ code: HANDOFF_SAVE_RECEIPT_INVALID }] });
+  });
+
+  // The wording piece's third defect (Agent 0): a package the native save wrote, whose receipt does not name the
+  // session's model hash and basis state ("do not rely on it"), was said "Not saved". It is written without its reply
+  // being confirmed.
+  it("tells an invalid receipt as a save not confirmed, never as not saved", () => {
+    const diagnostic = { code: HANDOFF_SAVE_RECEIPT_INVALID, path: "", message: "The saved package p.swbhandoff does not name the session's model hash and basis state; do not rely on it." };
+    const outcome = handoffSaveMessage({ outcome: "refused", diagnostics: [diagnostic] });
+    expect(outcome.kind).toBe("unconfirmed");
+    expect(projectStatusWords({ operation: "save_handoff_unconfirmed", outcome } as never)).toBe("Save not confirmed");
+    expect("said" in outcome && outcome.said).toEqual(fromDiagnostics("the handoff package", [diagnostic], outcome.message));
   });
 
   it("states every outcome on one status line", () => {

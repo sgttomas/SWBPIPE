@@ -5230,7 +5230,7 @@ export function useWorkspaceSession() {
       const outcome = await saveModelDocumentFile(prepared.args);
       const said = modelDocumentSaveMessage(outcome);
       publish(status, outcome.outcome === "saved" ? "save_model_document"
-        : outcome.outcome === "cancelled" ? "save_model_document_cancelled" : "save_model_document_refused", said);
+        : outcome.outcome === "cancelled" ? "save_model_document_cancelled" : said.kind === "unconfirmed" ? "save_model_document_unconfirmed" : "save_model_document_refused", said);
     } catch (error) {
       publish(status, "save_model_document_failed", modelDocumentSaveFailed(error));
     } finally {
@@ -5376,8 +5376,9 @@ export function useWorkspaceSession() {
         void history.refreshStates(saveModel.project.id);
       }
       const outcome = await saveHandoffPackage({ ...prepared.args, basisStateId: stateId, packageLabel: choice.packageLabel });
+      const said = handoffSaveMessage(outcome, basisNote);
       publish(status, outcome.outcome === "saved" ? "save_handoff"
-        : outcome.outcome === "cancelled" ? "save_handoff_cancelled" : "save_handoff_refused", handoffSaveMessage(outcome, basisNote));
+        : outcome.outcome === "cancelled" ? "save_handoff_cancelled" : said.kind === "unconfirmed" ? "save_handoff_unconfirmed" : "save_handoff_refused", said);
     } catch (error) {
       publish(status, "save_handoff_failed", handoffSaveFailed(error, basisNote ? ` ${basisNote}` : ""));
     } finally {
