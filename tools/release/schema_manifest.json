@@ -100,7 +100,7 @@
     },
     {
       "path": "schemas/stress_neutral_export.v0.3.schema.json",
-      "sha256": "93e31c7981a4a29bb6b28f5d9c1d872374caa11906c65386b7d4ced0d113ffa6"
+      "sha256": "a63a04d4348b87ae4a6decfa893bbede4a45544b61758911dc2c48386d5d0865"
     },
     {
       "path": "schemas/target_mapping.schema.json",

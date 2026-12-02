@@ -6043,7 +6043,7 @@
         }
       },
       "core/product_physics/src/silent_drop_unit_tests.rs": {
-        "sha256": "9b641a77a548e20b14c5a354d4674b09d5172eab5386a3cd6d302c99c9582d6d",
+        "sha256": "7397683f7c11787b3528cd99b26068a4aae0477849d2cc7ff0d3eb40ce813326",
         "source_trees": [
           "core/analysis/hanger_sizing/Cargo.toml",
           "core/loads/self_weight_wasm/Cargo.toml",
