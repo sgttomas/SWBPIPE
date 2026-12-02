@@ -26,7 +26,12 @@
   // nothing to show why. The budget stays wall-clock: a starved page is reported, not hidden.
   // A wait that gives up prints its polls, its largest gap, the page's visibility and, when the
   // caller says how to read it (`stated`), the state of what it waited on; its error is unchanged.
+  // Every wait of this launch whose largest gap exceeded 5 s, however it ended, is kept
+  // (`starvedWaits`) and named in one line at the end of the launch (`reportStarvedWaits`): a
+  // fact about the page, not a verdict and not a check.
   let lastWait = { label: null, polls: 0, largest_gap_ms: 0 };
+  const STARVED_GAP_MS = 5000;
+  const starvedWaits = [];
   const pollsText = (wait) => `${wait.polls} polls, largest gap between two ${wait.largest_gap_ms} ms`;
   const visibility = () => document.visibilityState ?? "unknown";
   async function waitFor(label, probe, timeoutMs = 120000, stated = null) {
@@ -34,21 +39,30 @@
     const wait = { label, polls: 0, largest_gap_ms: 0 };
     lastWait = wait;
     let previous = null;
-    for (;;) {
-      const at = Date.now();
-      if (previous !== null) wait.largest_gap_ms = Math.max(wait.largest_gap_ms, at - previous);
-      previous = at;
-      wait.polls += 1;
-      const value = probe();
-      if (value) return value;
-      if (Date.now() - started > timeoutMs) {
-        let state = "";
-        if (stated) { try { state = `; stated: ${stated()}`; } catch (error) { state = `; stated: unreadable (${error?.message ?? error})`; } }
-        void log(`wait gave up: ${label}: after ${timeoutMs} ms; ${pollsText(wait)}; visibility ${visibility()}${state}`);
-        throw new Error(`timed out after ${timeoutMs} ms waiting for ${label}`);
+    try {
+      for (;;) {
+        const at = Date.now();
+        if (previous !== null) wait.largest_gap_ms = Math.max(wait.largest_gap_ms, at - previous);
+        previous = at;
+        wait.polls += 1;
+        const value = probe();
+        if (value) return value;
+        if (Date.now() - started > timeoutMs) {
+          let state = "";
+          if (stated) { try { state = `; stated: ${stated()}`; } catch (error) { state = `; stated: unreadable (${error?.message ?? error})`; } }
+          void log(`wait gave up: ${label}: after ${timeoutMs} ms; ${pollsText(wait)}; visibility ${visibility()}${state}`);
+          throw new Error(`timed out after ${timeoutMs} ms waiting for ${label}`);
+        }
+        await sleep(100);
       }
-      await sleep(100);
+    } finally {
+      if (wait.largest_gap_ms > STARVED_GAP_MS) starvedWaits.push({ label, largest_gap_ms: wait.largest_gap_ms });
     }
+  }
+  // One line naming each wait whose largest gap exceeded 5 s, with the gap; nothing when none did.
+  async function reportStarvedWaits() {
+    if (starvedWaits.length === 0) return;
+    await log(`waits with a gap above 5 s: ${starvedWaits.map((wait) => `${wait.label} ${wait.largest_gap_ms} ms`).join("; ")}`);
   }
   const menu = (commandId) => call("native_smoke_menu", { commandId });
   function click(id) {
@@ -654,11 +668,18 @@
     const asked = performance.now();
     const timed = (what) => { void log(`${label} export timing: ${what} at ${Math.round(performance.now() - asked)} ms after the Exports page was asked for`); };
     await showSection("exports");
-    const available = await waitFor("result export panel", () => byTestId("result-export-link") ? "available" : byTestId("result-export-empty") ? "empty" : null, 30000);
-    // One line, whatever the wait's end (link, a stated end, a give-up), with each wait's polls and
-    // largest gap and the page's visibility, so that runs with and without a starved page compare.
-    const panelWait = lastWait;
-    const polls = (linkWait) => { void log(`${label} export polls: the panel's wait ${pollsText(panelWait)}; the link's wait ${linkWait ? pollsText(linkWait) : "not needed"}; visibility ${visibility()}`); };
+    // One line, whatever the waits' end (the link, a stated end, a give-up of either wait), with each
+    // wait's polls and largest gap and the page's visibility, so that runs with and without a starved
+    // page compare.
+    let panelWait = null;
+    const polls = (linkWait, linkReached = true) => { void log(`${label} export polls: the panel's wait ${pollsText(panelWait)}; the link's wait ${linkWait ? pollsText(linkWait) : linkReached ? "not needed" : "not reached"}; visibility ${visibility()}`); };
+    let available;
+    try {
+      available = await waitFor("result export panel", () => byTestId("result-export-link") ? "available" : byTestId("result-export-empty") ? "empty" : null, 30000);
+    } finally {
+      panelWait = lastWait;
+      if (available === undefined) polls(null, false);
+    }
     timed(available === "empty" ? "panel first seen as the empty line" : "panel first seen as the link");
     let linkWait = null;
     if (available === "empty") {
@@ -1197,7 +1218,7 @@
   // Under the driver's node test only: hand over the helpers instead of running.
   const testHooks = globalThis.__SWBPIPE_NATIVE_SMOKE_DRIVER_TEST__;
   if (testHooks) {
-    Object.assign(testHooks, { waitFor, waitForSolve, solveDone, solveJobDiagnostics, composeSolveDiagnostics, awaitBlankProject, showSection, showOperations, closeSection, ensureInspector, openC2Gate, runRuleChecks, openProjectById, handoffRoundTrip, printShownReport, exportResult });
+    Object.assign(testHooks, { waitFor, waitForSolve, solveDone, solveJobDiagnostics, composeSolveDiagnostics, awaitBlankProject, showSection, showOperations, closeSection, ensureInspector, openC2Gate, runRuleChecks, openProjectById, handoffRoundTrip, printShownReport, exportResult, reportStarvedWaits });
     return;
   }
 
@@ -1219,6 +1240,8 @@
       if (error?.solve_job) report.solve_job_diagnostics = error.solve_job;
       await log(`FAILED: ${report.error}`);
     }
+    // Whatever the launch's end: a give-up that ended the phase was caught above.
+    await reportStarvedWaits();
     await call("native_smoke_finish", { report });
   })();
 })();

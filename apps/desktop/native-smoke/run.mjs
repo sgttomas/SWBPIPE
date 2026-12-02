@@ -140,7 +140,7 @@ import { checkEngine, engineStampContext } from "../scripts/engineSourceStamp.mj
 import {
   PARENT_ALLOWLIST, awaitNoProcesses, awaitNoProcessesSync, buildLaunchEnv, censusOf, chooserLayout, closeRun, createThrowawayHome, keepOutOfHome, keptRelativePaths,
   readRunMarker, refusedLaunchEnv, refusedPlanPaths, runMarkerRefusal, statWatched, tripwireChanges, watchedLibraryPaths, writeRunMarker,
-  refusedSmokeWindows, smokeWindows, SMOKE_APP_ARGUMENTS
+  refusedSmokeWindows, smokeWindows
 } from "./launch-env.mjs";
 import { newNonce } from "./launch-outcome.mjs";
 import { judgedPhase, phaseContinuation } from "./judged-launch.mjs";
@@ -461,8 +461,8 @@ function launch(phase, extra = {}) {
   // handler stops and reaps it before the lock is released.
   // The control runs the same app under a shell that kills itself with SIGKILL after the app has returned.
   const [command, commandArgs] = CONTROL_KILLED_AFTER_REPORT
-    ? ["/bin/sh", ["-c", '/usr/bin/caffeinate -di "$@"; kill -KILL $$', "native-smoke-control", binary, ...SMOKE_APP_ARGUMENTS]]
-    : ["/usr/bin/caffeinate", ["-di", binary, ...SMOKE_APP_ARGUMENTS]];
+    ? ["/bin/sh", ["-c", '/usr/bin/caffeinate -di "$1"; kill -KILL $$', "native-smoke-control", binary]]
+    : ["/usr/bin/caffeinate", ["-di", binary]];
   // The marks directly before the start, the start, the census and the one rule (`judged-launch.mjs`). A mark
   // present, or an unresolved census, saves the summary and stops the run: no further phase starts.
   return judgedPhase({

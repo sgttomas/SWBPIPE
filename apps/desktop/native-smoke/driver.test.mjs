@@ -755,3 +755,38 @@ test("the export step prints its waits' polls and largest gaps whatever their en
   assert.ok(gaveUp.logs.some((line) => /^wait gave up: result export packet: after 30000 ms; \d+ polls, largest gap between two \d+ ms; visibility unknown; stated: assembling$/.test(line)), gaveUp.logs.join("\n"));
   assert.deepEqual(gaveUp.logs.filter((line) => line.startsWith("demo export polls: ")).map((line) => POLLS("demo", "\\d+ polls, largest gap between two \\d+ ms").test(line)), [true]);
 });
+
+// At the end of a launch, one line names each wait whose largest gap exceeded 5 s, with the gap,
+// however the wait ended; nothing when none did. A fact about the page, not a check.
+test("every wait whose largest gap exceeded 5 s, however it ended, is named in one line at the end of the launch", async () => {
+  // The clock's readings, in the order waitFor takes them: its start, then each poll's own reading
+  // and, after an empty probe, the budget's. A gap is the time between two polls' own readings.
+  const readings = [
+    0, 0, 0, 45647, // "result export panel": seen at its second poll, 45,647 ms after its first
+    50000, 50000, 50000, 101038, 101038, // "export saved": gives up at its second poll, 51,038 ms after its first
+    110000, 110000, 110000, 115000 // "section exports": seen after exactly 5,000 ms, which is not above 5 s
+  ];
+  const clock = { now: () => readings.shift() ?? 200000 };
+  const { hooks, logs } = load({ clock });
+  const secondPoll = () => { let polls = 0; return () => (++polls >= 2 ? "seen" : null); };
+  assert.equal(await hooks.waitFor("result export panel", secondPoll(), 30000), "seen");
+  await assert.rejects(hooks.waitFor("export saved", () => null, 30000), { message: "timed out after 30000 ms waiting for export saved" });
+  assert.equal(await hooks.waitFor("section exports", secondPoll(), 30000), "seen");
+  await hooks.reportStarvedWaits();
+  assert.deepEqual(logs.filter((line) => line.startsWith("waits with a gap above 5 s:")), ["waits with a gap above 5 s: result export panel 45647 ms; export saved 51038 ms"]);
+});
+
+test("a launch whose waits all polled within 5 s prints no line of starved waits", async () => {
+  const { hooks, logs } = load();
+  assert.equal(await hooks.waitFor("x", () => "seen", 5000), "seen");
+  await assert.rejects(hooks.waitFor("never", () => null, 150));
+  await hooks.reportStarvedWaits();
+  assert.deepEqual(logs.filter((line) => line.startsWith("waits with a gap above 5 s:")), []);
+});
+
+test("the export step prints its polls line also when the wait for the panel gives up, the link's wait not reached", async () => {
+  let now = 0;
+  const { hooks, logs } = exportWindow({ linkAt: -1, clock: { now: () => (now += 5000) } });
+  await assert.rejects(hooks.exportResult("demo"), { message: "timed out after 30000 ms waiting for result export panel" });
+  assert.deepEqual(logs.filter((line) => line.startsWith("demo export polls: ")).map((line) => /^demo export polls: the panel's wait \d+ polls, largest gap between two \d+ ms; the link's wait not reached; visibility unknown$/.test(line)), [true]);
+});

@@ -130,18 +130,6 @@ export function smokeWindows(windows) {
   return windows.map((window) => ({ ...window, backgroundThrottling: "disabled", incognito: true }));
 }
 
-// The smoke application's own arguments, after its executable in the launch command (run.mjs, both
-// the direct launch and the control wrapper). `-NSAppSleepDisabled YES` turns App Nap off for this
-// one process. The smoke's window is never shown, and on 1 December 2026 the hidden app, under a
-// heavily loaded host, was not scheduled at all for over a minute (the system log: running, active,
-// not visible; no suspension): its page ran no task and the export's wait gave up at 95 s with
-// nothing assembling. AppKit reads `-Key Value` pairs from the process's arguments into the argument
-// domain, the volatile first domain of its user defaults, so nothing is written to any defaults file;
-// the app's own argument handling (src-tauri/src/main.rs) reads only its named flags and leaves these
-// to AppKit. A product build and its launches are unchanged. Whether App Nap honours the key read
-// this way for a binary started bare, not through Launch Services, is shown only by a launch.
-export const SMOKE_APP_ARGUMENTS = Object.freeze(["-NSAppSleepDisabled", "YES"]);
-
 // The reasons a window configuration may not be launched: none, or a window whose web view would persist.
 export function refusedSmokeWindows(windows) {
   if (!Array.isArray(windows) || windows.length === 0) return ["WEBVIEW-STORE-REFUSED: the smoke build declares no window, so its web view's store is not established"];
