@@ -256,12 +256,19 @@ describe("the band (DEL-07-11 REQ-011)", () => {
       await waitFor(() => expect(band()).not.toBeNull());
       await act(async () => { vi.advanceTimersByTime(10 * 60_000); });
       expectShown(band());
-      const held = deferred<{ envelope: LocalProjectEnvelope; native: null } | null>();
-      vi.spyOn(projectService, "openStoredProject").mockReturnValue(held.promise as never);
-      act(() => { void h.session.project.handleOpenProject(OTHER.project.id, OTHER.project.name); });
-      await waitFor(() => expect(progressStatus()).not.toBeNull());
-      expect(band()).toBeNull();
-      await act(async () => { held.resolve(null); await held.promise; });
+      // The next Save Local Project, held at the store: it has published nothing yet, and the band is closed by its start.
+      const gate = deferred<void>();
+      g.overlayHost(async (command, _args, next) => {
+        if (command !== "save_local_project") return next();
+        await gate.promise;
+        throw REFUSAL;
+      });
+      g.menu("file.save-local");
+      await waitFor(() => expect(band()).toBeNull());
+      expect(expectShown(status())).toHaveTextContent(/^Not saved$/);
+      // Its own outcome opens the band again.
+      await act(async () => { gate.resolve(); await gate.promise; });
+      await waitFor(() => expect(band()).not.toBeNull());
     } finally {
       vi.useRealTimers();
     }
