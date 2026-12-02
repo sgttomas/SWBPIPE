@@ -111,12 +111,13 @@ export function standingNotice(status: ProjectStatus, generation: number, runWit
 export function statementClosed(prev: ProjectStatus, seq: number): ProjectStatus {
   return prev.statement?.seq === seq ? { ...prev, statement: null, held: null } : prev;
 }
-/** The notice region's Close, by the last part it showed (`seq`): it closes every part up to that one together; a part
- * joined after the region was shown is not closed by it. */
+/** The notice region's Close, by the last part it showed (`seq`): it closes every part at or below that one together,
+ * whether or not that part is still there (a begin may have removed it before the Close ran: repair 6); a part joined
+ * after the region was shown is not closed by it. */
 export function noticeClosed(prev: ProjectStatus, seq: number): ProjectStatus {
   const parts = noticeParts(prev.notice);
-  if (!parts.some((part) => part.seq === seq)) return prev;
-  return { ...prev, notice: regionOf(parts.filter((part) => part.seq > seq)) };
+  const kept = parts.filter((part) => part.seq > seq);
+  return kept.length === parts.length ? prev : { ...prev, notice: regionOf(kept) };
 }
 
 /** DEL-07-11 REQ-011 (Agent 0, repair 5): "A notice that tells of a write (the four you do not filter by session) is not

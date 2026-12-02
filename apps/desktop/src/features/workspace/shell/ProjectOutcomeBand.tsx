@@ -12,8 +12,9 @@ import { noticeParts } from "../projectStatus";
  * - beneath it, one notice region (a stored run withheld at an open, a saved file whose
  *   durability is uncertain, a copy not taken up, the reference inspection's retention, a late
  *   backup outcome, a superseded export), without them. A notice that tells of a write is not
- *   replaced by a later one: the later one is shown beneath it in the same region, and its Close
- *   closes what is shown (repair 5).
+ *   replaced by a later one: the later one is shown beneath it in the same region, which scrolls
+ *   when its parts exceed its height (reachable by keyboard and pointer; its Close stays in view),
+ *   and its Close closes what is shown (repairs 5 and 6).
  * Each closes by its own Close. The next project command's start clears the statement and leaves a
  * notice that is still true; never on a timer. What arrives while a prompt holds the window is held
  * and shown when the prompt closes; the prompt's Cancel does not remove it. Details shows a
@@ -106,6 +107,8 @@ export function ProjectOutcomeBand({ promptOpen }: { promptOpen: boolean }) {
           aria-label="Notice about the project"
           data-testid="project-notice-band"
           ref={noticeRef}
+          // Repair 6: the region has a bound and scrolls within it (styles.css); a keyboard reaches it to scroll.
+          tabIndex={0}
         >
           <p className="shell-outcome-band-text" role="status">
             <span data-testid="project-notice-band-message">

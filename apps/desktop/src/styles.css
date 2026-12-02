@@ -4297,6 +4297,16 @@ body { min-width: 760px; min-height: 540px; }
 .app-shell .shell-outcome-band-text { flex: 1 1 32ch; min-width: 0; margin: 0; overflow-wrap: anywhere; white-space: normal; }
 /* DEL-07-11 REQ-011 (repair 5): a notice joined beneath a notice of a write, in the same region, on its own line. */
 .app-shell .shell-outcome-band-part { display: block; }
+/* Repair 6: the notice region's bound. Six lines of body text and the band's own padding and border (117px): three parts
+   of up to two lines each show without scrolling at 1280 wide; beyond that the region scrolls within it, its Close held
+   in view at the top. The band's foot, which the overlays below the toolbar measure, is then at most the toolbar's foot
+   plus the statement plus this bound. */
+.app-shell .shell-outcome-band[data-testid="project-notice-band"] {
+  max-height: calc(6 * var(--type-lineHeight-body) + 2 * var(--space-2) + 1px);
+  overflow-y: auto;
+}
+.app-shell .shell-outcome-band[data-testid="project-notice-band"] > .shell-outcome-band-close { position: sticky; top: 0; }
+.app-shell .shell-outcome-band[data-testid="project-notice-band"]:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: -2px; }
 .app-shell .shell-outcome-band-lead { margin-inline-end: var(--space-2); color: var(--ui-error-text); font-weight: var(--type-weight-semibold); }
 .app-shell .shell-outcome-band-details { flex: 0 1 auto; min-width: 0; max-width: 100%; }
 .app-shell .shell-outcome-band-details > summary { cursor: pointer; }

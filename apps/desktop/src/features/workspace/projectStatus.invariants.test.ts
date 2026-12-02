@@ -73,6 +73,8 @@ export type Event =
   | { e: "close-statement" }
   | { e: "close-notice"; shown?: number }
   | { e: "backups"; writes: [number, number] }
+  | { e: "render" }
+  | { e: "close-rendered" }
   | { e: "notice"; source: NoticeSource }
   | { e: "prompt-cancel" }
   | { e: "prompt-confirm" }
@@ -85,7 +87,9 @@ type Expected = {
   status: { operation: ProjectOperation; kind: string; message: string; write: number | null } | null;
   statement: { message: string; by: number; held: boolean } | null;
   /** The notice region's parts, in order of arrival (Agent 0's rule, repair 5). */
-  notices: Array<{ message: string; source: NoticeSource; session: number }>;
+  notices: Array<{ message: string; source: NoticeSource; session: number; arrival?: number }>;
+  /** The last part the band rendered (its arrival), for a Close pressed on what was shown (repair 6); null before any. */
+  rendered: number | null;
   prompt: number | null;
   writes: number;
   /** Each write's backup line displaced before it returned: by a later write, or by a settings change. */
@@ -115,16 +119,20 @@ export function check(events: readonly Event[], module: {
   standingNotice?: typeof standingNotice;
 } = { begun, publishedBy, statementClosed, noticeClosed, noticeSaid, backupTold, statementHeld, settledLate, standingNotice }): string | null {
   let status: ProjectStatus = INITIAL_PROJECT_STATUS;
-  const expected: Expected = { commands: [], status: null, statement: null, notices: [], prompt: null, writes: 0, displaced: new Set() };
+  const expected: Expected = { commands: [], status: null, statement: null, notices: [], rendered: null, prompt: null, writes: 0, displaced: new Set() };
   let seq = 0;
   // The project session (the session's generation); an adopting command opens the next, carrying its ownership.
   let session = 0;
   // The notices about a write, by Agent 0's ruling (reader E 4); the others are of a fact of their session.
   const aboutAWrite = (source: NoticeSource) => source === "durability" || source === "not-taken-up" || source === "late-backup" || source === "superseded-export";
   // Agent 0's rule: a later notice joins beneath an unclosed notice of a write; otherwise it replaces the region.
+  let arrivals = 0;
   const say = (part: { message: string; source: NoticeSource; session: number }) => {
-    expected.notices = expected.notices.some((held) => aboutAWrite(held.source)) ? [...expected.notices, part] : [part];
+    const arrived = { ...part, arrival: ++arrivals };
+    expected.notices = expected.notices.some((held) => aboutAWrite(held.source)) ? [...expected.notices, arrived] : [arrived];
   };
+  // The module's number of the last part rendered, to press a Close on it later (read only to press it).
+  let renderedSeq: number | null = null;
   // The status module's request of each command (1-based, as the session's), by its place in `expected.commands`.
   const requestOf = (index: number) => index + 1;
   const latest = () => expected.commands.length - 1;
@@ -266,6 +274,20 @@ export function check(events: readonly Event[], module: {
         if (event.told) tellBackup(event.write);
         else if (event.write >= 1 && event.write <= expected.writes) seq += 1;
         break;
+      case "render": {
+        // The band renders the region as it stands now; a Close pressed later acts on what this render showed.
+        const parts = noticeParts(status.notice);
+        renderedSeq = parts.length > 0 ? parts[parts.length - 1].seq : null;
+        expected.rendered = expected.notices.length > 0 ? expected.notices[expected.notices.length - 1].arrival ?? null : null;
+        break;
+      }
+      case "close-rendered":
+        // Repair 6: a Close pressed on what was last rendered closes every part at or below the last one rendered, whether
+        // or not that part is still there (a begin may have removed it since); a part that arrived later stays.
+        if (renderedSeq === null || expected.rendered === null) break;
+        status = module.noticeClosed(status, renderedSeq);
+        expected.notices = expected.notices.filter((part) => (part.arrival ?? 0) > expected.rendered!);
+        break;
       case "backups":
         // Two backups told in one step, before any render (repair 5: both tells waited on one operation's release). The
         // rules are checked only after both.
@@ -309,6 +331,8 @@ export function sequence(random: ReturnType<typeof generator>): Event[] {
     else if (roll < 0.36) events.push({ e: "settle", by: random.next() < 0.75 ? 0 : 1 + random.int(2) });
     else if (roll < 0.39) events.push({ e: "advance" });
     else if (roll < 0.42) events.push({ e: "backups", writes: [1 + random.int(Math.max(1, writes)), 1 + random.int(Math.max(1, writes))] });
+    else if (roll < 0.45) events.push({ e: "render" });
+    else if (roll < 0.47) events.push({ e: "close-rendered" });
     else if (roll < 0.55) {
       const kind = random.pick(kinds);
       const write = kind === "done" && random.next() < 0.6;
@@ -444,6 +468,14 @@ export const NAMED: Record<string, Event[]> = {
     { e: "backup", write: 1, told: true }, { e: "publish", by: 0, kind: "done-notice" }, { e: "begin" }
   ],
   // A part joined after the region was shown survives a Close pressed on what was shown; the next Close closes it.
+  // Repair 6 (the Astra reader's recorded sequence): a backup's refusal, then a save's durability beneath it; rendered; a
+  // begin removes the durability part (the last rendered) before the Close runs; an older command's export joins; the
+  // Close pressed on what was rendered closes the backup's refusal, and the later export stays.
+  "repair 6: a Close after a begin removed the last part shown still closes what was shown": [
+    { e: "begin" }, { e: "publish", by: 0, kind: "done", write: true }, { e: "begin" }, { e: "publish", by: 0, kind: "not-done" },
+    { e: "backup", write: 1, told: true }, { e: "publish", by: 0, kind: "done-notice" }, { e: "render" }, { e: "begin" },
+    { e: "publish", by: 1, kind: "done", elsewhere: true }, { e: "close-rendered" }
+  ],
   "repair 5: a part joined after a render survives a Close of what was shown": [
     { e: "begin" }, { e: "publish", by: 0, kind: "done", write: true }, { e: "begin" }, { e: "backup", write: 1, told: true },
     { e: "notice", source: "retention" }, { e: "close-notice", shown: 1 }, { e: "close-notice" }

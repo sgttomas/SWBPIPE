@@ -5,6 +5,8 @@
 // their own Closes; focus; the prompt's hold; and the status words of every command and kind. The mounted shell's cases
 // are `projectOutcome.shell.test.tsx`, `projectOwnership.shell.test.tsx` and `withheldRunCaption.session.test.tsx`.
 import { act, fireEvent, render, screen } from "@testing-library/react";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { useState } from "react";
 import { describe, expect, it } from "vitest";
 import { WorkspaceSessionProvider } from "../WorkspaceSessionContext";
@@ -165,7 +167,8 @@ describe("the band and focus (DEL-07-11 REQ-011)", () => {
     // taken out of it). Details' summary is its details element's first child, which is what makes it focusable.
     const sequential = [...document.querySelectorAll<HTMLElement>("button, summary, [tabindex]")]
       .filter((element) => element.getAttribute("tabindex") !== "-1" && !element.closest("[hidden], [inert]"));
-    expect(sequential.map((element) => element.dataset.testid ?? element.textContent)).toEqual(["before", "other", "Details", "project-notice-band-close"]);
+    // Repair 6: the notice region itself is a keyboard stop (it scrolls when its parts exceed its bound), before its Details.
+    expect(sequential.map((element) => element.dataset.testid ?? element.textContent)).toEqual(["before", "other", "project-notice-band", "Details", "project-notice-band-close"]);
     const summary = band.querySelector("summary")!;
     expect(summary.parentElement!.tagName).toBe("DETAILS");
     expect(summary.parentElement!.firstElementChild).toBe(summary);
@@ -241,5 +244,73 @@ describe("the status's words (Agent 0), by the command the person chose", () => 
     expect(statementOf("save", notDone("Saved."), null, 1)?.lead).toBe("Not saved");
     expect(statementOf("save_failed", done("Not saved: invented."), null, 1)).toBeNull();
     expect(statementOf("open", done("Opened.", true), null, 1)).toBeNull();
+  });
+});
+
+// Repair 6 (Agent 0, decision (A): "repair 5 itself introduced both things: a region with no bound inside a shell that
+// clips, and a Close that can do nothing"): the notice region's bound, and its Close.
+describe("the notice region's bound and its Close (repair 6)", () => {
+  const parts = () => screen.queryAllByTestId("project-notice-band-part").map((part) => part.textContent);
+  const close = () => screen.getByTestId("project-notice-band-close");
+
+  it("the reader's sequence: a begin removes the last part shown before the Close runs; the Close still closes what was shown", () => {
+    const { Harness, state } = harness();
+    render(<Harness />);
+    act(() => {
+      state().publishProjectNotice("The backup of \"Invented\" was not written: BACKUP-FOLDER-UNAVAILABLE: invented. The project itself was saved.", null, "late-backup");
+      state().publishProjectNotice("Saved; the folder's update may not be durable yet.", null, "durability");
+    });
+    expect(parts()).toHaveLength(2);
+    // Before the next render: a begin removes the durability part (the last shown), a later export's notice joins, and the
+    // person's press, on the two parts shown, runs.
+    act(() => {
+      state().beginProjectCommand();
+      state().publishProjectNotice("The export of \"Invented\", closed before its result came back, finished.", null, "superseded-export");
+      fireEvent.click(close());
+    });
+    expect(notice()?.textContent).toContain("The export of \"Invented\"");
+    expect(notice()?.textContent).not.toContain("The backup of \"Invented\"");
+    expect(parts()).toEqual([]);
+  });
+
+  it("many parts: one Close closes every part shown", () => {
+    const { Harness, state } = harness();
+    render(<Harness />);
+    act(() => { for (let n = 1; n <= 12; n += 1) state().publishProjectNotice(`The backup of "Invented ${n}" was not written: invented. The project itself was saved.`, null, "late-backup"); });
+    expect(parts()).toHaveLength(12);
+    act(() => { fireEvent.click(close()); });
+    expect(notice()).toBeNull();
+  });
+
+  it.each([1, 2, 3])("%i part(s) read and close as before; the region is a keyboard stop with its name unchanged", (count) => {
+    const { Harness, state } = harness();
+    render(<Harness />);
+    const said = Array.from({ length: count }, (_, n) => `The backup of "Invented ${n + 1}" was not written: invented. The project itself was saved.`);
+    act(() => { for (const sentence of said) state().publishProjectNotice(sentence, null, "late-backup"); });
+    const region = notice()!;
+    expect(region).toHaveAttribute("aria-label", "Notice about the project");
+    expect(region).toHaveAttribute("tabindex", "0");
+    expect(screen.getByTestId("project-notice-band-message").textContent).toBe(said.join(""));
+    expect(parts()).toEqual(count === 1 ? [] : said);
+    expect(close()).toHaveAttribute("aria-label", "Close notice");
+    act(() => { fireEvent.click(close()); });
+    expect(notice()).toBeNull();
+  });
+
+  it("the region's bound: six lines of body text and its padding, scrolling within it, its Close held in view", () => {
+    const sheet = document.createElement("style");
+    sheet.textContent = readFileSync(resolve(process.cwd(), "src/styles.css"), "utf8");
+    document.head.appendChild(sheet);
+    try {
+      const { Harness, state } = harness();
+      render(<div className="app-shell"><Harness /></div>);
+      act(() => { state().publishProjectNotice("The backup of \"Invented\" was not written: invented. The project itself was saved.", null, "late-backup"); });
+      const style = getComputedStyle(notice()!);
+      expect(style.overflowY).toBe("auto");
+      expect(style.maxHeight.replace(/\s+/g, "")).toBe("calc(6*var(--type-lineHeight-body)+2*var(--space-2)+1px)");
+      expect(getComputedStyle(close()).position).toBe("sticky");
+    } finally {
+      sheet.remove();
+    }
   });
 });
