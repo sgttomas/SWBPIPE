@@ -904,3 +904,18 @@ test("the production entry, a phase ended by a probe that throws: the export's p
   for (const line of [polls, starved]) assert.ok(beforeFinish(recorded, line), `${line} before finish: ${JSON.stringify(recorded)}`);
   assert.equal(recorded.at(-1), "finish called");
 });
+
+// The time named is the end of the largest gap, not of the wait: a wait whose largest gap comes
+// first and a smaller one follows, its largest gap ending just after midnight UTC.
+test("a starved wait is named with the time its largest gap ended, not the time of its last poll, across midnight UTC", async () => {
+  const at = Date.UTC(2026, 11, 1, 23, 59, 50);
+  // Its start, then polls at 23:59:50Z, 00:00:30Z (a 40 s gap) and 00:00:31Z (1 s), each empty
+  // poll followed by the budget's reading.
+  const readings = [at, at, at, at + 40000, at + 40000, at + 41000];
+  const { hooks, logs } = load({ clock: { now: () => readings.shift() ?? at + 50000 } });
+  let polls = 0;
+  assert.equal(await hooks.waitFor("result export packet", () => (++polls >= 3 ? "link" : null), 120000), "link");
+  assert.equal(polls, 3);
+  await hooks.reportStarvedWaits();
+  assert.deepEqual(logs, ["waits with a gap above 5 s: result export packet 40000 ms, ended 00:00:30Z"]);
+});
