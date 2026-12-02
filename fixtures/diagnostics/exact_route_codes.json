@@ -13730,8 +13730,8 @@
    "messages": [
     "if formed.held{law::message_held(formed.case_id,first,findings.len()-1)}else{law::message(formed.case_id,first,findings.len()-1)}"
    ],
-   "classification": null,
-   "reason": null,
+   "classification": "numerical_standing",
+   "reason": "The solve ran and a published nonlinear support breaks its own law or the forces published at a node do not balance its reaction total (core/reporting/result_export/src/support_law.rs, DEL-04-04's state law), so the case's rows cannot be relied on and nothing of the document is published; no model is known to produce it (DEL-04-07 REQ-014, LIM-048).",
    "unsure": false,
    "candidates": null,
    "named_by": null,
