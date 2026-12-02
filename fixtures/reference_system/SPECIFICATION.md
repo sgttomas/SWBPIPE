@@ -643,8 +643,8 @@ combinations, RS-FR1 and RS-G1 with RS-FR1V one-way, and the sizing request.
 | Expansion joint with tie rods, pressurized | in tranche 1 | — | solved |
 | Pressure (five regions, shared terminals `transfers_to_wall`) | in tranche 1 | — | solved |
 | Anchors, guides, vertical supports | in tranche 1 | — | solved |
-| Variable springs RS-VS1 and RS-VS2 as user-stiffness springs | in tranche 1 | `support:RS-VS1`, `support:RS-VS2` | solved as linear springs from zero load |
-| The variable springs' cold load (preload) | pending: the preload law of DEL-04-11 REQ-014 (draft pull request 464) | — | absent: each entered load warns `SPRING_HANGER_LOAD_NOT_APPLIED_AS_PRELOAD` |
+| Variable springs RS-VS1 and RS-VS2 as user-stiffness springs | in tranche 1 | `support:RS-VS1`, `support:RS-VS2` | solved as springs of their entered rate |
+| The variable springs' cold load (preload) | in tranche 1: the solve applies each entered cold load (DEL-04-11 REQ-014) | — | solved; each spring's cold load applied and published in every case that does not hold it |
 | Tee RS-T1 with user SIFs | in tranche 1 | `component:RS-T1` | solved, with KR-05's rows present |
 | Eccentric reducer RS-R1 in region RG-R | in tranche 1 | `component:RS-R1` | solved; RS-P150 is its body, in its own region RG-R |
 | Constant-effort support RS-CE1 | in tranche 1 | `support:RS-CE1` | solved; its 9.3 kN applied and published in every case that does not hold it |
