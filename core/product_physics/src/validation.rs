@@ -229,8 +229,17 @@ fn validate_required_collections(model: &PreviewModel, diagnostics: &mut Vec<Dia
         return;
     }
     let model_loads_every_case = model_loads_every_case(model);
+    // A variable spring hanger that applies its cold load (DEL-04-11 REQ-014)
+    // loads every case that does not hold it, so a case whose only load is
+    // that cold load is solved on both routes. A case that holds it is a
+    // hydrostatic test case: refused on the pressure-free route
+    // (`LOAD_CASE_TEST_CONDITION_PRESSURE_FREE`), and on the exact route
+    // refused without a pressure region (`LOAD_CASE_TEST_PRESSURE_REGION_REQUIRED`),
+    // so it is never judged empty here; this rule is unchanged for it. A model
+    // with no load case at all is refused as before.
+    let cold_load_acts = !model.load_cases.is_empty() && crate::spring_preload::fixed_load_source(model);
     let all_cases_empty = if model_loads_every_case {
-        model.load_cases.iter().all(|case| {
+        !cold_load_acts && model.load_cases.iter().all(|case| {
             case.primitive_loads.is_empty()
                 && case.equivalent_static.is_none()
                 && case.pressure_regions.is_none()

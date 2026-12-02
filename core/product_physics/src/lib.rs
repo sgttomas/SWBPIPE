@@ -24009,6 +24009,10 @@ mod tests {
         for case in &mut request.model.load_cases {
             case.primitive_loads.clear();
         }
+        // A load-free model: SH-140's cold load is a load of every case it is
+        // not held in (DEL-04-11 REQ-014; a case whose only load is it is
+        // solved), and CE-120's force a load of every case, so both go.
+        request.model.supports.retain(|support| support.id != "support:SH-140" && support.id != "support:CE-120");
 
         let result = run_linear_static_preview(request);
 

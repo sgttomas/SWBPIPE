@@ -18,7 +18,6 @@ pub const TEST_CASES: [&str; 2] = ["PA-HT", "PA-HT-NONE"];
 pub const SET: &str = "cs:preload-test";
 pub const KEY: &str = "TEST";
 pub const APPLIED: &str = "variable_spring_hanger_applied_load";
-pub const COMPANION: &str = "companion";
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Route {
@@ -126,15 +125,8 @@ pub fn document(case_id: &str, route: Route, schema_version: &str) -> Value {
         "analysis_status": {"mechanics": "ready_for_preview_diagnostics", "rule_check": "not_performed_user_rule_inputs_missing", "professional_acceptance": "not_provided"},
         "nodes": nodes, "pipe_segments": pipes, "materials": materials, "supports": supports, "components": [],
         "load_cases": [load_case], "combinations": []}, "materials": []});
-    // PF refuses a document in which no case has a primitive load
-    // (LOAD_INPUT_MISSING), as it does for a model whose only action is a
-    // constant-effort force: an unloaded reference case is solved beside a
-    // loaded companion, after it, and only the reference case's rows are read.
-    if route == Route::PressureFree && document["model"]["load_cases"][0]["primitive_loads"].as_array().unwrap().is_empty() {
-        let first = model["stored_loads"].as_array().unwrap()[0].clone();
-        document["model"]["load_cases"].as_array_mut().unwrap().push(json!({"id": COMPANION, "kind": "primitive_user_load",
-            "primitive_loads": [primitive(&first, 1.0)], "provenance": PROV}));
-    }
+    // An unloaded reference case (PA-EMPTY, PB-EMPTY) is authored alone, as the
+    // reference states it: its only load is the hanger's cold load.
     if route == Route::Exact {
         let m = &mut document["model"];
         m["pressure_contract"] = json!({"version": "3.0.0", "mode": "exact_pressure_v3", "shear_model": "euler_bernoulli"});
@@ -175,8 +167,7 @@ pub fn document(case_id: &str, route: Route, schema_version: &str) -> Value {
 pub fn rows<'a>(envelope: &'a Value, kind: &str, entity: &str, component: Option<&str>) -> Vec<&'a Value> {
     envelope["results"].as_array().unwrap().iter().filter(|r| {
         r["kind"] == kind && r["entity_ref"] == entity
-            && r.get("basis_ref").is_none_or(|b| b.is_null() || (b["ref_type"] == "load_case" && b["ref_id"] != COMPANION))
-            && !r["id"].as_str().unwrap().starts_with(&format!("result:loadcase:{COMPANION}:"))
+            && r.get("basis_ref").is_none_or(|b| b.is_null() || b["ref_type"] == "load_case")
             && component.is_none_or(|c| r["metadata"]["component"] == c)
     }).collect()
 }

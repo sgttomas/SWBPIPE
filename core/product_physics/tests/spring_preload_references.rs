@@ -83,6 +83,48 @@ fn the_preload_reference_agrees_on_both_routes_and_both_modes() {
     }
 }
 
+/// PA-EMPTY as the reference authors it: one case with no load of its own,
+/// whose only load is SH-3's 6000 N cold load. It is solved alone (no other
+/// case in the document) on both routes and in both modes, agrees with the
+/// reference, and the two routes publish the same UZ, Fz and applied force.
+#[test]
+fn pa_empty_whose_only_load_is_the_cold_load_is_solved_alone_on_both_routes() {
+    let reference = reference();
+    let (model, case) = model_of(&reference, "PA-EMPTY");
+    assert!(case["includes"].as_array().unwrap().is_empty() && case["spring_base_displacements"].as_array().unwrap().is_empty());
+    let nodes: Vec<String> = model["nodes"].as_object().unwrap().keys().cloned().collect();
+    for mode in MODES {
+        let mut by_route = Vec::new();
+        for route in ROUTES {
+            let what = format!("PA-EMPTY alone {route:?} {mode:?}");
+            let document = document("PA-EMPTY", route, MODEL_SCHEMA_VERSION);
+            let cases = document["model"]["load_cases"].as_array().unwrap();
+            assert_eq!(cases.len(), 1, "{what}");
+            assert!(cases[0]["primitive_loads"].as_array().unwrap().is_empty(), "{what}");
+            let envelope = solved(&document, mode, &what);
+            compare_block(&envelope, &case["expected"], &what);
+            by_route.push(envelope);
+        }
+        let (pf, ex) = (&by_route[0], &by_route[1]);
+        let what = format!("PA-EMPTY PF against EX {mode:?}");
+        for node in &nodes {
+            assert_close(uz(pf, node), uz(ex, node), &format!("{what} u {node}"));
+        }
+        for support in ["SH-3", "S-1", "S-5"] {
+            assert_close(fz(pf, support), fz(ex, support), &format!("{what} {support}"));
+        }
+        assert_eq!(applied(pf, "SH-3"), applied(ex, "SH-3"), "{what} applied force");
+        // Control: the same document with no load case at all is still refused.
+        for route in ROUTES {
+            let mut document = document("PA-EMPTY", route, MODEL_SCHEMA_VERSION);
+            document["model"]["load_cases"] = json!([]);
+            let envelope = solve(&document, mode);
+            let codes: Vec<&Value> = envelope["diagnostics"].as_array().unwrap().iter().map(|d| &d["code"]).collect();
+            assert!(codes.contains(&&json!("LOAD_INPUT_MISSING")), "no case {route:?} {mode:?}: {codes:?}");
+        }
+    }
+}
+
 #[test]
 fn the_naive_sum_minus_the_direct_solve_is_the_unloaded_case() {
     let reference = reference();
