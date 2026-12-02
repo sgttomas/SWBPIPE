@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef } from "react";
 import { X } from "lucide-react";
 import { useSessionProject } from "../WorkspaceSessionContext";
 import { noticeParts } from "../projectStatus";
-import type { Said } from "../outcomeWords";
+import { withoutContained, type Said } from "../outcomeWords";
 
 /**
  * DEL-07-11 REQ-011: the band's region directly under the toolbar, across the window and in the
@@ -91,7 +91,7 @@ export function ProjectOutcomeBand({ promptOpen }: { promptOpen: boolean }) {
           {statement.said.details.length > 0 ? (
             <details className="shell-outcome-band-details" data-testid="project-outcome-band-details">
               <summary>Details</summary>
-              {statement.said.details.map((paragraph, index) => <p key={index}>{paragraph}</p>)}
+              {withoutContained(statement.said.details).map((paragraph, index) => <p key={index}>{paragraph}</p>)}
             </details>
           ) : null}
           <button type="button" className="shell-outcome-band-close" data-testid="project-outcome-band-close" aria-label="Close message"
@@ -103,7 +103,10 @@ export function ProjectOutcomeBand({ promptOpen }: { promptOpen: boolean }) {
       ) : null}
       {notice ? (() => {
         const parts = noticeParts(notice);
-        const details = parts.flatMap((part) => part.said.details.map((paragraph, index) => ({ key: `${part.seq}-${index}`, paragraph })));
+        // The notice's join (commit 13): every part's Details, a paragraph contained word for word in another not repeated.
+        const all = parts.flatMap((part) => part.said.details.map((paragraph, index) => ({ key: `${part.seq}-${index}`, paragraph })));
+        const kept = new Set(withoutContained(all.map((item) => item.paragraph)));
+        const details = all.filter((item) => kept.has(item.paragraph) && all.find((other) => other.paragraph === item.paragraph) === item);
         return (
         <section
           className="shell-outcome-band"

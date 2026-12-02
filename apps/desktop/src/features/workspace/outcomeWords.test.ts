@@ -11,7 +11,7 @@ import {
   afterDone, alsoBehind, asSaid, backupNotice, blankFailed, blankNotOpened, blankUnconfirmed, carrying, codeOf, copyNotSwitched, copyUnconfirmed,
   couldNot, exportUnconfirmed, failed, failureCode, fitted, fromDiagnostics, fromService, handoffAfterKept, handoffNotWritten, importFailed, join,
   keptStored, notAllConfirmed, noticeFromService, notSafelyOnDisk, ownRefusal, plain, projectNotFound, projectUnconfirmed,
-  saveFailed, sentence, withDidNot, withheldRun, atTheMinute, DETAILS_WRAPPERS, unwrapped, checkSentence, WINDOW_CANNOT_WRITE, RAW_BODY_AUTOSAVE, isRawBodyRefusal, writerUnconfirmed, DIAGNOSTICS_NOT_SHOWN
+  saveFailed, saveRefusedByCode, sentence, withDidNot, withheldRun, atTheMinute, DETAILS_WRAPPERS, unwrapped, checkSentence, WINDOW_CANNOT_WRITE, RAW_BODY_AUTOSAVE, isRawBodyRefusal, writerUnconfirmed, DIAGNOSTICS_NOT_SHOWN
 } from "./outcomeWords";
 
 const SERVICE = "the service's own sentence";
@@ -151,6 +151,25 @@ describe("rule 5: an unconfirmed write (Agent 0)", () => {
     expect(copyUnconfirmed("Loop B", { sentAt: AT, message: SERVICE }).line).toBe("SWBPIPE could not confirm the store's answer, so the copy \"Loop B\" may or may not have been saved. This window stayed on your model. To check, look in File > Open Local Project… for \"Loop B\" saved at about 2026-12-02 12:40.");
     expect(copyUnconfirmed("Loop B", { sentAt: AT, message: SERVICE }, "open-project").line).toBe("SWBPIPE could not confirm the store's answer, so the copy \"Loop B\" may or may not have been saved. The project was not opened. To check, look in File > Open Local Project… for \"Loop B\" saved at about 2026-12-02 12:40.");
   });
+  // Agent 0, commit 13 (13c): no sentence ends on a label that ends in an ellipsis ("…." nowhere); each is turned.
+  it("no sentence the module builds ends on a label that ends in an ellipsis", () => {
+    const RAWF = "INVALID_REQUEST: INGRESS-RAW-BODY-REQUIRED: send `x`'s arguments as raw UTF-8 JSON bytes.";
+    const built: string[] = [
+      ...["STORED-RESULT-READ-FAILED", "STORED-RESULT-RESTORE-REFUSED", "STORED-RUN-NOT-REPLACED", "STORED-RUN-NOT-HELD"].map((code) => saveRefusedByCode(code, SERVICE)!.line),
+      ...(["model-document", "handoff", "stored-document", "mbf"] as const).map((what) => notSafelyOnDisk(what, "loop.json", SERVICE).line),
+      ...(["entered", "changed"] as const).map((why) => copyNotSwitched("Loop B", why, SERVICE, "project:b").line),
+      blankNotOpened("Untitled", true, "NEW-BLANK-SUPERSEDED", SERVICE, "project:u").line, blankNotOpened("Untitled", false, "NEW-BLANK-SUPERSEDED", SERVICE, "project:u").line,
+      ...(["refused", "unread", "too-large"] as const).map((kind) => withheldRun(kind, "A-B", SERVICE, ["147 MB", "64 MB"]).line),
+      ...[null, RAWF].flatMap((failure) => [projectUnconfirmed({ message: SERVICE, failure }).line, projectUnconfirmed({ message: SERVICE, failure }, "quit").line,
+        copyUnconfirmed("Loop B", { message: SERVICE, failure, sentAt: AT }).line, copyUnconfirmed("Loop B", { message: SERVICE, failure, sentAt: AT }, "open-project").line,
+        blankUnconfirmed("Untitled", { message: SERVICE, failure, sentAt: AT }).line]),
+      ...(["model-document", "handoff", "stored-document"] as const).map((what) => writerUnconfirmed(what, RAWF).line),
+      exportUnconfirmed("INGRESS-RAW-BODY-REQUIRED", SERVICE).line, notAllConfirmed("quit", SERVICE).line, keptStored("Loop", SERVICE).line,
+      ...Object.values(AFTER_DONE), ...Object.values(HANDOFF_NOT_WRITTEN), checkSentence("Loop B", AT), RAW_BODY_AUTOSAVE, WINDOW_CANNOT_WRITE,
+      ...(["not-written", "not-verified", "already-there", "unknown"] as const).map((kind) => backupNotice(kind, "Loop", "A-B", [SERVICE]).line)
+    ];
+    for (const line of built) expect(line, line).not.toContain("….");
+  });
   it("the check's time is written as the project listing writes a time, to the minute, in the same zone", () => {
     expect(atTheMinute(AT)).toBe("2026-12-02 12:40");
     expect(atTheMinute(AT)).toBe(formatAutosaveTime(AT).slice(0, 16));
@@ -223,7 +242,7 @@ describe("rule 5: an unconfirmed write (Agent 0)", () => {
 describe("Agent 0's sentences, by kind and code", () => {
   it("B1, B2 (both forms of STORED-RUN-NOT-REPLACED), B2c; another code by rule 2; none by rule 4", () => {
     expect(saveFailed("STORED-RESULT-READ-FAILED: Not saved. Project `p`'s stored run was not opened…", SERVICE)).toMatchObject({
-      line: "this project's stored run was not opened, and saving now would replace it with no result. Run the model, then save; or keep your edits with File > Save Model Document….",
+      line: "this project's stored run was not opened, and saving now would replace it with no result. Run the model, then save; or use File > Save Model Document… to keep your edits.",
       code: "STORED-RESULT-READ-FAILED", details: [SERVICE]
     });
     expect(saveFailed("STORED-RESULT-RESTORE-REFUSED: Not saved. …", SERVICE).code).toBe("STORED-RESULT-RESTORE-REFUSED");
@@ -232,7 +251,7 @@ describe("Agent 0's sentences, by kind and code", () => {
       code: "STORED-RUN-NOT-REPLACED"
     });
     expect(saveFailed("STORED-RUN-NOT-HELD: Not saved. …", SERVICE)).toMatchObject({
-      line: "this project holds a stored run that this window does not hold, and this save has no complete run to put in its place. Run the model, then save; or keep your edits with File > Save Model Document….",
+      line: "this project holds a stored run that this window does not hold, and this save has no complete run to put in its place. Run the model, then save; or use File > Save Model Document… to keep your edits.",
       code: "STORED-RUN-NOT-HELD"
     });
     expect(saveFailed("PROJECT-BASE-MOVED: project `p` changed while this save was prepared; nothing was saved.", SERVICE)).toMatchObject({ line: "project p changed while this save was prepared; nothing was saved.", code: "PROJECT-BASE-MOVED" });
@@ -267,20 +286,20 @@ describe("Agent 0's sentences, by kind and code", () => {
   it("N5 to N8: a file whose folder's update could not be confirmed", () => {
     expect(notSafelyOnDisk("model-document", "loop.json", SERVICE).line).toBe("SWBPIPE could not confirm that loop.json is safely on disk. The file could be lost if the computer stops suddenly. Save it again to check once more; if this notice returns, it is still not confirmed.");
     expect(notSafelyOnDisk("handoff", "loop-handoff", SERVICE).line).toBe("SWBPIPE could not confirm that the handoff package loop-handoff is safely on disk. The handoff package could be lost if the computer stops suddenly. Save it again to check once more; if this notice returns, it is still not confirmed.");
-    expect(notSafelyOnDisk("stored-document", "p.json", SERVICE).line).toBe("SWBPIPE could not confirm that p.json is safely on disk. The file could be lost if the computer stops suddenly. The stored model was not opened: add project.units to the file, then open it with File > Open Model Document….");
+    expect(notSafelyOnDisk("stored-document", "p.json", SERVICE).line).toBe("SWBPIPE could not confirm that p.json is safely on disk. The file could be lost if the computer stops suddenly. The stored model was not opened: add project.units to the file, then use File > Open Model Document… to open it.");
     expect(notSafelyOnDisk("mbf", "loop.mbf", SERVICE).line).toBe("SWBPIPE could not confirm that loop.mbf and its identity file are safely on disk. Export again to check once more; if this notice returns, they are still not confirmed.");
   });
   it("N9 and N10: a copy or a blank stored and not taken up", () => {
     expect(copyNotSwitched("Loop B", "entered", SERVICE, "project:b")).toMatchObject({
-      line: "This window did not switch to the copy \"Loop B\": work was entered while it was written. The working model and that work were kept here; the copy is in File > Open Local Project….",
+      line: "This window did not switch to the copy \"Loop B\": work was entered while it was written. The working model and that work were kept here; File > Open Local Project… lists the copy.",
       details: [SERVICE, "project:b"]
     });
-    expect(copyNotSwitched("Loop B", "changed", SERVICE, "project:b").line).toBe("This window did not switch to the copy \"Loop B\": the working model changed while it was written, and the copy holds the model as it was. The working model was kept here; the copy is in File > Open Local Project….");
+    expect(copyNotSwitched("Loop B", "changed", SERVICE, "project:b").line).toBe("This window did not switch to the copy \"Loop B\": the working model changed while it was written, and the copy holds the model as it was. The working model was kept here; File > Open Local Project… lists the copy.");
     expect(blankNotOpened("Untitled", true, "NEW-BLANK-SUPERSEDED", SERVICE, "project:u")).toMatchObject({
-      line: "The new blank project \"Untitled\" was not opened, because work was entered while it was being created. This window keeps the working model and that work. Open \"Untitled\" from File > Open Local Project….",
+      line: "The new blank project \"Untitled\" was not opened, because work was entered while it was being created. This window keeps the working model and that work. Use File > Open Local Project… to open \"Untitled\".",
       code: "NEW-BLANK-SUPERSEDED", details: [SERVICE, "project:u"]
     });
-    expect(blankNotOpened("Untitled", false, "NEW-BLANK-SUPERSEDED", SERVICE, "project:u").line).toBe("The new blank project \"Untitled\" was not opened, because the model changed while it was being created. This window keeps the changed model. Open \"Untitled\" from File > Open Local Project….");
+    expect(blankNotOpened("Untitled", false, "NEW-BLANK-SUPERSEDED", SERVICE, "project:u").line).toBe("The new blank project \"Untitled\" was not opened, because the model changed while it was being created. This window keeps the changed model. Use File > Open Local Project… to open \"Untitled\".");
   });
   it("N11 and N12: a backup told as a notice", () => {
     expect(backupNotice("not-written", "Loop", "BACKUP-NO-SPACE", [SERVICE])).toMatchObject({ line: "The backup of \"Loop\" was not written. The project itself was saved.", code: "BACKUP-NO-SPACE" });

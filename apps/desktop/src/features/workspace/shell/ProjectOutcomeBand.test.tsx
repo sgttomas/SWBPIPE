@@ -14,7 +14,7 @@ import type { WorkspaceSession } from "../workspaceSession";
 import { INITIAL_PROJECT_STATUS, begun, noticeClosed, noticeSaid, published, statementClosed, type ProjectStatus } from "../projectStatus";
 import { cancelled, done, notDone, progress, projectStatusTitle, projectStatusWords, statementOf, unconfirmed, type NoticeSource, type ProjectOperation, type ProjectOutcome } from "../projectOutcome";
 import { ProjectOutcomeBand } from "./ProjectOutcomeBand";
-import { asSaid } from "../outcomeWords";
+import { alsoBehind, asSaid, withheldRun } from "../outcomeWords";
 
 /** What the session's state offers the band and the test, over the same reducers. */
 type State = {
@@ -328,5 +328,28 @@ describe("the notice region's bound and its Close (repair 6)", () => {
     } finally {
       sheet.remove();
     }
+  });
+});
+
+// Commit 13 (the launched N1 at b83819b700): the same sentence twice behind the notice's Details. A paragraph wholly
+// contained, word for word, in another paragraph of the same Details is not shown again; the longer one stays.
+describe("Details does not repeat a paragraph another one holds whole (commit 13)", () => {
+  const SERVICE = "STORED-RESULT-RESTORE-REFUSED: project project:p's stored run was not opened: its record does not hold one matching reference (ANALYSIS_ROW_SOURCE_BINDING_MISMATCH), so its rows are not shown; solve the model again.";
+  const OPENED = `Opened local SQLite project snapshot. ${SERVICE}`;
+  it("N1: the refusal's sentence once, and the open's message whole", () => {
+    const { Harness, state } = harness();
+    render(<Harness />);
+    act(() => state().publishProject("open_by_id", done(OPENED, alsoBehind(withheldRun("refused", "STORED-RESULT-RESTORE-REFUSED", SERVICE), OPENED))));
+    const paragraphs = [...screen.getByTestId("project-notice-band-details").querySelectorAll("p")].map((p) => p.textContent);
+    expect(paragraphs).toEqual([OPENED]);
+    expect(paragraphs.join(" ").split(SERVICE)).toHaveLength(2);
+  });
+  it("a paragraph not contained in another is never dropped", () => {
+    const { Harness, state } = harness();
+    render(<Harness />);
+    act(() => state().publishProject("save_failed", notDone("Save failed: one.", asSaid("one", "two"))));
+    act(() => state().publishProjectNotice("three", "four", "durability"));
+    expect([...screen.getByTestId("project-outcome-band-details").querySelectorAll("p")].map((p) => p.textContent)).toEqual(["two"]);
+    expect([...screen.getByTestId("project-notice-band-details").querySelectorAll("p")].map((p) => p.textContent)).toEqual(["four"]);
   });
 });

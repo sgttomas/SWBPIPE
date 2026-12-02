@@ -128,6 +128,14 @@ const OWN_REFUSAL_WORDS = ["Not saved as a new project", "Not saved", "Not creat
 /** Rules 1 and 2 for the desktop's own refusal sentence: its leading refusal words dropped, its code moved. */
 export const ownRefusal = (message: string) => fromService(message, OWN_REFUSAL_WORDS);
 
+/** Details as the band assembles it (commit 13, the launched N1): a paragraph wholly contained, word for word, in another
+ * paragraph of the same Details is not shown again; the longer one stays, so every word stays reachable. Of two equal
+ * paragraphs the first stays. */
+export function withoutContained(paragraphs: readonly string[]): string[] {
+  return paragraphs.filter((paragraph, index) => !paragraphs.some((other, at) =>
+    at !== index && (other === paragraph ? at < index : other.length > paragraph.length && other.includes(paragraph))));
+}
+
 /** More behind Details (the whole of an open's line, where its notice says only the withheld run). */
 export function alsoBehind(base: Said, ...details: readonly string[]): Said {
   return said(base.line, base.code, [...base.details, ...details], base.unconfirmed);
@@ -331,7 +339,9 @@ export function notAllConfirmed(didNot: GuardedCommand, service: string): Said {
 // ---------------------------------------------------------------------------------------------------------------------
 // Agent 0's sentences, by kind and code.
 
-const KEEP_EDITS = "keep your edits with File > Save Model Document…";
+/** Agent 0, commit 13 (13c): no sentence ends on a label that ends in an ellipsis; it is turned, the label first or in
+ * the middle. */
+const KEEP_EDITS = "use File > Save Model Document… to keep your edits";
 const SAVE_AS_NEW = "keep this model as a new project with File > Save as New Local Project";
 
 /** A save refused by its code (B1, B2, B2c); null: no sentence of its own (rule 2 then). */
@@ -417,7 +427,7 @@ export function notSafelyOnDisk(what: "model-document" | "handoff" | "stored-doc
     case "handoff":
       return said(join(`SWBPIPE could not confirm that the handoff package ${name} is safely on disk`, "The handoff package could be lost if the computer stops suddenly", checkAgain), null, [service]);
     case "stored-document":
-      return said(join(`SWBPIPE could not confirm that ${name} is safely on disk`, "The file could be lost if the computer stops suddenly", "The stored model was not opened: add project.units to the file, then open it with File > Open Model Document…"), null, [service]);
+      return said(join(`SWBPIPE could not confirm that ${name} is safely on disk`, "The file could be lost if the computer stops suddenly", "The stored model was not opened: add project.units to the file, then use File > Open Model Document… to open it"), null, [service]);
     case "mbf":
       return said(join(`SWBPIPE could not confirm that ${name} and its identity file are safely on disk`, "Export again to check once more; if this notice returns, they are still not confirmed"), null, [service]);
   }
@@ -426,16 +436,16 @@ export function notSafelyOnDisk(what: "model-document" | "handoff" | "stored-doc
 /** N9: a copy written and not taken up. */
 export function copyNotSwitched(name: string, why: "entered" | "changed", service: string, id: string): Said {
   return said(why === "entered"
-    ? join(`This window did not switch to the copy "${name}": work was entered while it was written`, "The working model and that work were kept here; the copy is in File > Open Local Project…")
-    : join(`This window did not switch to the copy "${name}": the working model changed while it was written, and the copy holds the model as it was`, "The working model was kept here; the copy is in File > Open Local Project…"),
+    ? join(`This window did not switch to the copy "${name}": work was entered while it was written`, "The working model and that work were kept here; File > Open Local Project… lists the copy")
+    : join(`This window did not switch to the copy "${name}": the working model changed while it was written, and the copy holds the model as it was`, "The working model was kept here; File > Open Local Project… lists the copy"),
   null, [service, id]);
 }
 
 /** N10: a New Blank stored and not opened. */
 export function blankNotOpened(name: string, workEntered: boolean, code: string, service: string, id: string): Said {
   return said(workEntered
-    ? join(`The new blank project "${name}" was not opened, because work was entered while it was being created`, "This window keeps the working model and that work", `Open "${name}" from File > Open Local Project…`)
-    : join(`The new blank project "${name}" was not opened, because the model changed while it was being created`, "This window keeps the changed model", `Open "${name}" from File > Open Local Project…`),
+    ? join(`The new blank project "${name}" was not opened, because work was entered while it was being created`, "This window keeps the working model and that work", `Use File > Open Local Project… to open "${name}"`)
+    : join(`The new blank project "${name}" was not opened, because the model changed while it was being created`, "This window keeps the changed model", `Use File > Open Local Project… to open "${name}"`),
   code, [service, id]);
 }
 
