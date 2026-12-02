@@ -11835,7 +11835,8 @@ describe("Tier3 adversarial batch publication", () => {
     await importOfflineForTest({ batch_id: "batch:malformed", operations: [null] }, 1);
     for (const mode of ["validate", "apply"]) {
       fireEvent.click(screen.getByTestId(`${mode}-batch-operation-batch-1`));
-      await waitFor(() => expect(screen.getByText(/Blocked. Temporary changes were rolled back/)).toBeInTheDocument());
+      // B4 (Agent 0): a batch refused before any step ran made no temporary change to roll back.
+      await waitFor(() => expect(screen.getByText("Blocked. The model was not changed.")).toBeInTheDocument());
       await waitFor(() => expect(screen.getByTestId("apply-batch-operation-batch-1")).toBeEnabled());
     }
     let saved: LocalProjectEnvelope | undefined;
