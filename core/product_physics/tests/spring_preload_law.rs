@@ -289,19 +289,17 @@ fn a_test_condition_with_a_spring_in_the_model_is_refused_on_the_pressure_free_r
     }
 }
 
-/// The open case of the gate (PR 657) under the law: a variable spring hanger named as a
-/// friction support's normal source. The source rule admits it at input (it names a
-/// translational DOF its record restrains), but a derived friction normal reads the
-/// solve's reaction at that DOF, which at a spring's DOF is the residual (zero to
-/// rounding: the spring's rate is in the stiffness, and under the law its cold load is in
-/// the loads), not the spring's force. The gate compares that normal with the source's
-/// published force and refuses the document by name, publishing nothing; it did so before
-/// the law too, for any spring (its own probe on a plain spring of the same rate gives the
-/// same refusal). Under the law the source's published force is F_cold − k·u; the
-/// friction acts on UY, uncoupled from P-A's vertical bending, so SH-3's force is the
-/// reference's own PA-WT value, 6288.549542217007 N, which the refusal names.
+/// A variable spring hanger named as a friction support's normal source, under the law.
+/// Since pull request 684 (DEL-04-04 Scope "Friction normal source"; LIM-017) a spring,
+/// spring hanger, variable spring hanger or constant-effort support is refused as a
+/// source at input, before any solve, by `NONLINEAR_FRICTION_NORMAL_SOURCE_INVALID`: it
+/// acts through the stiffness or the loads, so the reaction at its DOF is the solve's
+/// residual, not its force (before that rule the gate refused the document after the
+/// solve, `NONLINEAR_SUPPORT_LAW_UNMET`). The law does not change that: SH-3 is refused at
+/// input on both routes and in both modes, named as a variable spring hanger, the gate
+/// is never reached, and nothing is published.
 #[test]
-fn a_variable_spring_hanger_as_a_friction_normal_source_is_refused_by_the_gate() {
+fn a_variable_spring_hanger_as_a_friction_normal_source_is_refused_at_input() {
     for route in ROUTES {
         for mode in MODES {
             let what = format!("normal source {route:?} {mode:?}");
@@ -315,13 +313,15 @@ fn a_variable_spring_hanger_as_a_friction_normal_source_is_refused_by_the_gate()
                 state["support_states"].as_array_mut().unwrap().push(json!({"support_ref": "NL-F", "participation": {"kind": "active_model_device"}}));
             }
             let envelope = solve(&doc, mode);
-            assert_eq!(envelope["status"]["mechanics"], "MODEL_INCOMPLETE", "{what}: {:#?}", envelope["diagnostics"]);
+            assert_ne!(envelope["status"]["mechanics"], "MECHANICS_SOLVED", "{what}: {:#?}", envelope["diagnostics"]);
             assert!(envelope["results"].as_array().unwrap().is_empty(), "{what}: nothing is published");
-            let law = diagnostics(&envelope, "NONLINEAR_SUPPORT_LAW_UNMET");
-            assert_eq!(law.len(), 1, "{what}: {:#?}", envelope["diagnostics"]);
-            assert_eq!(law[0]["severity"], "blocking", "{what}");
-            let message = law[0]["message"].as_str().unwrap();
-            assert!(message.contains("a derived friction normal is its source's own force") && message.contains("against 6288.55 N"), "{what}: {message}");
+            assert!(diagnostics(&envelope, "NONLINEAR_SUPPORT_LAW_UNMET").is_empty(), "{what}: the gate is never reached");
+            let refused = diagnostics(&envelope, "NONLINEAR_FRICTION_NORMAL_SOURCE_INVALID");
+            assert_eq!(refused.len(), 1, "{what}: {:#?}", envelope["diagnostics"]);
+            assert_eq!(refused[0]["severity"], "blocking", "{what}");
+            assert_eq!(refused[0]["affected_refs"], json!(["NL-F", "SH-3"]), "{what}");
+            let message = refused[0]["message"].as_str().unwrap();
+            assert!(message.starts_with("friction normal_reaction_source SH-3 is a variable spring hanger, which acts on UZ through its stiffness or its load"), "{what}: {message}");
         }
     }
 }
