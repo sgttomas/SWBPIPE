@@ -164,7 +164,8 @@ describe("rule 5: an unconfirmed write (Agent 0)", () => {
       "open-autosave": "The autosave was not opened.",
       import: "The file was not imported.",
       "new-blank": "The new project was not created.",
-      handoff: "The handoff package was not saved."
+      handoff: "The handoff package was not saved.",
+      "open-state": "The saved state was not opened."
     });
   });
   it("B12 and B15: a copy, checked by its name and the time of this attempt (Agent 0)", () => {

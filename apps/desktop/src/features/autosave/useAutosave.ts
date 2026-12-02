@@ -57,6 +57,7 @@ import {
   type AutosaveSettings
 } from "./autosaveService";
 import { BACKUP_LINE, backupNotice, failureCode, plain, type Said } from "../workspace/outcomeWords";
+import { plainFailureText } from "../../services/nativeReopen";
 
 /** Item (a): the notice shown while autosave is off. */
 export const AUTOSAVE_OFF_NOTICE = "Autosave is off: a crash can lose unsaved work.";
@@ -478,7 +479,8 @@ export function useAutosave(deps: AutosaveDeps) {
         publish(BACKUP_LINE.off, BACKUP_LINE.off);
       }
     } catch (error) {
-      const failure = plain(nativeFailureText(error));
+      // Word for word (R1): the service's sentence is not cleaned; the toolbar's title is (its own line, `publish`).
+      const failure = plainFailureText(error) ?? nativeFailureText(error);
       publish(BACKUP_LINE.unknown, `Saved. Backup outcome unknown: ${failure}`, { kind: "unknown", code: failureCode(failure), details: failure });
     }
   }

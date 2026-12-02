@@ -2,7 +2,7 @@
 // every control label a sentence names ("File > …", "Open without saving", the recover control, "Run") is looked up in the
 // rendered menu or component and the test fails if it is not there. A sentence that names a control is only as true as
 // that lookup." A standing case: it reads the words module's own source, so a sentence added later is looked up too.
-import { act, fireEvent, screen, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it, vi } from "vitest";
@@ -12,7 +12,7 @@ import * as hashService from "../../services/hashService";
 import * as projectService from "../../services/projectService";
 import { OTHER, guardHarness } from "../../test-support/guardHarness";
 import { storedEnvelope } from "../../test-support/workLossHost";
-import { RECOVER_CONTROL } from "./outcomeWords";
+import { RECOVER_CONTROL, SAVED_STATES_PLACE } from "./outcomeWords";
 
 const g = guardHarness(invokeMock);
 const { h } = g;
@@ -75,6 +75,17 @@ describe("every control a sentence names is there, as it is named (Agent 0, comm
     // The temporary copy's name as backup.rs writes it (TEMP_PREFIX, then letters and digits, then ".tmp").
     expect(readFileSync(resolve(__dirname, "../../../src-tauri/src/backup.rs"), "utf8")).toContain('TEMP_PREFIX: &str = ".swbpipe-backup-";');
     expect(paragraph).toContain(".swbpipe-backup-<letters and digits>.tmp");
+  }, 30_000);
+
+  it("where saved states are found: File > Open Local Project… shows the page headed \"Project\", with Model History on it (Agent 0, decisions 21)", async () => {
+    expect(SAVED_STATES_PLACE).toContain("under Model History on the Project page");
+    await g.render();
+    act(() => { g.menu("file.list-local"); });
+    const section = await screen.findByTestId("workspace-section-project");
+    await waitFor(() => expect(within(section).queryByTestId("model-history-panel")).not.toBeNull());
+    // The page's heading, as a person sees it, is "Project": the Project page.
+    expect([...document.querySelectorAll("h2")].map((heading) => heading.textContent?.trim())).toContain("Project");
+    expect(within(section).getByTestId("model-history-panel").querySelector(".panel-title")?.textContent?.trim()).toBe("Model History");
   }, 30_000);
 
   it("\"Run\", the verb the sentences use for solving, is the toolbar's button", async () => {

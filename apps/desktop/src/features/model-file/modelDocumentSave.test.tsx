@@ -343,7 +343,7 @@ describe("Save Model Document…: the native adapter", () => {
     const outcome = modelDocumentSaveFailed(new Error("INVALID_REQUEST: INGRESS-RAW-BODY-REQUIRED: send `save_model_document_file`'s arguments as raw UTF-8 JSON bytes."));
     expect(outcome.kind).toBe("unconfirmed");
     expect(projectStatusWords({ operation: "save_model_document_unconfirmed", outcome } as never)).toBe("Save not confirmed");
-    expect(outcome.message).toBe("INVALID_REQUEST: INGRESS-RAW-BODY-REQUIRED: send save_model_document_file's arguments as raw UTF-8 JSON bytes.");
+    expect(outcome.message).toBe("INVALID_REQUEST: INGRESS-RAW-BODY-REQUIRED: send `save_model_document_file`'s arguments as raw UTF-8 JSON bytes.");
     expect("said" in outcome && outcome.said).toEqual(writerUnconfirmed("model-document", outcome.message));
     expect("said" in outcome && outcome.said?.code).toBe("INGRESS-RAW-BODY-REQUIRED");
   });

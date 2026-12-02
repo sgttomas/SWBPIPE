@@ -31,7 +31,7 @@ const COPY = { name: "Invented", id: "project:invented:copy-1", sentAt: new Date
 /** The operation each guarded command's refusal is published under (workspaceSession.ts, `sayRefusal`). */
 const REFUSAL_OPERATION: Record<GuardedCommand, ProjectOperation | null> = {
   "open-project": "open_kept_edits", "open-document": "open_model_kept_edits", "open-autosave": "open_model_kept_edits",
-  import: "import_mbf_kept_edits", "new-blank": "create_blank_kept_edits", quit: "quit_kept_edits", close: "close_kept_edits", handoff: null
+  import: "import_mbf_kept_edits", "new-blank": "create_blank_kept_edits", quit: "quit_kept_edits", close: "close_kept_edits", handoff: null, "open-state": null
 };
 
 describe.each(COMMANDS)("%s's save-first not confirmed, read whole", (_command, refused, command) => {

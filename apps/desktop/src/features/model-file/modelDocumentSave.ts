@@ -45,6 +45,7 @@ import { modelDocumentShapeDiagnostics, modelDocumentSlotValidation, type ModelF
 import { listedItems } from "./diagnosticList";
 import { cancelled, done, notDone, unconfirmed, type ProjectOutcome } from "../workspace/projectOutcome";
 import { couldNot, failed, fromDiagnostics, isRawBodyRefusal, notSafelyOnDisk, plain, writerUnconfirmed } from "../workspace/outcomeWords";
+import { plainFailureText } from "../../services/nativeReopen";
 
 export const MODEL_DOCUMENT_SAVE_ROUTE_ID = "DOTH-MODEL-DOC-007";
 export const MODEL_DOCUMENT_SAVE_INTENT_LABEL =
@@ -562,7 +563,9 @@ export function modelDocumentSaveFailed(error: unknown): ProjectOutcome {
   // sentence (as a project save's, the ninth commit).
   const native = nativeFailureText(error);
   if (isRawBodyRefusal(native)) {
-    const sentence = plain(native);
+    // Word for word (R1): nothing is cleaned out of a service's sentence.
+    // The error's own message (no thrown object's class name), nothing cleaned out of it.
+    const sentence = plainFailureText(error) ?? native;
     return unconfirmed(sentence, writerUnconfirmed("model-document", sentence));
   }
   const message = modelDocumentSaveFailureMessage(error);

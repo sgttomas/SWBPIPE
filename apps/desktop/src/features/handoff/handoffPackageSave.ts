@@ -24,7 +24,8 @@ import type { ModelStateSummary } from "../../services/modelStateService";
 import type { ModelDocumentSaveArgs, ModelFileDiagnostic } from "../model-file/modelDocumentSave";
 import { listedItems } from "../model-file/diagnosticList";
 import { cancelled, done, notDone, unconfirmed, type ProjectOutcome } from "../workspace/projectOutcome";
-import { couldNot, failed, fromDiagnostics, isRawBodyRefusal, notSafelyOnDisk, plain, writerUnconfirmed } from "../workspace/outcomeWords";
+import { alsoBehind, basisNotSaved, basisUnconfirmed, couldNot, failed, fromDiagnostics, isRawBodyRefusal, notSafelyOnDisk, plain, writerUnconfirmed } from "../workspace/outcomeWords";
+import { plainFailureText } from "../../services/nativeReopen";
 
 export const HANDOFF_PACKAGE_ROUTE_ID = "DOTH-HANDOFF-PACKAGE-008";
 export const HANDOFF_SAVE_INTENT_LABEL =
@@ -159,6 +160,16 @@ export function handoffSaveRefused(diagnostics: ReadonlyArray<ModelFileDiagnosti
   return diagnostics.some((item) => item.code === HANDOFF_SAVE_RECEIPT_INVALID) ? unconfirmed(message, said) : notDone(message, said);
 }
 
+/** The handoff's first write, its basis state, refused or failed: told as itself, never as the package (round two's
+ * finding 3; Agent 0, decisions 20, Q2). The package write was not sent. */
+export function handoffBasisFailed(error: unknown): ProjectOutcome {
+  const native = nativeFailureText(error);
+  const own = plainFailureText(error) ?? native;
+  if (isRawBodyRefusal(native)) return unconfirmed(own, basisUnconfirmed(own));
+  const message = handoffSaveFailureMessage(error);
+  return notDone(message, basisNotSaved(native, message));
+}
+
 export function handoffSaveFailureMessage(error: unknown): string {
   return `Save handoff failed: ${nativeFailureText(error)}`;
 }
@@ -171,8 +182,12 @@ export function handoffSaveFailed(error: unknown, note = "", what: "write" | "re
   // nothing and stays "could not be read".
   const native = nativeFailureText(error);
   if (what === "write" && isRawBodyRefusal(native)) {
-    const sentence = `${plain(native)}${note}`;
-    return unconfirmed(sentence, writerUnconfirmed("handoff", plain(native)));
+    // Word for word (R1); and the basis state this handoff saved first stays readable in the statement (round two's
+    // finding 12 and Gemini's should-fix 1): a later notice cannot make it unreachable.
+    const own = plainFailureText(error) ?? native;
+    const sentence = `${own}${note}`;
+    const written = writerUnconfirmed("handoff", own);
+    return unconfirmed(sentence, note.trim() ? alsoBehind(written, note.trim()) : written);
   }
   const message = `${handoffSaveFailureMessage(error)}${note}`;
   return notDone(message, failed(nativeFailureText(error), what === "write" ? couldNot("the handoff package", "written") : couldNot("the project's saved states", "read"), message));

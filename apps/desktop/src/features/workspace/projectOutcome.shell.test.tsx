@@ -486,8 +486,10 @@ describe("a command in progress says so, alone (DEL-07-11 REQ-011)", () => {
     fireEvent.click(screen.getByTestId("model-document-save-confirm"));
     await waitFor(() => expect(expectShown(status())).toHaveTextContent(/^Save not confirmed$/));
     const statement = h.session.project.projectStatus.statement!;
-    expect(statement.message).toBe("INVALID_REQUEST: INGRESS-RAW-BODY-REQUIRED: send save_stored_model_document_file's arguments as raw UTF-8 JSON bytes.");
-    expect(statement.said).toEqual(writerUnconfirmed("stored-document", statement.message));
+    // The error's own message word for word (R1), and the export's target kept behind Details (R3, finding 4).
+    expect(statement.message).toBe("INVALID_REQUEST: INGRESS-RAW-BODY-REQUIRED: send `save_stored_model_document_file`'s arguments as raw UTF-8 JSON bytes.");
+    expect(statement.said.line).toBe(writerUnconfirmed("stored-document", statement.message).line);
+    expect(statement.said.details).toEqual([statement.message, `the stored project \`${OTHER.project.id}\``]);
     expect(screen.getByTestId("project-outcome-band-code").textContent).toBe("INGRESS-RAW-BODY-REQUIRED");
   }, 30_000);
 
@@ -729,6 +731,66 @@ describe("a save or a create refused INGRESS-RAW-BODY-REQUIRED is unconfirmed, n
     expect(statement.message).toBe("INVALID_REQUEST: INGRESS-RAW-BODY-REQUIRED: send `create_local_project`'s arguments as raw UTF-8 JSON bytes.");
     expect(statement.said.details).toContain(asked.project.id);
     for (const text of surfaces()) expect(text).not.toMatch(OURS_UNTRUE);
+  }, 30_000);
+
+  // R3 (Agent 0, decisions 15 and 20; round two's findings 3, 4 and 12, Astra's shell.probe sequences): each write is
+  // told as itself.
+  async function saveHandoff() {
+    g.menu("file.save-handoff");
+    const dialog = await screen.findByTestId("handoff-save-dialog");
+    const stateName = dialog.querySelector<HTMLInputElement>("[data-testid=handoff-save-state-name]");
+    if (stateName) {
+      fireEvent.change(stateName, { target: { value: "Invented basis" } });
+      fireEvent.click(screen.getByTestId("handoff-save-state-confirm"));
+    }
+    fireEvent.click(screen.getByTestId("handoff-save-intent"));
+    fireEvent.click(screen.getByTestId("handoff-save-confirm"));
+  }
+  it.each([
+    ["refused INGRESS-RAW-BODY-REQUIRED", "INVALID_REQUEST: INGRESS-RAW-BODY-REQUIRED: send `save_model_state`'s arguments as raw UTF-8 JSON bytes.", "Save not confirmed",
+      "the handoff's basis state may or may not have been saved, and its package was not written. This window can no longer save or export the model, or apply a change to it. Anything still unsaved in it will be lost when it is reloaded. Reload the window or restart SWBPIPE, then open the project.", "INGRESS-RAW-BODY-REQUIRED"],
+    ["failed otherwise", "MODEL-STATE-WRITE-FAILED: the state could not be written.", "Not saved", "the handoff's basis state was not saved, so its package was not written.", "MODEL-STATE-WRITE-FAILED"]
+  ])("Save Handoff, its basis state %s: told as the basis state's, and no package is sent", async (_how, reason, lead, line, code) => {
+    await g.render();
+    g.native(true);
+    const basis = vi.spyOn(historyService, "saveModelState").mockRejectedValue(new Error(reason));
+    const pack = vi.spyOn(handoffPackageSave, "saveHandoffPackage");
+    await saveHandoff();
+    await waitFor(() => expect(h.session.project.projectStatus.statement?.lead).toBe(lead));
+    expect(basis).toHaveBeenCalledTimes(1);
+    expect(pack).not.toHaveBeenCalled();
+    const statement = h.session.project.projectStatus.statement!;
+    expect(statement.said.line).toBe(line);
+    expect(statement.said.code).toBe(code);
+    expect(bandMessage()?.textContent ?? "").not.toContain("handoff package was written");
+    expect(statement.said.details.join(" ")).toContain(reason);
+    if (lead === "Save not confirmed") expect(statement.said.details).toContain("After you open the project with File > Open Local Project…, its saved states are listed under Model History on the Project page.");
+  }, 30_000);
+
+  it("Save Handoff, its package's reply lost after the basis state was saved: the basis state's confirmation stays in the statement", async () => {
+    await g.render();
+    g.native(true);
+    vi.spyOn(historyService, "saveModelState").mockImplementation((async () => ({ outcome: "saved", state: { state_id: "state:invented", state_name: "Invented basis", project_id: h.session.model.model!.project.id } })) as never);
+    vi.spyOn(handoffPackageSave, "saveHandoffPackage").mockRejectedValue(new Error("INVALID_REQUEST: INGRESS-RAW-BODY-REQUIRED: send `save_handoff_package`'s arguments as raw UTF-8 JSON bytes."));
+    await saveHandoff();
+    await waitFor(() => expect(h.session.project.projectStatus.statement?.lead).toBe("Save not confirmed"));
+    const statement = h.session.project.projectStatus.statement!;
+    expect(statement.said.line.startsWith("SWBPIPE could not confirm whether the handoff package was written.")).toBe(true);
+    expect(statement.said.details.some((paragraph) => /as the handoff basis; it stays saved\.$/.test(paragraph))).toBe(true);
+  }, 30_000);
+
+  it("the stored project's recovery export refused INGRESS-RAW-BODY-REQUIRED keeps the project's id behind Details", async () => {
+    await g.render();
+    g.native(true);
+    const id = OTHER.project.id;
+    vi.spyOn(projectService, "openStoredProject").mockRejectedValue(new projectService.StoredProjectUnitsRefusal("Missing project.units", id));
+    vi.spyOn(storedDocumentExport, "saveStoredModelDocumentFile").mockRejectedValue(new Error("INVALID_REQUEST: INGRESS-RAW-BODY-REQUIRED: send save_stored_model_document_file arguments as raw UTF-8 JSON bytes."));
+    act(() => { void h.session.project.handleOpenProject(id, OTHER.project.name); });
+    fireEvent.click(await screen.findByTestId("model-document-save-intent"));
+    fireEvent.click(screen.getByTestId("model-document-save-confirm"));
+    await waitFor(() => expect(bandLead()).toHaveTextContent("Save not confirmed"));
+    expect(h.session.project.projectStatus.statement!.said.details.join(" ")).toContain(id);
+    expect([...bandDetails()!.querySelectorAll("p")].map((p) => p.textContent).join(" ")).toContain(id);
   }, 30_000);
 
   // R2 (round two, Gemini's nit 2): New Blank takes a suffixed id only on the store's own PROJECT-ID-EXISTS refusal, read

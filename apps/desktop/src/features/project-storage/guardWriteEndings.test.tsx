@@ -1307,6 +1307,10 @@ describe("the readers' sequences: a lost reply after work entered or the model c
     expect(statement.lead).toBe("Save not confirmed");
     expect(statement.said.code).toBe("INGRESS-RAW-BODY-REQUIRED");
     expect(statement.said.details.join(" ")).toContain("INGRESS-RAW-BODY-REQUIRED: send the arguments as raw UTF-8 JSON bytes.");
+    // R3 (round two's finding 9): the fact that work was entered while the save ran stays readable with it, in the
+    // guard's own words (the message, which Details shows word for word).
+    expect(statement.message).toContain("; work was entered while the save ran");
+    expect(statement.said.details).toContain(statement.message);
   });
   it("New Blank whose reply is lost after the working model changed says so, never staying on \"Creating…\"", async () => {
     const store = await start("native");

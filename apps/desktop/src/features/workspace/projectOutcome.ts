@@ -154,6 +154,10 @@ const STATUS_WORDS: Record<ProjectCommand, Record<SaidKind, string | null>> = {
   close: { done: null, "not-done": "Window not closed", cancelled: "Still open: cancelled", unconfirmed: "Save not confirmed" }
 };
 
+/** The status's words for a command and kind, for a surface that tells an outcome without a project operation (History's
+ * line, round two's findings 1 and 4). */
+export const commandWords = (command: ProjectCommand, kind: SaidKind): string | null => STATUS_WORDS[command][kind];
+
 /** What the status beside the project's name says of the last command: a short word while it runs (its own sentence as
  * the title, `projectStatusTitle`), else the words of its command and kind. A guarded command whose save-first was not
  * confirmed says so of the save. */

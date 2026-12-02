@@ -158,6 +158,7 @@ import {
   HANDOFF_SAVE_DESKTOP_ONLY,
   HANDOFF_SAVE_ROUTE,
   handoffBasis,
+  handoffBasisFailed,
   handoffSaveFailed,
   handoffSaveMessage,
   handoffSaveRefused,
@@ -229,7 +230,7 @@ import {
 } from "./projectPersistenceIntegrity";
 import { modelHashClaimMatches, persistenceHashesMatch } from "./savedModelBasis";
 import { COPY_NOT_TAKEN_UP_WHY, copyNotTakenUpSentence, useModelStateHistory, type LandedProjectSave, type ProjectBinding } from "../history/useModelStateHistory";
-import { CHECK_LAST_SAVED, LOOK_FOR_IT, atStakeSentences, atStakeShort, chosenSaveQuitRequest, guardRefusalOutcome, enteredWhileAskedRefusal, handOverQuitRequest, projectOperationQuitRequest, savedWorkSentence, withdrawnSentence, unappliedWorkPhrase, unsavedChangesRefusal, useUnsavedChangesGuard, workEnteredRefusal, workEnteredSince, type EngineStanding, type ProjectOperationKind, type QuitWhileBusyChoice, type SaveContinuation, type SaveWritten, type SavedQueue, type UnappliedWork, type UnsavedChangesDecision, type UnsavedChangesOutcome, type WorkStake } from "../project-storage/unsavedChangesGuard";
+import { CHECK_LAST_SAVED, ENTERED_WHILE_SAVING, LOOK_FOR_IT, atStakeSentences, atStakeShort, chosenSaveQuitRequest, guardRefusalOutcome, enteredWhileAskedRefusal, handOverQuitRequest, projectOperationQuitRequest, savedWorkSentence, withdrawnSentence, unappliedWorkPhrase, unsavedChangesRefusal, useUnsavedChangesGuard, workEnteredRefusal, workEnteredSince, type EngineStanding, type ProjectOperationKind, type QuitWhileBusyChoice, type SaveContinuation, type SaveWritten, type SavedQueue, type UnappliedWork, type UnsavedChangesDecision, type UnsavedChangesOutcome, type WorkStake } from "../project-storage/unsavedChangesGuard";
 import { cancelled, done, notDone, progress, unconfirmed, type NoticeSource, type ProjectOperation, type ProjectOutcome, type StatusOwner, type StatusReport } from "./projectOutcome";
 import { noticeParts, standingNotice } from "./projectStatus";
 import {
@@ -952,15 +953,20 @@ export function useWorkspaceSession() {
   const guardedCommand = useRef<StatusOwner | null>(null);
   /** Why a guarded command did not go ahead, said once the session has rendered what the guard and its save did
    * (rule b): the work kept, as it then stands. */
-  function sayRefusal(owner: StatusOwner, operation: ProjectOperation, refused: string, decision: Pick<UnsavedChangesDecision, "detail" | "held" | "opened" | "written" | "copy"> & { outcome: Exclude<UnsavedChangesOutcome, "proceed"> }, command: GuardedCommand) {
-    const { outcome, held = [] } = decision;
+  /** A guarded command's refusal as the Project page tells it (also History's Open State, round two's finding 1). */
+  function guardOutcomeOf(refused: string, decision: Pick<UnsavedChangesDecision, "detail" | "opened" | "written" | "copy"> & { outcome: Exclude<UnsavedChangesOutcome, "proceed"> }, command: GuardedCommand): ProjectOutcome {
+    const { outcome } = decision;
     // B13 (Agent 0): a Save first that ended in a refusal of its own: that refusal, carried by the command's; and a Save
     // first whose write was not confirmed, whose code (the raw-body refusal's) chooses its words.
     const said = projectSaveSaid.current;
     const saveFirst = (outcome === "not-saved" && said?.kind === "not-done") || (outcome === "not-confirmed" && said?.kind === "unconfirmed")
       ? { lead: said.kind === "not-done" ? "Not saved" : "Save not confirmed", said: said.said, message: said.message } : null;
+    return guardRefusalOutcome(outcome, refused, { edited: modelEditedRef.current, unapplied: unappliedWork() }, decision, command, saveFirst);
+  }
+  function sayRefusal(owner: StatusOwner, operation: ProjectOperation, refused: string, decision: Pick<UnsavedChangesDecision, "detail" | "held" | "opened" | "written" | "copy"> & { outcome: Exclude<UnsavedChangesOutcome, "proceed"> }, command: GuardedCommand) {
+    const { outcome, held = [] } = decision;
     const say = () => {
-      publish(owner, operation, guardRefusalOutcome(outcome, refused, { edited: modelEditedRef.current, unapplied: unappliedWork() }, decision, command, saveFirst));
+      publish(owner, operation, guardOutcomeOf(refused, decision, command));
       if (outcome !== "entered-while-asked") return;
       // Repair e: the held change is said as waiting until it has been handed over, then as added or not; the
       // sentence is replaced only while its command still owns the status (`publish`; a notice does not change that).
@@ -992,8 +998,11 @@ export function useWorkspaceSession() {
     if (landed.notTakenUp && (!entered || landed.notTakenUp.why === "unconfirmed")) {
       const { name, id, why } = landed.notTakenUp;
       // Only a verified copy is said to have been written; one whose reply could not be verified was sent (C).
-      return { proceed: false, outcome: "not-confirmed", written: why === "unconfirmed" ? "copy-unverified" : "copy-verified", copy: { name, id, sentAt: landed.notTakenUp.sentAt }, detail: why === "unconfirmed"
-        ? `a copy was sent to be saved as a new local project, "${name}" (${id}), and ${COPY_NOT_TAKEN_UP_WHY[why]}, so this window did not take it up; the store may hold this copy`
+      // Round two's finding 9: the fact that work was entered while the save ran stays with the statement, in the
+      // guard's own words, beside the copy's possible write.
+      const whileSaving = entered ? `; ${ENTERED_WHILE_SAVING}` : "";
+      return { proceed: false, outcome: "not-confirmed", written: why === "unconfirmed" ? "copy-unverified" : "copy-verified", copy: { name, id, sentAt: landed.notTakenUp.sentAt, entered }, detail: why === "unconfirmed"
+        ? `a copy was sent to be saved as a new local project, "${name}" (${id}), and ${COPY_NOT_TAKEN_UP_WHY[why]}, so this window did not take it up; the store may hold this copy${whileSaving}`
         : `the save wrote a copy as a new local project, "${name}" (${id}), and this window did not take it up: ${COPY_NOT_TAKEN_UP_WHY[why]}` };
     }
     if (entered) return { proceed: false, outcome: "entered-during-save" };
@@ -5273,8 +5282,10 @@ export function useWorkspaceSession() {
       // The commit 10 repair (second reader's finding 4; Agent 0's words): refused INGRESS-RAW-BODY-REQUIRED, the file may
       // have been written by the first send; not confirmed, its message the native refusal's own sentence.
       if (isRawBodyRefusal(nativeFailureText(error))) {
-        const sentence = plain(nativeFailureText(error));
-        report(status, "export_stored_document_unconfirmed", unconfirmed(sentence, writerUnconfirmed("stored-document", sentence)));
+        // Word for word (R1), and the export keeps its target, the stored project's id or the saved state's label (round
+        // two's finding 4), behind Details beside the native sentence.
+        const sentence = plainFailureText(error) ?? nativeFailureText(error);
+        report(status, "export_stored_document_unconfirmed", unconfirmed(sentence, alsoBehind(writerUnconfirmed("stored-document", sentence), target.description)));
         return;
       }
       const message = storedDocumentExportFailureMessage(target, error);
@@ -5438,13 +5449,21 @@ export function useWorkspaceSession() {
         return;
       }
       if (stateId === null) {
-        const saved = await saveModelState({
-          expectedBase: storedBaseRef.current!.value!,
-          model: saveModel,
-          kind: "handoff_basis",
-          parentStateId,
-          labels: { state_name: choice.newStateName ?? "", tags: [], notes: [], assumptions: [] }
-        });
+        // The handoff's two writes are told as two (round two's finding 3): the basis state's own failure is its own.
+        let saved: Awaited<ReturnType<typeof saveModelState>>;
+        try {
+          saved = await saveModelState({
+            expectedBase: storedBaseRef.current!.value!,
+            model: saveModel,
+            kind: "handoff_basis",
+            parentStateId,
+            labels: { state_name: choice.newStateName ?? "", tags: [], notes: [], assumptions: [] }
+          });
+        } catch (error) {
+          const ended = handoffBasisFailed(error);
+          publish(status, ended.kind === "unconfirmed" ? "save_handoff_unconfirmed" : "save_handoff_failed", ended);
+          return;
+        }
         stateId = saved.state.state_id;
         basisNote = saved.outcome === "saved"
           ? `Saved model state ${modelStateDescription(saved.state)} as the handoff basis; it stays saved.`
@@ -7373,7 +7392,7 @@ export function useWorkspaceSession() {
 
   const history = useModelStateHistory({
     model, currentModel, projectSessionGeneration, projectSessionGenerationRef, storedBaseRef,
-    confirmReplacingEdits, enteredSince, heldSettled, keptWork: () => ({ edited: modelEditedRef.current, unapplied: unappliedWork() }), afterRender,
+    confirmReplacingEdits, enteredSince, heldSettled, keptWork: () => ({ edited: modelEditedRef.current, unapplied: unappliedWork() }), guardOutcome: guardOutcomeOf, afterRender,
     acquireProjectOperation, releaseProjectOperation,
     saveLocalProject: saveLocalProjectFirst, captureProjectBinding, adoptStateSnapshot, projectSessionBusy,
     requestStoredDocumentExport,

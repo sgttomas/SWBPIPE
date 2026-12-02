@@ -183,7 +183,9 @@ export const DID_NOT = {
   "open-autosave": "The autosave was not opened.",
   import: "The file was not imported.",
   "new-blank": "The new project was not created.",
-  handoff: "The handoff package was not saved."
+  handoff: "The handoff package was not saved.",
+  /** History's Open State (Agent 0, decisions 21, in the panel's own word). */
+  "open-state": "The saved state was not opened."
 } as const;
 export type GuardedCommand = keyof typeof DID_NOT;
 
@@ -297,6 +299,19 @@ const WRITER = {
 export function writerUnconfirmed(what: keyof typeof WRITER, failure: string, name: string | null = null): Said {
   const { noun, place } = WRITER[what];
   return said(join(`SWBPIPE could not confirm whether ${name ?? noun} was written`, WINDOW_CANNOT_WRITE, `Reload the window or restart SWBPIPE; if you chose ${place}, look for it there`), failureCode(failure), [failure]);
+}
+
+/** Where a saved state is found after the window is reloaded (Agent 0, decisions 20 and 21: the panel's rendered title,
+ * `HistoryPanel.tsx`, on the page File > Open Local Project… shows, headed "Project"; the controls test looks both up). */
+export const SAVED_STATES_PLACE = "After you open the project with File > Open Local Project…, its saved states are listed under Model History on the Project page.";
+/** The handoff's basis write, told as itself (Agent 0, decisions 20, Q2; round two's finding 3): (a) refused
+ * INGRESS-RAW-BODY-REQUIRED, the basis state may have been saved by the first send and the package was not written. */
+export function basisUnconfirmed(failure: string): Said {
+  return said(join("the handoff's basis state may or may not have been saved, and its package was not written", WINDOW_CANNOT_WRITE, RELOAD_THEN_OPEN), failureCode(failure), [failure, SAVED_STATES_PLACE]);
+}
+/** (b) The basis write failed otherwise: nothing of the handoff was saved. */
+export function basisNotSaved(failure: string | null, service: string): Said {
+  return said(join("the handoff's basis state was not saved, so its package was not written"), failureCode(failure), [service, failure]);
 }
 
 /** An unconfirmed write's statement with what a command that ran it first did not do (rule 5). */

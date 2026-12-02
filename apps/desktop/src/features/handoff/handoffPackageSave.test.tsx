@@ -139,7 +139,7 @@ describe("Save Handoff…: adapters", () => {
     const outcome = handoffSaveFailed(error);
     expect(outcome.kind).toBe("unconfirmed");
     expect(projectStatusWords({ operation: "save_handoff_unconfirmed", outcome } as never)).toBe("Save not confirmed");
-    expect("said" in outcome && outcome.said).toEqual(writerUnconfirmed("handoff", "INVALID_REQUEST: INGRESS-RAW-BODY-REQUIRED: send save_handoff_package's arguments as raw UTF-8 JSON bytes."));
+    expect("said" in outcome && outcome.said).toEqual(writerUnconfirmed("handoff", "INVALID_REQUEST: INGRESS-RAW-BODY-REQUIRED: send `save_handoff_package`'s arguments as raw UTF-8 JSON bytes."));
     expect(handoffSaveFailed(error, "", "read-states").kind).toBe("not-done");
   });
 
