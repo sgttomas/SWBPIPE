@@ -733,7 +733,7 @@ describe("a save or a create refused INGRESS-RAW-BODY-REQUIRED is unconfirmed, n
       if (refuse) throw { code: "INVALID_REQUEST", message: RAW };
       return next();
     });
-    const LAST = "Reload the window or restart SWBPIPE, then use File > Open Local Project… to see whether the project is listed and when it was last saved.";
+    const LAST = "After reloading, use File > Open Local Project… to see whether the project is listed and when it was last saved.";
     g.menu("file.save-local");
     await waitFor(() => expect(status()).toHaveTextContent(/^Save not confirmed$/));
     expect(bases[0]).toBeNull();

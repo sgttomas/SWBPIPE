@@ -211,26 +211,26 @@ export const isRawBodyRefusal = (failure: string | null | undefined) => failureC
 const CANNOT_WRITE = "can no longer save or export the model, or apply a change to it";
 const UNSAVED_LOST = "Anything still unsaved in it will be lost when it is reloaded.";
 export const WINDOW_CANNOT_WRITE = join(`This window ${CANNOT_WRITE}.`, UNSAVED_LOST);
-/** The band's notice when the window can no longer write (DEL-07-07, Agent 0's decision and words): the middle, then what
- * to do. CODE; Details: the service's sentence. Said at once, the first time any command meets the refusal. */
-const RELOAD_THEN_OPEN_PROJECT = "Reload the window or restart SWBPIPE, then open the project.";
-export const windowCannotWriteNotice = (service: string): Said => said(join(WINDOW_CANNOT_WRITE, RELOAD_THEN_OPEN_PROJECT), RAW_BODY_REQUIRED, [service]);
+/** The band's notice when the window can no longer write (DEL-07-07, Agent 0's decision and words): the window's state
+ * and the one thing that is always right, whatever raised it (a model never stored has no project to open). CODE;
+ * Details: the service's sentence. Said at once, the first time any command meets the refusal. */
+const RELOAD = "Reload the window or restart SWBPIPE.";
+export const windowCannotWriteNotice = (service: string): Said => said(join(WINDOW_CANNOT_WRITE, RELOAD), RAW_BODY_REQUIRED, [service]);
 /** After that refusal, an edit refused (Validate or Apply, from the operation panel, a draft or an editor) and the
  * autosave line take a short form, and the notice carries the rest (Agent 0's words). The autosave's is "not confirmed":
  * the autosave call that itself met the fault may have been written before its reply was lost; the native sentence
  * stays in the line's title. */
 export const EDIT_CANNOT_WRITE = "This window can no longer check or apply a change to the model. The notice under the toolbar says what to do.";
 export const AUTOSAVE_CANNOT_WRITE = "Autosave not confirmed: this window can no longer save.";
-/** A copy or a New Blank that the window did not take up (Agent 0's ruling (b)): the stay and the middle in one sentence. */
-const STAYED_CANNOT_WRITE = join(`This window stayed on your model and ${CANNOT_WRITE}.`, UNSAVED_LOST);
 const STAYED = "This window stayed on your model.";
-/** The raw-body forms' last sentence, shortened (Agent 0, decisions 10): its second half goes behind Details. */
-const RELOAD_THEN_OPEN = "Reload the window or restart SWBPIPE, then open the project.";
-const RELOAD_THEN_COPY = "Reload the window or restart SWBPIPE, then look for the copy.";
-const RELOAD_THEN_BLANK = "Reload the window or restart SWBPIPE, then look for the new project.";
-/** The raw save in place's last sentence (Agent 0, decisions 22, finding 13): true for a first save and for a stored project
- * alike, so no first-save test is made; Details' "shows when the project was last saved" is folded into it. */
-const RELOAD_THEN_CHECK = "Reload the window or restart SWBPIPE, then use File > Open Local Project… to see whether the project is listed and when it was last saved.";
+/** On the raw-body refusal the notice stands (DEL-07-07), so the command's statement says only its own outcome and its
+ * own check, after the reload the notice asks for (Agent 0's five forms). The window's state is the notice's alone. One
+ * form for every save of the project, a first save included: true on every path, with no test of whether the model was
+ * ever stored (Agent 0, finding 13); PR 687's "shows when the project was last saved" is folded into it. */
+const AFTER_RELOAD_LISTED = "After reloading, use File > Open Local Project… to see whether the project is listed and when it was last saved.";
+const AFTER_RELOAD_COPY = "After reloading, look for the copy.";
+const AFTER_RELOAD_BLANK = "After reloading, look for the new project.";
+const AFTER_RELOAD_PLACE = "After reloading, look for it where you chose to save it, if you chose a place.";
 /** A time as the project listing writes it (`formatAutosaveTime`, ProjectPage.tsx), to the minute, in the same local
  * zone: the listing shows each project's store stamp so, and the attempt's send time is shown so here. */
 export function atTheMinute(unixMillis: number): string {
@@ -266,13 +266,13 @@ const codeOfWrite = (write: UnconfirmedWrite) => (write.code !== undefined && wr
 const detailsOf = (write: UnconfirmedWrite, ...after: readonly (string | null)[]) => [write.message, write.failure, ...(write.also ?? []), ...after];
 
 /** B9 and its family (save, Save as New in place, a guarded command's Save first): the project may or may not have
- * been written. On the raw-body refusal, Agent 0's shortened form (decisions 10): the lead and the code say why, so the
- * first sentence loses its "SWBPIPE could not confirm the store's answer, so"; where to look goes behind Details. */
+ * been written. On the raw-body refusal, the lead and the code say why, and the notice says the window's state
+ * (DEL-07-07): the statement is the outcome and its own check after the reload. */
 export function projectUnconfirmed(write: UnconfirmedWrite, didNot: GuardedCommand | null = null): Said {
   const code = codeOfWrite(write);
   if (code === RAW_BODY_REQUIRED) {
     const head = "the project may or may not have been written.";
-    const check = join(WINDOW_CANNOT_WRITE, RELOAD_THEN_CHECK);
+    const check = AFTER_RELOAD_LISTED;
     return said(join(head, didNot && DID_NOT[didNot], check), code, detailsOf(write, RAW_BODY_AUTOSAVE), { head, check });
   }
   const head = `${UNCONFIRMED}, so the project may or may not have been written.`;
@@ -284,8 +284,8 @@ export function copyUnconfirmed(name: string, write: UnconfirmedNamedWrite, didN
   const code = codeOfWrite(write);
   if (code === RAW_BODY_REQUIRED) {
     const head = `the copy "${name}" may or may not have been saved.`;
-    return said(join(head, didNot ? DID_NOT[didNot] : null, didNot ? WINDOW_CANNOT_WRITE : STAYED_CANNOT_WRITE, RELOAD_THEN_COPY), code,
-      [checkSentence(name, write.sentAt), ...detailsOf(write, RAW_BODY_AUTOSAVE)], { head, check: join(WINDOW_CANNOT_WRITE, RELOAD_THEN_COPY) });
+    return said(join(head, didNot ? DID_NOT[didNot] : STAYED, AFTER_RELOAD_COPY), code,
+      [checkSentence(name, write.sentAt), ...detailsOf(write, RAW_BODY_AUTOSAVE)], { head, check: AFTER_RELOAD_COPY });
   }
   const head = `${UNCONFIRMED}, so the copy "${name}" may or may not have been saved.`;
   const check = checkSentence(name, write.sentAt);
@@ -296,7 +296,7 @@ export function copyUnconfirmed(name: string, write: UnconfirmedNamedWrite, didN
 export function blankUnconfirmed(name: string, write: UnconfirmedNamedWrite): Said {
   const code = codeOfWrite(write);
   if (code === RAW_BODY_REQUIRED) {
-    return said(join(`the new project "${name}" may or may not have been stored.`, STAYED_CANNOT_WRITE, RELOAD_THEN_BLANK), code, [checkSentence(name, write.sentAt), ...detailsOf(write)]);
+    return said(join(`the new project "${name}" may or may not have been stored.`, STAYED, AFTER_RELOAD_BLANK), code, [checkSentence(name, write.sentAt), ...detailsOf(write)]);
   }
   return said(join(`${UNCONFIRMED}, so the new project "${name}" may or may not have been stored.`, STAYED, checkSentence(name, write.sentAt)), code, detailsOf(write));
 }
@@ -305,18 +305,21 @@ export function blankUnconfirmed(name: string, write: UnconfirmedNamedWrite): Sa
  * words, lead "Save not confirmed"): the file may have been written by the first send. Each chooses its place in the
  * native command, so the desktop does not know the file's name when the refusal comes; the noun stands for it. */
 const WRITER = {
-  "model-document": { noun: "the model document", place: "a place for the file" },
-  handoff: { noun: "the handoff package", place: "a folder for the package" },
-  "stored-document": { noun: "the stored model's file", place: "a place for the file" }
+  "model-document": { noun: "the model document" },
+  handoff: { noun: "the handoff package" },
+  "stored-document": { noun: "the stored model's file" }
 } as const;
 export function writerUnconfirmed(what: keyof typeof WRITER, failure: string, name: string | null = null): Said {
-  const { noun, place } = WRITER[what];
-  return said(join(`SWBPIPE could not confirm whether ${name ?? noun} was written`, WINDOW_CANNOT_WRITE, `Reload the window or restart SWBPIPE; if you chose ${place}, look for it there`), failureCode(failure), [failure]);
+  const { noun } = WRITER[what];
+  return said(join(`SWBPIPE could not confirm whether ${name ?? noun} was written`, AFTER_RELOAD_PLACE), failureCode(failure), [failure]);
 }
 
 /** Where a saved state is found after the window is reloaded (Agent 0, decisions 20 and 21: the panel's rendered title,
  * `HistoryPanel.tsx`, on the page File > Open Local Project… shows, headed "Project"; the controls test looks both up). */
 export const SAVED_STATES_PLACE = "After you open the project with File > Open Local Project…, its saved states are listed under Model History on the Project page.";
+/** PR 687's last sentence for the basis write below, kept as it is until Agent 0 gives that statement its form under
+ * DEL-07-07's rule (the statement says only its own outcome and check; the notice holds the middle). */
+const RELOAD_THEN_OPEN = "Reload the window or restart SWBPIPE, then open the project.";
 /** The handoff's basis write, told as itself (Agent 0, decisions 20, Q2; round two's finding 3): (a) refused
  * INGRESS-RAW-BODY-REQUIRED, the basis state may have been saved by the first send and the package was not written.
  * `raw` false: its reply came back and could not be read (Agent 0, decisions 24, S3): the window can still write, so the
