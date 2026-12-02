@@ -216,6 +216,133 @@ fn the_model_build_refuses_what_the_linear_source_guard_judges() {
     }
 }
 
+/// The kinds of `fixtures/model_document/friction_normal_source_kinds.json`, the one
+/// table the desktop's `normalSourceDofs` test reads too.
+const SOURCE_KINDS: &str = include_str!("../../../fixtures/model_document/friction_normal_source_kinds.json");
+
+/// The gate's open case (PR 657) closed at input (DEL-04-04, Friction normal source):
+/// a friction normal is drawn only from a support that rigidly restrains its degree of
+/// freedom or from a one-way or lift-off support. A spring, a spring hanger, a variable
+/// spring hanger, a constant-effort support or a snubber acts through the stiffness or
+/// the loads, so the reaction at its degree of freedom is the solve's residual, not its
+/// force; before this rule such a source was admitted and its case refused after the
+/// solve by `NONLINEAR_SUPPORT_LAW_UNMET` (a derived normal of about zero against the
+/// source's own force). Each kind of the table, as the source of a shoe on UX at the
+/// middle node of an invented 2 m cantilever propped at its tip by the source: a
+/// refused kind is refused before the solve by `NONLINEAR_FRICTION_NORMAL_SOURCE_INVALID`
+/// with nothing published and the gate never reached; an admitted kind solves, passes the
+/// gate and publishes a bearing derived normal. Both routes, both modes.
+#[test]
+fn a_friction_normal_is_drawn_only_from_a_rigid_or_bearing_source() {
+    let table: Value = serde_json::from_str(SOURCE_KINDS).unwrap();
+    let shoe = nl("support:shoe", json!({"behavior": "friction", "dof": "UX", "initial_state": "sticking", "friction_coefficient": q(0.3, "1"),
+        "normal_reaction_source": {"support_ref": "support:source", "dof": "UZ"}}));
+    let mut refused_kinds = std::collections::BTreeSet::new();
+    for entry in table["kinds"].as_array().unwrap() {
+        let kind = entry["kind"].as_str().unwrap();
+        assert_eq!(entry["source_dof"], "UZ", "{kind}: this builder names the source on UZ");
+        for exact in [false, true] {
+            let mut doc = document(exact, 1.0, vec![shoe.clone()], &[("z", -1000.0), ("x", 10.0)]);
+            let model = &mut doc["model"];
+            model["nodes"].as_array_mut().unwrap().push(json!({"id": "node:2", "position": {"x": 2.0, "y": 0.0, "z": 0.0}, "provenance": PROV}));
+            let mut span = model["pipe_segments"][0].clone();
+            span["id"] = json!("pipe:1-2");
+            span["from"] = json!("node:1");
+            span["to"] = json!("node:2");
+            model["pipe_segments"].as_array_mut().unwrap().push(span);
+            let mut source = entry["record"].clone();
+            source["id"] = json!("support:source");
+            source["node"] = json!("node:2");
+            source["provenance"] = json!(PROV);
+            model["supports"].as_array_mut().unwrap().push(source);
+            for mode in MODES {
+                let at = format!("{kind} [exact {exact}, {mode:?}]");
+                let envelope = solve(&doc, mode);
+                assert!(law_codes(&envelope).is_empty(), "{at}: {:?}", law_codes(&envelope));
+                let invalid: Vec<&Value> = envelope["diagnostics"].as_array().unwrap().iter().filter(|d| d["code"] == "NONLINEAR_FRICTION_NORMAL_SOURCE_INVALID").collect();
+                if kind == "snubber" {
+                    // Every static solve refuses a snubber first, before the model build
+                    // (SNUBBER_DYNAMIC_ONLY_UNSUPPORTED); the rule's snubber refusal is
+                    // reached by the modal reader (the next test).
+                    assert!(invalid.is_empty(), "{at}: {invalid:?}");
+                    assert!(envelope["diagnostics"].as_array().unwrap().iter().any(|d| d["code"] == "SNUBBER_DYNAMIC_ONLY_UNSUPPORTED"), "{at}");
+                    assert!(envelope["results"].as_array().unwrap().is_empty(), "{at}: nothing is published");
+                    refused_kinds.insert(kind.to_string());
+                } else if entry["admitted"] == true {
+                    assert!(invalid.is_empty(), "{at}: {invalid:?}");
+                    assert_eq!(envelope["status"]["mechanics"], "MECHANICS_SOLVED", "{at}: {:#?}", envelope["diagnostics"]);
+                    let normal = envelope["results"].as_array().unwrap().iter()
+                        .find(|r| r["kind"] == "nonlinear_support_friction_normal_reaction_derived" && r["entity_ref"] == "support:shoe")
+                        .unwrap_or_else(|| panic!("{at}: no derived normal"))["value"].as_f64().unwrap();
+                    assert!(normal > 0.0, "{at}: the propped tip bears, normal {normal}");
+                } else {
+                    assert_eq!(invalid.len(), 1, "{at}: {:#?}", envelope["diagnostics"]);
+                    assert_eq!(invalid[0]["severity"], "blocking", "{at}");
+                    assert_eq!(invalid[0]["affected_refs"], json!(["support:shoe", "support:source"]), "{at}");
+                    if entry["record"].get("nonlinear").is_none() {
+                        let message = invalid[0]["message"].as_str().unwrap();
+                        assert_eq!(message, format!("friction normal_reaction_source support:source is a {kind}, which acts on UZ through its stiffness or its load and carries no reaction there; a friction normal can be drawn only from a support that rigidly restrains the DOF (an anchor, guide, line stop or vertical support) or from a one-way or lift-off support"), "{at}");
+                        refused_kinds.insert(kind.to_string());
+                    }
+                    assert_ne!(envelope["status"]["mechanics"], "MECHANICS_SOLVED", "{at}");
+                    assert!(envelope["results"].as_array().unwrap().is_empty(), "{at}: nothing is published");
+                }
+            }
+        }
+    }
+    // Agent 0's list, exactly: the kinds refused for acting through the stiffness or the loads.
+    assert_eq!(refused_kinds.into_iter().collect::<Vec<_>>(), ["constant-effort support", "snubber", "spring", "spring hanger", "variable spring hanger"]);
+}
+
+/// The modal reader builds its state case's model through the same rule: the committed
+/// `modal_state_friction_sliding` request (its shoe's normal drawn from the guide
+/// `support:S-N` on UY) is not refused by it, and with that guide replaced by the table's
+/// spring on UY it is refused by `NONLINEAR_FRICTION_NORMAL_SOURCE_INVALID`. A snubber
+/// there is refused first by its own code (`SNUBBER_DYNAMIC_ONLY_UNSUPPORTED`), as in a
+/// static solve, so on no solve route does a snubber source reach the rule; the rule
+/// names it all the same, as the applier and the desktop form do.
+#[test]
+fn the_modal_reader_refuses_a_non_rigid_source() {
+    let committed: Value = serde_json::from_str(include_str!("../../../fixtures/results/modal_state_friction_sliding.request.json")).unwrap();
+    let table: Value = serde_json::from_str(SOURCE_KINDS).unwrap();
+    // (code, message) of every refusal row the modal document carries, wherever it is.
+    let codes = |document: &Value| -> Vec<(String, String)> {
+        fn walk(v: &Value, out: &mut Vec<(String, String)>) {
+            match v {
+                Value::Object(o) => {
+                    if let (Some(code), Some(message)) = (o.get("code").and_then(Value::as_str), o.get("message").and_then(Value::as_str)) {
+                        out.push((code.to_string(), message.to_string()));
+                    }
+                    o.values().for_each(|w| walk(w, out));
+                }
+                Value::Array(a) => a.iter().for_each(|w| walk(w, out)),
+                _ => {}
+            }
+        }
+        let mut out = Vec::new();
+        walk(document, &mut out);
+        out
+    };
+    let modal = |request: &Value| codes(&open_pipe_stress_product_physics::modal_experimental_result_document(request));
+    assert!(!modal(&committed).iter().any(|(c, _)| c == "NONLINEAR_FRICTION_NORMAL_SOURCE_INVALID"));
+    for (kind, code) in [("spring", "NONLINEAR_FRICTION_NORMAL_SOURCE_INVALID"), ("snubber", "SNUBBER_DYNAMIC_ONLY_UNSUPPORTED")] {
+        let entry = table["kinds"].as_array().unwrap().iter().find(|e| e["kind"] == kind).unwrap();
+        let mut record: Value = serde_json::from_str(&entry["record"].to_string().replace("\"UZ\"", "\"UY\"")).unwrap();
+        record["id"] = json!("support:S-N");
+        record["node"] = json!("node:B");
+        record["provenance"] = json!(PROV);
+        let mut request = committed.clone();
+        let supports = request["model"]["supports"].as_array_mut().unwrap();
+        *supports.iter_mut().find(|s| s["id"] == "support:S-N").unwrap() = record;
+        let found = modal(&request);
+        let hits: Vec<&String> = found.iter().filter(|(c, _)| c == code).map(|(_, m)| m).collect();
+        assert_eq!(hits.len(), 1, "{kind}: {found:?}");
+        if code == "NONLINEAR_FRICTION_NORMAL_SOURCE_INVALID" {
+            assert!(hits[0].starts_with(&format!("friction normal_reaction_source support:S-N is a {kind}, which acts on UY")), "{kind}: {found:?}");
+        }
+    }
+}
+
 /// LIM-048's arrangements: a rest and a hold-down on one DOF; a two-sided
 /// clearance (two opposed 1 mm gaps) with 50 kN across, as its entry gives it; and
 /// a shoe beside a gap, the admissibility sweep's smallest wrong state, started

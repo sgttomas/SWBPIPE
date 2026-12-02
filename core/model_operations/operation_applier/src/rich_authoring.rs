@@ -591,9 +591,14 @@ fn validate_nonlinear(model: &Value, v: &Value) -> Result<()> {
             "supports",
             text(s.get("support_ref"), "support_ref")?,
         )?;
-        // DEL-04-04 REQ-012: a linear support's restrained translational DOF, or
-        // a one-way or lift-off support's own translational DOF.
+        // DEL-04-04 REQ-012: a translational DOF the source rigidly restrains,
+        // or a one-way or lift-off support's own translational DOF.
         let bearing = target.get("nonlinear").filter(|n| !n.is_null());
+        if let (None, Some(kind)) = (bearing, non_rigid_source_kind(target)) {
+            return Err(err(format!(
+                "Friction normal source must rigidly restrain the DOF (an anchor, guide, line stop or vertical support) or be a one-way or lift-off support; this source is a {kind}, which acts through its stiffness or its load"
+            )));
+        }
         if let Some(n) = bearing {
             let kind = n.get("behavior").and_then(Value::as_str).unwrap_or("");
             if !matches!(
@@ -632,6 +637,28 @@ fn validate_nonlinear(model: &Value, v: &Value) -> Result<()> {
         entity(model, "nodes", text(target.get("node"), "source.node")?)?;
     }
     Ok(())
+}
+/// The applier's copy of the solve's friction-normal source rule
+/// (`core/product_physics` `non_rigid_source_kind`, DEL-04-04): the kind of a
+/// support with no nonlinear member that acts through the stiffness or the
+/// loads, read as the solve reads it (the hanger type, trimmed and non-empty,
+/// before the trimmed family; the family `spring` and `snubber` as entered).
+fn non_rigid_source_kind(support: &Value) -> Option<&'static str> {
+    let family = support.get("family").and_then(Value::as_str);
+    let hanger_type = support
+        .pointer("/hanger/hanger_type")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|t| !t.is_empty())
+        .or_else(|| family.map(str::trim));
+    match (hanger_type, family) {
+        (Some("constant_effort_support"), _) => Some("constant-effort support"),
+        (Some("spring_hanger"), _) => Some("spring hanger"),
+        (Some("variable_spring_hanger"), _) => Some("variable spring hanger"),
+        (_, Some("spring")) => Some("spring"),
+        (_, Some("snubber")) => Some("snubber"),
+        _ => None,
+    }
 }
 fn validate_temperature_points(
     model: &Value,
@@ -957,6 +984,42 @@ mod tests {
                 Some(text) => assert!(found.unwrap_err().message.contains(text), "{behavior} {dof}/{at}"),
             }
         }
+    }
+    /// The applier's copy of the solve's source rule admits and refuses each kind of
+    /// the table the solve's test reads (`core/product_physics/tests/support_law_gate.rs`
+    /// `a_friction_normal_is_drawn_only_from_a_rigid_or_bearing_source`), and a rigid
+    /// source reconfigured as a spring is refused while a friction normal names it.
+    #[test]
+    fn a_friction_normal_source_rigidly_restrains_or_bears_as_the_solve_rules() {
+        let table: Value = serde_json::from_str(include_str!("../../../../fixtures/model_document/friction_normal_source_kinds.json")).unwrap();
+        let mut m = model();
+        let mut friction = m["supports"][1].clone();
+        for entry in table["kinds"].as_array().unwrap() {
+            let kind = entry["kind"].as_str().unwrap();
+            let mut source = entry["record"].clone();
+            source["id"] = json!("s");
+            source["node"] = json!("n");
+            source["provenance"] = json!("entered");
+            m["supports"][0] = source;
+            friction["nonlinear"]["normal_reaction_source"] = json!({"support_ref": "s", "dof": entry["source_dof"]});
+            let found = validate_support_configuration(&m, &friction);
+            if entry["admitted"] == true {
+                assert!(found.is_ok(), "{kind}: {:?}", found.err().map(|e| e.message));
+            } else {
+                let message = found.unwrap_err().message;
+                if entry["record"].get("nonlinear").is_none() {
+                    assert!(message.contains(&format!("this source is a {kind}, which acts through its stiffness or its load")), "{kind}: {message}");
+                } else {
+                    assert!(message.contains("a linear support or a one-way or lift-off support"), "{kind}: {message}");
+                }
+            }
+        }
+        let m = model();
+        let mut spring = projection(&m["supports"][0], CONFIG);
+        spring["family"] = json!("spring");
+        spring["stiffness"] = json!({"dof": "UY", "value": q(150000.0, "N/m")});
+        let message = edit(&m, "Support", "s", "configuration", &spring).unwrap_err().message;
+        assert!(message.contains("this source is a spring"), "{message}");
     }
     #[test]
     fn variable_hanger_requires_explicit_loads_travel_and_correct_stiffness_units() {
