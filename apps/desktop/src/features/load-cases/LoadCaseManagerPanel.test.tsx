@@ -329,7 +329,8 @@ describe("LoadCaseManagerPanel primitive-load creation", () => {
     expect(byId("load-manager-create-primitive-unit")).toHaveValue("mm");
     type("load-manager-create-primitive-direction", "RX");
     expect(byId("load-manager-create-primitive-unit")).toHaveValue("rad");
-    await waitFor(() => expect(convert).toHaveBeenLastCalledWith([expect.objectContaining({ from_unit: "rad", dimension_id: "rotation" })]));
+    // The panel's own unit probe, sent as a background call (DEL-07-07).
+    await waitFor(() => expect(convert).toHaveBeenLastCalledWith([expect.objectContaining({ from_unit: "rad", dimension_id: "rotation" })], { background: true }));
     await waitFor(() => expect(byId("queue-create-primitive-intent")).toBeEnabled());
     fireEvent.click(byId("queue-create-primitive-intent"));
     const intent = lastIntent(queue);

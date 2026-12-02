@@ -16,7 +16,7 @@ import type { ViewportViewCommand } from "../viewport/viewportSelection";
 import { ConditionSetsSection } from "../condition-sets/ConditionSetsSection";
 import { buildGridOperationIntent, materialTableColumns, sectionTableColumns, nodeTableColumns, type GridColumn, type GridRow } from "../workspace/table/modelTableAdapter";
 import { quantityCellKey, useQuantitySortProjection } from "../workspace/table/quantitySortProjection";
-import { EDIT_CANNOT_WRITE } from "../workspace/outcomeWords";
+import { EDIT_CANNOT_WRITE, SORT_CANNOT_WRITE } from "../workspace/outcomeWords";
 import { capturedCellIsCurrent, type CapturedCell, type TableRow } from "../workspace/table/tableState";
 import { isProjectUnitKey, missingProjectUnitText, projectUnitMissing, unavailableDefaultUnitCellText } from "../project-units/missingProjectUnit";
 import {
@@ -1503,6 +1503,8 @@ function LibraryTable({ family, model, drafts, generation, projectSessionGenerat
   }
   const familyLabel = family === "sections" ? "Section" : "Material";
   const common = { label: `${familyLabel} ${review ? "review drafts" : "fields"}`, rowHeader: familyLabel, testIdPrefix: `${familyLabel.toLowerCase()}-`, persistentEditor: true, rows: projectedRows, columns,
+    // DEL-07-07 (Agent 0's words): the sort refused because the window can no longer write says so.
+    sortUnavailableText: projection.cannotWrite ? SORT_CANNOT_WRITE : undefined,
     generation, active, bounded, compact, density, filter, selectedKey: entityKey(selection), onDraftStateChange,
     onSelect: (key: EntityKey) => { const row = sourceRows.find((candidate) => entityKey(candidate) === key); if (row) onSelect({ type: row.type, id: row.id }); } };
   return review ? <EngineeringTable {...common} policy="review" resetEditsKey={resetEditsKey}

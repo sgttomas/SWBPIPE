@@ -7,7 +7,7 @@
 // - an edit tried afterwards takes the short form, and the notice, once closed, is said again by that refusal;
 // - a session mounted in a page that already cannot write says it at once.
 // The words are reached through the words module. All data are invented.
-import { act, fireEvent, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 const invokeMock = vi.hoisted(() => vi.fn());
@@ -15,7 +15,7 @@ vi.mock("@tauri-apps/api/core", async () => ({ invoke: (await import("../../test
 
 import { guardHarness } from "../../test-support/guardHarness";
 import { NATIVE_INGRESS_COMMANDS, invokeWithIngress, windowCannotWrite } from "../../services/nativeIngress";
-import { AUTOSAVE_CANNOT_WRITE, EDIT_CANNOT_WRITE, windowCannotWriteNotice } from "./outcomeWords";
+import { AUTOSAVE_CANNOT_WRITE, EDIT_CANNOT_WRITE, SORT_CANNOT_WRITE, windowCannotWriteNotice } from "./outcomeWords";
 import { NATIVE_INGRESS_COMMANDS as INGRESS } from "../../services/nativeIngress";
 
 const g = guardHarness(invokeMock);
@@ -182,5 +182,46 @@ describe("a window that can no longer write (DEL-07-07)", () => {
     await materialsAfterFault(true);
     expect(h.session.project.projectStatus.notice).toBeNull();
     expect(noticeMessage()).toBeNull();
+  }, 30_000);
+
+  it("a quantity sort asked for after the fault says so in the table's footer (Agent 0's words), not \"cannot be converted\"", async () => {
+    await materialsAfterFault(false);
+    const table = screen.getByTestId("material-engineering-table");
+    fireEvent.click(within(table).getByRole("button", { name: "Sort Elastic" }));
+    await waitFor(() => expect(within(table).getAllByText(SORT_CANNOT_WRITE).length).toBeGreaterThan(0));
+    expect(within(table).queryByText(/while values or units cannot be converted/)).toBeNull();
+  }, 30_000);
+
+  // Commit 15 (the lane, under Agent 0's rule): every view that converts on being shown is its own sender. Each view is
+  // shown after the fault with the notice closed; its conversion is refused, and the notice stays closed.
+  it.each([
+    ["the load case manager's unit probe (the Loads page shown)", async () => { g.menu("view.section.loads"); }]
+    // The viewport's own conversions: PipeViewport.windowCannotWrite.test.tsx; the run sheet's: RunSheet.windowCannotWrite.test.tsx.
+  ])("%s: refused after the fault, it leaves a closed notice closed", async (_view, show) => {
+    await g.render();
+    await g.applyEdit(43);
+    g.native(true);
+    let fallen = false;
+    let shown = false;
+    const refused: string[] = [];
+    g.overlayHost((command, _args, next) => {
+      if (command === "save_local_project") fallen = true;
+      if (fallen && (INGRESS as readonly string[]).includes(command)) {
+        if (shown && command === "convert_display_quantities") refused.push(command);
+        throw RAW(command);
+      }
+      return next();
+    });
+    g.menu("file.save-local");
+    await waitFor(() => expect(h.session.project.projectStatus.notice?.source).toBe("cannot-write"));
+    await waitFor(() => expect(h.session.project.projectBusy).toBe(false));
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 200)); });
+    act(() => { screen.getByTestId("project-notice-band-close").click(); });
+    expect(noticeMessage()).toBeNull();
+    shown = true;
+    await show();
+    await waitFor(() => expect(refused.length).toBeGreaterThan(0));
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 100)); });
+    expect(h.session.project.projectStatus.notice).toBeNull();
   }, 30_000);
 });

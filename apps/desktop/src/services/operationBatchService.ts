@@ -57,14 +57,15 @@ async function run(
   model: PreviewModel,
   batch: OperationBatch,
   claimedModelHash: ModelHashEvidence | null,
-  apply: boolean
+  apply: boolean,
+  background = false
 ): Promise<OperationBatchOutcome> {
   if (typeof window !== "undefined" && "__TAURI_INTERNALS__" in window) {
     return invokeWithIngress<OperationBatchOutcome>(apply ? "apply_model_operation_batch" : "validate_model_operation_batch", {
       model,
       batch,
       claimedModelHash
-    });
+    }, { background });
   }
   const engine = await loadWasmEngine();
   const execute = apply ? engine.applyOperationBatchJson : engine.validateOperationBatchJson;
@@ -85,6 +86,16 @@ export function validateOperationBatch(
   claimedModelHash: ModelHashEvidence | null
 ): Promise<OperationBatchOutcome> {
   return run(model, batch, claimedModelHash, false);
+}
+
+/** The same check, made by the product on its own (the run sheet's timed advisory check), not the person's Validate: a
+ * refusal of the window's writes then says no closed notice again (DEL-07-07). */
+export function validateOperationBatchInBackground(
+  model: PreviewModel,
+  batch: OperationBatch,
+  claimedModelHash: ModelHashEvidence | null
+): Promise<OperationBatchOutcome> {
+  return run(model, batch, claimedModelHash, false, true);
 }
 
 export function applyOperationBatch(

@@ -222,6 +222,9 @@ export const windowCannotWriteNotice = (service: string): Said => said(join(WIND
  * stays in the line's title. */
 export const EDIT_CANNOT_WRITE = "This window can no longer check or apply a change to the model. The notice under the toolbar says what to do.";
 export const AUTOSAVE_CANNOT_WRITE = "Autosave not confirmed: this window can no longer save.";
+/** A table's footer when its quantity sort could not be made because the window can no longer write (Agent 0's words,
+ * for INGRESS-RAW-BODY-REQUIRED only; any other conversion failure keeps the table's own sentence). */
+export const SORT_CANNOT_WRITE = "Quantity sort unavailable in this window; showing input order. The notice under the toolbar says what to do.";
 const STAYED = "This window stayed on your model.";
 /** On the raw-body refusal the notice stands (DEL-07-07), so the command's statement says only its own outcome and its
  * own check, after the reload the notice asks for (Agent 0's five forms). The window's state is the notice's alone. One

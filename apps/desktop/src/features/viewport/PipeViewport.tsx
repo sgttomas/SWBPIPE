@@ -1037,7 +1037,8 @@ export function PipeViewport({
       return;
     }
     setActualOd({ radii: new Map(), status: "pending", reason: "Validating pipe outside diameters through the unit service…" });
-    convertDisplayQuantities(plan.requests).then((results) => {
+    // The view's own conversion, not the person's act (DEL-07-07): a refusal of the window's writes says no closed notice again.
+    convertDisplayQuantities(plan.requests, { background: true }).then((results) => {
       if (odRequestGateRef.current !== requestToken) return;
       const converted = new Map(results.flatMap((result) =>
         result.status === "converted" && result.unit === defaultLengthUnit && Number.isFinite(result.value) && result.value > 0
@@ -1099,13 +1100,14 @@ export function PipeViewport({
       dz: to.z - from.z
     };
     setMeasurementReadout({ status: "pending", values: new Map(), reason: "Converting authored measurement through the unit service…" });
+    // The view's own conversion, not the person's act (DEL-07-07): a refusal of the window's writes says no closed notice again.
     convertDisplayQuantities(Object.entries(values).map(([id, value]) => ({
       id: `viewport-measurement-${id}`,
       value,
       from_unit: defaultLengthUnit,
       to_unit: defaultLengthUnit,
       dimension_id: "length"
-    }))).then((results) => {
+    })), { background: true }).then((results) => {
       if (measurementGateRef.current !== requestToken) return;
       const converted = new Map(results.flatMap((result) =>
         result.status === "converted" && result.unit === defaultLengthUnit && Number.isFinite(result.value)
