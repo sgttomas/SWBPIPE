@@ -82,6 +82,18 @@ describe.each(COMMANDS)("%s's save-first not confirmed, read whole", (_command, 
   });
 });
 
+// The wording piece's sixth commit: a Save first refused INGRESS-RAW-BODY-REQUIRED (told as unconfirmed) makes the guarded
+// command say Agent 0's words for a window that can no longer write, with its own sentence after the first.
+describe.each(COMMANDS)("%s's save-first refused INGRESS-RAW-BODY-REQUIRED", (_command, refused, command) => {
+  it("says the window can no longer write, and what the command did not do", () => {
+    const saveSaid = projectUnconfirmed("INGRESS-RAW-BODY-REQUIRED", "the save's own sentence");
+    const outcome = guardRefusalOutcome("not-confirmed", refused, KEPT, { detail: IN_PLACE_DETAIL, written: "in-place-unverified" }, command,
+      { lead: "Save not confirmed", said: saveSaid, message: "the save's own sentence" });
+    expect(outcome.kind).toBe("unconfirmed");
+    expect("said" in outcome && outcome.said).toEqual(projectUnconfirmed("INGRESS-RAW-BODY-REQUIRED", outcome.message, command));
+  });
+});
+
 describe("the other guard outcomes keep their kinds", () => {
   it("the person's Cancel is cancelled; a save not made, work entered, a hand-over or a busy session is not done", () => {
     expect(guardRefusalOutcome("cancelled", "Not imported", KEPT)).toMatchObject({ kind: "cancelled", message: `Not imported: ${WHAT}` });

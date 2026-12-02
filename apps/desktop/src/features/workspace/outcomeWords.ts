@@ -167,22 +167,49 @@ const UNCONFIRMED = "SWBPIPE could not confirm the store's answer";
 const CHECK_PROJECT = "To check, open File > Open Local Project… and look at when the project was last saved.";
 const checkFor = (name: string) => `To check, look for "${name}" in File > Open Local Project….`;
 
+/** The ingress's refusal of a raw-body command sent after the page's IPC fell back to postMessage (Tauri 2.11.1's
+ * `ipc-protocol.js`): the first send may have committed, and the page can no longer send any raw-body command, so no
+ * write to disk works in this window until it is reloaded (the wording piece's sixth commit; Agent 0's words). */
+export const RAW_BODY_REQUIRED = "INGRESS-RAW-BODY-REQUIRED";
+/** Whether a failure is that refusal (it arrives as "INVALID_REQUEST: INGRESS-RAW-BODY-REQUIRED: …"). */
+export const isRawBodyRefusal = (failure: string | null | undefined) => Boolean(failure && failure.includes(RAW_BODY_REQUIRED));
+/** A failure's code for the code element: the raw-body refusal wherever it is named, else a leading code. */
+export const failureCode = (failure: string | null | undefined) => (isRawBodyRefusal(failure) ? RAW_BODY_REQUIRED : codeOf(plain(failure ?? "")).code);
+const NO_WRITE = "This window can no longer write to disk: anything you enter in it from now on will be lost.";
+const NO_WRITE_STAYED = "This window stayed on your model and can no longer write to disk: anything you enter in it from now on will be lost.";
+const RELOAD_THEN_OPEN = "Reload the window or restart SWBPIPE, then open the project: File > Open Local Project… shows when it was last saved.";
+const reloadThenLookFor = (name: string) => `Reload the window or restart SWBPIPE, then look for "${name}" in File > Open Local Project….`;
+/** Behind Details with the raw-body forms: when the next open offers an autosave written before this (PROPOSED; the
+ * condition the code has, `recordStanding` and `classifyRecords`, autosaveRecovery.ts). */
+export const RAW_BODY_AUTOSAVE = "When the project is opened, an autosave written before this is offered if it is newer than the project's last save and holds a different model; otherwise File > Recover Autosave… lists it.";
+
 /** B9 and its family (save, Save as New in place, a guarded command's Save first): the project may or may not have
- * been written. */
+ * been written. On the raw-body refusal, Agent 0's form for a window that can no longer write. */
 export function projectUnconfirmed(code: string | null, service: string, didNot: GuardedCommand | null = null): Said {
   const head = `${UNCONFIRMED}, so the project may or may not have been written.`;
+  if (code === RAW_BODY_REQUIRED) {
+    const check = join(NO_WRITE, RELOAD_THEN_OPEN);
+    return said(join(head, didNot && DID_NOT[didNot], check), code, [service, RAW_BODY_AUTOSAVE], { head, check });
+  }
   return said(join(head, didNot && DID_NOT[didNot], CHECK_PROJECT), code, [service], { head, check: CHECK_PROJECT });
 }
 
 /** B12 (`didNot` null: "This window stayed on your model.") and B15 (a guarded command's Save first): a copy. */
-export function copyUnconfirmed(name: string, service: string, didNot: GuardedCommand | null = null): Said {
+export function copyUnconfirmed(name: string, service: string, didNot: GuardedCommand | null = null, code: string | null = null): Said {
   const head = `${UNCONFIRMED}, so the copy "${name}" may or may not have been saved.`;
+  if (code === RAW_BODY_REQUIRED) {
+    const check = reloadThenLookFor(name);
+    return said(join(head, didNot ? DID_NOT[didNot] : NO_WRITE_STAYED, didNot ? NO_WRITE : null, check), code, [service, RAW_BODY_AUTOSAVE], { head, check: join(NO_WRITE, check) });
+  }
   const check = checkFor(name);
   return said(join(head, didNot ? DID_NOT[didNot] : "This window stayed on your model.", check), null, [service], { head, check });
 }
 
-/** B32: a New Blank whose create was not confirmed. */
+/** B32: a New Blank whose create was not confirmed (the raw-body form, Agent 0's, composed by the author). */
 export function blankUnconfirmed(name: string, code: string | null, service: string): Said {
+  if (code === RAW_BODY_REQUIRED) {
+    return said(join(`${UNCONFIRMED}, so the new project "${name}" may or may not have been stored.`, NO_WRITE_STAYED, reloadThenLookFor(name)), code, [service]);
+  }
   return said(join(`${UNCONFIRMED}, so the new project "${name}" may or may not have been stored.`, "This window stayed on your model.", checkFor(name)), code, [service]);
 }
 

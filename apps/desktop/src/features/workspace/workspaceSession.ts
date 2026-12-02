@@ -235,7 +235,7 @@ import { standingNotice } from "./projectStatus";
 import {
   afterDone, alsoBehind, asSaid, blankFailed, blankNotOpened, blankUnconfirmed, carrying, codeOf, copyNotSwitched, copyUnconfirmed, couldNot, exportUnconfirmed,
   failed, fromDiagnostics, fromService, handoffAfterKept, handoffNotWritten, importFailed, noticeFromService, notSafelyOnDisk,
-  keptStored, ownRefusal, plain, projectNotFound, projectUnconfirmed, saveFailed, withDidNot, withheldRun, type GuardedCommand, type Said
+  failureCode, isRawBodyRefusal, keptStored, ownRefusal, plain, projectNotFound, projectUnconfirmed, saveFailed, withDidNot, withheldRun, type GuardedCommand, type Said
 } from "./outcomeWords";
 import { NO_RUN_SHEET_WORK, type RunSheetWork } from "../model-tree/runSheet/runSheetLedger";
 import { recordContentKey, requeueRefusal, requeueStoredRecord } from "./storedRecordRequeue";
@@ -668,13 +668,17 @@ export function useWorkspaceSession() {
   const REPLY_HASHES_UNVERIFIED = "PROJECT-PERSISTENCE-RESPONSE-INTEGRITY: the reply's hashes do not match what was written";
   /** C: whether a failure came after the write was dispatched: the write returned, a native reply was delivered and could
    * not be read (`NativeReplyUnreadableError`, raised only once the host call resolved), or the failure names its reply. */
-  const afterDispatch = (replied: boolean, error: unknown) => replied || error instanceof NativeReplyUnreadableError || /PROJECT-PERSISTENCE-RESPONSE-INTEGRITY/.test(String(error));
+  const afterDispatch = (replied: boolean, error: unknown) => replied || error instanceof NativeReplyUnreadableError || /PROJECT-PERSISTENCE-RESPONSE-INTEGRITY/.test(String(error))
+    // The wording piece's sixth commit (Agent 0, on the read-only determination): the ingress refuses the transport's
+    // fallback resend of a call whose first send may already have committed (Tauri 2.11.1's ipc-protocol.js), so the
+    // store may hold this write.
+    || isRawBodyRefusal(String(error));
   /** C: a copy not taken up, named by the id and name it asked for, never by an unverified reply's. */
   const copyAsked = (copy: CopyRequest, why: "unconfirmed" | "entered" | "changed") => ({ name: copy.renamed.project.name, id: copy.renamed.project.id, why });
   /** C: a New Blank whose create reply could not be verified: not taken up, named by the id asked for. */
   /** B32 (Agent 0): a New Blank whose create was not confirmed, named by the name it asked for. */
   const blankUnconfirmedOutcome = (message: string, name: string, reason: string | null) =>
-    unconfirmed(message, blankUnconfirmed(name, codeOf(plain(reason ?? "")).code, message));
+    unconfirmed(message, blankUnconfirmed(name, failureCode(reason), message));
   const blankReplyUnverified = (asked: { name: string; id: string }, reason: string) =>
     `The create's reply could not be verified: ${reasonText(reason)}. The store may hold this write, as the new blank project "${asked.name}"${asked.id ? ` (${asked.id})` : ""}; this window did not open it and kept the working model. ${LOOK_FOR_IT}`;
   /** The wording piece's fourth defect (Agent 0): what failed after an open or an import was done, told as a notice of
@@ -696,7 +700,7 @@ export function useWorkspaceSession() {
    * one); B9's family for a reply that is not this write's own. The message is the session's own sentence. */
   const replyUnverifiedOutcome = (kind: "save" | "create", reason: string | null) => {
     const message = replyUnverified(kind, reason);
-    return unconfirmed(message, projectUnconfirmed(codeOf(plain(reason ?? "")).code, message));
+    return unconfirmed(message, projectUnconfirmed(failureCode(reason), message));
   };
   const replyNotOwnOutcome = (kind: "save" | "create") => {
     const message = replyNotOwn(kind);
@@ -936,9 +940,11 @@ export function useWorkspaceSession() {
    * (rule b): the work kept, as it then stands. */
   function sayRefusal(owner: StatusOwner, operation: ProjectOperation, refused: string, decision: Pick<UnsavedChangesDecision, "detail" | "held" | "opened" | "written" | "copy"> & { outcome: Exclude<UnsavedChangesOutcome, "proceed"> }, command: GuardedCommand) {
     const { outcome, held = [] } = decision;
-    // B13 (Agent 0): a Save first that ended in a refusal of its own: that refusal, carried by the command's.
-    const saveFirst = outcome === "not-saved" && projectSaveSaid.current?.kind === "not-done"
-      ? { lead: "Not saved", said: projectSaveSaid.current.said, message: projectSaveSaid.current.message } : null;
+    // B13 (Agent 0): a Save first that ended in a refusal of its own: that refusal, carried by the command's; and a Save
+    // first whose write was not confirmed, whose code (the raw-body refusal's) chooses its words.
+    const said = projectSaveSaid.current;
+    const saveFirst = (outcome === "not-saved" && said?.kind === "not-done") || (outcome === "not-confirmed" && said?.kind === "unconfirmed")
+      ? { lead: said.kind === "not-done" ? "Not saved" : "Save not confirmed", said: said.said, message: said.message } : null;
     const say = () => {
       publish(owner, operation, guardRefusalOutcome(outcome, refused, { edited: modelEditedRef.current, unapplied: unappliedWork() }, decision, command, saveFirst));
       if (outcome !== "entered-while-asked") return;
@@ -4028,7 +4034,7 @@ export function useWorkspaceSession() {
   /** A copy written but not adopted (C3): it stands in the store, and the session stays on its source. */
   /** DEL-07-11 REQ-011: a copy written and not taken up is a done that raises a notice; one whose reply could not be
    * verified is unconfirmed. */
-  function copyNotAdoptedMessage(name: string, id: string, why: "entered" | "changed" | "unconfirmed"): ProjectOutcome {
+  function copyNotAdoptedMessage(name: string, id: string, why: "entered" | "changed" | "unconfirmed", failure: string | null = null): ProjectOutcome {
     if (why === "entered" || why === "changed") {
       const message = why === "entered"
         ? `Saved a copy as a new local project, "${name}" (${id}), but this session did not switch to it: work was entered while it was written. The working model and that work were kept here; the copy is in File > Open Local Project….`
@@ -4036,7 +4042,7 @@ export function useWorkspaceSession() {
       return done(message, copyNotSwitched(name, why, message, id));
     }
     const message = `A copy was sent to be saved as a new local project, "${name}" (${id}), but its reply could not be verified, so this session did not switch to it. The store may hold this copy; the working model was kept. ${LOOK_FOR_IT}`;
-    return unconfirmed(message, copyUnconfirmed(name, message));
+    return unconfirmed(message, copyUnconfirmed(name, message, null, failureCode(failure)));
   }
 
   /** The copy's verified write is adopted (C3): the session becomes the copy, the batches it kept are
@@ -4391,7 +4397,7 @@ export function useWorkspaceSession() {
       // After the write was dispatched, its reply could not be read or verified: the store may hold it (C).
       if (afterDispatch(replied, error) && !recorded) {
         if (!mayReport()) return;
-        publish(status, copy ? "create_as_new_not_adopted" : "create_reply_unverified", copy ? copyNotAdoptedMessage(copy.renamed.project.name, copy.renamed.project.id, "unconfirmed") : replyUnverifiedOutcome("create", plainFailureText(error)));
+        publish(status, copy ? "create_as_new_not_adopted" : "create_reply_unverified", copy ? copyNotAdoptedMessage(copy.renamed.project.name, copy.renamed.project.id, "unconfirmed", plainFailureText(error)) : replyUnverifiedOutcome("create", plainFailureText(error)));
         return;
       }
       putBackRetiredBase(requestModel.project.id, retiredBase, generation, writesSent, error);
@@ -5825,7 +5831,7 @@ export function useWorkspaceSession() {
       if (afterDispatch(replied, error) && !recorded) {
         if (copy) {
           projectSaveLanded.current = { projectId: copy.source.project.id, base: null, model: copy.source, verified: false, written: sentIds, withdrawn: copy.withdraw.map((item) => item.label), adopted: false, notTakenUp: copyAsked(copy, "unconfirmed") };
-          say("save_as_new_not_adopted", copyNotAdoptedMessage(copy.renamed.project.name, copy.renamed.project.id, "unconfirmed"));
+          say("save_as_new_not_adopted", copyNotAdoptedMessage(copy.renamed.project.name, copy.renamed.project.id, "unconfirmed", plainFailureText(error)));
           return;
         }
         projectSaveLanded.current = { projectId: requestModel.project.id, base: null, model: requestModel, verified: false, written: sentIds, withdrawn: [], unverifiable: true };

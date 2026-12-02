@@ -8,7 +8,7 @@ import { describe, expect, it } from "vitest";
 import {
   AFTER_DONE, BACKUP_LINE, DID_NOT, HANDOFF_NOT_WRITTEN, PROGRESS_WORDS, RAIL_WITHHELD_CAPTION, RAIL_WITHHELD_TITLE, STILL_OPEN_WAITING,
   afterDone, alsoBehind, asSaid, backupNotice, blankFailed, blankNotOpened, blankUnconfirmed, carrying, codeOf, copyNotSwitched, copyUnconfirmed,
-  couldNot, exportUnconfirmed, failed, fitted, fromDiagnostics, fromService, handoffAfterKept, handoffNotWritten, importFailed, join,
+  couldNot, exportUnconfirmed, failed, failureCode, fitted, fromDiagnostics, fromService, handoffAfterKept, handoffNotWritten, importFailed, join,
   keptStored, notAllConfirmed, noticeFromService, notSafelyOnDisk, ownRefusal, plain, projectNotFound, projectUnconfirmed,
   saveFailed, sentence, withDidNot, withheldRun
 } from "./outcomeWords";
@@ -105,6 +105,19 @@ describe("rule 5: an unconfirmed write (Agent 0)", () => {
   });
   it("B32: a New Blank", () => {
     expect(blankUnconfirmed("Untitled", null, SERVICE).line).toBe("SWBPIPE could not confirm the store's answer, so the new project \"Untitled\" may or may not have been stored. This window stayed on your model. To check, look for \"Untitled\" in File > Open Local Project….");
+  });
+  it("the raw-body refusal (the sixth commit): the window can no longer write to disk", () => {
+    expect(projectUnconfirmed("INGRESS-RAW-BODY-REQUIRED", SERVICE)).toMatchObject({
+      line: "SWBPIPE could not confirm the store's answer, so the project may or may not have been written. This window can no longer write to disk: anything you enter in it from now on will be lost. Reload the window or restart SWBPIPE, then open the project: File > Open Local Project… shows when it was last saved.",
+      code: "INGRESS-RAW-BODY-REQUIRED",
+      details: [SERVICE, "When the project is opened, an autosave written before this is offered if it is newer than the project's last save and holds a different model; otherwise File > Recover Autosave… lists it."]
+    });
+    expect(projectUnconfirmed("INGRESS-RAW-BODY-REQUIRED", SERVICE, "quit").line).toBe("SWBPIPE could not confirm the store's answer, so the project may or may not have been written. SWBPIPE did not quit. This window can no longer write to disk: anything you enter in it from now on will be lost. Reload the window or restart SWBPIPE, then open the project: File > Open Local Project… shows when it was last saved.");
+    expect(copyUnconfirmed("Loop B", SERVICE, null, "INGRESS-RAW-BODY-REQUIRED").line).toBe("SWBPIPE could not confirm the store's answer, so the copy \"Loop B\" may or may not have been saved. This window stayed on your model and can no longer write to disk: anything you enter in it from now on will be lost. Reload the window or restart SWBPIPE, then look for \"Loop B\" in File > Open Local Project….");
+    expect(copyUnconfirmed("Loop B", SERVICE, "open-project", "INGRESS-RAW-BODY-REQUIRED").line).toBe("SWBPIPE could not confirm the store's answer, so the copy \"Loop B\" may or may not have been saved. The project was not opened. This window can no longer write to disk: anything you enter in it from now on will be lost. Reload the window or restart SWBPIPE, then look for \"Loop B\" in File > Open Local Project….");
+    expect(blankUnconfirmed("Untitled", "INGRESS-RAW-BODY-REQUIRED", SERVICE).line).toBe("SWBPIPE could not confirm the store's answer, so the new project \"Untitled\" may or may not have been stored. This window stayed on your model and can no longer write to disk: anything you enter in it from now on will be lost. Reload the window or restart SWBPIPE, then look for \"Untitled\" in File > Open Local Project….");
+    expect(withDidNot(projectUnconfirmed("INGRESS-RAW-BODY-REQUIRED", SERVICE), "handoff").line).toBe("SWBPIPE could not confirm the store's answer, so the project may or may not have been written. The handoff package was not saved. This window can no longer write to disk: anything you enter in it from now on will be lost. Reload the window or restart SWBPIPE, then open the project: File > Open Local Project… shows when it was last saved.");
+    expect(failureCode("INVALID_REQUEST: INGRESS-RAW-BODY-REQUIRED: send `save_local_project`'s arguments as raw UTF-8 JSON bytes.")).toBe("INGRESS-RAW-BODY-REQUIRED");
   });
   it("B37s: a handoff after its save-first was not confirmed", () => {
     expect(withDidNot(projectUnconfirmed(null, SERVICE), "handoff").line).toBe("SWBPIPE could not confirm the store's answer, so the project may or may not have been written. The handoff package was not saved. To check, open File > Open Local Project… and look at when the project was last saved.");

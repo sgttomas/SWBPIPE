@@ -37,7 +37,7 @@ import type { LocalProjectEnvelope, PreviewModel } from "../../types";
 import { FIXTURE_ID, OTHER, guardHarness } from "../../test-support/guardHarness";
 import { modelledVisibility } from "../../test-support/modelledVisibility";
 import { deferred, storedEnvelope, verifiedSaveReply } from "../../test-support/workLossHost";
-import { BACKUP_LINE, PROGRESS_WORDS, RAIL_WITHHELD_CAPTION, afterDone, ownRefusal, plain, projectUnconfirmed, saveFailed, withheldRun } from "./outcomeWords";
+import { BACKUP_LINE, PROGRESS_WORDS, RAIL_WITHHELD_CAPTION, afterDone, blankUnconfirmed, ownRefusal, plain, projectUnconfirmed, saveFailed, withheldRun } from "./outcomeWords";
 import * as hashService from "../../services/hashService";
 import { describeStoredResultWithheld, storedResultWithheldSizes } from "../../services/previewService";
 
@@ -554,5 +554,54 @@ describe("what fails after an open is done is a notice, and the open stays done"
     expect(expectShown(status())).toHaveTextContent(word);
     expect(band()).toBeNull();
     expect(noticeMessage()?.textContent).toBe(afterDone(what, "invented hash failure").line);
+  }, 30_000);
+});
+
+// The wording piece's sixth commit (Agent 0, on the read-only determination): the ingress refuses the transport's
+// fallback resend of a save or a create whose first send may already have committed, and after it the window can no
+// longer send any raw-body command. It is told as unconfirmed in Agent 0's words, and the session believes the store
+// may hold the write: the base the save carried stays retired, so the next save asks before anything is replaced.
+describe("a save or a create refused INGRESS-RAW-BODY-REQUIRED is unconfirmed, never \"Not saved\"", () => {
+  const RAW = "INGRESS-RAW-BODY-REQUIRED: send `save_local_project`'s arguments as raw UTF-8 JSON bytes.";
+  it("Save Local Project: \"Save not confirmed\", Agent 0's statement, its code; the next save asks", async () => {
+    await g.render();
+    g.native(true);
+    const bases: Array<string | null> = [];
+    let writes = 0;
+    g.overlayHost((command, args, next) => {
+      if (command !== "save_local_project") return next();
+      bases.push((args.request as { expected_base: string | null }).expected_base);
+      writes += 1;
+      if (writes === 2) throw { code: "INVALID_REQUEST", message: RAW };
+      return next();
+    });
+    // A verified save first, so that the session holds a stored base.
+    g.menu("file.save-local");
+    await waitFor(() => expect(g.projectMessage()).toMatch(/^Saved/));
+    await waitFor(() => expect(h.session.project.projectBusy).toBe(false));
+    g.menu("file.save-local");
+    await waitFor(() => expect(status()).toHaveTextContent(/^Save not confirmed$/));
+    const statement = h.session.project.projectStatus.statement!;
+    expect(statement.said).toEqual(projectUnconfirmed("INGRESS-RAW-BODY-REQUIRED", statement.message));
+    expect(expectShown(bandMessage()).textContent).toBe(statement.said.line);
+    expect(screen.getByTestId("project-outcome-band-code").textContent).toBe("INGRESS-RAW-BODY-REQUIRED");
+    // What the session believes: the store may hold the write. The base the refused save carried stays retired, so
+    // the next save names none: the store then asks before anything is replaced.
+    await waitFor(() => expect(h.session.project.projectBusy).toBe(false));
+    g.menu("file.save-local");
+    await waitFor(() => expect(bases).toHaveLength(3));
+    expect(bases[1]).not.toBeNull();
+    expect(bases[2]).toBeNull();
+  }, 30_000);
+
+  it("New Blank: \"Creation not confirmed\", Agent 0's statement composed for a new project, its code", async () => {
+    await g.render();
+    vi.spyOn(projectService, "createLocalProject").mockRejectedValue(new Error("INVALID_REQUEST: INGRESS-RAW-BODY-REQUIRED: send `create_local_project`'s arguments as raw UTF-8 JSON bytes."));
+    await act(async () => { await h.session.project.handleCreateBlankProject(); });
+    await waitFor(() => expect(status()).toHaveTextContent(/^Creation not confirmed$/));
+    const statement = h.session.project.projectStatus.statement!;
+    const asked = (projectService.createLocalProject as unknown as { mock: { calls: [PreviewModel][] } }).mock.calls[0][0];
+    expect(statement.said).toEqual(blankUnconfirmed(asked.project.name, "INGRESS-RAW-BODY-REQUIRED", statement.message));
+    expect(screen.getByTestId("project-outcome-band-code").textContent).toBe("INGRESS-RAW-BODY-REQUIRED");
   }, 30_000);
 });

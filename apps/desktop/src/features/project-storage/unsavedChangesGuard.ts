@@ -29,7 +29,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { MutableRefObject } from "react";
 import { cancelled, notDone, unconfirmed, type ProjectOutcome } from "../workspace/projectOutcome";
-import { carrying, copyUnconfirmed, fromService, notAllConfirmed, projectUnconfirmed, type GuardedCommand, type Said } from "../workspace/outcomeWords";
+import { RAW_BODY_REQUIRED, carrying, copyUnconfirmed, fromService, notAllConfirmed, projectUnconfirmed, type GuardedCommand, type Said } from "../workspace/outcomeWords";
 
 export type UnsavedChangesChoice = "save" | "discard" | "cancel";
 
@@ -380,15 +380,16 @@ export function guardRefusalOutcome(
       if (written === "copy-verified") return notDone(words, own());
       if (written === "in-place-unverified") {
         const message = `${words}${detail ? "" : " The store may hold this save."} ${CHECK_LAST_SAVED}`;
-        return unconfirmed(message, projectUnconfirmed(null, message, command));
+        return unconfirmed(message, projectUnconfirmed(saveFirst?.said.code === RAW_BODY_REQUIRED ? RAW_BODY_REQUIRED : null, message, command));
       }
       if (written === "copy-unverified") {
         const message = `${words}${detail ? "" : " The store may hold this copy."} ${LOOK_FOR_IT}`;
-        return unconfirmed(message, copy ? copyUnconfirmed(copy.name, message, command) : projectUnconfirmed(null, message, command));
+        const raw = saveFirst?.said.code === RAW_BODY_REQUIRED ? RAW_BODY_REQUIRED : null;
+        return unconfirmed(message, copy ? copyUnconfirmed(copy.name, message, command, raw) : projectUnconfirmed(raw, message, command));
       }
       return unconfirmed(words, notAllConfirmed(command, words));
     case "not-saved": {
-      if (!saveFirst) return notDone(words, own());
+      if (!saveFirst || saveFirst.lead !== "Not saved") return notDone(words, own());
       // B13 (Agent 0): the Save first's refusal, carried: its code at the end of the line, its first line and its own
       // sentence behind Details.
       const base = own();
