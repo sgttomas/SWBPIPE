@@ -205,7 +205,7 @@ export function statementOf(operation: ProjectOperation, outcome: ProjectOutcome
 }
 
 /** DEL-07-11 REQ-011 (Agent 0): a project command's ownership of the status: its request and the project session it
- * holds the status in (`takeOwnership` in the session). A command that adopts a project carries it into the new one. */
+ * holds the status in (`beginCommand` in the session state). A command that adopts a project carries it into the new one. */
 declare const issuedByBegin: unique symbol;
 /** Issued only by the session state's `beginCommand` (the one cast is there), so that the compiler holds "a command that
  * did not begin cannot publish". */
