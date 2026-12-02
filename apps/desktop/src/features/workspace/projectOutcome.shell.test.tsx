@@ -91,7 +91,10 @@ function refuseSaves() {
   });
 }
 
-/** The browser store's open of `OTHER`, with its stored run withheld for size. */
+/** The browser store's open of `OTHER`, with its stored run withheld for size. AC-010's "an open that withholds its run",
+ * for the oversize run, is held here rather than by a picture (VER-010): a stored run over the 64 MiB limit needs a solve
+ * of a model large enough to give one, and the walkthrough's only such fixture (ui-foundation-10000) is never solved. The
+ * summary read refused and the restore refused are the launched walkthrough's pictures. */
 function openWithheld() {
   const envelope = { ...storedEnvelope(OTHER), stored_result_withheld: WITHHELD } as unknown as LocalProjectEnvelope;
   return vi.spyOn(projectService, "openStoredProject").mockResolvedValue({ envelope, native: null });
@@ -147,6 +150,8 @@ describe.each(PAGES)("the outcome of a project command, %s (DEL-07-11 REQ-011)",
     expect(g.projectMessage()).toMatch(/^Not saved: the stored project/);
   }, 30_000);
 
+  // AC-010's "a save whose reply is not confirmed", held here rather than by a picture (VER-010): it needs a native reply
+  // whose hash disagrees with what was written, which the launched application cannot be made to give.
   it("unconfirmed: a save whose reply is not verified says \"Save not confirmed\" and opens the band, with how to see", async () => {
     await onPage(page);
     g.native(true);
@@ -273,6 +278,9 @@ describe("the band (DEL-07-11 REQ-011)", () => {
     expect(expectShown(status())).toHaveTextContent(/^Not saved$/);
   }, 30_000);
 
+  // AC-010's "each full statement stays until closed or until the next project command": its "never on a timer" half is
+  // held here (ten minutes on fake timers), as a ten-minute wait is not a walkthrough step; staying, Close and the next
+  // command are the walkthrough's pictures.
   it("the next project command closes it, never a timer", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
