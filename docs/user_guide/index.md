@@ -754,7 +754,18 @@ own at the node. A solve is published only when it has
 ended in a state that each support's law accepts, with the forces at the node in
 balance with the pipe and any spring there; the supports that share the direction
 are checked against their law once more before anything is published, on both
-routes. A case that does not end so is refused. From
+routes. A case that does not end so is refused. Then, before anything is
+published, every case with nonlinear supports, sharing a direction or not, is
+checked against the support laws by a statement of them written apart from the
+solver: a case whose published supports break a law, or whose forces at a node
+do not balance, is refused with `NONLINEAR_SUPPORT_LAW_UNMET`, and nothing of
+the document is published. Its message names the load case, the first support
+and the law it breaks, and says how many more findings there are. This refusal
+means that SWBPIPE's own result failed its check: it is a fault in SWBPIPE, not
+in the model, and no model is known to produce it. Keep the message with the
+model and report it. Where the case is the held-status operand of a combination,
+the combination is withheld instead (`HELD_STATUS_SOLVE_FAILED`, whose message
+carries the finding) and the document's own cases are published. From
 the ordinary start (a gap open, a one-way or lift-off support bearing, a
 friction support sticking), the arrangements the product is tested on solve:
 lines of two to six guides with or without friction, a rest with a hold-down, a

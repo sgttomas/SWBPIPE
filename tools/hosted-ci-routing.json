@@ -7090,6 +7090,378 @@
           }
         ]
       },
+      "core/product_physics/tests/support_law_gate.rs": {
+        "sha256": "e3f7349ec2888dea16fd33fcebe4f14c8d315d77e1f55a6a57f6094fbb9b53a4",
+        "source_trees": [
+          "core/product_physics/Cargo.toml"
+        ],
+        "inputs": [
+          {
+            "anchor": "fixtures/results/modal_state_friction_sliding.request.json",
+            "base": "project",
+            "files": [
+              "fixtures/results/modal_state_friction_sliding.request.json"
+            ]
+          },
+          {
+            "anchor": "fixtures/results/modal_state_one_way_pressed.request.json",
+            "base": "project",
+            "files": [
+              "fixtures/results/modal_state_one_way_pressed.request.json"
+            ]
+          },
+          {
+            "anchor": "fixtures/results/rt_a3_s6_c1_correction_unavailable.json",
+            "base": "project",
+            "files": [
+              "fixtures/results/rt_a3_s6_c1_correction_unavailable.json"
+            ]
+          },
+          {
+            "anchor": "validation/references/inverse_norm_witness/requests/one_way_negative.request.json",
+            "base": "project",
+            "files": [
+              "validation/references/inverse_norm_witness/requests/one_way_negative.request.json"
+            ]
+          },
+          {
+            "anchor": "validation/references/inverse_norm_witness/requests/one_way_positive.request.json",
+            "base": "project",
+            "files": [
+              "validation/references/inverse_norm_witness/requests/one_way_positive.request.json"
+            ]
+          },
+          {
+            "anchor": "validation/references/kd5_nonlinear/f1_explicit_request.json",
+            "base": "project",
+            "files": [
+              "validation/references/kd5_nonlinear/f1_explicit_request.json"
+            ]
+          },
+          {
+            "anchor": "validation/references/kd5_nonlinear/f1_mu0_request.json",
+            "base": "project",
+            "files": [
+              "validation/references/kd5_nonlinear/f1_mu0_request.json"
+            ]
+          },
+          {
+            "anchor": "validation/references/kd5_nonlinear/f1_request.json",
+            "base": "project",
+            "files": [
+              "validation/references/kd5_nonlinear/f1_request.json"
+            ]
+          },
+          {
+            "anchor": "validation/references/kd5_nonlinear/f2_request.json",
+            "base": "project",
+            "files": [
+              "validation/references/kd5_nonlinear/f2_request.json"
+            ]
+          },
+          {
+            "anchor": "validation/references/kd5_nonlinear/u1_request.json",
+            "base": "project",
+            "files": [
+              "validation/references/kd5_nonlinear/u1_request.json"
+            ]
+          },
+          {
+            "anchor": "validation/references/kd5_nonlinear/u1_rx_request.json",
+            "base": "project",
+            "files": [
+              "validation/references/kd5_nonlinear/u1_rx_request.json"
+            ]
+          },
+          {
+            "anchor": "validation/references/kd5_nonlinear/u1_spring_request.json",
+            "base": "project",
+            "files": [
+              "validation/references/kd5_nonlinear/u1_spring_request.json"
+            ]
+          },
+          {
+            "anchor": "validation/references/kd5_nonlinear_preload/u1_preload_request.json",
+            "base": "project",
+            "files": [
+              "validation/references/kd5_nonlinear_preload/u1_preload_request.json"
+            ]
+          },
+          {
+            "anchor": "validation/references/kd5_nonlinear_preload/u1_spring_twin_request.json",
+            "base": "project",
+            "files": [
+              "validation/references/kd5_nonlinear_preload/u1_spring_twin_request.json"
+            ]
+          },
+          {
+            "anchor": "validation/references/pf_timoshenko/requests/PFT-NL-FRICTION-EULER-BERNOULLI.request.json",
+            "base": "project",
+            "files": [
+              "validation/references/pf_timoshenko/requests/PFT-NL-FRICTION-EULER-BERNOULLI.request.json"
+            ]
+          },
+          {
+            "anchor": "validation/references/pf_timoshenko/requests/PFT-NL-FRICTION-TIMOSHENKO.request.json",
+            "base": "project",
+            "files": [
+              "validation/references/pf_timoshenko/requests/PFT-NL-FRICTION-TIMOSHENKO.request.json"
+            ]
+          },
+          {
+            "anchor": "validation/references/pf_timoshenko/requests/PFT-NL-GAP-EULER-BERNOULLI.request.json",
+            "base": "project",
+            "files": [
+              "validation/references/pf_timoshenko/requests/PFT-NL-GAP-EULER-BERNOULLI.request.json"
+            ]
+          },
+          {
+            "anchor": "validation/references/pf_timoshenko/requests/PFT-NL-GAP-TIMOSHENKO.request.json",
+            "base": "project",
+            "files": [
+              "validation/references/pf_timoshenko/requests/PFT-NL-GAP-TIMOSHENKO.request.json"
+            ]
+          },
+          {
+            "anchor": "validation/references/pf_timoshenko/requests/PFT-NL-ONEWAY-EULER-BERNOULLI.request.json",
+            "base": "project",
+            "files": [
+              "validation/references/pf_timoshenko/requests/PFT-NL-ONEWAY-EULER-BERNOULLI.request.json"
+            ]
+          },
+          {
+            "anchor": "validation/references/pf_timoshenko/requests/PFT-NL-ONEWAY-TIMOSHENKO.request.json",
+            "base": "project",
+            "files": [
+              "validation/references/pf_timoshenko/requests/PFT-NL-ONEWAY-TIMOSHENKO.request.json"
+            ]
+          },
+          {
+            "anchor": "validation/references/rt_a3_s6/requests/c1.json",
+            "base": "project",
+            "files": [
+              "validation/references/rt_a3_s6/requests/c1.json"
+            ]
+          },
+          {
+            "anchor": "validation/references/rt_a3_s6/requests/c1_gap.json",
+            "base": "project",
+            "files": [
+              "validation/references/rt_a3_s6/requests/c1_gap.json"
+            ]
+          },
+          {
+            "anchor": "validation/references/rt_a3_s6/requests/c1_ls.json",
+            "base": "project",
+            "files": [
+              "validation/references/rt_a3_s6/requests/c1_ls.json"
+            ]
+          },
+          {
+            "anchor": "validation/references/rt_a3_s6/requests/c1_tied.json",
+            "base": "project",
+            "files": [
+              "validation/references/rt_a3_s6/requests/c1_tied.json"
+            ]
+          },
+          {
+            "anchor": "validation/references/rt_a3_s6/requests/c1_timoshenko.json",
+            "base": "project",
+            "files": [
+              "validation/references/rt_a3_s6/requests/c1_timoshenko.json"
+            ]
+          },
+          {
+            "anchor": "validation/references/rt_a3_s6/requests/ls1_a1.json",
+            "base": "project",
+            "files": [
+              "validation/references/rt_a3_s6/requests/ls1_a1.json"
+            ]
+          },
+          {
+            "anchor": "validation/references/rt_a3_s6/requests/ls1_c5.json",
+            "base": "project",
+            "files": [
+              "validation/references/rt_a3_s6/requests/ls1_c5.json"
+            ]
+          },
+          {
+            "anchor": "validation/references/rt_a3_s6/requests/ls1_c5_timoshenko.json",
+            "base": "project",
+            "files": [
+              "validation/references/rt_a3_s6/requests/ls1_c5_timoshenko.json"
+            ]
+          },
+          {
+            "anchor": "validation/references/rt_a3_s6/requests/ls1_d3.json",
+            "base": "project",
+            "files": [
+              "validation/references/rt_a3_s6/requests/ls1_d3.json"
+            ]
+          },
+          {
+            "anchor": "validation/references/rt_a3_s6/requests/ls1_d3_timoshenko.json",
+            "base": "project",
+            "files": [
+              "validation/references/rt_a3_s6/requests/ls1_d3_timoshenko.json"
+            ]
+          },
+          {
+            "anchor": "validation/references/w16_nonlinear_motion/requests/a2.json",
+            "base": "project",
+            "files": [
+              "validation/references/w16_nonlinear_motion/requests/a2.json"
+            ]
+          },
+          {
+            "anchor": "validation/references/w16_nonlinear_motion/requests/a2_translated.json",
+            "base": "project",
+            "files": [
+              "validation/references/w16_nonlinear_motion/requests/a2_translated.json"
+            ]
+          },
+          {
+            "anchor": "validation/references/w16_nonlinear_motion/requests/a3.json",
+            "base": "project",
+            "files": [
+              "validation/references/w16_nonlinear_motion/requests/a3.json"
+            ]
+          },
+          {
+            "anchor": "validation/references/w16_nonlinear_motion/requests/b1.json",
+            "base": "project",
+            "files": [
+              "validation/references/w16_nonlinear_motion/requests/b1.json"
+            ]
+          },
+          {
+            "anchor": "validation/references/w16_nonlinear_motion/requests/b1_rot.json",
+            "base": "project",
+            "files": [
+              "validation/references/w16_nonlinear_motion/requests/b1_rot.json"
+            ]
+          },
+          {
+            "anchor": "validation/references/w16_nonlinear_motion/requests/b1_spring.json",
+            "base": "project",
+            "files": [
+              "validation/references/w16_nonlinear_motion/requests/b1_spring.json"
+            ]
+          },
+          {
+            "anchor": "validation/references/w16_nonlinear_motion/requests/b1_translated.json",
+            "base": "project",
+            "files": [
+              "validation/references/w16_nonlinear_motion/requests/b1_translated.json"
+            ]
+          },
+          {
+            "anchor": "validation/references/w16_nonlinear_motion/requests/b2.json",
+            "base": "project",
+            "files": [
+              "validation/references/w16_nonlinear_motion/requests/b2.json"
+            ]
+          },
+          {
+            "anchor": "validation/references/w16_nonlinear_motion/requests/b2_negative_clearance.json",
+            "base": "project",
+            "files": [
+              "validation/references/w16_nonlinear_motion/requests/b2_negative_clearance.json"
+            ]
+          },
+          {
+            "anchor": "validation/references/w16_nonlinear_motion/requests/b2_positive.json",
+            "base": "project",
+            "files": [
+              "validation/references/w16_nonlinear_motion/requests/b2_positive.json"
+            ]
+          },
+          {
+            "anchor": "validation/references/w16_nonlinear_motion/requests/b2_translated.json",
+            "base": "project",
+            "files": [
+              "validation/references/w16_nonlinear_motion/requests/b2_translated.json"
+            ]
+          },
+          {
+            "anchor": "validation/references/w16_nonlinear_motion/requests/b3.json",
+            "base": "project",
+            "files": [
+              "validation/references/w16_nonlinear_motion/requests/b3.json"
+            ]
+          },
+          {
+            "anchor": "validation/references/w16_nonlinear_motion/requests/b3_explicit.json",
+            "base": "project",
+            "files": [
+              "validation/references/w16_nonlinear_motion/requests/b3_explicit.json"
+            ]
+          },
+          {
+            "anchor": "validation/references/w16_nonlinear_motion/requests/b3_px.json",
+            "base": "project",
+            "files": [
+              "validation/references/w16_nonlinear_motion/requests/b3_px.json"
+            ]
+          },
+          {
+            "anchor": "validation/references/w16_nonlinear_motion/requests/b3_translated.json",
+            "base": "project",
+            "files": [
+              "validation/references/w16_nonlinear_motion/requests/b3_translated.json"
+            ]
+          },
+          {
+            "anchor": "validation/references/w16_nonlinear_motion/requests/c5.json",
+            "base": "project",
+            "files": [
+              "validation/references/w16_nonlinear_motion/requests/c5.json"
+            ]
+          },
+          {
+            "anchor": "validation/references/w16_nonlinear_motion/requests/c5_translated.json",
+            "base": "project",
+            "files": [
+              "validation/references/w16_nonlinear_motion/requests/c5_translated.json"
+            ]
+          },
+          {
+            "anchor": "validation/references/w16_nonlinear_motion/requests/c7.json",
+            "base": "project",
+            "files": [
+              "validation/references/w16_nonlinear_motion/requests/c7.json"
+            ]
+          },
+          {
+            "anchor": "validation/references/w16_nonlinear_motion/requests/d1.json",
+            "base": "project",
+            "files": [
+              "validation/references/w16_nonlinear_motion/requests/d1.json"
+            ]
+          },
+          {
+            "anchor": "validation/references/w16_nonlinear_motion/requests/d1_translated.json",
+            "base": "project",
+            "files": [
+              "validation/references/w16_nonlinear_motion/requests/d1_translated.json"
+            ]
+          },
+          {
+            "anchor": "validation/references/w16_nonlinear_motion/requests/d2.json",
+            "base": "project",
+            "files": [
+              "validation/references/w16_nonlinear_motion/requests/d2.json"
+            ]
+          },
+          {
+            "anchor": "validation/references/w16_nonlinear_motion/requests/d3.json",
+            "base": "project",
+            "files": [
+              "validation/references/w16_nonlinear_motion/requests/d3.json"
+            ]
+          }
+        ]
+      },
       "core/product_physics/tests/shared_dof_soundness.rs": {
         "sha256": "8c06b303b1854be9879df46f2285aea0058b37834011b2d6cdc3b35f3b937c70",
         "source_trees": [
