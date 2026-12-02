@@ -809,6 +809,27 @@ fn a_derived_normal_s_sliding_force_is_held_to_the_capacity_fraction() {
     assert_eq!(grouped(entered(f), f), [Law::SlidingNotAtCapacity, Law::GroupInfeasible]);
 }
 
+/// J2 (third round): a sticking or sliding support's normal bears where it is above
+/// zero on the published number, whatever its source (DEL-04-04, REQ-014). A
+/// bearing source published active with zero force gives a normal of exactly zero:
+/// the shoe sliding or sticking there is refused, carrying nothing (as the reader
+/// built it) or carrying a force; inactive there it is admitted. The tie: a source a
+/// hair on its bearing side gives a hair of a normal, which bears by the solve's own
+/// test, and the shoe sliding at its hair of capacity, or sticking, is admitted.
+#[test]
+fn round_three_a_bearing_normal_bears_above_zero_whatever_its_source() {
+    let rest = |state, f: f64| Support { id: "rest", dof: Dof::Uz, ..support("rest", UP, state, 0.0, Some(f)) };
+    let shoe = |state, n: f64, delta: f64, f: f64| friction("f", Normal::Bearing("rest"), n, state, delta, Some(f));
+    assert_eq!(laws(&case(vec![shoe(State::Sliding, 0.0, 0.4, 0.0), rest(State::Active, 0.0)])), [Law::FrictionWithoutBearingNormal]);
+    assert_eq!(laws(&case(vec![shoe(State::Sticking, 0.0, 0.0, 0.0), rest(State::Active, 0.0)])), [Law::FrictionWithoutBearingNormal]);
+    assert_eq!(laws(&case(vec![shoe(State::Sliding, 0.0, 0.4, -100.0), rest(State::Active, 0.0)])), [Law::FrictionWithoutBearingNormal, Law::SlidingNotAtCapacity]);
+    assert_eq!(laws(&case(vec![shoe(State::Inactive, 0.0, 0.4, 0.0), rest(State::Active, 0.0)])), Vec::<Law>::new());
+    let hair = 1e-12;
+    assert!(hair < TOL_F);
+    assert_eq!(laws(&case(vec![shoe(State::Sliding, hair, 0.4, -0.3 * hair), rest(State::Active, hair)])), Vec::<Law>::new());
+    assert_eq!(laws(&case(vec![shoe(State::Sticking, hair, 0.0, 0.0), rest(State::Active, hair)])), Vec::<Law>::new());
+}
+
 /// The reviewer's M8: a sliding support's admissible set is the point opposing its
 /// slip only where it has slipped. At zero slip (refused by its own law where the
 /// capacity is above zero) the set is the whole capacity interval, so its group is

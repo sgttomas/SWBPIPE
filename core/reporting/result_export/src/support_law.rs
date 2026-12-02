@@ -105,8 +105,12 @@
 //!   `|F| <= muN + tolF` ([`Law::StickingBeyondCapacity`]); sliding:
 //!   `||F| − muN| <= tolF` ([`Law::SlidingNotAtCapacity`]), `delta != 0`
 //!   exactly when `muN > 0` ([`Law::SlidingWithoutSlip`]) and `F·delta < 0`
-//!   when `|F| > tolF` ([`Law::SlidingWithSlip`]). Sliding or sticking with
-//!   `muN = 0` is admitted with zero force (within `tolF`);
+//!   when `|F| > tolF` ([`Law::SlidingWithSlip`]). Sticking or sliding needs a
+//!   bearing normal, `N > 0` on the published number, whatever its source
+//!   ([`Law::FrictionWithoutBearingNormal`]; strictly above zero, the solve's own
+//!   test: it gives no sticking or sliding label at a normal of exactly zero, and a
+//!   normal a hair above zero bears). With a bearing normal and a coefficient of
+//!   zero (`muN = 0`) it is admitted with zero force (within `tolF`);
 //! - the group at a node and degree of freedom: the node total lies in the sum
 //!   of the members' admissible force sets, widened by `tolF`
 //!   ([`Law::GroupInfeasible`]). A member's set follows its state: `{0}`
@@ -1397,6 +1401,10 @@ pub fn check<'a>(case: &Case<'a>) -> Vec<Finding<'a>> {
                             if !((n - entered).abs() <= tol_normal) {
                                 push(Law::NormalNotEntered, Quantity::Normal, n, Bound::Value(entered), tol_normal, Unit::Newton);
                             }
+                // Set where a bearing source is published other than active (C (i)):
+                // its normal is then +0 by the scope's own formula, and the support is
+                // refused once, on its source's state, not again on that +0.
+                let mut source_not_bearing = false;
                         }
                     }
                     Normal::Bearing(source) => match case.supports.iter().position(|x| x.id == source) {
@@ -1417,6 +1425,7 @@ pub fn check<'a>(case: &Case<'a>) -> Vec<Finding<'a>> {
                                 };
                                 // The source's force: its own row, or where the route
                                 // withholds it, its share of its group's total when it is
+                                    source_not_bearing = true;
                                 // the group's only holder (round two, Agent 0's rule).
                                 let force = src.force.or_else(|| withheld_share(at));
                                 let expected = match (sigma_s, src.state, force) {
@@ -1479,12 +1488,19 @@ pub fn check<'a>(case: &Case<'a>) -> Vec<Finding<'a>> {
                 let Some(n) = j.normal else {
                     continue;
                 };
-                // An entered or linear-source normal bears where it is above zero, on the
-                // published number itself (DEL-04-04: inactive while the normal does not
-                // bear; its confirmation holds a normal strictly on its state's side): a
-                // sticking or sliding support's does (round two, C (ii)). A bearing
-                // source's is its source's published state (C (i), above).
-                if matches!(j.state, State::Sticking | State::Sliding) && matches!(normal, Normal::Entered(_) | Normal::Linear { .. }) && !(n > 0.0) {
+                // A normal bears where it is above zero, on the published number itself,
+                // whatever its source (DEL-04-04: a friction support is inactive while its
+                // normal does not bear; REQ-014: by the solve's own test of that normal), and
+                // a sticking or sliding support's must (round two, C (ii)). Strictly above
+                // zero, not "not below the tolerance": the solve gives a one-way or lift-off
+                // source's normal as exactly +0 whenever s·R is not above zero, and an
+                // entered or linear one as the number itself, and then labels the friction
+                // support inactive; so no solver output is sticking or sliding at a normal of
+                // exactly zero, while a normal a hair above zero (within the case tolerance)
+                // bears by the solve's test and is admitted, at its hair of capacity. A
+                // bearing source is also published active (C (i), above); a support refused
+                // there is not refused again here.
+                if matches!(j.state, State::Sticking | State::Sliding) && !(n > 0.0) && !source_not_bearing {
                     push(Law::FrictionWithoutBearingNormal, Quantity::Normal, n, Bound::Codes("above zero"), 0.0, Unit::Newton);
                 }
                 let capacity = capacity(coefficient, n);

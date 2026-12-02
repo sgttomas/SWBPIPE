@@ -933,6 +933,87 @@ mod table {
         }
     }
 
+    /// J2 (third round), through the gate, by the reader's inputs: two rests on UY,
+    /// 10 kN down, a shoe on UZ whose normal is the second rest's, 1 kN across. The
+    /// second rest carries exactly zero (either label, as the test above holds) and the
+    /// shoe is published inactive at a normal of exactly 0. A normal bears where it is
+    /// above zero on the published number, whatever its source (DEL-04-04, REQ-014).
+    /// Refused: the second rest labelled active at its seat (a tie: zero force) with the
+    /// shoe relabelled sliding at N = 0 and F = 0 (as the reader built it), and the same
+    /// with the shoe carrying 300 N (the reaction total at its DOF moved with it).
+    /// Admitted: the unaltered case; the second rest labelled active with the shoe left
+    /// inactive; and the tie on the bearing side: here through the test entry (the
+    /// second rest carrying a hair of force, 1e-7 N, inside the case tolerance, its
+    /// normal that hair, the shoe sliding at its hair of capacity, the totals moved with
+    /// them), and from unaltered solves of one rest carrying that hair, the shoe sticking
+    /// (nothing across) and sliding (1e-7 N across). A sticking label cannot be written
+    /// onto the two-rest solve, whose shoe row the final solve left free (HolderOnFreeRow).
+    #[test]
+    fn round_three_a_shoe_on_a_released_bearing_source_has_no_bearing_normal() {
+        const HAIR: f64 = 1e-7;
+        for route in ROUTES {
+            let doc = document(
+                route,
+                vec![one_way("support:rest-a", "UY", "positive", "active"), one_way("support:rest-b", "UY", "positive", "active"), shoe("support:shoe", "UZ", 0.3, json!({"support_ref": "support:rest-b", "dof": "UY"}))],
+                &[("y", -10000.0), ("z", 1000.0)],
+            );
+            for mode in MODES {
+                let label = format!("[{route:?} {mode:?}]");
+                let (envelope, calls) = solve_recorded(&doc, mode, None);
+                assert_published(&envelope, &label);
+                assert!(calls[0].laws.is_empty(), "{label}: {:?}", calls[0].laws);
+                let alter = |f: fn(&mut Vec<ResultItem>, &mut Vec<f64>)| solve_altering(&doc, mode, "case:c", false, f);
+                let laws = alter(|rows, _| {
+                    set(rows, STATE, "support:rest-b", 1.0);
+                    set(rows, STATE, "support:shoe", 3.0);
+                })[0].laws.clone();
+                eprintln!("J2 as built {label}: {laws:?}");
+                assert_eq!(laws, [Law::FrictionWithoutBearingNormal], "{label} the reader's case");
+                let laws = alter(|rows, reactions| {
+                    set(rows, STATE, "support:rest-b", 1.0);
+                    set(rows, STATE, "support:shoe", 3.0);
+                    set_force(rows, "support:shoe", "Fz", -300.0);
+                    reactions[TIP_UY + 1] -= 300.0;
+                })[0].laws.clone();
+                eprintln!("J2 carrying a force {label}: {laws:?}");
+                assert_eq!(laws.first(), Some(&Law::FrictionWithoutBearingNormal), "{label} carrying a force: {laws:?}");
+                assert!(laws.contains(&Law::SlidingNotAtCapacity), "{label} carrying a force: {laws:?}");
+                assert!(alter(|rows, _| set(rows, STATE, "support:rest-b", 1.0))[0].laws.is_empty(), "{label} the source relabelled at its tie, the shoe inactive");
+                let laws = alter(|rows, reactions| {
+                    set(rows, STATE, "support:rest-b", 1.0);
+                    set_force(rows, "support:rest-b", "Fy", HAIR);
+                    reactions[TIP_UY] += HAIR;
+                    set(rows, NORMAL_DERIVED, "support:shoe", HAIR);
+                    set(rows, STATE, "support:shoe", 3.0);
+                    set_force(rows, "support:shoe", "Fz", -0.3 * HAIR);
+                    reactions[TIP_UY + 1] -= 0.3 * HAIR;
+                })[0].laws.clone();
+                assert!(laws.is_empty(), "{label} the tie, sliding: {laws:?}");
+            }
+            // The tie from unaltered solves: one rest as the source carrying a hair
+            // (1e-7 N down), the shoe with nothing across (sticking at its hair of
+            // normal) or 1e-7 N across (beyond its 3e-8 N capacity: sliding at it).
+            for (across, state) in [(None, 2.0), (Some(HAIR), 3.0)] {
+                let mut loads = vec![("y", -HAIR)];
+                loads.extend(across.map(|f| ("z", f)));
+                let doc = document(route, vec![one_way("support:rest", "UY", "positive", "active"), shoe("support:shoe", "UZ", 0.3, json!({"support_ref": "support:rest", "dof": "UY"}))], &loads);
+                for mode in MODES {
+                    let label = format!("the tie, solved, across {across:?} [{route:?} {mode:?}]");
+                    let (envelope, calls) = solve_recorded(&doc, mode, None);
+                    assert_published(&envelope, &label);
+                    assert!(calls[0].laws.is_empty(), "{label}: {:?}", calls[0].laws);
+                    let results = envelope["results"].as_array().unwrap();
+                    let row = |kind: &str, id: &str| results.iter().find(|r| r["kind"] == kind && r["entity_ref"] == id).unwrap()["value"].as_f64().unwrap();
+                    let (force, normal, shoe_force) = (row(REACTION, "support:rest"), row(NORMAL_DERIVED, "support:shoe"), row(REACTION, "support:shoe"));
+                    eprintln!("J2 {label}: rest {} at {force}, normal {normal}, shoe {} at {shoe_force}", row(STATE, "support:rest"), row(STATE, "support:shoe"));
+                    assert_eq!(row(STATE, "support:rest"), 1.0, "{label}");
+                    assert!(force > 0.0 && normal > 0.0 && (normal - HAIR).abs() <= 1e-9 * HAIR, "{label}: the source at {force}, the normal {normal}");
+                    assert_eq!(row(STATE, "support:shoe"), state, "{label}");
+                }
+            }
+        }
+    }
+
     /// The second arrangement of the four solves counted (the 646 reviewer's group
     /// with a second stop, re-entered here): a sliding shoe on UY whose normal is a
     /// lift-off's on UZ, that lift-off the only holder beside a released rest, and two
