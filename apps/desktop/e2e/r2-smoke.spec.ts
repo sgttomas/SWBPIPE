@@ -63,8 +63,9 @@ async function inspectBundledReference(page: Page): Promise<Locator> {
   await expect(reference).toContainText("Bundled reference — not a solve for the current model");
   await expect(reference).toContainText("NO_CURRENT_MODEL_INVOCATION");
   // W-7: the demo publishes 12 global end rows per pipe and case (745 -> 841); the C-120 fix removes the
-  // elbow-placed tee component:C-120 and its 4 intensified rows (841 -> 837).
-  await expect(reference.getByTestId("result-filter-summary")).toContainText("837 of 837 results match filter");
+  // elbow-placed tee component:C-120 and its 4 intensified rows (841 -> 837); the spring preload law (DEL-04-11
+  // REQ-014) adds SH-140's applied-load row to each of the two cases (837 -> 839).
+  await expect(reference.getByTestId("result-filter-summary")).toContainText("839 of 839 results match filter");
   return reference;
 }
 
@@ -74,14 +75,17 @@ test("recorded reference sources retain the original row, quantity, unit and dia
   // Per source: [semantics, rows, reaction rows, pipe-P-120 rows, summary quantities].
   for (const [source, semantics, rows, reactions, p120, headlines] of [
     // C-120 fix: 4 intensified rows go (2 of them, header P-120 end_i, matched pipe-P-120); reactions unchanged.
-    [referenceSource, referenceSemantics, 837, 102, 154, 2],
+    // DEL-04-11 REQ-014: SH-140's applied-load row in each case (837 -> 839), neither a reaction nor a P-120 row.
+    [referenceSource, referenceSemantics, 839, 102, 154, 2],
   ] as const) {
     expect(source.model_ref).toBe(demoModel.project.id);
     expect(source.results).toHaveLength(rows);
     const magnitudes = source.results.filter((row: any) => row.kind === "displacement_magnitude");
     expect(new Set(magnitudes.map((row: any) => row.entity_ref)).size).toBe(5);
-    // W-15 (DEL-03-05 Design §6): valve C-130's member is solved with its scale 15 (was 7.635384 unscaled).
-    expect(Math.max(...magnitudes.map((row: any) => row.value)).toFixed(6)).toBe("7.624972");
+    // W-15 (DEL-03-05 Design §6): valve C-130's member is solved with its scale 15 (was 7.635384 unscaled; 7.624972
+    // scaled before the spring preload law). The pinned solve value is cut (DEL-04-11 REQ-014 moves it); the largest
+    // magnitude is the summary's maximum displacement, which the reader states from the same rows.
+    expect(Math.max(...magnitudes.map((row: any) => row.value))).toBe(source.summary.max_displacement.value);
     const vectors = source.results.filter((row: any) => ["global_nodal_displacement_x", "global_nodal_displacement_y", "global_nodal_displacement_z"].includes(row.kind));
     expect(vectors.length).toBeGreaterThanOrEqual(15);
     expect(vectors.every((row: any) => row.metadata.coordinate_system === "global" && row.unit === "mm")).toBe(true);
@@ -92,9 +96,24 @@ test("recorded reference sources retain the original row, quantity, unit and dia
     expect(source.results.length + summaryQuantities.length).toBe(rows + headlines);
     // No legacy pressure and no joint: no hoop, thrust or joint-stiffness rows.
     expect(source.results.some((row: any) => row.id.includes("pressure") || row.id.includes("C-150"))).toBe(false);
-    const diagnostic = source.diagnostics.find((item: any) => item.code === "HIGH_DISPLACEMENT_REVIEW" && item.affected_refs.includes("result:disp:node-N-140"));
+    // Under the spring preload law (DEL-04-11 REQ-014) the demo's largest displacement lies under
+    // HIGH_DISPLACEMENT_REVIEW's 5.0 mm threshold, so the demo no longer raises it. The linked-row oracle is kept on an
+    // invented result: the demo's, with node N-140's displacement row set above that threshold and the diagnostic the
+    // rule writes for it (core/product_physics/src/lib.rs:3558, `if maximum.value > 5.0`), its id, code, severity,
+    // message and affected refs copied byte for byte from core/product_physics/src/lib.rs:3559-3565, as App.test.tsx does.
+    expect(source.diagnostics.some((item: any) => item.code === "HIGH_DISPLACEMENT_REVIEW")).toBe(false);
+    const invented = structuredClone(source);
+    const displaced = invented.results.find((row: any) => row.id === "result:disp:node-N-140");
+    displaced.value = 7.5; // invented, over the rule's 5.0 mm threshold
+    expect(displaced.value).toBeGreaterThan(5.0);
+    invented.diagnostics.push({
+      id: "diagnostic:physics:high-displacement-review", code: "HIGH_DISPLACEMENT_REVIEW", severity: "warning",
+      message: "computed preview displacement exceeds the invented review threshold; inspect support/load inputs before relying on trends",
+      source: "core/product_physics", affected_refs: ["result:disp:node-N-140", "node:N-140"],
+    });
+    const diagnostic = invented.diagnostics.find((item: any) => item.code === "HIGH_DISPLACEMENT_REVIEW" && item.affected_refs.includes("result:disp:node-N-140"));
     expect(diagnostic).toBeDefined();
-    const linked = source.results.filter((row: any) => diagnostic.affected_refs.includes(row.id));
+    const linked = invented.results.filter((row: any) => diagnostic.affected_refs.includes(row.id));
     expect(linked).toHaveLength(1);
     expect(linked[0].unit).toBe("mm");
     const knowledgeRefs = [source.summary.max_displacement, source.results.find((row: any) => row.id === "result:force:pipe-P-120:axial")];
@@ -129,7 +148,8 @@ test("the pure recorded-source projection retains quantity unit oracles", async 
   expect(projection.summary.project_unit_declaration_count).toBe(6);
   // C-120 fix: the tee component:C-120 and its 6 quantities (3 geometry, 3 modifiers) go, and its 4 intensified rows.
   expect(projection.summary.model_quantity_witness_count).toBe(34);
-  expect(projection.summary.result_quantity_witness_count).toBe(839);
+  // DEL-04-11 REQ-014: the demo's 839 rows (SH-140's applied-load row in each case) and its 2 headline quantities.
+  expect(projection.summary.result_quantity_witness_count).toBe(841);
   expect(projection.conversion).toBe(false);
   expect(projection.registered).toBe(false);
   expect(projection.unchanged).toBe(true);
@@ -650,21 +670,22 @@ test("R2 browser smoke covers authoring, explicit reference results, and qualifi
   // The reference's retained source units include its spring hanger row's N/m, as entered.
   await expect(page.getByTestId("result-unit-policy")).toContainText("mode_code, N/m");
   // C-120 fix: the demo drops the tee component:C-120 and its 4 intensified rows (841 -> 837); no other row moved.
-  await expect(page.getByTestId("result-unit-policy")).toContainText("837 rows");
+  // DEL-04-11 REQ-014: SH-140's applied-load row in each case (837 -> 839), neither a reaction nor a P-120 row.
+  await expect(page.getByTestId("result-unit-policy")).toContainText("839 rows");
   await expect(page.getByTestId("result-unit-policy")).toContainText("entered units preserved");
-  await expect(page.getByTestId("result-filter-summary")).toContainText("837 of 837 results match filter");
+  await expect(page.getByTestId("result-filter-summary")).toContainText("839 of 839 results match filter");
   await expect(page.getByTestId("result-family-count-reaction")).toContainText("102");
   await page.getByTestId("result-family-reaction").click();
-  await expect(page.getByTestId("result-filter-summary")).toContainText("102 of 837 results match filter");
+  await expect(page.getByTestId("result-filter-summary")).toContainText("102 of 839 results match filter");
   await expect(page.getByTestId("result-page-summary")).toContainText(
     "Rows 1–50 of 102; page 1 of 3"
   );
   await expect(page.getByTestId("result-row-result:support-action:10:load:L-100:13:support:S-120:Fz")).toBeVisible();
   await page.getByTestId("result-family-all").click();
-  await expect(page.getByTestId("result-filter-summary")).toContainText("837 of 837 results match filter");
+  await expect(page.getByTestId("result-filter-summary")).toContainText("839 of 839 results match filter");
   await page.getByTestId("result-filter-input").fill("pipe-P-120");
   // C-120 fix: 2 of the tee's intensified rows (header P-120 end_i, one per case) matched pipe-P-120 (156 -> 154).
-  await expect(page.getByTestId("result-filter-summary")).toContainText("154 of 837 results match filter");
+  await expect(page.getByTestId("result-filter-summary")).toContainText("154 of 839 results match filter");
   await expect(page.getByTestId("result-page-summary")).toContainText(
     "Rows 1–50 of 154; page 1 of 4"
   );
@@ -1060,12 +1081,26 @@ test("reference result detail retains linked diagnostics and mm units without cu
   await reference.getByTestId("result-row-result:disp:node-N-140").click();
   await expect(reference.getByTestId("selected-result-id")).toContainText("result:disp:node-N-140");
   await expect(reference.getByTestId("result-detail-panel")).toContainText("mm");
-  await expect(reference.getByTestId("result-detail-panel")).toContainText("diagnostic:physics:high-displacement-review");
+  await expect(inspector).toHaveText(before ?? "");
+  // DEL-04-11 REQ-014: the demo no longer raises HIGH_DISPLACEMENT_REVIEW (its largest displacement is under the
+  // rule's 5.0 mm threshold), so a linked reference diagnostic is shown on a row the demo still links one to: the
+  // equal-factor intensification the demo reports for component C-110 at pipe P-100 end j in load L-100, chosen
+  // because the demo still raises it after the law and it links exactly one result row (asserted below).
+  const linkedRow = "result:intensified-bending:component-C-110:pipe-P-100:end-j";
+  const linkedDiagnostic = "diagnostic:preview-physics:intensification:10:load:L-10015:component:C-11010:pipe:P-1005:end_j";
+  // Of its affected refs, exactly one is a result row of the reference: the row it is shown on.
+  const linkedRefs = referenceSource.diagnostics.find((item: any) => item.id === linkedDiagnostic)?.affected_refs ?? [];
+  expect(linkedRefs.filter((ref: string) => referenceSource.results.some((row: any) => row.id === ref))).toEqual([linkedRow]);
+  await reference.getByTestId("result-filter-input").fill(linkedRow);
+  await reference.getByTestId(`result-row-${linkedRow}`).click();
+  await expect(reference.getByTestId("selected-result-id")).toContainText(linkedRow);
+  await expect(reference.getByTestId("result-detail-panel")).toContainText(linkedDiagnostic);
   await expect(inspector).toHaveText(before ?? "");
   // The exact one-linked-row/mm source relation is preserved in the source
-  // oracle above; reference diagnostics do not enter the current issue drawer.
+  // oracle above; reference diagnostics do not enter the current issue drawer: the code the detail panel has just
+  // shown linked to the reference row is not among the drawer's diagnostics.
   await page.getByTestId("issues-drawer-toggle").click();
-  await expect(page.getByTestId("diagnostic-HIGH_DISPLACEMENT_REVIEW")).toHaveCount(0);
+  await expect(page.getByTestId("diagnostic-COMPONENT_EQUAL_FACTOR_INTENSIFICATION_APPLIED")).toHaveCount(0);
 });
 
 // The Rules page shows an open pack's parts as closed lines; a person opens
