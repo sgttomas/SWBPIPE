@@ -298,10 +298,12 @@ Each hanger's `hanger_type` is its support's family, and, as §2 states, its `so
 cites `invented user value, DEL-09-01`.
 A `variable_spring_hanger` must carry entered installed, cold and hot loads and a travel range
 or movement limit (`SPRING_HANGER_LOAD_MISSING`, `SPRING_HANGER_TRAVEL_MISSING`). The
-intended system applies each spring's cold load as its preload; until the preload law of
-DEL-04-11 REQ-014 lands, the solve consumes only the stiffness, each entered load warns
-`SPRING_HANGER_LOAD_NOT_APPLIED_AS_PRELOAD`, and each spring acts as a linear spring from zero
-load (§10).
+solve applies each spring's entered cold load as a constant force on the pipe along +Z, its
+stiffness axis, in every case that does not hold it (RS-HYD holds both), and publishes it as
+its own applied-load row; the spring's support force is that cold load less its rate times its
+upward displacement (DEL-04-03 and DEL-04-11 REQ-014). The installed and hot loads are review
+data. The springs' `mechanics_consumption` text is published as authored; the solve does not
+read it.
 
 The entered loads and rates of RS-VS1, RS-VS2 and RS-CE1 are entered inputs. The loads are
 taken from a sizing run of the product on this arrangement (§8.8) and rounded to 0.1 kN; each
