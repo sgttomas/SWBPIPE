@@ -23,7 +23,9 @@
 // 4 over rule 2's "next begin", for a begin inside that prompt), and "a backup outcome that must be told is told as a
 // notice whenever its line did not stand, whether a later write or a settings change displaced it" (rule 5). Reader E 1
 // adds a write's late settle (Issue 519: its outcome arriving after a selection moved the session on), published while
-// its command owns the status whatever notices or own refusals came while it ran (rules 1 and 2). A seeded
+// its command owns the status whatever notices or own refusals came while it ran (rules 1 and 2). Reader E 4 adds an
+// adopting command opening a new project session (its ownership carried): a notice about a write is still shown, one about
+// a fact of the earlier session is not (Agent 0: "a notice about a WRITE is not filtered by generation"). A seeded
 // generator (mulberry32, no dependency) makes SEQUENCES sequences of up to LENGTH events from SEED; a failure prints its
 // sequence in full.
 //
@@ -31,7 +33,7 @@
 // whether acquiring an operation clears nothing, whether a backup outcome reaches it at all). Those are held by session
 // tests (`projectOwnership.shell.test.tsx`, `App.mbfExportDialog.test.tsx`), which name the readers' sequences there.
 import { describe, expect, it } from "vitest";
-import { INITIAL_PROJECT_STATUS, backupTold, begun, noticeClosed, noticeSaid, publishedBy, settledLate, statementClosed, statementHeld, type ProjectStatus } from "./projectStatus";
+import { INITIAL_PROJECT_STATUS, backupTold, begun, noticeClosed, noticeSaid, publishedBy, settledLate, standingNotice, statementClosed, statementHeld, type ProjectStatus } from "./projectStatus";
 import { cancelled, done, notDone, progress, unconfirmed, type NoticeSource, type ProjectOperation, type ProjectOutcome } from "./projectOutcome";
 
 export const SEED = 0x685;
@@ -58,6 +60,7 @@ export type Event =
   | { e: "refusal" }
   | { e: "settings" }
   | { e: "settle"; by: number }
+  | { e: "advance" }
   | { e: "publish"; by: number; kind: Kind; elsewhere?: boolean; write?: boolean }
   | { e: "close-statement" }
   | { e: "close-notice" }
@@ -72,7 +75,7 @@ type Expected = {
   commands: Array<{ listing: boolean }>;
   status: { operation: ProjectOperation; kind: string; message: string; write: number | null } | null;
   statement: { message: string; by: number; held: boolean } | null;
-  notice: { message: string; source: NoticeSource } | null;
+  notice: { message: string; source: NoticeSource; session: number } | null;
   prompt: number | null;
   writes: number;
   /** Each write's backup line displaced before it returned: by a later write, or by a settings change. */
@@ -99,10 +102,15 @@ function outcomeOf(kind: Kind, message: string): ProjectOutcome {
 export function check(events: readonly Event[], module: {
   begun: typeof begun; publishedBy: typeof publishedBy; statementClosed: typeof statementClosed; noticeClosed: typeof noticeClosed;
   noticeSaid: typeof noticeSaid; backupTold: typeof backupTold; statementHeld?: typeof statementHeld; settledLate?: typeof settledLate;
-} = { begun, publishedBy, statementClosed, noticeClosed, noticeSaid, backupTold, statementHeld, settledLate }): string | null {
+  standingNotice?: typeof standingNotice;
+} = { begun, publishedBy, statementClosed, noticeClosed, noticeSaid, backupTold, statementHeld, settledLate, standingNotice }): string | null {
   let status: ProjectStatus = INITIAL_PROJECT_STATUS;
   const expected: Expected = { commands: [], status: null, statement: null, notice: null, prompt: null, writes: 0, displaced: new Set() };
   let seq = 0;
+  // The project session (the session's generation); an adopting command opens the next, carrying its ownership.
+  let session = 0;
+  // The notices about a write, by Agent 0's ruling (reader E 4); the others are of a fact of their session.
+  const aboutAWrite = (source: NoticeSource) => source === "durability" || source === "not-taken-up" || source === "late-backup" || source === "superseded-export";
   // The status module's request of each command (1-based, as the session's), by its place in `expected.commands`.
   const requestOf = (index: number) => index + 1;
   const latest = () => expected.commands.length - 1;
@@ -117,16 +125,16 @@ export function check(events: readonly Event[], module: {
     const writeNumber = write && kind === "done" && !listing ? ++expected.writes : null;
     // A later write's backup begins: every earlier write's pending line is displaced.
     if (writeNumber !== null) for (let w = 1; w < writeNumber; w += 1) expected.displaced.add(w);
-    status = module.publishedBy(status, index < 0 ? -1 : requestOf(index), operation, outcome, null, seq, writeNumber, 0, elsewhere ? "superseded-export" : null);
+    status = module.publishedBy(status, index < 0 ? -1 : requestOf(index), operation, outcome, null, seq, writeNumber, session, elsewhere ? "superseded-export" : null);
     if (index === latest() && index >= 0) {
       // Rule 1: the owner's publication is the status (a listing that succeeds leaves it as it was).
       if (!(listing && kind === "done")) expected.status = { operation, kind: outcome.kind, message, write: writeNumber };
       // Rule 2: a statement is set by an outcome that requires one, and by nothing else.
       if (kind === "not-done" || kind === "unconfirmed") expected.statement = { message, by: index, held: false };
-      if (kind === "done-notice") expected.notice = { message, source: operation === "save_model_document" ? "durability" : "withheld-run" };
+      if (kind === "done-notice") expected.notice = { message, source: operation === "save_model_document" ? "durability" : "withheld-run", session };
     } else if (elsewhere && kind !== "progress" && kind !== "cancelled") {
       // Rule 3: an older command's sentence becomes a notice where it has a place elsewhere, and changes nothing else.
-      expected.notice = { message, source: "superseded-export" };
+      expected.notice = { message, source: "superseded-export", session };
     }
   };
 
@@ -153,7 +161,7 @@ export function check(events: readonly Event[], module: {
         if (expected.prompt === null) break;
         seq += 1;
         const message = `quit refused by command ${latest()} (#${seq})`;
-        status = module.publishedBy(status, requestOf(latest()), "quit_dialog_open", notDone(message), null, seq, null, 0);
+        status = module.publishedBy(status, requestOf(latest()), "quit_dialog_open", notDone(message), null, seq, null, session);
         if (module.statementHeld) status = module.statementHeld(status);
         expected.status = { operation: "quit_dialog_open", kind: "not-done", message, write: null };
         expected.statement = { message, by: latest(), held: true };
@@ -170,12 +178,17 @@ export function check(events: readonly Event[], module: {
         const message = `save settled late by command ${index} (#${seq})`;
         const writeNumber = ++expected.writes;
         for (let w = 1; w < writeNumber; w += 1) expected.displaced.add(w);
-        status = module.settledLate(status, requestOf(index), "save", done(message), " (added)", seq, writeNumber, 0);
+        status = module.settledLate(status, requestOf(index), "save", done(message), " (added)", seq, writeNumber, session);
         // Rules 1 and 2: the owner's outcome is the status, whatever notices or own refusals came while it ran; the
         // statement and the notice stand. An older command's is added to the newer line, which is not the status.
         if (index === latest()) expected.status = { operation: "save", kind: "done", message, write: writeNumber };
         break;
       }
+      case "advance":
+        // An adopting command (New Blank's Create after its units dialog, an open after its guard) opens a new project
+        // session; its ownership is carried, so nothing else changes.
+        session += 1;
+        break;
       case "settings":
         // A backup settings change, with no write: every pending backup's line is displaced (the session's input).
         for (let w = 1; w <= expected.writes; w += 1) expected.displaced.add(w);
@@ -197,8 +210,8 @@ export function check(events: readonly Event[], module: {
       case "notice": {
         seq += 1;
         const message = `notice ${event.source} (#${seq})`;
-        status = module.noticeSaid(status, message, null, event.source, seq, 0);
-        expected.notice = { message, source: event.source };
+        status = module.noticeSaid(status, message, null, event.source, seq, session);
+        expected.notice = { message, source: event.source, session };
         break;
       }
       case "prompt-cancel":
@@ -223,11 +236,11 @@ export function check(events: readonly Event[], module: {
         const line = `backup of write ${event.write} not written (#${seq})`;
         if (!event.told) break;
         const lineStood = !expected.displaced.has(event.write);
-        status = module.backupTold(status, line, event.write, seq, 0, lineStood);
+        status = module.backupTold(status, line, event.write, seq, session, lineStood);
         // Rule 5: told, by its own write: by the toolbar's line where that line stood and that write's save stands, else
         // as a notice (Agent 0, round three: "whenever its line did not stand").
         const stands = lineStood && expected.status?.kind === "done" && expected.status.write === event.write;
-        if (!stands) expected.notice = { message: line, source: "late-backup" };
+        if (!stands) expected.notice = { message: line, source: "late-backup", session };
         break;
       }
     }
@@ -239,7 +252,15 @@ export function check(events: readonly Event[], module: {
     if ((status.statement?.message ?? null) !== (expected.statement?.message ?? null)) return `rule 2 or 3 broken at event ${at}: the statement is ${JSON.stringify(status.statement?.message ?? null)}, the rules say ${JSON.stringify(expected.statement?.message ?? null)}`;
     // Rules 3 and 5: the notice.
     const notice = status.notice ? { message: status.notice.message, source: status.notice.source } : null;
-    if (JSON.stringify(notice) !== JSON.stringify(expected.notice)) return `rule 3 or 5 broken at event ${at}: the notice is ${JSON.stringify(notice)}, the rules say ${JSON.stringify(expected.notice)}`;
+    const wantedNotice = expected.notice ? { message: expected.notice.message, source: expected.notice.source } : null;
+    if (JSON.stringify(notice) !== JSON.stringify(wantedNotice)) return `rule 3 or 5 broken at event ${at}: the notice is ${JSON.stringify(notice)}, the rules say ${JSON.stringify(expected.notice)}`;
+    // Rule 5 and reader E 4: what the band shows in this session. A notice about a write whatever session followed it;
+    // one about a fact of its session only in that session (the withheld run taken as still withheld here).
+    if (module.standingNotice) {
+      const shownNotice = module.standingNotice(status, session, true)?.message ?? null;
+      const wantedShown = expected.notice && (aboutAWrite(expected.notice.source) || expected.notice.session === session) ? expected.notice.message : null;
+      if (shownNotice !== wantedShown) return `rule 5 (a write's notice) broken at event ${at}: the band shows ${JSON.stringify(shownNotice)}, the rules say ${JSON.stringify(wantedShown)}`;
+    }
   }
   return null;
 }
@@ -258,6 +279,7 @@ export function sequence(random: ReturnType<typeof generator>): Event[] {
     else if (roll < 0.31) events.push({ e: "refusal" });
     else if (roll < 0.33) events.push({ e: "settings" });
     else if (roll < 0.36) events.push({ e: "settle", by: random.next() < 0.75 ? 0 : 1 + random.int(2) });
+    else if (roll < 0.39) events.push({ e: "advance" });
     else if (roll < 0.55) {
       const kind = random.pick(kinds);
       const write = kind === "done" && random.next() < 0.6;
@@ -353,6 +375,22 @@ export const NAMED: Record<string, Event[]> = {
   "round 3, E1: a late settle after a notice and a refused quit is the save's outcome": [
     { e: "begin" }, { e: "publish", by: 0, kind: "progress" }, { e: "notice", source: "retention" },
     { e: "publish", by: 0, kind: "not-done" }, { e: "settle", by: 0 }
+  ],
+  // Round three, reader E 4 (SEQ-4a): a save stands; New Blank's units dialog opens (a begin); its backup is refused (a
+  // notice); Create opens the new project (a new session). The backup's notice is shown.
+  "round 3, E4: a backup's notice across a replacing command's prompt is shown": [
+    { e: "begin" }, { e: "publish", by: 0, kind: "done", write: true }, { e: "begin", prompt: true },
+    { e: "backup", write: 1, told: true }, { e: "prompt-confirm" }, { e: "advance" }, { e: "publish", by: 0, kind: "done" }
+  ],
+  // SEQ-4b: a closed export's late outcome (an older command's, a notice) while the units dialog is open; Create.
+  "round 3, E4: a closed export's notice across a replacing command's prompt is shown": [
+    { e: "begin", prompt: true }, { e: "begin", inside: true }, { e: "publish", by: 0, kind: "progress" }, { e: "prompt-cancel" },
+    { e: "begin", prompt: true }, { e: "publish", by: 1, kind: "unconfirmed", elsewhere: true }, { e: "prompt-confirm" },
+    { e: "advance" }, { e: "publish", by: 0, kind: "done" }
+  ],
+  // And its converse: the reference inspection's retention ends with its session.
+  "round 3, E4: a notice of a fact of the earlier session is not shown in the next": [
+    { e: "begin" }, { e: "notice", source: "retention" }, { e: "begin", prompt: true }, { e: "prompt-confirm" }, { e: "advance" }
   ]
 };
 

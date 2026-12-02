@@ -230,6 +230,7 @@ import { modelHashClaimMatches, persistenceHashesMatch } from "./savedModelBasis
 import { COPY_NOT_TAKEN_UP_WHY, copyNotTakenUpSentence, useModelStateHistory, type LandedProjectSave, type ProjectBinding } from "../history/useModelStateHistory";
 import { CHECK_LAST_SAVED, LOOK_FOR_IT, atStakeSentences, atStakeShort, chosenSaveQuitRequest, guardRefusalOutcome, enteredWhileAskedRefusal, handOverQuitRequest, projectOperationQuitRequest, savedWorkSentence, withdrawnSentence, unappliedWorkPhrase, unsavedChangesRefusal, useUnsavedChangesGuard, workEnteredRefusal, workEnteredSince, type EngineStanding, type ProjectOperationKind, type QuitWhileBusyChoice, type SaveContinuation, type SaveWritten, type SavedQueue, type UnappliedWork, type UnsavedChangesDecision, type UnsavedChangesOutcome, type WorkStake } from "../project-storage/unsavedChangesGuard";
 import { cancelled, done, notDone, progress, unconfirmed, type NoticeSource, type ProjectOperation, type ProjectOutcome, type StatusOwner, type StatusReport } from "./projectOutcome";
+import { standingNotice } from "./projectStatus";
 import { NO_RUN_SHEET_WORK, type RunSheetWork } from "../model-tree/runSheet/runSheetLedger";
 import { recordContentKey, requeueRefusal, requeueStoredRecord } from "./storedRecordRequeue";
 import { createHandOvers, type HandOverToken, type HandOvers } from "./handOvers";
@@ -5597,7 +5598,7 @@ export function useWorkspaceSession() {
       // their own status and never change the save's result or session basis.
       if (ownReply && returnedModelHash) {
         void autosave.backupProjectSaved(saved.summary.project_id, returnedModelHash.value,
-          () => sameProjectSession() && persistedWriteObservation.current === writeObservation, writeObservation, () => sameProjectSession());
+          () => sameProjectSession() && persistedWriteObservation.current === writeObservation, writeObservation, () => sameProjectSession(), saved.model.project.name);
       }
       if (!copy) recordPersistenceObservation(saved, returnedModelHash, recomputedReturnedEnvelopeHash, "save", generation, writeObservation, ownReply, requestModel.project.id, Boolean(ownReply && requestHistoricalRun && !responseModelChanged));
       pendingObservation = null;
@@ -7184,11 +7185,9 @@ export function useWorkspaceSession() {
   const showWithheldRun = () => {
     if (storedRunNotOpened && withheldRunSentence.current) publishProjectNotice(withheldRunSentence.current, null, "withheld-run", false);
   };
-  /** DEL-07-11 REQ-011: the band's notice while it is still true (`NoticeSource`): every notice ends with the project
-   * session it was said in; the withheld run's, as soon as the run is no longer withheld. */
-  const standingNotice = projectStatus.notice;
-  const projectNotice = standingNotice && standingNotice.generation === projectSessionGeneration
-    && (standingNotice.source !== "withheld-run" || storedRunNotOpened) ? standingNotice : null;
+  /** DEL-07-11 REQ-011: the band's notice while it is still true (`standingNotice`): a notice about a write whatever
+   * session followed; one about a fact of its session only in it; the withheld run's only while the run is withheld. */
+  const projectNotice = standingNotice(projectStatus, projectSessionGeneration, storedRunNotOpened);
 
   // D5 slice 2: the autosave timer, its settings and status line, and the
   // recovery offer, whose Open runs the guard and adopts the record as Open
@@ -7205,11 +7204,12 @@ export function useWorkspaceSession() {
     openAutosave: (fileName, writtenAt) => handleOpenModelDocument(openAutosaveSource(fileName, writtenAt)),
     // DEL-02-05 REQ-035 under DEL-07-11 REQ-011: told as a notice where its line did not stand or its save no longer
     // stands as the status. Read once the project operation in progress has ended, so that the save that wrote it has
-    // said its outcome (a backup can finish before its save's done is published), and only in the project session it
-    // belongs to.
+    // said its outcome (a backup can finish before its save's done is published). It returned in its own project
+    // session (`sameSession`, read when it returned); an operation that opens another project while it waits does not
+    // silence it: a notice about a write is not ended by the session's change, and its sentence names its project
+    // (Agent 0, round three, reader E 4).
     lateBackup: (line, of, lineStood) => {
-      const generation = projectSessionGenerationRef.current;
-      const tell = () => { if (generation === projectSessionGenerationRef.current) publishLateBackup(line, of, lineStood); };
+      const tell = () => publishLateBackup(line, of, lineStood);
       if (projectOperationOwner.current === null) { tell(); return; }
       const ended = () => { projectOperationEnded.current.delete(ended); tell(); };
       projectOperationEnded.current.add(ended);

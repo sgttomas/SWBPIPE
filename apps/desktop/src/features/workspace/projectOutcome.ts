@@ -170,14 +170,21 @@ export function projectStatusWords(command: StatusCommand | null): string | null
  *   until the next project command starts.
  * - `not-taken-up`: a copy or a blank written but not taken up by this session; likewise.
  * - `retention`: the reference inspection's retention; true for the project session it was said in.
- * - `late-backup`: a backup outcome the person must be told, arriving after its save no longer
- *   stands; true for the project session it was said in.
- * - `superseded-export`: an MBF export that finished after a newer command took the status; true
- *   for the project session it was said in.
- * Every notice also ends when the project session changes, by its Close, or when a later notice
- * takes the slot.
+ * - `late-backup`: a backup outcome the person must be told, arriving after its line could not
+ *   stand or its save no longer stands; its sentence names its project.
+ * - `superseded-export`: an MBF export that finished after a newer command took the status; its
+ *   sentence names its project.
+ * A notice about a write (`durability`, `not-taken-up`, `late-backup`, `superseded-export`) stays
+ * true whatever project session follows, and is not ended by the session's change (Agent 0, round
+ * three, reader E 4); one about a fact of its session (`withheld-run`, `retention`) ends with it.
+ * Every notice ends by its Close, or when a later notice takes the slot.
  */
 export type NoticeSource = "withheld-run" | "durability" | "not-taken-up" | "retention" | "late-backup" | "superseded-export";
+
+/** Which notices end with the project session they were said in: those about a fact of that session, not about a write. */
+export function noticeEndsWithSession(source: NoticeSource): boolean {
+  return source === "withheld-run" || source === "retention";
+}
 
 /** Which notices end when the next project command starts: those that are a command's own outcome. */
 export function noticeEndsAtNextCommand(source: NoticeSource): boolean {

@@ -2,7 +2,7 @@
 // start and each Close make of the status as it stood. Pure: the session's state (`projectSessionState.ts`) holds it,
 // and a test can build it without that state.
 import {
-  PROJECT_OPERATION_COMMAND, doneNoticeSource, noticeEndsAtNextCommand, statementOf,
+  PROJECT_OPERATION_COMMAND, doneNoticeSource, noticeEndsAtNextCommand, noticeEndsWithSession, statementOf,
   type NoticeSource, type ProjectNotice, type ProjectOperation, type ProjectOutcome, type ProjectOutcomeKind, type ProjectStatement, type StatusCommand
 } from "./projectOutcome";
 
@@ -95,6 +95,17 @@ export function publishedBy(prev: ProjectStatus, request: number, operation: Pro
  * begun, `addition` is added to the newer message, whose kind, details, status and statement stay. */
 export function settledLate(prev: ProjectStatus, request: number, operation: ProjectOperation, outcome: ProjectOutcome, addition: string, seq: number, backupOf: number | null, generation: number): ProjectStatus {
   return request === prev.owner ? published(prev, operation, outcome, null, seq, backupOf, generation) : { ...prev, message: `${prev.message}${addition}` };
+}
+
+/** DEL-07-11 REQ-011 (Agent 0, round three, reader E 4): the notice shown in project session `generation`. A notice
+ * about a write is shown whatever session followed it (its sentence names what it is of); one about a fact of its
+ * session (`noticeEndsWithSession`) only in that session, and the withheld run's only while the run is withheld
+ * (`runWithheld`, the session's to read). */
+export function standingNotice(status: ProjectStatus, generation: number, runWithheld: boolean): ProjectNotice | null {
+  const notice = status.notice;
+  if (!notice) return null;
+  if (noticeEndsWithSession(notice.source) && notice.generation !== generation) return null;
+  return notice.source !== "withheld-run" || runWithheld ? notice : null;
 }
 
 /** Each slot's own Close, by the publication it showed: a newer one is not closed by it. */

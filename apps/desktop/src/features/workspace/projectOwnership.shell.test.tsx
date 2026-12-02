@@ -211,7 +211,7 @@ const ROWS: ReadonlyArray<{ row: string; owner: string; goes: string; run: () =>
       // The earlier save's backup is refused now.
       await act(async () => { backup.resolve({ outcome: "refused", diagnostics: [{ code: "BACKUP-FOLDER-UNAVAILABLE", message: "Invented: the folder is not there." }] }); });
       await waitFor(() => expect(noticeMessage()).not.toBeNull());
-      expect(expectShown(noticeMessage())).toHaveTextContent(/^Saved\. Backup not written: BACKUP-FOLDER-UNAVAILABLE: Invented: the folder is not there\.$/);
+      expect(expectShown(noticeMessage())).toHaveTextContent(/^The backup of "[^"]+" was not written: BACKUP-FOLDER-UNAVAILABLE: Invented: the folder is not there\. The project itself was saved\.$/);
       expect(expectShown(bandLead())).toHaveTextContent("Not saved");
       expect(expectShown(bandMessage())).toHaveTextContent(`Save failed: ${REFUSAL}`);
       expect(expectShown(status())).toHaveTextContent(/^Not saved$/);
@@ -242,7 +242,7 @@ const ROWS: ReadonlyArray<{ row: string; owner: string; goes: string; run: () =>
       await waitFor(() => expect(status()).toHaveTextContent(/^Save not confirmed$/));
       await act(async () => { backup.resolve({ outcome: "refused", diagnostics: [{ code: "BACKUP-FOLDER-UNAVAILABLE", message: "Invented: the folder is not there." }] }); });
       await waitFor(() => expect(noticeMessage()).not.toBeNull());
-      expect(expectShown(noticeMessage())).toHaveTextContent(/^Saved\. Backup not written: BACKUP-FOLDER-UNAVAILABLE: Invented: the folder is not there\.$/);
+      expect(expectShown(noticeMessage())).toHaveTextContent(/^The backup of "[^"]+" was not written: BACKUP-FOLDER-UNAVAILABLE: Invented: the folder is not there\. The project itself was saved\.$/);
       expect(expectShown(bandLead())).toHaveTextContent("Save not confirmed");
     }
   },
@@ -372,7 +372,7 @@ describe("a backup refusal whose line a settings change displaced (DEL-02-05 REQ
       // The save still stands beside the name; its backup's line could not take the toolbar, so it is told as a notice.
       expect(expectShown(status())).toHaveTextContent(/^Saved$/);
       expect(screen.queryByTestId("backup-status")).toBeNull();
-      expect(expectShown(noticeMessage())).toHaveTextContent(/^Saved\. Backup not written: .*BACKUP-FOLDER-UNAVAILABLE/);
+      expect(expectShown(noticeMessage())).toHaveTextContent(/^The backup of "[^"]+" was not written: BACKUP-FOLDER-UNAVAILABLE: Invented: the folder is not there\. The project itself was saved\.$/);
     } else {
       expect(expectShown(screen.getByTestId("backup-status"))).toHaveTextContent("Saved. Backup not written: BACKUP-FOLDER-UNAVAILABLE");
       expect(noticeMessage()).toBeNull();
@@ -537,5 +537,75 @@ describe("a quit refused after Open State, with no command begun in the new sess
     await waitFor(() => expect(expectShown(status())).toHaveTextContent(/^Still open: you chose to keep waiting$/));
     await act(async () => { labels.resolve({ ...stateSummary, state_name: "Renamed" }); });
     await waitFor(() => expect(h.session.project.projectBusy).toBe(false));
+  }, 30_000);
+});
+
+// Round three, reader E 4 (Agent 0: a notice about a WRITE is not ended by the project session's change; its sentence
+// names what it is of): a late write's outcome arrives while New Blank's units dialog is open (the band says nothing over a
+// prompt), then Create opens the new project in a new session. The notice is shown then, naming the earlier project.
+describe("a late write's notice across a replacing command's prompt (SEQ-4a, 4b)", () => {
+  const CASES = reviewCases.cases as Record<string, { review_text: string }>;
+  const mbfPayload = (name: string) => JSON.parse(CASES[name].review_text) as MbfReviewPayload;
+  let nativeEpoch = 0;
+  const receipt = (args: Record<string, unknown>, tooLate = 0): MbfCancelReceipt => ({
+    cancelled: 0, too_late: tooLate, epoch: ++nativeEpoch, retirement_id: args[RETIREMENT_ID] as MbfRetirementId
+  });
+  afterEach(async () => { await retireMbfExportSession(); });
+
+  it("SEQ-4a: a backup refused while the units dialog is open is shown after Create, naming its project", async () => {
+    await g.render();
+    g.native(true);
+    const backup = g.deferred<unknown>();
+    g.overlayHost((command, _args, next) => {
+      if (command === "write_project_backup") return backup.promise;
+      return next();
+    });
+    const savedName = h.session.model.model!.project.name;
+    g.menu("file.save-local");
+    await waitFor(() => expect(status()).toHaveTextContent(/^Saved$/));
+    g.menu("file.new-blank");
+    await screen.findByTestId("project-units-dialog");
+    await act(async () => { backup.resolve({ outcome: "refused", diagnostics: [{ code: "BACKUP-FOLDER-UNAVAILABLE", message: "Invented: disk full." }] }); });
+    await g.settle();
+    expect(noticeMessage()).toBeNull();
+    fireEvent.click(screen.getByTestId("project-units-create"));
+    await waitFor(() => expect(screen.queryByTestId("project-units-dialog")).toBeNull());
+    await waitFor(() => expect(status()).toHaveTextContent(/^Created$/));
+    await g.settle();
+    expect(h.session.model.model!.project.name).not.toBe(savedName);
+    expect(expectShown(noticeMessage()).textContent).toBe(`The backup of "${savedName}" was not written: BACKUP-FOLDER-UNAVAILABLE: Invented: disk full. The project itself was saved.`);
+  }, 30_000);
+
+  it("SEQ-4b: a closed export with no confirmed result, settled while the units dialog is open, is shown after Create, naming its project", async () => {
+    await g.render();
+    g.native(true);
+    const mbfSave = g.deferred<unknown>();
+    let mbfSaveCalled = false;
+    g.overlayHost((command, args, next) => {
+      if (command === "review_mbf_export") return { outcome: "reviewed", review: mbfPayload("degc-default") };
+      if (command === "save_mbf_export") { mbfSaveCalled = true; return mbfSave.promise; }
+      if (command === "cancel_mbf_export") return receipt(args, 1);
+      return next();
+    });
+    const exportedName = h.session.model.model!.project.name;
+    g.menu("file.export-mbf");
+    await screen.findByTestId("mbf-export-dialog");
+    await waitFor(() => expect(screen.getByTestId("mbf-export-profile")).toBeTruthy());
+    fireEvent.click(screen.getByTestId("mbf-export-intent"));
+    fireEvent.click(screen.getByTestId("mbf-export-save"));
+    await waitFor(() => expect(mbfSaveCalled).toBe(true));
+    fireEvent.click(screen.getByTestId("mbf-export-cancel"));
+    await waitFor(() => expect(screen.queryByTestId("mbf-export-dialog")).toBeNull());
+    g.menu("file.new-blank");
+    await screen.findByTestId("project-units-dialog");
+    await act(async () => { mbfSave.resolve({ outcome: "refused", diagnostics: [{ code: "INGRESS-RAW-BODY-REQUIRED", path: "", message: "Fallback resend." }] }); });
+    await g.settle();
+    expect(noticeMessage()).toBeNull();
+    fireEvent.click(screen.getByTestId("project-units-create"));
+    await waitFor(() => expect(screen.queryByTestId("project-units-dialog")).toBeNull());
+    await waitFor(() => expect(status()).toHaveTextContent(/^Created$/));
+    await g.settle();
+    expect(expectShown(noticeMessage()).textContent).toContain(`The export of "${exportedName}"`);
+    expect(bandMessage()).toBeNull();
   }, 30_000);
 });
