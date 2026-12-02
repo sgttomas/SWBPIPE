@@ -198,7 +198,10 @@ checks:
 # Rust unit tests for REQ-009 and VER-007 (suggested_package_name against suggested_name_cases.json).
 - apps/desktop/src-tauri/src/handoff_package.rs
 # VER-010: the outcome of a project command as the rendered shell shows it, the band alone, and the four downloaded
-# packets that carry the last operation. The build's half (no publication without its kind) is the type check.
+# packets that carry the last operation; who owns the status (the ownership table); a guarded command's refusal read
+# whole. The build's half (no publication without its kind, nor without the command's ownership) is the type check.
 - apps/desktop/src/features/workspace/projectOutcome.shell.test.tsx
 - apps/desktop/src/features/workspace/shell/ProjectOutcomeBand.test.tsx
 - apps/desktop/src/features/workspace/projectOutcome.packets.test.tsx
+- apps/desktop/src/features/workspace/projectOwnership.shell.test.tsx
+- apps/desktop/src/features/project-storage/guardRefusalOutcome.test.ts
