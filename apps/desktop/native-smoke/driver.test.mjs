@@ -713,3 +713,209 @@ test("a line that never leaves assembling is ended by the unchanged timeout, and
   assert.match(timed[0], TIMED("milestone", "panel first seen as the empty line"));
   assert.match(timed[1], TIMED("milestone", "the wait for the link gave up, the line stating assembling"));
 });
+
+// Each wait counts its polls and its largest wall-clock gap between two. On 1 December a hidden
+// app starved by a loaded host left the export's 30 s wait unpolled for over a minute; a gap far
+// above the 100 ms sleep says the page was not run. The give-up prints them and its error is unchanged.
+test("a wait that gives up prints its polls, its largest gap, the page's visibility and the state stated; its error is unchanged", async () => {
+  // A clock that jumps 70 s between the first poll and the second, as a starved page's does.
+  const readings = [0, 0, 0, 70000, 70000];
+  const clock = { now: () => readings.shift() ?? 70000 };
+  const { hooks, logs } = load({ clock });
+  await assert.rejects(hooks.waitFor("result export packet", () => null, 30000, { stated: () => "assembling" }), { message: "timed out after 30000 ms waiting for result export packet" });
+  assert.deepEqual(logs, ["wait gave up: result export packet: after 30000 ms; 2 polls, largest gap between two 70000 ms; visibility unknown; stated: assembling"]);
+});
+
+test("a wait that gives up with nothing stated prints its polls and visibility alone; a wait that succeeds prints nothing", async () => {
+  const { hooks, logs } = load();
+  await assert.rejects(hooks.waitFor("never", () => null, 150), { message: "timed out after 150 ms waiting for never" });
+  assert.equal(logs.length, 1);
+  assert.match(logs[0], /^wait gave up: never: after 150 ms; \d+ polls, largest gap between two \d+ ms; visibility unknown$/);
+  assert.equal(await hooks.waitFor("x", () => "seen", 5000), "seen");
+  assert.equal(logs.length, 1);
+});
+
+const POLLS = (label, linkWait) => new RegExp(`^${label} export polls: the panel's wait \\d+ polls, largest gap between two \\d+ ms; the link's wait ${linkWait}; visibility unknown$`);
+test("the export step prints its waits' polls and largest gaps whatever their end: the link at once, the link after assembling, a stated end, a give-up", async () => {
+  const atOnce = exportWindow();
+  await atOnce.hooks.exportResult("demo");
+  assert.deepEqual(atOnce.logs.filter((line) => line.startsWith("demo export polls: ")).map((line) => POLLS("demo", "not needed").test(line)), [true]);
+  const later = exportWindow({ line: { state: "assembling" }, linkAt: 300 });
+  await later.hooks.exportResult("demo");
+  const laterPolls = later.logs.filter((line) => line.startsWith("demo export polls: "));
+  assert.equal(laterPolls.length, 1);
+  assert.match(laterPolls[0], POLLS("demo", "\\d+ polls, largest gap between two \\d+ ms"));
+  assert.ok(Number(/the link's wait (\d+) polls/.exec(laterPolls[0])[1]) >= 2);
+  const held = exportWindow({ line: { state: "held", held: "not_eligible" }, linkAt: -1 });
+  await held.hooks.exportResult("milestone");
+  assert.deepEqual(held.logs.filter((line) => line.startsWith("milestone export polls: ")).map((line) => POLLS("milestone", "1 polls, largest gap between two 0 ms").test(line)), [true]);
+  let now = 0;
+  const gaveUp = exportWindow({ line: { state: "assembling" }, linkAt: -1, clock: { now: () => (now += 5000) } });
+  await gaveUp.hooks.exportResult("demo");
+  assert.ok(gaveUp.logs.some((line) => /^wait gave up: result export packet: after 30000 ms; \d+ polls, largest gap between two \d+ ms; visibility unknown; stated: assembling$/.test(line)), gaveUp.logs.join("\n"));
+  assert.deepEqual(gaveUp.logs.filter((line) => line.startsWith("demo export polls: ")).map((line) => POLLS("demo", "\\d+ polls, largest gap between two \\d+ ms").test(line)), [true]);
+});
+
+// At the end of a launch, one line names each wait whose largest gap exceeded 5 s, with the gap,
+// however the wait ended; nothing when none did. A fact about the page, not a check.
+test("every wait whose largest gap exceeded 5 s, however it ended, is named in one line at the end of the launch", async () => {
+  // The clock's readings, in the order waitFor takes them: its start, then each poll's own reading
+  // and, after an empty probe, the budget's. A gap is the time between two polls' own readings.
+  const readings = [
+    0, 0, 0, 45647, // "result export panel": seen at its second poll, 45,647 ms after its first
+    50000, 50000, 50000, 101038, 101038, // "export saved": gives up at its second poll, 51,038 ms after its first
+    110000, 110000, 110000, 115000 // "section exports": seen after exactly 5,000 ms, which is not above 5 s
+  ];
+  const clock = { now: () => readings.shift() ?? 200000 };
+  const { hooks, logs } = load({ clock });
+  const secondPoll = () => { let polls = 0; return () => (++polls >= 2 ? "seen" : null); };
+  assert.equal(await hooks.waitFor("result export panel", secondPoll(), 30000), "seen");
+  await assert.rejects(hooks.waitFor("export saved", () => null, 30000), { message: "timed out after 30000 ms waiting for export saved" });
+  assert.equal(await hooks.waitFor("section exports", secondPoll(), 30000), "seen");
+  await hooks.reportStarvedWaits();
+  assert.deepEqual(logs.filter((line) => line.startsWith("waits with a gap above 5 s:")), ["waits with a gap above 5 s: result export panel 45647 ms, ended 00:00:45Z; export saved 51038 ms, ended 00:01:41Z"]);
+});
+
+test("a launch whose waits all polled within 5 s prints no line of starved waits", async () => {
+  // A clock that moves 40 ms a reading, so that polls are 80 ms apart whatever the test host does.
+  let now = 0;
+  const { hooks, logs } = load({ clock: { now: () => (now += 40) } });
+  assert.equal(await hooks.waitFor("x", () => "seen", 5000), "seen");
+  await assert.rejects(hooks.waitFor("never", () => null, 150));
+  await hooks.reportStarvedWaits();
+  assert.deepEqual(logs.filter((line) => line.startsWith("waits with a gap above 5 s:")), []);
+});
+
+test("the export step prints its polls line also when the wait for the panel gives up, the link's wait not reached", async () => {
+  let now = 0;
+  const { hooks, logs } = exportWindow({ linkAt: -1, clock: { now: () => (now += 5000) } });
+  await assert.rejects(hooks.exportResult("demo"), { message: "timed out after 30000 ms waiting for result export panel" });
+  assert.deepEqual(logs.filter((line) => line.startsWith("demo export polls: ")).map((line) => /^demo export polls: the panel's wait \d+ polls, largest gap between two \d+ ms; the link's wait not reached; visibility unknown$/.test(line)), [true]);
+});
+
+// A watch: a wait whose give-up the step catches and goes on from, and can still succeed (the report
+// package's "Saving…"). Its line begins "watch ended:"; what it throws, and when, is unchanged.
+test("a wait marked as a watch prints \"watch ended:\" with the same facts and throws as before; an unmarked wait prints \"wait gave up:\"", async () => {
+  const readings = [0, 0, 0, 7000, 12000, 20000, 20000, 20000, 27000, 32000];
+  const { hooks, logs } = load({ clock: { now: () => readings.shift() ?? 40000 } });
+  await assert.rejects(hooks.waitFor("demo/report-package: package save started", () => null, 10000, { watch: true }), { message: "timed out after 10000 ms waiting for demo/report-package: package save started" });
+  await assert.rejects(hooks.waitFor("result export panel", () => null, 10000), { message: "timed out after 10000 ms waiting for result export panel" });
+  assert.deepEqual(logs, [
+    "watch ended: demo/report-package: package save started: after 10000 ms; 2 polls, largest gap between two 7000 ms; visibility unknown",
+    "wait gave up: result export panel: after 10000 ms; 2 polls, largest gap between two 7000 ms; visibility unknown"
+  ]);
+  // A starved watch is named at the end of the launch like any other wait.
+  await hooks.reportStarvedWaits();
+  assert.equal(logs.at(-1), "waits with a gap above 5 s: demo/report-package: package save started 7000 ms, ended 00:00:07Z; result export panel 7000 ms, ended 00:00:27Z");
+});
+
+// The driver's production entry, run whole in a VM with the native side replaced by a recorder (after
+// the second reader's driver-order.mjs, review-smoke-b, taken as the base). The recorder holds the
+// diagnostic log requests (a give-up's line, the export's polls line) until after the FAILED line,
+// as a slow native handler might; native_smoke_finish exits the app once the report is written, so
+// every line must reach the recorder before finish is called.
+async function runLaunch({ pollGap, probeError }) {
+  const recorded = [];
+  const base = Date.UTC(2026, 11, 1, 23, 57, 36);
+  let time = base, status = "", choice, panelProbes = 0, failedSeen = false, release;
+  const released = new Promise((resolve) => { release = resolve; });
+  const plan = {
+    phase: "open-solve-save", nonce: "fixture", bundled_project_id: "demo", refusals: [],
+    model_document: { first: "/fixture/first", second: "/fixture/second" },
+    documents: [{ case: "demo", project_id: "demo", path: "/fixture/input", modes: [] }]
+  };
+  const elements = {
+    "desktop-preview-shell": {},
+    "tree-row-project-demo": {},
+    "model-document-save-dialog": {},
+    "model-document-save-intent": { click() {}, closest() { return null; } },
+    "model-document-save-confirm": { disabled: false, click() { status = `Saved model document ${choice}`; } },
+    "workspace-section-exports": { offsetParent: {} }
+  };
+  let finished;
+  const done = new Promise((resolve) => { finished = resolve; });
+  const context = {
+    CSS: { escape: (value) => value },
+    Date: { now: () => time }, performance: { now: () => time - base },
+    navigator: { userAgent: "driver test" }, location: "about:blank",
+    setTimeout: (callback, ms) => { time += ms === 100 ? pollGap : ms; queueMicrotask(callback); },
+    Promise,
+    document: {
+      visibilityState: "hidden",
+      querySelector(selector) {
+        const id = /^\[data-testid="(.*)"\]$/.exec(selector)?.[1];
+        if (id === "local-project-message") return { textContent: status };
+        if (id === "result-export-link" && ++panelProbes === 2 && probeError) throw new Error("probe fixture error");
+        return elements[id] ?? null;
+      },
+      querySelectorAll: () => []
+    },
+    __TAURI_INTERNALS__: {
+      async invoke(command, args) {
+        if (command === "native_smoke_plan") return plan;
+        if (command === "native_smoke_choose") { choice = args.path.split("/").at(-1); return null; }
+        if (command === "native_smoke_menu") {
+          if (args.commandId === "file.open-model") status = `Opened model document ${choice} fixture`;
+          return null;
+        }
+        if (command === "native_smoke_log") {
+          const line = args.line.split("\n")[0];
+          if (/^(wait gave up|demo export polls): /.test(line) && !failedSeen) await released;
+          if (line.startsWith("FAILED: ")) { failedSeen = true; setImmediate(release); }
+          recorded.push(line);
+          return null;
+        }
+        if (command === "native_smoke_finish") { recorded.push("finish called"); finished(args.report); return null; }
+        throw new Error(`unexpected ${command}`);
+      }
+    }
+  };
+  context.window = context;
+  vm.runInNewContext(source, context);
+  const report = await done;
+  // Anything still in flight when finish is called arrives after it, and is lost in the app.
+  await new Promise((resolve) => setImmediate(resolve));
+  return { recorded, report };
+}
+
+const beforeFinish = (recorded, line) => {
+  const at = recorded.indexOf(line), finish = recorded.indexOf("finish called");
+  return at >= 0 && finish >= 0 && at < finish;
+};
+test("the production entry, a phase ended by a give-up: the give-up line, the export's polls line and the starved-waits line reach the native side before finish, though held until after the FAILED line", async () => {
+  const { recorded, report } = await runLaunch({ pollGap: 31000, probeError: false });
+  assert.match(report.error, /^timed out after 30000 ms waiting for result export panel/);
+  const giveUp = "wait gave up: result export panel: after 30000 ms; 2 polls, largest gap between two 31000 ms; visibility hidden";
+  const polls = "demo export polls: the panel's wait 2 polls, largest gap between two 31000 ms; the link's wait not reached; visibility hidden";
+  const starved = "waits with a gap above 5 s: result export panel 31000 ms, ended 23:58:07Z";
+  const failed = recorded.findIndex((line) => line.startsWith("FAILED: timed out after 30000 ms waiting for result export panel"));
+  assert.ok(failed >= 0 && recorded.indexOf(giveUp) > failed && recorded.indexOf(polls) > failed, `held until after FAILED: ${JSON.stringify(recorded)}`);
+  for (const line of [giveUp, polls, starved]) assert.ok(beforeFinish(recorded, line), `${line} before finish: ${JSON.stringify(recorded)}`);
+  assert.equal(recorded.at(-1), "finish called");
+});
+
+test("the production entry, a phase ended by a probe that throws: the export's polls line and the starved-waits line reach the native side before finish, though held until after the FAILED line", async () => {
+  const { recorded, report } = await runLaunch({ pollGap: 6000, probeError: true });
+  assert.match(report.error, /^probe fixture error/);
+  const polls = "demo export polls: the panel's wait 2 polls, largest gap between two 6000 ms; the link's wait not reached; visibility hidden";
+  const starved = "waits with a gap above 5 s: result export panel 6000 ms, ended 23:57:42Z";
+  assert.ok(!recorded.some((line) => line.startsWith("wait gave up: ")), JSON.stringify(recorded));
+  assert.ok(recorded.indexOf(polls) > recorded.findIndex((line) => line.startsWith("FAILED: probe fixture error")), JSON.stringify(recorded));
+  for (const line of [polls, starved]) assert.ok(beforeFinish(recorded, line), `${line} before finish: ${JSON.stringify(recorded)}`);
+  assert.equal(recorded.at(-1), "finish called");
+});
+
+// The time named is the end of the largest gap, not of the wait: a wait whose largest gap comes
+// first and a smaller one follows, its largest gap ending just after midnight UTC.
+test("a starved wait is named with the time its largest gap ended, not the time of its last poll, across midnight UTC", async () => {
+  const at = Date.UTC(2026, 11, 1, 23, 59, 50);
+  // Its start, then polls at 23:59:50Z, 00:00:30Z (a 40 s gap) and 00:00:31Z (1 s), each empty
+  // poll followed by the budget's reading.
+  const readings = [at, at, at, at + 40000, at + 40000, at + 41000];
+  const { hooks, logs } = load({ clock: { now: () => readings.shift() ?? at + 50000 } });
+  let polls = 0;
+  assert.equal(await hooks.waitFor("result export packet", () => (++polls >= 3 ? "link" : null), 120000), "link");
+  assert.equal(polls, 3);
+  await hooks.reportStarvedWaits();
+  assert.deepEqual(logs, ["waits with a gap above 5 s: result export packet 40000 ms, ended 00:00:30Z"]);
+});

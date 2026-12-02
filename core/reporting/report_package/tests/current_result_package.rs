@@ -1113,11 +1113,16 @@ fn round3_rendered_rule_pack_checksum_must_name_the_pack_type() {
 /// in result_export, the digests binding it, one byte_length (+686, the
 /// sentence) in the package manifest and embedded digests in the rendered
 /// HTML; the audit manifests keep their bytes; the report crates are unchanged.
+/// Release exit criterion 18 (DEL-08-01 REQ-024) re-pinned all four: the rendered
+/// HTML and PDF members gain only the frame's two integrity-bound lines of a report
+/// with no standing record, so the manifest and the container change (were
+/// 9a7b72f6…/2def512b… and e9465d75…/e45a5cab…); the stored-data members keep their
+/// bytes (`the_stored_data_members_keep_their_bytes`).
 #[test]
 fn current_requests_assemble_the_same_bytes_as_before_the_exact_sections() {
     for (request, container, identity) in [
-        (runner(), "9a7b72f6d7b92b90eae40313e1fc085fc65a5ee950af2042a73a539e53c17083", "2def512bed457f6c374d0285205b11d1108a418fe1a88f9420810e09f48f06bd"),
-        (desktop(), "e9465d7546eca91ac9647d54bf17b0b9d00a52e558695d7942578a2a020d7d93", "e45a5cab4b7bb50cdc350bdc1450c91cbc6c11d7df821dc732abfe3342bd1e3f"),
+        (runner(), "18ca25496e183935fdb971be1ec4b8114c51dea05906e515adc06ccd2fde52bf", "7c1a584cc697c1aebc13523b59b83ec622ba3d4674034652a9b697df03309081"),
+        (desktop(), "167dd106b307440b22f89d35490d1889f364054212261fcf2260ec0c47475c56", "5efb9a56168ef9bfa3052252f9fc22cc32c983d5a7dff2452dc8b6a279e49ff4"),
     ] {
         let outcome = unblocked(&request);
         assert_eq!(outcome.container_sha256_hex, container);

@@ -143,7 +143,8 @@ needs:
     read the result and the findings that decide that, and its standing record by load case and nonlinear
     support with the evidence statuses and availability reasons that the published evidence supports, as
     typed tags, as a verdict every reader surface takes, and the result is bound to its route's semantic
-    table by identifier and digest.
+    table by identifier and digest, and every verdict's integrity bound is the shared numerical vocabulary's
+    only status and reason, which a maintained test holds equal.
   when: Stating a result's standing and limitations.
   gating: true
 - from: DEL-07-03

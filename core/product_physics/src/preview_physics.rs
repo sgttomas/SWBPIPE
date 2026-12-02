@@ -187,9 +187,13 @@ fn final_id(case_index: usize, case_id: &str, row: &ResultItem) -> String {
 
 /// A node-DOF is ambiguous when two or more devices act there and one is a rigid
 /// restraint (rigid + spring; rigid + nonlinear is refused before solving); one held
-/// only by nonlinear supports is not (DEL-04-04's group law). Each support at an
-/// ambiguous DOF is withheld whole by id, its nonlinear reaction too (LIM-048).
-fn ambiguous_supports(
+/// only by nonlinear supports is not (DEL-04-04's group law). A support at an
+/// ambiguous DOF publishes no signed action row at all (no component and no
+/// magnitude, on any of its DOFs) and, if nonlinear, no final reaction row; the case
+/// names it in its support attribution as withheld, and a
+/// `SUPPORT_ACTION_ATTRIBUTION_WITHHELD` warning names it (LIM-048). Its other rows
+/// (state, displacement) are published.
+pub(crate) fn ambiguous_supports(
     linear: &[LinearSupport],
     nonlinear: &[NonlinearSupport],
     restrained: &HashSet<usize>,
@@ -220,6 +224,61 @@ fn ambiguous_supports(
 enum SupportDisposition {
     Attributed([f64; 6]),
     Withheld(&'static str),
+}
+
+/// One case's support rows as the pressure-free route publishes them (PR 657,
+/// round two: the one formation that `render` publishes and the support law gate
+/// reads, so the gate judges the published magnitudes and the published
+/// attribution, never a value formed again). Each attributed support's rows (its
+/// signed components and magnitudes, a certified magnitude in place of the formed
+/// one, and a skewed record's along row), in model order; each withheld support
+/// with its reason; and the supports whose nonlinear final reaction rows are
+/// removed. It decides no state and assigns no force: it renders the case loop's
+/// support vectors.
+pub(crate) struct SupportRows {
+    pub rows: HashMap<String, Vec<ResultItem>>,
+    pub attributed: Vec<String>,
+    pub withheld: Vec<(String, &'static str)>,
+    pub withheld_nonlinear: HashSet<String>,
+}
+
+/// The pressure-free route's published support rows of one case, as `render` forms
+/// them (the support law gate's reading of them).
+pub(crate) fn published_support_rows(model: &PreviewModel, built: &BuiltModel, restrained_dofs: &[usize], load_case: &PreviewLoadCase, record: &CaseRecord) -> SupportRows {
+    let restrained: HashSet<usize> = restrained_dofs.iter().copied().collect();
+    let ambiguous = ambiguous_supports(&built.supports, &built.nonlinear_supports, &restrained);
+    support_rows_of(model, &ambiguous, load_case, &load_case.id, record)
+}
+
+/// [`SupportRows`] of one case; `ambiguous` is [`ambiguous_supports`] of the model.
+pub(crate) fn support_rows_of(model: &PreviewModel, ambiguous: &HashSet<String>, load_case: &PreviewLoadCase, case_id: &str, record: &CaseRecord) -> SupportRows {
+    let dispositions = support_dispositions(model, ambiguous, record);
+    let mut out = SupportRows { rows: HashMap::new(), attributed: Vec::new(), withheld: Vec::new(), withheld_nonlinear: HashSet::new() };
+    for (support_id, disposition) in &dispositions {
+        match disposition {
+            SupportDisposition::Attributed(vector) => {
+                let support = model.supports.iter().find(|s| &s.id == support_id).unwrap();
+                let mut rows = Vec::new();
+                append_signed_support_results(&mut rows, load_case, support, *vector);
+                if let Some((_,norms)) = record.certified_support_norms.iter().find(|(id,_)| id == support_id) {
+                    rows[6].value = norms[0]; rows[7].value = norms[1];
+                }
+                if let Some((_, along)) = record.along_directions.iter().find(|(id, _)| id == support_id) {
+                    let basis = rows[0].metadata.as_ref().map_or(String::new(), |m| m.basis.clone());
+                    rows.push(crate::skew::along_direction_row(case_id, support_id, *along, &basis));
+                }
+                out.rows.insert(support_id.clone(), rows);
+                out.attributed.push(support_id.clone());
+            }
+            SupportDisposition::Withheld(reason) => {
+                out.withheld.push((support_id.clone(), *reason));
+                if *reason == WITHHELD_ATTRIBUTION {
+                    out.withheld_nonlinear.insert(support_id.clone());
+                }
+            }
+        }
+    }
+    out
 }
 
 fn support_dispositions(
@@ -590,37 +649,13 @@ pub(crate) fn render(
         let slots = std::mem::take(&mut record.slots);
 
         // Supports.
-        let dispositions = support_dispositions(model, &ambiguous, &record);
-        let mut support_rows: HashMap<String, Vec<ResultItem>> = HashMap::new();
-        let mut attributed = Vec::new();
+        let SupportRows { rows: mut support_rows, attributed, withheld: withheld_supports, withheld_nonlinear } = support_rows_of(model, &ambiguous, load_case, &case_id, &record);
         let mut withheld = Vec::new();
-        for (support_id, disposition) in &dispositions {
-            match disposition {
-                SupportDisposition::Attributed(vector) => {
-                    let support = model.supports.iter().find(|s| &s.id == support_id).unwrap();
-                    let mut rows = Vec::new();
-                    append_signed_support_results(&mut rows, load_case, support, *vector);
-                    if let Some((_,norms)) = record.certified_support_norms.iter().find(|(id,_)| id == support_id) {
-                        rows[6].value = norms[0]; rows[7].value = norms[1];
-                    }
-                    if let Some((_, along)) = record.along_directions.iter().find(|(id, _)| id == support_id) {
-                        let basis = rows[0].metadata.as_ref().map_or(String::new(), |m| m.basis.clone());
-                        rows.push(crate::skew::along_direction_row(&case_id, support_id, *along, &basis));
-                    }
-                    support_rows.insert(support_id.clone(), rows);
-                    attributed.push(serde_json::json!(support_id));
-                }
-                SupportDisposition::Withheld(reason) => {
-                    withheld.push(serde_json::json!({"support_id": support_id, "reason": reason}));
-                    withheld_once.insert(support_id.clone(), *reason);
-                }
-            }
+        for (support_id, reason) in &withheld_supports {
+            withheld.push(serde_json::json!({"support_id": support_id, "reason": reason}));
+            withheld_once.insert(support_id.clone(), *reason);
         }
-        let withheld_nonlinear: HashSet<&str> = dispositions
-            .iter()
-            .filter(|(_, d)| matches!(d, SupportDisposition::Withheld(WITHHELD_ATTRIBUTION)))
-            .map(|(id, _)| id.as_str())
-            .collect();
+        let attributed: Vec<serde_json::Value> = attributed.iter().map(|id| serde_json::json!(id)).collect();
 
         // Members.
         #[cfg(test)]

@@ -278,6 +278,15 @@ fn emit_pdf_document(
         emitter.note(&statement);
         emitter.banner(&statement, false);
     }
+    // The integrity bound's line, on every report, then, without a standing record, its
+    // reason on a line of its own (release exit criterion 18), as the HTML emission places them.
+    let bound = renderer::integrity_bound_banner_text(input);
+    emitter.note(&bound);
+    emitter.banner(&bound, false);
+    if let Some(reason) = renderer::integrity_bound_reason_banner_text(input) {
+        emitter.note(reason);
+        emitter.banner(reason, false);
+    }
 
     if let Some(notice) = renderer::local_private_notice_text(input) {
         emitter.note(notice);

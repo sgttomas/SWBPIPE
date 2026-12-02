@@ -23,6 +23,10 @@ afterEach(() => {
 });
 
 const root = path.resolve(__dirname, "../../../../..");
+/** The renderer's integrity-bound line (`report_renderer::standing::integrity_bound_frame_statement`),
+ * the last of every exact-route result's frame statements (release exit criterion 18). */
+const INTEGRITY_BOUND_LINE = "Integrity bound: Reported by the solver; not verified by SWBPIPE.";
+
 /** A witness's frame statements as the native host gives them, committed and held equal to the
  * native operation by `report_standing_package_tests.rs`. */
 function committedFrameStatements(name: string): string[] {
@@ -50,13 +54,15 @@ describe("UserReleaseDialog", () => {
    * each on its own line, word for word, before the statement. */
   it("states each of the frame's statements, word for word, before the statement, each on its own line", () => {
     const gap = committedFrameStatements("pressure_3_gap_unresolved");
-    expect(gap).toHaveLength(2);
+    expect(gap).toHaveLength(3);
     expect(gap[0].startsWith("Support states: not confirmed.")).toBe(true);
     expect(gap[1].startsWith("Kept for inspection.")).toBe(true);
+    expect(gap[2]).toBe(INTEGRITY_BOUND_LINE);
     render(<UserReleaseDialog request={request({ frameStatements: gap })} />);
     const block = screen.getByTestId("user-release-frame-statements");
     expect(block.firstElementChild).toHaveTextContent(USER_RELEASE_FRAME_STATEMENTS_LEAD);
     expect(screen.getAllByTestId("user-release-frame-statement").map((line) => line.textContent)).toEqual(gap);
+    expect(screen.getAllByTestId("user-release-frame-statement").at(-1)?.textContent).toBe(INTEGRITY_BOUND_LINE);
     // Before the statement control in the dialog's order, and the save waits for the statement.
     const statement = screen.getByTestId("user-release-statement");
     expect(block.compareDocumentPosition(statement) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -65,12 +71,14 @@ describe("UserReleaseDialog", () => {
     expect(screen.getByTestId("user-release-confirm")).toBeEnabled();
   });
 
-  it("states only the support-states line for a result with nonlinear supports and no recovery-basis mark", () => {
+  it("states the support-states and integrity-bound lines for a result with nonlinear supports and no recovery-basis mark", () => {
     const friction = committedFrameStatements("pressure_3_coupled_friction_sensitive");
-    expect(friction).toHaveLength(1);
+    expect(friction).toHaveLength(2);
     expect(friction[0].startsWith("Support states: not confirmed.")).toBe(true);
+    expect(friction[1]).toBe(INTEGRITY_BOUND_LINE);
     render(<UserReleaseDialog request={request({ frameStatements: friction })} />);
     expect(screen.getAllByTestId("user-release-frame-statement").map((line) => line.textContent)).toEqual(friction);
+    expect(screen.getAllByTestId("user-release-frame-statement").at(-1)?.textContent).toBe(INTEGRITY_BOUND_LINE);
     expect(screen.getByTestId("user-release-dialog")).not.toHaveTextContent("Kept for inspection.");
   });
 

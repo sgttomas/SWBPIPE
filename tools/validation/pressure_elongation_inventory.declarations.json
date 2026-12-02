@@ -1634,6 +1634,15 @@
   },
   {
    "paths": [
+    "tests/test_reference_system_full.py"
+   ],
+   "reference": "validation/references/reference_system_full",
+   "expectations": "reference_file",
+   "cases_named": "all",
+   "detail": "the full specified reference system (generate_reference_system.py --full-system --pressure-elongation all, not committed) solved on EX through the runner; EQ-1/2/5/6 and each case's reaction resultant against the independent weight and load record, EQ-6 also against reference_system_pending_cases, EQ-3 on RS-EXP's operands, EQ-4 an exact identity; the document names every pressurised case"
+  },
+  {
+   "paths": [
     "tests/test_rt_a3_nonlinear_reader.py"
    ],
    "reference": "validation/references/rt_a3_nonlinear",
@@ -2130,6 +2139,14 @@
    "reason": "the shared-DOF inertness comparison: the exact twins it builds have empty region lists, and the committed documents it reads (claimed where they are) are solved as committed by two runners and compared with each other, row for row; it owns no model or response expectation",
    "paths": [
     "tests/test_shared_dof_lone_regression.py"
+   ]
+  },
+  {
+   "reason": "the nonlinear support law gate's tests and the independent review's cases: the documents they build give each exact-route case an empty list of pressure regions; the committed documents the integration test solves (six of them pressurised: rt_a3_s6 c1, c1_gap, c1_ls, c1_tied and c1_timoshenko, and fixtures/results/rt_a3_s6_c1_correction_unavailable.json, each claimed by its own data group) are solved as committed and asserted only to publish with no support law finding; they own no model or response expectation",
+   "paths": [
+    "core/product_physics/src/support_law_gate_tests.rs",
+    "core/product_physics/tests/support_law_gate.rs",
+    "core/product_physics/src/support_law_review_tests.rs"
    ]
   }
  ],

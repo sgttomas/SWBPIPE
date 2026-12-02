@@ -387,9 +387,11 @@ mod exact_input;
 
 /// The base commit's PDF and canonical HTML hashes of the fixture input,
 /// captured on main without W-11 (`aed4de9fbd`; equal to the `3a104e1e71`
-/// capture).
-const BASE_PDF_SHA256: &str = "38f385b297869011df0a0e80b923a7a878bdf2ef079786533141351c25dfe09d";
-const BASE_HTML_SHA256: &str = "a0a80cd6af6b0231c32622e5c198603a674cc413808c5d9429bb07eaa3e8777f";
+/// capture). Release exit criterion 18 (DEL-08-01 REQ-024) re-pinned both: the PDF's
+/// text model and the HTML differ from their former captures (38f385b2…, a0a80cd6…)
+/// only by the frame's two integrity-bound lines of a report with no standing record.
+const BASE_PDF_SHA256: &str = "d90445b53914950b16fad9842e2a84750f56546bfcaa33ce62a42e00efdb334c";
+const BASE_HTML_SHA256: &str = "565aad3e36c8330e85827b3729fbaa23075f219a99a16bae30be9613478e7833";
 
 #[test]
 fn existing_fixture_input_emits_byte_identical_pdf() {
@@ -701,4 +703,41 @@ fn model_input_sections_emit_in_the_pdf_alike() {
     unlisted.report_composition = None;
     assert!(emit_calculation_report_pdf(&unlisted).export_blocked);
     assert!(assemble_full_report_package(&unlisted).export_blocked);
+}
+
+/// Release exit criterion 18 (DEL-08-01 REQ-024, "Package and user release"; LIM-026): the
+/// PDF frame states the integrity bound as the HTML frame does, from the same functions:
+/// with a standing record, its line after the standing line and the reason in the numerical
+/// standing section; with none, its line and then the reason on a line of its own.
+#[test]
+fn the_pdf_states_the_integrity_bound_as_the_html_does() {
+    use open_pipe_stress_report_renderer::standing::{integrity_bound_frame_statement, integrity_bound_reason_text};
+    use open_pipe_stress_report_renderer::{integrity_bound_banner_text, integrity_bound_reason_banner_text, SectionBlock, STANDING_BY_LOAD_CASE_SUBHEADING};
+    // The leading words of each, which sit on the first line of their wrapped block.
+    const BOUND: &str = "Integrity bound: Reported by the solver";
+    const REASON: &str = "SWBPIPE has not verified an error bound";
+    assert!(integrity_bound_frame_statement().starts_with(BOUND) && integrity_bound_reason_text().starts_with(REASON));
+    let at = |bytes: &[u8], needle: &str| bytes.windows(needle.len()).position(|window| window == needle.as_bytes());
+
+    // No standing record: both in the frame, the status banner, then the bound, then the reason.
+    let plain = fixture_input();
+    let pdf = emit_calculation_report_pdf(&plain);
+    assert_eq!(integrity_bound_banner_text(&plain), integrity_bound_frame_statement());
+    assert_eq!(integrity_bound_reason_banner_text(&plain), Some(integrity_bound_reason_text()));
+    let (status, bound, reason) = (at(&pdf.pdf_bytes, "Analysis status").unwrap(), at(&pdf.pdf_bytes, BOUND).unwrap(), at(&pdf.pdf_bytes, REASON).unwrap());
+    assert!(status < bound && bound < reason, "{status} {bound} {reason}");
+    assert_eq!(pdf.pdf_bytes.windows(REASON.len()).filter(|window| *window == REASON.as_bytes()).count(), 1);
+
+    // A standing record: the bound in the frame after the standing line; the reason opens the
+    // numerical standing section, in the section model the PDF shares with the HTML.
+    let input = exact_input::with_exact_route(fixture_input());
+    let pdf = emit_calculation_report_pdf(&input);
+    assert!(!pdf.export_blocked, "{:?}", pdf.blocking_reasons);
+    assert_eq!(integrity_bound_reason_banner_text(&input), None);
+    let (line, bound, reason) =
+        (at(&pdf.pdf_bytes, "Numerical health, as the solver reports it").unwrap(), at(&pdf.pdf_bytes, BOUND).unwrap(), at(&pdf.pdf_bytes, REASON).unwrap());
+    assert!(line < bound && bound < reason, "{line} {bound} {reason}");
+    let cases = assemble_report_sections(&input).into_iter().find(|section| section.key == "load_cases").unwrap();
+    let under = cases.blocks.iter().position(|block| matches!(block, SectionBlock::Subheading { text } if text == STANDING_BY_LOAD_CASE_SUBHEADING)).unwrap();
+    assert!(matches!(&cases.blocks[under + 1], SectionBlock::Paragraph { text, .. } if text == integrity_bound_reason_text()));
 }

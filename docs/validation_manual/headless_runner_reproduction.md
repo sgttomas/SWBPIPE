@@ -161,6 +161,13 @@ EOF
 | C12 | `"$RUNNER" export-results --explicit-local-private-intent --input "$SCRATCH/export_stale_identity_input.json" --output "$SCRATCH/c12.json"` | 1 | The stale identity is refused: `HEADLESS_RUNNER_EXPORT_RESULTS_PAYLOAD_INVALID` with `REPORT-PACKAGE-SOLVER-IDENTITY-MISMATCH` in its message; no `report_package`; no `c12.json`. | `test_final_runner_export_results_refuses_unlinked_solver_identity` |
 | C13 | `printf '{' \| "$RUNNER" validate-input --explicit-local-private-intent` | 2 | `HEADLESS_RUNNER_CLI_INPUT_JSON_INVALID`. | `test_final_runner_subprocess_malformed_input_exits_two` |
 
+C2's evidence shows that the solve ran; it is not the result's numerical
+standing. The solve reply is the solver's own report, and its tokens (the job
+state, the mechanics status, `NUMERICAL_INTEGRITY_CHECKS_PASSED`, the
+`checks_passed` quality) are the solver's. A result's numerical standing is read
+from the dispatch reader's verdict (`"$RUNNER" read dispatch` with the result
+as `source` and its model as `model`), whose standing carries `integrity_bound`.
+
 The other `export-results` inputs (`$SCRATCH` copies from the generator's
 `--out`) behave as follows. Missing payload gives
 `HEADLESS_RUNNER_EXPORT_RESULTS_PAYLOAD_MISSING`, binding mismatch gives

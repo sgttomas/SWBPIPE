@@ -220,6 +220,21 @@
         "tools/validation/pressure_elongation_inventory.py",
         "--check"
       ]
+    },
+    "support-law-probe-test": {
+      "cwd": ".",
+      "command": [
+        "cargo",
+        "test",
+        "--offline",
+        "--locked",
+        "--manifest-path",
+        "core/product_physics/Cargo.toml",
+        "--features",
+        "support-law-probe",
+        "--test",
+        "support_law_probe"
+      ]
     }
   },
   "always_checks": [
@@ -528,6 +543,21 @@
       ],
       "checks": [
         "pressure-elongation-inventory"
+      ]
+    },
+    {
+      "paths": [
+        "core/product_physics/src/support_law_gate.rs",
+        "core/product_physics/src/lib.rs",
+        "core/product_physics/src/preview_physics.rs",
+        "core/product_physics/tests/support_law_probe.rs",
+        "core/product_physics/Cargo.toml",
+        "core/reporting/result_export/src/support_law.rs",
+        "core/reporting/result_export/src/support_law/**",
+        "software-workflow.json"
+      ],
+      "checks": [
+        "support-law-probe-test"
       ]
     }
   ]

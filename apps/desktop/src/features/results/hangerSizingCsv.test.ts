@@ -70,6 +70,7 @@ function preamble(resultHash: string, filter: string, modelHash = CSV_NOT_RECORD
     `model_hash,${modelHash}`,
     `result_hash,${resultHash}`,
     "analysis_route,openpipestress.result_semantics/hanger-sizing-1",
+    "integrity_bound,not_verified (inverse_norm_bound_not_verified)",
     `case_or_filter,${filter}`,
     `unit_basis,"${HANGER_SIZING_CSV_UNIT_BASIS}"`,
     ""

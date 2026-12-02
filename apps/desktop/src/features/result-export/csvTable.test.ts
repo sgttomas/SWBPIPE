@@ -1,6 +1,12 @@
 // RT-R6 serializer tests (DEL-08-04 AC-002; Design `csv-export.md` §3, §5 slice 2).
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
+import { readerDispatch } from "../results/resultReader";
+import { formatHangerSizingIntegrityBound } from "../results/hangerSizingView";
 import {
+  CSV_INTEGRITY_BOUND,
+  CSV_INTEGRITY_BOUND_TEXT,
   CSV_NOT_APPLICABLE,
   CSV_NOT_RECORDED,
   CSV_PAIR_PROVENANCE_KEYS,
@@ -86,7 +92,7 @@ describe("CSV preamble and layout", () => {
         { id: "pack-b", version: "3", checksum: "sha256:bbbb" }
       ] }
     })));
-    expect(rows.slice(0, 13)).toEqual([
+    expect(rows.slice(0, 14)).toEqual([
       ["notice", BS_VALID],
       ["export_context", "local_private"],
       ["released_report", "false"],
@@ -95,15 +101,16 @@ describe("CSV preamble and layout", () => {
       ["model_hash", "sha256:1111111111111111111111111111111111111111111111111111111111111111"],
       ["result_hash", "sha256:2222222222222222222222222222222222222222222222222222222222222222"],
       ["analysis_route", "linear-static nonlinear-supports"],
+      ["integrity_bound", "not_verified (inverse_norm_bound_not_verified)"],
       ["case_or_filter", "SUS"],
       ["unit_basis", "SI display (mm, N, MPa)"],
       ["rule_pack", "pack-a 1.2.0 sha256:aaaa"],
       ["rule_pack", "pack-b 3 sha256:bbbb"],
       [""]
     ]);
-    expect(rows[13]).toEqual(["Node", "UX [mm]", "Status"]);
-    expect(rows.slice(14)).toEqual([["10", "1.25", "Mechanics solved"], ["20", "No result", "withheld"]]);
-    expect(rows.map((row) => row[0]).slice(0, 12)).toEqual([...CSV_PREAMBLE_KEYS.slice(0, 10), "rule_pack", "rule_pack"]);
+    expect(rows[14]).toEqual(["Node", "UX [mm]", "Status"]);
+    expect(rows.slice(15)).toEqual([["10", "1.25", "Mechanics solved"], ["20", "No result", "withheld"]]);
+    expect(rows.map((row) => row[0]).slice(0, 13)).toEqual([...CSV_PREAMBLE_KEYS.slice(0, 11), "rule_pack", "rule_pack"]);
   });
 
   it("writes no rule_pack row for a table without rule outcomes, and the notice is BS-VALID verbatim", () => {
@@ -111,8 +118,8 @@ describe("CSV preamble and layout", () => {
     expect(CSV_PREAMBLE_NOTICE).toBe(BS_VALID);
     expect(text).not.toContain("rule_pack");
     const rows = parse(text);
-    expect(rows[10]).toEqual([""]);
-    expect(rows[11]).toEqual(["Node", "UX [mm]", "Status"]);
+    expect(rows[11]).toEqual([""]);
+    expect(rows[12]).toEqual(["Node", "UX [mm]", "Status"]);
     // The notice contains a comma, so it is one quoted field.
     expect(text.split("\r\n")[0]).toBe(`${CSV_BOM}notice,"${BS_VALID}"`);
   });
@@ -123,7 +130,7 @@ describe("CSV preamble and layout", () => {
     expect(Array.from(new TextEncoder().encode(text).slice(0, 3))).toEqual([0xef, 0xbb, 0xbf]);
     expect(text.endsWith("\r\n")).toBe(true);
     expect(text.replace(/\r\n/g, "")).not.toMatch(/[\r\n]/);
-    expect(text.split("\r\n").length - 1).toBe(14);
+    expect(text.split("\r\n").length - 1).toBe(15);
   });
 
   it("quotes per RFC 4180: comma, double quote, CR and LF; embedded quotes doubled", () => {
@@ -132,8 +139,8 @@ describe("CSV preamble and layout", () => {
       rows: [[csvText("a,b")], [csvText("say \"hi\"")], [csvText("line\nbreak")], [csvText("mid\rcr")], [csvText("plain")]]
     }));
     const lines = text.split("\r\n");
-    expect(lines.slice(11, 17)).toEqual(['"Label, ""quoted"""', '"a,b"', '"say ""hi"""', '"line\nbreak"', '"mid\rcr"', "plain"]);
-    expect(parse(text).slice(11)).toEqual([["Label, \"quoted\""], ["a,b"], ["say \"hi\""], ["line\nbreak"], ["mid\rcr"], ["plain"]]);
+    expect(lines.slice(12, 18)).toEqual(['"Label, ""quoted"""', '"a,b"', '"say ""hi"""', '"line\nbreak"', '"mid\rcr"', "plain"]);
+    expect(parse(text).slice(12)).toEqual([["Label, \"quoted\""], ["a,b"], ["say \"hi\""], ["line\nbreak"], ["mid\rcr"], ["plain"]]);
   });
 
   it("keeps stable identifiers beside labels and rows in the given order", () => {
@@ -145,7 +152,7 @@ describe("CSV preamble and layout", () => {
         [csvText("r-2"), csvText("20"), csvText(""), csvNumber(2)]
       ]
     })));
-    expect(rows.slice(12)).toEqual([["r-3", "30", "Anchor B", "3"], ["r-1", "10", "Anchor A", "1"], ["r-2", "20", "", "2"]]);
+    expect(rows.slice(13)).toEqual([["r-3", "30", "Anchor B", "3"], ["r-1", "10", "Anchor A", "1"], ["r-2", "20", "", "2"]]);
   });
 });
 
@@ -163,8 +170,8 @@ describe("CSV units", () => {
         [csvText("10"), csvNumber(0.5), csvNumber(3), csvText("kN")]
       ]
     })));
-    expect(rows[11]).toEqual(["Node", "UX [mm]", "Value", "Unit"]);
-    expect(rows.slice(12)).toEqual([["10", "0.5", "12.5", "MPa"], ["10", "0.5", "3", "kN"]]);
+    expect(rows[12]).toEqual(["Node", "UX [mm]", "Value", "Unit"]);
+    expect(rows.slice(13)).toEqual([["10", "0.5", "12.5", "MPa"], ["10", "0.5", "3", "kN"]]);
   });
 
   it("refuses an empty per-row unit, and admits a status saying why the unit is missing", () => {
@@ -173,7 +180,7 @@ describe("CSV units", () => {
       expect(() => serializeCsvTable(table({ columns: [...columns], rows: [[csvNumber(3), unit]] }))).toThrowError(/CSV_UNIT_EMPTY/);
     }
     const rows = parse(serializeCsvTable(table({ columns: [...columns], rows: [[csvNumber(3), csvStatus("unit not stated")]] })));
-    expect(rows[12]).toEqual(["3", "unit not stated"]);
+    expect(rows[13]).toEqual(["3", "unit not stated"]);
   });
 
   it("refuses a numeric column with no unit, both units, or a unit column that is not one", () => {
@@ -211,7 +218,7 @@ describe("CSV numbers", () => {
       columns: [{ kind: "number", label: "V", unit: "mm" }],
       rows: values.map((value) => [csvNumber(value)])
     }));
-    const parsed = parse(text).slice(12).map(([field]) => Number(field));
+    const parsed = parse(text).slice(13).map(([field]) => Number(field));
     parsed.forEach((value, index) => expect(Object.is(value, values[index])).toBe(true));
   });
 
@@ -221,7 +228,7 @@ describe("CSV numbers", () => {
       expect(() => serializeCsvTable(table({ rows: [[csvText("10"), csvNumber(value), csvText("x")]] }))).toThrowError(/CSV_NUMBER_NOT_FINITE/);
     }
     const rows = parse(serializeCsvTable(table({ rows: [[csvText("10"), csvStatus("Mechanics not solved"), csvText("x")]] })));
-    expect(rows[12]).toEqual(["10", "Mechanics not solved", "x"]);
+    expect(rows[13]).toEqual(["10", "Mechanics not solved", "x"]);
   });
 
   it("never writes a number as text or text in a numeric column", () => {
@@ -247,7 +254,7 @@ describe("CSV absent values", () => {
     const text = serializeCsvTable(table({
       rows: [[csvText("10"), csvStatus("withheld"), csvText("")], [csvText("20"), csvStatus("No result"), csvText("")]]
     }));
-    for (const row of parse(text).slice(12)) expect(row[1]).not.toBe("");
+    for (const row of parse(text).slice(13)) expect(row[1]).not.toBe("");
   });
 
   it("refuses missing preamble metadata rather than filling it", () => {
@@ -269,9 +276,9 @@ describe("CSV formula guard", () => {
         columns: [{ kind: "text", label }, { kind: "number", label: `${lead}UX`, unit: "mm" }],
         rows: [[csvText(label), csvStatus(label)]]
       })));
-      expect(rows[8]).toEqual(["case_or_filter", `'${label}`]);
-      expect(rows[11]).toEqual([`'${label}`, `'${lead}UX [mm]`]);
-      expect(rows[12]).toEqual([`'${label}`, `'${label}`]);
+      expect(rows[9]).toEqual(["case_or_filter", `'${label}`]);
+      expect(rows[12]).toEqual([`'${label}`, `'${lead}UX [mm]`]);
+      expect(rows[13]).toEqual([`'${label}`, `'${label}`]);
     }
     for (const safe of ["SUM", " =x", "'=x", "", "1+1", "a-b"]) expect(neutralizeCsvText(safe)).toBe(safe);
   });
@@ -279,8 +286,8 @@ describe("CSV formula guard", () => {
   it("leaves numbers untouched, so a negative number stays a number", () => {
     const text = serializeCsvTable(table({ rows: [[csvText("-10"), csvNumber(-12.5), csvText("x")], [csvText("20"), csvNumber(-0), csvText("x")]] }));
     const rows = parse(text);
-    expect(rows[12]).toEqual(["'-10", "-12.5", "x"]);
-    expect(rows[13]).toEqual(["20", "-0", "x"]);
+    expect(rows[13]).toEqual(["'-10", "-12.5", "x"]);
+    expect(rows[14]).toEqual(["20", "-0", "x"]);
     expect(text).toContain("\r\n'-10,-12.5,x\r\n");
   });
 });
@@ -380,8 +387,8 @@ describe("CSV provenance tokens and two-sided preambles (RT-R6 slice 3)", () => 
         }
       }
     })));
-    expect(rows.slice(0, 14).map((row) => row[0])).toEqual([
-      "notice", "export_context", "released_report", "table", "software_version", ...CSV_PAIR_PROVENANCE_KEYS, "case_or_filter", "unit_basis", ""
+    expect(rows.slice(0, 15).map((row) => row[0])).toEqual([
+      "notice", "export_context", "released_report", "table", "software_version", ...CSV_PAIR_PROVENANCE_KEYS, "integrity_bound", "case_or_filter", "unit_basis", ""
     ]);
     expect(rows.slice(5, 11)).toEqual([
       ["model_hash_a", HASH_A], ["model_hash_b", HASH_B], ["result_hash_a", HASH_B], ["result_hash_b", "not_recorded"],
@@ -392,10 +399,65 @@ describe("CSV provenance tokens and two-sided preambles (RT-R6 slice 3)", () => 
 
   it("writes an exact decimal cell as its own text, unguarded, only in a numeric column", () => {
     const rows = parse(serializeCsvTable(table({ rows: [[csvText("10"), csvDecimal("-0.12345678901234567891"), csvText("x")]] })));
-    expect(rows[12]).toEqual(["10", "-0.12345678901234567891", "x"]);
+    expect(rows[13]).toEqual(["10", "-0.12345678901234567891", "x"]);
     for (const bad of ["", "1,5", "=1", "1e5", "0x10", " 1"]) {
       expect(() => serializeCsvTable(table({ rows: [[csvText("10"), csvDecimal(bad), csvText("x")]] })), bad).toThrowError(/CSV_DECIMAL_INVALID/);
     }
     expect(() => serializeCsvTable(table({ rows: [[csvDecimal("1"), csvNumber(1), csvText("x")]] }))).toThrowError(/CSV_CELL_KIND_INVALID/);
+  });
+});
+
+// Release exit criterion 18 (DEL-08-04 REQ-014): the integrity bound's row, from the serializer's own copy of the
+// reader family's single status, in every table whose result hash applies.
+describe("the integrity bound's preamble row", () => {
+  const root = resolve(__dirname, "../../../../..");
+  const BOUND_ROW = ["integrity_bound", "not_verified (inverse_norm_bound_not_verified)"];
+  const head = (provenance: Partial<CsvTable["preamble"]>) =>
+    parse(serializeCsvTable(table({ preamble: { ...preamble, ...provenance } as CsvTable["preamble"] })));
+  const boundRows = (rows: string[][]) => rows.filter((row) => row[0] === "integrity_bound");
+
+  it("is the reader's own verdict member, on an admitted and on a refused verdict", () => {
+    const admitted = readerDispatch(JSON.parse(readFileSync(resolve(root, "fixtures/results/preview_physics_connected_sparse.json"), "utf8")));
+    expect(admitted.ok).toBe(true);
+    expect(admitted.standing.integrity_bound).toEqual(CSV_INTEGRITY_BOUND);
+    const refused = readerDispatch({});
+    expect(refused.ok).toBe(false);
+    expect(refused.standing.route).toBe("unsupported");
+    expect(refused.standing.integrity_bound).toEqual(CSV_INTEGRITY_BOUND);
+    expect(Object.isFrozen(CSV_INTEGRITY_BOUND)).toBe(true);
+  });
+
+  it("is worded as the hanger sizing CSV words its column", () => {
+    expect(CSV_INTEGRITY_BOUND_TEXT).toBe(formatHangerSizingIntegrityBound(CSV_INTEGRITY_BOUND));
+  });
+
+  it("follows the provenance rows once where the result hash applies, a hash or not recorded", () => {
+    for (const resultHash of [preamble.resultHash, CSV_NOT_RECORDED]) {
+      const rows = head({ resultHash, analysisRoutes: resultHash === CSV_NOT_RECORDED ? [CSV_NOT_RECORDED] : preamble.analysisRoutes });
+      expect(rows[8], resultHash).toEqual(BOUND_ROW);
+      expect(rows[7][0]).toBe("analysis_route");
+      expect(rows[9][0]).toBe("case_or_filter");
+      expect(boundRows(rows), resultHash).toHaveLength(1);
+    }
+  });
+
+  it("is absent from a table made from the model alone", () => {
+    const rows = head({ table: "weight", resultHash: CSV_NOT_APPLICABLE, analysisRoutes: [CSV_NOT_APPLICABLE] });
+    expect(boundRows(rows)).toEqual([]);
+    expect(rows.slice(5, 10).map((row) => row[0])).toEqual(["model_hash", "result_hash", "analysis_route", "case_or_filter", "unit_basis"]);
+  });
+
+  it("is written once, unsuffixed, in a two-sided table where either side's result hash applies, and not where neither does", () => {
+    const side = (resultHash: string) => ({ modelHash: HASH_A, resultHash, analysisRoutes: [resultHash === CSV_NOT_APPLICABLE ? CSV_NOT_APPLICABLE : "contract-a"] });
+    const two = (a: string, b: string, kind = "run-comparison") => parse(serializeCsvTable(table({
+      preamble: { table: kind, softwareVersion: "0.1.0", caseOrFilter: "a / b", unitBasis: "stored", sides: { a: side(a), b: side(b) } }
+    })));
+    for (const [a, b] of [[HASH_A, HASH_B], [HASH_A, CSV_NOT_APPLICABLE], [CSV_NOT_APPLICABLE, CSV_NOT_RECORDED]]) {
+      const rows = two(a, b);
+      expect(rows[11], `${a} ${b}`).toEqual(BOUND_ROW);
+      expect(rows[10][0]).toBe("analysis_route_b");
+      expect(boundRows(rows)).toHaveLength(1);
+    }
+    expect(boundRows(two(CSV_NOT_APPLICABLE, CSV_NOT_APPLICABLE, "state-comparison"))).toEqual([]);
   });
 });

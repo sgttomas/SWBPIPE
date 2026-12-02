@@ -19,6 +19,34 @@ reopen, export, and save a report package in the real macOS app) is
 > in `e2e/`, for example `e2e/r2-smoke.spec.ts` and
 > `e2e/gui-workflow-validation.spec.ts` (`npm run test:e2e` in `apps/desktop`).
 
+## The native smoke: a wait that gives up, and a page that was not run
+
+The driver (`native-smoke/driver.js`) looks every 100 ms. For every wait that
+gives up it prints how many times it looked, the largest gap between two looks,
+the page's visibility and, where the wait names one, the stated state of what it
+waited on. Where a launch reaches the driver's end, it prints one line naming
+each wait whose largest gap exceeded 5 s, with the gap and the time it ended. A
+gap of many seconds means that the wait's own timer did not fire for that long;
+it does not say why. Not every wait that ends unsatisfied fails the run, and no
+line of the driver decides that: the checks do. A step that only watches for a
+passing state, such as the report package's "Saving…", may see nothing, go on
+and succeed; its line begins "watch ended:" and is printed in runs that pass.
+Every other wait that ends unsatisfied prints a line beginning "wait gave up:";
+it is usually followed by a failed check, and it may end its phase. The count is
+reported as it is; a case whose solve was not observed is judged as one check in
+place of several, so the total is then smaller. A failed run is reported as not
+taken, and not as a failure of the product, only when two facts are shown
+together: the line naming the gap, and readings taken beside the run showing the
+web content process near idle through that gap (the smoke's application is
+hidden, and on a loaded host a hidden application is sometimes not scheduled for
+a minute or more). With the gap and a busy web content process it is a finding
+about the product and is reported as one. So beside every smoke whose result is
+used as evidence, the processor share of the application's web content process
+is read every few seconds for the length of the run (`ps -o pcpu` on that
+process is enough), and the report quotes the line, those readings through the
+gap and the load at the start of the run. No load is named above which a run is
+not taken: none has a ground.
+
 ## Start
 
 ```bash
