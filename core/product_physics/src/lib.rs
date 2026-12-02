@@ -9068,6 +9068,47 @@ fn active_set_state_code(state: ActiveSetState) -> f64 {
     }
 }
 
+/// The kind of a support with no nonlinear member that neither rigidly
+/// restrains nor bears on its restrained DOF, as `build_model` assembles it, or
+/// `None` for a rigid restraint: a constant-effort support (a force axis, no
+/// restraint), a variable spring hanger or spring hanger, a spring (its rate
+/// in the stiffness), and a snubber (dynamic only). The reaction at such a
+/// support's DOF is the solve's residual, not its force, so it is refused as a
+/// friction normal source (DEL-04-04). The desktop's `normalSourceDofs`
+/// (`SupportConfigurationForm.tsx`) and the applier's `validate_nonlinear`
+/// (`rich_authoring.rs`) keep the same set and move with it.
+fn non_rigid_source_kind(support: &PreviewSupport) -> Option<&'static str> {
+    if is_constant_effort_support(support) {
+        Some("constant-effort support")
+    } else if is_variable_spring_hanger(support) {
+        Some(if support_hanger_type(support) == Some("spring_hanger") { "spring hanger" } else { "variable spring hanger" })
+    } else if support.family.as_deref() == Some("spring") {
+        Some("spring")
+    } else if support.family.as_deref() == Some("snubber") {
+        Some("snubber")
+    } else {
+        None
+    }
+}
+
+/// Every kind of the shared table through the rule itself, the snubber included,
+/// which no solve route brings here (`SNUBBER_DYNAMIC_ONLY_UNSUPPORTED` comes first);
+/// the solve routes are `tests/support_law_gate.rs`.
+#[cfg(test)]
+#[test]
+fn non_rigid_source_kind_refuses_exactly_the_tables_kinds() {
+    let table: serde_json::Value = serde_json::from_str(include_str!("../../../fixtures/model_document/friction_normal_source_kinds.json")).unwrap();
+    for entry in table["kinds"].as_array().unwrap() {
+        let mut record = entry["record"].clone();
+        record["id"] = serde_json::Value::from("support:source");
+        record["node"] = serde_json::Value::from("node:2");
+        let support: PreviewSupport = serde_json::from_value(record).unwrap();
+        let kind = entry["kind"].as_str().unwrap();
+        let expected = (entry["admitted"] == false && support.nonlinear.is_none()).then_some(kind);
+        assert_eq!(non_rigid_source_kind(&support), expected, "{kind}");
+    }
+}
+
 fn derived_friction_normal_source(
     friction_support_id: &str,
     source: &FrictionNormalReactionSourceInput,
@@ -9086,11 +9127,29 @@ fn derived_friction_normal_source(
             vec![friction_support_id.to_string(), source.support_ref.clone()],
         ));
     };
-    // DEL-04-04 REQ-012: a linear support's restrained translational DOF, or a
-    // one-way or lift-off support's own translational DOF; no other nonlinear
-    // support (gap, friction) is a normal source.
+    // DEL-04-04 REQ-012: a translational DOF that the source rigidly restrains,
+    // or a one-way or lift-off support's own translational DOF; no other
+    // nonlinear support (gap, friction) is a normal source, and no support
+    // that acts through the stiffness or the loads ([`non_rigid_source_kind`]).
     let bearing_source = match source_support.nonlinear.as_ref() {
-        None => None,
+        None => {
+            if let Some(kind) = non_rigid_source_kind(source_support) {
+                return Err(diag(
+                    &format!(
+                        "diagnostic:nonlinear-support:{}:normal-source",
+                        stable_suffix(friction_support_id)
+                    ),
+                    "NONLINEAR_FRICTION_NORMAL_SOURCE_INVALID",
+                    "blocking",
+                    format!(
+                        "friction normal_reaction_source {} is a {kind}, which acts on {} through its stiffness or its load and carries no reaction there; a friction normal can be drawn only from a support that rigidly restrains the DOF (an anchor, guide, line stop or vertical support) or from a one-way or lift-off support",
+                        source.support_ref, source.dof
+                    ),
+                    vec![friction_support_id.to_string(), source.support_ref.clone()],
+                ));
+            }
+            None
+        }
         Some(nonlinear)
             if matches!(nonlinear.behavior.as_str(), "one_way" | "one-way" | "oneway" | "lift_off" | "lift-off" | "liftoff") =>
         {

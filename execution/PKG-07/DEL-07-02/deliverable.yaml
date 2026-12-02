@@ -132,6 +132,9 @@ code_paths:
 - fixtures/model_operations/run_sheet_authoring.json
 - tools/fixtures/run_sheet_authoring.mjs
 - apps/desktop/src/test-support/referenceRunSheetEntry.ts
+# The table of friction normal source kinds the support form's offer is held to; DEL-04-04's, read
+# also by the engine's and the applier's tests.
+- fixtures/model_document/friction_normal_source_kinds.json
 # A reference module with its own contract test; the desktop does not call it.
 - core/gui/model_tree/**
 checks:
