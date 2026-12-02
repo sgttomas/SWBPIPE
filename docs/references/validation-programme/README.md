@@ -2,7 +2,7 @@
 
 Two research reports the owner supplied on 25 September 2026. An external
 agent wrote them; both date their research to 24 September 2026 and say that
-no repository was inspected. They catalogue published problem sets, open test cases, vendor verification
+no application repository was supplied or inspected. They catalogue published problem sets, open test cases, vendor verification
 material and methods that a piping stress solver can be compared with, and
 propose how to organise that work.
 

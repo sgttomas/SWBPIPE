@@ -157,9 +157,11 @@ references."
   problem, a value transcribed from it, a file copied from it and a comparison
   made against its values. This repository carries such material only where
   the source's own evidence meets the rule above and
-  [IP_AND_DATA_BOUNDARY.md](IP_AND_DATA_BOUNDARY.md) sections 2 to 4.
-- A reference derived here from mechanics takes nothing from a source. It is
-  original work and is carried here as before.
+  [IP_AND_DATA_BOUNDARY.md](IP_AND_DATA_BOUNDARY.md) sections 2 to 4. A
+  citation of a source, or a description of it in this project's own words,
+  is not material taken from it.
+- A reference whose problem and derivation are both authored here takes
+  nothing from a source. It is original work and is carried here as before.
 - Material taken from any other listed source is kept in the private Root
   repository (`sgttomas/chirality`) and not here. A comparison made against it
   is private evaluation, and no public text states its agreement.
@@ -171,11 +173,10 @@ references."
 - A source whose rights are uncertain is treated as one that ought not be made
   public. Bringing such a source or material taken from it into this
   repository is a licence decision and stays the owner's.
-- Where a scope holds a source for the owner's review of its rights
-  (DEL-04-09 REQ-009), the hold governs what this repository carries: nothing
-  from that source is committed here until the owner rules, and a criterion
-  that requires a committed fixture is met only by a source cleared for this
-  repository. The hold does not bar the private use above.
+- Where a scope holds a source for the owner's review of its rights, as
+  DEL-04-09 REQ-009 does for its published benchmarks, that hold stands as
+  the scope words it until the scope is amended. This paragraph does not lift
+  it.
 - The two reports are carried here as the owner supplied them, by the owner's
   decision of 2 December 2026. What they quote from a source is not a fixture
   or a reference of this repository; VAL-REF-02 section 2.3 quotes four

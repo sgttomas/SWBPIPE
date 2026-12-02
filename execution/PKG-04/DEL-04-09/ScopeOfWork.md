@@ -53,7 +53,7 @@ Nothing in these commitments bounds modelling, input or physical error. The inte
 
 - The production input-class caps and calibration profile are unset; engineering admission waits for REQ-007 implementation and calibration.
 - The factor of the coarse-discretization warning is undecided; it is derived by benchmark.
-- The first candidate published benchmark, NUREG/CR-1677 Volume 1, has no established redistribution status and is held under REQ-009. The hold governs what this repository carries; `docs/VALIDATION_STRATEGY.md` section 5 ("Listed external sources") provides for its private use meanwhile.
+- The first candidate published benchmark, NUREG/CR-1677 Volume 1, has no established redistribution status and is held under REQ-009.
 
 **Admission.** No product surface (desktop, headless runner or report) admits a user's modal request for an engineering result, or shows or records a modal result as an engineering result, until on that surface the applicable calibrated input class, allocation protections and stopping/publication conditions of REQ-007 are established, the checks of REQ-003 and the guards of REQ-007 apply, and the product reader of REQ-005, rederiving the mass from the model, gives the verdict the surface shows. Until then a modal document is experimental. The restriction lifts on a surface when the evidence on that surface shows each of these conditions holds, and is not released otherwise.
 
