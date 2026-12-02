@@ -126,6 +126,59 @@ export class IngressRequestRetiredError extends Error {
 /** What a caller may pass `invokeWithIngress` besides its arguments; never sent. */
 export type IngressOptions = { stillCurrent?: () => boolean };
 
+// A window that can no longer write (DEL-07-07, Agent 0's decision: telling, for v1.0). Tauri 2.11.1's IPC script
+// (`ipc-protocol.js`) switches the whole page to `postMessage` the first time a custom-protocol `fetch`, or the reading
+// of its reply, fails, and re-sends that call there. `postMessage` cannot carry a raw body: the native admission
+// refuses every ingress command from then on, `INGRESS-RAW-BODY-REQUIRED` (`command_ingress.rs` `raw_args_body`),
+// until the page is reloaded. The flag is private to Tauri's script; the first such refusal is the page's only sign of
+// it. Every ingress call passes here, so the first one from ANY command (a save, an autosave, a model edit) sets this
+// state, and it lasts for the page, as the switch does. Each later refusal is told to the listeners too, so that a
+// surface that was closed can say it again.
+
+/** The ingress refusal that shows the page's IPC fell back (its code, as the native host writes it). */
+export const INGRESS_RAW_BODY_REQUIRED = "INGRESS-RAW-BODY-REQUIRED";
+
+/** The page-wide fact: the command whose refusal first showed it, and the native refusal's sentence as the desktop
+ * reads it ("INVALID_REQUEST: INGRESS-RAW-BODY-REQUIRED: …"). */
+export type WindowCannotWrite = Readonly<{ command: NativeIngressCommand; sentence: string }>;
+
+let cannotWrite: WindowCannotWrite | null = null;
+const cannotWriteListeners = new Set<(fact: WindowCannotWrite) => void>();
+
+/** Whether this page's ingress has met `INGRESS-RAW-BODY-REQUIRED`, and the first refusal that showed it. */
+export function windowCannotWrite(): WindowCannotWrite | null {
+  return cannotWrite;
+}
+
+/** Calls `listener` at each `INGRESS-RAW-BODY-REQUIRED` refusal (the first sets the state), before the call's own
+ * rejection reaches its caller. Returns the unsubscribe. A listener that throws does not change the call's outcome. */
+export function subscribeWindowCannotWrite(listener: (fact: WindowCannotWrite) => void): () => void {
+  cannotWriteListeners.add(listener);
+  return () => { cannotWriteListeners.delete(listener); };
+}
+
+/** A fresh page for each test case (the state otherwise lasts for the page, as Tauri's switch does). */
+export function resetWindowCannotWriteForTests(): void {
+  cannotWrite = null;
+  cannotWriteListeners.clear();
+}
+
+/** The native admission's refusal of a raw-body command sent as JSON: `{code: "INVALID_REQUEST", message:
+ * "INGRESS-RAW-BODY-REQUIRED: …"}`, as the host rejects it (not a command's own failure that names the code). */
+function isRawBodyRequired(error: unknown): error is { code: "INVALID_REQUEST"; message: string } {
+  if (error === null || typeof error !== "object") return false;
+  const record = error as { code?: unknown; message?: unknown };
+  return record.code === "INVALID_REQUEST" && typeof record.message === "string" && record.message.startsWith(`${INGRESS_RAW_BODY_REQUIRED}:`);
+}
+
+function metRawBodyRequired(command: NativeIngressCommand, read: unknown): void {
+  const fact = cannotWrite ?? { command, sentence: read instanceof Error ? read.message : String(read) };
+  cannotWrite = fact;
+  for (const listener of [...cannotWriteListeners]) {
+    try { listener(fact); } catch { /* the call's own outcome stands */ }
+  }
+}
+
 /** Invokes a raw-body command with the UTF-8 JSON of `args`. A typed native
  * rejection becomes a `ResourceUnavailableError` (or an `INVALID_REQUEST`
  * error); a plain string rejection is the command's own failure and passes
@@ -133,7 +186,9 @@ export type IngressOptions = { stillCurrent?: () => boolean };
  * refusal is re-sent within `HEADROOM_RESEND_WINDOW_MS`; the last refusal
  * stands after it. When `stillCurrent` is given it is checked immediately
  * before every send, the first and each re-send; a retired request is never
- * sent again and rejects with `IngressRequestRetiredError`. */
+ * sent again and rejects with `IngressRequestRetiredError`. An
+ * `INGRESS-RAW-BODY-REQUIRED` refusal also sets the page-wide state
+ * (`windowCannotWrite`) before it rejects. */
 export async function invokeWithIngress<T>(
   command: NativeIngressCommand,
   args: Record<string, unknown>,
@@ -148,6 +203,7 @@ export async function invokeWithIngress<T>(
       return await invoke<T>(command, body, { headers: { [NATIVE_INGRESS_HEADER]: NATIVE_INGRESS_FORMAT } });
     } catch (error) {
       const read = nativeInvokeError(error);
+      if (isRawBodyRequired(error)) metRawBodyRequired(command, read);
       if (!(read instanceof ResourceUnavailableError) || read.refusal.kind !== "headroom_insufficient") throw read;
       refusal = read;
     }

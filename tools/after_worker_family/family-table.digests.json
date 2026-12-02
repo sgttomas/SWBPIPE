@@ -24,7 +24,7 @@
     "source": "services/previewService.ts: nativeRegistrationHolds; with services/previewService.ts: `hasNativeMechanicsInvocation`; with services/nativeResult.ts: `isNativeResult`"
   },
   "readNativeFreshResult (its order of reads)": {
-    "sha256": "0d9dbeeae8ed3a2fba5ab1c891d6362ac0ea59acfc9caa716cc359a4c3ca8525",
+    "sha256": "f63f5486520f9485cab29f400f231f6bc7c4852e89139a91cd21562d9ea3055c",
     "source": "services/previewService.ts: readNativeFreshResult; with services/nativeResult.ts: `readNativeRouteHeader`; with services/previewService.ts: `readNativeStanding`; with services/previewService.ts: `presentedStanding`; with services/nativeResult.ts: `queryNativeRecovery`; with services/resultDetail.ts: `queryResultSourceRecovery`; with services/nativeIngress.ts: `invokeWithIngress`"
   },
   "readNativeSummary's text refusal": {
@@ -64,7 +64,7 @@
     "source": "features/workspace/workspaceSession.ts: from `if (jsonTextKeepingNegativeZero(manifest.manifest.model_basis.model_payload) !== nativeCustody(output).binding.standingModelText) {` to the end of its block, holding `SOLVE-NATIVE-STANDING-MODEL-MISMATCH`"
   },
   "validateNativeReaders": {
-    "sha256": "c0ca702150da72c370b21e2d5d07d8829d7dafbd1bb01d2780aad1bdd3c33deb",
+    "sha256": "819d73c73b76cafddffc2e672db8565ebb2f2571b41a85f9176734dc1de4571e",
     "source": "services/previewService.ts: validateNativeReaders; with services/nativeResult.ts: `readNativeValidation`; with services/nativeIngress.ts: `invokeWithIngress`"
   }
 }

@@ -6,7 +6,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 const invokeMock = vi.hoisted(() => vi.fn());
 vi.mock("@tauri-apps/api/core", () => ({ invoke: invokeMock }));
 
-import { HEADROOM_RESEND_INTERVAL_MS, HEADROOM_RESEND_WINDOW_MS, IngressRequestRetiredError, invokeWithIngress, NATIVE_INGRESS_COMMANDS, nativeFailureText } from "./nativeIngress";
+import {
+  HEADROOM_RESEND_INTERVAL_MS, HEADROOM_RESEND_WINDOW_MS, IngressRequestRetiredError, invokeWithIngress, NATIVE_INGRESS_COMMANDS, nativeFailureText,
+  subscribeWindowCannotWrite, windowCannotWrite, type WindowCannotWrite
+} from "./nativeIngress";
 import { ResourceUnavailableError } from "./memoryPool";
 import { INGRESS_COMMANDS, ingressArgs } from "../test/nativeIngress";
 
@@ -151,5 +154,67 @@ describe("invokeWithIngress", () => {
   it("keeps any other failure's text as before", () => {
     expect(nativeFailureText(new Error("boom"))).toBe("Error: boom");
     expect(nativeFailureText("PROJECT-ID-EXISTS: p")).toBe("PROJECT-ID-EXISTS: p");
+  });
+});
+
+// A window that can no longer write (DEL-07-07, Agent 0's decision): the first INGRESS-RAW-BODY-REQUIRED from any
+// command sets one page-wide state, before the call's own rejection reaches its caller; nothing else sets it.
+describe("a window that can no longer write", () => {
+  const rawBody = (command: string) => ({ code: "INVALID_REQUEST", message: `INGRESS-RAW-BODY-REQUIRED: send \`${command}\`'s arguments as raw UTF-8 JSON bytes.` });
+
+  it("is set by the first INGRESS-RAW-BODY-REQUIRED from any command, autosave and model edits included, and keeps the first", async () => {
+    const told: WindowCannotWrite[] = [];
+    subscribeWindowCannotWrite((fact) => told.push(fact));
+    expect(windowCannotWrite()).toBeNull();
+    invokeMock.mockRejectedValueOnce(rawBody("write_project_autosave"));
+    await expect(invokeWithIngress("write_project_autosave", { canonicalText: "{}", claimedModelHash: "h" }))
+      .rejects.toThrow("INVALID_REQUEST: INGRESS-RAW-BODY-REQUIRED: send `write_project_autosave`'s arguments as raw UTF-8 JSON bytes.");
+    const first = { command: "write_project_autosave", sentence: "INVALID_REQUEST: INGRESS-RAW-BODY-REQUIRED: send `write_project_autosave`'s arguments as raw UTF-8 JSON bytes." };
+    expect(windowCannotWrite()).toEqual(first);
+    // A model edit refused the same way later: told again, the first refusal kept as the state.
+    invokeMock.mockRejectedValueOnce(rawBody("apply_model_operation"));
+    await invokeWithIngress("apply_model_operation", { model: {}, intent: {}, claimedModelHash: null }).catch(() => undefined);
+    expect(windowCannotWrite()).toEqual(first);
+    expect(told).toEqual([first, first]);
+  });
+
+  it("is told before the call's rejection reaches its caller", async () => {
+    const order: string[] = [];
+    subscribeWindowCannotWrite(() => order.push("told"));
+    invokeMock.mockRejectedValueOnce(rawBody("save_local_project"));
+    await invokeWithIngress("save_local_project", { request: {} }).catch(() => order.push("rejected"));
+    expect(order).toEqual(["told", "rejected"]);
+  });
+
+  it("is not set by another refusal, a command's own failure that names the code, or a success", async () => {
+    vi.useFakeTimers();
+    for (const rejection of [
+      { code: "INVALID_REQUEST", message: "INGRESS-HEADER-REQUIRED: `save_local_project` needs header `x-swbpipe-ingress: args-json-v1` and a raw body." },
+      { code: "RESOURCE_UNAVAILABLE", refusal: { kind: "headroom_insufficient", required_bytes: 3 * GiB, available_bytes: GiB }, pool: null },
+      "SAVE-FAILED: INGRESS-RAW-BODY-REQUIRED: a command's own string",
+      new Error("INGRESS-RAW-BODY-REQUIRED: thrown by the page, not the host")
+    ]) {
+      invokeMock.mockReset();
+      invokeMock.mockRejectedValue(rejection);
+      const pending = invokeWithIngress("save_local_project", { request: {} }).catch(() => undefined);
+      await vi.runAllTimersAsync();
+      await pending;
+    }
+    invokeMock.mockReset();
+    invokeMock.mockResolvedValue({ ok: true });
+    await invokeWithIngress("save_local_project", { request: {} });
+    expect(windowCannotWrite()).toBeNull();
+  });
+
+  it("keeps the call's own rejection when a listener throws, and stops telling one that unsubscribed", async () => {
+    const told: string[] = [];
+    subscribeWindowCannotWrite(() => { throw new Error("listener"); });
+    const unsubscribe = subscribeWindowCannotWrite((fact) => told.push(fact.command));
+    invokeMock.mockRejectedValueOnce(rawBody("save_local_project"));
+    await expect(invokeWithIngress("save_local_project", { request: {} })).rejects.toThrow("INGRESS-RAW-BODY-REQUIRED");
+    unsubscribe();
+    invokeMock.mockRejectedValueOnce(rawBody("create_local_project"));
+    await expect(invokeWithIngress("create_local_project", { request: {} })).rejects.toThrow("INGRESS-RAW-BODY-REQUIRED");
+    expect(told).toEqual(["save_local_project"]);
   });
 });
