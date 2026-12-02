@@ -1,0 +1,116 @@
+// DEL-07-11 REQ-002 (the silent Apply), at the property inspector's Task Apply: every outcome its paths can reach is said
+// by its footer in Agent 0's words, the field by its label as the Property list shows it; the task and what was entered
+// are kept after any outcome that did not apply; an applied change closes the task with focus on a stable control and
+// no message; and focus is never left on the body. (3511/3512: before, a failure to run here said nothing anywhere.)
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { buildBlankLocalModelDocument } from "../../services/projectService";
+import type { EditorOperationIntent, OperationOutcome, PreviewModel } from "../../types";
+import { DisplayUnitsProvider } from "../display-units";
+import type { ApplyOutcome } from "../workspace/applyOutcome";
+import { APPLIED, finding, refusedWith } from "../../test-support/applyOutcomes";
+import { PropertyInspector } from "./PropertyInspector";
+
+afterEach(cleanup);
+
+/** Invented model: every entity and value is synthetic test input. */
+function inventedModel(): PreviewModel {
+  const model = buildBlankLocalModelDocument(new Date("2026-01-01T00:00:00Z"));
+  model.project.units = { length: "mm", force: "N", pressure: "MPa", temperature: "C", angle: "rad" };
+  model.nodes = [{ id: "node:A", label: "Node A", position: { x: 0, y: 0, z: 0 }, provenance: "invented node" }];
+  return model;
+}
+
+let finish!: (outcome: ApplyOutcome) => void;
+function mount(outcomes: Record<string, OperationOutcome> = {}) {
+  const apply = vi.fn((_intent: EditorOperationIntent) => new Promise<ApplyOutcome>((resolve) => { finish = resolve; }));
+  const props = { model: inventedModel(), selection: { type: "node", id: "node:A" } as const, onQueueIntent: vi.fn(), onApplyIntent: apply, operationOutcomes: outcomes };
+  const view = render(<DisplayUnitsProvider initialPreference="SI"><PropertyInspector {...props} /></DisplayUnitsProvider>);
+  fireEvent.click(screen.getByRole("tab", { name: "Task" }));
+  fireEvent.click(screen.getByTestId("inspector-start-task"));
+  fireEvent.change(screen.getByTestId("editor-intent-value"), { target: { value: "Renamed node" } });
+  return { apply, view, props };
+}
+async function press(outcome: ApplyOutcome) {
+  const { apply } = mount();
+  const button = screen.getByTestId("apply-editor-intent-inline");
+  button.focus();
+  fireEvent.click(button);
+  // While it runs the session disables Apply; a disabled control loses focus to the body.
+  act(() => { button.blur(); });
+  expect(document.activeElement).toBe(document.body);
+  await act(async () => finish(outcome));
+  return apply;
+}
+const line = () => screen.getByTestId("inspector-apply-outcome-line").textContent;
+
+describe("the property inspector's Apply, said at its footer", () => {
+  it.each([
+    ["refused, one finding", refusedWith(finding("OP-VALUE-NOT-POSITIVE", "Replacement value `0` for `label` must be greater than zero.", "Provide a positive value.")),
+      "Not applied: the engine refused the change to Name. Provide a positive value.", "OP-VALUE-NOT-POSITIVE"],
+    ["refused, several findings", refusedWith(finding("A", "a"), finding("B", "b"), finding("C", "c")), "Not applied: the engine refused the change to Name for 3 reasons.", null],
+    ["failed to run", { kind: "failed", failure: "Error: The model hash could not be computed." } as ApplyOutcome,
+      "Not applied: SWBPIPE could not run this change, and the model is unchanged. Apply again.", null],
+    ["overtaken", { kind: "overtaken", by: "model" } as ApplyOutcome, "Not applied: the model changed while this change was being checked. Apply again.", null],
+    ["the window's state", { kind: "window", failure: "INVALID_REQUEST: INGRESS-RAW-BODY-REQUIRED: x" } as ApplyOutcome,
+      "This window can no longer check or apply a change to the model. The notice under the toolbar says what to do.", null],
+    ["busy", { kind: "busy" } as ApplyOutcome, "Another operation is running. Apply again when it finishes.", null]
+  ])("%s: an alert by the footer, the task and the entered value kept, focus back on Apply", async (_name, outcome, expected, code) => {
+    await press(outcome);
+    const region = screen.getByTestId("inspector-apply-outcome");
+    expect(region.querySelector("[role=alert]")).not.toBeNull();
+    expect(line()).toBe(expected);
+    expect(screen.queryByTestId("inspector-apply-outcome-code")?.textContent ?? null).toBe(code);
+    expect(screen.getByTestId("editor-intent-value")).toHaveValue("Renamed node");
+    expect(screen.getByTestId("inspector-frozen-task-target")).toHaveTextContent("node: node:A");
+    expect(document.activeElement).toBe(screen.getByTestId("apply-editor-intent-inline"));
+    // The region sits with the task's actions, before the validation preview below it.
+    expect(screen.getByTestId("task-action-footer").compareDocumentPosition(region) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("the engine's findings word for word behind Details, the path included", async () => {
+    await press(refusedWith(finding("OP-VALUE-NOT-POSITIVE", "Replacement value `0` for `modifiers.sif_user_value.value` must be greater than zero.", "Provide a positive value.")));
+    expect(screen.getByTestId("inspector-apply-outcome-details")).toHaveTextContent("OP-VALUE-NOT-POSITIVE (blocking): Replacement value 0 for modifiers.sif_user_value.value must be greater than zero. Provide a positive value.");
+  });
+
+  it("applied: the task closes, nothing is said, and focus goes to a stable control, never the body", async () => {
+    await press(APPLIED);
+    expect(screen.getByTestId("inspector-task-empty")).toBeInTheDocument();
+    expect(screen.queryByTestId("inspector-apply-outcome")).toBeNull();
+    expect(document.activeElement).toBe(screen.getByTestId("inspector-start-task"));
+  });
+
+  it("a caller's own throw is said as a failure to run, never swallowed", async () => {
+    mount();
+    const apply = vi.fn(async () => { throw new Error("invented"); });
+    cleanup();
+    render(<DisplayUnitsProvider initialPreference="SI"><PropertyInspector model={inventedModel()} selection={{ type: "node", id: "node:A" }} onQueueIntent={vi.fn()} onApplyIntent={apply} /></DisplayUnitsProvider>);
+    fireEvent.click(screen.getByRole("tab", { name: "Task" }));
+    fireEvent.click(screen.getByTestId("inspector-start-task"));
+    fireEvent.change(screen.getByTestId("editor-intent-value"), { target: { value: "Renamed node" } });
+    await act(async () => { fireEvent.click(screen.getByTestId("apply-editor-intent-inline")); });
+    expect(line()).toBe("Not applied: SWBPIPE could not run this change, and the model is unchanged. Apply again.");
+  });
+
+  it("another change started there clears the region: another field, Cancel", async () => {
+    await press({ kind: "busy" });
+    fireEvent.click(screen.getByTestId("cancel-editor-intent"));
+    expect(screen.queryByTestId("inspector-apply-outcome")).toBeNull();
+  });
+
+  it("an Apply's outcome is not shown again as a validation (A3: 'validate-only; no accepted model mutation' is gone for an apply)", async () => {
+    const { apply, view, props } = mount();
+    fireEvent.click(screen.getByTestId("apply-editor-intent-inline"));
+    await act(async () => finish({ kind: "busy" }));
+    const intent = apply.mock.calls[0][0];
+    const outcome = (mode: "apply" | "validate_only") => ({ mode, operation_id: intent.operation_id, change_id: intent.change.change_id, change_kind: intent.change.change_kind,
+      target_object_type: intent.target.object_type, target_ref: intent.target.ref,
+      validation: { application_status: "blocked", schema_validation: "passed", unit_validation: "not_required", before_state_validation: "matched" }, diff_preview: [], diagnostics: [] }) as unknown as OperationOutcome;
+    const show = (mode: "apply" | "validate_only") => view.rerender(<DisplayUnitsProvider initialPreference="SI"><PropertyInspector {...props} operationOutcomes={{ [intent.operation_id]: outcome(mode) }} /></DisplayUnitsProvider>);
+    show("validate_only");
+    expect(screen.getByTestId("editor-intent-inline-validation")).toBeInTheDocument();
+    show("apply");
+    expect(screen.queryByTestId("editor-intent-inline-validation")).toBeNull();
+    expect(screen.queryByText(/validate-only; no accepted model mutation/)).toBeNull();
+  });
+});

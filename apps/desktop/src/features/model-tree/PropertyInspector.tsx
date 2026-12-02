@@ -64,6 +64,10 @@ import {
   type ComponentDraft,
   type CreatableComponentKind
 } from "../component-creation/componentIntent";
+import type { ApplyOutcome } from "../workspace/applyOutcome";
+import { notApplied } from "../workspace/applyOutcome";
+import { ApplyOutcomeRegion, shownOutcome, type ShownOutcome } from "../workspace/ApplyOutcomeRegion";
+import { applyOutcomeSaid } from "../workspace/outcomeWords";
 import "./modelTree.css";
 
 export function PropertyInspector({
@@ -88,7 +92,8 @@ export function PropertyInspector({
   model: PreviewModel;
   onQueueIntent: (intent: EditorOperationIntent) => void;
   onValidateIntent?: (intent: EditorOperationIntent) => void;
-  onApplyIntent?: (intent: EditorOperationIntent) => Promise<boolean>;
+  /** The session's Apply: its outcome comes back here and is said at this Apply (DEL-07-11 REQ-002). */
+  onApplyIntent?: (intent: EditorOperationIntent) => Promise<ApplyOutcome>;
   /** Selects a resolved node or material reference through the host's ordinary selection route. Without it, references are text. */
   onSelectReference?: (entity: EntityRef) => void;
   /** Opens Bulk change on the selection (B2), as the context menu's Change selected… does. */
@@ -124,6 +129,14 @@ export function PropertyInspector({
     : undefined;
   const [taskActive, setTaskActive] = useState(false);
   const taskGenerationRef = useRef(0);
+  // The silent Apply: the outcome of this task's Apply, said by its footer (an outcome that did not apply; the task and
+  // what was entered are kept). Cleared when another change starts here: another field, a new task, Cancel, or Apply.
+  const [applyOutcome, setApplyOutcome] = useState<ShownOutcome | null>(null);
+  const applyButtonRef = useRef<HTMLButtonElement>(null);
+  const startTaskButtonRef = useRef<HTMLButtonElement>(null);
+  const taskPanelRef = useRef<HTMLElement>(null);
+  // An applied change closes the task and its Apply goes with it: focus goes to a stable control, and nothing is added.
+  const focusAfterApplied = useRef(false);
   const [propertiesTarget, setPropertiesTarget] = useState<EntityRef>(() => ({ ...selection }));
   const [draftTarget, setDraftTarget] = useState<EntityRef>(() => ({ ...selection }));
   // While the Support tool is armed, New support follows the node picks its instruction asks for.
@@ -299,6 +312,7 @@ export function PropertyInspector({
     setSectionDraft(defaultSectionDraft(model, queuedIntents));
     setInspectorView("properties");
     setTaskActive(false);
+    setApplyOutcome(null);
     setCreationRequest(null);
   }, [projectSessionGeneration]);
 
@@ -336,6 +350,7 @@ export function PropertyInspector({
       setChosenUnit(null);
       setRationale("user_entered_preview_change");
       setTaskActive(true);
+      setApplyOutcome(null);
     } else if (!multiSelection) {
       setPropertiesTarget({ ...taskRequest.target });
     }
@@ -389,8 +404,18 @@ export function PropertyInspector({
     propertiesPanelRef.current?.focus();
   }
 
+  useLayoutEffect(() => {
+    if (taskActive || !focusAfterApplied.current) return;
+    focusAfterApplied.current = false;
+    const active = document.activeElement;
+    if (active !== null && active !== document.body) return;
+    const target = startTaskButtonRef.current && !startTaskButtonRef.current.disabled ? startTaskButtonRef.current : taskPanelRef.current;
+    target?.focus();
+  }, [taskActive]);
+
   function handleFieldChange(fieldPath: string) {
     taskGenerationRef.current += 1;
+    setApplyOutcome(null);
     const nextField = editableFields.find((field) => field.fieldPath === fieldPath);
     setSelectedFieldPath(fieldPath);
     setEnteredValue(null);
@@ -408,6 +433,7 @@ export function PropertyInspector({
     setRationale("user_entered_preview_change");
     setInspectorView("task");
     setTaskActive(true);
+    setApplyOutcome(null);
   }
 
   function cancelPropertyTask() {
@@ -418,6 +444,7 @@ export function PropertyInspector({
     setChosenUnit(null);
     setRationale("user_entered_preview_change");
     setTaskActive(false);
+    setApplyOutcome(null);
   }
 
   function handleQueueIntent() {
@@ -428,12 +455,29 @@ export function PropertyInspector({
   async function handleApplyCurrentIntent() {
     if (multiSelection || !operationIntent || !onApplyIntent || unitRefusal) return;
     const taskGeneration = taskGenerationRef.current;
+    // The field by its label as the Property list shows it (Agent 0: the first line is built from it).
+    const label = selectedFieldLabel;
+    setApplyOutcome(null);
+    let outcome: ApplyOutcome;
     try {
-      if (await onApplyIntent(operationIntent) && taskGenerationRef.current === taskGeneration) setTaskActive(false);
-    } catch {
-      // The App publishes operation failure detail. Keep this exact frozen
-      // draft active so the user can inspect, revise, or retry it.
+      outcome = await onApplyIntent(operationIntent);
+    } catch (error) {
+      // The session returns every outcome; a throw here is the caller's own failure, said as a failure to run.
+      outcome = { kind: "failed", failure: String(error) };
     }
+    // DEL-07-11 REQ-002: an outcome that did not apply is said here, by this Apply, and the task and what was entered
+    // are kept. An applied change closes the task: the model showing the value is the statement (Agent 0), and focus
+    // goes to a stable control.
+    if (!notApplied(outcome)) {
+      if (taskGenerationRef.current === taskGeneration) {
+        focusAfterApplied.current = true;
+        setTaskActive(false);
+      }
+      return;
+    }
+    if (taskGenerationRef.current !== taskGeneration) return;
+    const said = applyOutcomeSaid(outcome, { at: "change", label });
+    setApplyOutcome(said ? shownOutcome(said, true) : null);
   }
 
   function handleQueueSupportIntent() {
@@ -1121,10 +1165,10 @@ export function PropertyInspector({
       </details>
       </> : null}
       </div>
-      <section className="editor-intent" aria-label="Editor operation intent" data-testid="editor-intent-panel" hidden={inspectorView !== "task"} id="inspector-task-view" role="tabpanel" tabIndex={0}>
+      <section className="editor-intent" aria-label="Editor operation intent" data-testid="editor-intent-panel" hidden={inspectorView !== "task"} id="inspector-task-view" role="tabpanel" tabIndex={0} ref={taskPanelRef}>
         {!taskActive ? <div className="inspector-task-empty" data-testid="inspector-task-empty">
           <p>Current selection: <strong>{selection.type}: {selection.id}</strong></p>
-          <button type="button" data-testid="inspector-start-task" disabled={multiSelection} aria-describedby={multiSelection ? "multi-selection-task-reason" : undefined} onClick={beginPropertyTaskFromSelection}>Start task from current selection</button>
+          <button type="button" ref={startTaskButtonRef} data-testid="inspector-start-task" disabled={multiSelection} aria-describedby={multiSelection ? "multi-selection-task-reason" : undefined} onClick={beginPropertyTaskFromSelection}>Start task from current selection</button>
           {multiSelection ? <p id="multi-selection-task-reason" role="status">Property mutation is unavailable for multi-selection. Reduce the selection to one typed entity before starting a task.</p> : null}
         </div> : <>
         <div className="inspector-task-target">
@@ -1208,6 +1252,7 @@ export function PropertyInspector({
                   Review
                 </button>
                 <button
+                  ref={applyButtonRef}
                   data-testid="apply-editor-intent-inline"
                   disabled={multiSelection || !currentIntentComplete || operationBusy || !onApplyIntent}
                   onClick={() => { void handleApplyCurrentIntent(); }}
@@ -1218,6 +1263,10 @@ export function PropertyInspector({
                   Apply
                 </button>
               </footer>
+              {applyOutcome ? (
+                <ApplyOutcomeRegion shown={applyOutcome} testId="inspector-apply-outcome" label="Outcome of Apply"
+                  control={() => applyButtonRef.current} fallback={() => taskPanelRef.current} onClose={() => setApplyOutcome(null)} />
+              ) : null}
             </div>
             <details className="inspector-details">
               <summary>Operation details</summary>
@@ -3198,7 +3247,8 @@ function matchingInlineValidationOutcome(
   outcome: OperationOutcome | undefined,
   intent: EditorOperationIntent
 ): OperationOutcome | null {
-  if (!outcome) return null;
+  // An Apply's outcome is said by the Apply's own region (DEL-07-11 REQ-002); this preview shows a validation only.
+  if (!outcome || outcome.mode !== "validate_only") return null;
   if (outcome.operation_id !== intent.operation_id || outcome.change_id !== intent.change.change_id) return null;
   if (outcome.target_ref !== intent.target.ref || outcome.target_object_type !== intent.target.object_type) return null;
   if (outcome.change_kind !== intent.change.change_kind) return null;

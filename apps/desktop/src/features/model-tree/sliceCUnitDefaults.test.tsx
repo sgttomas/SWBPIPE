@@ -17,6 +17,7 @@ import { changeFormControl, expectFormControlValue } from "../../test-support/wo
 import { DisplayUnitsProvider } from "../display-units";
 import { ModelTree } from "./ModelTree";
 import { PropertyInspector } from "./PropertyInspector";
+import { APPLIED } from "../../test-support/applyOutcomes";
 
 const route = vi.hoisted(() => ({ current: null as UnitCatalogRoute | null, delayed: null as Promise<UnitCatalogRoute | null> | null }));
 vi.mock("../../services/unitCatalogService", async (original) => ({
@@ -55,7 +56,7 @@ function mount(document: PreviewModel, selection: EntityRef) {
   const queue = vi.fn<(intent: EditorOperationIntent) => void>();
   const view = render(
     <DisplayUnitsProvider initialPreference="SI">
-      <PropertyInspector model={document} selection={selection} onQueueIntent={queue} onValidateIntent={vi.fn()} onApplyIntent={vi.fn(async () => true)} />
+      <PropertyInspector model={document} selection={selection} onQueueIntent={queue} onValidateIntent={vi.fn()} onApplyIntent={vi.fn(async () => APPLIED)} />
     </DisplayUnitsProvider>
   );
   return { queue, view };
@@ -119,7 +120,7 @@ describe("solve temperature takes project.units.temperature (§7.2)", () => {
     const after = model({ temperature: "degF" });
     view.rerender(
       <DisplayUnitsProvider initialPreference="SI">
-        <PropertyInspector model={after} selection={LOAD} onQueueIntent={queue} onValidateIntent={vi.fn()} onApplyIntent={vi.fn(async () => true)} />
+        <PropertyInspector model={after} selection={LOAD} onQueueIntent={queue} onValidateIntent={vi.fn()} onApplyIntent={vi.fn(async () => APPLIED)} />
       </DisplayUnitsProvider>
     );
     expect(JSON.parse(captured.change.after)).toEqual({ value: 400, unit: "degC" });
@@ -305,7 +306,7 @@ describe("a catalog that arrives late (§7.3, §7.6)", () => {
     changeFormControl(byId("editor-intent-unit"), { target: { value: "K" } });
     const rerender = (document: PreviewModel) => view.rerender(
       <DisplayUnitsProvider initialPreference="SI">
-        <PropertyInspector model={document} selection={LOAD} onQueueIntent={queue} onValidateIntent={vi.fn()} onApplyIntent={vi.fn(async () => true)} />
+        <PropertyInspector model={document} selection={LOAD} onQueueIntent={queue} onValidateIntent={vi.fn()} onApplyIntent={vi.fn(async () => APPLIED)} />
       </DisplayUnitsProvider>
     );
     rerender(model({ temperature: "degF" }));

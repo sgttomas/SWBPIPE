@@ -7,6 +7,7 @@ import type { EditorOperationIntent, EntityRef, PreviewModel } from "../../types
 import { DisplayUnitsProvider } from "../display-units";
 import { PropertyInspector } from "./PropertyInspector";
 import { ModelTree } from "./ModelTree";
+import { APPLIED } from "../../test-support/applyOutcomes";
 
 afterEach(() => {
   cleanup();
@@ -58,7 +59,7 @@ describe("typed property inspection", () => {
   it.each(collisionTargets)("keeps %s task values and queued/inline targets typed across a same-ID selection change", async (type, _collection, objectType) => {
     const model = await collisionModel();
     const queued = vi.fn();
-    const apply = vi.fn(async (_intent: EditorOperationIntent) => true);
+    const apply = vi.fn(async (_intent: EditorOperationIntent) => APPLIED);
     const props = { model, onQueueIntent: queued, onApplyIntent: apply };
     const view = render(<PropertyInspector {...props} selection={{ type, id: collisionId }} />);
     startTask();
@@ -149,8 +150,8 @@ describe("typed property inspection", () => {
   it("does not close a newer edited draft when an older exact apply resolves accepted", async () => {
     const model = await loadPreviewModel();
     const selection = { type: "node", id: model.nodes[0].id } as const;
-    let finish!: (accepted: boolean) => void;
-    const apply = vi.fn(() => new Promise<boolean>((resolve) => { finish = resolve; }));
+    let finish!: (outcome: import("../workspace/applyOutcome").ApplyOutcome) => void;
+    const apply = vi.fn(() => new Promise<import("../workspace/applyOutcome").ApplyOutcome>((resolve) => { finish = resolve; }));
     render(<DisplayUnitsProvider initialPreference="SI">
       <PropertyInspector model={model} selection={selection} onQueueIntent={vi.fn()} onApplyIntent={apply} />
     </DisplayUnitsProvider>);
@@ -160,7 +161,7 @@ describe("typed property inspection", () => {
     expect(apply).toHaveBeenCalledTimes(1);
 
     fireEvent.change(screen.getByTestId("editor-intent-value"), { target: { value: "newer retained draft" } });
-    await act(async () => { finish(true); });
+    await act(async () => { finish(APPLIED); });
 
     expect(screen.getByTestId("inspector-frozen-task-target")).toHaveTextContent(`node: ${selection.id}`);
     expect(screen.getByTestId("editor-intent-value")).toHaveValue("newer retained draft");
@@ -184,7 +185,7 @@ describe("typed property inspection", () => {
     }];
     const queue = vi.fn();
     const validate = vi.fn();
-    const apply = vi.fn();
+    const apply = vi.fn(async () => APPLIED);
     render(<DisplayUnitsProvider initialPreference="SI">
       <PropertyInspector model={model} selection={{ type: "load", id: load.id }} onQueueIntent={queue} onValidateIntent={validate} onApplyIntent={apply} />
     </DisplayUnitsProvider>);
@@ -215,7 +216,7 @@ describe("typed property inspection", () => {
   it("disables inline Apply for unchanged, incomplete, or busy intents", async () => {
     const model = await loadPreviewModel();
     const load = model.load_cases[0];
-    const props = { model, selection: { type: "load" as const, id: load.id }, onQueueIntent: vi.fn(), onApplyIntent: vi.fn() };
+    const props = { model, selection: { type: "load" as const, id: load.id }, onQueueIntent: vi.fn(), onApplyIntent: vi.fn(async () => APPLIED) };
     const view = render(<PropertyInspector {...props} />);
     startTask();
     chooseField("primitive_loads.0.magnitude.value");
@@ -232,7 +233,7 @@ describe("typed property inspection", () => {
     const model = await loadPreviewModel();
     const component = model.components.find((item) => item.id === "component:C-110")!;
     const original = String(component.modifiers?.sif_user_value?.value);
-    const apply = vi.fn();
+    const apply = vi.fn(async () => APPLIED);
     render(<DisplayUnitsProvider initialPreference="SI">
       <PropertyInspector
         model={model}
