@@ -199,7 +199,8 @@ export function useAutosave(deps: AutosaveDeps) {
     if (!deps.native) return () => { mounted.current = false; cancelWake(); };
     void (async () => {
       try {
-        const read = await getAutosaveSettings();
+        // The session's start, not the person's act (DEL-07-07).
+        const read = await getAutosaveSettings({ background: true });
         if (!mounted.current) return;
         if (typeof read?.settings?.autosave_minutes !== "number") throw new Error("AUTOSAVE-SETTINGS-RESPONSE: the settings response has no interval");
         setSettings(read.settings);
@@ -546,7 +547,9 @@ export function useAutosave(deps: AutosaveDeps) {
   }
 
   async function recoveryCheck(scope: Scope, mode: CheckMode): Promise<void> {
-    const listed = await listProjectAutosaves();
+    // The check at the session's start is the product's own (DEL-07-07); the one after an open and Recover autosave…
+    // follow the person's act.
+    const listed = await listProjectAutosaves({ background: scope === null && mode === "automatic" });
     if (!mounted.current) return;
     if (listed?.outcome !== "listed") {
       setStatusLine(`Autosave recovery unavailable: ${listed?.outcome === "refused" ? diagnosticsText(listed.diagnostics) : "AUTOSAVE-LIST-RESPONSE: the listing response is not a listing"}`);

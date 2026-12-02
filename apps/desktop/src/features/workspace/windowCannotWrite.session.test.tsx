@@ -7,7 +7,7 @@
 // - an edit tried afterwards takes the short form, and the notice, once closed, is said again by that refusal;
 // - a session mounted in a page that already cannot write says it at once.
 // The words are reached through the words module. All data are invented.
-import { act, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 const invokeMock = vi.hoisted(() => vi.fn());
@@ -15,7 +15,7 @@ vi.mock("@tauri-apps/api/core", async () => ({ invoke: (await import("../../test
 
 import { guardHarness } from "../../test-support/guardHarness";
 import { NATIVE_INGRESS_COMMANDS, invokeWithIngress, windowCannotWrite } from "../../services/nativeIngress";
-import { EDIT_CANNOT_WRITE, windowCannotWriteNotice } from "./outcomeWords";
+import { AUTOSAVE_CANNOT_WRITE, EDIT_CANNOT_WRITE, windowCannotWriteNotice } from "./outcomeWords";
 
 const g = guardHarness(invokeMock);
 const { h } = g;
@@ -80,5 +80,58 @@ describe("a window that can no longer write (DEL-07-07)", () => {
     await g.render();
     await waitFor(() => expect(noticeCode()?.textContent).toBe("INGRESS-RAW-BODY-REQUIRED"));
     expect(h.session.project.projectStatus.notice?.said).toEqual(windowCannotWriteNotice("INVALID_REQUEST: INGRESS-RAW-BODY-REQUIRED: send `write_project_autosave`'s arguments as raw UTF-8 JSON bytes."));
+  }, 30_000);
+
+  // The launch of journey 35 (3509 to 3510): with the Project page in view, the notice was closed, and at the next autosave
+  // tick it came back. The autosave's own refusal is a background one; the page's line of recoverable autosaves follows
+  // the autosave line and listed the autosaves again, and that refusal was told as the person's act. Agent 0: the notice
+  // returns only on the person's own act.
+  it("a closed notice stays closed when the autosave tick is refused while the Project page is shown, and the page's own listing with it", async () => {
+    try {
+      await g.render();
+      // An unsaved change, applied by the page's own engine before the window is the app's.
+      await g.applyEdit(42);
+      g.native(true);
+      const listings: Array<"listed" | "refused"> = [];
+      let fallen = false;
+      let ticked = false;
+      g.overlayHost((command, _args, next) => {
+        if (command === "set_autosave_settings") return { outcome: "saved", settings: { autosave_minutes: 1, backup_folder: null, backup_keep: null } };
+        if (command === "save_local_project") fallen = true;
+        if (fallen && (NATIVE_INGRESS_COMMANDS as readonly string[]).includes(command)) {
+          if (command === "list_project_autosaves" && ticked) listings.push("refused");
+          throw RAW(command);
+        }
+        return next();
+      });
+      // The window as the journey had it: autosave on (a session that reads the settings), an unsaved change, the
+      // Project page in view.
+      g.menu("view.section.project");
+      await waitFor(() => expect(screen.getByTestId("project-page")).toBeInTheDocument());
+      // Autosave every minute, chosen as the journey chose it, on a clock the test moves.
+      vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+      // The settings, read when the window became the app's (autosave off, as the test host has it).
+      await waitFor(() => expect((screen.getByTestId("autosave-interval") as HTMLSelectElement).value).toBe("0"));
+      fireEvent.change(screen.getByTestId("autosave-interval"), { target: { value: "1" } });
+      await waitFor(() => expect((screen.getByTestId("autosave-interval") as HTMLSelectElement).value).toBe("1"));
+      g.menu("file.save-local");
+      await waitFor(() => expect(h.session.project.projectStatus.notice?.source).toBe("cannot-write"));
+      await waitFor(() => expect(h.session.project.projectBusy).toBe(false));
+      // What the save's end set going (the page's own listing after it) has settled, as it had in the launch before 3509.
+      await act(async () => { await new Promise((resolve) => setTimeout(resolve, 200)); });
+      act(() => { screen.getByTestId("project-notice-band-close").click(); });
+      await act(async () => { await new Promise((resolve) => setTimeout(resolve, 50)); });
+      expect(noticeMessage()).toBeNull();
+      // The next tick, and nothing else.
+      ticked = true;
+      await act(async () => { vi.advanceTimersByTime(60_000); });
+      await waitFor(() => expect(screen.getByTestId("autosave-status").textContent).toBe(AUTOSAVE_CANNOT_WRITE));
+      await waitFor(() => expect(listings).toContain("refused"));
+      await act(async () => { await new Promise((resolve) => setTimeout(resolve, 50)); });
+      expect(h.session.project.projectStatus.notice).toBeNull();
+      expect(noticeMessage()).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   }, 30_000);
 });

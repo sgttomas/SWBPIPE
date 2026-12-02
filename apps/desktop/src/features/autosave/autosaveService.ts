@@ -72,8 +72,10 @@ export function writeProjectAutosave(canonicalText: string, claimedModelHash: st
   return invokeWithIngress<AutosaveWriteOutcome>("write_project_autosave", { canonicalText, claimedModelHash }, { background: true });
 }
 
-export function listProjectAutosaves(): Promise<AutosaveListOutcome> {
-  return invokeWithIngress<AutosaveListOutcome>("list_project_autosaves", {});
+/** `background`: listed on the product's own account (a page's line refreshed, a session's start), not because the
+ * person acted; a refusal of the window's writes then says no closed notice again (DEL-07-07). */
+export function listProjectAutosaves(options: { background?: boolean } = {}): Promise<AutosaveListOutcome> {
+  return invokeWithIngress<AutosaveListOutcome>("list_project_autosaves", {}, { background: options.background === true });
 }
 
 export function readProjectAutosave(fileName: string): Promise<AutosaveReadOutcome> {
@@ -84,8 +86,9 @@ export function discardProjectAutosave(fileName: string): Promise<AutosaveDiscar
   return invokeWithIngress<AutosaveDiscardOutcome>("discard_project_autosave", { fileName });
 }
 
-export function getAutosaveSettings(): Promise<AutosaveSettingsRead> {
-  return invokeWithIngress<AutosaveSettingsRead>("get_autosave_settings", {});
+/** `background`: as `listProjectAutosaves`'s (a session's start). */
+export function getAutosaveSettings(options: { background?: boolean } = {}): Promise<AutosaveSettingsRead> {
+  return invokeWithIngress<AutosaveSettingsRead>("get_autosave_settings", {}, { background: options.background === true });
 }
 
 export function setAutosaveSettings(autosaveMinutes: number): Promise<AutosaveSettingsWriteOutcome> {
