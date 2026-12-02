@@ -80,6 +80,25 @@ describe("the property inspector's Apply, said at its footer", () => {
     expect(document.activeElement).toBe(screen.getByTestId("inspector-start-task"));
   });
 
+  it("applied with warnings: the task closes, and the warnings stay in the Task view until Close or a new task (item 5)", async () => {
+    await press({ ...APPLIED, warnings: [finding("OP-WARN", "Check the elevation.", "", "warning")], resultsCleared: true } as ApplyOutcome);
+    expect(screen.getByTestId("inspector-task-empty")).toBeInTheDocument();
+    const region = screen.getByTestId("inspector-apply-outcome");
+    expect(region.querySelector("[role=status]")).not.toBeNull();
+    expect(line()).toBe("Applied, with 1 warning from the engine. The solve results were cleared; run the model again.");
+    expect(screen.getByTestId("inspector-apply-outcome-details")).toHaveTextContent("OP-WARN (warning): Check the elevation.");
+    expect(document.activeElement).toBe(region);
+    fireEvent.click(screen.getByTestId("inspector-start-task"));
+    expect(screen.queryByTestId("inspector-apply-outcome")).toBeNull();
+  });
+
+  it("applied with warnings: Close dismisses them and returns focus to a stable control", async () => {
+    await press({ ...APPLIED, warnings: [finding("OP-WARN", "Check the elevation.", "", "warning")] } as ApplyOutcome);
+    fireEvent.click(screen.getByTestId("inspector-apply-outcome-close"));
+    expect(screen.queryByTestId("inspector-apply-outcome")).toBeNull();
+    expect(document.activeElement).toBe(screen.getByTestId("inspector-start-task"));
+  });
+
   it("a caller's own throw is said as a failure to run, never swallowed", async () => {
     mount();
     const apply = vi.fn(async () => { throw new Error("invented"); });

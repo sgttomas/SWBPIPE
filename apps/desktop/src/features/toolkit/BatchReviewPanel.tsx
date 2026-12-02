@@ -97,6 +97,9 @@ export function BatchReviewPanel({ batches, outcomes, receipts, revision, busy, 
   // applied leaves; its receipt and the model are the statement (Agent 0's 5). A retired entry's own notice is the
   // statement, and a cleared one is gone (Agent 0's second ruling, 2): nothing is added for either.
   const [entryOutcomes, setEntryOutcomes] = useState<Readonly<Record<string, ShownOutcome>>>({});
+  // An applied batch's warnings stay above its receipt, by its batch id, until dismissed or another entry's Apply entire
+  // batch (Agent 0's item 5).
+  const [receiptOutcome, setReceiptOutcome] = useState<Readonly<{ batchId: string; shown: ShownOutcome }> | null>(null);
   const panel = useRef<HTMLElement>(null);
   const controls = useRef(new Map<string, HTMLButtonElement>());
   // An entry whose outcome has no region: focus goes to its Apply once it can take it, its Dismiss when it was retired,
@@ -119,8 +122,13 @@ export function BatchReviewPanel({ batches, outcomes, receipts, revision, busy, 
   });
   async function applyEntry(entry: QueuedBatch) {
     setEntryOutcomes(({ [entry.key]: _earlier, ...rest }) => rest);
+    setReceiptOutcome(null);
     let outcome: ApplyOutcome;
     try { outcome = await onApply(entry); } catch (error) { outcome = { kind: "failed", failure: String(error) }; }
+    if (outcome.kind === "applied" && outcome.warnings.length > 0) {
+      const warned = applyOutcomeSaid(outcome, { at: "batch" });
+      if (warned) { setReceiptOutcome({ batchId: entry.batch.batch_id, shown: shownOutcome(warned, false) }); return; }
+    }
     const said = outcome.kind === "applied" ? null : applyOutcomeSaid(outcome, { at: "batch" });
     if (said) setEntryOutcomes((current) => ({ ...current, [entry.key]: shownOutcome(said, notApplied(outcome)) }));
     else placing.current = entry.key;
@@ -180,13 +188,19 @@ export function BatchReviewPanel({ batches, outcomes, receipts, revision, busy, 
         );
       })}
       {receipts.map((receipt, index) => (
-        <details key={`${index}:${receipt.batch.batch_id}`} data-testid="batch-receipt">
+        <Fragment key={`${index}:${receipt.batch.batch_id}`}>
+        {receiptOutcome?.batchId === receipt.batch.batch_id && index === receipts.map((item) => item.batch.batch_id).lastIndexOf(receipt.batch.batch_id) ? (
+          <ApplyOutcomeRegion shown={receiptOutcome.shown} testId="batch-receipt-outcome" label={`Outcome of Apply entire batch for ${receipt.batch.batch_id}`}
+            control={() => null} fallback={() => panel.current} onClose={() => setReceiptOutcome(null)} />
+        ) : null}
+        <details data-testid="batch-receipt">
           <summary>Applied batch: {receipt.batch.batch_id}</summary>
           <AgentProposalContext context={receipt.agentContext} />
           <ImportedProposalContext context={receipt.importContext} />
           <BatchOutcome outcome={receipt.outcome} onSelectRef={onSelectRef} />
           <pre>{JSON.stringify({ submitted: receipt.batch, outcome: receipt.outcome }, null, 2)}</pre>
         </details>
+        </Fragment>
       ))}
     </section>
   );

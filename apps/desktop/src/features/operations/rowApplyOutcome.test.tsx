@@ -20,11 +20,15 @@ let finish!: (outcome: ApplyOutcome) => void;
 function Harness({ leaveOnApply = true }: { leaveOnApply?: boolean }) {
   const [queued, setQueued] = useState([intent(1), intent(2)]);
   const [busy, setBusy] = useState(false);
-  return <OperationApplyPanel queuedIntents={queued} outcomes={{}} appliedOperations={[]} undoCount={0} redoCount={0} busy={busy} message={null}
+  const [receipts, setReceipts] = useState<import("../../types").AppliedOperationReceipt[]>([]);
+  return <OperationApplyPanel queuedIntents={queued} outcomes={{}} appliedOperations={receipts} undoCount={0} redoCount={0} busy={busy} message={null}
     engineStatus={{ state: "ready" } as never} onValidate={() => {}} onUndo={() => {}} onRedo={() => {}}
     onApply={(pressed) => { setBusy(true); return new Promise<ApplyOutcome>((resolve) => { finish = (outcome) => {
       setBusy(false);
       if (outcome.kind === "applied" && leaveOnApply) setQueued((current) => current.filter((item) => item.queue_id !== pressed.queue_id));
+      if (outcome.kind === "applied" && outcome.receipt) setReceipts((current) => [{ receipt_id: outcome.receipt!, sequence: 1, operation_id: pressed.operation_id, change_id: "c", target_object_type: "Component",
+        target_ref: "component:C-110", field_path: pressed.change.field_path, before: "1", after: "2", application_route: "local_wasm_engine", applied_model_hash: "sha256:x",
+        acceptance: { acceptance_basis: "user", acceptance_is_professional_approval: false, persistence_status: "session" }, diagnostics: [], professional_boundary: {} }, ...current]);
       resolve(outcome);
     }; }); }} />;
 }
@@ -68,6 +72,17 @@ describe("a queued row's Apply, said on its row", () => {
     await press({ kind: "routed", changeKind: "reconnect_pipe_run", queued: true });
     expect(screen.getByTestId("operation-apply-outcome-editor-intent-1").querySelector("[role=status]")).not.toBeNull();
     expect(line()).toBe("Reconnect is applied through batch review; it has been queued there.");
+  });
+
+  it("applied with warnings: they stay on its ledger entry, by its receipt, until Close or another row's Apply (item 5)", async () => {
+    await press({ ...APPLIED, warnings: [{ code: "OP-WARN", severity: "warning", message: "Check it.", remediation: "", affected_refs: [] }], receipt: "applied-1-editor-intent-1" } as ApplyOutcome);
+    expect(screen.queryByTestId("operation-apply-row-editor-intent-1")).toBeNull();
+    const region = screen.getByTestId("applied-operation-outcome-applied-1-editor-intent-1");
+    expect(screen.getByTestId("applied-operation-applied-1-editor-intent-1").contains(region)).toBe(true);
+    expect(region.querySelector("[role=status]")?.textContent).toBe("Applied, with 1 warning from the engine.");
+    expect(document.activeElement).toBe(region);
+    fireEvent.click(screen.getByTestId("apply-intent-editor-intent-2"));
+    expect(screen.queryByTestId("applied-operation-outcome-applied-1-editor-intent-1")).toBeNull();
   });
 
   it("applied: the row leaves, nothing is added, focus goes to the panel, never the body", async () => {

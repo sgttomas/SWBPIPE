@@ -47,6 +47,9 @@ export function OperationApplyPanel({
   // The silent Apply: the outcome of a row's Apply, said on that row (by the row's key). A row that applied leaves the
   // queue; the ledger entry and the model are the statement (Agent 0's 5), and focus goes to this panel.
   const [rowOutcomes, setRowOutcomes] = useState<Readonly<Record<string, ShownOutcome>>>({});
+  // An applied change's warnings stay on its ledger entry, by the receipt the session recorded, until dismissed or
+  // another row's Apply (Agent 0's item 5).
+  const [ledgerOutcome, setLedgerOutcome] = useState<Readonly<{ receipt: string; shown: ShownOutcome }> | null>(null);
   const panel = useRef<HTMLElement>(null);
   const applyButtons = useRef(new Map<string, HTMLButtonElement>());
   const focusAfterLeave = useRef<string | null>(null);
@@ -62,10 +65,15 @@ export function OperationApplyPanel({
     // The field by the label its intent carries (the row shows the path; Agent 0's second ruling, 6).
     const label = intent.change.field_label || intent.change.field_path;
     setRowOutcomes(({ [key]: _earlier, ...rest }) => rest);
+    setLedgerOutcome(null);
     let outcome: ApplyOutcome;
     try { outcome = await onApply(intent); } catch (error) { outcome = { kind: "failed", failure: String(error) }; }
     const said = applyOutcomeSaid(outcome, { at: "change", label });
     if (!notApplied(outcome) && outcome.kind === "applied") {
+      if (said && outcome.warnings.length > 0 && outcome.receipt) {
+        setLedgerOutcome({ receipt: outcome.receipt, shown: shownOutcome(said, false) });
+        return;
+      }
       focusAfterLeave.current = key;
       return;
     }
@@ -205,6 +213,10 @@ export function OperationApplyPanel({
                 {receipt.acceptance.acceptance_is_professional_approval ? "recorded" : "not recorded"}.
               </small>
               <small>model_hash={shortHash(receipt.applied_model_hash)}</small>
+              {ledgerOutcome?.receipt === receipt.receipt_id ? (
+                <ApplyOutcomeRegion shown={ledgerOutcome.shown} testId={`applied-operation-outcome-${receipt.receipt_id}`} label={`Outcome of Apply for ${receipt.operation_id}`}
+                  control={() => null} fallback={() => panel.current} onClose={() => setLedgerOutcome(null)} />
+              ) : null}
             </article>
           ))}
         </div>

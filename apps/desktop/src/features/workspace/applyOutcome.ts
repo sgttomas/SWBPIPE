@@ -27,8 +27,10 @@ export type RefusedStep = Readonly<{ number: number; label: string }>;
 
 export type ApplyOutcome =
   /** The model holds the change. `warnings`: the engine's warnings that rode on it. `resultsCleared`: the session held
-   * solve results before the apply, and they were cleared. `notice`: a failure after publication (the change stands). */
-  | Readonly<{ kind: "applied"; warnings: readonly ApplyFinding[]; resultsCleared: boolean; notice: string | null }>
+   * solve results before the apply, and they were cleared. `notice`: a failure after publication (the change stands).
+   * `receipt`: the applied-operation receipt the session recorded, where the place keeps the warnings on it (the review
+   * panel's ledger entry; Agent 0's item 5). */
+  | Readonly<{ kind: "applied"; warnings: readonly ApplyFinding[]; resultsCleared: boolean; notice: string | null; receipt?: string | null }>
   /** The engine refused it; the model is unchanged. `findings`: everything the engine returned. `step`: for a batch, the
    * step the engine stopped at (null for a refusal of the batch as a whole). `ranStep`: for a batch, whether a step was
    * simulated on temporary state before the refusal. */

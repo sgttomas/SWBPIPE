@@ -22,11 +22,13 @@ type After = "none" | "leave" | "retire" | "clear";
 function Harness({ after = "none" }: { after?: After }) {
   const [batches, setBatches] = useState([entry("a"), entry("b")]);
   const [busy, setBusy] = useState(false);
-  return <BatchReviewPanel batches={batches} outcomes={{}} receipts={[]} revision={1} busy={busy} message={null}
+  const [receipts, setReceipts] = useState<import("./BatchReviewPanel").BatchReceipt[]>([]);
+  return <BatchReviewPanel batches={batches} outcomes={{}} receipts={receipts} revision={1} busy={busy} message={null}
     onClear={() => {}} onValidate={() => {}} onDismiss={() => {}}
     onApply={() => { setBusy(true); return new Promise<ApplyOutcome>((resolve) => { finish = (outcome) => {
       setBusy(false);
       if (after === "leave" || after === "clear") setBatches((current) => current.filter((item) => item.key !== "a"));
+      if (after === "leave") setReceipts((current) => [...current, { batch: entry("a").batch, outcome: { validation: { application_status: "applied_to_session_model" }, diagnostics: [], operation_outcomes: [] } as unknown as OperationBatchOutcome }]);
       if (after === "retire") setBatches((current) => current.map((item) => item.key === "a" ? { ...item, retired: "Prepared on an earlier model and withdrawn. Prepare it again." } : item));
       resolve(outcome);
     }; }); }} />;
@@ -96,6 +98,18 @@ describe("Apply entire batch, said on its entry", () => {
       expect(screen.queryByTestId("batch-apply-outcome-a")).toBeNull();
       expect(document.activeElement).toBe(document.getElementById("batch-review"));
     });
+});
+
+describe("an applied batch's warnings (item 5)", () => {
+  it("stay above its receipt until Close or another entry's Apply", async () => {
+    await press({ ...APPLIED, warnings: [finding("OP-WARN", "Check it.", "", "warning")] } as ApplyOutcome, "leave");
+    const region = screen.getByTestId("batch-receipt-outcome");
+    expect(region.querySelector("[role=status]")?.textContent).toBe("Applied, with 1 warning from the engine.");
+    expect(region.nextElementSibling?.getAttribute("data-testid")).toBe("batch-receipt");
+    expect(document.activeElement).toBe(region);
+    fireEvent.click(screen.getByTestId("apply-batch-b"));
+    expect(screen.queryByTestId("batch-receipt-outcome")).toBeNull();
+  });
 });
 
 describe("B4: what a blocked batch's record says", () => {

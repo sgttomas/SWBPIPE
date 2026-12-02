@@ -470,7 +470,11 @@ export function PropertyInspector({
     // goes to a stable control.
     if (!notApplied(outcome)) {
       if (taskGenerationRef.current === taskGeneration) {
-        focusAfterApplied.current = true;
+        // The engine's warnings on an applied change stay here until dismissed or another change starts (Agent 0's
+        // item 5): the region outlives the task, at the top of the Task view, and takes focus.
+        const said = outcome.kind === "applied" && outcome.warnings.length > 0 ? applyOutcomeSaid(outcome, { at: "change", label }) : null;
+        setApplyOutcome(said ? shownOutcome(said, false) : null);
+        focusAfterApplied.current = said === null;
         setTaskActive(false);
       }
       return;
@@ -1166,6 +1170,10 @@ export function PropertyInspector({
       </> : null}
       </div>
       <section className="editor-intent" aria-label="Editor operation intent" data-testid="editor-intent-panel" hidden={inspectorView !== "task"} id="inspector-task-view" role="tabpanel" tabIndex={0} ref={taskPanelRef}>
+        {!taskActive && applyOutcome ? (
+          <ApplyOutcomeRegion shown={applyOutcome} testId="inspector-apply-outcome" label="Outcome of Apply"
+            control={() => null} fallback={() => startTaskButtonRef.current ?? taskPanelRef.current} onClose={() => setApplyOutcome(null)} />
+        ) : null}
         {!taskActive ? <div className="inspector-task-empty" data-testid="inspector-task-empty">
           <p>Current selection: <strong>{selection.type}: {selection.id}</strong></p>
           <button type="button" ref={startTaskButtonRef} data-testid="inspector-start-task" disabled={multiSelection} aria-describedby={multiSelection ? "multi-selection-task-reason" : undefined} onClick={beginPropertyTaskFromSelection}>Start task from current selection</button>
