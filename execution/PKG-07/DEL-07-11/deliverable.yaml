@@ -77,6 +77,10 @@ code_paths:
 # solveJobAudit.ts are DEL-07-07's; statusLabels.ts is DEL-05-04's. workspaceSession.ts is shared
 # with DEL-16-06, and the handlers inside it for each feature's commands are that feature's.
 - apps/desktop/src/features/workspace/**
+# REQ-002's Apply outcome (the silent Apply, Agent 0's words): the typed outcome the three apply handlers return to the
+# control that was pressed (applyOutcome.ts), the region that says it in the band's form (ApplyOutcomeRegion.tsx), both
+# under the glob above; its words are in outcomeWords.ts. The places' tests build outcomes from this test support.
+- apps/desktop/src/test-support/applyOutcomes.ts
 # The open and save surfaces. modelDocumentShape.ts is DEL-02-01's; storedDocumentExport.ts is
 # DEL-02-05's; modelDocumentSave.ts and ModelDocumentSaveDialog.tsx are shared with DEL-15-03.
 - apps/desktop/src/features/model-file/**
@@ -223,3 +227,12 @@ checks:
 - apps/desktop/src/features/workspace/outcomeWords.ts
 - apps/desktop/src/features/workspace/outcomeWords.test.ts
 - apps/desktop/src/features/workspace/outcomeWords.controls.test.tsx
+# REQ-002 and AC-011 (the silent Apply): the words of each outcome at each place and the region's form, role and focus;
+# then each place, every outcome its paths reach said at the control that was pressed, what was entered kept, and focus
+# never on the body.
+- apps/desktop/src/features/workspace/applyOutcome.test.tsx
+- apps/desktop/src/features/workspace/table/cellApplyOutcome.test.tsx
+- apps/desktop/src/features/model-tree/inspectorApplyOutcome.test.tsx
+- apps/desktop/src/features/operations/rowApplyOutcome.test.tsx
+- apps/desktop/src/features/toolkit/batchApplyOutcome.test.tsx
+- apps/desktop/src/features/viewport/draftApplyOutcome.test.tsx

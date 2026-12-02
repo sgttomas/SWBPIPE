@@ -187,3 +187,6 @@ checks:
 - apps/desktop/src/features/operations/queuedChangesBatch.test.tsx
 - apps/desktop/src/features/toolkit/BatchReviewPanel.test.tsx
 - apps/desktop/src/features/offline-proposal-intake/capabilityReferenceDownload.test.tsx
+# A queued row's Apply and Apply entire batch said on the row and the entry (DEL-07-11 REQ-002).
+- apps/desktop/src/features/operations/rowApplyOutcome.test.tsx
+- apps/desktop/src/features/toolkit/batchApplyOutcome.test.tsx

@@ -199,3 +199,6 @@ checks:
 - apps/desktop/src/features/condition-sets/conditionSets.session.test.tsx
 - apps/desktop/src/features/condition-sets/conditionSetSurfaces.engine.test.tsx
 - apps/desktop/src/features/model-tree/runSheet/conditionSetColumn.test.ts
+# The property inspector's Apply and a table cell's Apply said where they were pressed (DEL-07-11 REQ-002).
+- apps/desktop/src/features/model-tree/inspectorApplyOutcome.test.tsx
+- apps/desktop/src/features/workspace/table/cellApplyOutcome.test.tsx
