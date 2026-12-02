@@ -489,3 +489,53 @@ describe("a save's late outcome, published by its ownership (SEQ-1a, 1b, 1c)", (
     expect(expectShown(bandMessage())).toHaveTextContent(/^Not quit: a dialog is open/);
   }, 30_000);
 });
+
+// Round three, reader E 2 (Agent 0: an owner from an earlier project session is never returned as current; a refusal then
+// begins its own, by the one rule): a save; History's Open State (a new project session, without a begin); the backup
+// folder chooser held open (a dialog no command began) and Quit; then a History operation running and Keep waiting.
+describe("a quit refused after Open State, with no command begun in the new session (SEQ-2)", () => {
+  it("is said: \"Not quit\" while the chooser is open, then \"Still open\" while a History operation runs", async () => {
+    await g.render();
+    g.native(true);
+    const stateModel = structuredClone(h.session.model.model!);
+    const { computeModelHash } = await import("../../services/hashService");
+    const stateHash = (await computeModelHash(stateModel))!.value;
+    const stateSummary = {
+      state_id: "state:001", project_id: FIXTURE_ID, state_name: "Saved basis", kind: "milestone",
+      model_hash: stateHash, created_at_unix: 1760000000, labels_updated_at: "2026-10-24T00:00:00Z",
+      parent_state_id: null, tags: [], notes: [], assumptions: [],
+      analysis_status: "NOT_SOLVED", model_document_version: stateModel.schema_version
+    };
+    const chooser = g.deferred<unknown>();
+    const labels = g.deferred<unknown>();
+    g.overlayHost((command, _args, next) => {
+      if (command === "list_model_states") return [stateSummary];
+      if (command === "list_analysis_runs") return [];
+      if (command === "read_model_state") return { state: stateSummary, model: stateModel, model_document_version: stateModel.schema_version };
+      if (command === "edit_model_state_labels") return labels.promise;
+      if (command === "configure_project_backup") return chooser.promise;
+      return next();
+    });
+    g.menu("file.save-local");
+    await waitFor(() => expect(h.session.project.projectStatus.command?.operation).toBe("save"));
+    await act(async () => { await h.session.project.history.refreshStates(FIXTURE_ID); });
+    await waitFor(() => expect(h.session.project.history.states?.length).toBe(1));
+    await act(async () => { expect(await h.session.project.history.openState("state:001")).toBe(true); });
+
+    act(() => { void h.session.project.autosave.configureBackup(true, 5, true); });
+    g.closeRequest("quit");
+    await waitFor(() => expect(h.session.project.projectStatus.command?.operation).toBe("quit_dialog_open"));
+    await act(async () => { chooser.resolve({ outcome: "cancelled" }); });
+    await g.settle();
+    expect(expectShown(status())).toHaveTextContent(/^Not quit$/);
+    expect(expectShown(bandMessage())).toHaveTextContent(/^Not quit: a dialog is open\. Finish or cancel it first; nothing was closed\.$/);
+
+    act(() => { void h.session.project.history.editLabels("state:001", { state_name: "Renamed", tags: [], notes: [], assumptions: [] }); });
+    await waitFor(() => expect(h.session.project.projectBusy).toBe(true));
+    g.closeRequest("quit");
+    fireEvent.click(await screen.findByTestId("quit-while-busy-wait"));
+    await waitFor(() => expect(expectShown(status())).toHaveTextContent(/^Still open: you chose to keep waiting$/));
+    await act(async () => { labels.resolve({ ...stateSummary, state_name: "Renamed" }); });
+    await waitFor(() => expect(h.session.project.projectBusy).toBe(false));
+  }, 30_000);
+});

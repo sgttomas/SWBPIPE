@@ -6684,9 +6684,15 @@ export function useWorkspaceSession() {
     // save still adopts what it reads or writes (it reads the request to decide whether to adopt). The refusal is then a
     // statement of that command, and as every statement it STAYS through that command's later progress, done or cancel,
     // until its own Close or the next command's begin (Agent 0's second invariant; reader C): the command's outcome goes
-    // to the status beside the name, never over the statement.
+    // to the status beside the name, never over the statement. An owner issued in an earlier project session (History's
+    // Open State starts a new session without a begin) is never returned as current: the refusal then begins its own,
+    // by the same rule (Agent 0, round three, reader E 2).
     const commandInProgress = () => projectOperationOwner.current !== null || dialogOpen();
-    const refusalOwnership = () => (commandInProgress() && currentOwner.current ? currentOwner.current : beginCommand());
+    const liveOwner = () => {
+      const owner = currentOwner.current;
+      return owner && owner.generation === projectSessionGenerationRef.current ? owner : null;
+    };
+    const refusalOwnership = () => (commandInProgress() ? liveOwner() : null) ?? beginCommand();
     // A refusal published while a dialog or prompt is open is held by it (Agent 0): kept apart from the begins made inside
     // it (each Export MBF attempt), and shown when it closes, however it closes.
     const refuse = (operation: ProjectOperation, outcome: ProjectOutcome) => {
