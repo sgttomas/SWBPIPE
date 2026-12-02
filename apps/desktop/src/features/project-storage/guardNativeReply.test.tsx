@@ -102,7 +102,7 @@ const recordedSaveReply = (handle: string) => {
   const doc = JSON.parse(readFileSync(REPLIES, "utf8")) as Json;
   return structuredClone(substitute((doc.requests as Json[]).find((e) => e.command === NATIVE_SAVE_RESTORED_PROJECT_COMMAND)!.reply.value, "$HANDLE", handle)) as Json;
 };
-const unverified = (kind: "save" | "create", reason: string) => `The ${kind}'s reply could not be verified: ${reason}. The store may hold this write; the next save asks before anything is replaced.`;
+const unverified = (kind: "save" | "create", reason: string) => `The ${kind}'s reply could not be verified: ${reason}. The store may hold this write; the next save asks before anything is replaced. To see whether it does, open File > Open Local Project… and read when this project was last saved.`;
 
 describe("a native reply delivered and unreadable ends as unverified (readers G and H, reversed)", () => {
   it("H-P1a: a direct Save whose reply carries a malformed envelope hash: its reply could not be verified", async () => {
@@ -143,7 +143,7 @@ describe("a native reply delivered and unreadable ends as unverified (readers G 
     await waitFor(() => expect(closeAnswers).toHaveLength(1));
     expect(closeAnswers[0]).toEqual({ requestId: 42, proceed: false });
     await waitFor(() => expect(state().project.projectMessage).toBe(
-      "Not quit: the save could not be confirmed, because its reply could not be verified; the store may hold this write, and the next save asks before anything is replaced. Nothing was closed or replaced, and the working model and 1 queued change were kept."
+      "Not quit: the save could not be confirmed, because its reply could not be verified; the store may hold this write, and the next save asks before anything is replaced. Nothing was closed or replaced, and the working model and 1 queued change were kept. To see whether it does, open File > Open Local Project… and read when this project was last saved."
     ));
   }, 30_000);
 

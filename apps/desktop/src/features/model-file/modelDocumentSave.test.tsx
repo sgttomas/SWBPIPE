@@ -303,20 +303,30 @@ describe("Save Model Document…: the native adapter", () => {
     invokeMock.mockImplementation(() => Promise.resolve(answers.shift()));
     const saved = await saveModelDocumentFile(args);
     expect(invokeMock).toHaveBeenCalledWith("save_model_document_file", args);
-    expect(modelDocumentSaveMessage(saved)).toBe(`Saved model document invented-demo-loop-01.json (${args.canonicalText.length} bytes; model hash ${args.claimedModelHash}).`);
-    expect(modelDocumentSaveMessage(await saveModelDocumentFile(args))).toBe("Save model document cancelled; nothing was written.");
-    expect(modelDocumentSaveMessage(await saveModelDocumentFile(args))).toBe("Save model document refused: MODEL-DOC-SAVE-HASH-MISMATCH: m");
+    expect(modelDocumentSaveMessage(saved).message).toBe(`Saved model document invented-demo-loop-01.json (${args.canonicalText.length} bytes; model hash ${args.claimedModelHash}).`);
+    expect(modelDocumentSaveMessage(await saveModelDocumentFile(args)).message).toBe("Save model document cancelled; nothing was written.");
+    expect(modelDocumentSaveMessage(await saveModelDocumentFile(args)).message).toBe("Save model document refused: MODEL-DOC-SAVE-HASH-MISMATCH: m");
     expect(await saveModelDocumentFile(args)).toMatchObject({ outcome: "refused", diagnostics: [{ code: MODEL_DOC_SAVE_RECEIPT_INVALID }] });
     expect(await saveModelDocumentFile(args)).toMatchObject({ outcome: "refused", diagnostics: [{ code: MODEL_DOC_SAVE_RECEIPT_INVALID }] });
     // A saved outcome without its warnings list is not read as saved.
     expect(await saveModelDocumentFile(args)).toMatchObject({ outcome: "refused", diagnostics: [{ code: MODEL_DOC_SAVE_RECEIPT_INVALID }] });
   });
 
+  // DEL-07-11 REQ-011: the kind comes with the words, from the outcome: a saved file whose durability is uncertain is a
+  // done that raises a notice; a durable one is a plain done; cancelled and refused are cancelled and not done.
+  it("states the kind of each outcome with its words", () => {
+    const saved = { outcome: "saved" as const, file_name: "a.json", byte_count: 2, model_hash: "sha256:h", replaced_existing: false, warnings: [] };
+    expect(modelDocumentSaveMessage({ ...saved, durability: "saved_durability_uncertain" })).toMatchObject({ kind: "done", notice: true });
+    expect(modelDocumentSaveMessage({ ...saved, durability: "durable" })).toEqual({ kind: "done", message: "Saved model document a.json (2 bytes; model hash sha256:h)." });
+    expect(modelDocumentSaveMessage({ outcome: "cancelled" }).kind).toBe("cancelled");
+    expect(modelDocumentSaveMessage({ outcome: "refused", diagnostics: [{ code: "X", path: "", message: "m" }] }).kind).toBe("not-done");
+  });
+
   it("names uncertain durability", () => {
-    expect(modelDocumentSaveMessage({ outcome: "saved", file_name: "a.json", byte_count: 2, model_hash: "sha256:h", replaced_existing: true, durability: "saved_durability_uncertain", warnings: [] }))
+    expect(modelDocumentSaveMessage({ outcome: "saved", file_name: "a.json", byte_count: 2, model_hash: "sha256:h", replaced_existing: true, durability: "saved_durability_uncertain", warnings: [] }).message)
       .toContain("durability is uncertain");
     expect(modelDocumentSaveMessage({ outcome: "saved", file_name: "a.json", byte_count: 2, model_hash: "sha256:h", replaced_existing: false, durability: "durable",
-      warnings: [{ code: "MODEL-LIBRARY-REF-UNRESOLVED", path: "materials[0].provenance_record.library_ref", message: "m" }] }))
+      warnings: [{ code: "MODEL-LIBRARY-REF-UNRESOLVED", path: "materials[0].provenance_record.library_ref", message: "m" }] }).message)
       .toBe("Saved model document a.json (2 bytes; model hash sha256:h). Warnings: MODEL-LIBRARY-REF-UNRESOLVED at materials[0].provenance_record.library_ref.");
   });
 });

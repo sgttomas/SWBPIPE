@@ -23,7 +23,7 @@ const ENDINGS: Ending[] = [
     arm: () => g.overlayHost((command, _args, next) => { if (command === "save_local_project") throw new Error("STORE-WRITE-FAILED: invented"); return next(); }) },
   { name: "the storage conflict was cancelled", proceeds: false, says: /the local project was not saved/,
     arm: () => g.collideOnSave(), during: async () => { fireEvent.click(await screen.findByTestId("replace-project-cancel")); } },
-  { name: "the reply did not verify", proceeds: false, says: /: the save could not be confirmed, because its reply could not be verified; the store may hold this write, and the next save asks before anything is replaced\. Nothing was closed or replaced, and the working model and 1 queued change were kept\.$/,
+  { name: "the reply did not verify", proceeds: false, says: /: the save could not be confirmed, because its reply could not be verified; the store may hold this write, and the next save asks before anything is replaced\. Nothing was closed or replaced, and the working model and 1 queued change were kept\. To see whether it does, open File > Open Local Project… and read when this project was last saved\.$/,
     arm: () => g.overlayHost(async (command, _args, next) => command === "save_local_project" ? { ...(await next() as object), project_envelope_hash: { value: `sha256:${"0".repeat(64)}` } } : next()) },
   { name: "the copy withdrew a batch bound to the model", proceeds: false, says: /the save withdrew queued batch batch:c5-bound, prepared on the old project's model/,
     prepare: async () => { const hash = await hashService.computeModelHash(h.session.model.model!); await act(async () => { await h.session.operations.handleQueueOperationBatch(g.plainBatch("batch:c5-bound", 52, hash!.value)); }); },

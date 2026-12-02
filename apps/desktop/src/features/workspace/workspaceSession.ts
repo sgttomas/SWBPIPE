@@ -901,14 +901,16 @@ export function useWorkspaceSession() {
     else void afterRender().then(say);
   }
   /** DEL-07-11 REQ-011: the kind of a guarded command that did not go ahead, from the guard's outcome and what its save
-   * left (values, never the words). The person's Cancel is cancelled; a save-first that wrote in place or a copy without
-   * a verified reply is unconfirmed (one in place says how to see whether the store holds it); every other is not done. */
+   * left (values, never the words). The person's Cancel is cancelled; a save-first whose reply did not confirm is
+   * unconfirmed, unless the copy it wrote verified (then the command is not done); every other is not done. */
   function refusalOutcome(outcome: Exclude<UnsavedChangesOutcome, "proceed">, written: SaveWritten | undefined, words: string): ProjectOutcome {
     switch (outcome) {
       case "cancelled": return cancelled(words);
       case "not-confirmed":
         if (written === "copy-verified") return notDone(words);
-        return unconfirmed(written === "in-place-unverified" ? `${words} ${CHECK_LAST_SAVED}` : words);
+        // A write in place says how to read whether the store holds it; a copy, how to look for it; a reply that did not
+        // confirm everything (no write named) has no antecedent for either, and none is added.
+        return unconfirmed(written === "in-place-unverified" ? `${words} ${CHECK_LAST_SAVED}` : written === "copy-unverified" ? `${words} ${LOOK_FOR_IT}` : words);
       case "not-saved": case "entered-during-save": case "entered-while-asked": case "not-kept": case "busy": case "hand-over":
         return notDone(words);
     }

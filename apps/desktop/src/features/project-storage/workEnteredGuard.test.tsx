@@ -416,7 +416,7 @@ describe("A: a save chosen in the prompt goes ahead only when its reply was veri
     await waitFor(() => expect(answer(id)).toEqual({ requestId: id, proceed: false }));
     expect(host.saves).toHaveLength(1);
     // C (round four): the reply's hashes did not verify, so the save could not be confirmed and the store may hold it.
-    expect(projectMessage()).toBe("Not quit: the save could not be confirmed, because its reply could not be verified; the store may hold this write, and the next save asks before anything is replaced. Nothing was closed or replaced, and the working model and its unsaved edits were kept.");
+    expect(projectMessage()).toBe("Not quit: the save could not be confirmed, because its reply could not be verified; the store may hold this write, and the next save asks before anything is replaced. Nothing was closed or replaced, and the working model and its unsaved edits were kept. To see whether it does, open File > Open Local Project… and read when this project was last saved.");
     expect(screen.getByTestId("project-edited")).toHaveTextContent("Edited");
   }, 30_000);
 });
@@ -675,7 +675,7 @@ describe("5, rule 1: every queued change is asked about, whatever an earlier sav
     await act(async () => { await session.project.handleSaveProject(); });
     expect(projectMessage()).not.toContain("1 queued change saved");
     // C (round four): a dispatched save whose reply does not verify says so, never "Saved".
-    expect(projectMessage()).toBe("The save's reply could not be verified: PROJECT-PERSISTENCE-RESPONSE-INTEGRITY: the reply's hashes do not match what was written. The store may hold this write; the next save asks before anything is replaced.");
+    expect(projectMessage()).toBe("The save's reply could not be verified: PROJECT-PERSISTENCE-RESPONSE-INTEGRITY: the reply's hashes do not match what was written. The store may hold this write; the next save asks before anything is replaced. To see whether it does, open File > Open Local Project… and read when this project was last saved.");
     const id = closeRequest("quit");
     expect(await screen.findByTestId("unsaved-changes-queued")).toHaveTextContent("1 queued change is not in the model.");
     fireEvent.click(screen.getByTestId("unsaved-changes-cancel"));

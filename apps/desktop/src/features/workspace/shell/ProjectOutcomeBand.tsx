@@ -1,5 +1,4 @@
-import { useRef } from "react";
-import type { FocusEvent } from "react";
+import { useEffect, useRef } from "react";
 import { X } from "lucide-react";
 import { projectBand } from "../projectOutcome";
 import { useSessionProject } from "../WorkspaceSessionContext";
@@ -16,14 +15,19 @@ import { useSessionProject } from "../WorkspaceSessionContext";
  */
 export function ProjectOutcomeBand({ promptOpen }: { promptOpen: boolean }) {
   const { projectStatus, projectBandClosed, closeProjectBand } = useSessionProject();
-  // Where focus was before the keyboard came into the band, for Close to return it there.
+  // Where focus last was outside the band while it is shown, for Close to return it there.
   const returnFocus = useRef<HTMLElement | null>(null);
+  const bandRef = useRef<HTMLElement | null>(null);
   const band = projectBand(projectStatus);
   const shown = band !== null && band.seq > projectBandClosed && !promptOpen;
-  const rememberFocus = (event: FocusEvent<HTMLElement>) => {
-    const from = event.relatedTarget;
-    if (from instanceof HTMLElement && !event.currentTarget.contains(from)) returnFocus.current = from;
-  };
+  useEffect(() => {
+    if (!shown) return;
+    const outside = (target: EventTarget | null) => target instanceof HTMLElement && target !== document.body && !bandRef.current?.contains(target);
+    if (outside(document.activeElement)) returnFocus.current = document.activeElement as HTMLElement;
+    const remember = (event: FocusEvent) => { if (outside(event.target)) returnFocus.current = event.target as HTMLElement; };
+    document.addEventListener("focusin", remember);
+    return () => document.removeEventListener("focusin", remember);
+  }, [shown]);
   const close = () => {
     const target = returnFocus.current;
     returnFocus.current = null;
@@ -37,7 +41,7 @@ export function ProjectOutcomeBand({ promptOpen }: { promptOpen: boolean }) {
       aria-label="Outcome of the last project command"
       data-testid="project-outcome-band"
       data-alert={band.alert || undefined}
-      onFocus={rememberFocus}
+      ref={bandRef}
     >
       {/* Announced without taking focus: an alert for not done and not confirmed, a status for a notice. */}
       <p className="shell-outcome-band-text" role={band.alert ? "alert" : "status"}>

@@ -189,3 +189,8 @@ checks:
 - apps/desktop/src/features/fileNames.observed.test.tsx
 # Rust unit tests for REQ-009 and VER-007 (suggested_package_name against suggested_name_cases.json).
 - apps/desktop/src-tauri/src/handoff_package.rs
+# VER-010: the outcome of a project command as the rendered shell shows it, the band alone, and the four downloaded
+# packets that carry the last operation. The build's half (no publication without its kind) is the type check.
+- apps/desktop/src/features/workspace/projectOutcome.shell.test.tsx
+- apps/desktop/src/features/workspace/shell/ProjectOutcomeBand.test.tsx
+- apps/desktop/src/features/workspace/projectOutcome.packets.test.tsx

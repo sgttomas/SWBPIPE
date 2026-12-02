@@ -45,14 +45,14 @@ const CREATED: Record<Store, string> = {
   browser: "Created local browser-preview project snapshot without external file copies.",
   native: "Created local SQLite project snapshot without external file copies."
 };
-const unverified = (kind: Write, reason: string) => `The ${kind}'s reply could not be verified: ${reason}. The store may hold this write; the next save asks before anything is replaced.`;
+const unverified = (kind: Write, reason: string) => `The ${kind}'s reply could not be verified: ${reason}. The store may hold this write; the next save asks before anything is replaced. To see whether it does, open File > Open Local Project… and read when this project was last saved.`;
 const HASHES = "PROJECT-PERSISTENCE-RESPONSE-INTEGRITY: the reply's hashes do not match what was written";
 const OTHER_MODEL = "PROJECT-PERSISTENCE-RESPONSE-INTEGRITY: the returned model differs from the requested model; the store never rewrites a model document";
 const OTHER_PROJECT = "PROJECT-PERSISTENCE-RESPONSE-INTEGRITY: the returned project identity does not match the requested project";
 const UNREADABLE = "PROJECT-PERSISTENCE-RESPONSE-INTEGRITY: the store returned no readable reply";
 // Agent 0: a reply that verified and is not this write's own ends in the third class, never "Saved" or "Created".
-const notOwn = (kind: Write) => `The ${kind}'s reply is not this write's own: the store may hold this write, and the next save asks before anything is replaced.`;
-const copyUnverified = (id: string) => `A copy was sent to be saved as a new local project, "${NAME}" (${id}), but its reply could not be verified, so this session did not switch to it. The store may hold this copy; the working model was kept.`;
+const notOwn = (kind: Write) => `The ${kind}'s reply is not this write's own: the store may hold this write, and the next save asks before anything is replaced. To see whether it does, open File > Open Local Project… and read when this project was last saved.`;
+const copyUnverified = (id: string) => `A copy was sent to be saved as a new local project, "${NAME}" (${id}), but its reply could not be verified, so this session did not switch to it. The store may hold this copy; the working model was kept. To see whether it does, look for it under File > Open Local Project….`;
 
 /** The store under test, and the faults a row puts between the session and it. Every write the session dispatches
  * passes `through`: a fault taken by its write and id runs before the store commits (a refusal), or after (its reply). */
@@ -514,7 +514,7 @@ describe.each<Store>(["browser", "native"])("C family, %s store: every write's e
       g.queueChange(71);
       store.fault({ write: "save", after: (r) => ({ ...r, project_envelope_hash: BAD }) });
       await saveThenQuit();
-      ends("unverified", `${NOT}: the save could not be confirmed, because its reply could not be verified; the store may hold this write, and the next save asks before anything is replaced. Nothing was closed or replaced, and the working model and 1 queued change were kept.`, true);
+      ends("unverified", `${NOT}: the save could not be confirmed, because its reply could not be verified; the store may hold this write, and the next save asks before anything is replaced. Nothing was closed or replaced, and the working model and 1 queued change were kept. To see whether it does, open File > Open Local Project… and read when this project was last saved.`, true);
     }, 30_000);
 
     it("the copy's reply cannot be read (F6, F-P3): the copy was sent and its reply could not be verified, named by the id it asked for", async () => {
@@ -523,7 +523,7 @@ describe.each<Store>(["browser", "native"])("C family, %s store: every write's e
       await store.foreign();
       store.fault({ write: "save", id: COPY, after: (r) => ({ ...r, model: null }) });
       await saveThenQuit(async () => { fireEvent.click(await screen.findByTestId("replace-project-save-as-new")); });
-      ends("unverified", `${NOT}: a copy was sent to be saved as a new local project, "${NAME}" (${store.copySent()}), and its reply could not be verified, so this window did not take it up; the store may hold this copy. Nothing was closed or replaced, and the working model and its unsaved edits, and 1 queued change, were kept.`, true);
+      ends("unverified", `${NOT}: a copy was sent to be saved as a new local project, "${NAME}" (${store.copySent()}), and its reply could not be verified, so this window did not take it up; the store may hold this copy. Nothing was closed or replaced, and the working model and its unsaved edits, and 1 queued change, were kept. To see whether it does, look for it under File > Open Local Project….`, true);
     }, 30_000);
 
     it("an Undo back to the saved model while the copy was written (F6, F-P4): the copy was written and not taken up, because the model changed", async () => {
@@ -631,7 +631,7 @@ describe.each<Store>(["browser", "native"])("C family, %s store: every write's e
       await newBlank();
       expect(asked.id).toMatch(BLANK);
       expect(h.session.model.model!.project.id).toBe(FIXTURE_ID);
-      ends("unverified", `The create's reply could not be verified: ${HASHES}. The store may hold this write, as the new blank project "${asked.name}" (${asked.id}); this window did not open it and kept the working model.`);
+      ends("unverified", `The create's reply could not be verified: ${HASHES}. The store may hold this write, as the new blank project "${asked.name}" (${asked.id}); this window did not open it and kept the working model. To see whether it does, look for it under File > Open Local Project….`);
       // Nothing was recorded from that reply: the window's own base (its verified save) still stands, so its next save
       // goes ahead; the blank's unverified revision was never taken as a base (F1's M1 is unreachable: not opened).
       expect(await nextSaveAsks()).toBe(false);
@@ -649,7 +649,7 @@ describe.each<Store>(["browser", "native"])("C family, %s store: every write's e
       await newBlank();
       expect(asked.id).toMatch(BLANK);
       expect(h.session.model.model!.project.id).toBe(FIXTURE_ID);
-      ends("unverified", `The create's reply could not be verified: ${OTHER_PROJECT}. The store may hold this write, as the new blank project "${asked.name}" (${asked.id}); this window did not open it and kept the working model.`);
+      ends("unverified", `The create's reply could not be verified: ${OTHER_PROJECT}. The store may hold this write, as the new blank project "${asked.name}" (${asked.id}); this window did not open it and kept the working model. To see whether it does, look for it under File > Open Local Project….`);
       expect(await nextSaveAsks()).toBe(false);
     }, 30_000);
 
@@ -662,7 +662,7 @@ describe.each<Store>(["browser", "native"])("C family, %s store: every write's e
       expect(asked.id).toMatch(BLANK);
       expect(h.session.model.model!.project.id).toBe(FIXTURE_ID);
       expect(h.session.project.projectOperation).toBe("create_blank_reply_unverified");
-      ends("unverified", `The create's reply is not this write's own: the store may hold this write, as the new blank project "${asked.name}" (${asked.id}); this window did not open it and kept the working model.`);
+      ends("unverified", `The create's reply is not this write's own: the store may hold this write, as the new blank project "${asked.name}" (${asked.id}); this window did not open it and kept the working model. To see whether it does, look for it under File > Open Local Project….`);
       expect(await store.reviewTarget(asked.id)).toBe("node:B");
       expect(await nextSaveAsks()).toBe(false);
     }, 30_000);
@@ -690,7 +690,7 @@ describe.each<Store>(["browser", "native"])("C family, %s store: every write's e
       await g.settle(30);
       expect(h.session.model.model!.project.id).toBe(FIXTURE_ID);
       if (verified) ends("verified", `NEW-BLANK-SUPERSEDED: the new blank project "${asked.name}" (${asked.id}) was created but not opened, because work was entered while it was being created. This session keeps the working model and that work. The blank is stored locally: open it from File > Open Local Project….`, true);
-      else ends("unverified", `The create's reply could not be verified: ${HASHES}. The store may hold this write, as the new blank project "${asked.name}" (${asked.id}); this window did not open it and kept the working model.`);
+      else ends("unverified", `The create's reply could not be verified: ${HASHES}. The store may hold this write, as the new blank project "${asked.name}" (${asked.id}); this window did not open it and kept the working model. To see whether it does, look for it under File > Open Local Project….`);
     }, 30_000);
 
     // The same New Blank, superseded (work entered, or the model changed: `!stillCurrent()`), whose reply verified and is
@@ -736,7 +736,7 @@ describe.each<Store>(["browser", "native"])("C family, %s store: every write's e
       expect(asked.id).toMatch(BLANK);
       expect(h.session.model.model!.project.id).toBe(FIXTURE_ID);
       expect(h.session.project.projectOperation).toBe("create_blank_reply_unverified");
-      ends("unverified", `The create's reply is not this write's own: the store may hold this write, as the new blank project "${asked.name}" (${asked.id}); this window did not open it and kept the working model.`);
+      ends("unverified", `The create's reply is not this write's own: the store may hold this write, as the new blank project "${asked.name}" (${asked.id}); this window did not open it and kept the working model. To see whether it does, look for it under File > Open Local Project….`);
       expect(g.projectMessage()).not.toMatch(/was created|is stored locally|\b(Created|Saved)\b/);
       if (cause.startsWith("work")) expect(h.session.operations.editorIntents.map((intent) => intent.operation_id)).toContain(entered.operation_id);
       else expect(h.session.project.modelEdited).toBe(true);
@@ -778,7 +778,7 @@ describe("C family, native store only: a save that keeps the stored proposal, wh
     fireEvent.click(screen.getByTestId("unsaved-changes-save"));
     await waitFor(() => expect(g.answer(id)?.proceed).toBe(false));
     await g.settle(60);
-    ends("unverified", "Not quit: the save could not be confirmed, because its reply could not be verified; the store may hold this write, and the next save asks before anything is replaced. Nothing was closed or replaced, and the working model and 1 queued change were kept.", true);
+    ends("unverified", "Not quit: the save could not be confirmed, because its reply could not be verified; the store may hold this write, and the next save asks before anything is replaced. Nothing was closed or replaced, and the working model and 1 queued change were kept. To see whether it does, open File > Open Local Project… and read when this project was last saved.", true);
   }, 30_000);
 });
 
@@ -870,7 +870,7 @@ describe("Reader G2's given case: New Blank answered with another revision's rep
     await waitFor(() => expect(h.session.project.projectOperation).toBe("create_blank_reply_unverified"));
     const blank = h.session.model.model!;
     expect(blank.project.id).toBe(FIXTURE_ID);
-    expect(g.projectMessage()).toBe(`The create's reply is not this write's own: the store may hold this write, as the new blank project "Blank Local Model" (${createdId}); this window did not open it and kept the working model.`);
+    expect(g.projectMessage()).toBe(`The create's reply is not this write's own: the store may hold this write, as the new blank project "Blank Local Model" (${createdId}); this window did not open it and kept the working model. To see whether it does, look for it under File > Open Local Project….`);
     expect(g.projectMessage()).not.toMatch(/\b(Saved|Created)\b/);
     expect(otherRevision).not.toBe(intendedRevision);
     // Reversed (reader G2's test expected the blank taken up, the other revision as its base, no question, and the
@@ -1189,7 +1189,7 @@ describe("Reader H's given cases (H-P2, H-P3), reversed", () => {
     await act(async () => { hold.resolve(); });
     await waitFor(() => expect(h.session.project.projectBusy).toBe(false));
     expect(h.session.project.projectOperation).toBe("create_blank_reply_unverified");
-    expect(g.projectMessage()).toBe(`The create's reply could not be verified: ${HASHES}. The store may hold this write, as the new blank project "${asked.name}" (${asked.id}); this window did not open it and kept the working model.`);
+    expect(g.projectMessage()).toBe(`The create's reply could not be verified: ${HASHES}. The store may hold this write, as the new blank project "${asked.name}" (${asked.id}); this window did not open it and kept the working model. To see whether it does, look for it under File > Open Local Project….`);
   }, 30_000);
 
   it("H-P3: Save Model State whose prerequisite save became a copy whose reply could not be verified says the copy was sent, never \"wrote\"", async () => {
