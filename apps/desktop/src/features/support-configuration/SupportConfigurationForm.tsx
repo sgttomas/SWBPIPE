@@ -40,13 +40,26 @@ function FamilyField({ value, onChange }: { value: unknown; onChange: (value: st
 /** The members `update_support configuration` replaces (rich_authoring.rs CONFIG). A stored
  * `direction` is not among them, so the applier keeps it through every configuration edit
  * (S-K1 condition (a)); it is never part of this payload. */
-/** The DOFs a friction normal may be derived from (DEL-04-04 REQ-012): a linear support's
- *  restrained translational DOFs, or a one-way or lift-off support's own translational DOF. */
+/** Mirrors the engine's `non_rigid_source_kind` (core/product_physics/src/lib.rs:9069), which
+ *  moves with it: a support with no nonlinear member that acts through the stiffness or the loads
+ *  and so carries no reaction a friction normal can read. The hanger type, trimmed and non-empty,
+ *  is read before the trimmed family (`support_hanger_type`, lib.rs:15411); the family `spring`
+ *  and `snubber` are compared as entered. */
+function actsThroughStiffnessOrLoad(candidate: unknown): boolean {
+  const s = record(candidate);
+  const hangerType = record(s.hanger).hanger_type;
+  const type = (typeof hangerType === "string" && hangerType.trim()) || (typeof s.family === "string" ? s.family.trim() : "");
+  return ["constant_effort_support", "variable_spring_hanger", "spring_hanger"].includes(type) || s.family === "spring" || s.family === "snubber";
+}
+/** The DOFs a friction normal may be derived from (DEL-04-04, Friction normal source): a
+ *  translational DOF a support rigidly restrains, or a one-way or lift-off support's own
+ *  translational DOF; never a gap, friction, spring, spring hanger, variable spring hanger,
+ *  constant-effort support or snubber. */
 export function normalSourceDofs(candidate: { restraints: string[] }): string[] {
   const translational = (d: string) => ["UX", "UY", "UZ"].includes(d.toUpperCase());
   const nonlinear = record(record(candidate).nonlinear);
   if (record(candidate).nonlinear === undefined || record(candidate).nonlinear === null)
-    return candidate.restraints.filter(translational);
+    return actsThroughStiffnessOrLoad(candidate) ? [] : candidate.restraints.filter(translational);
   const behavior = String(nonlinear.behavior ?? "");
   const own = typeof nonlinear.dof === "string" ? nonlinear.dof : "";
   return ["one_way", "one-way", "oneway", "lift_off", "lift-off", "liftoff"].includes(behavior) && translational(own) ? [own] : [];
@@ -184,7 +197,7 @@ function SupportEditor(props: RichFormProps & {
           requireText(src.support_ref, "Reaction source support");
           requireText(src.dof, "Reaction source DOF");
           if (!selectedSource || !normalSourceDofs(selectedSource).some(d => d.toUpperCase() === String(src.dof).toUpperCase()))
-            throw new Error("Select a linear support and one of its restrained translational DOFs, or a one-way or lift-off support and its own translational DOF.");
+            throw new Error("Select a support that rigidly restrains the degree of freedom (an anchor, guide, line stop or vertical support), or a one-way or lift-off support, as the normal’s source.");
         }
         if (n.normal_reaction !== undefined && n.normal_reaction_source !== undefined)
           throw new Error("Use either an entered normal reaction or a derived source, not both.");
@@ -386,7 +399,7 @@ function SupportEditor(props: RichFormProps & {
               choices={selectedSource ? normalSourceDofs(selectedSource) : []}
               onChange={v => setN("normal_reaction_source", setMember(source, "dof", v))}
             />
-            <p>Choose a linear support’s restrained translational DOF, or a one-way or lift-off support’s own translational DOF. Clear any entered normal reaction to use this source.</p>
+            <p>Choose a degree of freedom that a support rigidly restrains (an anchor, guide, line stop or vertical support), or a one-way or lift-off support’s. Clear any entered normal reaction to use this source.</p>
           </>}
       </fieldset>}
       {create && <DirectionFields value={directionText} onChange={next => { setDirectionText(next); engine.reset(); }} />}
