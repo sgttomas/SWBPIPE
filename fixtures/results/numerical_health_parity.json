@@ -833,11 +833,11 @@
                   },
                   {
                     "kind": "text",
-                    "text": "support:RS-G3.node.support_force"
+                    "text": "support:RS-C.node.support_force"
                   },
                   {
                     "kind": "text",
-                    "text": "support:RS-G3.node.support_force_magnitude"
+                    "text": "support:RS-C.node.support_force_magnitude"
                   }
                 ]
               }

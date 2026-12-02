@@ -278,7 +278,7 @@
       },
       "id": "results/preview_physics_invented_sparse",
       "rows": {
-        "sha256": "2968ffc3e3793a449a9657ac5f80150a38d06fb60a8b2e0d2df51e8395eb3b7b",
+        "sha256": "f6be5b1d54432830c75a4f71597b86b97453cc9bd0ca18b2c80b42b72831081f",
         "signature_ids": [
           "supported-source-000",
           "supported-source-023",
@@ -381,6 +381,7 @@
           "supported-source-065",
           "supported-source-066",
           "supported-source-067",
+          "supported-source-083",
           "supported-source-009",
           "supported-source-009",
           "supported-source-010",
@@ -798,6 +799,7 @@
           "supported-source-065",
           "supported-source-066",
           "supported-source-067",
+          "supported-source-083",
           "supported-source-009",
           "supported-source-009",
           "supported-source-010",
@@ -1157,7 +1159,7 @@
       },
       "id": "results/preview_physics_invented_dense",
       "rows": {
-        "sha256": "2968ffc3e3793a449a9657ac5f80150a38d06fb60a8b2e0d2df51e8395eb3b7b",
+        "sha256": "f6be5b1d54432830c75a4f71597b86b97453cc9bd0ca18b2c80b42b72831081f",
         "signature_ids": [
           "supported-source-000",
           "supported-source-023",
@@ -1260,6 +1262,7 @@
           "supported-source-065",
           "supported-source-066",
           "supported-source-067",
+          "supported-source-083",
           "supported-source-009",
           "supported-source-009",
           "supported-source-010",
@@ -1677,6 +1680,7 @@
           "supported-source-065",
           "supported-source-066",
           "supported-source-067",
+          "supported-source-083",
           "supported-source-009",
           "supported-source-009",
           "supported-source-010",
@@ -5950,7 +5954,7 @@
       },
       "id": "results/product_preview/invented_demo_result_preview_physics_1_sparse",
       "rows": {
-        "sha256": "de265084ef23cc43563cdc76dd968193fde76dcabc16c16a83560c4a14732530",
+        "sha256": "7adc75e15f3ef2da97cb8d6067f3e6e0a0fad14878fcfc30efb4dd82edd52e4e",
         "signature_ids": [
           "supported-source-000",
           "supported-source-023",
@@ -6053,6 +6057,7 @@
           "supported-source-065",
           "supported-source-066",
           "supported-source-067",
+          "supported-source-083",
           "supported-source-009",
           "supported-source-009",
           "supported-source-010",
@@ -6468,6 +6473,7 @@
           "supported-source-065",
           "supported-source-066",
           "supported-source-067",
+          "supported-source-083",
           "supported-source-009",
           "supported-source-009",
           "supported-source-010",
@@ -6828,7 +6834,7 @@
       },
       "id": "results/product_preview/invented_demo_result_preview_physics_1_dense",
       "rows": {
-        "sha256": "de265084ef23cc43563cdc76dd968193fde76dcabc16c16a83560c4a14732530",
+        "sha256": "7adc75e15f3ef2da97cb8d6067f3e6e0a0fad14878fcfc30efb4dd82edd52e4e",
         "signature_ids": [
           "supported-source-000",
           "supported-source-023",
@@ -6931,6 +6937,7 @@
           "supported-source-065",
           "supported-source-066",
           "supported-source-067",
+          "supported-source-083",
           "supported-source-009",
           "supported-source-009",
           "supported-source-010",
@@ -7346,6 +7353,7 @@
           "supported-source-065",
           "supported-source-066",
           "supported-source-067",
+          "supported-source-083",
           "supported-source-009",
           "supported-source-009",
           "supported-source-010",
