@@ -18,8 +18,8 @@
 //  6. A notice takes the same form without a lead, and does not say the status again.
 //  7. Menu paths as the product writes them ("File > Name…"); the solve verb is the toolbar's ("Run").
 //  8. No empty part is joined, and a part's own closing period is not doubled.
-// Details always holds the service's sentence word for word (backticks dropped), so nothing readable before is
-// unreachable.
+// Details always holds the service's sentence word for word (markup backticks dropped, and the desktop's own wrapper in
+// front of it left out: `DETAILS_WRAPPERS`), so nothing readable before is unreachable.
 
 declare const issued: unique symbol;
 
@@ -33,8 +33,37 @@ export type Said = Readonly<{
   unconfirmed?: Readonly<{ head: string; check: string }>;
 }> & { readonly [issued]: true };
 
+/** The wrappers the desktop's own code puts in front of a service's or a producer's sentence (the project line's
+ * messages, which the Project page and the smoke read, keep them). Behind Details they are not shown: the sentence
+ * itself is, word for word, from its code onward (Agent 0, after round one). */
+export const DETAILS_WRAPPERS = [
+  "Save failed", "Create failed", "Open failed", "Blank create failed", "List failed",
+  "Open model document failed", "Import MBF failed", "Opening the autosave failed",
+  "Save model document failed", "Save model document refused", "Save handoff failed", "Save handoff refused"
+] as const;
+/** Two wrappers that carry an identifier (Agent 0, decisions 11): removed like the rest, and what they carried goes
+ * behind Details as its own item, "File: <name>" or "Stored project: <id>". "Open model document refused (<file>): "
+ * is also an import's, where it would name a command the person did not choose. */
+const OPEN_REFUSED = /^Open model document refused \((.*?)\): (?=[A-Z][A-Z0-9]*(?:-[A-Z0-9]+)+)/;
+const STORED_SAVE = /^Save of the stored project `([^`]+)` (?:failed|refused): /;
+/** A Details paragraph without the desktop's wrapper in front of it, and the identifier the wrapper carried. */
+export function unwrapped(text: string): { text: string; identifier: string | null } {
+  const opened = OPEN_REFUSED.exec(text);
+  if (opened) return { text: text.slice(opened[0].length), identifier: opened[1] ? `File: ${opened[1]}` : null };
+  const stored = STORED_SAVE.exec(text);
+  if (stored) return { text: text.slice(stored[0].length), identifier: `Stored project: ${stored[1]}` };
+  const wrapper = DETAILS_WRAPPERS.find((words) => text.startsWith(`${words}: `));
+  return { text: wrapper ? text.slice(wrapper.length + 2) : text, identifier: null };
+}
+
 function said(line: string, code: string | null, details: readonly (string | null | undefined)[], unconfirmed?: { head: string; check: string }): Said {
-  const kept = details.map((item) => (item ? plain(item) : "")).filter((item, index, all) => item !== "" && item !== line && all.indexOf(item) === index);
+  // An identifier a wrapper carried, exactly as it is, unless the first line already names it (Agent 0, decisions 11).
+  const kept = details.flatMap((item) => {
+    if (!item) return [""];
+    const { text, identifier } = unwrapped(item);
+    const name = identifier?.replace(/^(File|Stored project): /, "") ?? "";
+    return identifier && !line.includes(name) ? [identifier, plain(text)] : [plain(text)];
+  }).filter((item, index, all) => item !== "" && item !== line && all.indexOf(item) === index);
   return (unconfirmed ? { line, code, details: kept, unconfirmed } : { line, code, details: kept }) as unknown as Said;
 }
 
@@ -214,7 +243,7 @@ export function atTheMinute(unixMillis: number): string {
 /** The check for a copy and for a new blank (Agent 0, decisions 10): the listing's own word and the attempt's time, since
  * a name alone is inconclusive (a copy shares its source's name; a new blank's default name repeats). `sentAt`: when
  * the attempt was sent; the store stamps its write moments later, so "about". */
-export const checkSentence = (name: string, sentAt: number) => `To check, look in File > Open Local Project… for a "${name}" saved at about ${atTheMinute(sentAt)}.`;
+export const checkSentence = (name: string, sentAt: number) => `To check, look in File > Open Local Project… for "${name}" saved at about ${atTheMinute(sentAt)}.`;
 /** The recover control as the product renders it: its label, and where it is by the name a person sees or a screen
  * reader announces (`AutosaveSettingsControl.tsx`, in the toolbar's Appearance control, `ShellToolbar.tsx`). The
  * module's control test looks both up in the rendered shell. */

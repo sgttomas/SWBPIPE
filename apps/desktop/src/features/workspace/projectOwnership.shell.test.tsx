@@ -27,7 +27,7 @@ import type { MbfReviewPayload } from "../caepipe-mbf/mbfExport";
 import { FIXTURE_ID, OTHER, guardHarness } from "../../test-support/guardHarness";
 import { verifiedSaveReply } from "../../test-support/workLossHost";
 import { modelledVisibility } from "../../test-support/modelledVisibility";
-import { BACKUP_LINE, STILL_OPEN_WAITING, backupNotice, handoffAfterKept, keptStored, ownRefusal, plain, saveFailed, type Said } from "./outcomeWords";
+import { BACKUP_LINE, STILL_OPEN_WAITING, backupNotice, handoffAfterKept, keptStored, ownRefusal, plain, saveFailed, unwrapped, type Said } from "./outcomeWords";
 
 const g = guardHarness(invokeMock);
 const { h } = g;
@@ -65,7 +65,7 @@ function expectStatement(own: string | RegExp, words?: Said) {
   expect(statement).not.toBeNull();
   if (typeof own === "string") expect(statement.message).toBe(own); else expect(statement.message).toMatch(own);
   expect(expectShown(bandMessage()).textContent).toBe(statement.said.line);
-  expect(bandDetails()).toHaveTextContent(plain(statement.message));
+  expect(bandDetails()).toHaveTextContent(plain(unwrapped(statement.message).text)); // without our wrapper (commit 12)
   expect(statement.said).toEqual(words ?? ownRefusal(statement.message));
 }
 
@@ -347,7 +347,7 @@ describe("Save Handoff whose save-first ended cancelled: one statement, the save
     const statement = h.session.project.projectStatus.statement!;
     expect(statement.message).toMatch(/^Not saved: the stored project "Stored invented" \(project:[^)]+\), last saved .+ was kept\. Save handoff refused: no basis state and no package were saved\.$/);
     expect(expectShown(bandMessage()).textContent).toBe(handoffAfterKept(keptStored("Stored invented", ""), "").line);
-    expect(bandDetails()).toHaveTextContent(plain(statement.message));
+    expect(bandDetails()).toHaveTextContent(plain(unwrapped(statement.message).text)); // without our wrapper (commit 12)
   }, 30_000);
 });
 

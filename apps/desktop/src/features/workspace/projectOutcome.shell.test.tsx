@@ -37,7 +37,7 @@ import type { LocalProjectEnvelope, PreviewModel } from "../../types";
 import { FIXTURE_ID, OTHER, guardHarness } from "../../test-support/guardHarness";
 import { modelledVisibility } from "../../test-support/modelledVisibility";
 import { deferred, storedEnvelope, verifiedSaveReply } from "../../test-support/workLossHost";
-import { BACKUP_LINE, PROGRESS_WORDS, copyUnconfirmed, RAIL_WITHHELD_CAPTION, RAIL_WITHHELD_TITLE, afterDone, blankUnconfirmed, checkSentence, writerUnconfirmed, ownRefusal, plain, projectUnconfirmed, saveFailed, withheldRun } from "./outcomeWords";
+import { BACKUP_LINE, PROGRESS_WORDS, copyUnconfirmed, RAIL_WITHHELD_CAPTION, RAIL_WITHHELD_TITLE, afterDone, blankUnconfirmed, checkSentence, unwrapped, writerUnconfirmed, ownRefusal, plain, projectUnconfirmed, saveFailed, withheldRun } from "./outcomeWords";
 import * as hashService from "../../services/hashService";
 import { describeStoredResultWithheld, storedResultWithheldSizes } from "../../services/previewService";
 
@@ -80,7 +80,8 @@ function expectStatement(own: string | RegExp, words?: ReturnType<typeof ownRefu
   if (typeof own === "string") expect(statement.message).toBe(own); else expect(statement.message).toMatch(own);
   expect(expectShown(bandMessage()).textContent).toBe(statement.said.line);
   // Behind Details (closed, so not shown until opened), in the band's statement.
-  expect(bandDetails()).toHaveTextContent(plain(statement.message));
+  // (Without the desktop's wrapper in front of it, Agent 0's commit 12; the message keeps it.)
+  expect(bandDetails()).toHaveTextContent(plain(unwrapped(statement.message).text));
   if (words) expect(statement.said).toEqual(words);
 }
 /** The withheld run's notice (N3, Agent 0), its service's sentence behind Details. */
@@ -552,7 +553,7 @@ describe("what fails after an open is done is a notice, and the open stays done"
   }, 30_000);
 
   // Agent 0, decisions 10: a failed open names the command the person chose: "Opening the autosave failed: …" for an
-  // autosave, "Import MBF failed: …" for an import (commit 10), behind Details.
+  // autosave, "Import MBF failed: …" for an import (commit 10), in the project line's message.
   it.each([
     ["open_autosave", /^Opening the autosave failed: Error: invented read failure$/],
     ["import_mbf", /^Import MBF failed: Error: invented read failure$/],
@@ -561,8 +562,10 @@ describe("what fails after an open is done is a notice, and the open stays done"
     await g.render();
     const source = { action: "Opening an invented document", read: async () => { throw new Error("invented read failure"); }, opened: () => "", operation, fileName: "invented.mbf" };
     await act(async () => { await h.session.project.handleOpenModelDocument(source as never); });
+    // The message (the Project page, the smoke) keeps its wrapper; behind Details the sentence is shown without it
+    // (Agent 0, commit 12).
     expect(h.session.project.projectStatus.message).toMatch(said);
-    expect(h.session.project.projectStatus.statement!.said.details[0]).toMatch(said);
+    expect(h.session.project.projectStatus.statement!.said.details).toEqual(["invented read failure"]);
   }, 30_000);
 
   // Commit 10 (the second reader's blocking 6, its own sequence: review-astra/probe-after.txt; Agent 0: "A notice that says

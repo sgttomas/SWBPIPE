@@ -32,7 +32,7 @@ const snapshot = () => ({
 
 type Fault = { name: string; arm: () => void; says: RegExp; adopted?: boolean };
 // C (round four): a copy whose reply does not verify is named by the id it asked for, whole.
-const COPY_UNVERIFIED = new RegExp(`^A copy was sent to be saved as a new local project, "Invented run-sheet authoring basis" \\(${FIXTURE_ID}:copy-[0-9a-z]+\\), but its reply could not be verified, so this session did not switch to it\\. The store may hold this copy; the working model was kept\\. To check, look in File > Open Local Project… for a "Invented run-sheet authoring basis" saved at about \\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}\\.$`);
+const COPY_UNVERIFIED = new RegExp(`^A copy was sent to be saved as a new local project, "Invented run-sheet authoring basis" \\(${FIXTURE_ID}:copy-[0-9a-z]+\\), but its reply could not be verified, so this session did not switch to it\\. The store may hold this copy; the working model was kept\\. To check, look in File > Open Local Project… for "Invented run-sheet authoring basis" saved at about \\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}\\.$`);
 const FAULTS: Fault[] = [
   { name: "the copy's model hash is null", arm: () => { vi.spyOn(hashService, "computeModelHash").mockImplementationOnce(async () => null); },
     says: /the copy's model hash could not be computed, so nothing was written and nothing in this session changed/ },
