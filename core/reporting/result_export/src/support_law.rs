@@ -904,8 +904,15 @@ pub fn belongs(s: &Support<'_>, row: &Row<'_>) -> bool {
         RowKind::Relative => at_dof && s.ground != Read::Absent,
         RowKind::NormalInput => matches!(s.kind, Kind::Friction { normal: Normal::Entered(_), .. }),
         RowKind::NormalDerived => matches!(s.kind, Kind::Friction { normal: Normal::Bearing(_) | Normal::Linear { .. }, .. }),
+        // A support whose force the route withholds publishes no signed action row on
+        // any axis: none at its own DOF, none where its record restrains, no zero
+        // elsewhere (DEL-04-04, the withholding term; LIM-048: "none of its reaction or
+        // action rows"). What it does publish, and what belongs, is its state, its
+        // displacement and, where its ground moves, its relative displacement, and a
+        // friction support's normal row; its final reaction row is out of place above.
+        RowKind::Component if s.withheld => false,
         RowKind::Component => match row.dof {
-            Some(axis) if axis == s.dof => !s.withheld,
+            Some(axis) if axis == s.dof => true,
             Some(axis) if s.restrains.contains(&axis) => true,
             Some(_) => row.value == 0.0,
             None => false,

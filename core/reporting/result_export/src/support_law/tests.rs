@@ -1083,7 +1083,15 @@ fn round_two_a_row_where_it_does_not_belong_is_a_finding() {
     let withheld = support("w", GAP_UP, State::Inactive, 0.0, None);
     assert_eq!(with_rows(withheld.clone(), vec![row("w", RowKind::Reaction, uy, 0.0)]), [Law::RowOutOfPlace]);
     assert_eq!(with_rows(withheld.clone(), vec![row("w", RowKind::Component, uy, 0.0)]), [Law::RowOutOfPlace]);
-    assert_eq!(with_rows(withheld, vec![row("w", RowKind::State, uy, 0.0)]), Vec::<Law>::new());
+    assert_eq!(with_rows(withheld.clone(), vec![row("w", RowKind::State, uy, 0.0)]), Vec::<Law>::new());
+    // J3 (third round): a withheld support publishes no signed action row on any axis,
+    // not where its record restrains, and no zero elsewhere; its state and its
+    // displacement belong.
+    let withheld_restraining = Support { restrains: vec![Dof::Uz], ..withheld.clone() };
+    assert_eq!(with_rows(withheld_restraining.clone(), vec![row("w", RowKind::Component, Some(Dof::Uz), 99_999.0)]), [Law::RowOutOfPlace]);
+    assert_eq!(with_rows(withheld_restraining.clone(), vec![row("w", RowKind::Component, Some(Dof::Uz), 0.0)]), [Law::RowOutOfPlace]);
+    assert_eq!(with_rows(withheld_restraining.clone(), vec![row("w", RowKind::Component, Some(Dof::Ux), 0.0)]), [Law::RowOutOfPlace]);
+    assert_eq!(with_rows(withheld_restraining, vec![row("w", RowKind::State, uy, 0.0), row("w", RowKind::Displacement, uy, 0.0)]), Vec::<Law>::new());
     // A row naming no nonlinear support of the case: named, with no node.
     let c = Case { rows: vec![row("nobody", RowKind::State, uy, 0.0)], ..case(vec![]) };
     let findings = check(&c);

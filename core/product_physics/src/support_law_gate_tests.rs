@@ -1014,6 +1014,54 @@ mod table {
         }
     }
 
+    /// J3 (third round): a support whose force the pressure-free route withholds
+    /// publishes its state and displacement rows and none of its reaction or action
+    /// rows, on any axis (DEL-04-04, the withholding term; LIM-048;
+    /// `preview_physics::support_rows_of` gives it no signed action row and the
+    /// renderer removes its final reaction). The arrangement of
+    /// `a_withheld_nonlinear_support_is_judged_by_its_state_against_the_total`: its
+    /// published rows are admitted; a reaction row, or a component on its own DOF, on
+    /// the axis its record restrains (99,999 N, the reader's case) or a zero on
+    /// another axis, written in, is refused as a row out of place.
+    #[test]
+    fn round_three_a_withheld_support_publishes_no_reaction_or_action_row() {
+        let rest = json!({"id": "support:rest", "node": "node:1", "family": "nonlinear", "restraints": ["UZ"], "provenance": PROV,
+            "nonlinear": {"behavior": "one_way", "dof": "UY", "initial_state": "active", "active_when": "positive_reaction"}});
+        let spring = json!({"id": "support:spring", "node": "node:1", "family": "spring", "restraints": ["UZ"], "stiffness": {"dof": "UZ", "value": q(1000.0, "N/m")}, "provenance": PROV});
+        let doc = document(Route::PressureFree, vec![rest, spring], &[("y", -5000.0), ("z", 300.0)]);
+        // A row of `kind` for the rest, formed from one of the anchor's (component) or
+        // the rest's own state row (reaction), its value and component set.
+        fn add(rows: &mut Vec<ResultItem>, kind: &str, component: Option<&str>, value: f64) {
+            let mut row = match component {
+                Some(c) => rows.iter().find(|r| r.kind == "support_reaction_component_v2" && r.entity_ref == "support:root" && r.metadata.as_ref().is_some_and(|m| m.component == c)).expect("the anchor's component").clone(),
+                None => rows.iter().find(|r| r.kind == STATE && r.entity_ref == "support:rest").expect("the rest's state row").clone(),
+            };
+            row.kind = kind.to_string();
+            row.entity_ref = "support:rest".to_string();
+            row.id = format!("{}:injected", row.id);
+            row.value = value;
+            rows.push(row);
+        }
+        for mode in MODES {
+            let (envelope, calls) = solve_recorded(&doc, mode, None);
+            assert_published(&envelope, &format!("{mode:?}"));
+            assert!(calls[0].laws.is_empty(), "{mode:?}: {:?}", calls[0].laws);
+            let published: Vec<&str> = envelope["results"].as_array().unwrap().iter().filter(|r| r["entity_ref"] == "support:rest").map(|r| r["kind"].as_str().unwrap()).collect();
+            assert!(published.contains(&STATE) && published.contains(&DISPLACEMENT), "{mode:?}: {published:?}");
+            assert!(!published.iter().any(|k| *k == REACTION || k.starts_with("support_reaction_")), "{mode:?}: {published:?}");
+            for (what, kind, component, value) in [
+                ("a reaction row", REACTION, None, 5000.0),
+                ("a component on its own DOF", "support_reaction_component_v2", Some("Fy"), 5000.0),
+                ("a component on the axis its record restrains", "support_reaction_component_v2", Some("Fz"), 99_999.0),
+                ("a zero component on another axis", "support_reaction_component_v2", Some("Fx"), 0.0),
+            ] {
+                let laws = solve_altering(&doc, mode, "case:c", false, move |rows, _| add(rows, kind, component, value))[0].laws.clone();
+                eprintln!("J3 {what} [{mode:?}]: {laws:?}");
+                assert_eq!(laws, [Law::RowOutOfPlace], "{what} [{mode:?}]");
+            }
+        }
+    }
+
     /// The second arrangement of the four solves counted (the 646 reviewer's group
     /// with a second stop, re-entered here): a sliding shoe on UY whose normal is a
     /// lift-off's on UZ, that lift-off the only holder beside a released rest, and two
