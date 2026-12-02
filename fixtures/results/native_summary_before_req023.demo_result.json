@@ -1,4 +1,7 @@
 {
+ "document_kind": "swbpipe.desktop.native_summary_before_req023_demo",
+ "note": "The demo result as it stood when native_summary_before_req023.json was captured (main 4c6b3fff4e), before the spring preload law re-solved the committed demo (DEL-04-11 REQ-014): `git show 4c6b3fff4e:fixtures/product_preview/invented_demo_result_preview_physics_1_sparse.json` (blob a8bf4a83b590), embedded unchanged, byte for byte, as `document`, from the byte after `\"document\": ` to the byte before the closing brace. Read by apps/desktop/src-tauri/src/result_summary_tests.rs without_model_flag. Kept as this wrapper so that it is no committed result document of its own (numericalReadingCorpus.test.ts).",
+ "document": {
   "contract_evidence": {
     "combination_certificate": {
       "combinations": [
@@ -15992,4 +15995,5 @@
     "software_makes_approval_claim": false
   },
   "accepted_model_state_mutated": false
+}
 }

@@ -1429,13 +1429,34 @@ mod without_model_flag {
     const MIXED: &str = "fixtures/results/health_one_rule_mixed-sparse_interactive.raw.json";
     const MIXED_REQUEST: &str = "fixtures/results/health_one_rule_mixed.request.json";
     const BEFORE: &str = "fixtures/results/native_summary_before_req023.json";
-    /// The demo result as it stood when BEFORE was captured (`git show 4c6b3fff4e:` of the committed demo).
+    /// The demo result as it stood when BEFORE was captured: a wrapper whose `document` is the raw text of
+    /// `git show 4c6b3fff4e:fixtures/product_preview/invented_demo_result_preview_physics_1_sparse.json`
+    /// (blob a8bf4a83b590), spliced in byte for byte, so that the copy is no committed result document of its
+    /// own (`numericalReadingCorpus.test.ts` walks fixtures/ for them).
     const BEFORE_DEMO: &str = "fixtures/results/native_summary_before_req023.demo_result.json";
+    /// SHA-256 of the raw bytes of blob a8bf4a83b590 (commit 4c6b3fff4e's demo sparse result), the embedded
+    /// document's bytes from the one after `"document": ` to the one before the wrapper's closing `}\n`.
+    const BEFORE_DEMO_SHA256: &str = "dd1b91626e86627aac1f5419273519cbede1e87ef355bf5c1e130f78365e9627";
+
+    /// The stored demo, read from the embedded document's own bytes, which must be main's blob: an edit of the
+    /// wrapper that touches them fails here, by name.
+    fn before_demo() -> Value {
+        let text = read_text(BEFORE_DEMO);
+        let key = "\"document\": ";
+        let start = text.find(key).expect("the wrapper's document") + key.len();
+        assert!(text.ends_with("}\n"), "{BEFORE_DEMO}: the wrapper ends with its closing brace and a newline");
+        let embedded = &text[start..text.len() - 2];
+        assert_eq!(format!("{:x}", Sha256::digest(embedded.as_bytes())), BEFORE_DEMO_SHA256, "{BEFORE_DEMO}: the embedded document is not blob a8bf4a83b590 of 4c6b3fff4e");
+        let wrapper: Value = serde_json::from_str(&text).unwrap();
+        let demo: Value = serde_json::from_str(embedded).unwrap();
+        assert_eq!(wrapper["document"], demo, "{BEFORE_DEMO}: the wrapper's document is its embedded bytes");
+        demo
+    }
     const READING_OWN: [&str; 2] = ["REQUESTED_NUMERICAL_BASIS_UNAVAILABLE", "NUMERICAL_CASE_COVERAGE_INCOMPLETE"];
 
     /// (name, source text, model text): the demo, its three given alterations, and the mixed result.
     fn documents() -> Vec<(&'static str, String, String)> {
-        let demo: Value = serde_json::from_str(&read_text(BEFORE_DEMO)).unwrap();
+        let demo = before_demo();
         let model = read_text(DEMO_MODEL);
         let mut c1 = demo.clone();
         c1["numerical_quality"]["status"] = json!("sensitive");
