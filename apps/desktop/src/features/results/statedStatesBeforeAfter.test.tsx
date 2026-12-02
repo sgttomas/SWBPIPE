@@ -54,11 +54,12 @@ const AFTER_PRELOAD = resolve(ROOT, "fixtures/results/stated_states_after_preloa
 type Binding = { id: string; sha256: string };
 type Entry = { result: string; model: { path: string; pointer: string } | null; set?: Record<string, unknown>; recorded_binding?: Binding };
 const CORPUS = JSON.parse(readFileSync(resolve(ROOT, "fixtures/results/numerical_reading_corpus.json"), "utf8")) as { documents: Entry[] };
-/** The documents this capture no longer reads at their captured bytes (one list, read also by the native twin),
- * with its criterion: "its bytes are moved by the preload law (re-solved with a hanger's cold load applied); the
- * capture's reading of it is of the bytes at 4c6b3fff4e" (DEL-04-11 REQ-014, Agent 0). Each must be a corpus
- * document, and is read against the capture after the law; every other document is read against the capture at
- * main, so each document is read against exactly one of the two. */
+/** The documents whose captured reading the preload law changed (one list, read also by the native twin), with its
+ * criterion, recorded in the list itself: "The preload law changed this document's captured reading when its model
+ * was re-solved with an applied cold load; the capture's reading of it is of the bytes at 4c6b3fff4e." The list is
+ * the exception to DEL-07-05 VER-007's baseline comparison that the preload law (DEL-04-11 REQ-014) made, decided by
+ * Agent 0. Each must be a corpus document, and is read against the capture after the law; every other document is
+ * read against the capture at main, so each document is read against exactly one of the two. */
 const MOVED = JSON.parse(readFileSync(resolve(ROOT, "fixtures/results/preload_law_moved_documents.json"), "utf8")) as { criterion: string; documents: string[] };
 
 function pointer(value: unknown, path: string): unknown {

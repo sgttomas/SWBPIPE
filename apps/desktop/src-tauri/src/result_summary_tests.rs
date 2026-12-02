@@ -1797,9 +1797,11 @@ mod without_model_flag {
         let write = std::env::var_os("NATIVE_SUMMARY_CORPUS_BEFORE_WRITE").is_some();
         let write_after = std::env::var_os("NATIVE_SUMMARY_CORPUS_AFTER_PRELOAD_WRITE").is_some();
         let corpus: Value = serde_json::from_str(&read_text(CORPUS)).unwrap();
-        // The documents this capture no longer reads at their captured bytes, with its criterion: "its bytes
-        // are moved by the preload law (re-solved with a hanger's cold load applied); the capture's reading
-        // of it is of the bytes at 4c6b3fff4e" (DEL-04-11 REQ-014, Agent 0).
+        // The documents whose captured reading the preload law changed (one list, read also by the webview's
+        // twin), with its criterion, recorded in the list itself: "The preload law changed this document's
+        // captured reading when its model was re-solved with an applied cold load; the capture's reading of it
+        // is of the bytes at 4c6b3fff4e." The list is the exception to DEL-07-05 VER-007's baseline comparison
+        // that the preload law (DEL-04-11 REQ-014) made, decided by Agent 0.
         let moved: Value = serde_json::from_str(&read_text(PRELOAD_MOVED)).unwrap();
         let moved: Vec<String> = moved["documents"].as_array().unwrap().iter().map(|d| d.as_str().unwrap().to_string()).collect();
         let mut now = Vec::new();
