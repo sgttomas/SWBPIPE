@@ -7261,7 +7261,11 @@ export function useWorkspaceSession() {
   };
   /** DEL-07-11 REQ-011: the band's notice while it is still true (`standingNotice`): a notice about a write whatever
    * session followed; one about a fact of its session only in it; the withheld run's only while the run is withheld. */
-  const projectNotice = standingNotice(projectStatus, projectSessionGeneration, storedRunNotOpened);
+  // DEL-07-11 REQ-011 (Agent 0, the wording piece's first defect): the withheld run's notice is said on the Results item's
+  // own condition: while the run is withheld AND the session holds no result of its own (a completed solve's, or a
+  // reopened run's). Once a result is held, a save in place is no longer refused, so the notice would say what is false.
+  const withheldRunStands = storedRunNotOpened && result === null && historicalRun === null;
+  const projectNotice = standingNotice(projectStatus, projectSessionGeneration, withheldRunStands);
 
   // D5 slice 2: the autosave timer, its settings and status line, and the
   // recovery offer, whose Open runs the guard and adopts the record as Open

@@ -85,4 +85,28 @@ describe("the withheld run's caption follows the run on screen (DEL-07-11 REQ-01
     expect(caption()).toBeNull();
     expect(notice()).toBeNull();
   }, 60000);
+
+  // The wording piece's first defect (Agent 0): the notice said "saving the project in place is refused until a new solve
+  // replaces the run" after a solve had completed, when a save in place was no longer refused. It now ends on the
+  // caption's own condition, and is said again, as the caption is, once an edit drops the session's result.
+  it("the withheld run's notice goes when a solve completes, and is said again once an edit drops the result", async () => {
+    const h = await storedRunGuardSession(invokeMock, {
+      view: (session) => (
+        <WorkspaceSessionProvider session={session}>
+          <ProjectOutcomeBand promptOpen={false} />
+          <StageRail issueCount={0} />
+        </WorkspaceSessionProvider>
+      )
+    });
+    await h.open(REFUSED_OPEN.stored_run);
+    expect(notice()).not.toBeNull();
+    await act(async () => { await h.state().results.handleRun(); });
+    await waitFor(() => expect(h.state().results.solveJob.state).toBe("completed"));
+    expect(h.state().results.result).not.toBeNull();
+    expect(h.state().project.storedRunNotOpened).toBe(true);
+    expect(notice()).toBeNull();
+    await h.edit();
+    await waitFor(() => expect(h.state().results.result).toBeNull());
+    expect(notice()).not.toBeNull();
+  }, 60000);
 });
