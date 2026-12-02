@@ -1508,6 +1508,15 @@
   },
   {
    "paths": [
+    "core/product_physics/tests/spring_preload_references.rs"
+   ],
+   "reference": "validation/references/hanger_sizing/preload.json",
+   "expectations": "reference_file",
+   "cases_named": "none",
+   "detail": "hanger_sizing/preload.json frozen references (generate_preload.py); its pressurised documents are the two test-condition cases PA-HT and PA-HT-NONE, solved on EX in both modes at the reference's 6 MPa test pressure; unnamed by design: the run's axial end N5 is free, so the pressure moves none of the UZ displacements, +Z support forces or applied forces it compares (the module's comment)"
+  },
+  {
+   "paths": [
     "core/model_operations/operation_applier/tests/exact_authoring.rs"
    ],
    "expectations": "closed_form",
@@ -1870,6 +1879,7 @@
     "core/product_physics/src/source_recovery/j7_rf_census.rs",
     "core/product_physics/tests/active_set_iteration_cap.rs",
     "core/product_physics/tests/common/b1_sq_inputs.rs",
+    "core/product_physics/tests/common/spring_preload_model.rs",
     "core/product_physics/tests/common/w15c_bench.rs",
     "core/product_physics/tests/connector_pp_paths.rs",
     "core/product_physics/tests/elastic_extrema_runtime.rs",
