@@ -265,7 +265,7 @@ describe("the band (DEL-07-11 REQ-011)", () => {
       await waitFor(() => expect(band()).not.toBeNull());
       await act(async () => { vi.advanceTimersByTime(10 * 60_000); });
       expectShown(band());
-      // The next Save Local Project, held at the store: it has published nothing yet, and the band is closed by its start.
+      // The next Save Local Project, held at the store: the band is gone from its start, which says it is in progress.
       const gate = deferred<void>();
       g.overlayHost(async (command, _args, next) => {
         if (command !== "save_local_project") return next();
@@ -274,7 +274,8 @@ describe("the band (DEL-07-11 REQ-011)", () => {
       });
       g.menu("file.save-local");
       await waitFor(() => expect(band()).toBeNull());
-      expect(expectShown(status())).toHaveTextContent(/^Not saved$/);
+      expect(expectShown(progressStatus())).toHaveTextContent(`Saving ${h.session.model.model!.project.name}…`);
+      expect(status()).toBeNull();
       // Its own outcome opens the band again.
       await act(async () => { gate.resolve(); await gate.promise; });
       await waitFor(() => expect(band()).not.toBeNull());
