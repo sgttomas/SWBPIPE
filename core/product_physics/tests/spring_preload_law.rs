@@ -239,7 +239,7 @@ fn an_installed_load_that_differs_from_the_cold_load_warns_and_nothing_else_does
             assert_eq!(named.len(), 1, "{what}");
             assert_eq!(named[0]["severity"], "warning", "{what}");
             assert_eq!(named[0]["affected_refs"], json!(["SH-3", "hanger.installed_load", "hanger.cold_load"]), "{what}");
-            assert_eq!(named[0]["message"], "variable spring hanger SH-3: its installed load (6500 N) differs from its cold load (6000 N); the solve applies the cold load, and the installed load is review data only", "{what}");
+            assert_eq!(named[0]["message"], "variable spring hanger SH-3: its installed load (6500 N) differs from its cold load (6000 N); the installed load is review data only", "{what}");
             assert!(diagnostics(&envelope, RETIRED).is_empty(), "{what}");
             assert_close(applied(&envelope, "SH-3"), 6000.0, &what);
             assert_close(fz(&envelope, "SH-3"), expected["published_support_force_n"]["SH-3"].as_f64().unwrap(), &what);

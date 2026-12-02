@@ -339,7 +339,7 @@ pub(crate) fn append_model_diagnostics(model: &PreviewModel, diagnostics: &mut V
                 &format!("diagnostic:spring-hanger:{}:installed-differs-from-cold", stable_suffix(&support.id)),
                 INSTALLED_DIFFERS,
                 "warning",
-                format!("variable spring hanger {}: its installed load ({} {}) differs from its cold load ({} {}); the solve applies the cold load, and the installed load is review data only", support.id, installed.value, installed.unit, cold.value, cold.unit),
+                format!("variable spring hanger {}: its installed load ({} {}) differs from its cold load ({} {}); the installed load is review data only", support.id, installed.value, installed.unit, cold.value, cold.unit),
                 vec![support.id.clone(), "hanger.installed_load".to_string(), "hanger.cold_load".to_string()],
             ));
         }

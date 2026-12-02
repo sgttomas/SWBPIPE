@@ -11,7 +11,7 @@ use serde_json::{json, Value};
 
 const RETIRED: &str = "SPRING_HANGER_LOAD_NOT_APPLIED_AS_PRELOAD";
 const CODE: &str = "SPRING_HANGER_INSTALLED_LOAD_DIFFERS_FROM_COLD_LOAD";
-const MESSAGE: &str = "variable spring hanger support:SH: its installed load (460 N) differs from its cold load (430 N); the solve applies the cold load, and the installed load is review data only";
+const MESSAGE: &str = "variable spring hanger support:SH: its installed load (460 N) differs from its cold load (430 N); the installed load is review data only";
 const HANGER: &str = "support:SH";
 const PROV: &str = "invented_830_hanger_preload_input_no_library_data";
 const EXACT: &str = include_str!("fixtures/shared_terminal_junction.request.json");

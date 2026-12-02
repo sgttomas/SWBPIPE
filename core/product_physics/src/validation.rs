@@ -1065,7 +1065,7 @@ fn validate_variable_spring_hanger(
             "hanger.installed_load,hanger.cold_load,hanger.hot_load",
             "SPRING_HANGER_LOAD_MISSING",
             "blocking",
-            "variable spring hanger requires finite positive installed, cold, and hot loads; the solve applies the cold load, and the installed and hot loads are review data; no preload or operating-load default is supplied",
+            "variable spring hanger requires finite positive installed, cold, and hot loads; the installed and hot loads are review data; no preload or operating-load default is supplied",
         ));
     }
     if !positive_optional_quantity(&hanger.travel_range)
@@ -1096,11 +1096,12 @@ fn validate_variable_spring_hanger(
             "hanger",
             "SPRING_HANGER_USER_DATA_REVIEWED",
             "info",
-            "variable spring hanger carries explicit user-entered stiffness, installed/cold/hot load metadata, travel metadata, and source reference under DEC-049; no catalog/default values are supplied",
+            "variable spring hanger carries explicit user-entered stiffness, installed, cold and hot loads, travel and a source reference under DEC-049; the installed and hot loads and the travel are review data; no catalog/default values are supplied",
         ));
-        // DEL-04-11 REQ-014: the cold load is applied by the solve
-        // (`spring_preload`); an installed load that differs from it warns
-        // there, on normalized values, and the hot load is review data.
+        // DEL-04-11 REQ-014: whether the cold load is applied differs by case,
+        // so this once-per-support message does not say; each case's applied-load
+        // row or not-applied warning does (`spring_preload`). An installed load
+        // that differs from it warns there, on normalized values.
     }
 }
 
