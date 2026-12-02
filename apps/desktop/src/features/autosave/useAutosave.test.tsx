@@ -318,8 +318,10 @@ describe("the autosave timer", () => {
     await advance(5 * MINUTE);
     expect(status()).toHaveTextContent(AUTOSAVE_CANNOT_WRITE);
     expect(status()).not.toHaveTextContent("INGRESS-RAW-BODY-REQUIRED");
-    expect(status()).toHaveAttribute("title", "INVALID_REQUEST: INGRESS-RAW-BODY-REQUIRED: send write_project_autosave's arguments as raw UTF-8 JSON bytes.");
-    expect(status()).toHaveAttribute("aria-description", "INVALID_REQUEST: INGRESS-RAW-BODY-REQUIRED: send write_project_autosave's arguments as raw UTF-8 JSON bytes.");
+    // The line gives way in the toolbar (Agent 0's item (d)): its title holds the line whole, then the native sentence.
+    // Word for word, as Details carry the service's sentence (PR 687's R1): the command's name keeps its backticks.
+    expect(status()).toHaveAttribute("title", `${AUTOSAVE_CANNOT_WRITE} INVALID_REQUEST: INGRESS-RAW-BODY-REQUIRED: send \`write_project_autosave\`'s arguments as raw UTF-8 JSON bytes.`);
+    expect(status()).toHaveAttribute("aria-description", "INVALID_REQUEST: INGRESS-RAW-BODY-REQUIRED: send `write_project_autosave`'s arguments as raw UTF-8 JSON bytes.");
     expect(windowCannotWrite()?.command).toBe("write_project_autosave");
     expect(told).toEqual([{ first: true, background: true }]);
     // Its retry: the same short form, still a background refusal.

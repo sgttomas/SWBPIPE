@@ -16,7 +16,9 @@ export function AutosaveStatus({ autosave, standingSave }: { autosave: Pick<Auto
         <p className="shell-autosave-status shell-autosave-off-status" data-testid="autosave-off-status" role="status" title={autosave.offNotice}>{autosave.offNotice}</p>
       ) : null}
       {autosave.statusLine ? (
-        <p className="shell-autosave-status" data-testid="autosave-status" role="status" title={autosave.statusTitle ?? autosave.statusLine}
+        <p className="shell-autosave-status" data-testid="autosave-status" role="status"
+          // The line gives way in the toolbar: its title holds the line whole, then the longer sentence of a short form.
+          title={autosave.statusTitle && autosave.statusTitle !== autosave.statusLine ? `${autosave.statusLine} ${autosave.statusTitle}` : autosave.statusLine}
           aria-description={autosave.statusTitle && autosave.statusTitle !== autosave.statusLine ? autosave.statusTitle : undefined}>{autosave.statusLine}</p>
       ) : null}
       {backupLine ? (

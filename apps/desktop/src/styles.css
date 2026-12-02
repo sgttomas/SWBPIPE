@@ -4284,6 +4284,10 @@ body { min-width: 760px; min-height: 540px; }
 .app-shell .shell-toolbar-identity > .shell-project-name { flex-shrink: 1; min-width: 4em; }
 .app-shell .shell-toolbar-identity > .shell-autosave-status { flex-shrink: 1; min-width: 2em; }
 .app-shell .shell-project-status { flex: 0 1 auto; min-width: 2em; max-width: 260px; color: var(--ui-text); }
+/* DEL-07-11 REQ-011 (Agent 0's item (d)): the status beside the name is a short word and is never cut; the name and the
+   autosave line give way to it (the launch at 1280 drew "Save not c…" in 84 px of 106, and "Saved" in 28 of 32). A
+   command's own sentence shown while it runs keeps the 260 px bound and its title. */
+.app-shell .shell-toolbar-identity > .shell-project-status { flex-shrink: 0; }
 /* DEL-07-11 REQ-011: an outcome not done or not confirmed reads in the error ink beside the project's name. */
 .app-shell .shell-project-outcome[data-outcome="not-done"], .app-shell .shell-project-outcome[data-outcome="unconfirmed"] { color: var(--ui-error-text); font-weight: var(--type-weight-semibold); }
 /* The band under the toolbar: across the window, in the page's flow (it pushes the page down and never covers the

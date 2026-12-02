@@ -56,7 +56,7 @@ import {
   type AutosaveDiagnostic,
   type AutosaveSettings
 } from "./autosaveService";
-import { AUTOSAVE_CANNOT_WRITE, BACKUP_LINE, backupNotice, failureCode, isRawBodyRefusal, plain, type Said } from "../workspace/outcomeWords";
+import { AUTOSAVE_CANNOT_WRITE, BACKUP_LINE, backupNotice, failureCode, isRawBodyRefusal, type Said } from "../workspace/outcomeWords";
 import { plainFailureText } from "../../services/nativeReopen";
 
 /** Item (a): the notice shown while autosave is off. */
@@ -338,9 +338,10 @@ export function useAutosave(deps: AutosaveDeps) {
         }
       } catch (error) {
         // DEL-07-07 (Agent 0's words): after the window's IPC fell back, the short form; the band's notice carries the rest,
-        // and the native sentence stays in the line's title.
+        // and the native sentence stays in the line's title, word for word (PR 687's R1: nothing rewrites the service's
+        // text), as Details carry it.
         const failure = nativeFailureText(error);
-        if (sameSession(state.generation)) setStatus(isRawBodyRefusal(failure) ? { line: AUTOSAVE_CANNOT_WRITE, title: plain(failure) } : { line: `Autosave not written: ${failure}`, title: null });
+        if (sameSession(state.generation)) setStatus(isRawBodyRefusal(failure) ? { line: AUTOSAVE_CANNOT_WRITE, title: plainFailureText(error) ?? failure } : { line: `Autosave not written: ${failure}`, title: null });
       }
     })();
     inFlight.current = run;
