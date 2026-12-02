@@ -713,3 +713,45 @@ test("a line that never leaves assembling is ended by the unchanged timeout, and
   assert.match(timed[0], TIMED("milestone", "panel first seen as the empty line"));
   assert.match(timed[1], TIMED("milestone", "the wait for the link gave up, the line stating assembling"));
 });
+
+// Each wait counts its polls and its largest wall-clock gap between two. On 1 December a hidden
+// app starved by a loaded host left the export's 30 s wait unpolled for over a minute; a gap far
+// above the 100 ms sleep says the page was not run. The give-up prints them and its error is unchanged.
+test("a wait that gives up prints its polls, its largest gap, the page's visibility and the state stated; its error is unchanged", async () => {
+  // A clock that jumps 70 s between the first poll and the second, as a starved page's does.
+  const readings = [0, 0, 0, 70000, 70000];
+  const clock = { now: () => readings.shift() ?? 70000 };
+  const { hooks, logs } = load({ clock });
+  await assert.rejects(hooks.waitFor("result export packet", () => null, 30000, () => "assembling"), { message: "timed out after 30000 ms waiting for result export packet" });
+  assert.deepEqual(logs, ["wait gave up: result export packet: after 30000 ms; 2 polls, largest gap between two 70000 ms; visibility unknown; stated: assembling"]);
+});
+
+test("a wait that gives up with nothing stated prints its polls and visibility alone; a wait that succeeds prints nothing", async () => {
+  const { hooks, logs } = load();
+  await assert.rejects(hooks.waitFor("never", () => null, 150), { message: "timed out after 150 ms waiting for never" });
+  assert.equal(logs.length, 1);
+  assert.match(logs[0], /^wait gave up: never: after 150 ms; \d+ polls, largest gap between two \d+ ms; visibility unknown$/);
+  assert.equal(await hooks.waitFor("x", () => "seen", 5000), "seen");
+  assert.equal(logs.length, 1);
+});
+
+const POLLS = (label, linkWait) => new RegExp(`^${label} export polls: the panel's wait \\d+ polls, largest gap between two \\d+ ms; the link's wait ${linkWait}; visibility unknown$`);
+test("the export step prints its waits' polls and largest gaps whatever their end: the link at once, the link after assembling, a stated end, a give-up", async () => {
+  const atOnce = exportWindow();
+  await atOnce.hooks.exportResult("demo");
+  assert.deepEqual(atOnce.logs.filter((line) => line.startsWith("demo export polls: ")).map((line) => POLLS("demo", "not needed").test(line)), [true]);
+  const later = exportWindow({ line: { state: "assembling" }, linkAt: 300 });
+  await later.hooks.exportResult("demo");
+  const laterPolls = later.logs.filter((line) => line.startsWith("demo export polls: "));
+  assert.equal(laterPolls.length, 1);
+  assert.match(laterPolls[0], POLLS("demo", "\\d+ polls, largest gap between two \\d+ ms"));
+  assert.ok(Number(/the link's wait (\d+) polls/.exec(laterPolls[0])[1]) >= 2);
+  const held = exportWindow({ line: { state: "held", held: "not_eligible" }, linkAt: -1 });
+  await held.hooks.exportResult("milestone");
+  assert.deepEqual(held.logs.filter((line) => line.startsWith("milestone export polls: ")).map((line) => POLLS("milestone", "1 polls, largest gap between two 0 ms").test(line)), [true]);
+  let now = 0;
+  const gaveUp = exportWindow({ line: { state: "assembling" }, linkAt: -1, clock: { now: () => (now += 5000) } });
+  await gaveUp.hooks.exportResult("demo");
+  assert.ok(gaveUp.logs.some((line) => /^wait gave up: result export packet: after 30000 ms; \d+ polls, largest gap between two \d+ ms; visibility unknown; stated: assembling$/.test(line)), gaveUp.logs.join("\n"));
+  assert.deepEqual(gaveUp.logs.filter((line) => line.startsWith("demo export polls: ")).map((line) => POLLS("demo", "\\d+ polls, largest gap between two \\d+ ms").test(line)), [true]);
+});

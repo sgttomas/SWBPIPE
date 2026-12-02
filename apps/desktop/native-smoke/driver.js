@@ -18,12 +18,35 @@
 
   // A probe that throws ends the wait at once with its own error: a failure the
   // window names is reported as itself, not as a timeout.
-  async function waitFor(label, probe, timeoutMs = 120000) {
+  //
+  // Each wait counts its polls and the largest wall-clock gap between two of them (`lastWait`,
+  // for a step that prints its waits). The page sleeps 100 ms between polls, so a gap far above
+  // that is time the page was not run at all: on 1 December a hidden app starved by a loaded
+  // host left the export's 30 s wait unpolled for over a minute, and it gave up at 95 s with
+  // nothing to show why. The budget stays wall-clock: a starved page is reported, not hidden.
+  // A wait that gives up prints its polls, its largest gap, the page's visibility and, when the
+  // caller says how to read it (`stated`), the state of what it waited on; its error is unchanged.
+  let lastWait = { label: null, polls: 0, largest_gap_ms: 0 };
+  const pollsText = (wait) => `${wait.polls} polls, largest gap between two ${wait.largest_gap_ms} ms`;
+  const visibility = () => document.visibilityState ?? "unknown";
+  async function waitFor(label, probe, timeoutMs = 120000, stated = null) {
     const started = Date.now();
+    const wait = { label, polls: 0, largest_gap_ms: 0 };
+    lastWait = wait;
+    let previous = null;
     for (;;) {
+      const at = Date.now();
+      if (previous !== null) wait.largest_gap_ms = Math.max(wait.largest_gap_ms, at - previous);
+      previous = at;
+      wait.polls += 1;
       const value = probe();
       if (value) return value;
-      if (Date.now() - started > timeoutMs) throw new Error(`timed out after ${timeoutMs} ms waiting for ${label}`);
+      if (Date.now() - started > timeoutMs) {
+        let state = "";
+        if (stated) { try { state = `; stated: ${stated()}`; } catch (error) { state = `; stated: unreadable (${error?.message ?? error})`; } }
+        void log(`wait gave up: ${label}: after ${timeoutMs} ms; ${pollsText(wait)}; visibility ${visibility()}${state}`);
+        throw new Error(`timed out after ${timeoutMs} ms waiting for ${label}`);
+      }
       await sleep(100);
     }
   }
@@ -632,7 +655,12 @@
     const timed = (what) => { void log(`${label} export timing: ${what} at ${Math.round(performance.now() - asked)} ms after the Exports page was asked for`); };
     await showSection("exports");
     const available = await waitFor("result export panel", () => byTestId("result-export-link") ? "available" : byTestId("result-export-empty") ? "empty" : null, 30000);
+    // One line, whatever the wait's end (link, a stated end, a give-up), with each wait's polls and
+    // largest gap and the page's visibility, so that runs with and without a starved page compare.
+    const panelWait = lastWait;
+    const polls = (linkWait) => { void log(`${label} export polls: the panel's wait ${pollsText(panelWait)}; the link's wait ${linkWait ? pollsText(linkWait) : "not needed"}; visibility ${visibility()}`); };
     timed(available === "empty" ? "panel first seen as the empty line" : "panel first seen as the link");
+    let linkWait = null;
     if (available === "empty") {
       // The packet is assembled asynchronously after a solve: the demo's took
       // 8.5 s on a loaded Mac, so a fixed 2 s sample missed it. The line states its
@@ -647,13 +675,16 @@
       };
       const ended = (state) => state === "held" || state === "not_offered" || state === "refused";
       const seen = await waitFor("result export packet", () => byTestId("result-export-link") ? "link"
-        : ended(byTestId("result-export-empty")?.getAttribute("data-state")) ? "ended" : null, 30000).catch(() => null);
+        : ended(byTestId("result-export-empty")?.getAttribute("data-state")) ? "ended" : null, 30000, stated).catch(() => null);
+      linkWait = lastWait;
       if (seen !== "link") {
         timed(seen === "ended" ? `the line stated ${stated()}` : `the wait for the link gave up, the line stating ${stated()}`);
+        polls(linkWait);
         return { label, available: false, reason: text("result-export-empty") };
       }
     }
     timed("link seen");
+    polls(linkWait);
     const intentId = "result-export-link-local-private-intent";
     if (byTestId(intentId) && !byTestId(intentId).checked) {
       click(intentId);
