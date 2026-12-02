@@ -108,11 +108,11 @@ needs:
     The analysis-run record admits a hanger-sizing run kind that binds the sizing request.
   gating: true
 - from: DEL-04-08
-  when: Examining the retained route's pricing and its refusal of derived solves
+  when: Examining the retained route's refusal of derived solves, and its pricing when pricing resumes
   condition: >-
-    The retained-precision entry refuses any invocation it was not admitted for, and the memory-
-    pricing law prices the actual source, the preload term included, against the registered
-    profile.
+    The retained-precision entry refuses any invocation it was not admitted for. Pricing of the
+    actual source, the preload term included, against a registered profile applies when memory
+    pricing resumes after v1.0 (DEL-04-08, "Memory-pricing law").
   gating: true
 - from: DEL-10-05
   when: Examining AC-001 at the headless runner

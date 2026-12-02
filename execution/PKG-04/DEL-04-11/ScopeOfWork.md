@@ -71,7 +71,7 @@ A sizing result is a numerical statement about the discrete model under the user
 - Whether a sizing run is recorded as an analysis run is not decided. The hanger-sizing analysis-run kind awaits adoption in the analysis-run record, and DEL-14-02 leaves the question open.
 - Whether the report's privacy rules for library references cover the hanger section's library-derived values is not confirmed with DEL-08-01.
 
-**Selected and sequenced.** SWBPIPE's Agent 0 selected the hanger implementation lane (2026-11-12), and no hold stands on it. The spring preload in the solve (REQ-014) follows the change that makes pressure elongation a user option on the exact route (DEL-04-07), because both change the same solve sources and every change to them is priced again (DEL-04-08/REQ-004).
+**Selected and sequenced.** SWBPIPE's Agent 0 selected the hanger implementation lane (2026-11-12), and no hold stands on it. The spring preload in the solve (REQ-014) follows the change that makes pressure elongation a user option on the exact route (DEL-04-07), because both change the same solve sources. No change to them owes a pricing run while memory pricing is suspended for v1.0 (DEL-04-08, "Memory-pricing law").
 
 ### Request
 
@@ -277,7 +277,7 @@ A sizing result is a numerical statement about the discrete model under the user
 - **AC-014** — Maintained checks show:
   - the preload reference agrees with the force-plus-spring derived solve, in displacements, in published support forces and in the published applied force, including a moved base;
   - targeted regression covers the spring-hanger tests and diagnostics, the combination gate, and a held and an unheld spring, with no preload on the held one;
-  - the retained route's memory profile priced with the preload term, under the memory-pricing law (DEL-04-08/REQ-004);
+  - the retained route's memory profile priced with the preload term, under the memory-pricing law (DEL-04-08/REQ-004). While memory pricing is suspended for v1.0 (DEL-04-08, "Memory-pricing law") this clause is not met and not required. The retained-precision admission refuses every model that carries a hanger (`retained_memory.rs`, the supports clause), so a model with a variable spring takes the ordinary route, whose solve applies the preload;
   - the reference system's spring results including the preload.
 
 ## Production and Verification Method — Praxeology
@@ -303,7 +303,7 @@ A sizing result is a numerical statement about the discrete model under the user
 - **VER-008** — Comparison with named references, with an executable check: the product against every frozen reference package at the stated tolerance; the check scans each generator's imports, and each reference package is derived and refuted under the independent-references method choice above.
 - **VER-009** — Executable check: observes the solve count, that no full result is kept between solves, the worker's peak footprint against the per-invocation budget, and that a cancelled run publishes nothing; the timing profile is measured through the performance harness.
 - **VER-010** — Executable check with judgment by a reviewer who did not write the text: the check observes the pinned product texts and runs the repository's check of claims vocabulary over them; the reviewer examines the texts against `docs/claims_registry.md`.
-- **VER-011** — Comparison with a named reference, with an executable check: the solve against the preload reference in `validation/references/hanger_sizing`; the check observes agreement with the force-plus-spring derived solve, the held and unheld spring, the combination gate, and the actual-source pricing audit with its stack witnesses (DEL-04-08/AC-004).
+- **VER-011** — Comparison with a named reference, with an executable check: the solve against the preload reference in `validation/references/hanger_sizing`; the check observes agreement with the force-plus-spring derived solve, the held and unheld spring, the combination gate, and the retained admission's refusal of a model with a hanger. The actual-source pricing audit with its stack witnesses (DEL-04-08/AC-004) is not made while memory pricing is suspended for v1.0 (DEL-04-08, "Memory-pricing law").
 
 ## Governing Values and Decisions — Axiology
 
