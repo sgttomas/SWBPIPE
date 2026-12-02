@@ -4324,6 +4324,22 @@ body { min-width: 760px; min-height: 540px; }
 .app-shell .shell-outcome-band-details > p { margin: var(--space-1) 0 0; overflow-wrap: anywhere; }
 .app-shell .shell-outcome-band-close { order: 2; align-self: flex-start; flex: 0 0 auto; display: inline-flex; align-items: center; gap: var(--space-1); min-height: 24px; padding: 0 var(--space-2); border: 1px solid var(--ui-border); border-radius: var(--radius-control); color: var(--ui-text); background: var(--ui-surface); cursor: pointer; }
 .app-shell .shell-outcome-band-close:focus-visible, .app-shell .shell-outcome-band-details > summary:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: 1px; }
+/* DEL-07-11 REQ-002 (the silent Apply): the region at the control that was pressed, in the band's form (first line, the
+   code as its last text, the findings behind Details), in the flow beside that control; its text wraps at any width. */
+.apply-outcome {
+  box-sizing: border-box; display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--space-1) var(--space-3);
+  margin: var(--space-2) 0; padding: var(--space-2) var(--space-3); color: var(--ui-text); background: var(--ui-info-surface);
+  border: 1px solid var(--ui-info-border); border-radius: var(--radius-control); font-size: var(--type-size-body); max-width: 100%;
+}
+.apply-outcome[data-alert="true"] { background: var(--ui-error-surface); border-color: var(--ui-error-border); }
+.apply-outcome:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: 1px; }
+.apply-outcome-text { flex: 1 1 24ch; min-width: 0; margin: 0; overflow-wrap: anywhere; white-space: normal; }
+.apply-outcome-code { color: var(--ui-muted); font-size: var(--type-size-caption); user-select: text; white-space: nowrap; }
+.apply-outcome-details { flex: 1 1 100%; min-width: 0; max-width: 100%; }
+.apply-outcome-details > summary { cursor: pointer; }
+.apply-outcome-details > p { margin: var(--space-1) 0 0; overflow-wrap: anywhere; }
+.apply-outcome-close { flex: 0 0 auto; display: inline-flex; align-items: center; gap: var(--space-1); min-height: 24px; padding: 0 var(--space-2); border: 1px solid var(--ui-border); border-radius: var(--radius-control); color: var(--ui-text); background: var(--ui-surface); cursor: pointer; }
+.apply-outcome-close:focus-visible, .apply-outcome-details > summary:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: 1px; }
 .app-shell .shell-toolbar-identity > .shell-at-stake { flex: 0 0 auto; min-width: auto; max-width: none; text-overflow: clip; }
 .app-shell .shell-toolbar-palette { flex: 0 1 220px; min-width: 120px; display: flex; }
 .app-shell .shell-toolbar-palette .toolkit-palette { flex: 1 1 auto; }

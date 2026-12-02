@@ -1,0 +1,85 @@
+import { useLayoutEffect, useRef } from "react";
+import { X } from "lucide-react";
+import type { Said } from "./outcomeWords";
+
+/** One outcome said at a control: its words, whether it is an alert (an outcome that did not apply) or a status, and a
+ * sequence that is new for each press, so the same words said twice are said again and focus is placed again. */
+export type ShownOutcome = Readonly<{ said: Said; alert: boolean; seq: number }>;
+
+let nextSeq = 0;
+/** A new shown outcome (each press's own sequence). */
+export const shownOutcome = (said: Said, alert: boolean): ShownOutcome => ({ said, alert, seq: ++nextSeq });
+
+/**
+ * DEL-07-11 REQ-002 (the silent Apply, Agent 0's decisions): the region at the control that was pressed. It takes the
+ * band's form (ProjectOutcomeBand.tsx), so a person reads a refusal one way everywhere: the first line in a person's
+ * words with the code as its last text, and the engine's findings word for word behind Details in the same region. It is
+ * an alert for an outcome that did not apply and a status for one that applied.
+ *
+ * Focus stays on the pressed control, or goes to this region if that control is gone or cannot take it; it never drops
+ * to the body. While the request ran the control was disabled, and a disabled control loses focus to the body, so focus
+ * is put back once: on the control as soon as it can take it, meanwhile on the region. A focus the person moved
+ * elsewhere is left where it is. Close closes the region and returns focus to the control, or to `fallback`.
+ */
+export function ApplyOutcomeRegion({ shown, control, fallback, onClose, testId, label = "Outcome of Apply" }: {
+  shown: ShownOutcome;
+  /** The control that was pressed, as it now is (null when it is no longer rendered). */
+  control: () => HTMLElement | null;
+  /** Where Close returns focus when the control is gone. */
+  fallback?: () => HTMLElement | null;
+  onClose?: () => void;
+  testId: string;
+  label?: string;
+}) {
+  const region = useRef<HTMLElement>(null);
+  // The press whose focus is still to be placed.
+  const placing = useRef<number | null>(null);
+  const placed = useRef<number | null>(null);
+  if (placed.current !== shown.seq && placing.current !== shown.seq) placing.current = shown.seq;
+  useLayoutEffect(() => {
+    if (placing.current !== shown.seq) return;
+    const active = document.activeElement;
+    const ours = active === null || active === document.body || active === region.current;
+    const target = control();
+    const usable = target !== null && target.isConnected && !(target as HTMLButtonElement).disabled && !target.closest("[hidden], [inert]");
+    if (usable) {
+      // The person's own move during the wait is left alone; the pressed control itself still holding focus is fine.
+      if (ours) target.focus();
+      placing.current = null;
+      placed.current = shown.seq;
+      return;
+    }
+    if (ours && region.current && active !== region.current) region.current.focus();
+    if (target === null || !target.isConnected) {
+      placing.current = null;
+      placed.current = shown.seq;
+    }
+  });
+  const close = () => {
+    const target = control();
+    onClose?.();
+    const usable = target && target.isConnected && !(target as HTMLButtonElement).disabled ? target : fallback?.() ?? null;
+    usable?.focus();
+  };
+  const { said, alert } = shown;
+  return (
+    <section className="apply-outcome" data-alert={alert ? "true" : undefined} data-testid={testId} aria-label={label} ref={region} tabIndex={-1}>
+      <p className="apply-outcome-text" role={alert ? "alert" : "status"}>
+        <span data-testid={`${testId}-line`}>{said.line}</span>
+        {said.code ? <> <span className="apply-outcome-code" data-testid={`${testId}-code`}>{said.code}</span></> : null}
+      </p>
+      {said.details.length > 0 ? (
+        <details className="apply-outcome-details" data-testid={`${testId}-details`}>
+          <summary>Details</summary>
+          {said.details.map((paragraph, index) => <p key={index}>{paragraph}</p>)}
+        </details>
+      ) : null}
+      {onClose ? (
+        <button type="button" className="apply-outcome-close" data-testid={`${testId}-close`} aria-label="Close message" onClick={close}>
+          <X size={14} aria-hidden="true" />
+          <span>Close</span>
+        </button>
+      ) : null}
+    </section>
+  );
+}

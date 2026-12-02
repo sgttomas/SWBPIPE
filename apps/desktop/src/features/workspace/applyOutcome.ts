@@ -1,0 +1,58 @@
+// DEL-07-11 REQ-002 (the silent Apply, Agent 0's decisions): the outcome of a person's Apply, returned to the control
+// that was pressed, as the editor commit's `EditorRefusal` and the Details tab's requeue refusal are. One typed value
+// from each of the three apply handlers (`handleApplyIntent`, `handleApplyDraftReview`, `handleRunOperationBatch`) and
+// from the viewport's Add (`handleAddDraftReview`); the place builds its region's words from it (`applyOutcomeSaid`,
+// outcomeWords.ts) and nothing is said only on another page or tab.
+import type { OperationOutcomeDiagnostic } from "../../types";
+
+/** One engine finding as the engine gave it (its words are shown word for word, never rewritten or searched). */
+export type ApplyFinding = Readonly<{
+  code: string;
+  severity: string;
+  message: string;
+  remediation: string;
+  affected_refs: readonly string[];
+}>;
+
+/** A refused batch's step, as Batch review shows it: its number from 1 and the operation's own field label. */
+export type RefusedStep = Readonly<{ number: number; label: string }>;
+
+export type ApplyOutcome =
+  /** The model holds the change. `warnings`: the engine's warnings that rode on it. `resultsCleared`: the session held
+   * solve results before the apply, and they were cleared. `notice`: a failure after publication (the change stands). */
+  | Readonly<{ kind: "applied"; warnings: readonly ApplyFinding[]; resultsCleared: boolean; notice: string | null }>
+  /** The engine refused it; the model is unchanged. `findings`: everything the engine returned. `step`: for a batch, the
+   * step the engine stopped at (null for a refusal of the batch as a whole). `ranStep`: for a batch, whether a step was
+   * simulated on temporary state before the refusal. */
+  | Readonly<{ kind: "refused"; findings: readonly ApplyFinding[]; step: RefusedStep | null; ranStep: boolean }>
+  /** It failed to run (thrown, a hash not computed, a result that does not match what was sent); the model is unchanged. */
+  | Readonly<{ kind: "failed"; failure: string }>
+  /** Overtaken. `model`: the model changed while it was checked. For a batch (Agent 0's second ruling): `retired`, a
+   * model publication retired its entry, whose own notice is the statement; `cleared`, Clear pending changes removed it;
+   * `renamed`, Save as New's rename moved the project while it was applied, and the entry stays live. */
+  | Readonly<{ kind: "overtaken"; by: "model" | "retired" | "cleared" | "renamed" }>
+  /** Another operation was running when it was pressed (a race: the controls are disabled while one runs). */
+  | Readonly<{ kind: "busy" }>
+  /** The window can no longer check or apply a change (INGRESS-RAW-BODY-REQUIRED); the band's notice carries the rest. */
+  | Readonly<{ kind: "window"; failure: string }>
+  /** R9: a preview-gated change sent from a queued row's Apply to batch review; `queued` false when batch review refused it. */
+  | Readonly<{ kind: "routed"; changeKind: string; queued: boolean }>
+  /** DEL-07-11 AC-002: the host's own precondition refused a batch (said on its entry, as today). */
+  | Readonly<{ kind: "precondition"; reason: string }>;
+
+export const finding = (item: OperationOutcomeDiagnostic): ApplyFinding => ({
+  code: item.code,
+  severity: item.severity,
+  message: item.message,
+  remediation: item.remediation,
+  affected_refs: [...(item.affected_refs ?? [])]
+});
+
+/** The findings that refused it: the blocking ones, or every finding where none is marked blocking. */
+export function reasonsOf(findings: readonly ApplyFinding[]): readonly ApplyFinding[] {
+  const blocking = findings.filter((item) => item.severity === "blocking");
+  return blocking.length > 0 ? blocking : findings;
+}
+
+/** An outcome that did not apply: the draft is kept, and the region is an alert. */
+export const notApplied = (outcome: ApplyOutcome) => outcome.kind !== "applied" && !(outcome.kind === "routed" && outcome.queued);
