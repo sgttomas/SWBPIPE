@@ -1,0 +1,51 @@
+// DEL-07-11 REQ-002 and AC-011 (the silent Apply), through the whole App: with the Review changes tab never opened (its
+// section not even mounted), the Inspector's Apply of a value the engine refuses (C-110's SIF user value 0, as journey 36
+// enters it) is said by the Inspector's own Apply, in Agent 0's words, the engine's finding behind Details; what was
+// entered stays; focus is not on the body; and the Review changes tab is still not mounted, nor brought into view. The
+// demonstration model; the shared wasm engine refuses it.
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, expect, it, vi } from "vitest";
+import { App } from "./App";
+import * as operationService from "./services/operationService";
+import { changeFormControl } from "./test-support/workspaceTestControls";
+
+afterEach(() => { cleanup(); vi.restoreAllMocks(); });
+
+const inspector = () => screen.getByTestId("property-inspector");
+
+async function sifTask(value: string) {
+  render(<App />);
+  await screen.findByTestId("desktop-preview-shell");
+  const tree = screen.getByLabelText("Model tree");
+  const row = await within(tree).findByTestId(`tree-row-component-${encodeURIComponent("component:C-110")}`);
+  fireEvent.click(row);
+  fireEvent.click(within(inspector()).getByRole("tab", { name: /^Task$/ }));
+  fireEvent.click(within(inspector()).getByTestId("inspector-start-task"));
+  changeFormControl(within(inspector()).getByTestId("editor-intent-field"), { target: { value: "modifiers.sif_user_value.value" } });
+  fireEvent.change(within(inspector()).getByTestId("editor-intent-value"), { target: { value } });
+  expect(screen.queryByTestId("operation-apply-panel")).toBeNull();
+  fireEvent.click(within(inspector()).getByTestId("apply-editor-intent-inline"));
+}
+
+it("an engine refusal is said by the Inspector's Apply with the Review changes tab never mounted", async () => {
+  await sifTask("0");
+  const region = await within(inspector()).findByTestId("inspector-apply-outcome", {}, { timeout: 20_000 });
+  expect(region.querySelector("[role=alert]")).not.toBeNull();
+  expect(within(region).getByTestId("inspector-apply-outcome-line")).toHaveTextContent(/^Not applied: the engine refused the change to SIF user value\./);
+  expect(within(region).getByTestId("inspector-apply-outcome-code")).toHaveTextContent("OP-VALUE-NOT-POSITIVE");
+  expect(within(region).getByTestId("inspector-apply-outcome-details")).toHaveTextContent("modifiers.sif_user_value.value");
+  expect(within(inspector()).getByTestId("editor-intent-value")).toHaveValue("0");
+  expect(document.activeElement).not.toBe(document.body);
+  // Said here only: the Review changes tab is not mounted, so nothing of it is in view.
+  expect(screen.queryByTestId("operation-apply-panel")).toBeNull();
+  expect(screen.queryByTestId("operation-apply-message")).toBeNull();
+});
+
+it("a failure to run is said by the Inspector's Apply, not on a tab that is not mounted (3511/3512)", async () => {
+  vi.spyOn(operationService, "applyModelOperation").mockRejectedValueOnce(new Error("invented engine failure"));
+  await sifTask("2");
+  await waitFor(() => expect(within(inspector()).getByTestId("inspector-apply-outcome-line"))
+    .toHaveTextContent("Not applied: SWBPIPE could not run this change, and the model is unchanged. Apply again."), { timeout: 20_000 });
+  expect(within(inspector()).getByTestId("editor-intent-value")).toHaveValue("2");
+  expect(screen.queryByTestId("operation-apply-panel")).toBeNull();
+});

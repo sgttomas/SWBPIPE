@@ -1,0 +1,142 @@
+// DEL-07-11 REQ-002 and AC-011 (the silent Apply), at the session: each of the three apply handlers returns its typed
+// outcome to the control that called it (never only a session-wide string): an engine refusal with its findings, several
+// findings counted, a failure to run, the window's state, overtaken by a change of the model or by a Clear (with the
+// control that ran), busy, applied with its warnings, whether results were held and its receipt; a batch refused at a
+// step or as a whole; the viewport's Add and Apply. The Apply Operations panel keeps a line only about a change it lists.
+// The session runs the actual wasm engine on an invented inline model.
+import { act, renderHook, waitFor } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import * as operationService from "../../services/operationService";
+import * as previewService from "../../services/previewService";
+import { reconnectModel } from "../../test-support/reconnectModel";
+import type { EditorOperationIntent, PreviewModel } from "../../types";
+import { buildRouteSubmission, type RouteDraft } from "../viewport/routeDraft";
+import type { ApplyOutcome } from "./applyOutcome";
+import { buildGridOperationIntent, type GridColumn } from "./table/modelTableAdapter";
+import { useWorkspaceSession } from "./workspaceSession";
+
+afterEach(() => { vi.restoreAllMocks(); });
+
+async function session() {
+  vi.spyOn(previewService, "loadPreviewModel").mockResolvedValue(reconnectModel());
+  const hook = renderHook(() => useWorkspaceSession());
+  await waitFor(() => expect(hook.result.current.model.model).not.toBeNull());
+  return hook.result;
+}
+type Session = Awaited<ReturnType<typeof session>>;
+
+function coordinateIntent(model: PreviewModel, value: string, sequence: number, before?: string) {
+  const target = model.nodes[2];
+  const column: GridColumn = { key: "y", label: "Y", fieldPath: "position.y", objectType: "Node", changeKind: "set_field", dimension: "length", sourceNote: "entered coordinate", unit: () => model.project.units.length ?? "m", value: (row) => before ?? String((row.raw as { position: { y: number } }).position.y) } as GridColumn;
+  return buildGridOperationIntent({ column, model, row: { id: target.id, label: target.label, type: "node", raw: target, searchText: "" }, sequence, value, interaction: "cell" });
+}
+
+async function apply(result: Session, intent: EditorOperationIntent) {
+  let outcome: ApplyOutcome | null = null;
+  await act(async () => { outcome = await result.current.operations.handleApplyIntent(intent); });
+  return outcome! as ApplyOutcome;
+}
+
+describe("handleApplyIntent returns its outcome to the control", () => {
+  it("applied: the receipt, and whether results were held; no line on the panel for a change it does not list", async () => {
+    const result = await session();
+    const outcome = await apply(result, coordinateIntent(result.current.model.model!, "1.5", 1));
+    expect(outcome).toMatchObject({ kind: "applied", warnings: [], resultsCleared: false, notice: null });
+    expect(outcome.kind === "applied" && outcome.receipt).toBe(result.current.operations.appliedOperations[0].receipt_id);
+    expect(result.current.operations.operationMessage).toBeNull();
+  });
+
+  it("refused by the engine: its findings word for word; a queued row's refusal keeps the panel's line (a change it lists)", async () => {
+    const result = await session();
+    const stale = coordinateIntent(result.current.model.model!, "1.5", 1, "999");
+    const outcome = await apply(result, stale);
+    expect(outcome.kind).toBe("refused");
+    expect(outcome.kind === "refused" && outcome.findings.length).toBeGreaterThan(0);
+    expect(result.current.operations.operationMessage).toBeNull();
+    act(() => result.current.operations.handleQueueEditorIntent(coordinateIntent(result.current.model.model!, "1.5", 2, "999")));
+    const queued = result.current.operations.editorIntents[0];
+    expect((await apply(result, queued)).kind).toBe("refused");
+    expect(result.current.operations.operationMessage).toMatch(/was not applied \(blocked\); see its diagnostics\.$/);
+  });
+
+  it("failed to run, and the window's state, by the failure's own code", async () => {
+    const result = await session();
+    vi.spyOn(operationService, "applyModelOperation").mockRejectedValueOnce(new Error("invented engine failure"));
+    expect(await apply(result, coordinateIntent(result.current.model.model!, "1.5", 1))).toEqual({ kind: "failed", failure: "Error: invented engine failure" });
+    vi.spyOn(operationService, "applyModelOperation").mockRejectedValueOnce(new Error("INVALID_REQUEST: INGRESS-RAW-BODY-REQUIRED: send the arguments as raw bytes"));
+    expect((await apply(result, coordinateIntent(result.current.model.model!, "1.5", 2))).kind).toBe("window");
+    expect(result.current.model.model!.nodes[2].position.y).toBe(2);
+  });
+
+  it("overtaken by a Clear while it ran: named by the control that ran, the model unchanged", async () => {
+    const result = await session();
+    const real = operationService.applyModelOperation;
+    let release!: () => void;
+    vi.spyOn(operationService, "applyModelOperation").mockImplementationOnce(async (...args) => {
+      await new Promise<void>((resolve) => { release = resolve; });
+      return real(...args);
+    });
+    let outcome: ApplyOutcome | null = null;
+    let running!: Promise<void>;
+    act(() => { running = result.current.operations.handleApplyIntent(coordinateIntent(result.current.model.model!, "1.5", 1)).then((value) => { outcome = value; }); });
+    await waitFor(() => expect(release).toBeDefined());
+    act(() => result.current.operations.handleClearReviewQueue("operations"));
+    await act(async () => { release(); await running; });
+    expect(outcome).toEqual({ kind: "overtaken", by: "cleared", control: "operations" });
+    expect(result.current.model.model!.nodes[2].position.y).toBe(2);
+  });
+
+  it("busy: another request runs", async () => {
+    const result = await session();
+    result.current.operations.operationRequest.current.busy = true;
+    expect(await apply(result, coordinateIntent(result.current.model.model!, "1.5", 1))).toEqual({ kind: "busy" });
+    result.current.operations.operationRequest.current.busy = false;
+  });
+});
+
+describe("handleRunOperationBatch returns Apply entire batch's outcome to its entry", () => {
+  it("refused at its first step, by the step's label; refused as a whole has no step", async () => {
+    const result = await session();
+    const model = result.current.model.model!;
+    const stale = coordinateIntent(model, "1.5", 1, "999");
+    await act(async () => { await result.current.operations.handleQueueOperationBatch({ batch_id: "batch:refused-step", operations: [stale] }); });
+    const entry = result.current.operations.queuedBatches[0];
+    let outcome: ApplyOutcome | null = null;
+    await act(async () => { outcome = await result.current.operations.handleRunOperationBatch(entry, true); });
+    expect(outcome).toMatchObject({ kind: "refused", step: { number: 1, label: "Y" } });
+    await act(async () => { await result.current.operations.handleQueueOperationBatch({ batch_id: "batch:refused-whole", operations: [coordinateIntent(model, "1.5", 2)], source_model_hash: `sha256:${"0".repeat(64)}` }); });
+    const whole = result.current.operations.queuedBatches.find((candidate) => candidate.batch.batch_id === "batch:refused-whole");
+    if (!whole) throw new Error("expected the plan registered");
+    await act(async () => { outcome = await result.current.operations.handleRunOperationBatch(whole, true); });
+    expect(outcome).toMatchObject({ kind: "refused", step: null });
+  });
+});
+
+describe("the viewport's Add and Apply return their outcomes to the Route review", () => {
+  const route: RouteDraft = {
+    startNodeId: "node:A", endMode: "existing", existingEndNodeId: "node:C",
+    newEnd: { id: "node:E", label: "E", x: "6", y: "0", z: "0", coordinateUnit: "m", provenance: "invented" },
+    pipe: { id: "pipe:S", label: "S", materialId: "material:steel", outsideDiameter: "0.1", wallThickness: "0.005", lengthUnit: "m", yReferenceX: "0", yReferenceY: "0", yReferenceZ: "1", provenance: "invented" }
+  };
+  it("Add: reviewed; then Apply applied; a refusal at Add carries the engine's findings", async () => {
+    const result = await session();
+    const built = buildRouteSubmission(result.current.model.model!, [], route, 1, "length=passed");
+    if (!built.ok) throw new Error("expected a route");
+    let added: Awaited<ReturnType<Session["current"]["operations"]["handleAddDraftReview"]>> | null = null;
+    await act(async () => { added = await result.current.operations.handleAddDraftReview(built.submission, 1); });
+    expect(added!.kind).toBe("reviewed");
+    let applied: ApplyOutcome | null = null;
+    await act(async () => { applied = await result.current.operations.handleApplyDraftReview((added as unknown as { review: Parameters<Session["current"]["operations"]["handleApplyDraftReview"]>[0] }).review); });
+    expect(applied).toMatchObject({ kind: "applied", notice: null });
+    expect(result.current.operations.operationMessage).toBeNull();
+    // A parallel y-reference: the engine refuses the route at Add, with its finding.
+    const nodes = result.current.model.model!.nodes;
+    const [from, to] = [nodes.find((node) => node.id === "node:A")!, nodes.find((node) => node.id === "node:C")!];
+    const chord = [to.position.x - from.position.x, to.position.y - from.position.y, to.position.z - from.position.z].map(String);
+    const degenerate = buildRouteSubmission(result.current.model.model!, [], { ...route, pipe: { ...route.pipe, id: "pipe:T", yReferenceX: chord[0], yReferenceY: chord[1], yReferenceZ: chord[2] } }, 2, "length=passed");
+    if (!degenerate.ok) throw new Error("expected a route");
+    await act(async () => { added = await result.current.operations.handleAddDraftReview(degenerate.submission, 2); });
+    expect(added).toMatchObject({ kind: "refused", step: null });
+    expect(added!.kind === "refused" && added!.findings.map((item) => item.code)).toContain("OP-CONNECT-PIPE-ORIENTATION-DEGENERATE");
+  });
+});

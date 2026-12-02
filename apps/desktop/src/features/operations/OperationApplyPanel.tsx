@@ -69,6 +69,8 @@ export function OperationApplyPanel({
     let outcome: ApplyOutcome;
     try { outcome = await onApply(intent); } catch (error) { outcome = { kind: "failed", failure: String(error) }; }
     const said = applyOutcomeSaid(outcome, { at: "change", label });
+    // A Clear empties the queue: the row is gone and nothing is added (as for a cleared batch); focus goes to the panel.
+    if (outcome.kind === "overtaken" && outcome.by === "cleared") { focusAfterLeave.current = key; return; }
     if (!notApplied(outcome) && outcome.kind === "applied") {
       if (said && outcome.warnings.length > 0 && outcome.receipt) {
         setLedgerOutcome({ receipt: outcome.receipt, shown: shownOutcome(said, false) });

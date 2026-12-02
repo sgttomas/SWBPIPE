@@ -236,3 +236,7 @@ checks:
 - apps/desktop/src/features/operations/rowApplyOutcome.test.tsx
 - apps/desktop/src/features/toolkit/batchApplyOutcome.test.tsx
 - apps/desktop/src/features/viewport/draftApplyOutcome.test.tsx
+# The session part: each apply handler returns its outcome (applyOutcome.session.test.tsx), and through the whole App a
+# refusal and a failure to run are said by the Inspector's Apply with the Review changes tab never mounted.
+- apps/desktop/src/features/workspace/applyOutcome.session.test.tsx
+- apps/desktop/src/App.silentApply.test.tsx

@@ -68,8 +68,11 @@ export type AddDraftResult = Readonly<{ kind: "reviewed"; review: FrozenDraftRev
  * "pipe P-900", or "pipe P-900 and node N-200" for a route with a new end. */
 export function submissionWhat(submission: DraftSubmission): string {
   const intents = submission.kind === "single" ? [submission.intent] : submission.batch.operations;
-  const pipes = intents.filter((intent) => intent.change.change_kind === "connect_pipe_run").map((intent) => `pipe ${intent.target.ref}`);
-  const nodes = intents.filter((intent) => intent.change.change_kind === "create_node").map((intent) => `node ${intent.target.ref}`);
+  // An identifier that already begins with its kind is shown as it is ("node:N-150"), as the inspector's heading shows
+  // one (typedIdentityText); any other follows its kind ("node N-200").
+  const named = (kind: string, ref: string) => (ref.startsWith(`${kind}:`) ? ref : `${kind} ${ref}`);
+  const pipes = intents.filter((intent) => intent.change.change_kind === "connect_pipe_run").map((intent) => named("pipe", intent.target.ref));
+  const nodes = intents.filter((intent) => intent.change.change_kind === "create_node").map((intent) => named("node", intent.target.ref));
   return [...pipes, ...nodes].join(" and ");
 }
 

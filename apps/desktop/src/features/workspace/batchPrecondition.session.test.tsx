@@ -154,7 +154,7 @@ describe("a queued batch's precondition", () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     let running!: Promise<void>;
     await act(async () => {
-      running = result.current.operations.handleRunOperationBatch(entry, true);
+      running = result.current.operations.handleRunOperationBatch(entry, true).then(() => undefined);
       await called.promise;
     });
     expect(result.current.operations.operationRequest.current.busy).toBe(true);
@@ -181,7 +181,7 @@ describe("a queued batch's precondition", () => {
     const applySpy = vi.spyOn(operationBatchService, "applyOperationBatch");
     let running!: Promise<void>;
     await act(async () => {
-      running = result.current.operations.handleRunOperationBatch(entry, true);
+      running = result.current.operations.handleRunOperationBatch(entry, true).then(() => undefined);
       await called.promise;
     });
     await act(async () => { await result.current.operations.handleRunOperationBatch(entryOf(result, entry.key), true); });
@@ -227,7 +227,7 @@ async function waitingApply(result: Session, batchId: string, value: string, opt
   const applySpy = vi.spyOn(operationBatchService, "applyOperationBatch");
   let running!: Promise<void>;
   await act(async () => {
-    running = result.current.operations.handleRunOperationBatch(entry, true);
+    running = result.current.operations.handleRunOperationBatch(entry, true).then(() => undefined);
     await called.promise;
   });
   expect(result.current.operations.operationRequest.current.busy).toBe(true);
@@ -310,7 +310,7 @@ describe("the gates after the precondition's wait (each with a held answer that 
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     let running!: Promise<void>;
     await act(async () => {
-      running = result.current.operations.handleRunOperationBatch(entry, true);
+      running = result.current.operations.handleRunOperationBatch(entry, true).then(() => undefined);
       await called.promise;
     });
     await act(async () => {

@@ -95,7 +95,7 @@ describe("bend preview gate (O6): every producer of insert_bend_at_corner", () =
     const intent = await bendFormIntent(model);
     expect(intent.change.change_kind).toBe("insert_bend_at_corner");
     let applied = true;
-    await act(async () => { applied = await result.current.operations.handleApplyIntent(intent); });
+    await act(async () => { applied = (await result.current.operations.handleApplyIntent(intent)).kind === "applied"; });
     expect(applied).toBe(false);
     expect(result.current.model.model).toEqual(model);
     expect(result.current.operations.undoStack).toHaveLength(0);

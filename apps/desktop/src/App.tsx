@@ -570,13 +570,7 @@ function AppSession() {
               onChangeSelected={openBulkChange}
               onSplitPipe={openSplitIntoParts}
               runSheet={runSheetHost}
-              onApplyCellIntent={async (intent) => {
-                const owned: { current?: Readonly<OperationOutcome> } = {};
-                const applied = await handleApplyIntent(intent, owned);
-                return { applied, rejected: Boolean(owned.current && !applied),
-                  messages: owned.current?.diagnostics.map((diagnostic) => `${diagnostic.code}: ${diagnostic.message}`) ??
-                    (applied ? [] : ["The operation was not applied. See the operation details before trying again."]) };
-              }}
+              onApplyCellIntent={handleApplyIntent}
               onSelect={handleSelectEntity}
               onFocusChange={(key) => commitSelectionState(setSelectionFocus(orderedSelectionRef.current, key))}
               onFilterPublication={handleTreePublication}
@@ -718,11 +712,11 @@ function AppSession() {
               </ToolPage>
               <ToolPage tab="review" current={operationTab} currentTab={readOperationTab} className="operation-tool-page review-tool-page">
               <BatchReviewPanel
-                onClear={handleClearReviewQueue}
+                onClear={() => handleClearReviewQueue("changes-and-batches")}
                 batches={queuedBatches} outcomes={batchOutcomes} receipts={batchReceipts}
                 revision={modelRevision.current} busy={operationBusy} message={batchMessage}
                 onValidate={(entry) => void handleRunOperationBatch(entry, false)}
-                onApply={(entry) => void handleRunOperationBatch(entry, true)}
+                onApply={(entry) => handleRunOperationBatch(entry, true)}
                 onDismiss={(entry) => handleDismissRetiredBatch(entry.key)}
                 onSelectRef={(ref) => { const target = resolveEntitySelection(model, ref); if (target) handleSelectEntity(target); }}
               />
@@ -778,7 +772,7 @@ function AppSession() {
                     editorIntents={editorIntents}
                     proposal={proposal}
                     selectedReviewTarget={selectedReviewTarget}
-                    onClearReviewQueue={handleClearReviewQueue}
+                    onClearReviewQueue={() => handleClearReviewQueue("operations")}
                   />
                   <AgentProposalPanel
                     proposal={proposal}

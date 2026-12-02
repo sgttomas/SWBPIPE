@@ -355,7 +355,7 @@ describe("13: what the guard reads is current in the same turn the work changed"
     let renderedEdited: boolean | null = null;
     let prevented: boolean | null = null;
     await act(async () => {
-      expect(await session.operations.handleApplyIntent(intent)).toBe(true);
+      expect((await session.operations.handleApplyIntent(intent)).kind === "applied").toBe(true);
       // Published, not yet rendered: the change has left the queue, and the rendered model is not yet edited.
       renderedEdited = session.project.modelEdited;
       const unload = new Event("beforeunload", { cancelable: true });

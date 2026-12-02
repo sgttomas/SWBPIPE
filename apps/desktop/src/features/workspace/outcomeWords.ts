@@ -662,6 +662,8 @@ export function applyOutcomeSaid(outcome: ApplyOutcome, place: ApplyPlace): Said
         return said(`Not applied: ${CLEAR_CONTROLS[outcome.control].replace(/^Clear /, "")} were cleared while this was being applied. Add again.`, null, []);
       }
       if (place.at === "add" || place.at === "viewport") return null;
+      // PENDING Agent 0's words: a Clear that overtook the Inspector's or a cell's Apply (the model unchanged) is said
+      // here by P5 until they are given (asked of the lane; P5's "the model changed" is not true on that path).
       // A batch (Agent 0's second ruling, 2): a retired entry's own notice is the statement, and a cleared one is gone.
       if (place.at === "batch") return outcome.by === "renamed" ? said("Not applied: the project changed while this batch was being applied. Apply it again.", null, []) : null;
       return said("Not applied: the model changed while this change was being checked. Apply again.", null, []);

@@ -173,7 +173,7 @@ describe("workspace session on a committed load/reference-state model opened thr
       fireEvent.change(screen.getByLabelText("Analysis state provenance"), { target: { value: "invented_wp3_unrelated_edit" } });
       fireEvent.click(screen.getByRole("button", { name: "Queue analysis state" }));
       await waitFor(() => expect(queue).toHaveBeenCalledOnce(), { timeout: 20_000 });
-      await act(async () => { expect(await hook.result.current.operations.handleApplyIntent(queue.mock.calls[0][0])).toBe(true); });
+      await act(async () => { expect((await hook.result.current.operations.handleApplyIntent(queue.mock.calls[0][0])).kind === "applied").toBe(true); });
       await waitFor(() => expect(JSON.stringify(hook.result.current.model.model)).not.toBe(bytes));
       expect(hook.result.current.model.model!.load_cases[0].analysis_state!.provenance).toBe("invented_wp3_unrelated_edit");
       act(() => hook.result.current.operations.handleUndoSessionModelEdit());
@@ -199,7 +199,7 @@ describe("workspace session on a committed load/reference-state model opened thr
     fireEvent.change(screen.getByLabelText("Load source 1 factor (dimensionless)"), { target: { value: "2.5" } });
     fireEvent.click(screen.getByRole("button", { name: "Queue analysis state" }));
     await waitFor(() => expect(queue).toHaveBeenCalledOnce(), { timeout: 20_000 });
-    await act(async () => { expect(await hook.result.current.operations.handleApplyIntent(queue.mock.calls[0][0])).toBe(true); });
+    await act(async () => { expect((await hook.result.current.operations.handleApplyIntent(queue.mock.calls[0][0])).kind === "applied").toBe(true); });
     await waitFor(() => expect(hook.result.current.model.model!.load_cases.find(c => c.id === PASS_CASE)!.analysis_state!.load_sources[0].factor).toBe(2.5));
     const edited = hook.result.current.model.model!;
     // Value-exact: the wasm operation route returns the applied model with

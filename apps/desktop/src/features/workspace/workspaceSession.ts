@@ -176,6 +176,7 @@ import type {
   AnalysisRunEnvelope,
   AppliedOperationReceipt,
   OperationOutcome,
+  OperationOutcomeDiagnostic,
   EditorOperationIntent,
   EntityRef,
   LocalProjectEnvelope,
@@ -214,7 +215,9 @@ import {
   sameSubmission,
   validationMatchesSubmission
 } from "../viewport/routeDraft";
-import type { DraftSubmission, FrozenDraftReview } from "../viewport/routeDraft";
+import type { AddDraftResult, DraftSubmission, FrozenDraftReview } from "../viewport/routeDraft";
+import { finding, type ApplyOutcome, type ClearControl } from "./applyOutcome";
+import { routedToBatchReview } from "./outcomeWords";
 import { deriveViewportVisibility } from "../viewport/viewportVisibility";
 import { useChromeSessionState } from "./chromeSessionState";
 import type { R3JourneyEvent } from "./chromeSessionState";
@@ -1312,6 +1315,16 @@ export function useWorkspaceSession() {
     const failure = nativeFailureText(error);
     return isRawBodyRefusal(failure) ? EDIT_CANNOT_WRITE : `${failed}: ${failure}`;
   };
+  /** DEL-07-11 REQ-002 (the silent Apply): an Apply that failed to run, returned to the control that was pressed: the
+   * window's state where the failure is the raw-body refusal (the band's notice carries the rest), else the failure's
+   * own text. */
+  const failedOutcome = (error: unknown): ApplyOutcome => {
+    const failure = nativeFailureText(error);
+    return isRawBodyRefusal(failure) ? { kind: "window", failure } : { kind: "failed", failure };
+  };
+  /** The findings that refused an outcome, and its warnings, as the engine gave them. */
+  const findingsOf = (diagnostics: readonly OperationOutcomeDiagnostic[] | undefined) => (diagnostics ?? []).map(finding);
+  const warningsOf = (diagnostics: readonly OperationOutcomeDiagnostic[] | undefined) => findingsOf(diagnostics).filter((item) => item.severity === "warning");
   // The commit 10 repair (second reader, finding 6; Agent 0: "A notice that says the project shows as edited ends when it
   // no longer does"): a save that sets the basis, or a reopen whose hash is computed, ends it for good.
   const editedNoticeStands = noticeParts(projectStatus.notice).some((part) => part.source === "after-open-edited");
@@ -2662,7 +2675,11 @@ export function useWorkspaceSession() {
     }
   }
 
-  function handleClearReviewQueue() {
+  // The control that last cleared pending changes: an Apply it overtook names it (Agent 0's third ruling).
+  const lastClear = useRef<ClearControl>("changes-and-batches");
+  function handleClearReviewQueue(control: ClearControl = "changes-and-batches") {
+    // A control's own handler may be passed an event: anything but the ledger's control is Batch review's.
+    lastClear.current = control === "operations" ? "operations" : "changes-and-batches";
     requestEpochRef.current += 1;
     setRequestEpoch(requestEpochRef.current);
     withdrawBatchRegistrations();
@@ -2837,46 +2854,69 @@ export function useWorkspaceSession() {
     return "key" in result ? result.key : null;
   }
 
-  async function handleRunOperationBatch(requested: QueuedBatch, apply: boolean) {
+  // DEL-07-11 REQ-002: Apply entire batch's outcome is returned to its entry (a validation's is its own record, null).
+  async function handleRunOperationBatch(requested: QueuedBatch, apply: true): Promise<ApplyOutcome>;
+  async function handleRunOperationBatch(requested: QueuedBatch, apply: false): Promise<null>;
+  async function handleRunOperationBatch(requested: QueuedBatch, apply: boolean): Promise<ApplyOutcome | null>;
+  async function handleRunOperationBatch(requested: QueuedBatch, apply: boolean): Promise<ApplyOutcome | null> {
+    const said = (outcome: ApplyOutcome) => (apply ? outcome : null);
+    // Overtaken (Agent 0's second ruling, 2): a retired entry's own notice is the statement; a cleared one is gone; one
+    // the Save as New rename kept live was overtaken by the project's change.
     // W-10: only the registered, immutable submission runs, resolved by key;
     // the caller's entry contents (batch, flags, basis) are ignored.
     const registration = batchRegistrations.current.get(String(requested?.key));
+    // Read from the registry, never from rendered state: a Clear withdraws every registration and moves the queue's
+    // epoch; a model publication deletes a stale one and retires its entry; the rename keeps it live on a new basis.
+    const overtaken = (key: string): ApplyOutcome => {
+      const live = batchRegistrations.current.get(key);
+      if (live && live.epoch === batchQueueEpoch.current) return { kind: "overtaken", by: "renamed" };
+      const cleared = registration ? registration.epoch !== batchQueueEpoch.current : !queuedBatchesLive.current.some((candidate) => candidate.key === key && candidate.retired);
+      return cleared ? { kind: "overtaken", by: "cleared", control: lastClear.current } : { kind: "overtaken", by: "retired" };
+    };
     const registered = () => batchRegistrations.current.get(registration!.entry.key) === registration && registration!.epoch === batchQueueEpoch.current;
     if (!registration || !registered()) {
       setBatchMessage(`Batch ${String(requested?.batch?.batch_id ?? requested?.key ?? "unknown")} is not registered in the review queue; it was not run.`);
-      return;
+      return said(overtaken(String(requested?.key)));
     }
     const entry = registration.entry;
-    if (operationRequest.current.busy || entry.basisRevision !== modelRevision.current) return;
+    if (operationRequest.current.busy) return said({ kind: "busy" });
+    if (entry.basisRevision !== modelRevision.current) return said(overtaken(entry.key));
     // The gate follows the registered batch's operations, with the same
     // predicate as the Apply button, and the preview must be of this exact
     // batch content (its canonical fingerprint at validation).
     const gated = apply && batchRequiresPreview(entry.batch);
     const refusePreview = () => setBatchMessage(`Batch ${entry.batch.batch_id} was not applied. ${PREVIEW_REQUIRED_REASON(entry.batch)}`);
+    // The preview gate is said on the entry as today (its "Validate it on the current model first" line).
+    const gatedOutcome: ApplyOutcome = { kind: "precondition", reason: PREVIEW_REQUIRED_REASON(entry.batch) };
     if (gated && (!registration.validated || !previewSatisfied(entry, registration.validated.outcome, modelRevision.current))) {
       refusePreview();
-      return;
+      return said(gatedOutcome);
     }
     const revision = modelRevision.current;
+    // P1's results sentence is said only where the session held solve results before the apply (Agent 0).
+    const resultsHeld = result !== null;
     const request = ++operationRequest.current.sequence;
     if (apply) agentApplyingRef.current.add(entry.key);
     operationRequest.current.busy = true;
     const stillCurrent = () => operationRequest.current.sequence === request && modelRevision.current === revision;
     // §3.6 step 3: a run that ends with neither an outcome nor a retirement or
     // withdrawal of its registration (both emit their own event) is abandoned.
-    const abandon = (reason: string) => {
+    const abandon = (reason: string): ApplyOutcome | null => {
       if (registered()) sessionEvents.emit({ type: "abandoned", batchId: entry.batch.batch_id, key: entry.key, reason });
+      return said(overtaken(entry.key));
     };
+    // The session's own discards, thrown to its catch: a withdrawal is overtaken, any other a failure to run.
+    const withdrawn = "The batch was withdrawn from the review queue";
     setOperationBusy(true);
     setBatchMessage(null);
     try {
-      if (!currentModel.current) return abandon("The session holds no model.");
+      if (!currentModel.current) { abandon("The session holds no model."); return said({ kind: "failed", failure: "The session holds no model." }); }
       const fingerprint = await canonicalSha256Hex(entry.batch);
       if (!stillCurrent()) return abandon("The request was superseded before the batch ran.");
       if (!registered()) throw new Error("The batch was withdrawn from the review queue; it was not run.");
       if (gated && fingerprint !== registration.validated?.fingerprint) {
         refusePreview();
-        return;
+        return said(gatedOutcome);
       }
       const initialHash = await computeModelHash(currentModel.current);
       if (!stillCurrent()) return abandon("The request was superseded before the batch ran.");
@@ -2890,7 +2930,7 @@ export function useWorkspaceSession() {
         if (refusal !== null) {
           setBatchMessage(`Batch ${entry.batch.batch_id} was not applied. ${refusal}`);
           setQueuedBatches((current) => withApplyRefusal(current, entry.key, { kind: "precondition", reason: refusal }));
-          return;
+          return said({ kind: "precondition", reason: refusal });
         }
       }
       const outcome = await (apply ? applyOperationBatch : validateOperationBatch)(entry.basisModel, entry.batch, entry.basisHash, { act: true });
@@ -2917,7 +2957,16 @@ export function useWorkspaceSession() {
         setQueuedBatches((current) => withApplyRefusal(current, entry.key, null));
         const passed = outcome.validation.batch_validation_status === "passed" && outcome.simulation_disposition !== "rolled_back_no_model_published";
         sessionEvents.emit({ type: passed ? "validated" : "refused", batchId: entry.batch.batch_id, key: entry.key, outcome });
-        return;
+        // The step the engine stopped at (it stops at its first refused step), by the label its operation carries; none
+        // for a refusal of the batch as a whole (Agent 0's second ruling, 1).
+        const stopped = outcome.operation_outcomes.find((step) => step.simulation_status === "blocked");
+        const operation = stopped ? entry.batch.operations[stopped.index] : undefined;
+        return said({
+          kind: "refused",
+          findings: findingsOf(outcome.diagnostics),
+          step: stopped ? { number: stopped.index + 1, label: operation?.change?.field_label || stopped.target_ref } : null,
+          ranStep: outcome.operation_outcomes.some((step) => step.simulation_status === "validated_on_temporary_state")
+        });
       }
       if (!outcome.applied_model || !outcome.acceptance || outcome.simulation_disposition !== "committed_as_one_batch") {
         throw new Error("The batch did not return a complete application receipt; the model was not changed.");
@@ -2979,13 +3028,18 @@ export function useWorkspaceSession() {
 
       // Notify: external callbacks, each caught and reported; the published
       // batch is not rolled back.
+      let notice: string | null = null;
       try {
         retireViewportBoxGesture();
       } catch (error) {
-        setBatchMessage(`${appliedMessage} The viewport did not retire its box gesture: ${nativeFailureText(error)}`);
+        notice = `The viewport did not retire its box gesture: ${nativeFailureText(error)}`;
+        setBatchMessage(`${appliedMessage} ${notice}`);
       }
+      return said({ kind: "applied", warnings: warningsOf(outcome.diagnostics), resultsCleared: resultsHeld, notice });
     } catch (error) {
       if (stillCurrent()) setBatchMessage(editFailureLine("batch", "Batch request failed", error));
+      if (nativeFailureText(error).includes(withdrawn) || !stillCurrent()) return said(overtaken(entry.key));
+      return said(failedOutcome(error));
     } finally {
       agentApplyingRef.current.delete(entry.key);
       if (operationRequest.current.sequence === request) {
@@ -2995,11 +3049,12 @@ export function useWorkspaceSession() {
     }
   }
 
+  // DEL-07-11 REQ-002: the viewport's Add, its outcome returned to the Route review (a review, or what Add came to).
   async function handleAddDraftReview(
     submission: DraftSubmission,
     generation: number
-  ): Promise<FrozenDraftReview | null> {
-    if (!model || operationRequest.current.busy) return null;
+  ): Promise<AddDraftResult> {
+    if (!model || operationRequest.current.busy) return { kind: "busy" };
     const revision = modelRevision.current;
     const epoch = requestEpochRef.current;
     const request = ++operationRequest.current.sequence;
@@ -3011,19 +3066,26 @@ export function useWorkspaceSession() {
       modelRevision.current === revision &&
       requestEpochRef.current === epoch;
     setOperationBusy(true);
-    setOperationMessage(null);
+    const overtakenAdd = (): ApplyOutcome => ({ kind: "overtaken", by: "cleared", control: lastClear.current });
     try {
       const basisHash = await computeModelHash(basisModel);
-      if (!stillCurrent() || !basisHash) return null;
+      if (!stillCurrent()) return overtakenAdd();
+      if (!basisHash) return { kind: "failed", failure: "The model's hash could not be computed." };
       const outcome = frozenSubmission.kind === "single"
         ? await validateModelOperation(basisModel, frozenSubmission.intent, basisHash)
         : await validateOperationBatch(basisModel, frozenSubmission.batch, basisHash, { act: true });
-      if (!stillCurrent() || !currentModel.current) return null;
+      if (!stillCurrent() || !currentModel.current) return overtakenAdd();
       const currentHash = await computeModelHash(currentModel.current);
-      if (!stillCurrent() || currentHash?.value !== basisHash.value) return null;
+      if (!stillCurrent() || currentHash?.value !== basisHash.value) return overtakenAdd();
       if (!validationMatchesSubmission(frozenSubmission, outcome)) {
-        setOperationMessage("Draft validation did not produce a clean, matching diff. Update the draft and Add again.");
-        return null;
+        // The engine refused the draft (a blocking finding), or returned a validation that does not match it.
+        const findings = findingsOf(outcome.diagnostics);
+        const steps = "operation_outcomes" in outcome ? outcome.operation_outcomes : [];
+        if (findings.some((item) => item.severity !== "info" && item.severity !== "warning") || outcome.validation.diff_preview_status !== "generated") {
+          const stopped = steps.find((step) => step.simulation_status === "blocked");
+          return { kind: "refused", findings, step: stopped ? { number: stopped.index + 1, label: stopped.target_ref } : null, ranStep: steps.some((step) => step.simulation_status === "validated_on_temporary_state") };
+        }
+        return { kind: "failed", failure: "Draft validation did not produce a clean, matching diff." };
       }
       const review: FrozenDraftReview = {
         reviewId: `viewport-draft-review-${++directDraftReviewSequence.current}`,
@@ -3036,10 +3098,9 @@ export function useWorkspaceSession() {
       };
       directDraftReviews.current.clear();
       directDraftReviews.current.set(review.reviewId, review);
-      return structuredClone(review);
+      return { kind: "reviewed", review: structuredClone(review) };
     } catch (error) {
-      if (stillCurrent()) setOperationMessage(editFailureLine("operation", "Draft validation failed to run", error));
-      return null;
+      return stillCurrent() ? failedOutcome(error) : overtakenAdd();
     } finally {
       if (operationRequest.current.sequence === request) {
         operationRequest.current.busy = false;
@@ -3048,8 +3109,14 @@ export function useWorkspaceSession() {
     }
   }
 
-  async function handleApplyDraftReview(review: FrozenDraftReview): Promise<boolean> {
-    if (!model || operationRequest.current.busy) return false;
+  // DEL-07-11 REQ-002: the viewport's Apply, its outcome returned to the Route review.
+  async function handleApplyDraftReview(review: FrozenDraftReview): Promise<ApplyOutcome> {
+    if (!model || operationRequest.current.busy) return { kind: "busy" };
+    // Overtaken: a change of the model (the viewport's V7 says it), or a Clear, named by its control (Agent 0).
+    const overtakenApply = (): ApplyOutcome => modelRevision.current !== revisionAtPress
+      ? { kind: "overtaken", by: "model" }
+      : { kind: "overtaken", by: "cleared", control: lastClear.current };
+    const revisionAtPress = modelRevision.current;
     const registered = directDraftReviews.current.get(review.reviewId);
     if (
       !registered ||
@@ -3058,7 +3125,8 @@ export function useWorkspaceSession() {
       registered.basisHash.value !== review.basisHash.value ||
       !sameSubmission(registered.submission, review.submission) ||
       !validationMatchesSubmission(registered.submission, registered.outcome)
-    ) return false;
+    ) return registered && registered.basisRevision !== modelRevision.current ? { kind: "overtaken", by: "model" } : overtakenApply();
+    const resultsHeld = result !== null;
     // A (round four): the viewport's Review and Apply (a single node or a drawn route) is work in hand from its press
     // until the model holds the change or it is refused, as the direct Apply (L1): one account.
     const accounted = handOvers.current.account();
@@ -3076,25 +3144,36 @@ export function useWorkspaceSession() {
       modelRevision.current === revision &&
       requestEpochRef.current === epoch;
     setOperationBusy(true);
-    setOperationMessage(null);
+    // A result that did not apply: the engine's refusal where it refused; else a result that does not match what was
+    // sent, a failure to run (the model is unchanged either way).
+    const notPublished = (result: { validation: { application_status: string }; diagnostics: OperationOutcomeDiagnostic[]; operation_outcomes?: Array<{ index: number; target_ref: string; simulation_status: string }> }): ApplyOutcome => {
+      const findings = findingsOf(result.diagnostics);
+      if (result.validation.application_status !== "applied_to_session_model") {
+        const steps = result.operation_outcomes ?? [];
+        const stopped = steps.find((step) => step.simulation_status === "blocked");
+        return { kind: "refused", findings, step: stopped ? { number: stopped.index + 1, label: stopped.target_ref } : null, ranStep: steps.some((step) => step.simulation_status === "validated_on_temporary_state") };
+      }
+      return { kind: "failed", failure: "The applied result does not match the reviewed draft; it was discarded." };
+    };
     try {
       const currentHash = await computeModelHash(basisModel);
-      if (!stillCurrent() || currentHash?.value !== registered.basisHash.value) return false;
+      if (!stillCurrent()) return overtakenApply();
+      if (currentHash?.value !== registered.basisHash.value) return { kind: "overtaken", by: "model" };
       if (frozenSubmission.kind === "batch") {
         const outcome = await applyOperationBatch(basisModel, frozenSubmission.batch, registered.basisHash);
-        if (!stillCurrent() || !currentModel.current) return false;
+        if (!stillCurrent() || !currentModel.current) return overtakenApply();
         const afterWaitHash = await computeModelHash(currentModel.current);
-        if (!stillCurrent() || afterWaitHash?.value !== registered.basisHash.value) return false;
-        if (!applyResultMatchesSubmission(frozenSubmission, outcome, registered.basisHash)) return false;
+        if (!stillCurrent()) return overtakenApply();
+        if (afterWaitHash?.value !== registered.basisHash.value) return { kind: "overtaken", by: "model" };
+        if (!applyResultMatchesSubmission(frozenSubmission, outcome, registered.basisHash)) return notPublished(outcome);
         const [appliedHash, batchHash] = await Promise.all([
           computeModelHash(outcome.applied_model!),
           canonicalSha256Hex(frozenSubmission.batch)
         ]);
-        if (
-          !stillCurrent() ||
-          appliedHash?.value !== outcome.applied_model_backend_hash ||
-          `sha256:${batchHash}` !== outcome.batch_hash
-        ) return false;
+        if (!stillCurrent()) return overtakenApply();
+        if (appliedHash?.value !== outcome.applied_model_backend_hash || `sha256:${batchHash}` !== outcome.batch_hash) {
+          return { kind: "failed", failure: "The applied result does not match the reviewed draft; it was discarded." };
+        }
         // Prepare: every value the publication needs, computed before any state
         // changes. A failure here leaves the model, history, receipts, review
         // context, applied operations and the registered review as they were.
@@ -3142,27 +3221,23 @@ export function useWorkspaceSession() {
         publishModel(publication, review.reviewId);
         commitSelectionState(appliedSelection, appliedModel);
         clearComputedModelState(appliedSolveJob);
-        const appliedMessage = "Applied the reviewed route as one atomic batch; one undo checkpoint is available.";
-        setOperationMessage(appliedMessage);
-
+        // Said at the Route review (the Review panel keeps no line about a change it does not list).
         // Notify: external callbacks, each caught and reported; the published
         // batch is not rolled back.
         const viewportFailure = retireViewportBoxGestureAfterPublication();
-        if (viewportFailure) setOperationMessage(`${appliedMessage} ${viewportFailure}`);
-        return true;
+        return { kind: "applied", warnings: warningsOf(outcome.diagnostics), resultsCleared: resultsHeld, notice: viewportFailure };
       }
 
       const intent = frozenSubmission.intent;
       const outcome = await applyModelOperation(basisModel, intent, registered.basisHash);
-      if (!stillCurrent() || !currentModel.current) return false;
+      if (!stillCurrent() || !currentModel.current) return overtakenApply();
       const afterWaitHash = await computeModelHash(currentModel.current);
-      if (
-        !stillCurrent() ||
-        afterWaitHash?.value !== registered.basisHash.value ||
-        !applyResultMatchesSubmission(frozenSubmission, outcome, registered.basisHash)
-      ) return false;
+      if (!stillCurrent()) return overtakenApply();
+      if (afterWaitHash?.value !== registered.basisHash.value) return { kind: "overtaken", by: "model" };
+      if (!applyResultMatchesSubmission(frozenSubmission, outcome, registered.basisHash)) return notPublished(outcome);
       const appliedHash = await computeModelHash(outcome.applied_model!);
-      if (!stillCurrent() || appliedHash?.value !== outcome.applied_model_backend_hash) return false;
+      if (!stillCurrent()) return overtakenApply();
+      if (appliedHash?.value !== outcome.applied_model_backend_hash) return { kind: "failed", failure: "The applied result does not match the reviewed draft; it was discarded." };
       // Prepare: as for the batch above.
       const appliedModel = outcome.applied_model!;
       const publication = prepareModelPublication(appliedModel);
@@ -3206,17 +3281,13 @@ export function useWorkspaceSession() {
       publishModel(publication, review.reviewId);
       commitSelectionState(appliedSelection, appliedModel);
       clearComputedModelState(appliedSolveJob);
-      const appliedMessage = `Applied reviewed ${outcome.operation_id}; previous solve results were cleared.`;
-      setOperationMessage(appliedMessage);
-
+      // Said at the Route review (the Review panel keeps no line about a change it does not list).
       // Notify: external callbacks, each caught and reported; the published
       // operation is not rolled back.
       const viewportFailure = retireViewportBoxGestureAfterPublication();
-      if (viewportFailure) setOperationMessage(`${appliedMessage} ${viewportFailure}`);
-      return true;
+      return { kind: "applied", warnings: warningsOf(outcome.diagnostics), resultsCleared: resultsHeld, notice: viewportFailure };
     } catch (error) {
-      if (stillCurrent()) setOperationMessage(editFailureLine("operation", "Draft apply failed to run", error));
-      return false;
+      return stillCurrent() ? failedOutcome(error) : overtakenApply();
     } finally {
       accounted();
       if (operationRequest.current.sequence === request) {
@@ -3248,37 +3319,49 @@ export function useWorkspaceSession() {
     }
   }
 
-  async function handleApplyIntent(intent: EditorOperationIntent, ownedOutcome?: { current?: Readonly<OperationOutcome> }): Promise<boolean> {
-    if (!model || operationRequest.current.busy) return false;
+  // DEL-07-11 REQ-002: the outcome of a person's Apply (the property inspector, a table cell, a queued row), returned to
+  // the control that was pressed and said there; the Review panel keeps no line about it.
+  async function handleApplyIntent(intent: EditorOperationIntent, ownedOutcome?: { current?: Readonly<OperationOutcome> }): Promise<ApplyOutcome> {
+    if (!model || operationRequest.current.busy) return { kind: "busy" };
     // W-10, O6: an operation that requires preview (a reconnect, a bend
     // insertion) is never applied without one; route it to batch review.
     if (operationRequiresPreview(intent?.change?.change_kind)) {
       const reconnect = intent.change.change_kind === "reconnect_pipe_run";
-      const route = reconnect ? "Reconnect is applied through batch review" : `${intent.change.change_kind} is applied through batch review after a preview`;
-      // Repair e (D F4): said after the queueing has returned, and as what it did.
+      // Repair e (D F4): said after the queueing has returned, and as what it did: R9, on the row (outcomeWords.ts
+      // routedToBatchReview, which names batch review's panel as shown).
       const queued = await handleQueueOperationBatch({ batch_id: `${reconnect ? "reconnect" : "preview"}-${intentKey(intent)}`, operations: [structuredClone(intent)] });
-      setOperationMessage(queued ? `${route}; it has been queued there.` : `${route}; it was not queued there, and Pending batches says why.`);
-      return false;
+      // A queued row's change is one the Review panel lists: its top keeps the line, in the row's words.
+      setOperationMessage(routedToBatchReview(intent.change.change_kind, queued));
+      return { kind: "routed", changeKind: intent.change.change_kind, queued };
     }
     const revision = modelRevision.current;
     const request = ++operationRequest.current.sequence;
     operationRequest.current.busy = true;
     const stillCurrent = () => operationRequest.current.sequence === request && modelRevision.current === revision;
+    const resultsHeld = result !== null;
+    // Overtaken: by a change of the model, or by a Clear (the model unchanged; the control that ran is named).
+    const overtakenNow = (): ApplyOutcome => modelRevision.current !== revision
+      ? { kind: "overtaken", by: "model" }
+      : { kind: "overtaken", by: "cleared", control: lastClear.current };
+    // The Review panel keeps a line only about a change it lists (Agent 0): a queued row's own Apply. The Inspector's
+    // and a cell's are said at their control alone.
+    const listed = editorIntents.some((queued) => intentKey(queued) === intentKey(intent));
+    const panelSays = (message: string) => { if (listed) setOperationMessage(message); };
     setOperationBusy(true);
-    setOperationMessage(null);
     // L1: a direct Apply is one more producer of work in hand, from the press until the model holds the change or
     // it is refused: no replacing command starts meanwhile and Quit asks to keep waiting (`workInHand`). Every route
     // to it (the panel's Apply, Apply next, the inspector, a table or tree cell) passes here.
     const accounted = handOvers.current.account();
     try {
       const initialHash = await computeModelHash(model);
-      if (!stillCurrent() || !initialHash) return false;
+      if (!stillCurrent()) return overtakenNow();
+      if (!initialHash) return { kind: "failed", failure: "The model's hash could not be computed." };
       const outcome = await applyModelOperation(model, intent, initialHash);
-      if (!stillCurrent() || !currentModel.current) return false;
+      if (!stillCurrent() || !currentModel.current) return overtakenNow();
       const currentHash = await computeModelHash(currentModel.current);
       // The hash computation is asynchronous too; generation must still match
       // after it resolves before any outcome, receipt or checkpoint is published.
-      if (!stillCurrent() || currentHash?.value !== initialHash.value) return false;
+      if (!stillCurrent() || currentHash?.value !== initialHash.value) return overtakenNow();
       // An outcome that did not apply is shown at once. An applied outcome is
       // published only with its model, below, so a failed preparation keeps
       // the earlier outcome.
@@ -3286,10 +3369,8 @@ export function useWorkspaceSession() {
         setOperationOutcomes((current) => ({ ...current, [intentKey(intent)]: outcome }));
         // Internal owned result only; this is not acknowledgement of a React publication.
         if (ownedOutcome) ownedOutcome.current = outcome;
-        setOperationMessage(
-          `Operation ${outcome.operation_id} was not applied (${outcome.validation.application_status}); see its diagnostics.`
-        );
-        return false;
+        panelSays(`Operation ${outcome.operation_id} was not applied (${outcome.validation.application_status}); see its diagnostics.`);
+        return { kind: "refused", findings: findingsOf(outcome.diagnostics), step: null, ranStep: false };
       }
       // Prepare: every value the publication needs, computed before any state
       // changes. A failure here leaves the model, history, receipts, review
@@ -3350,29 +3431,29 @@ export function useWorkspaceSession() {
       setProposal(null);
       setSelectedReviewTarget(null);
       setSolveJob(appliedSolveJob);
-      let appliedMessage =
+      // Said at the control that was pressed, where it stays on screen (Agent 0); the Review panel keeps a line only
+      // about a change it lists.
+      const appliedMessage =
         `Applied ${outcome.operation_id} to the session model; previous solve results were cleared. Run a new solve, then save the project to store the edited model locally.`;
-      setOperationMessage(appliedMessage);
-
       // Notify: external callbacks, each caught and reported; the published
       // operation is not rolled back. A caller's owned outcome may be an accessor.
-      const viewportFailure = retireViewportBoxGestureAfterPublication();
-      if (viewportFailure) {
-        appliedMessage = `${appliedMessage} ${viewportFailure}`;
-        setOperationMessage(appliedMessage);
-      }
+      let notice = retireViewportBoxGestureAfterPublication();
       if (ownedOutcome) {
         try {
           // Internal owned result only; this is not acknowledgement of a React publication.
           ownedOutcome.current = outcome;
         } catch (error) {
-          setOperationMessage(`${appliedMessage} The caller did not receive the applied outcome: ${nativeFailureText(error)}`);
+          notice = [notice, `The caller did not receive the applied outcome: ${nativeFailureText(error)}`].filter(Boolean).join(" ");
         }
       }
-      return true;
+      panelSays(notice ? `${appliedMessage} ${notice}` : appliedMessage);
+      return { kind: "applied", warnings: warningsOf(outcome.diagnostics), resultsCleared: resultsHeld, notice, receipt: receipt.receipt_id };
     } catch (error) {
-      if (stillCurrent()) setOperationMessage(editFailureLine("operation", "Operation apply failed to run", error));
-      return false;
+      if (!stillCurrent()) return overtakenNow();
+      // A queued row's line on the panel, with the edit's own sentence as its title (DEL-07-07's B5) where it is the
+      // window's state; a change the panel does not list is said at its control alone.
+      if (listed) setOperationMessage(editFailureLine("operation", "Operation apply failed to run", error));
+      return failedOutcome(error);
     } finally {
       accounted();
       if (operationRequest.current.sequence === request) {
@@ -3823,15 +3904,6 @@ export function useWorkspaceSession() {
         });
       }
     });
-  }
-
-  function handleApplyNextQueuedIntent() {
-    if (operationBusy) return;
-    const [nextIntent] = editorIntents;
-    if (!nextIntent) return;
-    setActiveSection("operations");
-    setOperationTab("review");
-    void handleApplyIntent(nextIntent);
   }
 
   function handleUndoSessionModelEdit() {
