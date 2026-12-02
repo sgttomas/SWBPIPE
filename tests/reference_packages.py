@@ -234,6 +234,13 @@ PACKAGES: dict[str, Package] = {
         "rs_arrangement_reference.py", deliverables="DEL-09-01",
         members=_generated("generators/rs_arrangement_reference.py",
                            "its file table: SHA256SUMS hashes every other file of the package")),
+    # Successor of reference_system_arrangement for the full specified document (generate_reference_system.py
+    # --full-system); runs from its own files alone (sibling values transcribed, checked by
+    # tests/test_reference_system_full.py).
+    "reference_system_full": _plain(
+        "rs_full_reference.py", deliverables="DEL-09-01",
+        members=_generated("generators/rs_full_reference.py",
+                           "its file table: SHA256SUMS hashes every other file of the package")),
     "rt_a3_s6": _plain("rt_a3_s6_reference.py", *PE_ALL, deliverables="DEL-04-07"),
     "rt_a3_constant_effort": _plain("rt_a3_constant_effort_reference.py", "--check", deliverables="DEL-04-07"),
     "rt_a3_nonlinear": _plain("rt_a3_nonlinear_reference.py", "--check", deliverables="DEL-04-07"),

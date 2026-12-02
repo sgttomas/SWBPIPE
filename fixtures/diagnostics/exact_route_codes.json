@@ -13713,13 +13713,13 @@
    "severity": "blocking",
    "first_site": {
     "file": "core/product_physics/src/support_law_gate.rs",
-    "line": 521,
+    "line": 524,
     "via": "diag()"
    },
    "sites": [
     {
      "file": "core/product_physics/src/support_law_gate.rs",
-     "line": 521,
+     "line": 524,
      "via": "diag()",
      "severity": "blocking",
      "through": [

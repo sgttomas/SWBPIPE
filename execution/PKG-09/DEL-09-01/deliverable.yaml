@@ -28,8 +28,27 @@ needs:
     A temperature change on a straight member enters the solve as the free strain alpha times the
     change, and self-weight generation gives each selected pipe a load per length equal to its mass
     per length times the stated gravity, with a component's weight applied at its centre of gravity.
+    A case's wind generation gives each marked member its pressure times shape factor times
+    projected diameter per length along the stated axis, and its seismic generation gives each
+    weighted member the factor times gravity times its mass per length and each rigid-family
+    component the factor times its weight at its centre of gravity.
   gating: true
-  when: Solving a thermal-growth case, and generating the reference system's weight loads.
+  when: >-
+    Solving a thermal-growth case, generating the reference system's weight loads, and solving
+    the full specified reference system's wind and seismic cases.
+- from: DEL-04-04
+  condition: >-
+    The friction, gap, one-way and lift-off supports solve on the exact route, a friction support
+    takes its normal reaction from the support it names, and each publishes its final state.
+  gating: false
+  when: Solving the full specified reference system and reporting its supports' states.
+- from: DEL-05-02
+  condition: >-
+    A result-state subtraction, an SRSS, an absolute-sum and a mechanics combination publish
+    their rows as its definitions state them, and the ordinary reader's dispatch verdict states
+    the result's numerical standing with the integrity bound as not verified.
+  gating: false
+  when: Checking EQ-3 and EQ-4, and exit criterion 18's field, on the full specified reference system.
 - from: DEL-04-06
   condition: >-
     Every diagnostic a solve returns carries its code, class, severity, source and message, the
@@ -129,7 +148,8 @@ code_paths:
 # The specification's ledger and identities and the run sheet's identities, texts and links against the fixture.
 - tests/test_reference_system_records.py
 # Frozen before the fixture units they judge: the wind and seismic resultants and the hydrotest
-# weight of the cases still pending in the fixture. No product test reads them yet.
+# weight of the cases still pending in the fixture. tests/test_reference_system_full.py reads its
+# EQ-6 values for the full specified document.
 - validation/references/reference_system_pending_cases/**
 - tests/test_reference_system_pending_cases_references.py
 # Frozen before the fixture solve that adopted RS-R1 and RS-CE1: EQ-1, EQ-2, EQ-5 and RS-CE1's support action
@@ -148,6 +168,12 @@ code_paths:
 # Its successor, the same derivation on inputs staged from the corrected fixture, which carries the live comparison.
 - validation/references/reference_system_generated_loads_r2/**
 - tests/test_reference_system_generated_loads_r2_references.py
+# The full specified document (generate_reference_system.py --full-system, not committed), solved headless in both
+# modes, and the successor of reference_system_arrangement for it: each case's weight and moment, EQ-1, EQ-2, EQ-5 and
+# EQ-6, with a comparison script runnable from the package alone. The measurement helper asserts nothing.
+- validation/references/reference_system_full/**
+- tests/test_reference_system_full.py
+- tests/reference_system_full_measure.py
 # The maintained check over every package under validation/references/: checksum-list inventory and
 # verification under the table's recorded exceptions; accounted membership, with no-basis cases named and
 # counted; and the retained check commands. Output entries not regenerated, regeneration gaps and
@@ -183,6 +209,7 @@ checks:
 - tests/test_reference_system_fixture.py
 - apps/desktop/src/features/model-file/referenceSystemOpen.test.ts
 - tests/test_reference_system_records.py
+- tests/test_reference_system_full.py
 - tests/test_reference_packages.py
 - tests/test_reference_packages_regeneration.py
 - tests/test_reference_packages_live.py
