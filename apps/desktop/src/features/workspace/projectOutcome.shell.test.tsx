@@ -21,7 +21,7 @@
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const invokeMock = vi.hoisted(() => vi.fn());
 vi.mock("@tauri-apps/api/core", async () => ({ invoke: (await import("../../test/nativeIngress")).ingressDecodingInvoke(invokeMock) }));
@@ -36,13 +36,14 @@ const g = guardHarness(invokeMock);
 const { h } = g;
 
 // The shell's stylesheet, so that a pane it hides is hidden to the computed style too.
+const STYLESHEET = readFileSync(resolve(process.cwd(), "src/styles.css"), "utf8");
 let sheet: HTMLStyleElement | null = null;
-beforeAll(() => {
+beforeEach(() => {
   sheet = document.createElement("style");
-  sheet.textContent = readFileSync(resolve(process.cwd(), "src/styles.css"), "utf8");
+  sheet.textContent = STYLESHEET;
   document.head.appendChild(sheet);
 });
-afterAll(() => { sheet?.remove(); });
+afterEach(() => { sheet?.remove(); sheet = null; });
 
 /** Shown: attached, under nothing hidden or inert, in no pane the stylesheet hides, and displayed. */
 function expectShown(element: HTMLElement | null): HTMLElement {
@@ -78,7 +79,7 @@ async function onPage(page: Page) {
 /** The native host's save: refused by the store with `REFUSAL`, from the next call on. */
 function refuseSaves() {
   g.overlayHost((command, _args, next) => {
-    if (command === "save_local_project") throw `Error: ${REFUSAL}`;
+    if (command === "save_local_project") throw REFUSAL;
     return next();
   });
 }
@@ -94,7 +95,7 @@ describe.each(PAGES)("the outcome of a project command, %s (DEL-07-11 REQ-011)",
     await onPage(page);
     const held = deferred<{ envelope: LocalProjectEnvelope; native: null } | null>();
     vi.spyOn(projectService, "openStoredProject").mockReturnValue(held.promise as never);
-    void act(async () => { await h.session.project.handleOpenProject(OTHER.project.id, OTHER.project.name); });
+    act(() => { void h.session.project.handleOpenProject(OTHER.project.id, OTHER.project.name); });
     await waitFor(() => expect(progressStatus()).not.toBeNull());
     expect(expectShown(progressStatus())).toHaveTextContent(`Opening ${OTHER.project.name}…`);
     expect(band()).toBeNull();
@@ -200,7 +201,7 @@ describe("the band (DEL-07-11 REQ-011)", () => {
         saves += 1;
         if (saves === 1) throw `PROJECT-ID-EXISTS: project \`${FIXTURE_ID}\` is already stored; replacing it needs the user's confirmation.`;
         await gate.promise;
-        throw `Error: ${REFUSAL}`;
+        throw REFUSAL;
       }
       return next();
     });
@@ -257,7 +258,7 @@ describe("the band (DEL-07-11 REQ-011)", () => {
       expectShown(band());
       const held = deferred<{ envelope: LocalProjectEnvelope; native: null } | null>();
       vi.spyOn(projectService, "openStoredProject").mockReturnValue(held.promise as never);
-      void act(async () => { await h.session.project.handleOpenProject(OTHER.project.id, OTHER.project.name); });
+      act(() => { void h.session.project.handleOpenProject(OTHER.project.id, OTHER.project.name); });
       await waitFor(() => expect(progressStatus()).not.toBeNull());
       expect(band()).toBeNull();
       await act(async () => { held.resolve(null); await held.promise; });
@@ -284,7 +285,8 @@ describe("the band (DEL-07-11 REQ-011)", () => {
     expect(body.contains(shown)).toBe(false);
     expect(toolbar.contains(shown)).toBe(false);
     const style = getComputedStyle(shown);
-    expect(style.position).toBe("static");
+    // Not taken out of the flow: no rule places it (jsdom computes only declared values; the default is static).
+    expect(["", "static", "relative"]).toContain(style.position);
     expect(style.display).toBe("flex");
     expect(style.flexWrap).toBe("wrap");
   }, 30_000);

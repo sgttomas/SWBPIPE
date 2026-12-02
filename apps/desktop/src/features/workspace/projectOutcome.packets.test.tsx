@@ -8,7 +8,8 @@
 // run, as their other tests build them, because their links are offered only for a result. All data are invented.
 //
 // What it holds:
-// - after Open Model Document's chooser is cancelled: last_operation "open_model_cancelled" in all four, and the
+// - after Open Model Document's chooser is cancelled: last_operation "open_model_cancelled" in the storage audit, the
+//   validation preflight and the export review (the report packet's public-report route redacts it: "[REDACTED]"), and the
 //   storage audit's project_message "Open model document cancelled; nothing was opened.";
 // - after the Save Model Document dialog's Cancel: "save_model_document_cancelled", with "Save model document
 //   cancelled; nothing was written.";
@@ -18,6 +19,7 @@
 //   after any operation other than a create, an open or a save that completed.
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
+import type { ReactElement } from "react";
 
 const invokeMock = vi.hoisted(() => vi.fn());
 vi.mock("@tauri-apps/api/core", async () => ({ invoke: (await import("../../test/nativeIngress")).ingressDecodingInvoke(invokeMock) }));
@@ -52,8 +54,11 @@ async function packets() {
   const working = model.model!;
   const knowledge = await loadDesignKnowledge();
   const reference = await referenceRun();
-  const read = (element: JSX.Element, testId: string) => {
+  const read = (element: ReactElement, testId: string) => {
     const view = render(<DisplayUnitsProvider>{element}</DisplayUnitsProvider>);
+    // As the person downloads it: with the local-private choice made where the link asks for one.
+    const intent = within(view.container).queryByTestId(`${testId}-local-private-intent`) as HTMLInputElement | null;
+    if (intent && !intent.checked) fireEvent.click(intent);
     const link = within(view.container).getByTestId(testId);
     const packet = decode(link.getAttribute("href"));
     view.unmount();
@@ -86,11 +91,13 @@ function lastOperations(packet: Json): string[] {
 
 async function expectPackets(operation: string, message: string) {
   const { storage, validation, exportReview, report } = await packets();
-  for (const [name, packet] of Object.entries({ storage, validation, exportReview, report })) {
+  for (const [name, packet] of Object.entries({ storage, validation, exportReview })) {
     const operations = lastOperations(packet);
     expect(operations.length, `${name} carries last_operation`).toBeGreaterThan(0);
     expect(new Set(operations), name).toEqual(new Set([operation]));
   }
+  // The report packet's link is the public-report route: its export control withholds the operation's name.
+  expect(new Set(lastOperations(report))).toEqual(new Set(["[REDACTED]"]));
   expect(storage.project_message).toBe(message);
   // The preflight's service operations: a create, an open or a save is "last_operation_completed" only under its own
   // name; after any other it reads "available".
