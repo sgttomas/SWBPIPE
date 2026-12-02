@@ -376,12 +376,12 @@ fn the_scale_admits_the_four_families_only() {
 #[test]
 fn every_law_has_a_violating_fact_above() {
     // The tests above name each law; this keeps the list and the sentences whole.
-    assert_eq!(LAWS.len(), 28);
+    assert_eq!(LAWS.len(), 29);
     for law in LAWS {
         assert!(!law.sentence().is_empty());
     }
     let accounting: Vec<Law> = LAWS.into_iter().filter(|l| l.accounting()).collect();
-    assert_eq!(accounting, [Law::ReleasedCarriesForce, Law::NormalNotEntered, Law::NormalNotSourceForce, Law::NormalSourceAbsent, Law::NormalUnpublished, Law::StateNotOfClass, Law::NodeOutOfBalance, Law::NotFinite, Law::StateUnknown, Law::HolderOnFreeRow, Law::ForceRowsDisagree, Law::TotalNotFormable, Law::RowOutOfPlace, Law::DisplacementRowsDisagree]);
+    assert_eq!(accounting, [Law::ReleasedCarriesForce, Law::NormalNotEntered, Law::NormalNotSourceForce, Law::NormalSourceAbsent, Law::NormalUnpublished, Law::StateNotOfClass, Law::NodeOutOfBalance, Law::NotFinite, Law::StateUnknown, Law::HolderOnFreeRow, Law::ForceRowsDisagree, Law::TotalNotFormable, Law::RowOutOfPlace, Law::DisplacementRowsDisagree, Law::CapacityFractionInvalid]);
 }
 
 #[test]
@@ -1163,6 +1163,30 @@ fn round_three_a_withheld_source_s_share_counts_each_member_within_its_tolerance
     assert_eq!(group(vec![shoe(10_015.0 - 31.0), rest.clone(), slider(None)], 7015.0), [Law::NormalNotSourceForce]);
     assert_eq!(group(vec![shoe(10_015.0 + 31.0), rest.clone(), slider(None)], 7015.0), [Law::NormalNotSourceForce]);
     // An entered normal's withheld slider is its point exactly (round two's test above).
+}
+
+/// Round three, K3: the case's capacity fraction is a finite number from 0 to 1.
+/// Any other (not a number, infinite either way, below 0 or above 1) is refused by
+/// a case-level finding, held or not, and nothing else is judged with it: a case
+/// whose slider is 600 N off a 3,000 N capacity, which 0.25 would admit, gives that
+/// one finding. 0 and 1 themselves are judged as numbers.
+#[test]
+fn round_three_a_capacity_fraction_the_check_cannot_use_is_refused() {
+    let slider = friction("slider", Normal::Bearing("rest"), 10_000.0, State::Sliding, 0.4, Some(-2400.0));
+    let rest = Support { dof: Dof::Uz, ..support("rest", UP, State::Active, 0.0, Some(10_000.0)) };
+    let with = |fraction: f64, held: bool| Case { held, capacity_fraction: fraction, ..case(vec![rest.clone(), slider.clone()]) };
+    for held in [false, true] {
+        for fraction in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY, -0.01, 1.01] {
+            let found = check(&with(fraction, held));
+            assert_eq!(found.iter().map(|f| f.law).collect::<Vec<_>>(), [Law::CapacityFractionInvalid], "{fraction} held {held}");
+            assert_eq!(found[0].quantity, Quantity::CapacityFraction);
+            assert!(found[0].published.to_bits() == fraction.to_bits(), "{fraction}");
+        }
+        assert_eq!(laws(&with(0.25, held)), Vec::<Law>::new(), "held {held}: 600 N inside 750 N");
+        assert_eq!(laws(&with(0.0, held)), [Law::SlidingNotAtCapacity], "held {held}");
+        assert_eq!(laws(&with(1.0, held)), Vec::<Law>::new(), "held {held}");
+    }
+    assert!(Law::CapacityFractionInvalid.accounting());
 }
 
 /// The published record of a moved ground is required wherever the record

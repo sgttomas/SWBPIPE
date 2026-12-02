@@ -946,7 +946,8 @@ pub struct Case<'a> {
     /// `phi`, the part of a sliding support's capacity within which its force is the
     /// friction law's (module docs, "Tolerance" and "Where `phi` lives"). Required:
     /// the caller states the number it judges with, and the producer's gate passes
-    /// the solve's own constant. A finite number from 0 to 1.
+    /// the solve's own constant. A finite number from 0 to 1; any other is refused
+    /// ([`Law::CapacityFractionInvalid`]) and nothing else of the case is judged.
     pub capacity_fraction: f64,
 }
 
@@ -981,9 +982,10 @@ pub enum Law {
     RowOutOfPlace,
     DisplacementRowsDisagree,
     FrictionWithoutBearingNormal,
+    CapacityFractionInvalid,
 }
 
-pub const LAWS: [Law; 28] = [
+pub const LAWS: [Law; 29] = [
     Law::ReleasedCarriesForce,
     Law::ActiveNotAtSeat,
     Law::StopPulls,
@@ -1012,6 +1014,7 @@ pub const LAWS: [Law; 28] = [
     Law::RowOutOfPlace,
     Law::DisplacementRowsDisagree,
     Law::FrictionWithoutBearingNormal,
+    Law::CapacityFractionInvalid,
 ];
 
 impl Law {
@@ -1046,6 +1049,7 @@ impl Law {
             Self::RowOutOfPlace => "a support publishes only rows its kind has, at its degree of freedom",
             Self::DisplacementRowsDisagree => "every published statement of a support's motion states the same motion",
             Self::FrictionWithoutBearingNormal => "a sticking or sliding support's normal bears",
+            Self::CapacityFractionInvalid => "the case's capacity fraction is a finite number from 0 to 1",
         }
     }
     /// Whether a held-status solve keeps the law for a support its report names.
@@ -1066,6 +1070,7 @@ impl Law {
                 | Self::RowOutOfPlace
                 | Self::HolderOnFreeRow
                 | Self::DisplacementRowsDisagree
+                | Self::CapacityFractionInvalid
         )
     }
 }
@@ -1086,6 +1091,8 @@ pub enum Quantity {
     Fact(Fact),
     /// A published row that does not belong, by its kind and DOF.
     Row(RowKind, Option<Dof>),
+    /// The case's capacity fraction ([`Case::capacity_fraction`]).
+    CapacityFraction,
 }
 
 impl Quantity {
@@ -1101,6 +1108,7 @@ impl Quantity {
             Self::RowBound => "free-row bound",
             Self::Fact(fact) => fact.text(),
             Self::Row(kind, dof) => kind.text(dof),
+            Self::CapacityFraction => "capacity fraction",
         }
     }
 }
@@ -1234,6 +1242,24 @@ fn fault_finding<'a>(fact: Fact, fault: Fault, subject: Subject<'a>, state: Opti
 /// a support with a fact that cannot be judged is named once and not judged
 /// further. Every test is written as the condition that holds, negated.
 pub fn check<'a>(case: &Case<'a>) -> Vec<Finding<'a>> {
+    // The capacity fraction every sliding force is judged with (round three, K3): one
+    // the check cannot judge with (not a number, infinite, or outside 0 to 1) is
+    // refused, never passed, since `min` and `max` would pass over a NaN and an
+    // infinite one would admit any sliding force. Nothing else is judged with it.
+    if !(case.capacity_fraction >= 0.0 && case.capacity_fraction <= 1.0) {
+        let members = case.supports.iter().map(|s| s.id).collect();
+        let (node, dof) = case.supports.first().map_or(("", Dof::Ux), |s| (s.node, s.dof));
+        return vec![Finding {
+            law: Law::CapacityFractionInvalid,
+            subject: Subject::Group { members, dof, node },
+            state: None,
+            quantity: Quantity::CapacityFraction,
+            published: case.capacity_fraction,
+            bound: Bound::Interval(0.0, 1.0),
+            tolerance: 0.0,
+            unit: Unit::Code,
+        }];
+    }
     let mut out = Vec::new();
     // Each support's facts, through `obtain` alone.
     let mut judged: Vec<Option<Judged<'_, 'a>>> = Vec::new();
