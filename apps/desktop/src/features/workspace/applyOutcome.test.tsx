@@ -44,9 +44,9 @@ describe("P2 and P3: refused by the engine", () => {
     const one = words(refused([sif, warning]))!;
     expect(one.line).toBe("Not applied: the engine refused the change to SIF user value. Provide a positive value for geometric, modifier, and stiffness quantities.");
     expect(one.code).toBe("OP-VALUE-NOT-POSITIVE");
-    // The path stays word for word behind Details (backticks dropped, as the band's Details drops them), and the line
-    // never carries the engine's message.
-    expect(one.details[0]).toBe("OP-VALUE-NOT-POSITIVE (blocking): Replacement value 0 for modifiers.sif_user_value.value must be greater than zero to remain physically meaningful. Provide a positive value for geometric, modifier, and stiffness quantities. Affected: component:C-110.");
+    // The path stays word for word behind Details (as the band's Details keep a service's words, PR 687's commit 14),
+    // and the line never carries the engine's message.
+    expect(one.details[0]).toBe("OP-VALUE-NOT-POSITIVE (blocking): Replacement value `0` for `modifiers.sif_user_value.value` must be greater than zero to remain physically meaningful. Provide a positive value for geometric, modifier, and stiffness quantities. Affected: component:C-110.");
     expect(one.line).not.toContain("modifiers.");
     expect(one.details).toHaveLength(2);
   });
@@ -85,7 +85,7 @@ describe("P4: failed to run", () => {
     const coded = words({ kind: "failed", failure: "Error: NATIVE-MEMORY-POOL-REFUSED: Refused by the native memory pool: too large" })!;
     expect(coded.line).toBe("Not applied: SWBPIPE could not run this change, and the model is unchanged. Apply again.");
     expect(coded.code).toBe("NATIVE-MEMORY-POOL-REFUSED");
-    expect(coded.details).toEqual(["NATIVE-MEMORY-POOL-REFUSED: Refused by the native memory pool: too large"]);
+    expect(coded.details).toEqual(["Error: NATIVE-MEMORY-POOL-REFUSED: Refused by the native memory pool: too large"]);
     const plainFailure = words({ kind: "failed", failure: "The model hash could not be computed." })!;
     expect(plainFailure.code).toBeNull();
     expect(words({ kind: "failed", failure: "x" }, { at: "add", what: "pipe P-900" })!.line).toBe("Not added: SWBPIPE could not check this draft. Add again.");

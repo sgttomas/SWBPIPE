@@ -70,7 +70,7 @@ describe("the property inspector's Apply, said at its footer", () => {
 
   it("the engine's findings word for word behind Details, the path included", async () => {
     await press(refusedWith(finding("OP-VALUE-NOT-POSITIVE", "Replacement value `0` for `modifiers.sif_user_value.value` must be greater than zero.", "Provide a positive value.")));
-    expect(screen.getByTestId("inspector-apply-outcome-details")).toHaveTextContent("OP-VALUE-NOT-POSITIVE (blocking): Replacement value 0 for modifiers.sif_user_value.value must be greater than zero. Provide a positive value.");
+    expect(screen.getByTestId("inspector-apply-outcome-details")).toHaveTextContent("OP-VALUE-NOT-POSITIVE (blocking): Replacement value `0` for `modifiers.sif_user_value.value` must be greater than zero. Provide a positive value.");
   });
 
   it("applied: the task closes, nothing is said, and focus goes to a stable control, never the body", async () => {

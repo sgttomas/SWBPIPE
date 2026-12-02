@@ -75,7 +75,7 @@ describe("Apply entire batch, said on its entry", () => {
 
   it("the findings word for word behind Details, by step", async () => {
     await press({ kind: "refused", findings: [sif], step: { number: 1, label: "SIF user value" }, ranStep: false });
-    expect(screen.getByTestId("batch-apply-outcome-a-details")).toHaveTextContent("Step 1: OP-VALUE-NOT-POSITIVE (blocking): Replacement value 0 for modifiers.sif_user_value.value must be greater than zero. Provide a positive value.");
+    expect(screen.getByTestId("batch-apply-outcome-a-details")).toHaveTextContent("Step 1: OP-VALUE-NOT-POSITIVE (blocking): Replacement value `0` for `modifiers.sif_user_value.value` must be greater than zero. Provide a positive value.");
   });
 
   it("a precondition: the entry's own line as today, no second sentence, focus back on Apply", async () => {
