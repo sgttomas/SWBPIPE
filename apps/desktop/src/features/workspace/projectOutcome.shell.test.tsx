@@ -685,6 +685,42 @@ describe("a save or a create refused INGRESS-RAW-BODY-REQUIRED is unconfirmed, n
   // (A copy's check, Agent 0's words, follows "Reload the window or restart SWBPIPE.": it is not a check in this window.)
   const OURS_UNTRUE = /next save|To see whether it does|To check, open File|look for it under/;
   const surfaces = () => [screen.getByTestId("project-outcome-band").textContent ?? "", ...[...screen.getByTestId("project-outcome-band").querySelectorAll("details p")].map((p) => p.textContent ?? ""), h.session.project.projectStatus.message ?? ""];
+  // R4 (Agent 0, decisions 22, finding 13): one last sentence for the raw save in place, true for a first save (the
+  // write named no base) and for a stored project alike; "shows when the project was last saved" is folded into it.
+  it("finding 13: the raw save in place says the same, true, last sentence for a first save and for a stored project", async () => {
+    await g.render();
+    g.native(true);
+    const bases: Array<string | null> = [];
+    let refuse = true;
+    g.overlayHost((command, args, next) => {
+      if (command !== "save_local_project") return next();
+      bases.push((args.request as { expected_base: string | null }).expected_base);
+      if (refuse) throw { code: "INVALID_REQUEST", message: RAW };
+      return next();
+    });
+    const LAST = "Reload the window or restart SWBPIPE, then use File > Open Local Project… to see whether the project is listed and when it was last saved.";
+    g.menu("file.save-local");
+    await waitFor(() => expect(status()).toHaveTextContent(/^Save not confirmed$/));
+    expect(bases[0]).toBeNull();
+    const first = h.session.project.projectStatus.statement!.said;
+    await waitFor(() => expect(h.session.project.projectBusy).toBe(false));
+    // A verified save, so the project is stored and the session holds its base; then the same refusal.
+    refuse = false;
+    g.menu("file.save-local");
+    await waitFor(() => expect(g.projectMessage()).toMatch(/^Saved/));
+    await waitFor(() => expect(h.session.project.projectBusy).toBe(false));
+    refuse = true;
+    g.menu("file.save-local");
+    await waitFor(() => expect(status()).toHaveTextContent(/^Save not confirmed$/));
+    expect(bases.at(-1)).not.toBeNull();
+    const stored = h.session.project.projectStatus.statement!.said;
+    for (const said of [first, stored]) {
+      expect(said.line.endsWith(LAST)).toBe(true);
+      expect(said.details.join(" ")).not.toContain("shows when the project was last saved");
+    }
+    expect(first.line).toBe(stored.line);
+  }, 30_000);
+
   it("Save Local Project: \"Save not confirmed\", Agent 0's statement, its code; the next save asks", async () => {
     await g.render();
     g.native(true);

@@ -15,7 +15,7 @@ const IN_PLACE_DETAIL = "the save could not be confirmed, because its reply coul
 const COPY_DETAIL = "a copy was sent to be saved as a new local project, \"Invented\" (project:invented:copy-1), and its reply could not be verified, so this window did not take it up; the store may hold this copy";
 const VERIFIED_COPY_DETAIL = "the save wrote a copy as a new local project, \"Invented\" (project:invented:copy-1), and this window did not take it up: work was entered while it was written";
 const CHECK = "To see whether it does, open File > Open Local Project… and read when this project was last saved.";
-const LOOK = "To see whether it does, look for it under File > Open Local Project….";
+const LOOK = "To see whether it does, use File > Open Local Project… to look for it.";
 const WHAT = "the working model and its unsaved edits were kept.";
 
 /** Every guarded command, by the words its refusal begins with. */

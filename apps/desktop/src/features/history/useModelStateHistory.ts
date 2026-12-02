@@ -176,10 +176,11 @@ export function copyNotTakenUpSentence(kind: "state" | "run" | "handoff", notTak
     ? `the save sent a new project${named}, and ${COPY_NOT_TAKEN_UP_WHY.unconfirmed}, so this window did not take it up`
     : `the save wrote a new project${named}, and this window did not take it up: ${COPY_NOT_TAKEN_UP_WHY[why]}`;
   // The hand off's prerequisite save (reader K's note): its refusal opens "Save handoff refused: ", so the clause is bare.
-  if (kind === "handoff") return `${what}; the working model's project still has no stored copy, and no basis state and no package were saved.`;
+  // Agent 0 (decisions 15, finding 7): what is known, the window's own confirmed copy, never the store's.
+  if (kind === "handoff") return `${what}; this window holds no confirmed stored copy of the project, so the handoff's basis state and package were not saved.`;
   return kind === "state"
-    ? `Not saved: ${what}; the working model's project still has no stored copy, and the model state was not saved.`
-    : `Not recorded: ${what}; the solved project still has no stored copy, and the run was not recorded.`;
+    ? `Not saved: ${what}; this window holds no confirmed stored copy of the project, so the model state was not saved.`
+    : `Not recorded: ${what}; this window holds no confirmed stored copy of the project, so the run was not recorded.`;
 }
 
 export type SaveModelStateForm = { labels: StateLabels; kind: ModelStateKind };

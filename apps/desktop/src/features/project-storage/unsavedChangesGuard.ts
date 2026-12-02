@@ -354,7 +354,7 @@ export const CHECK_LAST_SAVED = "To see whether it does, open File > Open Local 
 /** The guard's words for work entered while its Save first ran (also beside a copy's possible write, round two's
  * finding 9). */
 export const ENTERED_WHILE_SAVING = "work was entered while the save ran";
-export const LOOK_FOR_IT = "To see whether it does, look for it under File > Open Local Project….";
+export const LOOK_FOR_IT = "To see whether it does, use File > Open Local Project… to look for it.";
 
 /** DEL-07-11 REQ-011: a guarded command that did not go ahead, its words and kind together, from the guard's outcome
  * and what its save left (values, never the words). The person's Cancel is cancelled; a save-first whose reply did not

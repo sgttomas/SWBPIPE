@@ -536,7 +536,7 @@ export function modelDocumentSaveMessage(outcome: ModelDocumentSaveOutcome): Pro
   if (outcome.outcome === "cancelled") return cancelled(MODEL_DOCUMENT_SAVE_CANCELLED);
   if (outcome.outcome === "refused") return modelDocumentSaveRefused(outcome.diagnostics);
   const uncertain = outcome.durability !== "durable";
-  const durability = uncertain ? " The file was saved, but its directory sync did not complete; its durability is uncertain." : "";
+  const durability = uncertain ? " The file was saved, but its directory sync was not confirmed; its durability is uncertain." : "";
   const warnings = outcome.warnings.length > 0 ? ` Warnings: ${listedItems(outcome.warnings, 4, false)}.` : "";
   const message = `Saved model document ${outcome.file_name} (${outcome.byte_count} bytes; model hash ${outcome.model_hash}).${durability}${warnings}`;
   return done(message, uncertain ? notSafelyOnDisk("model-document", outcome.file_name, message) : null);

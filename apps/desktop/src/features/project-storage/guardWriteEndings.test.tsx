@@ -53,7 +53,7 @@ const UNREADABLE = "PROJECT-PERSISTENCE-RESPONSE-INTEGRITY: the store returned n
 // Agent 0: a reply that verified and is not this write's own ends in the third class, never "Saved" or "Created".
 const notOwn = (kind: Write) => `The ${kind}'s reply is not this write's own: the store may hold this write, and the next save asks before anything is replaced. To see whether it does, open File > Open Local Project… and read when this project was last saved.`;
 // The copy's check (Agent 0, commit 10): by its name and the save time, since the source and the copy share their name.
-const copyUnverified = (id: string) => `A copy was sent to be saved as a new local project, "${NAME}" (${id}), but its reply could not be verified, so this session did not switch to it. The store may hold this copy; the working model was kept. To check, look in File > Open Local Project… for "${NAME}" saved at about <time>.`;
+const copyUnverified = (id: string) => `A copy was sent to be saved as a new local project, "${NAME}" (${id}), but its reply could not be verified, so this session did not switch to it. The store may hold this copy; the working model was kept. To check, look in File > Open Local Project… for "${NAME}" saved at about <time>. More than one project can match a name and a time.`;
 
 /** The store under test, and the faults a row puts between the session and it. Every write the session dispatches
  * passes `through`: a fault taken by its write and id runs before the store commits (a refusal), or after (its reply). */
@@ -443,7 +443,7 @@ describe.each<Store>(["browser", "native"])("C family, %s store: every write's e
       vi.spyOn(hashService, "computeModelHash").mockImplementation((model) => COPY.test(model.project.id) ? Promise.resolve(null) : real(model));
       await saveAsCopy(store);
       await busyEnded();
-      ends("not-written", "Not saved as a new project: the copy's model hash could not be computed, so nothing was written and nothing in this session changed. Save again.");
+      ends("not-written", "Not saved as a new project: the copy's model hash could not be computed, so nothing was written and this command changed nothing. Save again.");
       expect(store.dispatched()).toBeLessThanOrEqual(2);
     }, 30_000);
 
@@ -462,7 +462,7 @@ describe.each<Store>(["browser", "native"])("C family, %s store: every write's e
       await busyEnded();
       await g.settle(30);
       expect(h.session.model.model!.project.id).toBe(FIXTURE_ID);
-      ends("verified", `Saved a copy as a new local project, "${NAME}" (${store.copySent()}), but this session did not switch to it: work was entered while it was written. The working model and that work were kept here; the copy is in File > Open Local Project….`);
+      ends("verified", `Saved a copy as a new local project, "${NAME}" (${store.copySent()}), but this session did not switch to it: work was entered while it was written. The working model and that work were kept here; File > Open Local Project… lists the copy.`);
     }, 30_000);
 
     it("an Undo back to the saved model while it was written: Saved a copy, not taken up because the model changed (F6, F-P4)", async () => {
@@ -481,7 +481,7 @@ describe.each<Store>(["browser", "native"])("C family, %s store: every write's e
       await busyEnded();
       await g.settle(30);
       expect(h.session.model.model!.project.id).toBe(FIXTURE_ID);
-      ends("verified", `Saved a copy as a new local project, "${NAME}" (${store.copySent()}), but this session did not switch to it: the working model changed while it was written, and the copy holds the model as it was. The working model was kept here; the copy is in File > Open Local Project….`);
+      ends("verified", `Saved a copy as a new local project, "${NAME}" (${store.copySent()}), but this session did not switch to it: the working model changed while it was written, and the copy holds the model as it was. The working model was kept here; File > Open Local Project… lists the copy.`);
     }, 30_000);
 
     it("work entered while it was written: Saved a copy, not taken up, the work kept", async () => {
@@ -495,7 +495,7 @@ describe.each<Store>(["browser", "native"])("C family, %s store: every write's e
       await busyEnded();
       await g.settle(30);
       const id = store.copySent();
-      ends("verified", `Saved a copy as a new local project, "${NAME}" (${id}), but this session did not switch to it: work was entered while it was written. The working model and that work were kept here; the copy is in File > Open Local Project….`);
+      ends("verified", `Saved a copy as a new local project, "${NAME}" (${id}), but this session did not switch to it: work was entered while it was written. The working model and that work were kept here; File > Open Local Project… lists the copy.`);
     }, 30_000);
   });
 
@@ -527,7 +527,7 @@ describe.each<Store>(["browser", "native"])("C family, %s store: every write's e
       await store.foreign();
       store.fault({ write: "save", id: COPY, after: (r) => ({ ...r, model: null }) });
       await saveThenQuit(async () => { fireEvent.click(await screen.findByTestId("replace-project-save-as-new")); });
-      ends("unverified", `${NOT}: a copy was sent to be saved as a new local project, "${NAME}" (${store.copySent()}), and its reply could not be verified, so this window did not take it up; the store may hold this copy. Nothing was closed or replaced, and the working model and its unsaved edits, and 1 queued change, were kept. To check, look in File > Open Local Project… for "${NAME}" saved at about <time>.`, true);
+      ends("unverified", `${NOT}: a copy was sent to be saved as a new local project, "${NAME}" (${store.copySent()}), and its reply could not be verified, so this window did not take it up; the store may hold this copy. Nothing was closed or replaced, and the working model and its unsaved edits, and 1 queued change, were kept. To check, look in File > Open Local Project… for "${NAME}" saved at about <time>. More than one project can match a name and a time.`, true);
     }, 30_000);
 
     it("an Undo back to the saved model while the copy was written (F6, F-P4): the copy was written and not taken up, because the model changed", async () => {
@@ -635,7 +635,7 @@ describe.each<Store>(["browser", "native"])("C family, %s store: every write's e
       await newBlank();
       expect(asked.id).toMatch(BLANK);
       expect(h.session.model.model!.project.id).toBe(FIXTURE_ID);
-      ends("unverified", `The create's reply could not be verified: ${HASHES}. The store may hold this write, as the new blank project "${asked.name}" (${asked.id}); this window did not open it and kept the working model. To check, look in File > Open Local Project… for "${asked.name}" saved at about <time>.`);
+      ends("unverified", `The create's reply could not be verified: ${HASHES}. The store may hold this write, as the new blank project "${asked.name}" (${asked.id}); this window did not open it and kept the working model. To check, look in File > Open Local Project… for "${asked.name}" saved at about <time>. More than one project can match a name and a time.`);
       // Nothing was recorded from that reply: the window's own base (its verified save) still stands, so its next save
       // goes ahead; the blank's unverified revision was never taken as a base (F1's M1 is unreachable: not opened).
       expect(await nextSaveAsks()).toBe(false);
@@ -653,7 +653,7 @@ describe.each<Store>(["browser", "native"])("C family, %s store: every write's e
       await newBlank();
       expect(asked.id).toMatch(BLANK);
       expect(h.session.model.model!.project.id).toBe(FIXTURE_ID);
-      ends("unverified", `The create's reply could not be verified: ${OTHER_PROJECT}. The store may hold this write, as the new blank project "${asked.name}" (${asked.id}); this window did not open it and kept the working model. To check, look in File > Open Local Project… for "${asked.name}" saved at about <time>.`);
+      ends("unverified", `The create's reply could not be verified: ${OTHER_PROJECT}. The store may hold this write, as the new blank project "${asked.name}" (${asked.id}); this window did not open it and kept the working model. To check, look in File > Open Local Project… for "${asked.name}" saved at about <time>. More than one project can match a name and a time.`);
       expect(await nextSaveAsks()).toBe(false);
     }, 30_000);
 
@@ -666,7 +666,7 @@ describe.each<Store>(["browser", "native"])("C family, %s store: every write's e
       expect(asked.id).toMatch(BLANK);
       expect(h.session.model.model!.project.id).toBe(FIXTURE_ID);
       expect(h.session.project.projectOperation).toBe("create_blank_reply_unverified");
-      ends("unverified", `The create's reply is not this write's own: the store may hold this write, as the new blank project "${asked.name}" (${asked.id}); this window did not open it and kept the working model. To check, look in File > Open Local Project… for "${asked.name}" saved at about <time>.`);
+      ends("unverified", `The create's reply is not this write's own: the store may hold this write, as the new blank project "${asked.name}" (${asked.id}); this window did not open it and kept the working model. To check, look in File > Open Local Project… for "${asked.name}" saved at about <time>. More than one project can match a name and a time.`);
       expect(await store.reviewTarget(asked.id)).toBe("node:B");
       expect(await nextSaveAsks()).toBe(false);
     }, 30_000);
@@ -693,8 +693,8 @@ describe.each<Store>(["browser", "native"])("C family, %s store: every write's e
       await busyEnded();
       await g.settle(30);
       expect(h.session.model.model!.project.id).toBe(FIXTURE_ID);
-      if (verified) ends("verified", `NEW-BLANK-SUPERSEDED: the new blank project "${asked.name}" (${asked.id}) was created but not opened, because work was entered while it was being created. This session keeps the working model and that work. The blank is stored locally: open it from File > Open Local Project….`, true);
-      else ends("unverified", `The create's reply could not be verified: ${HASHES}. The store may hold this write, as the new blank project "${asked.name}" (${asked.id}); this window did not open it and kept the working model. To check, look in File > Open Local Project… for "${asked.name}" saved at about <time>.`);
+      if (verified) ends("verified", `NEW-BLANK-SUPERSEDED: the new blank project "${asked.name}" (${asked.id}) was created but not opened, because work was entered while it was being created. This session keeps the working model and that work. The blank is stored locally: File > Open Local Project… lists it.`, true);
+      else ends("unverified", `The create's reply could not be verified: ${HASHES}. The store may hold this write, as the new blank project "${asked.name}" (${asked.id}); this window did not open it and kept the working model. To check, look in File > Open Local Project… for "${asked.name}" saved at about <time>. More than one project can match a name and a time.`);
     }, 30_000);
 
     // The same New Blank, superseded (work entered, or the model changed: `!stillCurrent()`), whose reply verified and is
@@ -740,7 +740,7 @@ describe.each<Store>(["browser", "native"])("C family, %s store: every write's e
       expect(asked.id).toMatch(BLANK);
       expect(h.session.model.model!.project.id).toBe(FIXTURE_ID);
       expect(h.session.project.projectOperation).toBe("create_blank_reply_unverified");
-      ends("unverified", `The create's reply is not this write's own: the store may hold this write, as the new blank project "${asked.name}" (${asked.id}); this window did not open it and kept the working model. To check, look in File > Open Local Project… for "${asked.name}" saved at about <time>.`);
+      ends("unverified", `The create's reply is not this write's own: the store may hold this write, as the new blank project "${asked.name}" (${asked.id}); this window did not open it and kept the working model. To check, look in File > Open Local Project… for "${asked.name}" saved at about <time>. More than one project can match a name and a time.`);
       expect(g.projectMessage()).not.toMatch(/was created|is stored locally|\b(Created|Saved)\b/);
       if (cause.startsWith("work")) expect(h.session.operations.editorIntents.map((intent) => intent.operation_id)).toContain(entered.operation_id);
       else expect(h.session.project.modelEdited).toBe(true);
@@ -874,7 +874,7 @@ describe("Reader G2's given case: New Blank answered with another revision's rep
     await waitFor(() => expect(h.session.project.projectOperation).toBe("create_blank_reply_unverified"));
     const blank = h.session.model.model!;
     expect(blank.project.id).toBe(FIXTURE_ID);
-    expect(shown()).toBe(`The create's reply is not this write's own: the store may hold this write, as the new blank project "Blank Local Model" (${createdId}); this window did not open it and kept the working model. To check, look in File > Open Local Project… for "Blank Local Model" saved at about <time>.`);
+    expect(shown()).toBe(`The create's reply is not this write's own: the store may hold this write, as the new blank project "Blank Local Model" (${createdId}); this window did not open it and kept the working model. To check, look in File > Open Local Project… for "Blank Local Model" saved at about <time>. More than one project can match a name and a time.`);
     expect(g.projectMessage()).not.toMatch(/\b(Saved|Created)\b/);
     expect(otherRevision).not.toBe(intendedRevision);
     // Reversed (reader G2's test expected the blank taken up, the other revision as its base, no question, and the
@@ -1193,7 +1193,7 @@ describe("Reader H's given cases (H-P2, H-P3), reversed", () => {
     await act(async () => { hold.resolve(); });
     await waitFor(() => expect(h.session.project.projectBusy).toBe(false));
     expect(h.session.project.projectOperation).toBe("create_blank_reply_unverified");
-    expect(shown()).toBe(`The create's reply could not be verified: ${HASHES}. The store may hold this write, as the new blank project "${asked.name}" (${asked.id}); this window did not open it and kept the working model. To check, look in File > Open Local Project… for "${asked.name}" saved at about <time>.`);
+    expect(shown()).toBe(`The create's reply could not be verified: ${HASHES}. The store may hold this write, as the new blank project "${asked.name}" (${asked.id}); this window did not open it and kept the working model. To check, look in File > Open Local Project… for "${asked.name}" saved at about <time>. More than one project can match a name and a time.`);
   }, 30_000);
 
   it("H-P3: Save Model State whose prerequisite save became a copy whose reply could not be verified says the copy was sent, never \"wrote\"", async () => {
@@ -1219,16 +1219,16 @@ describe("Reader H's given cases (H-P2, H-P3), reversed", () => {
     expect(saved).toBe(false);
     expect(h.session.project.history.historyOperation).toBe("save_state_copy_not_adopted");
     expect(shown()).toBe(copyUnverified(copyId));
-    expect(h.session.project.history.historyMessage).toBe(`Not saved: the save sent a new project, "${NAME}" (${copyId}), and its reply could not be verified, so this window did not take it up; the working model's project still has no stored copy, and the model state was not saved.`);
+    expect(h.session.project.history.historyMessage).toBe(`Not saved: the save sent a new project, "${NAME}" (${copyId}), and its reply could not be verified, so this window did not take it up; this window holds no confirmed stored copy of the project, so the model state was not saved.`);
   }, 30_000);
 });
 
 describe("Save Model State's and Record Run's sentence for a copy not taken up, from the classification's record (H-F3)", () => {
   const copy = { name: "Invented", id: "project:invented:copy-1", sentAt: 0 };
   it.each([
-    { why: "unconfirmed" as const, state: `Not saved: the save sent a new project, "Invented" (project:invented:copy-1), and its reply could not be verified, so this window did not take it up; the working model's project still has no stored copy, and the model state was not saved.`, run: `Not recorded: the save sent a new project, "Invented" (project:invented:copy-1), and its reply could not be verified, so this window did not take it up; the solved project still has no stored copy, and the run was not recorded.` },
-    { why: "entered" as const, state: `Not saved: the save wrote a new project, "Invented" (project:invented:copy-1), and this window did not take it up: work was entered while it was written; the working model's project still has no stored copy, and the model state was not saved.`, run: `Not recorded: the save wrote a new project, "Invented" (project:invented:copy-1), and this window did not take it up: work was entered while it was written; the solved project still has no stored copy, and the run was not recorded.` },
-    { why: "changed" as const, state: `Not saved: the save wrote a new project, "Invented" (project:invented:copy-1), and this window did not take it up: the working model changed while it was written; the working model's project still has no stored copy, and the model state was not saved.`, run: `Not recorded: the save wrote a new project, "Invented" (project:invented:copy-1), and this window did not take it up: the working model changed while it was written; the solved project still has no stored copy, and the run was not recorded.` }
+    { why: "unconfirmed" as const, state: `Not saved: the save sent a new project, "Invented" (project:invented:copy-1), and its reply could not be verified, so this window did not take it up; this window holds no confirmed stored copy of the project, so the model state was not saved.`, run: `Not recorded: the save sent a new project, "Invented" (project:invented:copy-1), and its reply could not be verified, so this window did not take it up; this window holds no confirmed stored copy of the project, so the run was not recorded.` },
+    { why: "entered" as const, state: `Not saved: the save wrote a new project, "Invented" (project:invented:copy-1), and this window did not take it up: work was entered while it was written; this window holds no confirmed stored copy of the project, so the model state was not saved.`, run: `Not recorded: the save wrote a new project, "Invented" (project:invented:copy-1), and this window did not take it up: work was entered while it was written; this window holds no confirmed stored copy of the project, so the run was not recorded.` },
+    { why: "changed" as const, state: `Not saved: the save wrote a new project, "Invented" (project:invented:copy-1), and this window did not take it up: the working model changed while it was written; this window holds no confirmed stored copy of the project, so the model state was not saved.`, run: `Not recorded: the save wrote a new project, "Invented" (project:invented:copy-1), and this window did not take it up: the working model changed while it was written; this window holds no confirmed stored copy of the project, so the run was not recorded.` }
   ])("$why", ({ why, state, run }) => {
     expect(copyNotTakenUpSentence("state", { ...copy, why })).toBe(state);
     expect(copyNotTakenUpSentence("run", { ...copy, why })).toBe(run);
@@ -1236,9 +1236,9 @@ describe("Save Model State's and Record Run's sentence for a copy not taken up, 
   // Reader K's note: the hand off's prerequisite save, by the same reasons from the one place. Before, every reason said
   // "Save handoff refused: the save of the local project could not be confirmed, so no basis state and no package were saved."
   it.each([
-    { why: "unconfirmed" as const, handoff: `the save sent a new project, "Invented" (project:invented:copy-1), and its reply could not be verified, so this window did not take it up; the working model's project still has no stored copy, and no basis state and no package were saved.` },
-    { why: "entered" as const, handoff: `the save wrote a new project, "Invented" (project:invented:copy-1), and this window did not take it up: work was entered while it was written; the working model's project still has no stored copy, and no basis state and no package were saved.` },
-    { why: "changed" as const, handoff: `the save wrote a new project, "Invented" (project:invented:copy-1), and this window did not take it up: the working model changed while it was written; the working model's project still has no stored copy, and no basis state and no package were saved.` }
+    { why: "unconfirmed" as const, handoff: `the save sent a new project, "Invented" (project:invented:copy-1), and its reply could not be verified, so this window did not take it up; this window holds no confirmed stored copy of the project, so the handoff's basis state and package were not saved.` },
+    { why: "entered" as const, handoff: `the save wrote a new project, "Invented" (project:invented:copy-1), and this window did not take it up: work was entered while it was written; this window holds no confirmed stored copy of the project, so the handoff's basis state and package were not saved.` },
+    { why: "changed" as const, handoff: `the save wrote a new project, "Invented" (project:invented:copy-1), and this window did not take it up: the working model changed while it was written; this window holds no confirmed stored copy of the project, so the handoff's basis state and package were not saved.` }
   ])("the hand off, $why", ({ why, handoff }) => {
     expect(copyNotTakenUpSentence("handoff", { ...copy, why })).toBe(handoff);
   });
@@ -1268,7 +1268,7 @@ describe("Save handoff whose prerequisite save became a copy not taken up (reade
     g.native(true);
     await act(async () => { hold.resolve(); });
     await waitFor(() => expect(h.session.project.projectOperation).toBe("save_handoff_needs_project"));
-    expect(g.projectMessage()).toBe(`Save handoff refused: the save wrote a new project, "${NAME}" (${store.copySent()}), and this window did not take it up: work was entered while it was written; the working model's project still has no stored copy, and no basis state and no package were saved.`);
+    expect(g.projectMessage()).toBe(`Save handoff refused: the save wrote a new project, "${NAME}" (${store.copySent()}), and this window did not take it up: work was entered while it was written; this window holds no confirmed stored copy of the project, so the handoff's basis state and package were not saved.`);
   }, 30_000);
   // DEL-07-11 REQ-011 (Agent 0, option (d)): a prerequisite save that ended not confirmed leads the hand off's one
   // statement in its own sentence and kind ("Save not confirmed"), and the hand off's own not-done follows in its existing
@@ -1279,7 +1279,7 @@ describe("Save handoff whose prerequisite save became a copy not taken up (reade
     await handoffOverStoredId(store);
     await waitFor(() => expect(h.session.project.projectOperation).toBe("save_handoff_needs_project"));
     expect(h.session.project.projectStatus.command?.outcome.kind).toBe("unconfirmed");
-    expect(shown()).toBe(`A copy was sent to be saved as a new local project, "${NAME}" (${store.copySent()}), but its reply could not be verified, so this session did not switch to it. The store may hold this copy; the working model was kept. To check, look in File > Open Local Project… for "${NAME}" saved at about <time>. Save handoff refused: the working model's project still has no stored copy, and no basis state and no package were saved.`);
+    expect(shown()).toBe(`A copy was sent to be saved as a new local project, "${NAME}" (${store.copySent()}), but its reply could not be verified, so this session did not switch to it. The store may hold this copy; the working model was kept. To check, look in File > Open Local Project… for "${NAME}" saved at about <time>. More than one project can match a name and a time. Save handoff refused: this window holds no confirmed stored copy of the project, so the handoff's basis state and package were not saved.`);
   }, 30_000);
 });
 
@@ -1311,6 +1311,30 @@ describe("the readers' sequences: a lost reply after work entered or the model c
     // guard's own words (the message, which Details shows word for word).
     expect(statement.message).toContain("; work was entered while the save ran");
     expect(statement.said.details).toContain(statement.message);
+  });
+  // R4 (Agent 0, decisions 15, finding 8; Astra's prepare.probe): an Undo while the copy's hash is prepared changes the
+  // working model; the copy is never sent, and the sentence says only what this command did.
+  it("an Undo while the copy is prepared: nothing was written and this command changed nothing", async () => {
+    const store = await start("native");
+    await store.foreign();
+    const held = g.deferred<void>();
+    const real = hashService.computeModelHash;
+    let hashing = false;
+    vi.spyOn(hashService, "computeModelHash").mockImplementation(async (model) => {
+      if (model.project.id.startsWith(`${FIXTURE_ID}:copy-`)) { hashing = true; await held.promise; }
+      return real(model);
+    });
+    const before = h.session.model.model!;
+    g.menu("file.save-local");
+    fireEvent.click(await screen.findByTestId("replace-project-save-as-new"));
+    await waitFor(() => expect(hashing).toBe(true));
+    fireEvent.click(screen.getByTestId("workspace-undo"));
+    await waitFor(() => expect(h.session.model.model).not.toBe(before));
+    await act(async () => { held.resolve(); });
+    await busyEnded();
+    expect(store.copySent()).toBe("");
+    expect(g.projectMessage()).toContain("the working model changed while the copy was being prepared, so nothing was written and this command changed nothing.");
+    expect(g.projectMessage()).not.toContain("nothing in this session changed");
   });
   it("New Blank whose reply is lost after the working model changed says so, never staying on \"Creating…\"", async () => {
     const store = await start("native");

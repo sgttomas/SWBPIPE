@@ -19,6 +19,11 @@ const { h } = g;
 /** The module's code, its comments left out (they describe the form, e.g. "File > Name…"; they are not sentences). */
 const SOURCE = readFileSync(resolve(__dirname, "outcomeWords.ts"), "utf8").split("\n").filter((line) => !/^\s*(\/\/|\/\*\*|\*)/.test(line)).join("\n");
 const NATIVE_MENU = readFileSync(resolve(__dirname, "../../../src-tauri/src/lib.rs"), "utf8");
+/** The sentences outside the module that name a menu path (Agent 0, decisions 17: the seven turned in commit 14, each
+ * looked up like the module's): their files' code, comments left out, JSX text joined and its entities read. */
+const OUTSIDE = ["workspaceSession.ts", "../project-storage/unsavedChangesGuard.ts", "../model-file/storedDocumentExport.ts", "../history/HistoryPanel.tsx", "../model-file/ModelDocumentSaveDialog.tsx", "../history/useModelStateHistory.ts"]
+  .map((file) => readFileSync(resolve(__dirname, file), "utf8").split("\n").filter((line) => !/^\s*(\/\/|\/\*\*|\*|\{\/\*)/.test(line)).join(" ").replace(/&gt;/g, ">").replace(/\s+/g, " "))
+  .join("\n");
 
 /** The File menu's items as the window renders them (each item's own label, without its shortcut or reason). */
 function renderedFileMenu(): string[] {
@@ -32,7 +37,7 @@ describe("every control a sentence names is there, as it is named (Agent 0, comm
   it("each \"File > …\" path names an item of the rendered File menu, and of the native one", async () => {
     await g.render();
     const labels = renderedFileMenu();
-    const paths = [...SOURCE.matchAll(/File > ([^"`\n]+)/g)].map((match) => match[1]);
+    const paths = [...`${SOURCE}\n${OUTSIDE}`.matchAll(/File > ([^"`\n<]+)/g)].map((match) => match[1]);
     expect(paths.length).toBeGreaterThan(5);
     for (const rest of paths) {
       const named = labels.filter((label) => label && rest.startsWith(label)).sort((a, b) => b.length - a.length)[0];

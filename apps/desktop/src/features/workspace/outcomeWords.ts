@@ -218,7 +218,9 @@ const STAYED = "This window stayed on your model.";
 const RELOAD_THEN_OPEN = "Reload the window or restart SWBPIPE, then open the project.";
 const RELOAD_THEN_COPY = "Reload the window or restart SWBPIPE, then look for the copy.";
 const RELOAD_THEN_BLANK = "Reload the window or restart SWBPIPE, then look for the new project.";
-const SHOWS_LAST_SAVED = "File > Open Local Project… shows when the project was last saved.";
+/** The raw save in place's last sentence (Agent 0, decisions 22, finding 13): true for a first save and for a stored project
+ * alike, so no first-save test is made; Details' "shows when the project was last saved" is folded into it. */
+const RELOAD_THEN_CHECK = "Reload the window or restart SWBPIPE, then use File > Open Local Project… to see whether the project is listed and when it was last saved.";
 /** A time as the project listing writes it (`formatAutosaveTime`, ProjectPage.tsx), to the minute, in the same local
  * zone: the listing shows each project's store stamp so, and the attempt's send time is shown so here. */
 export function atTheMinute(unixMillis: number): string {
@@ -229,17 +231,18 @@ export function atTheMinute(unixMillis: number): string {
 /** The check for a copy and for a new blank (Agent 0, decisions 10): the listing's own word and the attempt's time, since
  * a name alone is inconclusive (a copy shares its source's name; a new blank's default name repeats). `sentAt`: when
  * the attempt was sent; the store stamps its write moments later, so "about". */
-export const checkSentence = (name: string, sentAt: number) => `To check, look in File > Open Local Project… for "${name}" saved at about ${atTheMinute(sentAt)}.`;
+export const checkSentence = (name: string, sentAt: number) => `To check, look in File > Open Local Project… for "${name}" saved at about ${atTheMinute(sentAt)}. More than one project can match a name and a time.`;
 /** The recover control as the product renders it: its label, and where it is by the name a person sees or a screen
  * reader announces (`AutosaveSettingsControl.tsx`, in the toolbar's Appearance control, `ShellToolbar.tsx`). The
  * module's control test looks both up in the rendered shell. */
 export const RECOVER_CONTROL = { label: "Recover autosave…", place: "Appearance on the toolbar" } as const;
-/** Behind Details with the raw-body forms (Agent 0's words; the condition the code has, `recordStanding` and
- * `classifyRecords`, autosaveRecovery.ts: offered at the open when written at or after the last save's second and
- * holding a different model; "Recover autosave…" lists the older ones too, never one holding the stored model). */
+/** Behind Details with the raw-body forms (Agent 0's words, decisions 15 and 16, the same as LIM-055's: offered at the open
+ * when written at or after the last save's second and holding a different model, `recordStanding` and `classifyRecords`,
+ * autosaveRecovery.ts; "Recover autosave…" passes no stored hash, so it offers every record listed, newest first,
+ * `recoverAutosave`, useAutosave.ts). */
 export const RAW_BODY_AUTOSAVE = join(
   "When the project is opened, an autosave written before this is offered if it was written at or after the project's last save and holds a different model",
-  `An older autosave that holds a different model is listed by ${RECOVER_CONTROL.label} in ${RECOVER_CONTROL.place}; one that holds the same model as the project is not listed`
+  `${RECOVER_CONTROL.label} in ${RECOVER_CONTROL.place} offers every autosave kept, newest first`
 );
 
 /** What an unconfirmed write's statement is built from (Agent 0: repaired where the statement is built, so that no caller
@@ -259,8 +262,8 @@ export function projectUnconfirmed(write: UnconfirmedWrite, didNot: GuardedComma
   const code = codeOfWrite(write);
   if (code === RAW_BODY_REQUIRED) {
     const head = "the project may or may not have been written.";
-    const check = join(WINDOW_CANNOT_WRITE, RELOAD_THEN_OPEN);
-    return said(join(head, didNot && DID_NOT[didNot], check), code, detailsOf(write, SHOWS_LAST_SAVED, RAW_BODY_AUTOSAVE), { head, check });
+    const check = join(WINDOW_CANNOT_WRITE, RELOAD_THEN_CHECK);
+    return said(join(head, didNot && DID_NOT[didNot], check), code, detailsOf(write, RAW_BODY_AUTOSAVE), { head, check });
   }
   const head = `${UNCONFIRMED}, so the project may or may not have been written.`;
   return said(join(head, didNot && DID_NOT[didNot], CHECK_PROJECT), code, detailsOf(write), { head, check: CHECK_PROJECT });

@@ -66,9 +66,9 @@ export function storedDocumentExportMessage(target: StoredDocumentExportTarget, 
   if (outcome.outcome === "refused") {
     return `Save of ${target.description} refused: ${listedItems(outcome.diagnostics, 8, true)}`;
   }
-  const durability = outcome.durability === "durable" ? "" : " The file was saved, but its directory sync did not complete; its durability is uncertain.";
+  const durability = outcome.durability === "durable" ? "" : " The file was saved, but its directory sync was not confirmed; its durability is uncertain.";
   const warnings = outcome.warnings.length > 0 ? ` Warnings: ${listedItems(outcome.warnings, 4, false)}.` : "";
-  return `Saved ${target.description} to ${outcome.file_name} exactly as stored (${outcome.byte_count} bytes; SHA-256 ${outcome.model_hash}). It was not opened. Add project.units to the file, then open it with Open Model Document….${durability}${warnings}`;
+  return `Saved ${target.description} to ${outcome.file_name} exactly as stored (${outcome.byte_count} bytes; SHA-256 ${outcome.model_hash}). It was not opened. Add project.units to the file, then use File > Open Model Document… to open it.${durability}${warnings}`;
 }
 
 export function storedDocumentExportFailureMessage(target: StoredDocumentExportTarget, error: unknown): string {

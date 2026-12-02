@@ -351,6 +351,11 @@ describe("Save Model Document…: the native adapter", () => {
   it("names uncertain durability", () => {
     expect(modelDocumentSaveMessage({ outcome: "saved", file_name: "a.json", byte_count: 2, model_hash: "sha256:h", replaced_existing: true, durability: "saved_durability_uncertain", warnings: [] }).message)
       .toContain("durability is uncertain");
+    // R4 (Agent 0, decisions 15, finding 11): a sync that timed out may still finish, so it is "not confirmed", never
+    // "did not complete" (the said Details carry this message word for word).
+    const uncertain = modelDocumentSaveMessage({ outcome: "saved", file_name: "a.json", byte_count: 2, model_hash: "sha256:h", replaced_existing: true, durability: "saved_durability_uncertain", warnings: [] });
+    expect(uncertain.message).toContain("The file was saved, but its directory sync was not confirmed; its durability is uncertain.");
+    expect(uncertain.message).not.toContain("did not complete");
     expect(modelDocumentSaveMessage({ outcome: "saved", file_name: "a.json", byte_count: 2, model_hash: "sha256:h", replaced_existing: false, durability: "durable",
       warnings: [{ code: "MODEL-LIBRARY-REF-UNRESOLVED", path: "materials[0].provenance_record.library_ref", message: "m" }] }).message)
       .toBe("Saved model document a.json (2 bytes; model hash sha256:h). Warnings: MODEL-LIBRARY-REF-UNRESOLVED at materials[0].provenance_record.library_ref.");

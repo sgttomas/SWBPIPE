@@ -11,7 +11,7 @@ import {
   afterDone, alsoBehind, asSaid, backupNotice, blankFailed, blankNotOpened, blankUnconfirmed, carrying, codeOf, copyNotSwitched, copyUnconfirmed,
   couldNot, exportUnconfirmed, failed, failureCode, fitted, fromDiagnostics, fromService, handoffAfterKept, handoffNotWritten, importFailed, join,
   keptStored, notAllConfirmed, noticeFromService, notSafelyOnDisk, ownRefusal, plain, projectNotFound, projectUnconfirmed,
-  saveFailed, saveRefusedByCode, sentence, withDidNot, withheldRun, atTheMinute, withoutContained, checkSentence, WINDOW_CANNOT_WRITE, RAW_BODY_AUTOSAVE, isRawBodyRefusal, writerUnconfirmed, DIAGNOSTICS_NOT_SHOWN
+  saveFailed, saveRefusedByCode, sentence, withDidNot, withheldRun, atTheMinute, withoutContained, checkSentence, basisUnconfirmed, basisNotSaved, SAVED_STATES_PLACE, WINDOW_CANNOT_WRITE, RAW_BODY_AUTOSAVE, isRawBodyRefusal, writerUnconfirmed, DIAGNOSTICS_NOT_SHOWN
 } from "./outcomeWords";
 import { mbfFailureDiagnostic, mbfSaveOutcomeUnknown } from "../caepipe-mbf/mbfExport";
 import { importFailureDiagnostic } from "../caepipe-mbf/mbfImport";
@@ -169,8 +169,8 @@ describe("rule 5: an unconfirmed write (Agent 0)", () => {
     });
   });
   it("B12 and B15: a copy, checked by its name and the time of this attempt (Agent 0)", () => {
-    expect(copyUnconfirmed("Loop B", { sentAt: AT, message: SERVICE }).line).toBe("SWBPIPE could not confirm the store's answer, so the copy \"Loop B\" may or may not have been saved. This window stayed on your model. To check, look in File > Open Local Project… for \"Loop B\" saved at about 2026-12-02 12:40.");
-    expect(copyUnconfirmed("Loop B", { sentAt: AT, message: SERVICE }, "open-project").line).toBe("SWBPIPE could not confirm the store's answer, so the copy \"Loop B\" may or may not have been saved. The project was not opened. To check, look in File > Open Local Project… for \"Loop B\" saved at about 2026-12-02 12:40.");
+    expect(copyUnconfirmed("Loop B", { sentAt: AT, message: SERVICE }).line).toBe("SWBPIPE could not confirm the store's answer, so the copy \"Loop B\" may or may not have been saved. This window stayed on your model. To check, look in File > Open Local Project… for \"Loop B\" saved at about 2026-12-02 12:40. More than one project can match a name and a time.");
+    expect(copyUnconfirmed("Loop B", { sentAt: AT, message: SERVICE }, "open-project").line).toBe("SWBPIPE could not confirm the store's answer, so the copy \"Loop B\" may or may not have been saved. The project was not opened. To check, look in File > Open Local Project… for \"Loop B\" saved at about 2026-12-02 12:40. More than one project can match a name and a time.");
   });
   // Agent 0, commit 13 (13c): no sentence ends on a label that ends in an ellipsis ("…." nowhere); each is turned.
   it("no sentence the module builds ends on a label that ends in an ellipsis", () => {
@@ -187,17 +187,19 @@ describe("rule 5: an unconfirmed write (Agent 0)", () => {
       ...(["model-document", "handoff", "stored-document"] as const).map((what) => writerUnconfirmed(what, RAWF).line),
       exportUnconfirmed("INGRESS-RAW-BODY-REQUIRED", SERVICE).line, notAllConfirmed("quit", SERVICE).line, keptStored("Loop", SERVICE).line,
       ...Object.values(AFTER_DONE), ...Object.values(HANDOFF_NOT_WRITTEN), checkSentence("Loop B", AT), RAW_BODY_AUTOSAVE, WINDOW_CANNOT_WRITE,
-      ...(["not-written", "not-verified", "already-there", "unknown"] as const).map((kind) => backupNotice(kind, "Loop", "A-B", [SERVICE]).line)
+      ...(["not-written", "not-verified", "already-there", "unknown"] as const).map((kind) => backupNotice(kind, "Loop", "A-B", [SERVICE]).line),
+      // Commit 14's new sentences hold to the rule too.
+      basisUnconfirmed(RAWF).line, basisNotSaved("A-B: x", SERVICE).line, SAVED_STATES_PLACE, ...Object.values(DID_NOT)
     ];
     for (const line of built) expect(line, line).not.toContain("….");
   });
   it("the check's time is written as the project listing writes a time, to the minute, in the same zone", () => {
     expect(atTheMinute(AT)).toBe("2026-12-02 12:40");
     expect(atTheMinute(AT)).toBe(formatAutosaveTime(AT).slice(0, 16));
-    expect(checkSentence("Loop B", AT)).toBe("To check, look in File > Open Local Project… for \"Loop B\" saved at about 2026-12-02 12:40.");
+    expect(checkSentence("Loop B", AT)).toBe("To check, look in File > Open Local Project… for \"Loop B\" saved at about 2026-12-02 12:40. More than one project can match a name and a time.");
   });
   it("B32: a New Blank", () => {
-    expect(blankUnconfirmed("Untitled", { sentAt: AT, message: SERVICE }).line).toBe("SWBPIPE could not confirm the store's answer, so the new project \"Untitled\" may or may not have been stored. This window stayed on your model. To check, look in File > Open Local Project… for \"Untitled\" saved at about 2026-12-02 12:40.");
+    expect(blankUnconfirmed("Untitled", { sentAt: AT, message: SERVICE }).line).toBe("SWBPIPE could not confirm the store's answer, so the new project \"Untitled\" may or may not have been stored. This window stayed on your model. To check, look in File > Open Local Project… for \"Untitled\" saved at about 2026-12-02 12:40. More than one project can match a name and a time.");
   });
   // Commit 10 (both readers; Agent 0: "repair it where the unconfirmed statement is built, so that a third caller cannot
   // repeat it"): every unconfirmed statement's Details holds the service's sentence when there is one, and its code
@@ -217,20 +219,20 @@ describe("rule 5: an unconfirmed write (Agent 0)", () => {
   });
   it("the raw-body refusal: the window can no longer save or export the model (Agent 0's middle)", () => {
     // Agent 0, decisions 10: the check goes behind Details, first, with the attempt's time.
-    expect(copyUnconfirmed("Loop B", { sentAt: AT, message: RAW, failure: RAW }).details[0]).toBe("To check, look in File > Open Local Project… for \"Loop B\" saved at about 2026-12-02 12:40.");
-    expect(blankUnconfirmed("Untitled", { sentAt: AT, message: RAW, failure: RAW }).details[0]).toBe("To check, look in File > Open Local Project… for \"Untitled\" saved at about 2026-12-02 12:40.");
+    expect(copyUnconfirmed("Loop B", { sentAt: AT, message: RAW, failure: RAW }).details[0]).toBe("To check, look in File > Open Local Project… for \"Loop B\" saved at about 2026-12-02 12:40. More than one project can match a name and a time.");
+    expect(blankUnconfirmed("Untitled", { sentAt: AT, message: RAW, failure: RAW }).details[0]).toBe("To check, look in File > Open Local Project… for \"Untitled\" saved at about 2026-12-02 12:40. More than one project can match a name and a time.");
     expect(projectUnconfirmed({ message: RAW, failure: RAW })).toMatchObject({
-      line: "the project may or may not have been written. This window can no longer save or export the model, or apply a change to it. Anything still unsaved in it will be lost when it is reloaded. Reload the window or restart SWBPIPE, then open the project.",
+      line: "the project may or may not have been written. This window can no longer save or export the model, or apply a change to it. Anything still unsaved in it will be lost when it is reloaded. Reload the window or restart SWBPIPE, then use File > Open Local Project… to see whether the project is listed and when it was last saved.",
       code: "INGRESS-RAW-BODY-REQUIRED",
-      details: [RAW, "File > Open Local Project… shows when the project was last saved.", "When the project is opened, an autosave written before this is offered if it was written at or after the project's last save and holds a different model. An older autosave that holds a different model is listed by Recover autosave… in Appearance on the toolbar; one that holds the same model as the project is not listed."]
+      details: [RAW, "When the project is opened, an autosave written before this is offered if it was written at or after the project's last save and holds a different model. Recover autosave… in Appearance on the toolbar offers every autosave kept, newest first."]
     });
-    expect(projectUnconfirmed({ message: RAW, failure: RAW }, "quit").line).toBe("the project may or may not have been written. SWBPIPE did not quit. This window can no longer save or export the model, or apply a change to it. Anything still unsaved in it will be lost when it is reloaded. Reload the window or restart SWBPIPE, then open the project.");
+    expect(projectUnconfirmed({ message: RAW, failure: RAW }, "quit").line).toBe("the project may or may not have been written. SWBPIPE did not quit. This window can no longer save or export the model, or apply a change to it. Anything still unsaved in it will be lost when it is reloaded. Reload the window or restart SWBPIPE, then use File > Open Local Project… to see whether the project is listed and when it was last saved.");
     expect(copyUnconfirmed("Loop B", { sentAt: AT, message: RAW, failure: RAW }).line).toBe("the copy \"Loop B\" may or may not have been saved. This window stayed on your model and can no longer save or export the model, or apply a change to it. Anything still unsaved in it will be lost when it is reloaded. Reload the window or restart SWBPIPE, then look for the copy.");
     expect(copyUnconfirmed("Loop B", { sentAt: AT, message: RAW, failure: RAW }, "open-project").line).toBe("the copy \"Loop B\" may or may not have been saved. The project was not opened. This window can no longer save or export the model, or apply a change to it. Anything still unsaved in it will be lost when it is reloaded. Reload the window or restart SWBPIPE, then look for the copy.");
     expect(blankUnconfirmed("Untitled", { sentAt: AT, message: RAW, failure: RAW }).line).toBe("the new project \"Untitled\" may or may not have been stored. This window stayed on your model and can no longer save or export the model, or apply a change to it. Anything still unsaved in it will be lost when it is reloaded. Reload the window or restart SWBPIPE, then look for the new project.");
-    expect(withDidNot(projectUnconfirmed({ message: RAW, failure: RAW }), "handoff").line).toBe("the project may or may not have been written. The handoff package was not saved. This window can no longer save or export the model, or apply a change to it. Anything still unsaved in it will be lost when it is reloaded. Reload the window or restart SWBPIPE, then open the project.");
+    expect(withDidNot(projectUnconfirmed({ message: RAW, failure: RAW }), "handoff").line).toBe("the project may or may not have been written. The handoff package was not saved. This window can no longer save or export the model, or apply a change to it. Anything still unsaved in it will be lost when it is reloaded. Reload the window or restart SWBPIPE, then use File > Open Local Project… to see whether the project is listed and when it was last saved.");
     expect(WINDOW_CANNOT_WRITE).toBe("This window can no longer save or export the model, or apply a change to it. Anything still unsaved in it will be lost when it is reloaded.");
-    expect(RAW_BODY_AUTOSAVE).toBe("When the project is opened, an autosave written before this is offered if it was written at or after the project's last save and holds a different model. An older autosave that holds a different model is listed by Recover autosave… in Appearance on the toolbar; one that holds the same model as the project is not listed.");
+    expect(RAW_BODY_AUTOSAVE).toBe("When the project is opened, an autosave written before this is offered if it was written at or after the project's last save and holds a different model. Recover autosave… in Appearance on the toolbar offers every autosave kept, newest first.");
   });
   // Commit 10 (second reader's finding 1; Agent 0: "A code is read only where the service puts it, never searched for in
   // the whole text"): an identifier that contains a code changes nothing.

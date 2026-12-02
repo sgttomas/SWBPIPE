@@ -586,7 +586,7 @@ export function HistoryPanel() {
           <button type="button" data-testid="model-history-export-stored-state" disabled={historyBusy || projectBusy} title={reasonFor(historyBusy || projectBusy, null)} onClick={() => exportRefusedState()}>
             Save the stored document to a file…
           </button>
-          <span className="muted">Saves {refusedStateExport.description} exactly as stored, without opening it; add project.units to the file, then open it with Open Model Document….</span>
+          <span className="muted">Saves {refusedStateExport.description} exactly as stored, without opening it; add project.units to the file, then use File &gt; Open Model Document… to open it.</span>
         </div>
       ) : null}
       <div className="model-history-current-run" data-testid="current-run-entry">

@@ -699,7 +699,7 @@ export function useWorkspaceSession() {
   /** C finding 4: a save or create whose model hash came back empty writes nothing, and says so. */
   /** `speak`: how the refusal is said; a save's own `say` (so that a guarded command's Save first carries it, B13). */
   function hashRefused(refused: string, copy: boolean, owner: StatusOwner, operation: ProjectOperation, again = "Save again.", speak: (operation: ProjectOperation, outcome: ProjectOutcome) => void = (op, outcome) => publish(owner, op, outcome)) {
-    speak(operation, ownNotDone(`${refused}: the model's hash could not be computed, so nothing was written${copy ? " and nothing in this session changed" : ""}. ${again}`));
+    speak(operation, ownNotDone(`${refused}: the model's hash could not be computed, so nothing was written${copy ? " and this command changed nothing" : ""}. ${again}`));
   }
   /** DEL-07-11 REQ-011 (Agent 0's form): a refusal in the desktop's own words, the band's first line by rules 1 and 2. */
   const ownNotDone = (message: string) => notDone(message, ownRefusal(message));
@@ -4051,11 +4051,11 @@ export function useWorkspaceSession() {
       renamedHash = null;
     }
     if (!renamedHash) {
-      speak(`${kind}_as_new_failed`, ownNotDone(`${refused}: the copy's model hash could not be computed, so nothing was written and nothing in this session changed. Save again.`));
+      speak(`${kind}_as_new_failed`, ownNotDone(`${refused}: the copy's model hash could not be computed, so nothing was written and this command changed nothing. Save again.`));
       return null;
     }
     if (!stillPrepared()) {
-      speak(`${kind}_superseded`, ownNotDone(`${refused}: the working model changed while the copy was being prepared, so nothing was written and nothing in this session changed. Save again.`));
+      speak(`${kind}_superseded`, ownNotDone(`${refused}: the working model changed while the copy was being prepared, so nothing was written and this command changed nothing. Save again.`));
       return null;
     }
     const live = queuedBatchesLive.current.filter((entry) => !entry.retired);
@@ -4072,8 +4072,8 @@ export function useWorkspaceSession() {
   function copyNotAdoptedMessage(name: string, id: string, why: "entered" | "changed" | "unconfirmed", failure: string | null = null): ProjectOutcome {
     if (why === "entered" || why === "changed") {
       const message = why === "entered"
-        ? `Saved a copy as a new local project, "${name}" (${id}), but this session did not switch to it: work was entered while it was written. The working model and that work were kept here; the copy is in File > Open Local Project….`
-        : `Saved a copy as a new local project, "${name}" (${id}), but this session did not switch to it: the working model changed while it was written, and the copy holds the model as it was. The working model was kept here; the copy is in File > Open Local Project….`;
+        ? `Saved a copy as a new local project, "${name}" (${id}), but this session did not switch to it: work was entered while it was written. The working model and that work were kept here; File > Open Local Project… lists the copy.`
+        : `Saved a copy as a new local project, "${name}" (${id}), but this session did not switch to it: the working model changed while it was written, and the copy holds the model as it was. The working model was kept here; File > Open Local Project… lists the copy.`;
       return done(message, copyNotSwitched(name, why, message, id));
     }
     // The ninth commit (Agent 0): on the raw-body refusal, the native sentence alone; the copy's id behind Details.
@@ -4123,8 +4123,8 @@ export function useWorkspaceSession() {
    * not opened; the session keeps the changed model and the stored blank is kept. */
   const NEW_BLANK_SUPERSEDED = "NEW-BLANK-SUPERSEDED";
   const newBlankSupersededMessage = (stored: PreviewModel["project"], workEntered = false) => workEntered
-    ? `${NEW_BLANK_SUPERSEDED}: the new blank project "${stored.name}" (${stored.id}) was created but not opened, because work was entered while it was being created. This session keeps the working model and that work. The blank is stored locally: open it from File > Open Local Project….`
-    : `${NEW_BLANK_SUPERSEDED}: the new blank project "${stored.name}" (${stored.id}) was created but not opened, because the model changed while it was being created. This session keeps the changed model. The blank is stored locally: open it from File > Open Local Project….`;
+    ? `${NEW_BLANK_SUPERSEDED}: the new blank project "${stored.name}" (${stored.id}) was created but not opened, because work was entered while it was being created. This session keeps the working model and that work. The blank is stored locally: File > Open Local Project… lists it.`
+    : `${NEW_BLANK_SUPERSEDED}: the new blank project "${stored.name}" (${stored.id}) was created but not opened, because the model changed while it was being created. This session keeps the changed model. The blank is stored locally: File > Open Local Project… lists it.`;
 
   async function handleCreateProject() {
     return createProject(null);
@@ -5402,7 +5402,7 @@ export function useWorkspaceSession() {
       const said = projectSaveSaid.current;
       if (said && (said.kind === "cancelled" || said.kind === "unconfirmed")) {
         const handoff = landed?.adopted === false
-          ? "Save handoff refused: the working model's project still has no stored copy, and no basis state and no package were saved."
+          ? "Save handoff refused: this window holds no confirmed stored copy of the project, so the handoff's basis state and package were not saved."
           : "Save handoff refused: no basis state and no package were saved.";
         const message = `${said.message} ${handoff}`;
         // The person cancelled the save's Replace, not the handoff: the handoff not saved is its outcome, a statement (Agent 0).
