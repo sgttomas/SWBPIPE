@@ -207,6 +207,14 @@ describe("the rail's states (§2.3, §2.6)", () => {
     }
   });
 
+  // DEL-07-11 REQ-011 (Agent 0): a stored run withheld at its open is said on the Results item, at rest in its caption
+  // and in its reason, until a run replaces it.
+  it("with the stored run withheld at its open: Results reads Not opened, its reason Stored run not opened", () => {
+    expect(row("results", { ...NO_RUN, storedRunNotOpened: true })).toEqual({ enabled: false, reason: "Stored run not opened", caption: "Not opened", tooltip: "Stored run not opened" });
+    expect(row("review", { ...NO_RUN, storedRunNotOpened: true })).toEqual({ enabled: false, reason: "No run yet", caption: null, tooltip: "No run yet" });
+    expect(row("results", { ...SOLVED, storedRunNotOpened: true })).toEqual({ enabled: true, reason: null, caption: null, tooltip: "Results" });
+  });
+
   it("before a run: Results and Review disabled with No run yet", () => {
     expect(row("results", NO_RUN)).toEqual({ enabled: false, reason: "No run yet", caption: null, tooltip: "No run yet" });
     expect(row("review", NO_RUN)).toEqual({ enabled: false, reason: "No run yet", caption: null, tooltip: "No run yet" });

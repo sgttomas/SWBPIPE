@@ -172,6 +172,10 @@ describe.each(PAGES)("the outcome of a project command, %s (DEL-07-11 REQ-011)",
     expect(results).toHaveAttribute("aria-disabled", "true");
     expect(results).toHaveAttribute("title", "Stored run not opened");
     expect(RESULTS_REASON()).toHaveTextContent(/^Stored run not opened$/);
+    // Said at rest too, under the label, in the rail's caption (Agent 0).
+    const caption = expectShown(screen.queryByTestId("rail-caption-results"));
+    expect(caption).toHaveTextContent(/^Not opened$/);
+    expect(caption).toHaveAttribute("data-caption-kind", "stale");
     // Closed, then said again by pressing the item.
     fireEvent.click(screen.getByTestId("project-outcome-band-close"));
     expect(band()).toBeNull();
@@ -185,6 +189,7 @@ describe.each(PAGES)("the outcome of a project command, %s (DEL-07-11 REQ-011)",
     await waitFor(() => expect(expectShown(status())).toHaveTextContent(/^Saved$/));
     expect(screen.getByTestId("rail-stage-results")).toHaveAttribute("title", "No run yet");
     expect(RESULTS_REASON()).toHaveTextContent(/^No run yet$/);
+    expect(screen.queryByTestId("rail-caption-results")).toBeNull();
   }, 30_000);
 });
 

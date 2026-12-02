@@ -282,7 +282,7 @@ export type RunPresence = {
 };
 
 /** The fixed captions, or a numerical-health short form ("Numerical health: {worst state}"). */
-export type RailCaption = "Failed" | "Refused" | "Historical" | "Needs recompute" | `Numerical health: ${string}`;
+export type RailCaption = "Failed" | "Refused" | "Historical" | "Needs recompute" | "Not opened" | `Numerical health: ${string}`;
 
 export type RailStageState = {
   stage: ShellStage;
@@ -315,6 +315,8 @@ export function railStageState(stage: ShellStage, run: RunPresence): RailStageSt
     enabled = run.hasResult || run.historicalRunShown || runEnded(run.solveJobState);
     // DEL-07-11 REQ-011: a stored run withheld at the open is said for as long as it is withheld, not "No run yet".
     if (!enabled) reason = run.storedRunNotOpened ? "Stored run not opened" : "No run yet";
+    // Agent 0: said at rest too, under the label, while the stored run is withheld (the reason is read on hover or focus).
+    if (!enabled && run.storedRunNotOpened) caption = "Not opened";
     // What is shown names the caption: a reopened saved run stays on screen while a later run fails.
     else if (run.historicalRunShown) caption = "Historical";
     else if (run.needsRecompute) caption = numericalHealthCaption(run) ?? "Needs recompute";
