@@ -1,0 +1,87 @@
+// DEL-07-11 REQ-002 (the silent Apply), at a table cell: every outcome its Apply can come to is said in the table's own
+// region (Agent 0's words, the field by its column's label), what the person typed stays in the cell after any outcome
+// that did not apply, the cell chooses P5 or C9 by its own check, and focus is never left on the body.
+import { act, fireEvent, render, screen } from "@testing-library/react";
+import { useState } from "react";
+import { describe, expect, it } from "vitest";
+import type { ApplyOutcome } from "../applyOutcome";
+import { entityKey } from "../selectionState";
+import { APPLIED, finding, refusedWith } from "../../../test-support/applyOutcomes";
+import { EngineeringTable, type TableApplyResult } from "./EngineeringTable";
+import { nodeCoordinateColumns } from "./modelTableAdapter";
+import type { TableRow } from "./tableState";
+
+const columns = nodeCoordinateColumns("m");
+const rows = (x = "0"): TableRow[] => [0, 1].map((i) => ({ key: entityKey({ type: "node", id: `n:${i}` }), label: `n:${i}`, cells: { x: { value: i === 0 ? x : "1", unit: "m" }, y: { value: "0", unit: "m" }, z: { value: "0", unit: "m" } } }));
+
+let complete!: (result: TableApplyResult) => void;
+function Harness() {
+  const [model, setModel] = useState(rows());
+  return <>
+    <button type="button" data-testid="change-this-cell" onClick={() => setModel(rows("9"))}>change</button>
+    <button type="button" data-testid="change-another-cell" onClick={() => setModel((current) => current.map((row, i) => i === 1 ? { ...row, cells: { ...row.cells, y: { value: "5", unit: "m" } } } : row))}>other</button>
+    <EngineeringTable label="Node coordinates" rows={model} columns={columns} generation="p:1" density="comfortable" filter="" selectedKey={model[0].key} onSelect={() => {}}
+      onApply={(capture, text) => new Promise<TableApplyResult>((resolve) => { complete = (result) => { if ("outcome" in result && result.outcome.kind === "applied") setModel((current) => current.map((row) => row.key === capture.rowKey ? { ...row, cells: { ...row.cells, [capture.columnKey]: { value: text, unit: capture.unit } } } : row)); resolve(result); }; })} />
+  </>;
+}
+const cell = () => screen.getByTestId("table-cell-n:0-x");
+const input = () => screen.getByRole("textbox", { name: "n:0 X [m]" });
+async function press(outcome: ApplyOutcome, during?: () => void) {
+  render(<Harness />);
+  fireEvent.doubleClick(cell());
+  fireEvent.change(input(), { target: { value: "42" } });
+  fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+  // While it runs the editor is read-only and Apply is disabled: focus may be lost to the body.
+  act(() => { (document.activeElement as HTMLElement | null)?.blur(); });
+  during?.();
+  await act(async () => complete({ outcome }));
+}
+const region = () => screen.getByTestId("table-apply-outcome");
+const line = () => screen.getByTestId("table-apply-outcome-line").textContent;
+
+describe("a table cell's Apply, said at the cell", () => {
+  it("applied: P1 as a status, and focus is not left on the body", async () => {
+    await press({ ...APPLIED, resultsCleared: true } as ApplyOutcome);
+    expect(region().querySelector("[role=status]")).not.toBeNull();
+    expect(line()).toBe("Applied. The solve results were cleared; run the model again.");
+    expect(cell()).toHaveTextContent("42");
+    expect(document.activeElement).not.toBe(document.body);
+  });
+  it("applied with warnings: P1w, every warning behind Details, kept until another change starts there", async () => {
+    await press({ ...APPLIED, warnings: [finding("OP-WARN", "Check the support spacing.", "", "warning")] } as ApplyOutcome);
+    expect(line()).toBe("Applied, with 1 warning from the engine.");
+    expect(screen.getByTestId("table-apply-outcome-details")).toHaveTextContent("OP-WARN (warning): Check the support spacing.");
+    fireEvent.doubleClick(screen.getByTestId("table-cell-n:1-x"));
+    expect(screen.queryByTestId("table-apply-outcome")).toBeNull();
+  });
+  it.each([
+    ["refused, one finding", refusedWith(finding("OP-VALUE-NOT-POSITIVE", "Replacement value `0` for `x` must be greater than zero.", "Provide a positive value.")),
+      "Not applied: the engine refused the change to X. Provide a positive value.", "OP-VALUE-NOT-POSITIVE"],
+    ["refused, several findings", refusedWith(finding("A", "a"), finding("B", "b")), "Not applied: the engine refused the change to X for 2 reasons.", null],
+    ["failed to run", { kind: "failed", failure: "Error: NATIVE-MEMORY-POOL-REFUSED: Refused by the native memory pool" } as ApplyOutcome,
+      "Not applied: SWBPIPE could not run this change, and the model is unchanged. Apply again.", "NATIVE-MEMORY-POOL-REFUSED"],
+    ["the window's state", { kind: "window", failure: "INVALID_REQUEST: INGRESS-RAW-BODY-REQUIRED: x" } as ApplyOutcome,
+      "This window can no longer check or apply a change to the model. The notice under the toolbar says what to do.", null],
+    ["busy", { kind: "busy" } as ApplyOutcome, "Another operation is running. Apply again when it finishes.", null]
+  ])("%s: an alert, what was typed kept, focus back in the cell's editor", async (_name, outcome, expected, code) => {
+    await press(outcome);
+    expect(region().querySelector("[role=alert]")).not.toBeNull();
+    expect(line()).toBe(expected);
+    expect(screen.queryByTestId("table-apply-outcome-code")?.textContent ?? null).toBe(code);
+    expect(input()).toHaveValue("42");
+    expect(input()).toHaveFocus();
+    // The Review changes tab and its panels are nowhere in this: the outcome is said here.
+    expect(screen.queryByTestId("operation-apply-message")).toBeNull();
+  });
+  it("overtaken, the cell's value unchanged: P5, the typed value kept", async () => {
+    await press({ kind: "overtaken", by: "model" }, () => fireEvent.click(screen.getByTestId("change-another-cell")));
+    expect(line()).toBe("Not applied: the model changed while this change was being checked. Apply again.");
+    expect(input()).toHaveValue("42");
+  });
+  it("overtaken, the cell's value changed under it: the cell's own C9, no region (Agent 0's second ruling, 4)", async () => {
+    await press({ kind: "overtaken", by: "model" }, () => fireEvent.click(screen.getByTestId("change-this-cell")));
+    expect(screen.queryByTestId("table-apply-outcome")).toBeNull();
+    expect(screen.getByRole("alert")).toHaveTextContent("This cell or project changed after editing began. Cancel and edit the current value.");
+    expect(input()).toHaveValue("42");
+  });
+});

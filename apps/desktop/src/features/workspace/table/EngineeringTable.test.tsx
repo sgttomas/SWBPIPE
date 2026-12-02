@@ -5,6 +5,7 @@ import { entityKey } from "../selectionState";
 import { EngineeringTable, useTableBodyHeight, type TableApplyResult } from "./EngineeringTable";
 import { nodeCoordinateColumns } from "./modelTableAdapter";
 import type { CapturedCell, TableRow } from "./tableState";
+import { finding, refusedWith } from "../../../test-support/applyOutcomes";
 
 const columns = nodeCoordinateColumns("m");
 const rows = (count = 3): TableRow[] => Array.from({ length: count }, (_, i) => ({ key: entityKey({ type: "node", id: `n:${i}` }), label: `n:${i}`, cells: { x: { value: String(i), unit: "m" }, y: { value: "0", unit: "m" }, z: { value: "0", unit: "m" } } }));
@@ -25,13 +26,14 @@ describe("EngineeringTable interaction ownership", () => {
     fireEvent.change(edit(), { target: { value: "99" } }); fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     expect(cell()).toHaveTextContent("12.5"); expect(apply).toHaveBeenCalledTimes(1);
   });
-  it("keeps invalid text but reverts actual engine rejection with its diagnostic", async () => {
-    const apply = vi.fn(async () => ({ applied: false, rejected: true, messages: ["ZERO_LENGTH: Element has no length"] })); render(<Harness apply={apply} />);
+  it("keeps invalid text, and keeps the typed value on an engine refusal, said in the table's region (Agent 0)", async () => {
+    const apply = vi.fn(async (): Promise<TableApplyResult> => ({ outcome: refusedWith(finding("ZERO_LENGTH", "Element has no length")) })); render(<Harness apply={apply} />);
     const input = edit(); fireEvent.change(input, { target: { value: "not a length" } }); fireEvent.click(screen.getByRole("button", { name: "Apply" }));
     expect(input).toHaveValue("not a length"); expect(input).toHaveAttribute("aria-invalid", "true"); expect(apply).not.toHaveBeenCalled();
     fireEvent.change(input, { target: { value: "3" } }); fireEvent.click(screen.getByRole("button", { name: "Apply" }));
-    await waitFor(() => expect(input).toHaveValue("0")); expect(screen.getByRole("alert")).toHaveTextContent("Engine rejected: ZERO_LENGTH: Element has no length");
-    fireEvent.click(screen.getByRole("button", { name: "Cancel" })); expect(cell()).toHaveTextContent("0");
+    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("Not applied: the engine refused the change to X. ZERO_LENGTH"));
+    expect(input).toHaveValue("3"); expect(screen.getByTestId("table-apply-outcome-details")).toHaveTextContent("ZERO_LENGTH (blocking): Element has no length");
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" })); expect(cell()).toHaveTextContent("0"); expect(screen.queryByTestId("table-apply-outcome")).toBeNull();
   });
   it("uses file order for Enter under view sort, view order for Tab/arrows, and leaves caret/text undo keys alone", async () => {
     render(<Harness />); fireEvent.click(screen.getByRole("button", { name: "Sort X" })); fireEvent.click(screen.getByRole("button", { name: "Sort X" }));
@@ -59,8 +61,8 @@ describe("EngineeringTable interaction ownership", () => {
     const apply = vi.fn(() => new Promise<TableApplyResult>((resolve) => { complete = resolve; }));
     const view = render(<Harness apply={apply} />); fireEvent.change(edit(), { target: { value: "8" } }); fireEvent.click(screen.getByRole("button", { name: "Apply" }));
     view.rerender(<Harness apply={apply} generation="p:2" />); fireEvent.change(edit(1), { target: { value: "new" } });
-    await act(async () => complete({ applied: false, rejected: true, messages: ["Old rejection"] }));
-    expect(screen.getByRole("textbox", { name: "n:1 X [m]" })).toHaveValue("new"); expect(screen.queryByText("Old rejection")).not.toBeInTheDocument();
+    await act(async () => complete({ outcome: refusedWith(finding("OLD", "Old rejection")) }));
+    expect(screen.getByRole("textbox", { name: "n:1 X [m]" })).toHaveValue("new"); expect(screen.queryByTestId("table-apply-outcome")).not.toBeInTheDocument();
   });
   it("deduplicates blur and Apply while preserving the original target on a next-cell click", async () => {
     let complete!: (result: TableApplyResult) => void;
@@ -158,11 +160,11 @@ describe("EngineeringTable interaction ownership", () => {
     await waitFor(() => expect(screen.getByRole("button", { name: "n:0" })).toHaveFocus());
   });
   it("retains invalid and engine-rejected boundary edits instead of exiting", async () => {
-    const apply = vi.fn(async () => ({ applied: false, rejected: true, messages: ["BOUNDARY_REJECTION: source diagnostic"] })); render(<Harness apply={apply} />);
+    const apply = vi.fn(async (): Promise<TableApplyResult> => ({ outcome: refusedWith(finding("BOUNDARY_REJECTION", "source diagnostic")) })); render(<Harness apply={apply} />);
     const input = edit(2, "z"); fireEvent.change(input, { target: { value: "invalid" } }); fireEvent.keyDown(input, { key: "Tab" });
     expect(input).toHaveFocus(); expect(input).toHaveValue("invalid"); expect(apply).not.toHaveBeenCalled();
     fireEvent.change(input, { target: { value: "3" } }); fireEvent.keyDown(input, { key: "Tab" });
-    await waitFor(() => expect(input).toHaveValue("0")); expect(input).toHaveFocus(); expect(screen.getByRole("alert")).toHaveTextContent("BOUNDARY_REJECTION");
+    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("BOUNDARY_REJECTION")); expect(input).toHaveValue("3"); expect(input).toHaveFocus();
   });
   it("does not steal external focus when a pending boundary Apply completes", async () => {
     let complete!: (result: TableApplyResult) => void; const apply = vi.fn(() => new Promise<TableApplyResult>((resolve) => { complete = resolve; }));
@@ -308,8 +310,8 @@ it("keeps text rejection local and ignores a late text completion after same-ID 
   const props = { label: "Nodes", rows: [row], columns: [{ key: "label", label: "Label", unit: "", kind: "text" as const }], generation: "p:1", density: "comfortable" as const, filter: "", selectedKey: row.key, onSelect: vi.fn(), onApply: apply };
   const view = render(<EngineeringTable {...props} />);
   fireEvent.doubleClick(cell(0, "label")); fireEvent.change(screen.getByRole("textbox"), { target: { value: "Rejected" } }); fireEvent.click(screen.getByRole("button", { name: "Apply" }));
-  await act(async () => complete({ applied: false, rejected: true, messages: ["TEXT_REJECTED"] }));
-  expect(screen.getByRole("textbox")).toHaveValue("Original"); expect(screen.getByRole("alert")).toHaveTextContent("Engine rejected: TEXT_REJECTED");
+  await act(async () => complete({ outcome: refusedWith(finding("TEXT_REJECTED", "Rejected text.")) }));
+  expect(screen.getByRole("textbox")).toHaveValue("Rejected"); expect(screen.getByRole("alert")).toHaveTextContent("Not applied: the engine refused the change to Label. TEXT_REJECTED");
   fireEvent.change(screen.getByRole("textbox"), { target: { value: "Pending" } }); fireEvent.click(screen.getByRole("button", { name: "Apply" }));
   view.rerender(<EngineeringTable {...props} generation="p:2" />);
   fireEvent.doubleClick(cell(0, "label")); fireEvent.change(screen.getByRole("textbox"), { target: { value: "New draft" } });

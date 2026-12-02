@@ -7,12 +7,18 @@ import { useEnumEditor } from "./useEnumEditor";
 import { VirtualList } from "../VirtualList";
 import type { EntityKey } from "../selectionState";
 import { canSurfaceRevealNow } from "../surfaceReveal";
+import type { ApplyOutcome } from "../applyOutcome";
+import { notApplied } from "../applyOutcome";
+import { ApplyOutcomeRegion, shownOutcome, type ShownOutcome } from "../ApplyOutcomeRegion";
+import { applyOutcomeSaid, CELL_CHANGED } from "../outcomeWords";
 import {
   adjacentCell, capturedCellIsCurrent, sameCell,
   type CapturedCell, type CellAddress, type TableColumn, type TableEdit, type TableRow, type TableSort
 } from "./tableState";
 
-export type TableApplyResult = Readonly<{ applied: boolean; rejected?: boolean; messages: readonly string[] }>;
+/** What a cell's Apply came to: the session's outcome (DEL-07-11 REQ-002, said in this table's region at the cell's
+ * label), or, before the engine, the route's own refusal or acceptance in its own words. */
+export type TableApplyResult = Readonly<{ outcome: ApplyOutcome }> | Readonly<{ applied: boolean; messages: readonly string[] }>;
 export type TableDraftResult = Readonly<{ retained: boolean; messages: readonly string[] }>;
 /** B9: what a caller needs to show a row's context menu with the table's own cell commands first. */
 export type TableContextMenuArgs = Readonly<{
@@ -70,6 +76,9 @@ export function EngineeringTable(props: Props) {
   useEffect(() => { onDraftStateChange?.(Boolean(edit)); }, [Boolean(edit), onDraftStateChange]);
   const [sort, setSort] = useState<TableSort>(null);
   const [feedback, setFeedback] = useState("");
+  // The region of the last Apply's outcome (the silent Apply): kept until another change starts here, the edit is
+  // cancelled, it is closed, or the project changes.
+  const [outcome, setOutcome] = useState<ShownOutcome | null>(null);
   const [reveal, setReveal] = useState(0);
   const errorId = useId();
   const editorId = useId();
@@ -270,6 +279,7 @@ export function EngineeringTable(props: Props) {
     previousGeneration.current = generation;
     sequence.current += 1;
     setFeedback(editRef.current ? "The project changed; the previous cell edit was cancelled." : "");
+    setOutcome(null);
     setEdit(null); setFocused(null); focusRequest.current = null;
   }, [generation]);
 
@@ -302,7 +312,7 @@ export function EngineeringTable(props: Props) {
     const row = rows.find((item) => item.key === address.rowKey); const cell = row?.cells[address.columnKey];
     if (!row || !cell || cell.readonly) return;
     focusRequest.current = null;
-    focusCell(address, false); setFeedback("");
+    focusCell(address, false); setFeedback(""); setOutcome(null);
     const captured = { ...address, token: ++sequence.current, before: cell.value, unit: cell.unit, generation, row };
     if (props.persistentEditor) editorFocusRequest.current = { token: captured.token, generation, owner: document.activeElement, selectionRevision: selectionOwnership.current.revision };
     setEdit({ captured, initialSelection: replacement === undefined ? "all" : "end", text: replacement ?? cell.value, pending: false });
@@ -314,7 +324,7 @@ export function EngineeringTable(props: Props) {
     const liveCell = latest.current.rows.find((row) => row.key === current.captured.rowKey)?.cells[current.captured.columnKey];
     const staleReview = props.policy === "review" && (current.captured.generation !== latest.current.generation || !liveCell || liveCell.readonly || liveCell.unit !== current.captured.unit);
     if (props.policy === "review" && !staleReview) props.onDraftChange(current.captured, current.captured.before);
-    sequence.current += 1; setEdit(null); setFeedback(staleReview ? "The editor basis changed; editor closed without rewriting retained drafts. Queue uses the current model value and unit." : "");
+    sequence.current += 1; setEdit(null); setOutcome(null); setFeedback(staleReview ? "The editor basis changed; editor closed without rewriting retained drafts. Queue uses the current model value and unit." : "");
     const destination = latest.current.rows.some((row) => row.key === current.captured.rowKey) ? current.captured
       : viewRows.find((row) => latest.current.rows.some((canonical) => canonical.key === row.key));
     if (destination) focusCell("rowKey" in destination ? destination : { rowKey: destination.key, columnKey: columns[0].key });
@@ -354,20 +364,37 @@ export function EngineeringTable(props: Props) {
       setEdit(null); finishFocus(); return true;
     }
     setEdit({ ...current, pending: true, error: undefined });
+    setOutcome(null);
     let result: TableApplyResult;
     try { result = await props.onApply(captured, current.text); }
     catch (error) { result = { applied: false, messages: [`Apply failed: ${String(error)}`] }; }
     if (!stillOwns()) return false;
-    if (!result.applied && !result.rejected) {
+    if ("outcome" in result) {
+      // DEL-07-11 REQ-002: said in this table's region, the field by its column's label. What the person typed stays
+      // in the cell after any outcome that did not apply (Agent 0), and focus stays in the cell's editor.
+      const outcome = result.outcome;
+      if (outcome.kind === "overtaken" && !capturedCellIsCurrent(captured, latest.current.rows, latest.current.generation)) {
+        // The cell chooses by its own check (Agent 0's second ruling, 4): its value changed, so Apply again cannot go in.
+        setEdit({ ...current, pending: false, error: CELL_CHANGED });
+        return false;
+      }
+      const said = applyOutcomeSaid(outcome, { at: "change", label: column?.label ?? captured.columnKey });
+      if (notApplied(outcome)) {
+        setEdit({ ...current, pending: false, error: undefined });
+        if (said) setOutcome(shownOutcome(said, true));
+        return false;
+      }
+      setEdit(null);
+      if (said) setOutcome(shownOutcome(said, false));
+      finishFocus();
+      return true;
+    }
+    if (!result.applied) {
       setEdit({ ...current, pending: false, error: result.messages.join(" · ") || "The operation was not applied. Check the current model and try again." });
       return false;
     }
-    if (result.rejected && !result.applied) {
-      setEdit({ ...current, text: captured.before, pending: false, error: `Engine rejected: ${result.messages.join(" · ") || "The value was not accepted."}` });
-      return false;
-    }
     setEdit(null);
-    setFeedback(result.messages.join(" · ") || (result.applied ? "Cell applied." : "The engine rejected this value."));
+    setFeedback(result.messages.join(" · ") || "Cell applied.");
     finishFocus();
     return result.applied;
   }
@@ -453,6 +480,8 @@ export function EngineeringTable(props: Props) {
     {body.allocationConflict ? <p role="alert" className="engineering-table-message">No space is available for table rows. Expand the table view to continue.</p> : null}
     {edit?.error ? <p id={errorId} role="alert" className="engineering-table-message">{edit.error}</p> : null}
     {feedback ? <p role="status" className="engineering-table-message">{feedback}</p> : null}
+    {outcome ? <ApplyOutcomeRegion shown={outcome} testId="table-apply-outcome" label={`Outcome of Apply in ${label}`}
+      control={() => (editRef.current ? input.current : null)} fallback={() => footer.current} onClose={() => setOutcome(null)} /> : null}
   </>;
   return <div className={`engineering-table${bounded ? " bounded" : ""}${props.compact ? " compact-table" : ""}`} ref={root} data-table-owner={ownerId}
     onFocusCapture={(event) => {
