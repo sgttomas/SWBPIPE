@@ -185,7 +185,7 @@ describe("typed property inspection", () => {
     }];
     const queue = vi.fn();
     const validate = vi.fn();
-    const apply = vi.fn(async () => APPLIED);
+    const apply = vi.fn(async (_intent: EditorOperationIntent) => APPLIED);
     render(<DisplayUnitsProvider initialPreference="SI">
       <PropertyInspector model={model} selection={{ type: "load", id: load.id }} onQueueIntent={queue} onValidateIntent={validate} onApplyIntent={apply} />
     </DisplayUnitsProvider>);
@@ -233,7 +233,7 @@ describe("typed property inspection", () => {
     const model = await loadPreviewModel();
     const component = model.components.find((item) => item.id === "component:C-110")!;
     const original = String(component.modifiers?.sif_user_value?.value);
-    const apply = vi.fn(async () => APPLIED);
+    const apply = vi.fn(async (_intent: EditorOperationIntent) => APPLIED);
     render(<DisplayUnitsProvider initialPreference="SI">
       <PropertyInspector
         model={model}
