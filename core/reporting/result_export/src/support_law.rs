@@ -20,9 +20,11 @@
 //! solve, which publishes none, the displacement less the ground); its own force
 //! as published at its DOF, support on pipe, in N or N·m, and its action component
 //! there, unless the route withholds its force (the pressure-free route withholds
-//! the force rows of supports that share a degree of freedom: a withheld force is
-//! not judged as a row, but the group's states are judged against the node total,
-//! below); a friction support's published normal; whether a held-status solve's
+//! every reaction and action row of a support whose own record also rigidly
+//! restrains a degree of freedom a spring or hanger acts on, DEL-04-04; supports
+//! that share a degree of freedom publish each their own force on both routes: a
+//! withheld force is not judged as a row, but the states at its degree of freedom
+//! are judged against the node total, below); a friction support's published normal; whether a held-status solve's
 //! report names the support as held against its own solution; the free-row bound
 //! of its DOF where the final solve left it free; and the DOFs its own record
 //! restrains rigidly.
