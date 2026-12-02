@@ -60,7 +60,7 @@ The tree and inspector show what the model document holds and collect what the u
 - **REQ-003** — A unit-bearing value is shown and edited with its unit, and a value of the wrong dimension is refused with a finding that names the field.
 - **REQ-004** — A value that a solve or a rule check needs and the model lacks is shown as a finding on the entity that lacks it. Nothing in the tree, tables, inspector, run sheet or bulk change supplies it (PRD §5.5).
 - **REQ-005** — The source, provenance and redistribution or private status of materials, sections, components and rule-pack references are shown wherever those records are shown.
-- **REQ-006** — Every edit is a structured operation that is validated, queued for review and applied on the user's Apply. Selection, expansion, filters, drafts and focus are transient (PRD §5.3; decomposition AB-00-05).
+- **REQ-006** — Every edit is a structured operation that the engine validates before it changes the model, applied on the user's Apply where it is made, or queued for review when the user chooses to queue it. Selection, expansion, filters, drafts and focus are transient (PRD §5.3; decomposition AB-00-05).
 - **REQ-007** — A diagnostic shown on an entity keeps the class, severity, source and remediation it had in its envelope, and no text states or implies certification, approval or code compliance (PRD §21.2).
 - **REQ-008** — Fixtures, examples and screenshots for these surfaces use invented data only.
 - **REQ-009** — The tree and tables stay responsive on a 10,000-pipe model: on the reference profile DEL-07-01/REQ-012 defines, filtering to presented rows, row selection to canvas highlight and table readiness after a model is assigned meet the limits stated there.
