@@ -15882,7 +15882,7 @@
       "id": "diagnostic:spring-hanger:support-SH-140:hanger",
       "code": "SPRING_HANGER_USER_DATA_REVIEWED",
       "severity": "info",
-      "message": "variable spring hanger carries explicit user-entered stiffness, installed/cold/hot load metadata, travel metadata, and source reference under DEC-049; no catalog/default values are supplied",
+      "message": "variable spring hanger carries explicit user-entered stiffness, installed, cold and hot loads, travel and a source reference under DEC-049; the installed and hot loads and the travel are review data; no catalog/default values are supplied",
       "source": "core/product_physics",
       "affected_refs": [
         "support:SH-140",
@@ -15936,7 +15936,7 @@
       "id": "diagnostic:spring-hanger:support-SH-140:installed-differs-from-cold",
       "code": "SPRING_HANGER_INSTALLED_LOAD_DIFFERS_FROM_COLD_LOAD",
       "severity": "warning",
-      "message": "variable spring hanger support:SH-140: its installed load (460 N) differs from its cold load (430 N); the solve applies the cold load, and the installed load is review data only",
+      "message": "variable spring hanger support:SH-140: its installed load (460 N) differs from its cold load (430 N); the installed load is review data only",
       "source": "core/product_physics",
       "affected_refs": [
         "support:SH-140",
