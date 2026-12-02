@@ -63,8 +63,9 @@
 //! whose force the route withholds is compared with its group's total less what
 //! every other member carries, each within its own admitted tolerance: a published
 //! force as published; a withheld member's determined share (a released member's
-//! 0, a slipped slider's point), the comparison's tolerance widened by the capacity
-//! fraction of a derived normal slider's capacity, as in the group's set. Where
+//! 0, a sliding member's 0 where its capacity is zero, a slipped slider's point),
+//! the comparison's tolerance widened by the capacity fraction of a derived normal
+//! slider's capacity, as in the group's set. Where
 //! another member that holds shares the degree of freedom, its share is not
 //! determined (REQ-014's stated limit): its state and its group's feasibility are
 //! judged.
@@ -1316,8 +1317,9 @@ pub fn check<'a>(case: &Case<'a>) -> Vec<Finding<'a>> {
     // member published active or sticking: the total less what every other member
     // carries, each within its own admitted tolerance (REQ-014; round three, K1). A
     // member whose force is published counts by that force, which its own laws judge;
-    // a withheld one by its determined share: a released member's 0, a slipped
-    // slider's point opposing its slip, which a derived normal's slider may miss by
+    // a withheld one by its determined share: a released member's 0, a sliding
+    // member's 0 where its capacity is zero, a slipped slider's point opposing its
+    // slip, which a derived normal's slider may miss by
     // the capacity fraction of its capacity (as in the group's set, `admissible_set`)
     // and an entered normal's may not. The result is the share and that widening,
     // which the comparison adds to its tolerance; `None` where another member holds,
@@ -1335,12 +1337,22 @@ pub fn check<'a>(case: &Case<'a>) -> Vec<Finding<'a>> {
             others += match (j.state, other.kind, j.force) {
                 (State::Inactive | State::Sliding, _, Some(force)) => force,
                 (State::Inactive, _, None) => 0.0,
-                (State::Sliding, Kind::Friction { coefficient: Read::One(mu), normal }, None) if j.delta != 0.0 => {
+                (State::Sliding, Kind::Friction { coefficient: Read::One(mu), normal }, None) => {
                     let capacity = capacity(mu, j.normal?);
-                    if matches!(normal, Normal::Linear { .. } | Normal::Bearing(_)) {
-                        widen += case.capacity_fraction * capacity;
+                    if capacity == 0.0 {
+                        // Its capacity is zero: it carries 0 at any slip, zero
+                        // included (round three, M1).
+                        0.0
+                    } else if j.delta != 0.0 {
+                        if matches!(normal, Normal::Linear { .. } | Normal::Bearing(_)) {
+                            widen += case.capacity_fraction * capacity;
+                        }
+                        -capacity.copysign(j.delta)
+                    } else {
+                        // Sliding with a capacity above zero and no slip:
+                        // [`Law::SlidingWithoutSlip`] refuses it; its share is not determined.
+                        return None;
                     }
-                    -capacity.copysign(j.delta)
                 }
                 _ => return None,
             };

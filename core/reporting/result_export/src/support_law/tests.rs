@@ -1171,6 +1171,30 @@ fn round_three_a_withheld_source_s_share_counts_each_member_within_its_tolerance
     assert_eq!(group(vec![shoe(10_015.0), rest.clone(), entered(None)], 7000.0), [Law::NormalNotSourceForce]);
 }
 
+/// Round three, reader M's M1: a withheld sliding member whose capacity is zero
+/// carries 0 at any slip, zero included (its law: no capacity, no slip needed), so
+/// the withheld source beside it has a determined share and its normal is compared.
+/// M's case: a withheld rest and a withheld frictionless slider sliding at zero slip,
+/// total 10,000 N; the shoe's normal written as 999,999 N is refused; 10,000 N is
+/// admitted, at zero slip or at a slip. A slider with a capacity above zero at zero
+/// slip leaves the share undetermined: SlidingWithoutSlip refuses it.
+#[test]
+fn round_three_m1_a_withheld_slider_of_zero_capacity_carries_zero_at_any_slip() {
+    let at_uy = |s: Support<'static>| Support { dof: Dof::Uy, ..s };
+    let rest = at_uy(support("rest", UP, State::Active, 0.0, None));
+    let slider = |mu: f64, delta: f64| {
+        let entered = Normal::Entered(Read::One(10_000.0));
+        at_uy(Support { kind: Kind::Friction { coefficient: Read::One(mu), normal: entered }, ..friction("slider", entered, 10_000.0, State::Sliding, delta, None) })
+    };
+    let shoe = |n: f64| Support { dof: Dof::Uz, ..friction("shoe", Normal::Bearing("rest"), n, State::Sticking, 0.0, Some(0.0)) };
+    let group = |supports, total| laws(&with_total(case(supports), Read::One(total)));
+    assert_eq!(group(vec![shoe(999_999.0), rest.clone(), slider(0.0, 0.0)], 10_000.0), [Law::NormalNotSourceForce]);
+    assert_eq!(group(vec![shoe(10_000.0), rest.clone(), slider(0.0, 0.0)], 10_000.0), Vec::<Law>::new());
+    assert_eq!(group(vec![shoe(10_000.0), rest.clone(), slider(0.0, 0.4)], 10_000.0), Vec::<Law>::new());
+    assert_eq!(group(vec![shoe(999_999.0), rest.clone(), slider(0.0, 0.4)], 10_000.0), [Law::NormalNotSourceForce]);
+    assert_eq!(group(vec![shoe(10_000.0), rest.clone(), slider(0.3, 0.0)], 10_000.0), [Law::SlidingWithoutSlip]);
+}
+
 /// Round three, K3: the case's capacity fraction is a finite number from 0 to 1.
 /// Any other (not a number, infinite either way, below 0 or above 1) is refused by
 /// a case-level finding, held or not, and nothing else is judged with it: a case
