@@ -284,6 +284,26 @@ describe("the band (DEL-07-11 REQ-011)", () => {
     }
   }, 30_000);
 
+  // The close at a command's start is the only means for the commands that publish no progress (Open Model Document,
+  // Import MBF, a listing, a quit or a close that does not save first): Open Model Document, held at its chooser before it
+  // publishes anything, closes the band by its start alone.
+  it("the next project command closes it even when it says nothing yet: Open Model Document held at its chooser", async () => {
+    await g.render();
+    g.native(true);
+    refuseSaves();
+    g.menu("file.save-local");
+    await waitFor(() => expect(band()).not.toBeNull());
+    const seen = h.session.project.projectStatus.seq;
+    h.host.pendingDocument = deferred();
+    g.menu("file.open-model");
+    await waitFor(() => expect(band()).toBeNull());
+    // Nothing was published: the status still says the refused save, and only the start closed the band.
+    expect(h.session.project.projectStatus.seq).toBe(seen);
+    expect(expectShown(status())).toHaveTextContent(/^Not saved$/);
+    await act(async () => { h.host.pendingDocument!.resolve({ outcome: "cancelled" }); });
+    await waitFor(() => expect(expectShown(status())).toHaveTextContent(/^Not opened: cancelled$/));
+  }, 30_000);
+
   it("at a window 1024 wide it is in the page's flow, under the toolbar and above the workspace, and wraps", async () => {
     await g.render();
     Object.defineProperty(window, "innerWidth", { configurable: true, value: 1024 });
