@@ -137,6 +137,7 @@ describe("the viewport's Add and Apply return their outcomes to the Route review
     if (!degenerate.ok) throw new Error("expected a route");
     await act(async () => { added = await result.current.operations.handleAddDraftReview(degenerate.submission, 2); });
     expect(added).toMatchObject({ kind: "refused", step: null });
-    expect(added!.kind === "refused" && added!.findings.map((item) => item.code)).toContain("OP-CONNECT-PIPE-ORIENTATION-DEGENERATE");
+    const refused = added as unknown as Extract<ApplyOutcome, { kind: "refused" }>;
+    expect(refused.findings.map((item) => item.code)).toContain("OP-CONNECT-PIPE-ORIENTATION-DEGENERATE");
   });
 });
