@@ -314,19 +314,21 @@ export function writerUnconfirmed(what: keyof typeof WRITER, failure: string, na
   return said(join(`SWBPIPE could not confirm whether ${name ?? noun} was written`, AFTER_RELOAD_PLACE), failureCode(failure), [failure]);
 }
 
-/** Where a saved state is found after the window is reloaded (Agent 0, decisions 20 and 21: the panel's rendered title,
- * `HistoryPanel.tsx`, on the page File > Open Local Project… shows, headed "Project"; the controls test looks both up). */
+/** Where a saved state is found (Agent 0, decisions 20 and 21: the panel's rendered title, `HistoryPanel.tsx`, on the
+ * page File > Open Local Project… shows, headed "Project"; the controls test looks both up). */
 export const SAVED_STATES_PLACE = "After you open the project with File > Open Local Project…, its saved states are listed under Model History on the Project page.";
-/** PR 687's last sentence for the basis write below, kept as it is until Agent 0 gives that statement its form under
- * DEL-07-07's rule (the statement says only its own outcome and check; the notice holds the middle). */
-const RELOAD_THEN_OPEN = "Reload the window or restart SWBPIPE, then open the project.";
+/** DEL-07-07 (Agent 0, the sixth form): the check of the basis write refused INGRESS-RAW-BODY-REQUIRED below, its first
+ * line's last sentence, after the reload the notice asks for. */
+export const SAVED_STATES_AFTER_RELOAD = "After reloading, open the project to see its saved states under Model History.";
 /** The handoff's basis write, told as itself (Agent 0, decisions 20, Q2; round two's finding 3): (a) refused
  * INGRESS-RAW-BODY-REQUIRED, the basis state may have been saved by the first send and the package was not written.
  * `raw` false: its reply came back and could not be read (Agent 0, decisions 24, S3): the window can still write, so the
  * first sentence alone. */
 export function basisUnconfirmed(failure: string | null, raw = true): Said {
   const head = "the handoff's basis state may or may not have been saved, and its package was not written";
-  return said(raw ? join(head, WINDOW_CANNOT_WRITE, RELOAD_THEN_OPEN) : join(head), failureCode(failure), [failure, SAVED_STATES_PLACE]);
+  // DEL-07-07 (Agent 0, the sixth form): on the raw-body refusal, the outcome and its own check; the notice holds the
+  // window's state.
+  return raw ? said(join(head, SAVED_STATES_AFTER_RELOAD), failureCode(failure), [failure]) : said(join(head), failureCode(failure), [failure, SAVED_STATES_PLACE]);
 }
 /** S1 (Agent 0, decisions 24): the package refused after the basis state was saved for it; the native sentence behind
  * Details (`details`, word for word). */

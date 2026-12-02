@@ -272,6 +272,12 @@ describe("rule 5: an unconfirmed write (Agent 0)", () => {
     // The message stays the product's text for the code (the boundary productDiagnostics keeps).
     expect(importFailureDiagnostic(new Error(RAW)).message).not.toContain("raw UTF-8");
   });
+  it("the handoff's basis write refused INGRESS-RAW-BODY-REQUIRED: its outcome and its own check, the service's sentence behind Details (Agent 0, the sixth form)", () => {
+    expect(basisUnconfirmed(RAW)).toMatchObject({
+      line: "the handoff's basis state may or may not have been saved, and its package was not written. After reloading, open the project to see its saved states under Model History.",
+      code: "INGRESS-RAW-BODY-REQUIRED", details: [RAW]
+    });
+  });
   it("Save Model Document, the handoff's package and the recovery export refused INGRESS-RAW-BODY-REQUIRED (Agent 0's words)", () => {
     expect(writerUnconfirmed("model-document", RAW)).toMatchObject({
       line: "SWBPIPE could not confirm whether the model document was written. After reloading, look for it where you chose to save it, if you chose a place.",

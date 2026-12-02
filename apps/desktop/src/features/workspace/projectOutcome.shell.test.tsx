@@ -819,7 +819,7 @@ describe("a save or a create refused INGRESS-RAW-BODY-REQUIRED is unconfirmed, n
   }
   it.each([
     ["refused INGRESS-RAW-BODY-REQUIRED", "INVALID_REQUEST: INGRESS-RAW-BODY-REQUIRED: send `save_model_state`'s arguments as raw UTF-8 JSON bytes.", "Save not confirmed",
-      "the handoff's basis state may or may not have been saved, and its package was not written. This window can no longer save or export the model, or apply a change to it. Anything still unsaved in it will be lost when it is reloaded. Reload the window or restart SWBPIPE, then open the project.", "INGRESS-RAW-BODY-REQUIRED"],
+      "the handoff's basis state may or may not have been saved, and its package was not written. After reloading, open the project to see its saved states under Model History.", "INGRESS-RAW-BODY-REQUIRED"],
     ["failed otherwise", "MODEL-STATE-WRITE-FAILED: the state could not be written.", "Not saved", "the handoff's basis state was not saved, so its package was not written.", "MODEL-STATE-WRITE-FAILED"]
   ])("Save Handoff, its basis state %s: told as the basis state's, and no package is sent", async (_how, reason, lead, line, code) => {
     await g.render();
@@ -835,7 +835,8 @@ describe("a save or a create refused INGRESS-RAW-BODY-REQUIRED is unconfirmed, n
     expect(statement.said.code).toBe(code);
     expect(bandMessage()?.textContent ?? "").not.toContain("handoff package was written");
     expect(statement.said.details.join(" ")).toContain(reason);
-    if (lead === "Save not confirmed") expect(statement.said.details).toContain("After you open the project with File > Open Local Project…, its saved states are listed under Model History on the Project page.");
+    // DEL-07-07 (Agent 0, the sixth form): the Model History line is folded into the first line, and is not repeated behind Details.
+    if (lead === "Save not confirmed") expect(statement.said.details.join(" ")).not.toContain("Model History");
   }, 30_000);
 
   it("Save Handoff, its package's reply lost after the basis state was saved: the basis state's confirmation stays in the statement", async () => {
