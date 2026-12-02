@@ -37,7 +37,7 @@ a service, and it does not determine code compliance.
 | The desktop request form, hanger table, detail view and application of a run's selections | Built (increment 3); the user guide's §7.1 describes them |
 | The report's hanger-sizing section | Not built |
 | Sizing on the exact pressure route, load/reference-state documents included (see *The exact pressure route*) | Built in the engine, the result document and the headless entry (increment 4) |
-| A variable spring carrying its cold load in the model's own solve (preload) | Decided, not built (increment 6) |
+| A variable spring carrying its cold load in the model's own solve (preload) | Built (DEL-04-11 REQ-014), on both routes |
 | Forming the hot-load basis in the design operating case's support state | Not built; waits for the solve to hold another case's support states |
 
 A sizing run publishes a result document, shown in the desktop and returned by the
@@ -118,7 +118,7 @@ A variable spring of rate k set to the load F_cold at the installed position car
   F(u) = F_cold − k·u
 
 at any position u. The same law is used everywhere: in the sizing arithmetic, in the
-verification pass, and, once increment 6 is built, in the model's own solve.
+verification pass, and in the model's own solve (DEL-04-11 REQ-014).
 
 **This is an assumption.** Setting a spring at a settled cold position, or with an
 erection offset, is outside this method, and SWBPIPE offers neither. Where the cold-condition position u_C is not
@@ -392,11 +392,10 @@ full ordinary publication, which the sizing then discards.
 - **The weight case's own support state** forms W.
 - **The exact pressure route** is sized as the pressure-free route is. Sizing adds no
   pressure mechanics: every pressure effect in a sized value is the derived solves' own.
-- **The model's own solve does not yet apply a variable spring's cold load** (increment
-  6). Until then, a spring applied to the model is solved as its rate from zero
-  load. The model's own cases therefore do not reproduce the verification's loads,
-  and each entered spring load is warned as not applied
-  (`SPRING_HANGER_LOAD_NOT_APPLIED_AS_PRELOAD`).
+- **The model's own solve applies a variable spring's cold load** by the same law,
+  along the positive axis of its stiffness DOF, in every case that does not hold it.
+  A hanger cannot push along a negative axis, and a direction on a hanger is refused
+  (LIM-054).
 - **No automatic re-sizing:** the user re-runs sizing after applying selections.
 - **The weight case's content** is not checked: every load it carries enters W.
 - **Inherited premises:** a sizing result inherits every premise of the solves it
