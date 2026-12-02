@@ -323,7 +323,8 @@ export function packageRefusedBasisKept(basisName: string, code: string | null, 
 /** Commit 17, class (ii) (Agent 0, decision 25): a package refusal whose native sentence says the package is, or may be,
  * at the destination, or one that cannot be placed with certainty: "Save not confirmed". */
 export function packageMayBeThere(basisName: string | null, code: string | null, details: readonly string[]): Said {
-  return said(join("the handoff package may be at the place you chose; check there before saving it again", basisName !== null ? `The basis state "${basisName}" saved for it stays saved` : null), code, details);
+  // Commit 18 (Agent 0, decision 26): true before and after the chooser, the export's own conditional.
+  return said(join("the handoff package may have been written", "If you chose a place for it, check there before saving it again", basisName !== null ? `The basis state "${basisName}" saved for it stays saved` : null), code, details);
 }
 /** S1, the native folder chooser cancelled after the basis state was saved: a notice of the write the command made (the
  * status stays "Not saved: cancelled", which takes no statement, AC-010). */

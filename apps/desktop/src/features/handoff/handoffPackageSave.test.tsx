@@ -128,8 +128,8 @@ describe("Save Handoff…: adapters", () => {
     const outcome = handoffSaveMessage({ outcome: "refused", diagnostics: [diagnostic] });
     expect(outcome.kind).toBe("unconfirmed");
     expect(projectStatusWords({ operation: "save_handoff_unconfirmed", outcome } as never)).toBe("Save not confirmed");
-    // Commit 17 (decision 25, A): class (ii), the package may be at the place chosen; its own sentence behind Details.
-    expect("said" in outcome && outcome.said).toMatchObject({ line: "the handoff package may be at the place you chose; check there before saving it again.", code: HANDOFF_SAVE_RECEIPT_INVALID });
+    // Commits 17 and 18 (decisions 25 and 26): class (ii), the package may have been written; its own sentence behind Details.
+    expect("said" in outcome && outcome.said).toMatchObject({ line: "the handoff package may have been written. If you chose a place for it, check there before saving it again.", code: HANDOFF_SAVE_RECEIPT_INVALID });
     expect("said" in outcome && outcome.said?.details.join(" ")).toContain(diagnostic.message);
   });
 
@@ -296,6 +296,8 @@ describe("File > Save Handoff…", () => {
   // (the swap not undone: the new package is at the destination), (iii) HANDOFF-BASIS-STATE-MISSING.
   const CLASS_I = { code: "HANDOFF-PUBLISH-FAILED", path: "", message: "The staging folder could not be created (Permission denied (os error 13)); nothing was written." };
   const CLASS_II = { code: "HANDOFF-DESTINATION-CHANGED", path: "", message: "`Loop.swbhandoff` changed while the package was written (it is no longer the handoff package that was there); nothing was replaced. Save again. The folder that was there is now Loop.swbhandoff.staging-1; the new package is `Loop.swbhandoff`. Check both before deleting either." };
+  // Commit 18 (decision 26): the memory refusal before the chooser is (ii) too; the words are true with no place chosen.
+  const CLASS_II_BEFORE_CHOOSER = { code: "STORE-READ-MEMORY-UNAVAILABLE", path: "", message: "The memory pool refused the response to Save Handoff (invented). Nothing was written." };
   const CLASS_III = { code: "HANDOFF-BASIS-STATE-MISSING", path: "", message: "Project `project:invented-demo-loop-01` has no saved state `state:00000000000000000000000000000001`; the handoff needs its saved basis state." };
   async function saveWithExistingBasis() {
     const hash = (await hashOf(DEMO)).value;
@@ -310,8 +312,10 @@ describe("File > Save Handoff…", () => {
   it.each([
     ["(i), a new basis", CLASS_I, true, "Not saved", 'the handoff package was not written; the basis state "Cooling loop basis" saved for it stays saved.'],
     ["(i), an existing basis", CLASS_I, false, "Not saved", "the staging folder could not be created (Permission denied (os error 13)); nothing was written."],
-    ["(ii), a new basis", CLASS_II, true, "Save not confirmed", 'the handoff package may be at the place you chose; check there before saving it again. The basis state "Cooling loop basis" saved for it stays saved.'],
-    ["(ii), an existing basis", CLASS_II, false, "Save not confirmed", "the handoff package may be at the place you chose; check there before saving it again."],
+    ["(ii), a new basis", CLASS_II, true, "Save not confirmed", 'the handoff package may have been written. If you chose a place for it, check there before saving it again. The basis state "Cooling loop basis" saved for it stays saved.'],
+    ["(ii), an existing basis", CLASS_II, false, "Save not confirmed", "the handoff package may have been written. If you chose a place for it, check there before saving it again."],
+    ["(ii), the memory refused before the chooser, a new basis", CLASS_II_BEFORE_CHOOSER, true, "Save not confirmed", 'the handoff package may have been written. If you chose a place for it, check there before saving it again. The basis state "Cooling loop basis" saved for it stays saved.'],
+    ["(ii), the memory refused before the chooser, an existing basis", CLASS_II_BEFORE_CHOOSER, false, "Save not confirmed", "the handoff package may have been written. If you chose a place for it, check there before saving it again."],
     ["(iii), a new basis", CLASS_III, true, "Not saved", "project project:invented-demo-loop-01 has no saved state state:00000000000000000000000000000001; the handoff needs its saved basis state."]
   ] as const)("the package refused, class %s: the first line by what the native sentence establishes", async (_label, diag, fresh, lead, line) => {
     if (fresh) nativeHost({ handoff: () => ({ outcome: "refused", diagnostics: [diag] }) });
