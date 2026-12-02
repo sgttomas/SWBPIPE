@@ -1,7 +1,7 @@
 {
  "document_kind": "swbpipe.desktop.preload_law_moved_documents",
  "note": "The committed result documents of numerical_reading_corpus.json that the two REQ-023 before-captures (stated_states_before_req023.json, read by apps/desktop/src/features/results/statedStatesBeforeAfter.test.tsx, and native_summary_corpus_before_req023.json, read by apps/desktop/src-tauri/src/result_summary_tests.rs every_committed_document_states_what_it_stated) no longer read at their captured bytes. Each test reads every other document of the corpus against its capture; it requires each document here to be in the corpus and its reading now to differ from the capture, so a document neither read nor listed, or listed without having moved, fails. The captures stay byte for byte. Decided by the project's Agent 0 for the spring preload law (DEL-04-11 REQ-014).",
- "criterion": "its bytes are moved by the preload law (re-solved with a hanger's cold load applied); the capture's reading of it is of the bytes at 4c6b3fff4e",
+ "criterion": "The preload law changed this document's captured reading when its model was re-solved with an applied cold load; the capture's reading of it is of the bytes at 4c6b3fff4e.",
  "documents": [
   "fixtures/product_preview/invented_demo_result_preview_physics_1_dense.json",
   "fixtures/product_preview/invented_demo_result_preview_physics_1_sparse.json",

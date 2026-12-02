@@ -11700,7 +11700,7 @@
    ],
    "expectations": "no_response_value",
    "cases_named": "all",
-   "detail": "the committed shared_terminal_junction request (case:pressure named) with its closures set to transfer and a hanger added; it asserts the SPRING_HANGER_LOAD_NOT_APPLIED_AS_PRELOAD warnings and messages only"
+   "detail": "the committed shared_terminal_junction request (case:pressure named) with its closures set to transfer and a hanger added (installed load 460 N, cold load 430 N); on it the test asserts only the SPRING_HANGER_INSTALLED_LOAD_DIFFERS_FROM_COLD_LOAD warning and its message, the absence of the retired SPRING_HANGER_LOAD_NOT_APPLIED_AS_PRELOAD, and the applied-force row equal to the entered 430 N cold load; its pressure-free cantilever is checked by closed-form statics, outside this inventory"
   },
   {
    "paths": [
