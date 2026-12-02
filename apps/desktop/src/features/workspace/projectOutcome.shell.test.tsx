@@ -16,7 +16,8 @@
 //   store's refusal after Replace is shown in the band;
 // - Close, and focus returned to where it was; the next project command closes the band;
 // - the Results item's words while the stored run is withheld ("Stored run not opened"), and pressing it says the
-//   sentence again as the notice, beside a refusal's statement (the replacement run is `storedRunNotOpened.session`'s);
+//   sentence again as the notice, beside a refusal's statement (the caption through solves, an edit and the replacing save is
+//   `withheldRunCaption.session`'s);
 // - at a window 1024 wide the band is in the page's flow, between the toolbar and the workspace.
 // All data are invented.
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
@@ -212,9 +213,9 @@ describe.each(PAGES)("the outcome of a project command, %s (DEL-07-11 REQ-011)",
     fireEvent.click(screen.getByTestId("project-notice-band-close"));
     expect(noticeBand()).toBeNull();
     expect(expectShown(bandMessage())).toHaveTextContent(`Save failed: ${REFUSAL}`);
-    // A run that replaces the stored one ends the caption: a new solve saved with the project, which this mounted shell's
-    // host cannot run (it has no solver replay); held in `storedRunNotOpened.session.test.tsx` (f), over the session's
-    // rendered rail and band with the native job transport's replay and the store's save.
+    // The caption through solves, an edit and a run that replaces the stored one, which this mounted shell's host cannot
+    // run (it has no solver replay), is held in `withheldRunCaption.session.test.tsx`, over the session's rendered rail
+    // and band with the native job transport's replay, the operation applier and the store's save.
   }, 30_000);
 });
 

@@ -214,17 +214,20 @@ describe("the rail's states (§2.3, §2.6)", () => {
     expect(row("review", { ...NO_RUN, storedRunNotOpened: true })).toEqual({ enabled: false, reason: "No run yet", caption: null, tooltip: "No run yet" });
   });
 
-  // Agent 0, after reader B's finding 5: the caption follows the one fact that the stored run is withheld, and nothing
-  // else. A solve that ended (failed, refused or cancelled) enables Results for that run, and one that completed shows
-  // its run, but neither replaces the stored run until it is saved: "Not opened" stands and wins over the caption the
-  // run would have had ("Failed", "Refused", none for a cancelled or a completed solve). (This replaces the earlier
-  // expectation that a solved run's Results carried no caption while the stored run was still withheld.)
-  it("the withheld run's caption stands through a solve that ended or completed, and wins over that run's own caption", () => {
+  // Agent 0 (it meant the run on screen): the caption shows while the stored run is withheld AND the session holds no
+  // result of its own to show. A solve that failed, was refused or was cancelled shows nothing, so "Not opened" stands and
+  // wins over "Failed" or "Refused"; a solve that completed shows its run, so the caption goes. Whether the session holds
+  // a result is its own state: when the result is dropped again, the same presence reads "Not opened" again.
+  it("the withheld run's caption stands through a solve that ended with nothing to show, and goes while a result is shown", () => {
     const withheld = (run: RunPresence) => row("results", { ...run, storedRunNotOpened: true });
     expect(withheld(FAILED)).toEqual({ enabled: true, reason: null, caption: "Not opened", tooltip: "Not opened · Results" });
     expect(withheld(STOPPED)).toEqual({ enabled: true, reason: null, caption: "Not opened", tooltip: "Not opened · Results" });
     expect(withheld({ ...NO_RUN, solveJobState: "refused" })).toEqual({ enabled: true, reason: null, caption: "Not opened", tooltip: "Not opened · Results" });
-    expect(withheld(SOLVED)).toEqual({ enabled: true, reason: null, caption: "Not opened", tooltip: "Not opened · Results" });
+    // A result of the session's own is shown: no caption of the withheld run.
+    expect(withheld(SOLVED)).toEqual({ enabled: true, reason: null, caption: null, tooltip: "Results" });
+    expect(withheld(UNSOLVED_RESULT).caption).toBeNull();
+    // The result dropped again (an edit), the stored run still withheld: the caption is back.
+    expect(withheld({ ...SOLVED, hasResult: false, hasCurrentSolvedResult: false })).toMatchObject({ caption: "Not opened" });
     // The same runs without a withheld stored run keep their own captions.
     expect(row("results", FAILED).caption).toBe("Failed");
     expect(row("results", { ...NO_RUN, solveJobState: "refused" }).caption).toBe("Refused");

@@ -6,6 +6,7 @@
  * reply does (`stored_run_name`; here a SHA-256 of the result's and record's JSON). The store's own rule is
  * not run here: its tests are `stored_run_guard_tests.rs`. All data are invented. */
 import { act, render, waitFor } from "@testing-library/react";
+import type { ReactElement } from "react";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -56,7 +57,8 @@ let sequence = 0;
 /** A write the fake store received: the command and what it carried. */
 export type StoreWrite = { command: string; held: StoredRunName | null; result: boolean; record: boolean; confirmed: string | null; projectId: string; base: string | null };
 
-export async function storedRunGuardSession(invokeMock: Mock) {
+/** `view`: what the test renders of the session, beside it (the rail and the band), to read what is shown. */
+export async function storedRunGuardSession(invokeMock: Mock, options: { view?: (session: WorkspaceSession) => ReactElement | null } = {}) {
   const pair = nativeMechanicsReplayPair("sparse_interactive", { profile: "pressure" });
   const storage = await getLocalStorageCapability(), knowledge = await loadDesignKnowledge();
   const engine = loadWasmEngine();
@@ -144,7 +146,7 @@ export async function storedRunGuardSession(invokeMock: Mock) {
   });
   (window as Json).__TAURI_INTERNALS__ = {};
   let current!: WorkspaceSession;
-  function Harness() { current = useWorkspaceSession(); return null; }
+  function Harness() { current = useWorkspaceSession(); return options.view ? options.view(current) : null; }
   render(<Harness />);
   await waitFor(() => expect(current.model.modelHash).not.toBeNull());
   const state = () => current;

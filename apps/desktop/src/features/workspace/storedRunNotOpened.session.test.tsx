@@ -23,9 +23,6 @@ import { getLocalStorageCapability } from "../../services/projectService";
 import { loadDesignKnowledge, resetSessionResultCustodyForTests } from "../../services/previewService";
 import { ProjectStorageAuditPanel, STORED_RUN_NOT_OPENED } from "../project-storage/ProjectStorageAuditPanel";
 import { useWorkspaceSession, type WorkspaceSession } from "./workspaceSession";
-import { WorkspaceSessionProvider } from "./WorkspaceSessionContext";
-import { StageRail } from "./shell/StageRail";
-import { ProjectOutcomeBand } from "./shell/ProjectOutcomeBand";
 import type { LocalProjectEnvelope, PreviewModel } from "../../types";
 
 type Json = any; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -46,18 +43,10 @@ let sequence = 0;
 async function session() {
   const { model, bytes } = nativeMechanicsReplayPair("sparse_interactive", { profile: "pressure" });
   const storage = await getLocalStorageCapability(), knowledge = await loadDesignKnowledge();
-  // A solve's start can be held (`holdSolve`), so that it can be cancelled while it runs.
-  let solveHeld: Promise<void> | null = null;
-  const transport = createSolveJobTransport(async (request) => {
+  const transport = createSolveJobTransport((request) => {
     if (!isDeepStrictEqual({ model: request.model, mode: request.mode }, { model, mode: "sparse_interactive" })) throw new Error("REPLAY_REQUEST_MISMATCH");
-    if (solveHeld) await solveHeld;
     return bytes;
   }, { jobIdPrefix: `unit-stored-run-not-opened:${++sequence}` });
-  const holdSolve = () => {
-    let release!: () => void;
-    solveHeld = new Promise<void>((resolve) => { release = () => { solveHeld = null; resolve(); }; });
-    return release;
-  };
   const saved: Json[] = [];
   let row = 0;
   const envelopeOf = (request: Json, message: string): LocalProjectEnvelope => ({
@@ -104,15 +93,9 @@ async function session() {
   });
   (window as Json).__TAURI_INTERNALS__ = {};
   let current!: WorkspaceSession;
-  // The rendered rail and band of this session (DEL-07-11 REQ-011): what they show is read from the screen.
   function Harness() {
     current = useWorkspaceSession();
-    return (
-      <WorkspaceSessionProvider session={current}>
-        <ProjectOutcomeBand promptOpen={false} />
-        <StageRail issueCount={0} />
-      </WorkspaceSessionProvider>
-    );
+    return null;
   }
   render(<Harness />);
   await waitFor(() => expect(current.model.model).not.toBeNull());
@@ -125,7 +108,7 @@ async function session() {
     stored_run: storedRun,
     ...extra
   });
-  return { state: () => current, native, saved, reply, model: model as PreviewModel, holdSolve };
+  return { state: () => current, native, saved, reply, model: model as PreviewModel };
 }
 
 async function open(state: () => WorkspaceSession, native: { opened: Json | null }, reply: Json) {
@@ -194,48 +177,6 @@ describe("a stored run the open left unopened (#547)", () => {
     await waitFor(() => expect(state().project.storedRunNotOpened).toBe(false));
     expect(snapshotLine(state)).toContain("persisted_mechanics_results=1; persisted_analysis_runs=1");
   });
-
-  // DEL-07-11 REQ-011 (Agent 0, after reader B's finding 5): the Results item's caption "Not opened" and its reason follow
-  // the one fact that the stored run is withheld. A cancelled solve does not end it, nor a completed solve not yet saved:
-  // Results is then enabled for that run, and the caption still reads "Not opened" (a cancelled solve's own caption is
-  // none; a failed one's "Failed", a refused one's "Refused"). Only a run that replaces the stored one does, and the
-  // session defines replacement as the store defines it: a new solve's run saved with the project in place (the save's
-  // summary is then the session's, `refuseDroppingUnopenedRun` having refused a save without one). The band's notice of
-  // the withheld run stays across that save's start (still true) and ends once the run is replaced.
-  it("(f) the Results item reads \"Not opened\" until a run replaces the stored one: not after a cancelled solve, nor a completed one unsaved", async () => {
-    const { state, native, reply, holdSolve, saved } = await session();
-    await open(state, native, reply(REFUSED.stored_run));
-    const results = () => screen.getByTestId("rail-stage-results");
-    const caption = () => screen.queryByTestId("rail-caption-results");
-    const notice = () => screen.queryByTestId("project-notice-band");
-    expect(results()).toHaveAttribute("aria-disabled", "true");
-    expect(results()).toHaveAttribute("title", "Stored run not opened");
-    expect(caption()).toHaveTextContent(/^Not opened$/);
-    expect(notice()).toHaveTextContent(/The stored run is kept unchanged/);
-    // A solve, cancelled while it runs: Results is enabled for the cancelled run, and the caption still says "Not opened".
-    const release = holdSolve();
-    act(() => { void state().results.handleRun(); });
-    await waitFor(() => expect(state().results.running).toBe(true));
-    act(() => { state().results.handleCancelRun(); });
-    await act(async () => { release(); });
-    await waitFor(() => expect(state().results.solveJob.state).toBe("cancelled"));
-    expect(state().project.storedRunNotOpened).toBe(true);
-    expect(results()).not.toHaveAttribute("aria-disabled");
-    expect(caption()).toHaveTextContent(/^Not opened$/);
-    // A solve that completes: its run is shown, and is not yet the stored one.
-    await act(async () => { await state().results.handleRun(); });
-    await waitFor(() => expect(state().results.solveJob.state).toBe("completed"));
-    expect(caption()).toHaveTextContent(/^Not opened$/);
-    expect(notice()).not.toBeNull();
-    // Saved with the project: the new run replaces the stored one; the caption and the notice go.
-    await act(async () => { await state().project.handleSaveProject(); });
-    await waitFor(() => expect(saved).toHaveLength(1));
-    expect(saved[0].mechanics_result).not.toBeNull();
-    await waitFor(() => expect(state().project.storedRunNotOpened).toBe(false));
-    expect(caption()).toBeNull();
-    expect(results()).toHaveAttribute("title", "Results");
-    expect(notice()).toBeNull();
-  }, 60000);
 
   it("(e) a new project clears it", async () => {
     const { state, native, reply } = await session();

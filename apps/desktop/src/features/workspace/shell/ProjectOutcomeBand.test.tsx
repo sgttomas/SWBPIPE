@@ -3,7 +3,7 @@
 // what the mounted shell cannot be made to show cheaply: a publication with details (today only the reference
 // inspection's retention notice has any), so that the keyboard's order reaches Details and then Close; the two slots and
 // their own Closes; focus; the prompt's hold; and the status words of every command and kind. The mounted shell's cases
-// are `projectOutcome.shell.test.tsx`, `projectOwnership.shell.test.tsx` and `storedRunNotOpened.session.test.tsx`.
+// are `projectOutcome.shell.test.tsx`, `projectOwnership.shell.test.tsx` and `withheldRunCaption.session.test.tsx`.
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
 import { describe, expect, it } from "vitest";

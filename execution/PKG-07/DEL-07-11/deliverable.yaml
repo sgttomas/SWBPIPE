@@ -121,6 +121,9 @@ code_paths:
 - apps/desktop/src/test-support/workLossHost.ts
 # The mounted application and its held host replies, shared by the guard's family tests.
 - apps/desktop/src/test-support/guardHarness.tsx
+# The session over the solve replay, the wasm applier and the store's fakes (DEL-02-05's), which the withheld run's
+# caption case also reads through (REQ-011).
+- apps/desktop/src/test/storedRunGuardSession.tsx
 - apps/desktop/e2e/r2-smoke.spec.ts
 - apps/desktop/e2e/b3a-session-status.spec.ts
 # What the outcome of a project command (REQ-011) is shown through outside the workspace: the band's
@@ -205,3 +208,4 @@ checks:
 - apps/desktop/src/features/workspace/projectOutcome.packets.test.tsx
 - apps/desktop/src/features/workspace/projectOwnership.shell.test.tsx
 - apps/desktop/src/features/project-storage/guardRefusalOutcome.test.ts
+- apps/desktop/src/features/workspace/withheldRunCaption.session.test.tsx
