@@ -1002,6 +1002,8 @@ export function declaredSourceResultDimension(
     open_formula_stress_summary: "stress",
     pipe_section_pressure_hoop_stress: "stress",
     reaction_resultant: "force",
+    // DEL-04-11 REQ-014: the variable spring hanger's applied cold load, a force (N) along its stiffness DOF.
+    variable_spring_hanger_applied_load: "force",
   };
   const declared = declarations[kind];
   if (!declared) {
