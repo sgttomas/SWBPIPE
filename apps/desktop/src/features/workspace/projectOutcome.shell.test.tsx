@@ -850,6 +850,43 @@ describe("a save or a create refused INGRESS-RAW-BODY-REQUIRED is unconfirmed, n
     expect(statement.said.details.some((paragraph) => /as the handoff basis; it stays saved\.$/.test(paragraph))).toBe(true);
   }, 30_000);
 
+  // Round three's S2 (Agent 0, decisions 24; Astra's project-receipt probe): a recovery file written whose receipt cannot be
+  // read is unconfirmed on the band, never "Not saved".
+  it("S2: the stored project's recovery export whose receipt is unreadable is \"Save not confirmed\"", async () => {
+    await g.render();
+    g.native(true);
+    const id = OTHER.project.id;
+    vi.spyOn(projectService, "openStoredProject").mockRejectedValue(new projectService.StoredProjectUnitsRefusal("Missing project.units", id));
+    let writes = 0;
+    g.overlayHost((command, _args, next) => {
+      if (command !== "save_stored_model_document_file") return next();
+      writes += 1;
+      return { outcome: "saved", file_name: "Loop - project.json" };
+    });
+    act(() => { void h.session.project.handleOpenProject(id, OTHER.project.name); });
+    fireEvent.click(await screen.findByTestId("model-document-save-intent"));
+    fireEvent.click(screen.getByTestId("model-document-save-confirm"));
+    await waitFor(() => expect(h.session.project.projectStatus.statement?.said.code).toBe("MODEL-DOC-SAVE-RECEIPT-INVALID"));
+    expect(writes).toBe(1);
+    expect(bandLead()).toHaveTextContent(/^Save not confirmed$/);
+  }, 30_000);
+
+  // Round three's S4 (Agent 0, decisions 24; Astra's launched B27 retake): the chosen file changed or gone between review
+  // and Adopt: the first line ours, how to choose it again, the native sentence behind Details.
+  it("S4: an import whose chosen file changed or was removed after its review says so, and how to choose it again", async () => {
+    await g.render();
+    const native = "The chosen file or its identity file changed since it was chosen. Choose it again.";
+    const source = { action: "Importing a model batch file", operation: "import_mbf", fileName: "units_si.mbf", opened: () => "",
+      read: async () => ({ outcome: "refused", file_name: "units_si.mbf", diagnostics: [{ code: "MBF-IMPORT-SOURCE-CHANGED", path: "", message: native }] }) };
+    await act(async () => { await h.session.project.handleOpenModelDocument(source as never); });
+    const statement = h.session.project.projectStatus.statement!;
+    expect(statement.lead).toBe("Not imported");
+    expect(statement.said.line).toBe("the chosen file or its identity file changed or was removed after it was reviewed. Use File > Import MBF… to choose the file again.");
+    expect(statement.said.code).toBe("MBF-IMPORT-SOURCE-CHANGED");
+    expect(statement.said.details.join(" ")).toContain(native);
+    expect(statement.said.line).not.toContain("Choose it again");
+  }, 30_000);
+
   it("the stored project's recovery export refused INGRESS-RAW-BODY-REQUIRED keeps the project's id behind Details", async () => {
     await g.render();
     g.native(true);

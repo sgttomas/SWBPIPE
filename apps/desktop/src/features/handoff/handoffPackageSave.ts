@@ -24,7 +24,7 @@ import type { ModelStateSummary } from "../../services/modelStateService";
 import type { ModelDocumentSaveArgs, ModelFileDiagnostic } from "../model-file/modelDocumentSave";
 import { listedItems } from "../model-file/diagnosticList";
 import { cancelled, done, notDone, unconfirmed, type ProjectOutcome } from "../workspace/projectOutcome";
-import { alsoBehind, basisNotSaved, basisUnconfirmed, couldNot, failed, fromDiagnostics, isRawBodyRefusal, notSafelyOnDisk, plain, writerUnconfirmed } from "../workspace/outcomeWords";
+import { alsoBehind, basisNotSaved, basisUnconfirmed, packageRefusedBasisKept, couldNot, failed, fromDiagnostics, isRawBodyRefusal, notSafelyOnDisk, plain, writerUnconfirmed } from "../workspace/outcomeWords";
 import { plainFailureText } from "../../services/nativeReopen";
 
 export const HANDOFF_PACKAGE_ROUTE_ID = "DOTH-HANDOFF-PACKAGE-008";
@@ -141,10 +141,10 @@ export const HANDOFF_SAVE_CANCELLED = "Save handoff cancelled; nothing was writt
 /** The status line for a native outcome, with its kind (DEL-07-11 REQ-011): saved is done (raising a notice when its
  * durability is uncertain), refused is not done, cancelled is cancelled; `basisNote` names a state saved for this handoff.
  * The band's words: rule 3 for a refusal ("the handoff package"), Agent 0's N6 for an uncertain durability. */
-export function handoffSaveMessage(outcome: HandoffSaveOutcome, basisNote = ""): ProjectOutcome {
+export function handoffSaveMessage(outcome: HandoffSaveOutcome, basisNote = "", basisKept: string | null = null): ProjectOutcome {
   const note = basisNote ? ` ${basisNote}` : "";
   if (outcome.outcome === "cancelled") return cancelled(`${HANDOFF_SAVE_CANCELLED}${note}`);
-  if (outcome.outcome === "refused") return handoffSaveRefused(outcome.diagnostics, note);
+  if (outcome.outcome === "refused") return handoffSaveRefused(outcome.diagnostics, note, basisKept);
   const uncertain = outcome.durability !== "durable";
   const durability = uncertain ? " The package was saved, but its folder sync did not complete; its durability is uncertain." : "";
   const warnings = outcome.warnings.length > 0 ? ` Warnings: ${listed(outcome.warnings, 4, false)}.` : "";
@@ -154,10 +154,13 @@ export function handoffSaveMessage(outcome: HandoffSaveOutcome, basisNote = ""):
 
 /** A refused handoff save (rule 3), in the project line's words and the band's. An invalid receipt is written without
  * its reply being confirmed (the wording piece's third defect, Agent 0): unconfirmed, its message the reason. */
-export function handoffSaveRefused(diagnostics: ReadonlyArray<ModelFileDiagnostic>, note = ""): ProjectOutcome {
+export function handoffSaveRefused(diagnostics: ReadonlyArray<ModelFileDiagnostic>, note = "", basisKept: string | null = null): ProjectOutcome {
   const message = `${handoffSaveRefusalMessage(diagnostics)}${note}`;
   const said = fromDiagnostics("the handoff package", diagnostics, message);
-  return diagnostics.some((item) => item.code === HANDOFF_SAVE_RECEIPT_INVALID) ? unconfirmed(message, said) : notDone(message, said);
+  if (diagnostics.some((item) => item.code === HANDOFF_SAVE_RECEIPT_INVALID)) return unconfirmed(message, said);
+  // Round three's S1 (Agent 0, decisions 24): a refusal after this command saved the basis state never says nothing was
+  // written; the native sentence stays behind Details, word for word.
+  return notDone(message, basisKept !== null ? packageRefusedBasisKept(basisKept, said.code, said.details) : said);
 }
 
 /** The handoff's first write, its basis state, refused or failed: told as itself, never as the package (round two's
@@ -168,6 +171,14 @@ export function handoffBasisFailed(error: unknown): ProjectOutcome {
   if (isRawBodyRefusal(native)) return unconfirmed(own, basisUnconfirmed(own));
   const message = handoffSaveFailureMessage(error);
   return notDone(message, basisNotSaved(native, message));
+}
+
+/** Round three's S3 (Agent 0, decisions 24): the basis state's reply came back and could not be read: it may have been
+ * saved, and the package was not written. The window can still write, so no raw-body middle. */
+export function handoffBasisUnreadable(error: unknown): ProjectOutcome {
+  // The message is the failure's own text, as on the raw path (option B; no sentence of ours around it).
+  const own = plainFailureText(error) ?? nativeFailureText(error);
+  return unconfirmed(own, basisUnconfirmed(own, false));
 }
 
 export function handoffSaveFailureMessage(error: unknown): string {

@@ -11,7 +11,7 @@ import {
   afterDone, alsoBehind, asSaid, backupNotice, blankFailed, blankNotOpened, blankUnconfirmed, carrying, codeOf, copyNotSwitched, copyUnconfirmed,
   couldNot, exportUnconfirmed, failed, failureCode, fitted, fromDiagnostics, fromService, handoffAfterKept, handoffNotWritten, importFailed, join,
   keptStored, notAllConfirmed, noticeFromService, notSafelyOnDisk, ownRefusal, plain, projectNotFound, projectUnconfirmed,
-  saveFailed, saveRefusedByCode, sentence, withDidNot, withheldRun, atTheMinute, withoutContained, checkSentence, basisUnconfirmed, basisNotSaved, SAVED_STATES_PLACE, WINDOW_CANNOT_WRITE, RAW_BODY_AUTOSAVE, isRawBodyRefusal, writerUnconfirmed, DIAGNOSTICS_NOT_SHOWN
+  saveFailed, saveRefusedByCode, sentence, withDidNot, withheldRun, atTheMinute, withoutContained, checkSentence, basisUnconfirmed, basisNotSaved, SAVED_STATES_PLACE, packageRefusedBasisKept, basisKeptNotice, importRefusedByCode, WINDOW_CANNOT_WRITE, RAW_BODY_AUTOSAVE, isRawBodyRefusal, writerUnconfirmed, DIAGNOSTICS_NOT_SHOWN
 } from "./outcomeWords";
 import { mbfFailureDiagnostic, mbfSaveOutcomeUnknown } from "../caepipe-mbf/mbfExport";
 import { importFailureDiagnostic } from "../caepipe-mbf/mbfImport";
@@ -189,9 +189,19 @@ describe("rule 5: an unconfirmed write (Agent 0)", () => {
       ...Object.values(AFTER_DONE), ...Object.values(HANDOFF_NOT_WRITTEN), checkSentence("Loop B", AT), RAW_BODY_AUTOSAVE, WINDOW_CANNOT_WRITE,
       ...(["not-written", "not-verified", "already-there", "unknown"] as const).map((kind) => backupNotice(kind, "Loop", "A-B", [SERVICE]).line),
       // Commit 14's new sentences hold to the rule too.
-      basisUnconfirmed(RAWF).line, basisNotSaved("A-B: x", SERVICE).line, SAVED_STATES_PLACE, ...Object.values(DID_NOT)
+      basisUnconfirmed(RAWF).line, basisNotSaved("A-B: x", SERVICE).line, SAVED_STATES_PLACE, ...Object.values(DID_NOT),
+      // Commit 16's.
+      basisUnconfirmed(null, false).line, packageRefusedBasisKept("Basis", "A-B", [SERVICE]).line, basisKeptNotice("Basis", SERVICE).line,
+      importRefusedByCode([{ code: "MBF-IMPORT-SOURCE-CHANGED", message: "x" }], SERVICE)!.line
     ];
     for (const line of built) expect(line, line).not.toContain("….");
+  });
+  // Round three's S4 (Agent 0, decisions 24): the import's own first line only for that code, alone.
+  it("S4: the changed-source sentence only for MBF-IMPORT-SOURCE-CHANGED, alone", () => {
+    const changed = { code: "MBF-IMPORT-SOURCE-CHANGED", message: "The chosen file or its identity file changed since it was chosen. Choose it again." };
+    expect(importRefusedByCode([changed], SERVICE)).toMatchObject({ code: "MBF-IMPORT-SOURCE-CHANGED", details: [SERVICE, `${changed.code}: ${changed.message}`] });
+    expect(importRefusedByCode([{ code: "MBF-IMPORT-REVIEW-STALE", message: "x" }], SERVICE)).toBeNull();
+    expect(importRefusedByCode([changed, { code: "MBF-IMPORT-REVIEW-STALE", message: "x" }], SERVICE)).toBeNull();
   });
   it("the check's time is written as the project listing writes a time, to the minute, in the same zone", () => {
     expect(atTheMinute(AT)).toBe("2026-12-02 12:40");

@@ -1120,6 +1120,17 @@ describe("opt-in backups", () => {
     expect(screen.getByTestId("backup-status").getAttribute("title")).toBe("Saved. Backup outcome unknown: invented IPC response loss");
   });
 
+  // Commit 16 (the lane's decision, under R1): the backup line's title and accessible description carry a native sentence
+  // word for word, its backticks kept.
+  it("the backup line's title keeps a native sentence's backticks", async () => {
+    const state = native({ backup: async () => ({ outcome: "unverified", file_name: "invented.swbpipe-backup.json", model_hash: DEMO_HASH, creation: "created", diagnostics: [] }) });
+    const view = mount();
+    await waitFor(() => expect(view.session().settings).not.toBeNull());
+    state.backup = async () => { throw new Error("INVALID_REQUEST: INGRESS-RAW-BODY-REQUIRED: send `write_project_backup`'s arguments as raw UTF-8 JSON bytes."); };
+    await act(async () => { await view.session().backupProjectSaved(DEMO.project.id, DEMO_HASH, () => true); });
+    expect(screen.getByTestId("backup-status").getAttribute("title")).toBe("Saved. Backup outcome unknown: INVALID_REQUEST: INGRESS-RAW-BODY-REQUIRED: send `write_project_backup`'s arguments as raw UTF-8 JSON bytes.");
+  });
+
   // The wording piece's second defect (Agent 0): a reply with creation "existing" reports a copy already there; its
   // notice said "was written but could not be verified", which the reply does not report.
   it("tells an unverified backup that already existed as already there, never as written", async () => {

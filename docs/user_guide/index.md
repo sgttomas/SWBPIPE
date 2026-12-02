@@ -310,12 +310,13 @@ File > New Blank Project do not write a backup; the next Save Local Project
 does. A backup holds the model only, not queued batches, proposals, review
 context or solve results. Each backup SWBPIPE writes also leaves, in the backup
 folder, the temporary copy it was made from, named
-.swbpipe-backup-<letters and digits>.tmp; a backup that is refused or fails
+`.swbpipe-backup-<letters and digits>.tmp`; a backup that is refused or fails
 partway can leave one too. SWBPIPE's backups delete nothing: remove old backups,
 and these copies, yourself when you no longer need them. A backup is made by
-cloning that temporary copy, which not every drive can do; on a folder whose
-drive cannot, backups are refused when you turn them on and again at each Save
-Local Project.
+cloning that temporary copy, which not every drive can do. Choosing a folder on
+a drive that cannot is refused, and the backup setting stays as it was. If a
+folder already in use stops being able to, each backup is refused at Save Local
+Project and SWBPIPE says so.
 
 For project storage:
 

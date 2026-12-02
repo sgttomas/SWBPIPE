@@ -281,4 +281,31 @@ describe("R3: History's Open State and its recovery export are told as the Proje
     expect(details).toContain(cause);
     expect(details).toContain(`the saved state "${STATE.state_name}"`);
   }, 30_000);
+
+  // Round three's S2 (Agent 0, decisions 24; Astra's state-receipt probe): a recovery file written whose receipt cannot be
+  // read is unconfirmed in History, never "Not saved".
+  it("S2: a saved state's recovery export whose receipt is unreadable: History says the save was not confirmed", async () => {
+    await g.render();
+    g.native(true);
+    await prepareState();
+    const model = structuredClone(h.session.model.model!);
+    delete (model.project as { units?: unknown }).units;
+    vi.spyOn(modelStateService, "readModelState").mockResolvedValue({ model, state: STATE } as never);
+    let writes = 0;
+    g.overlayHost((command, _args, next) => {
+      if (command !== "save_stored_model_document_file") return next();
+      writes += 1;
+      return { outcome: "saved", file_name: "Loop - recovered.json" };
+    });
+    await act(async () => { await h.session.project.history.openState(STATE.state_id); });
+    act(() => { expect(h.session.project.history.exportRefusedState()).toBe(true); });
+    fireEvent.click(await screen.findByTestId("model-document-save-intent"));
+    fireEvent.click(screen.getByTestId("model-document-save-confirm"));
+    await waitFor(() => expect(h.session.project.history.historyOperation).toBe("export_stored_document_unconfirmed"));
+    expect(writes).toBe(1);
+    const line = h.session.project.history.historyMessage;
+    expect(line.startsWith("Save not confirmed: ")).toBe(true);
+    expect(line).toContain("MODEL-DOC-SAVE-RECEIPT-INVALID");
+    expect(line).not.toMatch(/^Not saved/);
+  }, 30_000);
 });

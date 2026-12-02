@@ -308,9 +308,29 @@ export function writerUnconfirmed(what: keyof typeof WRITER, failure: string, na
  * `HistoryPanel.tsx`, on the page File > Open Local Project… shows, headed "Project"; the controls test looks both up). */
 export const SAVED_STATES_PLACE = "After you open the project with File > Open Local Project…, its saved states are listed under Model History on the Project page.";
 /** The handoff's basis write, told as itself (Agent 0, decisions 20, Q2; round two's finding 3): (a) refused
- * INGRESS-RAW-BODY-REQUIRED, the basis state may have been saved by the first send and the package was not written. */
-export function basisUnconfirmed(failure: string): Said {
-  return said(join("the handoff's basis state may or may not have been saved, and its package was not written", WINDOW_CANNOT_WRITE, RELOAD_THEN_OPEN), failureCode(failure), [failure, SAVED_STATES_PLACE]);
+ * INGRESS-RAW-BODY-REQUIRED, the basis state may have been saved by the first send and the package was not written.
+ * `raw` false: its reply came back and could not be read (Agent 0, decisions 24, S3): the window can still write, so the
+ * first sentence alone. */
+export function basisUnconfirmed(failure: string | null, raw = true): Said {
+  const head = "the handoff's basis state may or may not have been saved, and its package was not written";
+  return said(raw ? join(head, WINDOW_CANNOT_WRITE, RELOAD_THEN_OPEN) : join(head), failureCode(failure), [failure, SAVED_STATES_PLACE]);
+}
+/** S1 (Agent 0, decisions 24): the package refused after the basis state was saved for it; the native sentence behind
+ * Details (`details`, word for word). */
+export function packageRefusedBasisKept(basisName: string, code: string | null, details: readonly string[]): Said {
+  return said(join(`the handoff package was not written; the basis state "${basisName}" saved for it stays saved`), code, details);
+}
+/** S1, the native folder chooser cancelled after the basis state was saved: a notice of the write the command made (the
+ * status stays "Not saved: cancelled", which takes no statement, AC-010). */
+export function basisKeptNotice(basisName: string, service: string): Said {
+  return said(join("The handoff package was not saved", `The basis state "${basisName}" saved for it stays saved`), null, [service]);
+}
+/** S4 (Agent 0, decisions 24): an import whose chosen file or identity file changed or went between review and Adopt;
+ * the first line ours, the native sentence behind Details. Null for any other refusal. */
+export const IMPORT_SOURCE_CHANGED = "MBF-IMPORT-SOURCE-CHANGED";
+export function importRefusedByCode(diagnostics: readonly Diagnostic[], service: string): Said | null {
+  if (diagnostics.length !== 1 || diagnostics[0].code !== IMPORT_SOURCE_CHANGED) return null;
+  return said(join("the chosen file or its identity file changed or was removed after it was reviewed", "Use File > Import MBF… to choose the file again"), IMPORT_SOURCE_CHANGED, [service, listed(diagnostics[0])]);
 }
 /** (b) The basis write failed otherwise: nothing of the handoff was saved. */
 export function basisNotSaved(failure: string | null, service: string): Said {

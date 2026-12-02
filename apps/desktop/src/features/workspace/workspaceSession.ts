@@ -138,6 +138,7 @@ import { MODEL_FILE_SHAPE } from "../model-file/modelDocumentShape";
 import {
   MODEL_DOC_SAVE_HASH_PENDING,
   MODEL_DOCUMENT_SAVE_CANCELLED,
+  MODEL_DOC_SAVE_RECEIPT_INVALID,
   modelDocumentSaveFailed,
   modelDocumentSaveMessage,
   modelDocumentSaveRefused,
@@ -159,6 +160,7 @@ import {
   HANDOFF_SAVE_ROUTE,
   handoffBasis,
   handoffBasisFailed,
+  handoffBasisUnreadable,
   handoffSaveFailed,
   handoffSaveMessage,
   handoffSaveRefused,
@@ -234,7 +236,7 @@ import { CHECK_LAST_SAVED, ENTERED_WHILE_SAVING, LOOK_FOR_IT, atStakeSentences, 
 import { cancelled, done, notDone, progress, unconfirmed, type NoticeSource, type ProjectOperation, type ProjectOutcome, type StatusOwner, type StatusReport } from "./projectOutcome";
 import { noticeParts, standingNotice } from "./projectStatus";
 import {
-  afterDone, alsoBehind, asSaid, blankFailed, blankNotOpened, blankUnconfirmed, carrying, checkSentence, codeOf, copyNotSwitched, copyUnconfirmed, couldNot, exportUnconfirmed,
+  afterDone, alsoBehind, asSaid, basisKeptNotice, importRefusedByCode, blankFailed, blankNotOpened, blankUnconfirmed, carrying, checkSentence, codeOf, copyNotSwitched, copyUnconfirmed, couldNot, exportUnconfirmed,
   failed, fromDiagnostics, fromService, handoffAfterKept, handoffNotWritten, importFailed, noticeFromService, notSafelyOnDisk,
   failureCode, isRawBodyRefusal, keptStored, writerUnconfirmed, ownRefusal, plain, projectNotFound, projectUnconfirmed, saveFailed, withDidNot, withheldRun, type GuardedCommand, type Said
 } from "./outcomeWords";
@@ -4937,7 +4939,10 @@ export function useWorkspaceSession() {
       if (!stillCurrent()) { notAdopted(); return; }
       if (opened.outcome === "refused") {
         const message = modelFileRefusalMessage(opened.file_name, opened.diagnostics, source.operation);
-        publish(status, ending.refused, notDone(message, fromDiagnostics(opened.file_name || null, opened.diagnostics, message)));
+        // Round three's S4 (Agent 0, decisions 24): an import whose file changed or went after its review says so in our
+        // words, with how to choose the file again; any other refusal takes rule 3.
+        const byCode = source.operation === "import_mbf" ? importRefusedByCode(opened.diagnostics, message) : null;
+        publish(status, ending.refused, notDone(message, byCode ?? fromDiagnostics(opened.file_name || null, opened.diagnostics, message)));
         return;
       }
       const document = opened.document;
@@ -5276,7 +5281,10 @@ export function useWorkspaceSession() {
       switch (outcome.outcome) {
         case "saved": report(status, "export_stored_document", done(words, outcome.durability !== "durable" ? notSafelyOnDisk("stored-document", outcome.file_name, words) : null)); break;
         case "cancelled": report(status, "export_stored_document_cancelled", cancelled(words)); break;
-        case "refused": report(status, "export_stored_document_refused", notDone(words, fromDiagnostics("the stored model", outcome.diagnostics, words))); break;
+        // Round three's S2 (Agent 0, decisions 24): an invalid receipt is a file that may have been written: unconfirmed, as
+        // the model document's own invalid receipt is (`modelDocumentSaveRefused`), on the band and in History.
+        case "refused": report(status, outcome.diagnostics.some((item) => item.code === MODEL_DOC_SAVE_RECEIPT_INVALID) ? "export_stored_document_unconfirmed" : "export_stored_document_refused",
+          (outcome.diagnostics.some((item) => item.code === MODEL_DOC_SAVE_RECEIPT_INVALID) ? unconfirmed : notDone)(words, fromDiagnostics("the stored model", outcome.diagnostics, words))); break;
       }
     } catch (error) {
       // The commit 10 repair (second reader's finding 4; Agent 0's words): refused INGRESS-RAW-BODY-REQUIRED, the file may
@@ -5438,6 +5446,7 @@ export function useWorkspaceSession() {
     // DEL-07-11 REQ-011 (Agent 0): the command says it is in progress, in the open's form, until its outcome replaces it.
     publish(status, "save_handoff_saving", progress(`Saving ${saveModel.project.name}…`));
     let basisNote = "";
+    let basisKept: string | null = null;
     try {
       if (saveHash === null) saveHash = await computeModelHash(saveModel);
       const libraries = await resolveLibraryDispositions(saveModel);
@@ -5464,16 +5473,34 @@ export function useWorkspaceSession() {
           publish(status, ended.kind === "unconfirmed" ? "save_handoff_unconfirmed" : "save_handoff_failed", ended);
           return;
         }
-        stateId = saved.state.state_id;
-        basisNote = saved.outcome === "saved"
-          ? `Saved model state ${modelStateDescription(saved.state)} as the handoff basis; it stays saved.`
-          : `This model was already saved as state ${modelStateDescription(saved.state)}; that state is the basis.`;
+        // Round three's S3 (Agent 0, decisions 24): the basis state's reply is read inside the basis write's own handling,
+        // so a reply that came back and cannot be read is told as the basis, which may have been saved.
+        try {
+          const read = saved.state.state_id;
+          if (typeof read !== "string" || read === "") throw new TypeError(`the basis state's reply names no state id (${typeof read})`);
+          stateId = read;
+          basisNote = saved.outcome === "saved"
+            ? `Saved model state ${modelStateDescription(saved.state)} as the handoff basis; it stays saved.`
+            : `This model was already saved as state ${modelStateDescription(saved.state)}; that state is the basis.`;
+          // S1: a basis state this command saved, by its name, for the package's refusal or the chooser's cancel.
+          if (saved.outcome === "saved") basisKept = saved.state.state_name || read;
+        } catch (error) {
+          void history.refreshStates(saveModel.project.id);
+          publish(status, "save_handoff_unconfirmed", handoffBasisUnreadable(error));
+          return;
+        }
         void history.refreshStates(saveModel.project.id);
       }
       const outcome = await saveHandoffPackage({ ...prepared.args, basisStateId: stateId, packageLabel: choice.packageLabel });
-      const said = handoffSaveMessage(outcome, basisNote);
+      const said = handoffSaveMessage(outcome, basisNote, basisKept);
       publish(status, outcome.outcome === "saved" ? "save_handoff"
         : outcome.outcome === "cancelled" ? "save_handoff_cancelled" : said.kind === "unconfirmed" ? "save_handoff_unconfirmed" : "save_handoff_refused", said);
+      // S1: the chooser cancelled after the basis state was saved. The cancel takes no statement (AC-010); the write that did
+      // happen is told as a notice of a write the command made, which goes at the next command.
+      if (outcome.outcome === "cancelled" && basisKept !== null) {
+        const notice = basisKeptNotice(basisKept, said.message);
+        publishProjectNotice(notice.line, notice, null, "basis-kept");
+      }
     } catch (error) {
       const ended = handoffSaveFailed(error, basisNote ? ` ${basisNote}` : "");
       publish(status, ended.kind === "unconfirmed" ? "save_handoff_unconfirmed" : "save_handoff_failed", ended);

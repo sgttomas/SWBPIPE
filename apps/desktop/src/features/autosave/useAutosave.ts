@@ -56,7 +56,7 @@ import {
   type AutosaveDiagnostic,
   type AutosaveSettings
 } from "./autosaveService";
-import { BACKUP_LINE, backupNotice, failureCode, plain, type Said } from "../workspace/outcomeWords";
+import { BACKUP_LINE, backupNotice, failureCode, type Said } from "../workspace/outcomeWords";
 import { plainFailureText } from "../../services/nativeReopen";
 
 /** Item (a): the notice shown while autosave is off. */
@@ -451,7 +451,9 @@ export function useAutosave(deps: AutosaveDeps) {
       if (!mounted.current) return;
       // The settings sequence still keeps a stale line from standing (a later backup, or a backup settings change).
       const lineStood = sequence === backupSequence.current && isCurrent();
-      if (lineStood) setBackupStatus({ line, title: plain(full), of });
+      // The title and accessible description carry the outcome's sentence word for word, the native one included (the lane's
+      // decision for commit 16, under R1: nothing rewrites a service's text; the error's own message, `plainFailureText`).
+      if (lineStood) setBackupStatus({ line, title: full, of });
       // Not gated by a later write, a later backup, a settings change or a later project session: the session says it as
       // a notice, naming its project, wherever its line did not stand, or its own save no longer stands (Agent 0, repair 4;
       // DEL-02-05 REQ-035). A backup that succeeded is said only on its line, under the line's own gate.

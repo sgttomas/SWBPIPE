@@ -266,6 +266,46 @@ describe("File > Save Handoff…", () => {
     expect(sent.localFirstEvidence.route_id).toBe(HANDOFF_PACKAGE_ROUTE_ID);
   });
 
+  // Round three's S1 and S3 (Agent 0, decisions 24; Astra's handoff-after-basis and handoff-basis-receipt probes): each of
+  // the handoff's two writes told as itself.
+  async function saveWithNewBasis(name: string) {
+    act(() => nativeMenuCommand("file.save-handoff"));
+    const dialog = await screen.findByTestId("handoff-save-dialog");
+    fireEvent.click(within(dialog).getByTestId("handoff-save-intent"));
+    fireEvent.click(within(dialog).getByTestId("handoff-save-state-confirm"));
+    fireEvent.change(within(dialog).getByTestId("handoff-save-state-name"), { target: { value: name } });
+    fireEvent.click(within(dialog).getByTestId("handoff-save-confirm"));
+  }
+  it("S1: the package refused after its basis state was saved: \"Not saved\", the package not written and the basis state kept", async () => {
+    const diag = { code: "HANDOFF-PUBLISH-FAILED", path: "", message: "The staging folder could not be created (Permission denied (os error 13)); nothing was written." };
+    const store = nativeHost({ handoff: () => ({ outcome: "refused", diagnostics: [diag] }) });
+    await renderApp();
+    setTauriRuntime();
+    await saveWithNewBasis("Cooling loop basis");
+    await waitFor(() => expect(screen.getByTestId("project-outcome-band-code")).toHaveTextContent(diag.code));
+    expect(screen.getByTestId("project-outcome-band-lead")).toHaveTextContent(/^Not saved$/);
+    expect(screen.getByTestId("project-outcome-band-message").textContent).toBe('the handoff package was not written; the basis state "Cooling loop basis" saved for it stays saved.');
+    expect(store.states.map((item) => item.state_name)).toContain("Cooling loop basis");
+    // The native sentence, word for word, behind Details.
+    expect(screen.getByTestId("project-outcome-band-details").textContent).toContain(`${diag.code}: ${diag.message}`);
+  });
+  it("S3: the basis state's reply unreadable: \"Save not confirmed\", told as the basis, and no package sent", async () => {
+    const store = nativeHost();
+    const native = invokeMock.getMockImplementation()!;
+    invokeMock.mockImplementation(async (command: string, args: unknown) => {
+      const reply = await native(command, args);
+      return command === "save_model_state" ? {} : reply;
+    });
+    await renderApp();
+    setTauriRuntime();
+    await saveWithNewBasis("Cooling loop basis");
+    await waitFor(() => expect(screen.getByTestId("project-outcome-band-lead")).toHaveTextContent(/^Save not confirmed$/));
+    expect(screen.getByTestId("project-outcome-band-message").textContent).toBe("the handoff's basis state may or may not have been saved, and its package was not written.");
+    expect(store.states.map((item) => item.state_name)).toContain("Cooling loop basis");
+    expect(calls("save_handoff_package")).toHaveLength(0);
+    expect(screen.getByTestId("project-outcome-band-details").textContent).toContain("its saved states are listed under Model History on the Project page.");
+  });
+
   it("without one: the new handoff_basis state is confirmed in the dialog, saved through S1's flow first, then the package", async () => {
     await renderApp();
     setTauriRuntime();
@@ -283,9 +323,16 @@ describe("File > Save Handoff…", () => {
     expect(within(dialog).getByTestId("handoff-save-confirm")).toBeDisabled();
     fireEvent.change(within(dialog).getByTestId("handoff-save-state-name"), { target: { value: "Handoff invented" } });
     fireEvent.click(within(dialog).getByTestId("handoff-save-confirm"));
+    // Round three's S1: the Project page's line is the notice's, never "nothing was written" beside a basis state saved.
     await waitFor(() => expect(projectMessage()).toHaveTextContent(
-      `Save handoff cancelled; nothing was written. Saved model state "Handoff invented" (state:${"1".padStart(32, "0")}) as the handoff basis; it stays saved.`
+      'The handoff package was not saved. The basis state "Handoff invented" saved for it stays saved.'
     ));
+    expect(projectMessage().textContent).not.toContain("nothing was written");
+    // Round three's S1 (Agent 0, decisions 24): the chooser's cancel takes no statement (AC-010), and the basis state this
+    // command saved is told as a notice of its write.
+    expect(screen.getByTestId("toolbar-project-status")).toHaveTextContent(/^Not saved: cancelled$/);
+    expect(screen.queryByTestId("project-outcome-band")).toBeNull();
+    expect(screen.getByTestId("project-notice-band-message")).toHaveTextContent('The handoff package was not saved. The basis state "Handoff invented" saved for it stays saved.');
     // The project row first (S1's flow), then the state, then the package.
     expect(writes()).toEqual(["save_local_project", "save_model_state", "save_handoff_package"]);
     const request = calls("save_model_state")[0].request as SaveStateRequest;
