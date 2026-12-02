@@ -262,8 +262,8 @@ fn a_friction_normal_is_drawn_only_from_a_rigid_or_bearing_source() {
                 let invalid: Vec<&Value> = envelope["diagnostics"].as_array().unwrap().iter().filter(|d| d["code"] == "NONLINEAR_FRICTION_NORMAL_SOURCE_INVALID").collect();
                 if kind == "snubber" {
                     // Every static solve refuses a snubber first, before the model build
-                    // (SNUBBER_DYNAMIC_ONLY_UNSUPPORTED); the rule's snubber refusal is
-                    // reached by the modal reader (the next test).
+                    // (SNUBBER_DYNAMIC_ONLY_UNSUPPORTED), and so does the modal reader (the
+                    // next test); only the engine's unit test reaches the rule's snubber arm.
                     assert!(invalid.is_empty(), "{at}: {invalid:?}");
                     assert!(envelope["diagnostics"].as_array().unwrap().iter().any(|d| d["code"] == "SNUBBER_DYNAMIC_ONLY_UNSUPPORTED"), "{at}");
                     assert!(envelope["results"].as_array().unwrap().is_empty(), "{at}: nothing is published");
