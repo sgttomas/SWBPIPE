@@ -1,6 +1,12 @@
 // RT-R6 serializer tests (DEL-08-04 AC-002; Design `csv-export.md` §3, §5 slice 2).
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
+import { readerDispatch } from "../results/resultReader";
+import { formatHangerSizingIntegrityBound } from "../results/hangerSizingView";
 import {
+  CSV_INTEGRITY_BOUND,
+  CSV_INTEGRITY_BOUND_TEXT,
   CSV_NOT_APPLICABLE,
   CSV_NOT_RECORDED,
   CSV_PAIR_PROVENANCE_KEYS,
@@ -397,5 +403,60 @@ describe("CSV provenance tokens and two-sided preambles (RT-R6 slice 3)", () => 
       expect(() => serializeCsvTable(table({ rows: [[csvText("10"), csvDecimal(bad), csvText("x")]] })), bad).toThrowError(/CSV_DECIMAL_INVALID/);
     }
     expect(() => serializeCsvTable(table({ rows: [[csvDecimal("1"), csvNumber(1), csvText("x")]] }))).toThrowError(/CSV_CELL_KIND_INVALID/);
+  });
+});
+
+// Release exit criterion 18 (DEL-08-04 REQ-014): the integrity bound's row, from the serializer's own copy of the
+// reader family's single status, in every table whose result hash applies.
+describe("the integrity bound's preamble row", () => {
+  const root = resolve(__dirname, "../../../../..");
+  const BOUND_ROW = ["integrity_bound", "not_verified (inverse_norm_bound_not_verified)"];
+  const head = (provenance: Partial<CsvTable["preamble"]>) =>
+    parse(serializeCsvTable(table({ preamble: { ...preamble, ...provenance } as CsvTable["preamble"] })));
+  const boundRows = (rows: string[][]) => rows.filter((row) => row[0] === "integrity_bound");
+
+  it("is the reader's own verdict member, on an admitted and on a refused verdict", () => {
+    const admitted = readerDispatch(JSON.parse(readFileSync(resolve(root, "fixtures/results/preview_physics_connected_sparse.json"), "utf8")));
+    expect(admitted.ok).toBe(true);
+    expect(admitted.standing.integrity_bound).toEqual(CSV_INTEGRITY_BOUND);
+    const refused = readerDispatch({});
+    expect(refused.ok).toBe(false);
+    expect(refused.standing.route).toBe("unsupported");
+    expect(refused.standing.integrity_bound).toEqual(CSV_INTEGRITY_BOUND);
+    expect(Object.isFrozen(CSV_INTEGRITY_BOUND)).toBe(true);
+  });
+
+  it("is worded as the hanger sizing CSV words its column", () => {
+    expect(CSV_INTEGRITY_BOUND_TEXT).toBe(formatHangerSizingIntegrityBound(CSV_INTEGRITY_BOUND));
+  });
+
+  it("follows the provenance rows once where the result hash applies, a hash or not recorded", () => {
+    for (const resultHash of [preamble.resultHash, CSV_NOT_RECORDED]) {
+      const rows = head({ resultHash, analysisRoutes: resultHash === CSV_NOT_RECORDED ? [CSV_NOT_RECORDED] : preamble.analysisRoutes });
+      expect(rows[8], resultHash).toEqual(BOUND_ROW);
+      expect(rows[7][0]).toBe("analysis_route");
+      expect(rows[9][0]).toBe("case_or_filter");
+      expect(boundRows(rows), resultHash).toHaveLength(1);
+    }
+  });
+
+  it("is absent from a table made from the model alone", () => {
+    const rows = head({ table: "weight", resultHash: CSV_NOT_APPLICABLE, analysisRoutes: [CSV_NOT_APPLICABLE] });
+    expect(boundRows(rows)).toEqual([]);
+    expect(rows.slice(5, 10).map((row) => row[0])).toEqual(["model_hash", "result_hash", "analysis_route", "case_or_filter", "unit_basis"]);
+  });
+
+  it("is written once, unsuffixed, in a two-sided table where either side's result hash applies, and not where neither does", () => {
+    const side = (resultHash: string) => ({ modelHash: HASH_A, resultHash, analysisRoutes: [resultHash === CSV_NOT_APPLICABLE ? CSV_NOT_APPLICABLE : "contract-a"] });
+    const two = (a: string, b: string, kind = "run-comparison") => parse(serializeCsvTable(table({
+      preamble: { table: kind, softwareVersion: "0.1.0", caseOrFilter: "a / b", unitBasis: "stored", sides: { a: side(a), b: side(b) } }
+    })));
+    for (const [a, b] of [[HASH_A, HASH_B], [HASH_A, CSV_NOT_APPLICABLE], [CSV_NOT_APPLICABLE, CSV_NOT_RECORDED]]) {
+      const rows = two(a, b);
+      expect(rows[11], `${a} ${b}`).toEqual(BOUND_ROW);
+      expect(rows[10][0]).toBe("analysis_route_b");
+      expect(boundRows(rows)).toHaveLength(1);
+    }
+    expect(boundRows(two(CSV_NOT_APPLICABLE, CSV_NOT_APPLICABLE, "state-comparison"))).toEqual([]);
   });
 });
