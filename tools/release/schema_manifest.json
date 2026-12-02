@@ -8,7 +8,7 @@
     },
     {
       "path": "schemas/analysis_run.v0.3.schema.json",
-      "sha256": "8e172540c56bc76f51285314b81e5ba16348c4f084131c5bed21ce2a6851d401"
+      "sha256": "56636cc74ae30f7324eac9eac22b7a33262546b8eec656986cd88b4588d99589"
     },
     {
       "path": "schemas/caepipe_external_run.schema.json",

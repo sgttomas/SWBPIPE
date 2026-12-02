@@ -31,8 +31,8 @@ PROJECT = Path(__file__).resolve().parents[1]
 RESULTS = PROJECT / "fixtures/results"
 TIMOSHENKO_ID = "openpipestress.result_semantics/0.3.0/preview-physics-timoshenko-1"
 TIMOSHENKO_PROFILE = "product_preview_mechanics_timoshenko_v1"
-TIMOSHENKO_SHA256 = "8a0abaeac93729b5d6ee6c922f2a60f0caf9332948622bb8b5896747ce41442d"
-PREVIEW_SHA256 = "16eeb49cb298c6d3634594bbd9ebf6bf86be8f114e2e524dbd624e401e31a729"
+TIMOSHENKO_SHA256 = "78a4bbcf1ba7f7efed4dda769668dd3ace39c60fed73ef135e880fa8cbd55d60"
+PREVIEW_SHA256 = "93bfcf2049297a6889368577a340b357e62ebcfb6c321ed58df0806deb2ed98f"
 SOURCES = {
     "connected_sparse": "fixtures/model_operations/precision_connected_ui_model.json",
     "connected_dense": "fixtures/model_operations/precision_connected_ui_model.json",
