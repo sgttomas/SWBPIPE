@@ -105,6 +105,11 @@ describe("P5, busy and P6", () => {
     expect(words({ kind: "overtaken", by: "cleared", control: "operations" }, { at: "viewport", what: "pipe P-900" })!.line)
       .toBe("Not applied: pending operations were cleared while this was being applied. Add again.");
     expect(words({ kind: "overtaken", by: "cleared", control: "operations" }, { at: "add", what: "pipe P-900" })).toBeNull();
+    // The Inspector's or a cell's Apply overtaken by a Clear (Agent 0's fourth ruling): Apply again.
+    expect(words({ kind: "overtaken", by: "cleared", control: "changes-and-batches" })!.line)
+      .toBe("Not applied: pending changes and batches were cleared while this was being applied. Apply again.");
+    expect(words({ kind: "overtaken", by: "cleared", control: "operations" })!.line)
+      .toBe("Not applied: pending operations were cleared while this was being applied. Apply again.");
     expect(words({ kind: "overtaken", by: "model" }, { at: "viewport", what: "pipe P-900" })).toBeNull();
     expect(words({ kind: "overtaken", by: "model" }, { at: "add", what: "pipe P-900" })).toBeNull();
   });

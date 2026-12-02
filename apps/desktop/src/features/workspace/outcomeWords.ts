@@ -658,12 +658,13 @@ export function applyOutcomeSaid(outcome: ApplyOutcome, place: ApplyPlace): Said
     case "overtaken":
       // The viewport's Apply overtaken by a Clear (Agent 0's third ruling): the control that ran, by its label's own
       // words after its verb. At Add, V2 stays (the viewport's own); a change of the model or the selection keeps V7, V8.
-      if (place.at === "viewport" && outcome.by === "cleared") {
-        return said(`Not applied: ${CLEAR_CONTROLS[outcome.control].replace(/^Clear /, "")} were cleared while this was being applied. Add again.`, null, []);
+      // An Inspector's or a cell's Apply overtaken by a Clear (Agent 0's fourth ruling): the same words, and Apply again,
+      // since what was entered is still there. (A queued row the Clear removed adds nothing; the row says it.)
+      if (outcome.by === "cleared" && (place.at === "viewport" || place.at === "change")) {
+        const cleared = CLEAR_CONTROLS[outcome.control].replace(/^Clear /, "");
+        return said(`Not applied: ${cleared} were cleared while this was being applied. ${place.at === "viewport" ? "Add again" : "Apply again"}.`, null, []);
       }
       if (place.at === "add" || place.at === "viewport") return null;
-      // PENDING Agent 0's words: a Clear that overtook the Inspector's or a cell's Apply (the model unchanged) is said
-      // here by P5 until they are given (asked of the lane; P5's "the model changed" is not true on that path).
       // A batch (Agent 0's second ruling, 2): a retired entry's own notice is the statement, and a cleared one is gone.
       if (place.at === "batch") return outcome.by === "renamed" ? said("Not applied: the project changed while this batch was being applied. Apply it again.", null, []) : null;
       return said("Not applied: the model changed while this change was being checked. Apply again.", null, []);

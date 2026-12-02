@@ -73,6 +73,12 @@ describe("a table cell's Apply, said at the cell", () => {
     // The Review changes tab and its panels are nowhere in this: the outcome is said here.
     expect(screen.queryByTestId("operation-apply-message")).toBeNull();
   });
+  it.each([["changes-and-batches", "pending changes and batches"], ["operations", "pending operations"]] as const)(
+    "overtaken by %s's Clear: the control that ran named, Apply again, the typed value kept (Agent 0's fourth ruling)", async (control, words) => {
+      await press({ kind: "overtaken", by: "cleared", control });
+      expect(line()).toBe(`Not applied: ${words} were cleared while this was being applied. Apply again.`);
+      expect(input()).toHaveValue("42");
+    });
   it("overtaken, the cell's value unchanged: P5, the typed value kept", async () => {
     await press({ kind: "overtaken", by: "model" }, () => fireEvent.click(screen.getByTestId("change-another-cell")));
     expect(line()).toBe("Not applied: the model changed while this change was being checked. Apply again.");

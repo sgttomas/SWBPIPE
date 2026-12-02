@@ -54,7 +54,11 @@ describe("the property inspector's Apply, said at its footer", () => {
     ["overtaken", { kind: "overtaken", by: "model" } as ApplyOutcome, "Not applied: the model changed while this change was being checked. Apply again.", null],
     ["the window's state", { kind: "window", failure: "INVALID_REQUEST: INGRESS-RAW-BODY-REQUIRED: x" } as ApplyOutcome,
       "This window can no longer check or apply a change to the model. The notice under the toolbar says what to do.", null],
-    ["busy", { kind: "busy" } as ApplyOutcome, "Another operation is running. Apply again when it finishes.", null]
+    ["busy", { kind: "busy" } as ApplyOutcome, "Another operation is running. Apply again when it finishes.", null],
+    ["overtaken by Batch review's Clear", { kind: "overtaken", by: "cleared", control: "changes-and-batches" } as ApplyOutcome,
+      "Not applied: pending changes and batches were cleared while this was being applied. Apply again.", null],
+    ["overtaken by the ledger's Clear", { kind: "overtaken", by: "cleared", control: "operations" } as ApplyOutcome,
+      "Not applied: pending operations were cleared while this was being applied. Apply again.", null]
   ])("%s: an alert by the footer, the task and the entered value kept, focus back on Apply", async (_name, outcome, expected, code) => {
     await press(outcome);
     const region = screen.getByTestId("inspector-apply-outcome");
