@@ -1175,20 +1175,28 @@ mod health_one_rule {
     /// M's second values on the native store, BY POSITION (DEL-07-05 REQ-019, REQ-023): the support
     /// load summaries' every extreme holds, as its value among the cases whose solver checks found no
     /// problem, load:L-200's own value at that support and column, max and min alike, because load:L-100
-    /// is no longer among them. The expected values are written from the document's own load:L-200
-    /// rows (`invented_demo_result_preview_physics_1_sparse.json`), not from this code: Fx to Mz the
-    /// support's rows; F and M the hypot of those three components; ux to rz the rows of the support's
-    /// node (`invented_demo_model.json`); none where the support has no such row. At main 4c6b3fff4e the
+    /// is no longer among them. The expected values are derived here from the document's own load:L-200
+    /// rows (`invented_demo_result_preview_physics_1_sparse.json`), not written and not from this code
+    /// (the spring preload law, DEL-04-11 REQ-014, moved the demo's numbers): Fx to Mz the support's
+    /// component rows; F and M its force and moment magnitude rows; ux to rz the rows of the support's node
+    /// (`invented_demo_model.json`); none where the support has no such row. At main 4c6b3fff4e the
     /// same 196 positions held the extremes over both cases; 35 of them held load:L-100's number.
-    const M_SECOND_VALUES: [(&str, [Option<f64>; 14]); 7] = [
-        ("support:S-100", [Some(0.0), Some(0.0), Some(-60.014707073442054), Some(60.014707073442054), Some(-81.41418902634244), Some(-113.37224513109975), Some(0.0), Some(139.57627355995427), Some(0.0), Some(0.0), Some(0.0), Some(0.0), Some(0.0), Some(0.0)]),
-        ("support:S-120", [Some(0.0), Some(0.0), Some(338.4281861111953), Some(338.4281861111953), Some(0.0), Some(0.0), Some(0.0), Some(0.0), Some(0.0), Some(0.0), Some(0.0), Some(0.00015699896072942062), Some(0.0007056205154535528), Some(0.0)]),
-        ("support:S-130", [Some(0.0), Some(-28.46413997723567), Some(0.0), Some(28.46413997723567), Some(0.0), Some(0.0), Some(0.0), Some(0.0), Some(0.0), Some(0.0), Some(-3.3167402707314784), Some(1.3318188802649985e-06), Some(0.0007045543316228259), Some(0.0)]),
-        ("support:NL-140", [Some(0.0), Some(-96.53586002276433), Some(0.0), Some(96.53586002276433), Some(0.0), Some(0.0), Some(0.0), Some(0.0), Some(1.5500195295702173), Some(0.0), Some(-3.316711418154151), Some(-6.659094401324992e-07), Some(0.0007045543316228259), Some(0.0)]),
-        ("support:NL-130-FRIC", [Some(0.0), Some(0.0), Some(0.28464139977235675), Some(0.28464139977235675), Some(0.0), Some(0.0), Some(0.0), Some(0.0), Some(0.0), Some(0.0), Some(-3.3167402707314784), Some(1.3318188802649985e-06), Some(0.0007045543316228259), Some(0.0)]),
-        ("support:SH-140", [Some(0.0), Some(0.0), Some(139.30187956247434), Some(139.30187956247434), Some(0.0), Some(0.0), Some(0.0), Some(0.0), Some(1.5500195295702173), Some(0.0), Some(-3.316711418154151), Some(-6.659094401324992e-07), Some(0.0007045543316228259), Some(0.0)]),
-        ("support:CE-120", [None, None, None, None, None, None, None, None, Some(0.0), Some(0.0), Some(0.0), Some(0.00015699896072942062), Some(0.0007056205154535528), Some(0.0)]),
-    ];
+    const M_SUPPORTS: [&str; 7] = ["support:S-100", "support:S-120", "support:S-130", "support:NL-140", "support:NL-130-FRIC", "support:SH-140", "support:CE-120"];
+    fn m_second_values(demo: &Value, model: &Value) -> Vec<(&'static str, [Option<f64>; 14])> {
+        let rows = demo["results"].as_array().unwrap();
+        let l200 = |entity: &str, kind: &str, component: Option<&str>| rows.iter().find(|row| row["basis_ref"]["ref_id"] == "load:L-200" && row["entity_ref"] == entity && row["kind"] == kind
+            && component.is_none_or(|c| row["metadata"]["component"] == c)).and_then(|row| row["value"].as_f64());
+        let node_kinds = ["global_nodal_displacement_x", "global_nodal_displacement_y", "global_nodal_displacement_z", "global_nodal_rotation_x", "global_nodal_rotation_y", "global_nodal_rotation_z"];
+        M_SUPPORTS.iter().map(|&support| {
+            let node = model["supports"].as_array().unwrap().iter().find(|s| s["id"] == support).unwrap()["node"].as_str().unwrap().to_string();
+            let component = |c: &str| l200(support, "support_reaction_component_v2", Some(c));
+            let mut values = [None; 14];
+            values[..8].copy_from_slice(&[component("Fx"), component("Fy"), component("Fz"), l200(support, "support_reaction_force_magnitude_v2", None),
+                component("Mx"), component("My"), component("Mz"), l200(support, "support_reaction_moment_magnitude_v2", None)]);
+            for (k, kind) in node_kinds.iter().enumerate() { values[8 + k] = l200(&node, kind, None); }
+            (support, values)
+        }).collect()
+    }
     const SUPPORT_COLUMNS: [&str; 14] = ["Fx", "Fy", "Fz", "F", "Mx", "My", "Mz", "M", "ux", "uy", "uz", "rx", "ry", "rz"];
     type SecondValue = ((String, String, &'static str), Option<(f64, String)>);
     /// The support load summaries' second values by position: (support, column, which) -> (value, case key).
@@ -1213,7 +1221,8 @@ mod health_one_rule {
         let model = read_text(DEMO_MODEL);
         let m = without_evidence(&[0]);
         let cells = support_second_values(&tables(&m, &model, native_standing(&m, &model)));
-        let expected: Vec<SecondValue> = M_SECOND_VALUES.iter().flat_map(|(support, values)| SUPPORT_COLUMNS.iter().zip(values).flat_map(move |(column, value)| {
+        let derived = m_second_values(&serde_json::from_str(&read_text(DEMO)).unwrap(), &serde_json::from_str(&model).unwrap());
+        let expected: Vec<SecondValue> = derived.iter().flat_map(|(support, values)| SUPPORT_COLUMNS.iter().zip(values).flat_map(move |(column, value)| {
             ["max", "min"].map(|which| ((support.to_string(), column.to_string(), which), value.map(|v| (v, "load_case:load:L-200".to_string()))))
         })).collect();
         assert_eq!(cells.len(), 196, "M: 7 supports x 14 columns x max and min");
@@ -1531,7 +1540,7 @@ mod without_model_flag {
 
     /// The 35 second value cells whose NUMBER the rule changes for M read with its model (each the
     /// support load summary's value among the cases whose solver checks found no problem: load:L-100's
-    /// at main 4c6b3fff4e, load:L-200's own now; `health_one_rule::M_SECOND_VALUES` gives the values).
+    /// at main 4c6b3fff4e, load:L-200's own now; `health_one_rule::m_second_values` derives the values).
     const M_CHANGED_NUMBERS: [(&str, &str, &str); 35] = [
         ("support:S-100", "Fz", "min"), ("support:S-100", "F", "max"), ("support:S-100", "Mx", "min"), ("support:S-100", "My", "min"),
         ("support:S-100", "M", "max"), ("support:S-120", "Fz", "max"), ("support:S-120", "F", "max"), ("support:S-120", "rx", "max"),

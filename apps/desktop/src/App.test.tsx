@@ -109,6 +109,18 @@ import type {
 // Slice B3: the status bar carries the chips of specification §5.4. A chip's face is
 // "Domain · Label" from statusLabels.ts; the recorded token is its tooltip (and, on a
 // click, its popover). These helpers hold both, where a pill's body used to show the token.
+/** DEL-04-11 REQ-014: the spring preload law adds to the demo, in each load case (L-100 and L-200), the variable spring
+ * hanger SH-140's applied cold load; no other row moved. Each count it moves names these rows. */
+const PRELOAD_APPLIED_ROWS = ["result:spring-hanger:support-SH-140:applied-load", "result:loadcase:load-L-200:spring-hanger:support-SH-140:applied-load"];
+/** The demo's rows: 837 before the spring preload law, and its applied-load rows above. */
+const DEMO_ROWS = 837 + PRELOAD_APPLIED_ROWS.length;
+/** `rows` has `before` rows plus the preload law's applied-load rows, and holds each of them by name. */
+function expectPreloadRows(rows: readonly unknown[], before: number) {
+  expect(rows).toHaveLength(before + PRELOAD_APPLIED_ROWS.length);
+  const text = JSON.stringify(rows);
+  for (const id of PRELOAD_APPLIED_ROWS) expect(text, id).toContain(JSON.stringify(id));
+}
+
 function expectStatusChip(testId: string, token: string, face: string) {
   const chip = screen.getByTestId(testId);
   expect(chip).toHaveAttribute("title", token);
@@ -637,13 +649,13 @@ describe("SWBPIPE desktop preview", () => {
   it("inspects bundled rows separately and never saves them as current model results", async () => {
     const expected = await referenceMechanicsSource();
     // C-120 fix: the demo drops the elbow-placed tee component:C-120 and its 4 intensified rows (P-120 end_i and P-110 end_j, 2 cases); no other row moved.
-    expect(expected.results).toHaveLength(837);
+    expectPreloadRows(expected.results, 837);
     render(<App />);
     const reference = await inspectBundledReference();
     // C-120 fix: the demo drops the elbow-placed tee component:C-120 and its 4 intensified rows (P-120 end_i and P-110 end_j, 2 cases); no other row moved.
-    expect(within(reference).getByTestId("result-family-count-all")).toHaveTextContent("837");
+    expect(within(reference).getByTestId("result-family-count-all")).toHaveTextContent(String(DEMO_ROWS));
     // C-120 fix: the demo drops the elbow-placed tee component:C-120 and its 4 intensified rows (P-120 end_i and P-110 end_j, 2 cases); no other row moved.
-    expect(within(reference).getByTestId("result-page-summary")).toHaveTextContent("Rows 1–50 of 837; page 1 of 17");
+    expect(within(reference).getByTestId("result-page-summary")).toHaveTextContent(`Rows 1–50 of ${DEMO_ROWS}; page 1 of 17`);
     expect(screen.queryByTestId("status-pill-solve-proof")).not.toBeInTheDocument();
     expectNoDeformationOffered();
     const solve = openWorkspaceSection("solve");
@@ -1080,9 +1092,11 @@ describe("SWBPIPE desktop preview", () => {
     // the reference has no combination rows to compare: no units are matched.
     expect(comparisonPacket.unit_policy_evidence.matched_result_units).toEqual([]);
     // C-120 fix: the demo drops the tee component:C-120 and its intensified rows, 2 in this case; no other row moved.
+    // DEL-04-11 REQ-014: 415 -> 416, the left case's applied cold load of SH-140, a row of the left basis.
+    expect(result.results.find(row => row.id === PRELOAD_APPLIED_ROWS[0])?.basis_ref?.ref_id).toBe(comparisonPacket.left.basis_ref.ref);
     expect(
       comparisonPacket.unit_policy_evidence.unmatched_left_result_count,
-    ).toBe(415);
+    ).toBe(415 + 1);
     expect(
       comparisonPacket.unit_policy_evidence.unmatched_right_result_count,
     ).toBe(0);
@@ -5166,10 +5180,8 @@ describe("SWBPIPE desktop preview", () => {
     const nodeCount = new Set(displacements.map(row => row.entity_ref)).size;
     expect(new Set(displacements.map(row => row.unit))).toEqual(new Set(["mm"]));
     const referenceOverlay = buildDeformationOverlay(referenceModel, fixtureResult);
-    // W-15 (DEL-03-05 Design §6): the regenerated demo solves valve C-130's member with its scale 15
-    // (was 7.635384 unscaled).
-    expect(maximum.toFixed(6)).toBe("7.624972");
-    expect(referenceOverlay.summary).toContain(`available; nodes=${nodeCount}; max=7.624972 mm`);
+    // The overlay states the result's own largest displacement (computed above from the rows), whatever the solve gives.
+    expect(referenceOverlay.summary).toContain(`available; nodes=${nodeCount}; max=${maximum.toFixed(6)} mm`);
     // Observe the actual queued UI intent while rendering the unchanged
     // production diff component. No source or operation is reconstructed.
     const diffModule = await import("./features/diff-preview/DiffPreviewPanel");
@@ -6141,7 +6153,7 @@ describe("SWBPIPE desktop preview", () => {
     expect(designWorkspaceExport.current_model_state_count).toBe(1);
     expect(designWorkspaceExport.current_analysis_run_count).toBe(1);
     // C-120 fix: the demo drops the elbow-placed tee component:C-120 and its 4 intensified rows (P-120 end_i and P-110 end_j, 2 cases); no other row moved.
-    expect(designWorkspaceExport.current_result_row_count).toBe(837);
+    expect(designWorkspaceExport.current_result_row_count).toBe(DEMO_ROWS);
     expect(designWorkspaceExport.current_comparison_pair_count).toBe(0);
     expect(designWorkspaceExport.operation_review_record_count).toBe(1);
     expect(designWorkspaceExport.core_design_knowledge_record_count).toBe(2);
@@ -6237,10 +6249,10 @@ describe("SWBPIPE desktop preview", () => {
     expect(stressNeutralExport.deliverable_refs).toContain("DEL-08-04");
     expect(stressNeutralExport.deliverable_refs).toContain("DEL-14-02");
     // C-120 fix: the demo drops the elbow-placed tee component:C-120 and its 4 intensified rows (P-120 end_i and P-110 end_j, 2 cases); no other row moved.
-    expect(stressNeutralExport.result_ref_count).toBe(837);
+    expect(stressNeutralExport.result_ref_count).toBe(DEMO_ROWS);
     expect(stressNeutralExport.csv_column_count).toBe(11);
     // C-120 fix: the demo drops the elbow-placed tee component:C-120 and its 4 intensified rows (P-120 end_i and P-110 end_j, 2 cases); no other row moved.
-    expect(stressNeutralExport.stable_id_count).toBe(837);
+    expect(stressNeutralExport.stable_id_count).toBe(DEMO_ROWS);
     expect(stressNeutralExport.member_roles).toContain("loss_report");
     expect(stressNeutralExport.comparison_semantics).toBe(
       "diagnostic_export_only_no_pass_fail",
@@ -6262,7 +6274,7 @@ describe("SWBPIPE desktop preview", () => {
     expect(headlessExport.deliverable_refs).toContain("DEL-10-05");
     expect(headlessExport.deliverable_refs).toContain("DEL-08-04");
     // C-120 fix: the demo drops the elbow-placed tee component:C-120 and its 4 intensified rows (P-120 end_i and P-110 end_j, 2 cases); no other row moved.
-    expect(headlessExport.result_ref_count).toBe(837);
+    expect(headlessExport.result_ref_count).toBe(DEMO_ROWS);
     expect(headlessExport.runner_job_state).toBe("COMPLETED");
     expect(headlessExport.final_cli_command_syntax).toContain(
       "openpipestress-runner <solve|validate-input|export-results|run-benchmark|run-regression>",
@@ -6284,7 +6296,7 @@ describe("SWBPIPE desktop preview", () => {
     expect(adapterExport.capabilities).toContain("validate_payload");
     expect(adapterExport.parse_status).toBe("not_parsed_by_framework");
     // C-120 fix: the demo drops the elbow-placed tee component:C-120 and its 4 intensified rows (P-120 end_i and P-110 end_j, 2 cases); no other row moved.
-    expect(adapterExport.result_ref_count).toBe(837);
+    expect(adapterExport.result_ref_count).toBe(DEMO_ROWS);
     expect(adapterExport.external_format_list).toBe("TBD");
     expect(adapterExport.public_transport_protocol).toBe("TBD");
     expect(adapterExport.plugin_runtime).toBe("TBD");
@@ -7927,7 +7939,7 @@ describe("SWBPIPE desktop preview", () => {
     const reference = await loadBundledMechanicsReference(), expectedModel = reference.model, expectedSource = reference.source;
     const originalSource = JSON.stringify(reference);
     // C-120 fix: the demo drops the elbow-placed tee component:C-120 and its 4 intensified rows (P-120 end_i and P-110 end_j, 2 cases); no other row moved.
-    expect(expectedSource.results).toHaveLength(837);
+    expectPreloadRows(expectedSource.results, 837);
     expect(expectedSource.schema_version).toBe("0.2.0");
     expect(expectedSource.producer?.semantic_contract_id).toBe(PREVIEW_PHYSICS_CONTRACT_ID);
     expect(expectedSource.results.every(row => !Object.hasOwn(row, "dimension"))).toBe(true);
@@ -7941,7 +7953,7 @@ describe("SWBPIPE desktop preview", () => {
     // C-120 fix: the demo drops the elbow-placed tee component:C-120 and its 4 intensified rows (P-120 end_i and P-110 end_j, 2 cases); no other row moved.
     expect(
       within(results).getByTestId("result-unit-policy").textContent,
-    ).toContain("837 rows");
+    ).toContain(`${DEMO_ROWS} rows`);
     expect(
       within(results).getByTestId("result-unit-policy").textContent,
     ).toContain("entered units preserved");
@@ -7958,9 +7970,12 @@ describe("SWBPIPE desktop preview", () => {
     expect(
       within(results).getByTestId("result-family-count-moment").textContent,
     ).toContain("168");
+    // DEL-04-11 REQ-014: 33 -> 35, the spring preload law's two applied-load rows (PRELOAD_APPLIED_ROWS, held by name
+    // above) are of the "other" family.
+    expect(PRELOAD_APPLIED_ROWS.map(id => expectedSource.results.find(row => row.id === id)?.kind)).toEqual(["variable_spring_hanger_applied_load", "variable_spring_hanger_applied_load"]);
     expect(
       within(results).getByTestId("result-family-count-other").textContent,
-    ).toContain("33");
+    ).toContain(String(33 + PRELOAD_APPLIED_ROWS.length));
     // The row id is shown whole in its row's first cell (split into parts only where it may wrap).
     expect(
       within(results).getByTestId("result-row-result:disp:node-N-140").querySelector("td")?.textContent,
@@ -7971,17 +7986,17 @@ describe("SWBPIPE desktop preview", () => {
     // C-120 fix: the demo drops the elbow-placed tee component:C-120 and its 4 intensified rows (P-120 end_i and P-110 end_j, 2 cases); no other row moved.
     expect(
       within(results).getByTestId("result-filter-summary").textContent,
-    ).toContain("837 of 837 results match filter");
+    ).toContain(`${DEMO_ROWS} of ${DEMO_ROWS} results match filter`);
     // C-120 fix: the demo drops the elbow-placed tee component:C-120 and its 4 intensified rows (P-120 end_i and P-110 end_j, 2 cases); no other row moved.
     expect(
       within(results).getByTestId("result-page-summary").textContent,
-    ).toContain("Rows 1–50 of 837; page 1 of 17");
+    ).toContain(`Rows 1–50 of ${DEMO_ROWS}; page 1 of 17`);
     expect(within(results).getByTestId("previous-result-page")).toBeDisabled();
     expect(within(results).getByTestId("next-result-page")).not.toBeDisabled();
     // C-120 fix: the demo drops the elbow-placed tee component:C-120 and its 4 intensified rows (P-120 end_i and P-110 end_j, 2 cases); no other row moved.
     expect(
       within(results).getByTestId("result-family-count-all").textContent,
-    ).toContain("837");
+    ).toContain(String(DEMO_ROWS));
     expect(
       within(results).getByTestId("result-family-count-displacement")
         .textContent,
@@ -8009,7 +8024,7 @@ describe("SWBPIPE desktop preview", () => {
     // C-120 fix: the demo drops the elbow-placed tee component:C-120 and its 4 intensified rows (P-120 end_i and P-110 end_j, 2 cases); no other row moved.
     expect(
       within(results).getByTestId("result-filter-summary").textContent,
-    ).toContain("102 of 837 results match filter");
+    ).toContain(`102 of ${DEMO_ROWS} results match filter`);
     expect(
       within(results).getByTestId("result-page-summary").textContent,
     ).toContain("Rows 1–50 of 102; page 1 of 3");
@@ -8031,7 +8046,7 @@ describe("SWBPIPE desktop preview", () => {
     // C-120 fix: the demo drops the tee component:C-120 and its 4 intensified stress rows; no other row moved.
     expect(
       within(results).getByTestId("result-filter-summary").textContent,
-    ).toContain("292 of 837 results match filter");
+    ).toContain(`292 of ${DEMO_ROWS} results match filter`);
     // C-120 fix: the demo drops the tee component:C-120 and its 4 intensified stress rows; no other row moved.
     expect(
       within(results).getByTestId("result-page-summary").textContent,
@@ -8059,13 +8074,13 @@ describe("SWBPIPE desktop preview", () => {
     // C-120 fix: the demo drops the elbow-placed tee component:C-120 and its 4 intensified rows (P-120 end_i and P-110 end_j, 2 cases); no other row moved.
     expect(
       within(results).getByTestId("result-filter-summary").textContent,
-    ).toContain("837 of 837 results match filter");
+    ).toContain(`${DEMO_ROWS} of ${DEMO_ROWS} results match filter`);
 
     fireEvent.click(within(results).getByTestId("next-result-page"));
     // C-120 fix: the demo drops the elbow-placed tee component:C-120 and its 4 intensified rows (P-120 end_i and P-110 end_j, 2 cases); no other row moved.
     expect(
       within(results).getByTestId("result-page-summary").textContent,
-    ).toContain("Rows 51–100 of 837; page 2 of 17");
+    ).toContain(`Rows 51–100 of ${DEMO_ROWS}; page 2 of 17`);
     expect(
       within(results).getByTestId("result-row-result:disp:node-N-140:rz"),
     ).toBeInTheDocument();
@@ -8076,7 +8091,7 @@ describe("SWBPIPE desktop preview", () => {
     // C-120 fix: the demo drops the elbow-placed tee component:C-120 and its 4 intensified rows (P-120 end_i and P-110 end_j, 2 cases); no other row moved.
     expect(
       within(results).getByTestId("result-page-summary").textContent,
-    ).toContain("Rows 1–50 of 837; page 1 of 17");
+    ).toContain(`Rows 1–50 of ${DEMO_ROWS}; page 1 of 17`);
 
     fireEvent.change(within(results).getByTestId("result-filter-input"), {
       target: { value: "torsional-shear" },
@@ -8084,7 +8099,7 @@ describe("SWBPIPE desktop preview", () => {
     // C-120 fix: the demo drops the elbow-placed tee component:C-120 and its 4 intensified rows (P-120 end_i and P-110 end_j, 2 cases); no other row moved.
     expect(
       within(results).getByTestId("result-filter-summary").textContent,
-    ).toContain("40 of 837 results match filter");
+    ).toContain(`40 of ${DEMO_ROWS} results match filter`);
     expect(
       within(results).getByTestId("result-page-summary").textContent,
     ).toContain("Rows 1–40 of 40; page 1 of 1");
@@ -8104,7 +8119,7 @@ describe("SWBPIPE desktop preview", () => {
     // C-120 fix: the demo drops the elbow-placed tee component:C-120 and its 4 intensified rows (P-120 end_i and P-110 end_j, 2 cases); no other row moved.
     expect(
       within(results).getByTestId("result-filter-summary").textContent,
-    ).toContain("837 of 837 results match filter");
+    ).toContain(`${DEMO_ROWS} of ${DEMO_ROWS} results match filter`);
     expect(
       within(results).getByTestId("result-group-other"),
     ).toBeInTheDocument();
@@ -8115,7 +8130,7 @@ describe("SWBPIPE desktop preview", () => {
     // C-120 fix: the demo drops the tee component:C-120; 2 of its intensified rows (header P-120 end_i, one per case) matched pipe-P-120.
     expect(
       within(results).getByTestId("result-filter-summary").textContent,
-    ).toContain("154 of 837 results match filter");
+    ).toContain(`154 of ${DEMO_ROWS} results match filter`);
     // C-120 fix: the demo drops the tee component:C-120; 2 of its intensified rows (header P-120 end_i, one per case) matched pipe-P-120.
     expect(
       within(results).getByTestId("result-page-summary").textContent,
@@ -8295,7 +8310,7 @@ describe("SWBPIPE desktop preview", () => {
     // C-120 fix: the demo drops the elbow-placed tee component:C-120 and its 4 intensified rows (P-120 end_i and P-110 end_j, 2 cases); no other row moved.
     expect(
       within(results).getByTestId("result-filter-summary").textContent,
-    ).toContain("0 of 837 results match filter");
+    ).toContain(`0 of ${DEMO_ROWS} results match filter`);
     expect(
       within(results).getByTestId("results-notice-combination-gate:combination:C-OPER-ALT").textContent,
     ).toContain("Combination withheld: the model has nonlinear supports");
@@ -8306,7 +8321,7 @@ describe("SWBPIPE desktop preview", () => {
     // C-120 fix: the demo drops the elbow-placed tee component:C-120 and its 4 intensified rows (P-120 end_i and P-110 end_j, 2 cases); no other row moved.
     expect(
       within(results).getByTestId("result-filter-summary").textContent,
-    ).toContain("2 of 837 results match filter");
+    ).toContain(`2 of ${DEMO_ROWS} results match filter`);
     expect(
       within(results).getByTestId(
         "result-row-result:stress:pipe-P-120:end-j:torsional-shear",
@@ -8451,7 +8466,7 @@ describe("SWBPIPE desktop preview", () => {
     expect(e.reproducibility.source_origin_bindings[0].origin_limit).toContain("no native invocation or Current export");
   });
 
-  it("preserves the 837-row stress-neutral format as a pure reference projection", async () => {
+  it("preserves the 839-row stress-neutral format as a pure reference projection", async () => {
     // The demo's converged nonlinear cases are confirmed and published CHECKS_PASSED,
     // so the pure packet projection admits the reference again.
     const basis = await referenceAnalysis(), expectedModel = basis.model, expectedSource = basis.result;
@@ -8525,9 +8540,9 @@ describe("SWBPIPE desktop preview", () => {
     expect(stressNeutralUnitWitness.policy).toBe("preserve_received_value_and_unit");
     expect(stressNeutralUnitWitness.conversion_performed).toBe(false);
     // C-120 fix: the demo drops the elbow-placed tee component:C-120 and its 4 intensified rows (P-120 end_i and P-110 end_j, 2 cases); no other row moved.
-    expect(stressNeutralPacket.result_rows).toHaveLength(837);
+    expectPreloadRows(stressNeutralPacket.result_rows, 837);
     // C-120 fix: the demo drops the elbow-placed tee component:C-120 and its 4 intensified rows (P-120 end_i and P-110 end_j, 2 cases); no other row moved.
-    expect(stressNeutralPacket.stable_id_map).toHaveLength(837);
+    expectPreloadRows(stressNeutralPacket.stable_id_map, 837);
     expect(stressNeutralPacket.csv_text).toContain("result_id,canonical_ref");
     expect(stressNeutralPacket.loss_report).toHaveLength(3);
     expect(stressNeutralPacket.loss_report.map(
@@ -8636,12 +8651,12 @@ describe("SWBPIPE desktop preview", () => {
     // C-120 fix: the demo model drops the tee component:C-120, one model entity fewer.
     expect(native.stable_id_map.entity_refs).toHaveLength(24);
     // C-120 fix: the demo drops the elbow-placed tee component:C-120 and its 4 intensified rows (P-120 end_i and P-110 end_j, 2 cases); no other row moved.
-    expect(native.stable_id_map.result_refs).toHaveLength(837);
+    expectPreloadRows(native.stable_id_map.result_refs, 837);
     expect(native.unit_preservation.project_unit_declarations).toHaveLength(6);
     // C-120 fix: the demo model drops the tee component:C-120 and its 6 quantities (3 geometry, 3 modifiers).
     expect(native.unit_preservation.summary.model_quantity_witness_count).toBe(34);
-    // C-120 fix: the demo's 837 rows and its 2 other result quantities (the tee component:C-120's 4 intensified rows go).
-    expect(native.unit_preservation.summary.result_quantity_witness_count).toBe(839);
+    // C-120 fix: the demo's rows (837, and 839 since the spring preload law's two applied-load rows) and its 2 other result quantities (the tee component:C-120's 4 intensified rows go).
+    expect(native.unit_preservation.summary.result_quantity_witness_count).toBe(DEMO_ROWS + 2);
     const local = buildLocalFeaHandoffPacket(basis);
     expect(local.handoff_package.local_region.geometry_refs).toHaveLength(2);
     expect(local.handoff_package.transfer_basis.load_case_refs).toHaveLength(3);
@@ -8650,21 +8665,23 @@ describe("SWBPIPE desktop preview", () => {
     // C-120 fix: the demo model drops the tee component:C-120, one model entity fewer.
     expect(handoff.stable_id_map.entity_ref_count).toBe(24);
     // C-120 fix: the demo drops the elbow-placed tee component:C-120 and its 4 intensified rows (P-120 end_i and P-110 end_j, 2 cases); no other row moved.
-    expect(handoff.stable_id_map.result_ref_count).toBe(837);
+    expect(handoff.stable_id_map.result_ref_count).toBe(DEMO_ROWS);
     const retainedComparison = handoff.comparison_summary;
     expect(retainedComparison).not.toBeNull();
     if (retainedComparison === null) throw new Error("The preserved reference comparison summary must be present");
     // The withheld combination leaves no comparable pairs.
     expect(retainedComparison.comparable_result_pairs).toBe(0);
     // C-120 fix: the demo drops the tee component:C-120 and its intensified rows, 2 in this case; no other row moved.
-    expect(retainedComparison.unmatched_left_results).toBe(415);
+    // DEL-04-11 REQ-014: 415 -> 416, the left case's applied cold load of SH-140, a row of the left basis.
+    expect(result.results.find(row => row.id === PRELOAD_APPLIED_ROWS[0])?.basis_ref?.ref_id).toBe(comparison.left.basis_ref.ref);
+    expect(retainedComparison.unmatched_left_results).toBe(415 + 1);
     expect(handoff.unit_system_disclosure.conversion_performed).toBe(false);
     expect(handoff.unit_preservation_witnesses).toHaveLength(result.results.filter(row => typeof row.dimension === "string").length);
     // A reference may carry 837 result refs and 2 checksums without creating a
     // completed browser job. The old completed-job claim is intentionally absent.
     const runner = buildHeadlessRunnerPacket({ ...basis, solveJob: initialSolveJob() });
     // C-120 fix: the demo drops the elbow-placed tee component:C-120 and its 4 intensified rows (P-120 end_i and P-110 end_j, 2 cases); no other row moved.
-    expect(runner.result.result_refs).toHaveLength(837);
+    expect(runner.result.result_refs).toHaveLength(DEMO_ROWS);
     expect(runner.result.checksums).toHaveLength(2);
     expect(runner.result.run_id).toBe("run:preview-linear-static-001");
     expect(runner.result.result_envelope_ref.envelope_ref.ref_id).toBe("result-envelope:run:preview-linear-static-001");
@@ -8672,9 +8689,9 @@ describe("SWBPIPE desktop preview", () => {
     expect(runner.result.job.progress.current_step).toBe(0);
     render(<RunAuditPanel model={model} result={result} analysisRun={analysisRun} />);
     // C-120 fix: the demo drops the elbow-placed tee component:C-120 and its 4 intensified rows (P-120 end_i and P-110 end_j, 2 cases); no other row moved.
-    expect(screen.getByTestId("run-audit-hashes")).toHaveTextContent("837 result rows; 837 result value hashes");
+    expect(screen.getByTestId("run-audit-hashes")).toHaveTextContent(`${DEMO_ROWS} result rows; ${DEMO_ROWS} result value hashes`);
     // C-120 fix: the demo drops the elbow-placed tee component:C-120 and its 4 intensified rows (P-120 end_i and P-110 end_j, 2 cases); no other row moved.
-    expect(screen.getByTestId("run-audit-units")).toHaveTextContent("rows=837");
+    expect(screen.getByTestId("run-audit-units")).toHaveTextContent(`rows=${DEMO_ROWS}`);
     expect(JSON.stringify(basis)).toBe(before);
   });
 
@@ -8843,7 +8860,22 @@ describe("SWBPIPE desktop preview", () => {
 
   it("links reference diagnostics to preserved model and review-only proposal context", async () => {
     // The reference's own (demo) model and its preserved output.
-    const { model, source } = await loadBundledMechanicsReference();
+    const { model, source: demo } = await loadBundledMechanicsReference();
+    // Under the spring preload law (DEL-04-11 REQ-014) the demo's largest displacement lies under
+    // HIGH_DISPLACEMENT_REVIEW's 5.0 mm threshold, so the demo no longer raises it. The behaviour is tested on an
+    // invented result: the demo's, with node N-140's displacement row set above that threshold and the diagnostic
+    // the rule writes for it (core/product_physics/src/lib.rs:3558, `if maximum.value > 5.0`: a maximum displacement
+    // over 5.0 mm, linking its row and node; its id, code, severity and message below are that rule's, byte for byte,
+    // copied from lib.rs:3559-3564).
+    const source = structuredClone(demo);
+    const displaced = source.results.find(row => row.id === "result:disp:node-N-140")!;
+    displaced.value = 7.5; // invented, over the rule's 5.0 mm threshold
+    expect(displaced.value).toBeGreaterThan(5.0);
+    source.diagnostics = [...source.diagnostics, {
+      id: "diagnostic:physics:high-displacement-review", code: "HIGH_DISPLACEMENT_REVIEW", severity: "warning",
+      message: "computed preview displacement exceeds the invented review threshold; inspect support/load inputs before relying on trends",
+      source: "core/product_physics", affected_refs: ["result:disp:node-N-140", "node:N-140"],
+    }] as typeof source.diagnostics;
     const knowledge = await loadDesignKnowledge();
     const expectedDiagnostics = [...model.diagnostics, ...knowledge.diagnostics, ...source.diagnostics];
     // The demo's nonlinear cases are confirmed and published CHECKS_PASSED.
@@ -8866,12 +8898,16 @@ describe("SWBPIPE desktop preview", () => {
     // §8.30 correction 3 (RT-S3): 6 -> 9, the hanger support:SH-140's three
     // SPRING_HANGER_LOAD_NOT_APPLIED_AS_PRELOAD warnings (installed, cold, hot load).
     // DEL-03-03: 9 -> 10, the geometry-only bend component:C-110's BEND_GEOMETRY_ONLY_SOLVED_AS_CHORD.
-    expect(source.diagnostics.filter(item => item.code === "SPRING_HANGER_LOAD_NOT_APPLIED_AS_PRELOAD")).toHaveLength(3);
+    // DEL-04-11 REQ-014: 10 -> 8, the three retired SPRING_HANGER_LOAD_NOT_APPLIED_AS_PRELOAD warnings and the demo's
+    // HIGH_DISPLACEMENT_REVIEW go, SH-140's one SPRING_HANGER_INSTALLED_LOAD_DIFFERS_FROM_COLD_LOAD comes, and the
+    // invented result above carries one HIGH_DISPLACEMENT_REVIEW.
+    expect(source.diagnostics.filter(item => item.code === "SPRING_HANGER_LOAD_NOT_APPLIED_AS_PRELOAD")).toHaveLength(0);
+    expect(source.diagnostics.filter(item => item.code === "SPRING_HANGER_INSTALLED_LOAD_DIFFERS_FROM_COLD_LOAD")).toHaveLength(1);
     expect(source.diagnostics.filter(item => item.code === "BEND_GEOMETRY_ONLY_SOLVED_AS_CHORD")).toHaveLength(1);
     expect(
       within(diagnostics).getByTestId("diagnostic-severity-warning")
         .textContent,
-    ).toContain("10 Warnings");
+    ).toContain("8 Warnings");
     expect(
       within(diagnostics).getByTestId("diagnostic-severity-info").textContent,
     ).toContain(`${expectedDiagnostics.filter(item => item.severity === "info").length} Info`);
@@ -11933,10 +11969,12 @@ describe("Tier3 display in the actual application", () => {
     // the reference has no comparable pairs: this pins the empty state and the gate.
     expect(comparison.summary.comparable_result_pairs).toBe(0);
     // C-120 fix: the demo drops the tee component:C-120 and its intensified rows, 2 in this case; no other row moved.
-    expect(comparison.summary.unmatched_left_results).toBe(415);
+    // DEL-04-11 REQ-014: 415 -> 416, the left case's applied cold load of SH-140, a row of the left basis.
+    expect(result.results.find(row => row.id === PRELOAD_APPLIED_ROWS[0])?.basis_ref?.ref_id).toBe(comparison.left.basis_ref.ref);
+    expect(comparison.summary.unmatched_left_results).toBe(415 + 1);
     render(<DisplayUnitsProvider><DisplayUnitSelector /><ComparisonPanel comparison={comparison} result={result} onSelectResult={vi.fn()} /></DisplayUnitsProvider>);
     // C-120 fix: the demo drops the tee component:C-120 and its intensified rows, 2 in this case; no other row moved.
-    expect(screen.getByTestId("comparison-summary")).toHaveTextContent("0 comparable pairs; 415 reference-only; 0 target-only");
+    expect(screen.getByTestId("comparison-summary")).toHaveTextContent(`0 comparable pairs; ${415 + 1} reference-only; 0 target-only`);
     expect(screen.getByTestId("comparison-notice-combination-gate:combination:C-OPER-ALT")).toHaveTextContent("Combination withheld");
     expect(JSON.stringify(result)).toBe(before);
   });
