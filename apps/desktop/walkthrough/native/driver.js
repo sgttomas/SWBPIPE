@@ -1998,7 +1998,220 @@
     });
   }
 
-  const JOURNEYS = { "solve-and-results": solveAndResults, report, exports: exportsPage, "reference-system": referenceSystem, "mixed-standing": (journey, plan) => standingJourney(journey, plan, "the friction-sliding model"), "mixed-standing-one-way": (journey, plan) => standingJourney(journey, plan, "the one-way-pressed model"), "prepared-project": preparedProject, "refused-stored-run": refusedStoredRun, "save-and-reopen": saveAndReopen, "save-and-reopen-reference": saveAndReopen, "guard-real-store": guardRealStore, "health-one-rule-mixed": healthOneRuleMixed, "health-one-rule-stored": healthOneRuleStored, "window-cannot-write": windowCannotWrite };
+  // ------------------------------------------------------------ the silent Apply: each place on a refusal (DEL-07-11)
+
+  // THE JOURNEY. DEL-07-11 REQ-002, AC-011 and VER-011: an Apply's outcome is said at the control that was pressed. The
+  // five places, each on an engine refusal that an invalid value reaches without any instrument (silent-apply,
+  // sentences.md section 5): the Inspector (C-110's SIF user value 0), a queued row's Apply (the same change, Added),
+  // Apply entire batch (that change and a valid one, as one batch), the viewport's Add (a pipe whose y-reference is
+  // parallel to its chord), and a table cell on the reference system (Section RS-S270's Wall 200). Then, with the
+  // window-cannot-write instrument (`loseNextReply`) armed for apply_model_operation, the Inspector and a table cell in
+  // the window's state. Each step reads the region at the pressed control (its line, code, role and Details), where focus
+  // is, the value still entered, and whether the Review changes tab is mounted or in view; each region's Details is
+  // opened in a step of its own, so the findings are pictured word for word. Notes read the window through `seenText`.
+  async function silentApply(journey, plan) {
+    const shownText = (id, root) => seenText(byTestId(id, root));
+    const bandSays = () => [
+      shownText("project-outcome-band") ? `the band's statement: ${shownText("project-outcome-band")}` : "no statement in the band",
+      shownText("project-notice-band") ? `the band's notice: ${shownText("project-notice-band")}` : "no notice in the band"
+    ].join("; ");
+    // The Review changes tab: mounted (its section rendered at all) and in view (shown).
+    const reviewSays = () => {
+      const panel = byTestId("operation-apply-panel");
+      return panel ? `the Review changes tab is mounted and ${visible(panel) ? "in view" : "not in view"}` : "the Review changes tab is not mounted";
+    };
+    // The region at a place: its role, first line, code and Details as drawn.
+    const regionSays = (region) => {
+      if (!region) return "no region at the control";
+      const live = region.querySelector('[role="alert"], [role="status"]');
+      const details = region.querySelector("details");
+      return `the region (${live?.getAttribute("role") ?? "no role"}) says: ${seenText(live) ?? "(not shown)"}${details ? `; its Details ${details.open ? `read: ${seenText(details) ?? "(not shown)"}` : "are closed"}` : "; no Details"}`;
+    };
+    const openDetails = async (region, name) => {
+      const details = region?.querySelector("details");
+      if (!details) return "no Details";
+      if (!details.open) { acting(details.querySelector("summary"), `${name} Details`).click(); await settle(); }
+      return seenText(details) ?? "(not shown)";
+    };
+    // `row`: the tree row's test id, or a function finding it; `kind`: the words its tree group is named by.
+    const inspectorTask = async (row, kind) => {
+      await closeOverlays();
+      await press("rail-stage-model");
+      const find = typeof row === "function" ? row : () => (visible(byTestId(row)) ? byTestId(row) : null);
+      if (!find()) {
+        const group = [...document.querySelectorAll('[data-testid^="tree-group-"]')].find((item) => visible(item) && item.getAttribute("aria-expanded") !== "true" && kind.test(item.textContent));
+        if (group) { acting(group, group.getAttribute("data-testid")).click(); await settle(); }
+      }
+      const found = await waitFor("the entity's row in the model tree", find, T.ui);
+      const rowTestId = found.getAttribute("data-testid");
+      const target = found;
+      acting(target, rowTestId).click();
+      await settle();
+      const toggle = byTestId("toggle-inspector");
+      if (toggle && toggle.getAttribute("aria-expanded") !== "true") await press("toggle-inspector");
+      const tab = await waitFor("the Inspector's Task tab", () => [...document.querySelectorAll('#shell-inspector [role="tab"]')].find((item) => visible(item) && item.textContent.trim() === "Task") ?? null, T.ui);
+      acting(tab, "Inspector Task tab").click();
+      await settle();
+      if (visible(byTestId("inspector-start-task"))) await press("inspector-start-task");
+    };
+    const chooseProperty = async (fieldPath, name) => {
+      const field = await control("editor-intent-field", { timeoutMs: T.ui });
+      acting(field, "editor-intent-field").click();
+      await settle();
+      const list = await waitFor("the property list", () => { const id = field.getAttribute("aria-controls"); return id ? document.getElementById(id) : null; }, T.ui);
+      const option = await waitFor(`the ${name} property`, () => list.querySelector(`[role="option"][data-value="${fieldPath}"]`), T.ui);
+      acting(option, name).click();
+      await settle();
+    };
+    const SIF = "modifiers.sif_user_value.value";
+    const C110 = `tree-row-component-${encodeURIComponent("component:C-110")}`;
+    const reviewTab = async () => {
+      await closeOverlays();
+      await showSection("operations");
+      await press("operation-tab-review");
+      await settle();
+    };
+    const chooseTarget = async (testId, value) => {
+      const picker = await control(testId, { timeoutMs: T.ui });
+      setValue(picker.querySelector('[role="combobox"]'), value);
+      await settle();
+      const option = await waitFor(`${value} in ${testId}`, () => [...picker.querySelectorAll("button")].find((item) => visible(item) && item.textContent.trim().endsWith(value)) ?? null, T.ui);
+      acting(option, `${testId} ${value}`).click();
+      await settle();
+    };
+    const gridTable = async (family, tableId) => {
+      await closeOverlays();
+      await press("rail-stage-model");
+      const table = byTestId("view-switch-table");
+      if (table && table.getAttribute("aria-pressed") !== "true") await press("view-switch-table");
+      await press("layout-mode-grid");
+      await press(`entity-grid-type-${family}`);
+      return control(tableId, { timeoutMs: T.ui });
+    };
+    const cellApply = async (tableEl, cellMatch, value) => {
+      const cell = await waitFor("the cell", () => [...tableEl.querySelectorAll('[data-testid^="table-cell-"]')].find((item) => cellMatch(item.getAttribute("data-testid"))) ?? null, T.ui);
+      const was = (cell.textContent ?? "").trim();
+      acting(cell, cell.getAttribute("data-testid")).dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+      const input = await waitFor("the cell's editor", () => tableEl.querySelector("input"), T.ui);
+      setValue(input, value);
+      await settle();
+      const apply = await waitFor("the table's Apply", () => [...tableEl.querySelectorAll('button[data-table-action="apply"]')].find(visible) ?? null, T.ui);
+      acting(apply, "the table's Apply").click();
+      await waitFor("the table's outcome", () => tableEl.querySelector('[data-testid="table-apply-outcome"], [role="alert"]'), T.step).catch(() => null);
+      await sleep(500);
+      return { was, input: tableEl.querySelector("input")?.value ?? "(the editor is closed)" };
+    };
+
+    await journey.step("first-open", "The application as first opened, with its demonstration model");
+
+    // I. The Inspector: C-110's SIF user value 0, its own Apply. OP-VALUE-NOT-POSITIVE is expected, one finding.
+    await journey.step("inspector-refused", "The Inspector's Task: C-110's SIF user value entered as 0, its own Apply pressed: what the Inspector says by its Apply", async () => {
+      await inspectorTask(C110, /component/i);
+      await chooseProperty(SIF, "SIF user value");
+      setValue(await control("editor-intent-value", { timeoutMs: T.ui }), "0");
+      await settle();
+      await press("apply-editor-intent-inline");
+      const region = await waitFor("the Inspector's region", () => byTestId("inspector-apply-outcome"), T.step).catch(() => null);
+      return `${regionSays(region)}; the value still entered: ${byTestId("editor-intent-value")?.value ?? "(no field)"}; ${focusSays()}; ${reviewSays()}; ${bandSays()}`;
+    });
+    await journey.step("inspector-refused-details", "The Inspector's region with its Details open: the engine's finding word for word", async () => `the Details: ${await openDetails(byTestId("inspector-apply-outcome"), "the Inspector's")}`);
+
+    // R. The same change Added to the queue, then the row's own Apply on Review changes.
+    await journey.step("row-refused", "The same change Added (not applied), then its row's Apply on Review changes › Apply Operations: what the row says", async () => {
+      await press("queue-editor-intent");
+      await settle();
+      await reviewTab();
+      const apply = await waitFor("the queued row's Apply", () => [...document.querySelectorAll('[data-testid^="apply-intent-"]')].find(visible) ?? null, T.ui);
+      const key = apply.getAttribute("data-testid").slice("apply-intent-".length);
+      acting(apply, apply.getAttribute("data-testid")).click();
+      const region = await waitFor("the row's region", () => byTestId(`operation-apply-outcome-${key}`), T.step).catch(() => null);
+      return `${regionSays(region)}; the row is ${byTestId(`operation-apply-row-${key}`) ? "still queued" : "gone"}; ${focusSays()}; the panel's top says: ${shownText("operation-apply-message") ?? "(nothing)"}`;
+    });
+    await journey.step("row-refused-details", "The row's region with its Details open", async () => `the Details: ${await openDetails(document.querySelector('[data-testid^="operation-apply-outcome-"]'), "the row's")}`);
+
+    // B. A valid second change Added, both reviewed as one batch, Apply entire batch: blocked at step 1.
+    await journey.step("batch-refused", "C-110's flexibility factor 1.2 Added, both queued changes moved to Batch review as one batch, Apply entire batch pressed: what the entry says", async () => {
+      await inspectorTask(C110, /component/i);
+      await chooseProperty("modifiers.flexibility_factor_user_value.value", "flexibility factor");
+      setValue(await control("editor-intent-value", { timeoutMs: T.ui }), "1.2");
+      await settle();
+      await press("queue-editor-intent");
+      await settle();
+      await reviewTab();
+      await press("review-all-as-batch");
+      const apply = await waitFor("the batch's Apply entire batch", () => [...document.querySelectorAll('[data-testid^="apply-batch-"]')].find((item) => visible(item) && !item.disabled) ?? null, T.step);
+      const key = apply.getAttribute("data-testid").slice("apply-batch-".length);
+      acting(apply, apply.getAttribute("data-testid")).click();
+      const region = await waitFor("the entry's region", () => byTestId(`batch-apply-outcome-${key}`), T.step).catch(() => null);
+      return `${regionSays(region)}; the entry is ${byTestId(`batch-${key}`) ? "still queued" : "gone"}; ${focusSays()}; the panel's top says: ${shownText("batch-review-message") ?? "(nothing)"}`;
+    });
+    await journey.step("batch-refused-details", "The entry's region with its Details open", async () => `the Details: ${await openDetails(document.querySelector('[data-testid^="batch-apply-outcome-"]'), "the entry's")}`);
+
+    // V. The viewport's pipe: N-100 to N-120 with a y-reference parallel to its chord; Add. OP-CONNECT-PIPE-ORIENTATION-DEGENERATE.
+    await journey.step("viewport-add-refused", "The viewport's Pipe tool: P-900 from N-100 to N-120, y-reference (4, 3, 0) parallel to its chord, Add route pressed: what the Route review says", async () => {
+      await closeOverlays();
+      await press("rail-stage-model");
+      await press("command-pipe");
+      await chooseTarget("viewport-create-pipe-from", "node:N-100");
+      const mode = byTestId("viewport-route-end-mode");
+      if (mode && mode.value !== "existing") setValue(mode, "existing");
+      await chooseTarget("viewport-create-pipe-to", "node:N-120");
+      setValue(await control("viewport-create-pipe-id"), "P-900");
+      setValue(await control("viewport-create-pipe-label"), "Walkthrough pipe");
+      await chooseTarget("viewport-create-pipe-material", "material:invented-carbon-steel");
+      setValue(await control("viewport-create-pipe-od"), "0.168");
+      setValue(await control("viewport-create-pipe-wall"), "0.007");
+      const unit = byTestId("viewport-create-pipe-length-unit");
+      if (unit && unit.value !== "m") setValue(unit, "m");
+      setValue(await control("viewport-create-pipe-yref-x"), "4");
+      setValue(await control("viewport-create-pipe-yref-y"), "3");
+      setValue(await control("viewport-create-pipe-yref-z"), "0");
+      setValue(await control("viewport-create-pipe-provenance"), "walkthrough");
+      await settle();
+      await press("queue-explicit-pipe-intent");
+      const region = await waitFor("the Route review's region", () => byTestId("viewport-draft-outcome"), T.step).catch(() => null);
+      return `${regionSays(region)}; the review's line: ${shownText("viewport-draft-review-message") ?? "(none)"}; the pipe ID still entered: ${byTestId("viewport-create-pipe-id")?.value ?? "(no field)"}; ${focusSays()}; ${reviewSays()}`;
+    });
+    await journey.step("viewport-add-refused-details", "The Route review's region with its Details open", async () => `the Details: ${await openDetails(byTestId("viewport-draft-outcome"), "the Route review's")}`);
+
+    // C. The reference system opened; Section RS-S270's Wall 200 in its table cell, the table's Apply.
+    await journey.step("reference-opened", "File > Open Model Document… of the reference system (Discard chosen for the unsaved changes)", async () => {
+      await closeOverlays();
+      await call("native_smoke_choose", { path: plan.open.file });
+      await menu("file.open-model");
+      const prompt = await waitFor("the question or the open", () => { const asked = byTestId("unsaved-changes-prompt"); return visible(asked) ? asked : (text("local-project-message") ?? "").startsWith("Opened model document") ? "opened" : null; }, T.step);
+      if (prompt !== "opened") await press("unsaved-changes-discard", { root: prompt });
+      const shown = await waitFor("the open's outcome", () => { const now = text("local-project-message") ?? ""; return now.startsWith("Opened model document") ? now : null; }, T.step).catch(() => null);
+      return `the Project page's line: ${shown ?? "(no outcome seen)"}; ${bandSays()}`;
+    });
+    await journey.step("cell-refused", "Section fields: RS-S270's Wall entered as 200 (wider than half its outside diameter), the table's Apply pressed: what the table says", async () => {
+      const sections = await gridTable("sections", "section-engineering-table");
+      const { was, input } = await cellApply(sections, (id) => /RS-S270.*-wall$/.test(id ?? ""), "200");
+      return `the cell was ${was}; ${regionSays(sections.querySelector('[data-testid="table-apply-outcome"]'))}; the value still in the cell's editor: ${input}; ${focusSays()}; ${reviewSays()}`;
+    });
+    await journey.step("cell-refused-details", "The table's region with its Details open", async () => `the Details: ${await openDetails(byTestId("table-apply-outcome"), "the table's")}`);
+
+    // The window's state: the instrument loses the next reply of apply_model_operation (journey 35's); every later apply
+    // is then refused INGRESS-RAW-BODY-REQUIRED. Inspector first (a node's name), then a cell (a node's X).
+    await journey.step("inspector-window", "The instrument armed for apply_model_operation, then a node's Name changed in the Inspector and its Apply pressed: what the Inspector says", async () => {
+      await inspectorTask(() => [...document.querySelectorAll('[data-testid^="tree-row-node-"]')].find(visible) ?? null, /node/i);
+      await chooseProperty("label", "Name");
+      setValue(await control("editor-intent-value", { timeoutMs: T.ui }), "Walkthrough renamed node");
+      await settle();
+      await log("instrument: the next reply of apply_model_operation is lost on purpose");
+      const lost = loseNextReply("apply_model_operation");
+      await press("apply-editor-intent-inline");
+      const region = await waitFor("the Inspector's region", () => byTestId("inspector-apply-outcome"), T.step).catch(() => null);
+      return `the instrument (read from the page): sent ${lost.sent}, its reply ${JSON.stringify(lost.reply)}; ${regionSays(region)}; the value still entered: ${byTestId("editor-intent-value")?.value ?? "(no field)"}; ${focusSays()}; ${reviewSays()}; ${bandSays()}`;
+    });
+    await journey.step("cell-window", "Node fields: the first node's X changed in its table cell and the table's Apply pressed, in the same window: what the table says", async () => {
+      const nodes = await gridTable("nodes", "engineering-table");
+      const { was, input } = await cellApply(nodes, (id) => /-x$/.test(id ?? ""), "0.001");
+      return `the cell was ${was}; ${regionSays(nodes.querySelector('[data-testid="table-apply-outcome"]'))}; the value still in the cell's editor: ${input}; ${focusSays()}; ${reviewSays()}; ${bandSays()}`;
+    });
+  }
+
+  const JOURNEYS = { "solve-and-results": solveAndResults, report, exports: exportsPage, "reference-system": referenceSystem, "mixed-standing": (journey, plan) => standingJourney(journey, plan, "the friction-sliding model"), "mixed-standing-one-way": (journey, plan) => standingJourney(journey, plan, "the one-way-pressed model"), "prepared-project": preparedProject, "refused-stored-run": refusedStoredRun, "save-and-reopen": saveAndReopen, "save-and-reopen-reference": saveAndReopen, "guard-real-store": guardRealStore, "health-one-rule-mixed": healthOneRuleMixed, "health-one-rule-stored": healthOneRuleStored, "silent-apply": silentApply, "window-cannot-write": windowCannotWrite };
 
   (async () => {
     const result = { nonce: null, ok: false, journey: null, user_agent: navigator.userAgent };

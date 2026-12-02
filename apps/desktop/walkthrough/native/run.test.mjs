@@ -2004,6 +2004,14 @@ test("the instrument is in the scripted-run driver only: no product source names
   assert.match(readFileSync(path.join(desktopRoot, "src-tauri", "src", "native_smoke.rs"), "utf8"), /SWBPIPE_NATIVE_SMOKE_DRIVER/);
 });
 
+test("silent-apply is numbered 36, named alone, places the reference system, and runs the driver's journey of that name", () => {
+  assert.equal(JOURNEYS["silent-apply"].number, 36);
+  assert.ok(SEPARATE_JOURNEYS.includes("silent-apply"));
+  assert.ok(!DEFAULT_JOURNEYS.includes("silent-apply"));
+  assert.deepEqual(JOURNEYS["silent-apply"].place.map((item) => item.from), ["fixtures/reference_system/reference_system.json"]);
+  assert.match(driverText, /"silent-apply": silentApply, /);
+});
+
 test("window-cannot-write is numbered 35, named alone, and runs the driver's journey of that name", () => {
   assert.equal(JOURNEYS["window-cannot-write"].number, 35);
   assert.ok(SEPARATE_JOURNEYS.includes("window-cannot-write"));
