@@ -66,6 +66,9 @@ export type MbfExportDialogRequest = {
    * writes; a save past its commit is not interrupted, and the session reports its outcome. */
   retire: () => void;
   saveMbfExport: SaveMbfExport;
+  /** DEL-07-11 REQ-011: a save completed while the dialog is open, said with the dialog's own sentence (whether the
+   * folder's update is durable decides whether it raises a notice); the session publishes it as the command's outcome. */
+  saved?: (sentence: string, durable: boolean) => void;
   /** The native review (§3.9.5), or null in the browser-only route, which has no native review and no save: the
    * dialog then declines the review with `MBF-REVIEW-NATIVE-ONLY` and runs no writer. */
   reviewMbfExport: ReviewMbfExport | null;
@@ -254,7 +257,9 @@ export function MbfExportDialog({ request }: { request: MbfExportDialogRequest |
       if (!live() || !started.current()) return;
       const outcome = started.outcome;
       if (outcome.outcome === "saved") {
-        setStatus(savedStatusLine(outcome, review.lists.omitted.total));
+        const sentence = savedStatusLine(outcome, review.lists.omitted.total);
+        setStatus(sentence);
+        request.saved?.(sentence, outcome.durability === "durable");
       } else if (outcome.outcome === "refused") {
         setRefusal(outcome.diagnostics);
         // The save's own run formed its review: it replaces the one shown, and blocks Save while it blocks.

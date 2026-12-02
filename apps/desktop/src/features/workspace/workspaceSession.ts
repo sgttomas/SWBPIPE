@@ -4953,6 +4953,10 @@ export function useWorkspaceSession() {
       close,
       retire: retirement.retire,
       reviewMbfExport: isTauriRuntime() ? reviewMbfExport : null,
+      // DEL-07-11 REQ-011 (Agent 0): an export completed inside the dialog is said, in the dialog's own sentence.
+      saved: (sentence, durable) => {
+        if (projectRequest.current === request) publishProject("export_mbf_saved", done(sentence, !durable));
+      },
       saveMbfExport: (args, stillCurrent) => {
         saveStarted = true;
         const started = saveMbfExport(args, stillCurrent);

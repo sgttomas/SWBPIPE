@@ -519,3 +519,38 @@ describe("File > Export MBF… (the mounted dialog)", () => {
     expect(screen.queryByTestId("mbf-export-dialog")).toBeNull();
   }, 60000);
 });
+
+// DEL-07-11 REQ-011 (Agent 0): an Export MBF completed inside its dialog is the command's outcome, said as done
+// ("Saved", in the dialog's own sentence), so an earlier refusal is not left standing as the last thing said.
+describe("Export MBF… completed inside its dialog, on the status beside the project's name", () => {
+  it("after a refused save, a completed export leaves the status \"Saved\", done, with nothing of \"Not saved\" left", async () => {
+    const refusal = "STORED-RUN-NOT-REPLACED: Not saved. Project `project:invented` holds a stored run of this same model, and this save carries no result.";
+    nativeHost({
+      other: (command) => {
+        if (command === "save_local_project") throw refusal;
+        return null;
+      }
+    });
+    await renderApp();
+    setTauriRuntime();
+    act(() => nativeMenuCommand("file.save-local"));
+    await waitFor(() => expect(screen.getByTestId("toolbar-project-status")).toHaveTextContent(/^Not saved$/));
+    expect(projectMessage()).toHaveTextContent(`Save failed: ${refusal}`);
+    const opened = await openFromMenu();
+    await within(opened).findByTestId("mbf-export-profile", {}, { timeout: 20000 });
+    fireEvent.click(within(opened).getByTestId("mbf-export-intent"));
+    fireEvent.click(within(opened).getByTestId("mbf-export-save"));
+    const sentence = "Saved swbpipe-model.mbf and its identity file swbpipe-model.swbpipe-ids.json";
+    await waitFor(() => expect(within(opened).getByTestId("mbf-export-status")).toHaveTextContent(sentence));
+    fireEvent.click(within(opened).getByTestId("mbf-export-cancel"));
+    await waitFor(() => expect(screen.queryByTestId("mbf-export-dialog")).toBeNull());
+    const status = screen.getByTestId("toolbar-project-status");
+    expect(status).toHaveTextContent(/^Saved$/);
+    expect(status).toHaveAttribute("data-outcome", "done");
+    expect(status.closest("[hidden], [inert], .inactive")).toBeNull();
+    // The dialog's sentence, word for word, is the command's; a done opens no band, and nothing says "Not saved".
+    expect(projectMessage().textContent).toMatch(new RegExp(`^${sentence.replace(/[.]/g, "\\.")}; \\d+ omitted entr(y|ies)\\.$`));
+    expect(screen.queryByTestId("project-outcome-band")).toBeNull();
+    expect(screen.queryByText(/Not saved/)).toBeNull();
+  }, 60000);
+});

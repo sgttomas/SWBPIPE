@@ -79,6 +79,7 @@ export const PROJECT_OPERATION_COMMAND = {
   export_mbf_cancelled: "save",
   export_mbf_failed: "save",
   export_mbf_finishing: "save",
+  export_mbf_saved: "save",
   export_mbf_saved_after_close: "save",
   export_mbf_failed_after_close: "save",
   export_mbf_outcome_unknown_after_close: "save",
