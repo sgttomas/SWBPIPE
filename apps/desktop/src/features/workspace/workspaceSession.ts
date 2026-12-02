@@ -233,7 +233,7 @@ import { CHECK_LAST_SAVED, LOOK_FOR_IT, atStakeSentences, atStakeShort, chosenSa
 import { cancelled, done, notDone, progress, unconfirmed, type NoticeSource, type ProjectOperation, type ProjectOutcome, type StatusOwner, type StatusReport } from "./projectOutcome";
 import { noticeParts, standingNotice } from "./projectStatus";
 import {
-  afterDone, alsoBehind, asSaid, blankFailed, blankNotOpened, blankUnconfirmed, carrying, codeOf, copyCheckSentence, copyNotSwitched, copyUnconfirmed, couldNot, exportUnconfirmed,
+  afterDone, alsoBehind, asSaid, blankFailed, blankNotOpened, blankUnconfirmed, carrying, checkSentence, codeOf, copyNotSwitched, copyUnconfirmed, couldNot, exportUnconfirmed,
   failed, fromDiagnostics, fromService, handoffAfterKept, handoffNotWritten, importFailed, noticeFromService, notSafelyOnDisk,
   failureCode, isRawBodyRefusal, keptStored, writerUnconfirmed, ownRefusal, plain, projectNotFound, projectUnconfirmed, saveFailed, withDidNot, withheldRun, type GuardedCommand, type Said
 } from "./outcomeWords";
@@ -662,7 +662,7 @@ export function useWorkspaceSession() {
   const replyNotOwn = (kind: "save" | "create") =>
     `The ${kind}'s reply is not this write's own: the store may hold this write, and the next save asks before anything is replaced. ${CHECK_LAST_SAVED}`;
   const blankReplyNotOwn = (asked: { name: string; id: string }) =>
-    `The create's reply is not this write's own: the store may hold this write, as the new blank project "${asked.name}"${asked.id ? ` (${asked.id})` : ""}; this window did not open it and kept the working model. ${LOOK_FOR_IT}`;
+    `The create's reply is not this write's own: the store may hold this write, as the new blank project "${asked.name}"${asked.id ? ` (${asked.id})` : ""}; this window did not open it and kept the working model. ${checkSentence(asked.name, writeSentAt.current)}`;
   /** C (round four): the reply of a dispatched write named the requested model and project, but its hashes do not match. */
   const REPLY_HASHES_UNVERIFIED = "PROJECT-PERSISTENCE-RESPONSE-INTEGRITY: the reply's hashes do not match what was written";
   /** C: whether a failure came after the write was dispatched: the write returned, a native reply was delivered and could
@@ -673,13 +673,13 @@ export function useWorkspaceSession() {
     // store may hold this write.
     || isRawBodyRefusal(String(error));
   /** C: a copy not taken up, named by the id and name it asked for, never by an unverified reply's. */
-  const copyAsked = (copy: CopyRequest, why: "unconfirmed" | "entered" | "changed") => ({ name: copy.renamed.project.name, id: copy.renamed.project.id, why });
+  const copyAsked = (copy: CopyRequest, why: "unconfirmed" | "entered" | "changed") => ({ name: copy.renamed.project.name, id: copy.renamed.project.id, why, sentAt: writeSentAt.current });
   /** C: a New Blank whose create reply could not be verified: not taken up, named by the id asked for. */
   /** B32 (Agent 0): a New Blank whose create was not confirmed, named by the name it asked for. */
   const blankUnconfirmedOutcome = (message: string, name: string, reason: string | null) =>
-    unconfirmed(message, blankUnconfirmed(name, { message, failure: reason }));
+    unconfirmed(message, blankUnconfirmed(name, { message, failure: reason, sentAt: writeSentAt.current }));
   const blankReplyUnverified = (asked: { name: string; id: string }, reason: string) =>
-    `The create's reply could not be verified: ${reasonText(reason)}. The store may hold this write, as the new blank project "${asked.name}"${asked.id ? ` (${asked.id})` : ""}; this window did not open it and kept the working model. ${LOOK_FOR_IT}`;
+    `The create's reply could not be verified: ${reasonText(reason)}. The store may hold this write, as the new blank project "${asked.name}"${asked.id ? ` (${asked.id})` : ""}; this window did not open it and kept the working model. ${checkSentence(asked.name, writeSentAt.current)}`;
   /** The wording piece's fourth defect (Agent 0): what failed after an open or an import was done, told as a notice of
    * that project session; the status stays "Opened" or "Imported", and the failure is behind Details. */
   const tellAfterDone = (what: Parameters<typeof afterDone>[0], failure: string | null) => {
@@ -727,6 +727,8 @@ export function useWorkspaceSession() {
   // reads with it (`useLiveState`): a model published since the last render (an apply that also took its
   // change out of the queue, an undo) counts as edited until the render decides, so that no work falls
   // between the two in the same turn.
+  /** When the last project write was sent (a copy's or a new blank's check names it, to the minute). */
+  const writeSentAt = useRef(0);
   const renderedEdited = useRef(modelEdited);
   renderedEdited.current = modelEdited;
   const renderedModel = useRef(model);
@@ -982,7 +984,7 @@ export function useWorkspaceSession() {
     if (landed.notTakenUp && (!entered || landed.notTakenUp.why === "unconfirmed")) {
       const { name, id, why } = landed.notTakenUp;
       // Only a verified copy is said to have been written; one whose reply could not be verified was sent (C).
-      return { proceed: false, outcome: "not-confirmed", written: why === "unconfirmed" ? "copy-unverified" : "copy-verified", copy: { name, id }, detail: why === "unconfirmed"
+      return { proceed: false, outcome: "not-confirmed", written: why === "unconfirmed" ? "copy-unverified" : "copy-verified", copy: { name, id, sentAt: landed.notTakenUp.sentAt }, detail: why === "unconfirmed"
         ? `a copy was sent to be saved as a new local project, "${name}" (${id}), and ${COPY_NOT_TAKEN_UP_WHY[why]}, so this window did not take it up; the store may hold this copy`
         : `the save wrote a copy as a new local project, "${name}" (${id}), and this window did not take it up: ${COPY_NOT_TAKEN_UP_WHY[why]}` };
     }
@@ -3938,6 +3940,8 @@ export function useWorkspaceSession() {
     const dispatch = async (confirmedRevision: string | null): Promise<StoredProjectWrite> => {
       if (solveIsRunning()) return { outcome: "solve-running", error: null };
       try {
+        // The attempt's send time, for a copy's or a new blank's check (Agent 0, decisions 10).
+        writeSentAt.current = Date.now();
         return { outcome: "written", envelope: await write(confirmedRevision) };
       } catch (error) {
         if (error instanceof IngressRequestRetiredError) return { outcome: "solve-running", error };
@@ -4056,11 +4060,11 @@ export function useWorkspaceSession() {
       return done(message, copyNotSwitched(name, why, message, id));
     }
     // The ninth commit (Agent 0): on the raw-body refusal, the native sentence alone; the copy's id behind Details.
-    if (isRawBodyRefusal(failure)) return unconfirmed(failure!, alsoBehind(copyUnconfirmed(name, { message: failure!, failure }), id));
+    if (isRawBodyRefusal(failure)) return unconfirmed(failure!, alsoBehind(copyUnconfirmed(name, { message: failure!, failure, sentAt: writeSentAt.current }), id));
     // The commit 10 repair (both readers): the service's sentence and its code stay with the statement; the copy's check
     // is by its name and save time, since the source and the copy share their name (Agent 0).
-    const message = `A copy was sent to be saved as a new local project, "${name}" (${id}), but its reply could not be verified, so this session did not switch to it. The store may hold this copy; the working model was kept. ${copyCheckSentence(name)}`;
-    return unconfirmed(message, copyUnconfirmed(name, { message, failure }));
+    const message = `A copy was sent to be saved as a new local project, "${name}" (${id}), but its reply could not be verified, so this session did not switch to it. The store may hold this copy; the working model was kept. ${checkSentence(name, writeSentAt.current)}`;
+    return unconfirmed(message, copyUnconfirmed(name, { message, failure, sentAt: writeSentAt.current }));
   }
 
   /** The copy's verified write is adopted (C3): the session becomes the copy, the batches it kept are
@@ -4538,6 +4542,7 @@ export function useWorkspaceSession() {
         try {
           attemptedBlank = blankModel.project;
           blankSentComputed = computedBlankEnvelopeHash;
+          writeSentAt.current = Date.now();
           created = await createLocalProject(blankModel, [], null, null, null, null, blankModelHash, computedBlankEnvelopeHash);
           replied = true;
           break;
@@ -4661,7 +4666,7 @@ export function useWorkspaceSession() {
         // The ninth commit (Agent 0): on the raw-body refusal, the native sentence alone; the blank's id behind Details.
         const raw = isRawBodyRefusal(nativeFailureText(error)) ? plainFailureText(error) : null;
         publish(status, "create_blank_reply_unverified", raw
-          ? unconfirmed(raw, alsoBehind(blankUnconfirmed(asked.name, { message: raw, failure: raw }), ...(asked.id ? [asked.id] : [])))
+          ? unconfirmed(raw, alsoBehind(blankUnconfirmed(asked.name, { message: raw, failure: raw, sentAt: writeSentAt.current }), ...(asked.id ? [asked.id] : [])))
           : blankUnconfirmedOutcome(blankReplyUnverified(asked, nativeFailureText(error)), asked.name, nativeFailureText(error)));
         return;
       }
@@ -4983,7 +4988,8 @@ export function useWorkspaceSession() {
       if (afterOpen) { tellAfterDone(afterOpen, plainFailureText(error)); return; }
       if (!stillCurrent()) return;
       // The commit 10 repair (second reader's should-fix 4): an MBF import's failure is named as the import the person chose.
-      const message = `${imports ? "Import MBF failed" : "Open model document failed"}: ${String(error)}`;
+      // Each names the command the person chose (Agent 0, decisions 10: "Opening the autosave failed: …").
+      const message = `${imports ? "Import MBF failed" : source.operation === "open_autosave" ? "Opening the autosave failed" : "Open model document failed"}: ${String(error)}`;
       // B26 and B28 (Agent 0): what could not be read, or the MBF file that could not be imported.
       publish(status, ending.failed, notDone(message, imports ? importFailed(source.fileName ?? null, String(error), message)
         : failed(String(error), couldNot(source.operation === "open_autosave" ? "the autosave" : "the model document", "read"), message)));

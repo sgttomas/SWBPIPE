@@ -6,7 +6,7 @@
 // form is read whole, so that a doubled or a missing antecedent fails. All data are invented.
 import { describe, expect, it } from "vitest";
 import { guardRefusalOutcome, NO_UNAPPLIED_WORK, type SaveWritten } from "./unsavedChangesGuard";
-import { SAVE_AGAIN, copyCheckSentence, copyUnconfirmed, notAllConfirmed, ownRefusal, projectUnconfirmed, type GuardedCommand } from "../workspace/outcomeWords";
+import { SAVE_AGAIN, checkSentence, copyUnconfirmed, notAllConfirmed, ownRefusal, projectUnconfirmed, type GuardedCommand } from "../workspace/outcomeWords";
 import { projectStatusWords, type ProjectOperation } from "../workspace/projectOutcome";
 
 const KEPT = { edited: true, unapplied: NO_UNAPPLIED_WORK };
@@ -27,7 +27,7 @@ const COMMANDS: readonly (readonly [string, string, GuardedCommand])[] = [
   ["Quit", "Not quit", "quit"],
   ["Close", "Window not closed", "close"]
 ];
-const COPY = { name: "Invented", id: "project:invented:copy-1" };
+const COPY = { name: "Invented", id: "project:invented:copy-1", sentAt: new Date(2026, 11, 2, 12, 40, 11).getTime() };
 /** The operation each guarded command's refusal is published under (workspaceSession.ts, `sayRefusal`). */
 const REFUSAL_OPERATION: Record<GuardedCommand, ProjectOperation | null> = {
   "open-project": "open_kept_edits", "open-document": "open_model_kept_edits", "open-autosave": "open_model_kept_edits",
@@ -55,16 +55,16 @@ describe.each(COMMANDS)("%s's save-first not confirmed, read whole", (_command, 
   });
   it("a copy, as the product produces it: the detail says the store may hold this copy; nothing is added before the ending", () => {
     const outcome = said("copy-unverified", COPY_DETAIL);
-    expect(words(outcome)).toEqual(copyUnconfirmed(COPY.name, { message: outcome.message }, command));
+    expect(words(outcome)).toEqual(copyUnconfirmed(COPY.name, { message: outcome.message, sentAt: COPY.sentAt }, command));
     expect(outcome).toMatchObject({
       kind: "unconfirmed",
-      message: `${refused}: ${COPY_DETAIL}. Nothing was closed or replaced, and ${WHAT} ${copyCheckSentence(COPY.name)}`
+      message: `${refused}: ${COPY_DETAIL}. Nothing was closed or replaced, and ${WHAT} ${checkSentence(COPY.name, COPY.sentAt)}`
     });
   });
   it("a copy without a detail: the antecedent is said once, before the ending", () => {
     expect(said("copy-unverified")).toMatchObject({
       kind: "unconfirmed",
-      message: `${refused}: the save's reply did not confirm everything it was to keep, so ${WHAT} The store may hold this copy. ${copyCheckSentence(COPY.name)}`
+      message: `${refused}: the save's reply did not confirm everything it was to keep, so ${WHAT} The store may hold this copy. ${checkSentence(COPY.name, COPY.sentAt)}`
     });
   });
   it("a copy whose reply verified is not done, with no ending; a reply that did not confirm everything names no write and has none", () => {

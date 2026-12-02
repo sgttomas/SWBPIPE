@@ -138,7 +138,7 @@ export type ProjectBinding = {
  * the store may hold the write, so nothing says it was not saved; it could not be confirmed. */
 export type LandedProjectSave = { projectId: string; base: string | null; model: PreviewModel; verified: boolean; written?: ReadonlySet<string>; withdrawn?: readonly string[]; adopted?: boolean; unverifiable?: boolean;
   /** C (round four): a copy written and not taken up, named by the id it asked for, with what happened. */
-  notTakenUp?: { name: string; id: string; why: "unconfirmed" | "entered" | "changed" } };
+  notTakenUp?: { name: string; id: string; why: "unconfirmed" | "entered" | "changed"; sentAt: number } };
 
 /** The prerequisite save landed but did not leave a confirmed stored copy (its reply did not verify). */
 export const PREREQUISITE_SAVE_UNCONFIRMED_STATE = "The model state was not saved: the save of the local project could not be confirmed, so this window holds no confirmed stored copy to save it in.";

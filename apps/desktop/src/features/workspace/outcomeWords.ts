@@ -176,7 +176,6 @@ export type GuardedCommand = keyof typeof DID_NOT;
 
 const UNCONFIRMED = "SWBPIPE could not confirm the store's answer";
 const CHECK_PROJECT = "To check, open File > Open Local Project… and look at when the project was last saved.";
-const checkFor = (name: string) => `To check, look for "${name}" in File > Open Local Project….`;
 
 /** The ingress's refusal of a raw-body command sent after the page's IPC fell back to postMessage (Tauri 2.11.1's
  * `ipc-protocol.js`): the first send may have committed, and the page can no longer send any raw-body command, so no
@@ -200,11 +199,22 @@ export const WINDOW_CANNOT_WRITE = join(`This window ${CANNOT_WRITE}.`, UNSAVED_
 /** A copy or a New Blank that the window did not take up (Agent 0's ruling (b)): the stay and the middle in one sentence. */
 const STAYED_CANNOT_WRITE = join(`This window stayed on your model and ${CANNOT_WRITE}.`, UNSAVED_LOST);
 const STAYED = "This window stayed on your model.";
-const RELOAD_THEN_OPEN = "Reload the window or restart SWBPIPE, then open the project: File > Open Local Project… shows when it was last saved.";
-const reloadThenLookFor = (name: string) => `Reload the window or restart SWBPIPE, then look for "${name}" in File > Open Local Project….`;
-/** A copy's check (Agent 0): the source and the copy share their name, so the listing's save time tells them apart. */
-export const copyCheckSentence = (name: string) => `To check, look in File > Open Local Project… for a "${name}" last saved at the time of this attempt.`;
-const copyCheck = copyCheckSentence;
+/** The raw-body forms' last sentence, shortened (Agent 0, decisions 10): its second half goes behind Details. */
+const RELOAD_THEN_OPEN = "Reload the window or restart SWBPIPE, then open the project.";
+const RELOAD_THEN_COPY = "Reload the window or restart SWBPIPE, then look for the copy.";
+const RELOAD_THEN_BLANK = "Reload the window or restart SWBPIPE, then look for the new project.";
+const SHOWS_LAST_SAVED = "File > Open Local Project… shows when the project was last saved.";
+/** A time as the project listing writes it (`formatAutosaveTime`, ProjectPage.tsx), to the minute, in the same local
+ * zone: the listing shows each project's store stamp so, and the attempt's send time is shown so here. */
+export function atTheMinute(unixMillis: number): string {
+  const at = new Date(unixMillis);
+  const pad = (value: number) => String(value).padStart(2, "0");
+  return `${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())} ${pad(at.getHours())}:${pad(at.getMinutes())}`;
+}
+/** The check for a copy and for a new blank (Agent 0, decisions 10): the listing's own word and the attempt's time, since
+ * a name alone is inconclusive (a copy shares its source's name; a new blank's default name repeats). `sentAt`: when
+ * the attempt was sent; the store stamps its write moments later, so "about". */
+export const checkSentence = (name: string, sentAt: number) => `To check, look in File > Open Local Project… for a "${name}" saved at about ${atTheMinute(sentAt)}.`;
 /** The recover control as the product renders it: its label, and where it is by the name a person sees or a screen
  * reader announces (`AutosaveSettingsControl.tsx`, in the toolbar's Appearance control, `ShellToolbar.tsx`). The
  * module's control test looks both up in the rendered shell. */
@@ -222,39 +232,45 @@ export const RAW_BODY_AUTOSAVE = join(
  * the service's own sentence where there is one; `code`, the service's code (read from `failure` where it puts it,
  * unless given); `also`, more of the service's words (a Save first's Details). Details holds them all, word for word. */
 export type UnconfirmedWrite = Readonly<{ message: string; failure?: string | null; code?: string | null; also?: readonly string[] }>;
+/** A copy's or a new blank's write: also when it was sent, for its check. */
+export type UnconfirmedNamedWrite = UnconfirmedWrite & Readonly<{ sentAt: number }>;
 const codeOfWrite = (write: UnconfirmedWrite) => (write.code !== undefined && write.code !== null ? write.code : failureCode(write.failure));
-const detailsOf = (write: UnconfirmedWrite, raw: boolean) => [write.message, write.failure, ...(write.also ?? []), raw ? RAW_BODY_AUTOSAVE : null];
+const detailsOf = (write: UnconfirmedWrite, ...after: readonly (string | null)[]) => [write.message, write.failure, ...(write.also ?? []), ...after];
 
 /** B9 and its family (save, Save as New in place, a guarded command's Save first): the project may or may not have
- * been written. On the raw-body refusal, Agent 0's form for a window that can no longer write. */
+ * been written. On the raw-body refusal, Agent 0's shortened form (decisions 10): the lead and the code say why, so the
+ * first sentence loses its "SWBPIPE could not confirm the store's answer, so"; where to look goes behind Details. */
 export function projectUnconfirmed(write: UnconfirmedWrite, didNot: GuardedCommand | null = null): Said {
   const code = codeOfWrite(write);
-  const head = `${UNCONFIRMED}, so the project may or may not have been written.`;
   if (code === RAW_BODY_REQUIRED) {
+    const head = "the project may or may not have been written.";
     const check = join(WINDOW_CANNOT_WRITE, RELOAD_THEN_OPEN);
-    return said(join(head, didNot && DID_NOT[didNot], check), code, detailsOf(write, true), { head, check });
+    return said(join(head, didNot && DID_NOT[didNot], check), code, detailsOf(write, SHOWS_LAST_SAVED, RAW_BODY_AUTOSAVE), { head, check });
   }
-  return said(join(head, didNot && DID_NOT[didNot], CHECK_PROJECT), code, detailsOf(write, false), { head, check: CHECK_PROJECT });
+  const head = `${UNCONFIRMED}, so the project may or may not have been written.`;
+  return said(join(head, didNot && DID_NOT[didNot], CHECK_PROJECT), code, detailsOf(write), { head, check: CHECK_PROJECT });
 }
 
 /** B12 (`didNot` null: "This window stayed on your model.") and B15 (a guarded command's Save first): a copy. */
-export function copyUnconfirmed(name: string, write: UnconfirmedWrite, didNot: GuardedCommand | null = null): Said {
+export function copyUnconfirmed(name: string, write: UnconfirmedNamedWrite, didNot: GuardedCommand | null = null): Said {
   const code = codeOfWrite(write);
-  const head = `${UNCONFIRMED}, so the copy "${name}" may or may not have been saved.`;
   if (code === RAW_BODY_REQUIRED) {
-    const check = join("Reload the window or restart SWBPIPE", copyCheck(name));
-    return said(join(head, didNot ? DID_NOT[didNot] : null, didNot ? WINDOW_CANNOT_WRITE : STAYED_CANNOT_WRITE, check), code, detailsOf(write, true), { head, check: join(WINDOW_CANNOT_WRITE, check) });
+    const head = `the copy "${name}" may or may not have been saved.`;
+    return said(join(head, didNot ? DID_NOT[didNot] : null, didNot ? WINDOW_CANNOT_WRITE : STAYED_CANNOT_WRITE, RELOAD_THEN_COPY), code,
+      [checkSentence(name, write.sentAt), ...detailsOf(write, RAW_BODY_AUTOSAVE)], { head, check: join(WINDOW_CANNOT_WRITE, RELOAD_THEN_COPY) });
   }
-  const check = copyCheck(name);
-  return said(join(head, didNot ? DID_NOT[didNot] : STAYED, check), code, detailsOf(write, false), { head, check });
+  const head = `${UNCONFIRMED}, so the copy "${name}" may or may not have been saved.`;
+  const check = checkSentence(name, write.sentAt);
+  return said(join(head, didNot ? DID_NOT[didNot] : STAYED, check), code, detailsOf(write), { head, check });
 }
 
-/** B32: a New Blank whose create was not confirmed (the raw-body form, Agent 0's, composed by the author). */
-export function blankUnconfirmed(name: string, write: UnconfirmedWrite): Said {
+/** B32: a New Blank whose create was not confirmed (the raw-body form shortened, Agent 0, decisions 10). */
+export function blankUnconfirmed(name: string, write: UnconfirmedNamedWrite): Said {
   const code = codeOfWrite(write);
-  const head = `${UNCONFIRMED}, so the new project "${name}" may or may not have been stored.`;
-  if (code === RAW_BODY_REQUIRED) return said(join(head, STAYED_CANNOT_WRITE, reloadThenLookFor(name)), code, detailsOf(write, false));
-  return said(join(head, STAYED, checkFor(name)), code, detailsOf(write, false));
+  if (code === RAW_BODY_REQUIRED) {
+    return said(join(`the new project "${name}" may or may not have been stored.`, STAYED_CANNOT_WRITE, RELOAD_THEN_BLANK), code, [checkSentence(name, write.sentAt), ...detailsOf(write)]);
+  }
+  return said(join(`${UNCONFIRMED}, so the new project "${name}" may or may not have been stored.`, STAYED, checkSentence(name, write.sentAt)), code, detailsOf(write));
 }
 
 /** Save Model Document, the handoff's package write and the recovery export refused INGRESS-RAW-BODY-REQUIRED (Agent 0's

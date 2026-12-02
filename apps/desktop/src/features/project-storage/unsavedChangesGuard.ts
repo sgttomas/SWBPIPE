@@ -29,7 +29,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { MutableRefObject } from "react";
 import { cancelled, notDone, unconfirmed, type ProjectOutcome } from "../workspace/projectOutcome";
-import { RAW_BODY_REQUIRED, carrying, copyCheckSentence, copyUnconfirmed, fromService, notAllConfirmed, projectUnconfirmed, type GuardedCommand, type Said, type UnconfirmedWrite } from "../workspace/outcomeWords";
+import { RAW_BODY_REQUIRED, carrying, checkSentence, copyUnconfirmed, fromService, notAllConfirmed, projectUnconfirmed, type GuardedCommand, type Said, type UnconfirmedWrite } from "../workspace/outcomeWords";
 
 export type UnsavedChangesChoice = "save" | "discard" | "cancel";
 
@@ -229,7 +229,7 @@ export type UnsavedChangesOutcome = "proceed" | "cancelled" | "not-saved" | "ent
  * whose reply verified and that this window did not take up. */
 export type SaveWritten = "in-place-unverified" | "copy-unverified" | "copy-verified";
 /** `copy`: the copy a Save first wrote or sent and did not take up, by the name and id it asked for (the words name it). */
-export type SaveContinuation = { proceed: true } | { proceed: false; outcome: "not-saved" | "entered-during-save" | "not-confirmed" | "not-kept"; detail?: string; opened?: string; written?: SaveWritten; copy?: Readonly<{ name: string; id: string }> };
+export type SaveContinuation = { proceed: true } | { proceed: false; outcome: "not-saved" | "entered-during-save" | "not-confirmed" | "not-kept"; detail?: string; opened?: string; written?: SaveWritten; copy?: Readonly<{ name: string; id: string; sentAt: number }> };
 
 /** What was at stake when the person decided: the working model (as the session identifies it
  * across a rename), whether it had unsaved edits, the queued changes at stake (by registration: each
@@ -261,7 +261,7 @@ export function workEnteredSince(decided: WorkStake, now: WorkStake): boolean {
 /** The guard's answer, with the stake the command compares at adoption. */
 /** `held`: the tickets of the submissions waiting at the gate when the person chose (D, round four): the refusal of a
  * command stopped for them says what became of these, and of nothing else. */
-export type UnsavedChangesDecision = Readonly<{ outcome: UnsavedChangesOutcome; stake: WorkStake; detail?: string; opened?: string; held?: readonly number[]; written?: SaveWritten; copy?: Readonly<{ name: string; id: string }> }>;
+export type UnsavedChangesDecision = Readonly<{ outcome: UnsavedChangesOutcome; stake: WorkStake; detail?: string; opened?: string; held?: readonly number[]; written?: SaveWritten; copy?: Readonly<{ name: string; id: string; sentAt: number }> }>;
 
 /** `dismissed`: the question closed without the person's choice (the operation ended, or another prompt took the window). */
 export type QuitWhileBusyChoice = "wait" | "quit" | "dismissed";
@@ -367,7 +367,7 @@ export function guardRefusalOutcome(
   outcome: Exclude<UnsavedChangesOutcome, "proceed">,
   refused: string,
   kept: { edited: boolean; unapplied: UnappliedWork },
-  decision: { detail?: string; opened?: string; written?: SaveWritten; copy?: Readonly<{ name: string; id: string }> } = {},
+  decision: { detail?: string; opened?: string; written?: SaveWritten; copy?: Readonly<{ name: string; id: string; sentAt: number }> } = {},
   command: GuardedCommand = "quit",
   saveFirst: { lead: string | null; said: Said; message: string } | null = null
 ): ProjectOutcome {
@@ -389,7 +389,7 @@ export function guardRefusalOutcome(
         const message = unsavedChangesRefusal(outcome, refused, kept, written === "copy-unverified" && copy
           ? `${native}; a copy was sent to be saved as a new local project, "${copy.name}" (${copy.id}), and the store may hold it`
           : native);
-        return unconfirmed(message, written === "copy-unverified" && copy ? copyUnconfirmed(copy.name, save(message), command) : projectUnconfirmed(save(message), command));
+        return unconfirmed(message, written === "copy-unverified" && copy ? copyUnconfirmed(copy.name, { ...save(message), sentAt: copy.sentAt }, command) : projectUnconfirmed(save(message), command));
       }
       if (written === "in-place-unverified") {
         const message = `${words}${detail ? "" : " The store may hold this save."} ${CHECK_LAST_SAVED}`;
@@ -397,8 +397,8 @@ export function guardRefusalOutcome(
       }
       if (written === "copy-unverified") {
         // A copy's check is by its name and save time (Agent 0): the source and the copy share their name.
-        const message = `${words}${detail ? "" : " The store may hold this copy."} ${copy ? copyCheckSentence(copy.name) : LOOK_FOR_IT}`;
-        return unconfirmed(message, copy ? copyUnconfirmed(copy.name, save(message), command) : projectUnconfirmed(save(message), command));
+        const message = `${words}${detail ? "" : " The store may hold this copy."} ${copy ? checkSentence(copy.name, copy.sentAt) : LOOK_FOR_IT}`;
+        return unconfirmed(message, copy ? copyUnconfirmed(copy.name, { ...save(message), sentAt: copy.sentAt }, command) : projectUnconfirmed(save(message), command));
       }
       return unconfirmed(words, notAllConfirmed(command, words));
     }

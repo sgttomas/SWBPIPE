@@ -37,7 +37,7 @@ import type { LocalProjectEnvelope, PreviewModel } from "../../types";
 import { FIXTURE_ID, OTHER, guardHarness } from "../../test-support/guardHarness";
 import { modelledVisibility } from "../../test-support/modelledVisibility";
 import { deferred, storedEnvelope, verifiedSaveReply } from "../../test-support/workLossHost";
-import { BACKUP_LINE, PROGRESS_WORDS, copyUnconfirmed, RAIL_WITHHELD_CAPTION, RAIL_WITHHELD_TITLE, afterDone, blankUnconfirmed, writerUnconfirmed, ownRefusal, plain, projectUnconfirmed, saveFailed, withheldRun } from "./outcomeWords";
+import { BACKUP_LINE, PROGRESS_WORDS, copyUnconfirmed, RAIL_WITHHELD_CAPTION, RAIL_WITHHELD_TITLE, afterDone, blankUnconfirmed, checkSentence, writerUnconfirmed, ownRefusal, plain, projectUnconfirmed, saveFailed, withheldRun } from "./outcomeWords";
 import * as hashService from "../../services/hashService";
 import { describeStoredResultWithheld, storedResultWithheldSizes } from "../../services/previewService";
 
@@ -551,6 +551,20 @@ describe("what fails after an open is done is a notice, and the open stays done"
     await act(async () => { await again; });
   }, 30_000);
 
+  // Agent 0, decisions 10: a failed open names the command the person chose: "Opening the autosave failed: …" for an
+  // autosave, "Import MBF failed: …" for an import (commit 10), behind Details.
+  it.each([
+    ["open_autosave", /^Opening the autosave failed: Error: invented read failure$/],
+    ["import_mbf", /^Import MBF failed: Error: invented read failure$/],
+    ["open_model", /^Open model document failed: Error: invented read failure$/]
+  ] as const)("a failed %s names the command the person chose", async (operation, said) => {
+    await g.render();
+    const source = { action: "Opening an invented document", read: async () => { throw new Error("invented read failure"); }, opened: () => "", operation, fileName: "invented.mbf" };
+    await act(async () => { await h.session.project.handleOpenModelDocument(source as never); });
+    expect(h.session.project.projectStatus.message).toMatch(said);
+    expect(h.session.project.projectStatus.statement!.said.details[0]).toMatch(said);
+  }, 30_000);
+
   // Commit 10 (the second reader's blocking 6, its own sequence: review-astra/probe-after.txt; Agent 0: "A notice that says
   // the project shows as edited ends when it no longer does").
   it("the notice that says the project shows as edited ends once a verified save clears the Edited mark", async () => {
@@ -660,7 +674,7 @@ describe("a save or a create refused INGRESS-RAW-BODY-REQUIRED is unconfirmed, n
     await waitFor(() => expect(status()).toHaveTextContent(/^Creation not confirmed$/));
     const statement = h.session.project.projectStatus.statement!;
     const asked = (projectService.createLocalProject as unknown as { mock: { calls: [PreviewModel][] } }).mock.calls[0][0];
-    expect(statement.said.line).toBe(blankUnconfirmed(asked.project.name, { message: statement.message, failure: statement.message }).line);
+    expect(statement.said.line).toBe(blankUnconfirmed(asked.project.name, { message: statement.message, failure: statement.message, sentAt: 0 }).line);
     expect(screen.getByTestId("project-outcome-band-code").textContent).toBe("INGRESS-RAW-BODY-REQUIRED");
     expect(statement.message).toBe("INVALID_REQUEST: INGRESS-RAW-BODY-REQUIRED: send `create_local_project`'s arguments as raw UTF-8 JSON bytes.");
     expect(statement.said.details).toContain(asked.project.id);
@@ -688,13 +702,17 @@ describe("a save or a create refused INGRESS-RAW-BODY-REQUIRED is unconfirmed, n
       return next();
     });
     g.menu("file.save-local");
+    const before = Date.now();
     fireEvent.click(await screen.findByTestId("replace-project-save-as-new"));
     await waitFor(() => expect(status()).toHaveTextContent(/^Save not confirmed$/));
+    const after = Date.now();
     const statement = h.session.project.projectStatus.statement!;
     const copy = asked as unknown as PreviewModel;
-    expect(statement.said.line).toBe(copyUnconfirmed(copy.project.name, { message: statement.message, failure: statement.message }).line);
+    expect(statement.said.line).toBe(copyUnconfirmed(copy.project.name, { message: statement.message, failure: statement.message, sentAt: 0 }).line);
     expect(statement.message).toMatch(/^(INVALID_REQUEST: )?INGRESS-RAW-BODY-REQUIRED: send `save_local_project`'s arguments as raw UTF-8 JSON bytes\.$/);
     expect(statement.said.details).toContain(copy.project.id);
     for (const text of surfaces()) expect(text).not.toMatch(OURS_UNTRUE);
+    // Agent 0, decisions 10: the copy's check, behind Details, names the attempt's send time as the listing writes it.
+    expect([checkSentence(copy.project.name, before), checkSentence(copy.project.name, after)]).toContain(statement.said.details[0]);
   }, 30_000);
 });
