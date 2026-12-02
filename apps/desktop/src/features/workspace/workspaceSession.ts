@@ -233,7 +233,7 @@ import { CHECK_LAST_SAVED, LOOK_FOR_IT, atStakeSentences, atStakeShort, chosenSa
 import { cancelled, done, notDone, progress, unconfirmed, type NoticeSource, type ProjectOperation, type ProjectOutcome, type StatusOwner, type StatusReport } from "./projectOutcome";
 import { standingNotice } from "./projectStatus";
 import {
-  alsoBehind, asSaid, blankFailed, blankNotOpened, blankUnconfirmed, carrying, codeOf, copyNotSwitched, copyUnconfirmed, couldNot, exportUnconfirmed,
+  afterDone, alsoBehind, asSaid, blankFailed, blankNotOpened, blankUnconfirmed, carrying, codeOf, copyNotSwitched, copyUnconfirmed, couldNot, exportUnconfirmed,
   failed, fromDiagnostics, fromService, handoffAfterKept, handoffNotWritten, importFailed, noticeFromService, notSafelyOnDisk,
   keptStored, ownRefusal, plain, projectNotFound, projectUnconfirmed, saveFailed, withDidNot, withheldRun, type GuardedCommand, type Said
 } from "./outcomeWords";
@@ -677,6 +677,12 @@ export function useWorkspaceSession() {
     unconfirmed(message, blankUnconfirmed(name, codeOf(plain(reason ?? "")).code, message));
   const blankReplyUnverified = (asked: { name: string; id: string }, reason: string) =>
     `The create's reply could not be verified: ${reasonText(reason)}. The store may hold this write, as the new blank project "${asked.name}"${asked.id ? ` (${asked.id})` : ""}; this window did not open it and kept the working model. ${LOOK_FOR_IT}`;
+  /** The wording piece's fourth defect (Agent 0): what failed after an open or an import was done, told as a notice of
+   * that project session; the status stays "Opened" or "Imported", and the failure is behind Details. */
+  const tellAfterDone = (what: Parameters<typeof afterDone>[0], failure: string | null) => {
+    const said = afterDone(what, failure);
+    publishProjectNotice(said.line, said, failure, "after-open");
+  };
   /** C finding 4: a save or create whose model hash came back empty writes nothing, and says so. */
   function hashRefused(refused: string, copy: boolean, owner: StatusOwner, operation: ProjectOperation, again = "Save again.") {
     publish(owner, operation, ownNotDone(`${refused}: the model's hash could not be computed, so nothing was written${copy ? " and nothing in this session changed" : ""}. ${again}`));
@@ -4661,6 +4667,8 @@ export function useWorkspaceSession() {
     let recovery: StoredDocumentExportTarget | null = null;
     // An open that does not adopt says so: a later project operation owns the status line, but a
     // model change, a selection or work entered while the project was read leaves the open's own.
+    /** Set once the open is done (its "Opened" published): what failed after it is a notice, not the open's refusal. */
+    let afterOpen: Parameters<typeof afterDone>[0] | null = null;
     const notAdopted = () => {
       publish(status, "open_superseded", ownNotDone(enteredSince(decision.stake) ? workEnteredRefusal("Not opened", `${what} was being read`)
         : `Not opened: the session changed while ${what} was being read. The working model was kept.`));
@@ -4770,10 +4778,14 @@ export function useWorkspaceSession() {
       // DEL-07-11 REQ-011: an open that withholds its stored run is done and raises a notice.
       const openedMessage = `${opened.summary.message}${withheldRunText}${unadmitted}${modelFileWarningSuffix(modelDocumentSlotValidation(opened.model).warnings)}`;
       publish(status, projectId ? "open_by_id" : "open", done(openedMessage, withheldRunSaid.current ? alsoBehind(withheldRunSaid.current, openedMessage) : null));
+      // The open is done from here: a throw after it is told as a notice, never as "Not opened" (the wording piece's
+      // fourth defect, Agent 0): which hash failed names its sentence.
+      afterOpen = "project-model";
       setActiveSection(restoredHistory ? "results" : null);
       const libraryWarnings = await libraryReferenceWarnings(opened.model);
       if (libraryWarnings && stillCurrent()) addToStatus(status, libraryWarnings);
       const recomputedHash = await computeModelHash(opened.model);
+      afterOpen = "project-stored";
       if (recomputedHash && openedGeneration === projectSessionGenerationRef.current && openedBasisSequence === savedBasisSequence.current) {
         setSavedModelBasis({ generation: openedGeneration, revision: openedRevision, hash: recomputedHash.value, source: "open" });
       }
@@ -4803,6 +4815,7 @@ export function useWorkspaceSession() {
         )
       );
     } catch (error) {
+      if (afterOpen) { tellAfterDone(afterOpen, plainFailureText(error)); return; }
       if (!stillCurrent()) { notAdopted(); return; }
       const failure = plainFailureText(error);
       const message = failure ? `Open failed: ${failure}` : "Open failed.";
@@ -4853,6 +4866,8 @@ export function useWorkspaceSession() {
     const epoch = requestEpochRef.current;
     const stillCurrent = () => request === projectRequest.current && epoch === requestEpochRef.current;
     // A read that is not adopted says so (a later project operation owns the status line).
+    /** Set once the open is done (its "Opened" published): what failed after it is a notice, not the open's refusal. */
+    let afterOpen: Parameters<typeof afterDone>[0] | null = null;
     const notAdopted = () => {
       publish(status, ending.superseded, ownNotDone(enteredSince(decision.stake) ? workEnteredRefusal(refused, "the document was being read")
         : `${refused}: the session changed while the document was being read. The working model was kept.`));
@@ -4924,6 +4939,8 @@ export function useWorkspaceSession() {
       setProjectEnvelopeHash(null);
       setModelDocumentVersion(null);
       publish(status, source.operation, done(`${source.opened(opened)} Not saved as a local project yet.${modelFileWarningSuffix(opened.warnings)}`));
+      // Done from here: a throw after it is told as a notice, never as "Not opened" or "Not imported" (Agent 0).
+      afterOpen = imports ? "import" : source.operation === "open_autosave" ? "autosave" : "document";
       setActiveSection(null);
       const libraryWarnings = await libraryReferenceWarnings(document);
       if (libraryWarnings && stillCurrent()) addToStatus(status, libraryWarnings);
@@ -4932,6 +4949,7 @@ export function useWorkspaceSession() {
         setSavedModelBasis({ generation, revision, hash: hash?.value ?? null, source: "loaded-source" });
       }
     } catch (error) {
+      if (afterOpen) { tellAfterDone(afterOpen, plainFailureText(error)); return; }
       if (!stillCurrent()) return;
       const message = `Open model document failed: ${String(error)}`;
       // B26 and B28 (Agent 0): what could not be read, or the MBF file that could not be imported.

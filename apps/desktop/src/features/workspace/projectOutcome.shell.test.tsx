@@ -37,7 +37,8 @@ import type { LocalProjectEnvelope, PreviewModel } from "../../types";
 import { FIXTURE_ID, OTHER, guardHarness } from "../../test-support/guardHarness";
 import { modelledVisibility } from "../../test-support/modelledVisibility";
 import { deferred, storedEnvelope, verifiedSaveReply } from "../../test-support/workLossHost";
-import { BACKUP_LINE, PROGRESS_WORDS, RAIL_WITHHELD_CAPTION, ownRefusal, plain, projectUnconfirmed, saveFailed, withheldRun } from "./outcomeWords";
+import { BACKUP_LINE, PROGRESS_WORDS, RAIL_WITHHELD_CAPTION, afterDone, ownRefusal, plain, projectUnconfirmed, saveFailed, withheldRun } from "./outcomeWords";
+import * as hashService from "../../services/hashService";
 import { describeStoredResultWithheld, storedResultWithheldSizes } from "../../services/previewService";
 
 const g = guardHarness(invokeMock);
@@ -494,5 +495,64 @@ describe("a command in progress says so, alone (DEL-07-11 REQ-011)", () => {
     await waitFor(() => expectProgressAlone(`Saving ${h.session.model.model!.project.name}…`));
     await act(async () => { held.resolve({ outcome: "cancelled" }); });
     await waitFor(() => expect(expectShown(status())).toHaveTextContent(/^Not saved: cancelled$/));
+  }, 30_000);
+});
+
+// The wording piece's fourth defect (Agent 0): a throw after an open or an import was done turned "Opened" into "Not
+// opened" (or "Imported" into "Not imported"). The open stays done; what failed afterwards is a notice in Agent 0's
+// words, the failure behind Details.
+describe("what fails after an open is done is a notice, and the open stays done", () => {
+  const editedMark = () => screen.queryByTestId("project-edited");
+  /** Every hash of the opened model fails (the open's own, after its done, among them). */
+  function failHashesOf(projectId: string) {
+    const real = hashService.computeModelHash;
+    vi.spyOn(hashService, "computeModelHash").mockImplementation(async (model) => {
+      if (model.project.id === projectId) throw new Error("invented hash failure");
+      return real(model);
+    });
+  }
+  it("Open Local Project, the model's hash: \"Opened\" stands; the notice says why the project shows as edited", async () => {
+    await g.render();
+    vi.spyOn(projectService, "openStoredProject").mockResolvedValue({ envelope: storedEnvelope(OTHER), native: null } as never);
+    failHashesOf(OTHER.project.id);
+    await act(async () => { await h.session.project.handleOpenProject(OTHER.project.id, OTHER.project.name); });
+    await waitFor(() => expect(noticeBand()).not.toBeNull());
+    expect(expectShown(status())).toHaveTextContent(/^Opened$/);
+    expect(band()).toBeNull();
+    expect(noticeMessage()?.textContent).toBe(afterDone("project-model", "invented hash failure").line);
+    expect(noticeDetails()).toHaveTextContent("invented hash failure");
+    expect(expectShown(editedMark())).toHaveTextContent("Edited");
+  }, 30_000);
+
+  it("Open Local Project, the stored project's hash: \"Opened\" stands; the notice names that hash", async () => {
+    await g.render();
+    vi.spyOn(projectService, "openStoredProject").mockResolvedValue({ envelope: storedEnvelope(OTHER), native: null } as never);
+    vi.spyOn(hashService, "computeProjectEnvelopeHash").mockRejectedValueOnce(new Error("invented envelope hash failure"));
+    await act(async () => { await h.session.project.handleOpenProject(OTHER.project.id, OTHER.project.name); });
+    await waitFor(() => expect(noticeBand()).not.toBeNull());
+    expect(expectShown(status())).toHaveTextContent(/^Opened$/);
+    expect(band()).toBeNull();
+    expect(noticeMessage()?.textContent).toBe(afterDone("project-stored", "invented envelope hash failure").line);
+  }, 30_000);
+
+  it.each([
+    ["open_model", "document", /^Opened$/],
+    ["open_autosave", "autosave", /^Opened$/],
+    ["import_mbf", "import", /^Imported$/]
+  ] as const)("a document source (%s), the model's hash: the open stays done; the notice says after what", async (operation, what, word) => {
+    await g.render();
+    const source = {
+      action: "Opening an invented document",
+      read: async () => ({ outcome: "opened", file_name: "invented.json", byte_count: 2, schema_status: "current", document: OTHER, warnings: [] }),
+      opened: () => "Opened invented.json.",
+      operation,
+      fileName: "invented.mbf"
+    };
+    failHashesOf(OTHER.project.id);
+    await act(async () => { await h.session.project.handleOpenModelDocument(source as never); });
+    await waitFor(() => expect(noticeBand()).not.toBeNull());
+    expect(expectShown(status())).toHaveTextContent(word);
+    expect(band()).toBeNull();
+    expect(noticeMessage()?.textContent).toBe(afterDone(what, "invented hash failure").line);
   }, 30_000);
 });

@@ -327,6 +327,19 @@ export const BACKUP_LINE = {
   off: "Saved. Backups are off."
 } as const;
 
+/** What failed after an open or an import was done (the wording piece's fourth defect, Agent 0's words): told as a
+ * notice, the status staying "Opened" or "Imported", the failure behind Details. */
+export const AFTER_DONE = {
+  "project-model": "The model's hash could not be computed after the project was opened. SWBPIPE therefore shows the project as edited, although opening it changed nothing, and does not offer its autosaves. Open the project again to repeat the check.",
+  "project-stored": "The stored project's hash could not be computed after the project was opened.",
+  document: "The model's hash could not be computed after the document was opened.",
+  autosave: "The model's hash could not be computed after the autosave was opened.",
+  import: "The model's hash could not be computed after the file was imported."
+} as const;
+export function afterDone(what: keyof typeof AFTER_DONE, failure: string | null): Said {
+  return said(AFTER_DONE[what], codeOf(failure ? plain(failure) : "").code, [failure]);
+}
+
 /** R1 and R2: the Results item while the stored run is withheld. */
 export const RAIL_WITHHELD_CAPTION = "Run not opened";
 export const RAIL_WITHHELD_TITLE = "Results · Stored run not opened";

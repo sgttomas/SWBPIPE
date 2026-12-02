@@ -196,12 +196,14 @@ export function projectStatusTitle(command: StatusCommand | null): string | null
  *   stand or its save no longer stands; its sentence names its project.
  * - `superseded-export`: an MBF export that finished after a newer command took the status; its
  *   sentence names its project.
+ * - `after-open`: what failed after an open or an import was done (a hash); true for the project session it was said
+ *   in, as the retention's is.
  * A notice about a write (`durability`, `not-taken-up`, `late-backup`, `superseded-export`) stays
  * true whatever project session follows, and is not ended by the session's change (Agent 0, round
  * three, reader E 4); one about a fact of its session (`withheld-run`, `retention`) ends with it.
  * Every notice ends by its Close, or when a later notice takes the slot.
  */
-export type NoticeSource = "withheld-run" | "durability" | "not-taken-up" | "retention" | "late-backup" | "superseded-export";
+export type NoticeSource = "withheld-run" | "durability" | "not-taken-up" | "retention" | "late-backup" | "superseded-export" | "after-open";
 
 /** The notices that tell of a write (Agent 0, round three's E4 and repair 5): not ended by a project session's change, and
  * not replaced by a later notice while unclosed (a later one joins beneath them). */
@@ -211,7 +213,7 @@ export function noticeTellsOfAWrite(source: NoticeSource): boolean {
 
 /** Which notices end with the project session they were said in: those about a fact of that session, not about a write. */
 export function noticeEndsWithSession(source: NoticeSource): boolean {
-  return source === "withheld-run" || source === "retention";
+  return source === "withheld-run" || source === "retention" || source === "after-open";
 }
 
 /** Which notices end when the next project command starts: those that are a command's own outcome. */

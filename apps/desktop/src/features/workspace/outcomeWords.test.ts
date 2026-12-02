@@ -6,8 +6,8 @@ import { readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
-  BACKUP_LINE, DID_NOT, HANDOFF_NOT_WRITTEN, PROGRESS_WORDS, RAIL_WITHHELD_CAPTION, RAIL_WITHHELD_TITLE, STILL_OPEN_WAITING,
-  alsoBehind, asSaid, backupNotice, blankFailed, blankNotOpened, blankUnconfirmed, carrying, codeOf, copyNotSwitched, copyUnconfirmed,
+  AFTER_DONE, BACKUP_LINE, DID_NOT, HANDOFF_NOT_WRITTEN, PROGRESS_WORDS, RAIL_WITHHELD_CAPTION, RAIL_WITHHELD_TITLE, STILL_OPEN_WAITING,
+  afterDone, alsoBehind, asSaid, backupNotice, blankFailed, blankNotOpened, blankUnconfirmed, carrying, codeOf, copyNotSwitched, copyUnconfirmed,
   couldNot, exportUnconfirmed, failed, fitted, fromDiagnostics, fromService, handoffAfterKept, handoffNotWritten, importFailed, join,
   keptStored, notAllConfirmed, noticeFromService, notSafelyOnDisk, ownRefusal, plain, projectNotFound, projectUnconfirmed,
   saveFailed, sentence, withDidNot, withheldRun
@@ -181,6 +181,16 @@ describe("Agent 0's sentences, by kind and code", () => {
     expect(backupNotice("not-verified", "Loop", null, [SERVICE]).line).toBe("The backup of \"Loop\" was written but could not be verified. The project itself was saved.");
     expect(backupNotice("already-there", "Loop", null, [SERVICE]).line).toBe("A backup of \"Loop\" already existed and could not be verified. The project itself was saved.");
     expect(backupNotice("unknown", "Loop", null, [SERVICE]).line).toBe("Whether the backup of \"Loop\" was written is not known. The project itself was saved.");
+  });
+  it("what failed after an open or an import was done (the wording piece's fourth defect)", () => {
+    expect(AFTER_DONE).toEqual({
+      "project-model": "The model's hash could not be computed after the project was opened. SWBPIPE therefore shows the project as edited, although opening it changed nothing, and does not offer its autosaves. Open the project again to repeat the check.",
+      "project-stored": "The stored project's hash could not be computed after the project was opened.",
+      document: "The model's hash could not be computed after the document was opened.",
+      autosave: "The model's hash could not be computed after the autosave was opened.",
+      import: "The model's hash could not be computed after the file was imported."
+    });
+    expect(afterDone("document", "Error: invented")).toMatchObject({ code: null, details: ["invented"] });
   });
   it("K1 to K7, R1 and R2, the S words", () => {
     expect(BACKUP_LINE).toEqual({
