@@ -52,6 +52,31 @@ describe("every control a sentence names is there, as it is named (Agent 0, comm
     expect(SOURCE).toContain("RECOVER_CONTROL.label");
   }, 30_000);
 
+  it("the user guide's backup paragraph names the backup control, its place and File menu items exactly as they are (13d)", async () => {
+    const guide = readFileSync(resolve(__dirname, "../../../../../docs/user_guide/index.md"), "utf8");
+    const paragraph = guide.split(/\n\s*\n/).find((part) => part.startsWith("SWBPIPE can also keep backups"))?.replace(/\s*\n\s*/g, " ");
+    expect(paragraph).toBeDefined();
+    await g.render();
+    const labels = renderedFileMenu();
+    const paths = [...paragraph!.matchAll(/File > (.+?)(?= and | do |[;,.](?:\s|$))/g)].map((match) => match[1]);
+    expect(paths).toEqual(["Save as New Local Project", "New Blank Project"]);
+    for (const label of paths) {
+      expect(labels).toContain(label);
+      expect(NATIVE_MENU).toContain(`"${label}"`);
+    }
+    // "Save Local Project" as the command the paragraph names, and the control's legend, in Appearance on the toolbar.
+    expect(labels).toContain("Save Local Project");
+    const place = screen.getByTestId("toolbar-appearance");
+    expect(place.querySelector("summary")!.getAttribute("aria-label")).toBe("Appearance");
+    expect(place.closest("header")).not.toBeNull();
+    const legend = within(place as HTMLElement).getByText("Backups after Save Local Project");
+    expect(legend.tagName).toBe("LEGEND");
+    expect(paragraph).toContain("turn on Backups after Save Local Project, in Appearance on the toolbar");
+    // The temporary copy's name as backup.rs writes it (TEMP_PREFIX, then letters and digits, then ".tmp").
+    expect(readFileSync(resolve(__dirname, "../../../src-tauri/src/backup.rs"), "utf8")).toContain('TEMP_PREFIX: &str = ".swbpipe-backup-";');
+    expect(paragraph).toContain(".swbpipe-backup-<letters and digits>.tmp");
+  }, 30_000);
+
   it("\"Run\", the verb the sentences use for solving, is the toolbar's button", async () => {
     await g.render();
     expect(SOURCE).toMatch(/Run the model/);

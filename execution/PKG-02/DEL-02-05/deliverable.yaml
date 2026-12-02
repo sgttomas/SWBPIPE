@@ -112,6 +112,10 @@ code_paths:
 - apps/desktop/src-tauri/src/autosave_commands.rs
 - apps/desktop/src-tauri/src/backup.rs
 - apps/desktop/src/features/autosave/**
+# The user guide's backup paragraph (REQ-035's temporary copy and the refusal on a drive that cannot clone), whose
+# control, place and menu labels DEL-07-11's controls test looks up.
+- docs/user_guide/index.md
+- apps/desktop/src/features/workspace/outcomeWords.controls.test.tsx
 - tests/test_persistence_schema.py
 - tests/test_project_persistence_service.py
 - core/model_operations/operation_applier/tests/retired_model_version.rs

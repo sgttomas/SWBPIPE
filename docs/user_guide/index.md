@@ -302,6 +302,21 @@ Back up the store folder like any other private data. A copy of it is a backup,
 not a way to move a project to another machine (`docs/RELEASE_LIMITATIONS_v1.0.md`
 LIM-045). Nothing in it is sent anywhere: the product is local-only.
 
+SWBPIPE can also keep backups: turn on Backups after Save Local Project, in
+Appearance on the toolbar, and choose a folder. After each Save Local Project,
+SWBPIPE copies the project's saved model to that folder, unless the project's
+newest backup already holds the same model. File > Save as New Local Project and
+File > New Blank Project do not write a backup; the next Save Local Project
+does. A backup holds the model only, not queued batches, proposals, review
+context or solve results. Each backup SWBPIPE writes also leaves, in the backup
+folder, the temporary copy it was made from, named
+.swbpipe-backup-<letters and digits>.tmp; a backup that is refused or fails
+partway can leave one too. SWBPIPE's backups delete nothing: remove old backups,
+and these copies, yourself when you no longer need them. A backup is made by
+cloning that temporary copy, which not every drive can do; on a folder whose
+drive cannot, backups are refused when you turn them on and again at each Save
+Local Project.
+
 For project storage:
 
 - keep the SCA-003 local SQLite-backed project store/index in a
