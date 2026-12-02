@@ -122,7 +122,10 @@ const CASES: ReadonlyArray<{ name: string; slots: Slots; width: number; height: 
   { name: "a one-line statement alone, at 1280", slots: { statement: 37, notice: null }, width: 1280, height: 790 },
   { name: "the statement and the notice together at the narrow width (1024), with Details", slots: { statement: 82, notice: 61, details: true }, width: 1024, height: 768 },
   { name: "the statement and the notice together at 1280, six lines", slots: { statement: 92, notice: 60 }, width: 1280, height: 790 },
-  { name: "the statement and the notice together at 1024 in a short window", slots: { statement: 82, notice: 61 }, width: 1024, height: 600 }
+  { name: "the statement and the notice together at 1024 in a short window", slots: { statement: 82, notice: 61 }, width: 1024, height: 600 },
+  // The tallest band: both slots with Details opened at the narrow width, in a window at the desktop's minimum height
+  // (tauri.conf.json: 800). Only here does the Solve progress card's tallest reach up to the band.
+  { name: "both slots with Details opened, at the narrow width and the minimum height", slots: { statement: 180, notice: 90, details: true }, width: 1024, height: 800 }
 ];
 
 describe("no overlay covers a control of the band (DEL-07-11 REQ-011, Agent 0)", () => {
