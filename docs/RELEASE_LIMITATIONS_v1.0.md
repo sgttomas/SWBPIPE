@@ -861,3 +861,11 @@ A new refusal is listed in the same PR that makes it standing. A previously unli
 - **Why:** A moved ground belongs to one support on its degree of freedom, and the joint law of the supports that share one is stated for a common ground.
 - **Instead:** For gaps, enter each gap's ground movement g in its clearance instead, c + g for a gap that closes on positive displacement and c − g for one that closes on negative, each while it is zero or more (a clearance of zero is a stop at the ground), in a document whose cases all take that movement; for a one-way, lift-off or friction support that shares the degree of freedom no equivalent entry has been shown in v1.0.
 - **Status:** declared acceptable by Agent 0 (PR #646). Recorded by PR #646; the refusal was standing before it.
+
+### LIM-055 — A window that loses a reply from the app must be reloaded
+
+- **Affects:** DEL-07-07; exit criterion 10, whose one-interval bound still holds for the work entered before the fault, since edits are refused after it, while a change made in the window after the fault without the app (Edit > Undo Model Edit, Edit > Redo Model Edit, File > Open Model Document…) is in no autosave; DEL-02-05/REQ-032.
+- **What a user meets:** If the window fails to read one reply from the app, it can no longer save or export the model or apply a change to it. SWBPIPE says so when a command next meets it (`INGRESS-RAW-BODY-REQUIRED`) and tells the person to reload the window or restart SWBPIPE. What was not yet saved in that window is lost at the reload, except what an autosave written before the fault holds.
+- **Why:** Sending these commands another way, so that one lost reply does not shut the window, was not taken for v1.0 (DEL-07-07).
+- **Instead:** Reload the window or restart SWBPIPE and open the project: an autosave written at or after its last save that holds a different model is offered, and Recover autosave…, in Appearance on the toolbar, offers every autosave kept, newest first.
+- **Status:** declared acceptable by Agent 0 (PR #<n>). Recorded by PR #<n>; the behaviour was standing before it (Tauri 2.11.1's IPC script with the raw-body ingress of 5cfa978b69), and that PR makes the window say it.
