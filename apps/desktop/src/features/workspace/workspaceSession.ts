@@ -7116,6 +7116,9 @@ export function useWorkspaceSession() {
 
   async function saveLocalProjectFirst(progressSaid = false): Promise<LandedProjectSave | null> {
     projectSaveLanded.current = null;
+    // Cleared here as well as at the save's start: a save that returns before it starts (no model, the session busy)
+    // never leaves an earlier save's outcome to be read as this one's.
+    projectSaveSaid.current = null;
     await saveProject(null, null, progressSaid);
     return projectSaveLanded.current;
   }
