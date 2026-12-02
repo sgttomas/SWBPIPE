@@ -26,7 +26,11 @@
 // adds a write's late settle (Issue 519: its outcome arriving after a selection moved the session on), published while
 // its command owns the status whatever notices or own refusals came while it ran (rules 1 and 2). Reader E 4 adds an
 // adopting command opening a new project session (its ownership carried): a notice about a write is still shown, one about
-// a fact of the earlier session is not (Agent 0: "a notice about a WRITE is not filtered by generation"). A seeded
+// a fact of the earlier session is not (Agent 0: "a notice about a WRITE is not filtered by generation"). Repair 5 adds
+// two backups told in one step (before a render), and a Close of only the parts shown; the model's notice is a region, by
+// Agent 0's rule: "A notice that tells of a write (the four you do not filter by session) is not replaced by a later
+// notice while it has not been closed. The later notice joins it beneath, in order of arrival, whatever its kind. Close
+// closes them together." (a Close closes the parts shown when it was pressed). A seeded
 // generator (mulberry32, no dependency) makes SEQUENCES sequences of up to LENGTH events from SEED; a failure prints its
 // sequence in full.
 //
@@ -34,7 +38,7 @@
 // whether acquiring an operation clears nothing, whether a backup outcome reaches it at all). Those are held by session
 // tests (`projectOwnership.shell.test.tsx`, `App.mbfExportDialog.test.tsx`), which name the readers' sequences there.
 import { describe, expect, it } from "vitest";
-import { INITIAL_PROJECT_STATUS, backupTold, begun, noticeClosed, noticeSaid, publishedBy, settledLate, standingNotice, statementClosed, statementHeld, type ProjectStatus } from "./projectStatus";
+import { INITIAL_PROJECT_STATUS, backupTold, begun, noticeClosed, noticeParts, noticeSaid, publishedBy, settledLate, standingNotice, statementClosed, statementHeld, type ProjectStatus } from "./projectStatus";
 import { cancelled, done, notDone, progress, unconfirmed, type NoticeSource, type ProjectOperation, type ProjectOutcome } from "./projectOutcome";
 
 export const SEED = 0x685;
@@ -64,7 +68,8 @@ export type Event =
   | { e: "advance" }
   | { e: "publish"; by: number; kind: Kind; elsewhere?: boolean; write?: boolean }
   | { e: "close-statement" }
-  | { e: "close-notice" }
+  | { e: "close-notice"; shown?: number }
+  | { e: "backups"; writes: [number, number] }
   | { e: "notice"; source: NoticeSource }
   | { e: "prompt-cancel" }
   | { e: "prompt-confirm" }
@@ -76,7 +81,8 @@ type Expected = {
   commands: Array<{ listing: boolean }>;
   status: { operation: ProjectOperation; kind: string; message: string; write: number | null } | null;
   statement: { message: string; by: number; held: boolean } | null;
-  notice: { message: string; source: NoticeSource; session: number } | null;
+  /** The notice region's parts, in order of arrival (Agent 0's rule, repair 5). */
+  notices: Array<{ message: string; source: NoticeSource; session: number }>;
   prompt: number | null;
   writes: number;
   /** Each write's backup line displaced before it returned: by a later write, or by a settings change. */
@@ -106,12 +112,16 @@ export function check(events: readonly Event[], module: {
   standingNotice?: typeof standingNotice;
 } = { begun, publishedBy, statementClosed, noticeClosed, noticeSaid, backupTold, statementHeld, settledLate, standingNotice }): string | null {
   let status: ProjectStatus = INITIAL_PROJECT_STATUS;
-  const expected: Expected = { commands: [], status: null, statement: null, notice: null, prompt: null, writes: 0, displaced: new Set() };
+  const expected: Expected = { commands: [], status: null, statement: null, notices: [], prompt: null, writes: 0, displaced: new Set() };
   let seq = 0;
   // The project session (the session's generation); an adopting command opens the next, carrying its ownership.
   let session = 0;
   // The notices about a write, by Agent 0's ruling (reader E 4); the others are of a fact of their session.
   const aboutAWrite = (source: NoticeSource) => source === "durability" || source === "not-taken-up" || source === "late-backup" || source === "superseded-export";
+  // Agent 0's rule: a later notice joins beneath an unclosed notice of a write; otherwise it replaces the region.
+  const say = (part: { message: string; source: NoticeSource; session: number }) => {
+    expected.notices = expected.notices.some((held) => aboutAWrite(held.source)) ? [...expected.notices, part] : [part];
+  };
   // The status module's request of each command (1-based, as the session's), by its place in `expected.commands`.
   const requestOf = (index: number) => index + 1;
   const latest = () => expected.commands.length - 1;
@@ -132,12 +142,24 @@ export function check(events: readonly Event[], module: {
       if (!(listing && kind === "done")) expected.status = { operation, kind: outcome.kind, message, write: writeNumber };
       // Rule 2: a statement is set by an outcome that requires one, and by nothing else.
       if (kind === "not-done" || kind === "unconfirmed") expected.statement = { message, by: index, held: false };
-      if (kind === "done-notice") expected.notice = { message, source: operation === "save_model_document" ? "durability" : "withheld-run", session };
+      if (kind === "done-notice") say({ message, source: operation === "save_model_document" ? "durability" : "withheld-run", session });
     } else if (elsewhere && kind !== "progress" && kind !== "cancelled") {
       // Rule 3: an older command's sentence becomes a notice where it has a place elsewhere, and changes nothing else.
-      expected.notice = { message, source: "superseded-export", session };
+      say({ message, source: "superseded-export", session });
     }
   };
+
+  function tellBackup(write: number) {
+    if (write < 1 || write > expected.writes) return;
+    seq += 1;
+    const line = `backup of write ${write} not written (#${seq})`;
+    const lineStood = !expected.displaced.has(write);
+    status = module.backupTold(status, line, write, seq, session, lineStood);
+    // Rule 5: told, by its own write: by the toolbar's line where that line stood and that write's save stands, else
+    // as a notice (Agent 0, round three: "whenever its line did not stand"), which joins any unclosed notice of a write.
+    const stands = lineStood && expected.status?.kind === "done" && expected.status.write === write;
+    if (!stands) say({ message: line, source: "late-backup", session });
+  }
 
   for (let at = 0; at < events.length; at += 1) {
     const event = events[at];
@@ -151,7 +173,8 @@ export function check(events: readonly Event[], module: {
         // Rule 4 (Agent 0, round three): a refusal the open prompt holds is kept apart from a begin inside it; any other
         // statement ends at the begin (rule 2).
         if (!(event.inside && expected.statement?.held)) expected.statement = null;
-        if (expected.notice && endsAtNextCommand(expected.notice.source)) expected.notice = null;
+        // A begin ends, part by part, the notices that end at the next command; the others stay, in order.
+        expected.notices = expected.notices.filter((part) => !endsAtNextCommand(part.source));
         // The prompt stays open across a begin inside it, and its closing speaks through that newer command.
         expected.prompt = event.inside || event.prompt ? latest() : null;
         break;
@@ -204,15 +227,20 @@ export function check(events: readonly Event[], module: {
         if (status.statement) status = module.statementClosed(status, status.statement.seq);
         expected.statement = null;
         break;
-      case "close-notice":
-        if (status.notice) status = module.noticeClosed(status, status.notice.seq);
-        expected.notice = null;
+      case "close-notice": {
+        // Close, pressed on the region as shown: the first `shown` parts (all, when not given). The part's number is read
+        // from the module only to press it; what remains is the model's.
+        const parts = noticeParts(status.notice);
+        const count = Math.min(event.shown ?? parts.length, parts.length);
+        if (count > 0) status = module.noticeClosed(status, parts[count - 1].seq);
+        expected.notices = expected.notices.slice(Math.min(event.shown ?? expected.notices.length, expected.notices.length));
         break;
+      }
       case "notice": {
         seq += 1;
         const message = `notice ${event.source} (#${seq})`;
         status = module.noticeSaid(status, message, null, event.source, seq, session);
-        expected.notice = { message, source: event.source, session };
+        say({ message, source: event.source, session });
         break;
       }
       case "prompt-cancel":
@@ -231,19 +259,15 @@ export function check(events: readonly Event[], module: {
         // A begun write that ended with nothing written is said as its cancel, by its own command.
         if (expected.commands.length > 0) publishAs(latest(), "cancelled", false, false);
         break;
-      case "backup": {
-        if (event.write < 1 || event.write > expected.writes) break;
-        seq += 1;
-        const line = `backup of write ${event.write} not written (#${seq})`;
-        if (!event.told) break;
-        const lineStood = !expected.displaced.has(event.write);
-        status = module.backupTold(status, line, event.write, seq, session, lineStood);
-        // Rule 5: told, by its own write: by the toolbar's line where that line stood and that write's save stands, else
-        // as a notice (Agent 0, round three: "whenever its line did not stand").
-        const stands = lineStood && expected.status?.kind === "done" && expected.status.write === event.write;
-        if (!stands) expected.notice = { message: line, source: "late-backup", session };
+      case "backup":
+        if (event.told) tellBackup(event.write);
+        else if (event.write >= 1 && event.write <= expected.writes) seq += 1;
         break;
-      }
+      case "backups":
+        // Two backups told in one step, before any render (repair 5: both tells waited on one operation's release). The
+        // rules are checked only after both.
+        for (const write of event.writes) tellBackup(write);
+        break;
     }
     // Rules 1 and 3: the status is the latest command's, and nothing else's.
     const shown = status.command ? { operation: status.command.operation, kind: status.command.outcome.kind, message: status.command.outcome.message } : null;
@@ -252,14 +276,14 @@ export function check(events: readonly Event[], module: {
     // Rules 2 and 3: the statement.
     if ((status.statement?.message ?? null) !== (expected.statement?.message ?? null)) return `rule 2 or 3 broken at event ${at}: the statement is ${JSON.stringify(status.statement?.message ?? null)}, the rules say ${JSON.stringify(expected.statement?.message ?? null)}`;
     // Rules 3 and 5: the notice.
-    const notice = status.notice ? { message: status.notice.message, source: status.notice.source } : null;
-    const wantedNotice = expected.notice ? { message: expected.notice.message, source: expected.notice.source } : null;
-    if (JSON.stringify(notice) !== JSON.stringify(wantedNotice)) return `rule 3 or 5 broken at event ${at}: the notice is ${JSON.stringify(notice)}, the rules say ${JSON.stringify(expected.notice)}`;
+    const notice = noticeParts(status.notice).map((part) => ({ message: part.message, source: part.source }));
+    const wantedNotice = expected.notices.map((part) => ({ message: part.message, source: part.source }));
+    if (JSON.stringify(notice) !== JSON.stringify(wantedNotice)) return `rule 3 or 5 broken at event ${at}: the notice region is ${JSON.stringify(notice)}, the rules say ${JSON.stringify(wantedNotice)}`;
     // Rule 5 and reader E 4: what the band shows in this session. A notice about a write whatever session followed it;
     // one about a fact of its session only in that session (the withheld run taken as still withheld here).
     if (module.standingNotice) {
-      const shownNotice = module.standingNotice(status, session, true)?.message ?? null;
-      const wantedShown = expected.notice && (aboutAWrite(expected.notice.source) || expected.notice.session === session) ? expected.notice.message : null;
+      const shownNotice = JSON.stringify(noticeParts(module.standingNotice(status, session, true)).map((part) => part.message));
+      const wantedShown = JSON.stringify(expected.notices.filter((part) => aboutAWrite(part.source) || part.session === session).map((part) => part.message));
       if (shownNotice !== wantedShown) return `rule 5 (a write's notice) broken at event ${at}: the band shows ${JSON.stringify(shownNotice)}, the rules say ${JSON.stringify(wantedShown)}`;
     }
   }
@@ -281,13 +305,14 @@ export function sequence(random: ReturnType<typeof generator>): Event[] {
     else if (roll < 0.33) events.push({ e: "settings" });
     else if (roll < 0.36) events.push({ e: "settle", by: random.next() < 0.75 ? 0 : 1 + random.int(2) });
     else if (roll < 0.39) events.push({ e: "advance" });
+    else if (roll < 0.42) events.push({ e: "backups", writes: [1 + random.int(Math.max(1, writes)), 1 + random.int(Math.max(1, writes))] });
     else if (roll < 0.55) {
       const kind = random.pick(kinds);
       const write = kind === "done" && random.next() < 0.6;
       if (write) writes += 1;
       events.push({ e: "publish", by: random.next() < 0.7 ? 0 : 1 + random.int(3), kind, elsewhere: random.next() < 0.4, write });
     } else if (roll < 0.63) events.push({ e: "close-statement" });
-    else if (roll < 0.69) events.push({ e: "close-notice" });
+    else if (roll < 0.69) events.push(random.next() < 0.7 ? { e: "close-notice" } : { e: "close-notice", shown: 1 + random.int(2) });
     else if (roll < 0.75) events.push({ e: "notice", source: random.pick(sources) });
     else if (roll < 0.81) events.push({ e: "prompt-cancel" });
     else if (roll < 0.86) events.push({ e: "prompt-confirm" });
@@ -392,6 +417,33 @@ export const NAMED: Record<string, Event[]> = {
   // And its converse: the reference inspection's retention ends with its session.
   "round 3, E4: a notice of a fact of the earlier session is not shown in the next": [
     { e: "begin" }, { e: "notice", source: "retention" }, { e: "begin", prompt: true }, { e: "prompt-confirm" }, { e: "advance" }
+  ],
+  // Repair 5 (the Astra reader): A saved, B opened and saved, B reopened while both backups are pending; both refused,
+  // told in one step when the open releases, in either order. Both stay, the later beneath the earlier.
+  "repair 5: two backups refused in one step both stay (A first)": [
+    { e: "begin" }, { e: "publish", by: 0, kind: "done", write: true }, { e: "begin" }, { e: "publish", by: 0, kind: "done" },
+    { e: "advance" }, { e: "begin" }, { e: "publish", by: 0, kind: "done", write: true }, { e: "begin" },
+    { e: "publish", by: 0, kind: "progress" }, { e: "backups", writes: [1, 2] }, { e: "publish", by: 0, kind: "done" }, { e: "advance" }
+  ],
+  "repair 5: two backups refused in one step both stay (B first)": [
+    { e: "begin" }, { e: "publish", by: 0, kind: "done", write: true }, { e: "begin" }, { e: "publish", by: 0, kind: "done" },
+    { e: "advance" }, { e: "begin" }, { e: "publish", by: 0, kind: "done", write: true }, { e: "begin" },
+    { e: "publish", by: 0, kind: "progress" }, { e: "backups", writes: [2, 1] }, { e: "publish", by: 0, kind: "done" }, { e: "advance" }
+  ],
+  // A single notice behaves as before: one that does not tell of a write is replaced by the next.
+  "repair 5: a single notice that is not of a write is replaced as before": [
+    { e: "begin" }, { e: "notice", source: "withheld-run" }, { e: "notice", source: "retention" }, { e: "close-notice" }
+  ],
+  // A joined region whose parts differ: a later save's durability notice beneath a backup's refusal; the next begin removes
+  // the durability part and keeps the backup's.
+  "repair 5: a begin removes the part that ends at the next command and keeps the other": [
+    { e: "begin" }, { e: "publish", by: 0, kind: "done", write: true }, { e: "begin" }, { e: "publish", by: 0, kind: "not-done" },
+    { e: "backup", write: 1, told: true }, { e: "publish", by: 0, kind: "done-notice" }, { e: "begin" }
+  ],
+  // A part joined after the region was shown survives a Close pressed on what was shown; the next Close closes it.
+  "repair 5: a part joined after a render survives a Close of what was shown": [
+    { e: "begin" }, { e: "publish", by: 0, kind: "done", write: true }, { e: "begin" }, { e: "backup", write: 1, told: true },
+    { e: "notice", source: "retention" }, { e: "close-notice", shown: 1 }, { e: "close-notice" }
   ]
 };
 

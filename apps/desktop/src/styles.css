@@ -4295,6 +4295,8 @@ body { min-width: 760px; min-height: 540px; }
 }
 .app-shell .shell-outcome-band[data-alert="true"] { background: var(--ui-error-surface); border-bottom-color: var(--ui-error-border); }
 .app-shell .shell-outcome-band-text { flex: 1 1 32ch; min-width: 0; margin: 0; overflow-wrap: anywhere; white-space: normal; }
+/* DEL-07-11 REQ-011 (repair 5): a notice joined beneath a notice of a write, in the same region, on its own line. */
+.app-shell .shell-outcome-band-part { display: block; }
 .app-shell .shell-outcome-band-lead { margin-inline-end: var(--space-2); color: var(--ui-error-text); font-weight: var(--type-weight-semibold); }
 .app-shell .shell-outcome-band-details { flex: 0 1 auto; min-width: 0; max-width: 100%; }
 .app-shell .shell-outcome-band-details > summary { cursor: pointer; }

@@ -2,7 +2,7 @@
 // start and each Close make of the status as it stood. Pure: the session's state (`projectSessionState.ts`) holds it,
 // and a test can build it without that state.
 import {
-  PROJECT_OPERATION_COMMAND, doneNoticeSource, noticeEndsAtNextCommand, noticeEndsWithSession, statementOf,
+  PROJECT_OPERATION_COMMAND, doneNoticeSource, noticeEndsAtNextCommand, noticeEndsWithSession, noticeTellsOfAWrite, statementOf,
   type NoticeSource, type ProjectNotice, type ProjectOperation, type ProjectOutcome, type ProjectOutcomeKind, type ProjectStatement, type StatusCommand
 } from "./projectOutcome";
 
@@ -23,7 +23,8 @@ export type ProjectStatus = {
   backupOf: number | null;
   /** The full statement of an outcome not done or not confirmed; null once closed or when the next command starts. */
   statement: ProjectStatement | null;
-  /** At most one notice; null once closed. Whether it is still true is the session's to read (its `projectNotice`). */
+  /** One notice region (`noticeJoined`): a notice, and the later ones joined beneath an unclosed notice of a write; null
+   * once closed. Whether each part is still true is the session's to read (`standingNotice`). */
   notice: ProjectNotice | null;
   /** The request of the latest command that began (0 before any): the only command whose publications set the status. */
   owner: number;
@@ -44,7 +45,7 @@ export function published(prev: ProjectStatus, operation: ProjectOperation, outc
   const fields = { message: outcome.message, kind: outcome.kind, details, operation, seq };
   const statement = statementOf(operation, outcome, details, seq) ?? prev.statement;
   const notice = outcome.kind === "done" && outcome.notice
-    ? { message: outcome.message, details, source: doneNoticeSource(operation), generation, seq }
+    ? noticeJoined(prev.notice, { message: outcome.message, details, source: doneNoticeSource(operation), generation, seq })
     : prev.notice;
   // A listing that succeeds shows as the list: the status says what it said (Agent 0).
   if (outcome.kind === "notice" || (outcome.kind === "done" && PROJECT_OPERATION_COMMAND[operation] === "list")) return { ...prev, ...fields, statement, notice };
@@ -54,7 +55,7 @@ export function published(prev: ProjectStatus, operation: ProjectOperation, outc
 /** A notice said (not a command's outcome): the notice slot, beside any statement, which it never removes. The project
  * line says it too, unless `strip` is false (the withheld run said again, which the line said at the open). */
 export function noticeSaid(prev: ProjectStatus, message: string, details: string | null, source: NoticeSource, seq: number, generation: number, strip = true): ProjectStatus {
-  const notice = { message, details, source, generation, seq };
+  const notice = noticeJoined(prev.notice, { message, details, source, generation, seq });
   return strip ? { ...prev, message, details, kind: "notice", seq, notice } : { ...prev, notice };
 }
 
@@ -67,7 +68,7 @@ export function noticeSaid(prev: ProjectStatus, message: string, details: string
  * refusal that prompt holds is kept apart from it and stays, to be shown when the prompt closes, however it closes
  * (Agent 0); any other statement, the attempt's own command's earlier one, is cleared as at every begin. */
 export function begun(prev: ProjectStatus, request: number, keepsStatus = false, inside = false): ProjectStatus {
-  const notice = prev.notice && noticeEndsAtNextCommand(prev.notice.source) ? null : prev.notice;
+  const notice = regionOf(noticeParts(prev.notice).filter((part) => !noticeEndsAtNextCommand(part.source)));
   const keep = inside && prev.statement !== null && prev.statement.seq === prev.held;
   const statement = keep ? prev.statement : null;
   const held = keep ? prev.held : null;
@@ -102,18 +103,43 @@ export function settledLate(prev: ProjectStatus, request: number, operation: Pro
  * session (`noticeEndsWithSession`) only in that session, and the withheld run's only while the run is withheld
  * (`runWithheld`, the session's to read). */
 export function standingNotice(status: ProjectStatus, generation: number, runWithheld: boolean): ProjectNotice | null {
-  const notice = status.notice;
-  if (!notice) return null;
-  if (noticeEndsWithSession(notice.source) && notice.generation !== generation) return null;
-  return notice.source !== "withheld-run" || runWithheld ? notice : null;
+  return regionOf(noticeParts(status.notice).filter((part) =>
+    !(noticeEndsWithSession(part.source) && part.generation !== generation) && (part.source !== "withheld-run" || runWithheld)));
 }
 
 /** Each slot's own Close, by the publication it showed: a newer one is not closed by it. */
 export function statementClosed(prev: ProjectStatus, seq: number): ProjectStatus {
   return prev.statement?.seq === seq ? { ...prev, statement: null, held: null } : prev;
 }
+/** The notice region's Close, by the last part it showed (`seq`): it closes every part up to that one together; a part
+ * joined after the region was shown is not closed by it. */
 export function noticeClosed(prev: ProjectStatus, seq: number): ProjectStatus {
-  return prev.notice?.seq === seq ? { ...prev, notice: null } : prev;
+  const parts = noticeParts(prev.notice);
+  if (!parts.some((part) => part.seq === seq)) return prev;
+  return { ...prev, notice: regionOf(parts.filter((part) => part.seq > seq)) };
+}
+
+/** DEL-07-11 REQ-011 (Agent 0, repair 5): "A notice that tells of a write (the four you do not filter by session) is not
+ * replaced by a later notice while it has not been closed. The later notice joins it beneath, in order of arrival,
+ * whatever its kind. Close closes them together." A notice that does not tell of a write (withheld run, retention) is
+ * replaced by a later notice, as before; what it says is still said where it lives. */
+export function noticeJoined(region: ProjectNotice | null, next: ProjectNotice): ProjectNotice {
+  const parts = noticeParts(region);
+  return parts.some((part) => noticeTellsOfAWrite(part.source)) ? regionOf([...parts, next])! : next;
+}
+
+/** The parts of a notice region, in order of arrival (the first leads). */
+export function noticeParts(region: ProjectNotice | null): ProjectNotice[] {
+  if (!region) return [];
+  const { beneath = [], ...first } = region;
+  return [first, ...beneath];
+}
+
+function regionOf(parts: readonly ProjectNotice[]): ProjectNotice | null {
+  if (parts.length === 0) return null;
+  const [first, ...beneath] = parts;
+  const { beneath: _ignored, ...lead } = first;
+  return beneath.length > 0 ? { ...lead, beneath } : lead;
 }
 
 /** DEL-02-05 REQ-035: whether the save that wrote `of` stands as the status, so that the toolbar's backup line says its

@@ -160,9 +160,11 @@ export function projectStatusWords(command: StatusCommand | null): string | null
 /**
  * DEL-07-11 REQ-011 (Agent 0): an outcome that requires its full statement and a notice are two
  * different things, and neither replaces the other. The band's region holds the last project
- * command's full statement where one is required (not done, or not confirmed), and beneath it at
- * most one notice. Each closes by its own Close. The next project command's start clears the
- * statement and leaves a notice that is still true.
+ * command's full statement where one is required (not done, or not confirmed), and beneath it one
+ * notice region: a notice that tells of a write is not replaced by a later notice, which is shown
+ * beneath it in the same region (repair 5). Each closes by its own Close, which closes what is
+ * shown. The next project command's start clears the statement and leaves a notice that is still
+ * true.
  *
  * Where a notice comes from, which says when it stops being true:
  * - `withheld-run`: a stored run withheld at an open; true while that run is withheld.
@@ -180,6 +182,12 @@ export function projectStatusWords(command: StatusCommand | null): string | null
  * Every notice ends by its Close, or when a later notice takes the slot.
  */
 export type NoticeSource = "withheld-run" | "durability" | "not-taken-up" | "retention" | "late-backup" | "superseded-export";
+
+/** The notices that tell of a write (Agent 0, round three's E4 and repair 5): not ended by a project session's change, and
+ * not replaced by a later notice while unclosed (a later one joins beneath them). */
+export function noticeTellsOfAWrite(source: NoticeSource): boolean {
+  return source === "durability" || source === "not-taken-up" || source === "late-backup" || source === "superseded-export";
+}
 
 /** Which notices end with the project session they were said in: those about a fact of that session, not about a write. */
 export function noticeEndsWithSession(source: NoticeSource): boolean {
@@ -203,7 +211,9 @@ export function doneNoticeSource(operation: ProjectOperation): NoticeSource {
 /** The statement slot: an outcome not done or not confirmed, said in full, led by the status's words. */
 export type ProjectStatement = { lead: string | null; message: string; details: string | null; seq: number };
 /** The notice slot. `generation` is the project session it was said in. */
-export type ProjectNotice = { message: string; details: string | null; source: NoticeSource; generation: number; seq: number };
+/** One notice, and the notice region it leads: `beneath`, the later notices joined beneath an unclosed notice of a write
+ * (`noticeTellsOfAWrite`), in order of arrival (Agent 0, repair 5). Absent or empty for a single notice. */
+export type ProjectNotice = { message: string; details: string | null; source: NoticeSource; generation: number; seq: number; beneath?: readonly ProjectNotice[] };
 
 /** A statement is required for an outcome not done or not confirmed. */
 export function statementOf(operation: ProjectOperation, outcome: ProjectOutcome, details: string | null, seq: number): ProjectStatement | null {

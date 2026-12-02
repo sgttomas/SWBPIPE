@@ -650,3 +650,98 @@ describe("a backup refused across a clean Open Local Project (repair 4)", () => 
     expect(expectShown(status())).toHaveTextContent(/^Opened$/);
   }, 30_000);
 });
+
+// Repair 5 (Agent 0, decision (A): "The stop is a bright line and this is inside it: a refused write that never reaches
+// the screen, with no prompt or dialog open"; the Astra reader's sequence): A saved; B opened from the list and saved; B
+// reopened (Open Most Recent) while both backups are pending; both refused while the open reads, in either order. Their
+// tells wait on the open and run together when it releases. A notice that tells of a write is not replaced by a later
+// notice: the later one is shown beneath it in the same region, and its Close closes what is shown.
+describe("two backup refusals told together after one clean open (repair 5)", () => {
+  const parts = () => screen.queryAllByTestId("project-notice-band-part").map((part) => part.textContent);
+  async function twoPendingBackupsAcrossAnOpen() {
+    await g.render();
+    g.native(true);
+    const projectA = h.session.model.model!.project;
+    const projectB = h.host.other.project;
+    const openedB = await verifiedSaveReply(h.host.other, [], "Opened.");
+    const reopen = g.deferred<typeof openedB>();
+    const replies = [g.deferred<unknown>(), g.deferred<unknown>()];
+    const projects: string[] = [];
+    let opens = 0;
+    g.overlayHost((command, args, next) => {
+      // A later save's backup stays pending: only the two refusals are told.
+      if (command === "write_project_backup") { projects.push(args.projectId as string); return replies[projects.length - 1]?.promise ?? new Promise(() => {}); }
+      if (command === "open_local_project") return ++opens === 1 ? openedB : reopen.promise;
+      return next();
+    });
+    g.menu("file.save-local");
+    await waitFor(() => expect(status()).toHaveTextContent(/^Saved$/));
+    g.menu("file.list-local");
+    const row = await screen.findByTestId(`project-saved-open-${projectB.id}`);
+    await waitFor(() => expect(row).toBeEnabled());
+    fireEvent.click(row);
+    await waitFor(() => expect(status()).toHaveTextContent(/^Opened$/));
+    await waitFor(() => expect(h.session.project.projectBusy).toBe(false));
+    g.menu("file.save-local");
+    await waitFor(() => expect(status()).toHaveTextContent(/^Saved$/));
+    await waitFor(() => expect(h.session.project.projectBusy).toBe(false));
+    expect(projects).toEqual([projectA.id, projectB.id]);
+    g.menu("file.open-local");
+    await waitFor(() => expect(opens).toBe(2));
+    expect(document.querySelector('[aria-modal="true"]')).toBeNull();
+    const refuse = async (index: number, marker: string) => {
+      await act(async () => { replies[index].resolve({ outcome: "refused", diagnostics: [{ code: "BACKUP-FOLDER-UNAVAILABLE", message: marker }] }); });
+      await g.settle();
+    };
+    const finishOpen = async () => {
+      await act(async () => { reopen.resolve(openedB); });
+      await waitFor(() => expect(status()).toHaveTextContent(/^Opened$/));
+      await waitFor(() => expect(h.session.project.projectBusy).toBe(false));
+      await g.settle();
+    };
+    return { projectA, projectB, refuse, finishOpen };
+  }
+  const sentence = (name: string, marker: string) => `The backup of "${name}" was not written: BACKUP-FOLDER-UNAVAILABLE: ${marker}. The project itself was saved.`;
+
+  it.each(["A first", "B first"])("both refusals are shown, in the order they arrived, and one Close closes both (%s)", async (order) => {
+    const { projectA, projectB, refuse, finishOpen } = await twoPendingBackupsAcrossAnOpen();
+    const arrivals = order === "A first" ? [[0, "Invented refusal of A"], [1, "Invented refusal of B"]] as const : [[1, "Invented refusal of B"], [0, "Invented refusal of A"]] as const;
+    for (const [index, marker] of arrivals) await refuse(index, marker);
+    expect(noticeMessage()).toBeNull();
+    await finishOpen();
+    expect(document.querySelector('[aria-modal="true"]')).toBeNull();
+    const said = (index: number, marker: string) => sentence(index === 0 ? projectA.name : projectB.name, marker);
+    expectShown(noticeMessage());
+    expect(parts()).toEqual(arrivals.map(([index, marker]) => said(index, marker)));
+    for (const part of screen.getAllByTestId("project-notice-band-part")) expectShown(part);
+    fireEvent.click(screen.getByTestId("project-notice-band-close"));
+    await g.settle();
+    expect(noticeMessage()).toBeNull();
+  }, 30_000);
+
+  it("the next command's begin leaves the joined backup notices (they are not ended by it); their Close closes them", async () => {
+    const { projectA, projectB, refuse, finishOpen } = await twoPendingBackupsAcrossAnOpen();
+    await refuse(0, "Invented refusal of A");
+    await refuse(1, "Invented refusal of B");
+    await finishOpen();
+    g.menu("file.save-local");
+    await waitFor(() => expect(h.session.project.projectBusy).toBe(false));
+    await g.settle();
+    expect(parts()).toEqual([sentence(projectA.name, "Invented refusal of A"), sentence(projectB.name, "Invented refusal of B")]);
+    fireEvent.click(screen.getByTestId("project-notice-band-close"));
+    await g.settle();
+    expect(noticeMessage()).toBeNull();
+  }, 30_000);
+
+  it("a single notice is shown as before: one sentence, no parts, and its Close closes it", async () => {
+    const { projectA, refuse, finishOpen } = await twoPendingBackupsAcrossAnOpen();
+    await refuse(0, "Invented refusal of A");
+    await finishOpen();
+    expect(expectShown(noticeMessage()).textContent).toBe(sentence(projectA.name, "Invented refusal of A"));
+    expect(parts()).toEqual([]);
+    expect(screen.getByTestId("project-notice-band-close")).toHaveAttribute("aria-label", "Close notice");
+    fireEvent.click(screen.getByTestId("project-notice-band-close"));
+    await g.settle();
+    expect(noticeMessage()).toBeNull();
+  }, 30_000);
+});

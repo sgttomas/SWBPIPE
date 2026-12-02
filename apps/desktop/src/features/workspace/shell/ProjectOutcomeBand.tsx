@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef } from "react";
 import { X } from "lucide-react";
 import { useSessionProject } from "../WorkspaceSessionContext";
+import { noticeParts } from "../projectStatus";
 
 /**
  * DEL-07-11 REQ-011: the band's region directly under the toolbar, across the window and in the
@@ -8,9 +9,11 @@ import { useSessionProject } from "../WorkspaceSessionContext";
  * two different things, and neither replaces the other (Agent 0):
  * - the statement: an outcome that was not done, or written without its reply being confirmed,
  *   said in full as an alert led by the status's words;
- * - beneath it, at most one notice (a stored run withheld at an open, a saved file whose
+ * - beneath it, one notice region (a stored run withheld at an open, a saved file whose
  *   durability is uncertain, a copy not taken up, the reference inspection's retention, a late
- *   backup outcome, a superseded export), without them.
+ *   backup outcome, a superseded export), without them. A notice that tells of a write is not
+ *   replaced by a later one: the later one is shown beneath it in the same region, and its Close
+ *   closes what is shown (repair 5).
  * Each closes by its own Close. The next project command's start clears the statement and leaves a
  * notice that is still true; never on a timer. What arrives while a prompt holds the window is held
  * and shown when the prompt closes; the prompt's Cancel does not remove it. Details shows a
@@ -94,7 +97,10 @@ export function ProjectOutcomeBand({ promptOpen }: { promptOpen: boolean }) {
           </button>
         </section>
       ) : null}
-      {notice ? (
+      {notice ? (() => {
+        const parts = noticeParts(notice);
+        const details = parts.filter((part) => part.details);
+        return (
         <section
           className="shell-outcome-band"
           aria-label="Notice about the project"
@@ -102,21 +108,27 @@ export function ProjectOutcomeBand({ promptOpen }: { promptOpen: boolean }) {
           ref={noticeRef}
         >
           <p className="shell-outcome-band-text" role="status">
-            <span data-testid="project-notice-band-message">{notice.message}</span>
+            <span data-testid="project-notice-band-message">
+              {parts.length === 1 ? parts[0].message : parts.map((part) => (
+                <span key={part.seq} className="shell-outcome-band-part" data-testid="project-notice-band-part">{part.message}</span>
+              ))}
+            </span>
           </p>
-          {notice.details ? (
+          {details.length > 0 ? (
             <details className="shell-outcome-band-details" data-testid="project-notice-band-details">
               <summary>Details</summary>
-              <p>{notice.details}</p>
+              {details.map((part) => <p key={part.seq}>{part.details}</p>)}
             </details>
           ) : null}
+          {/* Closes what is shown: every part up to the last one rendered (a part joined after this render stays). */}
           <button type="button" className="shell-outcome-band-close" data-testid="project-notice-band-close" aria-label="Close notice"
-            onClick={() => returnFocusAfter(() => closeProjectNotice(notice.seq))}>
+            onClick={() => returnFocusAfter(() => closeProjectNotice(parts[parts.length - 1].seq))}>
             <X size={14} aria-hidden="true" />
             <span>Close</span>
           </button>
         </section>
-      ) : null}
+        );
+      })() : null}
     </>
   );
 }
