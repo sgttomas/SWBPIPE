@@ -1195,6 +1195,35 @@ fn round_three_m1_a_withheld_slider_of_zero_capacity_carries_zero_at_any_slip() 
     assert_eq!(group(vec![shoe(10_000.0), rest.clone(), slider(0.3, 0.0)], 10_000.0), [Law::SlidingWithoutSlip]);
 }
 
+/// Round three, reader M's M2: where a withheld source's share is known only to
+/// within a withheld derived slider's widening w, its normal is compared with the
+/// interval the law gives over the share, [max(s·f − w, 0), max(s·f + w, 0)], within
+/// the tolerance, never with the point max(s·f, 0) widened by w. M's case: a withheld
+/// rest beside a withheld derived slider (capacity 3,000 N, slipped +, so w = 30 N),
+/// total -3,015 N: the share is -15 N, and the normal lies in [0, 15] N. 29 N is
+/// refused; 15 N and 1 N are admitted. Where the share is positive the interval is
+/// [9,985, 10,045] N about 10,015 N (K1's case), and a released source's normal is
+/// +0 with no widening.
+#[test]
+fn round_three_m2_a_withheld_share_s_normal_is_the_law_s_interval() {
+    let at_uy = |s: Support<'static>| Support { dof: Dof::Uy, ..s };
+    let rest = at_uy(support("rest", UP, State::Active, 0.0, None));
+    let derived = Normal::Linear { source: "guide", dof: Dof::Uz, published: Read::One(-10_000.0), withheld: false };
+    let slider = at_uy(friction("slider", derived, 10_000.0, State::Sliding, 0.4, None));
+    let shoe = |n: f64| Support { dof: Dof::Uz, ..friction("shoe", Normal::Bearing("rest"), n, State::Sticking, 0.0, Some(0.0)) };
+    let group = |supports, total| laws(&with_total(case(supports), Read::One(total)));
+    assert_eq!(group(vec![shoe(29.0), rest.clone(), slider.clone()], -3015.0), [Law::NormalNotSourceForce]);
+    assert_eq!(group(vec![shoe(15.0), rest.clone(), slider.clone()], -3015.0), Vec::<Law>::new());
+    assert_eq!(group(vec![shoe(1.0), rest.clone(), slider.clone()], -3015.0), Vec::<Law>::new());
+    assert_eq!(group(vec![shoe(9_985.0), rest.clone(), slider.clone()], 7015.0), Vec::<Law>::new());
+    assert_eq!(group(vec![shoe(9_984.0), rest.clone(), slider.clone()], 7015.0), [Law::NormalNotSourceForce]);
+    // A released withheld source beside the same slider: its normal is +0, not 0 ± w.
+    let released = Support { state: code(State::Inactive), ..rest.clone() };
+    let inactive_shoe = |n: f64| Support { dof: Dof::Uz, ..friction("shoe", Normal::Bearing("rest"), n, State::Inactive, 0.0, Some(0.0)) };
+    assert_eq!(group(vec![inactive_shoe(0.0), released.clone(), slider.clone()], -3000.0), Vec::<Law>::new());
+    assert!(group(vec![inactive_shoe(20.0), released, slider], -3000.0).contains(&Law::NormalNotSourceForce));
+}
+
 /// Round three, K3: the case's capacity fraction is a finite number from 0 to 1.
 /// Any other (not a number, infinite either way, below 0 or above 1) is refused by
 /// a case-level finding, held or not, and nothing else is judged with it: a case

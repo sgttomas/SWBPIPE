@@ -63,9 +63,10 @@
 //! whose force the route withholds is compared with its group's total less what
 //! every other member carries, each within its own admitted tolerance: a published
 //! force as published; a withheld member's determined share (a released member's
-//! 0, a sliding member's 0 where its capacity is zero, a slipped slider's point),
-//! the comparison's tolerance widened by the capacity fraction of a derived normal
-//! slider's capacity, as in the group's set. Where
+//! 0, a sliding member's 0 where its capacity is zero, a slipped slider's point);
+//! a slipped derived normal's slider may miss its point by the capacity fraction of
+//! its capacity, as in the group's set, so the normal is compared with the interval
+//! the law gives over that share. Where
 //! another member that holds shares the degree of freedom, its share is not
 //! determined (REQ-014's stated limit): its state and its group's feasibility are
 //! judged.
@@ -1492,21 +1493,29 @@ pub fn check<'a>(case: &Case<'a>) -> Vec<Finding<'a>> {
                                 // the group's only holder (round two, Agent 0's rule).
                                 let share = if src.force.is_some() { None } else { withheld_share(at) };
                                 let force = src.force.or(share.map(|(f, _)| f));
+                                // The normal the law gives over the force's interval: a
+                                // withheld share is known to within what its withheld
+                                // sliders may miss their points by (`widen`), so the normal
+                                // lies in [max(s·f − widen, 0), max(s·f + widen, 0)]; a
+                                // published force, or a released source's +0, is a point
+                                // (round three, M2: the bound is the interval, never a
+                                // point widened).
+                                let widen = share.map_or(0.0, |(_, widen)| widen);
                                 let expected = match (sigma_s, src.state, force) {
-                                    (Some(_), State::Inactive, _) => Some(0.0),
-                                    (Some(sg), State::Active, Some(f)) => Some((sg * f).max(0.0)),
+                                    (Some(_), State::Inactive, _) => Some((0.0, 0.0)),
+                                    (Some(sg), State::Active, Some(f)) => Some(((sg * f - widen).max(0.0), (sg * f + widen).max(0.0))),
                                     // A withheld source beside another holder: its share is
                                     // not determined; its state and its group's feasibility
                                     // are judged (REQ-014's stated limit).
                                     _ => None,
                                 };
-                                if let (Some(n), Some(e)) = (j.normal, expected) {
+                                if let (Some(n), Some((lo, hi))) = (j.normal, expected) {
                                     // The tolerance of the force it is compared with: the
-                                    // source's own (a fixed DOF), or its group's total widened
-                                    // by what its withheld sliders may miss their points by.
-                                    let te = if src.force.is_some() { tol_normal } else { tolerance(&scale, Fact::Total, src.s.dof, false, None).max(tol_normal) + share.map_or(0.0, |(_, widen)| widen) };
-                                    if !((n - e).abs() <= te) {
-                                        push(Law::NormalNotSourceForce, Quantity::Normal, n, Bound::Value(e), te, Unit::Newton);
+                                    // source's own (a fixed DOF), or its group's total.
+                                    let te = if src.force.is_some() { tol_normal } else { tolerance(&scale, Fact::Total, src.s.dof, false, None).max(tol_normal) };
+                                    if !(n >= lo - te && n <= hi + te) {
+                                        let bound = if lo == hi { Bound::Value(lo) } else { Bound::Interval(lo, hi) };
+                                        push(Law::NormalNotSourceForce, Quantity::Normal, n, bound, te, Unit::Newton);
                                     }
                                 }
                             }
