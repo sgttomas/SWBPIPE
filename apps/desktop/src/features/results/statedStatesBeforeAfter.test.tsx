@@ -19,6 +19,11 @@
 // Every case of a committed document whose record the reader does not find eligible is already sensitive
 // or unresolved, so the rule changes the state of none of them; it changes the given documents C2 and M
 // (`healthOneRule.test.tsx`), which no committed document is.
+// The documents the spring preload law re-solved (`fixtures/results/preload_law_moved_documents.json`, one list
+// read also by the native twin) are read instead against a second capture,
+// `fixtures/results/stated_states_after_preload_law.json`, written by this file with
+// STATED_STATES_AFTER_PRELOAD_WRITE=1 CI=1 at their bytes after the law: it records this branch's reading of
+// them, not an independent derivation, and each must differ from its capture at main.
 import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import { createHash } from "node:crypto";
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -45,13 +50,15 @@ afterEach(() => { cleanup(); saved.length = 0; });
 
 const ROOT = resolve(__dirname, "../../../../..");
 const BASELINE = resolve(ROOT, "fixtures/results/stated_states_before_req023.json");
+const AFTER_PRELOAD = resolve(ROOT, "fixtures/results/stated_states_after_preload_law.json");
 type Binding = { id: string; sha256: string };
 type Entry = { result: string; model: { path: string; pointer: string } | null; set?: Record<string, unknown>; recorded_binding?: Binding };
 const CORPUS = JSON.parse(readFileSync(resolve(ROOT, "fixtures/results/numerical_reading_corpus.json"), "utf8")) as { documents: Entry[] };
 /** The documents this capture no longer reads at their captured bytes (one list, read also by the native twin),
  * with its criterion: "its bytes are moved by the preload law (re-solved with a hanger's cold load applied); the
  * capture's reading of it is of the bytes at 4c6b3fff4e" (DEL-04-11 REQ-014, Agent 0). Each must be a corpus
- * document whose reading now differs from the capture; every other document is read against it. */
+ * document, and is read against the capture after the law; every other document is read against the capture at
+ * main, so each document is read against exactly one of the two. */
 const MOVED = JSON.parse(readFileSync(resolve(ROOT, "fixtures/results/preload_law_moved_documents.json"), "utf8")) as { criterion: string; documents: string[] };
 
 function pointer(value: unknown, path: string): unknown {
@@ -134,11 +141,13 @@ async function stated(result: MechanicsResult, model: PreviewModel, health: Nume
 }
 
 describe("every state the Results stage states of a committed document, read both ways, is main's", () => {
-  const write = process.env.STATED_STATES_BEFORE_WRITE === "1";
+  const writeAfter = process.env.STATED_STATES_AFTER_PRELOAD_WRITE === "1";
+  const write = process.env.STATED_STATES_BEFORE_WRITE === "1" || writeAfter;
   const before = write ? null : JSON.parse(readFileSync(BASELINE, "utf8")) as { readings: Record<string, unknown> };
+  const after = write ? null : JSON.parse(readFileSync(AFTER_PRELOAD, "utf8")) as { readings: Record<string, unknown> };
   const readings: Record<string, unknown> = {};
 
-  it.each(CORPUS.documents)("$result", async (entry) => {
+  it.each(CORPUS.documents.filter((entry) => !writeAfter || MOVED.documents.includes(entry.result)))("$result", async (entry) => {
     const { result, model } = load(entry);
     const binding = entry.recorded_binding ?? null;
     const verdict = read(result, binding, model);
@@ -151,14 +160,21 @@ describe("every state the Results stage states of a committed document, read bot
     };
     if (write) { readings[entry.result] = now; return; }
     if (MOVED.documents.includes(entry.result)) {
-      // Listed: moved by the preload law, so not read against the capture; it must have moved.
-      expect(now, `${entry.result} is listed as moved but reads as captured`).not.toEqual(before!.readings[entry.result]);
+      // Listed: moved by the preload law, so read against the capture after it, which must differ from main's.
+      expect(after!.readings[entry.result], `${entry.result} is listed as moved but its capture after the law reads as at main`).not.toEqual(before!.readings[entry.result]);
+      expect(now).toEqual(after!.readings[entry.result]);
       return;
     }
     expect(now).toEqual(before!.readings[entry.result]);
   }, 120_000);
 
   it("names every corpus document in the baseline", () => {
+    if (writeAfter) {
+      writeFileSync(AFTER_PRELOAD, `${JSON.stringify({ document_kind: "swbpipe.desktop.stated_states_after_preload_law",
+        note: "What the Results stage states of each document of preload_law_moved_documents.json, read with its model and reopened, at its bytes after the spring preload law (DEL-04-11 REQ-014): written by apps/desktop/src/features/results/statedStatesBeforeAfter.test.tsx with STATED_STATES_AFTER_PRELOAD_WRITE=1 on the branch that applied the law. It records that branch's reading of them, not an independent derivation; the test reads every other document against stated_states_before_req023.json.",
+        readings }, null, 1)}\n`);
+      return;
+    }
     if (write) {
       writeFileSync(BASELINE, `${JSON.stringify({ document_kind: "swbpipe.desktop.stated_states_before_req023",
         note: "What the Results stage stated of each committed result document on the ordinary routes, read with its model and reopened, at main 4c6b3fff4e before DEL-07-05 REQ-023's one rule: written by apps/desktop/src/features/results/statedStatesBeforeAfter.test.tsx with STATED_STATES_BEFORE_WRITE=1 on that commit.",
@@ -166,9 +182,10 @@ describe("every state the Results stage states of a committed document, read bot
       return;
     }
     expect(Object.keys(before!.readings).sort()).toEqual(CORPUS.documents.map((e) => e.result).sort());
-    // The moved list names only corpus documents, each once.
+    // The moved list names only corpus documents, each once, and the capture after the law holds exactly them.
     expect(MOVED.documents.filter((path) => !CORPUS.documents.some((e) => e.result === path))).toEqual([]);
     expect(new Set(MOVED.documents).size).toBe(MOVED.documents.length);
+    expect(Object.keys(after!.readings).sort()).toEqual([...MOVED.documents].sort());
   });
 });
 

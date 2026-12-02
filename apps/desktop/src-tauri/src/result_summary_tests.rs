@@ -1731,6 +1731,7 @@ mod without_model_flag {
     const CORPUS: &str = "fixtures/results/numerical_reading_corpus.json";
     const CORPUS_BEFORE: &str = "fixtures/results/native_summary_corpus_before_req023.json";
     const PRELOAD_MOVED: &str = "fixtures/results/preload_law_moved_documents.json";
+    const CORPUS_AFTER_PRELOAD: &str = "fixtures/results/native_summary_corpus_after_preload_law.json";
 
     /// A corpus entry's model, as `numerical_reading_corpus.rs` builds it: the committed one with the
     /// members its `set` names, or one naming exactly the document's own load cases.
@@ -1785,13 +1786,28 @@ mod without_model_flag {
     /// 4c6b3fff4e. The reopened request carries
     /// `withoutModel: true` as the app now sends it; main's carried nothing. Written on main with
     /// NATIVE_SUMMARY_CORPUS_BEFORE_WRITE=1 (this test, the corpus and its mixed result copied in).
+    ///
+    /// The documents the spring preload law re-solved (`preload_law_moved_documents.json`, one list read
+    /// also by `statedStatesBeforeAfter.test.tsx`) are read instead against a second capture,
+    /// `native_summary_corpus_after_preload_law.json`, written by this test with
+    /// NATIVE_SUMMARY_CORPUS_AFTER_PRELOAD_WRITE=1 at their bytes after the law. It records this branch's
+    /// reading of them, not an independent derivation; each must differ from its capture at main.
     #[test]
     fn every_committed_document_states_what_it_stated() {
         let write = std::env::var_os("NATIVE_SUMMARY_CORPUS_BEFORE_WRITE").is_some();
+        let write_after = std::env::var_os("NATIVE_SUMMARY_CORPUS_AFTER_PRELOAD_WRITE").is_some();
         let corpus: Value = serde_json::from_str(&read_text(CORPUS)).unwrap();
+        // The documents this capture no longer reads at their captured bytes, with its criterion: "its bytes
+        // are moved by the preload law (re-solved with a hanger's cold load applied); the capture's reading
+        // of it is of the bytes at 4c6b3fff4e" (DEL-04-11 REQ-014, Agent 0).
+        let moved: Value = serde_json::from_str(&read_text(PRELOAD_MOVED)).unwrap();
+        let moved: Vec<String> = moved["documents"].as_array().unwrap().iter().map(|d| d.as_str().unwrap().to_string()).collect();
         let mut now = Vec::new();
         for entry in corpus["documents"].as_array().unwrap() {
             let path = entry["result"].as_str().unwrap();
+            if write_after && !moved.iter().any(|m| m == path) {
+                continue;
+            }
             let text = read_text(path);
             let source: Value = serde_json::from_str(&text).unwrap();
             let model = corpus_model(entry, &source);
@@ -1817,6 +1833,13 @@ mod without_model_flag {
                 now.push(json!({"reading": format!("{path}, {way}"), "digest": held(&bytes)}));
             }
         }
+        if write_after {
+            let record = json!({"document_kind": "swbpipe.desktop.native_summary_corpus_after_preload_law",
+                "note": "The native summary command's replies for the documents of preload_law_moved_documents.json, read with its model and reopened, at their bytes after the spring preload law (DEL-04-11 REQ-014): written by result_summary_tests.rs without_model_flag every_committed_document_states_what_it_stated with NATIVE_SUMMARY_CORPUS_AFTER_PRELOAD_WRITE=1 on the branch that applied the law. It records that branch's reading of them, not an independent derivation; the test reads every other document against native_summary_corpus_before_req023.json. Per reading, by position, as that capture holds it: a digest of the planes, every number the tables carry at its JSON path, the paths of every standing they state as a pass, and every string the tables carry at its JSON path; each list as its count and the SHA-256 of its lines.",
+                "readings": now});
+            std::fs::write(root().join(CORPUS_AFTER_PRELOAD), format!("{}\n", serde_json::to_string_pretty(&record).unwrap())).unwrap();
+            return;
+        }
         if write {
             let record = json!({"document_kind": "swbpipe.desktop.native_summary_corpus_before_req023",
                 "note": "The native summary command's replies for every committed result document on the ordinary routes (numerical_reading_corpus.json), read with its model and reopened, before DEL-07-05 REQ-023's one rule (main 4c6b3fff4e): written by result_summary_tests.rs without_model_flag every_committed_document_states_what_it_stated with NATIVE_SUMMARY_CORPUS_BEFORE_WRITE=1 on that commit. Per reading, by position: a digest of the planes, every number the tables carry at its JSON path, the paths of every standing they state as a pass, and every string the tables carry at its JSON path (every standing's text, short, state and basis, a pass or not, the support-state row standings and each summary's line); each list as its count and the SHA-256 of its lines.",
@@ -1827,23 +1850,29 @@ mod without_model_flag {
         let before: Value = serde_json::from_str(&read_text(CORPUS_BEFORE)).unwrap();
         let before = before["readings"].as_array().unwrap();
         assert_eq!(before.len(), now.len());
-        // The documents this capture no longer reads at their captured bytes, one list read also by
-        // statedStatesBeforeAfter.test.tsx, with its criterion: "its bytes are moved by the preload law
-        // (re-solved with a hanger's cold load applied); the capture's reading of it is of the bytes at
-        // 4c6b3fff4e" (DEL-04-11 REQ-014, Agent 0). Each must be a corpus document whose readings now differ
-        // from the capture; every other reading is compared, so a document neither read nor listed fails.
-        let moved: Value = serde_json::from_str(&read_text(PRELOAD_MOVED)).unwrap();
-        let moved: Vec<&str> = moved["documents"].as_array().unwrap().iter().map(|d| d.as_str().unwrap()).collect();
+        // Each listed document must be a corpus document; it is read against the capture after the law,
+        // which holds exactly its readings, and must differ from its capture at main. Every other reading is
+        // read against the capture at main, so a document is read against exactly one of the two, and one
+        // neither read nor listed fails.
         let documents: Vec<&str> = corpus["documents"].as_array().unwrap().iter().map(|e| e["result"].as_str().unwrap()).collect();
         for path in &moved {
-            assert!(documents.contains(path), "{path} is listed as moved but is not a corpus document");
+            assert!(documents.contains(&path.as_str()), "{path} is listed as moved but is not a corpus document");
         }
+        let after: Value = serde_json::from_str(&read_text(CORPUS_AFTER_PRELOAD)).unwrap();
+        let after = after["readings"].as_array().unwrap();
+        let listed = |reading: &str| moved.iter().any(|path| reading.starts_with(&format!("{path}, ")));
+        let expected_after: Vec<&Value> = now.iter().filter(|n| listed(n["reading"].as_str().unwrap())).map(|n| &n["reading"]).collect();
+        assert_eq!(after.iter().map(|a| &a["reading"]).collect::<Vec<_>>(), expected_after, "the capture after the law holds exactly the listed documents' readings, in corpus order");
         let (mut passes, mut strings, mut moved_readings) = (0, 0, 0);
         for (was, now) in before.iter().zip(&now) {
             assert_eq!(was["reading"], now["reading"]);
             let reading = now["reading"].as_str().unwrap();
-            if moved.iter().any(|path| reading.starts_with(&format!("{path}, "))) {
-                assert_ne!(was["digest"], now["digest"], "{reading}: listed as moved by the preload law but reads as captured");
+            if listed(reading) {
+                let captured = &after.iter().find(|a| a["reading"] == now["reading"]).unwrap()["digest"];
+                assert_ne!(was["digest"], *captured, "{reading}: listed as moved by the preload law but its capture after the law reads as at main");
+                for part in ["planes", "numbers", "passes", "strings"] {
+                    assert_eq!(captured[part], now["digest"][part], "{reading}: {part} differ from the capture after the preload law, by position");
+                }
                 moved_readings += 1;
                 continue;
             }
@@ -1855,7 +1884,7 @@ mod without_model_flag {
             strings += now["digest"]["strings"]["count"].as_u64().unwrap();
         }
         assert_eq!(moved_readings, 2 * moved.len(), "each listed document is read both ways");
-        println!("{} readings, {passes} passes and {strings} strings stated as at main; {moved_readings} readings of the {} documents the preload law moved not compared", now.len() - moved_readings, moved.len());
+        println!("{} readings, {passes} passes and {strings} strings stated as at main; {moved_readings} readings of the {} documents the preload law moved as captured after it", now.len() - moved_readings, moved.len());
     }
 }
 
