@@ -378,6 +378,18 @@ export function guardRefusalOutcome(
     case "cancelled": return cancelled(words);
     case "not-confirmed":
       if (written === "copy-verified") return notDone(words, own());
+      // The wording piece's ninth commit (Agent 0): a Save first refused INGRESS-RAW-BODY-REQUIRED. The window can no
+      // longer save, so the guard's sentence carries the native refusal's own sentence in place of the save's
+      // after-dispatch detail, and says nothing of a next save or of how to check in this window.
+      if (saveFirst?.said.code === RAW_BODY_REQUIRED && (written === "in-place-unverified" || written === "copy-unverified")) {
+        const native = saveFirst.message.replace(/\.$/, "");
+        const message = unsavedChangesRefusal(outcome, refused, kept, written === "copy-unverified" && copy
+          ? `${native}; a copy was sent to be saved as a new local project, "${copy.name}" (${copy.id}), and the store may hold it`
+          : native);
+        return unconfirmed(message, written === "copy-unverified" && copy
+          ? copyUnconfirmed(copy.name, message, command, RAW_BODY_REQUIRED)
+          : projectUnconfirmed(RAW_BODY_REQUIRED, message, command));
+      }
       if (written === "in-place-unverified") {
         const message = `${words}${detail ? "" : " The store may hold this save."} ${CHECK_LAST_SAVED}`;
         return unconfirmed(message, projectUnconfirmed(saveFirst?.said.code === RAW_BODY_REQUIRED ? RAW_BODY_REQUIRED : null, message, command));

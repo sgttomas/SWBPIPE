@@ -94,6 +94,21 @@ describe.each(COMMANDS)("%s's save-first not confirmed, read whole", (_command, 
 // The wording piece's sixth commit: a Save first refused INGRESS-RAW-BODY-REQUIRED (told as unconfirmed) makes the guarded
 // command say Agent 0's words for a window that can no longer write, with its own sentence after the first.
 describe.each(COMMANDS)("%s's save-first refused INGRESS-RAW-BODY-REQUIRED", (_command, refused, command) => {
+  // The ninth commit (Agent 0): the guard's sentence carries the native refusal's own sentence, never a next save or a
+  // check in this window (the save-first's after-dispatch detail and the check sentence are dropped).
+  it("its message carries the native sentence and says nothing of a next save or of checking in this window", () => {
+    const native = "INVALID_REQUEST: INGRESS-RAW-BODY-REQUIRED: send `save_local_project`'s arguments as raw UTF-8 JSON bytes.";
+    const saveFirst = { lead: "Save not confirmed", said: projectUnconfirmed("INGRESS-RAW-BODY-REQUIRED", native), message: native };
+    const inPlace = guardRefusalOutcome("not-confirmed", refused, KEPT, { detail: IN_PLACE_DETAIL, written: "in-place-unverified" }, command, saveFirst);
+    expect(inPlace.message).toBe(`${refused}: ${native} Nothing was closed or replaced, and ${WHAT}`);
+    const copied = guardRefusalOutcome("not-confirmed", refused, KEPT, { detail: COPY_DETAIL, written: "copy-unverified", copy: COPY }, command, saveFirst);
+    expect(copied.message).toBe(`${refused}: ${native.replace(/\.$/, "")}; a copy was sent to be saved as a new local project, "${COPY.name}" (${COPY.id}), and the store may hold it. Nothing was closed or replaced, and ${WHAT}`);
+    for (const outcome of [inPlace, copied]) {
+      expect(outcome.kind).toBe("unconfirmed");
+      const shown = "said" in outcome && outcome.said ? [outcome.message, outcome.said.line, ...outcome.said.details] : [outcome.message];
+      for (const text of shown) expect(text).not.toMatch(/next save|To see whether it does|To check,|look for it under/);
+    }
+  });
   it("says the window can no longer write, and what the command did not do", () => {
     const saveSaid = projectUnconfirmed("INGRESS-RAW-BODY-REQUIRED", "the save's own sentence");
     const outcome = guardRefusalOutcome("not-confirmed", refused, KEPT, { detail: IN_PLACE_DETAIL, written: "in-place-unverified" }, command,

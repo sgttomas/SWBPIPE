@@ -37,7 +37,7 @@ import type { LocalProjectEnvelope, PreviewModel } from "../../types";
 import { FIXTURE_ID, OTHER, guardHarness } from "../../test-support/guardHarness";
 import { modelledVisibility } from "../../test-support/modelledVisibility";
 import { deferred, storedEnvelope, verifiedSaveReply } from "../../test-support/workLossHost";
-import { BACKUP_LINE, PROGRESS_WORDS, RAIL_WITHHELD_CAPTION, afterDone, blankUnconfirmed, ownRefusal, plain, projectUnconfirmed, saveFailed, withheldRun } from "./outcomeWords";
+import { BACKUP_LINE, PROGRESS_WORDS, copyUnconfirmed, RAIL_WITHHELD_CAPTION, afterDone, blankUnconfirmed, ownRefusal, plain, projectUnconfirmed, saveFailed, withheldRun } from "./outcomeWords";
 import * as hashService from "../../services/hashService";
 import { describeStoredResultWithheld, storedResultWithheldSizes } from "../../services/previewService";
 
@@ -572,6 +572,10 @@ describe("what fails after an open is done is a notice, and the open stays done"
 // may hold the write: the base the save carried stays retired, so the next save asks before anything is replaced.
 describe("a save or a create refused INGRESS-RAW-BODY-REQUIRED is unconfirmed, never \"Not saved\"", () => {
   const RAW = "INGRESS-RAW-BODY-REQUIRED: send `save_local_project`'s arguments as raw UTF-8 JSON bytes.";
+  /** The ninth commit (Agent 0): in a window that can no longer save, no surface says a sentence of ours about a next
+   * save or about checking in this window: not the band, not its Details, not the Project page's line. */
+  const OURS_UNTRUE = /next save|To see whether it does|To check,|look for it under/;
+  const surfaces = () => [screen.getByTestId("project-outcome-band").textContent ?? "", ...[...screen.getByTestId("project-outcome-band").querySelectorAll("details p")].map((p) => p.textContent ?? ""), h.session.project.projectStatus.message ?? ""];
   it("Save Local Project: \"Save not confirmed\", Agent 0's statement, its code; the next save asks", async () => {
     await g.render();
     g.native(true);
@@ -594,6 +598,9 @@ describe("a save or a create refused INGRESS-RAW-BODY-REQUIRED is unconfirmed, n
     expect(statement.said).toEqual(projectUnconfirmed("INGRESS-RAW-BODY-REQUIRED", statement.message));
     expect(expectShown(bandMessage()).textContent).toBe(statement.said.line);
     expect(screen.getByTestId("project-outcome-band-code").textContent).toBe("INGRESS-RAW-BODY-REQUIRED");
+    // The message is the native refusal's own sentence, nothing composed around it (it is also the Project page's line).
+    expect(statement.message).toMatch(/^(INVALID_REQUEST: )?INGRESS-RAW-BODY-REQUIRED: send `save_local_project`'s arguments as raw UTF-8 JSON bytes\.$/);
+    for (const text of surfaces()) expect(text).not.toMatch(OURS_UNTRUE);
     // What the session believes: the store may hold the write. The base the refused save carried stays retired, so
     // the next save names none: the store then asks before anything is replaced.
     await waitFor(() => expect(h.session.project.projectBusy).toBe(false));
@@ -610,7 +617,41 @@ describe("a save or a create refused INGRESS-RAW-BODY-REQUIRED is unconfirmed, n
     await waitFor(() => expect(status()).toHaveTextContent(/^Creation not confirmed$/));
     const statement = h.session.project.projectStatus.statement!;
     const asked = (projectService.createLocalProject as unknown as { mock: { calls: [PreviewModel][] } }).mock.calls[0][0];
-    expect(statement.said).toEqual(blankUnconfirmed(asked.project.name, "INGRESS-RAW-BODY-REQUIRED", statement.message));
+    expect(statement.said.line).toBe(blankUnconfirmed(asked.project.name, "INGRESS-RAW-BODY-REQUIRED", statement.message).line);
     expect(screen.getByTestId("project-outcome-band-code").textContent).toBe("INGRESS-RAW-BODY-REQUIRED");
+    expect(statement.message).toBe("INVALID_REQUEST: INGRESS-RAW-BODY-REQUIRED: send `create_local_project`'s arguments as raw UTF-8 JSON bytes.");
+    expect(statement.said.details).toContain(asked.project.id);
+    for (const text of surfaces()) expect(text).not.toMatch(OURS_UNTRUE);
+  }, 30_000);
+
+  it("Save as New: \"Save not confirmed\", the native sentence alone as its message, the copy's id behind Details", async () => {
+    await g.render();
+    g.native(true);
+    // The store holds this project under another revision (as `collideOnSave`): the save asks to replace, and Save as
+    // New writes a copy (a save of the renamed model), refused INGRESS-RAW-BODY-REQUIRED.
+    const NATIVE = "INGRESS-RAW-BODY-REQUIRED: send `save_local_project`'s arguments as raw UTF-8 JSON bytes.";
+    const stored = { project_id: FIXTURE_ID, project_name: "Stored invented", storage_mode: "local_sqlite", created_at_unix: 1760000000, updated_at_unix: 1760086400, revision: "rev:stored", saved_state_count: 0 };
+    let asked: PreviewModel | null = null;
+    g.overlayHost((command, args, next) => {
+      if (command === "find_local_project") return args.projectId === FIXTURE_ID ? stored : null;
+      const model = command === "save_local_project" ? (args.request as { model: PreviewModel }).model : null;
+      if (model?.project.id === FIXTURE_ID) {
+        throw `PROJECT-ID-EXISTS: project \`${FIXTURE_ID}\` is already stored; replacing it needs the user's confirmation.`;
+      }
+      if (model) {
+        asked = model;
+        throw { code: "INVALID_REQUEST", message: NATIVE };
+      }
+      return next();
+    });
+    g.menu("file.save-local");
+    fireEvent.click(await screen.findByTestId("replace-project-save-as-new"));
+    await waitFor(() => expect(status()).toHaveTextContent(/^Save not confirmed$/));
+    const statement = h.session.project.projectStatus.statement!;
+    const copy = asked as unknown as PreviewModel;
+    expect(statement.said.line).toBe(copyUnconfirmed(copy.project.name, statement.message, null, "INGRESS-RAW-BODY-REQUIRED").line);
+    expect(statement.message).toMatch(/^(INVALID_REQUEST: )?INGRESS-RAW-BODY-REQUIRED: send `save_local_project`'s arguments as raw UTF-8 JSON bytes\.$/);
+    expect(statement.said.details).toContain(copy.project.id);
+    for (const text of surfaces()) expect(text).not.toMatch(OURS_UNTRUE);
   }, 30_000);
 });

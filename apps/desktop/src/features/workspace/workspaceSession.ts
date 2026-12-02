@@ -699,7 +699,10 @@ export function useWorkspaceSession() {
   /** B9 (Agent 0): a write in place, or Save as New's create, whose reply could not be verified (its code where it has
    * one); B9's family for a reply that is not this write's own. The message is the session's own sentence. */
   const replyUnverifiedOutcome = (kind: "save" | "create", reason: string | null) => {
-    const message = replyUnverified(kind, reason);
+    // The wording piece's ninth commit (Agent 0): on the raw-body refusal the message is the native refusal's own sentence
+    // and nothing composed around it; the after-dispatch sentence (the next save asks…, to see whether it does…) is untrue
+    // in a window that can no longer save, and the message is also the Project page's line.
+    const message = isRawBodyRefusal(reason) ? reason! : replyUnverified(kind, reason);
     return unconfirmed(message, projectUnconfirmed(failureCode(reason), message));
   };
   const replyNotOwnOutcome = (kind: "save" | "create") => {
@@ -4041,6 +4044,8 @@ export function useWorkspaceSession() {
         : `Saved a copy as a new local project, "${name}" (${id}), but this session did not switch to it: the working model changed while it was written, and the copy holds the model as it was. The working model was kept here; the copy is in File > Open Local Project….`;
       return done(message, copyNotSwitched(name, why, message, id));
     }
+    // The ninth commit (Agent 0): on the raw-body refusal, the native sentence alone; the copy's id behind Details.
+    if (isRawBodyRefusal(failure)) return unconfirmed(failure!, alsoBehind(copyUnconfirmed(name, failure!, null, failureCode(failure)), id));
     const message = `A copy was sent to be saved as a new local project, "${name}" (${id}), but its reply could not be verified, so this session did not switch to it. The store may hold this copy; the working model was kept. ${LOOK_FOR_IT}`;
     return unconfirmed(message, copyUnconfirmed(name, message, null, failureCode(failure)));
   }
@@ -4637,7 +4642,11 @@ export function useWorkspaceSession() {
       // C: after the create returned, its reply could not be read: the store may hold the blank.
       if (afterDispatch(replied, error)) {
         const asked = attemptedBlank ?? { name: "the new blank project", id: "" };
-        publish(status, "create_blank_reply_unverified", blankUnconfirmedOutcome(blankReplyUnverified(asked, nativeFailureText(error)), asked.name, nativeFailureText(error)));
+        // The ninth commit (Agent 0): on the raw-body refusal, the native sentence alone; the blank's id behind Details.
+        const raw = isRawBodyRefusal(nativeFailureText(error)) ? plainFailureText(error) : null;
+        publish(status, "create_blank_reply_unverified", raw
+          ? unconfirmed(raw, alsoBehind(blankUnconfirmed(asked.name, failureCode(raw), raw), ...(asked.id ? [asked.id] : [])))
+          : blankUnconfirmedOutcome(blankReplyUnverified(asked, nativeFailureText(error)), asked.name, nativeFailureText(error)));
         return;
       }
       const message = `Blank create failed: ${nativeFailureText(error)}`;
