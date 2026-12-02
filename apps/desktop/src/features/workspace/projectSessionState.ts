@@ -10,6 +10,7 @@ import type {
   ProjectEnvelopeHashIntegrityEvidence
 } from "../../types";
 import type { NoticeSource, ProjectOperation, ProjectOutcome, StatusOwner } from "./projectOutcome";
+import type { Said } from "./outcomeWords";
 import { INITIAL_PROJECT_STATUS, backupTold, begun, noticeClosed, noticeSaid, publishedBy, settledLate, statementClosed, statementHeld, type ProjectStatus } from "./projectStatus";
 
 /**
@@ -83,10 +84,10 @@ export function useProjectSessionState(advanceReportSource?: () => number, sessi
    * the notice slot, beside any statement, which it never removes. The last command's operation and status stand. The
    * project line beside the store says it too, unless it is the withheld run said again (`strip` false), which the line
    * already said at the open. */
-  const publishProjectNotice = useCallback((message: string, details: string | null, source: NoticeSource, strip = true) => {
+  const publishProjectNotice = useCallback((message: string, said: Said, details: string | null, source: NoticeSource, strip = true) => {
     const seq = ++projectMessagePublications.current;
     const generation = sessionGeneration();
-    update((prev) => noticeSaid(prev, message, details, source, seq, generation, strip));
+    update((prev) => noticeSaid(prev, message, said, details, source, seq, generation, strip));
   }, [update]);
   /** Words added to the standing line (library warnings found after an open), by the command that owns it: the kind, the
    * operation, the details and the band's standing are kept. */
@@ -111,10 +112,10 @@ export function useProjectSessionState(advanceReportSource?: () => number, sessi
   /** DEL-02-05 REQ-035 under DEL-07-11 REQ-011: a backup outcome the person must be told (refused, unverified or
    * unknown), of its own write `of`, whatever writes followed, and whether or not its line took the toolbar (`lineStood`,
    * `backupTold`). */
-  const publishLateBackup = useCallback((line: string, of: number, lineStood = true) => {
+  const publishLateBackup = useCallback((line: string, said: Said, of: number, lineStood = true) => {
     const seq = ++projectMessagePublications.current;
     const generation = sessionGeneration();
-    update((prev) => backupTold(prev, line, of, seq, generation, lineStood));
+    update((prev) => backupTold(prev, line, said, of, seq, generation, lineStood));
   }, [update]);
   const [projectBusy, setProjectBusy] = useState(false);
   return {

@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef } from "react";
 import { X } from "lucide-react";
 import { useSessionProject } from "../WorkspaceSessionContext";
 import { noticeParts } from "../projectStatus";
+import type { Said } from "../outcomeWords";
 
 /**
  * DEL-07-11 REQ-011: the band's region directly under the toolbar, across the window and in the
@@ -80,15 +81,17 @@ export function ProjectOutcomeBand({ promptOpen }: { promptOpen: boolean }) {
           data-alert="true"
           ref={statementRef}
         >
-          {/* Announced without taking focus. */}
+          {/* Announced without taking focus. The first line (Agent 0's form): the lead, a colon, the outcome and what to do
+              in a person's words, and the refusal's code at its end; the service's own words behind Details. */}
           <p className="shell-outcome-band-text" role="alert">
-            {statement.lead ? <strong className="shell-outcome-band-lead" data-testid="project-outcome-band-lead">{statement.lead}</strong> : null}
-            <span data-testid="project-outcome-band-message">{statement.message}</span>
+            {statement.lead ? <><strong className="shell-outcome-band-lead" data-testid="project-outcome-band-lead">{statement.lead}</strong>{statement.said.line ? ": " : "."}</> : null}
+            {statement.said.line ? <span data-testid="project-outcome-band-message">{statement.said.line}</span> : null}
+            <OutcomeCode code={statement.said.code} testId="project-outcome-band-code" />
           </p>
-          {statement.details ? (
+          {statement.said.details.length > 0 ? (
             <details className="shell-outcome-band-details" data-testid="project-outcome-band-details">
               <summary>Details</summary>
-              <p>{statement.details}</p>
+              {statement.said.details.map((paragraph, index) => <p key={index}>{paragraph}</p>)}
             </details>
           ) : null}
           <button type="button" className="shell-outcome-band-close" data-testid="project-outcome-band-close" aria-label="Close message"
@@ -100,7 +103,7 @@ export function ProjectOutcomeBand({ promptOpen }: { promptOpen: boolean }) {
       ) : null}
       {notice ? (() => {
         const parts = noticeParts(notice);
-        const details = parts.filter((part) => part.details);
+        const details = parts.flatMap((part) => part.said.details.map((paragraph, index) => ({ key: `${part.seq}-${index}`, paragraph })));
         return (
         <section
           className="shell-outcome-band"
@@ -112,15 +115,15 @@ export function ProjectOutcomeBand({ promptOpen }: { promptOpen: boolean }) {
         >
           <p className="shell-outcome-band-text" role="status">
             <span data-testid="project-notice-band-message">
-              {parts.length === 1 ? parts[0].message : parts.map((part) => (
-                <span key={part.seq} className="shell-outcome-band-part" data-testid="project-notice-band-part">{part.message}</span>
+              {parts.length === 1 ? <NoticeLine said={parts[0].said} /> : parts.map((part) => (
+                <span key={part.seq} className="shell-outcome-band-part" data-testid="project-notice-band-part"><NoticeLine said={part.said} /></span>
               ))}
             </span>
           </p>
           {details.length > 0 ? (
             <details className="shell-outcome-band-details" data-testid="project-notice-band-details">
               <summary>Details</summary>
-              {details.map((part) => <p key={part.seq}>{part.details}</p>)}
+              {details.map((item) => <p key={item.key}>{item.paragraph}</p>)}
             </details>
           ) : null}
           {/* Closes what is shown: every part up to the last one rendered (a part joined after this render stays). */}
@@ -134,4 +137,14 @@ export function ProjectOutcomeBand({ promptOpen }: { promptOpen: boolean }) {
       })() : null}
     </>
   );
+}
+
+/** A refusal's code at the end of its first line: plain, selectable text in the quieter style (Agent 0). */
+function OutcomeCode({ code, testId }: { code: string | null; testId: string }) {
+  return code ? <> <span className="shell-outcome-band-code" data-testid={testId}>{code}</span></> : null;
+}
+
+/** One notice's first line and its code (rule 6: no lead). */
+function NoticeLine({ said }: { said: Said }) {
+  return <>{said.line}<OutcomeCode code={said.code} testId="project-notice-band-code" /></>;
 }

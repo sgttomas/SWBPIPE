@@ -211,3 +211,8 @@ checks:
 - apps/desktop/src/features/workspace/withheldRunCaption.session.test.tsx
 - apps/desktop/src/features/workspace/shell/outcomeBandOverlays.test.tsx
 - apps/desktop/src/features/workspace/projectStatus.invariants.test.ts
+# REQ-011's words (Agent 0's, the wording piece): the one module that writes what the band, the status, the backup line
+# and the Results item say of a project command's outcome, and its own test, which holds each sentence once and scans
+# that no producer writes one.
+- apps/desktop/src/features/workspace/outcomeWords.ts
+- apps/desktop/src/features/workspace/outcomeWords.test.ts

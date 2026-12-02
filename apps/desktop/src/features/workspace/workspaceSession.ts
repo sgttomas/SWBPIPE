@@ -41,6 +41,7 @@ import {
   readNativeFreshResult,
   loadNativeFullResult,
   describeStoredResultWithheld,
+  storedResultWithheldSizes,
   ResultTooLargeError,
   terminalJobError
 } from "../../services/previewService";
@@ -110,7 +111,7 @@ import {
 import { cancelNativeModelChecks, modelChecksNotCompleted, runModelChecks, withLibraryRefFindings, type ModelCheckRun } from "../diagnostics/modelChecks";
 import { retireMbfExportSession, reviewMbfExport, saveMbfExport } from "../caepipe-mbf/mbfExportCancel";
 import type { MbfExportDialogRequest, MbfSaveAttempt } from "../caepipe-mbf/MbfExportDialog";
-import { closedSaveStatusLine } from "../caepipe-mbf/mbfExport";
+import { closedSaveStatusLine, mbfSaveRefusalText } from "../caepipe-mbf/mbfExport";
 import { mbfExportRetirementOwner } from "../caepipe-mbf/mbfExportSession";
 import { mbfImportRetirementOwner } from "../caepipe-mbf/mbfImportSession";
 import { adoptMbfImport, designateMbfImportSource, openMbfImport, retireMbfImportSession, reviewMbfImport } from "../caepipe-mbf/mbfImportCancel";
@@ -137,9 +138,9 @@ import { MODEL_FILE_SHAPE } from "../model-file/modelDocumentShape";
 import {
   MODEL_DOC_SAVE_HASH_PENDING,
   MODEL_DOCUMENT_SAVE_CANCELLED,
-  modelDocumentSaveFailureMessage,
+  modelDocumentSaveFailed,
   modelDocumentSaveMessage,
-  modelDocumentSaveRefusalMessage,
+  modelDocumentSaveRefused,
   prepareModelDocumentSave,
   resolveLibraryDispositions,
   saveModelDocumentFile
@@ -157,9 +158,9 @@ import {
   HANDOFF_SAVE_DESKTOP_ONLY,
   HANDOFF_SAVE_ROUTE,
   handoffBasis,
-  handoffSaveFailureMessage,
+  handoffSaveFailed,
   handoffSaveMessage,
-  handoffSaveRefusalMessage,
+  handoffSaveRefused,
   saveHandoffPackage,
   type HandoffBasis
 } from "../handoff/handoffPackageSave";
@@ -231,6 +232,11 @@ import { COPY_NOT_TAKEN_UP_WHY, copyNotTakenUpSentence, useModelStateHistory, ty
 import { CHECK_LAST_SAVED, LOOK_FOR_IT, atStakeSentences, atStakeShort, chosenSaveQuitRequest, guardRefusalOutcome, enteredWhileAskedRefusal, handOverQuitRequest, projectOperationQuitRequest, savedWorkSentence, withdrawnSentence, unappliedWorkPhrase, unsavedChangesRefusal, useUnsavedChangesGuard, workEnteredRefusal, workEnteredSince, type EngineStanding, type ProjectOperationKind, type QuitWhileBusyChoice, type SaveContinuation, type SaveWritten, type SavedQueue, type UnappliedWork, type UnsavedChangesDecision, type UnsavedChangesOutcome, type WorkStake } from "../project-storage/unsavedChangesGuard";
 import { cancelled, done, notDone, progress, unconfirmed, type NoticeSource, type ProjectOperation, type ProjectOutcome, type StatusOwner, type StatusReport } from "./projectOutcome";
 import { standingNotice } from "./projectStatus";
+import {
+  alsoBehind, asSaid, blankFailed, blankNotOpened, blankUnconfirmed, carrying, codeOf, copyNotSwitched, copyUnconfirmed, couldNot, exportUnconfirmed,
+  failed, fromDiagnostics, fromService, handoffAfterKept, handoffNotWritten, importFailed, noticeFromService, notSafelyOnDisk,
+  keptStored, ownRefusal, plain, projectNotFound, projectUnconfirmed, saveFailed, withDidNot, withheldRun, type GuardedCommand, type Said
+} from "./outcomeWords";
 import { NO_RUN_SHEET_WORK, type RunSheetWork } from "../model-tree/runSheet/runSheetLedger";
 import { recordContentKey, requeueRefusal, requeueStoredRecord } from "./storedRecordRequeue";
 import { createHandOvers, type HandOverToken, type HandOvers } from "./handOvers";
@@ -666,12 +672,30 @@ export function useWorkspaceSession() {
   /** C: a copy not taken up, named by the id and name it asked for, never by an unverified reply's. */
   const copyAsked = (copy: CopyRequest, why: "unconfirmed" | "entered" | "changed") => ({ name: copy.renamed.project.name, id: copy.renamed.project.id, why });
   /** C: a New Blank whose create reply could not be verified: not taken up, named by the id asked for. */
+  /** B32 (Agent 0): a New Blank whose create was not confirmed, named by the name it asked for. */
+  const blankUnconfirmedOutcome = (message: string, name: string, reason: string | null) =>
+    unconfirmed(message, blankUnconfirmed(name, codeOf(plain(reason ?? "")).code, message));
   const blankReplyUnverified = (asked: { name: string; id: string }, reason: string) =>
     `The create's reply could not be verified: ${reasonText(reason)}. The store may hold this write, as the new blank project "${asked.name}"${asked.id ? ` (${asked.id})` : ""}; this window did not open it and kept the working model. ${LOOK_FOR_IT}`;
   /** C finding 4: a save or create whose model hash came back empty writes nothing, and says so. */
   function hashRefused(refused: string, copy: boolean, owner: StatusOwner, operation: ProjectOperation, again = "Save again.") {
-    publish(owner, operation, notDone(`${refused}: the model's hash could not be computed, so nothing was written${copy ? " and nothing in this session changed" : ""}. ${again}`));
+    publish(owner, operation, ownNotDone(`${refused}: the model's hash could not be computed, so nothing was written${copy ? " and nothing in this session changed" : ""}. ${again}`));
   }
+  /** DEL-07-11 REQ-011 (Agent 0's form): a refusal in the desktop's own words, the band's first line by rules 1 and 2. */
+  const ownNotDone = (message: string) => notDone(message, ownRefusal(message));
+  /** B13 on the handoff's path: the save-first's refusal, its code and words carried. */
+  const carryingSave = (refusal: { said: Said; message: string }) =>
+    carrying(asSaid(""), refusal.said.code, [refusal.said.line ? `Not saved: ${refusal.said.line}` : "Not saved.", refusal.message]);
+  /** B9 (Agent 0): a write in place, or Save as New's create, whose reply could not be verified (its code where it has
+   * one); B9's family for a reply that is not this write's own. The message is the session's own sentence. */
+  const replyUnverifiedOutcome = (kind: "save" | "create", reason: string | null) => {
+    const message = replyUnverified(kind, reason);
+    return unconfirmed(message, projectUnconfirmed(codeOf(plain(reason ?? "")).code, message));
+  };
+  const replyNotOwnOutcome = (kind: "save" | "create") => {
+    const message = replyNotOwn(kind);
+    return unconfirmed(message, projectUnconfirmed(null, message));
+  };
   function recordStoredBase(envelope: LocalProjectEnvelope) {
     storedBaseRef.current = { projectId: envelope.summary.project_id, value: envelope.project_envelope_hash?.value ?? null };
   }
@@ -904,16 +928,19 @@ export function useWorkspaceSession() {
   const guardedCommand = useRef<StatusOwner | null>(null);
   /** Why a guarded command did not go ahead, said once the session has rendered what the guard and its save did
    * (rule b): the work kept, as it then stands. */
-  function sayRefusal(owner: StatusOwner, operation: ProjectOperation, refused: string, decision: Pick<UnsavedChangesDecision, "detail" | "held" | "opened" | "written"> & { outcome: Exclude<UnsavedChangesOutcome, "proceed"> }) {
+  function sayRefusal(owner: StatusOwner, operation: ProjectOperation, refused: string, decision: Pick<UnsavedChangesDecision, "detail" | "held" | "opened" | "written" | "copy"> & { outcome: Exclude<UnsavedChangesOutcome, "proceed"> }, command: GuardedCommand) {
     const { outcome, held = [] } = decision;
+    // B13 (Agent 0): a Save first that ended in a refusal of its own: that refusal, carried by the command's.
+    const saveFirst = outcome === "not-saved" && projectSaveSaid.current?.kind === "not-done"
+      ? { lead: "Not saved", said: projectSaveSaid.current.said, message: projectSaveSaid.current.message } : null;
     const say = () => {
-      publish(owner, operation, guardRefusalOutcome(outcome, refused, { edited: modelEditedRef.current, unapplied: unappliedWork() }, decision));
+      publish(owner, operation, guardRefusalOutcome(outcome, refused, { edited: modelEditedRef.current, unapplied: unappliedWork() }, decision, command, saveFirst));
       if (outcome !== "entered-while-asked") return;
       // Repair e: the held change is said as waiting until it has been handed over, then as added or not; the
       // sentence is replaced only while its command still owns the status (`publish`; a notice does not change that).
       void heldSettled(held).then((added) => {
         if (added === null) return;
-        publish(owner, operation, notDone(enteredWhileAskedRefusal(refused, added ? "added" : "not-added")));
+        publish(owner, operation, ownNotDone(enteredWhileAskedRefusal(refused, added ? "added" : "not-added")));
       });
     };
     // Said at once unless a model was published since the last render (a copy just adopted).
@@ -936,7 +963,7 @@ export function useWorkspaceSession() {
     if (landed.notTakenUp && !entered) {
       const { name, id, why } = landed.notTakenUp;
       // Only a verified copy is said to have been written; one whose reply could not be verified was sent (C).
-      return { proceed: false, outcome: "not-confirmed", written: why === "unconfirmed" ? "copy-unverified" : "copy-verified", detail: why === "unconfirmed"
+      return { proceed: false, outcome: "not-confirmed", written: why === "unconfirmed" ? "copy-unverified" : "copy-verified", copy: { name, id }, detail: why === "unconfirmed"
         ? `a copy was sent to be saved as a new local project, "${name}" (${id}), and ${COPY_NOT_TAKEN_UP_WHY[why]}, so this window did not take it up; the store may hold this copy`
         : `the save wrote a copy as a new local project, "${name}" (${id}), and this window did not take it up: ${COPY_NOT_TAKEN_UP_WHY[why]}` };
     }
@@ -1132,6 +1159,8 @@ export function useWorkspaceSession() {
   const unadmittedStoredProposal = useRef<UnadmittedStoredProposal | null>(null);
   const [unopenedRunSummary, setUnopenedRunSummary] = useState<import("../../types").LocalProjectSummary | null>(null);
   const withheldRunSentence = useRef<string | null>(null);
+  /** The withheld run's notice in the band's words (N1 to N3), said again with it. */
+  const withheldRunSaid = useRef<Said | null>(null);
   /** C1 slice 6: the restored runs this session holds natively (the shown historical run, and one a
    * reference inspection retains for its restore). Each is released once nothing references it. */
   const ownedRestoredRuns = useRef<Set<RestoredRun>>(new Set());
@@ -1824,7 +1853,7 @@ export function useWorkspaceSession() {
         || analysisBasisRef.current.sequence !== basis.runSequence || solveRunGate.current.current() !== basis.solve) return;
       retentionNotice = retained.message ? { message: retained.message, details: retained.details ?? null } : null;
       if (retained.message) {
-        publishProjectNotice(retained.message, retained.details ?? null, "retention");
+        publishProjectNotice(retained.message, asSaid(retained.message, retained.details ?? null), retained.details ?? null, "retention");
       }
       referencePersistence.current = {
         model, generation: basis.generation, modelContent: checkedJsonText(model),
@@ -3975,11 +4004,11 @@ export function useWorkspaceSession() {
       renamedHash = null;
     }
     if (!renamedHash) {
-      publish(owner, `${kind}_as_new_failed`, notDone(`${refused}: the copy's model hash could not be computed, so nothing was written and nothing in this session changed. Save again.`));
+      publish(owner, `${kind}_as_new_failed`, ownNotDone(`${refused}: the copy's model hash could not be computed, so nothing was written and nothing in this session changed. Save again.`));
       return null;
     }
     if (!stillPrepared()) {
-      publish(owner, `${kind}_superseded`, notDone(`${refused}: the working model changed while the copy was being prepared, so nothing was written and nothing in this session changed. Save again.`));
+      publish(owner, `${kind}_superseded`, ownNotDone(`${refused}: the working model changed while the copy was being prepared, so nothing was written and nothing in this session changed. Save again.`));
       return null;
     }
     const live = queuedBatchesLive.current.filter((entry) => !entry.retired);
@@ -3994,11 +4023,14 @@ export function useWorkspaceSession() {
   /** DEL-07-11 REQ-011: a copy written and not taken up is a done that raises a notice; one whose reply could not be
    * verified is unconfirmed. */
   function copyNotAdoptedMessage(name: string, id: string, why: "entered" | "changed" | "unconfirmed"): ProjectOutcome {
-    return why === "entered"
-      ? done(`Saved a copy as a new local project, "${name}" (${id}), but this session did not switch to it: work was entered while it was written. The working model and that work were kept here; the copy is in File > Open Local Project….`, true)
-      : why === "changed"
-      ? done(`Saved a copy as a new local project, "${name}" (${id}), but this session did not switch to it: the working model changed while it was written, and the copy holds the model as it was. The working model was kept here; the copy is in File > Open Local Project….`, true)
-      : unconfirmed(`A copy was sent to be saved as a new local project, "${name}" (${id}), but its reply could not be verified, so this session did not switch to it. The store may hold this copy; the working model was kept. ${LOOK_FOR_IT}`);
+    if (why === "entered" || why === "changed") {
+      const message = why === "entered"
+        ? `Saved a copy as a new local project, "${name}" (${id}), but this session did not switch to it: work was entered while it was written. The working model and that work were kept here; the copy is in File > Open Local Project….`
+        : `Saved a copy as a new local project, "${name}" (${id}), but this session did not switch to it: the working model changed while it was written, and the copy holds the model as it was. The working model was kept here; the copy is in File > Open Local Project….`;
+      return done(message, copyNotSwitched(name, why, message, id));
+    }
+    const message = `A copy was sent to be saved as a new local project, "${name}" (${id}), but its reply could not be verified, so this session did not switch to it. The store may hold this copy; the working model was kept. ${LOOK_FOR_IT}`;
+    return unconfirmed(message, copyUnconfirmed(name, message));
   }
 
   /** The copy's verified write is adopted (C3): the session becomes the copy, the batches it kept are
@@ -4062,7 +4094,7 @@ export function useWorkspaceSession() {
     const status = begun ?? beginCommand();
     const request = status.request;
     if (solveIsRunning()) {
-      publish(status, copy ? "create_as_new_failed" : "create_failed", notDone(PROJECT_SAVE_SOLVE_RUNNING));
+      publish(status, copy ? "create_as_new_failed" : "create_failed", ownNotDone(PROJECT_SAVE_SOLVE_RUNNING));
       if (!heldOwner) releaseProjectOperation(owner);
       return;
     }
@@ -4106,7 +4138,7 @@ export function useWorkspaceSession() {
     const preparedCurrent = () => request === projectRequest.current && sameProjectSession() &&
       currentModel.current === (copy ? copy.source : requestModel);
     const notPrepared = () => {
-      publish(status, "create_superseded", notDone("Not created: the working model changed while the save was being prepared; nothing was written. Save again."));
+      publish(status, "create_superseded", ownNotDone("Not created: the working model changed while the save was being prepared; nothing was written. Save again."));
     };
     try {
       // A hand-over in progress ends before the queue is taken (rule 2): the write carries what it
@@ -4184,11 +4216,11 @@ export function useWorkspaceSession() {
         )));
       if (written.outcome === "solve-running") {
         putBackRetiredBase(requestModel.project.id, retiredBase, generation, writesSent, written.error);
-        publish(status, copy ? "create_as_new_failed" : "create_failed", notDone(PROJECT_SAVE_SOLVE_RUNNING));
+        publish(status, copy ? "create_as_new_failed" : "create_failed", ownNotDone(PROJECT_SAVE_SOLVE_RUNNING));
         return;
       }
       if (written.outcome === "kept") {
-        publish(status, "create_kept_stored_project", cancelled(keptStoredProjectMessage(written.existing)));
+        publish(status, "create_kept_stored_project", cancelled(keptStoredProjectMessage(written.existing), keptStored(written.existing.project_name, keptStoredProjectMessage(written.existing))));
         return;
       }
       if (written.outcome === "save-as-new") {
@@ -4262,21 +4294,21 @@ export function useWorkspaceSession() {
       if (identityMismatch || responseModelChanged) {
         // The write returned, and the store may hold it: its reply could not be verified (repair e).
         if (!mayReport()) return;
-        publish(status, "create_reply_unverified", unconfirmed(replyUnverified("create", identityMismatch
+        publish(status, "create_reply_unverified", replyUnverifiedOutcome("create", identityMismatch
           ? "PROJECT-PERSISTENCE-RESPONSE-INTEGRITY: the returned project identity does not match the requested project"
-          : "PROJECT-PERSISTENCE-RESPONSE-INTEGRITY: the returned model differs from the requested model; the store never rewrites a model document")));
+          : "PROJECT-PERSISTENCE-RESPONSE-INTEGRITY: the returned model differs from the requested model; the store never rewrites a model document"));
         return;
       }
       if (!copy && !verifiedResponse) {
         // C (round four): dispatched and not verified: "Created" is said only of a dispatched and verified write.
         if (!mayReport()) return;
-        publish(status, "create_reply_unverified", unconfirmed(replyUnverified("create", REPLY_HASHES_UNVERIFIED)));
+        publish(status, "create_reply_unverified", replyUnverifiedOutcome("create", REPLY_HASHES_UNVERIFIED));
         return;
       }
       if (!copy && !ownReply) {
         // Verified, but not this write's own (another revision's reply): the third class, as an unverified reply.
         if (!mayReport()) return;
-        publish(status, "create_reply_unverified", unconfirmed(replyNotOwn("create")));
+        publish(status, "create_reply_unverified", replyNotOwnOutcome("create"));
         return;
       }
       const savedQueue = savedQueueOf(carried);
@@ -4353,14 +4385,15 @@ export function useWorkspaceSession() {
       // After the write was dispatched, its reply could not be read or verified: the store may hold it (C).
       if (afterDispatch(replied, error) && !recorded) {
         if (!mayReport()) return;
-        publish(status, copy ? "create_as_new_not_adopted" : "create_reply_unverified", copy ? copyNotAdoptedMessage(copy.renamed.project.name, copy.renamed.project.id, "unconfirmed") : unconfirmed(replyUnverified("create", plainFailureText(error))));
+        publish(status, copy ? "create_as_new_not_adopted" : "create_reply_unverified", copy ? copyNotAdoptedMessage(copy.renamed.project.name, copy.renamed.project.id, "unconfirmed") : replyUnverifiedOutcome("create", plainFailureText(error)));
         return;
       }
       putBackRetiredBase(requestModel.project.id, retiredBase, generation, writesSent, error);
       if (!mayReport()) return;
       // The failure in the product's plain form, as the open says it (DEL-02-05 REQ-011): no thrown object's class name.
       const failure = plainFailureText(error);
-      publish(status, "create_failed", notDone(failure ? `Create failed: ${failure}` : "Create failed."));
+      const message = failure ? `Create failed: ${failure}` : "Create failed.";
+      publish(status, "create_failed", notDone(message, saveFailed(failure, message)));
     } finally {
       if (!heldOwner) releaseProjectOperation(owner);
     }
@@ -4376,7 +4409,7 @@ export function useWorkspaceSession() {
     const status = beginCommand();
     // Rule 2: a change on its way into the review queue (handed over, or waiting at the gate) makes the session busy.
     if (workOnItsWay()) {
-      publish(status, "create_hand_over", notDone(unsavedChangesRefusal("hand-over", "Not created")));
+      publish(status, "create_hand_over", ownNotDone(unsavedChangesRefusal("hand-over", "Not created")));
       return;
     }
     // Captured before the workspace turns inert, which drops its focus. A command chosen from
@@ -4410,9 +4443,9 @@ export function useWorkspaceSession() {
     void confirmReplacingEdits({
       action: initialKind === "load_state" ? "Creating a new blank load/reference model" : "Creating a new blank project",
       verb: "create it"
-    }).finally(() => { guardedCommand.current = null; }).then(({ outcome, stake, detail, opened, held, written }) => {
+    }).finally(() => { guardedCommand.current = null; }).then(({ outcome, stake, detail, opened, held, written, copy }) => {
       if (outcome !== "proceed") {
-        sayRefusal(status, "create_blank_kept_edits", "Not created", { outcome, detail, held, opened, written });
+        sayRefusal(status, "create_blank_kept_edits", "Not created", { outcome, detail, held, opened, written, copy }, "new-blank");
         return;
       }
       if (projectSessionBusy()) return;
@@ -4444,7 +4477,8 @@ export function useWorkspaceSession() {
     // operation, which owns the status line) is named, never dropped silently.
     // `stored` is the project the create wrote (after any PROJECT-ID-EXISTS suffix).
     const superseded = (stored: PreviewModel["project"], workEntered = false) => {
-      publish(status, "create_blank_superseded", done(newBlankSupersededMessage(stored, workEntered), true));
+      const message = newBlankSupersededMessage(stored, workEntered);
+      publish(status, "create_blank_superseded", done(message, blankNotOpened(stored.name, workEntered, NEW_BLANK_SUPERSEDED, message, stored.id)));
     };
     // The blank the create was asked for, named in its ending (C).
     let attemptedBlank: { name: string; id: string } | null = null;
@@ -4509,7 +4543,7 @@ export function useWorkspaceSession() {
       const sayBlankUnverified = () => {
         if (request !== projectRequest.current) return;
         if (verifiedBlankResponse) {
-          publish(status, "create_blank_reply_unverified", unconfirmed(blankReplyNotOwn(blankModel.project)));
+          publish(status, "create_blank_reply_unverified", blankUnconfirmedOutcome(blankReplyNotOwn(blankModel.project), blankModel.project.name, null));
           return;
         }
         const reason = created.model?.project?.id !== blankModel.project.id || created.summary?.project_id !== blankModel.project.id
@@ -4517,7 +4551,7 @@ export function useWorkspaceSession() {
           : returnedHash?.value !== blankModelHash?.value
           ? "PROJECT-PERSISTENCE-RESPONSE-INTEGRITY: the returned model differs from the requested model; the store never rewrites a model document"
           : REPLY_HASHES_UNVERIFIED;
-        publish(status, "create_blank_reply_unverified", unconfirmed(blankReplyUnverified(blankModel.project, reason)));
+        publish(status, "create_blank_reply_unverified", blankUnconfirmedOutcome(blankReplyUnverified(blankModel.project, reason), blankModel.project.name, reason));
       };
       // Superseded (the model changed, or work was entered while the blank was created): it is not opened, and what is
       // said of the blank follows its reply.
@@ -4590,10 +4624,12 @@ export function useWorkspaceSession() {
       if (!stillCurrent()) return;
       // C: after the create returned, its reply could not be read: the store may hold the blank.
       if (afterDispatch(replied, error)) {
-        publish(status, "create_blank_reply_unverified", unconfirmed(blankReplyUnverified(attemptedBlank ?? { name: "the new blank project", id: "" }, nativeFailureText(error))));
+        const asked = attemptedBlank ?? { name: "the new blank project", id: "" };
+        publish(status, "create_blank_reply_unverified", blankUnconfirmedOutcome(blankReplyUnverified(asked, nativeFailureText(error)), asked.name, nativeFailureText(error)));
         return;
       }
-      publish(status, "create_blank_failed", notDone(`Blank create failed: ${nativeFailureText(error)}`));
+      const message = `Blank create failed: ${nativeFailureText(error)}`;
+      publish(status, "create_blank_failed", notDone(message, blankFailed(nativeFailureText(error), message)));
     } finally {
       releaseProjectOperation(owner);
     }
@@ -4614,7 +4650,7 @@ export function useWorkspaceSession() {
     }).finally(() => { guardedCommand.current = null; }) : { outcome: "proceed" as const, stake: captureStake() };
     guardedCommand.current = null;
     if (decision.outcome !== "proceed") {
-      sayRefusal(status, "open_kept_edits", "Not opened", { ...decision, outcome: decision.outcome });
+      sayRefusal(status, "open_kept_edits", "Not opened", { ...decision, outcome: decision.outcome }, "open-project");
       return;
     }
     const owner = acquireProjectOperation("open");
@@ -4626,7 +4662,7 @@ export function useWorkspaceSession() {
     // An open that does not adopt says so: a later project operation owns the status line, but a
     // model change, a selection or work entered while the project was read leaves the open's own.
     const notAdopted = () => {
-      publish(status, "open_superseded", notDone(enteredSince(decision.stake) ? workEnteredRefusal("Not opened", `${what} was being read`)
+      publish(status, "open_superseded", ownNotDone(enteredSince(decision.stake) ? workEnteredRefusal("Not opened", `${what} was being read`)
         : `Not opened: the session changed while ${what} was being read. The working model was kept.`));
     };
     // Said at once: reading a saved project with a solved run back from the store takes seconds.
@@ -4638,9 +4674,8 @@ export function useWorkspaceSession() {
       const restoredRun = stored?.native?.stored_run.state === "restored" ? stored.native.stored_run : null;
       if (!stillCurrent()) { void disposeRestoredRun(restoredRun); notAdopted(); return; }
       if (!stored) {
-        publish(status, "open_missing", notDone(
-          projectId ? `No local project snapshot found for ${projectId}.` : "No local project snapshot found."
-        ));
+        const message = projectId ? `No local project snapshot found for ${projectId}.` : "No local project snapshot found.";
+        publish(status, "open_missing", notDone(message, projectNotFound(message, projectId)));
         return;
       }
       const opened = stored.envelope;
@@ -4720,15 +4755,21 @@ export function useWorkspaceSession() {
       setUnopenedRunSummary(refusedRun || unreadRun || opened.stored_result_withheld ? opened.summary : null);
       // DEL-07-11 REQ-011: the withheld run's sentence, said again when the Results item is pressed while it is withheld.
       withheldRunSentence.current = opened.stored_result_withheld ? describeStoredResultWithheld(opened.stored_result_withheld) : refusedRun ? refusedRun.message : unreadRun;
+      // N1 to N3 (Agent 0): the withheld run's notice, by what withheld it; the service's sentence behind Details.
+      withheldRunSaid.current = !withheldRunSentence.current ? null
+        : opened.stored_result_withheld ? withheldRun("too-large", opened.stored_result_withheld.code, withheldRunSentence.current, storedResultWithheldSizes(opened.stored_result_withheld))
+        : refusedRun ? withheldRun("refused", STORED_RESULT_RESTORE_REFUSED, withheldRunSentence.current)
+        : withheldRun("unread", STORED_RESULT_READ_FAILED, withheldRunSentence.current);
       setProjectEnvelopeHash(opened.project_envelope_hash ?? null);
       setModelDocumentVersion(opened.model_document_version ?? null);
       // W-13 §5.3: the validator's warnings show at project load (blocking
       // findings were refused by the store).
       // RT-U4: a saved run above the display limit was withheld natively; the person is told.
-      const withheldRun = opened.stored_result_withheld ? ` ${describeStoredResultWithheld(opened.stored_result_withheld)}` : refusedRun ? ` ${refusedRun.message}` : unreadRun ? ` ${unreadRun}` : "";
+      const withheldRunText = opened.stored_result_withheld ? ` ${describeStoredResultWithheld(opened.stored_result_withheld)}` : refusedRun ? ` ${refusedRun.message}` : unreadRun ? ` ${unreadRun}` : "";
       const unadmitted = `${storedProposal && !storedProposal.admitted ? ` ${storedProposalSentence(storedProposal.notice, "open")}` : ""}${storedIntents.readable ? "" : ` ${storedEditorIntentsSentence()}`}`;
       // DEL-07-11 REQ-011: an open that withholds its stored run is done and raises a notice.
-      publish(status, projectId ? "open_by_id" : "open", done(`${opened.summary.message}${withheldRun}${unadmitted}${modelFileWarningSuffix(modelDocumentSlotValidation(opened.model).warnings)}`, withheldRun !== ""));
+      const openedMessage = `${opened.summary.message}${withheldRunText}${unadmitted}${modelFileWarningSuffix(modelDocumentSlotValidation(opened.model).warnings)}`;
+      publish(status, projectId ? "open_by_id" : "open", done(openedMessage, withheldRunSaid.current ? alsoBehind(withheldRunSaid.current, openedMessage) : null));
       setActiveSection(restoredHistory ? "results" : null);
       const libraryWarnings = await libraryReferenceWarnings(opened.model);
       if (libraryWarnings && stillCurrent()) addToStatus(status, libraryWarnings);
@@ -4764,7 +4805,8 @@ export function useWorkspaceSession() {
     } catch (error) {
       if (!stillCurrent()) { notAdopted(); return; }
       const failure = plainFailureText(error);
-      publish(status, "open_failed", notDone(failure ? `Open failed: ${failure}` : "Open failed."));
+      const message = failure ? `Open failed: ${failure}` : "Open failed.";
+      publish(status, "open_failed", notDone(message, failed(failure, couldNot("the project", "read"), message)));
       // W-17: a stored project refused for lacking project.units is offered the
       // recovery export (desktop store only); nothing was adopted.
       if (error instanceof StoredProjectUnitsRefusal && isTauriRuntime()) {
@@ -4802,7 +4844,7 @@ export function useWorkspaceSession() {
       : { outcome: "proceed" as const, stake: captureStake() };
     guardedCommand.current = null;
     if (decision.outcome !== "proceed") {
-      sayRefusal(status, ending.keptEdits, refused, { ...decision, outcome: decision.outcome });
+      sayRefusal(status, ending.keptEdits, refused, { ...decision, outcome: decision.outcome }, imports ? "import" : source.operation === "open_autosave" ? "open-autosave" : "open-document");
       return;
     }
     const owner = acquireProjectOperation("open");
@@ -4812,7 +4854,7 @@ export function useWorkspaceSession() {
     const stillCurrent = () => request === projectRequest.current && epoch === requestEpochRef.current;
     // A read that is not adopted says so (a later project operation owns the status line).
     const notAdopted = () => {
-      publish(status, ending.superseded, notDone(enteredSince(decision.stake) ? workEnteredRefusal(refused, "the document was being read")
+      publish(status, ending.superseded, ownNotDone(enteredSince(decision.stake) ? workEnteredRefusal(refused, "the document was being read")
         : `${refused}: the session changed while the document was being read. The working model was kept.`));
     };
     try {
@@ -4825,7 +4867,8 @@ export function useWorkspaceSession() {
       }
       if (!stillCurrent()) { notAdopted(); return; }
       if (opened.outcome === "refused") {
-        publish(status, ending.refused, notDone(modelFileRefusalMessage(opened.file_name, opened.diagnostics)));
+        const message = modelFileRefusalMessage(opened.file_name, opened.diagnostics);
+        publish(status, ending.refused, notDone(message, fromDiagnostics(opened.file_name || null, opened.diagnostics, message)));
         return;
       }
       const document = opened.document;
@@ -4834,9 +4877,9 @@ export function useWorkspaceSession() {
       try {
         buildModelIndex(document, 0, 0);
       } catch (error) {
-        publish(status, ending.refused, notDone(modelFileRefusalMessage(opened.file_name, [{
-          code: MODEL_FILE_SHAPE, path: "", message: `The desktop could not index the document: ${String(error)}.`
-        }])));
+        const diagnostics = [{ code: MODEL_FILE_SHAPE, path: "", message: `The desktop could not index the document: ${String(error)}.` }];
+        const message = modelFileRefusalMessage(opened.file_name, diagnostics);
+        publish(status, ending.refused, notDone(message, fromDiagnostics(opened.file_name || null, diagnostics, message)));
         return;
       }
       // Work entered while the document was read is not given up for it.
@@ -4890,7 +4933,10 @@ export function useWorkspaceSession() {
       }
     } catch (error) {
       if (!stillCurrent()) return;
-      publish(status, ending.failed, notDone(`Open model document failed: ${String(error)}`));
+      const message = `Open model document failed: ${String(error)}`;
+      // B26 and B28 (Agent 0): what could not be read, or the MBF file that could not be imported.
+      publish(status, ending.failed, notDone(message, imports ? importFailed(source.fileName ?? null, String(error), message)
+        : failed(String(error), couldNot(source.operation === "open_autosave" ? "the autosave" : "the model document", "read"), message)));
     } finally {
       releaseProjectOperation(owner);
     }
@@ -4937,7 +4983,7 @@ export function useWorkspaceSession() {
     // late outcome no longer owns the status.
     const status = beginCommand();
     let attempt = status;
-    if (!exportHash) return void publish(status, "export_mbf_refused", notDone(`${MODEL_DOC_SAVE_HASH_PENDING}: The session's model hash is not computed yet; try Export MBF… again once it is shown.`));
+    if (!exportHash) return void publish(status, "export_mbf_refused", ownNotDone(`${MODEL_DOC_SAVE_HASH_PENDING}: The session's model hash is not computed yet; try Export MBF… again once it is shown.`));
     // Captured before the workspace turns inert, which drops its focus.
     const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const generation = projectSessionGenerationRef.current;
@@ -4949,7 +4995,9 @@ export function useWorkspaceSession() {
       libraries = await resolveLibraryDispositions(exportModel);
     } catch (error) {
       if (sessionMovedOn()) return;
-      return void publish(status, "export_mbf_failed", notDone(`Export MBF… could not read the model's library references: ${String(error instanceof Error ? error.message : error)}`));
+      const failure = String(error instanceof Error ? error.message : error);
+      const message = `Export MBF… could not read the model's library references: ${failure}`;
+      return void publish(status, "export_mbf_failed", notDone(message, failed(failure, couldNot("the model's library references", "read"), message)));
     }
     if (sessionMovedOn()) return;
     // A save that was already writing when the request was retired is reported here, by its own outcome, and
@@ -4964,9 +5012,15 @@ export function useWorkspaceSession() {
       // DEL-07-11 REQ-011: the kind from the closed save's outcome; a folder update that may not be durable raises a notice.
       switch (closed.kind) {
         case "finishing": report("export_mbf_finishing", progress(words)); break;
-        case "saved": report("export_mbf_saved_after_close", done(words, closed.outcome.durability !== "durable")); break;
-        case "unknown": report("export_mbf_outcome_unknown_after_close", unconfirmed(`${words} ${MBF_SAVE_LOOK_FOR_FILE}`)); break;
-        case "failed": report("export_mbf_failed_after_close", notDone(words)); break;
+        // N8 (Agent 0) for a folder update that may not be durable; otherwise said whole (N13) where a newer command took
+        // the status.
+        case "saved": report("export_mbf_saved_after_close", done(words, closed.outcome.durability !== "durable" ? notSafelyOnDisk("mbf", closed.outcome.mbf.file_name, words) : null)); break;
+        case "unknown": {
+          const message = `${words} ${MBF_SAVE_LOOK_FOR_FILE}`;
+          report("export_mbf_outcome_unknown_after_close", unconfirmed(message, exportUnconfirmed(closed.diagnostics[0]?.code ?? null, message)));
+          break;
+        }
+        case "failed": report("export_mbf_failed_after_close", notDone(words, fromDiagnostics("the export", closed.diagnostics.map((item) => ({ ...item, message: mbfSaveRefusalText(item) })), words))); break;
       }
     }, () => {
       // An attempt that began and ended with nothing written (the close retired it before its commit, or its chooser
@@ -5004,9 +5058,13 @@ export function useWorkspaceSession() {
       ended: (ending) => {
         lastAttempt = ending.outcome;
         switch (ending.outcome) {
-          case "saved": publish(attempt, "export_mbf_saved", done(ending.sentence, !ending.durable)); break;
-          case "refused": publish(attempt, "export_mbf_refused", notDone(ending.sentence)); break;
-          case "unknown": publish(attempt, "export_mbf_outcome_unknown", unconfirmed(`${ending.sentence} ${MBF_SAVE_LOOK_FOR_FILE}`)); break;
+          case "saved": publish(attempt, "export_mbf_saved", done(ending.sentence, ending.durable ? null : notSafelyOnDisk("mbf", ending.fileName, ending.sentence))); break;
+          case "refused": publish(attempt, "export_mbf_refused", notDone(ending.sentence, fromDiagnostics("the export", ending.items, ending.sentence))); break;
+          case "unknown": {
+            const message = `${ending.sentence} ${MBF_SAVE_LOOK_FOR_FILE}`;
+            publish(attempt, "export_mbf_outcome_unknown", unconfirmed(message, exportUnconfirmed(ending.items[0]?.code ?? null, message)));
+            break;
+          }
           // Said when the dialog closes, unless a later attempt says otherwise.
           case "cancelled": break;
         }
@@ -5045,7 +5103,8 @@ export function useWorkspaceSession() {
         }
         return checkNativeOutcome(reply);
       },
-      opened: () => importedStatusLine(capture)
+      opened: () => importedStatusLine(capture),
+      fileName: capture.fileName
     };
   }
 
@@ -5059,7 +5118,7 @@ export function useWorkspaceSession() {
     // DEL-07-11 REQ-011: the dialog's opening is Import MBF's begin; its close, its refusals and its Adopt continue it.
     const status = beginCommand();
     if (!isTauriRuntime()) {
-      publish(status, "import_mbf_refused", notDone(`${MBF_IMPORT_NATIVE_ONLY}: ${importCodeText(MBF_IMPORT_NATIVE_ONLY)}`));
+      publish(status, "import_mbf_refused", ownNotDone(`${MBF_IMPORT_NATIVE_ONLY}: ${importCodeText(MBF_IMPORT_NATIVE_ONLY)}`));
       return;
     }
     // Captured before the workspace turns inert, which drops its focus.
@@ -5092,7 +5151,7 @@ export function useWorkspaceSession() {
         handedOff = true;
         releaseHold();
         if (projectSessionBusy()) {
-          publish(status, "import_mbf_refused", notDone(MBF_IMPORT_BUSY_MESSAGE));
+          publish(status, "import_mbf_refused", ownNotDone(MBF_IMPORT_BUSY_MESSAGE));
           retire();
           return;
         }
@@ -5137,14 +5196,15 @@ export function useWorkspaceSession() {
     try {
       const outcome = await saveStoredModelDocumentFile(target, explicitLocalPrivateIntent);
       const words = storedDocumentExportMessage(target, outcome);
-      // DEL-07-11 REQ-011: the kind from the outcome; a saved file whose durability is uncertain raises a notice.
+      // DEL-07-11 REQ-011: the kind from the outcome; a saved file whose durability is uncertain raises a notice (N7).
       switch (outcome.outcome) {
-        case "saved": report(status, "export_stored_document", done(words, outcome.durability !== "durable")); break;
+        case "saved": report(status, "export_stored_document", done(words, outcome.durability !== "durable" ? notSafelyOnDisk("stored-document", outcome.file_name, words) : null)); break;
         case "cancelled": report(status, "export_stored_document_cancelled", cancelled(words)); break;
-        case "refused": report(status, "export_stored_document_refused", notDone(words)); break;
+        case "refused": report(status, "export_stored_document_refused", notDone(words, fromDiagnostics("the stored model", outcome.diagnostics, words))); break;
       }
     } catch (error) {
-      report(status, "export_stored_document_failed", notDone(storedDocumentExportFailureMessage(target, error)));
+      const message = storedDocumentExportFailureMessage(target, error);
+      report(status, "export_stored_document_failed", notDone(message, failed(nativeFailureText(error), couldNot("the stored model", "written to a file"), message)));
     } finally {
       releaseProjectOperation(owner);
     }
@@ -5164,7 +5224,7 @@ export function useWorkspaceSession() {
       const libraries = await resolveLibraryDispositions(saveModel);
       const prepared = await prepareModelDocumentSave({ model: saveModel, modelHash: saveHash, explicitLocalPrivateIntent, libraries });
       if (prepared.status === "refused") {
-        publish(status, "save_model_document_refused", notDone(modelDocumentSaveRefusalMessage(prepared.diagnostics)));
+        publish(status, "save_model_document_refused", modelDocumentSaveRefused(prepared.diagnostics));
         return;
       }
       const outcome = await saveModelDocumentFile(prepared.args);
@@ -5172,7 +5232,7 @@ export function useWorkspaceSession() {
       publish(status, outcome.outcome === "saved" ? "save_model_document"
         : outcome.outcome === "cancelled" ? "save_model_document_cancelled" : "save_model_document_refused", said);
     } catch (error) {
-      publish(status, "save_model_document_failed", notDone(modelDocumentSaveFailureMessage(error)));
+      publish(status, "save_model_document_failed", modelDocumentSaveFailed(error));
     } finally {
       releaseProjectOperation(owner);
     }
@@ -5189,7 +5249,7 @@ export function useWorkspaceSession() {
     // DEL-07-11 REQ-011: Save Handoff begins here; its dialog, its save-first and its package continue it.
     const status = beginCommand();
     const refuse = (code: string, message: string) => {
-      publish(status, "save_handoff_refused", notDone(handoffSaveRefusalMessage([{ code, path: "", message }])));
+      publish(status, "save_handoff_refused", handoffSaveRefused([{ code, path: "", message }]));
     };
     if (!isTauriRuntime()) return refuse(HANDOFF_SAVE_DESKTOP_ONLY, "Saving a handoff package needs the desktop app: its basis is a saved model state in the local store.");
     if (!saveHash) return refuse(MODEL_DOC_SAVE_HASH_PENDING, "The session's model hash is not computed yet; try again once it is shown.");
@@ -5210,7 +5270,7 @@ export function useWorkspaceSession() {
       basis = handoffBasis((await listModelStates(saveModel.project.id)).states, saveModel.project.id, saveHashValue);
     } catch (error) {
       if (sessionMovedOn()) return;
-      publish(status, "save_handoff_failed", notDone(handoffSaveFailureMessage(error)));
+      publish(status, "save_handoff_failed", handoffSaveFailed(error, "", "read-states"));
       return;
     }
     // Nothing is asked of a session that moved on.
@@ -5238,10 +5298,12 @@ export function useWorkspaceSession() {
   async function handleSaveHandoff(choice: HandoffSaveChoice, basis: HandoffBasis, dialogModel: PreviewModel, status: StatusOwner) {
     let saveModel = modelDocumentSaveBasisRef.current.model;
     let saveHash = modelDocumentSaveBasisRef.current.modelHash;
-    const refuse = (message: string, operation: ProjectOperation = "save_handoff_refused") => {
-      publish(status, operation, notDone(`Save handoff refused: ${message}`));
+    /** B36 (Agent 0, accepted as drafted): `why`, the band's reason, from the words module. */
+    const refuse = (message: string, operation: ProjectOperation, why: Parameters<typeof handoffNotWritten>[0], carried: Said | null = null) => {
+      const full = `Save handoff refused: ${message}`;
+      publish(status, operation, notDone(full, handoffNotWritten(why, full, carried?.code ?? null, carried ? carried.details : [])));
     };
-    if (!saveModel || saveModel !== dialogModel) return refuse("the working model changed while the dialog was open; nothing was saved.", "save_handoff_superseded");
+    if (!saveModel || saveModel !== dialogModel) return refuse("the working model changed while the dialog was open; nothing was saved.", "save_handoff_superseded", "dialog-changed");
     let stateId = basis.kind === "existing" ? basis.state.state_id : null;
     let parentStateId = history.basisStateId;
     if (stateId === null && !isStoredProjectFor(saveModel.project.id)) {
@@ -5258,16 +5320,25 @@ export function useWorkspaceSession() {
           : "Save handoff refused: no basis state and no package were saved.";
         const message = `${said.message} ${handoff}`;
         // The person cancelled the save's Replace, not the handoff: the handoff not saved is its outcome, a statement (Agent 0).
-        publish(status, "save_handoff_needs_project", said.kind === "cancelled" ? notDone(message) : unconfirmed(message));
+        // B37c: the Replace cancelled; B37s: the save not confirmed, with what the handoff did not do (rule 5).
+        publish(status, "save_handoff_needs_project", said.kind === "cancelled"
+          ? notDone(message, said.said ? handoffAfterKept(said.said, message) : ownRefusal(message))
+          : unconfirmed(message, said.kind === "unconfirmed" ? withDidNot(said.said, "handoff") : ownRefusal(message)));
         return;
       }
-      if (!landed) return refuse("the local project was not saved, so no basis state and no package were saved.", "save_handoff_needs_project");
+      if (!landed) {
+        // B13 on the handoff's path (Agent 0): the save-first's own refusal, carried.
+        const saveRefusal = projectSaveSaid.current?.kind === "not-done" ? projectSaveSaid.current : null;
+        return refuse("the local project was not saved, so no basis state and no package were saved.", "save_handoff_needs_project",
+          "save-not-made",
+          saveRefusal ? carryingSave(saveRefusal) : null);
+      }
       // A copy written and not taken up by this window (C3; reader K): said from the landed save's record, as Save Model
       // State and Record Run say it (`copyNotTakenUpSentence`), never as a save that could not be confirmed.
-      if (landed.adopted === false) return refuse(copyNotTakenUpSentence("handoff", landed.notTakenUp), "save_handoff_needs_project");
+      if (landed.adopted === false) return refuse(copyNotTakenUpSentence("handoff", landed.notTakenUp), "save_handoff_needs_project", { copy: copyNotTakenUpSentence("handoff", landed.notTakenUp) });
       // The save returned but left no confirmed stored copy (its reply did not verify): not said "not saved" (repair e).
-      if (!isStoredProjectFor(landed.projectId)) return refuse("the save of the local project could not be confirmed, so no basis state and no package were saved.", "save_handoff_needs_project");
-      if (currentModel.current !== landed.model) return refuse("the working model changed while the local project was saved; nothing else was saved.", "save_handoff_superseded");
+      if (!isStoredProjectFor(landed.projectId)) return refuse("the save of the local project could not be confirmed, so no basis state and no package were saved.", "save_handoff_needs_project", "save-unconfirmed");
+      if (currentModel.current !== landed.model) return refuse("the working model changed while the local project was saved; nothing else was saved.", "save_handoff_superseded", "saved-changed");
       // After "Save as a new project" the working model is the renamed copy.
       if (landed.projectId !== saveModel.project.id) parentStateId = null;
       saveModel = landed.model;
@@ -5276,7 +5347,7 @@ export function useWorkspaceSession() {
     // Taken in the same turn as the prerequisite save's landing (nothing waits between), so no other project operation
     // runs between that save and this package: the state and package are written from the model the person chose.
     const owner = acquireProjectOperation("export");
-    if (!owner) return refuse("another project operation is in progress; try again when it finishes.", "save_handoff_busy");
+    if (!owner) return refuse("another project operation is in progress; try again when it finishes.", "save_handoff_busy", "busy");
     // DEL-07-11 REQ-011 (Agent 0): the command says it is in progress, in the open's form, until its outcome replaces it.
     publish(status, "save_handoff_saving", progress(`Saving ${saveModel.project.name}…`));
     let basisNote = "";
@@ -5287,7 +5358,7 @@ export function useWorkspaceSession() {
         model: saveModel, modelHash: saveHash, explicitLocalPrivateIntent: choice.explicitLocalPrivateIntent, libraries, route: HANDOFF_SAVE_ROUTE
       });
       if (prepared.status === "refused") {
-        publish(status, "save_handoff_refused", notDone(handoffSaveRefusalMessage(prepared.diagnostics)));
+        publish(status, "save_handoff_refused", handoffSaveRefused(prepared.diagnostics));
         return;
       }
       if (stateId === null) {
@@ -5308,7 +5379,7 @@ export function useWorkspaceSession() {
       publish(status, outcome.outcome === "saved" ? "save_handoff"
         : outcome.outcome === "cancelled" ? "save_handoff_cancelled" : "save_handoff_refused", handoffSaveMessage(outcome, basisNote));
     } catch (error) {
-      publish(status, "save_handoff_failed", notDone(`${handoffSaveFailureMessage(error)}${basisNote ? ` ${basisNote}` : ""}`));
+      publish(status, "save_handoff_failed", handoffSaveFailed(error, basisNote ? ` ${basisNote}` : ""));
     } finally {
       releaseProjectOperation(owner);
     }
@@ -5346,7 +5417,7 @@ export function useWorkspaceSession() {
       return publish(status, operation, outcome, details, backupOf);
     };
     if (solveIsRunning()) {
-      say(copy ? "save_as_new_failed" : "save_failed", notDone(PROJECT_SAVE_SOLVE_RUNNING));
+      say(copy ? "save_as_new_failed" : "save_failed", ownNotDone(PROJECT_SAVE_SOLVE_RUNNING));
       if (!heldOwner) releaseProjectOperation(owner);
       return;
     }
@@ -5392,7 +5463,7 @@ export function useWorkspaceSession() {
     const preparedCurrent = () => request === projectRequest.current && sameProjectSession() &&
       currentModel.current === (copy ? copy.source : requestModel);
     const notPrepared = () => {
-      say("save_superseded", notDone("Not saved: the working model changed while the save was being prepared; nothing was written. Save again."));
+      say("save_superseded", ownNotDone("Not saved: the working model changed while the save was being prepared; nothing was written. Save again."));
     };
     try {
       // A hand-over in progress ends before the queue is taken (rule 2): the write carries what it
@@ -5502,11 +5573,11 @@ export function useWorkspaceSession() {
         )));
       if (written.outcome === "solve-running") {
         putBackRetiredBase(requestModel.project.id, retiredBase, generation, writesSent, written.error);
-        say(copy ? "save_as_new_failed" : "save_failed", notDone(PROJECT_SAVE_SOLVE_RUNNING));
+        say(copy ? "save_as_new_failed" : "save_failed", ownNotDone(PROJECT_SAVE_SOLVE_RUNNING));
         return;
       }
       if (written.outcome === "kept") {
-        say("save_kept_stored_project", cancelled(keptStoredProjectMessage(written.existing)));
+        say("save_kept_stored_project", cancelled(keptStoredProjectMessage(written.existing), keptStored(written.existing.project_name, keptStoredProjectMessage(written.existing))));
         return;
       }
       if (written.outcome === "save-as-new") {
@@ -5617,9 +5688,9 @@ export function useWorkspaceSession() {
         projectSaveLanded.current = { projectId: requestModel.project.id, base: null, model: requestModel, verified: false, written: writtenIds, withdrawn: withdrawnLabels, unverifiable: true };
         recorded = true;
         if (!mayReport()) return;
-        say("save_reply_unverified", unconfirmed(replyUnverified("save", identityMismatch
+        say("save_reply_unverified", replyUnverifiedOutcome("save", identityMismatch
           ? "PROJECT-PERSISTENCE-RESPONSE-INTEGRITY: the returned project identity does not match the requested project"
-          : "PROJECT-PERSISTENCE-RESPONSE-INTEGRITY: the returned model differs from the requested model; the store never rewrites a model document")));
+          : "PROJECT-PERSISTENCE-RESPONSE-INTEGRITY: the returned model differs from the requested model; the store never rewrites a model document"));
         return;
       }
       if (!copy && !verifiedResponse) {
@@ -5628,7 +5699,7 @@ export function useWorkspaceSession() {
         projectSaveLanded.current = { projectId: requestModel.project.id, base: null, model: requestModel, verified: false, written: writtenIds, withdrawn: withdrawnLabels, unverifiable: true };
         recorded = true;
         if (!mayReport()) return;
-        say("save_reply_unverified", unconfirmed(replyUnverified("save", REPLY_HASHES_UNVERIFIED)));
+        say("save_reply_unverified", replyUnverifiedOutcome("save", REPLY_HASHES_UNVERIFIED));
         return;
       }
       if (!copy && !ownReply) {
@@ -5638,7 +5709,7 @@ export function useWorkspaceSession() {
         projectSaveLanded.current = { projectId: requestModel.project.id, base: null, model: requestModel, verified: false, written: writtenIds, withdrawn: withdrawnLabels, unverifiable: true };
         recorded = true;
         if (!mayReport()) return;
-        say("save_reply_unverified", unconfirmed(replyNotOwn("save")));
+        say("save_reply_unverified", replyNotOwnOutcome("save"));
         return;
       }
       const savedQueue = savedQueueOf(carried);
@@ -5740,14 +5811,16 @@ export function useWorkspaceSession() {
         }
         projectSaveLanded.current = { projectId: requestModel.project.id, base: null, model: requestModel, verified: false, written: sentIds, withdrawn: [], unverifiable: true };
         if (!mayReport()) return;
-        say("save_reply_unverified", unconfirmed(replyUnverified("save", plainFailureText(error))));
+        say("save_reply_unverified", replyUnverifiedOutcome("save", plainFailureText(error)));
         return;
       }
       putBackRetiredBase(requestModel.project.id, retiredBase, generation, writesSent, error);
       if (!mayReport()) return;
       // The failure in the product's plain form, as the open says it (DEL-02-05 REQ-011): no thrown object's class name.
       const failure = plainFailureText(error);
-      say("save_failed", notDone(failure ? `Save failed: ${failure}` : "Save failed."));
+      const message = failure ? `Save failed: ${failure}` : "Save failed.";
+      // B1, B2 and B2c (Agent 0) by the refusal's code; rule 2 for another code; rule 4 without one.
+      say("save_failed", notDone(message, saveFailed(failure, message)));
     } finally {
       // C2: the operation is held from the press to its last await, the copy's included (a copy runs
       // under the conflicting save's operation and does not release it).
@@ -5769,7 +5842,8 @@ export function useWorkspaceSession() {
       // The listing is read on the Project page, under Saved projects, where each row opens its project.
       setActiveSection("project");
     } catch (error) {
-      publish(status, "list_failed", notDone(`List failed: ${String(error)}`));
+      const message = `List failed: ${String(error)}`;
+      publish(status, "list_failed", notDone(message, failed(String(error), couldNot("the local store", "read"), message)));
     } finally {
       releaseProjectOperation(owner);
     }
@@ -6701,7 +6775,7 @@ export function useWorkspaceSession() {
       if (dialogOpen()) holdProjectStatement();
     };
     const keptForDialog = () => {
-      refuse(kind === "quit" ? "quit_dialog_open" : "close_dialog_open", notDone(`${refused}: a dialog is open. Finish or cancel it first; nothing was closed.`));
+      refuse(kind === "quit" ? "quit_dialog_open" : "close_dialog_open", ownNotDone(`${refused}: a dialog is open. Finish or cancel it first; nothing was closed.`));
     };
     if (nativeCloseFlow.current === requestId) {
       if (replacePromptOpenRef.current) return;
@@ -6745,7 +6819,7 @@ export function useWorkspaceSession() {
           if (choice === "wait") publish(refusalOwnership(), kind === "quit" ? "quit_kept_waiting" : "close_kept_waiting", cancelled(`${refused}: the project operation is still running; nothing was closed.`));
         } else if (!proceed) {
           // A question closed because the operation ended (or answered as it ended) is not done, and starts afresh.
-          refuse(kind === "quit" ? "quit_kept_waiting" : "close_kept_waiting", notDone(`${refused}: the project operation ended; nothing was closed. ${kind === "quit" ? "Quit" : "Close the window"} again to be asked about what is at stake.`));
+          refuse(kind === "quit" ? "quit_kept_waiting" : "close_kept_waiting", ownNotDone(`${refused}: the project operation ended; nothing was closed. ${kind === "quit" ? "Quit" : "Close the window"} again to be asked about what is at stake.`));
         }
       } else if (workInHand().handOver) {
         // Rule 2: a change still being added to the review queue makes the session busy. The question
@@ -6761,19 +6835,19 @@ export function useWorkspaceSession() {
           // As above; a dismissal says nothing.
           if (choice === "wait") publish(refusalOwnership(), kind === "quit" ? "quit_kept_waiting" : "close_kept_waiting", cancelled(`${refused}: a change is still being added to the review queue or applied to the working model; nothing was closed.`));
         } else if (!proceed) {
-          refuse(kind === "quit" ? "quit_kept_waiting" : "close_kept_waiting", notDone(`${refused}: the change is no longer being added to the review queue or applied to the working model; nothing was closed. ${kind === "quit" ? "Quit" : "Close the window"} again to be asked about what is at stake.`));
+          refuse(kind === "quit" ? "quit_kept_waiting" : "close_kept_waiting", ownNotDone(`${refused}: the change is no longer being added to the review queue or applied to the working model; nothing was closed. ${kind === "quit" ? "Quit" : "Close the window"} again to be asked about what is at stake.`));
         }
       } else {
         // No command is in progress: the quit or close is a command of its own, begun here; its guard's Save first continues it.
         const quitting = beginCommand();
         guardedCommand.current = quitting;
-        const { outcome, detail, opened, held, written } = await confirmReplacingEdits(kind === "quit"
+        const { outcome, detail, opened, held, written, copy } = await confirmReplacingEdits(kind === "quit"
           ? { action: "Quitting SWBPIPE", verb: "quit", consequence: "Quitting SWBPIPE closes the working model." }
           : { action: "Closing the window", verb: "close it", consequence: "Closing the window quits SWBPIPE and closes the working model." })
           .finally(() => { guardedCommand.current = null; });
         proceed = outcome === "proceed";
         if (outcome !== "proceed") {
-          sayRefusal(quitting, kind === "quit" ? "quit_kept_edits" : "close_kept_edits", refused, { outcome, detail, held, opened, written });
+          sayRefusal(quitting, kind === "quit" ? "quit_kept_edits" : "close_kept_edits", refused, { outcome, detail, held, opened, written, copy }, kind === "quit" ? "quit" : "close");
         }
       }
     } finally {
@@ -7183,7 +7257,7 @@ export function useWorkspaceSession() {
   /** DEL-07-11 REQ-011: the Results item pressed while the stored run is withheld says the sentence again, as the
    * band's notice, beside any statement (which it never removes). The project line said it at the open. */
   const showWithheldRun = () => {
-    if (storedRunNotOpened && withheldRunSentence.current) publishProjectNotice(withheldRunSentence.current, null, "withheld-run", false);
+    if (storedRunNotOpened && withheldRunSentence.current) publishProjectNotice(withheldRunSentence.current, withheldRunSaid.current ?? noticeFromService(withheldRunSentence.current), null, "withheld-run", false);
   };
   /** DEL-07-11 REQ-011: the band's notice while it is still true (`standingNotice`): a notice about a write whatever
    * session followed; one about a fact of its session only in it; the withheld run's only while the run is withheld. */
@@ -7207,8 +7281,8 @@ export function useWorkspaceSession() {
     // said its outcome (a backup can finish before its save's done is published). Whatever project session it returns
     // in, or the operation it waited on opened, it is told: a notice about a write is not ended by the session's change,
     // and its sentence names its project (Agent 0, round three, reader E 4, and repair 4).
-    lateBackup: (line, of, lineStood) => {
-      const tell = () => publishLateBackup(line, of, lineStood);
+    lateBackup: (line, said, of, lineStood) => {
+      const tell = () => publishLateBackup(line, said, of, lineStood);
       if (projectOperationOwner.current === null) { tell(); return; }
       const ended = () => { projectOperationEnded.current.delete(ended); tell(); };
       projectOperationEnded.current.add(ended);

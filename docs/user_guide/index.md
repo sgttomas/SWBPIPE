@@ -387,8 +387,9 @@ In the desktop app the workflow is:
    once. If you change the model on screen before then (an applied edit,
    undo or redo) or enter work (a queued change, a run sheet value), your
    change is kept and the blank is not opened. The band under the toolbar then
-   shows `NEW-BLANK-SUPERSEDED` with the blank's name and id. The blank is stored:
-   open it from File › Open Local Project…. Selecting, or typing into a form
+   says so with the blank's name, and ends its line with the code
+   `NEW-BLANK-SUPERSEDED`; the blank's id is behind its Details. The blank is
+   stored: open it from File › Open Local Project…. Selecting, or typing into a form
    other than the run sheet, does not stop the blank from opening.
    New fields start in the project's units:
    - A load case's solve temperature starts in the temperature unit (a legacy

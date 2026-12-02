@@ -24,6 +24,7 @@ import type { ModelStateSummary } from "../../services/modelStateService";
 import type { ModelDocumentSaveArgs, ModelFileDiagnostic } from "../model-file/modelDocumentSave";
 import { listedItems } from "../model-file/diagnosticList";
 import { cancelled, done, notDone, type ProjectOutcome } from "../workspace/projectOutcome";
+import { couldNot, failed, fromDiagnostics, notSafelyOnDisk } from "../workspace/outcomeWords";
 
 export const HANDOFF_PACKAGE_ROUTE_ID = "DOTH-HANDOFF-PACKAGE-008";
 export const HANDOFF_SAVE_INTENT_LABEL =
@@ -137,17 +138,32 @@ export function handoffSaveRefusalMessage(diagnostics: ReadonlyArray<ModelFileDi
 export const HANDOFF_SAVE_CANCELLED = "Save handoff cancelled; nothing was written.";
 
 /** The status line for a native outcome, with its kind (DEL-07-11 REQ-011): saved is done (raising a notice when its
- * durability is uncertain), refused is not done, cancelled is cancelled; `basisNote` names a state saved for this handoff. */
+ * durability is uncertain), refused is not done, cancelled is cancelled; `basisNote` names a state saved for this handoff.
+ * The band's words: rule 3 for a refusal ("the handoff package"), Agent 0's N6 for an uncertain durability. */
 export function handoffSaveMessage(outcome: HandoffSaveOutcome, basisNote = ""): ProjectOutcome {
   const note = basisNote ? ` ${basisNote}` : "";
   if (outcome.outcome === "cancelled") return cancelled(`${HANDOFF_SAVE_CANCELLED}${note}`);
-  if (outcome.outcome === "refused") return notDone(`${handoffSaveRefusalMessage(outcome.diagnostics)}${note}`);
+  if (outcome.outcome === "refused") return handoffSaveRefused(outcome.diagnostics, note);
   const uncertain = outcome.durability !== "durable";
   const durability = uncertain ? " The package was saved, but its folder sync did not complete; its durability is uncertain." : "";
   const warnings = outcome.warnings.length > 0 ? ` Warnings: ${listed(outcome.warnings, 4, false)}.` : "";
-  return done(`Saved handoff package ${outcome.package_name} (model hash ${outcome.model_hash}; export hash ${outcome.export_hash}; basis state ${outcome.basis_state_id}).${durability}${warnings}${note}`, uncertain);
+  const message = `Saved handoff package ${outcome.package_name} (model hash ${outcome.model_hash}; export hash ${outcome.export_hash}; basis state ${outcome.basis_state_id}).${durability}${warnings}${note}`;
+  return done(message, uncertain ? notSafelyOnDisk("handoff", outcome.package_name, message) : null);
+}
+
+/** A refused handoff save (rule 3), in the project line's words and the band's. */
+export function handoffSaveRefused(diagnostics: ReadonlyArray<ModelFileDiagnostic>, note = ""): ProjectOutcome {
+  const message = `${handoffSaveRefusalMessage(diagnostics)}${note}`;
+  return notDone(message, fromDiagnostics("the handoff package", diagnostics, message));
 }
 
 export function handoffSaveFailureMessage(error: unknown): string {
   return `Save handoff failed: ${nativeFailureText(error)}`;
+}
+
+/** A failed handoff save (rule 4, or rule 2 where the failure carries a code; Agent 0's "the handoff package"). `what`:
+ * the read before the dialog ("the project's saved states could not be read."). */
+export function handoffSaveFailed(error: unknown, note = "", what: "write" | "read-states" = "write"): ProjectOutcome {
+  const message = `${handoffSaveFailureMessage(error)}${note}`;
+  return notDone(message, failed(nativeFailureText(error), what === "write" ? couldNot("the handoff package", "written") : couldNot("the project's saved states", "read"), message));
 }

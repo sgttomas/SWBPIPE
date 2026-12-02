@@ -34,6 +34,7 @@ import { formatAutosaveTime } from "./autosaveRecovery";
 import { autosaveSlot, type AutosaveEntry, type AutosaveReadOutcome, type AutosaveSettingsRead, type AutosaveWriteOutcome } from "./autosaveService";
 import type { BackupSettingsOutcome, BackupWriteOutcome } from "./backupService";
 import { AUTOSAVE_OFF_NOTICE, useAutosave, type AutosaveDeps, type AutosaveSession } from "./useAutosave";
+import { BACKUP_LINE } from "../workspace/outcomeWords";
 
 const DEMO = demoModel as unknown as PreviewModel;
 const OTHER_ID = "project:invented-autosave-older";
@@ -1086,7 +1087,9 @@ describe("opt-in backups", () => {
     await waitFor(() => expect(view.session().settings).not.toBeNull());
     await act(async () => { await view.session().backupProjectSaved(DEMO.project.id, DEMO_HASH, () => true); });
     expect(calls("write_project_backup").map(([, args]) => args)).toEqual([{ projectId: DEMO.project.id, expectedModelHash: DEMO_HASH }]);
-    expect(screen.getByTestId("backup-status")).toHaveTextContent("Saved. Backup not written: BACKUP-FULL: No space left.");
+    // K5 (Agent 0): the short line; the outcome's file and diagnostics are its title.
+    expect(screen.getByTestId("backup-status")).toHaveTextContent(BACKUP_LINE["not-written"]);
+    expect(screen.getByTestId("backup-status")).toHaveAttribute("title", "Saved. Backup not written: BACKUP-FULL: No space left.");
     expect(calls("save_local_project")).toHaveLength(0);
   });
 
@@ -1108,10 +1111,12 @@ describe("opt-in backups", () => {
     const view = mount();
     await waitFor(() => expect(view.session().settings).not.toBeNull());
     await act(async () => { await view.session().backupProjectSaved(DEMO.project.id, DEMO_HASH, () => true); });
-    expect(screen.getByTestId("backup-status")).toHaveTextContent("Saved. Backup copy not verified: invented.swbpipe-backup.json");
+    expect(screen.getByTestId("backup-status")).toHaveTextContent(BACKUP_LINE["not-verified"]);
+    expect(screen.getByTestId("backup-status").getAttribute("title")).toContain("Saved. Backup copy not verified: invented.swbpipe-backup.json");
     state.backup = async () => { throw new Error("invented IPC response loss"); };
     await act(async () => { await view.session().backupProjectSaved(DEMO.project.id, DEMO_HASH, () => true); });
-    expect(screen.getByTestId("backup-status")).toHaveTextContent("Saved. Backup outcome unknown:");
+    expect(screen.getByTestId("backup-status")).toHaveTextContent(BACKUP_LINE.unknown);
+    expect(screen.getByTestId("backup-status").getAttribute("title")).toBe("Saved. Backup outcome unknown: invented IPC response loss");
   });
 
   it("preserves and explains a preexisting finite preference without treating it as active retention", async () => {

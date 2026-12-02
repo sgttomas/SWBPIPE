@@ -53,8 +53,10 @@ import {
   readProjectAutosave,
   setAutosaveSettings,
   writeProjectAutosave,
+  type AutosaveDiagnostic,
   type AutosaveSettings
 } from "./autosaveService";
+import { BACKUP_LINE, backupNotice, codeOf, plain, type Said } from "../workspace/outcomeWords";
 
 /** Item (a): the notice shown while autosave is off. */
 export const AUTOSAVE_OFF_NOTICE = "Autosave is off: a crash can lose unsaved work.";
@@ -109,7 +111,7 @@ export type AutosaveDeps = {
    * unknown) of the save `of`. The session tells it as a notice wherever its line did not take the toolbar (`lineStood`
    * false: a later backup, or a backup settings change, displaced it) or that save no longer stands as the status (the
    * toolbar's backup line says it while both hold). */
-  lateBackup?: (line: string, of: number, lineStood: boolean) => void;
+  lateBackup?: (line: string, said: Said, of: number, lineStood: boolean) => void;
 };
 
 type Scope = { projectId: string; storedHash: string | null } | null;
@@ -150,9 +152,11 @@ export function useAutosave(deps: AutosaveDeps) {
   const [settings, setSettings] = useState<AutosaveSettings | null>(null);
   // The backup line, and (DEL-07-11 REQ-011) the save whose line it is: a line of a save is one statement with that
   // save's outcome, shown only while that outcome stands (`AutosaveStatus`, `standingSave`). Null for a settings line.
-  const [backupStatus, setBackupStatus] = useState<{ line: string | null; of: number | null }>({ line: null, of: null });
+  // `title`: what the line's title and accessible description say (a save's backup line: its file and diagnostics, K1 to
+  // K7 under Agent 0's words); a settings line is its own title.
+  const [backupStatus, setBackupStatus] = useState<{ line: string | null; title: string | null; of: number | null }>({ line: null, title: null, of: null });
   const backupStatusLine = backupStatus.line;
-  const setBackupStatusLine = (line: string | null) => setBackupStatus({ line, of: null });
+  const setBackupStatusLine = (line: string | null) => setBackupStatus({ line, title: line, of: null });
   /** A backup configuration whose native outcome is unknown (its response was
    * lost): it may have committed, so Turn backups off stays available until a
    * later definite outcome. */
@@ -435,34 +439,44 @@ export function useAutosave(deps: AutosaveDeps) {
     if (!depsRef.current.native) return;
     const sequence = ++backupSequence.current;
     if (mounted.current && isCurrent()) setBackupStatusLine(null);
-    /** `told`: an outcome the person must be told, as the notice says it (`backupNoticeSentence`); null for one that
-     * says nothing beyond the toolbar's line. */
-    const publish = (message: string, told: { kind: BackupNoticeKind; details: string } | null = null) => {
+    /** `line`: the toolbar's short line (Agent 0's K words); `full`: the outcome's own sentence, its file and diagnostics,
+     * which the line's title and accessible description carry. `told`: an outcome the person must be told, as the notice
+     * says it (`backupNoticeSentence`, the project line's words; `backupNotice`, the band's); null for one that says
+     * nothing beyond the toolbar's line. */
+    const publish = (line: string, full: string, told: { kind: BackupNoticeKind; code: string | null; details: string } | null = null) => {
       if (!mounted.current) return;
       // The settings sequence still keeps a stale line from standing (a later backup, or a backup settings change).
       const lineStood = sequence === backupSequence.current && isCurrent();
-      if (lineStood) setBackupStatus({ line: message, of });
+      if (lineStood) setBackupStatus({ line, title: plain(full), of });
       // Not gated by a later write, a later backup, a settings change or a later project session: the session says it as
       // a notice, naming its project, wherever its line did not stand, or its own save no longer stands (Agent 0, repair 4;
       // DEL-02-05 REQ-035). A backup that succeeded is said only on its line, under the line's own gate.
-      if (told && of !== null) depsRef.current.lateBackup?.(backupNoticeSentence(told.kind, projectName, told.details), of, lineStood);
+      if (told && of !== null) {
+        const sentence = backupNoticeSentence(told.kind, projectName, told.details);
+        depsRef.current.lateBackup?.(sentence, backupNotice(told.kind, projectName, told.code, [sentence]), of, lineStood);
+      }
     };
+    const firstCode = (diagnostics: AutosaveDiagnostic[]) => diagnostics[0]?.code ?? null;
     try {
       const outcome = await writeProjectBackup(projectId, savedHash);
       if (outcome.outcome === "written") {
-        publish(`Saved. Backup written: ${outcome.file_name}.${outcome.warnings.length ? ` ${diagnosticsText(outcome.warnings)}` : ""}`);
+        publish(BACKUP_LINE.written, `Saved. Backup written: ${outcome.file_name}.${outcome.warnings.length ? ` ${diagnosticsText(outcome.warnings)}` : ""}`);
       } else if (outcome.outcome === "unchanged") {
-        publish(`Saved. Backup already holds this model: ${outcome.file_name}.${outcome.warnings.length ? ` ${diagnosticsText(outcome.warnings)}` : ""}`);
+        publish(BACKUP_LINE.unchanged, `Saved. Backup already holds this model: ${outcome.file_name}.${outcome.warnings.length ? ` ${diagnosticsText(outcome.warnings)}` : ""}`);
       } else if (outcome.outcome === "unverified") {
         const details = `${outcome.file_name}. ${diagnosticsText(outcome.diagnostics)}`;
-        publish(`Saved. Backup copy ${outcome.creation === "unknown" ? "outcome unknown" : "not verified"}: ${details}`, { kind: outcome.creation === "unknown" ? "unknown" : "not-verified", details });
+        const unknown = outcome.creation === "unknown";
+        publish(unknown ? BACKUP_LINE.unknown : BACKUP_LINE["not-verified"], `Saved. Backup copy ${unknown ? "outcome unknown" : "not verified"}: ${details}`,
+          { kind: unknown ? "unknown" : "not-verified", code: firstCode(outcome.diagnostics), details });
       } else if (outcome.outcome === "refused") {
-        publish(`Saved. Backup not written: ${diagnosticsText(outcome.diagnostics)}`, { kind: "not-written", details: diagnosticsText(outcome.diagnostics) });
+        publish(BACKUP_LINE["not-written"], `Saved. Backup not written: ${diagnosticsText(outcome.diagnostics)}`,
+          { kind: "not-written", code: firstCode(outcome.diagnostics), details: diagnosticsText(outcome.diagnostics) });
       } else {
-        publish("Saved. Backups are off.");
+        publish(BACKUP_LINE.off, BACKUP_LINE.off);
       }
     } catch (error) {
-      publish(`Saved. Backup outcome unknown: ${nativeFailureText(error)}`, { kind: "unknown", details: nativeFailureText(error) });
+      const failure = plain(nativeFailureText(error));
+      publish(BACKUP_LINE.unknown, `Saved. Backup outcome unknown: ${failure}`, { kind: "unknown", code: codeOf(failure).code, details: failure });
     }
   }
 
@@ -655,6 +669,8 @@ export function useAutosave(deps: AutosaveDeps) {
     settingBusy,
     statusLine,
     backupStatusLine,
+    /** The backup line's title and accessible description (its file and diagnostics). */
+    backupStatusTitle: backupStatus.title,
     /** The save whose backup line `backupStatusLine` is; null for a settings line. */
     backupStatusOf: backupStatus.of,
     backupSettingsUncertain,

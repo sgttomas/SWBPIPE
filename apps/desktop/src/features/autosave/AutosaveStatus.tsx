@@ -6,8 +6,10 @@ import type { AutosaveSession } from "./useAutosave";
  * (`backupStatusOf`) is one statement with that save's outcome (DEL-07-11
  * REQ-011): shown only while that save's done is the standing outcome
  * (`standingSave`), so a later command that wrote nothing never leaves it. */
-export function AutosaveStatus({ autosave, standingSave }: { autosave: Pick<AutosaveSession, "offNotice" | "statusLine" | "backupStatusLine"> & { backupStatusOf?: number | null }; standingSave?: number | null }) {
+export function AutosaveStatus({ autosave, standingSave }: { autosave: Pick<AutosaveSession, "offNotice" | "statusLine" | "backupStatusLine"> & { backupStatusOf?: number | null; backupStatusTitle?: string | null }; standingSave?: number | null }) {
   const backupLine = autosave.backupStatusLine && (autosave.backupStatusOf == null || autosave.backupStatusOf === standingSave) ? autosave.backupStatusLine : null;
+  // K1 to K7 (Agent 0): the line is short; its file and diagnostics are its title and accessible description.
+  const backupTitle = autosave.backupStatusTitle ?? backupLine;
   return (
     <>
       {autosave.offNotice ? (
@@ -17,7 +19,8 @@ export function AutosaveStatus({ autosave, standingSave }: { autosave: Pick<Auto
         <p className="shell-autosave-status" data-testid="autosave-status" role="status" title={autosave.statusLine}>{autosave.statusLine}</p>
       ) : null}
       {backupLine ? (
-        <p className="shell-autosave-status" data-testid="backup-status" role="status" title={backupLine}>{backupLine}</p>
+        <p className="shell-autosave-status" data-testid="backup-status" role="status" title={backupTitle ?? undefined}
+          aria-description={backupTitle && backupTitle !== backupLine ? backupTitle : undefined}>{backupLine}</p>
       ) : null}
     </>
   );

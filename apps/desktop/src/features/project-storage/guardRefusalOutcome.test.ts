@@ -6,6 +6,7 @@
 // form is read whole, so that a doubled or a missing antecedent fails. All data are invented.
 import { describe, expect, it } from "vitest";
 import { guardRefusalOutcome, NO_UNAPPLIED_WORK, type SaveWritten } from "./unsavedChangesGuard";
+import { copyUnconfirmed, notAllConfirmed, ownRefusal, projectUnconfirmed, type GuardedCommand } from "../workspace/outcomeWords";
 
 const KEPT = { edited: true, unapplied: NO_UNAPPLIED_WORK };
 // The save's details, as `saveContinuation` gives them (workspaceSession.ts).
@@ -17,63 +18,73 @@ const LOOK = "To see whether it does, look for it under File > Open Local Projec
 const WHAT = "the working model and its unsaved edits were kept.";
 
 /** Every guarded command, by the words its refusal begins with. */
-const COMMANDS = [
-  ["Open Local Project", "Not opened"],
-  ["Open Model Document", "Not opened"],
-  ["Import MBF", "Not imported"],
-  ["New Blank", "Not created"],
-  ["Quit", "Not quit"],
-  ["Close", "Window not closed"]
-] as const;
+const COMMANDS: readonly (readonly [string, string, GuardedCommand])[] = [
+  ["Open Local Project", "Not opened", "open-project"],
+  ["Open Model Document", "Not opened", "open-document"],
+  ["Import MBF", "Not imported", "import"],
+  ["New Blank", "Not created", "new-blank"],
+  ["Quit", "Not quit", "quit"],
+  ["Close", "Window not closed", "close"]
+];
+const COPY = { name: "Invented", id: "project:invented:copy-1" };
 
-const said = (refused: string, written: SaveWritten | undefined, detail?: string) =>
-  guardRefusalOutcome("not-confirmed", refused, KEPT, { ...(detail ? { detail } : {}), ...(written ? { written } : {}) });
-
-describe.each(COMMANDS)("%s's save-first not confirmed, read whole", (_command, refused) => {
+describe.each(COMMANDS)("%s's save-first not confirmed, read whole", (_command, refused, command) => {
+  const said = (written: SaveWritten | undefined, detail?: string) =>
+    guardRefusalOutcome("not-confirmed", refused, KEPT, { ...(detail ? { detail } : {}), ...(written ? { written } : {}), ...(written?.startsWith("copy") ? { copy: COPY } : {}) }, command);
+  // The band's words (Agent 0, rule 5 and B17), through the words module; the message is the guard's own sentence.
+  const words = (outcome: ReturnType<typeof said>) => ("said" in outcome ? outcome.said : null);
   it("in place, as the product produces it: the detail says the store may hold this write; nothing is added before the ending", () => {
-    expect(said(refused, "in-place-unverified", IN_PLACE_DETAIL)).toEqual({
+    const outcome = said("in-place-unverified", IN_PLACE_DETAIL);
+    expect(words(outcome)).toEqual(projectUnconfirmed(null, outcome.message, command));
+    expect(outcome).toMatchObject({
       kind: "unconfirmed",
       message: `${refused}: ${IN_PLACE_DETAIL}. Nothing was closed or replaced, and ${WHAT} ${CHECK}`
     });
   });
   it("in place without a detail: the antecedent is said once, before the ending", () => {
-    expect(said(refused, "in-place-unverified")).toEqual({
+    expect(said("in-place-unverified")).toMatchObject({
       kind: "unconfirmed",
       message: `${refused}: the save's reply did not confirm everything it was to keep, so ${WHAT} The store may hold this save. ${CHECK}`
     });
   });
   it("a copy, as the product produces it: the detail says the store may hold this copy; nothing is added before the ending", () => {
-    expect(said(refused, "copy-unverified", COPY_DETAIL)).toEqual({
+    const outcome = said("copy-unverified", COPY_DETAIL);
+    expect(words(outcome)).toEqual(copyUnconfirmed(COPY.name, outcome.message, command));
+    expect(outcome).toMatchObject({
       kind: "unconfirmed",
       message: `${refused}: ${COPY_DETAIL}. Nothing was closed or replaced, and ${WHAT} ${LOOK}`
     });
   });
   it("a copy without a detail: the antecedent is said once, before the ending", () => {
-    expect(said(refused, "copy-unverified")).toEqual({
+    expect(said("copy-unverified")).toMatchObject({
       kind: "unconfirmed",
       message: `${refused}: the save's reply did not confirm everything it was to keep, so ${WHAT} The store may hold this copy. ${LOOK}`
     });
   });
   it("a copy whose reply verified is not done, with no ending; a reply that did not confirm everything names no write and has none", () => {
-    expect(said(refused, "copy-verified", VERIFIED_COPY_DETAIL)).toEqual({
+    const verified = said("copy-verified", VERIFIED_COPY_DETAIL);
+    expect(words(verified)).toEqual(ownRefusal(verified.message));
+    expect(verified).toMatchObject({
       kind: "not-done",
       message: `${refused}: ${VERIFIED_COPY_DETAIL}. Nothing was closed or replaced, and ${WHAT}`
     });
-    expect(said(refused, undefined)).toEqual({
+    const notAll = said(undefined);
+    expect(words(notAll)).toEqual(notAllConfirmed(command, notAll.message));
+    expect(notAll).toMatchObject({
       kind: "unconfirmed",
       message: `${refused}: the save's reply did not confirm everything it was to keep, so ${WHAT}`
     });
   });
   it("no form says the store may hold the write twice", () => {
     for (const [written, detail] of [["in-place-unverified", IN_PLACE_DETAIL], ["in-place-unverified", undefined], ["copy-unverified", COPY_DETAIL], ["copy-unverified", undefined]] as const) {
-      expect(said(refused, written, detail).message.match(/the store may hold this/gi)).toHaveLength(1);
+      expect(said(written, detail).message.match(/the store may hold this/gi)).toHaveLength(1);
     }
   });
 });
 
 describe("the other guard outcomes keep their kinds", () => {
   it("the person's Cancel is cancelled; a save not made, work entered, a hand-over or a busy session is not done", () => {
-    expect(guardRefusalOutcome("cancelled", "Not imported", KEPT)).toEqual({ kind: "cancelled", message: `Not imported: ${WHAT}` });
+    expect(guardRefusalOutcome("cancelled", "Not imported", KEPT)).toMatchObject({ kind: "cancelled", message: `Not imported: ${WHAT}` });
     for (const outcome of ["not-saved", "entered-during-save", "entered-while-asked", "not-kept", "busy", "hand-over"] as const) {
       expect(guardRefusalOutcome(outcome, "Not imported", KEPT).kind).toBe("not-done");
     }

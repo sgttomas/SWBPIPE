@@ -37,6 +37,8 @@ import type { LocalProjectEnvelope, PreviewModel } from "../../types";
 import { FIXTURE_ID, OTHER, guardHarness } from "../../test-support/guardHarness";
 import { modelledVisibility } from "../../test-support/modelledVisibility";
 import { deferred, storedEnvelope, verifiedSaveReply } from "../../test-support/workLossHost";
+import { BACKUP_LINE, PROGRESS_WORDS, RAIL_WITHHELD_CAPTION, ownRefusal, plain, projectUnconfirmed, saveFailed, withheldRun } from "./outcomeWords";
+import { describeStoredResultWithheld, storedResultWithheldSizes } from "../../services/previewService";
 
 const g = guardHarness(invokeMock);
 const { h } = g;
@@ -66,6 +68,32 @@ const bandMessage = () => screen.queryByTestId("project-outcome-band-message");
 const noticeBand = () => screen.queryByTestId("project-notice-band");
 const noticeMessage = () => screen.queryByTestId("project-notice-band-message");
 const backupLine = () => screen.queryByTestId("backup-status");
+const bandDetails = () => screen.queryByTestId("project-outcome-band-details");
+const noticeDetails = () => screen.queryByTestId("project-notice-band-details");
+/** DEL-07-11 REQ-011 (Agent 0's form): the statement shows the words module's first line, and keeps the command's own
+ * sentence (the project line's, `own`) word for word behind Details; `words`, where given, is the module's sentence the
+ * case is about. */
+function expectStatement(own: string | RegExp, words?: ReturnType<typeof ownRefusal>) {
+  const statement = h.session.project.projectStatus.statement!;
+  expect(statement).not.toBeNull();
+  if (typeof own === "string") expect(statement.message).toBe(own); else expect(statement.message).toMatch(own);
+  expect(expectShown(bandMessage()).textContent).toBe(statement.said.line);
+  // Behind Details (closed, so not shown until opened), in the band's statement.
+  expect(bandDetails()).toHaveTextContent(plain(statement.message));
+  if (words) expect(statement.said).toEqual(words);
+}
+/** The withheld run's notice (N3, Agent 0), its service's sentence behind Details. */
+function expectWithheldNotice() {
+  const service = describeStoredResultWithheld(WITHHELD as never);
+  expect(expectShown(noticeMessage())).toHaveTextContent(withheldRun("too-large", WITHHELD.code, service, storedResultWithheldSizes(WITHHELD as never)).line);
+  expect(noticeDetails()).toHaveTextContent(/so its saved run was not opened/);
+}
+/** A running command's status (S1 to S4): its short word, its own sentence the title. */
+function expectProgress(sentence: string) {
+  const shown = expectShown(progressStatus());
+  expect(Object.values(PROGRESS_WORDS)).toContain(shown.textContent);
+  expect(shown).toHaveAttribute("title", plain(sentence));
+}
 const RESULTS_REASON = () => document.getElementById("rail-reason-results");
 
 const REFUSAL = "STORED-RUN-NOT-REPLACED: Not saved. Project `project:invented` holds a stored run of this same model, and this save carries no result.";
@@ -108,7 +136,7 @@ describe.each(PAGES)("the outcome of a project command, %s (DEL-07-11 REQ-011)",
     vi.spyOn(projectService, "openStoredProject").mockReturnValue(held.promise as never);
     act(() => { void h.session.project.handleOpenProject(OTHER.project.id, OTHER.project.name); });
     await waitFor(() => expect(progressStatus()).not.toBeNull());
-    expect(expectShown(progressStatus())).toHaveTextContent(`Opening ${OTHER.project.name}…`);
+    expectProgress(`Opening ${OTHER.project.name}…`);
     expect(band()).toBeNull();
     await act(async () => { held.resolve({ envelope: storedEnvelope(OTHER), native: null }); await held.promise; });
     await waitFor(() => expect(status()).not.toBeNull());
@@ -123,7 +151,7 @@ describe.each(PAGES)("the outcome of a project command, %s (DEL-07-11 REQ-011)",
     g.menu("file.save-local");
     // The earlier save: done, and its backup line is the one statement of it.
     await waitFor(() => expect(backupLine()).not.toBeNull());
-    expect(expectShown(backupLine())).toHaveTextContent("Saved. Backups are off.");
+    expect(expectShown(backupLine())).toHaveTextContent(BACKUP_LINE.off);
     expect(status()).toBeNull();
     expect(band()).toBeNull();
     refuseSaves();
@@ -135,7 +163,7 @@ describe.each(PAGES)("the outcome of a project command, %s (DEL-07-11 REQ-011)",
     const shown = expectShown(band());
     expect(shown.querySelector("[role=alert]")).not.toBeNull();
     expect(expectShown(bandLead())).toHaveTextContent("Not saved");
-    expect(expectShown(bandMessage())).toHaveTextContent(`Save failed: ${REFUSAL}`);
+    expectStatement(`Save failed: ${REFUSAL}`, saveFailed(REFUSAL, `Save failed: ${REFUSAL}`));
   }, 30_000);
 
   it("cancelled: Cancel at the Replace prompt says \"Not saved: cancelled\", quietly, without the band", async () => {
@@ -166,7 +194,10 @@ describe.each(PAGES)("the outcome of a project command, %s (DEL-07-11 REQ-011)",
     await waitFor(() => expect(status()).not.toBeNull());
     expect(expectShown(status())).toHaveTextContent(/^Save not confirmed$/);
     expect(expectShown(bandLead())).toHaveTextContent("Save not confirmed");
-    expect(expectShown(bandMessage())).toHaveTextContent(/^The save's reply could not be verified.*To see whether it does, open File > Open Local Project… and read when this project was last saved\.$/);
+    expectStatement(/^The save's reply could not be verified.*To see whether it does, open File > Open Local Project… and read when this project was last saved\.$/);
+    // B9 (Agent 0): the first line is the unconfirmed write's, whatever its reason.
+    const unconfirmedSaid = h.session.project.projectStatus.statement!.said;
+    expect(unconfirmedSaid.line).toBe(projectUnconfirmed(unconfirmedSaid.code, h.session.project.projectStatus.statement!.message).line);
   }, 30_000);
 
   it("a notice: an open that withholds its run is \"Opened\" with the band's notice; the Results item reads \"Stored run not opened\"; a refusal then a press on it shows both", async () => {
@@ -181,7 +212,7 @@ describe.each(PAGES)("the outcome of a project command, %s (DEL-07-11 REQ-011)",
     expect(shown).toHaveAccessibleName("Notice about the project");
     expect(shown.querySelector("[role=status]")).not.toBeNull();
     expect(shown.querySelector("[role=alert]")).toBeNull();
-    expect(expectShown(noticeMessage())).toHaveTextContent(/so its saved run was not opened/);
+    expectWithheldNotice();
     // The Results item, wherever the person is.
     const results = expectShown(screen.getByTestId("rail-stage-results"));
     expect(results).toHaveAttribute("aria-disabled", "true");
@@ -189,13 +220,13 @@ describe.each(PAGES)("the outcome of a project command, %s (DEL-07-11 REQ-011)",
     expect(RESULTS_REASON()).toHaveTextContent(/^Stored run not opened$/);
     // Said at rest too, under the label, in the rail's caption (Agent 0).
     const caption = expectShown(screen.queryByTestId("rail-caption-results"));
-    expect(caption).toHaveTextContent(/^Not opened$/);
+    expect(caption.textContent).toBe(RAIL_WITHHELD_CAPTION);
     expect(caption).toHaveAttribute("data-caption-kind", "stale");
     // Closed by its own Close, then said again by pressing the item.
     fireEvent.click(screen.getByTestId("project-notice-band-close"));
     expect(noticeBand()).toBeNull();
     fireEvent.click(results);
-    expect(expectShown(noticeMessage())).toHaveTextContent(/so its saved run was not opened/);
+    expectWithheldNotice();
     expect(expectShown(status())).toHaveTextContent(/^Opened$/);
     // Reader B's finding 6 (Agent 0: neither replaces the other): a refused save's statement, then a press on the item.
     // The save's start clears no notice that is still true; the press does not replace the refusal.
@@ -203,16 +234,16 @@ describe.each(PAGES)("the outcome of a project command, %s (DEL-07-11 REQ-011)",
     g.native(true);
     g.menu("file.save-local");
     await waitFor(() => expect(status()).toHaveTextContent(/^Not saved$/));
-    expect(expectShown(noticeMessage())).toHaveTextContent(/so its saved run was not opened/);
+    expectWithheldNotice();
     fireEvent.click(screen.getByTestId("rail-stage-results"));
     expect(expectShown(bandLead())).toHaveTextContent("Not saved");
-    expect(expectShown(bandMessage())).toHaveTextContent(`Save failed: ${REFUSAL}`);
-    expect(expectShown(noticeMessage())).toHaveTextContent(/so its saved run was not opened/);
+    expectStatement(`Save failed: ${REFUSAL}`, saveFailed(REFUSAL, `Save failed: ${REFUSAL}`));
+    expectWithheldNotice();
     expect(expectShown(status())).toHaveTextContent(/^Not saved$/);
     // Each Close closes its own.
     fireEvent.click(screen.getByTestId("project-notice-band-close"));
     expect(noticeBand()).toBeNull();
-    expect(expectShown(bandMessage())).toHaveTextContent(`Save failed: ${REFUSAL}`);
+    expectStatement(`Save failed: ${REFUSAL}`, saveFailed(REFUSAL, `Save failed: ${REFUSAL}`));
     // The caption through solves, an edit and a run that replaces the stored one, which this mounted shell's host cannot
     // run (it has no solver replay), is held in `withheldRunCaption.session.test.tsx`, over the session's rendered rail
     // and band with the native job transport's replay, the operation applier and the store's save.
@@ -245,9 +276,10 @@ describe("the band (DEL-07-11 REQ-011)", () => {
     fireEvent.click(screen.getByTestId("replace-project-replace"));
     await waitFor(() => expect(screen.queryByTestId("replace-project-prompt")).toBeNull());
     expect(expectShown(bandLead())).toHaveTextContent("Not quit");
-    expect(expectShown(bandMessage())).toHaveTextContent(/^Not quit: a dialog is open/);
+    expectStatement(/^Not quit: a dialog is open/);
+    expect(h.session.project.projectStatus.statement!.said).toEqual(ownRefusal(h.session.project.projectStatus.statement!.message));
     await act(async () => { gate.resolve(); await gate.promise; });
-    await waitFor(() => expect(bandMessage()).toHaveTextContent(`Save failed: ${REFUSAL}`));
+    await waitFor(() => expectStatement(`Save failed: ${REFUSAL}`, saveFailed(REFUSAL, `Save failed: ${REFUSAL}`)));
     expect(expectShown(bandLead())).toHaveTextContent("Not saved");
     expect(expectShown(status())).toHaveTextContent(/^Not saved$/);
   }, 30_000);
@@ -265,12 +297,14 @@ describe("the band (DEL-07-11 REQ-011)", () => {
     expectShown(band());
     expect(document.activeElement).toBe(before);
     // In document order (the keyboard's, no positive tabindex) Close comes after every toolbar control and before the
-    // workspace; this publication has no details, so Close is the band's one control.
+    // workspace; Details (the store's own sentence, Agent 0) comes first, then Close.
     const close = screen.getByTestId("project-outcome-band-close");
     expect(close).toHaveAccessibleName("Close message");
     expect(close.tabIndex).toBe(0);
     expect(before.compareDocumentPosition(close) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(band()!.querySelectorAll("button, summary, [tabindex]")).toHaveLength(1);
+    const controls = band()!.querySelectorAll("button, summary, [tabindex]");
+    expect([...controls].map((control) => control.tagName.toLowerCase())).toEqual(["summary", "button"]);
+    expect(controls[1]).toBe(close);
     act(() => close.focus());
     fireEvent.click(close);
     expect(band()).toBeNull();
@@ -301,7 +335,7 @@ describe("the band (DEL-07-11 REQ-011)", () => {
       });
       g.menu("file.save-local");
       await waitFor(() => expect(band()).toBeNull());
-      expect(expectShown(progressStatus())).toHaveTextContent(`Saving ${h.session.model.model!.project.name}…`);
+      expectProgress(`Saving ${h.session.model.model!.project.name}…`);
       expect(status()).toBeNull();
       // Its own outcome opens the band again.
       await act(async () => { gate.resolve(); await gate.promise; });
@@ -364,7 +398,7 @@ describe("the band (DEL-07-11 REQ-011)", () => {
 describe("a command in progress says so, alone (DEL-07-11 REQ-011)", () => {
   /** The status beside the project's name is the progress words and nothing else of an earlier outcome. */
   function expectProgressAlone(words: string) {
-    expect(expectShown(progressStatus())).toHaveTextContent(new RegExp(`^${words.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`));
+    expectProgress(words);
     expect(status()).toBeNull();
     expect(backupLine()).toBeNull();
     expect(band()).toBeNull();
@@ -381,7 +415,7 @@ describe("a command in progress says so, alone (DEL-07-11 REQ-011)", () => {
     await waitFor(() => expect(progressStatus()).not.toBeNull());
     await waitFor(() => expectProgressAlone(`Saving ${name}…`));
     await act(async () => { h.host.pendingSave!.resolve(undefined); });
-    await waitFor(() => expect(backupLine()).toHaveTextContent("Saved. Backups are off."));
+    await waitFor(() => expect(backupLine()).toHaveTextContent(BACKUP_LINE.off));
     expect(progressStatus()).toBeNull();
   }, 30_000);
 

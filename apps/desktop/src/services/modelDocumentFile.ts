@@ -45,6 +45,8 @@ export type ModelDocumentSource = {
   opened: (opened: Extract<ModelDocumentOpenOutcome, { outcome: "opened" }>) => string;
   /** The session's project operation for a landed open. */
   operation: "open_model" | "open_autosave" | "import_mbf";
+  /** The file's name where the source knows it before reading (an MBF import's), for the words of a failure. */
+  fileName?: string;
 };
 
 /** DEL-07-11 REQ-011: the person's cancel of Open Model Document…'s chooser. */

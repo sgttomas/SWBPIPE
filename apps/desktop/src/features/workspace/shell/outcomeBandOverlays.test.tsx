@@ -27,6 +27,7 @@ import { WorkspaceSessionProvider } from "../WorkspaceSessionContext";
 import type { WorkspaceSession } from "../workspaceSession";
 import { INITIAL_PROJECT_STATUS, noticeSaid, published, type ProjectStatus } from "../projectStatus";
 import { notDone } from "../projectOutcome";
+import { asSaid } from "../outcomeWords";
 import { ProjectOutcomeBand } from "./ProjectOutcomeBand";
 
 const TOKENS = readFileSync(resolve(process.cwd(), "src/tokens.css"), "utf8");
@@ -83,8 +84,8 @@ type Layout = { menu: boolean; statement: number; notice: number | null; details
 
 function Shell({ layout }: { layout: Layout }) {
   const [status, setStatus] = useState<ProjectStatus>(() => {
-    let next = published(INITIAL_PROJECT_STATUS, "save_failed", notDone("Save failed: invented."), layout.details ? "INVENTED-CODE: invented detail." : null, 1, null, 0);
-    if (layout.notice !== null) next = noticeSaid(next, "The stored run was not opened: invented.", layout.details ? "Invented detail." : null, "withheld-run", 2, 0, false);
+    let next = published(INITIAL_PROJECT_STATUS, "save_failed", notDone("Save failed: invented.", asSaid("Save failed: invented.", layout.details ? "INVENTED-CODE: invented detail." : null)), layout.details ? "INVENTED-CODE: invented detail." : null, 1, null, 0);
+    if (layout.notice !== null) next = noticeSaid(next, "The stored run was not opened: invented.", asSaid("The stored run was not opened: invented.", layout.details ? "Invented detail." : null), layout.details ? "Invented detail." : null, "withheld-run", 2, 0, false);
     return next;
   });
   const session = {

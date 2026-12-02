@@ -12,8 +12,9 @@ import { describe, expect, it } from "vitest";
 import { WorkspaceSessionProvider } from "../WorkspaceSessionContext";
 import type { WorkspaceSession } from "../workspaceSession";
 import { INITIAL_PROJECT_STATUS, begun, noticeClosed, noticeSaid, published, statementClosed, type ProjectStatus } from "../projectStatus";
-import { cancelled, done, notDone, progress, projectStatusWords, statementOf, unconfirmed, type NoticeSource, type ProjectOperation, type ProjectOutcome } from "../projectOutcome";
+import { cancelled, done, notDone, progress, projectStatusTitle, projectStatusWords, statementOf, unconfirmed, type NoticeSource, type ProjectOperation, type ProjectOutcome } from "../projectOutcome";
 import { ProjectOutcomeBand } from "./ProjectOutcomeBand";
+import { asSaid } from "../outcomeWords";
 
 /** What the session's state offers the band and the test, over the same reducers. */
 type State = {
@@ -34,7 +35,7 @@ function harness() {
     const project: State = {
       projectStatus: status,
       publishProject: (operation, outcome) => { const at = ++seq; setStatus((prev) => published(prev, operation, outcome, null, at, null, 0)); },
-      publishProjectNotice: (message, details, source, strip = true) => { const at = ++seq; setStatus((prev) => noticeSaid(prev, message, details, source, at, 0, strip)); },
+      publishProjectNotice: (message, details, source, strip = true) => { const at = ++seq; setStatus((prev) => noticeSaid(prev, message, asSaid(message, details), details, source, at, 0, strip)); },
       beginProjectCommand: () => setStatus((prev) => begun(prev, prev.owner + 1)),
       closeProjectStatement: (at) => setStatus((prev) => statementClosed(prev, at)),
       closeProjectNotice: (at) => setStatus((prev) => noticeClosed(prev, at))
@@ -59,11 +60,12 @@ describe("the band's two slots (DEL-07-11 REQ-011, Agent 0)", () => {
   it("a refusal's statement and a notice are both shown, each with its own region, words and Close; neither replaces the other", () => {
     const { Harness, state } = harness();
     render(<Harness />);
-    act(() => state().publishProject("save_failed", notDone("Save failed: invented.")));
+    act(() => state().publishProject("save_failed", notDone("Save failed: invented.", asSaid("Save failed: invented."))));
     act(() => state().publishProjectNotice("The stored run was not opened: invented.", null, "withheld-run", false));
     // The notice came after the refusal and did not replace it.
     expect(statement()).toHaveAccessibleName("Outcome of the last project command");
-    expect(statement()!.querySelector("[role=alert]")).toHaveTextContent("Not savedSave failed: invented.");
+    // Agent 0's form: the lead, a colon, the first line.
+    expect(statement()!.querySelector("[role=alert]")).toHaveTextContent("Not saved: Save failed: invented.");
     expect(notice()).toHaveAccessibleName("Notice about the project");
     expect(notice()!.querySelector("[role=status]")).toHaveTextContent("The stored run was not opened: invented.");
     expect(notice()!.querySelector("[role=alert]")).toBeNull();
@@ -73,7 +75,7 @@ describe("the band's two slots (DEL-07-11 REQ-011, Agent 0)", () => {
     expect(screen.getByTestId("project-notice-band-close")).toHaveAccessibleName("Close notice");
     expect(screen.getByTestId("project-notice-band-close")).toHaveTextContent(/^Close$/);
     // A refusal published after the notice does not remove it either.
-    act(() => state().publishProject("save_failed", notDone("Save failed: again.")));
+    act(() => state().publishProject("save_failed", notDone("Save failed: again.", asSaid("Save failed: again."))));
     expect(screen.getByTestId("project-outcome-band-message")).toHaveTextContent("Save failed: again.");
     expect(notice()).not.toBeNull();
   });
@@ -81,7 +83,7 @@ describe("the band's two slots (DEL-07-11 REQ-011, Agent 0)", () => {
   it("each Close closes only its own slot", () => {
     const { Harness, state } = harness();
     render(<Harness />);
-    act(() => state().publishProject("save_failed", notDone("Save failed: invented.")));
+    act(() => state().publishProject("save_failed", notDone("Save failed: invented.", asSaid("Save failed: invented."))));
     act(() => state().publishProjectNotice("A notice: invented.", null, "retention"));
     fireEvent.click(screen.getByTestId("project-notice-band-close"));
     expect(notice()).toBeNull();
@@ -95,9 +97,9 @@ describe("the band's two slots (DEL-07-11 REQ-011, Agent 0)", () => {
   it("a Close closes the publication it showed, never a newer one that arrived meanwhile", () => {
     const { Harness, state } = harness();
     render(<Harness />);
-    act(() => state().publishProject("save_failed", notDone("Save failed: first.")));
+    act(() => state().publishProject("save_failed", notDone("Save failed: first.", asSaid("Save failed: first."))));
     const shown = state().projectStatus.statement!.seq;
-    act(() => state().publishProject("save_failed", notDone("Save failed: second.")));
+    act(() => state().publishProject("save_failed", notDone("Save failed: second.", asSaid("Save failed: second."))));
     act(() => state().closeProjectStatement(shown));
     expect(screen.getByTestId("project-outcome-band-message")).toHaveTextContent("Save failed: second.");
   });
@@ -105,13 +107,13 @@ describe("the band's two slots (DEL-07-11 REQ-011, Agent 0)", () => {
   it("the next project command's start clears the statement and keeps a notice of a standing fact; a command's own notice goes with it", () => {
     const { Harness, state } = harness();
     render(<Harness />);
-    act(() => state().publishProject("save_failed", notDone("Save failed: invented.")));
+    act(() => state().publishProject("save_failed", notDone("Save failed: invented.", asSaid("Save failed: invented."))));
     act(() => state().publishProjectNotice("The stored run was not opened: invented.", null, "withheld-run", false));
     act(() => state().beginProjectCommand());
     expect(statement()).toBeNull();
     expect(notice()).toHaveTextContent("The stored run was not opened: invented.");
     // A saved file whose durability is uncertain is that command's own outcome: the next command's start ends it.
-    act(() => state().publishProject("save_model_document", done("Saved model document invented.json. Its durability is uncertain.", true)));
+    act(() => state().publishProject("save_model_document", done("Saved model document invented.json. Its durability is uncertain.", asSaid("Saved model document invented.json. Its durability is uncertain."))));
     expect(notice()).toHaveTextContent("Saved model document invented.json.");
     act(() => state().beginProjectCommand());
     expect(notice()).toBeNull();
@@ -120,7 +122,7 @@ describe("the band's two slots (DEL-07-11 REQ-011, Agent 0)", () => {
   it("a cancel, a progress and a plain done leave both slots as they were", () => {
     const { Harness, state } = harness();
     render(<Harness />);
-    act(() => state().publishProject("quit_dialog_open", notDone("Not quit: a dialog is open.")));
+    act(() => state().publishProject("quit_dialog_open", notDone("Not quit: a dialog is open.", asSaid("Not quit: a dialog is open."))));
     act(() => state().publishProjectNotice("A notice: invented.", null, "retention"));
     for (const [operation, outcome] of [["save_model_document_cancelled", cancelled("Cancelled.")], ["opening", progress("Opening …")], ["list", done("Listed.")]] as const) {
       act(() => state().publishProject(operation, outcome));
@@ -132,7 +134,7 @@ describe("the band's two slots (DEL-07-11 REQ-011, Agent 0)", () => {
   it("is not shown while a prompt holds the window; what arrived meanwhile is shown when it closes", () => {
     const { Harness, state } = harness();
     const view = render(<Harness promptOpen />);
-    act(() => state().publishProject("quit_dialog_open", notDone("Not quit: a dialog is open.")));
+    act(() => state().publishProject("quit_dialog_open", notDone("Not quit: a dialog is open.", asSaid("Not quit: a dialog is open."))));
     expect(statement()).toBeNull();
     // The prompt's Cancel publishes a cancel: it does not remove the refusal held meanwhile.
     act(() => state().publishProject("save_model_document_cancelled", cancelled("Save model document cancelled; nothing was saved.")));
@@ -148,7 +150,7 @@ describe("the band and focus (DEL-07-11 REQ-011)", () => {
     const other = screen.getByTestId("other");
     act(() => other.focus());
     expect(statement()).toBeNull();
-    act(() => state().publishProject("save_failed", notDone("Save failed: invented.")));
+    act(() => state().publishProject("save_failed", notDone("Save failed: invented.", asSaid("Save failed: invented."))));
     act(() => state().publishProjectNotice("A notice: invented.", null, "retention"));
     expect(statement()).not.toBeNull();
     expect(notice()).not.toBeNull();
@@ -190,14 +192,14 @@ describe("the band and focus (DEL-07-11 REQ-011)", () => {
     render(<Harness />);
     const before = screen.getByTestId("before");
     act(() => before.focus());
-    act(() => state().publishProject("save_failed", notDone("Save failed: first.")));
+    act(() => state().publishProject("save_failed", notDone("Save failed: first.", asSaid("Save failed: first."))));
     // Closed by the next command's start, not by its Close.
     act(() => state().beginProjectCommand());
     expect(statement()).toBeNull();
     // Focus leaves for the page's body; a later band is shown with nothing outside it focused.
     act(() => before.blur());
     expect(document.activeElement).toBe(document.body);
-    act(() => state().publishProject("save_failed", notDone("Save failed: second.")));
+    act(() => state().publishProject("save_failed", notDone("Save failed: second.", asSaid("Save failed: second."))));
     fireEvent.click(screen.getByTestId("project-outcome-band-close"));
     expect(statement()).toBeNull();
     expect(document.activeElement).not.toBe(before);
@@ -208,42 +210,56 @@ describe("the status's words (Agent 0), by the command the person chose", () => 
   const words = (operation: ProjectOperation, outcome: ProjectOutcome) => projectStatusWords({ operation, outcome } as never);
   it("open, save (Save as New Local Project's create path included), New Blank, import, listing, quit and close", () => {
     expect(words("open", done("x"))).toBe("Opened");
-    expect(words("open_failed", notDone("x"))).toBe("Not opened");
+    expect(words("open_failed", notDone("x", asSaid("x")))).toBe("Not opened");
     expect(words("open_model_cancelled", cancelled("x"))).toBe("Not opened: cancelled");
-    expect(words("open_kept_edits", unconfirmed("x"))).toBe("Save not confirmed");
+    expect(words("open_kept_edits", unconfirmed("x", asSaid("x")))).toBe("Save not confirmed");
     expect(words("save", done("x"))).toBe("Saved");
-    expect(words("save_failed", notDone("x"))).toBe("Not saved");
+    expect(words("save_failed", notDone("x", asSaid("x")))).toBe("Not saved");
     expect(words("save_kept_stored_project", cancelled("x"))).toBe("Not saved: cancelled");
-    expect(words("save_reply_unverified", unconfirmed("x"))).toBe("Save not confirmed");
+    expect(words("save_reply_unverified", unconfirmed("x", asSaid("x")))).toBe("Save not confirmed");
     expect(words("create", done("x"))).toBe("Saved");
-    expect(words("create_failed", notDone("x"))).toBe("Not saved");
+    expect(words("create_failed", notDone("x", asSaid("x")))).toBe("Not saved");
     expect(words("create_kept_stored_project", cancelled("x"))).toBe("Not saved: cancelled");
-    expect(words("create_reply_unverified", unconfirmed("x"))).toBe("Save not confirmed");
+    expect(words("create_reply_unverified", unconfirmed("x", asSaid("x")))).toBe("Save not confirmed");
     expect(words("create_blank", done("x"))).toBe("Created");
-    expect(words("create_blank_failed", notDone("x"))).toBe("Not created");
+    expect(words("create_blank_failed", notDone("x", asSaid("x")))).toBe("Not created");
     expect(words("create_blank_cancelled", cancelled("x"))).toBe("Not created: cancelled");
-    expect(words("create_blank_reply_unverified", unconfirmed("x"))).toBe("Creation not confirmed");
-    expect(words("create_blank_kept_edits", unconfirmed("x"))).toBe("Save not confirmed");
-    expect(words("import_mbf_refused", notDone("x"))).toBe("Not imported");
-    expect(words("import_mbf_failed", notDone("x"))).toBe("Not imported");
-    expect(words("import_mbf_superseded", notDone("x"))).toBe("Not imported");
-    expect(words("import_mbf_kept_edits", notDone("x"))).toBe("Not imported");
-    expect(words("import_mbf_kept_edits", unconfirmed("x"))).toBe("Save not confirmed");
+    expect(words("create_blank_reply_unverified", unconfirmed("x", asSaid("x")))).toBe("Creation not confirmed");
+    expect(words("create_blank_kept_edits", unconfirmed("x", asSaid("x")))).toBe("Save not confirmed");
+    expect(words("import_mbf_refused", notDone("x", asSaid("x")))).toBe("Not imported");
+    expect(words("import_mbf_failed", notDone("x", asSaid("x")))).toBe("Not imported");
+    expect(words("import_mbf_superseded", notDone("x", asSaid("x")))).toBe("Not imported");
+    expect(words("import_mbf_kept_edits", notDone("x", asSaid("x")))).toBe("Not imported");
+    expect(words("import_mbf_kept_edits", unconfirmed("x", asSaid("x")))).toBe("Save not confirmed");
     expect(words("import_mbf_cancelled", cancelled("x"))).toBe("Not imported: cancelled");
-    expect(words("list_failed", notDone("x"))).toBe("Projects not listed");
-    expect(words("quit_dialog_open", notDone("x"))).toBe("Not quit");
-    expect(words("close_dialog_open", notDone("x"))).toBe("Window not closed");
-    expect(words("quit_kept_waiting", cancelled("x"))).toBe("Still open: you chose to keep waiting");
-    expect(words("close_kept_waiting", cancelled("x"))).toBe("Still open: you chose to keep waiting");
+    expect(words("list_failed", notDone("x", asSaid("x")))).toBe("Projects not listed");
+    expect(words("quit_dialog_open", notDone("x", asSaid("x")))).toBe("Not quit");
+    expect(words("close_dialog_open", notDone("x", asSaid("x")))).toBe("Window not closed");
+    expect(words("quit_kept_waiting", cancelled("x"))).toBe("Still open: waiting");
+    expect(words("close_kept_waiting", cancelled("x"))).toBe("Still open: waiting");
     expect(words("quit_kept_edits", cancelled("x"))).toBe("Still open: cancelled");
     expect(words("close_kept_edits", cancelled("x"))).toBe("Still open: cancelled");
-    expect(words("export_mbf_outcome_unknown", unconfirmed("x"))).toBe("Save not confirmed");
-    expect(words("opening", progress("Opening Invented…"))).toBe("Opening Invented…");
+    // The export of a model batch file has its own words (Agent 0).
+    expect(words("export_mbf_saved", done("x"))).toBe("Exported");
+    expect(words("export_mbf_refused", notDone("x", asSaid("x")))).toBe("Not exported");
+    expect(words("export_mbf_cancelled", cancelled("x"))).toBe("Not exported: cancelled");
+    expect(words("export_mbf_outcome_unknown", unconfirmed("x", asSaid("x")))).toBe("Export not confirmed");
+    expect(words("export_mbf_finishing", progress("x"))).toBe("Exporting…");
+    // While a command runs: a short word, its own sentence (without backticks) as the title (S1 to S4).
+    expect(words("opening", progress("Opening Invented…"))).toBe("Opening…");
+    expect(words("saving", progress("Saving Invented…"))).toBe("Saving…");
+    expect(words("save_model_document_saving", progress("Saving Invented…"))).toBe("Saving…");
+    expect(words("creating", progress("Creating Untitled…"))).toBe("Creating…");
+    expect(words("save_handoff_saving_project", progress("x"))).toBe("Saving the project first…");
+    const title = (operation: ProjectOperation, outcome: ProjectOutcome) => projectStatusTitle({ operation, outcome } as never);
+    expect(title("export_stored_document_saving", progress("Saving the stored project `project:p`…"))).toBe("Saving the stored project project:p…");
+    expect(title("quit_kept_waiting", cancelled("Not quit: the project operation is still running; nothing was closed."))).toBe("Not quit: the project operation is still running; nothing was closed.");
+    expect(title("save_failed", notDone("x", asSaid("x")))).toBe("Not saved");
   });
   it("a statement follows the publication's kind, never its words", () => {
-    expect(statementOf("save", notDone("Saved."), null, 1)?.lead).toBe("Not saved");
+    expect(statementOf("save", notDone("Saved.", asSaid("Saved.")), null, 1)?.lead).toBe("Not saved");
     expect(statementOf("save_failed", done("Not saved: invented."), null, 1)).toBeNull();
-    expect(statementOf("open", done("Opened.", true), null, 1)).toBeNull();
+    expect(statementOf("open", done("Opened.", asSaid("Opened.")), null, 1)).toBeNull();
   });
 });
 

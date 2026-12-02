@@ -6,6 +6,7 @@ import { act, renderHook } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { useProjectSessionState } from "./projectSessionState";
 import { done, notDone, progress } from "./projectOutcome";
+import { noticeFromService, ownRefusal } from "./outcomeWords";
 
 describe("a late write's outcome on the status line", () => {
   it("takes the line, without the earlier details, while its command owns the status", () => {
@@ -24,8 +25,8 @@ describe("a late write's outcome on the status line", () => {
     let request = 0;
     act(() => { request = result.current.beginCommand().request; });
     act(() => result.current.publishProject(request, "saving", progress("Saving Invented…")));
-    act(() => result.current.publishProjectNotice("The export of \"Invented\", closed before its result came back, finished.", null, "superseded-export"));
-    act(() => result.current.publishProject(request, "quit_dialog_open", notDone("Not quit: a dialog is open. Finish or cancel it first; nothing was closed.")));
+    act(() => result.current.publishProjectNotice("The export of \"Invented\", closed before its result came back, finished.", noticeFromService("The export of \"Invented\", closed before its result came back, finished."), null, "superseded-export"));
+    act(() => result.current.publishProject(request, "quit_dialog_open", notDone("Not quit: a dialog is open. Finish or cancel it first; nothing was closed.", ownRefusal("Not quit: a dialog is open. Finish or cancel it first; nothing was closed."))));
     act(() => result.current.settleLateProject(request, "save", done("Saved. Replaced."), " Replaced."));
     expect(result.current.projectStatus.command?.operation).toBe("save");
     expect(result.current.projectMessage).toBe("Saved. Replaced.");
@@ -37,10 +38,10 @@ describe("a late write's outcome on the status line", () => {
     const { result } = renderHook(() => useProjectSessionState());
     let request = 0;
     act(() => { request = result.current.beginCommand().request; });
-    act(() => result.current.publishProject(request, "close_dialog_open", notDone("Window not closed: a dialog is open.")));
+    act(() => result.current.publishProject(request, "close_dialog_open", notDone("Window not closed: a dialog is open.", ownRefusal("Window not closed: a dialog is open."))));
     let newer = 0;
     act(() => { newer = result.current.beginCommand().request; });
-    act(() => result.current.publishProject(newer, "close_dialog_open", notDone("Window not closed: a dialog is open."), "its detail"));
+    act(() => result.current.publishProject(newer, "close_dialog_open", notDone("Window not closed: a dialog is open.", ownRefusal("Window not closed: a dialog is open.")), "its detail"));
     act(() => result.current.settleLateProject(request, "save", done("Saved. Replaced."), " Replaced."));
     expect(result.current.projectMessage).toBe("Window not closed: a dialog is open. Replaced.");
     expect(result.current.projectMessageDetails).toBe("its detail");
