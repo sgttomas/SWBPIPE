@@ -1140,6 +1140,7 @@ fn round_two_a_withheld_source_s_share_is_its_group_total_where_it_alone_holds()
 ///   (the case tolerance, 1e-5 N here).
 /// - The slider withheld too: its share is its point, -3,000 N, which it may miss by
 ///   30 N; the share is 10,015 N within 30 N. Admitted; a shoe 31 N off it is refused.
+///   With an entered normal the slider's point is exact: a shoe 15 N off is refused.
 ///   No solve reaches this arrangement (an active rest holds the row the slider
 ///   shares at its seat, and a moved ground at a shared DOF is refused at input);
 ///   it is the law's own.
@@ -1162,7 +1163,12 @@ fn round_three_a_withheld_source_s_share_counts_each_member_within_its_tolerance
     assert_eq!(group(vec![shoe(10_015.0 - 29.0), rest.clone(), slider(None)], 7015.0), Vec::<Law>::new());
     assert_eq!(group(vec![shoe(10_015.0 - 31.0), rest.clone(), slider(None)], 7015.0), [Law::NormalNotSourceForce]);
     assert_eq!(group(vec![shoe(10_015.0 + 31.0), rest.clone(), slider(None)], 7015.0), [Law::NormalNotSourceForce]);
-    // An entered normal's withheld slider is its point exactly (round two's test above).
+    // An entered normal's withheld slider is held to its point within the case
+    // tolerance (REQ-014), so it widens nothing: at the same 3,000 N capacity a shoe
+    // 15 N off the share, inside the derived slider's 30 N, is refused.
+    let entered = |force: Option<f64>| at_uy(friction("slider", Normal::Entered(Read::One(10_000.0)), 10_000.0, State::Sliding, 0.4, force));
+    assert_eq!(group(vec![shoe(10_000.0), rest.clone(), entered(None)], 7000.0), Vec::<Law>::new());
+    assert_eq!(group(vec![shoe(10_015.0), rest.clone(), entered(None)], 7000.0), [Law::NormalNotSourceForce]);
 }
 
 /// Round three, K3: the case's capacity fraction is a finite number from 0 to 1.
