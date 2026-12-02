@@ -1401,6 +1401,10 @@ pub fn check<'a>(case: &Case<'a>) -> Vec<Finding<'a>> {
             Kind::Friction { coefficient, normal } => {
                 let Read::One(coefficient) = coefficient else { unreachable!("obtain requires a coefficient") };
                 // The normal (accounting).
+                // Set where a bearing source is published other than active (C (i)):
+                // its normal is then +0 by the scope's own formula, and the support is
+                // refused once, on its source's state, not again on that +0.
+                let mut source_not_bearing = false;
                 match normal {
                     Normal::Entered(entered) => {
                         let Read::One(entered) = entered else { unreachable!("obtain requires an entered normal") };
@@ -1408,10 +1412,6 @@ pub fn check<'a>(case: &Case<'a>) -> Vec<Finding<'a>> {
                             if !((n - entered).abs() <= tol_normal) {
                                 push(Law::NormalNotEntered, Quantity::Normal, n, Bound::Value(entered), tol_normal, Unit::Newton);
                             }
-                // Set where a bearing source is published other than active (C (i)):
-                // its normal is then +0 by the scope's own formula, and the support is
-                // refused once, on its source's state, not again on that +0.
-                let mut source_not_bearing = false;
                         }
                     }
                     Normal::Bearing(source) => match case.supports.iter().position(|x| x.id == source) {
@@ -1425,6 +1425,7 @@ pub fn check<'a>(case: &Case<'a>) -> Vec<Finding<'a>> {
                                 // one-way or lift-off source is published active (DEL-04-04).
                                 if matches!(j.state, State::Sticking | State::Sliding) && src.state != State::Active {
                                     push(Law::FrictionWithoutBearingNormal, Quantity::StateCode, src.state.code(), Bound::Codes("1"), 0.0, Unit::Code);
+                                    source_not_bearing = true;
                                 }
                                 let sigma_s = match src.s.kind {
                                     Kind::OneWay(sense) | Kind::LiftOff(sense) => Some(sense.sigma()),
@@ -1432,7 +1433,6 @@ pub fn check<'a>(case: &Case<'a>) -> Vec<Finding<'a>> {
                                 };
                                 // The source's force: its own row, or where the route
                                 // withholds it, its share of its group's total when it is
-                                    source_not_bearing = true;
                                 // the group's only holder (round two, Agent 0's rule).
                                 let force = src.force.or_else(|| withheld_share(at));
                                 let expected = match (sigma_s, src.state, force) {
