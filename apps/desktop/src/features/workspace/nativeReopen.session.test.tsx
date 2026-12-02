@@ -6,8 +6,12 @@
  * recorded run's native read, then Save Project from the restored handle (C1 slice 6's save
  * continuity: the actual `save_restored_result_local_project` on the same store). Each request must
  * equal a recorded request exactly (its handle written `$HANDLE`); anything else fails. With NATIVE_REOPEN_RECORD=1 the panel's requests are written to
- * `native_reopen_requests.json` for the Rust test to answer. All data are invented or committed
- * fixtures. */
+ * `native_reopen_requests.json` for the Rust test to answer. A recorded request whose expected source's
+ * record_sha256 names no record the current fixtures hold (stored_run_name.record_sha256 in
+ * native-replay/native_persistence_replies.json, and the open and read replies' source.record_sha256 in
+ * native_reopen_replies.json) can never be sent again, and its reply is a refusal. Remove exactly those
+ * requests, by that criterion, listing each one, before the next recording. No other request is removed by
+ * hand. All data are invented or committed fixtures. */
 import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import { isDeepStrictEqual } from "node:util";
 import { readFileSync, writeFileSync } from "node:fs";
