@@ -187,7 +187,12 @@ fn with_identity(request: &Value, id: &str) -> Value {
 /// absolute-sum-srss-combinations.md §10.2) moved the same four: with the result
 /// schema, the preview-physics-2 table and its pin, and the PF documents and
 /// vectors carrying LIMITATIONS[6] reverted, the probe gives the former values;
-/// the render hashes did not change.
+/// the render hashes did not change. Release exit criterion 18 (DEL-08-01 REQ-024)
+/// moved all six: each rendered HTML and PDF differs from its former capture only
+/// by the frame's two integrity-bound lines of a report with no standing record,
+/// the manifest only by those members' digests and lengths, and every stored-data
+/// member keeps its bytes (were 2cda4d53…, 5ec208a6…, bd010f80…, 9e9d8fad…,
+/// e9465d75…, 9a7b72f6…).
 #[test]
 fn local_private_package_bytes_unchanged_by_user_release() {
     fn context(export_context: &str) -> ReportContext {
@@ -200,14 +205,14 @@ fn local_private_package_bytes_unchanged_by_user_release() {
         .unwrap()
     }
     let fixture = Fixture::new();
-    assert_eq!(assemble_report_package_container(&fixture.input()).container_sha256_hex, "2cda4d53753466054947a79edf25f565c7b8e2fdba71f3d50d45fb5432b6324d");
+    assert_eq!(assemble_report_package_container(&fixture.input()).container_sha256_hex, "26ea98c25e28a02ce33c5e38cf871709ab6c19a420dc300a7432b52b290ad86b");
     let mut local = Fixture::new();
     local.report.report_context = Some(context("local_private"));
-    assert_eq!(assemble_report_package_container(&local.input()).container_sha256_hex, "5ec208a6644a50dfa0b2e8ca1cb497c56a615cb566d61a24cb78242d3524b7d4");
-    assert_eq!(render_calculation_report(&local.report).sha256_hex, "bd010f800571c1eef33da72a55169d9990dd53d6a0e345f3e33d7463364f98cb");
+    assert_eq!(assemble_report_package_container(&local.input()).container_sha256_hex, "40515203f892ccebd361943b3c211fcf9cb0de31841ae25f894e2e5b0c268e51");
+    assert_eq!(render_calculation_report(&local.report).sha256_hex, "786328aabb4ec522cdea68959c529c5de07f8bf62bddb922f252b2359280f93c");
     let mut public = Fixture::new();
     public.report.report_context = Some(context("public_report"));
-    assert_eq!(render_calculation_report(&public.report).sha256_hex, "9e9d8fad71c5fbb7fbb2d72188b66c29a989bd9a84c5171923c2bc337b64ab08");
+    assert_eq!(render_calculation_report(&public.report).sha256_hex, "f0fb220a92cdb590d47e02fc9ad181000b1cb7d2bcde531b3b0e45eb13201d8a");
 
     // The desktop local-private and the runner packages of the committed basis.
     let runner = common::basis()["export_results"].clone();
@@ -234,8 +239,8 @@ fn local_private_package_bytes_unchanged_by_user_release() {
         solver_build_ref: solver["solver_build_ref"].as_str().unwrap(),
     };
     let assembled = |request: &Value| assemble_wire_request(decode_report_package_request(request.clone()).unwrap(), &linked).unwrap();
-    assert_eq!(assembled(&desktop).container_sha256_hex, "e9465d7546eca91ac9647d54bf17b0b9d00a52e558695d7942578a2a020d7d93");
-    assert_eq!(assembled(&runner).container_sha256_hex, "9a7b72f6d7b92b90eae40313e1fc085fc65a5ee950af2042a73a539e53c17083");
+    assert_eq!(assembled(&desktop).container_sha256_hex, "167dd106b307440b22f89d35490d1889f364054212261fcf2260ec0c47475c56");
+    assert_eq!(assembled(&runner).container_sha256_hex, "18ca25496e183935fdb971be1ec4b8114c51dea05906e515adc06ccd2fde52bf");
     // A local-private manifest has no user_release member and its three notes.
     let manifest: Value = serde_json::from_slice(&assembled(&desktop).members[0].bytes).unwrap();
     assert!(manifest.get("user_release").is_none());

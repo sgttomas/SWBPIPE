@@ -626,9 +626,12 @@ use open_pipe_stress_report_renderer::{
 /// captured on main without W-11 (`aed4de9fbd`): the fields' absence keeps
 /// their bytes. The private input's hash carries W-17's rule-check section
 /// (#1629); the base and public hashes equal their `3a104e1e71` captures.
-const BASE_HTML_SHA256: &str = "a137f51d3b16723e221d19c0041de670d328a3e0f904b19bfe3e909e5059f5f2";
-const PRIVATE_HTML_SHA256: &str = "e962c4aeeed5fe94ac2e70e7584e8d253e165cf85dfd10d8ab0aa24ed5ca51eb";
-const PUBLIC_HTML_SHA256: &str = "43f9ac50b08818080dc8b2769d8b4db9cfb6b9ccb76a62ca2118c310917562c9";
+/// Release exit criterion 18 (DEL-08-01 REQ-024) re-pinned all three: each document
+/// differs from its former capture (a137f51d…, e962c4ae…, 43f9ac50…) only by the
+/// frame's two integrity-bound lines of a report with no standing record.
+const BASE_HTML_SHA256: &str = "8efb24da73db378d35c59f5e57f2aa74dc3b5c6b88cc288a528d18bfbc825770";
+const PRIVATE_HTML_SHA256: &str = "600333794d4814cc6dc52989cf895f139e6c9bfef8050d1c89ee8664d72f73ee";
+const PUBLIC_HTML_SHA256: &str = "ca8d42681c026c31488f295797786dc9b84a7a4027002d04c019baa285895175";
 
 const COVERAGE: &str = include_str!("../../../../fixtures/reports/exact_route_limitations.json");
 

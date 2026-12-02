@@ -387,9 +387,11 @@ mod exact_input;
 
 /// The base commit's PDF and canonical HTML hashes of the fixture input,
 /// captured on main without W-11 (`aed4de9fbd`; equal to the `3a104e1e71`
-/// capture).
-const BASE_PDF_SHA256: &str = "38f385b297869011df0a0e80b923a7a878bdf2ef079786533141351c25dfe09d";
-const BASE_HTML_SHA256: &str = "a0a80cd6af6b0231c32622e5c198603a674cc413808c5d9429bb07eaa3e8777f";
+/// capture). Release exit criterion 18 (DEL-08-01 REQ-024) re-pinned both: the PDF's
+/// text model and the HTML differ from their former captures (38f385b2…, a0a80cd6…)
+/// only by the frame's two integrity-bound lines of a report with no standing record.
+const BASE_PDF_SHA256: &str = "d90445b53914950b16fad9842e2a84750f56546bfcaa33ce62a42e00efdb334c";
+const BASE_HTML_SHA256: &str = "565aad3e36c8330e85827b3729fbaa23075f219a99a16bae30be9613478e7833";
 
 #[test]
 fn existing_fixture_input_emits_byte_identical_pdf() {
