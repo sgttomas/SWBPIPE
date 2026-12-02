@@ -13385,7 +13385,7 @@
     "error.to_string()"
    ],
    "classification": "absent_capability",
-   "reason": "A friction normal taken from a gap or friction support is not available: raised when the normal_reaction_source support has a nonlinear record that is not a one-way or lift-off support (lib.rs first site; a one-way or lift-off source on its own translational DOF is admitted, DEL-04-04 REQ-012) and from the derived-normal constructor's error (second site); classed by the SWBPIPE Agent 0 as an absent capability. A later landing also raises it for a spring, variable spring hanger, constant-effort, skewed or snubber source.",
+   "reason": "A friction normal taken from a gap or friction support is not available: raised when the normal_reaction_source support has a nonlinear record that is not a one-way or lift-off support (lib.rs first site; a one-way or lift-off source on its own translational DOF is admitted, DEL-04-04 REQ-012) and from the derived-normal constructor's error (second site); classed by the SWBPIPE Agent 0 as an absent capability. It is also raised for a support with no nonlinear member that acts through the stiffness or the loads, so that the reaction at its degree of freedom is not its force: a spring, spring hanger, variable spring hanger, constant-effort support or snubber (lib.rs non_rigid_source_kind; a snubber is refused first by SNUBBER_DYNAMIC_ONLY_UNSUPPORTED on every solve route, and a skewed source by its own code in any nonlinear model).",
    "unsure": false,
    "candidates": null,
    "named_by": "unnamed",

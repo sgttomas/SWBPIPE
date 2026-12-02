@@ -158,11 +158,15 @@
 //!   inactive or active for a one-way, lift-off or gap support; inactive,
 //!   sticking or sliding for friction.
 //!
-//! A friction normal taken from a gap or a friction support is refused at model
-//! validation (`NONLINEAR_FRICTION_NORMAL_SOURCE_INVALID`, `core/product_physics`
+//! A friction normal taken from a gap or a friction support, or from a support that
+//! acts through the stiffness or the loads (a spring, a spring hanger, a variable
+//! spring hanger, a constant-effort support or a snubber, whose reaction at its
+//! degree of freedom is not its force), is refused at model validation
+//! (`NONLINEAR_FRICTION_NORMAL_SOURCE_INVALID`, `core/product_physics`
 //! `derived_friction_normal_source`, pinned by `friction_one_way_normal_source.rs`
-//! `the_remaining_normal_sources_are_refused_by_name`), so no such case is ever
-//! published and no law is stated for it.
+//! `the_remaining_normal_sources_are_refused_by_name` and `tests/support_law_gate.rs`
+//! `a_friction_normal_is_drawn_only_from_a_rigid_or_bearing_source`), so no such case
+//! is ever published and no law is stated for it.
 //!
 //! **Tolerance.** `tolR = max(tolF, B)` for a released support's force and the
 //! balance at its degree of freedom, where `B` is, when that degree of freedom is

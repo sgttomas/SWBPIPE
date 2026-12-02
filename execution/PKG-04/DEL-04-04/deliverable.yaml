@@ -47,6 +47,9 @@ code_paths:
 - tests/test_friction_one_way_normal_references.py
 - core/product_physics/tests/friction_one_way_normal_source.rs
 - tests/test_friction_one_way_normal_reader.py
+# The kinds a friction normal may and may not be drawn from, one table read by the solve's, the
+# applier's and the desktop form's tests.
+- fixtures/model_document/friction_normal_source_kinds.json
 # Nonlinear supports sharing a node and degree of freedom, each judged on its own force (LIM-048),
 # frozen before the repair it judges.
 - validation/references/shared_dof_supports/**
