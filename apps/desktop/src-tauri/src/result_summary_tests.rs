@@ -1417,7 +1417,10 @@ mod health_one_rule {
 /// document unchanged by position. Absent is false,
 /// byte for byte, and true is false with those two findings taken out (but for the numerical health
 /// projection, which the flag leaves as the findings read it): the flag gives a caller nothing it
-/// could not send before by omitting them from its findings.
+/// could not send before by omitting them from its findings. The demo these readings start from is read from
+/// the stored copy as it stood when the capture was taken, kept beside the capture
+/// (`native_summary_before_req023.demo_result.json`), because the committed demo result now carries the
+/// spring preload law's answer (DEL-04-11 REQ-014).
 mod without_model_flag {
     use super::*;
     use sha2::{Digest, Sha256};
@@ -1426,11 +1429,13 @@ mod without_model_flag {
     const MIXED: &str = "fixtures/results/health_one_rule_mixed-sparse_interactive.raw.json";
     const MIXED_REQUEST: &str = "fixtures/results/health_one_rule_mixed.request.json";
     const BEFORE: &str = "fixtures/results/native_summary_before_req023.json";
+    /// The demo result as it stood when BEFORE was captured (`git show 4c6b3fff4e:` of the committed demo).
+    const BEFORE_DEMO: &str = "fixtures/results/native_summary_before_req023.demo_result.json";
     const READING_OWN: [&str; 2] = ["REQUESTED_NUMERICAL_BASIS_UNAVAILABLE", "NUMERICAL_CASE_COVERAGE_INCOMPLETE"];
 
     /// (name, source text, model text): the demo, its three given alterations, and the mixed result.
     fn documents() -> Vec<(&'static str, String, String)> {
-        let demo: Value = serde_json::from_str(&read_text(DEMO)).unwrap();
+        let demo: Value = serde_json::from_str(&read_text(BEFORE_DEMO)).unwrap();
         let model = read_text(DEMO_MODEL);
         let mut c1 = demo.clone();
         c1["numerical_quality"]["status"] = json!("sensitive");
@@ -1704,6 +1709,7 @@ mod without_model_flag {
 
     const CORPUS: &str = "fixtures/results/numerical_reading_corpus.json";
     const CORPUS_BEFORE: &str = "fixtures/results/native_summary_corpus_before_req023.json";
+    const PRELOAD_MOVED: &str = "fixtures/results/preload_law_moved_documents.json";
 
     /// A corpus entry's model, as `numerical_reading_corpus.rs` builds it: the committed one with the
     /// members its `set` names, or one naming exactly the document's own load cases.
@@ -1800,9 +1806,26 @@ mod without_model_flag {
         let before: Value = serde_json::from_str(&read_text(CORPUS_BEFORE)).unwrap();
         let before = before["readings"].as_array().unwrap();
         assert_eq!(before.len(), now.len());
-        let (mut passes, mut strings) = (0, 0);
+        // The documents this capture no longer reads at their captured bytes, one list read also by
+        // statedStatesBeforeAfter.test.tsx, with its criterion: "its bytes are moved by the preload law
+        // (re-solved with a hanger's cold load applied); the capture's reading of it is of the bytes at
+        // 4c6b3fff4e" (DEL-04-11 REQ-014, Agent 0). Each must be a corpus document whose readings now differ
+        // from the capture; every other reading is compared, so a document neither read nor listed fails.
+        let moved: Value = serde_json::from_str(&read_text(PRELOAD_MOVED)).unwrap();
+        let moved: Vec<&str> = moved["documents"].as_array().unwrap().iter().map(|d| d.as_str().unwrap()).collect();
+        let documents: Vec<&str> = corpus["documents"].as_array().unwrap().iter().map(|e| e["result"].as_str().unwrap()).collect();
+        for path in &moved {
+            assert!(documents.contains(path), "{path} is listed as moved but is not a corpus document");
+        }
+        let (mut passes, mut strings, mut moved_readings) = (0, 0, 0);
         for (was, now) in before.iter().zip(&now) {
             assert_eq!(was["reading"], now["reading"]);
+            let reading = now["reading"].as_str().unwrap();
+            if moved.iter().any(|path| reading.starts_with(&format!("{path}, "))) {
+                assert_ne!(was["digest"], now["digest"], "{reading}: listed as moved by the preload law but reads as captured");
+                moved_readings += 1;
+                continue;
+            }
             for part in ["planes", "numbers", "passes", "strings"] {
                 assert_eq!(was["digest"][part], now["digest"][part], "{}: {part} differ from main's, by position", now["reading"]);
             }
@@ -1810,7 +1833,8 @@ mod without_model_flag {
             passes += now["digest"]["passes"]["count"].as_u64().unwrap();
             strings += now["digest"]["strings"]["count"].as_u64().unwrap();
         }
-        println!("{} readings, {passes} passes and {strings} strings stated, all as at main", now.len());
+        assert_eq!(moved_readings, 2 * moved.len(), "each listed document is read both ways");
+        println!("{} readings, {passes} passes and {strings} strings stated as at main; {moved_readings} readings of the {} documents the preload law moved not compared", now.len() - moved_readings, moved.len());
     }
 }
 
