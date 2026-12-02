@@ -56,7 +56,7 @@ const REQUEST = `${DIR}/coupled_friction.request.json`;
  * (`the_app_gate_render_request_renders_through_production_with_its_standing`). Both tests hold
  * its SHA-256, so each reads exactly the bytes the other makes or checks. */
 const APP_RENDER_REQUEST = `${DIR}/pressure_3_coupled_friction_sensitive.app_render_request.json`;
-const APP_RENDER_REQUEST_SHA256 = "5660b40c0a232df4abf42d6d69d75781fd83da6e875c4f968e29859ead08d831";
+const APP_RENDER_REQUEST_SHA256 = "abf7a6715e168d44044ad7bbd09c9e374afb6bfb1ae9018ca497830253613548";
 const WRITE_APP_RENDER_REQUEST = "OPENPIPESTRESS_WRITE_APP_RENDER_REQUEST";
 /** The render's clock, pinned so the request's generated_at is reproducible. */
 const PINNED_RENDER_TIME = new Date("2026-11-14T12:00:00.000Z");
