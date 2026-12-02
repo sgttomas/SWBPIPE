@@ -16,6 +16,7 @@ vi.mock("@tauri-apps/api/core", async () => ({ invoke: (await import("../../test
 import { guardHarness } from "../../test-support/guardHarness";
 import { NATIVE_INGRESS_COMMANDS, invokeWithIngress, windowCannotWrite } from "../../services/nativeIngress";
 import { AUTOSAVE_CANNOT_WRITE, EDIT_CANNOT_WRITE, windowCannotWriteNotice } from "./outcomeWords";
+import { NATIVE_INGRESS_COMMANDS as INGRESS } from "../../services/nativeIngress";
 
 const g = guardHarness(invokeMock);
 const { h } = g;
@@ -133,5 +134,53 @@ describe("a window that can no longer write (DEL-07-07)", () => {
     } finally {
       vi.useRealTimers();
     }
+  }, 30_000);
+
+  // The relaunch of journey 35 (3513): after the fault the Materials table's Elastic cell was read-only, titled "Direct
+  // editing unavailable while this quantity or its actual unit cannot be converted." A quantity cell can be edited in
+  // place only once convert_display_quantities has converted it, and that ingress command is refused after the fault.
+  const materialsAfterFault = async (closeFirst: boolean) => {
+    await g.render();
+    g.native(true);
+    const conversions: string[] = [];
+    let fallen = false;
+    g.overlayHost((command, _args, next) => {
+      if (command === "save_local_project") fallen = true;
+      if (fallen && (INGRESS as readonly string[]).includes(command)) {
+        if (command === "convert_display_quantities") conversions.push("refused");
+        throw RAW(command);
+      }
+      return next();
+    });
+    g.menu("file.save-local");
+    await waitFor(() => expect(h.session.project.projectStatus.notice?.source).toBe("cannot-write"));
+    await waitFor(() => expect(h.session.project.projectBusy).toBe(false));
+    if (closeFirst) {
+      act(() => { screen.getByTestId("project-notice-band-close").click(); });
+      expect(noticeMessage()).toBeNull();
+    }
+    // The table shown, as a person shows it: Grid, then Materials.
+    fireEvent.click(screen.getByTestId("layout-mode-grid"));
+    fireEvent.click(screen.getByTestId("entity-grid-type-materials"));
+    await waitFor(() => expect(conversions).toContain("refused"));
+    const elastic = await waitFor(() => {
+      const cell = screen.getByTestId("material-engineering-table").querySelector('[data-testid^="table-cell-"][data-testid$="-elastic"]');
+      expect(cell).not.toBeNull();
+      return cell!.closest('[role="gridcell"]')!;
+    });
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 50)); });
+    return elastic;
+  };
+
+  it("a quantity cell shown after the fault is read-only with the edit's short form as its reason, not \"cannot be converted\"", async () => {
+    const elastic = await materialsAfterFault(false);
+    await waitFor(() => expect(elastic.getAttribute("title")).toBe(EDIT_CANNOT_WRITE));
+    expect(elastic.getAttribute("aria-readonly")).toBe("true");
+  }, 30_000);
+
+  it("showing the Materials table after the fault leaves a closed notice closed (its conversion is the table's own, not the person's act)", async () => {
+    await materialsAfterFault(true);
+    expect(h.session.project.projectStatus.notice).toBeNull();
+    expect(noticeMessage()).toBeNull();
   }, 30_000);
 });

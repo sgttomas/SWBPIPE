@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState } from "react";
 import { DISPLAY_TARGETS } from "../../display-units/targets";
 import { convertDisplayQuantities, type DisplayQuantityRequest } from "../../../services/displayQuantityService";
 import type { TableRow } from "./tableState";
+import { nativeFailureText } from "../../../services/nativeIngress";
+import { isRawBodyRefusal } from "../outcomeWords";
 
 export type QuantityColumn = Readonly<{ key: string; dimension: string }>;
 export const quantityCellKey = (row: string, column: string) => JSON.stringify([row, column]);
@@ -32,6 +34,8 @@ export function useQuantitySortProjection(rows: readonly TableRow[], columns: re
   }, [basis]);
   const [result, setResult] = useState<{ plan: typeof plan; values: ReadonlyMap<string, number> } | null>(null);
   const [proofs, setProofs] = useState<{ scope: string; cells: ReadonlyMap<string, string> } | null>(null);
+  // The plan whose conversion was refused because the window can no longer write (DEL-07-07), if the current one was.
+  const [cannotWrite, setCannotWrite] = useState<typeof plan | null>(null);
   useEffect(() => {
     let current = true;
     setResult(null); // Do not retain old-project sort data through a pending refresh.
@@ -46,7 +50,9 @@ export function useQuantitySortProjection(rows: readonly TableRow[], columns: re
       setProofs({ scope: plan.scope, cells: new Map([...plan.eligibleBases].filter(([id]) => values.has(id))) });
     };
     if (!plan.request.length) { publish(EMPTY_VALUES); return; }
-    void convertDisplayQuantities(plan.request).then((response) => {
+    // The table's own showing, never the person's act (DEL-07-07): a refusal of the window's writes says no closed notice
+    // again. Refused so, the cells are not convertible because the window can no longer write (`cannotWrite`).
+    void convertDisplayQuantities(plan.request, { background: true }).then((response) => {
       if (!current) return;
       const values = new Map<string, number>();
       // Reject malformed envelopes/duplicates/unknown identities as a whole.
@@ -57,13 +63,18 @@ export function useQuantitySortProjection(rows: readonly TableRow[], columns: re
         }
       }
       publish(values);
-    }).catch(() => publish(EMPTY_VALUES));
+    }).catch((error) => {
+      if (current && isRawBodyRefusal(nativeFailureText(error))) setCannotWrite(plan);
+      publish(EMPTY_VALUES);
+    });
     return () => { current = false; };
   }, [plan]);
   return useMemo(() => ({
     // Request identity also prevents reusing an old sort when a changed basis
     // returns to earlier bytes before its new conversion has completed.
     sortValues: result?.plan === plan ? result.values : EMPTY_VALUES,
-    eligibleCells: new Set([...plan.eligibleBases].filter(([id, cellBasis]) => proofs?.scope === plan.scope && proofs.cells.get(id) === cellBasis).map(([id]) => id)) as ReadonlySet<string>
-  }), [plan, result, proofs]);
+    eligibleCells: new Set([...plan.eligibleBases].filter(([id, cellBasis]) => proofs?.scope === plan.scope && proofs.cells.get(id) === cellBasis).map(([id]) => id)) as ReadonlySet<string>,
+    /** The current conversion was refused because the window can no longer write: a cell it leaves ineligible says that. */
+    cannotWrite: cannotWrite === plan
+  }), [plan, result, proofs, cannotWrite]);
 }

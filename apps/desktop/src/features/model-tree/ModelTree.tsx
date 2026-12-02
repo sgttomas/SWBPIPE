@@ -16,6 +16,7 @@ import type { ViewportViewCommand } from "../viewport/viewportSelection";
 import { ConditionSetsSection } from "../condition-sets/ConditionSetsSection";
 import { buildGridOperationIntent, materialTableColumns, sectionTableColumns, nodeTableColumns, type GridColumn, type GridRow } from "../workspace/table/modelTableAdapter";
 import { quantityCellKey, useQuantitySortProjection } from "../workspace/table/quantitySortProjection";
+import { EDIT_CANNOT_WRITE } from "../workspace/outcomeWords";
 import { capturedCellIsCurrent, type CapturedCell, type TableRow } from "../workspace/table/tableState";
 import { isProjectUnitKey, missingProjectUnitText, projectUnitMissing, unavailableDefaultUnitCellText } from "../project-units/missingProjectUnit";
 import {
@@ -1486,7 +1487,9 @@ function LibraryTable({ family, model, drafts, generation, projectSessionGenerat
     const value = projection.sortValues.get(cellKey);
     const eligible = projection.eligibleCells.has(cellKey);
     return [key, { ...cell, sortValue: value, readonly: cell.readonly || (!review && !eligible),
-      unavailable: cell.unavailable ?? (!review && !eligible ? "Direct editing unavailable while this quantity or its actual unit cannot be converted." : undefined) }];
+      // DEL-07-07: refused because the window can no longer write, the edit's short form (Agent 0's, the words module),
+      // not a conversion reason; any other failure keeps its reason.
+      unavailable: cell.unavailable ?? (!review && !eligible ? (projection.cannotWrite ? EDIT_CANNOT_WRITE : "Direct editing unavailable while this quantity or its actual unit cannot be converted.") : undefined) }];
   })) })), [rows, quantities, projection, review]);
   async function apply(captured: CapturedCell, value: string): Promise<TableApplyResult> {
     if (!onApplyCellIntent) return { applied: false, messages: ["The operation route is unavailable."] };
