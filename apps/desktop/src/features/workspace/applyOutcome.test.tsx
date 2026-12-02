@@ -98,7 +98,13 @@ describe("P5, busy and P6", () => {
     expect(words({ kind: "overtaken", by: "model" })!.line).toBe("Not applied: the model changed while this change was being checked. Apply again.");
     expect(words({ kind: "overtaken", by: "renamed" }, { at: "batch" })!.line).toBe("Not applied: the project changed while this batch was being applied. Apply it again.");
     expect(words({ kind: "overtaken", by: "retired" }, { at: "batch" })).toBeNull();
-    expect(words({ kind: "overtaken", by: "cleared" }, { at: "batch" })).toBeNull();
+    expect(words({ kind: "overtaken", by: "cleared", control: "changes-and-batches" }, { at: "batch" })).toBeNull();
+    // The viewport's Apply overtaken by a Clear names the control that ran (Agent 0's third ruling).
+    expect(words({ kind: "overtaken", by: "cleared", control: "changes-and-batches" }, { at: "viewport", what: "pipe P-900" })!.line)
+      .toBe("Not applied: pending changes and batches were cleared while this was being applied. Add again.");
+    expect(words({ kind: "overtaken", by: "cleared", control: "operations" }, { at: "viewport", what: "pipe P-900" })!.line)
+      .toBe("Not applied: pending operations were cleared while this was being applied. Add again.");
+    expect(words({ kind: "overtaken", by: "cleared", control: "operations" }, { at: "add", what: "pipe P-900" })).toBeNull();
     expect(words({ kind: "overtaken", by: "model" }, { at: "viewport", what: "pipe P-900" })).toBeNull();
     expect(words({ kind: "overtaken", by: "model" }, { at: "add", what: "pipe P-900" })).toBeNull();
   });
@@ -167,5 +173,29 @@ describe("the region: the band's form, its role, and focus never on the body", (
     act(() => { fireEvent.click(screen.getByTestId("region-close")); });
     expect(screen.queryByTestId("region")).toBeNull();
     expect(document.activeElement).toBe(screen.getByTestId("pressed"));
+  });
+});
+
+describe("every control a sentence names is there, as it is named (the rule of the words module's controls test)", () => {
+  it("the two Clear controls by their labels as rendered, and Batch review by its heading", async () => {
+    const { BatchReviewPanel } = await import("../toolkit/BatchReviewPanel");
+    const { OperationLedgerPanel } = await import("../operations/OperationLedgerPanel");
+    const { loadPreviewModel } = await import("../../services/previewService");
+    const { CLEAR_CONTROLS } = await import("./applyOutcome");
+    const { BATCH_REVIEW_PANEL } = await import("./outcomeWords");
+    const view = render(<BatchReviewPanel batches={[]} outcomes={{}} receipts={[]} revision={1} busy={false} message={null}
+      onClear={() => {}} onValidate={() => {}} onApply={async () => ({ kind: "busy" })} />);
+    expect(screen.getByRole("heading", { level: 3 }).textContent).toBe(BATCH_REVIEW_PANEL);
+    expect(screen.getByTestId("clear-pending-batches").textContent?.trim()).toBe(CLEAR_CONTROLS["changes-and-batches"]);
+    view.unmount();
+    // The ledger's Clear is shown once it holds a record: one queued change.
+    const queued = {
+      queue_id: "editor-intent-1", operation_id: "op:1", operation_kind: "modify", operation_status: "proposed", author_type: "user",
+      target: { object_type: "Node", ref: "node:N-100" },
+      change: { change_id: "change:1", change_kind: "set_field", field_label: "Label", field_path: "label", before: "a", after: "b", unit: "none", dimension: "dimensionless", source_note: "test" },
+      validation: { schema_validation: "not_run", constraint_validation: "not_run", unit_validation: "not_required_dimensionless", diff_preview_status: "not_generated", application_status: "not_applied" }
+    } as unknown as import("../../types").EditorOperationIntent;
+    render(<OperationLedgerPanel model={await loadPreviewModel()} analysisRun={null} editorIntents={[queued]} proposal={null} selectedReviewTarget={null} onClearReviewQueue={() => {}} />);
+    expect(screen.getByTestId("clear-operation-review-queue").textContent?.trim()).toBe(CLEAR_CONTROLS.operations);
   });
 });

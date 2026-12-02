@@ -44,11 +44,17 @@ import {
   DraftReviewGate,
   routeEndNodeId,
   submissionOperationIds,
+  submissionWhat,
+  type AddDraftResult,
   type DraftSubmission,
   type FrozenDraftReview,
   type RouteDraft,
   type RouteEndMode
 } from "./routeDraft";
+import type { ApplyOutcome } from "../workspace/applyOutcome";
+import { notApplied } from "../workspace/applyOutcome";
+import { ApplyOutcomeRegion, shownOutcome, type ShownOutcome } from "../workspace/ApplyOutcomeRegion";
+import { applyOutcomeSaid } from "../workspace/outcomeWords";
 import {
   applicableRoutingAxes,
   cancelPointerGesture,
@@ -234,8 +240,9 @@ type Props = {
   modelCommitToken?: string | null;
   viewCommandRef?: { current: ((command: ViewportViewCommand) => void) | null };
   onArmCreationTool?: (tool: CreationTool | null) => void;
-  onAddDraft?: (submission: DraftSubmission, generation: number) => Promise<FrozenDraftReview | null>;
-  onApplyDraft?: (review: FrozenDraftReview) => Promise<boolean>;
+  /** The session's Add and Apply: each outcome comes back here and is said in the Route review (DEL-07-11 REQ-002). */
+  onAddDraft?: (submission: DraftSubmission, generation: number) => Promise<AddDraftResult>;
+  onApplyDraft?: (review: FrozenDraftReview) => Promise<ApplyOutcome>;
   onInvalidateDraft?: () => void;
   onHiddenKeysChange?: (keys: ReadonlySet<EntityKey>) => void;
   onIsolationSelectionChange?: (keys: ReadonlySet<EntityKey> | null) => void;
@@ -543,6 +550,18 @@ export function PipeViewport({
   const [draftReview, setDraftReview] = useState<FrozenDraftReview | null>(null);
   const [draftReviewBusy, setDraftReviewBusy] = useState(false);
   const [draftReviewMessage, setDraftReviewMessage] = useState<string | null>(null);
+  // The silent Apply: the outcome of the Route review's Add or Apply, said in its region (Agent 0's words, at Add as well
+  // as at Apply). Cleared when another change starts here: Add, Apply, or Cancel pipe draft.
+  const [draftOutcome, setDraftOutcome] = useState<ShownOutcome | null>(null);
+  const draftOutcomeControl = useRef<() => HTMLElement | null>(() => null);
+  const nodeAddButton = useRef<HTMLButtonElement>(null);
+  const routeAddButton = useRef<HTMLButtonElement>(null);
+  const applyDraftButton = useRef<HTMLButtonElement>(null);
+  const draftReviewSection = useRef<HTMLElement>(null);
+  // The review being applied: its own commit, when it lands, is not another change of the model (no V7 or V8; its
+  // region says it applied). `ownCommitLanded` carries that to the selection's effect in the same commit.
+  const applyingReview = useRef<string | null>(null);
+  const ownCommitLanded = useRef(false);
   const draftReviewGate = useRef(new DraftReviewGate());
   const pendingAppliedRoute = useRef<AppliedRouteContinuation | null>(null);
   const [componentDraft, setComponentDraft] = useState<ComponentDraft>(() =>
@@ -1142,14 +1161,20 @@ export function PipeViewport({
   useEffect(() => {
     clearPointerPlacement();
     const continuation = pendingAppliedRoute.current;
-    if (continuation && modelCommitToken === continuation.commitToken) {
+    if (applyingReview.current !== null && modelCommitToken === applyingReview.current) {
+      // This view's own Apply landed (a node or a route): said by its region, never as "The model changed" (V7 was
+      // said here after a node's own Apply before).
+      applyingReview.current = null;
+      ownCommitLanded.current = true;
       pendingAppliedRoute.current = null;
-      invalidateDraftReview("Applied once through the structured operation service.");
-      finishAppliedRoute(continuation);
-      return;
+      if (continuation && modelCommitToken === continuation.commitToken) {
+        finishAppliedRoute(continuation);
+        return;
+      }
+    } else {
+      pendingAppliedRoute.current = null;
+      invalidateDraftReview("The model changed. Add again to review the current draft.");
     }
-    pendingAppliedRoute.current = null;
-    invalidateDraftReview("The model changed. Add again to review the current draft.");
     setContinuePipe(false);
     setPipeDraft(emptyPipeDraft(defaultLengthUnit));
     setRouteEndMode("existing");
@@ -1161,6 +1186,8 @@ export function PipeViewport({
 
   useEffect(() => {
     clearPointerPlacement();
+    // The selection this view's own Apply made (the created node) is not a change under the review.
+    if (ownCommitLanded.current) { ownCommitLanded.current = false; return; }
     invalidateDraftReview("The affected selection changed. Add again to review the current draft.");
   }, [selection.id, selection.type, selectionState?.preparationEpoch]);
 
@@ -1919,7 +1946,7 @@ export function PipeViewport({
       setNodeDraft(emptyNodeDraft(nodeDraft.coordinateUnit || defaultLengthUnit));
       return;
     }
-    await addDraftReview(nodeBuild.submission);
+    await addDraftReview(nodeBuild.submission, () => nodeAddButton.current);
   }
 
   async function addExplicitPipeIntent() {
@@ -1933,12 +1960,13 @@ export function PipeViewport({
       finishAppliedRoute();
       return;
     }
-    await addDraftReview(routeBuild.submission);
+    await addDraftReview(routeBuild.submission, () => routeAddButton.current);
   }
 
   function cancelPipeDraft() {
     clearPointerPlacement();
     invalidateDraftReview("Route canceled. No reviewed operation can be applied.");
+    setDraftOutcome(null);
     setContinuePipe(false);
     setPipeDraft(emptyPipeDraft(defaultLengthUnit));
     setRouteEndMode("existing");
@@ -1949,21 +1977,39 @@ export function PipeViewport({
     onArmCreationTool(null);
   }
 
-  async function addDraftReview(submission: DraftSubmission) {
+  /** Says an outcome in the Route review's region; focus stays on `control`, or goes to the region. */
+  function sayDraftOutcome(outcome: ApplyOutcome, place: Parameters<typeof applyOutcomeSaid>[1], control: () => HTMLElement | null) {
+    const said = applyOutcomeSaid(outcome, place);
+    setDraftReviewMessage(null);
+    draftOutcomeControl.current = control;
+    setDraftOutcome(said ? shownOutcome(said, notApplied(outcome)) : null);
+  }
+
+  async function addDraftReview(submission: DraftSubmission, control: () => HTMLElement | null) {
     if (!onAddDraft || draftReviewBusy) return;
     const generation = draftReviewGate.current.invalidate();
     setDraftReview(null);
+    setDraftOutcome(null);
     setDraftReviewMessage("Validating the frozen draft and generating its diff…");
     setDraftReviewBusy(true);
     try {
-      const review = await onAddDraft(structuredClone(submission), generation);
+      let result: AddDraftResult;
+      try { result = await onAddDraft(structuredClone(submission), generation); }
+      catch (error) { result = { kind: "failed", failure: String(error) }; }
       if (!draftReviewGate.current.isCurrent(generation)) return;
-      if (!review) {
+      if (result.kind === "reviewed") {
+        setDraftReview(result.review);
+        setDraftReviewMessage("Validation passed. Review the exact operations and diff, then Apply.");
+        return;
+      }
+      // Overtaken with neither the model nor the selection changed (a Clear): V2, at Add only (Agent 0's second and
+      // third rulings). A change of either is said by its own effect (V7, V8), which ends this request.
+      if (result.kind === "overtaken") {
         setDraftReviewMessage("The draft was not validated. Review the current inputs and Add again.");
         return;
       }
-      setDraftReview(review);
-      setDraftReviewMessage("Validation passed. Review the exact operations and diff, then Apply.");
+      // What the person entered stays in the form after any outcome at Add (Agent 0).
+      sayDraftOutcome(result, { at: "add", what: submissionWhat(submission) }, control);
     } finally {
       if (draftReviewGate.current.isCurrent(generation)) setDraftReviewBusy(false);
     }
@@ -1988,19 +2034,36 @@ export function PipeViewport({
           }
         : null;
     pendingAppliedRoute.current = routeContinuation;
+    applyingReview.current = draftReview.reviewId;
+    setDraftOutcome(null);
+    const what = submissionWhat(submission);
     try {
-      const applied = await onApplyDraft(draftReview);
-      if (!draftReviewGate.current.isCurrent(generation)) return;
-      if (!applied) {
+      let outcome: ApplyOutcome;
+      try { outcome = await onApplyDraft(draftReview); }
+      catch (error) { outcome = { kind: "failed", failure: String(error) }; }
+      if (outcome.kind !== "applied") {
+        applyingReview.current = null;
         pendingAppliedRoute.current = null;
+      }
+      // A change of the model or the selection by something else said V7 or V8 and ended this review.
+      if (!draftReviewGate.current.isCurrent(generation)) return;
+      if (outcome.kind === "overtaken") {
+        // A Clear (neither changed): the review is no longer registered and cannot be applied, so it goes; the control
+        // that ran is named, and the person adds again (Agent 0's third ruling).
         setDraftReview(null);
         draftReviewGate.current.invalidate();
-        setDraftReviewMessage("Apply did not publish a model. Update the draft and Add again.");
+        sayDraftOutcome(outcome, { at: "viewport", what }, () => null);
+        return;
+      }
+      if (notApplied(outcome)) {
+        // The review is kept (Agent 0: nothing a person entered is discarded by a refusal): Apply again is offered.
+        sayDraftOutcome(outcome, { at: "viewport", what }, () => applyDraftButton.current);
         return;
       }
       setDraftReview(null);
       draftReviewGate.current.invalidate();
-      setDraftReviewMessage("Applied once through the structured operation service.");
+      // Apply is not offered once the review is applied: focus goes to the region (never the body).
+      sayDraftOutcome(outcome, { at: "viewport", what }, () => null);
       if (!routeContinuation) setNodeDraft(emptyNodeDraft(nodeDraft.coordinateUnit || defaultLengthUnit));
     } finally {
       setDraftReviewBusy(false);
@@ -3373,6 +3436,7 @@ export function PipeViewport({
               />
             </label>
             <button
+              ref={nodeAddButton}
               data-testid="queue-explicit-node-intent"
               disabled={!nodeDraftValid || draftReviewBusy}
               aria-describedby="viewport-node-add-reason"
@@ -3620,6 +3684,7 @@ export function PipeViewport({
               Cancel pipe draft
             </button>
             <button
+              ref={routeAddButton}
               data-testid="queue-explicit-pipe-intent"
               disabled={!pipeDraftValid || draftReviewBusy}
               aria-describedby="viewport-route-add-reason"
@@ -3749,11 +3814,16 @@ export function PipeViewport({
             </button>
           </div>
           {onAddDraft ? (
-            <section className="viewport-draft-review" aria-label="Route review" data-testid="viewport-draft-review">
+            <section className="viewport-draft-review" aria-label="Route review" data-testid="viewport-draft-review" ref={draftReviewSection} tabIndex={-1}>
               <h4>Review and Apply</h4>
               {draftReviewMessage ? <p role="status" data-testid="viewport-draft-review-message">{draftReviewMessage}</p> : null}
+              {draftOutcome ? (
+                <ApplyOutcomeRegion shown={draftOutcome} testId="viewport-draft-outcome" label="Outcome of Add or Apply"
+                  control={() => draftOutcomeControl.current()} fallback={() => draftReviewSection.current} onClose={() => setDraftOutcome(null)} />
+              ) : null}
               {draftReview ? <DraftReviewPreview review={draftReview} /> : <p className="muted">Add a complete node or route to generate the service validation and exact diff.</p>}
               <button
+                ref={applyDraftButton}
                 type="button"
                 data-testid="apply-reviewed-draft"
                 disabled={!draftReview || draftReviewBusy || !onApplyDraft}
@@ -3823,11 +3893,18 @@ function DraftReviewPreview({ review }: { review: FrozenDraftReview }) {
   const diffs = "operation_outcomes" in review.outcome
     ? review.outcome.operation_outcomes.flatMap((step) => step.diff_preview)
     : review.outcome.diff_preview;
+  // A batch's own list carries every step's findings (the engine extends it, atomic_batch.rs).
+  const warnings = review.outcome.diagnostics.filter((item) => item.severity === "warning");
   return (
     <div data-testid="viewport-draft-review-preview">
       <p><strong>{review.submission.kind === "batch" ? "Atomic batch" : "Single operation"}</strong>: {operationIds.join(" → ")}</p>
       <p>Validated model hash: {review.basisHash.value}</p>
       <ul>{diffs.map((diff, index) => <li key={`${index}:${diff.entity_ref}:${diff.field_path}`}>{diff.entity_ref} {diff.field_path}: {diff.before} → {diff.after} [{diff.unit}]</li>)}</ul>
+      {/* A validation with warnings only passes to its review; the warnings are listed here, word for word (Agent 0's
+          second ruling, 7). */}
+      {warnings.length > 0 ? <ul data-testid="viewport-draft-review-warnings">{warnings.map((item, index) => (
+        <li key={`${index}:${item.code}`}>{item.code} ({item.severity}): {item.message}{item.remediation ? ` ${item.remediation}` : ""}</li>
+      ))}</ul> : null}
     </div>
   );
 }

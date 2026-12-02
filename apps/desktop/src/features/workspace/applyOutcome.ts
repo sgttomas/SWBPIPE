@@ -5,6 +5,14 @@
 // outcomeWords.ts) and nothing is said only on another page or tab.
 import type { OperationOutcomeDiagnostic } from "../../types";
 
+/** The two controls that clear pending changes (both run the session's `handleClearReviewQueue`), by their labels as
+ * shown: Batch review's, and the operation ledger's. */
+export const CLEAR_CONTROLS = {
+  "changes-and-batches": "Clear pending changes and batches",
+  operations: "Clear pending operations"
+} as const;
+export type ClearControl = keyof typeof CLEAR_CONTROLS;
+
 /** One engine finding as the engine gave it (its words are shown word for word, never rewritten or searched). */
 export type ApplyFinding = Readonly<{
   code: string;
@@ -30,7 +38,9 @@ export type ApplyOutcome =
   /** Overtaken. `model`: the model changed while it was checked. For a batch (Agent 0's second ruling): `retired`, a
    * model publication retired its entry, whose own notice is the statement; `cleared`, Clear pending changes removed it;
    * `renamed`, Save as New's rename moved the project while it was applied, and the entry stays live. */
-  | Readonly<{ kind: "overtaken"; by: "model" | "retired" | "cleared" | "renamed" }>
+  | Readonly<{ kind: "overtaken"; by: "model" | "retired" | "renamed" }>
+  /** Cleared by the control `control` while it ran (Agent 0's third ruling: the viewport names the control that ran). */
+  | Readonly<{ kind: "overtaken"; by: "cleared"; control: ClearControl }>
   /** Another operation was running when it was pressed (a race: the controls are disabled while one runs). */
   | Readonly<{ kind: "busy" }>
   /** The window can no longer check or apply a change (INGRESS-RAW-BODY-REQUIRED); the band's notice carries the rest. */

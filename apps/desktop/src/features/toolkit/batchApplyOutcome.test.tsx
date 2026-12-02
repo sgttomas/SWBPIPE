@@ -35,9 +35,11 @@ async function press(outcome: ApplyOutcome, after: After = "none") {
   render(<Harness after={after} />);
   const button = screen.getByTestId("apply-batch-a");
   button.focus();
-  fireEvent.click(button);
-  // Apply is disabled while it runs: a disabled control loses focus to the body.
+  // The control is disabled while the request runs, and a disabled control loses focus to the body (a browser does
+  // this; jsdom does not, so it is done here before the press).
   act(() => { button.blur(); });
+  expect(document.activeElement).toBe(document.body);
+  fireEvent.click(button);
   await act(async () => finish(outcome));
 }
 const line = () => screen.getByTestId("batch-apply-outcome-a-line").textContent;
@@ -87,7 +89,7 @@ describe("Apply entire batch, said on its entry", () => {
     expect(document.activeElement).toBe(screen.getByTestId("dismiss-batch-a"));
   });
 
-  it.each([["applied", APPLIED, "leave"], ["cleared", { kind: "overtaken", by: "cleared" } as ApplyOutcome, "clear"]] as const)(
+  it.each([["applied", APPLIED, "leave"], ["cleared", { kind: "overtaken", by: "cleared", control: "changes-and-batches" } as ApplyOutcome, "clear"]] as const)(
     "%s: the entry is gone, nothing is added, focus goes to the panel, never the body", async (_name, outcome, after) => {
       await press(outcome, after);
       expect(screen.queryByTestId("batch-a")).toBeNull();

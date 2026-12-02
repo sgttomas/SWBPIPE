@@ -23,7 +23,7 @@
 // is never altered and nothing readable before is unreachable (Agent 0, decisions 15, item 1, withdrawing commit 12's
 // wrapper stripping). The first line is ours and clean; the no-backticks rule is for our words only.
 
-import { reasonsOf, type ApplyFinding, type ApplyOutcome } from "./applyOutcome";
+import { CLEAR_CONTROLS, reasonsOf, type ApplyFinding, type ApplyOutcome } from "./applyOutcome";
 
 declare const issued: unique symbol;
 
@@ -656,6 +656,11 @@ export function applyOutcomeSaid(outcome: ApplyOutcome, place: ApplyPlace): Said
       return said(line, code, [outcome.failure]);
     }
     case "overtaken":
+      // The viewport's Apply overtaken by a Clear (Agent 0's third ruling): the control that ran, by its label's own
+      // words after its verb. At Add, V2 stays (the viewport's own); a change of the model or the selection keeps V7, V8.
+      if (place.at === "viewport" && outcome.by === "cleared") {
+        return said(`Not applied: ${CLEAR_CONTROLS[outcome.control].replace(/^Clear /, "")} were cleared while this was being applied. Add again.`, null, []);
+      }
       if (place.at === "add" || place.at === "viewport") return null;
       // A batch (Agent 0's second ruling, 2): a retired entry's own notice is the statement, and a cleared one is gone.
       if (place.at === "batch") return outcome.by === "renamed" ? said("Not applied: the project changed while this batch was being applied. Apply it again.", null, []) : null;

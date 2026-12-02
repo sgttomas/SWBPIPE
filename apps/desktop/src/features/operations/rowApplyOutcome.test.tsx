@@ -32,9 +32,11 @@ async function press(outcome: ApplyOutcome) {
   render(<Harness />);
   const button = screen.getByTestId("apply-intent-editor-intent-1");
   button.focus();
-  fireEvent.click(button);
-  // Apply is disabled while it runs: a disabled control loses focus to the body.
+  // The control is disabled while the request runs, and a disabled control loses focus to the body (a browser does
+  // this; jsdom does not, so it is done here before the press).
   act(() => { button.blur(); });
+  expect(document.activeElement).toBe(document.body);
+  fireEvent.click(button);
   await act(async () => finish(outcome));
 }
 const line = () => screen.getByTestId("operation-apply-outcome-editor-intent-1-line").textContent;

@@ -1,0 +1,152 @@
+// DEL-07-11 REQ-002 (the silent Apply), at the viewport's Route review: the outcome of its Add and of its Apply is said in
+// the review's region (Agent 0's words, the thing by its identifier); what was entered stays in the form after any
+// outcome at Add, and the review is kept after any outcome at Apply that did not apply; a Clear names the control that
+// ran; the view's own commit says P1, never "The model changed" (V7); warnings at Add are listed in the review; focus is
+// never left on the body.
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { useState } from "react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { OperationOutcome, PreviewModel } from "../../types";
+import { DisplayUnitsProvider } from "../display-units";
+import type { ApplyOutcome } from "../workspace/applyOutcome";
+import { APPLIED, finding, refusedWith } from "../../test-support/applyOutcomes";
+import { PipeViewport } from "./PipeViewport";
+import type { AddDraftResult, DraftSubmission, FrozenDraftReview } from "./routeDraft";
+
+afterEach(cleanup);
+
+const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../../..");
+const demo = () => JSON.parse(readFileSync(path.join(projectRoot, "fixtures/product_preview/invented_demo_model.json"), "utf8")) as PreviewModel;
+
+let finishAdd!: (result: AddDraftResult) => void;
+let finishApply!: (outcome: ApplyOutcome) => void;
+let lastSubmission!: DraftSubmission;
+let lastGeneration = 0;
+const review = (warnings: ReturnType<typeof finding>[] = []): FrozenDraftReview => ({
+  reviewId: "viewport-draft-review-1", generation: lastGeneration, basisRevision: 1, basisEpoch: 1, basisHash: { value: "sha256:x" } as never, submission: lastSubmission,
+  outcome: { mode: "validate_only", diff_preview: [], diagnostics: warnings.map((item) => ({ ...item, id: item.code, source: "engine" })) } as unknown as OperationOutcome
+});
+
+function Harness() {
+  const [model, setModel] = useState(demo);
+  const [token, setToken] = useState<string | null>(null);
+  return <DisplayUnitsProvider initialPreference="SI">
+    <PipeViewport model={model} modelCommitToken={token} selection={{ type: "node", id: "node:N-110" }} onSelect={vi.fn()} onQueueIntent={vi.fn()}
+      onAddDraft={(submission, generation) => { lastSubmission = submission; lastGeneration = generation; return new Promise<AddDraftResult>((resolve) => { finishAdd = resolve; }); }}
+      onApplyDraft={(pressed) => new Promise<ApplyOutcome>((resolve) => { finishApply = (outcome) => {
+        // The session publishes the model with the review's own token before it returns an applied outcome.
+        if (outcome.kind === "applied") { setModel((current) => ({ ...current, nodes: [...current.nodes] })); setToken(pressed.reviewId); }
+        resolve(outcome);
+      }; })} />
+  </DisplayUnitsProvider>;
+}
+
+const byId = (testId: string) => screen.getByTestId(testId);
+function fillNode() {
+  fireEvent.change(byId("viewport-create-node-id"), { target: { value: "N-900" } });
+  fireEvent.change(byId("viewport-create-node-label"), { target: { value: "Invented node" } });
+  fireEvent.change(byId("viewport-create-node-x"), { target: { value: "1" } });
+  fireEvent.change(byId("viewport-create-node-y"), { target: { value: "2" } });
+  fireEvent.change(byId("viewport-create-node-z"), { target: { value: "3" } });
+  fireEvent.change(byId("viewport-create-node-provenance"), { target: { value: "invented" } });
+}
+async function add(result: (() => AddDraftResult) | AddDraftResult) {
+  render(<Harness />);
+  fillNode();
+  const button = byId("queue-explicit-node-intent");
+  button.focus();
+  // The control is disabled while the request runs, and a disabled control loses focus to the body (a browser does
+  // this; jsdom does not, so it is done here before the press).
+  act(() => { button.blur(); });
+  expect(document.activeElement).toBe(document.body);
+  fireEvent.click(button);
+  await act(async () => finishAdd(typeof result === "function" ? result() : result));
+}
+async function apply(outcome: ApplyOutcome) {
+  await add(() => ({ kind: "reviewed", review: review() }));
+  const button = byId("apply-reviewed-draft");
+  button.focus();
+  // The control is disabled while the request runs, and a disabled control loses focus to the body (a browser does
+  // this; jsdom does not, so it is done here before the press).
+  act(() => { button.blur(); });
+  expect(document.activeElement).toBe(document.body);
+  fireEvent.click(button);
+  await act(async () => finishApply(outcome));
+}
+const line = () => byId("viewport-draft-outcome-line").textContent;
+const message = () => screen.queryByTestId("viewport-draft-review-message")?.textContent ?? null;
+
+describe("the viewport's Add, said in the Route review", () => {
+  it.each([
+    ["refused, one finding", refusedWith(finding("OP-CONNECT-PIPE-ORIENTATION-DEGENERATE", "The y-reference is parallel to the chord.", "Choose a y-reference that is not parallel to the pipe.")),
+      "Not added: the engine refused node N-900. Choose a y-reference that is not parallel to the pipe.", "OP-CONNECT-PIPE-ORIENTATION-DEGENERATE"],
+    ["refused, several", refusedWith(finding("A", "a"), finding("B", "b")), "Not added: the engine refused the draft for 2 reasons.", null],
+    ["failed to run", { kind: "failed", failure: "Error: x" } as ApplyOutcome, "Not added: SWBPIPE could not check this draft. Add again.", null],
+    ["the window's state", { kind: "window", failure: "INVALID_REQUEST: INGRESS-RAW-BODY-REQUIRED: x" } as ApplyOutcome,
+      "This window can no longer check or apply a change to the model. The notice under the toolbar says what to do.", null],
+    ["busy", { kind: "busy" } as ApplyOutcome, "Another operation is running. Apply again when it finishes.", null]
+  ])("%s: an alert in the review, what was entered kept, focus back on Add", async (_name, outcome, expected, code) => {
+    await add(outcome);
+    expect(byId("viewport-draft-outcome").querySelector("[role=alert]")).not.toBeNull();
+    expect(line()).toBe(expected);
+    expect(screen.queryByTestId("viewport-draft-outcome-code")?.textContent ?? null).toBe(code);
+    expect(byId("viewport-create-node-id")).toHaveValue("N-900");
+    expect(byId("viewport-create-node-x")).toHaveValue("1");
+    expect(message()).toBeNull();
+    expect(document.activeElement).toBe(byId("queue-explicit-node-intent"));
+  });
+
+  it("overtaken by a Clear at Add: V2, for that path only (Agent 0)", async () => {
+    await add({ kind: "overtaken", by: "cleared", control: "changes-and-batches" });
+    expect(message()).toBe("The draft was not validated. Review the current inputs and Add again.");
+    expect(screen.queryByTestId("viewport-draft-outcome")).toBeNull();
+  });
+
+  it("a validation with warnings only passes to its review, the warnings listed there word for word", async () => {
+    await add(() => ({ kind: "reviewed", review: review([finding("OP-WARN", "Check the elevation.", "Confirm it.", "warning")]) }));
+    expect(message()).toBe("Validation passed. Review the exact operations and diff, then Apply.");
+    expect(byId("viewport-draft-review-warnings")).toHaveTextContent("OP-WARN (warning): Check the elevation. Confirm it.");
+    expect(byId("apply-reviewed-draft")).toBeEnabled();
+  });
+});
+
+describe("the viewport's Apply, said in the Route review", () => {
+  it.each([
+    ["refused", refusedWith(finding("OP-X", "x", "Do y.")), "Not applied: the engine refused the change to node N-900. Do y.", "OP-X"],
+    ["failed to run", { kind: "failed", failure: "Error: x" } as ApplyOutcome, "Not applied: SWBPIPE could not run this change, and the model is unchanged. Apply again.", null],
+    ["busy", { kind: "busy" } as ApplyOutcome, "Another operation is running. Apply again when it finishes.", null]
+  ])("%s: an alert, the review kept and Apply offered again, focus back on Apply", async (_name, outcome, expected, code) => {
+    await apply(outcome);
+    expect(byId("viewport-draft-outcome").querySelector("[role=alert]")).not.toBeNull();
+    expect(line()).toBe(expected);
+    expect(screen.queryByTestId("viewport-draft-outcome-code")?.textContent ?? null).toBe(code);
+    expect(byId("viewport-draft-review-preview")).toBeInTheDocument();
+    expect(byId("apply-reviewed-draft")).toBeEnabled();
+    expect(document.activeElement).toBe(byId("apply-reviewed-draft"));
+  });
+
+  it.each([["changes-and-batches", "pending changes and batches"], ["operations", "pending operations"]] as const)(
+    "overtaken by %s's Clear: the control that ran is named, the review goes, focus on the region", async (control, words) => {
+      await apply({ kind: "overtaken", by: "cleared", control });
+      expect(line()).toBe(`Not applied: ${words} were cleared while this was being applied. Add again.`);
+      expect(screen.queryByTestId("viewport-draft-review-preview")).toBeNull();
+      expect(document.activeElement).toBe(byId("viewport-draft-outcome"));
+    });
+
+  it("applied: P1 as a status naming the node, never V7 for its own commit, focus on the region, never the body", async () => {
+    await apply({ ...APPLIED, resultsCleared: true } as ApplyOutcome);
+    expect(byId("viewport-draft-outcome").querySelector("[role=status]")).not.toBeNull();
+    expect(line()).toBe("Applied: node N-900. The solve results were cleared; run the model again.");
+    expect(message()).not.toBe("The model changed. Add again to review the current draft.");
+    expect(document.activeElement).toBe(byId("viewport-draft-outcome"));
+  });
+
+  it("applied with warnings: P1w, the warnings behind Details", async () => {
+    await apply({ ...APPLIED, warnings: [finding("OP-WARN", "Check the elevation.", "", "warning")] } as ApplyOutcome);
+    expect(line()).toBe("Applied, with 1 warning from the engine.");
+    expect(byId("viewport-draft-outcome-details")).toHaveTextContent("OP-WARN (warning): Check the elevation.");
+  });
+});
