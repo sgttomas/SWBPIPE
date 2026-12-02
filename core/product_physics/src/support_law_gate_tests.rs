@@ -1062,6 +1062,53 @@ mod table {
         }
     }
 
+    /// J4 (third round): the gate judges a derived normal's sliding force on the
+    /// solve's own capacity fraction. An exact- or pressure-free-route cantilever, a
+    /// guide on UY as the normal's source, a shoe on UZ sliding on it (10 kN down,
+    /// 5 kN across: N = 10 kN, capacity 3 kN). The shoe's force, its component and the
+    /// reaction total at its DOF moved together off its capacity by 0.99 of the
+    /// fraction of the capacity, either way, publish; by 1.01 of it they are refused
+    /// (SlidingNotAtCapacity, and GroupInfeasible: the shoe alone at its DOF is a group
+    /// whose set is its slider point widened by the same fraction). The edges are DEL-04-04's one hundredth, the number the
+    /// gate passes in, so a gate passing any other number fails here.
+    #[test]
+    fn round_three_the_gate_judges_a_derived_slider_on_the_solve_s_fraction() {
+        let guide = json!({"id": "support:guide", "node": "node:1", "family": "guide", "restraints": ["UY"], "provenance": PROV});
+        let fraction = open_pipe_stress_nonlinear_integration::SLIDING_FORCE_CAPACITY_FRACTION;
+        for route in ROUTES {
+            let mut slider = shoe("support:shoe", "UZ", 0.3, json!({"support_ref": "support:guide", "dof": "UY"}));
+            slider["nonlinear"]["initial_state"] = json!("sliding");
+            let doc = document(route, vec![guide.clone(), slider], &[("y", -10000.0), ("z", 5000.0)]);
+            for mode in MODES {
+                let label = format!("[{route:?} {mode:?}]");
+                let (envelope, calls) = solve_recorded(&doc, mode, None);
+                assert_published(&envelope, &label);
+                assert!(calls[0].laws.is_empty(), "{label}: {:?}", calls[0].laws);
+                let results = envelope["results"].as_array().unwrap();
+                let row = |kind: &str| results.iter().find(|r| r["kind"] == kind && r["entity_ref"] == "support:shoe").unwrap()["value"].as_f64().unwrap();
+                assert_eq!(row(STATE), 3.0, "{label}");
+                let capacity = 0.3 * row(NORMAL_DERIVED);
+                assert!((capacity - 3000.0).abs() <= 1e-6, "{label}: capacity {capacity}");
+                for (share, refused) in [(0.99, false), (-0.99, false), (1.01, true), (-1.01, true)] {
+                    let delta = share * fraction * capacity;
+                    let laws = solve_altering(&doc, mode, "case:c", false, move |rows, reactions| {
+                        let f = rows.iter().find(|r| r.kind == REACTION && r.entity_ref == "support:shoe").unwrap().value;
+                        set_force(rows, "support:shoe", "Fz", f - delta);
+                        reactions[TIP_UY + 1] -= delta;
+                    })[0].laws.clone();
+                    if refused {
+                        // Beyond the fraction the shoe's force is off its capacity, and the
+                        // total at its DOF is outside its group's set, the derived slider's
+                        // point widened by the same fraction (the module's group law).
+                        assert_eq!(laws, [Law::SlidingNotAtCapacity, Law::GroupInfeasible], "{label} {share} of the fraction");
+                    } else {
+                        assert!(laws.is_empty(), "{label} {share} of the fraction: {laws:?}");
+                    }
+                }
+            }
+        }
+    }
+
     /// The second arrangement of the four solves counted (the 646 reviewer's group
     /// with a second stop, re-entered here): a sliding shoe on UY whose normal is a
     /// lift-off's on UZ, that lift-off the only holder beside a released rest, and two
