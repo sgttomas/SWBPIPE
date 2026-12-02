@@ -153,19 +153,33 @@ that ought not be made public. You may use any of those sources as
 references."
 
 - Any listed source may serve as the reference of a comparison.
-- This repository carries a model built here from a source's published
-  description and a reference derived here. It carries material taken from a
-  source, a transcribed value included, only where the source's own evidence
-  meets the rule above and [IP_AND_DATA_BOUNDARY.md](IP_AND_DATA_BOUNDARY.md)
-  sections 2 to 4.
-- Anything else taken from a source is kept in the private Root repository
-  (`sgttomas/chirality`) and not here: its document, input deck or mesh, the
-  values transcribed from it, and the comparison made against those values.
-  That comparison is private evaluation, and no public text states its
-  agreement.
+- Material taken from a listed source is a model built from its published
+  problem, a value transcribed from it, a file copied from it and a comparison
+  made against its values. This repository carries such material only where
+  the source's own evidence meets the rule above and
+  [IP_AND_DATA_BOUNDARY.md](IP_AND_DATA_BOUNDARY.md) sections 2 to 4.
+- A reference derived here from mechanics takes nothing from a source. It is
+  original work and is carried here as before.
+- Material taken from any other listed source is kept in the private Root
+  repository (`sgttomas/chirality`) and not here. A comparison made against it
+  is private evaluation, and no public text states its agreement.
+- CAEPIPE is the exception to that place. Its evaluation stays in the owner's
+  private exchange folder, outside Git, as
+  [IP_AND_DATA_BOUNDARY.md](IP_AND_DATA_BOUNDARY.md) section 6.2 provides, and
+  [RELEASE_TARGET_v1.0.md](RELEASE_TARGET_v1.0.md) ("Benchmark method")
+  governs what is published of it. Both are unchanged.
 - A source whose rights are uncertain is treated as one that ought not be made
-  public. Bringing such a source or its values into this repository is a
-  licence decision and stays the owner's.
+  public. Bringing such a source or material taken from it into this
+  repository is a licence decision and stays the owner's.
+- Where a scope holds a source for the owner's review of its rights
+  (DEL-04-09 REQ-009), the hold governs what this repository carries: nothing
+  from that source is committed here until the owner rules, and a criterion
+  that requires a committed fixture is met only by a source cleared for this
+  repository. The hold does not bar the private use above.
+- The two reports are carried here as the owner supplied them, by the owner's
+  decision of 2 December 2026. What they quote from a source is not a fixture
+  or a reference of this repository; VAL-REF-02 section 2.3 quotes four
+  figures of Code_Aster's SSLX102 case with its citation.
 
 The public benchmark source acceptance workflow remains `TBD`. Until it is
 settled, source/provenance records are review evidence only and must not be
