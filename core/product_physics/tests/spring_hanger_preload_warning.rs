@@ -1,14 +1,17 @@
-//! §8.30 correction 3 (RT-S3): a variable spring hanger's installed, cold and
-//! hot loads are authored and parsed, but only its stiffness is consumed. Each
-//! non-zero entered load is named by a warning,
-//! `SPRING_HANGER_LOAD_NOT_APPLIED_AS_PRELOAD`, per support and field: the
-//! load is not applied as preload, and results treat the hanger as a linear
-//! spring from zero load. The solve itself is unchanged. Invented inputs only.
+//! DEL-04-11 REQ-014 Diagnostics: a variable spring hanger's cold load is applied
+//! in the solve, so no solve warns that a spring hanger's load is not applied as
+//! preload (`SPRING_HANGER_LOAD_NOT_APPLIED_AS_PRELOAD` has no place), and a
+//! warning is published where `installed_load` and `cold_load` differ
+//! (`SPRING_HANGER_INSTALLED_LOAD_DIFFERS_FROM_COLD_LOAD`, once per support and
+//! solve, here 460 N against 430 N). The hot load is review data and warns
+//! nothing. On both routes and in the modal preparation. Invented inputs only.
 
-use open_pipe_stress_product_physics::{run_linear_static_preview_value_with_mode, PreviewSolverMode};
+use open_pipe_stress_product_physics::{modal_experimental_result_document, run_linear_static_preview_value_with_mode, PreviewSolverMode};
 use serde_json::{json, Value};
 
-const CODE: &str = "SPRING_HANGER_LOAD_NOT_APPLIED_AS_PRELOAD";
+const RETIRED: &str = "SPRING_HANGER_LOAD_NOT_APPLIED_AS_PRELOAD";
+const CODE: &str = "SPRING_HANGER_INSTALLED_LOAD_DIFFERS_FROM_COLD_LOAD";
+const MESSAGE: &str = "variable spring hanger support:SH: its installed load (460 N) differs from its cold load (430 N); the solve applies the cold load, and the installed load is review data only";
 const HANGER: &str = "support:SH";
 const PROV: &str = "invented_830_hanger_preload_input_no_library_data";
 const EXACT: &str = include_str!("fixtures/shared_terminal_junction.request.json");
@@ -87,61 +90,90 @@ fn exact() -> Value {
     document
 }
 
-fn message(name: &str, field: &str) -> String {
-    format!("variable spring hanger {HANGER}: its {name} ({field}) is not applied as preload; results treat the hanger as a linear spring from zero load, whose force is its stiffness times the displacement at its DOF, and the entered load remains review evidence only")
+fn solved(document: &Value, mode: PreviewSolverMode) -> Value {
+    let envelope = serde_json::to_value(run_linear_static_preview_value_with_mode(document.clone(), mode).unwrap()).unwrap();
+    assert_eq!(envelope["status"]["mechanics"], "MECHANICS_SOLVED", "{mode:?}: {:#?}", envelope["diagnostics"]);
+    envelope
 }
 
-fn warned(document: &Value, name: &str, field: &str) {
+/// One installed-load warning, by the rule, and not the retired code.
+fn warned_once(diagnostics: &[Value], what: &str) {
+    assert!(!diagnostics.iter().any(|d| d["code"] == RETIRED), "{what}: the retired code has no place: {diagnostics:#?}");
+    let named: Vec<&Value> = diagnostics.iter().filter(|d| d["code"] == CODE).collect();
+    assert_eq!(named.len(), 1, "{what}: {diagnostics:#?}");
+    assert_eq!(named[0]["severity"], "warning", "{what}");
+    assert_eq!(named[0]["id"], "diagnostic:spring-hanger:support-SH:installed-differs-from-cold", "{what}");
+    assert_eq!(named[0]["affected_refs"], json!([HANGER, "hanger.installed_load", "hanger.cold_load"]), "{what}");
+    assert_eq!(named[0]["message"], MESSAGE, "{what}");
+}
+
+fn row<'a>(envelope: &'a Value, kind: &str, entity: &str, component: Option<&str>) -> &'a Value {
+    let found: Vec<&Value> = envelope["results"].as_array().unwrap().iter()
+        .filter(|r| r["kind"] == kind && r["entity_ref"] == entity && component.is_none_or(|c| r["metadata"]["component"] == c)).collect();
+    assert_eq!(found.len(), 1, "{kind} {entity}");
+    found[0]
+}
+
+/// The pressure-free cantilever: the warning, and the cold load applied. Oracle by
+/// statics: the 2 m tip's vertical stiffness is k_b = 3EI/L³ (Euler-Bernoulli,
+/// D = 0.2 m, t = 0.01 m, E = 2e11 Pa), the hanger adds k = 42,000 N/m in parallel and
+/// its cold load 430 N to the -500 N tip load, so u = (-500 + 430)/(k_b + k), and the
+/// hanger's published force is 430 - k·u; its applied force is 430 N.
+#[test]
+fn the_pressure_free_route_warns_once_and_applies_the_cold_load() {
+    let (d, t, e, l, k, cold, load) = (0.2_f64, 0.01_f64, 2.0e11_f64, 2.0_f64, 42_000.0_f64, 430.0_f64, -500.0_f64);
+    let i = std::f64::consts::PI * (d.powi(4) - (d - 2.0 * t).powi(4)) / 64.0;
+    let u = (load + cold) / (3.0 * e * i / l.powi(3) + k);
+    let close = |observed: f64, expected: f64, what: &str| assert!((observed - expected).abs() <= 1e-9 * expected.abs(), "{what}: {observed:e} against {expected:e}");
     for mode in MODES {
-        let envelope = serde_json::to_value(
-            run_linear_static_preview_value_with_mode(document.clone(), mode).unwrap(),
-        )
-        .unwrap();
-        assert_eq!(
-            envelope["status"]["mechanics"], "MECHANICS_SOLVED",
-            "{mode:?}: {:#?}",
-            envelope["diagnostics"]
-        );
+        let envelope = solved(&pressure_free(), mode);
+        warned_once(envelope["diagnostics"].as_array().unwrap(), &format!("{mode:?}"));
+        let tip = row(&envelope, "global_nodal_displacement_z", "N2", None);
+        assert_eq!(tip["unit"], "mm");
+        close(tip["value"].as_f64().unwrap() / 1000.0, u, &format!("{mode:?} tip u"));
+        close(row(&envelope, "support_reaction_component_v2", HANGER, Some("Fz"))["value"].as_f64().unwrap(), cold - k * u, &format!("{mode:?} hanger force"));
+        assert_eq!(row(&envelope, "variable_spring_hanger_applied_load", HANGER, None)["value"], json!(430.0), "{mode:?}");
+    }
+}
+
+#[test]
+fn the_exact_route_warns_once_and_publishes_the_applied_force() {
+    for mode in MODES {
+        let envelope = solved(&exact(), mode);
+        warned_once(envelope["diagnostics"].as_array().unwrap(), &format!("exact {mode:?}"));
+        assert_eq!(row(&envelope, "variable_spring_hanger_applied_load", HANGER, None)["value"], json!(430.0), "{mode:?}");
+    }
+}
+
+/// Equal installed and cold loads warn nothing, whatever the hot load.
+#[test]
+fn equal_installed_and_cold_loads_warn_nothing() {
+    let mut document = pressure_free();
+    document["model"]["supports"][1]["hanger"]["installed_load"] = q(430.0, "N");
+    for mode in MODES {
+        let envelope = solved(&document, mode);
         let diagnostics = envelope["diagnostics"].as_array().unwrap();
-        let named = diagnostics
-            .iter()
-            .filter(|d| d["code"] == CODE && d["affected_refs"] == json!([HANGER, field]))
-            .collect::<Vec<_>>();
-        assert_eq!(named.len(), 1, "{mode:?}: {diagnostics:#?}");
-        assert_eq!(named[0]["severity"], "warning");
-        assert_eq!(
-            named[0]["id"],
-            format!("diagnostic:spring-hanger:support-SH:{field}")
-        );
-        assert_eq!(named[0]["message"], message(name, field));
-        // One warning per entered load, no more.
-        assert_eq!(diagnostics.iter().filter(|d| d["code"] == CODE).count(), 3, "{mode:?}");
+        assert!(!diagnostics.iter().any(|d| d["code"] == CODE || d["code"] == RETIRED), "{mode:?}: {diagnostics:#?}");
     }
 }
 
+/// The modal preparation states the same warning once.
 #[test]
-fn an_installed_load_is_named_as_not_applied_as_preload() {
-    warned(&pressure_free(), "installed load", "hanger.installed_load");
-}
-
-#[test]
-fn a_cold_load_is_named_as_not_applied_as_preload() {
-    warned(&pressure_free(), "cold load", "hanger.cold_load");
-}
-
-#[test]
-fn a_hot_load_is_named_as_not_applied_as_preload() {
-    warned(&pressure_free(), "hot load", "hanger.hot_load");
-}
-
-#[test]
-fn the_exact_route_names_each_load_too() {
-    let document = exact();
-    for (name, field) in [
-        ("installed load", "hanger.installed_load"),
-        ("cold load", "hanger.cold_load"),
-        ("hot load", "hanger.hot_load"),
-    ] {
-        warned(&document, name, field);
+fn the_modal_preparation_warns_once() {
+    let mut request = pressure_free();
+    for pipe in request["model"]["pipe_segments"].as_array_mut().unwrap() {
+        pipe["section"]["material_density"] = q(7850.0, "kg/m^3");
     }
+    request["mode_count"] = json!(2);
+    let document = modal_experimental_result_document(&request);
+    assert_eq!(document["status"], "solved", "{document:#}");
+    // The modal document's diagnostics table names a row's id `diagnostic_id`.
+    let diagnostics: Vec<Value> = document["tables"]["diagnostics"]["rows"].as_array().unwrap_or_else(|| panic!("{document:#}")).iter()
+        .map(|row| {
+            let mut row = row.clone();
+            row["id"] = row["diagnostic_id"].clone();
+            row
+        })
+        .collect();
+    warned_once(&diagnostics, "modal");
 }

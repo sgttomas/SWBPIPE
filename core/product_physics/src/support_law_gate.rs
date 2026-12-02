@@ -38,10 +38,11 @@
 //! - **The node total** of each node and DOF that nonlinear supports act on is
 //!   the publication basis's reaction vector at that DOF (the loop's reactions,
 //!   or the confirmed state's certified reactions where the case publishes
-//!   those), the solved equilibrium's residual there. A spring or variable spring
-//!   hanger is assembled into the stiffness and a constant-effort support's force
-//!   is a load, so the residual there is the nonlinear supports' total alone (the
-//!   hand checks in `support_law_review_tests`). It is not formable only where the
+//!   those), the solved equilibrium's residual there. A spring's rate and a
+//!   variable spring hanger's rate are assembled into the stiffness, and a variable
+//!   spring hanger's cold load and a constant-effort support's force are loads in
+//!   the case's force (DEL-04-11 REQ-014), so the residual there is the nonlinear
+//!   supports' total alone (the hand checks in `support_law_review_tests`). It is not formable only where the
 //!   solve's rigid boundary restrains that DOF (which model validation refuses
 //!   beside a nonlinear support, `SUPPORT_LINEAR_NONLINEAR_DOF_CONFLICT`), or the
 //!   vector has no entry there; such a group is refused in an ordinary solve.

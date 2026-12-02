@@ -159,6 +159,9 @@ pub(crate) struct Rendered {
     pub preview_cases: Vec<serde_json::Value>,
     nonlinear: bool,
     consuming_constant_effort: bool,
+    /// DEL-04-11 REQ-014: a variable spring hanger applies its cold load, the
+    /// fixed-load count rule's other source (`spring_preload::fixed_load_source`).
+    applying_spring_cold_load: bool,
 }
 
 impl Rendered {
@@ -837,6 +840,7 @@ pub(crate) fn render(
         preview_cases,
         nonlinear: model.supports.iter().any(|s| s.nonlinear.is_some()) || !built.nonlinear_supports.is_empty(),
         consuming_constant_effort: constant_effort_solve_dispositions(model).iter().any(|(_, d)| d.is_ok()),
+        applying_spring_cold_load: crate::spring_preload::fixed_load_source(model),
     }
 }
 
@@ -931,7 +935,9 @@ fn gate_reason(
     // the exact sum of the binary64 factors, admitted iff |sum - 1| <= 64*epsilon,
     // compared exactly. A non-finite factor (already refused by validation's
     // LOAD_COMBINATION_FACTOR_INVALID) makes κ undefined, which never passes.
-    if rendered.consuming_constant_effort {
+    // DEL-04-11 REQ-014: an applying variable spring hanger's cold load is one more
+    // fixed-load source under the same rule and codes; the message names the source.
+    if rendered.consuming_constant_effort || rendered.applying_spring_cold_load {
         let operand_kappa: Vec<_> = targets.iter().map(|target| plan.kappa_of(target)).collect();
         let withholding = if basis == "mechanics" {
             open_pipe_stress_load_case_algebra::mechanics_fixed_load_gate(&plan.kappa[index], operand_kappa.iter())
@@ -940,11 +946,12 @@ fn gate_reason(
         };
         if let Some(withholding) = withholding {
             use open_pipe_stress_load_case_algebra::FixedLoadWithholding as W;
-            return gated(match withholding {
+            let code = match withholding {
                 W::UnitFactorSum => CONSTANT_EFFORT_REQUIRES_SOLVE,
                 W::OperandUndefined => CONSTANT_EFFORT_OPERAND_MIXED,
                 W::UnsignedOperand => CONSTANT_EFFORT_UNSIGNED_OPERAND,
-            });
+            };
+            return Some((code, crate::spring_preload::fixed_load_gate_message(code, rendered.consuming_constant_effort, rendered.applying_spring_cold_load, gate_message(code))));
         }
     }
     let mut scratch = Vec::new();
@@ -1421,11 +1428,17 @@ pub(crate) fn combination_derivation(model: &PreviewModel, rendered: &Rendered, 
         .filter(|c| recorded.contains(&c.id))
         .map(|c| serde_json::json!({"combination_id": c.id, "basis": c.basis, "expression": exact_combinations::expression_evidence(c)}))
         .collect();
-    Some(serde_json::json!({
+    let mut member = serde_json::json!({
         "nonlinear_supports": rendered.nonlinear,
         "consuming_constant_effort": rendered.consuming_constant_effort,
         "combinations": records,
-    }))
+    });
+    // DEL-04-11 REQ-014: the sibling fixed-load source, stated only where it holds,
+    // so that a document without an applying spring keeps its bytes.
+    if rendered.applying_spring_cold_load {
+        member[crate::spring_preload::COLD_LOAD_FACT] = serde_json::Value::Bool(true);
+    }
+    Some(member)
 }
 
 /// Operating-case slice 1a (DEL-05-02 Design `pf-nonlinear-operand-standing.md`):
@@ -1698,7 +1711,7 @@ mod tests {
             c.terms[1].factor = factors[1];
             c
         };
-        let rendered = |consuming_constant_effort| Rendered { preview_cases: Vec::new(), nonlinear: false, consuming_constant_effort };
+        let rendered = |consuming_constant_effort| Rendered { preview_cases: Vec::new(), nonlinear: false, consuming_constant_effort, applying_spring_cold_load: false };
         let ce = Some("CONSTANT_EFFORT_COMBINATION_REQUIRES_SOLVE");
         let gate_reason = |rendered: &Rendered, model: &PreviewModel, combination: &PreviewCombination| {
             let mut model = model.clone();

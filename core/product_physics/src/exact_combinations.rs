@@ -413,14 +413,19 @@ fn gate_reason(
     // undefined κ withholds as CONSTANT_EFFORT_COMBINATION_OPERAND_MIXED; a
     // mechanics combination whose own κ is undefined, its operands' defined, as
     // CONSTANT_EFFORT_COMBINATION_REQUIRES_SOLVE (§5.1).
-    if constant_effort_solve_dispositions(model).iter().any(|(_, disposition)| disposition.is_ok()) {
+    // DEL-04-11 REQ-014: an applying variable spring hanger's cold load is one more
+    // fixed-load source for gate 4, under its codes; the message names the source.
+    let constant_effort = constant_effort_solve_dispositions(model).iter().any(|(_, disposition)| disposition.is_ok());
+    let springs = crate::spring_preload::fixed_load_source(model);
+    if constant_effort || springs {
         if let Some(withholding) = fixed_load_withholding() {
             use open_pipe_stress_load_case_algebra::FixedLoadWithholding as W;
-            return gated(match withholding {
+            let code = match withholding {
                 W::UnitFactorSum => CONSTANT_EFFORT,
                 W::OperandUndefined => CONSTANT_EFFORT_OPERAND_MIXED,
                 W::UnsignedOperand => CONSTANT_EFFORT_UNSIGNED,
-            });
+            };
+            return Some((code, crate::spring_preload::fixed_load_gate_message(code, constant_effort, springs, gate_message(code))));
         }
     }
     None
