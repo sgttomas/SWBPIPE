@@ -124,12 +124,16 @@ pub(crate) fn dispositions(model: &PreviewModel) -> Vec<(&PreviewSupport, Result
         .collect()
 }
 
-/// The spring's preload, if it applies one.
-pub(crate) fn applied(model: &PreviewModel, support_id: &str) -> Option<Preload> {
-    dispositions(model)
-        .into_iter()
-        .find(|(support, _)| support.id == support_id)
-        .and_then(|(_, disposition)| disposition.ok())
+/// The preload of the support the caller already holds, if it is a variable
+/// spring hanger that applies one: the same decision [`dispositions`] makes
+/// for it, made for this support alone (one node search, not one per hanger).
+/// Support IDs are unique in any model that is solved (`DUPLICATE_ID` blocks),
+/// so this is the disposition [`dispositions`] gives the support's ID.
+pub(crate) fn applied(model: &PreviewModel, support: &PreviewSupport) -> Option<Preload> {
+    if !is_variable_spring_hanger(support) {
+        return None;
+    }
+    decide(model, support).ok()
 }
 
 /// Whether any spring applies its cold load: a fixed-load source for the
@@ -151,8 +155,8 @@ pub(crate) fn add_loads(ledger: &mut LoadLedger, model: &PreviewModel) {
 
 /// The spring's published action on its DOF: the cold load plus the spring
 /// term -k*(u - g) the caller formed, where the spring applies its cold load.
-pub(crate) fn with_cold_load(model: &PreviewModel, support_id: &str, spring_term: f64) -> f64 {
-    match applied(model, support_id) {
+pub(crate) fn with_cold_load(model: &PreviewModel, support: &PreviewSupport, spring_term: f64) -> f64 {
+    match applied(model, support) {
         Some(preload) => preload.cold_load_newtons + spring_term,
         None => spring_term,
     }

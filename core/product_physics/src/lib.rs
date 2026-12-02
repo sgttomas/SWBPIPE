@@ -6646,7 +6646,7 @@ fn solve_prepared_load_case(
                     let ground = spring_ground[spring_index];
                     // DEL-04-11 REQ-014: an applying variable spring hanger
                     // publishes F_cold - k·(u - g).
-                    vector[global % DOF_PER_NODE] = spring_preload::with_cold_load(model, &support.id, match &w2_publication {
+                    vector[global % DOF_PER_NODE] = spring_preload::with_cold_load(model, support, match &w2_publication {
                         Some(publication) => publication.spring_actions[spring_index].value,
                         None if ground == 0.0 => -spring.stiffness.value * displacements[global],
                         None => -spring.stiffness.value * (displacements[global] - ground),

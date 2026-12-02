@@ -423,7 +423,7 @@ pub(super) fn support(
         let row = certify_spring_reaction(dof, spring.stiffness.value, ground, u, bound)?;
         // DEL-04-11 REQ-014: a spring that applies its cold load publishes
         // F_cold - k·(u + w + w₂ - g), the cold load entering exactly.
-        rows[dof % 6] = match crate::spring_preload::applied(model, &support.id) {
+        rows[dof % 6] = match crate::spring_preload::applied(model, support) {
             Some(preload) => row.add_value(CertifiedValue::exact(preload.cold_load_newtons)?)?,
             None => row,
         };
