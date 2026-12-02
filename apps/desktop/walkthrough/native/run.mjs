@@ -47,7 +47,8 @@
 //   window-cannot-write 35  Named alone: the fault produced on purpose (DEL-07-07; the driver's instrument, which loses
 //                          the next reply of save_local_project after it arrives): the save that meets it, the band
 //                          and its notice, what the store holds, the autosave line at its next tick, an Inspector change
-//                          tried afterwards and the Review tab's line.
+//                          tried afterwards and the Apply Operations panel's line, a materials table cell's own Apply,
+//                          and File > Open Model Document… of a placed document in this state.
 //
 // Each launch reads the menu the app built once (`native_smoke_menu_items`, a command of the scripted-run build), and
 // the index records it (`native_menus`). --show-window, off by default, has the app bring its own window to the front
@@ -226,7 +227,10 @@ export const JOURNEYS = Object.freeze({
   // window-cannot-write: driver.js's block of the same name, with its instrument (loseNextReply).
   "window-cannot-write": {
     number: 35, title: "A window that can no longer write (launched app): autosave at its shortest interval, the demonstration model saved as a local project and changed, the next reply of its save lost on purpose, and what the window then says: the band and its notice, the store, the autosave line at its next tick, and a change tried afterwards",
-    use_case: "none of its own: evidence for DEL-07-07's decision that a window whose IPC fell back says so at once (Agent 0, \"a window that can no longer write\"); the fault is produced by the scripted-run build's instrument, not met in use, and the sequence it shows is the read-only determination's: the store commits, the reply is lost, Tauri's re-send is refused INGRESS-RAW-BODY-REQUIRED"
+    use_case: "none of its own: evidence for DEL-07-07's decision that a window whose IPC fell back says so at once (Agent 0, \"a window that can no longer write\"); the fault is produced by the scripted-run build's instrument, not met in use, and the sequence it shows is the read-only determination's: the store commits, the reply is lost, Tauri's re-send is refused INGRESS-RAW-BODY-REQUIRED",
+    // The document File > Open Model Document… opens late in the journey, after the fault (not at its start).
+    place: [{ key: "model", at: "chooser/models/exact_pressure_authoring_model.json", from: "fixtures/model_operations/exact_pressure_authoring_model.json" }],
+    open: { by: "model-document", file: "model" }
   }
 });
 export const DEFAULT_JOURNEYS = Object.freeze(["solve-and-results", "report", "exports"]);

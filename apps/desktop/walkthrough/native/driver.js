@@ -1784,7 +1784,8 @@
   // applied from the Inspector (unsaved); then the instrument armed for `save_local_project` and File > Save Local
   // Project: the save that meets the fault, the band, its notice's Details, what the store holds; the notice closed,
   // the autosave line at its next tick (a background refusal: the closed notice stays closed); a change applied from
-  // the Inspector afterwards (the person's own act: the notice is said again) and the Review tab's line. Notes read the
+  // the Inspector afterwards (the person's own act: the notice is said again) and the Apply Operations panel's line on the
+  // Review changes tab; a materials table cell's own Apply; File > Open Model Document… in this state. Notes read the
   // window through `seenText`, what the step's picture shows; the instrument's record and the store's row are read from
   // the page and named as such.
   async function windowCannotWrite(journey, plan) {
@@ -1837,6 +1838,8 @@
       const shortest = [...select.options].map((option) => option.value).filter((value) => Number(value) > 0).sort((a, b) => Number(a) - Number(b))[0];
       setValue(select, shortest);
       await waitFor(`the interval ${shortest}`, () => byTestId("autosave-interval")?.value === shortest && !byTestId("autosave-interval").disabled, T.step);
+      // Closed again by its own summary, as a person closes it, so that it covers nothing in the pictures that follow.
+      if (details?.open) { acting(details.querySelector("summary"), "toolbar-appearance").click(); await waitFor("Appearance closed", () => !byTestId("toolbar-appearance")?.open, T.ui); }
       return `${shortest} minute(s); the toolbar: ${toolbarSays()}`;
     });
     await journey.step("saved", "File > Save as New Local Project: the demonstration model saved as a local project", async () => {
@@ -1890,14 +1893,67 @@
       const { before } = await inspectorChange("2.0");
       await sleep(1500);
       const reviewShown = visible(byTestId("operation-apply-summary"));
-      return `the Inspector says: ${shownText("editor-intent-panel")?.slice(0, 240) ?? "(not shown)"}; the Review tab ${reviewShown ? "is in view" : "is not in view"}${(byTestId("operation-apply-summary")?.textContent ?? "") !== before ? "" : " and its summary did not change"}; the toolbar: ${toolbarSays()}; ${bandSays()}`;
+      return `the Inspector says: ${shownText("editor-intent-panel")?.slice(0, 240) ?? "(not shown)"}; the Review changes tab ${reviewShown ? "is in view" : "is not in view"}${(byTestId("operation-apply-summary")?.textContent ?? "") !== before ? "" : " and its summary did not change"}; the toolbar: ${toolbarSays()}; ${bandSays()}`;
     });
-    await journey.step("edit-after-review", "The Review tab's Operation Apply panel: the line the refused Apply left", async () => {
+    await journey.step("edit-after-review", "The Apply Operations panel, on the Review changes tab: the line the refused Apply left", async () => {
       await closeOverlays();
       await showSection("operations");
       const tab = [...document.querySelectorAll('[role="tab"]')].find((item) => visible(item) && /^Review/.test(item.textContent.trim()));
-      if (tab && tab.getAttribute("aria-selected") !== "true") { acting(tab, "Review tab").click(); await settle(); }
+      if (tab && tab.getAttribute("aria-selected") !== "true") { acting(tab, "Review changes tab").click(); await settle(); }
       return `the panel says: ${shownText("operation-apply-message") ?? shownText("operation-apply-panel")?.slice(0, 300) ?? "(not shown)"}; ${bandSays()}`;
+    });
+    // A table cell's own Apply, by this head's route: the Model stage in Table view, Grid, Materials, the first
+    // material's Elastic cell edited in place and its table's Apply pressed.
+    await journey.step("cell-after", "A material's Elastic value edited in its table cell (Model, Table view, Grid, Materials), the table's own Apply pressed: what the cell, the toolbar and the band show", async () => {
+      await closeOverlays();
+      await press("rail-stage-model");
+      const table = byTestId("view-switch-table");
+      if (table && table.getAttribute("aria-pressed") !== "true") await press("view-switch-table");
+      // The Tables strip may still be on "Review changes" (the step before chose it): its "Model" tab, by its label.
+      const strip = await control("stage-tab-strip", { timeoutMs: T.ui });
+      const modelTab = [...strip.querySelectorAll("button")].find((button) => button.textContent.trim() === "Model");
+      if (!modelTab) throw new Error("the Tables strip shows no \"Model\" tab");
+      if (modelTab.getAttribute("aria-pressed") !== "true") { acting(modelTab, "Tables: Model").click(); await waitFor("the Model tab chosen", () => modelTab.getAttribute("aria-pressed") === "true", T.ui); }
+      await press("layout-mode-grid");
+      await press("entity-grid-type-materials");
+      const materials = await control("material-engineering-table", { timeoutMs: T.ui });
+      // A cell as the window shows it: its read-only mark, its title (a read-only cell's reason) and its button's state.
+      const said = (cell) => { const box = cell.closest('[role="gridcell"]'); return `aria-readonly ${box?.getAttribute("aria-readonly") ?? "(none)"}, title "${box?.getAttribute("title") ?? ""}", ${cell.disabled ? "disabled" : "enabled"}`; };
+      const elastic = await waitFor("a material's Elastic cell", () => materials.querySelector('[data-testid^="table-cell-"][data-testid$="-elastic"]'), T.ui);
+      const notes = [`the Elastic cell reads ${(elastic.textContent ?? "").trim()} (${said(elastic)})`];
+      // The cell edited in place: the Elastic cell when it can be edited, else the first cell of the table that can (a
+      // read-only cell is recorded, and the journey goes on to the steps after this one).
+      const editable = (cell) => cell && cell.closest('[role="gridcell"]')?.getAttribute("aria-readonly") !== "true" && !cell.disabled;
+      const cell = editable(elastic) ? elastic : [...materials.querySelectorAll('[role="gridcell"] button[data-table-cell]')].find(editable) ?? null;
+      if (!cell) return `${notes.join("; ")}; no cell of the table can be edited in place; the toolbar: ${toolbarSays()}; ${bandSays()}`;
+      if (cell !== elastic) notes.push(`the cell edited instead: ${cell.getAttribute("data-testid")} (${said(cell)})`);
+      const was = (cell.textContent ?? "").trim();
+      const number = Number.parseFloat(was.replace(/[^0-9.eE+-]/g, ""));
+      acting(cell, cell.getAttribute("data-testid")).dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+      const input = await waitFor("the cell's editor", () => materials.querySelector("input"), 15000).catch(() => null);
+      if (!input) return `${notes.join("; ")}; double-clicked, no editor opened within 15 s (${said(cell)}); the toolbar: ${toolbarSays()}; ${bandSays()}`;
+      setValue(input, cell === elastic && Number.isFinite(number) && number > 0 ? String(number * 1.01) : `${was} (edited)`);
+      await settle();
+      const apply = [...materials.querySelectorAll("button")].find((button) => button.textContent.trim() === "Apply");
+      if (!apply) return `${notes.join("; ")}; the editor opened, but the table shows no Apply`;
+      acting(apply, "material table Apply").click();
+      await sleep(1500);
+      return `${notes.join("; ")}; the cell was ${was}; the table says: ${(seenText(materials) ?? "(not shown)").slice(0, 300)}; the Review changes tab ${visible(byTestId("operation-apply-summary")) ? "is in view" : "is not in view"}; the toolbar: ${toolbarSays()}; ${bandSays()}`;
+    });
+    // File > Open Model Document… in this state (Agent 0: nothing is added for it; this records what is shown). The
+    // chooser returns the placed document; the unsaved-changes question is recorded, then answered Discard.
+    await journey.step("open-document-asked", "File > Open Model Document… with the window unable to write: what the window asks", async () => {
+      await closeOverlays();
+      await call("native_smoke_choose", { path: plan.open.file });
+      await menu("file.open-model");
+      const asked = await waitFor("the question or the open", () => { const prompt = byTestId("unsaved-changes-prompt"); return visible(prompt) ? prompt : (text("local-project-message") ?? "").startsWith("Opened model document") ? "opened" : null; }, T.step);
+      return asked === "opened" ? `no question: the document opened at once; the toolbar: ${toolbarSays()}; ${bandSays()}` : `the window asks: ${seenText(asked) ?? "(no text shown)"}`;
+    });
+    await journey.step("open-document", "Discard chosen: the model document in place of the unsaved model, and what the band and the toolbar then say", async () => {
+      const prompt = byTestId("unsaved-changes-prompt");
+      if (visible(prompt)) await press("unsaved-changes-discard", { root: prompt });
+      const shown = await waitFor("the open's outcome", () => { const now = text("local-project-message") ?? ""; return /^(Opened model document|Model document)/.test(now) || now.includes("refused") ? now : null; }, T.step).catch(() => null);
+      return `the Project page's line: ${shown ?? "(no outcome seen)"}; the toolbar: ${toolbarSays()}; ${bandSays()}`;
     });
   }
 
