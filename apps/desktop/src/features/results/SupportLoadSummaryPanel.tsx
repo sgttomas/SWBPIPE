@@ -28,7 +28,6 @@ import {
 } from "./supportLoadSummaryCsv";
 import { CaseInCell, ChecksPassedValue, SummaryStandingNote } from "./SummaryStandingNote";
 import type { ResultOverlayStanding } from "./numericalHealth";
-import { hangerPreloadSupportNotice } from "./hangerPreload";
 import { BreakableRef } from "./resultTableParts";
 import {
   SUPPORT_ALONG_DIRECTION_KIND,
@@ -216,8 +215,6 @@ export function SupportLoadSummaryPanel({ model, result, analysisRun = null, sta
           </p>
           {health ? <p data-testid={tid("standing")}>{health.headline}{health.outputSentence ? `. ${health.outputSentence}` : ""}</p> : null}
           {summaries.standingLine ? <p role="note" data-testid={tid("standing-line")}>{summaries.standingLine}</p> : null}
-          {/* DEL-07-05 REQ-006: the solver's preload warning, with the values it qualifies. */}
-          {hangerPreloadSupportNotice(result as MechanicsResult | null, summary.supportId) ? <p role="note" className="results-headline-warning" data-testid={tid("hanger-preload")}>{hangerPreloadSupportNotice(result as MechanicsResult | null, summary.supportId)}</p> : null}
           <div className="csv-export-controls">
             <CsvExportControl
               tableLabel={`Loads and movements at support ${summary.label}`}
