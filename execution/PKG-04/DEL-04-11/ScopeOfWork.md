@@ -278,7 +278,7 @@ A sizing result is a numerical statement about the discrete model under the user
   - the preload reference agrees with the force-plus-spring derived solve, in displacements, in published support forces and in the published applied force, including a moved base;
   - targeted regression covers the spring-hanger tests and diagnostics, the combination gate, and a held and an unheld spring, with no preload on the held one;
   - the retained route's memory profile priced with the preload term, under the memory-pricing law (DEL-04-08/REQ-004). While memory pricing is suspended for v1.0 (DEL-04-08, "Memory-pricing law") this clause is not met and not required. The retained-precision admission refuses every model that carries a hanger (`retained_memory.rs`, the supports clause), so a model with a variable spring takes the ordinary route, whose solve applies the preload;
-  - the reference system's spring results including the preload.
+  - the reference system's spring results including the preload. This clause is not met: the reference system's solve applies RS-VS1's and RS-VS2's cold loads, but no frozen reference independent of the product states their results; that reference, and the check against it, come with hanger sizing on the reference system (REQ-002; exit criterion 1).
 
 ## Production and Verification Method — Praxeology
 
