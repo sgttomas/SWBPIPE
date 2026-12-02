@@ -1323,8 +1323,8 @@ pub fn check<'a>(case: &Case<'a>) -> Vec<Finding<'a>> {
     // slip, which a derived normal's slider may miss by
     // the capacity fraction of its capacity (as in the group's set, `admissible_set`)
     // and an entered normal's may not. The result is the share and that widening,
-    // which the comparison adds to its tolerance; `None` where another member holds,
-    // or a share or the total is unknown.
+    // which bounds the interval the normal is compared with; `None` where another
+    // member holds, or a share or the total is unknown.
     let withheld_share = |at: usize| -> Option<(f64, f64)> {
         let s = &case.supports[at];
         // A rigid restraint of the model at the same degree of freedom holds there too.
