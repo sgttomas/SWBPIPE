@@ -211,6 +211,16 @@ export const isRawBodyRefusal = (failure: string | null | undefined) => failureC
 const CANNOT_WRITE = "can no longer save or export the model, or apply a change to it";
 const UNSAVED_LOST = "Anything still unsaved in it will be lost when it is reloaded.";
 export const WINDOW_CANNOT_WRITE = join(`This window ${CANNOT_WRITE}.`, UNSAVED_LOST);
+/** The band's notice when the window can no longer write (DEL-07-07, Agent 0's decision and words): the middle, then what
+ * to do. CODE; Details: the service's sentence. Said at once, the first time any command meets the refusal. */
+const RELOAD_THEN_OPEN_PROJECT = "Reload the window or restart SWBPIPE, then open the project.";
+export const windowCannotWriteNotice = (service: string): Said => said(join(WINDOW_CANNOT_WRITE, RELOAD_THEN_OPEN_PROJECT), RAW_BODY_REQUIRED, [service]);
+/** After that refusal, an edit refused (Validate or Apply, from the operation panel, a draft or an editor) and the
+ * autosave line take a short form, and the notice carries the rest (Agent 0's words). The autosave's is "not confirmed":
+ * the autosave call that itself met the fault may have been written before its reply was lost; the native sentence
+ * stays in the line's title. */
+export const EDIT_CANNOT_WRITE = "This window can no longer check or apply a change to the model. The notice under the toolbar says what to do.";
+export const AUTOSAVE_CANNOT_WRITE = "Autosave not confirmed: this window can no longer save.";
 /** A copy or a New Blank that the window did not take up (Agent 0's ruling (b)): the stay and the middle in one sentence. */
 const STAYED_CANNOT_WRITE = join(`This window stayed on your model and ${CANNOT_WRITE}.`, UNSAVED_LOST);
 const STAYED = "This window stayed on your model.";

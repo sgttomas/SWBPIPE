@@ -60,6 +60,17 @@ export function noticeSaid(prev: ProjectStatus, message: string, said: Said, det
   return strip ? { ...prev, message, details, kind: "notice", seq, notice } : { ...prev, notice };
 }
 
+/** DEL-07-07 (Agent 0's decision, "a window that can no longer write"): the notice at a refusal of the window's writes. The
+ * first refusal says it at once, whatever sent the call. Once it has been closed, a refusal of the person's own act (an
+ * Apply, a Validate, a save, an export, an open that needs the raw route) says it again; a refusal of a call the product
+ * sent on its own (an autosave tick, a backup: `background`) does not bring a closed notice back, since its own line
+ * says it. While it stands it is not said twice. Not on the project line: that is the command's own sentence. */
+export function cannotWriteTold(prev: ProjectStatus, said: Said, details: string | null, first: boolean, background: boolean, seq: number, generation: number): ProjectStatus {
+  if (noticeParts(prev.notice).some((part) => part.source === "cannot-write")) return prev;
+  if (!first && background) return prev;
+  return noticeSaid(prev, said.line, said, details, "cannot-write", seq, generation, false);
+}
+
 /** DEL-07-11 REQ-011 (Agent 0): a command begins, once, at its first act (a prompt's opening is its begin; each Export
  * MBF attempt is one), and takes the status: from now on only its publications set it. The statement is cleared, and a
  * notice that was the last command's own outcome with it (a notice of a standing fact stays while it is true). The

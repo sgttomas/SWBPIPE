@@ -123,8 +123,10 @@ export class IngressRequestRetiredError extends Error {
   }
 }
 
-/** What a caller may pass `invokeWithIngress` besides its arguments; never sent. */
-export type IngressOptions = { stillCurrent?: () => boolean };
+/** What a caller may pass `invokeWithIngress` besides its arguments; never sent. `background`: the product sends this
+ * call on its own (an autosave tick, a backup), not because the person acted; only what a refusal of the window's writes
+ * says again depends on it (`subscribeWindowCannotWrite`). */
+export type IngressOptions = { stillCurrent?: () => boolean; background?: boolean };
 
 // A window that can no longer write (DEL-07-07, Agent 0's decision: telling, for v1.0). Tauri 2.11.1's IPC script
 // (`ipc-protocol.js`) switches the whole page to `postMessage` the first time a custom-protocol `fetch`, or the reading
@@ -142,8 +144,12 @@ export const INGRESS_RAW_BODY_REQUIRED = "INGRESS-RAW-BODY-REQUIRED";
  * reads it ("INVALID_REQUEST: INGRESS-RAW-BODY-REQUIRED: …"). */
 export type WindowCannotWrite = Readonly<{ command: NativeIngressCommand; sentence: string }>;
 
+/** One refusal as the listeners are told it: `first`, the one that set the state; `background`, a call the product sent on
+ * its own (`IngressOptions.background`). */
+export type CannotWriteRefusal = Readonly<{ first: boolean; background: boolean }>;
+
 let cannotWrite: WindowCannotWrite | null = null;
-const cannotWriteListeners = new Set<(fact: WindowCannotWrite) => void>();
+const cannotWriteListeners = new Set<(fact: WindowCannotWrite, refusal: CannotWriteRefusal) => void>();
 
 /** Whether this page's ingress has met `INGRESS-RAW-BODY-REQUIRED`, and the first refusal that showed it. */
 export function windowCannotWrite(): WindowCannotWrite | null {
@@ -152,7 +158,7 @@ export function windowCannotWrite(): WindowCannotWrite | null {
 
 /** Calls `listener` at each `INGRESS-RAW-BODY-REQUIRED` refusal (the first sets the state), before the call's own
  * rejection reaches its caller. Returns the unsubscribe. A listener that throws does not change the call's outcome. */
-export function subscribeWindowCannotWrite(listener: (fact: WindowCannotWrite) => void): () => void {
+export function subscribeWindowCannotWrite(listener: (fact: WindowCannotWrite, refusal: CannotWriteRefusal) => void): () => void {
   cannotWriteListeners.add(listener);
   return () => { cannotWriteListeners.delete(listener); };
 }
@@ -171,11 +177,12 @@ function isRawBodyRequired(error: unknown): error is { code: "INVALID_REQUEST"; 
   return record.code === "INVALID_REQUEST" && typeof record.message === "string" && record.message.startsWith(`${INGRESS_RAW_BODY_REQUIRED}:`);
 }
 
-function metRawBodyRequired(command: NativeIngressCommand, read: unknown): void {
+function metRawBodyRequired(command: NativeIngressCommand, read: unknown, background: boolean): void {
+  const refusal = { first: cannotWrite === null, background };
   const fact = cannotWrite ?? { command, sentence: read instanceof Error ? read.message : String(read) };
   cannotWrite = fact;
   for (const listener of [...cannotWriteListeners]) {
-    try { listener(fact); } catch { /* the call's own outcome stands */ }
+    try { listener(fact, refusal); } catch { /* the call's own outcome stands */ }
   }
 }
 
@@ -192,7 +199,7 @@ function metRawBodyRequired(command: NativeIngressCommand, read: unknown): void 
 export async function invokeWithIngress<T>(
   command: NativeIngressCommand,
   args: Record<string, unknown>,
-  options: { stillCurrent?: () => boolean } = {}
+  options: IngressOptions = {}
 ): Promise<T> {
   const body = new TextEncoder().encode(JSON.stringify(args));
   const deadline = performance.now() + HEADROOM_RESEND_WINDOW_MS;
@@ -203,7 +210,7 @@ export async function invokeWithIngress<T>(
       return await invoke<T>(command, body, { headers: { [NATIVE_INGRESS_HEADER]: NATIVE_INGRESS_FORMAT } });
     } catch (error) {
       const read = nativeInvokeError(error);
-      if (isRawBodyRequired(error)) metRawBodyRequired(command, read);
+      if (isRawBodyRequired(error)) metRawBodyRequired(command, read, options.background === true);
       if (!(read instanceof ResourceUnavailableError) || read.refusal.kind !== "headroom_insufficient") throw read;
       refusal = read;
     }

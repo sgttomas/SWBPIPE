@@ -8,7 +8,7 @@ vi.mock("@tauri-apps/api/core", () => ({ invoke: invokeMock }));
 
 import {
   HEADROOM_RESEND_INTERVAL_MS, HEADROOM_RESEND_WINDOW_MS, IngressRequestRetiredError, invokeWithIngress, NATIVE_INGRESS_COMMANDS, nativeFailureText,
-  subscribeWindowCannotWrite, windowCannotWrite, type WindowCannotWrite
+  subscribeWindowCannotWrite, windowCannotWrite, type CannotWriteRefusal, type WindowCannotWrite
 } from "./nativeIngress";
 import { ResourceUnavailableError } from "./memoryPool";
 import { INGRESS_COMMANDS, ingressArgs } from "../test/nativeIngress";
@@ -216,5 +216,17 @@ describe("a window that can no longer write", () => {
     invokeMock.mockRejectedValueOnce(rawBody("create_local_project"));
     await expect(invokeWithIngress("create_local_project", { request: {} })).rejects.toThrow("INGRESS-RAW-BODY-REQUIRED");
     expect(told).toEqual(["save_local_project"]);
+  });
+
+  it("tells each refusal whether it set the state and whether the product sent the call on its own", async () => {
+    const told: CannotWriteRefusal[] = [];
+    subscribeWindowCannotWrite((_fact, refusal) => told.push(refusal));
+    invokeMock.mockRejectedValue(rawBody("write_project_autosave"));
+    await invokeWithIngress("write_project_autosave", { canonicalText: "{}", claimedModelHash: "h" }, { background: true }).catch(() => undefined);
+    await invokeWithIngress("apply_model_operation", { model: {}, intent: {}, claimedModelHash: null }).catch(() => undefined);
+    await invokeWithIngress("write_project_backup", { projectId: "p", expectedModelHash: "h" }, { background: true }).catch(() => undefined);
+    expect(told).toEqual([{ first: true, background: true }, { first: false, background: false }, { first: false, background: true }]);
+    // The option is never sent.
+    expect(invokeMock.mock.calls[0][2]).toEqual({ headers: { "x-swbpipe-ingress": "args-json-v1" } });
   });
 });

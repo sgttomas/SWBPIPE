@@ -11,7 +11,7 @@ import type {
 } from "../../types";
 import type { NoticeSource, ProjectOperation, ProjectOutcome, StatusOwner } from "./projectOutcome";
 import type { Said } from "./outcomeWords";
-import { INITIAL_PROJECT_STATUS, backupTold, begun, noticeClosed, noticeSaid, noticeSourceEnded, publishedBy, settledLate, statementClosed, statementHeld, type ProjectStatus } from "./projectStatus";
+import { INITIAL_PROJECT_STATUS, backupTold, begun, cannotWriteTold, noticeClosed, noticeSaid, noticeSourceEnded, publishedBy, settledLate, statementClosed, statementHeld, type ProjectStatus } from "./projectStatus";
 
 /**
  * The project cells of the workspace session: the project request counter, the
@@ -119,6 +119,13 @@ export function useProjectSessionState(advanceReportSource?: () => number, sessi
     const generation = sessionGeneration();
     update((prev) => backupTold(prev, line, said, of, seq, generation, lineStood));
   }, [update]);
+  /** DEL-07-07: a refusal of the window's writes told to the band (`cannotWriteTold`): at once the first time, and again
+   * after its Close only for the person's own act. */
+  const tellWindowCannotWrite = useCallback((said: Said, first: boolean, background: boolean) => {
+    const seq = ++projectMessagePublications.current;
+    const generation = sessionGeneration();
+    update((prev) => cannotWriteTold(prev, said, null, first, background, seq, generation));
+  }, [update]);
   const [projectBusy, setProjectBusy] = useState(false);
   return {
     projectRequest,
@@ -134,7 +141,7 @@ export function useProjectSessionState(advanceReportSource?: () => number, sessi
     projectMessageDetails: projectStatus.details,
     projectOperation: projectStatus.operation as string,
     projectStatus,
-    publishProject, publishProjectNotice, publishLateBackup, addToProjectMessage,
+    publishProject, publishProjectNotice, publishLateBackup, addToProjectMessage, tellWindowCannotWrite,
     projectMessagePublications, settleLateProject,
     beginCommand, currentOwner, closeProjectStatement, closeProjectNotice, endProjectNotices, holdProjectStatement,
     projectBusy, setProjectBusy

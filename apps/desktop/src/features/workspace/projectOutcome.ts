@@ -203,7 +203,10 @@ export function projectStatusTitle(command: StatusCommand | null): string | null
  *   sentence names its project.
  * - `after-open`: what failed after an open or an import was done (a hash); true for the project session it was said
  *   in, as the retention's is.
- * A notice about a write (`durability`, `not-taken-up`, `late-backup`, `superseded-export`) stays
+ * - `cannot-write`: this window can no longer write (DEL-07-07, Agent 0's decision: the first INGRESS-RAW-BODY-REQUIRED
+ *   from any command, `windowCannotWrite` in `nativeIngress.ts`); true for the rest of the page, so no command's start
+ *   and no project session's change ends it, only its Close. It is a notice of the write kind.
+ * A notice about a write (`durability`, `not-taken-up`, `late-backup`, `superseded-export`, `cannot-write`) stays
  * true whatever project session follows, and is not ended by the session's change (Agent 0, round
  * three, reader E 4); one about a fact of its session (`withheld-run`, `retention`) ends with it.
  * Every notice ends by its Close, or when a later notice takes the slot.
@@ -212,12 +215,12 @@ export function projectStatusTitle(command: StatusCommand | null): string | null
  * project's open); it also ends when the project no longer shows as edited (Agent 0, the second reader's finding 6). */
 /** `basis-kept`: a handoff's basis state saved before its package's chooser was cancelled (round three's S1): a write the
  * command made, told at once and gone at the next command. */
-export type NoticeSource = "withheld-run" | "durability" | "not-taken-up" | "retention" | "late-backup" | "superseded-export" | "after-open" | "after-open-edited" | "basis-kept";
+export type NoticeSource = "withheld-run" | "durability" | "not-taken-up" | "retention" | "late-backup" | "superseded-export" | "after-open" | "after-open-edited" | "basis-kept" | "cannot-write";
 
 /** The notices that tell of a write (Agent 0, round three's E4 and repair 5): not ended by a project session's change, and
  * not replaced by a later notice while unclosed (a later one joins beneath them). */
 export function noticeTellsOfAWrite(source: NoticeSource): boolean {
-  return source === "durability" || source === "not-taken-up" || source === "late-backup" || source === "superseded-export" || source === "basis-kept";
+  return source === "durability" || source === "not-taken-up" || source === "late-backup" || source === "superseded-export" || source === "basis-kept" || source === "cannot-write";
 }
 
 /** Which notices end with the project session they were said in: those about a fact of that session, not about a write. */

@@ -7,7 +7,7 @@ import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { formatAutosaveTime } from "../autosave/autosaveRecovery";
 import {
-  AFTER_DONE, BACKUP_LINE, DID_NOT, HANDOFF_NOT_WRITTEN, PROGRESS_WORDS, RAIL_WITHHELD_CAPTION, RAIL_WITHHELD_TITLE, STILL_OPEN_WAITING,
+  AFTER_DONE, AUTOSAVE_CANNOT_WRITE, BACKUP_LINE, DID_NOT, EDIT_CANNOT_WRITE, windowCannotWriteNotice, HANDOFF_NOT_WRITTEN, PROGRESS_WORDS, RAIL_WITHHELD_CAPTION, RAIL_WITHHELD_TITLE, STILL_OPEN_WAITING,
   afterDone, alsoBehind, asSaid, backupNotice, blankFailed, blankNotOpened, blankUnconfirmed, carrying, codeOf, copyNotSwitched, copyUnconfirmed,
   couldNot, exportUnconfirmed, failed, failureCode, fitted, fromDiagnostics, fromService, handoffAfterKept, handoffNotWritten, importFailed, join,
   keptStored, notAllConfirmed, noticeFromService, notSafelyOnDisk, ownRefusal, plain, projectNotFound, projectUnconfirmed,
@@ -280,6 +280,17 @@ describe("rule 5: an unconfirmed write (Agent 0)", () => {
     expect(writerUnconfirmed("handoff", RAW).line).toBe("SWBPIPE could not confirm whether the handoff package was written. This window can no longer save or export the model, or apply a change to it. Anything still unsaved in it will be lost when it is reloaded. Reload the window or restart SWBPIPE; if you chose a folder for the package, look for it there.");
     expect(writerUnconfirmed("stored-document", RAW).line).toBe("SWBPIPE could not confirm whether the stored model's file was written. This window can no longer save or export the model, or apply a change to it. Anything still unsaved in it will be lost when it is reloaded. Reload the window or restart SWBPIPE; if you chose a place for the file, look for it there.");
     expect(writerUnconfirmed("model-document", RAW, "loop.json").line).toBe("SWBPIPE could not confirm whether loop.json was written. This window can no longer save or export the model, or apply a change to it. Anything still unsaved in it will be lost when it is reloaded. Reload the window or restart SWBPIPE; if you chose a place for the file, look for it there.");
+  });
+  it("the notice of a window that can no longer write (DEL-07-07): the module's middle, what to do, the code; the service's sentence behind Details", () => {
+    const service = "INVALID_REQUEST: INGRESS-RAW-BODY-REQUIRED: send `write_project_autosave`'s arguments as raw UTF-8 JSON bytes.";
+    expect(windowCannotWriteNotice(service)).toMatchObject({
+      line: `${WINDOW_CANNOT_WRITE} Reload the window or restart SWBPIPE, then open the project.`,
+      code: "INGRESS-RAW-BODY-REQUIRED",
+      details: [service]
+    });
+    // The short forms after it (Agent 0's words): an edit refused, and the autosave line.
+    expect(EDIT_CANNOT_WRITE).toBe("This window can no longer check or apply a change to the model. The notice under the toolbar says what to do.");
+    expect(AUTOSAVE_CANNOT_WRITE).toBe("Autosave not confirmed: this window can no longer save.");
   });
   it("B37s: a handoff after its save-first was not confirmed", () => {
     expect(withDidNot(projectUnconfirmed({ message: SERVICE }), "handoff").line).toBe("SWBPIPE could not confirm the store's answer, so the project may or may not have been written. The handoff package was not saved. To check, open File > Open Local Project… and look at when the project was last saved.");
