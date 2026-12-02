@@ -145,6 +145,28 @@ range fixtures are mechanics differences between result states; they are not
 fatigue checks, allowable comparisons, code compliance checks, or professional
 approval records.
 
+**Listed external sources.** The two reports under
+[references/validation-programme](references/validation-programme/README.md)
+list published problem sets, open test cases, vendor verification material
+and methods. The owner, on 2 December 2026: "Use the Root repo for sources
+that ought not be made public. You may use any of those sources as
+references."
+
+- Any listed source may serve as the reference of a comparison.
+- This repository carries a model built here from a source's published
+  description and a reference derived here. It carries material taken from a
+  source, a transcribed value included, only where the source's own evidence
+  meets the rule above and [IP_AND_DATA_BOUNDARY.md](IP_AND_DATA_BOUNDARY.md)
+  sections 2 to 4.
+- Anything else taken from a source is kept in the private Root repository
+  (`sgttomas/chirality`) and not here: its document, input deck or mesh, the
+  values transcribed from it, and the comparison made against those values.
+  That comparison is private evaluation, and no public text states its
+  agreement.
+- A source whose rights are uncertain is treated as one that ought not be made
+  public. Bringing such a source or its values into this repository is a
+  licence decision and stays the owner's.
+
 The public benchmark source acceptance workflow remains `TBD`. Until it is
 settled, source/provenance records are review evidence only and must not be
 treated as legal clearance or final public benchmark acceptance.
