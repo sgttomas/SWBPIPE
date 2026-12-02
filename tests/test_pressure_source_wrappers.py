@@ -60,7 +60,9 @@ def controlled_rust(monkeypatch):
                                   "findings": ["SOURCE_BLOCKS_VALIDATED_INVOCATION_REQUIRED"], "integrity_bound": deepcopy(INTEGRITY_BOUND)}},
         "pressure-source": {"ok": True, "eligible": False, "findings": []},
         "pressure-source-transport": {"ok": True},
-        "standing": {"ok": True, "token": "needs_recompute", "reason": "LOAD_REFERENCE_SOURCE_NOT_NUMERICALLY_ELIGIBLE_IN_T1"},
+        # Release exit criterion 18: the standing reader's reply states the bound beside its token.
+        "standing": {"ok": True, "token": "needs_recompute", "reason": "LOAD_REFERENCE_SOURCE_NOT_NUMERICALLY_ELIGIBLE_IN_T1",
+                     "integrity_bound": deepcopy(INTEGRITY_BOUND)},
     }
 
     def completed(command, *, input, capture_output, check, shell):
