@@ -50,7 +50,7 @@ type HandoffUnitPreservationWitness = {
  * schema manifest is File > Save Handoff… (DEL-15-01 W-6b). */
 export const HANDOFF_PREVIEW_DOWNLOAD_LABEL = "Preview handoff summary (not a handoff manifest)";
 export const HANDOFF_SAVE_POINTER =
-  "This is a preview summary, not a handoff manifest. To save a handoff package (the model document and its manifest), use File › Save Handoff….";
+  "This is a preview summary, not a handoff manifest. Use File > Save Handoff… to save a handoff package (the model document and its manifest).";
 
 /** The document's rule-pack references, every one as the model records them (identity,
  * version, stamped checksum and disposition; no rule content), as Save Handoff's manifest

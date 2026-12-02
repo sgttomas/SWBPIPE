@@ -58,7 +58,15 @@ describe("saveStoredModelDocumentFile", () => {
     const outcome = await saveStoredModelDocumentFile({ ...TARGET, stateId: "state:invented-1" }, true);
     expect(invokeMock).toHaveBeenCalledWith("save_stored_model_document_file", { projectId: PROJECT, stateId: "state:invented-1", explicitLocalPrivateIntent: true });
     expect(storedDocumentExportMessage(TARGET, outcome)).toBe(
-      `Saved the stored project \`${PROJECT}\` to invented-no-units.json exactly as stored (12 bytes; SHA-256 sha256:${"b".repeat(64)}). It was not opened. Add project.units to the file, then open it with Open Model Document….`
+      `Saved the stored project \`${PROJECT}\` to invented-no-units.json exactly as stored (12 bytes; SHA-256 sha256:${"b".repeat(64)}). It was not opened. Add project.units to the file, then use File > Open Model Document… to open it.`
+    );
+    // Commit 17 (decision 25, C): an invalid receipt is "not confirmed" in the export's own words, a refusal "refused".
+    expect(storedDocumentExportMessage(TARGET, { outcome: "refused", diagnostics: [{ code: "MODEL-DOC-SAVE-RECEIPT-INVALID", path: "", message: "The native save returned an unreadable outcome." }] })).toBe(
+      `Save of the stored project \`${PROJECT}\` not confirmed: MODEL-DOC-SAVE-RECEIPT-INVALID: The native save returned an unreadable outcome.`);
+    expect(storedDocumentExportMessage(TARGET, { outcome: "refused", diagnostics: [{ code: "MODEL-DOC-SAVE-INTENT-REQUIRED", path: "", message: "x" }] })).toMatch(/ refused: /);
+    // R4 (Agent 0, decisions 15, finding 11): the recovery file's own sentence for an uncertain sync.
+    expect(storedDocumentExportMessage(TARGET, { ...outcome, durability: "saved_durability_uncertain" } as never)).toContain(
+      "to open it. The file was saved, but its directory sync was not confirmed; its durability is uncertain."
     );
   });
 

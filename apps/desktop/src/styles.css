@@ -4307,11 +4307,18 @@ body { min-width: 760px; min-height: 540px; }
 }
 .app-shell .shell-outcome-band[data-testid="project-notice-band"] > .shell-outcome-band-close { position: sticky; top: 0; }
 .app-shell .shell-outcome-band[data-testid="project-notice-band"]:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: -2px; }
-.app-shell .shell-outcome-band-lead { margin-inline-end: var(--space-2); color: var(--ui-error-text); font-weight: var(--type-weight-semibold); }
-.app-shell .shell-outcome-band-details { flex: 0 1 auto; min-width: 0; max-width: 100%; }
+.app-shell .shell-outcome-band-lead { color: var(--ui-error-text); font-weight: var(--type-weight-semibold); }
+/* The refusal's code at the end of the first line: plain, selectable text, quieter than the sentence (Agent 0). */
+.app-shell .shell-outcome-band-code { color: var(--ui-muted); font-size: var(--type-size-caption); user-select: text; white-space: nowrap; }
+.app-shell .shell-outcome-band-details { flex: 0 1 auto; min-width: 0; max-width: 100%; order: 1; }
+/* The commit 13 repair (launched at 1280, N1 with Details open): an open Details takes a row of its own BELOW, so Close
+   keeps its place on the first row, beside the first line, and its sticky top holds it inside the region's visible box
+   at every scroll position. Before, Close wrapped below Details, outside the bounded region, where sticky could not
+   reach it. */
+.app-shell .shell-outcome-band-details[open] { flex: 1 0 100%; order: 3; }
 .app-shell .shell-outcome-band-details > summary { cursor: pointer; }
 .app-shell .shell-outcome-band-details > p { margin: var(--space-1) 0 0; overflow-wrap: anywhere; }
-.app-shell .shell-outcome-band-close { flex: 0 0 auto; display: inline-flex; align-items: center; gap: var(--space-1); min-height: 24px; padding: 0 var(--space-2); border: 1px solid var(--ui-border); border-radius: var(--radius-control); color: var(--ui-text); background: var(--ui-surface); cursor: pointer; }
+.app-shell .shell-outcome-band-close { order: 2; align-self: flex-start; flex: 0 0 auto; display: inline-flex; align-items: center; gap: var(--space-1); min-height: 24px; padding: 0 var(--space-2); border: 1px solid var(--ui-border); border-radius: var(--radius-control); color: var(--ui-text); background: var(--ui-surface); cursor: pointer; }
 .app-shell .shell-outcome-band-close:focus-visible, .app-shell .shell-outcome-band-details > summary:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: 1px; }
 .app-shell .shell-toolbar-identity > .shell-at-stake { flex: 0 0 auto; min-width: auto; max-width: none; text-overflow: clip; }
 .app-shell .shell-toolbar-palette { flex: 0 1 220px; min-width: 120px; display: flex; }

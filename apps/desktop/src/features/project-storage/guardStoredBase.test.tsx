@@ -461,7 +461,7 @@ describe("the stored base: the reviewers' given cases", () => {
     // The conflicting write was refused before it wrote; the copy wrote nothing.
     expect(h.host.saves.length).toBe(before);
     expect(h.session.model.model?.project.id).toBe(FIXTURE_ID);
-    expect(g.projectMessage()).toBe(`${entry === "file.save-local" ? "Not saved as a new project" : "Not created as a new project"}: the model's hash could not be computed, so nothing was written and nothing in this session changed. Save again.`);
+    expect(g.projectMessage()).toBe(`${entry === "file.save-local" ? "Not saved as a new project" : "Not created as a new project"}: the model's hash could not be computed, so nothing was written and this command changed nothing. Save again.`);
   }, 30_000);
 
   it.each([
@@ -486,7 +486,7 @@ describe("the stored base: the reviewers' given cases", () => {
     expect(h.session.model.model!.project.id).toBe(FIXTURE_ID);
     expect(g.projectMessage()).toMatch(/^Saved a copy as a new local project, ".+" \(project:.+:copy-[^)]+\), but this session did not switch to it: /);
     expect(g.projectMessage()).toMatch(says);
-    expect(g.projectMessage()).toMatch(/the copy is in File > Open Local Project…\.$/);
+    expect(g.projectMessage()).toMatch(/File > Open Local Project… lists the copy\.$/);
   }, 30_000);
 
   it.each([

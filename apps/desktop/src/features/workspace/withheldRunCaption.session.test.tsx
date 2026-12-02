@@ -13,6 +13,7 @@ import { REFUSED_OPEN, storedRunGuardSession } from "../../test/storedRunGuardSe
 import { WorkspaceSessionProvider } from "./WorkspaceSessionContext";
 import { StageRail } from "./shell/StageRail";
 import { ProjectOutcomeBand } from "./shell/ProjectOutcomeBand";
+import { RAIL_WITHHELD_CAPTION, RAIL_WITHHELD_TITLE } from "./outcomeWords";
 
 type Json = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -43,8 +44,9 @@ describe("the withheld run's caption follows the run on screen (DEL-07-11 REQ-01
     // At rest: withheld, and nothing of the session's own to show.
     expect(h.state().project.storedRunNotOpened).toBe(true);
     expect(results()).toHaveAttribute("aria-disabled", "true");
-    expect(results()).toHaveAttribute("title", "Stored run not opened");
-    expect(caption()).toHaveTextContent(/^Not opened$/);
+    // R2 (Agent 0): the title names the stored run in every state the caption shows, at rest and disabled included.
+    expect(results()).toHaveAttribute("title", RAIL_WITHHELD_TITLE);
+    expect(caption()?.textContent).toBe(RAIL_WITHHELD_CAPTION);
     expect(notice()).toHaveTextContent(/The stored run is kept unchanged/);
     // A solve, cancelled while it runs: Results is enabled for the stopped run, which shows nothing; the caption stays.
     const { release, done } = await h.startHeldSolve();
@@ -53,7 +55,7 @@ describe("the withheld run's caption follows the run on screen (DEL-07-11 REQ-01
     await waitFor(() => expect(h.state().results.solveJob.state).toBe("cancelled"));
     expect(h.state().results.result).toBeNull();
     expect(results()).not.toHaveAttribute("aria-disabled");
-    expect(caption()).toHaveTextContent(/^Not opened$/);
+    expect(caption()?.textContent).toBe(RAIL_WITHHELD_CAPTION);
     // A solve that completes: Results shows the session's own run, so "Not opened" would contradict it; the caption goes.
     await act(async () => { await h.state().results.handleRun(); });
     await waitFor(() => expect(h.state().results.solveJob.state).toBe("completed"));
@@ -65,18 +67,18 @@ describe("the withheld run's caption follows the run on screen (DEL-07-11 REQ-01
     await h.edit();
     await waitFor(() => expect(h.state().results.result).toBeNull());
     expect(h.state().project.storedRunNotOpened).toBe(true);
-    expect(caption()).toHaveTextContent(/^Not opened$/);
+    expect(caption()?.textContent).toBe(RAIL_WITHHELD_CAPTION);
     // The save's own rule is unchanged and separate: in place, with no new result, it is refused and the stored run kept.
     await h.save();
     expect(h.state().project.projectMessage).toContain("STORED-RESULT-RESTORE-REFUSED: Not saved.");
     expect(h.state().project.storedRunNotOpened).toBe(true);
-    expect(caption()).toHaveTextContent(/^Not opened$/);
+    expect(caption()?.textContent).toBe(RAIL_WITHHELD_CAPTION);
     expect(screen.getByTestId("project-outcome-band-lead")).toHaveTextContent("Not saved");
     expect(notice()).not.toBeNull();
     // A new solve saved with the project replaces the stored run: the caption and the withheld run's notice go. (The edit
     // is undone first: the transport replays the solve of the model as opened.)
     h.undo();
-    expect(caption()).toHaveTextContent(/^Not opened$/);
+    expect(caption()?.textContent).toBe(RAIL_WITHHELD_CAPTION);
     await act(async () => { await h.state().results.handleRun(); });
     await waitFor(() => expect(h.state().results.result).not.toBeNull());
     await h.save();
@@ -84,4 +86,50 @@ describe("the withheld run's caption follows the run on screen (DEL-07-11 REQ-01
     expect(caption()).toBeNull();
     expect(notice()).toBeNull();
   }, 60000);
+
+  // The wording piece's first defect (Agent 0): the notice said "saving the project in place is refused until a new solve
+  // replaces the run" after a solve had completed, when a save in place was no longer refused. It now ends on the
+  // caption's own condition, and is said again, as the caption is, once an edit drops the session's result.
+  it("the withheld run's notice goes when a solve completes, and is said again once an edit drops the result", async () => {
+    const h = await storedRunGuardSession(invokeMock, {
+      view: (session) => (
+        <WorkspaceSessionProvider session={session}>
+          <ProjectOutcomeBand promptOpen={false} />
+          <StageRail issueCount={0} />
+        </WorkspaceSessionProvider>
+      )
+    });
+    await h.open(REFUSED_OPEN.stored_run);
+    expect(notice()).not.toBeNull();
+    await act(async () => { await h.state().results.handleRun(); });
+    await waitFor(() => expect(h.state().results.solveJob.state).toBe("completed"));
+    expect(h.state().results.result).not.toBeNull();
+    expect(h.state().project.storedRunNotOpened).toBe(true);
+    expect(notice()).toBeNull();
+    await h.edit();
+    await waitFor(() => expect(h.state().results.result).toBeNull());
+    expect(notice()).not.toBeNull();
+  }, 60000);
+});
+
+// Commit 10 (the second reader's blocking 1, its own sequence: review-astra/probe-withheld.txt; Agent 0: "A code is read
+// only where the service puts it"): a project id that contains INGRESS-RAW-BODY-REQUIRED does not make the save's own
+// refusal, which wrote nothing, read as the transport's fault.
+describe("a code is read only where the service puts it (commit 10; R2, round two's finding 5)", () => {
+  it.each(["project:INGRESS-RAW-BODY-REQUIRED", "project:PROJECT-PERSISTENCE-RESPONSE-INTEGRITY"])("a project id %s: the save's refusal stays \"Not saved\" with its own code", async (id) => {
+    const h = await storedRunGuardSession(invokeMock, {
+      view: (session) => (
+        <WorkspaceSessionProvider session={session}>
+          <ProjectOutcomeBand promptOpen={false} />
+          <StageRail issueCount={0} />
+        </WorkspaceSessionProvider>
+      )
+    });
+    await h.open(REFUSED_OPEN.stored_run, id);
+    await h.save();
+    expect(h.writes).toHaveLength(0);
+    expect(screen.getByTestId("project-outcome-band-lead")).toHaveTextContent(/^Not saved$/);
+    expect(screen.getByTestId("project-outcome-band-code")).toHaveTextContent(/^STORED-RESULT-RESTORE-REFUSED$/);
+    expect(screen.getByTestId("project-outcome-band-details")).not.toHaveTextContent("next save asks");
+  });
 });

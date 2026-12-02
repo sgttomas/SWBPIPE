@@ -17,6 +17,7 @@ import { makeRichIntent } from "../rich-authoring/formSupport";
 import { useModelledVisibility } from "../../test-support/modelledVisibility";
 import { computeModelHash } from "../../services/hashService";
 import { deferred, installWorkLossHost, storedEnvelope, type WorkLossHost } from "../../test-support/workLossHost";
+import { PROGRESS_WORDS } from "../workspace/outcomeWords";
 
 // DEL-07-11 REQ-006, AC-006, VER-006: no entered work is lost without the person having been
 // asked. The prompt opens for every replacing command and window close while anything is at stake
@@ -611,7 +612,9 @@ describe("4: what a save says, and where", () => {
     native(true);
     host.pendingOpen = deferred();
     menu("file.open-local");
-    expect(await screen.findByTestId("toolbar-opening-status")).toHaveTextContent("Opening the most recent local project…");
+    // S2 (Agent 0): the short word, the open's own sentence as the title.
+    expect(await screen.findByTestId("toolbar-opening-status")).toHaveTextContent(PROGRESS_WORDS.open!);
+    expect(screen.getByTestId("toolbar-opening-status")).toHaveAttribute("title", "Opening the most recent local project…");
     await act(async () => { host.pendingOpen!.resolve(storedEnvelope(OTHER)); });
     await waitFor(() => expect(screen.queryByTestId("toolbar-opening-status")).not.toBeInTheDocument());
   }, 30_000);

@@ -20,6 +20,7 @@ import type { NumericalHealthHold } from "../results/numericalHealth";
 import { SOLVER_NOT_SOLVED, hasRecordedUnsolvedModelStatus, professionalStatusToken, registeredStatusLabel } from "./statusLabels";
 import type { StatusAuthorityDomain } from "./statusLabels";
 import type { WorkspaceSectionId } from "./workspaceSections";
+import { RAIL_WITHHELD_CAPTION, RAIL_WITHHELD_TITLE } from "./outcomeWords";
 
 // ---------------------------------------------------------------------------
 // Stages and views (§2.3)
@@ -282,7 +283,7 @@ export type RunPresence = {
 };
 
 /** The fixed captions, or a numerical-health short form ("Numerical health: {worst state}"). */
-export type RailCaption = "Failed" | "Refused" | "Historical" | "Needs recompute" | "Not opened" | `Numerical health: ${string}`;
+export type RailCaption = "Failed" | "Refused" | "Historical" | "Needs recompute" | typeof RAIL_WITHHELD_CAPTION | `Numerical health: ${string}`;
 
 export type RailStageState = {
   stage: ShellStage;
@@ -321,7 +322,7 @@ export function railStageState(stage: ShellStage, run: RunPresence): RailStageSt
     // is shown (it wins over "Failed" or "Refused"). If the session's result goes again (the model edited, and the result
     // dropped) while the stored run is still withheld, it returns: it is again why Results is empty. The save's own rule is
     // separate: a save in place is refused until a new solve can replace the stored run (`refuseDroppingUnopenedRun`).
-    if (run.storedRunNotOpened && !run.hasResult && !run.historicalRunShown) caption = "Not opened";
+    if (run.storedRunNotOpened && !run.hasResult && !run.historicalRunShown) caption = RAIL_WITHHELD_CAPTION;
     // What is shown names the caption: a reopened saved run stays on screen while a later run fails.
     else if (run.historicalRunShown) caption = "Historical";
     else if (run.needsRecompute) caption = numericalHealthCaption(run) ?? "Needs recompute";
@@ -339,7 +340,9 @@ export function railStageState(stage: ShellStage, run: RunPresence): RailStageSt
     }
   }
   // A tooltip that also summarises content puts the summary first and the control last (§2.8).
-  const tooltip = reason ?? (caption ? `${caption} · ${label}` : label);
+  // R2 (Agent 0): while the withheld run's caption shows, the title names the stored run, in every state, at rest and
+  // disabled included (the commit 10 repair: a disabled reason no longer takes its place).
+  const tooltip = caption === RAIL_WITHHELD_CAPTION ? RAIL_WITHHELD_TITLE : reason ?? (caption ? `${caption} · ${label}` : label);
   return { stage, label, enabled, reason, caption, tooltip };
 }
 

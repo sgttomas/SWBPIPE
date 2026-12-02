@@ -305,6 +305,12 @@ export function describeResultTooLarge(refusal: ResultTooLarge): string {
   return `The solve finished, but its result is ${size}, above the desktop's display limit of ${limit}. The per-station result detail of this model and its load cases is too large for the desktop to display. No result is shown or kept. A solve covers every load case and combination in the model, so to come under the limit: ${SOLVE_RESULT_REDUCTION_OPTIONS}`;
 }
 
+/** The sizes a withheld stored run is said with: the run's size (its record's, where only that is over) and the limit. */
+export function storedResultWithheldSizes(withheld: StoredResultWithheld): [string, string] {
+  const runOver = withheld.analysis_run_bytes > withheld.limit_bytes && withheld.result_bytes <= withheld.limit_bytes;
+  return sizeAgainstLimit(runOver ? withheld.analysis_run_bytes : withheld.result_bytes, withheld.limit_bytes);
+}
+
 /** Plain-language reading of a project's stored run withheld at open: the
  * sizes, the cause, that the model is open and the stored run unchanged, and
  * what the person can do now. */

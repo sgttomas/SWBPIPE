@@ -29,6 +29,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { MutableRefObject } from "react";
 import { cancelled, notDone, unconfirmed, type ProjectOutcome } from "../workspace/projectOutcome";
+import { RAW_BODY_REQUIRED, carrying, checkSentence, copyUnconfirmed, fromService, notAllConfirmed, projectUnconfirmed, type GuardedCommand, type Said, type UnconfirmedWrite } from "../workspace/outcomeWords";
 
 export type UnsavedChangesChoice = "save" | "discard" | "cancel";
 
@@ -227,7 +228,8 @@ export type UnsavedChangesOutcome = "proceed" | "cancelled" | "not-saved" | "ent
  * outcome's kind (a value, never the words): a write in place or a copy whose reply could not be verified, or a copy
  * whose reply verified and that this window did not take up. */
 export type SaveWritten = "in-place-unverified" | "copy-unverified" | "copy-verified";
-export type SaveContinuation = { proceed: true } | { proceed: false; outcome: "not-saved" | "entered-during-save" | "not-confirmed" | "not-kept"; detail?: string; opened?: string; written?: SaveWritten };
+/** `copy`: the copy a Save first wrote or sent and did not take up, by the name and id it asked for (the words name it). */
+export type SaveContinuation = { proceed: true } | { proceed: false; outcome: "not-saved" | "entered-during-save" | "not-confirmed" | "not-kept"; detail?: string; opened?: string; written?: SaveWritten; copy?: Readonly<{ name: string; id: string; sentAt: number; entered?: boolean }> };
 
 /** What was at stake when the person decided: the working model (as the session identifies it
  * across a rename), whether it had unsaved edits, the queued changes at stake (by registration: each
@@ -259,7 +261,7 @@ export function workEnteredSince(decided: WorkStake, now: WorkStake): boolean {
 /** The guard's answer, with the stake the command compares at adoption. */
 /** `held`: the tickets of the submissions waiting at the gate when the person chose (D, round four): the refusal of a
  * command stopped for them says what became of these, and of nothing else. */
-export type UnsavedChangesDecision = Readonly<{ outcome: UnsavedChangesOutcome; stake: WorkStake; detail?: string; opened?: string; held?: readonly number[]; written?: SaveWritten }>;
+export type UnsavedChangesDecision = Readonly<{ outcome: UnsavedChangesOutcome; stake: WorkStake; detail?: string; opened?: string; held?: readonly number[]; written?: SaveWritten; copy?: Readonly<{ name: string; id: string; sentAt: number; entered?: boolean }> }>;
 
 /** `dismissed`: the question closed without the person's choice (the operation ended, or another prompt took the window). */
 export type QuitWhileBusyChoice = "wait" | "quit" | "dismissed";
@@ -329,7 +331,7 @@ export const HAND_OVER_BUSY = "a change is still being added to the review queue
 export function unsavedChangesRefusal(outcome: Exclude<UnsavedChangesOutcome, "proceed">, refused: string, kept: { edited: boolean; unapplied: UnappliedWork } = { edited: false, unapplied: NO_UNAPPLIED_WORK }, detail?: string, opened?: string): string {
   if (outcome === "busy") return `${refused}: ${PROJECT_SESSION_BUSY}`;
   if (outcome === "hand-over") return `${refused}: ${HAND_OVER_BUSY}`;
-  if (outcome === "entered-during-save") return `${refused}: work was entered while the save ran. It was kept, and nothing was closed or replaced.`;
+  if (outcome === "entered-during-save") return `${refused}: ${ENTERED_WHILE_SAVING}. It was kept, and nothing was closed or replaced.`;
   if (outcome === "entered-while-asked") return enteredWhileAskedRefusal(refused, "waiting");
   const work = unappliedWorkPhrase(kept.unapplied);
   const what = kept.edited
@@ -349,31 +351,70 @@ export function unsavedChangesRefusal(outcome: Exclude<UnsavedChangesOutcome, "p
  * listing (File > Open Local Project…, which lists the store each time it opens) says when the project was last saved. */
 export const CHECK_LAST_SAVED = "To see whether it does, open File > Open Local Project… and read when this project was last saved.";
 /** A blank or a copy, under an id of its own: it is listed there, or not. */
-export const LOOK_FOR_IT = "To see whether it does, look for it under File > Open Local Project….";
+/** The guard's words for work entered while its Save first ran (also beside a copy's possible write, round two's
+ * finding 9). */
+export const ENTERED_WHILE_SAVING = "work was entered while the save ran";
+export const LOOK_FOR_IT = "To see whether it does, use File > Open Local Project… to look for it.";
 
 /** DEL-07-11 REQ-011: a guarded command that did not go ahead, its words and kind together, from the guard's outcome
  * and what its save left (values, never the words). The person's Cancel is cancelled; a save-first whose reply did not
  * confirm is unconfirmed, unless the copy it wrote verified (then the command is not done); every other is not done. A
  * write in place says how to read whether the store holds it, a copy how to look for it; each after the words that
  * the store may hold it (Agent 0), which a save's `detail` already says and which are then not said twice. A reply
- * that did not confirm everything (no write named) has no antecedent for either, and none is added. */
+ * that did not confirm everything (no write named) has no antecedent for either, and none is added.
+ *
+ * The message is the guard's own sentence (the project line's, word for word); the band's words come from the words
+ * module (Agent 0's form): `command` names what did not happen (rule 5), and `saveFirst`, the Save first's own refusal
+ * where it made one, is carried by a not-saved refusal (its code, and its first line and sentence behind Details). */
 export function guardRefusalOutcome(
   outcome: Exclude<UnsavedChangesOutcome, "proceed">,
   refused: string,
   kept: { edited: boolean; unapplied: UnappliedWork },
-  decision: { detail?: string; opened?: string; written?: SaveWritten } = {}
+  decision: { detail?: string; opened?: string; written?: SaveWritten; copy?: Readonly<{ name: string; id: string; sentAt: number; entered?: boolean }> } = {},
+  command: GuardedCommand = "quit",
+  saveFirst: { lead: string | null; said: Said; message: string } | null = null
 ): ProjectOutcome {
-  const { detail, opened, written } = decision;
+  const { detail, opened, written, copy } = decision;
   const words = unsavedChangesRefusal(outcome, refused, kept, detail, opened);
+  const own = () => fromService(words, [refused]);
   switch (outcome) {
     case "cancelled": return cancelled(words);
-    case "not-confirmed":
-      if (written === "copy-verified") return notDone(words);
-      if (written === "in-place-unverified") return unconfirmed(`${words}${detail ? "" : " The store may hold this save."} ${CHECK_LAST_SAVED}`);
-      if (written === "copy-unverified") return unconfirmed(`${words}${detail ? "" : " The store may hold this copy."} ${LOOK_FOR_IT}`);
-      return unconfirmed(words);
-    case "not-saved": case "entered-during-save": case "entered-while-asked": case "not-kept": case "busy": case "hand-over":
-      return notDone(words);
+    case "not-confirmed": {
+      if (written === "copy-verified") return notDone(words, own());
+      // The commit 10 repair (both readers, Agent 0: repaired where the statement is built): the Save first's own
+      // sentence, its code (whatever it is) and its Details stay with the guarded command's statement.
+      const save = (message: string): UnconfirmedWrite => ({ message, failure: saveFirst?.message ?? null, code: saveFirst?.said.code ?? null, also: saveFirst?.said.details ?? [] });
+      // The wording piece's ninth commit (Agent 0): a Save first refused INGRESS-RAW-BODY-REQUIRED. The window can no
+      // longer save, so the guard's sentence carries the native refusal's own sentence in place of the save's
+      // after-dispatch detail, and says nothing of a next save or of how to check in this window.
+      if (saveFirst?.said.code === RAW_BODY_REQUIRED && (written === "in-place-unverified" || written === "copy-unverified")) {
+        const native = saveFirst.message.replace(/\.$/, "");
+        const message = unsavedChangesRefusal(outcome, refused, kept, written === "copy-unverified" && copy
+          ? `${native}; a copy was sent to be saved as a new local project, "${copy.name}" (${copy.id}), and the store may hold it${copy.entered ? `; ${ENTERED_WHILE_SAVING}` : ""}`
+          : native);
+        return unconfirmed(message, written === "copy-unverified" && copy ? copyUnconfirmed(copy.name, { ...save(message), sentAt: copy.sentAt }, command) : projectUnconfirmed(save(message), command));
+      }
+      if (written === "in-place-unverified") {
+        const message = `${words}${detail ? "" : " The store may hold this save."} ${CHECK_LAST_SAVED}`;
+        return unconfirmed(message, projectUnconfirmed(save(message), command));
+      }
+      if (written === "copy-unverified") {
+        // A copy's check is by its name and save time (Agent 0): the source and the copy share their name.
+        const message = `${words}${detail ? "" : " The store may hold this copy."} ${copy ? checkSentence(copy.name, copy.sentAt) : LOOK_FOR_IT}`;
+        return unconfirmed(message, copy ? copyUnconfirmed(copy.name, { ...save(message), sentAt: copy.sentAt }, command) : projectUnconfirmed(save(message), command));
+      }
+      return unconfirmed(words, notAllConfirmed(command, words));
+    }
+    case "not-saved": {
+      if (!saveFirst || saveFirst.lead !== "Not saved") return notDone(words, own());
+      // B13 (Agent 0): the Save first's refusal, carried: its code at the end of the line, its first line and its own
+      // sentence behind Details.
+      const base = own();
+      const first = saveFirst.said.line ? `${saveFirst.lead ?? ""}${saveFirst.lead ? ": " : ""}${saveFirst.said.line}` : saveFirst.lead ?? "";
+      return notDone(words, carrying(base, saveFirst.said.code, [first, saveFirst.message, words]));
+    }
+    case "entered-during-save": case "entered-while-asked": case "not-kept": case "busy": case "hand-over":
+      return notDone(words, own());
   }
 }
 
@@ -536,7 +577,7 @@ export function useUnsavedChangesGuard(deps: {
     // A submission waiting since the question (`asked`) is said as such, not as work entered during the
     // save; a save that did not land, keep or confirm is said first.
     if (asked && (after.proceed || after.outcome === "entered-during-save")) return { outcome: "entered-while-asked", stake, held };
-    if (!after.proceed) return { outcome: after.outcome, stake, ...(after.detail ? { detail: after.detail } : {}), ...(after.opened ? { opened: after.opened } : {}), ...(after.written ? { written: after.written } : {}) };
+    if (!after.proceed) return { outcome: after.outcome, stake, ...(after.detail ? { detail: after.detail } : {}), ...(after.opened ? { opened: after.opened } : {}), ...(after.written ? { written: after.written } : {}), ...(after.copy ? { copy: after.copy } : {}) };
     return { outcome: "proceed", stake };
   }
 

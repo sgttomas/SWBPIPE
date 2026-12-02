@@ -21,6 +21,7 @@ import { listedItems } from "./diagnosticList";
 import {
   MODEL_DOC_SAVE_DESKTOP_ONLY,
   MODEL_DOC_SAVE_INTENT_REQUIRED,
+  MODEL_DOC_SAVE_RECEIPT_INVALID,
   readOutcome,
   type ModelDocumentSaveOutcome
 } from "./modelDocumentSave";
@@ -64,11 +65,14 @@ export async function saveStoredModelDocumentFile(
 export function storedDocumentExportMessage(target: StoredDocumentExportTarget, outcome: ModelDocumentSaveOutcome): string {
   if (outcome.outcome === "cancelled") return `Save of ${target.description} cancelled; nothing was written.`;
   if (outcome.outcome === "refused") {
-    return `Save of ${target.description} refused: ${listedItems(outcome.diagnostics, 8, true)}`;
+    // Commit 17 (Agent 0, decision 25, C): an invalid receipt is a file that may have been written: "not confirmed", never
+    // "refused", in the export's own words (the Project page's line).
+    const ended = outcome.diagnostics.some((item) => item.code === MODEL_DOC_SAVE_RECEIPT_INVALID) ? "not confirmed" : "refused";
+    return `Save of ${target.description} ${ended}: ${listedItems(outcome.diagnostics, 8, true)}`;
   }
-  const durability = outcome.durability === "durable" ? "" : " The file was saved, but its directory sync did not complete; its durability is uncertain.";
+  const durability = outcome.durability === "durable" ? "" : " The file was saved, but its directory sync was not confirmed; its durability is uncertain.";
   const warnings = outcome.warnings.length > 0 ? ` Warnings: ${listedItems(outcome.warnings, 4, false)}.` : "";
-  return `Saved ${target.description} to ${outcome.file_name} exactly as stored (${outcome.byte_count} bytes; SHA-256 ${outcome.model_hash}). It was not opened. Add project.units to the file, then open it with Open Model Document….${durability}${warnings}`;
+  return `Saved ${target.description} to ${outcome.file_name} exactly as stored (${outcome.byte_count} bytes; SHA-256 ${outcome.model_hash}). It was not opened. Add project.units to the file, then use File > Open Model Document… to open it.${durability}${warnings}`;
 }
 
 export function storedDocumentExportFailureMessage(target: StoredDocumentExportTarget, error: unknown): string {

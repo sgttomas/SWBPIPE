@@ -34,6 +34,7 @@ import { formatAutosaveTime } from "./autosaveRecovery";
 import { autosaveSlot, type AutosaveEntry, type AutosaveReadOutcome, type AutosaveSettingsRead, type AutosaveWriteOutcome } from "./autosaveService";
 import type { BackupSettingsOutcome, BackupWriteOutcome } from "./backupService";
 import { AUTOSAVE_OFF_NOTICE, useAutosave, type AutosaveDeps, type AutosaveSession } from "./useAutosave";
+import { BACKUP_LINE, backupNotice } from "../workspace/outcomeWords";
 
 const DEMO = demoModel as unknown as PreviewModel;
 const OTHER_ID = "project:invented-autosave-older";
@@ -140,7 +141,7 @@ function Harness({ deps, expose }: { deps: AutosaveDeps; expose: (session: Autos
   );
 }
 
-function mount(options: { edited?: boolean; busy?: boolean; blockers?: Array<{ current: boolean }>; working?: { name: string; edited: boolean; unapplied?: string } | null } = {}) {
+function mount(options: { edited?: boolean; busy?: boolean; blockers?: Array<{ current: boolean }>; working?: { name: string; edited: boolean; unapplied?: string } | null; lateBackup?: AutosaveDeps["lateBackup"] } = {}) {
   const edited = { current: options.edited ?? true };
   const busy = { current: options.busy ?? false };
   const modelHash = { value: DEMO_HASH } as ModelHashEvidence;
@@ -157,7 +158,8 @@ function mount(options: { edited?: boolean; busy?: boolean; blockers?: Array<{ c
     projectSessionBusy: () => busy.current || (options.blockers ?? []).some((blocker) => blocker.current),
     holdModal: () => { holds.taken += 1; let done = false; return () => { if (!done) { done = true; holds.released += 1; } }; },
     workingModel: () => options.working === undefined ? { name: "Working invented model", edited: true } : options.working,
-    openAutosave
+    openAutosave,
+    ...(options.lateBackup ? { lateBackup: options.lateBackup } : {})
   };
   let session: AutosaveSession | null = null;
   const view = render(<Harness deps={deps} expose={(value) => { session = value; }} />);
@@ -1086,7 +1088,9 @@ describe("opt-in backups", () => {
     await waitFor(() => expect(view.session().settings).not.toBeNull());
     await act(async () => { await view.session().backupProjectSaved(DEMO.project.id, DEMO_HASH, () => true); });
     expect(calls("write_project_backup").map(([, args]) => args)).toEqual([{ projectId: DEMO.project.id, expectedModelHash: DEMO_HASH }]);
-    expect(screen.getByTestId("backup-status")).toHaveTextContent("Saved. Backup not written: BACKUP-FULL: No space left.");
+    // K5 (Agent 0): the short line; the outcome's file and diagnostics are its title.
+    expect(screen.getByTestId("backup-status")).toHaveTextContent(BACKUP_LINE["not-written"]);
+    expect(screen.getByTestId("backup-status")).toHaveAttribute("title", "Saved. Backup not written: BACKUP-FULL: No space left.");
     expect(calls("save_local_project")).toHaveLength(0);
   });
 
@@ -1108,10 +1112,36 @@ describe("opt-in backups", () => {
     const view = mount();
     await waitFor(() => expect(view.session().settings).not.toBeNull());
     await act(async () => { await view.session().backupProjectSaved(DEMO.project.id, DEMO_HASH, () => true); });
-    expect(screen.getByTestId("backup-status")).toHaveTextContent("Saved. Backup copy not verified: invented.swbpipe-backup.json");
+    expect(screen.getByTestId("backup-status")).toHaveTextContent(BACKUP_LINE["not-verified"]);
+    expect(screen.getByTestId("backup-status").getAttribute("title")).toContain("Saved. Backup copy not verified: invented.swbpipe-backup.json");
     state.backup = async () => { throw new Error("invented IPC response loss"); };
     await act(async () => { await view.session().backupProjectSaved(DEMO.project.id, DEMO_HASH, () => true); });
-    expect(screen.getByTestId("backup-status")).toHaveTextContent("Saved. Backup outcome unknown:");
+    expect(screen.getByTestId("backup-status")).toHaveTextContent(BACKUP_LINE.unknown);
+    expect(screen.getByTestId("backup-status").getAttribute("title")).toBe("Saved. Backup outcome unknown: invented IPC response loss");
+  });
+
+  // Commit 16 (the lane's decision, under R1): the backup line's title and accessible description carry a native sentence
+  // word for word, its backticks kept.
+  it("the backup line's title keeps a native sentence's backticks", async () => {
+    const state = native({ backup: async () => ({ outcome: "unverified", file_name: "invented.swbpipe-backup.json", model_hash: DEMO_HASH, creation: "created", diagnostics: [] }) });
+    const view = mount();
+    await waitFor(() => expect(view.session().settings).not.toBeNull());
+    state.backup = async () => { throw new Error("INVALID_REQUEST: INGRESS-RAW-BODY-REQUIRED: send `write_project_backup`'s arguments as raw UTF-8 JSON bytes."); };
+    await act(async () => { await view.session().backupProjectSaved(DEMO.project.id, DEMO_HASH, () => true); });
+    expect(screen.getByTestId("backup-status").getAttribute("title")).toBe("Saved. Backup outcome unknown: INVALID_REQUEST: INGRESS-RAW-BODY-REQUIRED: send `write_project_backup`'s arguments as raw UTF-8 JSON bytes.");
+  });
+
+  // The wording piece's second defect (Agent 0): a reply with creation "existing" reports a copy already there; its
+  // notice said "was written but could not be verified", which the reply does not report.
+  it("tells an unverified backup that already existed as already there, never as written", async () => {
+    native({ backup: async () => ({ outcome: "unverified", file_name: "invented.swbpipe-backup.json", model_hash: DEMO_HASH, creation: "existing", diagnostics: [{ code: "BACKUP-DURABILITY-UNVERIFIED", path: "", message: "The existing copy is not verified." }] }) });
+    const told: Array<{ line: string; said: ReturnType<typeof backupNotice> }> = [];
+    const view = mount({ lateBackup: (line, said) => { told.push({ line, said }); } });
+    await waitFor(() => expect(view.session().settings).not.toBeNull());
+    await act(async () => { await view.session().backupProjectSaved(DEMO.project.id, DEMO_HASH, () => false, 1, "Invented loop"); });
+    expect(told).toHaveLength(1);
+    expect(told[0].said).toEqual(backupNotice("already-there", "Invented loop", "BACKUP-DURABILITY-UNVERIFIED", [told[0].line]));
+    expect(told[0].line).not.toMatch(/was written/);
   });
 
   it("preserves and explains a preexisting finite preference without treating it as active retention", async () => {

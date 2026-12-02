@@ -1,8 +1,9 @@
 // DEL-07-11 REQ-011: the project status line and the band's two slots, as values: what each publication, a command's
 // start and each Close make of the status as it stood. Pure: the session's state (`projectSessionState.ts`) holds it,
 // and a test can build it without that state.
+import type { Said } from "./outcomeWords";
 import {
-  PROJECT_OPERATION_COMMAND, doneNoticeSource, noticeEndsAtNextCommand, noticeEndsWithSession, noticeTellsOfAWrite, statementOf,
+  PROJECT_OPERATION_COMMAND, doneNoticeSource, noticeWords, noticeEndsAtNextCommand, noticeEndsWithSession, noticeTellsOfAWrite, statementOf,
   type NoticeSource, type ProjectNotice, type ProjectOperation, type ProjectOutcome, type ProjectOutcomeKind, type ProjectStatement, type StatusCommand
 } from "./projectOutcome";
 
@@ -45,7 +46,7 @@ export function published(prev: ProjectStatus, operation: ProjectOperation, outc
   const fields = { message: outcome.message, kind: outcome.kind, details, operation, seq };
   const statement = statementOf(operation, outcome, details, seq) ?? prev.statement;
   const notice = outcome.kind === "done" && outcome.notice
-    ? noticeJoined(prev.notice, { message: outcome.message, details, source: doneNoticeSource(operation), generation, seq })
+    ? noticeJoined(prev.notice, { message: outcome.message, said: noticeWords(outcome, details), details, source: doneNoticeSource(operation), generation, seq })
     : prev.notice;
   // A listing that succeeds shows as the list: the status says what it said (Agent 0).
   if (outcome.kind === "notice" || (outcome.kind === "done" && PROJECT_OPERATION_COMMAND[operation] === "list")) return { ...prev, ...fields, statement, notice };
@@ -54,8 +55,8 @@ export function published(prev: ProjectStatus, operation: ProjectOperation, outc
 
 /** A notice said (not a command's outcome): the notice slot, beside any statement, which it never removes. The project
  * line says it too, unless `strip` is false (the withheld run said again, which the line said at the open). */
-export function noticeSaid(prev: ProjectStatus, message: string, details: string | null, source: NoticeSource, seq: number, generation: number, strip = true): ProjectStatus {
-  const notice = noticeJoined(prev.notice, { message, details, source, generation, seq });
+export function noticeSaid(prev: ProjectStatus, message: string, said: Said, details: string | null, source: NoticeSource, seq: number, generation: number, strip = true): ProjectStatus {
+  const notice = noticeJoined(prev.notice, { message, said, details, source, generation, seq });
   return strip ? { ...prev, message, details, kind: "notice", seq, notice } : { ...prev, notice };
 }
 
@@ -87,7 +88,7 @@ export function statementHeld(prev: ProjectStatus): ProjectStatus {
 export function publishedBy(prev: ProjectStatus, request: number, operation: ProjectOperation, outcome: ProjectOutcome, details: string | null, seq: number, backupOf: number | null, generation: number, elsewhere: NoticeSource | null = null): ProjectStatus {
   if (request === prev.owner) return published(prev, operation, outcome, details, seq, backupOf, generation);
   if (!elsewhere || outcome.kind === "progress" || outcome.kind === "cancelled") return prev;
-  return noticeSaid(prev, outcome.message, details, elsewhere, seq, generation);
+  return noticeSaid(prev, outcome.message, noticeWords(outcome, details), details, elsewhere, seq, generation);
 }
 
 /** Issue 519 under DEL-07-11 REQ-011 (Agent 0, round three, reader E 1): a write's outcome that arrives after the
@@ -102,9 +103,12 @@ export function settledLate(prev: ProjectStatus, request: number, operation: Pro
  * about a write is shown whatever session followed it (its sentence names what it is of); one about a fact of its
  * session (`noticeEndsWithSession`) only in that session, and the withheld run's only while the run is withheld
  * (`runWithheld`, the session's to read). */
-export function standingNotice(status: ProjectStatus, generation: number, runWithheld: boolean): ProjectNotice | null {
+export function standingNotice(status: ProjectStatus, generation: number, runWithheld: boolean, edited = true): ProjectNotice | null {
+  // The notice that says the project shows as edited stands only while it does (round two's should-fix: derived here, in
+  // render, from the "Edited" mark, so no render shows the mark gone with the notice standing).
   return regionOf(noticeParts(status.notice).filter((part) =>
-    !(noticeEndsWithSession(part.source) && part.generation !== generation) && (part.source !== "withheld-run" || runWithheld)));
+    !(noticeEndsWithSession(part.source) && part.generation !== generation) && (part.source !== "withheld-run" || runWithheld)
+    && (part.source !== "after-open-edited" || edited)));
 }
 
 /** Each slot's own Close, by the publication it showed: a newer one is not closed by it. */
@@ -117,6 +121,14 @@ export function statementClosed(prev: ProjectStatus, seq: number): ProjectStatus
 export function noticeClosed(prev: ProjectStatus, seq: number): ProjectStatus {
   const parts = noticeParts(prev.notice);
   const kept = parts.filter((part) => part.seq > seq);
+  return kept.length === parts.length ? prev : { ...prev, notice: regionOf(kept) };
+}
+
+/** The notices of one source ended, whatever their place in the region (the edited notice once the project no longer
+ * shows as edited). */
+export function noticeSourceEnded(prev: ProjectStatus, source: NoticeSource): ProjectStatus {
+  const parts = noticeParts(prev.notice);
+  const kept = parts.filter((part) => part.source !== source);
   return kept.length === parts.length ? prev : { ...prev, notice: regionOf(kept) };
 }
 
@@ -153,6 +165,6 @@ export function backupStands(status: ProjectStatus, of: number): boolean {
  * followed: said by the toolbar's backup line where that line stood (`lineStood`: it took the toolbar) and that write's
  * save stands; otherwise as a notice in its own sentence, whether a later write or a settings change displaced it
  * (Agent 0). */
-export function backupTold(prev: ProjectStatus, line: string, of: number, seq: number, generation: number, lineStood = true): ProjectStatus {
-  return lineStood && backupStands(prev, of) ? prev : noticeSaid(prev, line, null, "late-backup", seq, generation);
+export function backupTold(prev: ProjectStatus, line: string, said: Said, of: number, seq: number, generation: number, lineStood = true): ProjectStatus {
+  return lineStood && backupStands(prev, of) ? prev : noticeSaid(prev, line, said, null, "late-backup", seq, generation);
 }

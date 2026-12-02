@@ -211,3 +211,15 @@ checks:
 - apps/desktop/src/features/workspace/withheldRunCaption.session.test.tsx
 - apps/desktop/src/features/workspace/shell/outcomeBandOverlays.test.tsx
 - apps/desktop/src/features/workspace/projectStatus.invariants.test.ts
+# REQ-011's words (Agent 0's, the wording piece): the module that builds what the band says of a project command's
+# outcome (its first line, code and Details: a `Said` is made only there), the backup line's and the Results item's
+# words; the status words beside the name stay in projectOutcome.ts. Its test holds each of its sentences once; it
+# scans the files importing it for a literal sentence passed as the first argument of asSaid, join, sentence,
+# alsoBehind or carrying (not the other builders, and not other arguments), and checks that the band never reads
+# `.message`. The controls test looks up, in the rendered shell and the native File menu's table, every menu path the
+# module's sentences name, each matched exactly to a sentence boundary, and those named by the sentences outside it
+# that it reads (the session, the guard, History, the recovery export and the save dialog); and the recover control's
+# label and place, and the place a saved state is listed.
+- apps/desktop/src/features/workspace/outcomeWords.ts
+- apps/desktop/src/features/workspace/outcomeWords.test.ts
+- apps/desktop/src/features/workspace/outcomeWords.controls.test.tsx

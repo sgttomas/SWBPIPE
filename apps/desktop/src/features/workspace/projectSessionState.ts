@@ -10,7 +10,8 @@ import type {
   ProjectEnvelopeHashIntegrityEvidence
 } from "../../types";
 import type { NoticeSource, ProjectOperation, ProjectOutcome, StatusOwner } from "./projectOutcome";
-import { INITIAL_PROJECT_STATUS, backupTold, begun, noticeClosed, noticeSaid, publishedBy, settledLate, statementClosed, statementHeld, type ProjectStatus } from "./projectStatus";
+import type { Said } from "./outcomeWords";
+import { INITIAL_PROJECT_STATUS, backupTold, begun, noticeClosed, noticeSaid, noticeSourceEnded, publishedBy, settledLate, statementClosed, statementHeld, type ProjectStatus } from "./projectStatus";
 
 /**
  * The project cells of the workspace session: the project request counter, the
@@ -83,10 +84,10 @@ export function useProjectSessionState(advanceReportSource?: () => number, sessi
    * the notice slot, beside any statement, which it never removes. The last command's operation and status stand. The
    * project line beside the store says it too, unless it is the withheld run said again (`strip` false), which the line
    * already said at the open. */
-  const publishProjectNotice = useCallback((message: string, details: string | null, source: NoticeSource, strip = true) => {
+  const publishProjectNotice = useCallback((message: string, said: Said, details: string | null, source: NoticeSource, strip = true) => {
     const seq = ++projectMessagePublications.current;
     const generation = sessionGeneration();
-    update((prev) => noticeSaid(prev, message, details, source, seq, generation, strip));
+    update((prev) => noticeSaid(prev, message, said, details, source, seq, generation, strip));
   }, [update]);
   /** Words added to the standing line (library warnings found after an open), by the command that owns it: the kind, the
    * operation, the details and the band's standing are kept. */
@@ -106,15 +107,17 @@ export function useProjectSessionState(advanceReportSource?: () => number, sessi
   /** Each slot's own Close, by the publication it showed: a newer one is not closed by it. */
   const closeProjectStatement = useCallback((seq: number) => update((prev) => statementClosed(prev, seq)), [update]);
   const closeProjectNotice = useCallback((seq: number) => update((prev) => noticeClosed(prev, seq)), [update]);
+  /** The notices of one source ended (`noticeSourceEnded`). */
+  const endProjectNotices = useCallback((source: NoticeSource) => update((prev) => noticeSourceEnded(prev, source)), [update]);
   /** DEL-07-11 REQ-011: the statement just published is a refusal held by an open prompt (`statementHeld`). */
   const holdProjectStatement = useCallback(() => update(statementHeld), [update]);
   /** DEL-02-05 REQ-035 under DEL-07-11 REQ-011: a backup outcome the person must be told (refused, unverified or
    * unknown), of its own write `of`, whatever writes followed, and whether or not its line took the toolbar (`lineStood`,
    * `backupTold`). */
-  const publishLateBackup = useCallback((line: string, of: number, lineStood = true) => {
+  const publishLateBackup = useCallback((line: string, said: Said, of: number, lineStood = true) => {
     const seq = ++projectMessagePublications.current;
     const generation = sessionGeneration();
-    update((prev) => backupTold(prev, line, of, seq, generation, lineStood));
+    update((prev) => backupTold(prev, line, said, of, seq, generation, lineStood));
   }, [update]);
   const [projectBusy, setProjectBusy] = useState(false);
   return {
@@ -133,7 +136,7 @@ export function useProjectSessionState(advanceReportSource?: () => number, sessi
     projectStatus,
     publishProject, publishProjectNotice, publishLateBackup, addToProjectMessage,
     projectMessagePublications, settleLateProject,
-    beginCommand, currentOwner, closeProjectStatement, closeProjectNotice, holdProjectStatement,
+    beginCommand, currentOwner, closeProjectStatement, closeProjectNotice, endProjectNotices, holdProjectStatement,
     projectBusy, setProjectBusy
   };
 }

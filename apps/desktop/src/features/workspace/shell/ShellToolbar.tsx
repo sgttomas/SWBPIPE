@@ -25,7 +25,7 @@ import {
 import { DisabledReason } from "./DisabledReason";
 import { solveWithheldReason } from "../solveGates";
 import { AutosaveSettingsControl, AutosaveStatus } from "../../autosave";
-import { projectStatusWords, type StatusCommand } from "../projectOutcome";
+import { projectStatusTitle, projectStatusWords, type StatusCommand } from "../projectOutcome";
 import { useEffect, useReducer } from "react";
 
 const VIEW_ICONS: Record<ShellView, typeof Table2> = { table: Table2, model: Box, both: Columns2 };
@@ -185,20 +185,23 @@ export function ShellToolbar({ children }: { children: ReactNode }) {
   );
 }
 
-/** The status beside the project's name (DEL-07-11 REQ-011): the last project command's progress
- * sentence while it runs, else the words of its outcome. Not done and not confirmed are announced by
- * the band's alert, so this status is not announced again; done and cancelled are announced here. */
+/** The status beside the project's name (DEL-07-11 REQ-011): a short word while the last project command runs, with
+ * its own sentence as the title and accessible description (Agent 0), else the words of its outcome. Not done and not
+ * confirmed are announced by the band's alert, so this status is not announced again; done and cancelled are announced
+ * here. */
 function ProjectCommandStatus({ command, replacedByBackup }: { command: StatusCommand | null; replacedByBackup: boolean }) {
   const words = projectStatusWords(command);
   if (!command || !words || replacedByBackup) return null;
+  const title = projectStatusTitle(command) ?? words;
+  const description = title !== words ? title : undefined;
   const kind = command.outcome.kind;
   if (kind === "progress") {
-    return <p className="shell-autosave-status shell-project-status" data-testid="toolbar-opening-status" role="status" title={words}>{words}</p>;
+    return <p className="shell-autosave-status shell-project-status" data-testid="toolbar-opening-status" role="status" title={title} aria-description={description}>{words}</p>;
   }
   const alerted = kind === "not-done" || kind === "unconfirmed";
   return (
     <p className="shell-autosave-status shell-project-status shell-project-outcome" data-testid="toolbar-project-status" data-outcome={kind}
-      role="status" aria-live={alerted ? "off" : undefined} title={words}>{words}</p>
+      role="status" aria-live={alerted ? "off" : undefined} title={title} aria-description={description}>{words}</p>
   );
 }
 

@@ -54,7 +54,7 @@ it('is labelled a preview summary, points to Save Handoff, and carries the docum
  render(<HandoffPanel model={model} knowledge={null} result={result} analysisRun={analysisRun} comparison={null} editorIntents={[]} proposal={null} selectedReviewTarget={null}/>);
  expect(screen.getByTestId('handoff-export-link')).toHaveTextContent(HANDOFF_PREVIEW_DOWNLOAD_LABEL);
  expect(screen.getByTestId('handoff-save-pointer')).toHaveTextContent(HANDOFF_SAVE_POINTER);
- expect(HANDOFF_SAVE_POINTER).toContain('File › Save Handoff…');
+ expect(HANDOFF_SAVE_POINTER).toContain('Use File > Save Handoff… to save a handoff package');
 });
 
 // #1602's follow-up: the preview lists every document reference, as Save Handoff's manifest does

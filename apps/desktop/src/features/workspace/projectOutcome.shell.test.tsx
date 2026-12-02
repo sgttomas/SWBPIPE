@@ -37,6 +37,9 @@ import type { LocalProjectEnvelope, PreviewModel } from "../../types";
 import { FIXTURE_ID, OTHER, guardHarness } from "../../test-support/guardHarness";
 import { modelledVisibility } from "../../test-support/modelledVisibility";
 import { deferred, storedEnvelope, verifiedSaveReply } from "../../test-support/workLossHost";
+import { BACKUP_LINE, PROGRESS_WORDS, withoutContained, copyUnconfirmed, RAIL_WITHHELD_CAPTION, RAIL_WITHHELD_TITLE, afterDone, blankUnconfirmed, checkSentence, writerUnconfirmed, ownRefusal, plain, projectUnconfirmed, saveFailed, withheldRun } from "./outcomeWords";
+import * as hashService from "../../services/hashService";
+import { describeStoredResultWithheld, storedResultWithheldSizes } from "../../services/previewService";
 
 const g = guardHarness(invokeMock);
 const { h } = g;
@@ -66,6 +69,33 @@ const bandMessage = () => screen.queryByTestId("project-outcome-band-message");
 const noticeBand = () => screen.queryByTestId("project-notice-band");
 const noticeMessage = () => screen.queryByTestId("project-notice-band-message");
 const backupLine = () => screen.queryByTestId("backup-status");
+const bandDetails = () => screen.queryByTestId("project-outcome-band-details");
+const noticeDetails = () => screen.queryByTestId("project-notice-band-details");
+/** DEL-07-11 REQ-011 (Agent 0's form): the statement shows the words module's first line, and keeps the command's own
+ * sentence (the project line's, `own`) word for word behind Details; `words`, where given, is the module's sentence the
+ * case is about. */
+function expectStatement(own: string | RegExp, words?: ReturnType<typeof ownRefusal>) {
+  const statement = h.session.project.projectStatus.statement!;
+  expect(statement).not.toBeNull();
+  if (typeof own === "string") expect(statement.message).toBe(own); else expect(statement.message).toMatch(own);
+  expect(expectShown(bandMessage()).textContent).toBe(statement.said.line);
+  // Behind Details (closed, so not shown until opened), in the band's statement.
+  // Word for word, as the Project page shows it (Agent 0, decisions 15, item 1).
+  expect(bandDetails()).toHaveTextContent(statement.message);
+  if (words) expect(statement.said).toEqual(words);
+}
+/** The withheld run's notice (N3, Agent 0), its service's sentence behind Details. */
+function expectWithheldNotice() {
+  const service = describeStoredResultWithheld(WITHHELD as never);
+  expect(expectShown(noticeMessage())).toHaveTextContent(withheldRun("too-large", WITHHELD.code, service, storedResultWithheldSizes(WITHHELD as never)).line);
+  expect(noticeDetails()).toHaveTextContent(/so its saved run was not opened/);
+}
+/** A running command's status (S1 to S4): its short word, its own sentence the title. */
+function expectProgress(sentence: string) {
+  const shown = expectShown(progressStatus());
+  expect(Object.values(PROGRESS_WORDS)).toContain(shown.textContent);
+  expect(shown).toHaveAttribute("title", plain(sentence));
+}
 const RESULTS_REASON = () => document.getElementById("rail-reason-results");
 
 const REFUSAL = "STORED-RUN-NOT-REPLACED: Not saved. Project `project:invented` holds a stored run of this same model, and this save carries no result.";
@@ -108,7 +138,7 @@ describe.each(PAGES)("the outcome of a project command, %s (DEL-07-11 REQ-011)",
     vi.spyOn(projectService, "openStoredProject").mockReturnValue(held.promise as never);
     act(() => { void h.session.project.handleOpenProject(OTHER.project.id, OTHER.project.name); });
     await waitFor(() => expect(progressStatus()).not.toBeNull());
-    expect(expectShown(progressStatus())).toHaveTextContent(`Opening ${OTHER.project.name}…`);
+    expectProgress(`Opening ${OTHER.project.name}…`);
     expect(band()).toBeNull();
     await act(async () => { held.resolve({ envelope: storedEnvelope(OTHER), native: null }); await held.promise; });
     await waitFor(() => expect(status()).not.toBeNull());
@@ -123,7 +153,7 @@ describe.each(PAGES)("the outcome of a project command, %s (DEL-07-11 REQ-011)",
     g.menu("file.save-local");
     // The earlier save: done, and its backup line is the one statement of it.
     await waitFor(() => expect(backupLine()).not.toBeNull());
-    expect(expectShown(backupLine())).toHaveTextContent("Saved. Backups are off.");
+    expect(expectShown(backupLine())).toHaveTextContent(BACKUP_LINE.off);
     expect(status()).toBeNull();
     expect(band()).toBeNull();
     refuseSaves();
@@ -135,7 +165,7 @@ describe.each(PAGES)("the outcome of a project command, %s (DEL-07-11 REQ-011)",
     const shown = expectShown(band());
     expect(shown.querySelector("[role=alert]")).not.toBeNull();
     expect(expectShown(bandLead())).toHaveTextContent("Not saved");
-    expect(expectShown(bandMessage())).toHaveTextContent(`Save failed: ${REFUSAL}`);
+    expectStatement(`Save failed: ${REFUSAL}`, saveFailed(REFUSAL, `Save failed: ${REFUSAL}`));
   }, 30_000);
 
   it("cancelled: Cancel at the Replace prompt says \"Not saved: cancelled\", quietly, without the band", async () => {
@@ -166,7 +196,10 @@ describe.each(PAGES)("the outcome of a project command, %s (DEL-07-11 REQ-011)",
     await waitFor(() => expect(status()).not.toBeNull());
     expect(expectShown(status())).toHaveTextContent(/^Save not confirmed$/);
     expect(expectShown(bandLead())).toHaveTextContent("Save not confirmed");
-    expect(expectShown(bandMessage())).toHaveTextContent(/^The save's reply could not be verified.*To see whether it does, open File > Open Local Project… and read when this project was last saved\.$/);
+    expectStatement(/^The save's reply could not be verified.*To see whether it does, open File > Open Local Project… and read when this project was last saved\.$/);
+    // B9 (Agent 0): the first line is the unconfirmed write's, whatever its reason.
+    const unconfirmedSaid = h.session.project.projectStatus.statement!.said;
+    expect(unconfirmedSaid.line).toBe(projectUnconfirmed({ message: h.session.project.projectStatus.statement!.message, code: unconfirmedSaid.code }).line);
   }, 30_000);
 
   it("a notice: an open that withholds its run is \"Opened\" with the band's notice; the Results item reads \"Stored run not opened\"; a refusal then a press on it shows both", async () => {
@@ -181,21 +214,22 @@ describe.each(PAGES)("the outcome of a project command, %s (DEL-07-11 REQ-011)",
     expect(shown).toHaveAccessibleName("Notice about the project");
     expect(shown.querySelector("[role=status]")).not.toBeNull();
     expect(shown.querySelector("[role=alert]")).toBeNull();
-    expect(expectShown(noticeMessage())).toHaveTextContent(/so its saved run was not opened/);
+    expectWithheldNotice();
     // The Results item, wherever the person is.
     const results = expectShown(screen.getByTestId("rail-stage-results"));
     expect(results).toHaveAttribute("aria-disabled", "true");
-    expect(results).toHaveAttribute("title", "Stored run not opened");
+    // R2 (Agent 0): the title names the stored run in every state the caption shows, at rest and disabled included.
+    expect(results).toHaveAttribute("title", RAIL_WITHHELD_TITLE);
     expect(RESULTS_REASON()).toHaveTextContent(/^Stored run not opened$/);
     // Said at rest too, under the label, in the rail's caption (Agent 0).
     const caption = expectShown(screen.queryByTestId("rail-caption-results"));
-    expect(caption).toHaveTextContent(/^Not opened$/);
+    expect(caption.textContent).toBe(RAIL_WITHHELD_CAPTION);
     expect(caption).toHaveAttribute("data-caption-kind", "stale");
     // Closed by its own Close, then said again by pressing the item.
     fireEvent.click(screen.getByTestId("project-notice-band-close"));
     expect(noticeBand()).toBeNull();
     fireEvent.click(results);
-    expect(expectShown(noticeMessage())).toHaveTextContent(/so its saved run was not opened/);
+    expectWithheldNotice();
     expect(expectShown(status())).toHaveTextContent(/^Opened$/);
     // Reader B's finding 6 (Agent 0: neither replaces the other): a refused save's statement, then a press on the item.
     // The save's start clears no notice that is still true; the press does not replace the refusal.
@@ -203,16 +237,16 @@ describe.each(PAGES)("the outcome of a project command, %s (DEL-07-11 REQ-011)",
     g.native(true);
     g.menu("file.save-local");
     await waitFor(() => expect(status()).toHaveTextContent(/^Not saved$/));
-    expect(expectShown(noticeMessage())).toHaveTextContent(/so its saved run was not opened/);
+    expectWithheldNotice();
     fireEvent.click(screen.getByTestId("rail-stage-results"));
     expect(expectShown(bandLead())).toHaveTextContent("Not saved");
-    expect(expectShown(bandMessage())).toHaveTextContent(`Save failed: ${REFUSAL}`);
-    expect(expectShown(noticeMessage())).toHaveTextContent(/so its saved run was not opened/);
+    expectStatement(`Save failed: ${REFUSAL}`, saveFailed(REFUSAL, `Save failed: ${REFUSAL}`));
+    expectWithheldNotice();
     expect(expectShown(status())).toHaveTextContent(/^Not saved$/);
     // Each Close closes its own.
     fireEvent.click(screen.getByTestId("project-notice-band-close"));
     expect(noticeBand()).toBeNull();
-    expect(expectShown(bandMessage())).toHaveTextContent(`Save failed: ${REFUSAL}`);
+    expectStatement(`Save failed: ${REFUSAL}`, saveFailed(REFUSAL, `Save failed: ${REFUSAL}`));
     // The caption through solves, an edit and a run that replaces the stored one, which this mounted shell's host cannot
     // run (it has no solver replay), is held in `withheldRunCaption.session.test.tsx`, over the session's rendered rail
     // and band with the native job transport's replay, the operation applier and the store's save.
@@ -245,9 +279,10 @@ describe("the band (DEL-07-11 REQ-011)", () => {
     fireEvent.click(screen.getByTestId("replace-project-replace"));
     await waitFor(() => expect(screen.queryByTestId("replace-project-prompt")).toBeNull());
     expect(expectShown(bandLead())).toHaveTextContent("Not quit");
-    expect(expectShown(bandMessage())).toHaveTextContent(/^Not quit: a dialog is open/);
+    expectStatement(/^Not quit: a dialog is open/);
+    expect(h.session.project.projectStatus.statement!.said).toEqual(ownRefusal(h.session.project.projectStatus.statement!.message));
     await act(async () => { gate.resolve(); await gate.promise; });
-    await waitFor(() => expect(bandMessage()).toHaveTextContent(`Save failed: ${REFUSAL}`));
+    await waitFor(() => expectStatement(`Save failed: ${REFUSAL}`, saveFailed(REFUSAL, `Save failed: ${REFUSAL}`)));
     expect(expectShown(bandLead())).toHaveTextContent("Not saved");
     expect(expectShown(status())).toHaveTextContent(/^Not saved$/);
   }, 30_000);
@@ -265,12 +300,14 @@ describe("the band (DEL-07-11 REQ-011)", () => {
     expectShown(band());
     expect(document.activeElement).toBe(before);
     // In document order (the keyboard's, no positive tabindex) Close comes after every toolbar control and before the
-    // workspace; this publication has no details, so Close is the band's one control.
+    // workspace; Details (the store's own sentence, Agent 0) comes first, then Close.
     const close = screen.getByTestId("project-outcome-band-close");
     expect(close).toHaveAccessibleName("Close message");
     expect(close.tabIndex).toBe(0);
     expect(before.compareDocumentPosition(close) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(band()!.querySelectorAll("button, summary, [tabindex]")).toHaveLength(1);
+    const controls = band()!.querySelectorAll("button, summary, [tabindex]");
+    expect([...controls].map((control) => control.tagName.toLowerCase())).toEqual(["summary", "button"]);
+    expect(controls[1]).toBe(close);
     act(() => close.focus());
     fireEvent.click(close);
     expect(band()).toBeNull();
@@ -301,7 +338,7 @@ describe("the band (DEL-07-11 REQ-011)", () => {
       });
       g.menu("file.save-local");
       await waitFor(() => expect(band()).toBeNull());
-      expect(expectShown(progressStatus())).toHaveTextContent(`Saving ${h.session.model.model!.project.name}…`);
+      expectProgress(`Saving ${h.session.model.model!.project.name}…`);
       expect(status()).toBeNull();
       // Its own outcome opens the band again.
       await act(async () => { gate.resolve(); await gate.promise; });
@@ -364,7 +401,7 @@ describe("the band (DEL-07-11 REQ-011)", () => {
 describe("a command in progress says so, alone (DEL-07-11 REQ-011)", () => {
   /** The status beside the project's name is the progress words and nothing else of an earlier outcome. */
   function expectProgressAlone(words: string) {
-    expect(expectShown(progressStatus())).toHaveTextContent(new RegExp(`^${words.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`));
+    expectProgress(words);
     expect(status()).toBeNull();
     expect(backupLine()).toBeNull();
     expect(band()).toBeNull();
@@ -381,7 +418,7 @@ describe("a command in progress says so, alone (DEL-07-11 REQ-011)", () => {
     await waitFor(() => expect(progressStatus()).not.toBeNull());
     await waitFor(() => expectProgressAlone(`Saving ${name}…`));
     await act(async () => { h.host.pendingSave!.resolve(undefined); });
-    await waitFor(() => expect(backupLine()).toHaveTextContent("Saved. Backups are off."));
+    await waitFor(() => expect(backupLine()).toHaveTextContent(BACKUP_LINE.off));
     expect(progressStatus()).toBeNull();
   }, 30_000);
 
@@ -437,6 +474,25 @@ describe("a command in progress says so, alone (DEL-07-11 REQ-011)", () => {
     await waitFor(() => expect(expectShown(status())).toHaveTextContent(/^Not saved: cancelled$/));
   }, 30_000);
 
+  // Commit 10 (the second reader's blocking 4; Agent 0's words): the recovery export refused INGRESS-RAW-BODY-REQUIRED may
+  // have written its file by its first send: "Save not confirmed", never "Not saved".
+  it("the recovery export refused INGRESS-RAW-BODY-REQUIRED: \"Save not confirmed\", the native sentence its message", async () => {
+    await g.render();
+    g.native(true);
+    vi.spyOn(projectService, "openStoredProject").mockRejectedValue(new projectService.StoredProjectUnitsRefusal("Model document refused: MODEL-FILE-SHAPE at project.units.", OTHER.project.id));
+    vi.spyOn(storedDocumentExport, "saveStoredModelDocumentFile").mockRejectedValue(new Error("INVALID_REQUEST: INGRESS-RAW-BODY-REQUIRED: send `save_stored_model_document_file`'s arguments as raw UTF-8 JSON bytes."));
+    act(() => { void h.session.project.handleOpenProject(OTHER.project.id, OTHER.project.name); });
+    fireEvent.click(await screen.findByTestId("model-document-save-intent"));
+    fireEvent.click(screen.getByTestId("model-document-save-confirm"));
+    await waitFor(() => expect(expectShown(status())).toHaveTextContent(/^Save not confirmed$/));
+    const statement = h.session.project.projectStatus.statement!;
+    // The error's own message word for word (R1), and the export's target kept behind Details (R3, finding 4).
+    expect(statement.message).toBe("INVALID_REQUEST: INGRESS-RAW-BODY-REQUIRED: send `save_stored_model_document_file`'s arguments as raw UTF-8 JSON bytes.");
+    expect(statement.said.line).toBe(writerUnconfirmed("stored-document", statement.message).line);
+    expect(statement.said.details).toEqual([statement.message, `the stored project \`${OTHER.project.id}\``]);
+    expect(screen.getByTestId("project-outcome-band-code").textContent).toBe("INGRESS-RAW-BODY-REQUIRED");
+  }, 30_000);
+
   it("Save Handoff: its save-first in its own words, then \"Saving <name>…\" alone while the package is written", async () => {
     await g.render();
     g.native(true);
@@ -460,5 +516,466 @@ describe("a command in progress says so, alone (DEL-07-11 REQ-011)", () => {
     await waitFor(() => expectProgressAlone(`Saving ${h.session.model.model!.project.name}…`));
     await act(async () => { held.resolve({ outcome: "cancelled" }); });
     await waitFor(() => expect(expectShown(status())).toHaveTextContent(/^Not saved: cancelled$/));
+  }, 30_000);
+});
+
+// The wording piece's fourth defect (Agent 0): a throw after an open or an import was done turned "Opened" into "Not
+// opened" (or "Imported" into "Not imported"). The open stays done; what failed afterwards is a notice in Agent 0's
+// words, the failure behind Details.
+describe("what fails after an open is done is a notice, and the open stays done", () => {
+  const editedMark = () => screen.queryByTestId("project-edited");
+  /** Every hash of the opened model fails (the open's own, after its done, among them). */
+  function failHashesOf(projectId: string) {
+    const real = hashService.computeModelHash;
+    vi.spyOn(hashService, "computeModelHash").mockImplementation(async (model) => {
+      if (model.project.id === projectId) throw new Error("invented hash failure");
+      return real(model);
+    });
+  }
+  it("Open Local Project, the model's hash: \"Opened\" stands; the notice says why the project shows as edited", async () => {
+    await g.render();
+    vi.spyOn(projectService, "openStoredProject").mockResolvedValue({ envelope: storedEnvelope(OTHER), native: null } as never);
+    failHashesOf(OTHER.project.id);
+    await act(async () => { await h.session.project.handleOpenProject(OTHER.project.id, OTHER.project.name); });
+    await waitFor(() => expect(noticeBand()).not.toBeNull());
+    expect(expectShown(status())).toHaveTextContent(/^Opened$/);
+    expect(band()).toBeNull();
+    expect(noticeMessage()?.textContent).toBe(afterDone("project-model", "invented hash failure").line);
+    expect(noticeDetails()).toHaveTextContent("invented hash failure");
+    expect(expectShown(editedMark())).toHaveTextContent("Edited");
+    // Agent 0's added sentence names the unsaved-changes prompt's own button: opening the project again asks about
+    // the edit the failed hash implies, and its button that opens without saving carries exactly that label.
+    const named = /choose "([^"]+)" when asked about unsaved edits\.$/.exec(noticeMessage()?.textContent ?? "");
+    expect(named?.[1]).toBe("Open without saving");
+    let again: Promise<unknown> = Promise.resolve();
+    act(() => { again = h.session.project.handleOpenProject(OTHER.project.id, OTHER.project.name); });
+    expect(await screen.findByTestId("unsaved-changes-discard")).toHaveTextContent(new RegExp(`^${named![1]}$`));
+    fireEvent.click(screen.getByTestId("unsaved-changes-cancel"));
+    await act(async () => { await again; });
+  }, 30_000);
+
+  // Agent 0, decisions 10: a failed open names the command the person chose: "Opening the autosave failed: …" for an
+  // autosave, "Import MBF failed: …" for an import (commit 10), in the project line's message.
+  it.each([
+    ["open_autosave", /^Opening the autosave failed: Error: invented read failure$/],
+    ["import_mbf", /^Import MBF failed: Error: invented read failure$/],
+    ["open_model", /^Open model document failed: Error: invented read failure$/]
+  ] as const)("a failed %s names the command the person chose", async (operation, said) => {
+    await g.render();
+    const source = { action: "Opening an invented document", read: async () => { throw new Error("invented read failure"); }, opened: () => "", operation, fileName: "invented.mbf" };
+    await act(async () => { await h.session.project.handleOpenModelDocument(source as never); });
+    // Behind Details the message word for word, as the Project page shows it (Agent 0, decisions 15, item 1, withdrawing
+    // commit 12's stripping); the failure's own text, contained in it, is not shown twice (13b).
+    const message = h.session.project.projectStatus.message;
+    expect(message).toMatch(said);
+    expect(h.session.project.projectStatus.statement!.said.details).toEqual([message, "Error: invented read failure"]);
+    expect(withoutContained(h.session.project.projectStatus.statement!.said.details)).toEqual([message]);
+  }, 30_000);
+
+  // R1 (Agent 0, decisions 15, item 1, withdrawing commit 12's stripping; round two's readers' shell12 probes and
+  // finding 10): behind Details the session's message word for word, as the Project page shows it; a refusal's wrapper
+  // names the command the person chose (decisions 20: "Import MBF refused (<file>):", "Opening the autosave was refused
+  // (<file>):"); nothing names a command not run, and no name is cut, shortened or cleaned.
+  it.each([
+    ["import_mbf", "Loop): ID-WEST.mbf", "Import MBF refused", "Not imported"],
+    ["import_mbf", "Loop\nwest.mbf", "Import MBF refused", "Not imported"],
+    ["import_mbf", "Loop `A` 1.mbf", "Import MBF refused", "Not imported"],
+    ["open_autosave", "Loop `A`.json", "Opening the autosave was refused", "Not opened"],
+    ["open_model", "Loop): ID-WEST.json", "Open model document refused", "Not opened"]
+  ] as const)("R1: a %s refusal of %j shows its message word for word, naming the command chosen", async (operation, file, wrapper, lead) => {
+    await g.render();
+    for (const diagnostics of [
+      [{ code: "MBF-IMPORT-REVIEW-STALE", path: "", message: "The review is stale." }],
+      [{ code: "MBF-IMPORT-REVIEW-STALE", path: "", message: "The review is stale." }, { code: "MODEL-FILE-SHAPE", path: "/nodes/0", message: "Shape `x` is invalid." }]
+    ]) {
+      const source = { action: "Reading an invented document", operation, fileName: file, opened: () => "", read: async () => ({ outcome: "refused", file_name: file, diagnostics }) };
+      await act(async () => { await h.session.project.handleOpenModelDocument(source as never); });
+      const statement = h.session.project.projectStatus.statement!;
+      expect(statement.lead).toBe(lead);
+      expect(statement.message.startsWith(`${wrapper} (${file}): MBF-IMPORT-REVIEW-STALE: The review is stale.`)).toBe(true);
+      expect(statement.said.details[0]).toBe(statement.message);
+      for (const paragraph of statement.said.details) {
+        expect(paragraph).not.toMatch(/^File: |^Stored project: /);
+        if (operation !== "open_model") expect(paragraph).not.toContain("Open model document");
+      }
+      // Rendered: the band's Details shows the message whole, the name exactly as it is.
+      expect([...bandDetails()!.querySelectorAll("p")].map((p) => p.textContent)).toContain(statement.message);
+    }
+  }, 30_000);
+
+  it("R1: a service's sentence that begins with words like a wrapper (\"Save failed:\") is shown whole behind Details", async () => {
+    await g.render();
+    const original = "Save failed: the producer could not finish.";
+    const real = hashService.computeModelHash;
+    vi.spyOn(projectService, "openStoredProject").mockResolvedValue({ envelope: storedEnvelope(OTHER), native: null } as never);
+    vi.spyOn(hashService, "computeModelHash").mockImplementation(async (model) => {
+      if (model.project.id === OTHER.project.id) throw new Error(original);
+      return real(model);
+    });
+    await act(async () => { await h.session.project.handleOpenProject(OTHER.project.id, OTHER.project.name); });
+    await waitFor(() => expect(noticeDetails()).not.toBeNull());
+    expect([...noticeDetails()!.querySelectorAll("p")].map((p) => p.textContent).some((text) => text?.includes(original))).toBe(true);
+  }, 30_000);
+
+  // Commit 10 (the second reader's blocking 6, its own sequence: review-astra/probe-after.txt; Agent 0: "A notice that says
+  // the project shows as edited ends when it no longer does").
+  it("the notice that says the project shows as edited ends once a verified save clears the Edited mark", async () => {
+    await g.render();
+    vi.spyOn(projectService, "openStoredProject").mockResolvedValue({ envelope: storedEnvelope(OTHER), native: null } as never);
+    const real = hashService.computeModelHash;
+    let failing = true;
+    vi.spyOn(hashService, "computeModelHash").mockImplementation(async (model) => {
+      if (failing && model.project.id === OTHER.project.id) throw new Error("invented transient hash fault");
+      return real(model);
+    });
+    await act(async () => { await h.session.project.handleOpenProject(OTHER.project.id, OTHER.project.name); });
+    expect(screen.getByTestId("project-edited")).toBeVisible();
+    expect(noticeMessage()).toHaveTextContent("shows the project as edited");
+    failing = false;
+    g.native(true);
+    g.menu("file.save-local");
+    await waitFor(() => expect(g.projectMessage()).toMatch(/^Saved/));
+    expect(screen.queryByTestId("project-edited")).toBeNull();
+    await waitFor(() => expect(noticeMessage()?.textContent ?? "").not.toContain("shows the project as edited"));
+    // Ended for good: an edit after it does not bring the notice back.
+    expect(h.session.project.projectStatus.notice?.source).not.toBe("after-open-edited");
+  }, 30_000);
+
+  // Round two's should-fix (Astra's original-after probe, asserted on every render): the notice's standing is derived in
+  // render from the "Edited" mark, so no render shows the mark gone with the notice standing.
+  it("no render shows the Edited mark gone while the notice that says the project shows as edited stands", async () => {
+    await g.render();
+    vi.spyOn(projectService, "openStoredProject").mockResolvedValue({ envelope: storedEnvelope(OTHER), native: null } as never);
+    const real = hashService.computeModelHash;
+    let failing = true;
+    vi.spyOn(hashService, "computeModelHash").mockImplementation(async (model) => {
+      if (failing && model.project.id === OTHER.project.id) throw new Error("invented transient hash fault");
+      return real(model);
+    });
+    const inconsistent: string[] = [];
+    const look = () => {
+      const notice = screen.queryByTestId("project-notice-band-message")?.textContent ?? "";
+      if (!screen.queryByTestId("project-edited") && notice.includes("shows the project as edited")) inconsistent.push(notice);
+    };
+    const observer = new MutationObserver(look);
+    observer.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true });
+    try {
+      await act(async () => { await h.session.project.handleOpenProject(OTHER.project.id, OTHER.project.name); });
+      expect(screen.getByTestId("project-edited")).toBeVisible();
+      expect(noticeMessage()).toHaveTextContent("shows the project as edited");
+      failing = false;
+      g.native(true);
+      g.menu("file.save-local");
+      await waitFor(() => expect(g.projectMessage()).toMatch(/^Saved/));
+      look();
+      expect(screen.queryByTestId("project-edited")).toBeNull();
+      expect(noticeMessage()?.textContent ?? "").not.toContain("shows the project as edited");
+    } finally {
+      observer.disconnect();
+    }
+    expect(inconsistent).toEqual([]);
+  }, 30_000);
+
+  it("Open Local Project, the stored project's hash: \"Opened\" stands; the notice names that hash", async () => {
+    await g.render();
+    vi.spyOn(projectService, "openStoredProject").mockResolvedValue({ envelope: storedEnvelope(OTHER), native: null } as never);
+    vi.spyOn(hashService, "computeProjectEnvelopeHash").mockRejectedValueOnce(new Error("invented envelope hash failure"));
+    await act(async () => { await h.session.project.handleOpenProject(OTHER.project.id, OTHER.project.name); });
+    await waitFor(() => expect(noticeBand()).not.toBeNull());
+    expect(expectShown(status())).toHaveTextContent(/^Opened$/);
+    expect(band()).toBeNull();
+    expect(noticeMessage()?.textContent).toBe(afterDone("project-stored", "invented envelope hash failure").line);
+  }, 30_000);
+
+  it.each([
+    ["open_model", "document", /^Opened$/],
+    ["open_autosave", "autosave", /^Opened$/],
+    ["import_mbf", "import", /^Imported$/]
+  ] as const)("a document source (%s), the model's hash: the open stays done; the notice says after what", async (operation, what, word) => {
+    await g.render();
+    const source = {
+      action: "Opening an invented document",
+      read: async () => ({ outcome: "opened", file_name: "invented.json", byte_count: 2, schema_status: "current", document: OTHER, warnings: [] }),
+      opened: () => "Opened invented.json.",
+      operation,
+      fileName: "invented.mbf"
+    };
+    failHashesOf(OTHER.project.id);
+    await act(async () => { await h.session.project.handleOpenModelDocument(source as never); });
+    await waitFor(() => expect(noticeBand()).not.toBeNull());
+    expect(expectShown(status())).toHaveTextContent(word);
+    expect(band()).toBeNull();
+    expect(noticeMessage()?.textContent).toBe(afterDone(what, "invented hash failure").line);
+  }, 30_000);
+});
+
+// The wording piece's sixth commit (Agent 0, on the read-only determination): the ingress refuses the transport's
+// fallback resend of a save or a create whose first send may already have committed, and after it the window can no
+// longer send any raw-body command. It is told as unconfirmed in Agent 0's words, and the session believes the store
+// may hold the write: the base the save carried stays retired, so the next save asks before anything is replaced.
+describe("a save or a create refused INGRESS-RAW-BODY-REQUIRED is unconfirmed, never \"Not saved\"", () => {
+  const RAW = "INGRESS-RAW-BODY-REQUIRED: send `save_local_project`'s arguments as raw UTF-8 JSON bytes.";
+  /** The ninth commit (Agent 0): in a window that can no longer save, no surface says a sentence of ours about a next
+   * save or about checking in this window: not the band, not its Details, not the Project page's line. */
+  // (A copy's check, Agent 0's words, follows "Reload the window or restart SWBPIPE.": it is not a check in this window.)
+  const OURS_UNTRUE = /next save|To see whether it does|To check, open File|look for it under/;
+  const surfaces = () => [screen.getByTestId("project-outcome-band").textContent ?? "", ...[...screen.getByTestId("project-outcome-band").querySelectorAll("details p")].map((p) => p.textContent ?? ""), h.session.project.projectStatus.message ?? ""];
+  // R4 (Agent 0, decisions 22, finding 13): one last sentence for the raw save in place, true for a first save (the
+  // write named no base) and for a stored project alike; "shows when the project was last saved" is folded into it.
+  it("finding 13: the raw save in place says the same, true, last sentence for a first save and for a stored project", async () => {
+    await g.render();
+    g.native(true);
+    const bases: Array<string | null> = [];
+    let refuse = true;
+    g.overlayHost((command, args, next) => {
+      if (command !== "save_local_project") return next();
+      bases.push((args.request as { expected_base: string | null }).expected_base);
+      if (refuse) throw { code: "INVALID_REQUEST", message: RAW };
+      return next();
+    });
+    const LAST = "Reload the window or restart SWBPIPE, then use File > Open Local Project… to see whether the project is listed and when it was last saved.";
+    g.menu("file.save-local");
+    await waitFor(() => expect(status()).toHaveTextContent(/^Save not confirmed$/));
+    expect(bases[0]).toBeNull();
+    const first = h.session.project.projectStatus.statement!.said;
+    await waitFor(() => expect(h.session.project.projectBusy).toBe(false));
+    // A verified save, so the project is stored and the session holds its base; then the same refusal.
+    refuse = false;
+    g.menu("file.save-local");
+    await waitFor(() => expect(g.projectMessage()).toMatch(/^Saved/));
+    await waitFor(() => expect(h.session.project.projectBusy).toBe(false));
+    refuse = true;
+    g.menu("file.save-local");
+    await waitFor(() => expect(status()).toHaveTextContent(/^Save not confirmed$/));
+    expect(bases.at(-1)).not.toBeNull();
+    const stored = h.session.project.projectStatus.statement!.said;
+    for (const said of [first, stored]) {
+      expect(said.line.endsWith(LAST)).toBe(true);
+      expect(said.details.join(" ")).not.toContain("shows when the project was last saved");
+    }
+    expect(first.line).toBe(stored.line);
+  }, 30_000);
+
+  it("Save Local Project: \"Save not confirmed\", Agent 0's statement, its code; the next save asks", async () => {
+    await g.render();
+    g.native(true);
+    const bases: Array<string | null> = [];
+    let writes = 0;
+    g.overlayHost((command, args, next) => {
+      if (command !== "save_local_project") return next();
+      bases.push((args.request as { expected_base: string | null }).expected_base);
+      writes += 1;
+      if (writes === 2) throw { code: "INVALID_REQUEST", message: RAW };
+      return next();
+    });
+    // A verified save first, so that the session holds a stored base.
+    g.menu("file.save-local");
+    await waitFor(() => expect(g.projectMessage()).toMatch(/^Saved/));
+    await waitFor(() => expect(h.session.project.projectBusy).toBe(false));
+    g.menu("file.save-local");
+    await waitFor(() => expect(status()).toHaveTextContent(/^Save not confirmed$/));
+    const statement = h.session.project.projectStatus.statement!;
+    expect(statement.said).toEqual(projectUnconfirmed({ message: statement.message, failure: statement.message }));
+    expect(expectShown(bandMessage()).textContent).toBe(statement.said.line);
+    expect(screen.getByTestId("project-outcome-band-code").textContent).toBe("INGRESS-RAW-BODY-REQUIRED");
+    // The message is the native refusal's own sentence, nothing composed around it (it is also the Project page's line).
+    expect(statement.message).toMatch(/^(INVALID_REQUEST: )?INGRESS-RAW-BODY-REQUIRED: send `save_local_project`'s arguments as raw UTF-8 JSON bytes\.$/);
+    for (const text of surfaces()) expect(text).not.toMatch(OURS_UNTRUE);
+    // What the session believes: the store may hold the write. The base the refused save carried stays retired, so
+    // the next save names none: the store then asks before anything is replaced.
+    await waitFor(() => expect(h.session.project.projectBusy).toBe(false));
+    g.menu("file.save-local");
+    await waitFor(() => expect(bases).toHaveLength(3));
+    expect(bases[1]).not.toBeNull();
+    expect(bases[2]).toBeNull();
+  }, 30_000);
+
+  it("New Blank: \"Creation not confirmed\", Agent 0's statement composed for a new project, its code", async () => {
+    await g.render();
+    vi.spyOn(projectService, "createLocalProject").mockRejectedValue(new Error("INVALID_REQUEST: INGRESS-RAW-BODY-REQUIRED: send `create_local_project`'s arguments as raw UTF-8 JSON bytes."));
+    await act(async () => { await h.session.project.handleCreateBlankProject(); });
+    await waitFor(() => expect(status()).toHaveTextContent(/^Creation not confirmed$/));
+    const statement = h.session.project.projectStatus.statement!;
+    const asked = (projectService.createLocalProject as unknown as { mock: { calls: [PreviewModel][] } }).mock.calls[0][0];
+    expect(statement.said.line).toBe(blankUnconfirmed(asked.project.name, { message: statement.message, failure: statement.message, sentAt: 0 }).line);
+    expect(screen.getByTestId("project-outcome-band-code").textContent).toBe("INGRESS-RAW-BODY-REQUIRED");
+    expect(statement.message).toBe("INVALID_REQUEST: INGRESS-RAW-BODY-REQUIRED: send `create_local_project`'s arguments as raw UTF-8 JSON bytes.");
+    expect(statement.said.details).toContain(asked.project.id);
+    for (const text of surfaces()) expect(text).not.toMatch(OURS_UNTRUE);
+  }, 30_000);
+
+  // R3 (Agent 0, decisions 15 and 20; round two's findings 3, 4 and 12, Astra's shell.probe sequences): each write is
+  // told as itself.
+  async function saveHandoff() {
+    g.menu("file.save-handoff");
+    const dialog = await screen.findByTestId("handoff-save-dialog");
+    const stateName = dialog.querySelector<HTMLInputElement>("[data-testid=handoff-save-state-name]");
+    if (stateName) {
+      fireEvent.change(stateName, { target: { value: "Invented basis" } });
+      fireEvent.click(screen.getByTestId("handoff-save-state-confirm"));
+    }
+    fireEvent.click(screen.getByTestId("handoff-save-intent"));
+    fireEvent.click(screen.getByTestId("handoff-save-confirm"));
+  }
+  it.each([
+    ["refused INGRESS-RAW-BODY-REQUIRED", "INVALID_REQUEST: INGRESS-RAW-BODY-REQUIRED: send `save_model_state`'s arguments as raw UTF-8 JSON bytes.", "Save not confirmed",
+      "the handoff's basis state may or may not have been saved, and its package was not written. This window can no longer save or export the model, or apply a change to it. Anything still unsaved in it will be lost when it is reloaded. Reload the window or restart SWBPIPE, then open the project.", "INGRESS-RAW-BODY-REQUIRED"],
+    ["failed otherwise", "MODEL-STATE-WRITE-FAILED: the state could not be written.", "Not saved", "the handoff's basis state was not saved, so its package was not written.", "MODEL-STATE-WRITE-FAILED"]
+  ])("Save Handoff, its basis state %s: told as the basis state's, and no package is sent", async (_how, reason, lead, line, code) => {
+    await g.render();
+    g.native(true);
+    const basis = vi.spyOn(historyService, "saveModelState").mockRejectedValue(new Error(reason));
+    const pack = vi.spyOn(handoffPackageSave, "saveHandoffPackage");
+    await saveHandoff();
+    await waitFor(() => expect(h.session.project.projectStatus.statement?.lead).toBe(lead));
+    expect(basis).toHaveBeenCalledTimes(1);
+    expect(pack).not.toHaveBeenCalled();
+    const statement = h.session.project.projectStatus.statement!;
+    expect(statement.said.line).toBe(line);
+    expect(statement.said.code).toBe(code);
+    expect(bandMessage()?.textContent ?? "").not.toContain("handoff package was written");
+    expect(statement.said.details.join(" ")).toContain(reason);
+    if (lead === "Save not confirmed") expect(statement.said.details).toContain("After you open the project with File > Open Local Project…, its saved states are listed under Model History on the Project page.");
+  }, 30_000);
+
+  it("Save Handoff, its package's reply lost after the basis state was saved: the basis state's confirmation stays in the statement", async () => {
+    await g.render();
+    g.native(true);
+    vi.spyOn(historyService, "saveModelState").mockImplementation((async () => ({ outcome: "saved", state: { state_id: "state:invented", state_name: "Invented basis", project_id: h.session.model.model!.project.id } })) as never);
+    vi.spyOn(handoffPackageSave, "saveHandoffPackage").mockRejectedValue(new Error("INVALID_REQUEST: INGRESS-RAW-BODY-REQUIRED: send `save_handoff_package`'s arguments as raw UTF-8 JSON bytes."));
+    await saveHandoff();
+    await waitFor(() => expect(h.session.project.projectStatus.statement?.lead).toBe("Save not confirmed"));
+    const statement = h.session.project.projectStatus.statement!;
+    expect(statement.said.line.startsWith("SWBPIPE could not confirm whether the handoff package was written.")).toBe(true);
+    expect(statement.said.details.some((paragraph) => /as the handoff basis; it stays saved\.$/.test(paragraph))).toBe(true);
+  }, 30_000);
+
+  // Round three's S2 (Agent 0, decisions 24; Astra's project-receipt probe): a recovery file written whose receipt cannot be
+  // read is unconfirmed on the band, never "Not saved".
+  it("S2: the stored project's recovery export whose receipt is unreadable is \"Save not confirmed\"", async () => {
+    await g.render();
+    g.native(true);
+    const id = OTHER.project.id;
+    vi.spyOn(projectService, "openStoredProject").mockRejectedValue(new projectService.StoredProjectUnitsRefusal("Missing project.units", id));
+    let writes = 0;
+    g.overlayHost((command, _args, next) => {
+      if (command !== "save_stored_model_document_file") return next();
+      writes += 1;
+      return { outcome: "saved", file_name: "Loop - project.json" };
+    });
+    act(() => { void h.session.project.handleOpenProject(id, OTHER.project.name); });
+    fireEvent.click(await screen.findByTestId("model-document-save-intent"));
+    fireEvent.click(screen.getByTestId("model-document-save-confirm"));
+    await waitFor(() => expect(h.session.project.projectStatus.statement?.said.code).toBe("MODEL-DOC-SAVE-RECEIPT-INVALID"));
+    expect(writes).toBe(1);
+    expect(bandLead()).toHaveTextContent(/^Save not confirmed$/);
+    // Commit 17 (decision 25, C): the export's own wrapper says "not confirmed", never "refused", on the Project page.
+    expect(h.session.project.projectStatus.message).toMatch(/^Save of the stored project `[^`]+` not confirmed: MODEL-DOC-SAVE-RECEIPT-INVALID/);
+  }, 30_000);
+
+  // Round three's S4, commit 17 (Agent 0, decision 25, B; the readers' causes: changed, removed, not looked up): the
+  // native code is the same for each, so one sentence true of every cause; the native sentence behind Details.
+  it.each(["the file changed", "the file removed", "the file could not be looked up"])("S4, %s: an import whose chosen file is not confirmed as reviewed says so, and to choose a file", async () => {
+    await g.render();
+    const native = "The chosen file or its identity file changed since it was chosen. Choose it again.";
+    const source = { action: "Importing a model batch file", operation: "import_mbf", fileName: "units_si.mbf", opened: () => "",
+      read: async () => ({ outcome: "refused", file_name: "units_si.mbf", diagnostics: [{ code: "MBF-IMPORT-SOURCE-CHANGED", path: "", message: native }] }) };
+    await act(async () => { await h.session.project.handleOpenModelDocument(source as never); });
+    const statement = h.session.project.projectStatus.statement!;
+    expect(statement.lead).toBe("Not imported");
+    expect(statement.said.line).toBe("SWBPIPE could not confirm that the chosen file and its identity file are as they were when reviewed. Use File > Import MBF… to choose a file.");
+    expect(statement.said.code).toBe("MBF-IMPORT-SOURCE-CHANGED");
+    expect(statement.said.details.join(" ")).toContain(native);
+  }, 30_000);
+
+  it("the stored project's recovery export refused INGRESS-RAW-BODY-REQUIRED keeps the project's id behind Details", async () => {
+    await g.render();
+    g.native(true);
+    const id = OTHER.project.id;
+    vi.spyOn(projectService, "openStoredProject").mockRejectedValue(new projectService.StoredProjectUnitsRefusal("Missing project.units", id));
+    vi.spyOn(storedDocumentExport, "saveStoredModelDocumentFile").mockRejectedValue(new Error("INVALID_REQUEST: INGRESS-RAW-BODY-REQUIRED: send save_stored_model_document_file arguments as raw UTF-8 JSON bytes."));
+    act(() => { void h.session.project.handleOpenProject(id, OTHER.project.name); });
+    fireEvent.click(await screen.findByTestId("model-document-save-intent"));
+    fireEvent.click(screen.getByTestId("model-document-save-confirm"));
+    await waitFor(() => expect(bandLead()).toHaveTextContent("Save not confirmed"));
+    expect(h.session.project.projectStatus.statement!.said.details.join(" ")).toContain(id);
+    expect([...bandDetails()!.querySelectorAll("p")].map((p) => p.textContent).join(" ")).toContain(id);
+  }, 30_000);
+
+  // R2 (round two, Gemini's nit 2): New Blank takes a suffixed id only on the store's own PROJECT-ID-EXISTS refusal, read
+  // where the refusal puts its code; a failure that merely names it is the failure, and nothing is sent again.
+  it("New Blank: a failure whose text contains PROJECT-ID-EXISTS elsewhere is not read as that refusal", async () => {
+    await g.render();
+    const create = vi.spyOn(projectService, "createLocalProject").mockRejectedValue(new Error("STORE-SQL-ERROR: the row for project:PROJECT-ID-EXISTS could not be written"));
+    await act(async () => { await h.session.project.handleCreateBlankProject(); });
+    await waitFor(() => expect(h.session.project.projectBusy).toBe(false));
+    expect(create).toHaveBeenCalledTimes(1);
+    expect(h.session.project.projectStatus.statement!.said.code).toBe("STORE-SQL-ERROR");
+    create.mockReset();
+    create.mockRejectedValueOnce(new Error("PROJECT-ID-EXISTS: project `p` is already stored.")).mockRejectedValueOnce(new Error("STORE-SQL-ERROR: stop"));
+    await act(async () => { await h.session.project.handleCreateBlankProject(); });
+    await waitFor(() => expect(h.session.project.projectBusy).toBe(false));
+    expect(create).toHaveBeenCalledTimes(2);
+  }, 30_000);
+
+  // R2 / commit 10's rule (round two, Gemini's should-fix 2, its tampered summary.project_id probe): a copy whose reply
+  // names another project is unconfirmed with the integrity check's own sentence and code, never with no code.
+  it("Save as a new project whose reply names another project: the integrity sentence behind Details, and its code", async () => {
+    await g.render();
+    g.native(true);
+    const stored = { project_id: FIXTURE_ID, project_name: "Stored invented", storage_mode: "local_sqlite", created_at_unix: 1760000000, updated_at_unix: 1760086400, revision: "rev:stored", saved_state_count: 0 };
+    g.overlayHost(async (command, args, next) => {
+      if (command === "find_local_project") return args.projectId === FIXTURE_ID ? stored : null;
+      const model = command === "save_local_project" ? (args.request as { model: PreviewModel }).model : null;
+      if (model?.project.id === FIXTURE_ID) {
+        throw `PROJECT-ID-EXISTS: project \`${FIXTURE_ID}\` is already stored; replacing it needs the user's confirmation.`;
+      }
+      if (model) {
+        const reply = await next() as { summary: { project_id: string } };
+        return { ...reply, summary: { ...reply.summary, project_id: "project:tampered" } };
+      }
+      return next();
+    });
+    g.menu("file.save-local");
+    fireEvent.click(await screen.findByTestId("replace-project-save-as-new"));
+    await waitFor(() => expect(status()).toHaveTextContent(/^Save not confirmed$/));
+    const statement = h.session.project.projectStatus.statement!;
+    expect(statement.said.code).toBe("PROJECT-PERSISTENCE-RESPONSE-INTEGRITY");
+    expect(statement.said.details).toContain("PROJECT-PERSISTENCE-RESPONSE-INTEGRITY: the returned project identity does not match the requested project");
+  }, 30_000);
+
+  it("Save as New: \"Save not confirmed\", the native sentence alone as its message, the copy's id behind Details", async () => {
+    await g.render();
+    g.native(true);
+    // The store holds this project under another revision (as `collideOnSave`): the save asks to replace, and Save as
+    // New writes a copy (a save of the renamed model), refused INGRESS-RAW-BODY-REQUIRED.
+    const NATIVE = "INGRESS-RAW-BODY-REQUIRED: send `save_local_project`'s arguments as raw UTF-8 JSON bytes.";
+    const stored = { project_id: FIXTURE_ID, project_name: "Stored invented", storage_mode: "local_sqlite", created_at_unix: 1760000000, updated_at_unix: 1760086400, revision: "rev:stored", saved_state_count: 0 };
+    let asked: PreviewModel | null = null;
+    g.overlayHost((command, args, next) => {
+      if (command === "find_local_project") return args.projectId === FIXTURE_ID ? stored : null;
+      const model = command === "save_local_project" ? (args.request as { model: PreviewModel }).model : null;
+      if (model?.project.id === FIXTURE_ID) {
+        throw `PROJECT-ID-EXISTS: project \`${FIXTURE_ID}\` is already stored; replacing it needs the user's confirmation.`;
+      }
+      if (model) {
+        asked = model;
+        throw { code: "INVALID_REQUEST", message: NATIVE };
+      }
+      return next();
+    });
+    g.menu("file.save-local");
+    const before = Date.now();
+    fireEvent.click(await screen.findByTestId("replace-project-save-as-new"));
+    await waitFor(() => expect(status()).toHaveTextContent(/^Save not confirmed$/));
+    const after = Date.now();
+    const statement = h.session.project.projectStatus.statement!;
+    const copy = asked as unknown as PreviewModel;
+    expect(statement.said.line).toBe(copyUnconfirmed(copy.project.name, { message: statement.message, failure: statement.message, sentAt: 0 }).line);
+    expect(statement.message).toMatch(/^(INVALID_REQUEST: )?INGRESS-RAW-BODY-REQUIRED: send `save_local_project`'s arguments as raw UTF-8 JSON bytes\.$/);
+    expect(statement.said.details).toContain(copy.project.id);
+    for (const text of surfaces()) expect(text).not.toMatch(OURS_UNTRUE);
+    // Agent 0, decisions 10: the copy's check, behind Details, names the attempt's send time as the listing writes it.
+    expect([checkSentence(copy.project.name, before), checkSentence(copy.project.name, after)]).toContain(statement.said.details[0]);
   }, 30_000);
 });

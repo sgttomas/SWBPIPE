@@ -43,6 +43,7 @@
 import { describe, expect, it } from "vitest";
 import { INITIAL_PROJECT_STATUS, backupTold, begun, noticeClosed, noticeParts, noticeSaid, publishedBy, settledLate, standingNotice, statementClosed, statementHeld, type ProjectStatus } from "./projectStatus";
 import { cancelled, done, notDone, progress, unconfirmed, type NoticeSource, type ProjectOperation, type ProjectOutcome } from "./projectOutcome";
+import { asSaid } from "./outcomeWords";
 
 export const SEED = 0x685;
 export const SEQUENCES = 3000;
@@ -104,10 +105,10 @@ function outcomeOf(kind: Kind, message: string): ProjectOutcome {
   switch (kind) {
     case "progress": return progress(message);
     case "done": return done(message);
-    case "done-notice": return done(message, true);
-    case "not-done": return notDone(message);
+    case "done-notice": return done(message, asSaid(message));
+    case "not-done": return notDone(message, asSaid(message));
     case "cancelled": return cancelled(message);
-    case "unconfirmed": return unconfirmed(message);
+    case "unconfirmed": return unconfirmed(message, asSaid(message));
   }
 }
 
@@ -165,7 +166,7 @@ export function check(events: readonly Event[], module: {
     seq += 1;
     const line = `backup of write ${write} not written (#${seq})`;
     const lineStood = !expected.displaced.has(write);
-    status = module.backupTold(status, line, write, seq, session, lineStood);
+    status = module.backupTold(status, line, asSaid(line), write, seq, session, lineStood);
     // Rule 5: told, by its own write: by the toolbar's line where that line stood and that write's save stands, else
     // as a notice (Agent 0, round three: "whenever its line did not stand"), which joins any unclosed notice of a write.
     const stands = lineStood && expected.status?.kind === "done" && expected.status.write === write;
@@ -196,7 +197,7 @@ export function check(events: readonly Event[], module: {
         if (expected.prompt === null) break;
         seq += 1;
         const message = `quit refused by command ${latest()} (#${seq})`;
-        status = module.publishedBy(status, requestOf(latest()), "quit_dialog_open", notDone(message), null, seq, null, session);
+        status = module.publishedBy(status, requestOf(latest()), "quit_dialog_open", notDone(message, asSaid(message)), null, seq, null, session);
         if (module.statementHeld) status = module.statementHeld(status);
         expected.status = { operation: "quit_dialog_open", kind: "not-done", message, write: null };
         expected.statement = { message, by: latest(), held: true };
@@ -250,7 +251,7 @@ export function check(events: readonly Event[], module: {
       case "notice": {
         seq += 1;
         const message = `notice ${event.source} (#${seq})`;
-        status = module.noticeSaid(status, message, null, event.source, seq, session);
+        status = module.noticeSaid(status, message, asSaid(message), null, event.source, seq, session);
         say({ message, source: event.source, session });
         break;
       }

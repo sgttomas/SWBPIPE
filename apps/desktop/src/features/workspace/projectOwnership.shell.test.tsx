@@ -27,6 +27,7 @@ import type { MbfReviewPayload } from "../caepipe-mbf/mbfExport";
 import { FIXTURE_ID, OTHER, guardHarness } from "../../test-support/guardHarness";
 import { verifiedSaveReply } from "../../test-support/workLossHost";
 import { modelledVisibility } from "../../test-support/modelledVisibility";
+import { BACKUP_LINE, STILL_OPEN_WAITING, backupNotice, handoffAfterKept, keptStored, ownRefusal, plain, saveFailed, type Said } from "./outcomeWords";
 
 const g = guardHarness(invokeMock);
 const { h } = g;
@@ -51,6 +52,22 @@ const progressStatus = () => screen.queryByTestId("toolbar-opening-status");
 const bandLead = () => screen.queryByTestId("project-outcome-band-lead");
 const bandMessage = () => screen.queryByTestId("project-outcome-band-message");
 const noticeMessage = () => screen.queryByTestId("project-notice-band-message");
+const bandDetails = () => screen.queryByTestId("project-outcome-band-details");
+const noticeDetails = () => screen.queryByTestId("project-notice-band-details");
+/** A notice's first line as the band shows it: the words module's line, then its code (Agent 0's form). */
+const noticeText = (said: Said) => (said.code ? `${said.line} ${said.code}` : said.line);
+/** N12 (Agent 0): a backup refused for the folder, told as a notice; its diagnostics behind Details. */
+const backupRefused = (name: string) => noticeText(backupNotice("not-written", name, "BACKUP-FOLDER-UNAVAILABLE", []));
+const backupRefusedAnyName = () => new RegExp(`^${backupRefused("\u0000").replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace("\u0000", '[^"]+')}$`);
+/** The statement: the words module's first line, the command's own sentence (`own`) word for word behind Details. */
+function expectStatement(own: string | RegExp, words?: Said) {
+  const statement = h.session.project.projectStatus.statement!;
+  expect(statement).not.toBeNull();
+  if (typeof own === "string") expect(statement.message).toBe(own); else expect(statement.message).toMatch(own);
+  expect(expectShown(bandMessage()).textContent).toBe(statement.said.line);
+  expect(bandDetails()).toHaveTextContent(statement.message); // word for word (decisions 15, item 1)
+  expect(statement.said).toEqual(words ?? ownRefusal(statement.message));
+}
 
 const STORED = { project_id: FIXTURE_ID, project_name: "Stored invented", storage_mode: "local_sqlite", created_at_unix: 1760000000, updated_at_unix: 1760086400, revision: "rev:stored", saved_state_count: 0 };
 const REFUSAL = "STORED-RUN-NOT-REPLACED: Not saved. Project `project:invented` holds a stored run of this same model, and this save carries no result.";
@@ -68,7 +85,7 @@ const ROWS: ReadonlyArray<{ row: string; owner: string; goes: string; run: () =>
       await waitFor(() => expect(progressStatus()).not.toBeNull());
       g.closeRequest("quit");
       fireEvent.click(await screen.findByTestId("quit-while-busy-wait"));
-      await waitFor(() => expect(status()).toHaveTextContent(/^Still open: you chose to keep waiting$/));
+      await waitFor(() => expect(status()).toHaveTextContent(STILL_OPEN_WAITING));
       await act(async () => { h.host.pendingOpen!.resolve(g.storedEnvelope(structuredClone(OTHER))); });
       await waitFor(() => expect(h.session.model.model?.project.id).toBe(OTHER.project.id));
       await waitFor(() => expect(expectShown(status())).toHaveTextContent(/^Opened$/));
@@ -90,7 +107,7 @@ const ROWS: ReadonlyArray<{ row: string; owner: string; goes: string; run: () =>
       // The Cancel is the status's last command; the refusal published while the prompt was open is shown now.
       expect(expectShown(status())).toHaveTextContent(/^Not saved: cancelled$/);
       expect(expectShown(bandLead())).toHaveTextContent("Not quit");
-      expect(expectShown(bandMessage())).toHaveTextContent(/^Not quit: a dialog is open/);
+      expectStatement(/^Not quit: a dialog is open/);
     }
   },
   {
@@ -112,10 +129,10 @@ const ROWS: ReadonlyArray<{ row: string; owner: string; goes: string; run: () =>
       await waitFor(() => expect(screen.queryByTestId("model-document-save-dialog")).toBeNull());
       await waitFor(() => expect(progressStatus()).not.toBeNull());
       expect(expectShown(bandLead())).toHaveTextContent("Not quit");
-      expect(expectShown(bandMessage())).toHaveTextContent(/^Not quit: a dialog is open/);
+      expectStatement(/^Not quit: a dialog is open/);
       await act(async () => { held.resolve({ outcome: "cancelled" }); });
       await waitFor(() => expect(expectShown(status())).toHaveTextContent(/^Not saved: cancelled$/));
-      expect(expectShown(bandMessage())).toHaveTextContent(/^Not quit: a dialog is open/);
+      expectStatement(/^Not quit: a dialog is open/);
     }
   },
   {
@@ -141,7 +158,7 @@ const ROWS: ReadonlyArray<{ row: string; owner: string; goes: string; run: () =>
       await waitFor(() => expect(screen.queryByTestId("backup-status")).not.toBeNull());
       expect(expectShown(screen.getByTestId("backup-status"))).toHaveTextContent(/^Saved\. /);
       expect(expectShown(bandLead())).toHaveTextContent("Not quit");
-      expect(expectShown(bandMessage())).toHaveTextContent(/^Not quit: a dialog is open/);
+      expectStatement(/^Not quit: a dialog is open/);
     }
   },
   {
@@ -157,7 +174,7 @@ const ROWS: ReadonlyArray<{ row: string; owner: string; goes: string; run: () =>
       await waitFor(() => expect(g.projectMessage()).toMatch(/^Not quit: a dialog is open/));
       fireEvent.click(screen.getByTestId("replace-project-cancel"));
       await waitFor(() => expect(expectShown(status())).toHaveTextContent(/^Not saved: cancelled$/));
-      expect(expectShown(bandMessage())).toHaveTextContent(/^Not quit: a dialog is open/);
+      expectStatement(/^Not quit: a dialog is open/);
     }
   },
   {
@@ -211,9 +228,10 @@ const ROWS: ReadonlyArray<{ row: string; owner: string; goes: string; run: () =>
       // The earlier save's backup is refused now.
       await act(async () => { backup.resolve({ outcome: "refused", diagnostics: [{ code: "BACKUP-FOLDER-UNAVAILABLE", message: "Invented: the folder is not there." }] }); });
       await waitFor(() => expect(noticeMessage()).not.toBeNull());
-      expect(expectShown(noticeMessage())).toHaveTextContent(/^The backup of "[^"]+" was not written: BACKUP-FOLDER-UNAVAILABLE: Invented: the folder is not there\. The project itself was saved\.$/);
+      expect(expectShown(noticeMessage()).textContent).toMatch(backupRefusedAnyName());
+      expect(noticeDetails()).toHaveTextContent("Invented: the folder is not there");
       expect(expectShown(bandLead())).toHaveTextContent("Not saved");
-      expect(expectShown(bandMessage())).toHaveTextContent(`Save failed: ${REFUSAL}`);
+      expectStatement(`Save failed: ${REFUSAL}`, saveFailed(REFUSAL, `Save failed: ${REFUSAL}`));
       expect(expectShown(status())).toHaveTextContent(/^Not saved$/);
     }
   },
@@ -242,7 +260,8 @@ const ROWS: ReadonlyArray<{ row: string; owner: string; goes: string; run: () =>
       await waitFor(() => expect(status()).toHaveTextContent(/^Save not confirmed$/));
       await act(async () => { backup.resolve({ outcome: "refused", diagnostics: [{ code: "BACKUP-FOLDER-UNAVAILABLE", message: "Invented: the folder is not there." }] }); });
       await waitFor(() => expect(noticeMessage()).not.toBeNull());
-      expect(expectShown(noticeMessage())).toHaveTextContent(/^The backup of "[^"]+" was not written: BACKUP-FOLDER-UNAVAILABLE: Invented: the folder is not there\. The project itself was saved\.$/);
+      expect(expectShown(noticeMessage()).textContent).toMatch(backupRefusedAnyName());
+      expect(noticeDetails()).toHaveTextContent("Invented: the folder is not there");
       expect(expectShown(bandLead())).toHaveTextContent("Save not confirmed");
     }
   },
@@ -267,7 +286,7 @@ const ROWS: ReadonlyArray<{ row: string; owner: string; goes: string; run: () =>
       await g.settle();
       expect(noticeMessage()).toBeNull();
       expect(screen.queryByTestId("backup-status")).toBeNull();
-      expect(expectShown(bandMessage())).toHaveTextContent(`Save failed: ${REFUSAL}`);
+      expectStatement(`Save failed: ${REFUSAL}`, saveFailed(REFUSAL, `Save failed: ${REFUSAL}`));
     }
   }
 ];
@@ -324,7 +343,11 @@ describe("Save Handoff whose save-first ended cancelled: one statement, the save
     await waitFor(() => expect(h.session.project.projectOperation).toBe("save_handoff_needs_project"));
     expect(expectShown(status())).toHaveTextContent(/^Not saved$/);
     expect(expectShown(bandLead())).toHaveTextContent("Not saved");
-    expect(expectShown(bandMessage()).textContent).toMatch(/^Not saved: the stored project "Stored invented" \(project:[^)]+\), last saved .+ was kept\. Save handoff refused: no basis state and no package were saved\.$/);
+    // B37c (Agent 0): the save-first's Replace cancelled; the command's own sentence behind Details.
+    const statement = h.session.project.projectStatus.statement!;
+    expect(statement.message).toMatch(/^Not saved: the stored project "Stored invented" \(project:[^)]+\), last saved .+ was kept\. Save handoff refused: no basis state and no package were saved\.$/);
+    expect(expectShown(bandMessage()).textContent).toBe(handoffAfterKept(keptStored("Stored invented", ""), "").line);
+    expect(bandDetails()).toHaveTextContent(statement.message); // word for word (decisions 15, item 1)
   }, 30_000);
 });
 
@@ -372,9 +395,11 @@ describe("a backup refusal whose line a settings change displaced (DEL-02-05 REQ
       // The save still stands beside the name; its backup's line could not take the toolbar, so it is told as a notice.
       expect(expectShown(status())).toHaveTextContent(/^Saved$/);
       expect(screen.queryByTestId("backup-status")).toBeNull();
-      expect(expectShown(noticeMessage())).toHaveTextContent(/^The backup of "[^"]+" was not written: BACKUP-FOLDER-UNAVAILABLE: Invented: the folder is not there\. The project itself was saved\.$/);
+      expect(expectShown(noticeMessage()).textContent).toMatch(backupRefusedAnyName());
+      expect(noticeDetails()).toHaveTextContent("Invented: the folder is not there");
     } else {
-      expect(expectShown(screen.getByTestId("backup-status"))).toHaveTextContent("Saved. Backup not written: BACKUP-FOLDER-UNAVAILABLE");
+      expect(expectShown(screen.getByTestId("backup-status"))).toHaveTextContent(BACKUP_LINE["not-written"]);
+      expect(screen.getByTestId("backup-status").getAttribute("title")).toContain("Saved. Backup not written: BACKUP-FOLDER-UNAVAILABLE");
       expect(noticeMessage()).toBeNull();
     }
   }, 30_000);
@@ -415,7 +440,7 @@ describe("a save's late outcome, published by its ownership (SEQ-1a, 1b, 1c)", (
     await waitFor(() => expect(progressStatus()).not.toBeNull());
     g.closeRequest("quit");
     fireEvent.click(await screen.findByTestId("quit-while-busy-wait"));
-    await waitFor(() => expect(status()).toHaveTextContent(/^Still open: you chose to keep waiting$/));
+    await waitFor(() => expect(status()).toHaveTextContent(STILL_OPEN_WAITING));
     act(() => { h.session.selection.handleSelectEntity({ type: "node", id: "node:A" }); });
     await act(async () => { saveGate.resolve(undefined); });
     await waitFor(() => expect(h.session.project.projectBusy).toBe(false));
@@ -449,7 +474,7 @@ describe("a save's late outcome, published by its ownership (SEQ-1a, 1b, 1c)", (
     fireEvent.click(screen.getByTestId("mbf-export-cancel"));
     await waitFor(() => expect(screen.queryByTestId("mbf-export-dialog")).toBeNull());
     g.menu("file.save-local");
-    await waitFor(() => expect(progressStatus()).toHaveTextContent(/^Saving /));
+    await waitFor(() => expect(progressStatus()).toHaveAttribute("title", expect.stringMatching(/^Saving /)));
     await act(async () => { mbfSaveGate.resolve({ outcome: "saved", mbf: { file_name: "swbpipe-model.mbf", byte_count: 900, sha256: "a".repeat(64), replaced_existing: false, durability: "durable" }, identity_file: { file_name: "swbpipe-model.swbpipe-ids.json", byte_count: 2000, sha256: "b".repeat(64), replaced_existing: false, durability: "durable" }, durability: "durable", path_containment: "best_effort_non_adversarial", limitation: "invented limitation", warnings: [] }); });
     await waitFor(() => expect(noticeMessage()).not.toBeNull());
     act(() => { h.session.selection.handleSelectEntity({ type: "node", id: "node:A" }); });
@@ -486,7 +511,7 @@ describe("a save's late outcome, published by its ownership (SEQ-1a, 1b, 1c)", (
     await g.settle();
     savedShown();
     expect(expectShown(bandLead())).toHaveTextContent("Not quit");
-    expect(expectShown(bandMessage())).toHaveTextContent(/^Not quit: a dialog is open/);
+    expectStatement(/^Not quit: a dialog is open/);
   }, 30_000);
 });
 
@@ -528,13 +553,13 @@ describe("a quit refused after Open State, with no command begun in the new sess
     await act(async () => { chooser.resolve({ outcome: "cancelled" }); });
     await g.settle();
     expect(expectShown(status())).toHaveTextContent(/^Not quit$/);
-    expect(expectShown(bandMessage())).toHaveTextContent(/^Not quit: a dialog is open\. Finish or cancel it first; nothing was closed\.$/);
+    expectStatement(/^Not quit: a dialog is open\. Finish or cancel it first; nothing was closed\.$/);
 
     act(() => { void h.session.project.history.editLabels("state:001", { state_name: "Renamed", tags: [], notes: [], assumptions: [] }); });
     await waitFor(() => expect(h.session.project.projectBusy).toBe(true));
     g.closeRequest("quit");
     fireEvent.click(await screen.findByTestId("quit-while-busy-wait"));
-    await waitFor(() => expect(expectShown(status())).toHaveTextContent(/^Still open: you chose to keep waiting$/));
+    await waitFor(() => expect(expectShown(status())).toHaveTextContent(STILL_OPEN_WAITING));
     await act(async () => { labels.resolve({ ...stateSummary, state_name: "Renamed" }); });
     await waitFor(() => expect(h.session.project.projectBusy).toBe(false));
   }, 30_000);
@@ -573,7 +598,8 @@ describe("a late write's notice across a replacing command's prompt (SEQ-4a, 4b)
     await waitFor(() => expect(status()).toHaveTextContent(/^Created$/));
     await g.settle();
     expect(h.session.model.model!.project.name).not.toBe(savedName);
-    expect(expectShown(noticeMessage()).textContent).toBe(`The backup of "${savedName}" was not written: BACKUP-FOLDER-UNAVAILABLE: Invented: disk full. The project itself was saved.`);
+    expect(expectShown(noticeMessage()).textContent).toBe(backupRefused(savedName));
+    expect(noticeDetails()).toHaveTextContent("Invented: disk full");
   }, 30_000);
 
   it("SEQ-4b: a closed export with no confirmed result, settled while the units dialog is open, is shown after Create, naming its project", async () => {
@@ -646,7 +672,8 @@ describe("a backup refused across a clean Open Local Project (repair 4)", () => 
     if (timing === "after adoption") await refuse();
     expect(document.querySelector('[aria-modal="true"]')).toBeNull();
     expect(screen.queryByTestId("backup-status")).toBeNull();
-    expect(expectShown(noticeMessage()).textContent).toBe(`The backup of "${savedName}" was not written: BACKUP-FOLDER-UNAVAILABLE: Invented refusal. The project itself was saved.`);
+    expect(expectShown(noticeMessage()).textContent).toBe(backupRefused(savedName));
+    expect(noticeDetails()).toHaveTextContent("Invented refusal");
     expect(expectShown(status())).toHaveTextContent(/^Opened$/);
   }, 30_000);
 });
@@ -701,7 +728,8 @@ describe("two backup refusals told together after one clean open (repair 5)", ()
     };
     return { projectA, projectB, refuse, finishOpen };
   }
-  const sentence = (name: string, marker: string) => `The backup of "${name}" was not written: BACKUP-FOLDER-UNAVAILABLE: ${marker}. The project itself was saved.`;
+  /** Each refusal is told by its project (its marker, the diagnostic, is behind Details). */
+  const sentence = (name: string, _marker: string) => backupRefused(name);
 
   it.each(["A first", "B first"])("both refusals are shown, in the order they arrived, and one Close closes both (%s)", async (order) => {
     const { projectA, projectB, refuse, finishOpen } = await twoPendingBackupsAcrossAnOpen();

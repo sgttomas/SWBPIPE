@@ -7,7 +7,7 @@ import { DisabledReason } from "./DisabledReason";
 const STAGE_ICONS: Record<ShellStage, typeof Box> = { model: Box, loads: Layers, results: LineChart, review: ClipboardCheck };
 
 /** The caption's colour family (tokens rail.caption*): an ended run, a stale one, or a reopened one. A stored run
- * withheld at its open ("Not opened") is a run held back that needs the person's act, as a stale one does. */
+ * withheld at its open ("Run not opened") is a run held back that needs the person's act, as a stale one does. */
 function captionKind(caption: string): "failed" | "stale" | "historical" {
   if (caption === "Failed" || caption === "Refused") return "failed";
   if (caption === "Historical") return "historical";

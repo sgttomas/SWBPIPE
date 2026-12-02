@@ -5,6 +5,8 @@ const invokeMock = vi.hoisted(() => vi.fn());
 vi.mock("@tauri-apps/api/core", async () => ({ invoke: (await import("../../test/nativeIngress")).ingressDecodingInvoke(invokeMock) }));
 
 import * as hashService from "../../services/hashService";
+import * as modelStateService from "../../services/modelStateService";
+import * as storedDocumentExport from "../model-file/storedDocumentExport";
 import type { EditorOperationIntent } from "../../types";
 import { FIXTURE_ID, OTHER, fixture, guardHarness } from "../../test-support/guardHarness";
 import { verifiedSaveReply } from "../../test-support/workLossHost";
@@ -231,5 +233,79 @@ describe("words, part 6 (D, round four): the refusal reads its own held submissi
     await waitFor(() => expect(pending.requested()).toBe(true));
     await act(async () => { await pending.release(); expect(await queued).toBe(true); });
     await waitFor(() => expect(g.projectMessage()).toBe("Not opened: a change was submitted while the question was open. It was added to the review queue, and nothing was closed or replaced."));
+  }, 30_000);
+});
+
+// R3 (Agent 0, decisions 15 and 21; round two's findings 1 and 4, Astra's history.probe sequences): History tells a
+// command's whole outcome in the band's form, never its message alone.
+describe("R3: History's Open State and its recovery export are told as the Project page tells them", () => {
+  const RAW = "INGRESS-RAW-BODY-REQUIRED: send save_local_project arguments as raw UTF-8 JSON bytes.";
+  it("Open State, Save first refused INGRESS-RAW-BODY-REQUIRED: History says the save was not confirmed, never that the next save asks", async () => {
+    await g.render();
+    g.native(true);
+    await prepareState();
+    g.queueChange(72);
+    g.overlayHost((command, _args, next) => {
+      if (command === "save_local_project") throw { code: "INVALID_REQUEST", message: RAW };
+      return next();
+    });
+    act(() => { void h.session.project.history.openState(STATE.state_id); });
+    fireEvent.click(await screen.findByTestId("unsaved-changes-save"));
+    await waitFor(() => expect(h.session.project.history.historyOperation).toBe("open_state_cancelled"));
+    const line = h.session.project.history.historyMessage;
+    expect(line).not.toContain("the next save asks");
+    expect(line.startsWith("Save not confirmed: the project may or may not have been written. The saved state was not opened.")).toBe(true);
+    expect(line.endsWith(" INGRESS-RAW-BODY-REQUIRED")).toBe(true);
+    expect(h.session.project.history.historyMessageDetails).toContain(RAW);
+  }, 30_000);
+
+  it("a saved state's recovery export refused INGRESS-RAW-BODY-REQUIRED: History says the save was not confirmed, and keeps the state's label", async () => {
+    await g.render();
+    g.native(true);
+    await prepareState();
+    const model = structuredClone(h.session.model.model!);
+    delete (model.project as { units?: unknown }).units;
+    vi.spyOn(modelStateService, "readModelState").mockResolvedValue({ model, state: STATE } as never);
+    const cause = "INVALID_REQUEST: INGRESS-RAW-BODY-REQUIRED: send save_stored_model_document_file arguments as raw UTF-8 JSON bytes.";
+    vi.spyOn(storedDocumentExport, "saveStoredModelDocumentFile").mockRejectedValue(new Error(cause));
+    await act(async () => { await h.session.project.history.openState(STATE.state_id); });
+    expect(h.session.project.history.refusedStateExport?.stateId).toBe(STATE.state_id);
+    act(() => { expect(h.session.project.history.exportRefusedState()).toBe(true); });
+    fireEvent.click(await screen.findByTestId("model-document-save-intent"));
+    fireEvent.click(screen.getByTestId("model-document-save-confirm"));
+    await waitFor(() => expect(h.session.project.history.historyOperation).toBe("export_stored_document_unconfirmed"));
+    const line = h.session.project.history.historyMessage;
+    expect(line.startsWith("Save not confirmed: SWBPIPE could not confirm whether the stored model's file was written.")).toBe(true);
+    expect(line.endsWith(" INGRESS-RAW-BODY-REQUIRED")).toBe(true);
+    const details = h.session.project.history.historyMessageDetails ?? "";
+    expect(details).toContain(cause);
+    expect(details).toContain(`the saved state "${STATE.state_name}"`);
+  }, 30_000);
+
+  // Round three's S2 (Agent 0, decisions 24; Astra's state-receipt probe): a recovery file written whose receipt cannot be
+  // read is unconfirmed in History, never "Not saved".
+  it("S2: a saved state's recovery export whose receipt is unreadable: History says the save was not confirmed", async () => {
+    await g.render();
+    g.native(true);
+    await prepareState();
+    const model = structuredClone(h.session.model.model!);
+    delete (model.project as { units?: unknown }).units;
+    vi.spyOn(modelStateService, "readModelState").mockResolvedValue({ model, state: STATE } as never);
+    let writes = 0;
+    g.overlayHost((command, _args, next) => {
+      if (command !== "save_stored_model_document_file") return next();
+      writes += 1;
+      return { outcome: "saved", file_name: "Loop - recovered.json" };
+    });
+    await act(async () => { await h.session.project.history.openState(STATE.state_id); });
+    act(() => { expect(h.session.project.history.exportRefusedState()).toBe(true); });
+    fireEvent.click(await screen.findByTestId("model-document-save-intent"));
+    fireEvent.click(screen.getByTestId("model-document-save-confirm"));
+    await waitFor(() => expect(h.session.project.history.historyOperation).toBe("export_stored_document_unconfirmed"));
+    expect(writes).toBe(1);
+    const line = h.session.project.history.historyMessage;
+    expect(line.startsWith("Save not confirmed: ")).toBe(true);
+    expect(line).toContain("MODEL-DOC-SAVE-RECEIPT-INVALID");
+    expect(line).not.toMatch(/^Not saved/);
   }, 30_000);
 });
