@@ -11,7 +11,7 @@ import { composeIndex } from "../compose-index.mjs";
 import { MENU_SURFACE, NATIVE_SURFACE, NATIVE_SURFACES, PICTURE_BASIS, VIEW_3D_SURFACE, nativeSurfacesFor, readStepRecords, renderScreens, screensFromRecords, writePart } from "./render.mjs";
 import { existsSync, mkdirSync, symlinkSync } from "node:fs";
 import { createHash } from "node:crypto";
-import { DEFAULT_JOURNEYS, JOURNEYS, boundLaunchProfile, buildProfile, composeDriver, emptyNativeOutput, nativeMenuRecord, parseArguments, placeFiles, placementsFor, readConsoleScreenLock, readStoredRuns, screenLockGate, screenLockState, storeCopiesFor, storedRecordsReadAtEvery, storeCountsInNotes, storedRunEvidence, windowShownRecord } from "./run.mjs";
+import { DEFAULT_JOURNEYS, JOURNEYS, SEPARATE_JOURNEYS, boundLaunchProfile, buildProfile, composeDriver, emptyNativeOutput, nativeMenuRecord, parseArguments, placeFiles, placementsFor, readConsoleScreenLock, readStoredRuns, screenLockGate, screenLockState, storeCopiesFor, storedRecordsReadAtEvery, storeCountsInNotes, storedRunEvidence, windowShownRecord } from "./run.mjs";
 
 function scratch(t) {
   const folder = mkdtempSync(path.join(os.tmpdir(), "native-walkthrough-test-"));
@@ -1938,4 +1938,74 @@ test("guard-real-store asks with the proposal saved and still queued, and marks 
   assert.match(copy, /\^Not quit: /);
   assert.match(copy, /storeCopy\("after-copy"\)/);
   assert.match(driver, /source_model_hash: `sha256:\$\{"0"\.repeat\(64\)\}`/);
+});
+
+// ---------------------------------------------------------------- a window that can no longer write (DEL-07-07)
+
+// The instrument (driver.js loseNextReply) and DEL-07-11 REQ-010: it lives in the scripted-run driver only, and nothing
+// a product build takes in names it. The authoritative guarantee is the `native-smoke` cargo feature, under which alone
+// the driver is evaluated; this checks that the gate is where it was and that no product source carries the instrument.
+const desktopRoot = path.resolve(import.meta.dirname, "..", "..");
+const driverText = readFileSync(path.join(import.meta.dirname, "driver.js"), "utf8");
+
+/** The instrument's own text, as the driver holds it, run over a stand-in window. */
+function loseNextReplyOver(fakeWindow) {
+  const start = driverText.indexOf("  function loseNextReply(command) {");
+  assert.ok(start > 0, "the driver defines loseNextReply");
+  const end = driverText.indexOf("\n  }\n", start);
+  return new Function("window", `${driverText.slice(start, end + 4)}\nreturn loseNextReply;`)(fakeWindow);
+}
+
+test("the instrument lets the next request of its command reach the app and its reply arrive, then rejects it as lost; once", async () => {
+  const sent = [];
+  const reply = JSON.stringify({ summary: { project_id: "project:invented", revision: "rev:2", updated_at_unix: 1790000000 }, model: {} });
+  const pageFetch = async (input) => { sent.push(String(input)); return new Response(reply, { status: 200, headers: { "Tauri-Response": "ok", "Content-Type": "application/json" } }); };
+  const fakeWindow = { fetch: pageFetch };
+  const seen = loseNextReplyOver(fakeWindow)("save_local_project");
+  // Another command passes, armed or not.
+  await fakeWindow.fetch("ipc://localhost/native_smoke_log", {});
+  assert.equal(fakeWindow.fetch === pageFetch, false);
+  await assert.rejects(fakeWindow.fetch("ipc://localhost/save_local_project", { method: "POST" }), /the reply of save_local_project was lost on purpose/);
+  assert.deepEqual(sent, ["ipc://localhost/native_smoke_log", "ipc://localhost/save_local_project"]);
+  assert.equal(seen.sent, true);
+  assert.deepEqual(seen.reply, { status: 200, tauri_response: "ok", bytes: Buffer.byteLength(reply), summary: { project_id: "project:invented", revision: "rev:2", updated_at_unix: 1790000000 } });
+  // One request: the page's own fetch again.
+  assert.equal(fakeWindow.fetch, pageFetch);
+  await fakeWindow.fetch("ipc://localhost/save_local_project", {});
+  assert.equal(sent.length, 3);
+});
+
+test("the instrument is in the scripted-run driver only: no product source names it, and the driver is evaluated only under the native-smoke feature (DEL-07-11 REQ-010)", () => {
+  const names = /loseNextReply|lost on purpose/;
+  const sources = (dir) => readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    const at = path.join(dir, entry.name);
+    if (entry.isDirectory()) return entry.name === "node_modules" || entry.name === "target" || entry.name === "gen" ? [] : sources(at);
+    return [at];
+  });
+  const product = [
+    ...sources(path.join(desktopRoot, "src")),
+    ...sources(path.join(desktopRoot, "src-tauri", "src")).filter((file) => !/[/\\]native_smoke[^/\\]*\.rs$/.test(file)),
+    path.join(desktopRoot, "index.html"), path.join(desktopRoot, "vite.config.ts"),
+    path.join(desktopRoot, "src-tauri", "tauri.conf.json"), path.join(desktopRoot, "src-tauri", "Cargo.toml")
+  ];
+  assert.deepEqual(product.filter((file) => names.test(readFileSync(file, "utf8"))).map((file) => path.relative(desktopRoot, file)), []);
+  // The page's code takes in nothing of the walkthrough or the smoke kit.
+  assert.deepEqual(sources(path.join(desktopRoot, "src")).filter((file) => /from ["'][./]*(walkthrough|native-smoke)\//.test(readFileSync(file, "utf8"))).map((file) => path.relative(desktopRoot, file)), []);
+  // The driver is read and evaluated only by native_smoke.rs, whose module is compiled only with the feature, which no
+  // other feature implies and which is not a default.
+  const lib = readFileSync(path.join(desktopRoot, "src-tauri", "src", "lib.rs"), "utf8");
+  assert.match(lib, /#\[cfg\(feature = "native-smoke"\)\]\r?\nmod native_smoke;/);
+  const cargo = readFileSync(path.join(desktopRoot, "src-tauri", "Cargo.toml"), "utf8");
+  const features = (/\[features\]([\s\S]*?)(\n\[|$)/.exec(cargo)?.[1] ?? "").replace(/^\s*#.*$/gm, "");
+  assert.match(features, /^native-smoke = \[\]$/m);
+  assert.doesNotMatch(features.replace(/^native-smoke = \[\]$/m, ""), /native-smoke/);
+  assert.doesNotMatch(features, /^default\s*=/m);
+  assert.match(readFileSync(path.join(desktopRoot, "src-tauri", "src", "native_smoke.rs"), "utf8"), /SWBPIPE_NATIVE_SMOKE_DRIVER/);
+});
+
+test("window-cannot-write is numbered 35, named alone, and runs the driver's journey of that name", () => {
+  assert.equal(JOURNEYS["window-cannot-write"].number, 35);
+  assert.ok(SEPARATE_JOURNEYS.includes("window-cannot-write"));
+  assert.ok(!DEFAULT_JOURNEYS.includes("window-cannot-write"));
+  assert.match(driverText, /"window-cannot-write": windowCannotWrite \}/);
 });

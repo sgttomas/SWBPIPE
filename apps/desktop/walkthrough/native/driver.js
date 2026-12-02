@@ -1747,7 +1747,161 @@
     }
   }
 
-  const JOURNEYS = { "solve-and-results": solveAndResults, report, exports: exportsPage, "reference-system": referenceSystem, "mixed-standing": (journey, plan) => standingJourney(journey, plan, "the friction-sliding model"), "mixed-standing-one-way": (journey, plan) => standingJourney(journey, plan, "the one-way-pressed model"), "prepared-project": preparedProject, "refused-stored-run": refusedStoredRun, "save-and-reopen": saveAndReopen, "save-and-reopen-reference": saveAndReopen, "guard-real-store": guardRealStore, "health-one-rule-mixed": healthOneRuleMixed, "health-one-rule-stored": healthOneRuleStored };
+  // ------------------------------------------------------------ a window that can no longer write (DEL-07-07)
+
+  // THE INSTRUMENT (DEL-07-11 REQ-010: the scripted-run build only). Tauri 2.11.1's IPC script (`ipc-protocol.js`)
+  // sends each call by `fetch` over its custom protocol; the first time that fetch, or the reading of its reply, fails,
+  // it switches the whole page to postMessage for good and sends the same call again there. postMessage cannot carry a
+  // raw body, so the native admission refuses that re-send, and every later ingress call, INGRESS-RAW-BODY-REQUIRED. The
+  // script calls the global `fetch` at call time, so a wrapper on `window.fetch` reaches it. `loseNextReply` lets the
+  // next custom-protocol request for `command` reach the native host and its reply arrive, reads the reply whole, and
+  // then rejects as a lost reply would: the read-only determination's sequence (the store committed, the reply lost, the
+  // re-send refused). One request; `window.fetch` is the page's own again before that request is sent. It lives only in
+  // this driver, which only the scripted-run build evaluates (`native_smoke.rs` `install`, compiled only with the
+  // `native-smoke` feature, which no product build enables); `ipcFault.test.mjs` checks that nothing the product build
+  // takes in names it.
+  function loseNextReply(command) {
+    const pageFetch = window.fetch;
+    const seen = { command, sent: false, reply: null, at: null };
+    const address = (input) => (typeof input === "string" ? input : input?.url ?? String(input));
+    const ipcCommand = (url) => { const match = /^(?:ipc:\/\/localhost|https?:\/\/ipc\.localhost)\/([^/?#]+)/.exec(url); return match ? decodeURIComponent(match[1]) : null; };
+    window.fetch = async function lostReplyFetch(input, init) {
+      if (seen.sent || ipcCommand(address(input)) !== command) return pageFetch.call(this, input, init);
+      seen.sent = true;
+      seen.at = Date.now();
+      window.fetch = pageFetch;
+      const response = await pageFetch.call(this, input, init);
+      const body = await response.arrayBuffer();
+      let summary = null;
+      try { const reply = JSON.parse(new TextDecoder().decode(body)); summary = reply?.summary ? { project_id: reply.summary.project_id ?? null, revision: reply.summary.revision ?? null, updated_at_unix: reply.summary.updated_at_unix ?? null } : null; } catch { summary = "not JSON"; }
+      seen.reply = { status: response.status, tauri_response: response.headers.get("Tauri-Response"), bytes: body.byteLength, summary };
+      throw new TypeError(`native-smoke: the reply of ${command} was lost on purpose`);
+    };
+    return seen;
+  }
+
+  // THE JOURNEY. The demonstration model, autosave at its shortest interval, saved as a local project, one change
+  // applied from the Inspector (unsaved); then the instrument armed for `save_local_project` and File > Save Local
+  // Project: the save that meets the fault, the band, its notice's Details, what the store holds; the notice closed,
+  // the autosave line at its next tick (a background refusal: the closed notice stays closed); a change applied from
+  // the Inspector afterwards (the person's own act: the notice is said again) and the Review tab's line. Notes read the
+  // window through `seenText`, what the step's picture shows; the instrument's record and the store's row are read from
+  // the page and named as such.
+  async function windowCannotWrite(journey, plan) {
+    const shownText = (id, root) => seenText(byTestId(id, root));
+    const toolbarSays = () => ["toolbar-project-name", "toolbar-project-status", "project-edited", "autosave-status", "backup-status", "toolbar-opening-status"].map((id) => shownText(id)).filter(Boolean).join(" · ");
+    const bandSays = () => [
+      shownText("project-outcome-band") ? `the band's statement: ${shownText("project-outcome-band")}` : "no statement in the band",
+      shownText("project-notice-band") ? `the band's notice: ${shownText("project-notice-band")}` : "no notice in the band"
+    ].join("; ");
+    const autosaveTitle = () => byTestId("autosave-status")?.getAttribute("title") ?? null;
+    const projectRow = () => { const list = byTestId("project-saved-list"); return list ? [...list.querySelectorAll("li")].map((item) => seenText(item)).filter(Boolean).join(" | ") : null; };
+    // A change of a component's SIF user value in the Inspector's Task tab, then its own Apply (the inline control).
+    const inspectorChange = async (value) => {
+      await closeOverlays();
+      await press("rail-stage-model");
+      const componentRow = () => [...document.querySelectorAll('[data-testid^="tree-row-component-"]')].find(visible) ?? null;
+      if (!componentRow()) {
+        const group = [...document.querySelectorAll('[data-testid^="tree-group-"]')].find((item) => visible(item) && /component/i.test(item.textContent) && item.getAttribute("aria-expanded") !== "true");
+        if (group) { acting(group, group.getAttribute("data-testid")).click(); await settle(); }
+      }
+      const row = await waitFor("a component in the model tree", componentRow, T.ui);
+      acting(row, row.getAttribute("data-testid")).click();
+      await settle();
+      const toggle = byTestId("toggle-inspector");
+      if (toggle && toggle.getAttribute("aria-expanded") !== "true") await press("toggle-inspector");
+      const tab = await waitFor("the Inspector's Task tab", () => [...document.querySelectorAll('#shell-inspector [role="tab"]')].find((item) => visible(item) && item.textContent.trim() === "Task") ?? null, T.ui);
+      acting(tab, "Inspector Task tab").click();
+      await settle();
+      if (visible(byTestId("inspector-start-task"))) await press("inspector-start-task");
+      const field = await control("editor-intent-field", { timeoutMs: T.ui });
+      acting(field, "editor-intent-field").click();
+      await settle();
+      const list = await waitFor("the property list", () => { const id = field.getAttribute("aria-controls"); return id ? document.getElementById(id) : null; }, T.ui);
+      const option = await waitFor("the SIF user value property", () => list.querySelector('[role="option"][data-value="modifiers.sif_user_value.value"]'), T.ui);
+      acting(option, "SIF user value").click();
+      await settle();
+      setValue(await control("editor-intent-value", { timeoutMs: T.ui }), value);
+      await settle();
+      const before = byTestId("operation-apply-summary")?.textContent ?? "";
+      await press("apply-editor-intent-inline");
+      return { row: (seenText(row) ?? "(not shown)").slice(0, 80), before };
+    };
+    let lost = null;
+    let rowBefore = null;
+    await journey.step("first-open", "The application as first opened, with its demonstration model");
+    await journey.step("autosave-shortest", "Autosave set to its shortest interval, so that its next tick comes within the journey", async () => {
+      const details = byTestId("toolbar-appearance");
+      if (details && !details.open) { acting(details.querySelector("summary"), "toolbar-appearance").click(); await settle(); }
+      const select = await waitFor("the autosave interval, its settings read", () => { const item = byTestId("autosave-interval"); return item && !item.disabled && item.value !== "" ? item : null; }, T.step);
+      const shortest = [...select.options].map((option) => option.value).filter((value) => Number(value) > 0).sort((a, b) => Number(a) - Number(b))[0];
+      setValue(select, shortest);
+      await waitFor(`the interval ${shortest}`, () => byTestId("autosave-interval")?.value === shortest && !byTestId("autosave-interval").disabled, T.step);
+      return `${shortest} minute(s); the toolbar: ${toolbarSays()}`;
+    });
+    await journey.step("saved", "File > Save as New Local Project: the demonstration model saved as a local project", async () => {
+      await closeOverlays();
+      const before = projectMessage();
+      await menu("file.new-local");
+      await waitFor("the save's outcome", () => { const now = projectMessage(); return now && now !== before ? now : null; }, T.save);
+      await showSection("project");
+      await waitFor("the saved project listed", () => byTestId("project-saved-list")?.querySelector("button"), T.ui).catch(() => null);
+      rowBefore = projectRow();
+      return `the Project page says: ${shownText("local-project-message") ?? "(not shown)"}; its list: ${rowBefore ?? "(not shown)"}; the toolbar: ${toolbarSays()}`;
+    });
+    await journey.step("edited", "A component's SIF user value changed in the Inspector and applied: an unsaved change", async () => {
+      const { row } = await inspectorChange("1.5");
+      await waitFor("the change applied", () => /Edited/.test(text("project-edited") ?? ""), T.step);
+      return `the component: ${row}; the toolbar: ${toolbarSays()}`;
+    });
+    await journey.step("fault-save", "The instrument armed (the next reply of save_local_project is lost after it arrives), then File > Save Local Project: the save that meets the fault, and the band", async () => {
+      await closeOverlays();
+      await log("instrument: the next reply of save_local_project is lost on purpose");
+      lost = loseNextReply("save_local_project");
+      await menu("file.save-local");
+      await waitFor("the save's outcome beside the project's name", () => { const words = text("toolbar-project-status"); return words && !/…$/.test(words) && lost.sent ? words : null; }, T.save);
+      await sleep(500);
+      return `the instrument (read from the page, not in the picture): sent ${lost.sent}, its reply ${JSON.stringify(lost.reply)}; the toolbar: ${toolbarSays()}; ${bandSays()}`;
+    });
+    await journey.step("notice-details", "The band's notice with its Details open", async () => {
+      const details = byTestId("project-notice-band-details");
+      if (!details) return "the band shows no notice";
+      if (!details.open) { acting(details.querySelector("summary"), "project-notice-band-details").click(); await settle(); }
+      return `${bandSays()}; the notice's Details: ${seenText(details) ?? "(not shown)"}`;
+    });
+    await journey.step("store", "File > Open Local Project…: the Project page's list, what the store holds after the save that met the fault", async () => {
+      await closeOverlays();
+      await menu("file.list-local");
+      await waitFor("the saved projects on the Project page", () => { const item = byTestId("project-saved-list"); return visible(item) && item.querySelector("button") ? item : null; }, T.step).catch(() => null);
+      return `before the fault the list read: ${rowBefore ?? "(not read)"}; now: ${projectRow() ?? "(not shown)"}; the Project page says: ${shownText("local-project-message") ?? "(not shown)"}`;
+    });
+    await journey.step("notice-closed", "The band's notice closed", async () => {
+      const close = byTestId("project-notice-band-close");
+      if (!visible(close)) return `no notice to close; ${bandSays()}`;
+      acting(close, "project-notice-band-close").click();
+      await settle();
+      return bandSays();
+    });
+    await journey.step("autosave-tick", "The autosave line at its next tick after the fault (a background refusal: the closed notice is not said again)", async () => {
+      const said = await waitFor("the autosave line after the fault", () => { const line = text("autosave-status"); return line && /^Autosave not/.test(line) ? line : null; }, Math.min(T.step, 150000)).catch(() => null);
+      return `${said ? `the line: ${shownText("autosave-status") ?? said}; its title: ${autosaveTitle() ?? "(none)"}` : `no autosave line after the fault within 150 s; the toolbar: ${toolbarSays()}`}; ${bandSays()}`;
+    });
+    await journey.step("edit-after", "The same Inspector change tried afterwards (value 2.0), its own Apply pressed: what the Inspector, the toolbar and the band show", async () => {
+      const { before } = await inspectorChange("2.0");
+      await sleep(1500);
+      const reviewShown = visible(byTestId("operation-apply-summary"));
+      return `the Inspector says: ${shownText("editor-intent-panel")?.slice(0, 240) ?? "(not shown)"}; the Review tab ${reviewShown ? "is in view" : "is not in view"}${(byTestId("operation-apply-summary")?.textContent ?? "") !== before ? "" : " and its summary did not change"}; the toolbar: ${toolbarSays()}; ${bandSays()}`;
+    });
+    await journey.step("edit-after-review", "The Review tab's Operation Apply panel: the line the refused Apply left", async () => {
+      await closeOverlays();
+      await showSection("operations");
+      const tab = [...document.querySelectorAll('[role="tab"]')].find((item) => visible(item) && /^Review/.test(item.textContent.trim()));
+      if (tab && tab.getAttribute("aria-selected") !== "true") { acting(tab, "Review tab").click(); await settle(); }
+      return `the panel says: ${shownText("operation-apply-message") ?? shownText("operation-apply-panel")?.slice(0, 300) ?? "(not shown)"}; ${bandSays()}`;
+    });
+  }
+
+  const JOURNEYS = { "solve-and-results": solveAndResults, report, exports: exportsPage, "reference-system": referenceSystem, "mixed-standing": (journey, plan) => standingJourney(journey, plan, "the friction-sliding model"), "mixed-standing-one-way": (journey, plan) => standingJourney(journey, plan, "the one-way-pressed model"), "prepared-project": preparedProject, "refused-stored-run": refusedStoredRun, "save-and-reopen": saveAndReopen, "save-and-reopen-reference": saveAndReopen, "guard-real-store": guardRealStore, "health-one-rule-mixed": healthOneRuleMixed, "health-one-rule-stored": healthOneRuleStored, "window-cannot-write": windowCannotWrite };
 
   (async () => {
     const result = { nonce: null, ok: false, journey: null, user_agent: navigator.userAgent };
