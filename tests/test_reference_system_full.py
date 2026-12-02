@@ -41,9 +41,8 @@ wrappers, not the result document.
 - Asserted: the `dispatch` verdict carries `integrity_bound` {status `not_verified`, reason
   `inverse_norm_bound_not_verified`}. Its standing covers the whole result, every case of the model together; it is
   not per case.
-- Strict expected failure, which fails the day the field lands: the `standing` reader's verdict, asked for each case
-  alone, states a standing token without the field. It is the only output reached headless that should carry the
-  field and does not; no file output falls in that group.
+- Asserted: the `standing` reader's verdict, asked for each case alone, carries the same `integrity_bound` beside
+  its standing token. A refusal of that reader states no standing and carries none.
 - Recorded, with nothing asserted about the field:
   - `classification-summary` and `row-semantics`: facts about rows, not verdicts;
   - `pressure` (a consistency validation) and `rule-binding` (whether a row may bind): admissions, which assert no
@@ -653,16 +652,15 @@ def test_criterion_18_the_dispatch_verdict_carries_the_field(solved):
     print(f"\n{solved['mode']} dispatch standing: {outcome['standing']}")
 
 
-@pytest.mark.xfail(strict=True, reason=f"the standing reader states a standing without the field: criterion 18, "
-                                       f"\"{CRITERION_18}\"")
 def test_criterion_18_the_standing_verdict_carries_the_field_for_each_case(solved):
+    """The standing reader's verdict, asked for each case alone, carries the bound as not verified beside its token."""
     missing = []
     for case in CASES:
         _, outcome = read("standing", {"source": solved["envelope"],
                                        "requested_basis_refs": [{"ref_type": "load_case", "ref_id": case}]})
         if outcome.get("integrity_bound") != INTEGRITY_BOUND:
             missing.append((case, sorted(outcome)))
-    assert not missing, missing
+    assert not missing, (CRITERION_18, missing)
 
 
 def test_criterion_18_the_other_readers_and_the_result_document_are_recorded(solved):

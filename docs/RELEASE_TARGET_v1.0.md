@@ -438,7 +438,14 @@ alone justify relaxing it.
     its named reason. Readers and consumers preserve these outcomes and apply
     their existing standing and admission rules; admission asserts no bound.
     That the bound is not verified is carried as a field in every verdict and
-    file output a consumer reads. For v1.0 the product verifies the bound for
+    file output a consumer reads. A verdict here is a statement of a result's or
+    a case's numerical standing. An admission, which answers only whether a
+    result or a row may be used, is not a verdict and carries no field, and a
+    reply that reports facts about rows states no standing and carries none;
+    every file output made from an admitted use carries the field. The result
+    document is the solver's own report: readers and carriers consume it, it is
+    not a file output in this sense, and it carries no field. For v1.0 the
+    product verifies the bound for
     no case (LIM-026). A claim derived from a case's bound, such as a
     combination certificate's verdict over its operand cases or a statement
     that a case is stress-free within a stated bound, is the solver's own

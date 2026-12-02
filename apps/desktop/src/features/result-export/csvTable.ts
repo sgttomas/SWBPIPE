@@ -17,6 +17,7 @@ export const CSV_PREAMBLE_KEYS = [
   "model_hash",
   "result_hash",
   "analysis_route",
+  "integrity_bound",
   "case_or_filter",
   "unit_basis",
   "rule_pack"
@@ -38,6 +39,19 @@ export const CSV_NOT_RECORDED = "not_recorded";
 /** There is no result (a model-only or state table), so the key has no value. */
 export const CSV_NOT_APPLICABLE = "not_applicable";
 export const CSV_PROVENANCE_TOKENS: readonly string[] = [CSV_NOT_RECORDED, CSV_NOT_APPLICABLE];
+
+/** The reader family's single status of the integrity bound (release exit criterion 18, LIM-026): Rust
+ * `reader_verdict::integrity_bound()`. In v1.0 the product verifies the bound for no result, so every verdict
+ * states it as not verified. This is the serializer's own statement of it, written as the `integrity_bound`
+ * row of every table whose result hash applies; `csvTable.test.ts` holds it equal to the reader's verdict
+ * member, on an admitted and on a refused verdict. No table takes it from a holder, so no export is refused for
+ * it and it is never written as not recorded (DEL-08-04 REQ-014). */
+export const CSV_INTEGRITY_BOUND: Readonly<{ status: "not_verified"; reason: "inverse_norm_bound_not_verified" }> =
+  Object.freeze({ status: "not_verified", reason: "inverse_norm_bound_not_verified" });
+
+/** The `integrity_bound` row's value, `<status> (<reason>)`: `not_verified (inverse_norm_bound_not_verified)`,
+ * the words the hanger sizing CSV writes in its "Integrity bound" column. */
+export const CSV_INTEGRITY_BOUND_TEXT = `${CSV_INTEGRITY_BOUND.status} (${CSV_INTEGRITY_BOUND.reason})`;
 const HASH = /^sha256:[0-9a-f]{64}$/;
 
 /** Whether a preamble hash value is a hash: `sha256:` and 64 lowercase hex digits. The tokens
@@ -94,7 +108,9 @@ export type CsvProvenance = {
 };
 
 /** The provenance preamble. `export_context` and `released_report` are fixed by the
- * serializer (`local_private`, `false`), and `notice` is `CSV_PREAMBLE_NOTICE`. Every value
+ * serializer (`local_private`, `false`), and `notice` is `CSV_PREAMBLE_NOTICE`. A table made
+ * from a result (its result hash, or either side's, applies) also states `integrity_bound`
+ * after the provenance rows, `CSV_INTEGRITY_BOUND_TEXT`, which takes no input. Every value
  * is required and non-empty: missing metadata is stated by a token, never silently filled
  * (R11). A one-sided table states `model_hash`, `result_hash` and `analysis_route`; a
  * two-sided table (`sides`) states the `_a` and `_b` keys of `CSV_PAIR_PROVENANCE_KEYS`. */
@@ -253,6 +269,15 @@ function provenanceRows(preamble: CsvPreamble): [string, string][] {
   ];
 }
 
+/** Whether the table is made from a result: its result hash applies (a hash, or `not_recorded` for a result
+ * that records none); `not_applicable` is a table made from the model alone. A two-sided table is made from a
+ * result when either side's result hash applies. Read from the preamble's own provenance, never from a list of
+ * kinds. */
+function madeFromResult(preamble: CsvPreamble): boolean {
+  const sides = preamble.sides === undefined ? [preamble] : [preamble.sides.a, preamble.sides.b];
+  return sides.some((side) => side.resultHash !== CSV_NOT_APPLICABLE);
+}
+
 function preambleRows(preamble: CsvPreamble): [string, string][] {
   if (!isCsvKind(required(preamble.table, "table"))) {
     throw new CsvSerializationError("CSV_KIND_INVALID", "preamble table is not a CSV kind of export-file-names.md");
@@ -264,6 +289,8 @@ function preambleRows(preamble: CsvPreamble): [string, string][] {
     ["table", preamble.table],
     ["software_version", required(preamble.softwareVersion, "software_version")],
     ...provenanceRows(preamble),
+    // Release exit criterion 18 (DEL-08-04 REQ-014): once, in every table made from a result.
+    ...(madeFromResult(preamble) ? [["integrity_bound", CSV_INTEGRITY_BOUND_TEXT] as [string, string]] : []),
     ["case_or_filter", required(preamble.caseOrFilter, "case_or_filter")],
     ["unit_basis", required(preamble.unitBasis, "unit_basis")]
   ];

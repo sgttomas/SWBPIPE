@@ -14,7 +14,9 @@ returns too) inside the envelope `{"artifact", "schema_version", "reader",
   header refusal and standing), each route's reader and `<reader>-transport`,
   `row-semantics`; and `semantic_contract`'s `standing`,
   `classification-summary` and `rule-binding`. A refusal is
-  `{"ok": false, "error": {code, detail}}`. B7b: the current routes are
+  `{"ok": false, "error": {code, detail}}`. Every reply that states a numerical
+  standing (`dispatch`'s standing, `standing`) carries `integrity_bound`, the
+  bound as not verified (release exit criterion 18); a refusal states none. B7b: the current routes are
   pressure-source-1, preview-physics-2, pressure-2 and the two successors; a
   stored v2 result is refused by the header (`SOURCE_EXACT_PRESSURE_V2_RETIRED`).
 
@@ -51,8 +53,9 @@ UNSUPPORTED = "unsupported"
 # pressure-2 does not have (`transport("pressure")` is refused by name, SOURCE_PRESSURE_TRANSPORT_UNSUPPORTED).
 ROUTE_READERS = {"preview_physics": "preview-physics", "pressure_source": "pressure-source", "pressure": "pressure"}
 STANDING_TOKENS = frozenset({"numerically_eligible", "needs_recompute", "unsupported"})
-# `reader_verdict::SOLVER_CHECKS_PASSED` and `reader_verdict::integrity_bound()`: every dispatch verdict carries the
-# bound as not verified (release exit criterion 18, LIM-026); a verdict without it is not this reader's.
+# `reader_verdict::SOLVER_CHECKS_PASSED` and `reader_verdict::integrity_bound()`: every dispatch verdict and every
+# standing reply carries the bound as not verified (release exit criterion 18, LIM-026); a verdict without it is not
+# this reader's.
 SOLVER_CHECKS_PASSED = "solver_checks_passed"
 INTEGRITY_BOUND = {"status": "not_verified", "reason": "inverse_norm_bound_not_verified"}
 # The runner's diagnostic, exit 2, for input its JSON parser refuses.
@@ -210,12 +213,15 @@ def transport(reader: str, source: Any, *, recorded_binding: Any = None) -> None
 
 
 def standing(source: Any, requested_basis_refs: Any, invocation: Any = None) -> dict[str, Any]:
-    """`semantic_contract::numerical_use_standing_with_context` and `standing_reason`: `{token, reason}`."""
+    """`semantic_contract::numerical_use_standing_with_context`, `standing_reason` and the integrity bound's status
+    (`reader_verdict::integrity_bound()`, release exit criterion 18): `{token, reason, integrity_bound}`. A reply
+    without the bound, or with another, is not this reader's and fails closed."""
     outcome = _base(STANDING, _optional({"source": source, "requested_basis_refs": requested_basis_refs}, invocation=invocation),
-                    {"token", "reason"})
-    if outcome["token"] not in STANDING_TOKENS or not (outcome["reason"] is None or isinstance(outcome["reason"], str)):
+                    {"token", "reason", "integrity_bound"})
+    if (outcome["token"] not in STANDING_TOKENS or not (outcome["reason"] is None or isinstance(outcome["reason"], str))
+            or outcome["integrity_bound"] != INTEGRITY_BOUND):
         raise _invalid(STANDING)
-    return {"token": outcome["token"], "reason": outcome["reason"]}
+    return {"token": outcome["token"], "reason": outcome["reason"], "integrity_bound": dict(outcome["integrity_bound"])}
 
 
 def classification_summary(source: Any, invocation: Any = None, requested_basis_refs: Any = None) -> list[dict[str, Any]]:

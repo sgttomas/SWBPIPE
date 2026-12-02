@@ -54,6 +54,34 @@ def test_a_response_outside_the_verdict_contract_is_never_taken(monkeypatch):
         rust_reader.retained_precision({"value": float("nan")})
 
 
+def test_a_standing_reply_carries_the_integrity_bound_or_is_never_taken(monkeypatch):
+    """Release exit criterion 18: the standing reader's reply states the bound beside its token. A reply without it,
+    with another bound or with any other member set is not the reader's; a refusal states no standing and no bound."""
+    class Completed:
+        def __init__(self, code, outcome):
+            head = {"artifact": rust_reader.ARTIFACT, "schema_version": rust_reader.SCHEMA_VERSION, "reader": rust_reader.STANDING}
+            self.returncode, self.stdout, self.stderr = code, json.dumps(dict(head, outcome=outcome)).encode(), b""
+    bound = dict(rust_reader.INTEGRITY_BOUND)
+    passed = {"ok": True, "token": "needs_recompute", "reason": None, "integrity_bound": bound}
+    monkeypatch.setattr(rust_reader.subprocess, "run", lambda *args, **kwargs: Completed(0, passed))
+    assert rust_reader.standing({}, []) == {"token": "needs_recompute", "reason": None, "integrity_bound": bound}
+    without = {key: value for key, value in passed.items() if key != "integrity_bound"}
+    for outcome in [without, dict(passed, integrity_bound=None), dict(passed, integrity_bound=dict(bound, status="verified")),
+                    dict(passed, integrity_bound=dict(bound, reason="invented")), dict(passed, integrity_bound=dict(bound, bound=1)),
+                    dict(passed, extra=1)]:
+        monkeypatch.setattr(rust_reader.subprocess, "run", lambda *args, **kwargs: Completed(0, outcome))
+        with pytest.raises(RuntimeError, match="RUST-READER-RESPONSE-INVALID"):
+            rust_reader.standing({}, [])
+    refused = {"ok": False, "error": {"code": "READER_REQUESTED_BASIS_REFS_INVALID", "detail": None}}
+    monkeypatch.setattr(rust_reader.subprocess, "run", lambda *args, **kwargs: Completed(1, refused))
+    with pytest.raises(rust_reader.ReaderRefusal) as error:
+        rust_reader.standing({}, {})
+    assert error.value.code == "READER_REQUESTED_BASIS_REFS_INVALID"
+    monkeypatch.setattr(rust_reader.subprocess, "run", lambda *args, **kwargs: Completed(1, dict(refused, integrity_bound=bound)))
+    with pytest.raises(RuntimeError, match="RUST-READER-RESPONSE-INVALID"):
+        rust_reader.standing({}, {})
+
+
 def _rust(entry, key):
     return entry.get(key + "_by_reader", {}).get("rust", entry.get(key))
 
