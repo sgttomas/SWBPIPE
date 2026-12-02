@@ -4907,7 +4907,6 @@ export function useWorkspaceSession() {
     const saveModel = modelDocumentSaveBasisRef.current.model;
     if (!saveModel) return;
     if (replacePromptOpenRef.current || projectUnitsDialogOpenRef.current || modelDocumentSaveDialogOpenRef.current || handoffSaveDialogOpenRef.current || userReleaseDialogOpenRef.current || mbfExportDialogOpenRef.current || mbfImportDialogOpenRef.current || projectOperationOwner.current !== null) return;
-    // DEL-07-11 REQ-011: the next project command starts: the statement is cleared (a true notice stays).
     // DEL-07-11 REQ-011: the prompt's opening is the command's begin; its Cancel and its save continue it.
     const status = beginCommand();
     // Captured before the workspace turns inert, which drops its focus.
@@ -5059,7 +5058,6 @@ export function useWorkspaceSession() {
    * currentness, index guard and commit are Open's own. */
   function requestImportMbf() {
     if (projectSessionBusy()) return;
-    // DEL-07-11 REQ-011: the next project command starts: the statement is cleared (a true notice stays).
     // DEL-07-11 REQ-011: the dialog's opening is Import MBF's begin; its close, its refusals and its Adopt continue it.
     const status = beginCommand();
     if (!isTauriRuntime()) {
@@ -5190,7 +5188,6 @@ export function useWorkspaceSession() {
   async function requestSaveHandoff() {
     const { model: saveModel, modelHash: saveHash } = modelDocumentSaveBasisRef.current;
     if (!saveModel || projectSessionBusy()) return;
-    // DEL-07-11 REQ-011: the next project command starts: the statement is cleared (a true notice stays).
     // DEL-07-11 REQ-011: Save Handoff begins here; its dialog, its save-first and its package continue it.
     const status = beginCommand();
     const refuse = (code: string, message: string) => {

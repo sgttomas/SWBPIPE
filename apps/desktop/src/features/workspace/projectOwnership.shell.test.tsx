@@ -7,8 +7,9 @@
 // Rows held elsewhere, by the harness each needs:
 // - an MBF export closed after it committed, finishing after a new project session: a notice; the new project's status
 //   stands ("Opened"): `App.mbfExportDialog.test.tsx`;
-// - a quit refused while a save's own Replace prompt is open (an operation runs): under the save's ownership, and the
-//   save's later refusal replaces it: `projectOutcome.shell.test.tsx`, "the band";
+// - a quit refused while a save's own Replace prompt is open, then the save refused: under the save's ownership, and the
+//   save's later refusal is the next statement: `projectOutcome.shell.test.tsx`, "the band" (its done or its cancel leave
+//   the quit's statement standing: the rows below);
 // - Issue 519's late write, added to a newer line: the Issue 519 tests (`guardC2Ownership.test.tsx` and its family);
 // - a withheld run's notice and a refusal's statement, neither replacing the other: `projectOutcome.shell.test.tsx`.
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
