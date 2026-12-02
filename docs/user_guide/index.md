@@ -993,15 +993,14 @@ hanger selection is refused when you register it ("This batch applies a sized ha
 selection and can only be applied from its sizing result; size and apply again"); make
 the selection again from a sizing result.
 
-Two present conditions apply to an applied model:
+One present condition applies to an applied model: a model with an applied hanger
+selection cannot be released as a shareable report package
+(`REPORT-USER-RELEASE-LIBRARY-REFERENCED`); its local private report is unaffected.
 
-- A model with an applied hanger selection cannot be released as a shareable report
-  package (`REPORT-USER-RELEASE-LIBRARY-REFERENCED`); its local private report is
-  unaffected.
-- The solve does not yet apply a variable spring's cold load. A solve of the applied
-  model carries the hanger's rate and not its sized cold load, so it does not reproduce
-  the run's verified positions at that hanger, and it warns of this by name
-  (`SPRING_HANGER_LOAD_NOT_APPLIED_AS_PRELOAD`).
+The solve of an applied model applies each variable spring's entered cold load as a
+constant force on the pipe along the positive axis of its stiffness DOF, by the law the
+sizing uses (F_cold − k·u), in every case that does not hold the spring, and publishes it
+as the spring's applied-load row. A direction entered on a hanger is refused (LIM-054).
 
 Engineering judgement on the inputs, the cases, the library and the result remains
 yours, and competent human review is required before professional reliance (§1).
@@ -1315,8 +1314,9 @@ The following remain explicit limitations or open decisions:
   [Current Desktop App](#current-desktop-app-010): reports only as local private
   documents, and the report JSON packet only for pressure-free results, no model states, run history or comparison, no rigid elements, no model export
   to a file, and no design-knowledge entry or constraint validation;
-- hanger sizing results are not recorded as analysis runs, and the solve does
-  not yet apply a variable spring's cold load (§7.1);
+- hanger sizing results are not recorded as analysis runs (§7.1); a hanger
+  pushes only along the positive axis of its DOF, and a direction on a hanger
+  is refused (LIM-054);
 - modal analysis only through the headless runner and only as an experimental
   result, not a public engineering result, on the dense path, with Timoshenko
   straight members and skewed restraints refused and no desktop view or
