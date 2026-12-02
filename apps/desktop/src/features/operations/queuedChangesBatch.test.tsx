@@ -14,6 +14,7 @@ import { buildGridOperationIntent, type GridColumn } from "../workspace/table/mo
 import { inspectorAuthoringPaths } from "../model-tree/PropertyInspector";
 import { useWorkspaceSession } from "../workspace/workspaceSession";
 import { OperationApplyPanel } from "./OperationApplyPanel";
+import { APPLIED } from "../../test-support/applyOutcomes";
 
 const fixture = fixtureJson as unknown as { basis_model: PreviewModel };
 afterEach(() => {
@@ -117,7 +118,7 @@ describe("review all queued changes as one batch (G9)", () => {
       undoCount={session.current.operations.undoStack.length}
       redoCount={session.current.operations.redoStack.length}
       busy={false} message={session.current.operations.operationMessage} engineStatus={{ state: "ready" } as never}
-      onValidate={() => {}} onApply={() => {}} onUndo={() => {}} onRedo={() => {}}
+      onValidate={() => {}} onApply={async () => APPLIED} onUndo={() => {}} onRedo={() => {}}
       onReviewAllAsBatch={session.current.operations.handleReviewQueuedIntentsAsBatch}
     />;
     const view = render(panel());
@@ -136,7 +137,7 @@ describe("review all queued changes as one batch (G9)", () => {
 });
 
 describe("the apply panel's batch control (G9)", () => {
-  const props = { outcomes: {}, appliedOperations: [], undoCount: 0, redoCount: 0, busy: false, message: null, engineStatus: { state: "ready" } as never, onValidate: () => {}, onApply: () => {}, onUndo: () => {}, onRedo: () => {} };
+  const props = { outcomes: {}, appliedOperations: [], undoCount: 0, redoCount: 0, busy: false, message: null, engineStatus: { state: "ready" } as never, onValidate: () => {}, onApply: async () => APPLIED, onUndo: () => {}, onRedo: () => {} };
   const intent = (n: number, author = "user") => ({ ...coordinateIntent(fixture.basis_model, "node:A", "y", String(n), n), queue_id: `editor-intent-${n}`, author_type: author }) as EditorOperationIntent;
 
   it("offers the person's queued changes as one batch, counts only theirs, and waits while busy", () => {
