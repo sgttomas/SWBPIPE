@@ -127,7 +127,11 @@ export function useAutosave(deps: AutosaveDeps) {
   const depsRef = useRef(deps);
   depsRef.current = deps;
   const [settings, setSettings] = useState<AutosaveSettings | null>(null);
-  const [backupStatusLine, setBackupStatusLine] = useState<string | null>(null);
+  // The backup line, and (DEL-07-11 REQ-011) the save whose line it is: a line of a save is one statement with that
+  // save's outcome, shown only while that outcome stands (`AutosaveStatus`, `standingSave`). Null for a settings line.
+  const [backupStatus, setBackupStatus] = useState<{ line: string | null; of: number | null }>({ line: null, of: null });
+  const backupStatusLine = backupStatus.line;
+  const setBackupStatusLine = (line: string | null) => setBackupStatus({ line, of: null });
   /** A backup configuration whose native outcome is unknown (its response was
    * lost): it may have committed, so Turn backups off stays available until a
    * later definite outcome. */
@@ -402,12 +406,12 @@ export function useAutosave(deps: AutosaveDeps) {
   /** Independent of autosave cleanup and never awaited by the successful save.
    * Native settings are authoritative even if this window's settings are stale.
    * A later session/save cannot inherit the completion's status. */
-  async function backupProjectSaved(projectId: string, savedHash: string, isCurrent: () => boolean): Promise<void> {
+  async function backupProjectSaved(projectId: string, savedHash: string, isCurrent: () => boolean, of: number | null = null): Promise<void> {
     if (!depsRef.current.native) return;
     const sequence = ++backupSequence.current;
     if (mounted.current && isCurrent()) setBackupStatusLine(null);
     const publish = (message: string) => {
-      if (mounted.current && sequence === backupSequence.current && isCurrent()) setBackupStatusLine(message);
+      if (mounted.current && sequence === backupSequence.current && isCurrent()) setBackupStatus({ line: message, of });
     };
     try {
       const outcome = await writeProjectBackup(projectId, savedHash);
@@ -616,6 +620,8 @@ export function useAutosave(deps: AutosaveDeps) {
     settingBusy,
     statusLine,
     backupStatusLine,
+    /** The save whose backup line `backupStatusLine` is; null for a settings line. */
+    backupStatusOf: backupStatus.of,
     backupSettingsUncertain,
     recoveryPrompt,
     chooseInterval,

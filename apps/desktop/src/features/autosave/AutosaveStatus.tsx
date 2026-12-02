@@ -2,8 +2,12 @@ import type { AutosaveSession } from "./useAutosave";
 
 /** The autosave lines in the toolbar: the notice of item (a), shown for as
  * long as autosave is off (from the settings, so no later status replaces
- * it; Codex r1 P2 on #1718), and the latest status line. */
-export function AutosaveStatus({ autosave }: { autosave: Pick<AutosaveSession, "offNotice" | "statusLine" | "backupStatusLine"> }) {
+ * it; Codex r1 P2 on #1718), and the latest status line. A save's backup line
+ * (`backupStatusOf`) is one statement with that save's outcome (DEL-07-11
+ * REQ-011): shown only while that save's done is the standing outcome
+ * (`standingSave`), so a later command that wrote nothing never leaves it. */
+export function AutosaveStatus({ autosave, standingSave }: { autosave: Pick<AutosaveSession, "offNotice" | "statusLine" | "backupStatusLine"> & { backupStatusOf?: number | null }; standingSave?: number | null }) {
+  const backupLine = autosave.backupStatusLine && (autosave.backupStatusOf == null || autosave.backupStatusOf === standingSave) ? autosave.backupStatusLine : null;
   return (
     <>
       {autosave.offNotice ? (
@@ -12,8 +16,8 @@ export function AutosaveStatus({ autosave }: { autosave: Pick<AutosaveSession, "
       {autosave.statusLine ? (
         <p className="shell-autosave-status" data-testid="autosave-status" role="status" title={autosave.statusLine}>{autosave.statusLine}</p>
       ) : null}
-      {autosave.backupStatusLine ? (
-        <p className="shell-autosave-status" data-testid="backup-status" role="status" title={autosave.backupStatusLine}>{autosave.backupStatusLine}</p>
+      {backupLine ? (
+        <p className="shell-autosave-status" data-testid="backup-status" role="status" title={backupLine}>{backupLine}</p>
       ) : null}
     </>
   );

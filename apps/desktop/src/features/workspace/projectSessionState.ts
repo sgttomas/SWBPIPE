@@ -9,11 +9,13 @@ import type {
   ProjectEnvelopeHashEvidence,
   ProjectEnvelopeHashIntegrityEvidence
 } from "../../types";
-import type { ProjectOperation, ProjectOutcome, ProjectOutcomeKind } from "./projectOutcome";
+import { PROJECT_OPERATION_COMMAND, type ProjectOperation, type ProjectOutcome, type ProjectOutcomeKind, type StatusCommand } from "./projectOutcome";
 
-/** The project status line: the last publication's words, kind and details, and the last
- * command's operation and outcome (a notice leaves those standing). `seq` is the publication
- * (0 before any); `backupOf` the write whose backup line belongs to this outcome. */
+/** The project status line (DEL-07-11 REQ-011): the last publication's words, kind and details;
+ * the last operation, as the panels and records read it; and the last command's outcome, which
+ * the status beside the project's name says (a notice, and a listing that succeeds, leave it
+ * standing). `seq` is the publication (0 before any); `backupOf` the write whose backup line
+ * belongs to the standing outcome. */
 export type ProjectStatus = {
   message: string;
   details: string | null;
@@ -22,7 +24,7 @@ export type ProjectStatus = {
   notice: boolean;
   operation: ProjectOperation;
   /** The last command's outcome; null before any. */
-  command: Exclude<ProjectOutcome, { kind: "notice" }> | null;
+  command: StatusCommand | null;
   seq: number;
   backupOf: number | null;
 };
@@ -32,8 +34,12 @@ const INITIAL_PROJECT_STATUS: ProjectStatus = {
   operation: "not_started", command: null, seq: 0, backupOf: null
 };
 
-function outcomeFields(outcome: ProjectOutcome): Pick<ProjectStatus, "message" | "kind" | "notice"> {
-  return { message: outcome.message, kind: outcome.kind, notice: outcome.kind === "done" && outcome.notice === true };
+/** A publication of a command's outcome over the status as it stood. */
+function published(prev: ProjectStatus, operation: ProjectOperation, outcome: ProjectOutcome, details: string | null, seq: number, backupOf: number | null): ProjectStatus {
+  const fields = { message: outcome.message, kind: outcome.kind, notice: outcome.kind === "done" && outcome.notice === true, details, operation, seq };
+  // A listing that succeeds shows as the list: the status says what it said (Agent 0).
+  if (outcome.kind === "notice" || (outcome.kind === "done" && PROJECT_OPERATION_COMMAND[operation] === "list")) return { ...prev, ...fields };
+  return { ...fields, command: { operation, outcome }, backupOf };
 }
 
 /**
@@ -74,12 +80,13 @@ export function useProjectSessionState(advanceReportSource?: () => number) {
   const publishProject = useCallback(
     (operation: ProjectOperation, outcome: ProjectOutcome, details: string | null = null, backupOf: number | null = null) => {
       const seq = ++projectMessagePublications.current;
-      setProjectStatus({ ...outcomeFields(outcome), details, operation, command: outcome.kind === "notice" ? null : outcome, seq, backupOf });
+      setProjectStatus((prev) => published(prev, operation, outcome, details, seq, backupOf));
     },
     []
   );
-  /** Something that is not the outcome of a command (the reference inspection's retention): the
-   * band without the alert's first words. The last command's operation and status stand. */
+  /** Something that is not the outcome of a command (the reference inspection's retention, the
+   * withheld run said again): the band without the alert's first words. The last command's
+   * operation and status stand. */
   const publishProjectNotice = useCallback((message: string, details: string | null = null) => {
     const seq = ++projectMessagePublications.current;
     setProjectStatus((prev) => ({ ...prev, message, details, kind: "notice", notice: false, seq }));
@@ -97,7 +104,7 @@ export function useProjectSessionState(advanceReportSource?: () => number) {
     const unchanged = projectMessagePublications.current === seen;
     const seq = ++projectMessagePublications.current;
     setProjectStatus((prev) => unchanged
-      ? { ...outcomeFields(outcome), details: null, operation, command: outcome.kind === "notice" ? null : outcome, seq, backupOf }
+      ? published(prev, operation, outcome, null, seq, backupOf)
       : { ...prev, message: `${prev.message}${addition}` });
   }, []);
   // The band the person closed (by the publication it showed); the next project command closes it too.

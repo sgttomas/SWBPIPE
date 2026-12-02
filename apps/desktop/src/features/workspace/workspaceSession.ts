@@ -342,6 +342,10 @@ async function libraryReferenceWarnings(model: PreviewModel): Promise<string> {
 const CHECK_LAST_SAVED = "To see whether it does, open File > Open Local Project… and read when this project was last saved.";
 /** A blank or a copy, under an id of its own: it is listed there, or not. */
 const LOOK_FOR_IT = "To see whether it does, look for it under File > Open Local Project….";
+/** DEL-07-11 REQ-011: the person's cancel of a project command's dialog, said as cancelled (Agent 0's words). */
+const NEW_BLANK_CANCELLED = "New blank project cancelled; nothing was created.";
+const EXPORT_MBF_CANCELLED = "Export MBF cancelled; nothing was written.";
+const IMPORT_MBF_CANCELLED = "Import MBF cancelled; nothing was opened.";
 /** A closed MBF export's save with no confirmed result. */
 const MBF_SAVE_LOOK_FOR_FILE = "To see whether it was written, look for the file where you chose to save it.";
 
@@ -1113,6 +1117,7 @@ export function useWorkspaceSession() {
    * stored. Set by the open, cleared by another open and by a write that does not keep it. */
   const unadmittedStoredProposal = useRef<UnadmittedStoredProposal | null>(null);
   const [unopenedRunSummary, setUnopenedRunSummary] = useState<import("../../types").LocalProjectSummary | null>(null);
+  const withheldRunSentence = useRef<string | null>(null);
   /** C1 slice 6: the restored runs this session holds natively (the shown historical run, and one a
    * reference inspection retains for its restore). Each is released once nothing references it. */
   const ownedRestoredRuns = useRef<Set<RestoredRun>>(new Set());
@@ -3824,6 +3829,8 @@ export function useWorkspaceSession() {
   const projectOperationEnded = useRef(new Set<() => void>());
   function acquireProjectOperation(kind: ProjectOperationKind = "operation"): symbol | null {
     if (projectOperationOwner.current !== null) return null;
+    // DEL-07-11 REQ-011: a project command starts: the band closes (it stays only until the next one).
+    closeProjectBand();
     const owner = Symbol("project operation");
     projectOperationOwner.current = owner;
     projectOperationKind.current = kind;
@@ -4346,6 +4353,8 @@ export function useWorkspaceSession() {
   function requestBlankProject(initialKind: BlankProjectKind = "local") {
     // A project operation in flight refuses a blank, as the create itself would.
     if (projectSessionBusy()) return;
+    // DEL-07-11 REQ-011: the next project command starts: the band closes.
+    closeProjectBand();
     // Rule 2: a change on its way into the review queue (handed over, or waiting at the gate) makes the session busy.
     if (workOnItsWay()) {
       publishProject("create_hand_over", notDone(unsavedChangesRefusal("hand-over", "Not created")));
@@ -4365,7 +4374,8 @@ export function useWorkspaceSession() {
       setBlankProjectUnitsRequest({
         kind: initialKind,
         opener,
-        cancel: close,
+        // DEL-07-11 REQ-011: the person's Cancel is said.
+        cancel: () => { close(); ++projectRequest.current; publishProject("create_blank_cancelled", cancelled(NEW_BLANK_CANCELLED)); },
         create: (units, chosenKind = initialKind) => {
           close();
           void (chosenKind === "load_state" ? handleCreateBlankLoadStateProject(units, decided) : handleCreateBlankProject(units, decided));
@@ -4570,6 +4580,8 @@ export function useWorkspaceSession() {
   async function handleOpenProject(projectId: string | null = null, projectName: string | null = null) {
     // Another project operation or prompt owns the session: nothing starts.
     if (projectSessionBusy()) return;
+    // DEL-07-11 REQ-011: the next project command starts: the band closes.
+    closeProjectBand();
     const what = projectName ?? projectId ?? "the most recent local project";
     // An open replaces the working model: with unsaved edits it asks first.
     // Without work at stake the open starts at once, as before (no prompt, no wait).
@@ -4684,6 +4696,8 @@ export function useWorkspaceSession() {
       setSolveJob(initialSolveJob());
       setProjectSummary(opened.summary);
       setUnopenedRunSummary(refusedRun || unreadRun || opened.stored_result_withheld ? opened.summary : null);
+      // DEL-07-11 REQ-011: the withheld run's sentence, said again when the Results item is pressed while it is withheld.
+      withheldRunSentence.current = opened.stored_result_withheld ? describeStoredResultWithheld(opened.stored_result_withheld) : refusedRun ? refusedRun.message : unreadRun;
       setProjectEnvelopeHash(opened.project_envelope_hash ?? null);
       setModelDocumentVersion(opened.model_document_version ?? null);
       // W-13 §5.3: the validator's warnings show at project load (blocking
@@ -4749,6 +4763,8 @@ export function useWorkspaceSession() {
   async function handleOpenModelDocument(source: ModelDocumentSource = MODEL_DOCUMENT_FILE_SOURCE) {
     // Another project operation or prompt owns the session: nothing starts.
     if (projectSessionBusy()) return;
+    // DEL-07-11 REQ-011: the next project command starts: the band closes.
+    closeProjectBand();
     // An open replaces the working model: with unsaved edits it asks first.
     const decision = replacingNeedsConfirmation()
       ? await confirmReplacingEdits({ action: source.action, verb: "open it" })
@@ -4858,6 +4874,8 @@ export function useWorkspaceSession() {
     const saveModel = modelDocumentSaveBasisRef.current.model;
     if (!saveModel) return;
     if (replacePromptOpenRef.current || projectUnitsDialogOpenRef.current || modelDocumentSaveDialogOpenRef.current || handoffSaveDialogOpenRef.current || userReleaseDialogOpenRef.current || mbfExportDialogOpenRef.current || mbfImportDialogOpenRef.current || projectOperationOwner.current !== null) return;
+    // DEL-07-11 REQ-011: the next project command starts: the band closes.
+    closeProjectBand();
     // Captured before the workspace turns inert, which drops its focus.
     const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const close = () => { modelDocumentSaveDialogOpenRef.current = false; setModelDocumentSaveRequest(null); };
@@ -4884,6 +4902,8 @@ export function useWorkspaceSession() {
   async function requestExportMbf() {
     const { model: exportModel, modelHash: exportHash } = modelDocumentSaveBasisRef.current;
     if (!exportModel || projectSessionBusy()) return;
+    // DEL-07-11 REQ-011: the next project command starts: the band closes.
+    closeProjectBand();
     const request = ++projectRequest.current;
     const report = publishProject;
     if (!exportHash) return report("export_mbf_refused", notDone(`${MODEL_DOC_SAVE_HASH_PENDING}: The session's model hash is not computed yet; try Export MBF… again once it is shown.`));
@@ -4916,7 +4936,12 @@ export function useWorkspaceSession() {
         case "failed": report("export_mbf_failed_after_close", notDone(words)); break;
       }
     });
-    const close = () => { retirement.release(); mbfExportDialogOpenRef.current = false; setMbfExportRequest(null); };
+    // DEL-07-11 REQ-011: the dialog closed before any save was started is a cancel, said while no newer command started.
+    let saveStarted = false;
+    const close = () => {
+      retirement.release(); mbfExportDialogOpenRef.current = false; setMbfExportRequest(null);
+      if (!saveStarted && projectRequest.current === request) publishProject("export_mbf_cancelled", cancelled(EXPORT_MBF_CANCELLED));
+    };
     mbfExportDialogOpenRef.current = true;
     setMbfExportRequest({
       model: exportModel,
@@ -4927,6 +4952,7 @@ export function useWorkspaceSession() {
       retire: retirement.retire,
       reviewMbfExport: isTauriRuntime() ? reviewMbfExport : null,
       saveMbfExport: (args, stillCurrent) => {
+        saveStarted = true;
         const started = saveMbfExport(args, stillCurrent);
         retirement.trackSave(started);
         return started;
@@ -4969,6 +4995,8 @@ export function useWorkspaceSession() {
    * currentness, index guard and commit are Open's own. */
   function requestImportMbf() {
     if (projectSessionBusy()) return;
+    // DEL-07-11 REQ-011: the next project command starts: the band closes.
+    closeProjectBand();
     if (!isTauriRuntime()) {
       ++projectRequest.current;
       publishProject("import_mbf_refused", notDone(`${MBF_IMPORT_NATIVE_ONLY}: ${importCodeText(MBF_IMPORT_NATIVE_ONLY)}`));
@@ -4991,7 +5019,11 @@ export function useWorkspaceSession() {
       opener,
       close: () => {
         releaseHold();
-        if (!handedOff) retire();
+        if (handedOff) return;
+        retire();
+        // DEL-07-11 REQ-011: closed before Adopt is a cancel, said.
+        ++projectRequest.current;
+        publishProject("import_mbf_cancelled", cancelled(IMPORT_MBF_CANCELLED));
       },
       open: () => openMbfImport(stillCurrent),
       review: (args, current) => reviewMbfImport(args, () => stillCurrent() && (current?.() ?? true)),
@@ -5026,7 +5058,8 @@ export function useWorkspaceSession() {
     setModelDocumentSaveRequest({
       projectName: target.projectId,
       opener,
-      cancel: close,
+      // DEL-07-11 REQ-011: the person's Cancel is said, in the chooser's cancelled sentence, where the export reports.
+      cancel: () => { close(); ++projectRequest.current; report("export_stored_document_cancelled", cancelled(storedDocumentExportMessage(target, { outcome: "cancelled" }))); },
       recovery: { description: target.description, refusal: target.refusal },
       save: (explicitLocalPrivateIntent) => {
         close();
@@ -5091,6 +5124,8 @@ export function useWorkspaceSession() {
   async function requestSaveHandoff() {
     const { model: saveModel, modelHash: saveHash } = modelDocumentSaveBasisRef.current;
     if (!saveModel || projectSessionBusy()) return;
+    // DEL-07-11 REQ-011: the next project command starts: the band closes.
+    closeProjectBand();
     // This request's project-command generation; nothing below advances it.
     const request = ++projectRequest.current;
     const refuse = (code: string, message: string) => {
@@ -5478,7 +5513,7 @@ export function useWorkspaceSession() {
       // their own status and never change the save's result or session basis.
       if (ownReply && returnedModelHash) {
         void autosave.backupProjectSaved(saved.summary.project_id, returnedModelHash.value,
-          () => sameProjectSession() && persistedWriteObservation.current === writeObservation);
+          () => sameProjectSession() && persistedWriteObservation.current === writeObservation, writeObservation);
       }
       if (!copy) recordPersistenceObservation(saved, returnedModelHash, recomputedReturnedEnvelopeHash, "save", generation, writeObservation, ownReply, requestModel.project.id, Boolean(ownReply && requestHistoricalRun && !responseModelChanged));
       pendingObservation = null;
@@ -5601,7 +5636,8 @@ export function useWorkspaceSession() {
       setSelectedReviewTarget(saved.selected_review_target ?? null);
       setProjectEnvelopeHash(saved.project_envelope_hash ?? null);
       setModelDocumentVersion(saved.model_document_version ?? null);
-      publishProject("save", done(`${saved.summary.message}${writtenStoredProposalSentence(unadmitted, { projectId: requestModel.project.id, generation, kept, replacedWhole: keepStoredProposal && !kept })}${savedWorkSentence(savedQueue, unappliedWork(), withdrawnLabels)}`));
+      // DEL-07-11 REQ-011: the backup line of this write (`autosave.backupProjectSaved`) belongs to this done: one statement.
+      publishProject("save", done(`${saved.summary.message}${writtenStoredProposalSentence(unadmitted, { projectId: requestModel.project.id, generation, kept, replacedWhole: keepStoredProposal && !kept })}${savedWorkSentence(savedQueue, unappliedWork(), withdrawnLabels)}`), null, writeObservation);
       void autosave.afterProjectSaved(saved.summary.project_id, returnedModelHash?.value ?? null);
     } catch (error) {
       if (pendingObservation && sameProjectSession() &&
@@ -7021,7 +7057,11 @@ export function useWorkspaceSession() {
     return { short, full: [...atStakeSentences(work, false), withdrawnSentence(withdrawn)].filter(Boolean).join(" ") };
   }
   const subscribeEnteredWork = (listener: () => void) => runSheetSubscribeRef.current(listener);
-  const openingStatus = projectOperation === "opening" ? projectMessage : null;
+  const storedRunNotOpened = unopenedRunSummary !== null && unopenedRunSummary === projectSummary;
+  /** DEL-07-11 REQ-011: the Results item pressed while the stored run is withheld says the sentence again, in the band. */
+  const showWithheldRun = () => {
+    if (storedRunNotOpened && withheldRunSentence.current) publishProjectNotice(withheldRunSentence.current);
+  };
 
   // D5 slice 2: the autosave timer, its settings and status line, and the
   // recovery offer, whose Open runs the guard and adopts the record as Open
@@ -7219,7 +7259,11 @@ export function useWorkspaceSession() {
       modelEdited,
       storageCapability,
       projectSummary,
-      storedRunNotOpened: unopenedRunSummary !== null && unopenedRunSummary === projectSummary,
+      storedRunNotOpened,
+      showWithheldRun,
+      projectStatus,
+      projectBandClosed,
+      closeProjectBand,
       projectIndex,
       modelHashIntegrity,
       projectEnvelopeHash,
@@ -7245,7 +7289,6 @@ export function useWorkspaceSession() {
       subscribeEnteredWork,
       handOvers: handOvers.current,
       runSheetSubscribeRef,
-      openingStatus,
       openingProject,
       // D5 slice 2: autosave settings, status line and recovery offer.
       autosave,

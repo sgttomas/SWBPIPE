@@ -50,6 +50,7 @@ export const PROJECT_OPERATION_COMMAND = {
   // MBF import.
   import_mbf: "import",
   import_mbf_refused: "import",
+  import_mbf_cancelled: "import",
   // Saves.
   save: "save",
   save_failed: "save",
@@ -75,6 +76,7 @@ export const PROJECT_OPERATION_COMMAND = {
   export_stored_document_failed: "save",
   export_stored_document_refused: "save",
   export_mbf_refused: "save",
+  export_mbf_cancelled: "save",
   export_mbf_failed: "save",
   export_mbf_finishing: "save",
   export_mbf_saved_after_close: "save",
@@ -96,6 +98,7 @@ export const PROJECT_OPERATION_COMMAND = {
   create_blank_superseded: "create",
   create_blank_reply_unverified: "create",
   create_blank_kept_edits: "create",
+  create_blank_cancelled: "create",
   // The listing.
   list: "list",
   list_failed: "list",
@@ -109,3 +112,48 @@ export const PROJECT_OPERATION_COMMAND = {
 } as const satisfies Record<string, ProjectCommand>;
 
 export type ProjectOperation = keyof typeof PROJECT_OPERATION_COMMAND;
+
+/** The last command's outcome, which the status beside the project's name says. */
+export type StatusCommand = { operation: ProjectOperation; outcome: Exclude<ProjectOutcome, { kind: "notice" }> };
+
+type SaidKind = "done" | "not-done" | "cancelled" | "unconfirmed";
+
+/** The status's words by command and kind (Agent 0). Null: the command has no such outcome. */
+const STATUS_WORDS: Record<ProjectCommand, Record<SaidKind, string | null>> = {
+  open: { done: "Opened", "not-done": "Not opened", cancelled: "Not opened: cancelled", unconfirmed: "Save not confirmed" },
+  import: { done: "Imported", "not-done": "Not imported", cancelled: "Not imported: cancelled", unconfirmed: null },
+  save: { done: "Saved", "not-done": "Not saved", cancelled: "Not saved: cancelled", unconfirmed: "Save not confirmed" },
+  create: { done: "Created", "not-done": "Not created", cancelled: "Not created: cancelled", unconfirmed: "Creation not confirmed" },
+  // A listing that succeeds leaves the status as it was (it shows as the list).
+  list: { done: null, "not-done": "Projects not listed", cancelled: null, unconfirmed: null },
+  quit: { done: null, "not-done": "Not quit", cancelled: "Still open: cancelled", unconfirmed: "Save not confirmed" },
+  close: { done: null, "not-done": "Window not closed", cancelled: "Still open: cancelled", unconfirmed: "Save not confirmed" }
+};
+
+/** The person chose Keep waiting at the question asked while a project operation ran. */
+const KEPT_WAITING = "Still open: you chose to keep waiting";
+
+/** What the status beside the project's name says of the last command: its progress sentence
+ * while it runs, else the words of its command and kind. A guarded command whose save-first was
+ * not confirmed says so of the save. */
+export function projectStatusWords(command: StatusCommand | null): string | null {
+  if (!command) return null;
+  const { operation, outcome } = command;
+  if (outcome.kind === "progress") return outcome.message;
+  if (outcome.kind === "cancelled" && (operation === "quit_kept_waiting" || operation === "close_kept_waiting")) return KEPT_WAITING;
+  if (outcome.kind === "unconfirmed" && operation === "create_blank_kept_edits") return STATUS_WORDS.save.unconfirmed;
+  return STATUS_WORDS[PROJECT_OPERATION_COMMAND[operation]][outcome.kind];
+}
+
+/** The band under the toolbar (DEL-07-11 REQ-011): an outcome not done or not confirmed, as an
+ * alert led by the status's words; a notice, or a done that raises one, without them. None for
+ * progress, done or cancelled. */
+export type ProjectBand = { alert: boolean; lead: string | null; message: string; details: string | null; seq: number };
+
+export function projectBand(status: { message: string; details: string | null; kind: ProjectOutcomeKind; notice: boolean; command: StatusCommand | null; seq: number }): ProjectBand | null {
+  if (status.seq === 0) return null;
+  const said = { message: status.message, details: status.details, seq: status.seq };
+  if (status.kind === "not-done" || status.kind === "unconfirmed") return { alert: true, lead: projectStatusWords(status.command), ...said };
+  if (status.kind === "notice" || (status.kind === "done" && status.notice)) return { alert: false, lead: null, ...said };
+  return null;
+}
