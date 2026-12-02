@@ -37,7 +37,7 @@ function handle(jobId: string, contract: string, standing: NativeCustody["bindin
 describe("reportFrameStatements", () => {
   it("gives the native host's statements for an exact-route result in its custody, read with its standing's bound texts", async () => {
     const lines = committedFrameStatements("pressure_3_gap_unresolved");
-    expect(lines).toHaveLength(2);
+    expect(lines).toHaveLength(3);
     const transport = vi.fn(async (_command: string, args: Record<string, unknown>) => ({
       document_kind: "swbpipe.desktop.report_frame_statements", version: 1, job_id: args.jobId, frame_statements: lines
     }));

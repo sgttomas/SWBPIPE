@@ -249,6 +249,34 @@ pub fn integrity_bound_reason_statement(reason: IntegrityBoundReason) -> &'stati
     }
 }
 
+// The reader family's integrity-bound status and reason (release exit criterion 18,
+// LIM-026). Each vocabulary has one member, the status every reader verdict gives
+// (`result_export::reader_verdict::integrity_bound`, held equal to these members by
+// `report_standing`'s `reader_emitted_integrity_bound_tags_match_the_vocabulary`), so the
+// report states it without reading a verdict. The build stops the day either vocabulary
+// gains a second member: from then the verdict's own status must reach the report.
+const _: () = assert!(IntegrityBound::ALL.len() == 1, "a second integrity-bound status: carry the verdict's status to the report");
+const _: () = assert!(IntegrityBoundReason::ALL.len() == 1, "a second integrity-bound reason: carry the verdict's reason to the report");
+/// The reader family's only integrity-bound status.
+pub const READER_INTEGRITY_BOUND: IntegrityBound = IntegrityBound::ALL[0];
+/// The reader family's only integrity-bound reason.
+pub const READER_INTEGRITY_BOUND_REASON: IntegrityBoundReason = IntegrityBoundReason::ALL[0];
+
+/// INTEGRITY-BOUND-FRAME's lead, the wording hanger sizing's desktop also gives the bound.
+pub const INTEGRITY_BOUND_LEAD: &str = "Integrity bound:";
+
+/// INTEGRITY-BOUND-FRAME (DEL-08-01 REQ-024, "Package and user release"): the frame's line
+/// that states the integrity bound's status, the lead and the status's reviewed statement.
+pub fn integrity_bound_frame_statement() -> String {
+    format!("{INTEGRITY_BOUND_LEAD} {}", integrity_bound_statement(READER_INTEGRITY_BOUND))
+}
+
+/// The reason the integrity bound has its status, as the report states it: in the numerical
+/// standing section, or, in a report with no standing record, on a frame line of its own.
+pub fn integrity_bound_reason_text() -> &'static str {
+    integrity_bound_reason_statement(READER_INTEGRITY_BOUND_REASON)
+}
+
 /// The evidence status's display form (EV-FIGURE), with its premise or reason.
 pub fn status_form(status: EvidenceStatus, premises: &[Premise], reason: &str) -> String {
     match status {
@@ -386,10 +414,14 @@ pub fn kept_for_inspection_frame_statement(standing: &NumericalStanding) -> Opti
 }
 
 /// The frame's statements that apply to `standing`, each its own line, in the order the
-/// frame shows them: SUPPORT-STATES-FRAME, then KEPT-FOR-INSPECTION-FRAME. The
-/// user-release dialog shows the same list, word for word.
+/// frame shows them: SUPPORT-STATES-FRAME, then KEPT-FOR-INSPECTION-FRAME, then
+/// INTEGRITY-BOUND-FRAME, which every report states. The user-release dialog shows the same
+/// list, word for word.
 pub fn frame_statements(standing: &NumericalStanding) -> Vec<String> {
-    [support_states_frame_statement(standing), kept_for_inspection_frame_statement(standing)].into_iter().flatten().collect()
+    [support_states_frame_statement(standing), kept_for_inspection_frame_statement(standing), Some(integrity_bound_frame_statement())]
+        .into_iter()
+        .flatten()
+        .collect()
 }
 
 /// L-ERROR-FIGURE-BASIS, its title and its text.

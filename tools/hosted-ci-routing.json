@@ -6340,7 +6340,7 @@
             ]
           }
         ],
-        "sha256": "8ba2418ada9184eae8c837db1cc4e32b1b56e14a219476a66ef3c995fc04ac60",
+        "sha256": "9056e749e0ec9d84eaf94141bd4999fcee8fd19b4e263d83b11e84492e0eb9d9",
         "source_trees": [
           "core/reporting/report_package/Cargo.toml"
         ]
@@ -6718,7 +6718,7 @@
         }
       },
       "core/reporting/report_renderer/tests/standing_statements.rs": {
-        "sha256": "13f33ac362dd7aa7fdc7793e2e45673bf4dcc7e3650628cacfdb9b83f3c8671a",
+        "sha256": "acc1da877ef8bb67b015539ebcc82ba0d26b0be9a306d44e5f03181726b82c9c",
         "source_trees": [
           "core/reporting/report_renderer/Cargo.toml"
         ],

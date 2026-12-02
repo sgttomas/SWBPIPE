@@ -3,9 +3,10 @@
  *
  * The words are the renderer's (`report_renderer::standing::frame_statements`), given by the
  * native host for a result in its custody (`readNativeFrameStatements`): each a line, in
- * the frame's order (support states not confirmed; kept for inspection). Nothing here
- * composes, reorders or rewords a statement. A pressure-free result's report carries no
- * standing record, so its frame states none. An exact-route result whose statements cannot
+ * the frame's order (support states not confirmed; kept for inspection; the integrity bound).
+ * Nothing here composes, reorders or rewords a statement. For a result not on the exact route
+ * none is given: the dialog does not yet state its report's integrity-bound lines (LIM-026),
+ * though its rendered report does. An exact-route result whose statements cannot
  * be obtained is refused by name: the dialog then shows the refusal in place of the
  * statement, and nothing is saved. */
 import { nativeCustodyOf, readNativeFrameStatements } from "../../services/nativeResult";

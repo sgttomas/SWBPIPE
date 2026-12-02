@@ -9803,7 +9803,9 @@
         "ok": true,
         "value": {
           "document_kind": "swbpipe.desktop.report_frame_statements",
-          "frame_statements": [],
+          "frame_statements": [
+            "Integrity bound: Reported by the solver; not verified by SWBPIPE."
+          ],
           "job_id": "$JOB",
           "version": 1
         }
@@ -11340,7 +11342,8 @@
         "value": {
           "document_kind": "swbpipe.desktop.report_frame_statements",
           "frame_statements": [
-            "Support states: not confirmed. Not confirmed: the solver's confirmation reports this state established, conditional on the solver's inverse-norm step. This result does not publish the deciding quantity or its interval."
+            "Support states: not confirmed. Not confirmed: the solver's confirmation reports this state established, conditional on the solver's inverse-norm step. This result does not publish the deciding quantity or its interval.",
+            "Integrity bound: Reported by the solver; not verified by SWBPIPE."
           ],
           "job_id": "$JOB",
           "version": 1

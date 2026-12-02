@@ -1080,6 +1080,9 @@ pub fn assemble_report_sections(input: &RenderableReportInput) -> Vec<AssembledS
                 let mut blocks = vec![table(&["Load case", "Label", "Basis", "Source"], rows)];
                 if let Some(record) = &input.numerical_standing {
                     blocks.push(subheading(STANDING_BY_LOAD_CASE_SUBHEADING));
+                    // The reason for the integrity bound's status, which the frame states
+                    // (DEL-08-01 REQ-024, "Package and user release").
+                    blocks.push(paragraph(standing::integrity_bound_reason_text()));
                     if let Some(findings) = standing::standing_findings_paragraph(record) {
                         blocks.push(paragraph(&findings));
                     }
@@ -1594,6 +1597,20 @@ pub fn support_states_banner_text(input: &RenderableReportInput) -> Option<Strin
 /// mark that its recovery basis is unqualified. `None` without a record, or where none does.
 pub fn kept_for_inspection_banner_text(input: &RenderableReportInput) -> Option<String> {
     input.numerical_standing.as_ref().and_then(standing::kept_for_inspection_frame_statement)
+}
+
+/// The frame's integrity-bound line (DEL-08-01 REQ-024, "Package and user release"), on a
+/// line of its own after the kept-for-inspection statement: every report states the
+/// integrity bound's status, with or without a standing record (release exit criterion 18).
+pub fn integrity_bound_banner_text(_input: &RenderableReportInput) -> String {
+    standing::integrity_bound_frame_statement()
+}
+
+/// The frame's line that gives the integrity bound's reason, after the integrity-bound line,
+/// only in a report with no standing record, which has no numerical standing section to give
+/// it; `None` where the record is present.
+pub fn integrity_bound_reason_banner_text(input: &RenderableReportInput) -> Option<&'static str> {
+    input.numerical_standing.is_none().then(standing::integrity_bound_reason_text)
 }
 
 /// Blocking reasons of the standing record: an exact-route input without one,
@@ -2506,6 +2523,10 @@ pub fn render_calculation_report(input: &RenderableReportInput) -> RenderOutcome
     }
     if let Some(statement) = kept_for_inspection_banner_text(input) {
         body.push_str(&format!("<div class=\"standing-kept-for-inspection\">{}</div>\n", escape_html(&statement)));
+    }
+    body.push_str(&format!("<div class=\"standing-integrity-bound\">{}</div>\n", escape_html(&integrity_bound_banner_text(input))));
+    if let Some(reason) = integrity_bound_reason_banner_text(input) {
+        body.push_str(&format!("<div class=\"standing-integrity-bound-reason\">{}</div>\n", escape_html(reason)));
     }
     if let Some(notice) = local_private_notice_text(input) {
         body.push_str(&format!(

@@ -626,9 +626,12 @@ use open_pipe_stress_report_renderer::{
 /// captured on main without W-11 (`aed4de9fbd`): the fields' absence keeps
 /// their bytes. The private input's hash carries W-17's rule-check section
 /// (#1629); the base and public hashes equal their `3a104e1e71` captures.
-const BASE_HTML_SHA256: &str = "a137f51d3b16723e221d19c0041de670d328a3e0f904b19bfe3e909e5059f5f2";
-const PRIVATE_HTML_SHA256: &str = "e962c4aeeed5fe94ac2e70e7584e8d253e165cf85dfd10d8ab0aa24ed5ca51eb";
-const PUBLIC_HTML_SHA256: &str = "43f9ac50b08818080dc8b2769d8b4db9cfb6b9ccb76a62ca2118c310917562c9";
+/// Release exit criterion 18 (DEL-08-01 REQ-024) re-pinned all three: each document
+/// differs from its former capture (a137f51d…, e962c4ae…, 43f9ac50…) only by the
+/// frame's two integrity-bound lines of a report with no standing record.
+const BASE_HTML_SHA256: &str = "8efb24da73db378d35c59f5e57f2aa74dc3b5c6b88cc288a528d18bfbc825770";
+const PRIVATE_HTML_SHA256: &str = "600333794d4814cc6dc52989cf895f139e6c9bfef8050d1c89ee8664d72f73ee";
+const PUBLIC_HTML_SHA256: &str = "ca8d42681c026c31488f295797786dc9b84a7a4027002d04c019baa285895175";
 
 const COVERAGE: &str = include_str!("../../../../fixtures/reports/exact_route_limitations.json");
 
@@ -2411,4 +2414,56 @@ fn model_input_tables_are_decoded_closed_and_in_object_form() {
     // Without the member the input serializes and renders as before.
     let plain = composed_input(None);
     assert!(serde_json::to_value(&plain).unwrap().get("model_input_tables").is_none());
+}
+
+// ---------------------------------------------------------------------------
+// Release exit criterion 18 (DEL-08-01 REQ-024, "Package and user release";
+// LIM-026): every report states that the integrity bound is not verified. With
+// a standing record the frame states the status and the numerical standing
+// section gives the reason; with none, both are frame lines, in that order.
+// ---------------------------------------------------------------------------
+
+#[test]
+fn a_report_with_a_standing_record_states_the_integrity_bound_in_its_frame_and_its_reason_in_the_standing_section() {
+    use open_pipe_stress_report_renderer::standing::{frame_statements, integrity_bound_frame_statement, integrity_bound_reason_text, standing_line};
+    use open_pipe_stress_report_renderer::{integrity_bound_reason_banner_text, STANDING_BY_LOAD_CASE_SUBHEADING};
+    let input = exact_input();
+    let outcome = render_calculation_report(&input);
+    assert!(!outcome.export_blocked, "{:?}", outcome.blocking_reasons);
+    let html = &outcome.html;
+    let record = input.numerical_standing.as_ref().unwrap();
+    let bound = format!("<div class=\"standing-integrity-bound\">{}</div>\n", escape_html(&integrity_bound_frame_statement()));
+    // The frame: after the standing line (this record has no nonlinear support and no
+    // recovery-basis mark), before the context notice; the dialog's last line is the same.
+    let standing = format!("<div class=\"standing-line\">{}</div>\n", escape_html(&standing_line(record)));
+    assert!(html.contains(&format!("{standing}{bound}<div class=\"local-private-banner\"")), "{html}");
+    assert_eq!(frame_statements(record), vec![integrity_bound_frame_statement()]);
+    assert_eq!(html.matches(&bound).count(), 1);
+    // The reason: in the numerical standing section, directly under its subheading, and not in the frame.
+    assert_eq!(integrity_bound_reason_banner_text(&input), None);
+    assert!(!html.contains("standing-integrity-bound-reason"));
+    let reason = escape_html(integrity_bound_reason_text());
+    assert!(html.contains(&format!("<h3>{STANDING_BY_LOAD_CASE_SUBHEADING}</h3>\n<p>{reason}</p>\n")), "{html}");
+    assert_eq!(html.matches(&reason).count(), 1);
+}
+
+#[test]
+fn a_report_with_no_standing_record_states_the_integrity_bound_and_its_reason_in_its_frame() {
+    use open_pipe_stress_report_renderer::standing::{integrity_bound_frame_statement, integrity_bound_reason_text};
+    use open_pipe_stress_report_renderer::STANDING_BY_LOAD_CASE_SUBHEADING;
+    for context in [None, Some(ReportExportContext::LocalPrivate), Some(ReportExportContext::PublicReport)] {
+        let mut input = fixture_input();
+        input.report_context = context.map(invented_report_context);
+        assert!(input.numerical_standing.is_none());
+        let outcome = render_calculation_report(&input);
+        let html = &outcome.html;
+        let status = format!("<div class=\"status-banner\">{}</div>\n", escape_html(&status_banner_text(&input)));
+        let bound = format!("<div class=\"standing-integrity-bound\">{}</div>\n", escape_html(&integrity_bound_frame_statement()));
+        let reason = format!("<div class=\"standing-integrity-bound-reason\">{}</div>\n", escape_html(integrity_bound_reason_text()));
+        // Two frame lines, after the status banner, the lead line first.
+        assert!(html.contains(&format!("{status}{bound}{reason}")), "{context:?}: {html}");
+        assert_eq!(html.matches(&escape_html(integrity_bound_reason_text())).count(), 1, "{context:?}");
+        assert!(!html.contains(STANDING_BY_LOAD_CASE_SUBHEADING), "{context:?}");
+        assert!(!html.contains("<div class=\"standing-line\">"), "{context:?}");
+    }
 }

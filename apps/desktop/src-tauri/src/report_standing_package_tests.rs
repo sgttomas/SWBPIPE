@@ -41,8 +41,8 @@ use open_pipe_stress_product_physics::PreviewSolverMode;
 use open_pipe_stress_report_package::{read_report_package_container, ReadReportPackage};
 use open_pipe_stress_report_package::user_release::{derive_exact, SoftwareIdentity, UserReleaseBasis};
 use open_pipe_stress_report_renderer::standing::{
-    frame_statements, kept_for_inspection_frame_statement, standing_line, support_states_frame_statement, NumericalStanding, KEPT_FOR_INSPECTION,
-    SUPPORT_STATES_NOT_CONFIRMED,
+    frame_statements, integrity_bound_frame_statement, integrity_bound_reason_text, kept_for_inspection_frame_statement, standing_line,
+    support_states_frame_statement, NumericalStanding, KEPT_FOR_INSPECTION, SUPPORT_STATES_NOT_CONFIRMED,
 };
 use open_pipe_stress_report_renderer::{escape_html, UserReleaseRecord, USER_RELEASE_EXACT_RECORD_VERSION, USER_RELEASE_NOT_CARRIED};
 use serde_json::{json, Value};
@@ -236,13 +236,23 @@ impl Witness {
         assert!(rendered.contains(&frame), "{}: the rendered report's frame states the same", self.name);
         let kept = kept_for_inspection_frame_statement(&record);
         assert_eq!(kept.is_some(), gap, "{}: only the gap witness carries the recovery-basis mark", self.name);
-        assert_eq!(frame_statements(&record).len(), if gap { 2 } else { 1 }, "{}", self.name);
+        assert_eq!(frame_statements(&record).len(), if gap { 3 } else { 2 }, "{}", self.name);
         assert_eq!(html.contains("<div class=\"standing-kept-for-inspection\">"), gap, "{}", self.name);
         if let Some(kept) = &kept {
             let line = format!("<div class=\"standing-kept-for-inspection\">{}</div>", escape_html(kept));
             assert!(html.contains(&format!("{frame}\n{line}")), "{}: the kept-for-inspection line follows on a line of its own", self.name);
             assert!(rendered.contains(&line), "{}", self.name);
         }
+        // Release exit criterion 18: the frame's last standing line states the integrity bound,
+        // and the numerical standing section gives its reason, in the package's report as in the
+        // rendered report; the reason is not a frame line where the record is present.
+        let bound = format!("<div class=\"standing-integrity-bound\">{}</div>", escape_html(&integrity_bound_frame_statement()));
+        let last = kept.as_ref().map_or(frame.clone(), |kept| format!("<div class=\"standing-kept-for-inspection\">{}</div>", escape_html(kept)));
+        assert!(html.contains(&format!("{last}\n{bound}")), "{}: the package's frame states the integrity bound after its other standing lines", self.name);
+        assert!(rendered.contains(&bound), "{}: the rendered report's frame states the same", self.name);
+        let reason = format!("<p>{}</p>", escape_html(integrity_bound_reason_text()));
+        assert!(html.contains(&reason) && rendered.contains(&reason), "{}: the standing section gives the reason", self.name);
+        assert!(!html.contains("standing-integrity-bound-reason"), "{}", self.name);
         // The PDF member's frame carries the same banners: each statement opens a banner of
         // its own, so its first words are in the PDF's text.
         let pdf = read.members.iter().find(|member| member.file_name.ends_with(".pdf")).expect("the PDF member");
@@ -353,9 +363,9 @@ fn frame_statements_reply_for(registry: &SolveJobRegistry, job: &str, model_text
 /// DEL-08-01 REQ-024, "Package and user release": for a result held in native custody, the
 /// native host gives the user-release dialog the frame statements the renderer composes from
 /// the result's standing record, the statements the saved package's report states. The gap
-/// witness, whose load cases carry the solver's recovery-basis mark, has two lines (support
-/// states not confirmed; kept for inspection); the friction witness, with nonlinear supports
-/// and no mark, has the first only. Where no standing record can be read the host refuses by
+/// witness, whose load cases carry the solver's recovery-basis mark, has three lines (support
+/// states not confirmed; kept for inspection; the integrity bound); the friction witness, with
+/// nonlinear supports and no mark, has the first and the last. Where no standing record can be read the host refuses by
 /// name, and so it does for a result it does not hold.
 #[test]
 fn the_native_host_gives_the_dialog_the_frame_statements_the_package_states() {
@@ -371,12 +381,13 @@ fn the_native_host_gives_the_dialog_the_frame_statements_the_package_states() {
         let statements = frame_statements(&record);
         assert_eq!(reply["frame_statements"], json!(statements), "{name}: the renderer's statements of the report's own record");
         if name == "pressure_3_gap_unresolved" {
-            assert_eq!(statements.len(), 2, "{name}");
+            assert_eq!(statements.len(), 3, "{name}");
             assert!(statements[0].starts_with(SUPPORT_STATES_NOT_CONFIRMED) && statements[1].starts_with(KEPT_FOR_INSPECTION), "{name}: {statements:?}");
         } else {
-            assert_eq!(statements.len(), 1, "{name}");
+            assert_eq!(statements.len(), 2, "{name}");
             assert!(statements[0].starts_with(SUPPORT_STATES_NOT_CONFIRMED), "{name}: {statements:?}");
         }
+        assert_eq!(statements.last(), Some(&integrity_bound_frame_statement()), "{name}: the integrity bound's line is the last");
         let path = format!("{DIR}/{name}.frame_statements.json");
         let file = format!(
             "{}\n",
