@@ -2412,3 +2412,55 @@ fn model_input_tables_are_decoded_closed_and_in_object_form() {
     let plain = composed_input(None);
     assert!(serde_json::to_value(&plain).unwrap().get("model_input_tables").is_none());
 }
+
+// ---------------------------------------------------------------------------
+// Release exit criterion 18 (DEL-08-01 REQ-024, "Package and user release";
+// LIM-026): every report states that the integrity bound is not verified. With
+// a standing record the frame states the status and the numerical standing
+// section gives the reason; with none, both are frame lines, in that order.
+// ---------------------------------------------------------------------------
+
+#[test]
+fn a_report_with_a_standing_record_states_the_integrity_bound_in_its_frame_and_its_reason_in_the_standing_section() {
+    use open_pipe_stress_report_renderer::standing::{frame_statements, integrity_bound_frame_statement, integrity_bound_reason_text, standing_line};
+    use open_pipe_stress_report_renderer::{integrity_bound_reason_banner_text, STANDING_BY_LOAD_CASE_SUBHEADING};
+    let input = exact_input();
+    let outcome = render_calculation_report(&input);
+    assert!(!outcome.export_blocked, "{:?}", outcome.blocking_reasons);
+    let html = &outcome.html;
+    let record = input.numerical_standing.as_ref().unwrap();
+    let bound = format!("<div class=\"standing-integrity-bound\">{}</div>\n", escape_html(&integrity_bound_frame_statement()));
+    // The frame: after the standing line (this record has no nonlinear support and no
+    // recovery-basis mark), before the context notice; the dialog's last line is the same.
+    let standing = format!("<div class=\"standing-line\">{}</div>\n", escape_html(&standing_line(record)));
+    assert!(html.contains(&format!("{standing}{bound}<div class=\"local-private-banner\"")), "{html}");
+    assert_eq!(frame_statements(record), vec![integrity_bound_frame_statement()]);
+    assert_eq!(html.matches(&bound).count(), 1);
+    // The reason: in the numerical standing section, directly under its subheading, and not in the frame.
+    assert_eq!(integrity_bound_reason_banner_text(&input), None);
+    assert!(!html.contains("standing-integrity-bound-reason"));
+    let reason = escape_html(integrity_bound_reason_text());
+    assert!(html.contains(&format!("<h3>{STANDING_BY_LOAD_CASE_SUBHEADING}</h3>\n<p>{reason}</p>\n")), "{html}");
+    assert_eq!(html.matches(&reason).count(), 1);
+}
+
+#[test]
+fn a_report_with_no_standing_record_states_the_integrity_bound_and_its_reason_in_its_frame() {
+    use open_pipe_stress_report_renderer::standing::{integrity_bound_frame_statement, integrity_bound_reason_text};
+    use open_pipe_stress_report_renderer::STANDING_BY_LOAD_CASE_SUBHEADING;
+    for context in [None, Some(ReportExportContext::LocalPrivate), Some(ReportExportContext::PublicReport)] {
+        let mut input = fixture_input();
+        input.report_context = context.map(invented_report_context);
+        assert!(input.numerical_standing.is_none());
+        let outcome = render_calculation_report(&input);
+        let html = &outcome.html;
+        let status = format!("<div class=\"status-banner\">{}</div>\n", escape_html(&status_banner_text(&input)));
+        let bound = format!("<div class=\"standing-integrity-bound\">{}</div>\n", escape_html(&integrity_bound_frame_statement()));
+        let reason = format!("<div class=\"standing-integrity-bound-reason\">{}</div>\n", escape_html(integrity_bound_reason_text()));
+        // Two frame lines, after the status banner, the lead line first.
+        assert!(html.contains(&format!("{status}{bound}{reason}")), "{context:?}: {html}");
+        assert_eq!(html.matches(&escape_html(integrity_bound_reason_text())).count(), 1, "{context:?}");
+        assert!(!html.contains(STANDING_BY_LOAD_CASE_SUBHEADING), "{context:?}");
+        assert!(!html.contains("<div class=\"standing-line\">"), "{context:?}");
+    }
+}
