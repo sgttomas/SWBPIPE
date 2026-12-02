@@ -423,7 +423,8 @@ describe("the rendered report of a solved exact-route result that is not numeric
     // The standing record this App's render request carries for the same result (committed above).
     const record = JSON.parse(readFileSync(resolve(root, APP_RENDER_REQUEST), "utf8")).input.numerical_standing;
     const statements: string[] = JSON.parse(readFileSync(resolve(root, FRAME_STATEMENTS), "utf8")).frame_statements;
-    expect(statements).toHaveLength(1);
+    // Support states not confirmed; the integrity bound (release exit criterion 18).
+    expect(statements).toHaveLength(2);
     const saved = async (count: number) => {
       await waitFor(() => expect(saves.length, why()).toBe(count), { timeout: 60_000 });
       await waitFor(() => expect(within(panel()).getByTestId("report-package-save")).toBeEnabled(), { timeout: 60_000 });
