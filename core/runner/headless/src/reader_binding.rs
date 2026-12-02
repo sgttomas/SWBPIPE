@@ -10,8 +10,11 @@
 //!
 //! The outcome carries only what the reader returns: flags, the stated
 //! publication digest, row ids, basis references, bit patterns, routes, table
-//! bindings, standing findings and refusal codes. Hashes bind the supplied
-//! statements; they never establish producer origin.
+//! bindings, standing findings and refusal codes, and, on every reply that
+//! states a numerical standing (`dispatch`'s standing, `standing`), the
+//! integrity bound's status as `reader_verdict::integrity_bound` gives it
+//! (release exit criterion 18). Hashes bind the supplied statements; they never
+//! establish producer origin.
 
 use open_pipe_stress_result_export::reader_verdict as rv;
 use open_pipe_stress_result_export::retained_precision as rp;
@@ -92,7 +95,12 @@ fn requested_refs(input: &Map<String, Value>) -> Result<&[Value], Value> {
 }
 
 /// `semantic_contract::numerical_use_standing_with_context` over the caller's
-/// requested references, and `standing_reason`.
+/// requested references, `standing_reason`, and the integrity bound's status
+/// (`reader_verdict::integrity_bound`, release exit criterion 18): the reply
+/// states a numerical standing, so it carries the bound beside the token,
+/// whatever the token is. A refusal (`READER_REQUESTED_BASIS_REFS_INVALID`)
+/// states no standing and carries no bound; it keeps every reader's refusal
+/// shape `{"ok":false,"error"}`.
 fn standing(input: &Map<String, Value>) -> Value {
     let refs = match requested_refs(input) {
         Ok(refs) => refs,
@@ -101,7 +109,8 @@ fn standing(input: &Map<String, Value>) -> Value {
     let source = &input["source"];
     json!({"ok": true,
         "token": sc::numerical_use_standing_with_context(source, refs, member(input, "invocation")),
-        "reason": sc::standing_reason(source)})
+        "reason": sc::standing_reason(source),
+        "integrity_bound": rv::integrity_bound()})
 }
 
 /// `semantic_contract::classification_summary`.
@@ -222,7 +231,8 @@ pub const READERS: &[Reader] = &[
         read: row_semantics,
     },
     // `semantic_contract::numerical_use_standing_with_context` and `standing_reason`:
-    // `{"source", "requested_basis_refs", "invocation"?}`; `{"ok":true,"token","reason"}`.
+    // `{"source", "requested_basis_refs", "invocation"?}`;
+    // `{"ok":true,"token","reason","integrity_bound"}`.
     Reader {
         name: "standing",
         required_members: &["source", "requested_basis_refs"],
@@ -521,14 +531,19 @@ mod tests {
         let (code, output) =
             read("standing", &json!({"source": source, "requested_basis_refs": refs}).to_string()).unwrap();
         assert_eq!(code, EXIT_PASS);
+        // Release exit criterion 18: the standing states the integrity bound beside its token.
         assert_eq!(
             output["outcome"],
             json!({"ok": true, "token": sc::numerical_use_standing(&source, refs.as_array().unwrap()),
-                "reason": sc::standing_reason(&source)})
+                "reason": sc::standing_reason(&source), "integrity_bound": rv::integrity_bound()})
         );
+        // A refusal states no standing: the shared refusal shape, with no bound.
         let (code, output) =
             read("standing", &json!({"source": source, "requested_basis_refs": {}}).to_string()).unwrap();
         assert_eq!((code, &output["outcome"]["error"]["code"]), (EXIT_REFUSED, &json!("READER_REQUESTED_BASIS_REFS_INVALID")));
+        let mut keys: Vec<&str> = output["outcome"].as_object().unwrap().keys().map(String::as_str).collect();
+        keys.sort_unstable();
+        assert_eq!(keys, ["error", "ok"]);
         // B4/D1 (b): the retired source-blocks-1 summary refusal is gone; no row of it is refused here.
         let envelope = json!({"producer": {"semantic_contract_id": sc::RETIRED_SOURCE_BLOCKS_ID}, "summary": {}});
         let row = json!({"id": "r", "kind": "open_formula_stress_summary"});
