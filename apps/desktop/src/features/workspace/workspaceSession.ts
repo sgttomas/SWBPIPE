@@ -7362,7 +7362,7 @@ export function useWorkspaceSession() {
   // own condition: while the run is withheld AND the session holds no result of its own (a completed solve's, or a
   // reopened run's). Once a result is held, a save in place is no longer refused, so the notice would say what is false.
   const withheldRunStands = storedRunNotOpened && result === null && historicalRun === null;
-  const projectNotice = standingNotice(projectStatus, projectSessionGeneration, withheldRunStands);
+  const projectNotice = standingNotice(projectStatus, projectSessionGeneration, withheldRunStands, modelEdited);
 
   // D5 slice 2: the autosave timer, its settings and status line, and the
   // recovery offer, whose Open runs the guard and adopts the record as Open

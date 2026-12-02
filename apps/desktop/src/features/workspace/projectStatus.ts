@@ -103,9 +103,12 @@ export function settledLate(prev: ProjectStatus, request: number, operation: Pro
  * about a write is shown whatever session followed it (its sentence names what it is of); one about a fact of its
  * session (`noticeEndsWithSession`) only in that session, and the withheld run's only while the run is withheld
  * (`runWithheld`, the session's to read). */
-export function standingNotice(status: ProjectStatus, generation: number, runWithheld: boolean): ProjectNotice | null {
+export function standingNotice(status: ProjectStatus, generation: number, runWithheld: boolean, edited = true): ProjectNotice | null {
+  // The notice that says the project shows as edited stands only while it does (round two's should-fix: derived here, in
+  // render, from the "Edited" mark, so no render shows the mark gone with the notice standing).
   return regionOf(noticeParts(status.notice).filter((part) =>
-    !(noticeEndsWithSession(part.source) && part.generation !== generation) && (part.source !== "withheld-run" || runWithheld)));
+    !(noticeEndsWithSession(part.source) && part.generation !== generation) && (part.source !== "withheld-run" || runWithheld)
+    && (part.source !== "after-open-edited" || edited)));
 }
 
 /** Each slot's own Close, by the publication it showed: a newer one is not closed by it. */

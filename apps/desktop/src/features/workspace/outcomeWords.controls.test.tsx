@@ -19,6 +19,10 @@ const { h } = g;
 /** The module's code, its comments left out (they describe the form, e.g. "File > Name…"; they are not sentences). */
 const SOURCE = readFileSync(resolve(__dirname, "outcomeWords.ts"), "utf8").split("\n").filter((line) => !/^\s*(\/\/|\/\*\*|\*)/.test(line)).join("\n");
 const NATIVE_MENU = readFileSync(resolve(__dirname, "../../../src-tauri/src/lib.rs"), "utf8");
+/** The native File menu's own table (`NATIVE_FILE_MENU`, lib.rs), not the whole file. */
+const NATIVE_FILE_MENU = /const NATIVE_FILE_MENU[^=]*= &\[([\s\S]*?)\n\];/.exec(NATIVE_MENU)?.[1] ?? "";
+/** What may follow a label named in a sentence: nothing, a punctuation mark, or a space and a word in lower case. */
+const SENTENCE_GOES_ON = /^(?:$|[.,;:)]|\s+[a-z"])/;
 /** The sentences outside the module that name a menu path (Agent 0, decisions 17: the seven turned in commit 14, each
  * looked up like the module's): their files' code, comments left out, JSX text joined and its entities read. */
 const OUTSIDE = ["workspaceSession.ts", "../project-storage/unsavedChangesGuard.ts", "../model-file/storedDocumentExport.ts", "../history/HistoryPanel.tsx", "../model-file/ModelDocumentSaveDialog.tsx", "../history/useModelStateHistory.ts"]
@@ -40,9 +44,12 @@ describe("every control a sentence names is there, as it is named (Agent 0, comm
     const paths = [...`${SOURCE}\n${OUTSIDE}`.matchAll(/File > ([^"`\n<]+)/g)].map((match) => match[1]);
     expect(paths.length).toBeGreaterThan(5);
     for (const rest of paths) {
-      const named = labels.filter((label) => label && rest.startsWith(label)).sort((a, b) => b.length - a.length)[0];
-      expect(named, `"File > ${rest.slice(0, 40)}…" names no item of the rendered File menu (${labels.join(" | ")})`).toBeDefined();
-      expect(NATIVE_MENU, `the native File menu has no "${named}"`).toContain(`"${named}"`);
+      // Exactly, to a boundary (round two's should-fix, both readers' mutants): the label ends where the sentence goes on
+      // in the person's words: its end, a punctuation mark, or a word in lower case. A capitalised word or an ellipsis
+      // after it ("Open Local Project… WRONG", "Save as New Local Project…" for "Save as New Local Project") is not.
+      const named = labels.filter((label) => label && rest.startsWith(label) && SENTENCE_GOES_ON.test(rest.slice(label.length))).sort((a, b) => b.length - a.length)[0];
+      expect(named, `"File > ${rest.slice(0, 40)}…" names no item of the rendered File menu exactly (${labels.join(" | ")})`).toBeDefined();
+      expect(NATIVE_FILE_MENU, `the native File menu has no "${named}"`).toContain(`"${named}"`);
     }
   }, 30_000);
 
@@ -55,6 +62,9 @@ describe("every control a sentence names is there, as it is named (Agent 0, comm
     expect(place.closest("header")).not.toBeNull();
     expect(within(place as HTMLElement).getByTestId("recover-autosave").textContent?.trim()).toBe(RECOVER_CONTROL.label);
     expect(SOURCE).toContain("RECOVER_CONTROL.label");
+    // Its place too, as the sentences use it (round two, Gemini's nit 3).
+    expect(SOURCE).toContain("RECOVER_CONTROL.place");
+    expect(RECOVER_CONTROL.place).toBe(`${summary.getAttribute("aria-label")} on the toolbar`);
   }, 30_000);
 
   it("the user guide's backup paragraph names the backup control, its place and File menu items exactly as they are (13d)", async () => {

@@ -641,6 +641,41 @@ describe("what fails after an open is done is a notice, and the open stays done"
     expect(h.session.project.projectStatus.notice?.source).not.toBe("after-open-edited");
   }, 30_000);
 
+  // Round two's should-fix (Astra's original-after probe, asserted on every render): the notice's standing is derived in
+  // render from the "Edited" mark, so no render shows the mark gone with the notice standing.
+  it("no render shows the Edited mark gone while the notice that says the project shows as edited stands", async () => {
+    await g.render();
+    vi.spyOn(projectService, "openStoredProject").mockResolvedValue({ envelope: storedEnvelope(OTHER), native: null } as never);
+    const real = hashService.computeModelHash;
+    let failing = true;
+    vi.spyOn(hashService, "computeModelHash").mockImplementation(async (model) => {
+      if (failing && model.project.id === OTHER.project.id) throw new Error("invented transient hash fault");
+      return real(model);
+    });
+    const inconsistent: string[] = [];
+    const look = () => {
+      const notice = screen.queryByTestId("project-notice-band-message")?.textContent ?? "";
+      if (!screen.queryByTestId("project-edited") && notice.includes("shows the project as edited")) inconsistent.push(notice);
+    };
+    const observer = new MutationObserver(look);
+    observer.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true });
+    try {
+      await act(async () => { await h.session.project.handleOpenProject(OTHER.project.id, OTHER.project.name); });
+      expect(screen.getByTestId("project-edited")).toBeVisible();
+      expect(noticeMessage()).toHaveTextContent("shows the project as edited");
+      failing = false;
+      g.native(true);
+      g.menu("file.save-local");
+      await waitFor(() => expect(g.projectMessage()).toMatch(/^Saved/));
+      look();
+      expect(screen.queryByTestId("project-edited")).toBeNull();
+      expect(noticeMessage()?.textContent ?? "").not.toContain("shows the project as edited");
+    } finally {
+      observer.disconnect();
+    }
+    expect(inconsistent).toEqual([]);
+  }, 30_000);
+
   it("Open Local Project, the stored project's hash: \"Opened\" stands; the notice names that hash", async () => {
     await g.render();
     vi.spyOn(projectService, "openStoredProject").mockResolvedValue({ envelope: storedEnvelope(OTHER), native: null } as never);
