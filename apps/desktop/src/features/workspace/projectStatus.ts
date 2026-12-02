@@ -27,11 +27,14 @@ export type ProjectStatus = {
   notice: ProjectNotice | null;
   /** The request of the latest command that began (0 before any): the only command whose publications set the status. */
   owner: number;
+  /** The publication of a statement held by an open prompt (a quit or a close refused while it is open), kept apart from
+   * the begins made inside that prompt (each Export MBF attempt); null when none is held. */
+  held: number | null;
 };
 
 export const INITIAL_PROJECT_STATUS: ProjectStatus = {
   message: "Local project store not opened.", details: null, kind: "progress",
-  operation: "not_started", command: null, seq: 0, backupOf: null, statement: null, notice: null, owner: 0
+  operation: "not_started", command: null, seq: 0, backupOf: null, statement: null, notice: null, owner: 0, held: null
 };
 
 /** A publication of a command's outcome over the status as it stood. A statement is set only by an
@@ -45,7 +48,7 @@ export function published(prev: ProjectStatus, operation: ProjectOperation, outc
     : prev.notice;
   // A listing that succeeds shows as the list: the status says what it said (Agent 0).
   if (outcome.kind === "notice" || (outcome.kind === "done" && PROJECT_OPERATION_COMMAND[operation] === "list")) return { ...prev, ...fields, statement, notice };
-  return { ...fields, command: { operation, outcome }, backupOf, statement, notice, owner: prev.owner };
+  return { ...fields, command: { operation, outcome }, backupOf, statement, notice, owner: prev.owner, held: prev.held };
 }
 
 /** A notice said (not a command's outcome): the notice slot, beside any statement, which it never removes. The project
@@ -60,10 +63,21 @@ export function noticeSaid(prev: ProjectStatus, message: string, details: string
  * notice that was the last command's own outcome with it (a notice of a standing fact stays while it is true). The
  * status shows the progress or the outcome of this command, and of no other: until it says anything, it says nothing,
  * so no earlier outcome stands beside it. A listing is the exception REQ-011 names: one that succeeds leaves the status
- * as it was (`keepsStatus`). */
-export function begun(prev: ProjectStatus, request: number, keepsStatus = false): ProjectStatus {
+ * as it was (`keepsStatus`). `inside`: a begin made inside an open prompt (an Export MBF attempt in its dialog): a
+ * refusal that prompt holds is kept apart from it and stays, to be shown when the prompt closes, however it closes
+ * (Agent 0); any other statement, the attempt's own command's earlier one, is cleared as at every begin. */
+export function begun(prev: ProjectStatus, request: number, keepsStatus = false, inside = false): ProjectStatus {
   const notice = prev.notice && noticeEndsAtNextCommand(prev.notice.source) ? null : prev.notice;
-  return keepsStatus ? { ...prev, statement: null, notice, owner: request } : { ...prev, statement: null, notice, owner: request, command: null, backupOf: null };
+  const keep = inside && prev.statement !== null && prev.statement.seq === prev.held;
+  const statement = keep ? prev.statement : null;
+  const held = keep ? prev.held : null;
+  return keepsStatus ? { ...prev, statement, notice, owner: request, held } : { ...prev, statement, notice, owner: request, command: null, backupOf: null, held };
+}
+
+/** DEL-07-11 REQ-011 (Agent 0): the statement standing is a refusal held by an open prompt (a quit or a close refused
+ * while it is open), kept apart from the begins inside that prompt (`begun`'s `inside`). */
+export function statementHeld(prev: ProjectStatus): ProjectStatus {
+  return prev.statement ? { ...prev, held: prev.statement.seq } : prev;
 }
 
 /** A publication by the command of `request`. The command that owns the status (the latest that began) sets it; an older
@@ -77,7 +91,7 @@ export function publishedBy(prev: ProjectStatus, request: number, operation: Pro
 
 /** Each slot's own Close, by the publication it showed: a newer one is not closed by it. */
 export function statementClosed(prev: ProjectStatus, seq: number): ProjectStatus {
-  return prev.statement?.seq === seq ? { ...prev, statement: null } : prev;
+  return prev.statement?.seq === seq ? { ...prev, statement: null, held: null } : prev;
 }
 export function noticeClosed(prev: ProjectStatus, seq: number): ProjectStatus {
   return prev.notice?.seq === seq ? { ...prev, notice: null } : prev;

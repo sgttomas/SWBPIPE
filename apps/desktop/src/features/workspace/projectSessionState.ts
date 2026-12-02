@@ -10,7 +10,7 @@ import type {
   ProjectEnvelopeHashIntegrityEvidence
 } from "../../types";
 import type { NoticeSource, ProjectOperation, ProjectOutcome, StatusOwner } from "./projectOutcome";
-import { INITIAL_PROJECT_STATUS, backupTold, begun, noticeClosed, noticeSaid, published, publishedBy, statementClosed, type ProjectStatus } from "./projectStatus";
+import { INITIAL_PROJECT_STATUS, backupTold, begun, noticeClosed, noticeSaid, published, publishedBy, statementClosed, statementHeld, type ProjectStatus } from "./projectStatus";
 
 /**
  * The project cells of the workspace session: the project request counter, the
@@ -55,11 +55,12 @@ export function useProjectSessionState(advanceReportSource?: () => number, sessi
    * project session as it stands. The only source of a `StatusOwner`, which every publication that sets the status
    * requires: a command that did not begin cannot publish. The operation acquired after a prompt continues the command
    * that began at the prompt, and begins nothing. `keepsStatus`: a listing (REQ-011: one that succeeds leaves the status
-   * as it was). */
+   * as it was). `inside`: a begin made inside an open prompt (each Export MBF attempt), which keeps a refusal that prompt
+   * holds (`begun`). */
   const currentOwner = useRef<StatusOwner | null>(null);
-  const beginCommand = useCallback((keepsStatus = false): StatusOwner => {
+  const beginCommand = useCallback((keepsStatus = false, inside = false): StatusOwner => {
     const request = ++projectRequest.current;
-    update((prev) => begun(prev, request, keepsStatus));
+    update((prev) => begun(prev, request, keepsStatus, inside));
     const owner = { request, generation: sessionGeneration() } as StatusOwner;
     currentOwner.current = owner;
     return owner;
@@ -106,6 +107,8 @@ export function useProjectSessionState(advanceReportSource?: () => number, sessi
   /** Each slot's own Close, by the publication it showed: a newer one is not closed by it. */
   const closeProjectStatement = useCallback((seq: number) => update((prev) => statementClosed(prev, seq)), [update]);
   const closeProjectNotice = useCallback((seq: number) => update((prev) => noticeClosed(prev, seq)), [update]);
+  /** DEL-07-11 REQ-011: the statement just published is a refusal held by an open prompt (`statementHeld`). */
+  const holdProjectStatement = useCallback(() => update(statementHeld), [update]);
   /** DEL-02-05 REQ-035 under DEL-07-11 REQ-011: a backup outcome the person must be told (refused, unverified or
    * unknown), of its own write `of`, whatever writes followed (`backupTold`). */
   const publishLateBackup = useCallback((line: string, of: number) => {
@@ -130,7 +133,7 @@ export function useProjectSessionState(advanceReportSource?: () => number, sessi
     projectStatus,
     publishProject, publishProjectNotice, publishLateBackup, addToProjectMessage,
     projectMessagePublications, settleLateProject,
-    beginCommand, currentOwner, closeProjectStatement, closeProjectNotice,
+    beginCommand, currentOwner, closeProjectStatement, closeProjectNotice, holdProjectStatement,
     projectBusy, setProjectBusy
   };
 }

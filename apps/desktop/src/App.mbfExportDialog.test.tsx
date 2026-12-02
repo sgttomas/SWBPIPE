@@ -749,4 +749,40 @@ describe("Export MBF… attempts inside its dialog: the last attempt's outcome s
     expect(status()).toHaveTextContent(/^Not saved: cancelled$/);
     expect(screen.queryByText(/^Saved$/)).toBeNull();
   }, 60000);
+
+  // Round three, reader F 1 (Agent 0: "a refusal held by an open prompt is kept apart from the begins inside that prompt
+  // and is shown when the prompt closes, however it closes"): Quit refused while the dialog is open; Choose file and
+  // save (an attempt: a begin inside the dialog); the chooser cancelled; the dialog cancelled.
+  it("a Quit refused while the dialog is open survives an attempt's begin: shown when the dialog closes", async () => {
+    const host = nativeHost({
+      save: () => ({ outcome: "cancelled" }),
+      other: (command) => {
+        if (command === "acknowledge_close_request") return true;
+        if (command === "resolve_close_request") return null;
+        throw new Error(command);
+      }
+    });
+    await renderApp();
+    setTauriRuntime();
+    const opened = await openFromMenu();
+    await within(opened).findByTestId("mbf-export-profile");
+    fireEvent.click(within(opened).getByTestId("mbf-export-intent"));
+    const save = within(opened).getByTestId("mbf-export-save");
+    act(() => window.dispatchEvent(new CustomEvent("openpipestress-native-close-request", {
+      detail: { requestId: 1, attempt: 1, kind: "quit" }
+    })));
+    await waitFor(() => expect(host.named("resolve_close_request")[0]?.args.proceed).toBe(false));
+    expect(status()).toHaveTextContent(/^Not quit$/);
+    // Held while the dialog is open (the band says nothing over a prompt).
+    expect(screen.queryByTestId("project-outcome-band-message")).toBeNull();
+    fireEvent.click(save);
+    await waitFor(() => expect(host.count("save_mbf_export")).toBe(1));
+    await waitFor(() => expect(save).toBeEnabled());
+    fireEvent.click(within(opened).getByTestId("mbf-export-cancel"));
+    // The attempt's own outcome beside the name; the held Quit refusal in full under the toolbar.
+    await waitFor(() => expect(status()).toHaveTextContent(/^Not saved: cancelled$/));
+    expect(screen.getByTestId("project-outcome-band-lead")).toHaveTextContent("Not quit");
+    expect(screen.getByTestId("project-outcome-band-message")).toHaveTextContent(/^Not quit: a dialog is open\. Finish or cancel it first; nothing was closed\.$/);
+    expect(screen.queryByTestId("project-notice-band-message")).toBeNull();
+  }, 30_000);
 });

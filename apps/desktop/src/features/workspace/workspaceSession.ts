@@ -1188,7 +1188,7 @@ export function useWorkspaceSession() {
     projectMessage, projectMessageDetails, projectStatus,
     publishProject, publishProjectNotice, publishLateBackup, addToProjectMessage,
     projectMessagePublications, settleLateProject,
-    beginCommand, currentOwner, closeProjectStatement, closeProjectNotice,
+    beginCommand, currentOwner, closeProjectStatement, closeProjectNotice, holdProjectStatement,
     projectOperation,
     projectBusy, setProjectBusy
   } = useProjectSessionState(reportSource.owner.advance, () => projectSessionGenerationRef.current);
@@ -4997,10 +4997,11 @@ export function useWorkspaceSession() {
       retire: retirement.retire,
       reviewMbfExport: isTauriRuntime() ? reviewMbfExport : null,
       // DEL-07-11 REQ-011 (Agent 0): a save attempt that ends inside the dialog is said, in the dialog's own sentences.
-      // A newer command owns the status only through a refusal published while the dialog is open (a quit): the
-      // dialog says the attempt, and the status is not set over that refusal.
+      // Each attempt is a begin made inside the open dialog: a refusal the dialog holds (a quit refused while it is
+      // open) is kept apart from it and stays, shown when the dialog closes, however it closes; the attempt's own
+      // earlier statement is cleared as at every begin.
       begin: () => {
-        attempt = beginCommand();
+        attempt = beginCommand(false, true);
         lastAttempt = "begun";
       },
       ended: (ending) => {
@@ -6694,8 +6695,14 @@ export function useWorkspaceSession() {
     // to the status beside the name, never over the statement.
     const commandInProgress = () => projectOperationOwner.current !== null || dialogOpen();
     const refusalOwnership = () => (commandInProgress() && currentOwner.current ? currentOwner.current : beginCommand());
+    // A refusal published while a dialog or prompt is open is held by it (Agent 0): kept apart from the begins made inside
+    // it (each Export MBF attempt), and shown when it closes, however it closes.
+    const refuse = (operation: ProjectOperation, outcome: ProjectOutcome) => {
+      publish(refusalOwnership(), operation, outcome);
+      if (dialogOpen()) holdProjectStatement();
+    };
     const keptForDialog = () => {
-      publish(refusalOwnership(), kind === "quit" ? "quit_dialog_open" : "close_dialog_open", notDone(`${refused}: a dialog is open. Finish or cancel it first; nothing was closed.`));
+      refuse(kind === "quit" ? "quit_dialog_open" : "close_dialog_open", notDone(`${refused}: a dialog is open. Finish or cancel it first; nothing was closed.`));
     };
     if (nativeCloseFlow.current === requestId) {
       if (replacePromptOpenRef.current) return;
@@ -6739,7 +6746,7 @@ export function useWorkspaceSession() {
           if (choice === "wait") publish(refusalOwnership(), kind === "quit" ? "quit_kept_waiting" : "close_kept_waiting", cancelled(`${refused}: the project operation is still running; nothing was closed.`));
         } else if (!proceed) {
           // A question closed because the operation ended (or answered as it ended) is not done, and starts afresh.
-          publish(refusalOwnership(), kind === "quit" ? "quit_kept_waiting" : "close_kept_waiting", notDone(`${refused}: the project operation ended; nothing was closed. ${kind === "quit" ? "Quit" : "Close the window"} again to be asked about what is at stake.`));
+          refuse(kind === "quit" ? "quit_kept_waiting" : "close_kept_waiting", notDone(`${refused}: the project operation ended; nothing was closed. ${kind === "quit" ? "Quit" : "Close the window"} again to be asked about what is at stake.`));
         }
       } else if (workInHand().handOver) {
         // Rule 2: a change still being added to the review queue makes the session busy. The question
@@ -6755,7 +6762,7 @@ export function useWorkspaceSession() {
           // As above; a dismissal says nothing.
           if (choice === "wait") publish(refusalOwnership(), kind === "quit" ? "quit_kept_waiting" : "close_kept_waiting", cancelled(`${refused}: a change is still being added to the review queue or applied to the working model; nothing was closed.`));
         } else if (!proceed) {
-          publish(refusalOwnership(), kind === "quit" ? "quit_kept_waiting" : "close_kept_waiting", notDone(`${refused}: the change is no longer being added to the review queue or applied to the working model; nothing was closed. ${kind === "quit" ? "Quit" : "Close the window"} again to be asked about what is at stake.`));
+          refuse(kind === "quit" ? "quit_kept_waiting" : "close_kept_waiting", notDone(`${refused}: the change is no longer being added to the review queue or applied to the working model; nothing was closed. ${kind === "quit" ? "Quit" : "Close the window"} again to be asked about what is at stake.`));
         }
       } else {
         // No command is in progress: the quit or close is a command of its own, begun here; its guard's Save first continues it.

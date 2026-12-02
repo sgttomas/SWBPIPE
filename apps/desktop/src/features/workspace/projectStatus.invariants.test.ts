@@ -15,14 +15,19 @@
 // events: begin (each command; a prompt's opening is its command's begin), publish (each kind, by the owner or by an older
 // owner, with or without a place elsewhere), each slot's Close, a notice said, a prompt closing by Cancel or by
 // confirmation (a publication of that prompt's command: cancelled, or its progress), a begun write that ends with nothing
-// said (its cancel), and a backup returning each way for any earlier write. A seeded generator (mulberry32, no
-// dependency) makes SEQUENCES sequences of up to LENGTH events from SEED; a failure prints its sequence in full.
+// said (its cancel), and a backup returning each way for any earlier write. Round three (reader F 1) adds two: a begin
+// INSIDE an open prompt (an Export MBF attempt: the model holds the prompt across it, and the prompt's closing then
+// speaks through it), and a quit or close refused while a prompt is open (a refusal the prompt holds). Agent 0's ruling:
+// "a refusal held by an open prompt is kept apart from the begins inside that prompt and is shown when the prompt closes,
+// however it closes" (rule 4 over rule 2's "next begin", for a begin inside that prompt). A seeded
+// generator (mulberry32, no dependency) makes SEQUENCES sequences of up to LENGTH events from SEED; a failure prints its
+// sequence in full.
 //
 // What the module cannot hold: where the session calls it (whether a prompt's opening and each Export MBF attempt begin,
 // whether acquiring an operation clears nothing, whether a backup outcome reaches it at all). Those are held by session
 // tests (`projectOwnership.shell.test.tsx`, `App.mbfExportDialog.test.tsx`), which name the readers' sequences there.
 import { describe, expect, it } from "vitest";
-import { INITIAL_PROJECT_STATUS, backupTold, begun, noticeClosed, noticeSaid, publishedBy, statementClosed, type ProjectStatus } from "./projectStatus";
+import { INITIAL_PROJECT_STATUS, backupTold, begun, noticeClosed, noticeSaid, publishedBy, statementClosed, statementHeld, type ProjectStatus } from "./projectStatus";
 import { cancelled, done, notDone, progress, unconfirmed, type NoticeSource, type ProjectOperation, type ProjectOutcome } from "./projectOutcome";
 
 export const SEED = 0x685;
@@ -45,7 +50,8 @@ function generator(seed: number) {
 type Kind = "progress" | "done" | "done-notice" | "not-done" | "cancelled" | "unconfirmed";
 /** The events. `by`: the command that publishes, counted back from the latest that began (0: the latest, the owner). */
 export type Event =
-  | { e: "begin"; listing?: boolean; prompt?: boolean }
+  | { e: "begin"; listing?: boolean; prompt?: boolean; inside?: boolean }
+  | { e: "refusal" }
   | { e: "publish"; by: number; kind: Kind; elsewhere?: boolean; write?: boolean }
   | { e: "close-statement" }
   | { e: "close-notice" }
@@ -59,7 +65,7 @@ export type Event =
 type Expected = {
   commands: Array<{ listing: boolean }>;
   status: { operation: ProjectOperation; kind: string; message: string; write: number | null } | null;
-  statement: { message: string; by: number } | null;
+  statement: { message: string; by: number; held: boolean } | null;
   notice: { message: string; source: NoticeSource } | null;
   prompt: number | null;
   writes: number;
@@ -82,7 +88,10 @@ function outcomeOf(kind: Kind, message: string): ProjectOutcome {
 
 /** Runs a sequence over the module and over the model, checking the rules after every event; returns the first broken
  * rule with where it broke, or null. */
-export function check(events: readonly Event[], module = { begun, publishedBy, statementClosed, noticeClosed, noticeSaid, backupTold }): string | null {
+export function check(events: readonly Event[], module: {
+  begun: typeof begun; publishedBy: typeof publishedBy; statementClosed: typeof statementClosed; noticeClosed: typeof noticeClosed;
+  noticeSaid: typeof noticeSaid; backupTold: typeof backupTold; statementHeld?: typeof statementHeld;
+} = { begun, publishedBy, statementClosed, noticeClosed, noticeSaid, backupTold, statementHeld }): string | null {
   let status: ProjectStatus = INITIAL_PROJECT_STATUS;
   const expected: Expected = { commands: [], status: null, statement: null, notice: null, prompt: null, writes: 0 };
   let seq = 0;
@@ -103,7 +112,7 @@ export function check(events: readonly Event[], module = { begun, publishedBy, s
       // Rule 1: the owner's publication is the status (a listing that succeeds leaves it as it was).
       if (!(listing && kind === "done")) expected.status = { operation, kind: outcome.kind, message, write: writeNumber };
       // Rule 2: a statement is set by an outcome that requires one, and by nothing else.
-      if (kind === "not-done" || kind === "unconfirmed") expected.statement = { message, by: index };
+      if (kind === "not-done" || kind === "unconfirmed") expected.statement = { message, by: index, held: false };
       if (kind === "done-notice") expected.notice = { message, source: operation === "save_model_document" ? "durability" : "withheld-run" };
     } else if (elsewhere && kind !== "progress" && kind !== "cancelled") {
       // Rule 3: an older command's sentence becomes a notice where it has a place elsewhere, and changes nothing else.
@@ -115,12 +124,29 @@ export function check(events: readonly Event[], module = { begun, publishedBy, s
     const event = events[at];
     switch (event.e) {
       case "begin": {
+        // A begin inside a prompt is made only while one is open (an Export MBF attempt in its dialog).
+        if (event.inside && expected.prompt === null) break;
         expected.commands.push({ listing: event.listing ?? false });
-        status = module.begun(status, requestOf(latest()), event.listing ?? false);
+        status = module.begun(status, requestOf(latest()), event.listing ?? false, event.inside ?? false);
         if (!event.listing) expected.status = null;
-        expected.statement = null;
+        // Rule 4 (Agent 0, round three): a refusal the open prompt holds is kept apart from a begin inside it; any other
+        // statement ends at the begin (rule 2).
+        if (!(event.inside && expected.statement?.held)) expected.statement = null;
         if (expected.notice && endsAtNextCommand(expected.notice.source)) expected.notice = null;
-        expected.prompt = event.prompt ? latest() : null;
+        // The prompt stays open across a begin inside it, and its closing speaks through that newer command.
+        expected.prompt = event.inside || event.prompt ? latest() : null;
+        break;
+      }
+      case "refusal": {
+        // A quit or a close refused while a prompt is open: published under the latest command's ownership (the prompt's,
+        // or the latest begin inside it), and held by the prompt.
+        if (expected.prompt === null) break;
+        seq += 1;
+        const message = `quit refused by command ${latest()} (#${seq})`;
+        status = module.publishedBy(status, requestOf(latest()), "quit_dialog_open", notDone(message), null, seq, null, 0);
+        if (module.statementHeld) status = module.statementHeld(status);
+        expected.status = { operation: "quit_dialog_open", kind: "not-done", message, write: null };
+        expected.statement = { message, by: latest(), held: true };
         break;
       }
       case "publish": {
@@ -195,6 +221,8 @@ export function sequence(random: ReturnType<typeof generator>): Event[] {
   for (let i = 0; i < length; i += 1) {
     const roll = random.next();
     if (roll < 0.18) events.push({ e: "begin", listing: random.next() < 0.15, prompt: random.next() < 0.35 });
+    else if (roll < 0.25) events.push({ e: "begin", inside: true });
+    else if (roll < 0.31) events.push({ e: "refusal" });
     else if (roll < 0.55) {
       const kind = random.pick(kinds);
       const write = kind === "done" && random.next() < 0.6;
@@ -268,6 +296,17 @@ export const NAMED: Record<string, Event[]> = {
   ],
   "round 2, C4: a held Quit refusal stays through the save's cancel": [
     { e: "begin" }, { e: "publish", by: 0, kind: "progress" }, { e: "publish", by: 0, kind: "not-done" }, { e: "publish", by: 0, kind: "cancelled" }
+  ],
+  // Round three, reader F 1: Export MBF open (its begin); Quit refused (held by the dialog); Choose file and save (an
+  // attempt, a begin inside the dialog); the chooser cancelled (the attempt's cancel); the dialog cancelled.
+  "round 3, F1: a Quit refusal held by Export MBF's dialog survives an attempt's begin": [
+    { e: "begin", prompt: true }, { e: "refusal" }, { e: "begin", inside: true }, { e: "unwritten" }, { e: "prompt-cancel" }
+  ],
+  // The same, with the attempt refused and a retry: the retry clears the attempt's own refusal (round two's D2), which
+  // had replaced the Quit refusal in the one statement slot.
+  "round 3, F1: an attempt's own refusal is still cleared by the next attempt": [
+    { e: "begin", prompt: true }, { e: "refusal" }, { e: "begin", inside: true }, { e: "publish", by: 0, kind: "not-done" },
+    { e: "begin", inside: true }, { e: "unwritten" }, { e: "prompt-cancel" }
   ]
 };
 
