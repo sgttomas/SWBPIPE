@@ -15575,6 +15575,13 @@ fn constant_effort_solve_dispositions<'a>(
         .collect()
 }
 
+/// Whether a constant-effort support's force enters the assembled solve: some
+/// support meets the DEC-049 consumption conditions, so its force is a load of
+/// every case that does not hold it ([`add_constant_effort_support_loads`]).
+pub(crate) fn constant_effort_force_applies(model: &PreviewModel) -> bool {
+    constant_effort_solve_dispositions(model).iter().any(|(_, disposition)| disposition.is_ok())
+}
+
 /// One non-blocking warning per non-consuming constant-effort support,
 /// naming the unmet consumption condition. Emitted once per solve.
 fn append_constant_effort_consumption_diagnostics(
