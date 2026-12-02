@@ -1,7 +1,8 @@
 // DEL-07-11 REQ-011 (Agent 0): the rules the piece promises, as invariants over the status module (`projectStatus.ts`),
 // tested over generated sequences of the events the product has, and over each reader's sequence as a named case.
 //
-// The five rules, in Agent 0's words:
+// The six rules, in Agent 0's words (rule 6 names the three kinds of write notice the generator produces; a copy not
+// taken up, the fourth, is not generated):
 //  1. the status shows the progress or the outcome of the latest command that began, and of no other;
 //  2. a statement that must be shown, published by the latest command, stays until its Close or the next begin (a
 //     refusal held by an open prompt stays through the begins inside that prompt), and through any notice, any prompt's
@@ -10,6 +11,8 @@
 //     a notice or nothing, by its rule;
 //  4. a refusal published while a prompt is open is shown when that prompt closes, however it closes;
 //  5. a backup outcome that must be told is told, whatever writes, backup settings changes or project sessions followed.
+//  6. a notice of a write's durability, of a late backup or of a superseded export stays in the notice region until its
+//     Close or until a begin that ends its kind, whatever notices follow it; a later notice is shown beneath it.
 // REQ-011's one exception to rule 1 is kept: a listing that succeeds leaves the status as it was.
 //
 // The model the module is checked against is written here, from the rules alone; it never reads the module's output. The
