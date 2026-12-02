@@ -78,7 +78,7 @@ import { NativeReplyUnreadableError,
 import type { AnalysisRunPreview } from "../../services/analysisRunPreview";
 import type { C2FullResult } from "../results/C2ResultGate";
 import { beginSolveTimeline, markSolveCommittedAndPaint, traceNativeReaderAwait } from "../../services/solveTimeline";
-import { IngressRequestRetiredError, nativeFailureText } from "../../services/nativeIngress";
+import { IngressRequestRetiredError, nativeFailureText, subscribeWindowCannotWrite, windowCannotWrite, type CannotWriteRefusal, type WindowCannotWrite } from "../../services/nativeIngress";
 import {
   buildBlankLocalModelDocument,
   buildBlankLoadStateModelDocument,
@@ -238,7 +238,7 @@ import { noticeParts, standingNotice } from "./projectStatus";
 import {
   afterDone, alsoBehind, asSaid, basisKeptNotice, importRefusedByCode, blankFailed, blankNotOpened, blankUnconfirmed, carrying, checkSentence, codeOf, copyNotSwitched, copyUnconfirmed, couldNot, exportUnconfirmed,
   failed, fromDiagnostics, fromService, handoffAfterKept, handoffNotWritten, importFailed, noticeFromService, notSafelyOnDisk,
-  failureCode, isRawBodyRefusal, keptStored, writerUnconfirmed, ownRefusal, plain, projectNotFound, projectUnconfirmed, saveFailed, withDidNot, withheldRun, type GuardedCommand, type Said
+  EDIT_CANNOT_WRITE, failureCode, isRawBodyRefusal, keptStored, writerUnconfirmed, ownRefusal, plain, projectNotFound, projectUnconfirmed, saveFailed, withDidNot, withheldRun, type GuardedCommand, type Said, windowCannotWriteNotice
 } from "./outcomeWords";
 import { NO_RUN_SHEET_WORK, type RunSheetWork } from "../model-tree/runSheet/runSheetLedger";
 import { recordContentKey, requeueRefusal, requeueStoredRecord } from "./storedRecordRequeue";
@@ -1256,12 +1256,29 @@ export function useWorkspaceSession() {
     modelDocumentVersion, setModelDocumentVersion,
     projectEnvelopeHashIntegrity, setProjectEnvelopeHashIntegrity,
     projectMessage, projectMessageDetails, projectStatus,
-    publishProject, publishProjectNotice, publishLateBackup, addToProjectMessage,
+    publishProject, publishProjectNotice, publishLateBackup, addToProjectMessage, tellWindowCannotWrite,
     settleLateProject,
     beginCommand, currentOwner, closeProjectStatement, closeProjectNotice, endProjectNotices, holdProjectStatement,
     projectOperation,
     projectBusy, setProjectBusy
   } = useProjectSessionState(reportSource.owner.advance, () => projectSessionGenerationRef.current);
+
+  // DEL-07-07 (Agent 0's decision, "a window that can no longer write"): the band says so at once, at the first
+  // INGRESS-RAW-BODY-REQUIRED from any command, before that command's own outcome is published; and again, once closed,
+  // when the person's own act is refused for it (`cannotWriteTold`). A session mounted in a page that already cannot
+  // write says it at once.
+  useEffect(() => {
+    const tell = (fact: WindowCannotWrite, refusal: CannotWriteRefusal) => tellWindowCannotWrite(windowCannotWriteNotice(fact.sentence), refusal.first, refusal.background);
+    const already = windowCannotWrite();
+    if (already) tell(already, { first: true, background: false });
+    return subscribeWindowCannotWrite(tell);
+  }, [tellWindowCannotWrite]);
+  /** DEL-07-07 (Agent 0's words): an edit refused because this window can no longer write takes the short form, and the
+   * band's notice carries the rest; any other failure keeps its sentence. */
+  const editFailureText = (failed: string, error: unknown) => {
+    const failure = nativeFailureText(error);
+    return isRawBodyRefusal(failure) ? EDIT_CANNOT_WRITE : `${failed}: ${failure}`;
+  };
   // The commit 10 repair (second reader, finding 6; Agent 0: "A notice that says the project shows as edited ends when it
   // no longer does"): a save that sets the basis, or a reopen whose hash is computed, ends it for good.
   const editedNoticeStands = noticeParts(projectStatus.notice).some((part) => part.source === "after-open-edited");
@@ -2931,7 +2948,7 @@ export function useWorkspaceSession() {
         setBatchMessage(`${appliedMessage} The viewport did not retire its box gesture: ${nativeFailureText(error)}`);
       }
     } catch (error) {
-      if (stillCurrent()) setBatchMessage(`Batch request failed: ${nativeFailureText(error)}`);
+      if (stillCurrent()) setBatchMessage(editFailureText("Batch request failed", error));
     } finally {
       agentApplyingRef.current.delete(entry.key);
       if (operationRequest.current.sequence === request) {
@@ -2984,7 +3001,7 @@ export function useWorkspaceSession() {
       directDraftReviews.current.set(review.reviewId, review);
       return structuredClone(review);
     } catch (error) {
-      if (stillCurrent()) setOperationMessage(`Draft validation failed to run: ${nativeFailureText(error)}`);
+      if (stillCurrent()) setOperationMessage(editFailureText("Draft validation failed to run", error));
       return null;
     } finally {
       if (operationRequest.current.sequence === request) {
@@ -3161,7 +3178,7 @@ export function useWorkspaceSession() {
       if (viewportFailure) setOperationMessage(`${appliedMessage} ${viewportFailure}`);
       return true;
     } catch (error) {
-      if (stillCurrent()) setOperationMessage(`Draft apply failed to run: ${nativeFailureText(error)}`);
+      if (stillCurrent()) setOperationMessage(editFailureText("Draft apply failed to run", error));
       return false;
     } finally {
       accounted();
@@ -3185,7 +3202,7 @@ export function useWorkspaceSession() {
       if (!stillCurrent()) return;
       setOperationOutcomes((current) => ({ ...current, [intentKey(intent)]: outcome }));
     } catch (error) {
-      if (stillCurrent()) setOperationMessage(`Operation validation failed to run: ${nativeFailureText(error)}`);
+      if (stillCurrent()) setOperationMessage(editFailureText("Operation validation failed to run", error));
     } finally {
       if (operationRequest.current.sequence === request) {
         operationRequest.current.busy = false;
@@ -3317,7 +3334,7 @@ export function useWorkspaceSession() {
       }
       return true;
     } catch (error) {
-      if (stillCurrent()) setOperationMessage(`Operation apply failed to run: ${nativeFailureText(error)}`);
+      if (stillCurrent()) setOperationMessage(editFailureText("Operation apply failed to run", error));
       return false;
     } finally {
       accounted();
@@ -3659,6 +3676,10 @@ export function useWorkspaceSession() {
     }
   }
 
+  /** An editor's check that failed to run; refused because this window can no longer write, the short form (DEL-07-07). */
+  const editorCheckFailure = (error: unknown) =>
+    isRawBodyRefusal(editorFailureText(error)) ? EDIT_CANNOT_WRITE : `The change could not be checked: ${editorFailureText(error)}. Nothing was applied.`;
+
   /** Form 1: the one-step commit of an immediate edit. */
   async function commitEditorInput(binding: EditorBindingRecord, input: unknown): Promise<EditorCommitResult> {
     // Q5 (v): a retired workspace refuses before the input is read.
@@ -3673,7 +3694,7 @@ export function useWorkspaceSession() {
       if (!request.stillCurrent()) return editorRefusal(EDITOR_SUPERSEDED);
       return await applyAndPublishEditorBatch(checked, request.stillCurrent, () => {});
     } catch (error) {
-      return editorRefusal(request.stillCurrent() ? `The change could not be checked: ${editorFailureText(error)}. Nothing was applied.` : EDITOR_SUPERSEDED);
+      return editorRefusal(request.stillCurrent() ? editorCheckFailure(error) : EDITOR_SUPERSEDED);
     } finally {
       request.release();
     }
@@ -3703,7 +3724,7 @@ export function useWorkspaceSession() {
       });
       return deepFreeze({ status: "previewed" as const, handle, extent });
     } catch (error) {
-      return editorRefusal(request.stillCurrent() ? `The change could not be checked: ${editorFailureText(error)}. Nothing was applied.` : EDITOR_SUPERSEDED);
+      return editorRefusal(request.stillCurrent() ? editorCheckFailure(error) : EDITOR_SUPERSEDED);
     } finally {
       request.release();
     }
@@ -3730,7 +3751,7 @@ export function useWorkspaceSession() {
       return await applyAndPublishEditorBatch({ batch: record.batch, fingerprint: record.fingerprint, basisModel: request.basisModel, basisHash: record.basisHash, validation: record.outcome },
         request.stillCurrent, () => { record.consumed = true; });
     } catch (error) {
-      return editorRefusal(request.stillCurrent() ? `The change could not be applied: ${editorFailureText(error)}. Nothing was applied.` : EDITOR_SUPERSEDED);
+      return editorRefusal(request.stillCurrent() ? (isRawBodyRefusal(editorFailureText(error)) ? EDIT_CANNOT_WRITE : `The change could not be applied: ${editorFailureText(error)}. Nothing was applied.`) : EDITOR_SUPERSEDED);
     } finally {
       request.release();
     }
