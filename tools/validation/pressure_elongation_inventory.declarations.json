@@ -2142,7 +2142,7 @@
    ]
   },
   {
-   "reason": "the nonlinear support law gate's tests and the independent review's cases: their exact-route documents give each case an empty list of pressure regions, so no solved document is pressurised",
+   "reason": "the nonlinear support law gate's tests and the independent review's cases: the documents they build give each exact-route case an empty list of pressure regions; the committed documents the integration test solves (six of them pressurised: rt_a3_s6 c1, c1_gap, c1_ls, c1_tied and c1_timoshenko, and fixtures/results/rt_a3_s6_c1_correction_unavailable.json, each claimed by its own data group) are solved as committed and asserted only to publish with no support law finding; they own no model or response expectation",
    "paths": [
     "core/product_physics/src/support_law_gate_tests.rs",
     "core/product_physics/tests/support_law_gate.rs",
