@@ -629,14 +629,11 @@ from it. Whether the exact route admits a pending family is a matter for the del
 that owns it under exit criterion 1.
 
 **The fixture is interim.** It holds the arrangement of §6 without RS-FR1 and RS-G1, with
-RS-FR1V linear, and without wind, seismic and the hanger sizing request. Until the preload
-law applies each spring's cold load, RS-VS1 and RS-VS2 act as linear springs from zero load
-and carry almost nothing in the cases that do not hold them. RS-SUS and RS-OPE therefore load
-nozzle C and the valve-run rest RS-FR1V far more than the system as specified does. The
-fixture's results are evidence about the product's solve of the fixture; they are not the
-system's design values. The last regeneration adopts the remaining rows together: wind,
-seismic and their combinations, RS-FR1 and RS-G1 with RS-FR1V one-way, the springs' cold load
-and the sizing request.
+RS-FR1V linear, and without wind, seismic and the hanger sizing request. Each spring
+applies its entered cold load in every case that does not hold it (§3). The fixture's results
+are evidence about the product's solve of the fixture; they are not the system's design
+values. The last regeneration adopts the remaining rows together: wind, seismic and their
+combinations, RS-FR1 and RS-G1 with RS-FR1V one-way, and the sizing request.
 
 | Family or analysis | State | Identities | What the fixture shows |
 |---|---|---|---|
