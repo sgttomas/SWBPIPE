@@ -324,3 +324,55 @@ describe("Save Handoff whose save-first ended cancelled: one statement, the save
     expect(expectShown(bandMessage()).textContent).toMatch(/^Not saved: the stored project "Stored invented" \(project:[^)]+\), last saved .+ was kept\. Save handoff refused: no basis state and no package were saved\.$/);
   }, 30_000);
 });
+
+// Round three, reader F 2 (Agent 0: "a backup outcome that must be told is told as a notice whenever its line did not
+// stand, whether a later write or a settings change displaced it"): a verified save whose backup is pending; Appearance's
+// Choose folder and enable All backups…, its folder chooser cancelled (a settings change, no write); the backup refused.
+// Without the chooser, the toolbar's backup line says it, and there is no notice.
+describe("a backup refusal whose line a settings change displaced (DEL-02-05 REQ-035 under DEL-07-11 REQ-011)", () => {
+  it.each([false, true])("the backup folder chooser visited while the backup was pending: %s", async (visitChooser) => {
+    await g.render();
+    g.native(true);
+    const backup = g.deferred<unknown>();
+    let writes = 0;
+    let settings = 0;
+    g.overlayHost((command, _args, next) => {
+      if (command === "get_autosave_settings") {
+        return { settings: { autosave_minutes: 0, backup_folder: "/invented/previous-backups", backup_keep: null }, source: "stored", status: null };
+      }
+      if (command === "write_project_backup") {
+        writes += 1;
+        return backup.promise;
+      }
+      if (command === "configure_project_backup") {
+        settings += 1;
+        return { outcome: "cancelled" };
+      }
+      return next();
+    });
+    g.menu("file.save-local");
+    await waitFor(() => expect(status()).toHaveTextContent(/^Saved$/));
+    expect(writes).toBe(1);
+    if (visitChooser) {
+      const enable = screen.getByTestId("backup-enable");
+      const fieldset = enable.closest("fieldset")!;
+      const disclosure = enable.closest("details")!;
+      fireEvent.click(disclosure.querySelector("summary")!);
+      fireEvent.click(within(fieldset).getByRole("checkbox"));
+      fireEvent.click(enable);
+      await waitFor(() => expect(settings).toBe(1));
+      await g.settle();
+    }
+    await act(async () => { backup.resolve({ outcome: "refused", diagnostics: [{ code: "BACKUP-FOLDER-UNAVAILABLE", message: "Invented: the folder is not there." }] }); });
+    await g.settle();
+    if (visitChooser) {
+      // The save still stands beside the name; its backup's line could not take the toolbar, so it is told as a notice.
+      expect(expectShown(status())).toHaveTextContent(/^Saved$/);
+      expect(screen.queryByTestId("backup-status")).toBeNull();
+      expect(expectShown(noticeMessage())).toHaveTextContent(/^Saved\. Backup not written: .*BACKUP-FOLDER-UNAVAILABLE/);
+    } else {
+      expect(expectShown(screen.getByTestId("backup-status"))).toHaveTextContent("Saved. Backup not written: BACKUP-FOLDER-UNAVAILABLE");
+      expect(noticeMessage()).toBeNull();
+    }
+  }, 30_000);
+});

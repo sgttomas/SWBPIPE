@@ -110,11 +110,12 @@ export function useProjectSessionState(advanceReportSource?: () => number, sessi
   /** DEL-07-11 REQ-011: the statement just published is a refusal held by an open prompt (`statementHeld`). */
   const holdProjectStatement = useCallback(() => update(statementHeld), [update]);
   /** DEL-02-05 REQ-035 under DEL-07-11 REQ-011: a backup outcome the person must be told (refused, unverified or
-   * unknown), of its own write `of`, whatever writes followed (`backupTold`). */
-  const publishLateBackup = useCallback((line: string, of: number) => {
+   * unknown), of its own write `of`, whatever writes followed, and whether or not its line took the toolbar (`lineStood`,
+   * `backupTold`). */
+  const publishLateBackup = useCallback((line: string, of: number, lineStood = true) => {
     const seq = ++projectMessagePublications.current;
     const generation = sessionGeneration();
-    update((prev) => backupTold(prev, line, of, seq, generation));
+    update((prev) => backupTold(prev, line, of, seq, generation, lineStood));
   }, [update]);
   const [projectBusy, setProjectBusy] = useState(false);
   return {

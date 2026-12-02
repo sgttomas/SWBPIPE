@@ -7205,12 +7205,13 @@ export function useWorkspaceSession() {
     holdModal,
     workingModel: () => currentModel.current ? { name: currentModel.current.project.name, edited: modelEditedRef.current, unapplied: unappliedWorkPhrase(unappliedWork()) } : null,
     openAutosave: (fileName, writtenAt) => handleOpenModelDocument(openAutosaveSource(fileName, writtenAt)),
-    // DEL-02-05 REQ-035 under DEL-07-11 REQ-011: told as a notice where its save no longer stands as the status. Read
-    // once the project operation in progress has ended, so that the save that wrote it has said its outcome (a backup
-    // can finish before its save's done is published), and only in the project session it belongs to.
-    lateBackup: (line, of) => {
+    // DEL-02-05 REQ-035 under DEL-07-11 REQ-011: told as a notice where its line did not stand or its save no longer
+    // stands as the status. Read once the project operation in progress has ended, so that the save that wrote it has
+    // said its outcome (a backup can finish before its save's done is published), and only in the project session it
+    // belongs to.
+    lateBackup: (line, of, lineStood) => {
       const generation = projectSessionGenerationRef.current;
-      const tell = () => { if (generation === projectSessionGenerationRef.current) publishLateBackup(line, of); };
+      const tell = () => { if (generation === projectSessionGenerationRef.current) publishLateBackup(line, of, lineStood); };
       if (projectOperationOwner.current === null) { tell(); return; }
       const ended = () => { projectOperationEnded.current.delete(ended); tell(); };
       projectOperationEnded.current.add(ended);

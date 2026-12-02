@@ -104,7 +104,9 @@ export function backupStands(status: ProjectStatus, of: number): boolean {
 }
 
 /** A backup outcome the person must be told (not verified, refused or unknown) of its own write `of`, whatever writes
- * followed: said by the toolbar's backup line while that write's save stands, otherwise as a notice in its own sentence. */
-export function backupTold(prev: ProjectStatus, line: string, of: number, seq: number, generation: number): ProjectStatus {
-  return backupStands(prev, of) ? prev : noticeSaid(prev, line, null, "late-backup", seq, generation);
+ * followed: said by the toolbar's backup line where that line stood (`lineStood`: it took the toolbar) and that write's
+ * save stands; otherwise as a notice in its own sentence, whether a later write or a settings change displaced it
+ * (Agent 0). */
+export function backupTold(prev: ProjectStatus, line: string, of: number, seq: number, generation: number, lineStood = true): ProjectStatus {
+  return lineStood && backupStands(prev, of) ? prev : noticeSaid(prev, line, null, "late-backup", seq, generation);
 }

@@ -106,9 +106,10 @@ export type AutosaveDeps = {
   /** Runs the guard, then reads the record verified and adopts it. */
   openAutosave: (fileName: string, writtenAt: string) => Promise<void>;
   /** DEL-02-05 REQ-035 under DEL-07-11 REQ-011: a backup outcome the person must be told (not verified, refused, or
-   * unknown) of the save `of`. The session tells it as a notice where that save no longer stands as the status (the
-   * toolbar's backup line says it while it does). */
-  lateBackup?: (line: string, of: number) => void;
+   * unknown) of the save `of`. The session tells it as a notice wherever its line did not take the toolbar (`lineStood`
+   * false: a later backup, or a backup settings change, displaced it) or that save no longer stands as the status (the
+   * toolbar's backup line says it while both hold). */
+  lateBackup?: (line: string, of: number, lineStood: boolean) => void;
 };
 
 type Scope = { projectId: string; storedHash: string | null } | null;
@@ -419,9 +420,12 @@ export function useAutosave(deps: AutosaveDeps) {
     if (mounted.current && isCurrent()) setBackupStatusLine(null);
     const publish = (message: string, mustBeTold = false) => {
       if (!mounted.current) return;
-      if (sequence === backupSequence.current && isCurrent()) setBackupStatus({ line: message, of });
-      // Not gated by a later write or a later backup: the session says it where its own save no longer stands.
-      if (mustBeTold && of !== null && sameSession()) depsRef.current.lateBackup?.(message, of);
+      // The settings sequence still keeps a stale line from standing (a later backup, or a backup settings change).
+      const lineStood = sequence === backupSequence.current && isCurrent();
+      if (lineStood) setBackupStatus({ line: message, of });
+      // Not gated by a later write, a later backup or a settings change: the session says it as a notice wherever its
+      // line did not stand, or its own save no longer stands (Agent 0).
+      if (mustBeTold && of !== null && sameSession()) depsRef.current.lateBackup?.(message, of, lineStood);
     };
     try {
       const outcome = await writeProjectBackup(projectId, savedHash);

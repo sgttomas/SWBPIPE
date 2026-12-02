@@ -15,11 +15,13 @@
 // events: begin (each command; a prompt's opening is its command's begin), publish (each kind, by the owner or by an older
 // owner, with or without a place elsewhere), each slot's Close, a notice said, a prompt closing by Cancel or by
 // confirmation (a publication of that prompt's command: cancelled, or its progress), a begun write that ends with nothing
-// said (its cancel), and a backup returning each way for any earlier write. Round three (reader F 1) adds two: a begin
+// said (its cancel), and a backup returning each way for any earlier write. Round three (reader F) adds three: a begin
 // INSIDE an open prompt (an Export MBF attempt: the model holds the prompt across it, and the prompt's closing then
-// speaks through it), and a quit or close refused while a prompt is open (a refusal the prompt holds). Agent 0's ruling:
-// "a refusal held by an open prompt is kept apart from the begins inside that prompt and is shown when the prompt closes,
-// however it closes" (rule 4 over rule 2's "next begin", for a begin inside that prompt). A seeded
+// speaks through it), a quit or close refused while a prompt is open (a refusal the prompt holds), and a backup settings
+// change with no write (it displaces every pending backup's line). Agent 0's ruling for them: "a refusal held by an open
+// prompt is kept apart from the begins inside that prompt and is shown when the prompt closes, however it closes" (rule
+// 4 over rule 2's "next begin", for a begin inside that prompt), and "a backup outcome that must be told is told as a
+// notice whenever its line did not stand, whether a later write or a settings change displaced it" (rule 5). A seeded
 // generator (mulberry32, no dependency) makes SEQUENCES sequences of up to LENGTH events from SEED; a failure prints its
 // sequence in full.
 //
@@ -52,6 +54,7 @@ type Kind = "progress" | "done" | "done-notice" | "not-done" | "cancelled" | "un
 export type Event =
   | { e: "begin"; listing?: boolean; prompt?: boolean; inside?: boolean }
   | { e: "refusal" }
+  | { e: "settings" }
   | { e: "publish"; by: number; kind: Kind; elsewhere?: boolean; write?: boolean }
   | { e: "close-statement" }
   | { e: "close-notice" }
@@ -69,6 +72,8 @@ type Expected = {
   notice: { message: string; source: NoticeSource } | null;
   prompt: number | null;
   writes: number;
+  /** Each write's backup line displaced before it returned: by a later write, or by a settings change. */
+  displaced: Set<number>;
 };
 
 const OPERATION: Record<Kind, ProjectOperation> = {
@@ -93,7 +98,7 @@ export function check(events: readonly Event[], module: {
   noticeSaid: typeof noticeSaid; backupTold: typeof backupTold; statementHeld?: typeof statementHeld;
 } = { begun, publishedBy, statementClosed, noticeClosed, noticeSaid, backupTold, statementHeld }): string | null {
   let status: ProjectStatus = INITIAL_PROJECT_STATUS;
-  const expected: Expected = { commands: [], status: null, statement: null, notice: null, prompt: null, writes: 0 };
+  const expected: Expected = { commands: [], status: null, statement: null, notice: null, prompt: null, writes: 0, displaced: new Set() };
   let seq = 0;
   // The status module's request of each command (1-based, as the session's), by its place in `expected.commands`.
   const requestOf = (index: number) => index + 1;
@@ -107,6 +112,8 @@ export function check(events: readonly Event[], module: {
     const message = `${operation} by command ${index} (#${seq})`;
     const outcome = outcomeOf(kind, message);
     const writeNumber = write && kind === "done" && !listing ? ++expected.writes : null;
+    // A later write's backup begins: every earlier write's pending line is displaced.
+    if (writeNumber !== null) for (let w = 1; w < writeNumber; w += 1) expected.displaced.add(w);
     status = module.publishedBy(status, index < 0 ? -1 : requestOf(index), operation, outcome, null, seq, writeNumber, 0, elsewhere ? "superseded-export" : null);
     if (index === latest() && index >= 0) {
       // Rule 1: the owner's publication is the status (a listing that succeeds leaves it as it was).
@@ -149,6 +156,10 @@ export function check(events: readonly Event[], module: {
         expected.statement = { message, by: latest(), held: true };
         break;
       }
+      case "settings":
+        // A backup settings change, with no write: every pending backup's line is displaced (the session's input).
+        for (let w = 1; w <= expected.writes; w += 1) expected.displaced.add(w);
+        break;
       case "publish": {
         if (expected.commands.length === 0) break;
         const index = Math.max(-1, latest() - event.by);
@@ -191,9 +202,11 @@ export function check(events: readonly Event[], module: {
         seq += 1;
         const line = `backup of write ${event.write} not written (#${seq})`;
         if (!event.told) break;
-        status = module.backupTold(status, line, event.write, seq, 0);
-        // Rule 5: told, by its own write: by the toolbar's line while that write's save stands, else as a notice.
-        const stands = expected.status?.kind === "done" && expected.status.write === event.write;
+        const lineStood = !expected.displaced.has(event.write);
+        status = module.backupTold(status, line, event.write, seq, 0, lineStood);
+        // Rule 5: told, by its own write: by the toolbar's line where that line stood and that write's save stands, else
+        // as a notice (Agent 0, round three: "whenever its line did not stand").
+        const stands = lineStood && expected.status?.kind === "done" && expected.status.write === event.write;
         if (!stands) expected.notice = { message: line, source: "late-backup" };
         break;
       }
@@ -223,6 +236,7 @@ export function sequence(random: ReturnType<typeof generator>): Event[] {
     if (roll < 0.18) events.push({ e: "begin", listing: random.next() < 0.15, prompt: random.next() < 0.35 });
     else if (roll < 0.25) events.push({ e: "begin", inside: true });
     else if (roll < 0.31) events.push({ e: "refusal" });
+    else if (roll < 0.33) events.push({ e: "settings" });
     else if (roll < 0.55) {
       const kind = random.pick(kinds);
       const write = kind === "done" && random.next() < 0.6;
@@ -307,6 +321,11 @@ export const NAMED: Record<string, Event[]> = {
   "round 3, F1: an attempt's own refusal is still cleared by the next attempt": [
     { e: "begin", prompt: true }, { e: "refusal" }, { e: "begin", inside: true }, { e: "publish", by: 0, kind: "not-done" },
     { e: "begin", inside: true }, { e: "unwritten" }, { e: "prompt-cancel" }
+  ],
+  // Round three, reader F 2: a verified save whose backup is pending; the backup folder chooser opened and cancelled (a
+  // settings change, no write); the backup is refused: told as a notice, though the save still stands.
+  "round 3, F2: a backup refusal whose line a settings change displaced is told": [
+    { e: "begin" }, { e: "publish", by: 0, kind: "done", write: true }, { e: "settings" }, { e: "backup", write: 1, told: true }
   ]
 };
 
