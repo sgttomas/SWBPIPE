@@ -234,8 +234,10 @@ describe("the band (DEL-07-11 REQ-011)", () => {
     await g.render();
     g.native(true);
     refuseSaves();
-    g.menu("file.save-local");
-    await waitFor(() => expect(band()).not.toBeNull());
+    // The refused save inside act: its band's render and effects are flushed before focus moves (no reliance on the
+    // scheduler's order after a wait on the DOM).
+    await act(async () => { await h.session.project.handleSaveProject(); });
+    expectShown(band());
     const before = screen.getByTestId("toggle-inspector");
     act(() => before.focus());
     // The band never took focus.
@@ -349,7 +351,7 @@ describe("a command in progress says so, alone (DEL-07-11 REQ-011)", () => {
     g.menu("file.save-local");
     const name = h.session.model.model!.project.name;
     await waitFor(() => expect(progressStatus()).not.toBeNull());
-    expectProgressAlone(`Saving ${name}…`);
+    await waitFor(() => expectProgressAlone(`Saving ${name}…`));
     await act(async () => { h.host.pendingSave!.resolve(undefined); });
     await waitFor(() => expect(backupLine()).toHaveTextContent("Saved. Backups are off."));
     expect(progressStatus()).toBeNull();
@@ -361,7 +363,7 @@ describe("a command in progress says so, alone (DEL-07-11 REQ-011)", () => {
     const create = vi.spyOn(projectService, "createLocalProject").mockReturnValue(held.promise);
     g.menu("file.new-local");
     await waitFor(() => expect(create).toHaveBeenCalled());
-    expectProgressAlone(`Saving ${h.session.model.model!.project.name}…`);
+    await waitFor(() => expectProgressAlone(`Saving ${h.session.model.model!.project.name}…`));
     const [model, intents] = create.mock.calls[0] as unknown as [PreviewModel, unknown[]];
     await act(async () => { held.resolve(await verifiedSaveReply(model, intents, "Created local browser-preview project snapshot without external file copies.")); });
     await waitFor(() => expect(expectShown(status())).toHaveTextContent(/^Saved$/));
@@ -374,7 +376,7 @@ describe("a command in progress says so, alone (DEL-07-11 REQ-011)", () => {
     act(() => { void h.session.project.handleCreateBlankProject(); });
     await waitFor(() => expect(create).toHaveBeenCalled());
     const [model] = create.mock.calls[0] as unknown as [PreviewModel];
-    expectProgressAlone(`Creating ${model.project.name}…`);
+    await waitFor(() => expectProgressAlone(`Creating ${model.project.name}…`));
     await act(async () => { held.resolve(await verifiedSaveReply(model, [], "Created local SQLite project snapshot without external file copies.")); });
     await waitFor(() => expect(expectShown(status())).toHaveTextContent(/^Created$/));
   }, 30_000);
@@ -387,7 +389,7 @@ describe("a command in progress says so, alone (DEL-07-11 REQ-011)", () => {
     fireEvent.click(await screen.findByTestId("model-document-save-intent"));
     fireEvent.click(screen.getByTestId("model-document-save-confirm"));
     await waitFor(() => expect(save).toHaveBeenCalled());
-    expectProgressAlone(`Saving ${h.session.model.model!.project.name}…`);
+    await waitFor(() => expectProgressAlone(`Saving ${h.session.model.model!.project.name}…`));
     await act(async () => { held.resolve({ outcome: "cancelled" }); });
     await waitFor(() => expect(expectShown(status())).toHaveTextContent(/^Not saved: cancelled$/));
   }, 30_000);
@@ -402,7 +404,7 @@ describe("a command in progress says so, alone (DEL-07-11 REQ-011)", () => {
     fireEvent.click(await screen.findByTestId("model-document-save-intent"));
     fireEvent.click(screen.getByTestId("model-document-save-confirm"));
     await waitFor(() => expect(save).toHaveBeenCalled());
-    expectProgressAlone(`Saving ${storedDocumentExport.storedProjectDescription(OTHER.project.id)}…`);
+    await waitFor(() => expectProgressAlone(`Saving ${storedDocumentExport.storedProjectDescription(OTHER.project.id)}…`));
     await act(async () => { held.resolve({ outcome: "cancelled" }); });
     await waitFor(() => expect(expectShown(status())).toHaveTextContent(/^Not saved: cancelled$/));
   }, 30_000);
@@ -424,10 +426,10 @@ describe("a command in progress says so, alone (DEL-07-11 REQ-011)", () => {
     fireEvent.click(screen.getByTestId("handoff-save-intent"));
     fireEvent.click(screen.getByTestId("handoff-save-confirm"));
     await waitFor(() => expect(progressStatus()).not.toBeNull());
-    expectProgressAlone("A handoff basis state needs its project's stored copy: saving the local project first.");
+    await waitFor(() => expectProgressAlone("A handoff basis state needs its project's stored copy: saving the local project first."));
     await act(async () => { h.host.pendingSave!.resolve(undefined); });
     await waitFor(() => expect(pack).toHaveBeenCalled());
-    expectProgressAlone(`Saving ${h.session.model.model!.project.name}…`);
+    await waitFor(() => expectProgressAlone(`Saving ${h.session.model.model!.project.name}…`));
     await act(async () => { held.resolve({ outcome: "cancelled" }); });
     await waitFor(() => expect(expectShown(status())).toHaveTextContent(/^Not saved: cancelled$/));
   }, 30_000);

@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useLayoutEffect, useRef } from "react";
 import { X } from "lucide-react";
 import { projectBand } from "../projectOutcome";
 import { useSessionProject } from "../WorkspaceSessionContext";
@@ -20,7 +20,9 @@ export function ProjectOutcomeBand({ promptOpen }: { promptOpen: boolean }) {
   const bandRef = useRef<HTMLElement | null>(null);
   const band = projectBand(projectStatus);
   const shown = band !== null && band.seq > projectBandClosed && !promptOpen;
-  useEffect(() => {
+  // Learned in the commit, before paint: nothing can focus or press Close before the target is known (a passive effect
+  // left about one frame in which Close returned focus to the body).
+  useLayoutEffect(() => {
     if (!shown) return;
     const outside = (target: EventTarget | null) => target instanceof HTMLElement && target !== document.body && !bandRef.current?.contains(target);
     if (outside(document.activeElement)) returnFocus.current = document.activeElement as HTMLElement;
