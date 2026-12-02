@@ -133,7 +133,7 @@
       "id": "diagnostic:spring-hanger:support-SH-140:hanger",
       "code": "SPRING_HANGER_USER_DATA_REVIEWED",
       "severity": "info",
-      "message": "variable spring hanger carries explicit user-entered stiffness, installed/cold/hot load metadata, travel metadata, and source reference under DEC-049; no catalog/default values are supplied",
+      "message": "variable spring hanger carries explicit user-entered stiffness, installed, cold and hot loads, travel and a source reference under DEC-049; the installed and hot loads and the travel are review data; no catalog/default values are supplied",
       "source": "core/product_physics",
       "affected_refs": [
         "support:SH-140",
