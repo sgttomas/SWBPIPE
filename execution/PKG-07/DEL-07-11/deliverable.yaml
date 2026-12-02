@@ -211,8 +211,11 @@ checks:
 - apps/desktop/src/features/workspace/withheldRunCaption.session.test.tsx
 - apps/desktop/src/features/workspace/shell/outcomeBandOverlays.test.tsx
 - apps/desktop/src/features/workspace/projectStatus.invariants.test.ts
-# REQ-011's words (Agent 0's, the wording piece): the one module that writes what the band, the status, the backup line
-# and the Results item say of a project command's outcome, and its own test, which holds each sentence once and scans
-# that no producer writes one.
+# REQ-011's words (Agent 0's, the wording piece): the module that builds what the band says of a project command's
+# outcome (its first line, code and Details: a `Said` is made only there), the backup line's and the Results item's
+# words; the status words beside the name stay in projectOutcome.ts. Its test holds each of its sentences once, and
+# scans that no file importing it passes a literal sentence to a builder and that the band never reads `.message`.
+# The controls test looks up, in the rendered shell, every menu path and control label the module's sentences name.
 - apps/desktop/src/features/workspace/outcomeWords.ts
 - apps/desktop/src/features/workspace/outcomeWords.test.ts
+- apps/desktop/src/features/workspace/outcomeWords.controls.test.tsx

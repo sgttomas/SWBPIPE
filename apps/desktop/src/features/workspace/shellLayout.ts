@@ -340,8 +340,9 @@ export function railStageState(stage: ShellStage, run: RunPresence): RailStageSt
     }
   }
   // A tooltip that also summarises content puts the summary first and the control last (§2.8).
-  // R2 (Agent 0): while the withheld run's caption shows, the title names the stored run, not the page.
-  const tooltip = reason ?? (caption === RAIL_WITHHELD_CAPTION ? RAIL_WITHHELD_TITLE : caption ? `${caption} · ${label}` : label);
+  // R2 (Agent 0): while the withheld run's caption shows, the title names the stored run, in every state, at rest and
+  // disabled included (the commit 10 repair: a disabled reason no longer takes its place).
+  const tooltip = caption === RAIL_WITHHELD_CAPTION ? RAIL_WITHHELD_TITLE : reason ?? (caption ? `${caption} · ${label}` : label);
   return { stage, label, enabled, reason, caption, tooltip };
 }
 

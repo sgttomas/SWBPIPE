@@ -44,7 +44,7 @@ import {
 import { modelDocumentShapeDiagnostics, modelDocumentSlotValidation, type ModelFileDiagnostic } from "./modelDocumentShape";
 import { listedItems } from "./diagnosticList";
 import { cancelled, done, notDone, unconfirmed, type ProjectOutcome } from "../workspace/projectOutcome";
-import { couldNot, failed, fromDiagnostics, notSafelyOnDisk } from "../workspace/outcomeWords";
+import { couldNot, failed, fromDiagnostics, isRawBodyRefusal, notSafelyOnDisk, plain, writerUnconfirmed } from "../workspace/outcomeWords";
 
 export const MODEL_DOCUMENT_SAVE_ROUTE_ID = "DOTH-MODEL-DOC-007";
 export const MODEL_DOCUMENT_SAVE_INTENT_LABEL =
@@ -557,6 +557,14 @@ export function modelDocumentSaveFailureMessage(error: unknown): string {
 
 /** A failed model document save (rule 4, or rule 2 where the failure carries a code). */
 export function modelDocumentSaveFailed(error: unknown): ProjectOutcome {
+  // The commit 10 repair (second reader's finding 4; Agent 0's words): a save refused INGRESS-RAW-BODY-REQUIRED may have
+  // been written by its first send; it is not confirmed, never "Not saved", and its message is the native refusal's own
+  // sentence (as a project save's, the ninth commit).
+  const native = nativeFailureText(error);
+  if (isRawBodyRefusal(native)) {
+    const sentence = plain(native);
+    return unconfirmed(sentence, writerUnconfirmed("model-document", sentence));
+  }
   const message = modelDocumentSaveFailureMessage(error);
   return notDone(message, failed(nativeFailureText(error), couldNot("the model document", "written"), message));
 }

@@ -41,10 +41,11 @@ function said(line: string, code: string | null, details: readonly (string | nul
 // ---------------------------------------------------------------------------------------------------------------------
 // Rule 8 and rule 2's cleaning: each done in one place.
 
-/** A service's text as a person reads it: backticks dropped, and one leading "<Name>Error: " (a thrown object's class,
- * from `String(error)`) dropped. */
+/** A service's text as a person reads it: backticks dropped where they mark a token (a pair around it, between a space
+ * or an opening mark and a space or a closing mark), never a backtick inside a name or a value (Agent 0: a name is shown
+ * exactly as it is); and one leading "<Name>Error: " (a thrown object's class, from `String(error)`) dropped. */
 export function plain(text: string): string {
-  return text.replace(/`/g, "").replace(/^\s*[A-Z]?[A-Za-z]*Error: /, "").trim();
+  return text.replace(/(^|[\s([{"'])`([^`\n]+)`(?=$|[\s.,;:!?)\]}"'…])/g, "$1$2").replace(/^\s*[A-Z]?[A-Za-z]*Error: /, "").trim();
 }
 
 /** One sentence of a join: trimmed, its own closing periods dropped, and one period put back. */
@@ -113,7 +114,17 @@ export function noticeFromService(message: string, details: string | null = null
 export type Diagnostic = Readonly<{ code: string; path?: string; message: string }>;
 const listed = (item: Diagnostic) => `${item.code}${item.path ? ` at ${item.path}` : ""}: ${item.message}`;
 
-/** Rule 3. `subject`: the file's name, or a noun where there is none ("the document"). */
+/** The bounded reply's own count of the diagnostics it did not name (`SAVE-DIAGNOSTICS-NOT-SHOWN`, "86 more of the 150
+ * diagnostics were not shown; the first 64 are."): the service's total, read where the service puts it. */
+export const DIAGNOSTICS_NOT_SHOWN = "SAVE-DIAGNOSTICS-NOT-SHOWN";
+function serviceTotal(diagnostics: readonly Diagnostic[]): number {
+  const summary = diagnostics.find((item) => item.code === DIAGNOSTICS_NOT_SHOWN);
+  const total = summary ? /^\d+ more of the (\d+) diagnostics\b/.exec(summary.message)?.[1] : undefined;
+  return total ? Number(total) : diagnostics.length;
+}
+
+/** Rule 3. `subject`: the file's name, shown exactly as it is (never fitted), or a noun where there is none ("the
+ * document"). The count is the service's total (Agent 0), not the number of items the bounded reply named. */
 export function fromDiagnostics(subject: string | null, diagnostics: readonly Diagnostic[], service: string | null = null): Said {
   if (diagnostics.length === 0) return said("", null, [service]);
   if (diagnostics.length === 1) {
@@ -121,7 +132,7 @@ export function fromDiagnostics(subject: string | null, diagnostics: readonly Di
     return said(join(fitted(plain(only.message), true)), only.code, [service, listed(only)]);
   }
   const named = subject && subject.trim() !== "" ? subject : "the document";
-  return said(join(`${fitted(named, true)} was refused for ${diagnostics.length} reasons`), null, [service, ...diagnostics.map(listed)]);
+  return said(join(`${named} was refused for ${serviceTotal(diagnostics)} reasons`), null, [service, ...diagnostics.map(listed)]);
 }
 
 /** Rule 4, or rule 2 where the failure carries a code: `line` is the hand-given sentence for a failure with none
@@ -171,14 +182,19 @@ const checkFor = (name: string) => `To check, look for "${name}" in File > Open 
  * `ipc-protocol.js`): the first send may have committed, and the page can no longer send any raw-body command, so no
  * write to disk works in this window until it is reloaded (the wording piece's sixth commit; Agent 0's words). */
 export const RAW_BODY_REQUIRED = "INGRESS-RAW-BODY-REQUIRED";
+/** A failure's text with what the transport puts before the service's code dropped: a thrown object's class
+ * ("Error: ") and the ingress's error kind ("INVALID_REQUEST: "). */
+const atCode = (failure: string) => plain(failure).replace(/^INVALID_REQUEST: /, "");
+/** A failure's code, read only where the service puts it: at the start of its text, after the transport's own prefix
+ * (Agent 0: never searched for in the whole text, so an identifier that contains a code changes nothing). */
+export const failureCode = (failure: string | null | undefined) => (failure ? codeOf(atCode(failure)).code : null);
 /** Whether a failure is that refusal (it arrives as "INVALID_REQUEST: INGRESS-RAW-BODY-REQUIRED: …"). */
-export const isRawBodyRefusal = (failure: string | null | undefined) => Boolean(failure && failure.includes(RAW_BODY_REQUIRED));
-/** A failure's code for the code element: the raw-body refusal wherever it is named, else a leading code. */
-export const failureCode = (failure: string | null | undefined) => (isRawBodyRefusal(failure) ? RAW_BODY_REQUIRED : codeOf(plain(failure ?? "")).code);
-/** Agent 0's middle for a window that can no longer write: once, here, because the next piece's notice reuses it. Undo,
- * Redo and an open of a model document still change the model in the page (the in-page check), so it says that nothing
- * can be written or applied, and that what is unsaved goes with a reload. */
-const CANNOT_WRITE = "can no longer write to disk or apply a change to the model";
+export const isRawBodyRefusal = (failure: string | null | undefined) => failureCode(failure) === RAW_BODY_REQUIRED;
+/** Agent 0's middle for a window that can no longer write: once, here, because the next piece's notice reuses it. Every
+ * writer of the model takes the raw route and is refused (project save and Save as New, model document, recovery export,
+ * handoff, autosave, backup, model states, MBF export); an ordinary JSON command (a stored library's deletion) still
+ * changes the store, and Undo, Redo and an open of a model document still change the model in the page. */
+const CANNOT_WRITE = "can no longer save or export the model, or apply a change to it";
 const UNSAVED_LOST = "Anything still unsaved in it will be lost when it is reloaded.";
 export const WINDOW_CANNOT_WRITE = join(`This window ${CANNOT_WRITE}.`, UNSAVED_LOST);
 /** A copy or a New Blank that the window did not take up (Agent 0's ruling (b)): the stay and the middle in one sentence. */
@@ -186,38 +202,72 @@ const STAYED_CANNOT_WRITE = join(`This window stayed on your model and ${CANNOT_
 const STAYED = "This window stayed on your model.";
 const RELOAD_THEN_OPEN = "Reload the window or restart SWBPIPE, then open the project: File > Open Local Project… shows when it was last saved.";
 const reloadThenLookFor = (name: string) => `Reload the window or restart SWBPIPE, then look for "${name}" in File > Open Local Project….`;
-/** Behind Details with the raw-body forms: when the next open offers an autosave written before this (PROPOSED; the
- * condition the code has, `recordStanding` and `classifyRecords`, autosaveRecovery.ts). */
-export const RAW_BODY_AUTOSAVE = "When the project is opened, an autosave written before this is offered if it is newer than the project's last save and holds a different model; otherwise File > Recover Autosave… lists it.";
+/** A copy's check (Agent 0): the source and the copy share their name, so the listing's save time tells them apart. */
+export const copyCheckSentence = (name: string) => `To check, look in File > Open Local Project… for a "${name}" last saved at the time of this attempt.`;
+const copyCheck = copyCheckSentence;
+/** The recover control as the product renders it: its label, and where it is by the name a person sees or a screen
+ * reader announces (`AutosaveSettingsControl.tsx`, in the toolbar's Appearance control, `ShellToolbar.tsx`). The
+ * module's control test looks both up in the rendered shell. */
+export const RECOVER_CONTROL = { label: "Recover autosave…", place: "Appearance on the toolbar" } as const;
+/** Behind Details with the raw-body forms (Agent 0's words; the condition the code has, `recordStanding` and
+ * `classifyRecords`, autosaveRecovery.ts: offered at the open when written at or after the last save's second and
+ * holding a different model; "Recover autosave…" lists the older ones too, never one holding the stored model). */
+export const RAW_BODY_AUTOSAVE = join(
+  "When the project is opened, an autosave written before this is offered if it was written at or after the project's last save and holds a different model",
+  `An older autosave that holds a different model is listed by ${RECOVER_CONTROL.label} in ${RECOVER_CONTROL.place}; one that holds the same model as the project is not listed`
+);
+
+/** What an unconfirmed write's statement is built from (Agent 0: repaired where the statement is built, so that no caller
+ * can drop the service's words): `message`, the desktop's own sentence for the outcome (the project line's); `failure`,
+ * the service's own sentence where there is one; `code`, the service's code (read from `failure` where it puts it,
+ * unless given); `also`, more of the service's words (a Save first's Details). Details holds them all, word for word. */
+export type UnconfirmedWrite = Readonly<{ message: string; failure?: string | null; code?: string | null; also?: readonly string[] }>;
+const codeOfWrite = (write: UnconfirmedWrite) => (write.code !== undefined && write.code !== null ? write.code : failureCode(write.failure));
+const detailsOf = (write: UnconfirmedWrite, raw: boolean) => [write.message, write.failure, ...(write.also ?? []), raw ? RAW_BODY_AUTOSAVE : null];
 
 /** B9 and its family (save, Save as New in place, a guarded command's Save first): the project may or may not have
  * been written. On the raw-body refusal, Agent 0's form for a window that can no longer write. */
-export function projectUnconfirmed(code: string | null, service: string, didNot: GuardedCommand | null = null): Said {
+export function projectUnconfirmed(write: UnconfirmedWrite, didNot: GuardedCommand | null = null): Said {
+  const code = codeOfWrite(write);
   const head = `${UNCONFIRMED}, so the project may or may not have been written.`;
   if (code === RAW_BODY_REQUIRED) {
     const check = join(WINDOW_CANNOT_WRITE, RELOAD_THEN_OPEN);
-    return said(join(head, didNot && DID_NOT[didNot], check), code, [service, RAW_BODY_AUTOSAVE], { head, check });
+    return said(join(head, didNot && DID_NOT[didNot], check), code, detailsOf(write, true), { head, check });
   }
-  return said(join(head, didNot && DID_NOT[didNot], CHECK_PROJECT), code, [service], { head, check: CHECK_PROJECT });
+  return said(join(head, didNot && DID_NOT[didNot], CHECK_PROJECT), code, detailsOf(write, false), { head, check: CHECK_PROJECT });
 }
 
 /** B12 (`didNot` null: "This window stayed on your model.") and B15 (a guarded command's Save first): a copy. */
-export function copyUnconfirmed(name: string, service: string, didNot: GuardedCommand | null = null, code: string | null = null): Said {
+export function copyUnconfirmed(name: string, write: UnconfirmedWrite, didNot: GuardedCommand | null = null): Said {
+  const code = codeOfWrite(write);
   const head = `${UNCONFIRMED}, so the copy "${name}" may or may not have been saved.`;
   if (code === RAW_BODY_REQUIRED) {
-    const check = reloadThenLookFor(name);
-    return said(join(head, didNot ? DID_NOT[didNot] : null, didNot ? WINDOW_CANNOT_WRITE : STAYED_CANNOT_WRITE, check), code, [service, RAW_BODY_AUTOSAVE], { head, check: join(WINDOW_CANNOT_WRITE, check) });
+    const check = join("Reload the window or restart SWBPIPE", copyCheck(name));
+    return said(join(head, didNot ? DID_NOT[didNot] : null, didNot ? WINDOW_CANNOT_WRITE : STAYED_CANNOT_WRITE, check), code, detailsOf(write, true), { head, check: join(WINDOW_CANNOT_WRITE, check) });
   }
-  const check = checkFor(name);
-  return said(join(head, didNot ? DID_NOT[didNot] : STAYED, check), null, [service], { head, check });
+  const check = copyCheck(name);
+  return said(join(head, didNot ? DID_NOT[didNot] : STAYED, check), code, detailsOf(write, false), { head, check });
 }
 
 /** B32: a New Blank whose create was not confirmed (the raw-body form, Agent 0's, composed by the author). */
-export function blankUnconfirmed(name: string, code: string | null, service: string): Said {
-  if (code === RAW_BODY_REQUIRED) {
-    return said(join(`${UNCONFIRMED}, so the new project "${name}" may or may not have been stored.`, STAYED_CANNOT_WRITE, reloadThenLookFor(name)), code, [service]);
-  }
-  return said(join(`${UNCONFIRMED}, so the new project "${name}" may or may not have been stored.`, STAYED, checkFor(name)), code, [service]);
+export function blankUnconfirmed(name: string, write: UnconfirmedWrite): Said {
+  const code = codeOfWrite(write);
+  const head = `${UNCONFIRMED}, so the new project "${name}" may or may not have been stored.`;
+  if (code === RAW_BODY_REQUIRED) return said(join(head, STAYED_CANNOT_WRITE, reloadThenLookFor(name)), code, detailsOf(write, false));
+  return said(join(head, STAYED, checkFor(name)), code, detailsOf(write, false));
+}
+
+/** Save Model Document, the handoff's package write and the recovery export refused INGRESS-RAW-BODY-REQUIRED (Agent 0's
+ * words, lead "Save not confirmed"): the file may have been written by the first send. Each chooses its place in the
+ * native command, so the desktop does not know the file's name when the refusal comes; the noun stands for it. */
+const WRITER = {
+  "model-document": { noun: "the model document", place: "a place for the file" },
+  handoff: { noun: "the handoff package", place: "a folder for the package" },
+  "stored-document": { noun: "the stored model's file", place: "a place for the file" }
+} as const;
+export function writerUnconfirmed(what: keyof typeof WRITER, failure: string, name: string | null = null): Said {
+  const { noun, place } = WRITER[what];
+  return said(join(`SWBPIPE could not confirm whether ${name ?? noun} was written`, WINDOW_CANNOT_WRITE, `Reload the window or restart SWBPIPE; if you chose ${place}, look for it there`), failureCode(failure), [failure]);
 }
 
 /** An unconfirmed write's statement with what a command that ran it first did not do (rule 5). */
@@ -311,17 +361,20 @@ export function withheldRun(kind: "refused" | "unread" | "too-large", code: stri
   }
 }
 
-/** N5 to N8: a file written whose folder's update could not be confirmed. */
+/** N5 to N8: a file written whose folder's update could not be confirmed (Agent 0's words after the second reader: a
+ * sync that timed out may still finish, and while it runs the next save's sync is suppressed and reports the same
+ * uncertain durability, so the notice returns; `atomic_report_package_save.rs` `WorkerAlreadyActive`). */
 export function notSafelyOnDisk(what: "model-document" | "handoff" | "stored-document" | "mbf", name: string, service: string): Said {
+  const checkAgain = "Save it again to check once more; if this notice returns, it is still not confirmed";
   switch (what) {
     case "model-document":
-      return said(join(`SWBPIPE could not confirm that ${name} is safely on disk: the folder's update did not complete`, "The file could be lost if the computer stops suddenly", "Save it again to repeat the check"), null, [service]);
+      return said(join(`SWBPIPE could not confirm that ${name} is safely on disk`, "The file could be lost if the computer stops suddenly", checkAgain), null, [service]);
     case "handoff":
-      return said(join(`SWBPIPE could not confirm that the handoff package ${name} is safely on disk: the folder's update did not complete`, "The handoff package could be lost if the computer stops suddenly", "Save it again to repeat the check"), null, [service]);
+      return said(join(`SWBPIPE could not confirm that the handoff package ${name} is safely on disk`, "The handoff package could be lost if the computer stops suddenly", checkAgain), null, [service]);
     case "stored-document":
-      return said(join(`SWBPIPE could not confirm that ${name} is safely on disk: the folder's update did not complete`, "The file could be lost if the computer stops suddenly", "The stored model was not opened: add project.units to the file, then open it with File > Open Model Document…"), null, [service]);
+      return said(join(`SWBPIPE could not confirm that ${name} is safely on disk`, "The file could be lost if the computer stops suddenly", "The stored model was not opened: add project.units to the file, then open it with File > Open Model Document…"), null, [service]);
     case "mbf":
-      return said(join(`SWBPIPE could not confirm that ${name} and its identity file are safely on disk: the folder's update may not be complete`, "Export again to repeat the check"), null, [service]);
+      return said(join(`SWBPIPE could not confirm that ${name} and its identity file are safely on disk`, "Export again to check once more; if this notice returns, they are still not confirmed"), null, [service]);
   }
 }
 

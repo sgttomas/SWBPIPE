@@ -20,7 +20,7 @@ import type { ModelHashEvidence, PreviewModel } from "../../types";
 import { controlRouteExport } from "../redaction-controls/redactionExportControls";
 import { useWorkspaceSession } from "../workspace/workspaceSession";
 import { projectStatusWords } from "../workspace/projectOutcome";
-import { fromDiagnostics } from "../workspace/outcomeWords";
+import { fromDiagnostics, writerUnconfirmed } from "../workspace/outcomeWords";
 import {
   MODEL_DOCUMENT_SAVE_INTENT_LABEL,
   MODEL_DOCUMENT_SAVE_ROUTE_ID,
@@ -29,6 +29,7 @@ import {
   MODEL_DOC_SAVE_INTENT_REQUIRED,
   MODEL_DOC_SAVE_RECEIPT_INVALID,
   MODEL_DOC_SAVE_VERSION_NOT_CURRENT,
+  modelDocumentSaveFailed,
   modelDocumentSaveMessage,
   modelDocumentSaveRefusalMessage,
   prepareModelDocumentSave,
@@ -334,6 +335,17 @@ describe("Save Model Document…: the native adapter", () => {
     expect(projectStatusWords({ operation: "save_model_document_unconfirmed", outcome } as never)).toBe("Save not confirmed");
     expect("said" in outcome && outcome.said).toEqual(fromDiagnostics("the model document", [diagnostic], outcome.message));
     expect("said" in outcome && outcome.said?.code).toBe(MODEL_DOC_SAVE_RECEIPT_INVALID);
+  });
+
+  // Commit 10 (the second reader's blocking 4; Agent 0's words): a save refused INGRESS-RAW-BODY-REQUIRED may have been
+  // written by its first send: "Save not confirmed", never "Not saved"; its message the native refusal's own sentence.
+  it("tells a save refused INGRESS-RAW-BODY-REQUIRED as not confirmed, never as not saved", () => {
+    const outcome = modelDocumentSaveFailed(new Error("INVALID_REQUEST: INGRESS-RAW-BODY-REQUIRED: send `save_model_document_file`'s arguments as raw UTF-8 JSON bytes."));
+    expect(outcome.kind).toBe("unconfirmed");
+    expect(projectStatusWords({ operation: "save_model_document_unconfirmed", outcome } as never)).toBe("Save not confirmed");
+    expect(outcome.message).toBe("INVALID_REQUEST: INGRESS-RAW-BODY-REQUIRED: send save_model_document_file's arguments as raw UTF-8 JSON bytes.");
+    expect("said" in outcome && outcome.said).toEqual(writerUnconfirmed("model-document", outcome.message));
+    expect("said" in outcome && outcome.said?.code).toBe("INGRESS-RAW-BODY-REQUIRED");
   });
 
   it("names uncertain durability", () => {

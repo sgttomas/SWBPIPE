@@ -13,7 +13,7 @@ import type { ModelStateSummary, StateLabels } from "../../services/modelStateSe
 import type { LocalProjectEnvelope, ModelHashEvidence, PreviewModel } from "../../types";
 import { isMenuCommandId } from "../workspace/menuCommands";
 import { projectStatusWords } from "../workspace/projectOutcome";
-import { fromDiagnostics } from "../workspace/outcomeWords";
+import { fromDiagnostics, writerUnconfirmed } from "../workspace/outcomeWords";
 import { MODEL_DOC_SAVE_INTENT_REQUIRED, prepareModelDocumentSave } from "../model-file/modelDocumentSave";
 import {
   HANDOFF_NEW_STATE_LABEL,
@@ -25,6 +25,7 @@ import {
   defaultHandoffStateName,
   findBasisState,
   handoffBasis,
+  handoffSaveFailed,
   handoffSaveMessage,
   readHandoffOutcome,
   saveHandoffPackage,
@@ -128,6 +129,18 @@ describe("Save Handoff…: adapters", () => {
     expect(outcome.kind).toBe("unconfirmed");
     expect(projectStatusWords({ operation: "save_handoff_unconfirmed", outcome } as never)).toBe("Save not confirmed");
     expect("said" in outcome && outcome.said).toEqual(fromDiagnostics("the handoff package", [diagnostic], outcome.message));
+  });
+
+  // Commit 10 (the second reader's blocking 4; Agent 0's words): the package write refused INGRESS-RAW-BODY-REQUIRED may
+  // have been published by its first send: "Save not confirmed", never "Not saved". A read of the saved states wrote
+  // nothing and stays "could not be read".
+  it("tells a package write refused INGRESS-RAW-BODY-REQUIRED as not confirmed, never as not saved", () => {
+    const error = new Error("INVALID_REQUEST: INGRESS-RAW-BODY-REQUIRED: send `save_handoff_package`'s arguments as raw UTF-8 JSON bytes.");
+    const outcome = handoffSaveFailed(error);
+    expect(outcome.kind).toBe("unconfirmed");
+    expect(projectStatusWords({ operation: "save_handoff_unconfirmed", outcome } as never)).toBe("Save not confirmed");
+    expect("said" in outcome && outcome.said).toEqual(writerUnconfirmed("handoff", "INVALID_REQUEST: INGRESS-RAW-BODY-REQUIRED: send save_handoff_package's arguments as raw UTF-8 JSON bytes."));
+    expect(handoffSaveFailed(error, "", "read-states").kind).toBe("not-done");
   });
 
   it("states every outcome on one status line", () => {

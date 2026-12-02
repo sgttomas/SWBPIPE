@@ -11,7 +11,7 @@ import type {
 } from "../../types";
 import type { NoticeSource, ProjectOperation, ProjectOutcome, StatusOwner } from "./projectOutcome";
 import type { Said } from "./outcomeWords";
-import { INITIAL_PROJECT_STATUS, backupTold, begun, noticeClosed, noticeSaid, publishedBy, settledLate, statementClosed, statementHeld, type ProjectStatus } from "./projectStatus";
+import { INITIAL_PROJECT_STATUS, backupTold, begun, noticeClosed, noticeSaid, noticeSourceEnded, publishedBy, settledLate, statementClosed, statementHeld, type ProjectStatus } from "./projectStatus";
 
 /**
  * The project cells of the workspace session: the project request counter, the
@@ -107,6 +107,8 @@ export function useProjectSessionState(advanceReportSource?: () => number, sessi
   /** Each slot's own Close, by the publication it showed: a newer one is not closed by it. */
   const closeProjectStatement = useCallback((seq: number) => update((prev) => statementClosed(prev, seq)), [update]);
   const closeProjectNotice = useCallback((seq: number) => update((prev) => noticeClosed(prev, seq)), [update]);
+  /** The notices of one source ended (`noticeSourceEnded`). */
+  const endProjectNotices = useCallback((source: NoticeSource) => update((prev) => noticeSourceEnded(prev, source)), [update]);
   /** DEL-07-11 REQ-011: the statement just published is a refusal held by an open prompt (`statementHeld`). */
   const holdProjectStatement = useCallback(() => update(statementHeld), [update]);
   /** DEL-02-05 REQ-035 under DEL-07-11 REQ-011: a backup outcome the person must be told (refused, unverified or
@@ -134,7 +136,7 @@ export function useProjectSessionState(advanceReportSource?: () => number, sessi
     projectStatus,
     publishProject, publishProjectNotice, publishLateBackup, addToProjectMessage,
     projectMessagePublications, settleLateProject,
-    beginCommand, currentOwner, closeProjectStatement, closeProjectNotice, holdProjectStatement,
+    beginCommand, currentOwner, closeProjectStatement, closeProjectNotice, endProjectNotices, holdProjectStatement,
     projectBusy, setProjectBusy
   };
 }

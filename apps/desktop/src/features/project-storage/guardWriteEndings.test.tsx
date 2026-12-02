@@ -52,7 +52,8 @@ const OTHER_PROJECT = "PROJECT-PERSISTENCE-RESPONSE-INTEGRITY: the returned proj
 const UNREADABLE = "PROJECT-PERSISTENCE-RESPONSE-INTEGRITY: the store returned no readable reply";
 // Agent 0: a reply that verified and is not this write's own ends in the third class, never "Saved" or "Created".
 const notOwn = (kind: Write) => `The ${kind}'s reply is not this write's own: the store may hold this write, and the next save asks before anything is replaced. To see whether it does, open File > Open Local Project… and read when this project was last saved.`;
-const copyUnverified = (id: string) => `A copy was sent to be saved as a new local project, "${NAME}" (${id}), but its reply could not be verified, so this session did not switch to it. The store may hold this copy; the working model was kept. To see whether it does, look for it under File > Open Local Project….`;
+// The copy's check (Agent 0, commit 10): by its name and the save time, since the source and the copy share their name.
+const copyUnverified = (id: string) => `A copy was sent to be saved as a new local project, "${NAME}" (${id}), but its reply could not be verified, so this session did not switch to it. The store may hold this copy; the working model was kept. To check, look in File > Open Local Project… for a "${NAME}" last saved at the time of this attempt.`;
 
 /** The store under test, and the faults a row puts between the session and it. Every write the session dispatches
  * passes `through`: a fault taken by its write and id runs before the store commits (a refusal), or after (its reply). */
@@ -523,7 +524,7 @@ describe.each<Store>(["browser", "native"])("C family, %s store: every write's e
       await store.foreign();
       store.fault({ write: "save", id: COPY, after: (r) => ({ ...r, model: null }) });
       await saveThenQuit(async () => { fireEvent.click(await screen.findByTestId("replace-project-save-as-new")); });
-      ends("unverified", `${NOT}: a copy was sent to be saved as a new local project, "${NAME}" (${store.copySent()}), and its reply could not be verified, so this window did not take it up; the store may hold this copy. Nothing was closed or replaced, and the working model and its unsaved edits, and 1 queued change, were kept. To see whether it does, look for it under File > Open Local Project….`, true);
+      ends("unverified", `${NOT}: a copy was sent to be saved as a new local project, "${NAME}" (${store.copySent()}), and its reply could not be verified, so this window did not take it up; the store may hold this copy. Nothing was closed or replaced, and the working model and its unsaved edits, and 1 queued change, were kept. To check, look in File > Open Local Project… for a "${NAME}" last saved at the time of this attempt.`, true);
     }, 30_000);
 
     it("an Undo back to the saved model while the copy was written (F6, F-P4): the copy was written and not taken up, because the model changed", async () => {
@@ -1275,7 +1276,57 @@ describe("Save handoff whose prerequisite save became a copy not taken up (reade
     await handoffOverStoredId(store);
     await waitFor(() => expect(h.session.project.projectOperation).toBe("save_handoff_needs_project"));
     expect(h.session.project.projectStatus.command?.outcome.kind).toBe("unconfirmed");
-    expect(g.projectMessage()).toBe(`A copy was sent to be saved as a new local project, "${NAME}" (${store.copySent()}), but its reply could not be verified, so this session did not switch to it. The store may hold this copy; the working model was kept. To see whether it does, look for it under File > Open Local Project…. Save handoff refused: the working model's project still has no stored copy, and no basis state and no package were saved.`);
+    expect(g.projectMessage()).toBe(`A copy was sent to be saved as a new local project, "${NAME}" (${store.copySent()}), but its reply could not be verified, so this session did not switch to it. The store may hold this copy; the working model was kept. To check, look in File > Open Local Project… for a "${NAME}" last saved at the time of this attempt. Save handoff refused: the working model's project still has no stored copy, and no basis state and no package were saved.`);
   }, 30_000);
 });
 
+
+// Commit 10 (the second reader's blocking 2 and 3, reproduced in the mounted shell; the reader's own sequences,
+// review-astra/probe-guards.txt): a write whose reply is lost after the store committed is never left unsaid.
+describe("the readers' sequences: a lost reply after work entered or the model changed is still said (commit 10)", () => {
+  const raw = () => { throw { code: "INVALID_REQUEST", message: "INGRESS-RAW-BODY-REQUIRED: send the arguments as raw UTF-8 JSON bytes." }; };
+  it("a guarded copy that committed while work was entered keeps its unconfirmed write, its code and the service's sentence", async () => {
+    const store = await start("native");
+    g.queueChange(72);
+    await store.foreign();
+    const hold = g.deferred<void>();
+    store.fault({ write: "save", id: COPY, hold, after: raw });
+    const id = g.closeRequest("quit");
+    fireEvent.click(await screen.findByTestId("unsaved-changes-save"));
+    fireEvent.click(await screen.findByTestId("replace-project-save-as-new"));
+    await waitFor(() => expect(store.copySent()).toMatch(COPY));
+    g.queueChange(93);
+    await act(async () => { hold.resolve(); });
+    await waitFor(() => expect(g.answer(id)).toBeDefined());
+    expect(g.answer(id)?.proceed).toBe(false);
+    expect(h.session.model.model!.project.id).toBe(FIXTURE_ID);
+    const statement = h.session.project.projectStatus.statement!;
+    expect(statement.lead).toBe("Save not confirmed");
+    expect(statement.said.code).toBe("INGRESS-RAW-BODY-REQUIRED");
+    expect(statement.said.details.join(" ")).toContain("INGRESS-RAW-BODY-REQUIRED: send the arguments as raw UTF-8 JSON bytes.");
+  });
+  it("New Blank whose reply is lost after the working model changed says so, never staying on \"Creating…\"", async () => {
+    const store = await start("native");
+    await baseline("native");
+    const hold = g.deferred<void>();
+    store.fault({ write: "create", id: BLANK, hold, after: raw });
+    g.native(false);
+    g.queueChange(72);
+    g.native(true);
+    g.menu("file.new-blank");
+    fireEvent.click(await screen.findByTestId("unsaved-changes-discard"));
+    fireEvent.click(await screen.findByTestId("project-units-create"));
+    await waitFor(() => expect(store.dispatched()).toBeGreaterThan(1));
+    g.native(false);
+    await act(async () => { await h.session.operations.handleApplyIntent(h.session.operations.editorIntents.at(-1)!); });
+    await waitFor(() => expect(h.session.project.modelEdited).toBe(true));
+    g.native(true);
+    await act(async () => { hold.resolve(); });
+    await busyEnded();
+    const status = h.session.project.projectStatus;
+    expect(status.command?.outcome.kind).toBe("unconfirmed");
+    expect(status.statement?.lead).toBe("Creation not confirmed");
+    expect(status.statement?.said.code).toBe("INGRESS-RAW-BODY-REQUIRED");
+    expect(h.session.model.model!.project.id).toBe(FIXTURE_ID);
+  });
+});

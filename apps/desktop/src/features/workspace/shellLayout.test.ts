@@ -210,8 +210,10 @@ describe("the rail's states (§2.3, §2.6)", () => {
 
   // DEL-07-11 REQ-011 (Agent 0): a stored run withheld at its open is said on the Results item, at rest in its caption
   // and in its reason, until a run replaces it (saved with the project, which ends `storedRunNotOpened`).
-  it("with the stored run withheld at its open: Results reads Not opened, its reason Stored run not opened", () => {
-    expect(row("results", { ...NO_RUN, storedRunNotOpened: true })).toEqual({ enabled: false, reason: "Stored run not opened", caption: RAIL_WITHHELD_CAPTION, tooltip: "Stored run not opened" });
+  // R2 (Agent 0; the commit 10 repair, both readers): the title names the stored run in every state in which the caption
+  // shows, at rest and disabled included; the disabled reason does not take its place.
+  it("with the stored run withheld at its open: Results reads Not opened, its reason Stored run not opened, its title R2's", () => {
+    expect(row("results", { ...NO_RUN, storedRunNotOpened: true })).toEqual({ enabled: false, reason: "Stored run not opened", caption: RAIL_WITHHELD_CAPTION, tooltip: RAIL_WITHHELD_TITLE });
     expect(row("review", { ...NO_RUN, storedRunNotOpened: true })).toEqual({ enabled: false, reason: "No run yet", caption: null, tooltip: "No run yet" });
   });
 

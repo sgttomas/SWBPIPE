@@ -121,6 +121,14 @@ export function noticeClosed(prev: ProjectStatus, seq: number): ProjectStatus {
   return kept.length === parts.length ? prev : { ...prev, notice: regionOf(kept) };
 }
 
+/** The notices of one source ended, whatever their place in the region (the edited notice once the project no longer
+ * shows as edited). */
+export function noticeSourceEnded(prev: ProjectStatus, source: NoticeSource): ProjectStatus {
+  const parts = noticeParts(prev.notice);
+  const kept = parts.filter((part) => part.source !== source);
+  return kept.length === parts.length ? prev : { ...prev, notice: regionOf(kept) };
+}
+
 /** DEL-07-11 REQ-011 (Agent 0, repair 5): "A notice that tells of a write (the four you do not filter by session) is not
  * replaced by a later notice while it has not been closed. The later notice joins it beneath, in order of arrival,
  * whatever its kind. Close closes them together." A notice that does not tell of a write (withheld run, retention) is

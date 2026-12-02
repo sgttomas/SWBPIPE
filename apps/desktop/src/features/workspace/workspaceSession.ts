@@ -231,11 +231,11 @@ import { modelHashClaimMatches, persistenceHashesMatch } from "./savedModelBasis
 import { COPY_NOT_TAKEN_UP_WHY, copyNotTakenUpSentence, useModelStateHistory, type LandedProjectSave, type ProjectBinding } from "../history/useModelStateHistory";
 import { CHECK_LAST_SAVED, LOOK_FOR_IT, atStakeSentences, atStakeShort, chosenSaveQuitRequest, guardRefusalOutcome, enteredWhileAskedRefusal, handOverQuitRequest, projectOperationQuitRequest, savedWorkSentence, withdrawnSentence, unappliedWorkPhrase, unsavedChangesRefusal, useUnsavedChangesGuard, workEnteredRefusal, workEnteredSince, type EngineStanding, type ProjectOperationKind, type QuitWhileBusyChoice, type SaveContinuation, type SaveWritten, type SavedQueue, type UnappliedWork, type UnsavedChangesDecision, type UnsavedChangesOutcome, type WorkStake } from "../project-storage/unsavedChangesGuard";
 import { cancelled, done, notDone, progress, unconfirmed, type NoticeSource, type ProjectOperation, type ProjectOutcome, type StatusOwner, type StatusReport } from "./projectOutcome";
-import { standingNotice } from "./projectStatus";
+import { noticeParts, standingNotice } from "./projectStatus";
 import {
-  afterDone, alsoBehind, asSaid, blankFailed, blankNotOpened, blankUnconfirmed, carrying, codeOf, copyNotSwitched, copyUnconfirmed, couldNot, exportUnconfirmed,
+  afterDone, alsoBehind, asSaid, blankFailed, blankNotOpened, blankUnconfirmed, carrying, codeOf, copyCheckSentence, copyNotSwitched, copyUnconfirmed, couldNot, exportUnconfirmed,
   failed, fromDiagnostics, fromService, handoffAfterKept, handoffNotWritten, importFailed, noticeFromService, notSafelyOnDisk,
-  failureCode, isRawBodyRefusal, keptStored, ownRefusal, plain, projectNotFound, projectUnconfirmed, saveFailed, withDidNot, withheldRun, type GuardedCommand, type Said
+  failureCode, isRawBodyRefusal, keptStored, writerUnconfirmed, ownRefusal, plain, projectNotFound, projectUnconfirmed, saveFailed, withDidNot, withheldRun, type GuardedCommand, type Said
 } from "./outcomeWords";
 import { NO_RUN_SHEET_WORK, type RunSheetWork } from "../model-tree/runSheet/runSheetLedger";
 import { recordContentKey, requeueRefusal, requeueStoredRecord } from "./storedRecordRequeue";
@@ -349,7 +349,6 @@ const NEW_BLANK_CANCELLED = "New blank project cancelled; nothing was created.";
 const EXPORT_MBF_CANCELLED = "Export MBF cancelled; nothing was written.";
 const IMPORT_MBF_CANCELLED = "Import MBF cancelled; nothing was opened.";
 /** A closed MBF export's save with no confirmed result. */
-const MBF_SAVE_LOOK_FOR_FILE = "To see whether it was written, look for the file where you chose to save it.";
 
 /** DEL-02-05 REQ-028: a project save or create while a solve runs is refused before anything is sent. */
 const PROJECT_SAVE_SOLVE_RUNNING = "Not saved: a solve was running. Save the project when it has finished.";
@@ -678,18 +677,20 @@ export function useWorkspaceSession() {
   /** C: a New Blank whose create reply could not be verified: not taken up, named by the id asked for. */
   /** B32 (Agent 0): a New Blank whose create was not confirmed, named by the name it asked for. */
   const blankUnconfirmedOutcome = (message: string, name: string, reason: string | null) =>
-    unconfirmed(message, blankUnconfirmed(name, failureCode(reason), message));
+    unconfirmed(message, blankUnconfirmed(name, { message, failure: reason }));
   const blankReplyUnverified = (asked: { name: string; id: string }, reason: string) =>
     `The create's reply could not be verified: ${reasonText(reason)}. The store may hold this write, as the new blank project "${asked.name}"${asked.id ? ` (${asked.id})` : ""}; this window did not open it and kept the working model. ${LOOK_FOR_IT}`;
   /** The wording piece's fourth defect (Agent 0): what failed after an open or an import was done, told as a notice of
    * that project session; the status stays "Opened" or "Imported", and the failure is behind Details. */
   const tellAfterDone = (what: Parameters<typeof afterDone>[0], failure: string | null) => {
     const said = afterDone(what, failure);
-    publishProjectNotice(said.line, said, failure, "after-open");
+    // The notice that says the project shows as edited also ends when it no longer does (`after-open-edited`).
+    publishProjectNotice(said.line, said, failure, what === "project-model" ? "after-open-edited" : "after-open");
   };
   /** C finding 4: a save or create whose model hash came back empty writes nothing, and says so. */
-  function hashRefused(refused: string, copy: boolean, owner: StatusOwner, operation: ProjectOperation, again = "Save again.") {
-    publish(owner, operation, ownNotDone(`${refused}: the model's hash could not be computed, so nothing was written${copy ? " and nothing in this session changed" : ""}. ${again}`));
+  /** `speak`: how the refusal is said; a save's own `say` (so that a guarded command's Save first carries it, B13). */
+  function hashRefused(refused: string, copy: boolean, owner: StatusOwner, operation: ProjectOperation, again = "Save again.", speak: (operation: ProjectOperation, outcome: ProjectOutcome) => void = (op, outcome) => publish(owner, op, outcome)) {
+    speak(operation, ownNotDone(`${refused}: the model's hash could not be computed, so nothing was written${copy ? " and nothing in this session changed" : ""}. ${again}`));
   }
   /** DEL-07-11 REQ-011 (Agent 0's form): a refusal in the desktop's own words, the band's first line by rules 1 and 2. */
   const ownNotDone = (message: string) => notDone(message, ownRefusal(message));
@@ -703,11 +704,11 @@ export function useWorkspaceSession() {
     // and nothing composed around it; the after-dispatch sentence (the next save asks…, to see whether it does…) is untrue
     // in a window that can no longer save, and the message is also the Project page's line.
     const message = isRawBodyRefusal(reason) ? reason! : replyUnverified(kind, reason);
-    return unconfirmed(message, projectUnconfirmed(failureCode(reason), message));
+    return unconfirmed(message, projectUnconfirmed({ message, failure: reason }));
   };
   const replyNotOwnOutcome = (kind: "save" | "create") => {
     const message = replyNotOwn(kind);
-    return unconfirmed(message, projectUnconfirmed(null, message));
+    return unconfirmed(message, projectUnconfirmed({ message }));
   };
   function recordStoredBase(envelope: LocalProjectEnvelope) {
     storedBaseRef.current = { projectId: envelope.summary.project_id, value: envelope.project_envelope_hash?.value ?? null };
@@ -975,7 +976,10 @@ export function useWorkspaceSession() {
     // The one adoption check (C2, the guard's `enteredSince`), read once: work entered since, a hand-over in progress,
     // or a submission waiting at the gate (C1), pressed while the save ran and not yet queued.
     const entered = enteredSince(stake);
-    if (landed.notTakenUp && !entered) {
+    // The commit 10 repair (second reader): a copy whose write could not be confirmed is said as that, its code and its
+    // possible write kept, even when work was entered while it ran; the work entered is kept and the guard's sentence
+    // names it among what was kept.
+    if (landed.notTakenUp && (!entered || landed.notTakenUp.why === "unconfirmed")) {
       const { name, id, why } = landed.notTakenUp;
       // Only a verified copy is said to have been written; one whose reply could not be verified was sent (C).
       return { proceed: false, outcome: "not-confirmed", written: why === "unconfirmed" ? "copy-unverified" : "copy-verified", copy: { name, id }, detail: why === "unconfirmed"
@@ -1233,10 +1237,16 @@ export function useWorkspaceSession() {
     projectMessage, projectMessageDetails, projectStatus,
     publishProject, publishProjectNotice, publishLateBackup, addToProjectMessage,
     settleLateProject,
-    beginCommand, currentOwner, closeProjectStatement, closeProjectNotice, holdProjectStatement,
+    beginCommand, currentOwner, closeProjectStatement, closeProjectNotice, endProjectNotices, holdProjectStatement,
     projectOperation,
     projectBusy, setProjectBusy
   } = useProjectSessionState(reportSource.owner.advance, () => projectSessionGenerationRef.current);
+  // The commit 10 repair (second reader, finding 6; Agent 0: "A notice that says the project shows as edited ends when it
+  // no longer does"): a save that sets the basis, or a reopen whose hash is computed, ends it for good.
+  const editedNoticeStands = noticeParts(projectStatus.notice).some((part) => part.source === "after-open-edited");
+  useEffect(() => {
+    if (editedNoticeStands && !modelEdited) endProjectNotices("after-open-edited");
+  }, [editedNoticeStands, modelEdited, endProjectNotices]);
 
   // Run sheet S2 (DEL-07-02 Design `run-sheet-entry.md` §3.6): the session's
   // one transient event callback. A listener's failure outside a publication
@@ -4010,7 +4020,8 @@ export function useWorkspaceSession() {
   /** Prepares the copy under the operation that owns the session; null (said) when it cannot be: its
    * model hash cannot be computed (a null hash never selects anything for withdrawal), or the working model
    * or project changed meanwhile (a selection never stops it). Nothing in the session changes here. */
-  async function prepareCopy(owner: StatusOwner, source: PreviewModel, renamed: PreviewModel, kind: "save" | "create", stillPrepared: () => boolean): Promise<CopyRequest | null> {
+  /** `speak`: how a refusal is said; a save's own `say` (so that a guarded command's Save first carries it, B13). */
+  async function prepareCopy(owner: StatusOwner, source: PreviewModel, renamed: PreviewModel, kind: "save" | "create", stillPrepared: () => boolean, speak: (operation: ProjectOperation, outcome: ProjectOutcome) => void = (op, outcome) => publish(owner, op, outcome)): Promise<CopyRequest | null> {
     const refused = kind === "save" ? "Not saved as a new project" : "Not created as a new project";
     let renamedHash: ModelHashEvidence | null = null;
     try {
@@ -4019,11 +4030,11 @@ export function useWorkspaceSession() {
       renamedHash = null;
     }
     if (!renamedHash) {
-      publish(owner, `${kind}_as_new_failed`, ownNotDone(`${refused}: the copy's model hash could not be computed, so nothing was written and nothing in this session changed. Save again.`));
+      speak(`${kind}_as_new_failed`, ownNotDone(`${refused}: the copy's model hash could not be computed, so nothing was written and nothing in this session changed. Save again.`));
       return null;
     }
     if (!stillPrepared()) {
-      publish(owner, `${kind}_superseded`, ownNotDone(`${refused}: the working model changed while the copy was being prepared, so nothing was written and nothing in this session changed. Save again.`));
+      speak(`${kind}_superseded`, ownNotDone(`${refused}: the working model changed while the copy was being prepared, so nothing was written and nothing in this session changed. Save again.`));
       return null;
     }
     const live = queuedBatchesLive.current.filter((entry) => !entry.retired);
@@ -4045,9 +4056,11 @@ export function useWorkspaceSession() {
       return done(message, copyNotSwitched(name, why, message, id));
     }
     // The ninth commit (Agent 0): on the raw-body refusal, the native sentence alone; the copy's id behind Details.
-    if (isRawBodyRefusal(failure)) return unconfirmed(failure!, alsoBehind(copyUnconfirmed(name, failure!, null, failureCode(failure)), id));
-    const message = `A copy was sent to be saved as a new local project, "${name}" (${id}), but its reply could not be verified, so this session did not switch to it. The store may hold this copy; the working model was kept. ${LOOK_FOR_IT}`;
-    return unconfirmed(message, copyUnconfirmed(name, message, null, failureCode(failure)));
+    if (isRawBodyRefusal(failure)) return unconfirmed(failure!, alsoBehind(copyUnconfirmed(name, { message: failure!, failure }), id));
+    // The commit 10 repair (both readers): the service's sentence and its code stay with the statement; the copy's check
+    // is by its name and save time, since the source and the copy share their name (Agent 0).
+    const message = `A copy was sent to be saved as a new local project, "${name}" (${id}), but its reply could not be verified, so this session did not switch to it. The store may hold this copy; the working model was kept. ${copyCheckSentence(name)}`;
+    return unconfirmed(message, copyUnconfirmed(name, { message, failure }));
   }
 
   /** The copy's verified write is adopted (C3): the session becomes the copy, the batches it kept are
@@ -4638,14 +4651,17 @@ export function useWorkspaceSession() {
       setModelDocumentVersion(created.model_document_version ?? null);
       publish(status, "create_blank", done(createdSummary.message));
     } catch (error) {
-      if (!stillCurrent()) return;
+      // The commit 10 repair (both readers; reproduced): gated on the request, as `sayBlankUnverified` is, never on the
+      // model's epoch. The blank is not taken up on this path, so a model changed meanwhile changes nothing said, and the
+      // command never stays "Creating…" with nothing said.
+      if (request !== projectRequest.current) return;
       // C: after the create returned, its reply could not be read: the store may hold the blank.
       if (afterDispatch(replied, error)) {
         const asked = attemptedBlank ?? { name: "the new blank project", id: "" };
         // The ninth commit (Agent 0): on the raw-body refusal, the native sentence alone; the blank's id behind Details.
         const raw = isRawBodyRefusal(nativeFailureText(error)) ? plainFailureText(error) : null;
         publish(status, "create_blank_reply_unverified", raw
-          ? unconfirmed(raw, alsoBehind(blankUnconfirmed(asked.name, failureCode(raw), raw), ...(asked.id ? [asked.id] : [])))
+          ? unconfirmed(raw, alsoBehind(blankUnconfirmed(asked.name, { message: raw, failure: raw }), ...(asked.id ? [asked.id] : [])))
           : blankUnconfirmedOutcome(blankReplyUnverified(asked, nativeFailureText(error)), asked.name, nativeFailureText(error)));
         return;
       }
@@ -4966,7 +4982,8 @@ export function useWorkspaceSession() {
     } catch (error) {
       if (afterOpen) { tellAfterDone(afterOpen, plainFailureText(error)); return; }
       if (!stillCurrent()) return;
-      const message = `Open model document failed: ${String(error)}`;
+      // The commit 10 repair (second reader's should-fix 4): an MBF import's failure is named as the import the person chose.
+      const message = `${imports ? "Import MBF failed" : "Open model document failed"}: ${String(error)}`;
       // B26 and B28 (Agent 0): what could not be read, or the MBF file that could not be imported.
       publish(status, ending.failed, notDone(message, imports ? importFailed(source.fileName ?? null, String(error), message)
         : failed(String(error), couldNot(source.operation === "open_autosave" ? "the autosave" : "the model document", "read"), message)));
@@ -5049,7 +5066,9 @@ export function useWorkspaceSession() {
         // the status.
         case "saved": report("export_mbf_saved_after_close", done(words, closed.outcome.durability !== "durable" ? notSafelyOnDisk("mbf", closed.outcome.mbf.file_name, words) : null)); break;
         case "unknown": {
-          const message = `${words} ${MBF_SAVE_LOOK_FOR_FILE}`;
+          // The commit 10 repair (second reader's should-fix 4): no added "look for the file where you chose to save it", which
+          // presumes a chooser was used; the first line's folder advice is conditional (B42).
+          const message = words;
           report("export_mbf_outcome_unknown_after_close", unconfirmed(message, exportUnconfirmed(closed.diagnostics[0]?.code ?? null, message)));
           break;
         }
@@ -5094,7 +5113,7 @@ export function useWorkspaceSession() {
           case "saved": publish(attempt, "export_mbf_saved", done(ending.sentence, ending.durable ? null : notSafelyOnDisk("mbf", ending.fileName, ending.sentence))); break;
           case "refused": publish(attempt, "export_mbf_refused", notDone(ending.sentence, fromDiagnostics("the export", ending.items, ending.sentence))); break;
           case "unknown": {
-            const message = `${ending.sentence} ${MBF_SAVE_LOOK_FOR_FILE}`;
+            const message = ending.sentence;
             publish(attempt, "export_mbf_outcome_unknown", unconfirmed(message, exportUnconfirmed(ending.items[0]?.code ?? null, message)));
             break;
           }
@@ -5236,6 +5255,13 @@ export function useWorkspaceSession() {
         case "refused": report(status, "export_stored_document_refused", notDone(words, fromDiagnostics("the stored model", outcome.diagnostics, words))); break;
       }
     } catch (error) {
+      // The commit 10 repair (second reader's finding 4; Agent 0's words): refused INGRESS-RAW-BODY-REQUIRED, the file may
+      // have been written by the first send; not confirmed, its message the native refusal's own sentence.
+      if (isRawBodyRefusal(nativeFailureText(error))) {
+        const sentence = plain(nativeFailureText(error));
+        report(status, "export_stored_document_unconfirmed", unconfirmed(sentence, writerUnconfirmed("stored-document", sentence)));
+        return;
+      }
       const message = storedDocumentExportFailureMessage(target, error);
       report(status, "export_stored_document_failed", notDone(message, failed(nativeFailureText(error), couldNot("the stored model", "written to a file"), message)));
     } finally {
@@ -5265,7 +5291,8 @@ export function useWorkspaceSession() {
       publish(status, outcome.outcome === "saved" ? "save_model_document"
         : outcome.outcome === "cancelled" ? "save_model_document_cancelled" : said.kind === "unconfirmed" ? "save_model_document_unconfirmed" : "save_model_document_refused", said);
     } catch (error) {
-      publish(status, "save_model_document_failed", modelDocumentSaveFailed(error));
+      const ended = modelDocumentSaveFailed(error);
+      publish(status, ended.kind === "unconfirmed" ? "save_model_document_unconfirmed" : "save_model_document_failed", ended);
     } finally {
       releaseProjectOperation(owner);
     }
@@ -5356,7 +5383,8 @@ export function useWorkspaceSession() {
         // B37c: the Replace cancelled; B37s: the save not confirmed, with what the handoff did not do (rule 5).
         publish(status, "save_handoff_needs_project", said.kind === "cancelled"
           ? notDone(message, said.said ? handoffAfterKept(said.said, message) : ownRefusal(message))
-          : unconfirmed(message, said.kind === "unconfirmed" ? withDidNot(said.said, "handoff") : ownRefusal(message)));
+          // The commit 10 repair (second reader's should-fix 1): the handoff's own sentence stays behind Details too.
+          : unconfirmed(message, said.kind === "unconfirmed" ? alsoBehind(withDidNot(said.said, "handoff"), message) : ownRefusal(message)));
         return;
       }
       if (!landed) {
@@ -5413,7 +5441,8 @@ export function useWorkspaceSession() {
       publish(status, outcome.outcome === "saved" ? "save_handoff"
         : outcome.outcome === "cancelled" ? "save_handoff_cancelled" : said.kind === "unconfirmed" ? "save_handoff_unconfirmed" : "save_handoff_refused", said);
     } catch (error) {
-      publish(status, "save_handoff_failed", handoffSaveFailed(error, basisNote ? ` ${basisNote}` : ""));
+      const ended = handoffSaveFailed(error, basisNote ? ` ${basisNote}` : "");
+      publish(status, ended.kind === "unconfirmed" ? "save_handoff_unconfirmed" : "save_handoff_failed", ended);
     } finally {
       releaseProjectOperation(owner);
     }
@@ -5516,7 +5545,7 @@ export function useWorkspaceSession() {
       const withdrawnLabels = copy ? copy.withdraw.map((item) => item.label) : [];
       const actualRequestModelHash = await computeModelHash(requestModel);
       // C finding 4: without the model's hash no reply can be verified, so nothing is written.
-      if (!actualRequestModelHash) return hashRefused(copy ? "Not saved as a new project" : "Not saved", copy !== null, status, copy ? "save_as_new_failed" : "save_failed");
+      if (!actualRequestModelHash) return hashRefused(copy ? "Not saved as a new project" : "Not saved", copy !== null, status, copy ? "save_as_new_failed" : "save_failed", "Save again.", say);
       const snapshotModelHash = requestHistoricalRun ? requestHistoricalRun.modelHash : actualRequestModelHash;
       // C1 slice 5: as Create (above), a native result and record are persisted from the job handle.
       const native = requestHistoricalRun || dropRun || retainedRun ? null : nativePersistenceRequestFor(result, analysisRun);
@@ -5617,7 +5646,7 @@ export function useWorkspaceSession() {
       if (written.outcome === "save-as-new") {
         // The copy, under this same operation (C2): prepared, written while this session still holds its
         // source, and adopted only on its own verified reply (C3).
-        const prepared = await prepareCopy(status, copy ? copy.source : requestModel, written.model, "save", preparedCurrent);
+        const prepared = await prepareCopy(status, copy ? copy.source : requestModel, written.model, "save", preparedCurrent, say);
         if (prepared) await saveProject(prepared, owner, false, status);
         return;
       }

@@ -29,7 +29,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { MutableRefObject } from "react";
 import { cancelled, notDone, unconfirmed, type ProjectOutcome } from "../workspace/projectOutcome";
-import { RAW_BODY_REQUIRED, carrying, copyUnconfirmed, fromService, notAllConfirmed, projectUnconfirmed, type GuardedCommand, type Said } from "../workspace/outcomeWords";
+import { RAW_BODY_REQUIRED, carrying, copyCheckSentence, copyUnconfirmed, fromService, notAllConfirmed, projectUnconfirmed, type GuardedCommand, type Said, type UnconfirmedWrite } from "../workspace/outcomeWords";
 
 export type UnsavedChangesChoice = "save" | "discard" | "cancel";
 
@@ -376,8 +376,11 @@ export function guardRefusalOutcome(
   const own = () => fromService(words, [refused]);
   switch (outcome) {
     case "cancelled": return cancelled(words);
-    case "not-confirmed":
+    case "not-confirmed": {
       if (written === "copy-verified") return notDone(words, own());
+      // The commit 10 repair (both readers, Agent 0: repaired where the statement is built): the Save first's own
+      // sentence, its code (whatever it is) and its Details stay with the guarded command's statement.
+      const save = (message: string): UnconfirmedWrite => ({ message, failure: saveFirst?.message ?? null, code: saveFirst?.said.code ?? null, also: saveFirst?.said.details ?? [] });
       // The wording piece's ninth commit (Agent 0): a Save first refused INGRESS-RAW-BODY-REQUIRED. The window can no
       // longer save, so the guard's sentence carries the native refusal's own sentence in place of the save's
       // after-dispatch detail, and says nothing of a next save or of how to check in this window.
@@ -386,20 +389,19 @@ export function guardRefusalOutcome(
         const message = unsavedChangesRefusal(outcome, refused, kept, written === "copy-unverified" && copy
           ? `${native}; a copy was sent to be saved as a new local project, "${copy.name}" (${copy.id}), and the store may hold it`
           : native);
-        return unconfirmed(message, written === "copy-unverified" && copy
-          ? copyUnconfirmed(copy.name, message, command, RAW_BODY_REQUIRED)
-          : projectUnconfirmed(RAW_BODY_REQUIRED, message, command));
+        return unconfirmed(message, written === "copy-unverified" && copy ? copyUnconfirmed(copy.name, save(message), command) : projectUnconfirmed(save(message), command));
       }
       if (written === "in-place-unverified") {
         const message = `${words}${detail ? "" : " The store may hold this save."} ${CHECK_LAST_SAVED}`;
-        return unconfirmed(message, projectUnconfirmed(saveFirst?.said.code === RAW_BODY_REQUIRED ? RAW_BODY_REQUIRED : null, message, command));
+        return unconfirmed(message, projectUnconfirmed(save(message), command));
       }
       if (written === "copy-unverified") {
-        const message = `${words}${detail ? "" : " The store may hold this copy."} ${LOOK_FOR_IT}`;
-        const raw = saveFirst?.said.code === RAW_BODY_REQUIRED ? RAW_BODY_REQUIRED : null;
-        return unconfirmed(message, copy ? copyUnconfirmed(copy.name, message, command, raw) : projectUnconfirmed(raw, message, command));
+        // A copy's check is by its name and save time (Agent 0): the source and the copy share their name.
+        const message = `${words}${detail ? "" : " The store may hold this copy."} ${copy ? copyCheckSentence(copy.name) : LOOK_FOR_IT}`;
+        return unconfirmed(message, copy ? copyUnconfirmed(copy.name, save(message), command) : projectUnconfirmed(save(message), command));
       }
       return unconfirmed(words, notAllConfirmed(command, words));
+    }
     case "not-saved": {
       if (!saveFirst || saveFirst.lead !== "Not saved") return notDone(words, own());
       // B13 (Agent 0): the Save first's refusal, carried: its code at the end of the line, its first line and its own

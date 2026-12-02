@@ -56,7 +56,7 @@ import {
   type AutosaveDiagnostic,
   type AutosaveSettings
 } from "./autosaveService";
-import { BACKUP_LINE, backupNotice, codeOf, plain, type Said } from "../workspace/outcomeWords";
+import { BACKUP_LINE, backupNotice, failureCode, plain, type Said } from "../workspace/outcomeWords";
 
 /** Item (a): the notice shown while autosave is off. */
 export const AUTOSAVE_OFF_NOTICE = "Autosave is off: a crash can lose unsaved work.";
@@ -479,7 +479,7 @@ export function useAutosave(deps: AutosaveDeps) {
       }
     } catch (error) {
       const failure = plain(nativeFailureText(error));
-      publish(BACKUP_LINE.unknown, `Saved. Backup outcome unknown: ${failure}`, { kind: "unknown", code: codeOf(failure).code, details: failure });
+      publish(BACKUP_LINE.unknown, `Saved. Backup outcome unknown: ${failure}`, { kind: "unknown", code: failureCode(failure), details: failure });
     }
   }
 

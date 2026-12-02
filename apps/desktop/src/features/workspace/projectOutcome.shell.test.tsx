@@ -37,7 +37,7 @@ import type { LocalProjectEnvelope, PreviewModel } from "../../types";
 import { FIXTURE_ID, OTHER, guardHarness } from "../../test-support/guardHarness";
 import { modelledVisibility } from "../../test-support/modelledVisibility";
 import { deferred, storedEnvelope, verifiedSaveReply } from "../../test-support/workLossHost";
-import { BACKUP_LINE, PROGRESS_WORDS, copyUnconfirmed, RAIL_WITHHELD_CAPTION, afterDone, blankUnconfirmed, ownRefusal, plain, projectUnconfirmed, saveFailed, withheldRun } from "./outcomeWords";
+import { BACKUP_LINE, PROGRESS_WORDS, copyUnconfirmed, RAIL_WITHHELD_CAPTION, RAIL_WITHHELD_TITLE, afterDone, blankUnconfirmed, writerUnconfirmed, ownRefusal, plain, projectUnconfirmed, saveFailed, withheldRun } from "./outcomeWords";
 import * as hashService from "../../services/hashService";
 import { describeStoredResultWithheld, storedResultWithheldSizes } from "../../services/previewService";
 
@@ -198,7 +198,7 @@ describe.each(PAGES)("the outcome of a project command, %s (DEL-07-11 REQ-011)",
     expectStatement(/^The save's reply could not be verified.*To see whether it does, open File > Open Local Project… and read when this project was last saved\.$/);
     // B9 (Agent 0): the first line is the unconfirmed write's, whatever its reason.
     const unconfirmedSaid = h.session.project.projectStatus.statement!.said;
-    expect(unconfirmedSaid.line).toBe(projectUnconfirmed(unconfirmedSaid.code, h.session.project.projectStatus.statement!.message).line);
+    expect(unconfirmedSaid.line).toBe(projectUnconfirmed({ message: h.session.project.projectStatus.statement!.message, code: unconfirmedSaid.code }).line);
   }, 30_000);
 
   it("a notice: an open that withholds its run is \"Opened\" with the band's notice; the Results item reads \"Stored run not opened\"; a refusal then a press on it shows both", async () => {
@@ -217,7 +217,8 @@ describe.each(PAGES)("the outcome of a project command, %s (DEL-07-11 REQ-011)",
     // The Results item, wherever the person is.
     const results = expectShown(screen.getByTestId("rail-stage-results"));
     expect(results).toHaveAttribute("aria-disabled", "true");
-    expect(results).toHaveAttribute("title", "Stored run not opened");
+    // R2 (Agent 0): the title names the stored run in every state the caption shows, at rest and disabled included.
+    expect(results).toHaveAttribute("title", RAIL_WITHHELD_TITLE);
     expect(RESULTS_REASON()).toHaveTextContent(/^Stored run not opened$/);
     // Said at rest too, under the label, in the rail's caption (Agent 0).
     const caption = expectShown(screen.queryByTestId("rail-caption-results"));
@@ -472,6 +473,23 @@ describe("a command in progress says so, alone (DEL-07-11 REQ-011)", () => {
     await waitFor(() => expect(expectShown(status())).toHaveTextContent(/^Not saved: cancelled$/));
   }, 30_000);
 
+  // Commit 10 (the second reader's blocking 4; Agent 0's words): the recovery export refused INGRESS-RAW-BODY-REQUIRED may
+  // have written its file by its first send: "Save not confirmed", never "Not saved".
+  it("the recovery export refused INGRESS-RAW-BODY-REQUIRED: \"Save not confirmed\", the native sentence its message", async () => {
+    await g.render();
+    g.native(true);
+    vi.spyOn(projectService, "openStoredProject").mockRejectedValue(new projectService.StoredProjectUnitsRefusal("Model document refused: MODEL-FILE-SHAPE at project.units.", OTHER.project.id));
+    vi.spyOn(storedDocumentExport, "saveStoredModelDocumentFile").mockRejectedValue(new Error("INVALID_REQUEST: INGRESS-RAW-BODY-REQUIRED: send `save_stored_model_document_file`'s arguments as raw UTF-8 JSON bytes."));
+    act(() => { void h.session.project.handleOpenProject(OTHER.project.id, OTHER.project.name); });
+    fireEvent.click(await screen.findByTestId("model-document-save-intent"));
+    fireEvent.click(screen.getByTestId("model-document-save-confirm"));
+    await waitFor(() => expect(expectShown(status())).toHaveTextContent(/^Save not confirmed$/));
+    const statement = h.session.project.projectStatus.statement!;
+    expect(statement.message).toBe("INVALID_REQUEST: INGRESS-RAW-BODY-REQUIRED: send save_stored_model_document_file's arguments as raw UTF-8 JSON bytes.");
+    expect(statement.said).toEqual(writerUnconfirmed("stored-document", statement.message));
+    expect(screen.getByTestId("project-outcome-band-code").textContent).toBe("INGRESS-RAW-BODY-REQUIRED");
+  }, 30_000);
+
   it("Save Handoff: its save-first in its own words, then \"Saving <name>…\" alone while the package is written", async () => {
     await g.render();
     g.native(true);
@@ -533,6 +551,30 @@ describe("what fails after an open is done is a notice, and the open stays done"
     await act(async () => { await again; });
   }, 30_000);
 
+  // Commit 10 (the second reader's blocking 6, its own sequence: review-astra/probe-after.txt; Agent 0: "A notice that says
+  // the project shows as edited ends when it no longer does").
+  it("the notice that says the project shows as edited ends once a verified save clears the Edited mark", async () => {
+    await g.render();
+    vi.spyOn(projectService, "openStoredProject").mockResolvedValue({ envelope: storedEnvelope(OTHER), native: null } as never);
+    const real = hashService.computeModelHash;
+    let failing = true;
+    vi.spyOn(hashService, "computeModelHash").mockImplementation(async (model) => {
+      if (failing && model.project.id === OTHER.project.id) throw new Error("invented transient hash fault");
+      return real(model);
+    });
+    await act(async () => { await h.session.project.handleOpenProject(OTHER.project.id, OTHER.project.name); });
+    expect(screen.getByTestId("project-edited")).toBeVisible();
+    expect(noticeMessage()).toHaveTextContent("shows the project as edited");
+    failing = false;
+    g.native(true);
+    g.menu("file.save-local");
+    await waitFor(() => expect(g.projectMessage()).toMatch(/^Saved/));
+    expect(screen.queryByTestId("project-edited")).toBeNull();
+    await waitFor(() => expect(noticeMessage()?.textContent ?? "").not.toContain("shows the project as edited"));
+    // Ended for good: an edit after it does not bring the notice back.
+    expect(h.session.project.projectStatus.notice?.source).not.toBe("after-open-edited");
+  }, 30_000);
+
   it("Open Local Project, the stored project's hash: \"Opened\" stands; the notice names that hash", async () => {
     await g.render();
     vi.spyOn(projectService, "openStoredProject").mockResolvedValue({ envelope: storedEnvelope(OTHER), native: null } as never);
@@ -574,7 +616,8 @@ describe("a save or a create refused INGRESS-RAW-BODY-REQUIRED is unconfirmed, n
   const RAW = "INGRESS-RAW-BODY-REQUIRED: send `save_local_project`'s arguments as raw UTF-8 JSON bytes.";
   /** The ninth commit (Agent 0): in a window that can no longer save, no surface says a sentence of ours about a next
    * save or about checking in this window: not the band, not its Details, not the Project page's line. */
-  const OURS_UNTRUE = /next save|To see whether it does|To check,|look for it under/;
+  // (A copy's check, Agent 0's words, follows "Reload the window or restart SWBPIPE.": it is not a check in this window.)
+  const OURS_UNTRUE = /next save|To see whether it does|To check, open File|look for it under/;
   const surfaces = () => [screen.getByTestId("project-outcome-band").textContent ?? "", ...[...screen.getByTestId("project-outcome-band").querySelectorAll("details p")].map((p) => p.textContent ?? ""), h.session.project.projectStatus.message ?? ""];
   it("Save Local Project: \"Save not confirmed\", Agent 0's statement, its code; the next save asks", async () => {
     await g.render();
@@ -595,7 +638,7 @@ describe("a save or a create refused INGRESS-RAW-BODY-REQUIRED is unconfirmed, n
     g.menu("file.save-local");
     await waitFor(() => expect(status()).toHaveTextContent(/^Save not confirmed$/));
     const statement = h.session.project.projectStatus.statement!;
-    expect(statement.said).toEqual(projectUnconfirmed("INGRESS-RAW-BODY-REQUIRED", statement.message));
+    expect(statement.said).toEqual(projectUnconfirmed({ message: statement.message, failure: statement.message }));
     expect(expectShown(bandMessage()).textContent).toBe(statement.said.line);
     expect(screen.getByTestId("project-outcome-band-code").textContent).toBe("INGRESS-RAW-BODY-REQUIRED");
     // The message is the native refusal's own sentence, nothing composed around it (it is also the Project page's line).
@@ -617,7 +660,7 @@ describe("a save or a create refused INGRESS-RAW-BODY-REQUIRED is unconfirmed, n
     await waitFor(() => expect(status()).toHaveTextContent(/^Creation not confirmed$/));
     const statement = h.session.project.projectStatus.statement!;
     const asked = (projectService.createLocalProject as unknown as { mock: { calls: [PreviewModel][] } }).mock.calls[0][0];
-    expect(statement.said.line).toBe(blankUnconfirmed(asked.project.name, "INGRESS-RAW-BODY-REQUIRED", statement.message).line);
+    expect(statement.said.line).toBe(blankUnconfirmed(asked.project.name, { message: statement.message, failure: statement.message }).line);
     expect(screen.getByTestId("project-outcome-band-code").textContent).toBe("INGRESS-RAW-BODY-REQUIRED");
     expect(statement.message).toBe("INVALID_REQUEST: INGRESS-RAW-BODY-REQUIRED: send `create_local_project`'s arguments as raw UTF-8 JSON bytes.");
     expect(statement.said.details).toContain(asked.project.id);
@@ -649,7 +692,7 @@ describe("a save or a create refused INGRESS-RAW-BODY-REQUIRED is unconfirmed, n
     await waitFor(() => expect(status()).toHaveTextContent(/^Save not confirmed$/));
     const statement = h.session.project.projectStatus.statement!;
     const copy = asked as unknown as PreviewModel;
-    expect(statement.said.line).toBe(copyUnconfirmed(copy.project.name, statement.message, null, "INGRESS-RAW-BODY-REQUIRED").line);
+    expect(statement.said.line).toBe(copyUnconfirmed(copy.project.name, { message: statement.message, failure: statement.message }).line);
     expect(statement.message).toMatch(/^(INVALID_REQUEST: )?INGRESS-RAW-BODY-REQUIRED: send `save_local_project`'s arguments as raw UTF-8 JSON bytes\.$/);
     expect(statement.said.details).toContain(copy.project.id);
     for (const text of surfaces()) expect(text).not.toMatch(OURS_UNTRUE);

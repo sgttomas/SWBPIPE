@@ -24,7 +24,7 @@ import type { ModelStateSummary } from "../../services/modelStateService";
 import type { ModelDocumentSaveArgs, ModelFileDiagnostic } from "../model-file/modelDocumentSave";
 import { listedItems } from "../model-file/diagnosticList";
 import { cancelled, done, notDone, unconfirmed, type ProjectOutcome } from "../workspace/projectOutcome";
-import { couldNot, failed, fromDiagnostics, notSafelyOnDisk } from "../workspace/outcomeWords";
+import { couldNot, failed, fromDiagnostics, isRawBodyRefusal, notSafelyOnDisk, plain, writerUnconfirmed } from "../workspace/outcomeWords";
 
 export const HANDOFF_PACKAGE_ROUTE_ID = "DOTH-HANDOFF-PACKAGE-008";
 export const HANDOFF_SAVE_INTENT_LABEL =
@@ -166,6 +166,14 @@ export function handoffSaveFailureMessage(error: unknown): string {
 /** A failed handoff save (rule 4, or rule 2 where the failure carries a code; Agent 0's "the handoff package"). `what`:
  * the read before the dialog ("the project's saved states could not be read."). */
 export function handoffSaveFailed(error: unknown, note = "", what: "write" | "read-states" = "write"): ProjectOutcome {
+  // The commit 10 repair (second reader's finding 4; Agent 0's words): the package write refused INGRESS-RAW-BODY-REQUIRED
+  // may have been published by its first send; it is not confirmed, never "Not saved". A read of the saved states wrote
+  // nothing and stays "could not be read".
+  const native = nativeFailureText(error);
+  if (what === "write" && isRawBodyRefusal(native)) {
+    const sentence = `${plain(native)}${note}`;
+    return unconfirmed(sentence, writerUnconfirmed("handoff", plain(native)));
+  }
   const message = `${handoffSaveFailureMessage(error)}${note}`;
   return notDone(message, failed(nativeFailureText(error), what === "write" ? couldNot("the handoff package", "written") : couldNot("the project's saved states", "read"), message));
 }

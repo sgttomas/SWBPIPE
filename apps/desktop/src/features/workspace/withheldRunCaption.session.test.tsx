@@ -13,7 +13,7 @@ import { REFUSED_OPEN, storedRunGuardSession } from "../../test/storedRunGuardSe
 import { WorkspaceSessionProvider } from "./WorkspaceSessionContext";
 import { StageRail } from "./shell/StageRail";
 import { ProjectOutcomeBand } from "./shell/ProjectOutcomeBand";
-import { RAIL_WITHHELD_CAPTION } from "./outcomeWords";
+import { RAIL_WITHHELD_CAPTION, RAIL_WITHHELD_TITLE } from "./outcomeWords";
 
 type Json = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -44,7 +44,8 @@ describe("the withheld run's caption follows the run on screen (DEL-07-11 REQ-01
     // At rest: withheld, and nothing of the session's own to show.
     expect(h.state().project.storedRunNotOpened).toBe(true);
     expect(results()).toHaveAttribute("aria-disabled", "true");
-    expect(results()).toHaveAttribute("title", "Stored run not opened");
+    // R2 (Agent 0): the title names the stored run in every state the caption shows, at rest and disabled included.
+    expect(results()).toHaveAttribute("title", RAIL_WITHHELD_TITLE);
     expect(caption()?.textContent).toBe(RAIL_WITHHELD_CAPTION);
     expect(notice()).toHaveTextContent(/The stored run is kept unchanged/);
     // A solve, cancelled while it runs: Results is enabled for the stopped run, which shows nothing; the caption stays.
@@ -109,4 +110,25 @@ describe("the withheld run's caption follows the run on screen (DEL-07-11 REQ-01
     await waitFor(() => expect(h.state().results.result).toBeNull());
     expect(notice()).not.toBeNull();
   }, 60000);
+});
+
+// Commit 10 (the second reader's blocking 1, its own sequence: review-astra/probe-withheld.txt; Agent 0: "A code is read
+// only where the service puts it"): a project id that contains INGRESS-RAW-BODY-REQUIRED does not make the save's own
+// refusal, which wrote nothing, read as the transport's fault.
+describe("a code is read only where the service puts it (commit 10)", () => {
+  it("a project id holding INGRESS-RAW-BODY-REQUIRED: the save's refusal stays \"Not saved\" with its own code", async () => {
+    const h = await storedRunGuardSession(invokeMock, {
+      view: (session) => (
+        <WorkspaceSessionProvider session={session}>
+          <ProjectOutcomeBand promptOpen={false} />
+          <StageRail issueCount={0} />
+        </WorkspaceSessionProvider>
+      )
+    });
+    await h.open(REFUSED_OPEN.stored_run, "project:INGRESS-RAW-BODY-REQUIRED");
+    await h.save();
+    expect(h.writes).toHaveLength(0);
+    expect(screen.getByTestId("project-outcome-band-lead")).toHaveTextContent("Not saved");
+    expect(screen.getByTestId("project-outcome-band-code")).toHaveTextContent(/^STORED-RESULT-RESTORE-REFUSED$/);
+  });
 });
