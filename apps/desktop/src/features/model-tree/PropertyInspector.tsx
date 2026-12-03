@@ -66,7 +66,7 @@ import {
 } from "../component-creation/componentIntent";
 import type { ApplyOutcome } from "../workspace/applyOutcome";
 import { notApplied } from "../workspace/applyOutcome";
-import { ApplyOutcomeRegion, scrollParent, shownOutcome, useMeasuredCap, type ShownOutcome } from "../workspace/ApplyOutcomeRegion";
+import { ApplyOutcomeRegion, outcomeFloor, scrollParent, shownOutcome, useMeasuredCap, type ShownOutcome } from "../workspace/ApplyOutcomeRegion";
 import { applyOutcomeSaid } from "../workspace/outcomeWords";
 import "./modelTree.css";
 
@@ -141,16 +141,37 @@ export function PropertyInspector({
   // less 1 px for heights that are not whole pixels. So the buttons row with Apply is never displaced, the footer neither
   // starts under the tabs nor runs past the pane, and in a pane too short for all of it the buttons win and the region
   // keeps what is left (styles.css: its first line does not scroll; Details does).
+  //
+  // Agent 0's ruling after the stopped last launch: the region is never capped below its floor (its first line, Details
+  // and Close). Where the floor does not fit what the pane leaves it, it is taken from the form's scrolling area: while
+  // the region is shown, the tabs scroll with the form (their height goes to the region) and Close sits at the end of
+  // Details' row. Decided from the measured pane on every measure, never from the window's size.
   const taskFooterRef = useRef<HTMLElement>(null);
+  const [outcomeTight, setOutcomeTight] = useState(false);
   useMeasuredCap(taskActive && applyOutcome !== null, () => taskFooterRef.current, "--inspector-outcome-cap", () => {
     const footer = taskFooterRef.current;
     const region = footer?.querySelector<HTMLElement>(":scope > .apply-outcome");
     const pane = footer ? scrollParent(footer) : null;
     if (!footer || !region || !pane) return null;
     const tabs = pane.querySelector<HTMLElement>(".inspector-view-tabs");
+    const tabsHeight = tabs?.getBoundingClientRect().height ?? 0;
     const footerChrome = footer.getBoundingClientRect().height - region.getBoundingClientRect().height;
-    return pane.clientHeight - (parseFloat(getComputedStyle(pane).paddingTop) || 0) - (tabs?.getBoundingClientRect().height ?? 0) - footerChrome - 1;
+    const available = pane.clientHeight - (parseFloat(getComputedStyle(pane).paddingTop) || 0) - tabsHeight - footerChrome - 1;
+    const tight = outcomeFloor(region) > available;
+    setOutcomeTight(tight);
+    return tight ? Math.max(available + tabsHeight, outcomeFloor(region, true)) : available;
   }, () => (taskFooterRef.current ? scrollParent(taskFooterRef.current) : null), [applyOutcome?.seq]);
+  useEffect(() => { if (applyOutcome === null || !taskActive) setOutcomeTight(false); }, [applyOutcome, taskActive]);
+  // On opening the region in that state, the form scrolls by at most the tabs' own height, so the tabs leave the
+  // pane's top and nothing lies over the first line; closing it moves nothing.
+  useLayoutEffect(() => {
+    const footer = taskFooterRef.current;
+    const pane = footer ? scrollParent(footer) : null;
+    const tabs = pane?.querySelector<HTMLElement>(".inspector-view-tabs");
+    if (!outcomeTight || !pane || !tabs) return;
+    const tabsHeight = tabs.getBoundingClientRect().height;
+    if (pane.scrollTop < tabsHeight) pane.scrollTop += Math.min(tabsHeight, tabsHeight - pane.scrollTop);
+  }, [outcomeTight, applyOutcome?.seq]);
   // An applied change closes the task and its Apply goes with it: focus goes to a stable control, and nothing is added.
   const focusAfterApplied = useRef(false);
   const [propertiesTarget, setPropertiesTarget] = useState<EntityRef>(() => ({ ...selection }));
@@ -647,7 +668,7 @@ export function PropertyInspector({
   return (
     <div className="panel inspector" data-testid="property-inspector" role="region" aria-label="Property inspector">
       <h2>{aggregateProperties ? `${aggregateRefs.length} selected items` : <>{entityLabel(model, inspectorTarget)} <span className="typed-identity">— {typedIdentityText(inspectorTarget)}</span></>}</h2>
-      <div className="inspector-view-tabs" role="tablist" aria-label="Inspector views">
+      <div className={`inspector-view-tabs${outcomeTight ? " scrolls-with-form" : ""}`} role="tablist" aria-label="Inspector views">
         <button aria-controls="inspector-properties-view" aria-selected={inspectorView === "properties"} onClick={() => setInspectorView("properties")} role="tab" type="button">Properties</button>
         <button aria-controls="inspector-task-view" aria-selected={inspectorView === "task"} onClick={() => setInspectorView("task")} role="tab" type="button">Task</button>
       </div>
@@ -1260,7 +1281,8 @@ export function PropertyInspector({
                 </label>
               ) : null}
               {unitRefusal ? <p role={unitRefusal.hardLock ? "alert" : "status"} data-testid="editor-intent-missing-project-unit" data-key={selectedField?.missingProjectUnit?.key}>{unitRefusal.text}</p> : null}
-              <footer className="task-action-footer" aria-label="Task actions" data-testid="task-action-footer" ref={taskFooterRef}>
+              <footer className="task-action-footer" aria-label="Task actions" data-testid="task-action-footer" ref={taskFooterRef}
+                data-outcome-tight={outcomeTight ? "true" : undefined}>
                 {/* The outcome of this task's Apply, inside the sticky footer directly above its buttons, so it is in view
                     whenever Apply is and the field stays where it is (Agent 0's ruling on the region in view); its height
                     is bounded with its own scroll (styles.css), so an opened Details cannot cover the task. */}

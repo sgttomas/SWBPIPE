@@ -276,3 +276,116 @@ describe("B3' (round one's second reader; Agent 0): an Apply's outcome belongs t
     expect(screen.queryByTestId("inspector-task-empty")).toBeNull();
   });
 });
+
+// Agent 0's rulings after the stopped last launch (journey 36 at 1280×800, picture 3619): the Inspector's pane there is
+// about 140 px; its tabs 28 px, the footer's padding, gap and buttons 52 px, and the region's first line three lines
+// (54 px), Details' button 18 px and Close 26 px. jsdom has no layout: those heights are given; the drawn result is the
+// relaunch's.
+const at3619 = (pane: () => number, regionContent = () => 80) => {
+  const rect = vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+    const height = this.classList.contains("inspector-view-tabs") ? 28 : this.classList.contains("task-action-footer") ? 115
+      : this.classList.contains("apply-outcome") ? 63 : this.classList.contains("apply-outcome-text") ? 54
+      : this.tagName === "SUMMARY" ? 18 : this.classList.contains("apply-outcome-close") ? 26
+      : this.tagName === "P" && this.parentElement?.tagName === "DETAILS" ? 16 : 0;
+    return { x: 0, y: 0, top: 0, left: 0, right: 0, bottom: height, width: 0, height, toJSON: () => ({}) } as DOMRect;
+  });
+  const client = vi.spyOn(Element.prototype, "clientHeight", "get").mockImplementation(function (this: Element) {
+    return (this as HTMLElement).dataset?.testid === "inspector-pane" ? pane() : 0;
+  });
+  const scroll = vi.spyOn(Element.prototype, "scrollHeight", "get").mockImplementation(function (this: Element) {
+    return this.classList.contains("apply-outcome") ? regionContent() : 0;
+  });
+  return () => { rect.mockRestore(); client.mockRestore(); scroll.mockRestore(); };
+};
+async function pressInPane(outcome: ApplyOutcome, scrollTop = 5) {
+  let finishHere!: (result: ApplyOutcome) => void;
+  const view = render(<DisplayUnitsProvider initialPreference="SI"><div data-testid="inspector-pane" style={{ overflowY: "auto", paddingTop: "10px" }}>
+    <PropertyInspector model={inventedModel()} selection={{ type: "node", id: "node:A" }} onQueueIntent={vi.fn()}
+      onApplyIntent={() => new Promise<ApplyOutcome>((resolve) => { finishHere = resolve; })} /></div></DisplayUnitsProvider>);
+  const pane = screen.getByTestId("inspector-pane");
+  let top = scrollTop;
+  Object.defineProperty(pane, "scrollTop", { configurable: true, get: () => top, set: (value: number) => { top = value; } });
+  fireEvent.click(screen.getByRole("tab", { name: "Task" }));
+  fireEvent.click(screen.getByTestId("inspector-start-task"));
+  fireEvent.change(screen.getByTestId("editor-intent-value"), { target: { value: "Renamed node" } });
+  const again = async (result: ApplyOutcome) => {
+    fireEvent.click(screen.getByTestId("apply-editor-intent-inline"));
+    await act(async () => finishHere(result));
+  };
+  await again(outcome);
+  return { pane, view, again, scrollTop: () => top };
+}
+const tabs = () => screen.getByRole("tablist", { name: "Inspector views" });
+const footer = () => screen.getByTestId("task-action-footer");
+const cap = () => footer().style.getPropertyValue("--inspector-outcome-cap");
+
+describe("the floor (Agent 0's ruling after the stopped last launch, (a)): the Inspector's region is never capped below its first line, Details and Close", () => {
+  it("where the floor does not fit the pane, the tabs scroll with the form and Close sits on Details' row; the form moves by at most the tabs' height; the document's order is unchanged", async () => {
+    const restore = at3619(() => 141);
+    try {
+      const { scrollTop } = await pressInPane(refusedWith(finding("A", "a", "Do b.")));
+      // 141 - 10 (padding) - 28 (tabs) - 52 (the footer's padding, gap and buttons) - 1 = 50 px, under the floor of
+      // 54 + 18 + 26 = 98 px. With the tabs' 28 px: 78 px; Close on Details' row: a floor of 54 + 26 = 80 px.
+      expect(footer().dataset.outcomeTight).toBe("true");
+      expect(tabs().classList.contains("scrolls-with-form")).toBe(true);
+      expect(cap()).toBe("80px");
+      // The form scrolled by 23 px, no more than the tabs' 28, so the tabs leave the pane's top.
+      expect(scrollTop()).toBe(28);
+      // The keyboard's order is the document's, unchanged: the tabs before the region, the region before the buttons;
+      // the tabs stay reachable.
+      const region = screen.getByTestId("inspector-apply-outcome");
+      for (const tab of screen.getAllByRole("tab")) {
+        expect(tab.compareDocumentPosition(region) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        expect(tab.tabIndex).toBe(0);
+        expect(tab.closest("[hidden], [inert]")).toBeNull();
+      }
+      expect(region.compareDocumentPosition(screen.getByTestId("apply-editor-intent-inline")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(region.nextElementSibling).toBe(screen.getByTestId("queue-editor-intent"));
+      expect([...region.children].map((child) => child.className)).toEqual(["apply-outcome-text", "apply-outcome-details", "apply-outcome-close"]);
+      // Focus moving into Details or Close scrolls neither the form nor the region (what is drawn is the relaunch's).
+      act(() => screen.getByTestId("inspector-apply-outcome-details").querySelector("summary")!.focus());
+      act(() => screen.getByTestId("inspector-apply-outcome-close").focus());
+      expect(scrollTop()).toBe(28);
+      expect(region.scrollTop).toBe(0);
+      // Closing the region moves nothing, and the tabs are sticky again.
+      fireEvent.click(screen.getByTestId("inspector-apply-outcome-close"));
+      expect(scrollTop()).toBe(28);
+      expect(footer().dataset.outcomeTight).toBeUndefined();
+      expect(tabs().classList.contains("scrolls-with-form")).toBe(false);
+    } finally { restore(); }
+  });
+  it("where the floor fits, nothing changes from before: the tabs stay sticky, Close keeps its own row, the form does not move", async () => {
+    const restore = at3619(() => 300);
+    try {
+      const { scrollTop } = await pressInPane(refusedWith(finding("A", "a", "Do b.")));
+      expect(footer().dataset.outcomeTight).toBeUndefined();
+      expect(tabs().classList.contains("scrolls-with-form")).toBe(false);
+      expect(cap()).toBe(`${300 - 10 - 28 - 52 - 1}px`);
+      expect(scrollTop()).toBe(5);
+    } finally { restore(); }
+  });
+  it("the condition is the measured pane's, not the window's, and is measured again on every change", async () => {
+    let pane = 300;
+    const restore = at3619(() => pane);
+    try {
+      const height = window.innerHeight;
+      await pressInPane(refusedWith(finding("A", "a", "Do b.")));
+      expect(footer().dataset.outcomeTight).toBeUndefined();
+      pane = 141;
+      act(() => { window.dispatchEvent(new Event("resize")); });
+      expect(window.innerHeight).toBe(height);
+      expect(footer().dataset.outcomeTight).toBe("true");
+      expect(cap()).toBe("80px");
+      pane = 300;
+      act(() => { window.dispatchEvent(new Event("resize")); });
+      expect(footer().dataset.outcomeTight).toBeUndefined();
+      expect(tabs().classList.contains("scrolls-with-form")).toBe(false);
+    } finally { restore(); }
+  });
+  it("the stylesheet: the tabs lose only their stickiness, and Close takes the end of Details' row, only in that state", () => {
+    const css = readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), "../../styles.css"), "utf8");
+    expect(css).toMatch(/^\.inspector-view-tabs\.scrolls-with-form \{ position: relative; \}/m);
+    expect(css).toMatch(/^\.task-action-footer\[data-outcome-tight="true"\] > \.apply-outcome > \.apply-outcome-close \{ grid-column: 2; grid-row: 2; \}/m);
+    expect(css).toMatch(/^\.task-action-footer\[data-outcome-tight="true"\] > \.apply-outcome > \.apply-outcome-text \{ grid-column: 1 \/ -1; \}/m);
+  });
+});

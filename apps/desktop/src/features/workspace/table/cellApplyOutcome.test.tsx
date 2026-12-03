@@ -282,3 +282,43 @@ describe("a table cell's Apply, said at the cell", () => {
   });
 });
 
+
+// Agent 0's rulings after the stopped last launch (journey 36 at 1280×800, picture 3618: the compact grid's cap was 99 px,
+// and Details opened showed no finding at all). jsdom has no layout: the heights are given (a header of 29 px, the footer
+// 32 px, the region's first line 18 px, Details' button 18 px, Close 26 px, a finding 16 px); the drawn result is the
+// relaunch's.
+const tableSizes = (table: () => number, regionContent = () => 95) => {
+  const rect = vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+    const height = this.classList.contains("engineering-table-header-clip") ? 29 : this.classList.contains("engineering-table-footer") ? 32
+      : this.classList.contains("apply-outcome-text") ? 18 : this.tagName === "SUMMARY" ? 18 : this.classList.contains("apply-outcome-close") ? 26
+      : this.tagName === "P" && this.parentElement?.tagName === "DETAILS" ? 16 : 0;
+    return { x: 0, y: 0, top: 0, left: 0, right: 0, bottom: height, width: 0, height, toJSON: () => ({}) } as DOMRect;
+  });
+  const client = vi.spyOn(Element.prototype, "clientHeight", "get").mockImplementation(function (this: Element) {
+    return (this as HTMLElement).dataset?.testid === "engineering-table" ? table() : 0;
+  });
+  const scroll = vi.spyOn(Element.prototype, "scrollHeight", "get").mockImplementation(function (this: Element) {
+    return this.classList.contains("apply-outcome") ? regionContent() : 0;
+  });
+  return () => { rect.mockRestore(); client.mockRestore(); scroll.mockRestore(); };
+};
+const tableCap = () => screen.getByTestId("engineering-table").style.getPropertyValue("--table-outcome-cap");
+const twoFindings = refusedWith(finding("A", "a", "Do b."), finding("B", "b"));
+
+describe("the floor at a bounded table (Agent 0's ruling after the stopped last launch, (a))", () => {
+  it("the region is never capped below its first line, Details and Close", async () => {
+    const restore = tableSizes(() => 120);
+    try {
+      await press(twoFindings, undefined, true);
+      // 120 - 29 - 32 - 36 - 1 = 22 px measured, under the floor of 18 + 18 + 26 = 62 px.
+      expect(tableCap()).toBe("62px");
+    } finally { restore(); }
+  });
+  it("where the table leaves more than the floor, the cap is what it leaves, as before", async () => {
+    const restore = tableSizes(() => 200);
+    try {
+      await press(twoFindings, undefined, true);
+      expect(tableCap()).toBe(`${200 - 29 - 32 - 36 - 1}px`);
+    } finally { restore(); }
+  });
+});

@@ -4347,6 +4347,14 @@ body { min-width: 760px; min-height: 540px; }
 .task-action-footer > .apply-outcome > .apply-outcome-details > summary, .engineering-table.bounded > .apply-outcome > .apply-outcome-details > summary { position: sticky; top: 0; background: inherit; }
 .task-action-footer > .apply-outcome > .apply-outcome-close, .engineering-table.bounded > .apply-outcome > .apply-outcome-close { flex: 0 0 auto; align-self: flex-start; }
 .apply-outcome:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: 1px; }
+/* Agent 0's ruling after the stopped last launch, (a): the Inspector, only while a region is shown and its floor does not
+   fit the pane (PropertyInspector measures it): the tabs scroll with the form, and Close sits at the end of Details' row;
+   the document order, and so the keyboard's, is unchanged. */
+.inspector-view-tabs.scrolls-with-form { position: relative; }
+.task-action-footer[data-outcome-tight="true"] > .apply-outcome { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto minmax(0, 1fr); align-items: start; }
+.task-action-footer[data-outcome-tight="true"] > .apply-outcome > .apply-outcome-text { grid-column: 1 / -1; }
+.task-action-footer[data-outcome-tight="true"] > .apply-outcome > .apply-outcome-details { grid-column: 1; grid-row: 2; max-height: 100%; }
+.task-action-footer[data-outcome-tight="true"] > .apply-outcome > .apply-outcome-close { grid-column: 2; grid-row: 2; }
 .apply-outcome-text { flex: 1 1 24ch; min-width: 0; margin: 0; overflow-wrap: anywhere; white-space: normal; }
 .apply-outcome-code { color: var(--ui-muted); font-size: var(--type-size-caption); user-select: text; white-space: nowrap; }
 .apply-outcome-details { flex: 1 1 100%; min-width: 0; max-width: 100%; }

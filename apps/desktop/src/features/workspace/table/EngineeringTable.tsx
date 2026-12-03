@@ -9,7 +9,7 @@ import type { EntityKey } from "../selectionState";
 import { canSurfaceRevealNow } from "../surfaceReveal";
 import type { ApplyOutcome } from "../applyOutcome";
 import { notApplied } from "../applyOutcome";
-import { ApplyOutcomeRegion, shownOutcome, useMeasuredCap, type ShownOutcome } from "../ApplyOutcomeRegion";
+import { ApplyOutcomeRegion, outcomeFloor, shownOutcome, useMeasuredCap, type ShownOutcome } from "../ApplyOutcomeRegion";
 import { applyOutcomeSaid, CELL_CHANGED } from "../outcomeWords";
 import {
   adjacentCell, capturedCellIsCurrent, sameCell,
@@ -512,7 +512,8 @@ export function EngineeringTable(props: Props) {
       if (style.display === "none" || style.position === "absolute" || style.position === "fixed") continue;
       others += child.getBoundingClientRect().height + (parseFloat(style.marginTop) || 0) + (parseFloat(style.marginBottom) || 0);
     }
-    return table.clientHeight - (header?.getBoundingClientRect().height ?? 0) - others - (density === "compact" ? 30 : 36) - 1;
+    // Never below the region's floor, its first line, Details and Close (Agent 0's ruling after the stopped last launch).
+    return Math.max(table.clientHeight - (header?.getBoundingClientRect().height ?? 0) - others - (density === "compact" ? 30 : 36) - 1, outcomeFloor(region));
   }, () => root.current, [outcome?.seq, density]);
   // Round one, B1: the region's keys while its edit is open. Shift+Tab from its first control returns to the cell's
   // editor and Escape is the edit's Cancel (the region goes with the edit it was about); neither applies.
