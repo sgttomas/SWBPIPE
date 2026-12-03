@@ -1027,7 +1027,13 @@ pub(crate) fn with_render_ticket<T>(ticket: RenderTicket, pool: Arc<MemoryPool>,
 /// ticket (a test of the renderer itself) records nothing.
 pub(crate) fn record_render(export_context: Option<&str>, html: &str, renderer_sha256_hex: &str, export_blocked: bool, content_withheld: bool) -> Result<(), String> {
     let Some((ticket, pool)) = take_render_ticket() else { return Ok(()) };
-    match CUSTODY.complete_in(&pool, ticket, export_context, html, renderer_sha256_hex, export_blocked, content_withheld) {
+    completed(CUSTODY.complete_in(&pool, ticket, export_context, html, renderer_sha256_hex, export_blocked, content_withheld))
+}
+
+/// A render's completion, recorded or refused: once recorded, the print
+/// window and every view window of the render it replaced are closed.
+fn completed(completion: Result<u64, RouteError>) -> Result<(), String> {
+    match completion {
         Ok(_) => {
             crate::rendered_report_print::close_retired();
             crate::report_view::close_unshowable();
@@ -1041,14 +1047,7 @@ pub(crate) fn record_render(export_context: Option<&str>, html: &str, renderer_s
 /// wrapper-owned local-private intent ([`RenderCustody::complete_held_in`]).
 pub(crate) fn record_held_render(export_context: Option<&str>, explicit_local_private_intent: bool, html: &str, renderer_sha256_hex: &str, export_blocked: bool, content_withheld: bool) -> Result<(), String> {
     let Some((ticket, pool)) = take_render_ticket() else { return Ok(()) };
-    match CUSTODY.complete_held_in(&pool, ticket, export_context, explicit_local_private_intent, html, renderer_sha256_hex, export_blocked, content_withheld) {
-        Ok(_) => {
-            crate::rendered_report_print::close_retired();
-            crate::report_view::close_unshowable();
-            Ok(())
-        }
-        Err(error) => Err(format!("{}: {}", error.code, error.message)),
-    }
+    completed(CUSTODY.complete_held_in(&pool, ticket, export_context, explicit_local_private_intent, html, renderer_sha256_hex, export_blocked, content_withheld))
 }
 
 /// Which route a held render's document leaves by.

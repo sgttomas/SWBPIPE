@@ -730,6 +730,16 @@ pub(crate) fn check_render_route_admitted(input: &Value, admitted: RenderAdmitte
 "),
         ),
         (
+            "report_render_exact/by_handle.rs".to_string(),
+            file("
+use crate::report_render_exact;
+fn check_skeleton(input: &Value) -> Result<(), String> {
+    report_render_exact::check_render_route_admitted(input, report_render_exact::PRODUCTION)?;
+    Ok(())
+}
+"),
+        ),
+        (
             "report_render_exact_tests.rs".to_string(),
             file("fn w() { let wide = RenderAdmittedSet(&[A, B]); }\n"),
         ),
@@ -770,6 +780,16 @@ fn the_render_scanner_finds_each_break_of_the_graph() {
             "a root passing another argument",
             edit("lib.rs", "args, report_render_exact::PRODUCTION)", "args, admitted)"),
             "the root render_calculation_report_args passes admitted, not report_render_exact::PRODUCTION",
+        ),
+        (
+            "the by-handle root passing another argument",
+            edit("report_render_exact/by_handle.rs", "(input, report_render_exact::PRODUCTION)", "(input, admitted)"),
+            "the root check_skeleton passes admitted, not report_render_exact::PRODUCTION",
+        ),
+        (
+            "the by-handle root without its import",
+            edit("report_render_exact/by_handle.rs", "use crate::report_render_exact;\n", ""),
+            "report_render_exact/by_handle.rs: does not import crate::report_render_exact",
         ),
         (
             "a test-only widened set",

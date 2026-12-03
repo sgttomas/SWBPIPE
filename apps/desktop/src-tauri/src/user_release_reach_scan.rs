@@ -381,6 +381,11 @@ pub(crate) const ROWS: [Row; 12] = [
             ("pdf_emitter/src/lib.rs", "emit_calculation_report_pdf"),
             ("pdf_emitter/src/lib.rs", "assemble_full_report_package"),
             ("src-tauri/src/lib.rs", "render_calculation_report_value"),
+            // Report by handle (not yet registered): the render of an input whose members the
+            // host placed. Like `render_calculation_report_value`, it refuses a user-released
+            // input (`refuse_user_release_render`, in `by_handle::check_skeleton`) before it
+            // renders, so a user-released document still leaves only through route 010.
+            ("src-tauri/src/report_render_exact/by_handle.rs", "render_placed"),
         ],
     ),
     (
