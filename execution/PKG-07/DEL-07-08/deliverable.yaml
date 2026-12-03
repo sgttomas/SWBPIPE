@@ -93,8 +93,9 @@ needs:
 - from: DEL-16-06
   when: Applying a reviewed item and offering the capability list
   condition: >-
-    One operation engine applies a batch only after validation, preview and the user's explicit
-    acceptance, applies it whole or not at all, and leaves the model unchanged on any refusal. The
+    One operation engine applies a batch only after validation, a preview where the operation
+    requires one (today a reconnect and a bend insertion), and the user's explicit acceptance,
+    applies it whole or not at all, and leaves the model unchanged on any refusal. The
     capability catalog lists, in a machine-readable form, the operations a proposal may hold.
   gating: true
 - from: DEL-01-04
