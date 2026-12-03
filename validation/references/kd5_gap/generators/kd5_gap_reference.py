@@ -780,7 +780,7 @@ def build():
         "G-2 c_M boundary (5/16) c_T": q(F(5, 16) * C_T, "m")}
     doc = {
         "schema": "swbpipe.validation_reference.kd5_gap.v1",
-        "status": "candidate frozen references, derived by their author; not yet independently refuted",
+        "status": "candidate frozen references, derived by their author; survived an independent refutation (no mechanical solution refuted); the relabelling of rejected trials made after it survived a bounded refutation and changes no value",
         "independence": "Standard-library Python; reads, imports and runs no product code, output, fixture or schema. "
                         "Two formulations (force method, direct stiffness) agree exactly on every support DOF of every state.",
         "governing_text": ["execution/PKG-04/DEL-04-04/ScopeOfWork.md (state law, friction law, friction normal source, admissibility confirmation)",
@@ -803,6 +803,7 @@ def build():
             "gap": "sigma = -1 closes in the negative sense, +1 in the positive; closed: u = sigma*c and contact -sigma*R > 0; open: R = 0 and c - sigma*u > 0",
             "one-way": "bearing sense s = +1 (bears on a positive reaction); active: u = 0 and s*R > 0; inactive: R = 0 and s*u > 0",
             "friction": "N = s*R of its source while the source is active, else 0; stick: u = 0 and mu*N - |T| > 0; slide d: T = -d*mu*N and d*u > 0; inactive: source released and T = 0",
+            "trial normal": "N = s*R_source while the source is active and s*R_source > 0, else +0 (DEL-04-04). A rejected trial whose signed source reaction is not positive reports it as 'signed trial source reaction', not as N",
             "established": "every deciding quantity strictly on its state's side; a zero margin is weak and not established"},
         "thresholds": thresholds,
         "cases": cases,

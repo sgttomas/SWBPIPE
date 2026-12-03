@@ -20,8 +20,8 @@ Governing text:
 **Status: candidate frozen references, derived by their author.** The first
 four cases survived an independent refutation (no mechanical solution
 refuted). F2B-VAC-LIFT and the relabelling of rejected trials (below) were
-added after it in answer to its findings and have not themselves been
-refuted. No product comparison has been made. Self-consistency establishes
+added after it in answer to its findings and survived a bounded refutation
+(no value refuted). No product comparison has been made. Self-consistency establishes
 no product conformance, acceptance or release.
 
 ## Independence
@@ -125,7 +125,7 @@ source is active and s·R > 0, and +0 otherwise. A trial that assumes the rest
 active, where the solve gives s·R ≤ 0, is rejected at the rest; its row reports
 the signed value as `signed trial source reaction s*R_source (not > 0, so the
 physical N is +0)`, and a stick trial's margin with it as `signed trial stick
-margin mu*(s*R_source) - |T|`, not as N or as the stick margin. The values are
+margin mu*(s*R_source) - |T| (the physical N is +0)`, not as N or as the stick margin. The values are
 the trials' own; no admitted value depends on them.
 
 ## Cases

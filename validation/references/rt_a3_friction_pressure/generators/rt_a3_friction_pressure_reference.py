@@ -884,7 +884,7 @@ def build():
     thresholds["O1-VAC stick state: dT/dPx and dN/dPx"] = {"dT/dPx": qp(dT, "1"), "dN/dPx": qp(dN, "1")}
     doc = {
         "schema": "swbpipe.validation_reference.rt_a3_friction_pressure.v1",
-        "status": "candidate frozen references, derived by their author; not yet independently refuted",
+        "status": "candidate frozen references, derived by their author; the first four cases survived an independent refutation (no mechanical solution refuted); F2B-VAC-LIFT and the relabelling of rejected trials, added after it, survived a bounded refutation (no value refuted)",
         "independence": "Standard-library Python; reads, imports and runs no product code, output, fixture or schema. "
                         "Two formulations (force method by generic unit-load integration; planar direct stiffness with a hand closed-form arc) agree exactly.",
         "governing_text": ["execution/PKG-04/DEL-04-04/ScopeOfWork.md (state law, friction law, friction normal source, admissibility confirmation)",
