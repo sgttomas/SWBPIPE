@@ -544,7 +544,15 @@ export function EngineeringTable(props: Props) {
       else if (event.target === input.current && edit) revealColumn(columns.findIndex((column) => column.key === edit.captured.columnKey) + 1);
     }}
     onKeyDown={(event) => { if (event.key === "Escape" && !event.defaultPrevented && closeInfo(true)) { event.preventDefault(); event.stopPropagation(); } }}
-    onBlur={(event) => { if (!root.current?.contains(event.relatedTarget as Node | null)) closeInfo(); }}
+    onBlur={(event) => {
+      const destination = event.relatedTarget as HTMLElement | null;
+      if (!root.current?.contains(destination)) closeInfo();
+      // Round two, should-fix 7: leaving the table through the outcome region (its Details, Close or popover) for a place
+      // outside the table applies the open edit, as moving out of the table from the cell does. Moving within the table,
+      // to its own chrome, or nowhere (B1) does not.
+      if (edit && !edit.pending && destination && !root.current?.contains(destination) && !ownedChrome(destination)
+        && (event.target as HTMLElement).closest(".apply-outcome")) void apply();
+    }}
     style={{ "--table-min-width": `${geometry.minimums.reduce((sum, value) => sum + value, 0) + geometry.gutter}px`, "--table-gutter": `${geometry.gutter}px` } as React.CSSProperties} tabIndex={-1} data-testid={`${props.testIdPrefix ?? ""}${review ? "engineering-table-review" : "engineering-table"}`}>
     {props.compact && surfaceActive && geometry.visible && chrome.target && maximumOffset > .5 ? createPortal(<div ref={columnPans} className="table-pan-pair" role="group" aria-label="Pan columns">
       <button type="button" aria-label="Earlier columns" data-table-chrome-owner={ownerId} disabled={offset <= 0}

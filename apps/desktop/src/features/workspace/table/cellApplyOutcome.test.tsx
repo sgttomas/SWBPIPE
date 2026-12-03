@@ -492,3 +492,26 @@ describe("round two, G1 (Agent 0): the popover does not cover the edited row in 
     } finally { rect.mockRestore(); client.mockRestore(); scroll.mockRestore(); api.restore(); }
   });
 });
+
+describe("round two, should-fix 7 (Astra): a corrected cell left through its region's Details commits as leaving the table does", () => {
+  it("after a refusal: 33 entered, Tab to Details, then focus out of the table applies 33; to Close or back to the cell it does not", async () => {
+    await press(refusedWith(finding("OP-A", "a", "Do b.")));
+    expect(applies).toBe(1);
+    fireEvent.change(input(), { target: { value: "33" } });
+    fireEvent.keyDown(input(), { key: "Tab" });
+    const details = screen.getByTestId("table-apply-outcome-details").querySelector("summary")!;
+    expect(details).toHaveFocus();
+    // Within the region (its Close) and back to the cell: no apply.
+    act(() => screen.getByTestId("table-apply-outcome-close").focus());
+    act(() => details.focus());
+    act(() => input().focus());
+    expect(applies).toBe(1);
+    fireEvent.keyDown(input(), { key: "Tab" });
+    expect(details).toHaveFocus();
+    // Out of the table, from Details: the edit is applied, as moving out of the table from the cell is.
+    await act(async () => { screen.getByTestId("elsewhere").focus(); });
+    expect(applies).toBe(2);
+    await act(async () => complete({ outcome: APPLIED }));
+    expect(cell()).toHaveTextContent("33");
+  });
+});
