@@ -137,7 +137,7 @@ async function start<T>(command: StartCommand, args: Record<string, unknown>, st
   const ticket = acknowledgedEpoch;
   if (!confirmed || ticket === null) return result(refused(MBF_IMPORT_RETIREMENT_UNCONFIRMED));
   try {
-    return result(await invokeWithIngress<T>(command, { ...args, [EXPECTED_EPOCH]: ticket, requestSequence: sequence }, { stillCurrent: current }));
+    return result(await invokeWithIngress<T>(command, { ...args, [EXPECTED_EPOCH]: ticket, requestSequence: sequence }, { stillCurrent: current, act: true }));
   } catch (error) {
     if (error instanceof IngressRequestRetiredError) return result(refused(MBF_IMPORT_CANCELLED));
     throw error;

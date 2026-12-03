@@ -29,7 +29,9 @@ export async function reportFrameStatements(result: unknown): Promise<ReportFram
     return { ok: false, reason: `${REPORT_FRAME_STATEMENTS_UNAVAILABLE}: the native host holds no reading of this result's standing to give its report's statements from.` };
   }
   try {
-    const read = await readNativeFrameStatements(native.jobId, { modelText: native.binding.standingModelText, invocationText: native.binding.invocationText });
+    // Read only on the person's own press of Save Shareable Report Package, before its dialog opens (the session's
+    // requestSaveShareableReportPackage, the one caller): the person's act (DEL-07-07), as a held group's Export CSV reads.
+    const read = await readNativeFrameStatements(native.jobId, { modelText: native.binding.standingModelText, invocationText: native.binding.invocationText }, { act: true });
     return { ok: true, statements: read.frame_statements };
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);

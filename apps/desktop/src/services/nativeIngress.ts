@@ -123,8 +123,103 @@ export class IngressRequestRetiredError extends Error {
   }
 }
 
-/** What a caller may pass `invokeWithIngress` besides its arguments; never sent. */
-export type IngressOptions = { stillCurrent?: () => boolean };
+/** What a caller may pass `invokeWithIngress` besides its arguments; never sent. `act`: the person's own act sends this
+ * call (a Save, an Apply, an export they chose). A call not marked is the product's own (an autosave tick, a listing, a
+ * view's conversion), so a call nobody thought about is never taken for the person's. Only what a refusal of the
+ * window's writes says again depends on it (`subscribeWindowCannotWrite`). */
+export type IngressOptions = { stillCurrent?: () => boolean; act?: true };
+
+// A window that can no longer write (DEL-07-07, Agent 0's decision: telling, for v1.0). Tauri 2.11.1's IPC script
+// (`ipc-protocol.js`) switches the whole page to `postMessage` the first time a custom-protocol `fetch`, or the reading
+// of its reply, fails, and re-sends that call there. `postMessage` cannot carry a raw body: the native admission
+// refuses every ingress command from then on, `INGRESS-RAW-BODY-REQUIRED` (`command_ingress.rs` `raw_args_body`),
+// until the page is reloaded. The flag is private to Tauri's script; the first such refusal is the page's only sign of
+// it. Every ingress call passes here, so the first one from ANY command (a save, an autosave, a model edit) sets this
+// state, and it lasts for the page, as the switch does. A solve's start (`previewService.ts`), which takes a raw body by
+// its own command, sets it too (`readSolveStartRefusal`). Each later refusal is told to the listeners too, so that a
+// surface that was closed can say it again.
+//
+// The principle (round one, Agent 0): a refusal of a call begun after this state stood is CERTAIN. Tauri checks its flag
+// before every send, so such a call went straight to `postMessage`, and the native admission refused it before it opened
+// anything: nothing it asked for reached the store. A refusal of a call begun before the state stood, the first
+// included, is AMBIGUOUS: its first send may have been carried out before its reply was lost. A call begun between
+// Tauri's flag and this state is counted as ambiguous, which errs toward "not confirmed". The rejection carries the fact
+// to its caller (`refusalIsCertain`).
+
+/** The ingress refusal that shows the page's IPC fell back (its code, as the native host writes it). */
+export const INGRESS_RAW_BODY_REQUIRED = "INGRESS-RAW-BODY-REQUIRED";
+
+/** The solve's start's refusal of a JSON body: its one producer is `start_preview_mechanics_job` (`lib.rs`), for a body
+ * that is not raw, which only Tauri's `postMessage` fallback sends (the desktop always sends the model's bytes). */
+export const PREVIEW_SOLVE_RAW_BODY_REQUIRED = "PREVIEW-SOLVE-RAW-BODY-REQUIRED";
+export const SOLVE_START_COMMAND = "start_preview_mechanics_job";
+
+/** The page-wide fact: the command whose refusal first showed it, and the native refusal's sentence as the desktop
+ * reads it ("INVALID_REQUEST: INGRESS-RAW-BODY-REQUIRED: …"). */
+export type WindowCannotWrite = Readonly<{ command: NativeIngressCommand | typeof SOLVE_START_COMMAND; sentence: string }>;
+
+/** The rejection of a call refused because the window can no longer write: its text is the native refusal's, as before
+ * (`INVALID_REQUEST: …`), and `certain` says whether the call began after the state stood (the principle above). */
+export class WindowCannotWriteRefusal extends Error {
+  constructor(message: string, readonly certain: boolean) {
+    super(message);
+    // Read as before: `String(error)` is "Error: INVALID_REQUEST: …".
+    this.name = "Error";
+  }
+}
+
+/** Whether `error` is a refusal of a call begun after the window could no longer write: nothing it asked for reached the
+ * store. False for the call that met the fault, any other call begun before the state stood, and any other error. */
+export function refusalIsCertain(error: unknown): boolean {
+  return error instanceof WindowCannotWriteRefusal && error.certain;
+}
+
+/** One refusal as the listeners are told it: `first`, the one that set the state; `background`, a call the product sent on
+ * its own (any call not marked `IngressOptions.act`). */
+export type CannotWriteRefusal = Readonly<{ first: boolean; background: boolean }>;
+
+let cannotWrite: WindowCannotWrite | null = null;
+const cannotWriteListeners = new Set<(fact: WindowCannotWrite, refusal: CannotWriteRefusal) => void>();
+
+/** Whether this page's ingress has met `INGRESS-RAW-BODY-REQUIRED`, and the first refusal that showed it. */
+export function windowCannotWrite(): WindowCannotWrite | null {
+  return cannotWrite;
+}
+
+/** Calls `listener` at each `INGRESS-RAW-BODY-REQUIRED` refusal (the first sets the state), before the call's own
+ * rejection reaches its caller. Returns the unsubscribe. A listener that throws does not change the call's outcome. */
+export function subscribeWindowCannotWrite(listener: (fact: WindowCannotWrite, refusal: CannotWriteRefusal) => void): () => void {
+  cannotWriteListeners.add(listener);
+  return () => { cannotWriteListeners.delete(listener); };
+}
+
+/** The state as a store a component reads at render (`useSyncExternalStore`): `onChange` is called at each refusal. */
+export function subscribeWindowCannotWriteStore(onChange: () => void): () => void {
+  return subscribeWindowCannotWrite(() => onChange());
+}
+
+/** A fresh page for each test case (the state otherwise lasts for the page, as Tauri's switch does). */
+export function resetWindowCannotWriteForTests(): void {
+  cannotWrite = null;
+  cannotWriteListeners.clear();
+}
+
+/** The native admission's refusal of a raw-body command sent as JSON: `{code: "INVALID_REQUEST", message:
+ * "INGRESS-RAW-BODY-REQUIRED: …"}`, as the host rejects it (not a command's own failure that names the code). */
+function isRawBodyRequired(error: unknown): error is { code: "INVALID_REQUEST"; message: string } {
+  if (error === null || typeof error !== "object") return false;
+  const record = error as { code?: unknown; message?: unknown };
+  return record.code === "INVALID_REQUEST" && typeof record.message === "string" && record.message.startsWith(`${INGRESS_RAW_BODY_REQUIRED}:`);
+}
+
+function metRawBodyRequired(command: WindowCannotWrite["command"], read: unknown, background: boolean): void {
+  const refusal = { first: cannotWrite === null, background };
+  const fact = cannotWrite ?? { command, sentence: read instanceof Error ? read.message : String(read) };
+  cannotWrite = fact;
+  for (const listener of [...cannotWriteListeners]) {
+    try { listener(fact, refusal); } catch { /* the call's own outcome stands */ }
+  }
+}
 
 /** Invokes a raw-body command with the UTF-8 JSON of `args`. A typed native
  * rejection becomes a `ResourceUnavailableError` (or an `INVALID_REQUEST`
@@ -133,14 +228,19 @@ export type IngressOptions = { stillCurrent?: () => boolean };
  * refusal is re-sent within `HEADROOM_RESEND_WINDOW_MS`; the last refusal
  * stands after it. When `stillCurrent` is given it is checked immediately
  * before every send, the first and each re-send; a retired request is never
- * sent again and rejects with `IngressRequestRetiredError`. */
+ * sent again and rejects with `IngressRequestRetiredError`. An
+ * `INGRESS-RAW-BODY-REQUIRED` refusal also sets the page-wide state
+ * (`windowCannotWrite`) before it rejects, with a `WindowCannotWriteRefusal` that says whether the call began after the
+ * state stood. */
 export async function invokeWithIngress<T>(
   command: NativeIngressCommand,
   args: Record<string, unknown>,
-  options: { stillCurrent?: () => boolean } = {}
+  options: IngressOptions = {}
 ): Promise<T> {
   const body = new TextEncoder().encode(JSON.stringify(args));
   const deadline = performance.now() + HEADROOM_RESEND_WINDOW_MS;
+  // Whether the state already stood when this call began (the principle above).
+  const begunAfter = cannotWrite !== null;
   for (;;) {
     let refusal: ResourceUnavailableError;
     if (options.stillCurrent && !options.stillCurrent()) throw new IngressRequestRetiredError(command);
@@ -148,6 +248,10 @@ export async function invokeWithIngress<T>(
       return await invoke<T>(command, body, { headers: { [NATIVE_INGRESS_HEADER]: NATIVE_INGRESS_FORMAT } });
     } catch (error) {
       const read = nativeInvokeError(error);
+      if (isRawBodyRequired(error)) {
+        metRawBodyRequired(command, read, options.act !== true);
+        throw new WindowCannotWriteRefusal(read instanceof Error ? read.message : String(read), begunAfter);
+      }
       if (!(read instanceof ResourceUnavailableError) || read.refusal.kind !== "headroom_insufficient") throw read;
       refusal = read;
     }
@@ -163,4 +267,17 @@ export async function invokeWithIngress<T>(
 export function nativeFailureText(error: unknown): string {
   if (error instanceof ResourceUnavailableError) return `Refused by the native memory pool: ${describeResourceRefusal(error.refusal)}`;
   return String(error);
+}
+
+/** A solve's start refused: `error` as the native host rejected it. A refusal of its JSON body
+ * (`PREVIEW-SOLVE-RAW-BODY-REQUIRED`) sets the page-wide state as an ingress refusal does, told as the person's act where
+ * `act` (the person's Run), and is returned as a `WindowCannotWriteRefusal` (`begunAfter`: the state stood when the
+ * start began). Anything else is returned as `nativeInvokeError` reads it. */
+export function readSolveStartRefusal(error: unknown, begunAfter: boolean, act: boolean): unknown {
+  const read = nativeInvokeError(error);
+  if (error === null || typeof error !== "object") return read;
+  const record = error as { code?: unknown; message?: unknown };
+  if (record.code !== "INVALID_REQUEST" || typeof record.message !== "string" || !record.message.startsWith(`${PREVIEW_SOLVE_RAW_BODY_REQUIRED}:`)) return read;
+  metRawBodyRequired(SOLVE_START_COMMAND, read, !act);
+  return new WindowCannotWriteRefusal(read instanceof Error ? read.message : String(read), begunAfter);
 }

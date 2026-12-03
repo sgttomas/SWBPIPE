@@ -862,6 +862,14 @@ A new refusal is listed in the same PR that makes it standing. A previously unli
 - **Instead:** For gaps, enter each gap's ground movement g in its clearance instead, c + g for a gap that closes on positive displacement and c − g for one that closes on negative, each while it is zero or more (a clearance of zero is a stop at the ground), in a document whose cases all take that movement; for a one-way, lift-off or friction support that shares the degree of freedom no equivalent entry has been shown in v1.0.
 - **Status:** declared acceptable by Agent 0 (PR #646). Recorded by PR #646; the refusal was standing before it.
 
+### LIM-055 — A window that loses a reply from the app must be reloaded
+
+- **Affects:** DEL-07-07; exit criterion 10, since what is lost at the reload is whatever no autosave holds: edits are refused after the fault, a change made in the window after it by Edit > Undo Model Edit or Edit > Redo Model Edit is in no autosave, and changes queued for review and not yet applied, and run sheet rows drafted and not yet applied, are in no autosave in any window; DEL-02-05/REQ-032.
+- **What a user meets:** If the window fails to read one reply from the app, it can no longer save or export the model, apply a change to it or run a solve. SWBPIPE says so when a command next meets it (`INGRESS-RAW-BODY-REQUIRED`, or `PREVIEW-SOLVE-RAW-BODY-REQUIRED` where a solve meets it first) and tells the person to reload the window or restart SWBPIPE. What was not yet saved in that window is lost at the reload, except what an autosave holds.
+- **Why:** Sending these commands another way, so that one lost reply does not shut the window, was not taken for v1.0 (DEL-07-07).
+- **Instead:** Reload the window or restart SWBPIPE. Recover autosave…, in Appearance on the toolbar, offers the autosaves kept, newest first, up to the newest 1,024, whether or not the model was ever saved as a project. Opening a saved project also offers, newest first, each of those that was written at or after the project's last save and holds a different model.
+- **Status:** declared acceptable by Agent 0 (PR #689). Recorded by PR #689; the behaviour was standing before it (Tauri 2.11.1's IPC script with the raw-body ingress of 5cfa978b69), and that PR makes the window say it.
+
 ### LIM-056 — A harness the embedded agent runs on may report its use to its supplier
 
 - **Kind:** omission outside the exit criteria.
@@ -870,3 +878,4 @@ A new refusal is listed in the same PR that makes it standing. A previously unli
 - **Why:** the owner's decision that a harness's own reporting is left to the person's settings in it.
 - **Instead:** set the reporting in the harness's own settings; SWBPIPE works in full with no agent started.
 - **Status:** decided by the owner (PR #690), who amends the PRD; not yet true of the product as built, which at this pull request runs one bundled Codex that can reach only SWBPIPE's relay, and true from the first change that runs a harness without that restriction.
+||||||| 5d7131e9dc

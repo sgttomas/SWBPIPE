@@ -214,7 +214,7 @@ export async function invokeUserReleasedReportPackageSave(
   isCurrent: () => boolean
 ): Promise<ReportPackageSaveRoute> {
   const { user_release_model_document_sha256: _binding, ...receipt } =
-    await invokeWithIngress<UserReleasedReportPackageSaveReceipt>("save_report_package", prepared.args, { stillCurrent: isCurrent });
+    await invokeWithIngress<UserReleasedReportPackageSaveReceipt>("save_report_package", prepared.args, { stillCurrent: isCurrent, act: true });
   const status: UserReleasedReportPackageSaveStatus = receipt;
   return { route: "tauri_report_package_save", receipt: status };
 }

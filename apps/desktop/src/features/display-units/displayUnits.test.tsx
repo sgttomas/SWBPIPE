@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { DisplayUnitsProvider, DisplayUnitSelector, QuantityReadout } from "./index";
+import { DisplayUnitsProvider, DisplayUnitSelector, QuantityReadout, useDisplayQuantityResolver } from "./index";
 import type { DisplayQuantityRequest, DisplayQuantityResult } from "../../services/displayQuantityService";
 
 const length = { value: 1, unit: "m", dimension_id: "length" };
@@ -80,4 +80,23 @@ describe("display units presentation", () => {
     expect(converter.mock.calls[0][0]).toHaveLength(1);
     expect(screen.queryByText(/123/)).not.toBeInTheDocument();
   });
+
+  // DEL-07-07, PR 689 round one: a held group's Export CSV converts for the person's press, so its conversions are sent as
+  // the person's act, through a batcher of their own; a view's resolver is unmarked.
+  it("an export's resolver converts as the person's act; a view's does not", async () => {
+    const converter = vi.fn(async (items: DisplayQuantityRequest[], _options: { act?: true } = {}): Promise<DisplayQuantityResult[]> => items.map((item) => ({ id: item.id, status: "converted", value: 3.28, unit: item.to_unit })));
+    let resolvers: { view: ReturnType<typeof useDisplayQuantityResolver>; pressed: ReturnType<typeof useDisplayQuantityResolver> } | null = null;
+    function Probe() {
+      const view = useDisplayQuantityResolver();
+      const pressed = useDisplayQuantityResolver({ act: true });
+      resolvers = { view, pressed };
+      return null;
+    }
+    render(<DisplayUnitsProvider initialPreference="US" converter={converter}><Probe /></DisplayUnitsProvider>);
+    await act(async () => { await resolvers!.pressed.resolve(length); });
+    await act(async () => { await resolvers!.pressed.convertRaw({ value: 1, from_unit: "m", to_unit: "ft", dimension_id: "length" }); });
+    await act(async () => { await resolvers!.view.resolve({ value: 2, unit: "m", dimension_id: "length" }); });
+    expect(converter.mock.calls.map((call) => call[1]?.act === true)).toEqual([true, true, false]);
+  });
 });
+

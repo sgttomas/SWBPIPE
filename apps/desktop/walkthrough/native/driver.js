@@ -1747,7 +1747,258 @@
     }
   }
 
-  const JOURNEYS = { "solve-and-results": solveAndResults, report, exports: exportsPage, "reference-system": referenceSystem, "mixed-standing": (journey, plan) => standingJourney(journey, plan, "the friction-sliding model"), "mixed-standing-one-way": (journey, plan) => standingJourney(journey, plan, "the one-way-pressed model"), "prepared-project": preparedProject, "refused-stored-run": refusedStoredRun, "save-and-reopen": saveAndReopen, "save-and-reopen-reference": saveAndReopen, "guard-real-store": guardRealStore, "health-one-rule-mixed": healthOneRuleMixed, "health-one-rule-stored": healthOneRuleStored };
+  // ------------------------------------------------------------ a window that can no longer write (DEL-07-07)
+
+  // THE INSTRUMENT (DEL-07-11 REQ-010: the scripted-run build only). Tauri 2.11.1's IPC script (`ipc-protocol.js`)
+  // sends each call by `fetch` over its custom protocol; the first time that fetch, or the reading of its reply, fails,
+  // it switches the whole page to postMessage for good and sends the same call again there. postMessage cannot carry a
+  // raw body, so the native admission refuses that re-send, and every later ingress call, INGRESS-RAW-BODY-REQUIRED. The
+  // script calls the global `fetch` at call time, so a wrapper on `window.fetch` reaches it. `loseNextReply` lets the
+  // next custom-protocol request for `command` reach the native host and its reply arrive, reads the reply whole, and
+  // then rejects as a lost reply would: the read-only determination's sequence (the store committed, the reply lost, the
+  // re-send refused). One request; `window.fetch` is the page's own again before that request is sent. It lives only in
+  // this driver, which only the scripted-run build evaluates (`native_smoke.rs` `install`, compiled only with the
+  // `native-smoke` feature, which no product build enables); `walkthrough/native/run.test.mjs` checks that nothing the
+  // product build takes in names it. Its record of the reply is the reply's status, its Tauri-Response header, its size and
+  // the project id its summary names (the summary carries no revision or update time; the store's row, read apart, shows
+  // the change).
+  function loseNextReply(command) {
+    const pageFetch = window.fetch;
+    const seen = { command, sent: false, reply: null, at: null };
+    const address = (input) => (typeof input === "string" ? input : input?.url ?? String(input));
+    const ipcCommand = (url) => { const match = /^(?:ipc:\/\/localhost|https?:\/\/ipc\.localhost)\/([^/?#]+)/.exec(url); return match ? decodeURIComponent(match[1]) : null; };
+    window.fetch = async function lostReplyFetch(input, init) {
+      if (seen.sent || ipcCommand(address(input)) !== command) return pageFetch.call(this, input, init);
+      seen.sent = true;
+      seen.at = Date.now();
+      window.fetch = pageFetch;
+      const response = await pageFetch.call(this, input, init);
+      const body = await response.arrayBuffer();
+      let summary = null;
+      try { const reply = JSON.parse(new TextDecoder().decode(body)); summary = reply?.summary ? { project_id: reply.summary.project_id ?? null } : null; } catch { summary = "not JSON"; }
+      seen.reply = { status: response.status, tauri_response: response.headers.get("Tauri-Response"), bytes: body.byteLength, summary };
+      throw new TypeError(`native-smoke: the reply of ${command} was lost on purpose`);
+    };
+    return seen;
+  }
+
+  // THE JOURNEY. The demonstration model, autosave at its shortest interval, saved as a local project, one change
+  // applied from the Inspector (unsaved); then the instrument armed for `save_local_project` and File > Save Local
+  // Project: the save that meets the fault, the band, its notice's Details, what the store holds; the notice closed,
+  // the autosave line at its next tick (a background refusal: the closed notice stays closed); a change applied from
+  // the Inspector afterwards (the person's own act: the notice is said again) and the Apply Operations panel's line on the
+  // Review changes tab; a materials table cell's own Apply; File > Open Model Document… in this state. Notes read the
+  // window through `seenText`, what the step's picture shows; the instrument's record and the store's row are read from
+  // the page and named as such.
+  async function windowCannotWrite(journey, plan) {
+    const shownText = (id, root) => seenText(byTestId(id, root));
+    const toolbarSays = () => ["toolbar-project-name", "toolbar-project-status", "project-edited", "autosave-status", "backup-status", "toolbar-opening-status"].map((id) => shownText(id)).filter(Boolean).join(" · ");
+    const bandSays = () => [
+      shownText("project-outcome-band") ? `the band's statement: ${shownText("project-outcome-band")}` : "no statement in the band",
+      shownText("project-notice-band") ? `the band's notice: ${shownText("project-notice-band")}` : "no notice in the band"
+    ].join("; ");
+    const autosaveTitle = () => byTestId("autosave-status")?.getAttribute("title") ?? null;
+    const projectRow = () => { const list = byTestId("project-saved-list"); return list ? [...list.querySelectorAll("li")].map((item) => seenText(item)).filter(Boolean).join(" | ") : null; };
+    // A change of a component's SIF user value in the Inspector's Task tab, then its own Apply (the inline control).
+    const inspectorChange = async (value) => {
+      await closeOverlays();
+      await press("rail-stage-model");
+      const componentRow = () => [...document.querySelectorAll('[data-testid^="tree-row-component-"]')].find(visible) ?? null;
+      if (!componentRow()) {
+        const group = [...document.querySelectorAll('[data-testid^="tree-group-"]')].find((item) => visible(item) && /component/i.test(item.textContent) && item.getAttribute("aria-expanded") !== "true");
+        if (group) { acting(group, group.getAttribute("data-testid")).click(); await settle(); }
+      }
+      const row = await waitFor("a component in the model tree", componentRow, T.ui);
+      acting(row, row.getAttribute("data-testid")).click();
+      await settle();
+      const toggle = byTestId("toggle-inspector");
+      if (toggle && toggle.getAttribute("aria-expanded") !== "true") await press("toggle-inspector");
+      const tab = await waitFor("the Inspector's Task tab", () => [...document.querySelectorAll('#shell-inspector [role="tab"]')].find((item) => visible(item) && item.textContent.trim() === "Task") ?? null, T.ui);
+      acting(tab, "Inspector Task tab").click();
+      await settle();
+      if (visible(byTestId("inspector-start-task"))) await press("inspector-start-task");
+      const field = await control("editor-intent-field", { timeoutMs: T.ui });
+      acting(field, "editor-intent-field").click();
+      await settle();
+      const list = await waitFor("the property list", () => { const id = field.getAttribute("aria-controls"); return id ? document.getElementById(id) : null; }, T.ui);
+      const option = await waitFor("the SIF user value property", () => list.querySelector('[role="option"][data-value="modifiers.sif_user_value.value"]'), T.ui);
+      acting(option, "SIF user value").click();
+      await settle();
+      setValue(await control("editor-intent-value", { timeoutMs: T.ui }), value);
+      await settle();
+      const before = byTestId("operation-apply-summary")?.textContent ?? "";
+      await press("apply-editor-intent-inline");
+      return { row: (seenText(row) ?? "(not shown)").slice(0, 80), before };
+    };
+    let lost = null;
+    let rowBefore = null;
+    await journey.step("first-open", "The application as first opened, with its demonstration model");
+    await journey.step("autosave-shortest", "Autosave set to its shortest interval, so that its next tick comes within the journey", async () => {
+      const details = byTestId("toolbar-appearance");
+      if (details && !details.open) { acting(details.querySelector("summary"), "toolbar-appearance").click(); await settle(); }
+      const select = await waitFor("the autosave interval, its settings read", () => { const item = byTestId("autosave-interval"); return item && !item.disabled && item.value !== "" ? item : null; }, T.step);
+      const shortest = [...select.options].map((option) => option.value).filter((value) => Number(value) > 0).sort((a, b) => Number(a) - Number(b))[0];
+      setValue(select, shortest);
+      await waitFor(`the interval ${shortest}`, () => byTestId("autosave-interval")?.value === shortest && !byTestId("autosave-interval").disabled, T.step);
+      // Closed again by its own summary, as a person closes it, so that it covers nothing in the pictures that follow.
+      if (details?.open) { acting(details.querySelector("summary"), "toolbar-appearance").click(); await waitFor("Appearance closed", () => !byTestId("toolbar-appearance")?.open, T.ui); }
+      return `${shortest} minute(s); the toolbar: ${toolbarSays()}`;
+    });
+    await journey.step("saved", "File > Save as New Local Project: the demonstration model saved as a local project", async () => {
+      await closeOverlays();
+      const before = projectMessage();
+      await menu("file.new-local");
+      await waitFor("the save's outcome", () => { const now = projectMessage(); return now && now !== before ? now : null; }, T.save);
+      await showSection("project");
+      await waitFor("the saved project listed", () => byTestId("project-saved-list")?.querySelector("button"), T.ui).catch(() => null);
+      rowBefore = projectRow();
+      return `the Project page says: ${shownText("local-project-message") ?? "(not shown)"}; its list: ${rowBefore ?? "(not shown)"}; the toolbar: ${toolbarSays()}`;
+    });
+    await journey.step("edited", "A component's SIF user value changed in the Inspector and applied: an unsaved change", async () => {
+      const { row } = await inspectorChange("1.5");
+      await waitFor("the change applied", () => /Edited/.test(text("project-edited") ?? ""), T.step);
+      return `the component: ${row}; the toolbar: ${toolbarSays()}`;
+    });
+    await journey.step("fault-save", "The instrument armed (the next reply of save_local_project is lost after it arrives), then File > Save Local Project: the save that meets the fault, and the band", async () => {
+      await closeOverlays();
+      await log("instrument: the next reply of save_local_project is lost on purpose");
+      lost = loseNextReply("save_local_project");
+      await menu("file.save-local");
+      await waitFor("the save's outcome beside the project's name", () => { const words = text("toolbar-project-status"); return words && !/…$/.test(words) && lost.sent ? words : null; }, T.save);
+      await sleep(500);
+      return `the instrument (read from the page, not in the picture): sent ${lost.sent}, its reply ${JSON.stringify(lost.reply)}; the toolbar: ${toolbarSays()}; ${bandSays()}`;
+    });
+    await journey.step("notice-details", "The band's notice with its Details open", async () => {
+      const details = byTestId("project-notice-band-details");
+      if (!details) return "the band shows no notice";
+      if (!details.open) { acting(details.querySelector("summary"), "project-notice-band-details").click(); await settle(); }
+      return `${bandSays()}; the notice's Details: ${seenText(details) ?? "(not shown)"}`;
+    });
+    await journey.step("store", "File > Open Local Project…: the Project page's list, what the store holds after the save that met the fault", async () => {
+      await closeOverlays();
+      await menu("file.list-local");
+      await waitFor("the saved projects on the Project page", () => { const item = byTestId("project-saved-list"); return visible(item) && item.querySelector("button") ? item : null; }, T.step).catch(() => null);
+      return `before the fault the list read: ${rowBefore ?? "(not read)"}; now: ${projectRow() ?? "(not shown)"}; the Project page says: ${shownText("local-project-message") ?? "(not shown)"}`;
+    });
+    await journey.step("notice-closed", "The band's notice closed", async () => {
+      const close = byTestId("project-notice-band-close");
+      if (!visible(close)) return `no notice to close; ${bandSays()}`;
+      acting(close, "project-notice-band-close").click();
+      await settle();
+      return bandSays();
+    });
+    await journey.step("autosave-tick", "The autosave line at its next tick after the fault (a background refusal: the closed notice is not said again)", async () => {
+      const said = await waitFor("the autosave line after the fault", () => { const line = text("autosave-status"); return line && /^Autosave not/.test(line) ? line : null; }, Math.min(T.step, 150000)).catch(() => null);
+      return `${said ? `the line: ${shownText("autosave-status") ?? said}; its title: ${autosaveTitle() ?? "(none)"}` : `no autosave line after the fault within 150 s; the toolbar: ${toolbarSays()}`}; ${bandSays()}`;
+    });
+    await journey.step("edit-after", "The same Inspector change tried afterwards (value 2.0), its own Apply pressed: what the Inspector, the toolbar and the band show", async () => {
+      const { before } = await inspectorChange("2.0");
+      await sleep(1500);
+      const reviewShown = visible(byTestId("operation-apply-summary"));
+      return `the Inspector says: ${shownText("editor-intent-panel")?.slice(0, 240) ?? "(not shown)"}; the Review changes tab ${reviewShown ? "is in view" : "is not in view"}${(byTestId("operation-apply-summary")?.textContent ?? "") !== before ? "" : " and its summary did not change"}; the toolbar: ${toolbarSays()}; ${bandSays()}`;
+    });
+    await journey.step("edit-after-review", "The Apply Operations panel, on the Review changes tab: the line the refused Apply left", async () => {
+      await closeOverlays();
+      await showSection("operations");
+      const tab = [...document.querySelectorAll('[role="tab"]')].find((item) => visible(item) && /^Review/.test(item.textContent.trim()));
+      if (tab && tab.getAttribute("aria-selected") !== "true") { acting(tab, "Review changes tab").click(); await settle(); }
+      return `the panel says: ${shownText("operation-apply-message") ?? shownText("operation-apply-panel")?.slice(0, 300) ?? "(not shown)"}; ${bandSays()}`;
+    });
+    // A table cell's own Apply, by this head's route: the Model stage in Table view, Grid, Materials, the first
+    // material's Elastic cell edited in place and its table's Apply pressed.
+    await journey.step("cell-after", "A material's Elastic value edited in its table cell (Model, Table view, Grid, Materials), the table's own Apply pressed: what the cell, the toolbar and the band show", async () => {
+      await closeOverlays();
+      await press("rail-stage-model");
+      const table = byTestId("view-switch-table");
+      if (table && table.getAttribute("aria-pressed") !== "true") await press("view-switch-table");
+      // The Tables strip may still be on "Review changes" (the step before chose it): its "Model" tab, by its label.
+      const strip = await control("stage-tab-strip", { timeoutMs: T.ui });
+      const modelTab = [...strip.querySelectorAll("button")].find((button) => button.textContent.trim() === "Model");
+      if (!modelTab) throw new Error("the Tables strip shows no \"Model\" tab");
+      if (modelTab.getAttribute("aria-pressed") !== "true") { acting(modelTab, "Tables: Model").click(); await waitFor("the Model tab chosen", () => modelTab.getAttribute("aria-pressed") === "true", T.ui); }
+      await press("layout-mode-grid");
+      await press("entity-grid-type-materials");
+      const materials = await control("material-engineering-table", { timeoutMs: T.ui });
+      // A cell as the window shows it: its read-only mark, its title (a read-only cell's reason) and its button's state.
+      const said = (cell) => { const box = cell.closest('[role="gridcell"]'); return `aria-readonly ${box?.getAttribute("aria-readonly") ?? "(none)"}, title "${box?.getAttribute("title") ?? ""}", ${cell.disabled ? "disabled" : "enabled"}`; };
+      const elastic = await waitFor("a material's Elastic cell", () => materials.querySelector('[data-testid^="table-cell-"][data-testid$="-elastic"]'), T.ui);
+      const notes = [`the Elastic cell reads ${(elastic.textContent ?? "").trim()} (${said(elastic)})`];
+      // The cell edited in place: the Elastic cell when it can be edited, else the first cell of the table that can (a
+      // read-only cell is recorded, and the journey goes on to the steps after this one).
+      const editable = (cell) => cell && cell.closest('[role="gridcell"]')?.getAttribute("aria-readonly") !== "true" && !cell.disabled;
+      const cell = editable(elastic) ? elastic : [...materials.querySelectorAll('[role="gridcell"] button[data-table-cell]')].find(editable) ?? null;
+      if (!cell) return `${notes.join("; ")}; no cell of the table can be edited in place; the toolbar: ${toolbarSays()}; ${bandSays()}`;
+      if (cell !== elastic) notes.push(`the cell edited instead: ${cell.getAttribute("data-testid")} (${said(cell)})`);
+      const was = (cell.textContent ?? "").trim();
+      const number = Number.parseFloat(was.replace(/[^0-9.eE+-]/g, ""));
+      acting(cell, cell.getAttribute("data-testid")).dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+      const input = await waitFor("the cell's editor", () => materials.querySelector("input"), 15000).catch(() => null);
+      if (!input) return `${notes.join("; ")}; double-clicked, no editor opened within 15 s (${said(cell)}); the toolbar: ${toolbarSays()}; ${bandSays()}`;
+      setValue(input, cell === elastic && Number.isFinite(number) && number > 0 ? String(number * 1.01) : `${was} (edited)`);
+      await settle();
+      const apply = [...materials.querySelectorAll("button")].find((button) => button.textContent.trim() === "Apply");
+      if (!apply) return `${notes.join("; ")}; the editor opened, but the table shows no Apply`;
+      acting(apply, "material table Apply").click();
+      await sleep(1500);
+      return `${notes.join("; ")}; the cell was ${was}; the table says: ${(seenText(materials) ?? "(not shown)").slice(0, 300)}; the Review changes tab ${visible(byTestId("operation-apply-summary")) ? "is in view" : "is not in view"}; the toolbar: ${toolbarSays()}; ${bandSays()}`;
+    });
+    // PR 689 round one, B3's exception: a second File > Save Local Project after the save that met the fault. The first may
+    // have stored the project, so this one says "Save not confirmed" again, never "Not saved".
+    await journey.step("second-save", "File > Save Local Project again after the fault: what the toolbar and the band say", async () => {
+      await closeOverlays();
+      const before = text("toolbar-project-status");
+      await menu("file.save-local");
+      await sleep(500);
+      await waitFor("the second save's outcome beside the project's name", () => { const words = text("toolbar-project-status"); return words && !/…$/.test(words) ? words : null; }, T.save).catch(() => null);
+      await sleep(500);
+      return `before it the toolbar's status read: ${before ?? "(none)"}; the toolbar: ${toolbarSays()}; ${bandSays()}`;
+    });
+    // Round one, B2: the Project page's line. This window is bound to the project it saved before the fault, so its line
+    // is the bound project's (the edit and the store's time stated apart); an unbound window whose save met the fault reads
+    // "Save not confirmed: this model may or may not have been saved as a project."
+    await journey.step("project-line", "File > Open Local Project…: the Project page's line about this project after the fault", async () => {
+      await closeOverlays();
+      await menu("file.list-local");
+      const line = await waitFor("the Project page's line", () => { const item = byTestId("project-page-saved-line"); return visible(item) ? item : null; }, T.step).catch(() => null);
+      return `the line: ${seenText(line) ?? "(not shown)"}; the list: ${projectRow() ?? "(not shown)"}`;
+    });
+    // File > Open Model Document… in this state. The chooser returns the placed document; the unsaved-changes question is
+    // recorded (round one, B1: in this state it offers no save, its title is "This window can no longer save" and its
+    // third button keeps "… without saving"), then answered with its third button.
+    await journey.step("open-document-asked", "File > Open Model Document… with the window unable to write: what the window asks (no save on offer)", async () => {
+      await closeOverlays();
+      await call("native_smoke_choose", { path: plan.open.file });
+      await menu("file.open-model");
+      const asked = await waitFor("the question or the open", () => { const prompt = byTestId("unsaved-changes-prompt"); return visible(prompt) ? prompt : (text("local-project-message") ?? "").startsWith("Opened model document") ? "opened" : null; }, T.step);
+      if (asked === "opened") return `no question: the document opened at once; the toolbar: ${toolbarSays()}; ${bandSays()}`;
+      const buttons = [...asked.querySelectorAll("button")].map((button) => seenText(button)).filter(Boolean);
+      return `the window asks: ${seenText(asked) ?? "(no text shown)"}; its buttons: ${buttons.join(" | ") || "(none)"}; a save offered: ${byTestId("unsaved-changes-save") ? "yes" : "no"}`;
+    });
+    await journey.step("open-document", "Discard chosen: the model document in place of the unsaved model, and what the band and the toolbar then say", async () => {
+      const prompt = byTestId("unsaved-changes-prompt");
+      if (visible(prompt)) await press("unsaved-changes-discard", { root: prompt });
+      const shown = await waitFor("the open's outcome", () => { const now = text("local-project-message") ?? ""; return /^(Opened model document|Model document)/.test(now) || now.includes("refused") ? now : null; }, T.step).catch(() => null);
+      return `the Project page's line: ${shown ?? "(no outcome seen)"}; the toolbar: ${toolbarSays()}; ${bandSays()}`;
+    });
+    // Round one, B3: a New Blank begun after the window knew it could no longer write wrote nothing, and says so in the
+    // certain form ("Not created: this window can no longer save or export the model, so this attempt wrote nothing.").
+    await journey.step("new-blank-dialog", "File > New Blank Project after the fault: the dialog", async () => {
+      await closeOverlays();
+      await menu("file.new-blank");
+      const asked = await waitFor("the dialog or the question", () => (visible(byTestId("project-units-dialog")) ? "dialog" : visible(byTestId("unsaved-changes-prompt")) ? "prompt" : null), T.ui);
+      if (asked === "prompt") { await press("unsaved-changes-discard", { root: byTestId("unsaved-changes-prompt") }); await waitFor("the New blank project dialog", () => visible(byTestId("project-units-dialog")), T.ui); }
+      return `the toolbar: ${toolbarSays()}`;
+    });
+    await journey.step("new-blank-after", "Create pressed: what the toolbar and the band say of the blank begun after the fault", async () => {
+      const before = text("toolbar-project-status");
+      await press("project-units-create");
+      await waitFor("the create's outcome", () => { const words = text("toolbar-project-status"); return !byTestId("project-units-dialog") && words && words !== before && !/…$/.test(words) ? words : null; }, T.save).catch(() => null);
+      await sleep(500);
+      return `the toolbar: ${toolbarSays()}; ${bandSays()}`;
+    });
+  }
+
+  const JOURNEYS = { "solve-and-results": solveAndResults, report, exports: exportsPage, "reference-system": referenceSystem, "mixed-standing": (journey, plan) => standingJourney(journey, plan, "the friction-sliding model"), "mixed-standing-one-way": (journey, plan) => standingJourney(journey, plan, "the one-way-pressed model"), "prepared-project": preparedProject, "refused-stored-run": refusedStoredRun, "save-and-reopen": saveAndReopen, "save-and-reopen-reference": saveAndReopen, "guard-real-store": guardRealStore, "health-one-rule-mixed": healthOneRuleMixed, "health-one-rule-stored": healthOneRuleStored, "window-cannot-write": windowCannotWrite };
 
   (async () => {
     const result = { nonce: null, ok: false, journey: null, user_agent: navigator.userAgent };

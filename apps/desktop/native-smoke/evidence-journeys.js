@@ -37,6 +37,20 @@
   const byTestId = (id, root = document) => root.querySelector(`[data-testid="${CSS.escape(id)}"]`);
   const text = (id, root) => byTestId(id, root)?.textContent?.trim() ?? null;
   const message = () => text("local-project-message") ?? "";
+  // DEL-07-07: a window that can no longer write ends a wait at once and says so. After the page's IPC fell back, every
+  // raw-body command is refused INGRESS-RAW-BODY-REQUIRED (a solve's start PREVIEW-SOLVE-RAW-BODY-REQUIRED); the band
+  // says it with that code in a code field, the statement's or a notice's, whatever command met it first (an autosave
+  // included). PR 689 round one's S4: only the code fields are read, every notice's included (a coded notice of an earlier
+  // write may come first), never the message's text, which can hold a name the person chose. Null while the window can
+  // write.
+  const RAW_BODY_CODES = ["INGRESS-RAW-BODY-REQUIRED", "PREVIEW-SOLVE-RAW-BODY-REQUIRED"];
+  const codeFields = () => ["project-outcome-band-code", "project-notice-band-code"]
+    .flatMap((id) => [...document.querySelectorAll(`[data-testid="${CSS.escape(id)}"]`)].map((element) => element.textContent?.trim() ?? ""));
+  const windowCannotWrite = (now = message()) => {
+    const code = codeFields().find((field) => RAW_BODY_CODES.includes(field));
+    return code ? `the window can no longer write (${code}): ${text("project-notice-band-message") ?? now}` : null;
+  };
+  const failIfCannotWrite = (now) => { const cannot = windowCannotWrite(now); if (cannot) throw Object.assign(new Error(cannot), { hard: true }); };
   const menu = (commandId) => call("native_smoke_menu", { commandId });
   const treeRow = (projectId) => byTestId(`tree-row-project-${encodeURIComponent(projectId)}`);
   const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -105,6 +119,9 @@
       click("model-document-save-confirm");
       const shown = await waitFor(`${label}: saved`, () => {
         const now = message();
+        // PR 689's final repair, item 5: the model document's refusal is the native sentence, so the fault is read from
+        // the code fields, as the other waits read it, and ends the wait at once.
+        failIfCannotWrite(now);
         return now !== before && (now.startsWith("Saved model document ") || now.startsWith("Save model document")) ? now : null;
       }, T.save);
       await log(`${label}: ${shown}`);
@@ -435,6 +452,15 @@
     return { node: nodeId, value, summary, edited, started_at: startedAt, at: Date.now() };
   }
 
+  /** The wait for File > New Local Project's outcome: the create's message; a failed create or a window that can no
+   * longer write ends it at once. */
+  const savedAsProject = (before) => () => {
+    const now = message();
+    failIfCannotWrite(now);
+    if (now !== before && now.startsWith("Create failed")) throw new Error(now);
+    return now !== before && now.includes("Created local SQLite project snapshot") ? now : null;
+  };
+
   async function phaseAutosaveEnd(plan, report) {
     await act("the autosave interval: read, turned off, turned on at the shortest choice");
     await openAppearance();
@@ -447,11 +473,7 @@
     const before = message();
     await act("File > New Local Project (the demo saved as a local project)");
     await menu("file.new-local");
-    report.saved_project = await waitFor("demo saved as a local project", () => {
-      const now = message();
-      if (now !== before && now.startsWith("Create failed")) throw new Error(now);
-      return now !== before && now.includes("Created local SQLite project snapshot") ? now : null;
-    });
+    report.saved_project = await waitFor("demo saved as a local project", savedAsProject(before));
     report.before_edit_at = Date.now();
     await call("native_smoke_checkpoint", { name: "before-edit", report, storeSnapshot: true });
     await act("first edit (node N-100)");
@@ -629,6 +651,13 @@
     };
     met.recompute_sentences_exports = recomputeSentences();
     return met;
+  }
+
+  // The test's handle on the waits (`evidence-journeys.test.mjs`): with it set, nothing is run.
+  const testHooks = globalThis.__SWBPIPE_EVIDENCE_JOURNEYS_TEST__;
+  if (testHooks) {
+    Object.assign(testHooks, { savedAsProject, saveModelDocument, windowCannotWrite });
+    return;
   }
 
   (async () => {

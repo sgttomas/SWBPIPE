@@ -29,7 +29,7 @@
 // Nothing here transmits anything or records telemetry (F-PIP-1). A save never
 // changes the session's model, hash or solve standing.
 import { canonicalJsonString, canonicalSha256Hex } from "../../services/hashService";
-import { invokeWithIngress, nativeFailureText } from "../../services/nativeIngress";
+import { invokeWithIngress, nativeFailureText, refusalIsCertain } from "../../services/nativeIngress";
 import { isTauriRuntime } from "../../services/nativeMenu";
 import { trimLikeRust } from "../../services/rustTrim";
 import { MODEL_SCHEMA_VERSION } from "../../services/modelSchemaVersion";
@@ -44,7 +44,7 @@ import {
 import { modelDocumentShapeDiagnostics, modelDocumentSlotValidation, type ModelFileDiagnostic } from "./modelDocumentShape";
 import { listedItems } from "./diagnosticList";
 import { cancelled, done, notDone, unconfirmed, type ProjectOutcome } from "../workspace/projectOutcome";
-import { couldNot, failed, fromDiagnostics, isRawBodyRefusal, notSafelyOnDisk, plain, writerUnconfirmed } from "../workspace/outcomeWords";
+import { certainNotWritten, couldNot, failed, fromDiagnostics, isRawBodyRefusal, notSafelyOnDisk, plain, writerUnconfirmed } from "../workspace/outcomeWords";
 import { plainFailureText } from "../../services/nativeReopen";
 
 export const MODEL_DOCUMENT_SAVE_ROUTE_ID = "DOTH-MODEL-DOC-007";
@@ -514,7 +514,7 @@ export async function saveModelDocumentFile(args: ModelDocumentSaveArgs): Promis
   if (!isTauriRuntime()) {
     return { outcome: "refused", diagnostics: [{ code: MODEL_DOC_SAVE_DESKTOP_ONLY, path: "", message: "Saving a model document file needs the desktop app." }] };
   }
-  const outcome = readOutcome(await invokeWithIngress<unknown>("save_model_document_file", args));
+  const outcome = readOutcome(await invokeWithIngress<unknown>("save_model_document_file", args, { act: true }));
   if (outcome.outcome === "saved" && outcome.model_hash !== args.claimedModelHash) {
     return { outcome: "refused", diagnostics: [{ code: MODEL_DOC_SAVE_RECEIPT_INVALID, path: "", message: `The saved file's hash ${outcome.model_hash} is not the session's model hash ${args.claimedModelHash}; do not rely on ${outcome.file_name}.` }] };
   }
@@ -566,6 +566,8 @@ export function modelDocumentSaveFailed(error: unknown): ProjectOutcome {
     // Word for word (R1): nothing is cleaned out of a service's sentence.
     // The error's own message (no thrown object's class name), nothing cleaned out of it.
     const sentence = plainFailureText(error) ?? native;
+    // Round one, B3: begun after the window could no longer write, no file was written.
+    if (refusalIsCertain(error)) return notDone(sentence, certainNotWritten(sentence));
     return unconfirmed(sentence, writerUnconfirmed("model-document", sentence));
   }
   const message = modelDocumentSaveFailureMessage(error);

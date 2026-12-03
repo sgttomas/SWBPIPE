@@ -18,13 +18,13 @@
 //
 // Nothing here transmits anything or records telemetry (F-PIP-1). A save never
 // changes the session's model, hash or solve standing.
-import { invokeWithIngress, nativeFailureText } from "../../services/nativeIngress";
+import { invokeWithIngress, nativeFailureText, refusalIsCertain } from "../../services/nativeIngress";
 import { isTauriRuntime } from "../../services/nativeMenu";
 import type { ModelStateSummary } from "../../services/modelStateService";
 import type { ModelDocumentSaveArgs, ModelFileDiagnostic } from "../model-file/modelDocumentSave";
 import { listedItems } from "../model-file/diagnosticList";
 import { cancelled, done, notDone, unconfirmed, type ProjectOutcome } from "../workspace/projectOutcome";
-import { alsoBehind, basisNotSaved, basisUnconfirmed, packageRefusedBasisKept, packageMayBeThere, DIAGNOSTICS_NOT_SHOWN, couldNot, failed, fromDiagnostics, isRawBodyRefusal, notSafelyOnDisk, plain, writerUnconfirmed } from "../workspace/outcomeWords";
+import { alsoBehind, basisNotSaved, basisUnconfirmed, certainNotWritten, handoffCertainProjectSaved, packageCertainBasisKept, packageRefusedBasisKept, packageMayBeThere, DIAGNOSTICS_NOT_SHOWN, couldNot, failed, fromDiagnostics, isRawBodyRefusal, notSafelyOnDisk, plain, writerUnconfirmed } from "../workspace/outcomeWords";
 import { plainFailureText } from "../../services/nativeReopen";
 
 export const HANDOFF_PACKAGE_ROUTE_ID = "DOTH-HANDOFF-PACKAGE-008";
@@ -120,7 +120,7 @@ export async function saveHandoffPackage(args: HandoffSaveArgs): Promise<Handoff
   if (!isTauriRuntime()) {
     return { outcome: "refused", diagnostics: [{ code: HANDOFF_SAVE_DESKTOP_ONLY, path: "", message: "Saving a handoff package needs the desktop app." }] };
   }
-  const outcome = readHandoffOutcome(await invokeWithIngress<unknown>("save_handoff_package", args));
+  const outcome = readHandoffOutcome(await invokeWithIngress<unknown>("save_handoff_package", args, { act: true }));
   if (outcome.outcome === "saved" && (outcome.model_hash !== args.claimedModelHash || outcome.basis_state_id !== args.basisStateId)) {
     return { outcome: "refused", diagnostics: [{ code: HANDOFF_SAVE_RECEIPT_INVALID, path: "", message: `The saved package ${outcome.package_name} does not name the session's model hash and basis state; do not rely on it.` }] };
   }
@@ -198,11 +198,15 @@ export function handoffRefusalClass(diagnostics: ReadonlyArray<ModelFileDiagnost
   return classes.includes("basis-gone") ? "basis-gone" : "not-there";
 }
 
-/** The handoff's first write, its basis state, refused or failed: told as itself, never as the package (round two's
- * finding 3; Agent 0, decisions 20, Q2). The package write was not sent. */
-export function handoffBasisFailed(error: unknown): ProjectOutcome {
+/** The handoff's basis state refused or failed: told as itself, never as the package (round two's finding 3; Agent 0,
+ * decisions 20, Q2). The package write was not sent. `projectSavedFirst`: this command saved the project first, that
+ * save having returned confirmed (PR 689 round two's B1). */
+export function handoffBasisFailed(error: unknown, projectSavedFirst = false): ProjectOutcome {
   const native = nativeFailureText(error);
   const own = plainFailureText(error) ?? native;
+  // Round one, B3: the basis call begun after the window could no longer write wrote nothing; round two, B1: a project
+  // this command saved first is said.
+  if (isRawBodyRefusal(native) && refusalIsCertain(error)) return notDone(own, projectSavedFirst ? handoffCertainProjectSaved(null, own) : certainNotWritten(own));
   if (isRawBodyRefusal(native)) return unconfirmed(own, basisUnconfirmed(own));
   const message = handoffSaveFailureMessage(error);
   return notDone(message, basisNotSaved(native, message));
@@ -221,8 +225,10 @@ export function handoffSaveFailureMessage(error: unknown): string {
 }
 
 /** A failed handoff save (rule 4, or rule 2 where the failure carries a code; Agent 0's "the handoff package"). `what`:
- * the read before the dialog ("the project's saved states could not be read."). */
-export function handoffSaveFailed(error: unknown, note = "", what: "write" | "read-states" = "write"): ProjectOutcome {
+ * the read before the dialog ("the project's saved states could not be read."). `basisKept`: the name of the basis state
+ * this command saved, its call having returned. `projectSavedFirst`: this command saved the project first, that save
+ * having returned confirmed (round two's B1). */
+export function handoffSaveFailed(error: unknown, note = "", what: "write" | "read-states" = "write", basisKept: string | null = null, projectSavedFirst = false): ProjectOutcome {
   // The commit 10 repair (second reader's finding 4; Agent 0's words): the package write refused INGRESS-RAW-BODY-REQUIRED
   // may have been published by its first send; it is not confirmed, never "Not saved". A read of the saved states wrote
   // nothing and stays "could not be read".
@@ -232,6 +238,15 @@ export function handoffSaveFailed(error: unknown, note = "", what: "write" | "re
     // finding 12 and Gemini's should-fix 1): a later notice cannot make it unreachable.
     const own = plainFailureText(error) ?? native;
     const sentence = `${own}${note}`;
+    // Round one, B3 (Agent 0's words): the package begun after the window could no longer write was not written; a basis
+    // state this command saved before stays saved, by its name.
+    // Round two's B1: the whole command, a project saved first included; B3: the basis note stays behind Details, as the
+    // unconfirmed form keeps it.
+    if (refusalIsCertain(error)) {
+      const form = projectSavedFirst ? handoffCertainProjectSaved(basisKept, own)
+        : basisKept !== null ? packageCertainBasisKept(basisKept, own) : certainNotWritten(own);
+      return notDone(sentence, note.trim() ? alsoBehind(form, note.trim()) : form);
+    }
     const written = writerUnconfirmed("handoff", own);
     return unconfirmed(sentence, note.trim() ? alsoBehind(written, note.trim()) : written);
   }

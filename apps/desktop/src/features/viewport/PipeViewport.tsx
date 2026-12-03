@@ -2485,8 +2485,10 @@ export function PipeViewport({
     const generation = placementGenerationRef.current.invalidate();
     setPlacementMessage(`Converting model coordinates from ${defaultLengthUnit} to ${coordinateUnit}…`);
     try {
+      // The point the person placed (DEL-07-07: the person's own act).
       const results = await convertDisplayQuantities(
-        routingConversionRequests(point, defaultLengthUnit, coordinateUnit)
+        routingConversionRequests(point, defaultLengthUnit, coordinateUnit),
+        { act: true }
       );
       if (!placementGenerationRef.current.isCurrent(generation)) return;
       const converted = convertedRoutingPoint(results, coordinateUnit);

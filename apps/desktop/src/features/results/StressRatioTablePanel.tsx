@@ -137,10 +137,10 @@ function headerWithUnit(label: string, unit: string | null): string {
 }
 
 /** The group and view a CSV writes: as shown, with a native table's internal row keys replaced by
- * their published ids (bounded native lookups). */
+ * their published ids (bounded native lookups, for the person's Export CSV: the person's act, DEL-07-07). */
 async function publishedGroupAndView<G, V>(result: SessionResult | null, group: G, view: V): Promise<{ group: G; view: V }> {
   if (!result || !isNativeResult(result)) return { group, view };
-  const ids = await nativeIdsOf(result, nativeOrdinalsIn([group, view]));
+  const ids = await nativeIdsOf(result, nativeOrdinalsIn([group, view]), { act: true });
   return { group: withPublishedIds(group, ids), view: withPublishedIds(view, ids) };
 }
 
