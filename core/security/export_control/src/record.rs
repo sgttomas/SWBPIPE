@@ -12,7 +12,11 @@ use crate::vocab::{finding_class, finding_message, Action, Severity, FINDING_REM
 /// path is written as the TypeScript writes it, the route projector's key prefix included.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize)]
 pub struct DecisionRecord {
+    /// The display path, for diagnostics: two distinct nodes can share it (a member named
+    /// `rows[0]` and the first entry of `rows`). [`Self::location`] tells them apart.
     pub path: String,
+    /// The node's location: its member names and list indices from the root, unambiguous.
+    pub location: Vec<crate::member_path::Segment>,
     pub field_class: String,
     pub privacy_classification: String,
     pub redistribution_status: String,
@@ -49,6 +53,26 @@ impl DecisionRecord {
             message: finding_message(self.action, self.reason_code),
             remediation: FINDING_REMEDIATION,
         })
+    }
+
+    /// The decision as one line of the decisions digest (`ControlledExport::decisions_sha256`):
+    /// the JSON array, without whitespace, of its location ([`crate::member_path::location_json`])
+    /// followed by `field_class`, `privacy_classification`, `redistribution_status`,
+    /// `review_status`, `export_context`, `action`, `reason_code` (strings) and
+    /// `source_metadata_present` (a boolean). The display path is not in it.
+    pub fn location_line(&self) -> String {
+        let rest = serde_json::to_string(&(
+            &self.field_class,
+            &self.privacy_classification,
+            &self.redistribution_status,
+            &self.review_status,
+            self.export_context.as_str(),
+            self.action.as_str(),
+            self.reason_code.as_str(),
+            self.source_metadata_present,
+        ))
+        .expect("strings and a boolean serialise");
+        format!("[{},{}", crate::member_path::location_json(&self.location), &rest[1..])
     }
 
     /// The decision as one line of the parity digest: the JSON array `[path, field_class,
@@ -217,6 +241,7 @@ pub enum Records<'a> {
 
 pub(crate) struct RecIn<'a> {
     pub path: &'a str,
+    pub location: &'a [crate::member_path::Segment],
     pub field_class: &'a str,
     pub privacy: &'a str,
     pub redistribution: &'a str,
@@ -231,6 +256,7 @@ impl RecIn<'_> {
     pub(crate) fn owned(&self) -> DecisionRecord {
         DecisionRecord {
             path: self.path.to_owned(),
+            location: self.location.to_vec(),
             field_class: self.field_class.to_owned(),
             privacy_classification: self.privacy.to_owned(),
             redistribution_status: self.redistribution.to_owned(),

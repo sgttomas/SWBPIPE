@@ -635,7 +635,7 @@ fn a_non_exact_input_renders_as_before() {
     assert_eq!(measured.allocations, 0, "{measured:?}");
 }
 
-const ROWS: [Row; 5] = [
+const ROWS: [Row; 6] = [
     ("render_calculation_report_args", "lib.rs", &[("lib.rs", "render_calculation_report", Arg::None)]),
     (
         "render_calculation_report_args_in",
@@ -661,6 +661,13 @@ const ROWS: [Row; 5] = [
         "render_placed",
         "report_render_exact/by_handle.rs",
         &[("report_render_exact/by_handle.rs", "render_calculation_report_by_handle_in", Arg::None)],
+    ),
+    // Its held completion's one entry (round two of PR 695): the private completion behind it
+    // has no other caller, and this entry has only the render by handle.
+    (
+        "complete_held_render",
+        "rendered_report_routes.rs",
+        &[("report_render_exact/by_handle.rs", "render_placed", Arg::None)],
     ),
 ];
 
@@ -747,6 +754,14 @@ pub(crate) fn render_calculation_report_by_handle_in(input: Value) -> R {
     render_placed(input)
 }
 fn render_placed(input: Value) -> R {
+    crate::rendered_report_routes::complete_held_render(input)
+}
+"),
+        ),
+        (
+            "rendered_report_routes.rs".to_string(),
+            file("
+pub(crate) fn complete_held_render(input: Value) -> R {
     Ok(input)
 }
 "),
@@ -802,6 +817,11 @@ fn the_render_scanner_finds_each_break_of_the_graph() {
             "the by-handle root without its import",
             edit("report_render_exact/by_handle.rs", "use crate::report_render_exact;\n", ""),
             "report_render_exact/by_handle.rs: does not import crate::report_render_exact",
+        ),
+        (
+            "a second caller of the held completion",
+            edit("rendered_report_routes.rs", "pub(crate) fn complete_held_render(input: Value) -> R {", "pub(crate) fn sweep(input: Value) -> R {\n    complete_held_render(input)\n}\npub(crate) fn complete_held_render(input: Value) -> R {"),
+            "sweep calls complete_held_render outside the forwarding graph",
         ),
         (
             "a second caller of the by-handle render",

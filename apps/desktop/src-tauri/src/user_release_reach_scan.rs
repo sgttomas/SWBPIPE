@@ -401,6 +401,10 @@ pub(crate) const ROWS: [Row; 12] = [
         "pdf_emitter/src/lib.rs",
         &[("pdf_emitter/src/lib.rs", "emit_calculation_report_pdf"), ("pdf_emitter/src/lib.rs", "assemble_full_report_package")],
     ),
+    // `emit_calculation_report_pdf` refuses nothing itself: it calls the renderer at once. It has
+    // no caller in the scanned crates (this row admits none), and outside them it rests on the
+    // dependents allow-list (`REPORTING_DEPENDENTS`), which admits only the listed packages as
+    // dependents of the PDF crate (round two of PR 695, Agent 0's ruling 5).
     ("emit_calculation_report_pdf", "pdf_emitter/src/lib.rs", &[]),
     ("assemble_full_report_package", "pdf_emitter/src/lib.rs", &[("report_package/src/lib.rs", "assemble_report_package_container_in")]),
     (

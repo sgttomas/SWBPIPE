@@ -96,6 +96,7 @@ pub fn control_held_document(bytes: &[u8], request: &RouteRequest<'_>) -> Result
         records: std::mem::take(&mut engine.collector.records),
         member_counts: Vec::new(),
         reserved_name_paths: Vec::new(),
+        reserved_name_locations: Vec::new(),
         reserved_name_count: 0,
         unparsed_members: Vec::new(),
         decided_for: crate::DecidedFor::new(request, crate::RecordMode::All),

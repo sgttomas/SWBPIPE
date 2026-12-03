@@ -52,6 +52,9 @@ impl ser::Error for Stop {
     }
 }
 
+/// The path written for the walk's root: the whole value compared.
+const ROOT_PATH: &str = "the input";
+
 fn path_text(path: &[Segment]) -> String {
     let mut text = String::new();
     for segment in path {
@@ -71,7 +74,7 @@ fn path_text(path: &[Segment]) -> String {
         }
     }
     if text.is_empty() {
-        text.push_str("the input");
+        text.push_str(ROOT_PATH);
     }
     text
 }
@@ -473,7 +476,7 @@ pub fn positional_struct_path<T: Serialize + ?Sized>(decoded: &T, original: &Val
     match decoded.serialize(Compare { original: Some(original), path: &mut path }) {
         Ok(()) => None,
         Err(Stop::Positional(path)) => Some(path),
-        Err(Stop::Unserializable) => Some("the input".to_string()),
+        Err(Stop::Unserializable) => Some(ROOT_PATH.to_string()),
     }
 }
 
@@ -525,7 +528,14 @@ pub fn placed_entries_positional_path(member: PlacedMember, entries: &[Value]) -
             let at = format!("{}[{index}]", member.path());
             match T::deserialize(entry) {
                 Err(_) => Some(at),
-                Ok(decoded) => positional_struct_path(&decoded, entry).map(|inner| if inner.is_empty() { at.clone() } else if inner.starts_with('[') { format!("{at}{inner}") } else { format!("{at}.{inner}") }),
+                // The path inside the entry, joined as the whole-input check writes it; the entry
+                // itself in positional form (the walk's root, written `the input`) is the entry's
+                // own path.
+                Ok(decoded) => positional_struct_path(&decoded, entry).map(|inner| match inner.as_str() {
+                    ROOT_PATH => at.clone(),
+                    _ if inner.starts_with('[') || inner.starts_with('.') => format!("{at}{inner}"),
+                    _ => format!("{at}.{inner}"),
+                }),
             }
         })
     }

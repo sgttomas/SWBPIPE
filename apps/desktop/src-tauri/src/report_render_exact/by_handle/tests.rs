@@ -517,7 +517,11 @@ fn custody_with(context: &str, held_intent: Option<bool>) -> (RenderCustody, cra
     let sha = crate::rendered_report_routes::sha256_hex(HTML.as_bytes());
     let pool = crate::rendered_report_routes::test_pool();
     match held_intent {
-        Some(intent) => custody.complete_held_in(&pool, ticket, Some(context), intent, HTML, &sha, false, false).unwrap(),
+        Some(intent) => {
+            let held = HeldRender { export_context: Some(context), explicit_local_private_intent: intent, html: HTML, sha256_hex: &sha, export_blocked: false, content_withheld: false };
+            crate::rendered_report_routes::complete_held_render(&custody, &pool, ticket, &held).unwrap();
+            0
+        }
         None => custody.complete_in(&pool, ticket, Some(context), HTML, &sha, false, false).unwrap(),
     };
     (custody, mark, sha)
@@ -863,4 +867,73 @@ fn an_undecodable_skeleton_is_refused_before_the_binding() {
     let control = web_view_control(&skeleton, LOCAL_PRIVATE, true);
     let refusal = by_handle_refusal(&live, &by_handle_args(w, &live, &skeleton, &control));
     assert!(refusal.starts_with("RENDER-INPUT-INVALID") && refusal.contains("numerical_standing") && !refusal.contains("invented"), "{refusal}");
+}
+
+/// Agent 0's ruling 4 on PR 695: the peak of the render of a placed input on the larger standing
+/// witness (4,453 rows), by the test allocator's per-thread accounting
+/// (`ingress::counting::measure`: the peak of the live requested bytes of the allocations made
+/// inside the render, deterministic, from zero at its start; the placed input, made before, is
+/// not counted). Printed for the description; the reply holds no document.
+#[test]
+fn the_render_of_a_placed_input_peak_on_the_larger_standing_witness() {
+    let w = exact_witnesses().into_iter().find(|w| w.name == "pressure_3_coupled_friction_sensitive").unwrap();
+    let live = held(&w);
+    let skeleton = genuine_skeleton(&w, &live);
+    let control = web_view_control(&skeleton, LOCAL_PRIVATE, true);
+    let args = by_handle_args(&w, &live, &skeleton, &control);
+    let (mut decoded, mut lease) = admit_json(&live.registry, "render_calculation_report_by_handle", ArgsDecoding::Moved, &args).unwrap();
+    let ticket = live.custody.begin_render(RenderRequest { source: live.mark, ordinal: args["request"].as_u64().unwrap() }).unwrap();
+    let placed = place_args(&mut decoded, &live.registry, &mut lease).unwrap();
+    let pool = crate::rendered_report_routes::test_pool();
+    let (reply, measured) = crate::ingress::counting::measure(|| render_placed(placed, &live.custody, &pool, ticket));
+    let reply = reply.unwrap();
+    let html = reply["byte_count"].as_u64().unwrap();
+    println!("render_placed peak on {}: peak_requested {} bytes, peak_priced {} bytes; HTML {html} bytes, print {} bytes", w.name, measured.peak_requested, measured.peak_priced, reply["print_byte_count"]);
+    assert!(reply.get("html").is_none());
+    // The reply's own step, in its round-one form (the whole outcome serialized, its HTML copied,
+    // then removed) and in its round-two form (the HTML taken out first), on this render's outcome.
+    let (mut decoded, mut lease) = admit_json(&live.registry, "render_calculation_report_by_handle", ArgsDecoding::Moved, &by_handle_args(&w, &live, &skeleton, &control)).unwrap();
+    let mut placed = place_args(&mut decoded, &live.registry, &mut lease).unwrap();
+    control_placed(&mut placed.input, &placed.request).unwrap();
+    let mut outcome = open_pipe_stress_report_renderer::render_calculation_report(&open_pipe_stress_report_renderer::decode_renderable_report_input(placed.input).unwrap());
+    let (_, round_one) = crate::ingress::counting::measure(|| {
+        let mut reply = serde_json::to_value(&outcome).unwrap();
+        reply.as_object_mut().unwrap().remove("html");
+        reply
+    });
+    let (_, round_two) = crate::ingress::counting::measure(|| {
+        drop(std::mem::take(&mut outcome.html));
+        serde_json::to_value(&outcome).unwrap()
+    });
+    println!("reply step peak: round one {} bytes, round two {} bytes", round_one.peak_requested, round_two.peak_requested);
+    assert!(round_two.peak_requested + html <= round_one.peak_requested);
+}
+
+/// Round two of PR 695 (both readers): the per-entry check names an entry in positional form,
+/// and a struct in positional form inside an entry, by the path the whole-input check gives.
+#[test]
+fn the_placed_entry_check_names_the_path_the_whole_input_check_names() {
+    use open_pipe_stress_report_renderer::object_form::{placed_entries_positional_path, report_positional_struct_path, PlacedMember};
+    let w = timoshenko_witness();
+    let live = held(&w);
+    let skeleton = genuine_skeleton(&w, &live);
+    let control = web_view_control(&skeleton, LOCAL_PRIVATE, true);
+    let args = by_handle_args(&w, &live, &skeleton, &control);
+    let (mut decoded, mut lease) = admit_json(&live.registry, "render_calculation_report_by_handle", ArgsDecoding::Moved, &args).unwrap();
+    let placed = place_args(&mut decoded, &live.registry, &mut lease).unwrap();
+    // A whole row in positional form: the row's fields in order, as an array.
+    let mut whole = placed.input.clone();
+    let row = whole["result_rows"][0].as_object().unwrap().values().cloned().collect::<Vec<_>>();
+    whole["result_rows"][0] = Value::Array(row);
+    let by_entry = placed_entries_positional_path(PlacedMember::ResultRows, whole["result_rows"].as_array().unwrap());
+    assert_eq!(by_entry.as_deref(), Some("result_rows[0]"));
+    if let Some(by_whole) = report_positional_struct_path(&whole) {
+        assert_eq!(by_entry, Some(by_whole), "the whole-input check, where the row decodes positionally");
+    }
+    // A provenance record in positional form inside a placed reference.
+    let mut nested = placed.input.clone();
+    positional_record(&mut nested, "/calculation_report/result_export_refs/1/provenance", "review_status", "quarantined");
+    let by_entry = placed_entries_positional_path(PlacedMember::ResultExportRefs, nested["calculation_report"]["result_export_refs"].as_array().unwrap());
+    assert_eq!(by_entry.as_deref(), Some("calculation_report.result_export_refs[1].provenance"));
+    assert_eq!(by_entry, report_positional_struct_path(&nested));
 }

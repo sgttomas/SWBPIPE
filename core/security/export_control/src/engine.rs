@@ -24,7 +24,7 @@ use serde_json::{Map, Value};
 use std::collections::BTreeMap;
 
 use crate::classify::*;
-use crate::member_path::{MemberPath, Step as SegStep, Tracker};
+use crate::member_path::{MemberPath, Segment, Step as SegStep, Tracker};
 use crate::record::{Collector, RecIn, Tally};
 use crate::vocab::*;
 
@@ -177,7 +177,7 @@ pub(crate) struct Engine<'r> {
     pub collector: Collector,
     /// Reserved-name paths, sorted as JavaScript sorts strings; at most `reserved_bound` of them
     /// when one is set (the count stays exact).
-    pub reserved: Vec<String>,
+    pub reserved: Vec<(String, Vec<Segment>)>,
     pub reserved_count: u64,
     pub reserved_bound: Option<usize>,
     /// Whether the next object visited is the root of a format route, whose structural
@@ -283,9 +283,17 @@ impl<'r> Engine<'r> {
     pub(crate) fn record(&mut self, field_class: &str, privacy: &str, redistribution: &str, review: &str, action: Action, reason: ReasonCode, metadata_present: bool, member: Option<usize>) {
         self.tally.add(action, reason, 1);
         self.collector.take(
-            &RecIn { path: &self.path, field_class, privacy, redistribution, review, context: self.context, action, reason, metadata_present },
+            &RecIn { path: &self.path, location: self.tracker.location(), field_class, privacy, redistribution, review, context: self.context, action, reason, metadata_present },
             member,
         );
+    }
+
+    /// [`Self::record`] at `location`, which is not the walk's current one (the reserved-name
+    /// refusal, recorded after the walk).
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn record_at(&mut self, location: &[Segment], field_class: &str, privacy: &str, redistribution: &str, review: &str, action: Action, reason: ReasonCode, metadata_present: bool) {
+        self.tally.add(action, reason, 1);
+        self.collector.take(&RecIn { path: &self.path, location, field_class, privacy, redistribution, review, context: self.context, action, reason, metadata_present }, None);
     }
 
     /// The root's walk state.
@@ -293,9 +301,10 @@ impl<'r> Engine<'r> {
         W { basis: false, floor: None, omit: false, member: self.member_here() }
     }
 
-    fn note_reserved(&mut self, path: String) {
+    fn note_reserved(&mut self, path: String, location: Vec<Segment>) {
         self.reserved_count += 1;
-        let at = self.reserved.partition_point(|kept| utf16_cmp(kept, &path).is_le());
+        let at = self.reserved.partition_point(|kept| reserved_order(kept, &(path.clone(), location.clone())).is_le());
+        let path = (path, location);
         match self.reserved_bound {
             Some(bound) if at >= bound => {}
             _ => {
@@ -613,7 +622,9 @@ impl<'r> Engine<'r> {
         let intent = route_intent_key(name);
         if reserved_name(name) {
             let path = format!("{}.{}", self.raw, name);
-            self.note_reserved(path);
+            let mut location = self.tracker.location().to_vec();
+            location.push(Segment::Name(name.to_owned()));
+            self.note_reserved(path, location);
         }
         let marker = |text: &str| matches!(child, Node::Value(Value::String(value)) if value == text);
         let (path, raw) = (self.path.len(), self.raw.len());
@@ -1173,8 +1184,14 @@ fn next_release_label(view: &View<'_>, inherited: &ReleaseLabel) -> ReleaseLabel
 }
 
 
-/// Every reserved-name path, sorted as JavaScript sorts strings.
-pub(crate) fn sorted_reserved(mut paths: Vec<String>) -> Vec<String> {
-    paths.sort_by(|a, b| utf16_cmp(a, b));
+/// The order of reserved names: by their paths as JavaScript sorts strings, then, for one path
+/// that names two nodes, by their locations (`member_path::location_order`).
+pub(crate) fn reserved_order(a: &(String, Vec<Segment>), b: &(String, Vec<Segment>)) -> std::cmp::Ordering {
+    utf16_cmp(&a.0, &b.0).then_with(|| crate::member_path::location_order(&a.1, &b.1))
+}
+
+/// Every reserved name, in [`reserved_order`].
+pub(crate) fn sorted_reserved(mut paths: Vec<(String, Vec<Segment>)>) -> Vec<(String, Vec<Segment>)> {
+    paths.sort_by(reserved_order);
     paths
 }

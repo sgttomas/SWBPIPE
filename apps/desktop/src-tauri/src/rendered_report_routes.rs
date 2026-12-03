@@ -525,10 +525,11 @@ impl RenderCustody {
     /// [`Self::complete_in`] for a render by handle: the record also keeps the
     /// render's wrapper-owned local-private intent, so that its routes are
     /// decided natively on the held document under that render's own context
-    /// and intent ([`Self::admit_held`]).
+    /// and intent ([`Self::admit_held`]). Private to this module: its one caller is
+    /// [`complete_held_render`].
     #[cfg_attr(not(test), allow(dead_code))] // unwired until the render wiring registers the by-handle commands
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn complete_held_in(
+    fn complete_held_in(
         &self,
         pool: &Arc<MemoryPool>,
         ticket: RenderTicket,
@@ -1070,24 +1071,22 @@ fn completed(completion: Result<u64, RouteError>) -> Result<(), String> {
 }
 
 /// The completion of a render by handle, under the ticket its entry took
+/// (round two of PR 695: the held completion is private to this module, and this, its one
+/// entry, takes a [`crate::report_render_exact::by_handle::HeldRender`], which only the render
+/// by handle can make; its one caller is closed in `report_render_exact_tests`' graph)
 /// from `custody` ([`RenderCustody::begin_render`], as the render command's
 /// entry takes it): recorded with the render's wrapper-owned intent
 /// ([`RenderCustody::complete_held_in`]) only while its ticket and source are
 /// current, then, as [`record_render`], the print window and every view
 /// window of the render it replaced are closed. A refusal records nothing.
 #[cfg_attr(not(test), allow(dead_code))] // unwired until the render wiring registers the by-handle commands
-#[allow(clippy::too_many_arguments)]
 pub(crate) fn complete_held_render(
     custody: &RenderCustody,
     pool: &Arc<MemoryPool>,
     ticket: RenderTicket,
-    export_context: Option<&str>,
-    explicit_local_private_intent: bool,
-    html: &str,
-    renderer_sha256_hex: &str,
-    export_blocked: bool,
-    content_withheld: bool,
+    render: &crate::report_render_exact::by_handle::HeldRender<'_>,
 ) -> Result<(), String> {
+    let (export_context, explicit_local_private_intent, html, renderer_sha256_hex, export_blocked, content_withheld) = render.parts();
     completed(custody.complete_held_in(pool, ticket, export_context, explicit_local_private_intent, html, renderer_sha256_hex, export_blocked, content_withheld))
 }
 

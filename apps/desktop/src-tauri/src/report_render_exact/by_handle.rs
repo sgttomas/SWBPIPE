@@ -436,6 +436,27 @@ fn counts_reply(merged: &ControlledExport, members: &[open_pipe_stress_export_co
     })
 }
 
+/// What a render by handle hands its custody to record (round two of PR 695): its export
+/// context, its wrapper-owned intent, its canonical HTML and hash and its gates. Its fields are
+/// private to this module, so only the render by handle ([`render_placed`]) makes one, and the
+/// routes' one held-completion entry (`rendered_report_routes::complete_held_render`) takes
+/// nothing else.
+pub(crate) struct HeldRender<'a> {
+    export_context: Option<&'a str>,
+    explicit_local_private_intent: bool,
+    html: &'a str,
+    sha256_hex: &'a str,
+    export_blocked: bool,
+    content_withheld: bool,
+}
+
+impl<'a> HeldRender<'a> {
+    /// The render's parts, in the held completion's order.
+    pub(crate) fn parts(&self) -> (Option<&'a str>, bool, &'a str, &'a str, bool, bool) {
+        (self.export_context, self.explicit_local_private_intent, self.html, self.sha256_hex, self.export_blocked, self.content_withheld)
+    }
+}
+
 /// The request a by-handle command names (DEL-08-01 REQ-022): the report
 /// source number it was prepared for (`source`, `{incarnation, sequence}`) and
 /// the ordinal its source owner allocated (`request`), as the render command
@@ -498,30 +519,45 @@ fn render_placed(mut placed: Placed, custody: &RenderCustody, pool: &Arc<crate::
     drop(skeleton);
     let holds = holds(&input);
     let renderable = open_pipe_stress_report_renderer::decode_renderable_report_input(input)?;
-    let outcome = open_pipe_stress_report_renderer::render_calculation_report(&renderable);
+    let mut outcome = open_pipe_stress_report_renderer::render_calculation_report(&renderable);
     drop(renderable);
     let intent = request.explicit_local_private_intent;
-    crate::rendered_report_routes::complete_held_render(custody, pool, ticket, context.as_deref(), intent, &outcome.html, &outcome.sha256_hex, outcome.export_blocked, outcome.content_withheld)?;
-    let derived_print_html = if outcome.content_withheld {
-        String::new()
-    } else {
-        open_pipe_stress_report_renderer::derived_print_view(&outcome.html, &outcome.sha256_hex)
+    let held = HeldRender {
+        export_context: context.as_deref(),
+        explicit_local_private_intent: intent,
+        html: &outcome.html,
+        sha256_hex: &outcome.sha256_hex,
+        export_blocked: outcome.export_blocked,
+        content_withheld: outcome.content_withheld,
     };
+    crate::rendered_report_routes::complete_held_render(custody, pool, ticket, &held)?;
     let context = context.as_deref().unwrap_or("");
     let open = !outcome.export_blocked && !outcome.content_withheld;
     use crate::rendered_report_routes::{held_route_decision, HeldRoute};
     let save_open = open && held_route_decision(HeldRoute::Save, context, intent, outcome.html.as_bytes());
-    // The print of a local-private render: its HTML's control and its print view's, as the
-    // held Print entry decides both (`rendered_report_print::print_held_document_in`).
-    let print_open = open
-        && held_route_decision(HeldRoute::Print, context, intent, outcome.html.as_bytes())
-        && held_route_decision(HeldRoute::Print, context, intent, derived_print_html.as_bytes());
+    // The print view, decided as the held Print entry decides it
+    // (`rendered_report_print::print_held_document_in`): its HTML's control and its print view's.
+    let (print_byte_count, print_sha256_hex, print_open) = {
+        let derived_print_html = if outcome.content_withheld {
+            String::new()
+        } else {
+            open_pipe_stress_report_renderer::derived_print_view(&outcome.html, &outcome.sha256_hex)
+        };
+        let print_open = open
+            && held_route_decision(HeldRoute::Print, context, intent, outcome.html.as_bytes())
+            && held_route_decision(HeldRoute::Print, context, intent, derived_print_html.as_bytes());
+        (derived_print_html.len(), crate::rendered_report_routes::sha256_hex(derived_print_html.as_bytes()), print_open)
+    };
+    // The reply holds no document: the HTML is taken out of the outcome before it is
+    // serialized (Agent 0's ruling 4), so no copy of it is made for the reply.
+    let byte_count = outcome.html.len();
+    drop(std::mem::take(&mut outcome.html));
     let mut reply = serde_json::to_value(&outcome).map_err(|error| error.to_string())?;
     if let Some(object) = reply.as_object_mut() {
         object.remove("html");
-        object.insert("byte_count".into(), json!(outcome.html.len()));
-        object.insert("print_byte_count".into(), json!(derived_print_html.len()));
-        object.insert("print_sha256_hex".into(), json!(crate::rendered_report_routes::sha256_hex(derived_print_html.as_bytes())));
+        object.insert("byte_count".into(), json!(byte_count));
+        object.insert("print_byte_count".into(), json!(print_byte_count));
+        object.insert("print_sha256_hex".into(), json!(print_sha256_hex));
         object.insert("holds".into(), holds);
         object.insert("routes".into(), json!({"save": save_open, "print": print_open, "view": open}));
         object.insert("member_control".into(), counts_reply(&merged, &members));

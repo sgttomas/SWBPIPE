@@ -214,7 +214,8 @@ struct Shape {
     concrete: Vec<(String, DecisionRecord)>,
     /// The inclusions and warnings, by action and reason.
     counted: BTreeMap<(Action, usize), u64>,
-    reserved: Vec<String>,
+    /// The reserved names, their paths and locations less the entry's own.
+    reserved: Vec<(String, Vec<Segment>)>,
     /// Whether the entry's controlled copy is omitted or differs from it.
     copy_differs: bool,
 }
@@ -237,6 +238,8 @@ pub struct MemberControl {
     /// warnings.
     pub member_counts: Vec<MemberCount>,
     pub reserved_name_paths: Vec<String>,
+    /// The locations of the reserved names, in the order of `reserved_name_paths`.
+    pub reserved_name_locations: Vec<Vec<Segment>>,
     /// Whether the member's controlled copy differs from its entries as decoded JSON values.
     pub controlled_copy_differs: bool,
     /// The number of distinct entry shapes, each decided once by the walker.
@@ -386,6 +389,7 @@ pub fn control_fixed_member(
         records: Vec::new(),
         member_counts: Vec::new(),
         reserved_name_paths: Vec::new(),
+        reserved_name_locations: Vec::new(),
         controlled_copy_differs: false,
         shapes: 0,
         decisions_per_shape: Vec::new(),
@@ -419,7 +423,7 @@ pub fn control_fixed_member(
                     tally: std::mem::take(&mut engine.tally),
                     concrete: Vec::new(),
                     counted: BTreeMap::new(),
-                    reserved: engine.reserved.iter().map(|reserved| reserved[entry_raw.len()..].to_owned()).collect(),
+                    reserved: engine.reserved.iter().map(|(path, location)| (path[entry_raw.len()..].to_owned(), location.clone())).collect(),
                     copy_differs: !step.unchanged(),
                 };
                 for record in std::mem::take(&mut engine.collector.records) {
@@ -442,24 +446,35 @@ pub fn control_fixed_member(
         for (key, count) in &shape.counted {
             *counted.entry(*key).or_insert(0) += count;
         }
+        let at = |inner: &[Segment]| -> Vec<Segment> {
+            let mut location = member_path.segments().to_vec();
+            location.push(Segment::Index(index));
+            location.extend_from_slice(inner);
+            location
+        };
         for (suffix, record) in &shape.concrete {
             let mut placed = record.clone();
             placed.path = format!("{path}[{index}]{suffix}");
+            placed.location = at(&record.location);
             control.records.push(placed);
         }
-        for suffix in &shape.reserved {
+        for (suffix, location) in &shape.reserved {
             control.reserved_name_paths.push(format!("{raw}[{index}]{suffix}"));
+            control.reserved_name_locations.push(at(location));
         }
     }
     control.shapes = decided.len();
     if !control.reserved_name_paths.is_empty() {
         // The member fails closed by itself, as the walker over the whole input does: one block
         // per reserved member and no other decision.
-        let reserved = sorted_reserved(std::mem::take(&mut control.reserved_name_paths));
+        let reserved = sorted_reserved(
+            std::mem::take(&mut control.reserved_name_paths).into_iter().zip(std::mem::take(&mut control.reserved_name_locations)).collect(),
+        );
         control.tally = Tally::default();
         control.tally.add(Action::BlockExport, ReasonCode::ExportInputReservedName, reserved.len() as u64);
-        control.records = reserved.iter().map(|path| reserved_record(path, request.export_context)).collect();
-        control.reserved_name_paths = reserved;
+        control.records = reserved.iter().map(|(path, location)| reserved_record(path, location, request.export_context)).collect();
+        control.reserved_name_locations = reserved.iter().map(|(_, location)| location.clone()).collect();
+        control.reserved_name_paths = reserved.into_iter().map(|(path, _)| path).collect();
         control.summary = control.tally.summary();
         control.controlled_copy_differs = true;
         return Ok(control);
@@ -482,9 +497,10 @@ pub fn control_fixed_member(
 }
 
 /// The reserved-name refusal's decision at `path`.
-fn reserved_record(path: &str, export_context: ExportContext) -> DecisionRecord {
+fn reserved_record(path: &str, location: &[Segment], export_context: ExportContext) -> DecisionRecord {
     DecisionRecord {
         path: path.to_owned(),
+        location: location.to_vec(),
         field_class: "export_input".into(),
         privacy_classification: "unknown".into(),
         redistribution_status: "unknown".into(),
@@ -547,16 +563,22 @@ pub fn merge_members(skeleton: ControlledExport, members: Vec<MemberControl>) ->
     if count > 0 {
         // As the walker's reserved-name refusal: the paths in path order, bounded first, and the
         // records kept listed in the order of their decision lines.
-        let mut reserved =
-            sorted_reserved(merged.reserved_name_paths.iter().cloned().chain(members.iter().flat_map(|member| member.reserved_name_paths.iter().cloned())).collect());
+        let pairs = |paths: &[String], locations: &[Vec<Segment>]| paths.iter().cloned().zip(locations.iter().cloned()).collect::<Vec<_>>();
+        let mut reserved = sorted_reserved(
+            pairs(&merged.reserved_name_paths, &merged.reserved_name_locations)
+                .into_iter()
+                .chain(members.iter().flat_map(|member| pairs(&member.reserved_name_paths, &member.reserved_name_locations)))
+                .collect(),
+        );
         if let Some(bound) = bound {
             reserved.truncate(bound);
         }
         merged.tally = Tally::default();
         merged.tally.add(Action::BlockExport, ReasonCode::ExportInputReservedName, count);
-        merged.records = reserved.iter().map(|path| reserved_record(path, merged.export_context)).collect();
+        merged.records = reserved.iter().map(|(path, location)| reserved_record(path, location, merged.export_context)).collect();
         merged.member_counts.clear();
-        merged.reserved_name_paths = reserved;
+        merged.reserved_name_locations = reserved.iter().map(|(_, location)| location.clone()).collect();
+        merged.reserved_name_paths = reserved.into_iter().map(|(path, _)| path).collect();
         merged.reserved_name_count = count;
     } else {
         for member in members {
