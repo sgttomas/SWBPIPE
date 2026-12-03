@@ -185,8 +185,8 @@ results with".
     revises the scope with its review.
   - *Snubbers.* The owner: "Snubber in static seismic would indeed behave
     rigidly (that's a conservative approximation) so why not include it if
-    that's how it's typically modelled?" PRD §7 item 15 and §12.4 were amended
-    for it on 2026-12-03 (SCA-016). The engine does not infer that a case is
+    that's how it's typically modelled?" PRD §7 item 15, §12.4 and the snubber
+    clause of §12.9 were amended for it on 2026-12-03 (SCA-016). The engine does not infer that a case is
     seismic: each load case carries the person's mark that snubbers act in it,
     set only by the person's own Apply and never by adding a load. In a
     marked case a snubber holds at the position the piping has in that case
