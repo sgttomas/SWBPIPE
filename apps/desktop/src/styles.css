@@ -4362,6 +4362,8 @@ body { min-width: 760px; min-height: 540px; }
   color: var(--ui-text); background: var(--ui-surface); border: 1px solid var(--ui-divider); border-radius: var(--radius-control);
   font-size: var(--type-size-body); white-space: normal; overflow-wrap: anywhere; box-shadow: 0 4px 16px rgb(0 0 0 / 0.3);
 }
+/* Round two: where the popover API is absent the element is an ordinary one; closed, it draws nothing (no empty box). */
+.apply-outcome-popover:not([data-open="true"]) { display: none; }
 .apply-outcome-popover > p { margin: 0 0 var(--space-1); }
 .apply-outcome-popover > .apply-outcome-close { margin-top: var(--space-1); }
 .apply-outcome-popover:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: 1px; }

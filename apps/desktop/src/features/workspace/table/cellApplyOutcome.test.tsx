@@ -426,6 +426,31 @@ describe("the findings' popover at a bounded table (Agent 0's ruling after the s
       expect((screen.getByTestId("table-apply-outcome-details") as HTMLDetailsElement).open).toBe(true);
     } finally { restore(); }
   });
+  it("round two: where the popover API is absent, the closed popover draws nothing (no empty box in the region)", async () => {
+    const restore = tableSizes(() => 200);
+    try {
+      await press(twoFindings, undefined, true);
+      const popover = screen.getByTestId("table-apply-outcome-popover");
+      expect(popover.dataset.open).toBeUndefined();
+      expect(popover.querySelector("p, button")).toBeNull();
+      const css = readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), "../../../styles.css"), "utf8");
+      expect(css).toMatch(/^\.apply-outcome-popover:not\(\[data-open="true"\]\) \{ display: none; \}/m);
+    } finally { restore(); }
+  });
+  it("round two, the second reader's 8b (Agent 0 kept the inline fallback): without the popover API, the compact grid's inline findings get under one line", async () => {
+    // The measurement Agent 0 keeps: 3618's proportions, a cap of 102 px around a 95 px floor, a finding 16 px tall.
+    const restore = tableSizes(() => 200);
+    try {
+      await press(twoFindings, undefined, true);
+      const cap = parseFloat(tableCap());
+      const floor = 95;
+      fireEvent.click(summary());
+      // Inline, as ruled where the API is absent; it opens, but the room for its findings is the cap less the floor.
+      expect((screen.getByTestId("table-apply-outcome-details") as HTMLDetailsElement).open).toBe(true);
+      expect(cap - floor).toBe(7);
+      expect(cap - floor).toBeLessThan(16);
+    } finally { restore(); }
+  });
   it("an unbounded table has no cap and no popover", async () => {
     const api = stubPopoverApi();
     try {
