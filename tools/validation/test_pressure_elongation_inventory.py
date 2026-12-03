@@ -532,20 +532,6 @@ def _source_basis(text):
     return paths
 
 
-def _witness_inputs(text):
-    """b3b_witness_inputs_and_routes: each (name, CONST, digest) in its loop, CONST an include_str! of a literal path."""
-    block = _block(text, "fn b3b_witness_inputs_and_routes")
-    _require("assert_eq!(sha(text.as_bytes()), file_sha" in block, "unsupported form: the expected spelling `assert_eq!(sha(text.as_bytes()), file_sha` was not found in the text read as the witness function")
-    _, rows = _rust_array(block, r"for \(name, text, file_sha\) in \[")
-    paths = set()
-    for row in rows:
-        fields = _fields(row)
-        _require(len(fields) == 3 and _LITERAL.fullmatch(fields[0]) and re.fullmatch(r"[A-Z0-9_]+", fields[1]),
-                 f"a witness row not of the form (\"<name>\", <CONST>, <digest>): {row[:120]}")
-        paths.add(_relative(FACADE, _const_include(text, fields[1])))
-    return paths
-
-
 def _include_array(consumer: str, start: str, const: str, use: str):
     """The const array `const` inside the block at `start`: each element, bare or a tuple, holds exactly one
     include_str! of a literal path, and the declared length equals the elements. `use` is an expected use-site
@@ -615,7 +601,6 @@ def _golden(text):
 
 TWINS = "validation/references/o4_retained_source/generators/o4_source_twins.py"
 J7_CENSUS = "core/product_physics/src/source_recovery/j7_rf_census.rs"
-FACADE = "core/product_physics/src/retained_facade_tests.rs"
 J7_I12 = "core/product_physics/src/source_recovery/j7_t4_consequences.rs"
 CONTRACT = "core/reporting/result_export/tests/retained_precision_contract.rs"
 DERIVATIVE = "core/reporting/result_export/tests/retained_precision_derivative_golden.rs"
@@ -627,7 +612,6 @@ PIN_TABLES = [
     (TWINS, "PINS, PINS_ADMITTED", _twins, 14, 13),
     # the 24 committed raw outputs name no pressure_regions
     ("core/product_physics/tests/pressure_source_join.rs", "CURRENT_SOURCE_BASIS", _source_basis, 36, 12),
-    (FACADE, "b3b_witness_inputs_and_routes", _witness_inputs, 3, 3),
     ("core/product_physics/tests/load_reference_state_runtime_extension.rs", "EIGEN_MOTION_SHA256", _eigen_motion, 1, 1),
     # oracle.json names no pressure_regions
     ("validation/references/t4_u4b/generators/u4b_reference.py", "U4A_REQUESTS_SHA256", _u4a, 2, 1),
@@ -636,8 +620,6 @@ PIN_TABLES = [
     (J7_I12, "request", _j7_i12, 1, 1),
     # the four raw outputs, the pressure-3 table and the transport schema name no pressure_regions
     (FROZEN_CONSUMER, "FROZEN", _frozen, 8, 2),
-    (FACADE, "EXACT_PINNED", _include_array(FACADE, "fn b3b_exact_successor_fixtures_are_the_live_successors", "FIXTURES",
-                                                  "MODES.into_iter().zip(EXACT_PINNED).zip(FIXTURES)"), 2, 2),
     (CONTRACT, "M3X", _include_array(CONTRACT, "const M3X", "M3X", "M3X.iter().find(|m| m.0 == base)"), 2, 2),
     (DERIVATIVE, "EXACT_PINNED", _include_array(DERIVATIVE, "const EXACT_PINNED", "EXACT_PINNED", "pinned: EXACT_PINNED,"), 2, 2),
     ("tests/test_retained_precision_b3.py", "EXACT_PINNED", _b3_successors, 2, 2),

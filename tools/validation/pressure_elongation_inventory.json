@@ -28,11 +28,11 @@
    ".json",
    ".jsonl"
   ],
-  "files": 586,
+  "files": 580,
   "claimed_by": {
    "group": 147,
-   "in_code": 72,
-   "exemption": 367
+   "in_code": 71,
+   "exemption": 362
   }
  },
  "counts": {
@@ -11339,15 +11339,6 @@
   },
   {
    "paths": [
-    "core/product_physics/src/o4_m3_judging_tests.rs"
-   ],
-   "reference": "validation/references/o4_retained_source",
-   "expectations": "reference_file",
-   "cases_named": "all",
-   "detail": "o4 frozen references; the committed J2 source fixtures it re-authors keep their named cases (SETTING, line 79, removes that block from the text only to hash it against the frozen bytes; it names nothing). Its default tests solve no pressurised case; the pressurised mixed twins are solved by the ignored long groups o4_m3_twins_j2_*"
-  },
-  {
-   "paths": [
     "core/product_physics/src/pressure_runtime.rs"
    ],
    "expectations": "closed_form",
@@ -11903,8 +11894,6 @@
     "core/product_physics/src/hydrostatic.rs",
     "core/product_physics/src/joint.rs",
     "core/product_physics/src/lib.rs",
-    "core/product_physics/src/retained_memory.rs",
-    "core/product_physics/src/retained_product.rs",
     "core/product_physics/src/source_receipt/composite.rs",
     "core/product_physics/src/validation.rs"
    ],
@@ -11914,8 +11903,6 @@
     "core/product_physics/src/hydrostatic.rs",
     "core/product_physics/src/joint.rs",
     "core/product_physics/src/lib.rs",
-    "core/product_physics/src/retained_memory.rs",
-    "core/product_physics/src/retained_product.rs",
     "core/product_physics/src/source_receipt/composite.rs",
     "core/product_physics/src/validation.rs"
    ]
@@ -12156,9 +12143,6 @@
     "core/model_operations/operation_applier/tests/hydrostatic_test_authoring.rs",
     "core/product_physics/src/d5_mass_product_tests.rs",
     "core/product_physics/src/modal/tests.rs",
-    "core/product_physics/src/retained_facade_tests.rs",
-    "core/product_physics/src/retained_memory_law_tests.rs",
-    "core/product_physics/src/retained_memory_witness_tests.rs",
     "core/product_physics/src/source_recovery/j7_rf_census.rs",
     "core/product_physics/tests/active_set_iteration_cap.rs",
     "core/product_physics/tests/common/b1_sq_inputs.rs",
@@ -12196,9 +12180,6 @@
     "core/model_operations/operation_applier/tests/hydrostatic_test_authoring.rs",
     "core/product_physics/src/d5_mass_product_tests.rs",
     "core/product_physics/src/modal/tests.rs",
-    "core/product_physics/src/retained_facade_tests.rs",
-    "core/product_physics/src/retained_memory_law_tests.rs",
-    "core/product_physics/src/retained_memory_witness_tests.rs",
     "core/product_physics/src/source_recovery/j7_rf_census.rs",
     "core/product_physics/tests/active_set_iteration_cap.rs",
     "core/product_physics/tests/common/b1_sq_inputs.rs",
@@ -12685,13 +12666,11 @@
     ],
     "fixtures/product_preview/pressure_source/physics_source/fields.request.json": [
      "validation/references/o4_retained_source/generators/o4_source_twins.py (PINS, PINS_ADMITTED)",
-     "core/product_physics/tests/pressure_source_join.rs (CURRENT_SOURCE_BASIS)",
-     "core/product_physics/src/retained_facade_tests.rs (b3b_witness_inputs_and_routes)"
+     "core/product_physics/tests/pressure_source_join.rs (CURRENT_SOURCE_BASIS)"
     ],
     "fixtures/product_preview/pressure_source/physics_source/n05.request.json": [
      "validation/references/o4_retained_source/generators/o4_source_twins.py (PINS, PINS_ADMITTED)",
-     "core/product_physics/tests/pressure_source_join.rs (CURRENT_SOURCE_BASIS)",
-     "core/product_physics/src/retained_facade_tests.rs (b3b_witness_inputs_and_routes)"
+     "core/product_physics/tests/pressure_source_join.rs (CURRENT_SOURCE_BASIS)"
     ],
     "fixtures/product_preview/pressure_source/physics_source/n05_unicode.request.json": [
      "validation/references/o4_retained_source/generators/o4_source_twins.py (PINS, PINS_ADMITTED)",
@@ -12703,22 +12682,19 @@
     ],
     "fixtures/product_preview/pressure_source/physics_source/n06.request.json": [
      "validation/references/o4_retained_source/generators/o4_source_twins.py (PINS, PINS_ADMITTED)",
-     "core/product_physics/tests/pressure_source_join.rs (CURRENT_SOURCE_BASIS)",
-     "core/product_physics/src/retained_facade_tests.rs (b3b_witness_inputs_and_routes)"
+     "core/product_physics/tests/pressure_source_join.rs (CURRENT_SOURCE_BASIS)"
     ],
     "fixtures/results/j7_rf_census_inputs.json": [
      "validation/references/o4_retained_source/generators/o4_source_twins.py (PINS, PINS_ADMITTED)",
      "core/product_physics/src/source_recovery/j7_rf_census.rs (inputs_sha256 of fixtures/results/j7_rf_census_expected.json)"
     ],
     "fixtures/results/retained_precision_exact_successor_dense_scrutiny.json": [
-     "core/product_physics/src/retained_facade_tests.rs (EXACT_PINNED)",
      "core/reporting/result_export/tests/retained_precision_contract.rs (M3X)",
      "core/reporting/result_export/tests/retained_precision_derivative_golden.rs (EXACT_PINNED)",
      "tests/test_retained_precision_b3.py (EXACT_PINNED)",
      "apps/desktop/src/features/result-export/retainedPrecisionResultExport.test.tsx (EXACT_GOLDEN)"
     ],
     "fixtures/results/retained_precision_exact_successor_sparse_interactive.json": [
-     "core/product_physics/src/retained_facade_tests.rs (EXACT_PINNED)",
      "core/reporting/result_export/tests/retained_precision_contract.rs (M3X)",
      "core/reporting/result_export/tests/retained_precision_derivative_golden.rs (EXACT_PINNED)",
      "tests/test_retained_precision_b3.py (EXACT_PINNED)",
@@ -12736,7 +12712,7 @@
    ]
   },
   {
-   "reason": "o4 reference cases in the reference's own shape, every region list empty; o4_m3_judging_tests.rs builds the product documents (claimed)",
+   "reason": "o4 reference cases in the reference's own shape, every region list empty",
    "paths": [
     "validation/references/o4_retained_source/cases.json",
     "validation/references/o4_retained_source/source_twins_cases.json"
