@@ -3,7 +3,7 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { useRef, useState } from "react";
 import { describe, expect, it } from "vitest";
-import { watchScrollIntoView } from "../../test-support/applyOutcomes";
+import { watchScrollIntoView, WINDOW } from "../../test-support/applyOutcomes";
 import type { ApplyFinding, ApplyOutcome } from "./applyOutcome";
 import { ApplyOutcomeRegion, shownOutcome, type ShownOutcome } from "./ApplyOutcomeRegion";
 import { applyOutcomeSaid, type ApplyPlace } from "./outcomeWords";
@@ -108,9 +108,9 @@ describe("P5, busy and P6", () => {
     expect(words({ kind: "overtaken", by: "cleared", control: "changes-and-batches" }, { at: "batch" })).toBeNull();
     // The viewport's Apply overtaken by a Clear names the control that ran (Agent 0's third ruling).
     expect(words({ kind: "overtaken", by: "cleared", control: "changes-and-batches" }, { at: "viewport", what: "pipe P-900" })!.line)
-      .toBe("Not applied: pending changes and batches were cleared while this was being applied. Add again.");
+      .toBe("Not applied: pending changes and batches were cleared after this draft was reviewed. Add again.");
     expect(words({ kind: "overtaken", by: "cleared", control: "operations" }, { at: "viewport", what: "pipe P-900" })!.line)
-      .toBe("Not applied: pending operations were cleared while this was being applied. Add again.");
+      .toBe("Not applied: pending operations were cleared after this draft was reviewed. Add again.");
     expect(words({ kind: "overtaken", by: "cleared", control: "operations" }, { at: "add", what: "pipe P-900" })).toBeNull();
     // The Inspector's or a cell's Apply overtaken by a Clear (Agent 0's fourth ruling): Apply again.
     expect(words({ kind: "overtaken", by: "cleared", control: "changes-and-batches" })!.line)
@@ -231,5 +231,29 @@ describe("every control a sentence names is there, as it is named (the rule of t
     } as unknown as import("../../types").EditorOperationIntent;
     render(<OperationLedgerPanel model={await loadPreviewModel()} analysisRun={null} editorIntents={[queued]} proposal={null} selectedReviewTarget={null} onClearReviewQueue={() => {}} />);
     expect(screen.getByTestId("clear-operation-review-queue").textContent?.trim()).toBe(CLEAR_CONTROLS.operations);
+  });
+});
+
+describe("round two, A2 (Agent 0's words): where the Property shown changed since the press, the outcome names the property it was for", () => {
+  const moved = { at: "change", label: "SIF user value", moved: true } as const;
+  it("each not-applied outcome names it and says to enter the value again; refused and the window's state are as before", () => {
+    expect(words({ kind: "failed", failure: "Error: invented" }, moved)!.line)
+      .toBe("Not applied: SWBPIPE could not run the change to SIF user value, and the model is unchanged. Choose SIF user value and enter the value again to apply it.");
+    expect(words({ kind: "overtaken", by: "model" }, moved)!.line)
+      .toBe("Not applied: the model changed while the change to SIF user value was being checked. Choose SIF user value and enter the value again to apply it.");
+    expect(words({ kind: "overtaken", by: "cleared", control: "operations" }, moved)!.line)
+      .toBe("Not applied: pending operations were cleared while the change to SIF user value was being applied. Choose SIF user value and enter the value again to apply it.");
+    expect(words({ kind: "overtaken", by: "cleared", control: "changes-and-batches" }, moved)!.line)
+      .toBe("Not applied: pending changes and batches were cleared while the change to SIF user value was being applied. Choose SIF user value and enter the value again to apply it.");
+    expect(words({ kind: "refused", findings: [sif], step: null, ranStep: false } as ApplyOutcome, moved)!.line)
+      .toBe("Not applied: the engine refused the change to SIF user value. Provide a positive value for geometric, modifier, and stiffness quantities.");
+    expect(words(WINDOW, moved)!.line).toBe(words(WINDOW)!.line);
+  });
+  it("applied: the change named, with its warnings counted in the comma form", () => {
+    expect(words(applied(), moved)!.line).toBe("Applied: the change to SIF user value.");
+    expect(words(applied({ warnings: [warning] }), moved)!.line)
+      .toBe("Applied: the change to SIF user value, with 1 warning from the engine.");
+    expect(words(applied({ warnings: [warning, { ...warning, code: "OP-WARN-2" }] }), moved)!.line)
+      .toBe("Applied: the change to SIF user value, with 2 warnings from the engine.");
   });
 });

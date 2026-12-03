@@ -592,7 +592,8 @@ export const STILL_OPEN_WAITING = "Still open: waiting";
 /** Where the Apply was pressed. `label`: the field's label as that place shows it. `what`: the thing, by the identifier
  * the place shows. */
 export type ApplyPlace =
-  | Readonly<{ at: "change"; label: string }>
+  // `moved`: the Property shown changed since the press (round two, A2), so the words name the property it was for.
+  | Readonly<{ at: "change"; label: string; moved?: boolean }>
   | Readonly<{ at: "batch" }>
   | Readonly<{ at: "add"; what: string }>
   | Readonly<{ at: "viewport"; what: string }>;
@@ -610,6 +611,18 @@ export function routedToBatchReview(changeKind: string, queued: boolean): string
   const route = changeKind === "reconnect_pipe_run" ? "Reconnect is applied through batch review" : `${changeKind} is applied through batch review after a preview`;
   return queued ? `${route}; it has been queued there.` : `${route}; it was not queued there, and ${BATCH_REVIEW_PANEL} says why.`;
 }
+
+/** Round two, A2 (Agent 0's words): at the Inspector, where the Property shown changed since the press, each outcome
+ * names the property it was for, and what was entered for it is no longer in its field (choosing a property clears it). */
+export const MOVED_AGAIN = (label: string) => `Choose ${label} and enter the value again to apply it.`;
+export const movedApplied = (label: string, warnings: number) =>
+  warnings > 0 ? `Applied: the change to ${label}, with ${warnings === 1 ? "1 warning" : `${warnings} warnings`} from the engine.` : `Applied: the change to ${label}.`;
+export const movedFailed = (label: string) => `Not applied: SWBPIPE could not run the change to ${label}, and the model is unchanged. ${MOVED_AGAIN(label)}`;
+export const movedOvertaken = (label: string) => `Not applied: the model changed while the change to ${label} was being checked. ${MOVED_AGAIN(label)}`;
+export const movedCleared = (cleared: string, label: string) => `Not applied: ${cleared} were cleared while the change to ${label} was being applied. ${MOVED_AGAIN(label)}`;
+/** Round two, should-fix 6 (Agent 0's words): the viewport's Clear is counted from its review, made at Add, so a Clear
+ * before or during Apply is said as after the review. */
+export const viewportCleared = (cleared: string) => `Not applied: ${cleared} were cleared after this draft was reviewed. Add again.`;
 
 /** Busy, at every place (Agent 0's second ruling, 3): the table cell's own sentence (EngineeringTable.tsx). */
 export const ANOTHER_RUNNING = "Another operation is running. Apply again when it finishes.";
@@ -637,6 +650,7 @@ export function applyOutcomeSaid(outcome: ApplyOutcome, place: ApplyPlace): Said
       // Behind Details: the warnings first, then the info findings, each group in the engine's order and each finding as
       // the engine gave it; the count is the warnings, so the first lines are the ones it counts (Agent 0, round one B2).
       const behind = [...outcome.warnings.map(findingText), ...(outcome.info ?? []).map(findingText), outcome.notice];
+      if (place.at === "change" && place.moved) return saidEvery(join(movedApplied(place.label, count), results), null, behind);
       if (count > 0) return saidEvery(join(`Applied, with ${count === 1 ? "1 warning" : `${count} warnings`} from the engine`, results), null, behind);
       return saidEvery(join(place.at === "viewport" ? `Applied: ${place.what}` : "Applied", results), null, behind);
     }
@@ -665,6 +679,7 @@ export function applyOutcomeSaid(outcome: ApplyOutcome, place: ApplyPlace): Said
     }
     case "failed": {
       const code = failureCode(outcome.failure);
+      if (place.at === "change" && place.moved) return said(movedFailed(place.label), code, [outcome.failure]);
       const line = adding ? "Not added: SWBPIPE could not check this draft. Add again."
         : place.at === "batch" ? "Not applied: SWBPIPE could not run this batch, and the model is unchanged. Apply it again."
           : "Not applied: SWBPIPE could not run this change, and the model is unchanged. Apply again.";
@@ -677,11 +692,14 @@ export function applyOutcomeSaid(outcome: ApplyOutcome, place: ApplyPlace): Said
       // since what was entered is still there. (A queued row the Clear removed adds nothing; the row says it.)
       if (outcome.by === "cleared" && (place.at === "viewport" || place.at === "change")) {
         const cleared = CLEAR_CONTROLS[outcome.control].replace(/^Clear /, "");
-        return said(`Not applied: ${cleared} were cleared while this was being applied. ${place.at === "viewport" ? "Add again" : "Apply again"}.`, null, []);
+        if (place.at === "viewport") return said(viewportCleared(cleared), null, []);
+        if (place.moved) return said(movedCleared(cleared, place.label), null, []);
+        return said(`Not applied: ${cleared} were cleared while this was being applied. Apply again.`, null, []);
       }
       if (place.at === "add" || place.at === "viewport") return null;
       // A batch (Agent 0's second ruling, 2): a retired entry's own notice is the statement, and a cleared one is gone.
       if (place.at === "batch") return outcome.by === "renamed" ? said("Not applied: the project changed while this batch was being applied. Apply it again.", null, []) : null;
+      if (place.at === "change" && place.moved) return said(movedOvertaken(place.label), null, []);
       return said("Not applied: the model changed while this change was being checked. Apply again.", null, []);
     case "busy":
       return said(adding ? ANOTHER_RUNNING_ADD : ANOTHER_RUNNING, null, []);

@@ -146,7 +146,7 @@ describe("the viewport's Apply, said in the Route review", () => {
   it.each([["changes-and-batches", "pending changes and batches"], ["operations", "pending operations"]] as const)(
     "overtaken by %s's Clear: the control that ran is named, the review goes, focus on the region", async (control, words) => {
       await apply({ kind: "overtaken", by: "cleared", control });
-      expect(line()).toBe(`Not applied: ${words} were cleared while this was being applied. Add again.`);
+      expect(line()).toBe(`Not applied: ${words} were cleared after this draft was reviewed. Add again.`);
       expect(screen.queryByTestId("viewport-draft-review-preview")).toBeNull();
       expect(document.activeElement).toBe(byId("viewport-draft-outcome"));
     });

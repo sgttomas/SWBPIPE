@@ -13,6 +13,7 @@ import { DisplayUnitsProvider } from "../display-units";
 import type { ApplyOutcome } from "../workspace/applyOutcome";
 import { APPLIED, expectBroughtIntoViewOnce, expectFindingsInPopover, expectPopoverByKeyboard, expectPopoverClosedToDetails, expectWindowDetailsByKeyboard, finding, refusedWith, stubPopoverApi, watchScrollIntoView, WINDOW } from "../../test-support/applyOutcomes";
 import { entityKey } from "../workspace/selectionState";
+import { changeFormControl } from "../../test-support/workspaceTestControls";
 import { PropertyInspector } from "./PropertyInspector";
 
 afterEach(cleanup);
@@ -603,5 +604,37 @@ describe("the findings' popover at the Inspector (Agent 0's ruling after the sto
       expect([...details.querySelectorAll(":scope > p")].map((item) => item.textContent)).toHaveLength(3);
       expect(screen.getByTestId("inspector-apply-outcome-popover").dataset.open).toBeUndefined();
     } finally { restore(); }
+  });
+});
+
+describe("round two, A2 (Agent 0's words): the Property changed while an Apply was pending", () => {
+  it.each([
+    ["failed to run", { kind: "failed", failure: "Error: invented failure" },
+      "Not applied: SWBPIPE could not run the change to Name, and the model is unchanged. Choose Name and enter the value again to apply it."],
+    ["overtaken by the model", { kind: "overtaken", by: "model" },
+      "Not applied: the model changed while the change to Name was being checked. Choose Name and enter the value again to apply it."],
+    ["overtaken by a Clear", { kind: "overtaken", by: "cleared", control: "operations" },
+      "Not applied: pending operations were cleared while the change to Name was being applied. Choose Name and enter the value again to apply it."],
+    ["refused", refusedWith(finding("OP-VALUE-NOT-POSITIVE", "m", "Provide a positive value.")),
+      "Not applied: the engine refused the change to Name. Provide a positive value."],
+    ["applied", APPLIED, "Applied: the change to Name."]
+  ])("%s: said by the same Apply, naming the property it was for; the task stays open; on returning, the field holds the model's value", async (_name, outcome, expected) => {
+    mount();
+    const apply = screen.getByTestId("apply-editor-intent-inline");
+    fireEvent.click(apply);
+    changeFormControl(screen.getByTestId("editor-intent-field"), { target: { value: "position.x" } });
+    await act(async () => finish(outcome as ApplyOutcome));
+    expect(line()).toBe(expected);
+    expect(screen.getByTestId("apply-editor-intent-inline")).toBe(apply);
+    expect(screen.queryByTestId("inspector-task-empty")).toBeNull();
+    // "enter the value again": choosing Name again shows the model's value, not the one pressed.
+    changeFormControl(screen.getByTestId("editor-intent-field"), { target: { value: "label" } });
+    expect(screen.getByTestId("editor-intent-value")).toHaveValue("Node A");
+  });
+  it("where the Property shown did not change, the words are as before", async () => {
+    mount();
+    fireEvent.click(screen.getByTestId("apply-editor-intent-inline"));
+    await act(async () => finish({ kind: "failed", failure: "Error: invented failure" } as ApplyOutcome));
+    expect(line()).toBe("Not applied: SWBPIPE could not run this change, and the model is unchanged. Apply again.");
   });
 });

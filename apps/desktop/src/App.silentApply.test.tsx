@@ -98,3 +98,24 @@ it("round two, A1: a reply that arrives after a later press here has applied doe
   expect(screen.getByTestId("inspector-task-empty")).toBeInTheDocument();
   expect(screen.getByTestId("session-history-chip")).toHaveTextContent("1 undo");
 });
+
+it("round two, A2: the real engine's refusal of SIF 0 is said by the Inspector's Apply after the Property was changed while it was pending", async () => {
+  const model = JSON.parse(readFileSync(path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../fixtures/product_preview/invented_demo_model.json"), "utf8"));
+  const sif = String(model.components.find((item: { id: string }) => item.id === "component:C-110").modifiers.sif_user_value.value);
+  const first = holdNextReply();
+  await sifTask("0");
+  await first.reached;
+  const apply = within(inspector()).getByTestId("apply-editor-intent-inline");
+  changeFormControl(within(inspector()).getByTestId("editor-intent-field"), { target: { value: "label" } });
+  fireEvent.change(within(inspector()).getByTestId("editor-intent-value"), { target: { value: "Next property draft" } });
+  await first.release();
+  const region = within(inspector()).getByTestId("inspector-apply-outcome");
+  expect(within(region).getByTestId("inspector-apply-outcome-line")).toHaveTextContent(/^Not applied: the engine refused the change to SIF user value\./);
+  expect(within(region).getByTestId("inspector-apply-outcome-code")).toHaveTextContent("OP-VALUE-NOT-POSITIVE");
+  expect(within(inspector()).getByTestId("apply-editor-intent-inline")).toBe(apply);
+  expect(within(inspector()).getByTestId("editor-intent-value")).toHaveValue("Next property draft");
+  expect(screen.queryByTestId("operation-apply-panel")).toBeNull();
+  // On returning to the SIF user value, its field holds the model's value, not the 0 pressed.
+  changeFormControl(within(inspector()).getByTestId("editor-intent-field"), { target: { value: "modifiers.sif_user_value.value" } });
+  expect(within(inspector()).getByTestId("editor-intent-value")).toHaveValue(sif);
+});
