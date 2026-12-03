@@ -1223,6 +1223,8 @@ export function PipeViewport({
     // The selection this view's own Apply made (the created node) is not a change under the review.
     if (ownCommitLanded.current) { ownCommitLanded.current = false; return; }
     invalidateDraftReview("The affected selection changed. Add again to review the current draft.");
+    // Round two (Agent 0): an earlier outcome is not left beside V8, as none is beside V7 after a model change.
+    setDraftOutcome(null);
   }, [selection.id, selection.type, selectionState?.preparationEpoch]);
 
   useEffect(() => {

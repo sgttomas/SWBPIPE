@@ -292,3 +292,19 @@ describe("round two, A3 (Agent 0): a later publication withdraws only the start 
     expect(byId("viewport-create-pipe-id")).toHaveValue("P-SECOND");
   });
 });
+
+describe("round two (Agent 0's nit): a selection change leaves no earlier outcome beside V8", () => {
+  it("an Add's refusal said, then the selection changes: V8 alone, the refusal gone", async () => {
+    const model = demo();
+    const view = (id: string) => <DisplayUnitsProvider initialPreference="SI"><PipeViewport model={model} armedCreationTool="node" selection={{ type: "node", id }}
+      onSelect={vi.fn()} onQueueIntent={vi.fn()} onAddDraft={async () => refusedWith(finding("OP-A", "a", "Do b."))}
+      onApplyDraft={async () => APPLIED} /></DisplayUnitsProvider>;
+    const shown = render(view(model.nodes[0].id));
+    fillNode();
+    await act(async () => { fireEvent.click(byId("queue-explicit-node-intent")); });
+    expect(screen.getByTestId("viewport-draft-outcome-line")).toHaveTextContent(/^Not added: the engine refused/);
+    shown.rerender(view(model.nodes[1].id));
+    expect(message()).toBe("The affected selection changed. Add again to review the current draft.");
+    expect(screen.queryByTestId("viewport-draft-outcome")).toBeNull();
+  });
+});
