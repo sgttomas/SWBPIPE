@@ -2284,7 +2284,7 @@
         ]
       },
       "core/reporting/result_export/tests/preview_physics_contract.rs": {
-        "sha256": "0d80b01711db571339fc1ad58f6bccb8e47e789570ac96abc80f246110654e2b",
+        "sha256": "418e831923ec09c80912dd43c7b507805ee65d5a60883016cfd766a45da1bbcf",
         "source_trees": [
           "core/reporting/result_export/Cargo.toml"
         ],
@@ -2326,7 +2326,7 @@
         ]
       },
       "core/reporting/result_export/tests/reader_verdict.rs": {
-        "sha256": "7e211a4c3ad663d5ea7d7c327fe658829f9090bcaee27f9eab57cd12d64b338d",
+        "sha256": "3383638a0b5a4e83461986315f82065942080e85cb8349d29e5ef7116067e6b9",
         "source_trees": [
           "core/reporting/result_export/Cargo.toml"
         ],
