@@ -64,7 +64,6 @@ use crate::memory_pool::Lease;
 use crate::report_render_exact;
 use crate::report_package_save::{MAX_INPUT_MANIFEST_TEXT_BYTES, MAX_MODEL_TEXT_BYTES, TOO_LARGE};
 use crate::rendered_report_routes::{RenderCustody, RenderRequest, RenderTicket, SourceMark};
-use open_pipe_stress_report_renderer::object_form::{placed_entries_positional_path, PlacedMember};
 use crate::solve_jobs::{CustodyDigests, HeldResult, SolveJobRegistry};
 use open_pipe_stress_export_control::{control_fixed_member, control_route, merge_members, Action, Content, ControlledExport, ExportContext, Records, RouteRequest, RULE_REVISION};
 use serde::Deserialize;
@@ -99,7 +98,11 @@ const RENDER_ROUTE_ID: &str = "DREP-IPC-003";
 /// segments.
 const MEMBERS: [&str; 3] = ["$.result_rows", "$.calculation_report.result_export_refs", "$.report_sections.diagnostics"];
 const SEGMENTS: [&[&str]; 3] = [&["result_rows"], &["calculation_report", "result_export_refs"], &["report_sections", "diagnostics"]];
-const PLACED_MEMBERS: [PlacedMember; 3] = [PlacedMember::ResultRows, PlacedMember::ResultExportRefs, PlacedMember::Diagnostics];
+const PLACED_MEMBERS: [open_pipe_stress_report_renderer::object_form::PlacedMember; 3] = [
+    open_pipe_stress_report_renderer::object_form::PlacedMember::ResultRows,
+    open_pipe_stress_report_renderer::object_form::PlacedMember::ResultExportRefs,
+    open_pipe_stress_report_renderer::object_form::PlacedMember::Diagnostics,
+];
 
 /// At most this many concrete findings are named in a withheld render's
 /// refusal; the count is exact.
@@ -214,7 +217,7 @@ fn check_skeleton_object_form(input: &Value) -> Result<(), String> {
 fn check_placed_object_form(input: &Value) -> Result<(), String> {
     for (path, member) in SEGMENTS.iter().zip(PLACED_MEMBERS) {
         let entries = member_ref(input, path).and_then(Value::as_array).ok_or_else(|| format!("{RENDER_INPUT_POSITIONAL}: the render input has no list at {}.", member.path()))?;
-        if let Some(at) = placed_entries_positional_path(member, entries) {
+        if let Some(at) = open_pipe_stress_report_renderer::object_form::placed_entries_positional_path(member, entries) {
             return Err(format!("{RENDER_INPUT_POSITIONAL}: the render input writes a struct in positional (array) form at {at}."));
         }
     }

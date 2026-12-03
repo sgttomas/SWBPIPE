@@ -654,11 +654,11 @@ fn b1_placement_writes_only_objects_and_the_check_finds_any_other() {
     let mut refs = placed.input["calculation_report"]["result_export_refs"].as_array().unwrap().clone();
     positional_record(&mut refs[1], "/provenance", "review_status", "quarantined");
     assert_eq!(
-        placed_entries_positional_path(PlacedMember::ResultExportRefs, &refs).as_deref(),
+        open_pipe_stress_report_renderer::object_form::placed_entries_positional_path(open_pipe_stress_report_renderer::object_form::PlacedMember::ResultExportRefs, &refs).as_deref(),
         Some("calculation_report.result_export_refs[1].provenance")
     );
     let rows = vec![placed.input["result_rows"][0].clone(), json!(["not", "a", "row"])];
-    assert_eq!(placed_entries_positional_path(PlacedMember::ResultRows, &rows).as_deref(), Some("result_rows[1]"));
+    assert_eq!(open_pipe_stress_report_renderer::object_form::placed_entries_positional_path(open_pipe_stress_report_renderer::object_form::PlacedMember::ResultRows, &rows).as_deref(), Some("result_rows[1]"));
     let mut input = placed.input.clone();
     input["report_sections"]["diagnostics"][0] = json!([1, 2, 3]);
     assert!(check_placed_object_form(&input).unwrap_err().starts_with(RENDER_INPUT_POSITIONAL));
