@@ -2053,6 +2053,27 @@
       const ys = [box.top + Math.min(2, box.height / 2), (box.top + box.bottom) / 2, box.bottom - Math.min(2, box.height / 2)];
       return xs.every((x) => ys.every((y) => { const hit = document.elementFromPoint(x, y); return Boolean(hit && owns(hit)); }));
     };
+    // A row as wide as its whole table (the compact grid's, moved sideways under a clip) is read across its drawn part:
+    // its height whole in view, and what is hit near its top, middle and bottom, at its drawn start and middle, is the
+    // row. wholeInView's sideways edges would call it NOT in view while its height is drawn whole (picture 3618).
+    const rowSays = (row, name, owns) => {
+      if (!row) return `${name}: not on the page`;
+      const box = row.getBoundingClientRect();
+      let left = Math.max(box.left, 0), right = Math.min(box.right, window.innerWidth);
+      let tall = box.height > 0 && box.top >= 0 && box.bottom <= window.innerHeight;
+      for (let node = row.parentElement; node && node !== document.documentElement; node = node.parentElement) {
+        const style = getComputedStyle(node);
+        if (!/(auto|scroll|hidden|clip)/.test(`${style.overflowX} ${style.overflowY}`)) continue;
+        const clip = node.getBoundingClientRect();
+        if (box.top < clip.top || box.bottom > clip.bottom) tall = false;
+        left = Math.max(left, clip.left); right = Math.min(right, clip.right);
+      }
+      if (!tall || right - left < 1) return `${name} is NOT in view`;
+      const xs = [left + Math.min(4, (right - left) / 2), (left + right) / 2];
+      const ys = [box.top + Math.min(2, box.height / 2), (box.top + box.bottom) / 2, box.bottom - Math.min(2, box.height / 2)];
+      const hits = xs.every((x) => ys.every((y) => { const hit = document.elementFromPoint(x, y); return Boolean(hit && owns(hit)); }));
+      return `${name} is ${hits ? "in view, uncovered" : "in view but drawn over"} (drawn ${Math.round(left)}-${Math.round(right)} px across, ${Math.round(box.top)}-${Math.round(box.bottom)} px down)`;
+    };
     const viewSays = (element, name, owns) => !element ? `${name}: not on the page` : `${name} is ${uncovered(element, owns) ? "in view, uncovered" : wholeInView(element) ? "in view but drawn over" : "NOT in view"}`;
     // The region as the person sees it after their own press: the driver never scrolls it; whether the product brought
     // its first line and its Details control into view is read here.
@@ -2128,7 +2149,7 @@
       const within = f.top >= (t ? t.bottom : p.top) - 0.5 && f.bottom <= p.bottom + 0.5;
       const buttons = [...footer.querySelectorAll(":scope > button")];
       return [`the footer at ${box(footer)} in a pane at ${box(pane)}${t ? `, its tabs to ${Math.round(t.bottom)} px` : ""}: ${within ? "within the pane and clear of the tabs" : "NOT within the pane, or under the tabs"}`,
-        `the buttons row ${buttons.every(uncovered) ? "all in view and uncovered" : `NOT all in view and uncovered (${buttons.filter((b) => !uncovered(b)).map((b) => b.textContent.trim()).join(", ")})`}`,
+        `the buttons row ${buttons.every((b) => uncovered(b)) ? "all in view and uncovered" : `NOT all in view and uncovered (${buttons.filter((b) => !uncovered(b)).map((b) => b.textContent.trim()).join(", ")})`}`,
         viewSays(byTestId("inspector-apply-outcome")?.querySelector('[role="alert"], [role="status"]'), "the region's first line"),
         `the region ${byTestId("inspector-apply-outcome") ? box(byTestId("inspector-apply-outcome")) : "absent"}, its measured cap ${footer.style.getPropertyValue("--inspector-outcome-cap") || "(none)"}`].join("; ");
     };
@@ -2143,7 +2164,7 @@
       // row's cell from the table's editor layer) included.
       const layer = table.querySelector(".engineering-table-editor-layer");
       const ownsRow = (hit) => Boolean(row && (hit === row || row.contains(hit) || (layer && layer.contains(hit))));
-      return [viewSays(header, "the header"), row ? viewSays(row, "the edited row", ownsRow) : "the edited row is not drawn", viewSays(editor, "the cell's editor"),
+      return [viewSays(header, "the header"), row ? rowSays(row, "the edited row", ownsRow) : "the edited row is not drawn", viewSays(editor, "the cell's editor"),
         viewSays(region?.querySelector('[role="alert"], [role="status"]'), "the region's first line"),
         `the region ${region ? box(region) : "absent"} in a table at ${box(table)}, its measured cap ${table.style.getPropertyValue("--table-outcome-cap") || "(none)"}`,
         noSpace ? "the rail says No space is available for table rows" : "no No-space line"].join("; ");

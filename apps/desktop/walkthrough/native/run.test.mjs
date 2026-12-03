@@ -306,6 +306,10 @@ test("journey 36 records F1's and F2's bounds: the buttons row, the region's fir
   for (const said of ["the buttons row", "the region's first line", "the header", "the edited row"]) assert.ok(block.includes(`"${said}"`) || block.includes(`\`${said}`), said);
   // The edited row counts as uncovered where the hit is in the row or in the table's editor layer drawn over its cell.
   assert.match(block, /const ownsRow = \(hit\) => Boolean\(row && \(hit === row \|\| row\.contains\(hit\) \|\| \(layer && layer\.contains\(hit\)\)\)\);/);
+  // The edited row is read across its drawn part: the compact grid's row is as wide as the table, moved sideways under a
+  // clip, so its sideways edges never lie in view while its height is drawn whole (picture 3618).
+  assert.match(block, /rowSays\(row, "the edited row", ownsRow\)/);
+  assert.match(driver, /const rowSays = \(row, name, owns\) => \{[\s\S]*?left = Math\.max\(left, clip\.left\); right = Math\.min\(right, clip\.right\);/);
   // The Inspector's Details with focus moved into it, and the Table view's bounds at its Details step.
   assert.match(block, /focus is in Details/);
   assert.match(block, /the Table view, with Details open: \$\{tableNow \? tableBoundsSays\(tableNow\)/);
@@ -320,6 +324,19 @@ test("the driver acts only through what a person can reach: every click goes thr
   for (const name of fromControl) assert.match(driver, new RegExp(`const ${name} = await control\\(`));
   assert.match(driver, /details:not\(\[open\]\)/);
   assert.match(driver, /record\.acted_on = acted/);
+});
+
+test("no driver helper that takes a second parameter is handed bare to an array method, which would pass it the index", () => {
+  const driver = readFileSync(new URL("./driver.js", import.meta.url), "utf8");
+  // every, some, filter, map, forEach and find call back with (item, index, array): a helper's optional second
+  // parameter would receive the index (commit 34's uncovered(element, owns) got 0 for owns, and the launch stopped).
+  const declared = [...driver.matchAll(/(?:const|let) ([\w$]+) = (?:async )?\(([^)]*)\)\s*=>|function ([\w$]+)\(([^)]*)\)/g)]
+    .map((match) => ({ name: match[1] ?? match[3], params: match[2] ?? match[4] }));
+  const several = new Set(declared.filter(({ params }) => params.includes(",")).map(({ name }) => name));
+  assert.ok(several.has("uncovered") && several.has("viewSays"), "the scan finds the helpers that take a second parameter");
+  const bare = [...driver.matchAll(/\.(?:every|some|filter|map|flatMap|forEach|find|findIndex|findLast|reduce)\(\s*([\w$]+)\s*\)/g)]
+    .map((match) => match[1]).filter((name) => several.has(name));
+  assert.deepEqual(bare, []);
 });
 
 test("records become screens: counts and the snapshot's facts kept, a stop and the steps after it as recorded", () => {
