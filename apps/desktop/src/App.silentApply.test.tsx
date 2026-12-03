@@ -27,7 +27,10 @@ async function sifTask(value: string) {
   changeFormControl(within(inspector()).getByTestId("editor-intent-field"), { target: { value: "modifiers.sif_user_value.value" } });
   fireEvent.change(within(inspector()).getByTestId("editor-intent-value"), { target: { value } });
   expect(screen.queryByTestId("operation-apply-panel")).toBeNull();
-  fireEvent.click(within(inspector()).getByTestId("apply-editor-intent-inline"));
+  // A person's click focuses the button it presses; jsdom's does not.
+  const apply = within(inspector()).getByTestId("apply-editor-intent-inline");
+  act(() => apply.focus());
+  fireEvent.click(apply);
 }
 
 it("an engine refusal is said by the Inspector's Apply with the Review changes tab never mounted", async () => {
@@ -38,7 +41,7 @@ it("an engine refusal is said by the Inspector's Apply with the Review changes t
   expect(within(region).getByTestId("inspector-apply-outcome-code")).toHaveTextContent("OP-VALUE-NOT-POSITIVE");
   expect(within(region).getByTestId("inspector-apply-outcome-details")).toHaveTextContent("modifiers.sif_user_value.value");
   expect(within(inspector()).getByTestId("editor-intent-value")).toHaveValue("0");
-  expect(document.activeElement).not.toBe(document.body);
+  expect(document.activeElement).toBe(within(inspector()).getByTestId("apply-editor-intent-inline"));
   // Said here only: the Review changes tab is not mounted, so nothing of it is in view.
   expect(screen.queryByTestId("operation-apply-panel")).toBeNull();
   expect(screen.queryByTestId("operation-apply-message")).toBeNull();
@@ -50,7 +53,7 @@ it("a failure to run is said by the Inspector's Apply, not on a tab that is not 
   await waitFor(() => expect(within(inspector()).getByTestId("inspector-apply-outcome-line"))
     .toHaveTextContent("Not applied: SWBPIPE could not run this change, and the model is unchanged. Apply again."), { timeout: 20_000 });
   expect(within(inspector()).getByTestId("editor-intent-value")).toHaveValue("2");
-  expect(screen.queryByTestId("operation-apply-panel")).toBeNull();
+  saidAt("inspector-apply-outcome", within(inspector()).getByTestId("apply-editor-intent-inline"));
 });
 
 // Round one, nit 3: a queued row's, a batch entry's and a receipt's outcome belong to the project they were said in. The
@@ -152,9 +155,12 @@ it("round two, A3: an Undo after a continued route keeps a start the person chos
 // VER-011 (round two, Agent 0): the table cell and the viewport's Add and Apply through the whole application, each refused
 // and failing to run: the words at the pressed control, the value entered kept, focus not on the body, and the Review
 // changes tab neither mounted nor brought into view.
-const reviewTabNotMounted = () => {
+// Round three, R6: each whole-App case reads the words' role (an alert, for an outcome that did not apply), the value
+// entered kept (read in each case), focus on the pressed control itself, and the Review changes tab not mounted.
+const saidAt = (regionTestId: string, control: HTMLElement) => {
+  expect(screen.getByTestId(regionTestId).querySelector("[role=alert]")).not.toBeNull();
+  expect(document.activeElement).toBe(control);
   expect(screen.queryByTestId("operation-apply-panel")).toBeNull();
-  expect(document.activeElement).not.toBe(document.body);
 };
 async function nodeCell(value: string) {
   render(<App />);
@@ -186,7 +192,7 @@ it("VER-011, a table cell: the engine's refusal is said at the cell, the value k
   expect(within(region).getByTestId("table-apply-outcome-line")).toHaveTextContent(/^Not applied: the engine refused the change to Y\. Change the draft\.$/);
   expect(within(region).getByTestId("table-apply-outcome-code")).toHaveTextContent("OP-VER-011");
   expect(editor()).toHaveValue("0.5");
-  reviewTabNotMounted();
+  saidAt("table-apply-outcome", editor());
 });
 it("VER-011, a table cell: a failure to run is said at the cell, the value kept, the Review changes tab never mounted", async () => {
   vi.spyOn(operationService, "applyModelOperation").mockRejectedValueOnce(new Error("invented engine failure"));
@@ -194,7 +200,7 @@ it("VER-011, a table cell: a failure to run is said at the cell, the value kept,
   const region = await within(table).findByTestId("table-apply-outcome", {}, { timeout: 10000 });
   expect(within(region).getByTestId("table-apply-outcome-line")).toHaveTextContent("Not applied: SWBPIPE could not run this change, and the model is unchanged. Apply again.");
   expect(editor()).toHaveValue("0.5");
-  reviewTabNotMounted();
+  saidAt("table-apply-outcome", editor());
 });
 async function routeDraft(pipeId: string) {
   const model = JSON.parse(readFileSync(path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../fixtures/product_preview/invented_demo_model.json"), "utf8"));
@@ -221,7 +227,7 @@ it("VER-011, the viewport's Add: the engine's refusal is said in the Route revie
   await waitFor(() => expect(screen.getByTestId("viewport-draft-outcome-line")).toHaveTextContent(/^Not added: the engine refused pipe:VER-011-add\. Change the draft\.$/), { timeout: 10000 });
   expect(screen.getByTestId("viewport-draft-outcome-code")).toHaveTextContent("OP-VER-011");
   expect(screen.getByTestId("viewport-create-pipe-id")).toHaveValue("pipe:VER-011-add");
-  reviewTabNotMounted();
+  saidAt("viewport-draft-outcome", screen.getByTestId("queue-explicit-pipe-intent"));
 });
 it("VER-011, the viewport's Add: a failure to run is said in the Route review, the draft kept, the Review changes tab never mounted", async () => {
   vi.spyOn(operationService, "validateModelOperation").mockRejectedValueOnce(new Error("invented engine failure"));
@@ -229,7 +235,7 @@ it("VER-011, the viewport's Add: a failure to run is said in the Route review, t
   fireEvent.click(screen.getByTestId("queue-explicit-pipe-intent"));
   await waitFor(() => expect(screen.getByTestId("viewport-draft-outcome-line")).toHaveTextContent("Not added: SWBPIPE could not check this draft. Add again."), { timeout: 10000 });
   expect(screen.getByTestId("viewport-create-pipe-id")).toHaveValue("pipe:VER-011-add-failed");
-  reviewTabNotMounted();
+  saidAt("viewport-draft-outcome", screen.getByTestId("queue-explicit-pipe-intent"));
 });
 async function reviewedRoute(pipeId: string) {
   await routeDraft(pipeId);
@@ -237,20 +243,24 @@ async function reviewedRoute(pipeId: string) {
   await waitFor(() => expect(screen.getByTestId("apply-reviewed-draft")).toBeEnabled(), { timeout: 10000 });
 }
 it("VER-011, the viewport's Apply: the engine's refusal is said in the Route review, the review kept, the Review changes tab never mounted", async () => {
-  await reviewedRoute("pipe:VER-011-apply");
+  const PIPE_ID = "pipe:VER-011-apply";
+  await reviewedRoute(PIPE_ID);
   refuseNextApply();
   fireEvent.click(screen.getByTestId("apply-reviewed-draft"));
   await waitFor(() => expect(screen.getByTestId("viewport-draft-outcome-line")).toHaveTextContent(/^Not applied: the engine refused the change to pipe:VER-011-apply\. Change the draft\.$/), { timeout: 10000 });
   expect(screen.getByTestId("apply-reviewed-draft")).toBeInTheDocument();
-  reviewTabNotMounted();
+  expect(screen.getByTestId("viewport-create-pipe-id")).toHaveValue(PIPE_ID);
+  saidAt("viewport-draft-outcome", screen.getByTestId("apply-reviewed-draft"));
 });
 it("VER-011, the viewport's Apply: a failure to run is said in the Route review, the review kept, the Review changes tab never mounted", async () => {
-  await reviewedRoute("pipe:VER-011-apply-failed");
+  const PIPE_ID = "pipe:VER-011-apply-failed";
+  await reviewedRoute(PIPE_ID);
   vi.spyOn(operationService, "applyModelOperation").mockRejectedValueOnce(new Error("invented engine failure"));
   fireEvent.click(screen.getByTestId("apply-reviewed-draft"));
   await waitFor(() => expect(screen.getByTestId("viewport-draft-outcome-line")).toHaveTextContent("Not applied: SWBPIPE could not run this change, and the model is unchanged. Apply again."), { timeout: 10000 });
   expect(screen.getByTestId("apply-reviewed-draft")).toBeInTheDocument();
-  reviewTabNotMounted();
+  expect(screen.getByTestId("viewport-create-pipe-id")).toHaveValue(PIPE_ID);
+  saidAt("viewport-draft-outcome", screen.getByTestId("apply-reviewed-draft"));
 });
 
 // Round three, R1 (both readers; Agent 0's A2-4): where the property moved since the press, an applied reply says what
