@@ -409,6 +409,12 @@ export function EngineeringTable(props: Props) {
       return;
     }
     if (editing && event.key === "Escape") { event.preventDefault(); event.stopPropagation(); cancel(); return; }
+    // B1: while a region is shown for the open edit, Tab goes to its first control (Details, else Close) and applies
+    // nothing; Shift+Tab there comes back (regionKeyDown).
+    if (editing && event.key === "Tab" && !event.shiftKey && outcome) {
+      const first = root.current?.querySelector<HTMLElement>('[data-testid="table-apply-outcome"] summary, [data-testid="table-apply-outcome"] button');
+      if (first) { event.preventDefault(); event.stopPropagation(); first.focus(); return; }
+    }
     if (editing && ["ArrowLeft", "ArrowRight"].includes(event.key)) return;
     if (["Tab", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(event.key) || (editing && event.key === "Enter")) {
       // Enter follows file order, even in a sorted view. Other movement follows the view.
@@ -462,6 +468,9 @@ export function EngineeringTable(props: Props) {
               // Footer controls explicitly own Apply/Cancel. Cell clicks own their next target. The outcome region's own
               // controls (its Details and Close) keep the edit open: reading why it did not apply is not leaving the cell.
               if (ownedChrome(destination) || (destination && root.current?.contains(destination) && destination.closest("[data-table-action], [data-table-cell], .apply-outcome"))) return;
+              // B1: while a region is shown for this edit, a blur that goes nowhere (WebKit's pointer on Details, a
+              // window switch) does not apply it again.
+              if (!destination && outcome) return;
               void apply();
             }} /> : null;
   const editorPosition = usePersistentEditorPosition(root, Boolean(props.persistentEditor && edit), edit?.captured.token, viewRows, surfaceActive, offset);
@@ -481,9 +490,22 @@ export function EngineeringTable(props: Props) {
     {body.allocationConflict ? <p role="alert" className="engineering-table-message">No space is available for table rows. Expand the table view to continue.</p> : null}
     {edit?.error ? <p id={errorId} role="alert" className="engineering-table-message">{edit.error}</p> : null}
     {feedback ? <p role="status" className="engineering-table-message">{feedback}</p> : null}
-    {outcome ? <ApplyOutcomeRegion shown={outcome} testId="table-apply-outcome" label={`Outcome of Apply in ${label}`}
-      control={() => (editRef.current ? input.current : null)} fallback={() => footer.current} onClose={() => setOutcome(null)} /> : null}
   </>;
+  // Round one, B1: the region's keys while its edit is open. Shift+Tab from its first control returns to the cell's
+  // editor and Escape is the edit's Cancel (the region goes with the edit it was about); neither applies.
+  const regionKeyDown = (event: KeyboardEvent<HTMLElement>) => {
+    const current = editRef.current;
+    if (!current || current.pending) return;
+    if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); cancel(); return; }
+    if (event.key === "Tab" && event.shiftKey && event.target === event.currentTarget.querySelector("summary, button")) {
+      event.preventDefault(); event.stopPropagation();
+      input.current?.focus();
+    }
+  };
+  // B2: beneath the footer at full width, also in the compact grid, never inside its 28 px status rail.
+  const outcomeRegion = outcome ? <ApplyOutcomeRegion shown={outcome} testId="table-apply-outcome" label={`Outcome of Apply in ${label}`}
+    control={() => (editRef.current ? input.current : null)} fallback={() => footer.current} onClose={() => setOutcome(null)}
+    onKeyDown={regionKeyDown} keepFocusOnPointer /> : null;
   return <div className={`engineering-table${bounded ? " bounded" : ""}${props.compact ? " compact-table" : ""}`} ref={root} data-table-owner={ownerId}
     onFocusCapture={(event) => {
       const cell = (event.target as HTMLElement).closest<HTMLElement>("[data-column-index]");
@@ -562,6 +584,7 @@ export function EngineeringTable(props: Props) {
       {columns.map((item) => <p id={`${infoId}-header-${item.key}`} key={item.key}>{item.unit === "per-row entered unit" ? ({ elastic: "Elastic modulus", shear: "Shear modulus", thermal: "Thermal expansion coefficient", outside: "Outside diameter", wall: "Wall thickness" } as Record<string, string>)[item.key] ?? item.label : item.label}{item.kind === "text" ? "" : item.unit === "per-row entered unit" ? " — unit as entered in each row." : ` [${item.unit}]`}</p>)}
     </div> : null}
     {!props.compact ? messages : null}
+    {outcomeRegion}
     {menu ? (() => {
       const row = rows.find((candidate) => candidate.key === menu.rowKey);
       const args: TableContextMenuArgs = { rowKey: menu.rowKey, rowLabel: row?.label ?? menu.rowKey, leading: cellCommands(menu.rowKey, menu.columnKey), request: menu.request, onClose: () => setMenu(null), serial: menu.serial };

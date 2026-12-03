@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef } from "react";
+import { type KeyboardEvent, useLayoutEffect, useRef } from "react";
 import { X } from "lucide-react";
 import type { Said } from "./outcomeWords";
 
@@ -25,7 +25,7 @@ export const shownOutcome = (said: Said, alert: boolean): ShownOutcome => ({ sai
  * nearest), focus untouched, once for each press and never on a re-render (Agent 0's ruling on the region in view): a
  * region beneath a control at the bottom edge of its panel would otherwise land out of sight.
  */
-export function ApplyOutcomeRegion({ shown, control, fallback, onClose, testId, label = "Outcome of Apply" }: {
+export function ApplyOutcomeRegion({ shown, control, fallback, onClose, testId, label = "Outcome of Apply", onKeyDown, keepFocusOnPointer = false }: {
   shown: ShownOutcome;
   /** The control that was pressed, as it now is (null when it is no longer rendered). */
   control: () => HTMLElement | null;
@@ -34,6 +34,10 @@ export function ApplyOutcomeRegion({ shown, control, fallback, onClose, testId, 
   onClose?: () => void;
   testId: string;
   label?: string;
+  /** Keys pressed inside the region, for a place that owns how its keyboard moves through it (the table cell's edit). */
+  onKeyDown?: (event: KeyboardEvent<HTMLElement>) => void;
+  /** A pointer on Close does not move focus (the table footer's own guard), so an open edit is not left by it. */
+  keepFocusOnPointer?: boolean;
 }) {
   const region = useRef<HTMLElement>(null);
   // The press whose focus is still to be placed.
@@ -73,7 +77,7 @@ export function ApplyOutcomeRegion({ shown, control, fallback, onClose, testId, 
   };
   const { said, alert } = shown;
   return (
-    <section className="apply-outcome" data-alert={alert ? "true" : undefined} data-testid={testId} aria-label={label} ref={region} tabIndex={-1}>
+    <section className="apply-outcome" data-alert={alert ? "true" : undefined} data-testid={testId} aria-label={label} ref={region} tabIndex={-1} onKeyDown={onKeyDown}>
       <p className="apply-outcome-text" role={alert ? "alert" : "status"}>
         <span data-testid={`${testId}-line`}>{said.line}</span>
         {said.code ? <> <span className="apply-outcome-code" data-testid={`${testId}-code`}>{said.code}</span></> : null}
@@ -85,7 +89,8 @@ export function ApplyOutcomeRegion({ shown, control, fallback, onClose, testId, 
         </details>
       ) : null}
       {onClose ? (
-        <button type="button" className="apply-outcome-close" data-testid={`${testId}-close`} aria-label="Close message" onClick={close}>
+        <button type="button" className="apply-outcome-close" data-testid={`${testId}-close`} aria-label="Close message" onClick={close}
+          onPointerDown={keepFocusOnPointer ? (event) => event.preventDefault() : undefined}>
           <X size={14} aria-hidden="true" />
           <span>Close</span>
         </button>

@@ -1,7 +1,7 @@
 // DEL-07-11 REQ-002 (the silent Apply), at a table cell: every outcome its Apply can come to is said in the table's own
 // region (Agent 0's words, the field by its column's label), what the person typed stays in the cell after any outcome
 // that did not apply, the cell chooses P5 or C9 by its own check, and focus is never left on the body.
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, createEvent, fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
 import { describe, expect, it } from "vitest";
 import type { ApplyOutcome } from "../applyOutcome";
@@ -16,20 +16,21 @@ const rows = (x = "0"): TableRow[] => [0, 1].map((i) => ({ key: entityKey({ type
 
 let complete!: (result: TableApplyResult) => void;
 let applies = 0;
-function Harness() {
+function Harness({ compact = false }: { compact?: boolean }) {
   const [model, setModel] = useState(rows());
   return <>
     <button type="button" data-testid="change-this-cell" onClick={() => setModel(rows("9"))}>change</button>
+    <button type="button" data-testid="elsewhere">elsewhere</button>
     <button type="button" data-testid="change-another-cell" onClick={() => setModel((current) => current.map((row, i) => i === 1 ? { ...row, cells: { ...row.cells, y: { value: "5", unit: "m" } } } : row))}>other</button>
-    <EngineeringTable label="Node coordinates" rows={model} columns={columns} generation="p:1" density="comfortable" filter="" selectedKey={model[0].key} onSelect={() => {}}
+    <EngineeringTable label="Node coordinates" compact={compact} rows={model} columns={columns} generation="p:1" density="comfortable" filter="" selectedKey={model[0].key} onSelect={() => {}}
       onApply={(capture, text) => new Promise<TableApplyResult>((resolve) => { applies += 1; complete = (result) => { if ("outcome" in result && result.outcome.kind === "applied") setModel((current) => current.map((row) => row.key === capture.rowKey ? { ...row, cells: { ...row.cells, [capture.columnKey]: { value: text, unit: capture.unit } } } : row)); resolve(result); }; })} />
   </>;
 }
 const cell = () => screen.getByTestId("table-cell-n:0-x");
 const input = () => screen.getByRole("textbox", { name: "n:0 X [m]" });
-async function press(outcome: ApplyOutcome, during?: () => void) {
+async function press(outcome: ApplyOutcome, during?: () => void, compact = false) {
   applies = 0;
-  render(<Harness />);
+  render(<Harness compact={compact} />);
   fireEvent.doubleClick(cell());
   fireEvent.change(input(), { target: { value: "42" } });
   fireEvent.click(screen.getByRole("button", { name: "Apply" }));
@@ -39,6 +40,7 @@ async function press(outcome: ApplyOutcome, during?: () => void) {
   await act(async () => complete({ outcome }));
 }
 const region = () => screen.getByTestId("table-apply-outcome");
+const cleanupHarness = () => cleanup();
 const line = () => screen.getByTestId("table-apply-outcome-line").textContent;
 
 describe("a table cell's Apply, said at the cell", () => {
@@ -115,5 +117,70 @@ describe("a table cell's Apply, said at the cell", () => {
     expect(screen.queryByTestId("table-apply-outcome")).toBeNull();
     expect(screen.getByRole("alert")).toHaveTextContent("This cell or project changed after editing began. Cancel and edit the current value.");
     expect(input()).toHaveValue("42");
+  });
+
+  describe("round one, B1: the cell's keyboard while a region is shown for its open edit", () => {
+    const refusal = () => refusedWith(finding("A", "a", "Do b."));
+    const summary = () => screen.getByTestId("table-apply-outcome-details").querySelector("summary")!;
+    it("Tab from the editor goes to the region's Details and applies nothing; Shift+Tab from Details comes back and applies nothing", async () => {
+      await press(refusal());
+      fireEvent.keyDown(input(), { key: "Tab" });
+      expect(document.activeElement).toBe(summary());
+      fireEvent.keyDown(summary(), { key: "Tab", shiftKey: true });
+      expect(input()).toHaveFocus();
+      expect(applies).toBe(1);
+      expect(input()).toHaveValue("42");
+      expect(screen.getByTestId("table-apply-outcome")).toBeInTheDocument();
+    });
+    it("Escape in the editor, or in the region, is the edit's Cancel, and the region goes with the edit", async () => {
+      await press(refusal());
+      fireEvent.keyDown(input(), { key: "Escape" });
+      expect(screen.queryByRole("textbox", { name: "n:0 X [m]" })).toBeNull();
+      expect(screen.queryByTestId("table-apply-outcome")).toBeNull();
+      expect(applies).toBe(1);
+      cleanupHarness();
+      await press(refusal());
+      act(() => summary().focus());
+      fireEvent.keyDown(summary(), { key: "Escape" });
+      expect(screen.queryByRole("textbox", { name: "n:0 X [m]" })).toBeNull();
+      expect(screen.queryByTestId("table-apply-outcome")).toBeNull();
+      expect(applies).toBe(1);
+    });
+    it("Close takes the footer's pointer guard, and a blur that goes nowhere (WebKit's) applies nothing; Close returns to the editor", async () => {
+      await press(refusal());
+      const close = screen.getByTestId("table-apply-outcome-close");
+      const down = createEvent.pointerDown(close);
+      fireEvent(close, down);
+      expect(down.defaultPrevented).toBe(true);
+      act(() => input().blur());
+      expect(applies).toBe(1);
+      fireEvent.click(close);
+      expect(screen.queryByTestId("table-apply-outcome")).toBeNull();
+      expect(input()).toHaveFocus();
+      expect(input()).toHaveValue("42");
+    });
+    it("leaving the cell any other way still commits the edit: focus moved elsewhere with a region shown, and a blur with none", async () => {
+      await press(refusal());
+      act(() => screen.getByTestId("elsewhere").focus());
+      expect(applies).toBe(2);
+      cleanupHarness();
+      applies = 0;
+      render(<Harness />);
+      fireEvent.doubleClick(cell());
+      fireEvent.change(input(), { target: { value: "7" } });
+      act(() => input().blur());
+      expect(applies).toBe(1);
+    });
+  });
+
+  it("round one, B2: in the compact grid the region is beneath the footer's rail, at full width, never inside it", async () => {
+    await press(refusedWith(finding("A", "a", "Do b.")), undefined, true);
+    const region = screen.getByTestId("table-apply-outcome");
+    expect(region.closest(".table-overflow-rail")).toBeNull();
+    expect(region.closest(".engineering-table-footer")).toBeNull();
+    const footer = screen.getByRole("group", { name: "Node coordinates footer" });
+    expect(footer.querySelector(".table-overflow-rail.enabled")).not.toBeNull();
+    expect(footer.compareDocumentPosition(region) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(region.parentElement).toBe(screen.getByTestId("engineering-table"));
   });
 });
