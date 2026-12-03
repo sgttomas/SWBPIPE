@@ -2274,7 +2274,46 @@
       const { was, input } = await cellApply(sections, (id) => /RS-S270.*-wall$/.test(id ?? ""), "200");
       return `the cell was ${was}; ${regionSays(sections.querySelector('[data-testid="table-apply-outcome"]'))}; the value still in the cell's editor: ${input}; ${focusSays()}; ${reviewSays()}`;
     });
-    await journey.step("cell-refused-details", "The table's region with its Details open", async () => `the Details: ${await openDetails(byTestId("table-apply-outcome"), "the table's")}`);
+    // Round one, B1: the table's Details reached by keyboard. Tab is sent to the cell's editor as a key event, which the
+    // product's own key handler takes; a key sent by script is untrusted and WebKit opens no summary for it, so Details is
+    // then opened by the click a browser's Enter on a focused summary makes. The record says which control had focus.
+    await journey.step("cell-refused-details", "The table's region's Details reached by keyboard: Tab from the cell's editor, then Enter on Details", async () => {
+      const region = byTestId("table-apply-outcome");
+      const editor = byTestId("section-engineering-table")?.querySelector("input");
+      if (!region || !editor) return `${regionSays(region)}; the cell's editor is ${editor ? "open" : "closed"}`;
+      editor.focus();
+      editor.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", code: "Tab", bubbles: true, cancelable: true }));
+      await settle();
+      const summary = region.querySelector("details > summary");
+      const reached = document.activeElement === summary ? "Tab from the cell's editor took focus to Details" : `Tab from the cell's editor left focus on ${document.activeElement?.getAttribute("data-testid") ?? document.activeElement?.tagName ?? "nothing"}`;
+      if (summary && document.activeElement === summary) {
+        summary.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", code: "Enter", bubbles: true, cancelable: true }));
+        if (!summary.parentElement.open) { acting(summary, "the table's Details").click(); await settle(); }
+      }
+      const editorNow = byTestId("section-engineering-table")?.querySelector("input");
+      return `${reached}; the Details: ${seenText(region.querySelector("details")) ?? "(not shown)"}; the cell's editor is ${editorNow ? `still open with ${editorNow.value}` : "closed"}; ${regionSays(byTestId("table-apply-outcome"))}`;
+    });
+    // Round one, B2: the compact grid (the Model view's tables drawer), where the region is beneath the footer's 28 px
+    // rail at full width. The Table view's edit is first cancelled by its own Escape, as a person leaves it.
+    await journey.step("cell-compact-refused", "Model view with its tables drawer open (the compact grid): RS-S270's Wall entered as 200, the table's Apply pressed: the region beneath the footer's rail, its Details open", async () => {
+      const open = byTestId("section-engineering-table")?.querySelector("input");
+      if (open) { open.focus(); open.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", code: "Escape", bubbles: true, cancelable: true })); await settle(); }
+      await modelStage({ tree: false });
+      const modelView = byTestId("view-switch-model");
+      if (modelView && modelView.getAttribute("aria-pressed") !== "true") await press("view-switch-model");
+      const drawer = byTestId("toggle-tree");
+      if (visible(drawer) && drawer.getAttribute("aria-expanded") !== "true") await press("toggle-tree");
+      await press("layout-mode-grid");
+      await press("entity-grid-type-sections");
+      const sections = await control("section-engineering-table", { timeoutMs: T.ui });
+      const { was, input } = await cellApply(sections, (id) => /RS-S270.*-wall$/.test(id ?? ""), "200");
+      const region = sections.querySelector('[data-testid="table-apply-outcome"]');
+      const rail = sections.querySelector(".table-overflow-rail");
+      const placement = !region ? "no region" : `the region is ${region.closest(".table-overflow-rail") ? "INSIDE" : "outside"} the footer's rail${rail ? `, its top ${Math.round(region.getBoundingClientRect().top - rail.getBoundingClientRect().bottom)} px below the rail's bottom, ${Math.round(region.getBoundingClientRect().width)} px wide in a table ${Math.round(sections.getBoundingClientRect().width)} px wide` : ""}`;
+      const said = regionSays(region);
+      const details = await openDetails(region, "the compact table's");
+      return `the grid is ${sections.classList.contains("compact-table") ? "compact" : "NOT compact"}; the cell was ${was}; ${said}; ${placement}; its Details: ${details}; the value still in the cell's editor: ${input}; ${focusSays()}`;
+    });
 
     // The window's state: the instrument loses the next reply of apply_model_operation (journey 35's); every later apply
     // is then refused INGRESS-RAW-BODY-REQUIRED. Inspector first (a node's name), then a cell (a node's X).
