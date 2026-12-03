@@ -3,6 +3,9 @@
 // enters it) is said by the Inspector's own Apply, in Agent 0's words, the engine's finding behind Details; what was
 // entered stays; focus is not on the body; and the Review changes tab is still not mounted, nor brought into view. The
 // demonstration model; the shared wasm engine refuses it.
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { App } from "./App";
@@ -49,3 +52,13 @@ it("a failure to run is said by the Inspector's Apply, not on a tab that is not 
   expect(within(inspector()).getByTestId("editor-intent-value")).toHaveValue("2");
   expect(screen.queryByTestId("operation-apply-panel")).toBeNull();
 });
+
+// Round one, nit 3: a queued row's, a batch entry's and a receipt's outcome belong to the project they were said in. The
+// two panels are keyed by the project session, as the other panels that hold per-project state are, so a project's
+// open or creation starts them afresh (read from App.tsx's wiring, as guardDirectApply.test.tsx reads the cell's route).
+it("round one, nit 3: Batch review and Apply Operations start afresh with each project session", () => {
+  const source = readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), "App.tsx"), "utf8");
+  expect(source).toMatch(/<BatchReviewPanel\s+key=\{`batch-review:\$\{projectSessionGeneration\}`\}/);
+  expect(source).toMatch(/<OperationApplyPanel\s+key=\{`operation-apply:\$\{projectSessionGeneration\}`\}/);
+});
+

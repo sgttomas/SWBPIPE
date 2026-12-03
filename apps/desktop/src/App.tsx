@@ -711,7 +711,10 @@ function AppSession() {
               />
               </ToolPage>
               <ToolPage tab="review" current={operationTab} currentTab={readOperationTab} className="operation-tool-page review-tool-page">
+              {/* Round one, nit 3: an entry's, a row's and a receipt's outcome belong to the project they were said in; a
+                  project change starts the panels afresh, as the other panels keyed by the project session are. */}
               <BatchReviewPanel
+                key={`batch-review:${projectSessionGeneration}`}
                 onClear={() => handleClearReviewQueue("changes-and-batches")}
                 batches={queuedBatches} outcomes={batchOutcomes} receipts={batchReceipts}
                 revision={modelRevision.current} busy={operationBusy} message={batchMessage}
@@ -721,6 +724,7 @@ function AppSession() {
                 onSelectRef={(ref) => { const target = resolveEntitySelection(model, ref); if (target) handleSelectEntity(target); }}
               />
               <OperationApplyPanel
+                key={`operation-apply:${projectSessionGeneration}`}
                 queuedIntents={editorIntents}
                 outcomes={operationOutcomes}
                 appliedOperations={appliedOperations}
