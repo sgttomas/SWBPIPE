@@ -64,7 +64,7 @@ it("round one, nit 3: Batch review and Apply Operations start afresh with each p
 
 
 // Round two's readers: an Inspector Apply's real engine reply, held until the test releases it.
-function holdNextReply() {
+function holdNextReply(alter: (reply: never) => never = (reply) => reply) {
   const real = operationService.applyModelOperation;
   let reachedNow!: () => void;
   let release!: () => void;
@@ -74,7 +74,7 @@ function holdNextReply() {
     const actual = await real(...args);
     reachedNow();
     await held;
-    return actual;
+    return alter(actual as never);
   });
   return { reached, release: () => act(async () => { release(); }) };
 }
@@ -251,4 +251,59 @@ it("VER-011, the viewport's Apply: a failure to run is said in the Route review,
   await waitFor(() => expect(screen.getByTestId("viewport-draft-outcome-line")).toHaveTextContent("Not applied: SWBPIPE could not run this change, and the model is unchanged. Apply again."), { timeout: 10000 });
   expect(screen.getByTestId("apply-reviewed-draft")).toBeInTheDocument();
   reviewTabNotMounted();
+});
+
+// Round three, R1 (both readers; Agent 0's A2-4): where the property moved since the press, an applied reply says what
+// applied and the task stays open, whatever was typed on the property now shown.
+const demoModel = () => JSON.parse(readFileSync(path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../fixtures/product_preview/invented_demo_model.json"), "utf8"));
+async function pendingTask(row: string, field: string, value: string, alter?: (reply: never) => never) {
+  const held = holdNextReply(alter);
+  render(<App />);
+  await screen.findByTestId("desktop-preview-shell");
+  fireEvent.click(await within(screen.getByLabelText("Model tree")).findByTestId(row));
+  fireEvent.click(within(inspector()).getByRole("tab", { name: /^Task$/ }));
+  fireEvent.click(within(inspector()).getByTestId("inspector-start-task"));
+  changeFormControl(within(inspector()).getByTestId("editor-intent-field"), { target: { value: field } });
+  fireEvent.change(within(inspector()).getByTestId("editor-intent-value"), { target: { value } });
+  // A pipe's task is prepared from its current snapshot before Apply is offered.
+  await waitFor(() => expect(within(inspector()).getByTestId("apply-editor-intent-inline")).toBeEnabled(), { timeout: 10000 });
+  fireEvent.click(within(inspector()).getByTestId("apply-editor-intent-inline"));
+  await held.reached;
+  return held;
+}
+const choose = (field: string) => changeFormControl(within(inspector()).getByTestId("editor-intent-field"), { target: { value: field } });
+it("round three, R1 (Gemini's path A): the property moved to one whose stored entry equals the pressed one; the applied reply says so and the task stays open", async () => {
+  const node = demoModel().nodes.find((item: { id: string }) => item.id === "node:N-120");
+  const y = String(node.position.y);
+  const held = await pendingTask(`tree-row-node-${encodeURIComponent("node:N-120")}`, "position.x", y);
+  choose("position.y");
+  expect(within(inspector()).getByTestId("editor-intent-value")).toHaveValue(y);
+  await held.release();
+  expect(within(inspector()).getByTestId("inspector-apply-outcome-line")).toHaveTextContent(/^Applied: the change to X position\.$/);
+  expect(screen.queryByTestId("inspector-task-empty")).toBeNull();
+  expect(within(inspector()).getByTestId("editor-intent-value")).toHaveValue(y);
+  expect(screen.queryByTestId("operation-apply-panel")).toBeNull();
+});
+it("round three, R1 (Gemini's path B, Astra's 7.125 m): the same value typed on the next property stays, and the task stays open", async () => {
+  const held = await pendingTask(`tree-row-node-${encodeURIComponent("node:N-100")}`, "position.x", "7.125");
+  choose("position.y");
+  fireEvent.change(within(inspector()).getByTestId("editor-intent-value"), { target: { value: "7.125" } });
+  await held.release();
+  expect(within(inspector()).getByTestId("inspector-apply-outcome-line")).toHaveTextContent(/^Applied: the change to X position\.$/);
+  expect(screen.queryByTestId("inspector-task-empty")).toBeNull();
+  expect(within(inspector()).getByTestId("editor-intent-value")).toHaveValue("7.125");
+});
+it("round three, R1 (Gemini's path C): applied with a warning after the property moved: the comma form, the task open", async () => {
+  // The engine's own applied reply, with one invented warning added to its diagnostics: a pipe's task, where the engine
+  // warns of an incomplete insulation mass, waits on a pipe snapshot jsdom does not prepare.
+  const warning = { id: "OP-R3-WARN", source: "engine", code: "OP-R3-WARN", severity: "warning", message: "Invented warning for the test.", remediation: "", affected_refs: [] };
+  const held = await pendingTask(`tree-row-node-${encodeURIComponent("node:N-100")}`, "position.x", "7.25",
+    ((reply: { diagnostics: unknown[] }) => ({ ...reply, diagnostics: [...reply.diagnostics, warning] })) as never);
+  choose("label");
+  fireEvent.change(within(inspector()).getByTestId("editor-intent-value"), { target: { value: "Renamed while pending" } });
+  await held.release();
+  expect(within(inspector()).getByTestId("inspector-apply-outcome-line")).toHaveTextContent(/^Applied: the change to X position, with 1 warning from the engine\.$/);
+  expect(within(inspector()).getByTestId("inspector-apply-outcome-details")).toHaveTextContent("OP-R3-WARN (warning): Invented warning for the test.");
+  expect(screen.queryByTestId("inspector-task-empty")).toBeNull();
+  expect(within(inspector()).getByTestId("editor-intent-value")).toHaveValue("Renamed while pending");
 });

@@ -739,3 +739,16 @@ describe("round two, should-fix 3 and the second reader's 8a: the reveal runs on
     } finally { restore(); }
   });
 });
+
+describe("round three, R2 (Gemini's new probe 3): away and back while pending", () => {
+  it("the property changed and chosen back before the reply: the moved words, since the choice cleared what was entered", async () => {
+    mount();
+    fireEvent.click(screen.getByTestId("apply-editor-intent-inline"));
+    changeFormControl(screen.getByTestId("editor-intent-field"), { target: { value: "position.x" } });
+    changeFormControl(screen.getByTestId("editor-intent-field"), { target: { value: "label" } });
+    await act(async () => finish({ kind: "failed", failure: "Error: invented failure" } as ApplyOutcome));
+    expect(line()).toBe("Not applied: SWBPIPE could not run the change to Name, and the model is unchanged. Choose Name and enter the value again to apply it.");
+    expect(screen.getByTestId("editor-intent-value")).toHaveValue("Node A");
+    expect(screen.getByTestId("apply-editor-intent-inline")).toBeDisabled();
+  });
+});

@@ -311,8 +311,10 @@ export function PropertyInspector({
   // its press: typing since does not drop it, and what was typed since stays.
   const latestEntry = useRef("");
   latestEntry.current = JSON.stringify([proposedValue, proposedUnit, rationale]);
-  const latestField = useRef("");
-  latestField.current = selectedFieldPath;
+  // Round three, R1 and R2: each choice in the Property selector is counted. A press records the count, and the property
+  // has moved since the press if the count moved: back to the pressed property included, since the choice cleared what
+  // was entered for it.
+  const fieldChoices = useRef(0);
   // Choosing a unit is an edit of the entry: the digits shown beside it at that moment are
   // recorded as entered, so nothing the person did not see can later stand beside their unit.
   const chooseProposedUnit = (unit: string) => {
@@ -495,6 +497,7 @@ export function PropertyInspector({
     // Round two, A2: another property is another change starting here, so an earlier outcome goes; a pending press's
     // reply is still said by its Apply, naming the property it was for (the task's generation does not move).
     setApplyOutcome(null);
+    fieldChoices.current += 1;
     const nextField = editableFields.find((field) => field.fieldPath === fieldPath);
     setSelectedFieldPath(fieldPath);
     setEnteredValue(null);
@@ -539,7 +542,7 @@ export function PropertyInspector({
     // The task's generation moves with a new task, another field, Cancel or a new target, never with typing (B3').
     const taskGeneration = taskGenerationRef.current;
     const pressedEntry = latestEntry.current;
-    const pressedField = latestField.current;
+    const pressedChoices = fieldChoices.current;
     // The field by its label as the Property list shows it (Agent 0: the first line is built from it).
     const label = selectedFieldLabel;
     setApplyOutcome(null);
@@ -556,10 +559,12 @@ export function PropertyInspector({
     // goes to a stable control.
     if (!notApplied(outcome)) {
       if (taskGenerationRef.current === taskGeneration) {
-        const applied = outcome.kind === "applied" ? applyOutcomeSaid(outcome, { at: "change", label, moved: latestField.current !== pressedField }) : null;
+        const moved = fieldChoices.current !== pressedChoices;
+        const applied = outcome.kind === "applied" ? applyOutcomeSaid(outcome, { at: "change", label, moved }) : null;
         // B3': the person typed since the press. The change pressed is applied; what they typed since stays, so the task
-        // stays open with it, and its Apply says the applied outcome where it was pressed, findings and all.
-        if (latestEntry.current !== pressedEntry) {
+        // stays open with it, and its Apply says the applied outcome where it was pressed, findings and all. Round three,
+        // R1: where the property moved since the press, always so, whatever was typed (A2-4, Agent 0).
+        if (moved || latestEntry.current !== pressedEntry) {
           setApplyOutcome(applied ? shownOutcome(applied, false) : null);
           return;
         }
@@ -574,7 +579,7 @@ export function PropertyInspector({
       return;
     }
     if (taskGenerationRef.current !== taskGeneration) return;
-    const said = applyOutcomeSaid(outcome, { at: "change", label, moved: latestField.current !== pressedField });
+    const said = applyOutcomeSaid(outcome, { at: "change", label, moved: fieldChoices.current !== pressedChoices });
     setApplyOutcome(said ? shownOutcome(said, true) : null);
   }
 
