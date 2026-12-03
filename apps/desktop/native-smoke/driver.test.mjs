@@ -968,3 +968,29 @@ test("the fault is read from the code fields, any notice's, and never from a nam
   const solve = load({ shown: { "project-notice-band-code": "PREVIEW-SOLVE-RAW-BODY-REQUIRED" } });
   assert.match(solve.hooks.windowCannotWrite(), /^the window can no longer write \(PREVIEW-SOLVE-RAW-BODY-REQUIRED\): /);
 });
+
+// PR 689's final repair, item 5 (Astra's round-three probe): the model document's save, refused after the fault, shows the
+// native sentence and no "Save model document" line, so its wait reads the fault from the code fields and ends at once.
+test("driver.js's model document save ends its wait at once in a window that can no longer write", async () => {
+  let now = 0;
+  let failed = false;
+  const field = (selector) => {
+    const id = /^\[data-testid="(.*)"\]$/.exec(selector)?.[1];
+    if (id === "local-project-message") return { textContent: failed ? "INVALID_REQUEST: INGRESS-RAW-BODY-REQUIRED: send `save_model_document_file`'s arguments as raw UTF-8 JSON bytes." : "Earlier line" };
+    if (id === "project-outcome-band-code") return failed ? { textContent: "INGRESS-RAW-BODY-REQUIRED" } : null;
+    if (id === "project-notice-band-code" || id === "project-notice-band-message") return null;
+    return { textContent: "", disabled: false, checked: false, click: () => { if (id === "model-document-save-confirm") failed = true; }, closest: () => null };
+  };
+  const hooks = {};
+  const context = {
+    __SWBPIPE_NATIVE_SMOKE_DRIVER_TEST__: hooks, CSS: { escape: (value) => value }, Promise,
+    __TAURI_INTERNALS__: { invoke: async () => null },
+    document: { querySelector: field, querySelectorAll: (selector) => (field(selector) ? [field(selector)] : []), activeElement: null },
+    Date: { now: () => now }, setTimeout: (callback, ms) => { now += ms; queueMicrotask(callback); }
+  };
+  context.window = context;
+  vm.runInNewContext(source, context);
+  await assert.rejects(hooks.saveModelDocument("invented", "Model Document"), (error) => /^the window can no longer write \(INGRESS-RAW-BODY-REQUIRED\): /.test(error.message) && error.hard === true);
+  assert.ok(failed);
+  assert.ok(now < 10000, `ended after ${now} ms of the page's clock`);
+});

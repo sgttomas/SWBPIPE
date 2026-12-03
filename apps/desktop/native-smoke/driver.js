@@ -182,6 +182,9 @@
       try {
         shown = await waitFor(`${label}: saved`, () => {
           const now = message();
+          // PR 689's final repair, item 5: the model document's refusal is the native sentence, so the fault is read from
+          // the code fields, as the other waits read it, and ends the wait at once.
+          failIfCannotWrite(now);
           return now !== before && (now.startsWith("Saved model document ") || now.startsWith("Save model document")) ? now : null;
         }, attempt === 0 ? 120000 : 10000);
       } catch (error) {
@@ -1263,7 +1266,7 @@
   // Under the driver's node test only: hand over the helpers instead of running.
   const testHooks = globalThis.__SWBPIPE_NATIVE_SMOKE_DRIVER_TEST__;
   if (testHooks) {
-    Object.assign(testHooks, { waitFor, waitForSolve, solveDone, solveJobDiagnostics, composeSolveDiagnostics, awaitBlankProject, saveAsProject, saveInPlace, windowCannotWrite, showSection, showOperations, closeSection, ensureInspector, openC2Gate, runRuleChecks, openProjectById, handoffRoundTrip, printShownReport, exportResult, reportStarvedWaits });
+    Object.assign(testHooks, { saveModelDocument, waitFor, waitForSolve, solveDone, solveJobDiagnostics, composeSolveDiagnostics, awaitBlankProject, saveAsProject, saveInPlace, windowCannotWrite, showSection, showOperations, closeSection, ensureInspector, openC2Gate, runRuleChecks, openProjectById, handoffRoundTrip, printShownReport, exportResult, reportStarvedWaits });
     return;
   }
 

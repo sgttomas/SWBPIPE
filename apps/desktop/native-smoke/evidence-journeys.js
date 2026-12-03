@@ -119,6 +119,9 @@
       click("model-document-save-confirm");
       const shown = await waitFor(`${label}: saved`, () => {
         const now = message();
+        // PR 689's final repair, item 5: the model document's refusal is the native sentence, so the fault is read from
+        // the code fields, as the other waits read it, and ends the wait at once.
+        failIfCannotWrite(now);
         return now !== before && (now.startsWith("Saved model document ") || now.startsWith("Save model document")) ? now : null;
       }, T.save);
       await log(`${label}: ${shown}`);
@@ -653,7 +656,7 @@
   // The test's handle on the waits (`evidence-journeys.test.mjs`): with it set, nothing is run.
   const testHooks = globalThis.__SWBPIPE_EVIDENCE_JOURNEYS_TEST__;
   if (testHooks) {
-    Object.assign(testHooks, { savedAsProject, windowCannotWrite });
+    Object.assign(testHooks, { savedAsProject, saveModelDocument, windowCannotWrite });
     return;
   }
 
