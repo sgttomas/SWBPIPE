@@ -5,8 +5,9 @@
 import { act, renderHook } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { useProjectSessionState } from "./projectSessionState";
-import { done, notDone, progress } from "./projectOutcome";
-import { noticeFromService, ownRefusal } from "./outcomeWords";
+import { done, notDone, progress, unconfirmed } from "./projectOutcome";
+import { noticeFromService, ownRefusal, projectUnconfirmed, windowCannotWriteNotice, withheldRun } from "./outcomeWords";
+import { noticeParts, standingNotice } from "./projectStatus";
 
 describe("a late write's outcome on the status line", () => {
   it("takes the line, without the earlier details, while its command owns the status", () => {
@@ -45,5 +46,65 @@ describe("a late write's outcome on the status line", () => {
     act(() => result.current.settleLateProject(request, "save", done("Saved. Replaced."), " Replaced."));
     expect(result.current.projectMessage).toBe("Window not closed: a dialog is open. Replaced.");
     expect(result.current.projectMessageDetails).toBe("its detail");
+  });
+});
+
+// DEL-07-07 (Agent 0's decision, "a window that can no longer write"): the band says so at once, as a notice of the write
+// kind, beside the statement of the command that met the fault; a later notice joins beneath it and does not replace it;
+// no command's start and no new project session ends it; its Close does.
+describe("a window that can no longer write: a notice of the write kind", () => {
+  const SERVICE = "INVALID_REQUEST: INGRESS-RAW-BODY-REQUIRED: send `save_local_project`'s arguments as raw UTF-8 JSON bytes.";
+  const tell = (result: { current: ReturnType<typeof useProjectSessionState> }, first = true, background = false) =>
+    act(() => result.current.tellWindowCannotWrite(windowCannotWriteNotice(SERVICE), first, background));
+  const sources = (result: { current: ReturnType<typeof useProjectSessionState> }) => noticeParts(result.current.projectStatus.notice).map((part) => part.source);
+
+  it("stands beside the statement of the save that met the fault, which keeps its own outcome", () => {
+    const { result } = renderHook(() => useProjectSessionState());
+    let request = 0;
+    act(() => { request = result.current.beginCommand().request; });
+    act(() => result.current.publishProject(request, "saving", progress("Saving Invented…")));
+    // The order the product has: the ingress tells the state before the save's own rejection reaches the session.
+    tell(result);
+    act(() => result.current.publishProject(request, "save_reply_unverified", unconfirmed(SERVICE, projectUnconfirmed({ message: SERVICE, failure: SERVICE }))));
+    expect(result.current.projectStatus.statement?.lead).toBe("Save not confirmed");
+    expect(result.current.projectStatus.statement?.said.code).toBe("INGRESS-RAW-BODY-REQUIRED");
+    expect(noticeParts(result.current.projectStatus.notice).map((part) => [part.source, part.said.code])).toEqual([["cannot-write", "INGRESS-RAW-BODY-REQUIRED"]]);
+    // Not said again on the project line: that is the command's own sentence.
+    expect(result.current.projectMessage).toBe(SERVICE);
+  });
+
+  it("is not replaced by a later notice, which joins beneath it, and no begin or new project session ends it; its Close does", () => {
+    let generation = 0;
+    const { result } = renderHook(() => useProjectSessionState(undefined, () => generation));
+    tell(result);
+    act(() => result.current.publishProjectNotice("withheld", withheldRun("refused", null, "withheld"), null, "withheld-run"));
+    expect(noticeParts(result.current.projectStatus.notice).map((part) => part.source)).toEqual(["cannot-write", "withheld-run"]);
+    act(() => { result.current.beginCommand(); });
+    generation = 1;
+    act(() => { result.current.beginCommand(); });
+    expect(standingNotice(result.current.projectStatus, 1, false)?.source).toBe("cannot-write");
+    act(() => result.current.closeProjectNotice(noticeParts(result.current.projectStatus.notice).at(-1)!.seq));
+    expect(result.current.projectStatus.notice).toBeNull();
+  });
+
+  it("is said at once by the first refusal whatever sent it, and not twice while it stands", () => {
+    const { result } = renderHook(() => useProjectSessionState());
+    tell(result, true, true);
+    tell(result, false, false);
+    tell(result, false, true);
+    expect(sources(result)).toEqual(["cannot-write"]);
+  });
+
+  it("once closed, is said again by a refusal of the person's own act, and not by a background refusal (Agent 0)", () => {
+    const { result } = renderHook(() => useProjectSessionState());
+    tell(result);
+    act(() => result.current.closeProjectNotice(noticeParts(result.current.projectStatus.notice).at(-1)!.seq));
+    // An autosave tick or a backup: its own line says it; the closed notice does not come back.
+    tell(result, false, true);
+    expect(result.current.projectStatus.notice).toBeNull();
+    // An Apply, a Validate, a save, an export: the notice is said again.
+    tell(result, false, false);
+    expect(sources(result)).toEqual(["cannot-write"]);
+    expect(result.current.projectStatus.notice?.said.code).toBe("INGRESS-RAW-BODY-REQUIRED");
   });
 });

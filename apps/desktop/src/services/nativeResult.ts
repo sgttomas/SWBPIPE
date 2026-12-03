@@ -246,27 +246,29 @@ export type NativeResultCommand =
   | typeof NATIVE_SUMMARY_COMMAND
   | typeof ANALYSIS_RUN_PREVIEW_COMMAND
   | ResultDetailCommand;
-/** Sends a native result command's arguments; returns what Tauri delivers. */
-export type NativeResultInvoke = (command: NativeResultCommand, args: Record<string, unknown>) => Promise<unknown>;
+/** Sends a native result command's arguments; returns what Tauri delivers. `options.act`: read for the person's own
+ * press (a held group's Export CSV), not for a view's showing (DEL-07-07, round one's S2). */
+export type NativeResultInvoke = (command: NativeResultCommand, args: Record<string, unknown>, options?: { act?: true }) => Promise<unknown>;
 
 /** The production transport: the raw-body ingress (`nativeIngress.ts`). */
-export const tauriNativeResultInvoke: NativeResultInvoke = (command, args) => invokeWithIngress<unknown>(command as NativeIngressCommand, args);
+export const tauriNativeResultInvoke: NativeResultInvoke = (command, args, options = {}) => invokeWithIngress<unknown>(command as NativeIngressCommand, args, options);
 
 let transport: NativeResultInvoke = tauriNativeResultInvoke;
 /** Test support: the transport the access layer uses. */
 export function setNativeResultTransportForTests(next: NativeResultInvoke | null): void {
   transport = next ?? tauriNativeResultInvoke;
 }
-function send(command: NativeResultCommand, args: Record<string, unknown>): Promise<unknown> {
-  return transport(command, args);
+function send(command: NativeResultCommand, args: Record<string, unknown>, options: { act?: true } = {}): Promise<unknown> {
+  return transport(command, args, options);
 }
 /** The byte-response commands' adapter: an ArrayBuffer or a typed array, never text. */
-const bytesInvoke = (command: NativeResultCommand, args: Record<string, unknown>) => send(command, args).then((delivered) => {
+const bytesInvokeAs = (options: { act?: true }) => (command: NativeResultCommand, args: Record<string, unknown>) => send(command, args, options).then((delivered) => {
   if (delivered instanceof ArrayBuffer || ArrayBuffer.isView(delivered)) return delivered as ArrayBuffer | Uint8Array;
   if (Object.prototype.toString.call(delivered) === "[object ArrayBuffer]") return delivered as ArrayBuffer;
   if (typeof delivered === "string") return delivered;
   throw new Error(`NATIVE-RESULT-RESPONSE-KIND: ${command} delivered a ${delivered === null ? "null" : typeof delivered}, not bytes`);
 });
+const bytesInvoke = bytesInvokeAs({});
 
 /* -------------------------------------------------------------------------- *
  * The verdict (a parsed JSON value through Tauri)
@@ -506,18 +508,20 @@ async function page<T>(jobId: string, read: () => Promise<T>): Promise<T> {
   return delivered;
 }
 const detailInvoke = bytesInvoke as unknown as Parameters<typeof queryResultRows>[0];
+/** The same reads for the person's own press (DEL-07-07, round one's S2). */
+const personDetailInvoke = bytesInvokeAs({ act: true }) as unknown as Parameters<typeof queryResultRows>[0];
 
 export function queryNativeRows(result: NativeResult, filter: DetailFilter, offset: number, limit: number, sort: ResultSortOrder = "publication", locate: number | null = null): Promise<RowsPage> {
   const { jobId } = nativeCustody(result);
   return page(jobId, () => queryResultRows(detailInvoke, jobId, filter, offset, limit, sort, locate));
 }
-export function lookupNativeRows(result: NativeResult, request: LookupRequest): Promise<Lookup> {
+export function lookupNativeRows(result: NativeResult, request: LookupRequest, options: { act?: true } = {}): Promise<Lookup> {
   const { jobId } = nativeCustody(result);
-  return page(jobId, () => lookupResultRows(detailInvoke, jobId, request));
+  return page(jobId, () => lookupResultRows(options.act ? personDetailInvoke : detailInvoke, jobId, request));
 }
-export function readNativeRowSemantics(result: NativeResult, ordinals: readonly number[]): Promise<readonly RowSemanticsOutcome[]> {
+export function readNativeRowSemantics(result: NativeResult, ordinals: readonly number[], options: { act?: true } = {}): Promise<readonly RowSemanticsOutcome[]> {
   const { jobId } = nativeCustody(result);
-  return page(jobId, () => readResultRowSemantics(detailInvoke, jobId, ordinals));
+  return page(jobId, () => readResultRowSemantics(options.act ? personDetailInvoke : detailInvoke, jobId, ordinals));
 }
 /** The results navigator's entity axis under `filter` (the panel's filters without its selected
  * entity), with `probe`'s admission and position when an ordinal is given. */
@@ -528,13 +532,14 @@ export function queryNativeNavigator(result: NativeResult, filter: DetailFilter,
 export function queryNativeRecovery(jobId: string, offset: number, limit: number, raw = false): Promise<SourceRecovery> {
   return page(jobId, () => queryResultSourceRecovery(detailInvoke, jobId, offset, limit, raw));
 }
-/** The id of the row at each ordinal, by bounded lookup (pages of at most 1,000 keys). */
-export async function nativeIdsOf(result: NativeResult, ordinals: readonly number[]): Promise<Map<number, string>> {
+/** The id of the row at each ordinal, by bounded lookup (pages of at most 1,000 keys). `options.act`: looked up for
+ * the person's own press (the Stress and ratio table's Export CSV), not a view's showing (DEL-07-07, PR 689 round two). */
+export async function nativeIdsOf(result: NativeResult, ordinals: readonly number[], options: { act?: true } = {}): Promise<Map<number, string>> {
   const ids = new Map<number, string>();
   const unique = [...new Set(ordinals)];
   for (let i = 0; i < unique.length; i += 1000) {
     const keys = unique.slice(i, i + 1000);
-    const found = await lookupNativeRows(result, { ordinals: keys, match: "first" });
+    const found = await lookupNativeRows(result, { ordinals: keys, match: "first" }, options);
     found.ordinals.forEach((row, at) => {
       if (row) ids.set(keys[at], row.row.id);
     });
@@ -802,7 +807,7 @@ export function nativeOrdinalsIn(value: unknown): number[] {
 }
 
 /** The detail adapter's transport for a native result (for `resultRowPages`); checks custody first. */
-export function nativeQueryInvoke(result: NativeResult): Parameters<typeof queryResultRows>[0] {
+export function nativeQueryInvoke(result: NativeResult, options: { act?: true } = {}): Parameters<typeof queryResultRows>[0] {
   live(nativeCustody(result).jobId);
-  return detailInvoke;
+  return options.act ? personDetailInvoke : detailInvoke;
 }

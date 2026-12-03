@@ -389,7 +389,10 @@ function same(a:unknown,b:unknown):boolean {
  if(!plain(a)||!plain(b))return false;
  const keys=Object.keys(a);return keys.length===Object.keys(b).length&&keys.every(key=>Object.hasOwn(b,key)&&same(a[key],b[key]));
 }
-const defaultInvoke:Invoke=request=>invokeWithIngress('embedded_agent_host',{request});
+/** The provider's writes the person presses, Save provider, Clear provider and Retry credential cleanup, are the person's
+ * act (DEL-07-07, round one's B7); the poll and the status and settings reads are the product's own. */
+const PERSON_PROVIDER_WRITES=new Set(['provider_save','provider_clear','provider_recover']);
+const defaultInvoke:Invoke=request=>invokeWithIngress('embedded_agent_host',{request},PERSON_PROVIDER_WRITES.has(String(request.kind))?{act:true}:{});
 function opaque():string {const bytes=new Uint8Array(24);crypto.getRandomValues(bytes);return Array.from(bytes,byte=>byte.toString(16).padStart(2,'0')).join('');}
 function small(value:unknown):string {const raw=jsonTextKeepingNegativeZero(value);if(new TextEncoder().encode(raw).byteLength>64*1024)throw new Error('AGENT-OUTPUT-LIMIT');return raw;}
 /** Only the workspace session constructs this class with its actual getters and

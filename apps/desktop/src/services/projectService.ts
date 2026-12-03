@@ -575,7 +575,7 @@ export async function createLocalProject(
     confirmedRevision,
     // The stored run the session held for this project (DEL-02-05 REQ-028), sent only when named.
     ...(heldRun ? { heldRun } : {})
-  }, ingress);
+  }, { ...ingress, act: true });
 }
 
 /** A stored project's index entry and the revision a Replace of it confirms.
@@ -741,7 +741,7 @@ export async function saveLocalProject(
       // The stored run the session held for this project (DEL-02-05 REQ-028), sent only when named.
       ...(heldRun ? { held_run: heldRun } : {})
     }
-  }, ingress);
+  }, { ...ingress, act: true });
 }
 
 /** The store's refusal of a save that asks it to keep a stored proposal it cannot keep. */
@@ -842,7 +842,7 @@ export async function saveLocalProjectKeepingStoredProposal(
       // The stored run the session held for this project (DEL-02-05 REQ-028), sent only when named.
       ...(heldRun ? { held_run: heldRun } : {})
     }
-  }, ingress);
+  }, { ...ingress, act: true });
   // The store keeps the stored proposal and computes the envelope hash over what it stores: its reply
   // carries no stored proposal and a claim of that form, or it is not read.
   if (saved?.proposal !== null) throw new Error(`${PERSISTENCE_RESPONSE_INTEGRITY}: a kept save's reply must not carry a stored proposal.`);

@@ -115,7 +115,7 @@ export async function renderCalculationReport(
         source: options.source ? { incarnation: options.source.incarnation, sequence: options.source.sequence } : { incarnation: 0, sequence: 0 },
         request: options.request ?? 0
       },
-      { stillCurrent: options.stillCurrent }
+      { stillCurrent: options.stillCurrent, act: true }
     );
     return { route: "tauri_renderer", outcome };
   } catch (error) {

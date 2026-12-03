@@ -125,7 +125,8 @@ export function check(events: readonly Event[], module: {
   // The project session (the session's generation); an adopting command opens the next, carrying its ownership.
   let session = 0;
   // The notices about a write, by Agent 0's ruling (reader E 4); the others are of a fact of their session.
-  const aboutAWrite = (source: NoticeSource) => source === "durability" || source === "not-taken-up" || source === "late-backup" || source === "superseded-export";
+  // DEL-07-07 adds a window that can no longer write: a notice of the write kind that no begin ends.
+  const aboutAWrite = (source: NoticeSource) => source === "durability" || source === "not-taken-up" || source === "late-backup" || source === "superseded-export" || source === "cannot-write";
   // Agent 0's rule: a later notice joins beneath an unclosed notice of a write; otherwise it replaces the region.
   let arrivals = 0;
   const say = (part: { message: string; source: NoticeSource; session: number }) => {
@@ -319,7 +320,7 @@ export function check(events: readonly Event[], module: {
 /** A random sequence of up to LENGTH events. */
 export function sequence(random: ReturnType<typeof generator>): Event[] {
   const kinds: Kind[] = ["progress", "done", "done-notice", "not-done", "cancelled", "unconfirmed"];
-  const sources: NoticeSource[] = ["withheld-run", "retention", "late-backup", "durability"];
+  const sources: NoticeSource[] = ["withheld-run", "retention", "late-backup", "durability", "cannot-write"];
   const events: Event[] = [];
   let writes = 0;
   const length = 1 + random.int(LENGTH);

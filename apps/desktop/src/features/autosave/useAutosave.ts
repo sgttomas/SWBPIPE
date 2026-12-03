@@ -56,7 +56,7 @@ import {
   type AutosaveDiagnostic,
   type AutosaveSettings
 } from "./autosaveService";
-import { BACKUP_LINE, backupNotice, failureCode, type Said } from "../workspace/outcomeWords";
+import { AUTOSAVE_CANNOT_WRITE, BACKUP_LINE, backupNotice, failureCode, isRawBodyRefusal, type Said } from "../workspace/outcomeWords";
 import { plainFailureText } from "../../services/nativeReopen";
 
 /** Item (a): the notice shown while autosave is off. */
@@ -167,7 +167,11 @@ export function useAutosave(deps: AutosaveDeps) {
   const [backupSettingsUncertain, setBackupSettingsUncertain] = useState(false);
   const settingsInFlight = useRef(false);
   const backupSequence = useRef(0);
-  const [statusLine, setStatusLine] = useState<string | null>(null);
+  // The status line, and its title where the line is a short form of a longer sentence (a window that can no longer write:
+  // the native sentence); otherwise the line is its own title.
+  const [status, setStatus] = useState<{ line: string | null; title: string | null }>({ line: null, title: null });
+  const statusLine = status.line;
+  const setStatusLine = (line: string | null) => setStatus({ line, title: line });
   // Moves each time an autosave record may have been written or removed, so a view of the
   // records (the Project page's Recover line) reads them again; it carries no other meaning.
   const [recordsRevision, setRecordsRevision] = useState(0);
@@ -332,7 +336,11 @@ export function useAutosave(deps: AutosaveDeps) {
           setStatusLine(`Autosave not written: ${diagnosticsText(outcome.diagnostics)}`);
         }
       } catch (error) {
-        if (sameSession(state.generation)) setStatusLine(`Autosave not written: ${nativeFailureText(error)}`);
+        // DEL-07-07 (Agent 0's words): after the window's IPC fell back, the short form; the band's notice carries the rest,
+        // and the native sentence stays in the line's title, word for word (PR 687's R1: nothing rewrites the service's
+        // text), as Details carry it.
+        const failure = nativeFailureText(error);
+        if (sameSession(state.generation)) setStatus(isRawBodyRefusal(failure) ? { line: AUTOSAVE_CANNOT_WRITE, title: plainFailureText(error) ?? failure } : { line: `Autosave not written: ${failure}`, title: null });
       }
     })();
     inFlight.current = run;
@@ -539,7 +547,10 @@ export function useAutosave(deps: AutosaveDeps) {
   }
 
   async function recoveryCheck(scope: Scope, mode: CheckMode): Promise<void> {
-    const listed = await listProjectAutosaves();
+    // Only Recover autosave…'s listing is the person's act; the check at a session's start and the one after an open are
+    // the product's own (DEL-07-07, PR 689 round two's S2: only what a refusal of the window's writes says again depends
+    // on it).
+    const listed = await listProjectAutosaves(mode === "all" ? { act: true } : {});
     if (!mounted.current) return;
     if (listed?.outcome !== "listed") {
       setStatusLine(`Autosave recovery unavailable: ${listed?.outcome === "refused" ? diagnosticsText(listed.diagnostics) : "AUTOSAVE-LIST-RESPONSE: the listing response is not a listing"}`);
@@ -576,7 +587,7 @@ export function useAutosave(deps: AutosaveDeps) {
     for (const candidate of offered) {
       if (!mounted.current) return;
       // After Open, the working model is the record: nothing else is offered now.
-      if ((await offerRecord(candidate)) === "open") return;
+      if ((await offerRecord(candidate, mode === "all")) === "open") return;
     }
   }
 
@@ -587,13 +598,15 @@ export function useAutosave(deps: AutosaveDeps) {
     }
   }
 
-  async function offerRecord(candidate: RecoveryCandidate): Promise<"open" | "keep" | "discard"> {
+  /** `byPerson`: offered by the person's Recover autosave…, whose read is the person's act; the check at a session's start
+   * or after an open reads on the product's own account (round one's S1). */
+  async function offerRecord(candidate: RecoveryCandidate, byPerson: boolean): Promise<"open" | "keep" | "discard"> {
     const { entry, stored } = candidate;
     const writtenAt = formatAutosaveTime(entry.written_unix_millis);
     let record: AutosaveRecoveryPromptState["record"] = null;
     let unreadable: string | null = null;
     try {
-      const read = await readProjectAutosave(entry.file_name);
+      const read = await readProjectAutosave(entry.file_name, byPerson ? { act: true } : {});
       if (read?.outcome === "read") {
         // The open path's webview checks: the shape check and the validator.
         const shape = modelDocumentShapeDiagnostics(read.document);
@@ -651,7 +664,7 @@ export function useAutosave(deps: AutosaveDeps) {
       setStatusLine(`Autosave kept for later (written ${writtenAt}); it is offered again at the next start or open of its project.`);
     } else if (choice === "discard") {
       try {
-        const discarded = await discardProjectAutosave(entry.file_name);
+        const discarded = await discardProjectAutosave(entry.file_name, { act: true });
         if (!mounted.current) return choice;
         recordsChanged();
         setStatusLine(discarded.outcome === "refused"
@@ -675,6 +688,8 @@ export function useAutosave(deps: AutosaveDeps) {
     recordsRevision,
     settingBusy,
     statusLine,
+    /** The status line's title and accessible description: the line itself, or the longer sentence of a short form. */
+    statusTitle: status.title,
     backupStatusLine,
     /** The backup line's title and accessible description (its file and diagnostics). */
     backupStatusTitle: backupStatus.title,

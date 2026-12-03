@@ -120,20 +120,22 @@ export async function saveModelState(input: SaveModelStateInput): Promise<ModelS
       parent_state_id: input.parentStateId,
       labels: input.labels
     }
-  });
+  }, { act: true });
 }
 
 /** The project's saved states: the readable summaries and, separately, each row the
  * store cannot read, by its id and refusal only (`historyListEntries.ts`). */
-export async function listModelStates(projectId: string): Promise<{ states: ModelStateSummary[]; unreadable: UnreadableRow[] }> {
+/** `act`: listed for the person's own act (a Handoff's basis), not for History's showing (DEL-07-07: only what a refusal
+ * of the window's writes says again depends on it). */
+export async function listModelStates(projectId: string, options: { act?: true } = {}): Promise<{ states: ModelStateSummary[]; unreadable: UnreadableRow[] }> {
   requireNativeStore();
-  const { readable, unreadable } = partitionListed(await invokeWithIngress<Array<ModelStateSummary | { unreadable: UnreadableRow }>>("list_model_states", { projectId }));
+  const { readable, unreadable } = partitionListed(await invokeWithIngress<Array<ModelStateSummary | { unreadable: UnreadableRow }>>("list_model_states", { projectId }, options));
   return { states: readable, unreadable };
 }
 
 export async function readModelState(projectId: string, stateId: string): Promise<ModelStateRead> {
   requireNativeStore();
-  return invokeWithIngress<ModelStateRead>("read_model_state", { projectId, stateId });
+  return invokeWithIngress<ModelStateRead>("read_model_state", { projectId, stateId }, { act: true });
 }
 
 export async function editModelStateLabels(
@@ -143,18 +145,18 @@ export async function editModelStateLabels(
   expectedUpdatedAt: string | null
 ): Promise<ModelStateSummary> {
   requireNativeStore();
-  return invokeWithIngress<ModelStateSummary>("edit_model_state_labels", { projectId, stateId, labels, expectedUpdatedAt });
+  return invokeWithIngress<ModelStateSummary>("edit_model_state_labels", { projectId, stateId, labels, expectedUpdatedAt }, { act: true });
 }
 
 export async function deleteModelState(projectId: string, stateId: string): Promise<ModelStateDeleteReceipt> {
   requireNativeStore();
-  return invokeWithIngress<ModelStateDeleteReceipt>("delete_model_state", { projectId, stateId });
+  return invokeWithIngress<ModelStateDeleteReceipt>("delete_model_state", { projectId, stateId }, { act: true });
 }
 
 /** Deletes the state row an unreadable list entry names, by its handle (never its shown id). */
 export async function deleteUnreadableModelState(projectId: string, unreadableHandle: string): Promise<ModelStateDeleteReceipt> {
   requireNativeStore();
-  return invokeWithIngress<ModelStateDeleteReceipt>("delete_model_state", { projectId, unreadableHandle });
+  return invokeWithIngress<ModelStateDeleteReceipt>("delete_model_state", { projectId, unreadableHandle }, { act: true });
 }
 
 /** The native size admission of a comparison of two saved states of one project (W-12 S3a):
@@ -172,7 +174,7 @@ export type ModelStateComparisonAdmission = {
  * project is `MODEL-STATE-NOT-FOUND`. Both states are of one project. */
 export async function admitModelStateComparison(projectId: string, leftStateId: string, rightStateId: string): Promise<ModelStateComparisonAdmission> {
   requireNativeStore();
-  return invokeWithIngress<ModelStateComparisonAdmission>("admit_model_state_comparison", { projectId, leftStateId, rightStateId });
+  return invokeWithIngress<ModelStateComparisonAdmission>("admit_model_state_comparison", { projectId, leftStateId, rightStateId }, { act: true });
 }
 
 /** The read for a comparison (W-12 S3a r1): the same metered, integrity-checked read
@@ -180,7 +182,7 @@ export async function admitModelStateComparison(projectId: string, leftStateId: 
  * basis); opening such a state stays refused. */
 export async function readModelStateForComparison(projectId: string, stateId: string): Promise<ModelStateRead> {
   requireNativeStore();
-  return invokeWithIngress<ModelStateRead>("read_model_state_for_comparison", { projectId, stateId });
+  return invokeWithIngress<ModelStateRead>("read_model_state_for_comparison", { projectId, stateId }, { act: true });
 }
 
 export function modelStateDescription(state: Pick<ModelStateSummary, "state_name" | "state_id">): string {

@@ -122,7 +122,7 @@ export async function saveNativeResultJson(request: NativeResultSaveRequest): Pr
   if (!isTauriRuntime()) throw failure("NATIVE_RUNTIME_REQUIRED", "invoke", "not_needed");
   if (!admitted(request)) throw failure("REQUEST_EVIDENCE_DENIED", "request", "not_needed");
   let value: unknown;
-  try { value = await invokeWithIngress<unknown>("save_local_result_json", { request }); }
+  try { value = await invokeWithIngress<unknown>("save_local_result_json", { request }, { act: true }); }
   catch (error) { throw normalizeError(error, request); }
   if (!receipt(value, request)) throw failure("INVALID_SAVE_RECEIPT", "worker", "unknown");
   return value;

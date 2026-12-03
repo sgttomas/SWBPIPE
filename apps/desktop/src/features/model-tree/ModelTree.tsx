@@ -16,6 +16,7 @@ import type { ViewportViewCommand } from "../viewport/viewportSelection";
 import { ConditionSetsSection } from "../condition-sets/ConditionSetsSection";
 import { buildGridOperationIntent, materialTableColumns, sectionTableColumns, nodeTableColumns, type GridColumn, type GridRow } from "../workspace/table/modelTableAdapter";
 import { quantityCellKey, useQuantitySortProjection } from "../workspace/table/quantitySortProjection";
+import { EDIT_CANNOT_WRITE, SORT_CANNOT_WRITE } from "../workspace/outcomeWords";
 import { capturedCellIsCurrent, type CapturedCell, type TableRow } from "../workspace/table/tableState";
 import { isProjectUnitKey, missingProjectUnitText, projectUnitMissing, unavailableDefaultUnitCellText } from "../project-units/missingProjectUnit";
 import {
@@ -1486,7 +1487,9 @@ function LibraryTable({ family, model, drafts, generation, projectSessionGenerat
     const value = projection.sortValues.get(cellKey);
     const eligible = projection.eligibleCells.has(cellKey);
     return [key, { ...cell, sortValue: value, readonly: cell.readonly || (!review && !eligible),
-      unavailable: cell.unavailable ?? (!review && !eligible ? "Direct editing unavailable while this quantity or its actual unit cannot be converted." : undefined) }];
+      // DEL-07-07: a cell left read-only because its conversion was refused for a window that can no longer write takes the
+      // edit's short form, which says what to do (Agent 0's, the words module); any other failure keeps its reason.
+      unavailable: cell.unavailable ?? (!review && !eligible ? (projection.cannotWrite ? EDIT_CANNOT_WRITE : "Direct editing unavailable while this quantity or its actual unit cannot be converted.") : undefined) }];
   })) })), [rows, quantities, projection, review]);
   async function apply(captured: CapturedCell, value: string): Promise<TableApplyResult> {
     if (!onApplyCellIntent) return { applied: false, messages: ["The operation route is unavailable."] };
@@ -1500,6 +1503,8 @@ function LibraryTable({ family, model, drafts, generation, projectSessionGenerat
   }
   const familyLabel = family === "sections" ? "Section" : "Material";
   const common = { label: `${familyLabel} ${review ? "review drafts" : "fields"}`, rowHeader: familyLabel, testIdPrefix: `${familyLabel.toLowerCase()}-`, persistentEditor: true, rows: projectedRows, columns,
+    // DEL-07-07 (Agent 0's words): the sort refused because the window can no longer write says so.
+    sortUnavailableText: projection.cannotWrite ? SORT_CANNOT_WRITE : undefined,
     generation, active, bounded, compact, density, filter, selectedKey: entityKey(selection), onDraftStateChange,
     onSelect: (key: EntityKey) => { const row = sourceRows.find((candidate) => entityKey(candidate) === key); if (row) onSelect({ type: row.type, id: row.id }); } };
   return review ? <EngineeringTable {...common} policy="review" resetEditsKey={resetEditsKey}

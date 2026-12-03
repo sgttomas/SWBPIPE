@@ -179,7 +179,7 @@ export async function validateRulePack(
   const validation = await invokeWithIngress<RulePackDocumentValidation>("validate_rule_pack", {
     document,
     publicExportRequested
-  });
+  }, { act: true });
   return { route: "tauri_backend", validation };
 }
 
@@ -189,7 +189,7 @@ export async function computeRulePackChecksum(
   if (!isTauriRuntime()) return unavailable();
   const computed = await invokeWithIngress<RulePackComputedChecksum>("compute_rule_pack_document_checksum", {
     document
-  });
+  }, { act: true });
   return { route: "tauri_backend", computed };
 }
 
@@ -201,7 +201,7 @@ export async function saveLocalRulePack(
   const envelope = await invokeWithIngress<LocalRulePackEnvelope>("save_local_rule_pack", {
     projectId,
     document
-  });
+  }, { act: true });
   return { route: "tauri_backend", envelope };
 }
 

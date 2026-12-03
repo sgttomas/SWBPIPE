@@ -12,6 +12,7 @@ import nativeSolveJobs from "../../src-tauri/src/solve_jobs.rs?raw";
 import { sourceContract } from "../features/results/resultReader";
 import { numericalResultStanding } from "../features/results/resultStanding";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { refusalIsCertain, subscribeWindowCannotWrite, windowCannotWrite } from "./nativeIngress";
 
 const invokeMock = vi.hoisted(() => vi.fn());
 vi.mock("@tauri-apps/api/core", async () => ({ invoke: (await import("../test/nativeIngress")).ingressDecodingInvoke(invokeMock) }));
@@ -563,6 +564,21 @@ describe("native mechanics failure boundary", () => {
     await expect(runPreviewMechanics(nativeMechanicsReplayPair().model)).rejects.toBe(failure);
     await expect(startPreviewMechanicsJob(nativeMechanicsReplayPair().model)).rejects.toBe(failure);
     expect(invokeMock).toHaveBeenCalledTimes(2);
+  });
+
+  // DEL-07-07 (round one, SF2): the start's one refusal of a JSON body, which only Tauri's postMessage fallback sends,
+  // sets the page-wide state as an ingress refusal does; the person's Run is the person's act.
+  it("a start refused for its JSON body sets the window's cannot-write state, told as the person's act where marked", async () => {
+    (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__ = {};
+    const told: Array<{ background: boolean; first: boolean }> = [];
+    subscribeWindowCannotWrite((_fact, refusal) => told.push(refusal));
+    invokeMock.mockRejectedValue({ code: "INVALID_REQUEST", message: "PREVIEW-SOLVE-RAW-BODY-REQUIRED: send the model document as raw UTF-8 JSON bytes." });
+    const first = await startPreviewMechanicsJob(nativeMechanicsReplayPair().model, "sparse_interactive", { custody: "native", act: true }).catch((error: unknown) => error);
+    expect(String(first)).toBe("Error: INVALID_REQUEST: PREVIEW-SOLVE-RAW-BODY-REQUIRED: send the model document as raw UTF-8 JSON bytes.");
+    expect(windowCannotWrite()?.command).toBe("start_preview_mechanics_job");
+    const agent = await startPreviewMechanicsJob(nativeMechanicsReplayPair().model, "sparse_interactive", { custody: "native" }).catch((error: unknown) => error);
+    expect(told).toEqual([{ first: true, background: false }, { first: false, background: true }]);
+    expect([refusalIsCertain(first), refusalIsCertain(agent)]).toEqual([false, true]);
   });
 
   it("refuses a native solve without a model document before any IPC", async () => {

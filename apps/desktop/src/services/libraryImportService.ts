@@ -76,7 +76,7 @@ export async function validateLibraryImport(
     payload,
     libraryKind,
     intendedVisibility
-  });
+  }, { act: true });
   return { route: "tauri_backend", validation };
 }
 
@@ -179,7 +179,7 @@ export async function saveLocalLibrary(
     projectId,
     libraryKind,
     document
-  });
+  }, { act: true });
   return { route: "tauri_backend", result };
 }
 

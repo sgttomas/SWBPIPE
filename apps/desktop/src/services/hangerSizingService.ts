@@ -206,7 +206,7 @@ export async function sizeHangers(input: HangerSizingInput, stillCurrent?: Hange
   // The ticket is taken once, here, and every send of this start (a headroom re-send included) carries it.
   const request = { [EXPECTED_EPOCH]: retired.epoch, inputText: JSON.stringify(input) };
   try {
-    const reply = await invokeWithIngress<unknown>(SIZE_HANGERS_COMMAND, request, { stillCurrent: current });
+    const reply = await invokeWithIngress<unknown>(SIZE_HANGERS_COMMAND, request, { stillCurrent: current, act: true });
     return { kind: "replied", ...readReply(reply), current };
   } catch (error) {
     if (error instanceof IngressRequestRetiredError) return notSent();

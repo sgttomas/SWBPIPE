@@ -66,12 +66,15 @@ export type SelfWeightPlanOutcome = {
   mutation_route: "structured_operations_only";
   requires_user_acceptance: true;
 };
+/** `act`: the person's own Generate, not a summary's own reading (DEL-07-07: only what a refusal of the window's writes
+ * says again depends on it). */
 export async function generateSelfWeightPlan(
   model: PreviewModel,
-  request: SelfWeightRequest | SelfWeightRefreshRequest
+  request: SelfWeightRequest | SelfWeightRefreshRequest,
+  options: { act?: true } = {}
 ): Promise<SelfWeightPlanOutcome> {
   if (typeof window !== "undefined" && "__TAURI_INTERNALS__" in window) {
-    return invokeWithIngress<SelfWeightPlanOutcome>("generate_self_weight_operation_plan", { model, request });
+    return invokeWithIngress<SelfWeightPlanOutcome>("generate_self_weight_operation_plan", { model, request }, options);
   }
   const engine = await loadSelfWeightEngine();
   return JSON.parse(engine.generateSelfWeightPlanJson(

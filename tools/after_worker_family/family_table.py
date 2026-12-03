@@ -132,7 +132,7 @@ ROWS = [
     row("plain (the registration's delivery guard)", NATIVE_RESULT, 'inside:decodeNativeValidation'),
     row("plain (the standing's and dispatch's delivery guard)", NATIVE_RESULT, 'inside:decodeNativeVerdict'),
     row("bytesInvoke (the byte responses' delivery guard: bytes or text)", NATIVE_RESULT, 'restated', 'not exported',
-        also=[decl(NATIVE_RESULT, 'send')]),
+        also=[decl(NATIVE_RESULT, 'bytesInvokeAs'), decl(NATIVE_RESULT, 'send')]),
     row("readNativeSummary's text refusal", NATIVE_RESULT, 'inline',
         'exported; it sends a native call through the module transport, so its guard is restated',
         passage={'from': 'if (typeof delivered === "string") throw new Error("RESULT-SUMMARY-MALFORMED', 'to': None,
@@ -236,7 +236,7 @@ ROWS = [
         'equal when the panel is given no recorded table to read (its default): a fresh handle has no recorded table, '
         'so the semantics are read',
         passage={'from': 'const tableAgrees = sameContractBinding(',
-                 'to': 'line:tableAgrees ? readNativeRowSemantics(result, ordinals)', 'mark': None},
+                 'to': 'line:tableAgrees ? readNativeRowSemantics(result, ordinals,', 'mark': None},
         also=[{'rel': PANEL, 'from': 'recordedTableRead = null', 'to': None, 'mark': None},
               decl(R + 'resultReader.ts', 'sameContractBinding'), decl(NATIVE_RESULT, 'readNativeRowSemantics')]),
 ]

@@ -188,7 +188,8 @@ export async function runRuleChecks(args: {
 /** One solve held natively (C1 custody), read as the session reads its own: the caller
  * releases it with `disposeDeliveredMechanicsResult`. A step that fails releases the job. */
 async function solveTransientNative(model: PreviewModel): Promise<NativeResult> {
-  const receipt = await startPreviewMechanicsJob(model, "sparse_interactive", { custody: "native" });
+  // The person's Run rule checks (DEL-07-07: a start refused for its JSON body is told as the person's act).
+  const receipt = await startPreviewMechanicsJob(model, "sparse_interactive", { custody: "native", act: true });
   if (receipt.mode !== "backend_job") throw new Error("SOLVE_BACKEND_INVOCATION_REQUIRED: a reference-only receipt is not a solve.");
   let terminal: Awaited<ReturnType<typeof awaitPreviewMechanicsJob>>;
   try {
@@ -258,7 +259,7 @@ async function checkSolvedSource(
   }
   if (args.projectId) invokeArgs.projectId = args.projectId;
   const stillHeld = () => nativeHeldMechanicsResultJob(source) === jobId;
-  const result = await deliveredWhileHeld(stillHeld, () => invokeWithIngress<RuleCheckRunResult>("run_rule_checks", invokeArgs, { stillCurrent: stillHeld }));
+  const result = await deliveredWhileHeld(stillHeld, () => invokeWithIngress<RuleCheckRunResult>("run_rule_checks", invokeArgs, { stillCurrent: stillHeld, act: true }));
   return { route: "tauri_backend", result, loadReferenceDisclosure: disclosure };
 }
 
@@ -785,8 +786,9 @@ export type NativeSolverRowsPreview = {
 
 export type SolverRowsQuery = { input_id: string; selector: SolverResultRef; bases: readonly RequiredLoadCaseRequirement[] };
 
-/** The native rows each query's selector names on its bases, read from `source`'s held result. */
-export async function previewSolverRowsByHandle(source: NativeResult, queries: readonly SolverRowsQuery[]): Promise<NativeSolverRowsPreview> {
+/** The native rows each query's selector names on its bases, read from `source`'s held result. `act`: the person's own
+ * Preview, not the panel's own reading (DEL-07-07). */
+export async function previewSolverRowsByHandle(source: NativeResult, queries: readonly SolverRowsQuery[], options: { act?: true } = {}): Promise<NativeSolverRowsPreview> {
   if (!isTauriRuntime()) throw new Error(RULE_CHECK_BACKEND_DIAGNOSTIC);
   const { jobId } = nativeCustody(source);
   if (!isNativeJobLive(jobId)) throw new Error(NOT_HELD_MESSAGE);
@@ -799,7 +801,7 @@ export async function previewSolverRowsByHandle(source: NativeResult, queries: r
       // Each basis once: the native preview refuses a basis named twice in one query.
       bases: query.bases.flatMap((loadCase, index) => (loadCase.basis_ref && query.bases.findIndex((other) => sameBasis(other.basis_ref, loadCase.basis_ref!)) === index ? [loadCase.basis_ref] : []))
     }))
-  }, { stillCurrent: stillHeld }));
+  }, { stillCurrent: stillHeld, ...options }));
 }
 
 /** C1 custody at delivery: the outcome of `send`, a reply or a refusal, only while `stillHeld`; a

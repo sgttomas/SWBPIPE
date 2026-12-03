@@ -78,7 +78,7 @@ import { NativeReplyUnreadableError,
 import type { AnalysisRunPreview } from "../../services/analysisRunPreview";
 import type { C2FullResult } from "../results/C2ResultGate";
 import { beginSolveTimeline, markSolveCommittedAndPaint, traceNativeReaderAwait } from "../../services/solveTimeline";
-import { IngressRequestRetiredError, nativeFailureText } from "../../services/nativeIngress";
+import { IngressRequestRetiredError, nativeFailureText, refusalIsCertain, subscribeWindowCannotWrite, windowCannotWrite, type CannotWriteRefusal, type WindowCannotWrite } from "../../services/nativeIngress";
 import {
   buildBlankLocalModelDocument,
   buildBlankLoadStateModelDocument,
@@ -238,7 +238,7 @@ import { noticeParts, standingNotice } from "./projectStatus";
 import {
   afterDone, alsoBehind, asSaid, basisKeptNotice, importRefusedByCode, blankFailed, blankNotOpened, blankUnconfirmed, carrying, checkSentence, codeOf, copyNotSwitched, copyUnconfirmed, couldNot, exportUnconfirmed,
   failed, fromDiagnostics, fromService, handoffAfterKept, handoffNotWritten, importFailed, noticeFromService, notSafelyOnDisk,
-  failureCode, isRawBodyRefusal, keptStored, writerUnconfirmed, ownRefusal, plain, projectNotFound, projectUnconfirmed, saveFailed, withDidNot, withheldRun, type GuardedCommand, type Said
+  blankCertainProjectSaved, certainNotWritten, EDIT_CANNOT_WRITE, failureCode, isRawBodyRefusal, keptStored, writerUnconfirmed, ownRefusal, plain, projectNotFound, projectUnconfirmed, saveFailed, withDidNot, withheldRun, type GuardedCommand, type Said, windowCannotWriteNotice
 } from "./outcomeWords";
 import { NO_RUN_SHEET_WORK, type RunSheetWork } from "../model-tree/runSheet/runSheetLedger";
 import { recordContentKey, requeueRefusal, requeueStoredRecord } from "./storedRecordRequeue";
@@ -705,9 +705,10 @@ export function useWorkspaceSession() {
   }
   /** DEL-07-11 REQ-011 (Agent 0's form): a refusal in the desktop's own words, the band's first line by rules 1 and 2. */
   const ownNotDone = (message: string) => notDone(message, ownRefusal(message));
-  /** B13 on the handoff's path: the save-first's refusal, its code and words carried. */
+  /** B13 on the handoff's path: the save-first's refusal, its code and words carried, its Details whole (PR 689's final
+   * repair, item 2: a renamed copy's id). */
   const carryingSave = (refusal: { said: Said; message: string }) =>
-    carrying(asSaid(""), refusal.said.code, [refusal.said.line ? `Not saved: ${refusal.said.line}` : "Not saved.", refusal.message]);
+    carrying(asSaid(""), refusal.said.code, [refusal.said.line ? `Not saved: ${refusal.said.line}` : "Not saved.", refusal.message, ...refusal.said.details.filter((item) => item !== refusal.message)]);
   /** B9 (Agent 0): a write in place, or Save as New's create, whose reply could not be verified (its code where it has
    * one); B9's family for a reply that is not this write's own. The message is the session's own sentence. */
   const replyUnverifiedOutcome = (kind: "save" | "create", reason: string | null) => {
@@ -1034,6 +1035,30 @@ export function useWorkspaceSession() {
   /** The last outcome Save Local Project's flow said (DEL-07-11 REQ-011), for a command that ran it first (Save
    * Handoff): a save-first that ended cancelled or not confirmed leads that command's statement. */
   const projectSaveSaid = useRef<ProjectOutcome | null>(null);
+  /** B2 (Agent 0, rounds one and two): the project ids that an ambiguous save or create of this model may have written
+   * (INGRESS-RAW-BODY-REQUIRED on a call begun before the window knew it could no longer write: its first send may have
+   * stored it). File > Save Local Project and File > Save as New Local Project write under the model's own id; the
+   * conflict prompt's "Save as a new project" under the renamed copy's. Cleared only when the model in the window is
+   * replaced (`advanceProjectSession`); New Blank records nothing. The Project page reads whether any is recorded; B3's
+   * exception reads whether a later save's target is among them. */
+  const saveUnconfirmedIds = useRef(new Set<string>());
+  const [saveUnconfirmed, setSaveUnconfirmed] = useState(false);
+  function noteSaveUnconfirmed(error: unknown, targetId: string) {
+    if (!isRawBodyRefusal(String(error)) || refusalIsCertain(error)) return;
+    saveUnconfirmedIds.current.add(targetId);
+    setSaveUnconfirmed(true);
+  }
+  /** Round one's B3, round two's B2 and B3 (Agent 0): a save or create refused for certain (begun after the window could
+   * no longer write) wrote nothing, and says so in the certain form, its lead "Not saved", the identifiers the unconfirmed
+   * form keeps (`behind`) beside the service's sentence behind Details. The one exception: a save whose target id an
+   * earlier ambiguous save or create in this window may have written keeps the unconfirmed form whole. Null where the
+   * certain form does not apply. */
+  function certainSaveRefusal(error: unknown, targetId: string, ...behind: readonly string[]): ProjectOutcome | null {
+    if (!isRawBodyRefusal(String(error)) || !refusalIsCertain(error)) return null;
+    if (saveUnconfirmedIds.current.has(targetId)) return null;
+    const sentence = plainFailureText(error) ?? nativeFailureText(error);
+    return notDone(sentence, alsoBehind(certainNotWritten(sentence), ...behind));
+  }
   // What Save Model Document… saves: the session's current model and its hash,
   // only while that hash is owned by the current generation and revision.
   const modelDocumentSaveBasisRef = useRef<{ model: PreviewModel | null; modelHash: ModelHashEvidence | null }>({ model: null, modelHash: null });
@@ -1256,12 +1281,37 @@ export function useWorkspaceSession() {
     modelDocumentVersion, setModelDocumentVersion,
     projectEnvelopeHashIntegrity, setProjectEnvelopeHashIntegrity,
     projectMessage, projectMessageDetails, projectStatus,
-    publishProject, publishProjectNotice, publishLateBackup, addToProjectMessage,
+    publishProject, publishProjectNotice, publishLateBackup, addToProjectMessage, tellWindowCannotWrite,
     settleLateProject,
     beginCommand, currentOwner, closeProjectStatement, closeProjectNotice, endProjectNotices, holdProjectStatement,
     projectOperation,
     projectBusy, setProjectBusy
   } = useProjectSessionState(reportSource.owner.advance, () => projectSessionGenerationRef.current);
+
+  // DEL-07-07 (Agent 0's decision, "a window that can no longer write"): the band says so at once, at the first
+  // INGRESS-RAW-BODY-REQUIRED from any command, before that command's own outcome is published; and again, once closed,
+  // when the person's own act is refused for it (`cannotWriteTold`). A session mounted in a page that already cannot
+  // write says it at once.
+  useEffect(() => {
+    const tell = (fact: WindowCannotWrite, refusal: CannotWriteRefusal) => tellWindowCannotWrite(windowCannotWriteNotice(fact.sentence), refusal.first, refusal.background);
+    const already = windowCannotWrite();
+    if (already) tell(already, { first: true, background: false });
+    return subscribeWindowCannotWrite(tell);
+  }, [tellWindowCannotWrite]);
+  /** DEL-07-07 (Agent 0's words): an edit refused because this window can no longer write takes the short form, and the
+   * band's notice carries the rest; any other failure keeps its sentence. */
+  // Round one's B5: the edit's own native sentence, the title and accessible description of the line its short form is on.
+  const [editLineTitles, setEditLineTitles] = useState<{ operation: string | null; batch: string | null }>({ operation: null, batch: null });
+  const editFailureLine = (line: "operation" | "batch", failed: string, error: unknown) => {
+    const text = editFailureText(failed, error);
+    const title = text === EDIT_CANNOT_WRITE ? plainFailureText(error) ?? nativeFailureText(error) : null;
+    setEditLineTitles((current) => ({ ...current, [line]: title }));
+    return text;
+  };
+  const editFailureText = (failed: string, error: unknown) => {
+    const failure = nativeFailureText(error);
+    return isRawBodyRefusal(failure) ? EDIT_CANNOT_WRITE : `${failed}: ${failure}`;
+  };
   // The commit 10 repair (second reader, finding 6; Agent 0: "A notice that says the project shows as edited ends when it
   // no longer does"): a save that sets the basis, or a reopen whose hash is computed, ends it for good.
   const editedNoticeStands = noticeParts(projectStatus.notice).some((part) => part.source === "after-open-edited");
@@ -1672,6 +1722,9 @@ export function useWorkspaceSession() {
     invalidateReportPackageComputedState();
     const nextGeneration = ++projectSessionGenerationRef.current;
     if (owner) owner.generation = nextGeneration;
+    // B2: the model in the window is replaced; what a save of the earlier one may have stored is no longer this one's.
+    saveUnconfirmedIds.current.clear();
+    setSaveUnconfirmed(false);
     setProjectSessionGeneration(nextGeneration);
     setHiddenEntityKeys(new Set());
     setIsolationSelectionKeys(null);
@@ -1954,7 +2007,7 @@ export function useWorkspaceSession() {
    * token it holds, the model-check request it started (it owns that check only
    * while no later request has superseded it), the model value it reads, and why
    * it ended, once it has. */
-  type ModelCheckOwner = Readonly<{ kind: "person" } | { kind: "recheck" } | { kind: "solve"; token: number }>;
+  type ModelCheckOwner = Readonly<{ kind: "person" } | { kind: "recheck" } | { kind: "solve"; token: number; agent: boolean }>;
   type SolveGateCheck = { token: number; request: number; model: PreviewModel; ended: SolveGateStop | "completed" | null };
   const solveGateCheck = useRef<SolveGateCheck | null>(null);
   const sessionMounted = useRef(true);
@@ -2017,7 +2070,7 @@ export function useWorkspaceSession() {
    * so an open gate adds no await before the solve starts. While the checks run the
    * session reads as running, from the Solve request on as before the gate (the
    * progress panel's run starts there, and Cancel reaches the check). */
-  function solveGateAllows(runGeneration: number): SolveGateOutcome | Promise<SolveGateOutcome> {
+  function solveGateAllows(runGeneration: number, byAgent: boolean): SolveGateOutcome | Promise<SolveGateOutcome> {
     if (!model) return { kind: "proceed", reading: { kind: "unknown", reason: "not_checked" } }; // The solve's own refusal of no model stands.
     const settle = (reading: SolveGateReading): SolveGateOutcome => {
       if (reading.kind !== "withheld") return { kind: "proceed", reading };
@@ -2038,7 +2091,7 @@ export function useWorkspaceSession() {
       && !solveRunGate.current.isCancellationRequested(runGeneration)
       && modelRevision.current === revision;
     setRunning(true);
-    const pending = runModelChecksRequest(checked, { kind: "solve", token: runGeneration }, stillWanted);
+    const pending = runModelChecksRequest(checked, { kind: "solve", token: runGeneration, agent: byAgent }, stillWanted);
     // The request number is taken before the check's first await.
     const check: SolveGateCheck = { token: runGeneration, request: modelCheckRequest.current, model: checked, ended: null };
     solveGateCheck.current = check;
@@ -2078,7 +2131,7 @@ export function useWorkspaceSession() {
     const runGeneration = solveRunGate.current.tryStart();
     if (runGeneration === null) return { kind: "not_started", message: "Another solve is running; nothing was started." };
     solveRunGeneration.current = runGeneration;
-    const gate = solveGateAllows(runGeneration);
+    const gate = solveGateAllows(runGeneration, requested);
     const gateOutcome = gate instanceof Promise ? await gate : gate;
     reportGate?.(gateOutcome);
     if (gateOutcome.kind !== "proceed") return gateSolveOutcome(gateOutcome, solverMode);
@@ -2140,7 +2193,8 @@ export function useWorkspaceSession() {
       let startReceipt: Awaited<ReturnType<typeof startPreviewMechanicsJob>>;
       try {
         // C1: the result stays in native custody; the webview never takes it whole.
-        startReceipt = await startPreviewMechanicsJob(model, solverMode, { custody: "native" });
+        // The person's Run is the person's act; the agent's solve (`requested`) is not (DEL-07-07).
+        startReceipt = await startPreviewMechanicsJob(model, solverMode, requested ? { custody: "native" } : { custody: "native", act: true });
       } catch (error) {
         // A start the native memory pool refuses is a typed refusal, recorded as such.
         if (error instanceof ResourceUnavailableError) {
@@ -2839,7 +2893,7 @@ export function useWorkspaceSession() {
           return;
         }
       }
-      const outcome = await (apply ? applyOperationBatch : validateOperationBatch)(entry.basisModel, entry.batch, entry.basisHash);
+      const outcome = await (apply ? applyOperationBatch : validateOperationBatch)(entry.basisModel, entry.batch, entry.basisHash, { act: true });
       if (!stillCurrent() || !currentModel.current) return abandon("The request was superseded while the batch ran; its result was discarded.");
       const currentHash = await computeModelHash(currentModel.current);
       if (!stillCurrent()) return abandon("The request was superseded while the batch ran; its result was discarded.");
@@ -2931,7 +2985,7 @@ export function useWorkspaceSession() {
         setBatchMessage(`${appliedMessage} The viewport did not retire its box gesture: ${nativeFailureText(error)}`);
       }
     } catch (error) {
-      if (stillCurrent()) setBatchMessage(`Batch request failed: ${nativeFailureText(error)}`);
+      if (stillCurrent()) setBatchMessage(editFailureLine("batch", "Batch request failed", error));
     } finally {
       agentApplyingRef.current.delete(entry.key);
       if (operationRequest.current.sequence === request) {
@@ -2963,7 +3017,7 @@ export function useWorkspaceSession() {
       if (!stillCurrent() || !basisHash) return null;
       const outcome = frozenSubmission.kind === "single"
         ? await validateModelOperation(basisModel, frozenSubmission.intent, basisHash)
-        : await validateOperationBatch(basisModel, frozenSubmission.batch, basisHash);
+        : await validateOperationBatch(basisModel, frozenSubmission.batch, basisHash, { act: true });
       if (!stillCurrent() || !currentModel.current) return null;
       const currentHash = await computeModelHash(currentModel.current);
       if (!stillCurrent() || currentHash?.value !== basisHash.value) return null;
@@ -2984,7 +3038,7 @@ export function useWorkspaceSession() {
       directDraftReviews.current.set(review.reviewId, review);
       return structuredClone(review);
     } catch (error) {
-      if (stillCurrent()) setOperationMessage(`Draft validation failed to run: ${nativeFailureText(error)}`);
+      if (stillCurrent()) setOperationMessage(editFailureLine("operation", "Draft validation failed to run", error));
       return null;
     } finally {
       if (operationRequest.current.sequence === request) {
@@ -3161,7 +3215,7 @@ export function useWorkspaceSession() {
       if (viewportFailure) setOperationMessage(`${appliedMessage} ${viewportFailure}`);
       return true;
     } catch (error) {
-      if (stillCurrent()) setOperationMessage(`Draft apply failed to run: ${nativeFailureText(error)}`);
+      if (stillCurrent()) setOperationMessage(editFailureLine("operation", "Draft apply failed to run", error));
       return false;
     } finally {
       accounted();
@@ -3185,7 +3239,7 @@ export function useWorkspaceSession() {
       if (!stillCurrent()) return;
       setOperationOutcomes((current) => ({ ...current, [intentKey(intent)]: outcome }));
     } catch (error) {
-      if (stillCurrent()) setOperationMessage(`Operation validation failed to run: ${nativeFailureText(error)}`);
+      if (stillCurrent()) setOperationMessage(editFailureLine("operation", "Operation validation failed to run", error));
     } finally {
       if (operationRequest.current.sequence === request) {
         operationRequest.current.busy = false;
@@ -3317,7 +3371,7 @@ export function useWorkspaceSession() {
       }
       return true;
     } catch (error) {
-      if (stillCurrent()) setOperationMessage(`Operation apply failed to run: ${nativeFailureText(error)}`);
+      if (stillCurrent()) setOperationMessage(editFailureLine("operation", "Operation apply failed to run", error));
       return false;
     } finally {
       accounted();
@@ -3502,7 +3556,7 @@ export function useWorkspaceSession() {
     const [basisHash, fingerprint] = await Promise.all([computeModelHash(basisModel), canonicalSha256Hex(batch)]);
     if (!stillCurrent()) return editorRefusal(EDITOR_SUPERSEDED);
     if (!basisHash) return editorRefusal("The current model hash is unavailable, so nothing was applied.");
-    const validation = await validateOperationBatch(basisModel, batch, basisHash);
+    const validation = await validateOperationBatch(basisModel, batch, basisHash, { act: true });
     if (!stillCurrent()) return editorRefusal(EDITOR_SUPERSEDED);
     if (validation.mode !== "validate_only") return editorRefusal("The engine's check came back in another mode than validate-only, so nothing was applied.");
     if (validation.batch_id !== batch.batch_id) return editorRefusal("The engine's check names another batch, so nothing was applied.");
@@ -3659,6 +3713,10 @@ export function useWorkspaceSession() {
     }
   }
 
+  /** An editor's check that failed to run; refused because this window can no longer write, the short form (DEL-07-07). */
+  const editorCheckFailure = (error: unknown) =>
+    isRawBodyRefusal(editorFailureText(error)) ? EDIT_CANNOT_WRITE : `The change could not be checked: ${editorFailureText(error)}. Nothing was applied.`;
+
   /** Form 1: the one-step commit of an immediate edit. */
   async function commitEditorInput(binding: EditorBindingRecord, input: unknown): Promise<EditorCommitResult> {
     // Q5 (v): a retired workspace refuses before the input is read.
@@ -3673,7 +3731,7 @@ export function useWorkspaceSession() {
       if (!request.stillCurrent()) return editorRefusal(EDITOR_SUPERSEDED);
       return await applyAndPublishEditorBatch(checked, request.stillCurrent, () => {});
     } catch (error) {
-      return editorRefusal(request.stillCurrent() ? `The change could not be checked: ${editorFailureText(error)}. Nothing was applied.` : EDITOR_SUPERSEDED);
+      return editorRefusal(request.stillCurrent() ? editorCheckFailure(error) : EDITOR_SUPERSEDED);
     } finally {
       request.release();
     }
@@ -3703,7 +3761,7 @@ export function useWorkspaceSession() {
       });
       return deepFreeze({ status: "previewed" as const, handle, extent });
     } catch (error) {
-      return editorRefusal(request.stillCurrent() ? `The change could not be checked: ${editorFailureText(error)}. Nothing was applied.` : EDITOR_SUPERSEDED);
+      return editorRefusal(request.stillCurrent() ? editorCheckFailure(error) : EDITOR_SUPERSEDED);
     } finally {
       request.release();
     }
@@ -3730,7 +3788,7 @@ export function useWorkspaceSession() {
       return await applyAndPublishEditorBatch({ batch: record.batch, fingerprint: record.fingerprint, basisModel: request.basisModel, basisHash: record.basisHash, validation: record.outcome },
         request.stillCurrent, () => { record.consumed = true; });
     } catch (error) {
-      return editorRefusal(request.stillCurrent() ? `The change could not be applied: ${editorFailureText(error)}. Nothing was applied.` : EDITOR_SUPERSEDED);
+      return editorRefusal(request.stillCurrent() ? (isRawBodyRefusal(editorFailureText(error)) ? EDIT_CANNOT_WRITE : `The change could not be applied: ${editorFailureText(error)}. Nothing was applied.`) : EDITOR_SUPERSEDED);
     } finally {
       request.release();
     }
@@ -4435,8 +4493,17 @@ export function useWorkspaceSession() {
         recordPersistenceObservation(pendingObservation.envelope, null, null, "create", generation,
           pendingObservation.ordinal, false, requestModel.project.id);
       }
+      // Round one, B3: begun after the window could no longer write, the create wrote nothing.
+      const certain = recorded ? null : certainSaveRefusal(error, requestModel.project.id, ...(copy ? [copy.renamed.project.id] : []));
+      if (certain) {
+        putBackRetiredBase(requestModel.project.id, retiredBase, generation, writesSent, error);
+        if (!mayReport()) return;
+        publish(status, copy ? "create_as_new_failed" : "create_failed", certain);
+        return;
+      }
       // After the write was dispatched, its reply could not be read or verified: the store may hold it (C).
       if (afterDispatch(replied, error) && !recorded) {
+        noteSaveUnconfirmed(error, requestModel.project.id);
         if (!mayReport()) return;
         publish(status, copy ? "create_as_new_not_adopted" : "create_reply_unverified", copy ? copyNotAdoptedMessage(copy.renamed.project.name, copy.renamed.project.id, "unconfirmed", plainFailureText(error)) : replyUnverifiedOutcome("create", plainFailureText(error)));
         return;
@@ -4473,7 +4540,8 @@ export function useWorkspaceSession() {
     const opener = menuTrigger ?? focused;
     // `decided`: what was at stake when the person decided; the blank is opened only if no work
     // has been entered since.
-    const askUnits = (decided: WorkStake) => {
+    // `savedFirst`: the guard's Save first returned confirmed before the units were asked (PR 689's final repair).
+    const askUnits = (decided: WorkStake, savedFirst = false) => {
       const close = () => { projectUnitsDialogOpenRef.current = false; setBlankProjectUnitsRequest(null); };
       projectUnitsDialogOpenRef.current = true;
       setBlankProjectUnitsRequest({
@@ -4483,7 +4551,7 @@ export function useWorkspaceSession() {
         cancel: () => { close(); publish(status, "create_blank_cancelled", cancelled(NEW_BLANK_CANCELLED)); },
         create: (units, chosenKind = initialKind) => {
           close();
-          void (chosenKind === "load_state" ? handleCreateBlankLoadStateProject(units, decided, status) : handleCreateBlankProject(units, decided, status));
+          void (chosenKind === "load_state" ? handleCreateBlankLoadStateProject(units, decided, status, savedFirst) : handleCreateBlankProject(units, decided, status, savedFirst));
         }
       });
     };
@@ -4496,29 +4564,30 @@ export function useWorkspaceSession() {
     void confirmReplacingEdits({
       action: initialKind === "load_state" ? "Creating a new blank load/reference model" : "Creating a new blank project",
       verb: "create it"
-    }).finally(() => { guardedCommand.current = null; }).then(({ outcome, stake, detail, opened, held, written, copy }) => {
+    }).finally(() => { guardedCommand.current = null; }).then(({ outcome, stake, detail, opened, held, written, copy, savedFirst }) => {
       if (outcome !== "proceed") {
         sayRefusal(status, "create_blank_kept_edits", "Not created", { outcome, detail, held, opened, written, copy }, "new-blank");
         return;
       }
       if (projectSessionBusy()) return;
-      askUnits(stake);
+      askUnits(stake, savedFirst === true);
     });
   }
 
   /** Creates the blank at once with `units` (SI when omitted); the UI reaches it through requestBlankProject. */
-  async function handleCreateBlankProject(units: ProjectUnitMap = SI_PROJECT_UNITS, decided?: WorkStake, begun: StatusOwner | null = null) {
-    return createBlankProjectFrom(() => buildBlankLocalModelDocument(new Date(), units), "Created blank local model document without fixture entities or external file copies.", decided, begun);
+  async function handleCreateBlankProject(units: ProjectUnitMap = SI_PROJECT_UNITS, decided?: WorkStake, begun: StatusOwner | null = null, savedFirst = false) {
+    return createBlankProjectFrom(() => buildBlankLocalModelDocument(new Date(), units), "Created blank local model document without fixture entities or external file copies.", decided, begun, savedFirst);
   }
 
   /** T1 WP3: a blank load/reference-state document (B7b: the current model version with the exact
    * pressure contract, no engineering content) through the same create path as New Blank. */
-  async function handleCreateBlankLoadStateProject(units: ProjectUnitMap = SI_PROJECT_UNITS, decided?: WorkStake, begun: StatusOwner | null = null) {
-    return createBlankProjectFrom(() => buildBlankLoadStateModelDocument(new Date(), units), `Created blank local load/reference-state model ${MODEL_SCHEMA_VERSION} document without fixture entities, engineering values or external file copies.`, decided, begun);
+  async function handleCreateBlankLoadStateProject(units: ProjectUnitMap = SI_PROJECT_UNITS, decided?: WorkStake, begun: StatusOwner | null = null, savedFirst = false) {
+    return createBlankProjectFrom(() => buildBlankLoadStateModelDocument(new Date(), units), `Created blank local load/reference-state model ${MODEL_SCHEMA_VERSION} document without fixture entities, engineering values or external file copies.`, decided, begun, savedFirst);
   }
 
   /** `begun`: New Blank's command, begun when it was chosen; a create called directly begins here. */
-  async function createBlankProjectFrom(buildBlankModel: () => PreviewModel, createdMessage: string, decidedStake?: WorkStake, begun: StatusOwner | null = null) {
+  /** `savedFirst`: New Blank's guard saved the project first, that save having returned confirmed (PR 689's final repair). */
+  async function createBlankProjectFrom(buildBlankModel: () => PreviewModel, createdMessage: string, decidedStake?: WorkStake, begun: StatusOwner | null = null, savedFirst = false) {
     const decided = decidedStake ?? captureStake();
     const owner = acquireProjectOperation("create");
     if (!owner) return;
@@ -4680,6 +4749,16 @@ export function useWorkspaceSession() {
       // model's epoch. The blank is not taken up on this path, so a model changed meanwhile changes nothing said, and the
       // command never stays "Creating…" with nothing said.
       if (request !== projectRequest.current) return;
+      // Round one, B3: begun after the window could no longer write, the blank was not created; the id it asked for stays
+      // behind Details beside the service's sentence (round two's B3, REQ-011), as the unconfirmed form keeps it. Where
+      // its guard saved the project first, that save having returned confirmed, it says so (PR 689's final repair, item 1).
+      if (isRawBodyRefusal(nativeFailureText(error)) && refusalIsCertain(error)) {
+        const sentence = plainFailureText(error) ?? nativeFailureText(error);
+        const asked = attemptedBlank ?? { name: "the new blank project", id: "" };
+        const form = savedFirst ? blankCertainProjectSaved(sentence) : certainNotWritten(sentence);
+        publish(status, "create_blank_failed", notDone(sentence, alsoBehind(form, ...(asked.id ? [asked.id] : []))));
+        return;
+      }
       // C: after the create returned, its reply could not be read: the store may hold the blank.
       if (afterDispatch(replied, error)) {
         const asked = attemptedBlank ?? { name: "the new blank project", id: "" };
@@ -5289,6 +5368,13 @@ export function useWorkspaceSession() {
     } catch (error) {
       // The commit 10 repair (second reader's finding 4; Agent 0's words): refused INGRESS-RAW-BODY-REQUIRED, the file may
       // have been written by the first send; not confirmed, its message the native refusal's own sentence.
+      // Round one, B3: begun after the window could no longer write, no file was written; the export's target stays behind
+      // Details beside the service's sentence (round two's B3, REQ-011), as the unconfirmed form keeps it.
+      if (isRawBodyRefusal(nativeFailureText(error)) && refusalIsCertain(error)) {
+        const sentence = plainFailureText(error) ?? nativeFailureText(error);
+        report(status, "export_stored_document_failed", notDone(sentence, alsoBehind(certainNotWritten(sentence), target.description)));
+        return;
+      }
       if (isRawBodyRefusal(nativeFailureText(error))) {
         // Word for word (R1), and the export keeps its target, the stored project's id or the saved state's label (round
         // two's finding 4), behind Details beside the native sentence.
@@ -5361,7 +5447,7 @@ export function useWorkspaceSession() {
     try {
       // The basis is chosen among the readable saved states; a row the store
       // cannot read (W-12) is never a basis.
-      basis = handoffBasis((await listModelStates(saveModel.project.id)).states, saveModel.project.id, saveHashValue);
+      basis = handoffBasis((await listModelStates(saveModel.project.id, { act: true })).states, saveModel.project.id, saveHashValue);
     } catch (error) {
       if (sessionMovedOn()) return;
       publish(status, "save_handoff_failed", handoffSaveFailed(error, "", "read-states"));
@@ -5400,6 +5486,8 @@ export function useWorkspaceSession() {
     if (!saveModel || saveModel !== dialogModel) return refuse("the working model changed while the dialog was open; nothing was saved.", "save_handoff_superseded", "dialog-changed");
     let stateId = basis.kind === "existing" ? basis.state.state_id : null;
     let parentStateId = history.basisStateId;
+    // Round two's B1: whether this command saved the project first, that save having returned confirmed.
+    let projectSavedFirst = false;
     if (stateId === null && !isStoredProjectFor(saveModel.project.id)) {
       publish(status, "save_handoff_saving_project", progress("A handoff basis state needs its project's stored copy: saving the local project first."));
       // The save-first continues this command (Save Local Project's flow under its ownership), and begins nothing.
@@ -5438,6 +5526,7 @@ export function useWorkspaceSession() {
       if (landed.projectId !== saveModel.project.id) parentStateId = null;
       saveModel = landed.model;
       saveHash = null;
+      projectSavedFirst = true;
     }
     // Taken in the same turn as the prerequisite save's landing (nothing waits between), so no other project operation
     // runs between that save and this package: the state and package are written from the model the person chose.
@@ -5469,7 +5558,7 @@ export function useWorkspaceSession() {
             labels: { state_name: choice.newStateName ?? "", tags: [], notes: [], assumptions: [] }
           });
         } catch (error) {
-          const ended = handoffBasisFailed(error);
+          const ended = handoffBasisFailed(error, projectSavedFirst);
           publish(status, ended.kind === "unconfirmed" ? "save_handoff_unconfirmed" : "save_handoff_failed", ended);
           return;
         }
@@ -5502,7 +5591,7 @@ export function useWorkspaceSession() {
         publishProjectNotice(notice.line, notice, null, "basis-kept");
       }
     } catch (error) {
-      const ended = handoffSaveFailed(error, basisNote ? ` ${basisNote}` : "");
+      const ended = handoffSaveFailed(error, basisNote ? ` ${basisNote}` : "", "write", basisKept, projectSavedFirst);
       publish(status, ended.kind === "unconfirmed" ? "save_handoff_unconfirmed" : "save_handoff_failed", ended);
     } finally {
       releaseProjectOperation(owner);
@@ -5926,8 +6015,17 @@ export function useWorkspaceSession() {
         recordPersistenceObservation(pendingObservation.envelope, null, null, "save", generation,
           pendingObservation.ordinal, false, requestModel.project.id);
       }
+      // Round one, B3: begun after the window could no longer write, the save wrote nothing (Save's exception aside).
+      const certain = recorded ? null : certainSaveRefusal(error, requestModel.project.id, ...(copy ? [copy.renamed.project.id] : []));
+      if (certain) {
+        putBackRetiredBase(requestModel.project.id, retiredBase, generation, writesSent, error);
+        if (!mayReport()) return;
+        say(copy ? "save_as_new_failed" : "save_failed", certain);
+        return;
+      }
       // After the write was dispatched, its reply could not be read or verified: the store may hold it (C).
       if (afterDispatch(replied, error) && !recorded) {
+        noteSaveUnconfirmed(error, requestModel.project.id);
         if (copy) {
           projectSaveLanded.current = { projectId: copy.source.project.id, base: null, model: copy.source, verified: false, written: sentIds, withdrawn: copy.withdraw.map((item) => item.label), adopted: false, notTakenUp: copyAsked(copy, "unconfirmed") };
           say("save_as_new_not_adopted", copyNotAdoptedMessage(copy.renamed.project.name, copy.renamed.project.id, "unconfirmed", plainFailureText(error)));
@@ -6608,7 +6706,7 @@ export function useWorkspaceSession() {
     nativeModelCheckInFlight.current = isTauriRuntime();
     let run: ModelCheckRun;
     try {
-      run = await runModelChecks(checked, () => libraryRefDiagnostics(currentLibraryRefFindings(checked)), { stillCurrent: current });
+      run = await runModelChecks(checked, () => libraryRefDiagnostics(currentLibraryRefFindings(checked)), { stillCurrent: current, ...(owner.kind === "person" || (owner.kind === "solve" && !owner.agent) ? { act: true } : {}) });
     } catch (error) {
       // A check that could not complete is read as the checks unavailable.
       run = modelChecksNotCompleted(checked, error);
@@ -7367,14 +7465,15 @@ export function useWorkspaceSession() {
   // model's edits, which its "Edited" says), with the full sentences as its title and accessible text;
   // one source with the prompt. Computed when the toolbar renders, which it also does when the run
   // sheet's open editor changes (`subscribeEnteredWork`). A batch the rename withdrew is said while
-  // its withdrawn entry is on screen.
-  function atStakeNote(): { short: string; full: string } | null {
+  // its withdrawn entry is on screen. `cannotSave`: the window can no longer save, so the full text takes the prompt's
+  // sentences for that state, and the withdrawn sentence names no preparing again (DEL-07-07, PR 689 round two).
+  function atStakeNote(cannotSave = false): { short: string; full: string } | null {
     const work = unappliedWork();
     const withdrawn = queuedBatchesLive.current.filter((entry) => entry.retired === RENAME_WITHDRAWN_NOTICE).map((entry) => entry.batch.batch_id);
     const short = [atStakeShort(work), withdrawn.length ? `${withdrawn.length} batch${withdrawn.length === 1 ? "" : "es"} withdrawn` : ""].filter(Boolean).join(" · ");
     if (!short) return null;
     // No question is open: the toolbar's text names no Cancel (b).
-    return { short, full: [...atStakeSentences(work, false), withdrawnSentence(withdrawn)].filter(Boolean).join(" ") };
+    return { short, full: [...atStakeSentences(work, false, cannotSave), withdrawnSentence(withdrawn, cannotSave)].filter(Boolean).join(" ") };
   }
   const subscribeEnteredWork = (listener: () => void) => runSheetSubscribeRef.current(listener);
   const storedRunNotOpened = unopenedRunSummary !== null && unopenedRunSummary === projectSummary;
@@ -7568,11 +7667,14 @@ export function useWorkspaceSession() {
       batchOutcomes,
       batchReceipts,
       batchMessage,
+      // Round one's B5: the native sentence behind the line's short form, only while the line is that short form.
+      batchMessageTitle: batchMessage === EDIT_CANNOT_WRITE ? editLineTitles.batch : null,
       requestEpoch,
       getPreparationEpoch,
       directDraftCommitToken,
       operationBusy,
       operationMessage,
+      operationMessageTitle: operationMessage === EDIT_CANNOT_WRITE ? editLineTitles.operation : null,
       historyFailure,
       operationEngineStatus,
       operationRequest,
@@ -7598,6 +7700,7 @@ export function useWorkspaceSession() {
       modelEdited,
       storageCapability,
       projectSummary,
+      saveUnconfirmed,
       storedRunNotOpened,
       showWithheldRun,
       projectStatus,

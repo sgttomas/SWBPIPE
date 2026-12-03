@@ -12,7 +12,7 @@ import * as hashService from "../../services/hashService";
 import * as projectService from "../../services/projectService";
 import { OTHER, guardHarness } from "../../test-support/guardHarness";
 import { storedEnvelope } from "../../test-support/workLossHost";
-import { RECOVER_CONTROL, SAVED_STATES_PLACE } from "./outcomeWords";
+import { RECOVER_CONTROL, SAVED_STATES_AFTER_RELOAD, SAVED_STATES_PLACE } from "./outcomeWords";
 
 const g = guardHarness(invokeMock);
 const { h } = g;
@@ -94,6 +94,7 @@ describe("every control a sentence names is there, as it is named (Agent 0, comm
 
   it("where saved states are found: File > Open Local Project… shows the page headed \"Project\", with Model History on it (Agent 0, decisions 21)", async () => {
     expect(SAVED_STATES_PLACE).toContain("under Model History on the Project page");
+    expect(SAVED_STATES_AFTER_RELOAD).toContain("under Model History");
     await g.render();
     act(() => { g.menu("file.list-local"); });
     const section = await screen.findByTestId("workspace-section-project");
