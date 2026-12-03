@@ -296,5 +296,37 @@ describe("round one: a write begun after the state stood, and what the window sa
     g.menu("view.section.project");
     await waitFor(() => expect(screen.getByTestId("project-page-saved-line").textContent).toBe("Save not confirmed: this model may or may not have been saved as a project."));
   }, 30_000);
+
+  it("B1: the unsaved-edits prompt in a window that can no longer save offers no save, in Agent 0's words, and keeps \"… without saving\"", async () => {
+    await g.render();
+    await g.applyEdit(42);
+    g.native(true);
+    fallBackAtSave();
+    g.menu("file.save-local");
+    await waitFor(() => expect(windowCannotWrite()).not.toBeNull());
+    await waitFor(() => expect(h.session.project.projectBusy).toBe(false));
+    g.closeRequest("quit");
+    const prompt = await screen.findByTestId("unsaved-changes-prompt");
+    expect(within(prompt).getByRole("heading").textContent).toBe("This window can no longer save");
+    expect(screen.getByTestId("unsaved-changes-detail").textContent).toContain("This window can no longer save, so any of its edits not already saved or autosaved cannot be saved from it.");
+    expect(screen.getByTestId("unsaved-changes-detail").textContent).not.toContain("are not saved.");
+    expect(screen.queryByTestId("unsaved-changes-save")).toBeNull();
+    expect(screen.queryByTestId("unsaved-changes-without")).toBeNull();
+    expect(screen.getByTestId("unsaved-changes-discard").textContent).toBe("Quit without saving");
+  }, 30_000);
+
+  it("B1: a fault that arrives while the prompt is open takes its save away at once", async () => {
+    await g.render();
+    await g.applyEdit(42);
+    g.native(true);
+    g.closeRequest("quit");
+    await screen.findByTestId("unsaved-changes-prompt");
+    expect(screen.getByTestId("unsaved-changes-save")).toBeInTheDocument();
+    invokeMock.mockRejectedValueOnce(RAW("write_project_autosave"));
+    await act(async () => { await invokeWithIngress("write_project_autosave", { canonicalText: "{}", claimedModelHash: "h" }).catch(() => undefined); });
+    expect(screen.queryByTestId("unsaved-changes-save")).toBeNull();
+    expect(within(screen.getByTestId("unsaved-changes-prompt")).getByRole("heading").textContent).toBe("This window can no longer save");
+    expect(screen.getByTestId("unsaved-changes-discard").textContent).toBe("Quit without saving");
+  }, 30_000);
 });
 

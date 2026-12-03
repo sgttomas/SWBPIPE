@@ -99,11 +99,13 @@ export function unappliedWorkPhrase(work: UnappliedWork): string {
   return list(parts);
 }
 
-/** What the prompt says of queued changes (Agent 0's words). */
-export function queuedChangesSentence(count: number): string {
+/** What the prompt says of queued changes (Agent 0's words). `cannotSave`: the window can no longer save (DEL-07-07, round
+ * one's B1), so nothing is said of what a save would keep. */
+export function queuedChangesSentence(count: number, cannotSave = false): string {
   if (count <= 0) return "";
   const one = count === 1;
-  return `${plural(count, "queued change")} ${one ? "is" : "are"} not in the model. A save keeps ${one ? "it" : "them"} with the project as ${one ? "a record" : "records"} to queue again after reopening.`;
+  const what = `${plural(count, "queued change")} ${one ? "is" : "are"} not in the model.`;
+  return cannotSave ? what : `${what} A save keeps ${one ? "it" : "them"} with the project as ${one ? "a record" : "records"} to queue again after reopening.`;
 }
 
 /** What the prompt's third button gives up, where a save is offered: said in its own paragraph. */
@@ -119,10 +121,12 @@ export function withoutSavingSentence(edited: boolean, work: UnappliedWork): str
 /** What the prompt says of queued changes the reopen will refuse for one reason: one paragraph,
  * with the requeue rule's own reason and remedy, as the reopen will say them. In a question (`inQuestion`),
  * what Cancel lets the person do follows what the records can do (`standing`): apply them only where the
- * operation engine passed them. Outside a question (the toolbar's text) no Cancel is named. */
-export function refusedSentence(group: RefusedQueuedChanges, inQuestion = true): string {
+ * operation engine passed them. Outside a question (the toolbar's text) no Cancel is named. `cannotSave` (round one's B1):
+ * only what the group is; no save is offered, and no remedy can be carried out in a window that can no longer write. */
+export function refusedSentence(group: RefusedQueuedChanges, inQuestion = true, cannotSave = false): string {
   const one = group.count === 1;
   const it = one ? "it" : "them";
+  if (cannotSave) return `${plural(group.count, "queued change")} cannot be queued again after reopening; the reopen will say: “${group.reason}”`;
   const remedy = !inQuestion ? ""
     : group.standing === "passed" ? ` Cancel to go back and apply ${it}.`
     : group.standing === "refused" ? ` Cancel to go back to ${it} in the review queue; the operation engine refuses ${it} as ${one ? "it stands" : "they stand"}, so correct or remove ${it} there.`
@@ -131,18 +135,22 @@ export function refusedSentence(group: RefusedQueuedChanges, inQuestion = true):
 }
 
 /** What the prompt says of drafted run sheet rows; empty when there is none. Outside a question (the
- * toolbar's text) no Cancel is named. */
-export function draftedRowsSentence(count: number, inQuestion = true): string {
+ * toolbar's text) no Cancel is named. `cannotSave` (round one's B1, Agent 0's words): a window that can no longer write
+ * cannot queue them either. */
+export function draftedRowsSentence(count: number, inQuestion = true, cannotSave = false): string {
   if (count <= 0) return "";
   const one = count === 1;
+  if (cannotSave) return `${plural(count, "drafted run sheet row")} ${one ? "is" : "are"} not queued, and cannot be queued in this window.`;
   return `${plural(count, "drafted run sheet row")} ${one ? "is" : "are"} not queued, so no save keeps ${one ? "it" : "them"}.${inQuestion ? ` Cancel to go back and queue ${one ? "it" : "them"}.` : ""}`;
 }
 
-/** What the prompt says of applied run sheet rows with an edit not applied; empty when there is none. */
-export function editedRowsSentence(count: number): string {
+/** What the prompt says of applied run sheet rows with an edit not applied; empty when there is none. `cannotSave` (round
+ * one's B1, Agent 0): nothing is said of a save. */
+export function editedRowsSentence(count: number, cannotSave = false): string {
   if (count <= 0) return "";
   const one = count === 1;
-  return `${count === 1 ? "1 applied run sheet row has an edit" : `${count} applied run sheet rows have edits`} not applied. The sheet cannot queue ${one ? "it" : "them"}, so no save keeps ${one ? "it" : "them"}.`;
+  const what = `${count === 1 ? "1 applied run sheet row has an edit" : `${count} applied run sheet rows have edits`} not applied. The sheet cannot queue ${one ? "it" : "them"}`;
+  return cannotSave ? `${what}.` : `${what}, so no save keeps ${one ? "it" : "them"}.`;
 }
 
 /** The sentences for the work at stake (not the model's edits), one per kind and reason: the prompt's
