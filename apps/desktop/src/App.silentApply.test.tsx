@@ -148,3 +148,107 @@ it("round two, A3: an Undo after a continued route keeps a start the person chos
   expect(from()).toHaveTextContent(model.nodes[1].id);
   expect(screen.getByTestId("viewport-create-pipe-id")).toHaveValue("P-explicit");
 });
+
+// VER-011 (round two, Agent 0): the table cell and the viewport's Add and Apply through the whole application, each refused
+// and failing to run: the words at the pressed control, the value entered kept, focus not on the body, and the Review
+// changes tab neither mounted nor brought into view.
+const reviewTabNotMounted = () => {
+  expect(screen.queryByTestId("operation-apply-panel")).toBeNull();
+  expect(document.activeElement).not.toBe(document.body);
+};
+async function nodeCell(value: string) {
+  render(<App />);
+  await screen.findByTestId("desktop-preview-shell");
+  fireEvent.click(screen.getByTestId("layout-mode-grid"));
+  const table = screen.getByTestId("engineering-table");
+  const cell = () => screen.getByTestId("table-cell-node:N-100-y");
+  fireEvent.click(cell());
+  fireEvent.click(cell());
+  const editor = () => screen.getByRole("textbox", { name: "node:N-100 Y [m]" });
+  fireEvent.change(editor(), { target: { value } });
+  fireEvent.click(within(table).getByRole("button", { name: "Apply" }));
+  return { table, editor };
+}
+const blocking = { id: "OP-VER-011", source: "engine", code: "OP-VER-011", severity: "blocking", message: "Invented refusal for the test.", remediation: "Change the draft.", affected_refs: [] };
+// The engine's own reply, marked refused with one blocking finding (as App.test.tsx's blocked route does at the native
+// boundary): a node's coordinate is one the engine accepts, so its refusal is given here.
+function refuseNextApply() {
+  const real = operationService.applyModelOperation;
+  vi.spyOn(operationService, "applyModelOperation").mockImplementationOnce(async (...args) => {
+    const actual = await real(...args);
+    return { ...actual, validation: { ...actual.validation, application_status: "blocked" }, applied_model: null, diagnostics: [blocking] } as never;
+  });
+}
+it("VER-011, a table cell: the engine's refusal is said at the cell, the value kept, the Review changes tab never mounted", async () => {
+  refuseNextApply();
+  const { table, editor } = await nodeCell("0.5");
+  const region = await within(table).findByTestId("table-apply-outcome", {}, { timeout: 10000 });
+  expect(within(region).getByTestId("table-apply-outcome-line")).toHaveTextContent(/^Not applied: the engine refused the change to Y\. Change the draft\.$/);
+  expect(within(region).getByTestId("table-apply-outcome-code")).toHaveTextContent("OP-VER-011");
+  expect(editor()).toHaveValue("0.5");
+  reviewTabNotMounted();
+});
+it("VER-011, a table cell: a failure to run is said at the cell, the value kept, the Review changes tab never mounted", async () => {
+  vi.spyOn(operationService, "applyModelOperation").mockRejectedValueOnce(new Error("invented engine failure"));
+  const { table, editor } = await nodeCell("0.5");
+  const region = await within(table).findByTestId("table-apply-outcome", {}, { timeout: 10000 });
+  expect(within(region).getByTestId("table-apply-outcome-line")).toHaveTextContent("Not applied: SWBPIPE could not run this change, and the model is unchanged. Apply again.");
+  expect(editor()).toHaveValue("0.5");
+  reviewTabNotMounted();
+});
+async function routeDraft(pipeId: string) {
+  const model = JSON.parse(readFileSync(path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../fixtures/product_preview/invented_demo_model.json"), "utf8"));
+  render(<App />);
+  await screen.findByTestId("desktop-preview-shell");
+  fireEvent.click(screen.getByTestId("command-pipe"));
+  chooseVirtualTarget("viewport-create-pipe-from", model.nodes[0].id);
+  chooseVirtualTarget("viewport-create-pipe-to", model.nodes[1].id);
+  chooseVirtualTarget("viewport-create-pipe-material", model.materials[0].id);
+  for (const [key, value] of Object.entries({ id: pipeId, label: "VER-011 pipe", od: "0.168", wall: "0.007", "yref-x": "0", "yref-y": "0", "yref-z": "1", provenance: "VER-011" })) {
+    fireEvent.change(screen.getByTestId(`viewport-create-pipe-${key}`), { target: { value } });
+  }
+  if (screen.getByTestId("viewport-create-pipe-length-unit").getAttribute("data-value") !== "m") chooseCompactOption(screen.getByTestId("viewport-create-pipe-length-unit"), "m");
+  return model;
+}
+it("VER-011, the viewport's Add: the engine's refusal is said in the Route review, the draft kept, the Review changes tab never mounted", async () => {
+  const real = operationService.validateModelOperation;
+  vi.spyOn(operationService, "validateModelOperation").mockImplementationOnce(async (...args) => {
+    const actual = await real(...args);
+    return { ...actual, validation: { ...actual.validation, application_status: "blocked" }, diagnostics: [blocking] } as never;
+  });
+  await routeDraft("pipe:VER-011-add");
+  fireEvent.click(screen.getByTestId("queue-explicit-pipe-intent"));
+  await waitFor(() => expect(screen.getByTestId("viewport-draft-outcome-line")).toHaveTextContent(/^Not added: the engine refused pipe:VER-011-add\. Change the draft\.$/), { timeout: 10000 });
+  expect(screen.getByTestId("viewport-draft-outcome-code")).toHaveTextContent("OP-VER-011");
+  expect(screen.getByTestId("viewport-create-pipe-id")).toHaveValue("pipe:VER-011-add");
+  reviewTabNotMounted();
+});
+it("VER-011, the viewport's Add: a failure to run is said in the Route review, the draft kept, the Review changes tab never mounted", async () => {
+  vi.spyOn(operationService, "validateModelOperation").mockRejectedValueOnce(new Error("invented engine failure"));
+  await routeDraft("pipe:VER-011-add-failed");
+  fireEvent.click(screen.getByTestId("queue-explicit-pipe-intent"));
+  await waitFor(() => expect(screen.getByTestId("viewport-draft-outcome-line")).toHaveTextContent("Not added: SWBPIPE could not check this draft. Add again."), { timeout: 10000 });
+  expect(screen.getByTestId("viewport-create-pipe-id")).toHaveValue("pipe:VER-011-add-failed");
+  reviewTabNotMounted();
+});
+async function reviewedRoute(pipeId: string) {
+  await routeDraft(pipeId);
+  fireEvent.click(screen.getByTestId("queue-explicit-pipe-intent"));
+  await waitFor(() => expect(screen.getByTestId("apply-reviewed-draft")).toBeEnabled(), { timeout: 10000 });
+}
+it("VER-011, the viewport's Apply: the engine's refusal is said in the Route review, the review kept, the Review changes tab never mounted", async () => {
+  await reviewedRoute("pipe:VER-011-apply");
+  refuseNextApply();
+  fireEvent.click(screen.getByTestId("apply-reviewed-draft"));
+  await waitFor(() => expect(screen.getByTestId("viewport-draft-outcome-line")).toHaveTextContent(/^Not applied: the engine refused the change to pipe:VER-011-apply\. Change the draft\.$/), { timeout: 10000 });
+  expect(screen.getByTestId("apply-reviewed-draft")).toBeInTheDocument();
+  reviewTabNotMounted();
+});
+it("VER-011, the viewport's Apply: a failure to run is said in the Route review, the review kept, the Review changes tab never mounted", async () => {
+  await reviewedRoute("pipe:VER-011-apply-failed");
+  vi.spyOn(operationService, "applyModelOperation").mockRejectedValueOnce(new Error("invented engine failure"));
+  fireEvent.click(screen.getByTestId("apply-reviewed-draft"));
+  await waitFor(() => expect(screen.getByTestId("viewport-draft-outcome-line")).toHaveTextContent("Not applied: SWBPIPE could not run this change, and the model is unchanged. Apply again."), { timeout: 10000 });
+  expect(screen.getByTestId("apply-reviewed-draft")).toBeInTheDocument();
+  reviewTabNotMounted();
+});
