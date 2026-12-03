@@ -383,6 +383,14 @@
     "path": "core/product_physics/tests/fixtures/preview_physics_unicode_ids_model.json",
     "pointer": ""
    }
+  },
+  {
+   "result": "fixtures/results/recorded_pre_688/connector_demo_001_sparse.envelope.json",
+   "contract": "pressure-3",
+   "model": {
+    "path": "fixtures/results/pressure_v3_connector_reader_corpus.json",
+    "pointer": "/cases/0/document/model"
+   }
   }
  ],
  "recorded_bindings": [

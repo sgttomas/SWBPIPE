@@ -1,0 +1,67 @@
+{
+ "document_kind": "swbpipe.desktop.stated_states_added_after_baseline_readings",
+ "note": "What the Results stage states of each document of stated_states_added_after_baseline.json (committed after the baseline at main 4c6b3fff4e, so with no reading there), read with its model and reopened: written by apps/desktop/src/features/results/statedStatesBeforeAfter.test.tsx with STATED_STATES_ADDED_WRITE=1 CI=1. It records this branch's reading of them, not an independent derivation.",
+ "readings": {
+  "fixtures/results/recorded_pre_688/connector_demo_001_sparse.envelope.json": {
+   "withModel": {
+    "indicator": {
+     "header": "Numerical health: 3 not numerically eligible",
+     "cases": [
+      [
+       "load:L-100",
+       "Numerical health: not numerically eligible (SOURCE_SPRING_PRELOAD_RETIRED: This result was solved before spring hangers carried their preload and is no longer read. Solve the model again.)",
+       "The result reader does not find this result numerically eligible (SOURCE_SPRING_PRELOAD_RETIRED: This result was solved before spring hangers carried their preload and is no longer read. Solve the model again.): the finding is of the whole result, so no case of it reads as checked. The values of load:L-100 are kept for inspection."
+      ],
+      [
+       "load:L-200",
+       "Numerical health: not numerically eligible (SOURCE_SPRING_PRELOAD_RETIRED: This result was solved before spring hangers carried their preload and is no longer read. Solve the model again.)",
+       "The result reader does not find this result numerically eligible (SOURCE_SPRING_PRELOAD_RETIRED: This result was solved before spring hangers carried their preload and is no longer read. Solve the model again.): the finding is of the whole result, so no case of it reads as checked. The values of load:L-200 are kept for inspection."
+      ],
+      [
+       "load:L-300",
+       "Numerical health: not numerically eligible (SOURCE_SPRING_PRELOAD_RETIRED: This result was solved before spring hangers carried their preload and is no longer read. Solve the model again.)",
+       "The result reader does not find this result numerically eligible (SOURCE_SPRING_PRELOAD_RETIRED: This result was solved before spring hangers carried their preload and is no longer read. Solve the model again.): the finding is of the whole result, so no case of it reads as checked. The values of load:L-300 are kept for inspection."
+      ]
+     ],
+     "resultsLine": "Numerical health: not numerically eligible"
+    },
+    "rows": {
+     "count": 227,
+     "sha256": "30ebba86f7403de33e642758e5e25a3386a35f9c419d3a3164c8382fc2d6bd70"
+    },
+    "summaries": {
+     "count": 733,
+     "sha256": "16bb2105d7fc4c8c71ff6f0150f9ba3ddc2c8bf62b335c048259f7fa4de99cf6"
+    }
+   },
+   "reopened": {
+    "indicator": {
+     "header": "Numerical health: solver checks found no problem",
+     "cases": [
+      [
+       "load:L-100",
+       "Numerical health: solver checks found no problem",
+       "The solver's residual and conditioning checks found no problem with load:L-100."
+      ],
+      [
+       "load:L-200",
+       "Numerical health: solver checks found no problem",
+       "The solver's residual and conditioning checks found no problem with load:L-200."
+      ],
+      [
+       "load:L-300",
+       "Numerical health: solver checks found no problem",
+       "The solver's residual and conditioning checks found no problem with load:L-300."
+      ]
+     ],
+     "resultsLine": "Numerical health: solver checks found no problem"
+    },
+    "rows": {
+     "count": 227,
+     "sha256": "640f36b47fc7f72d22d9c598f1f2a9995f2481cf6ad24c4ecc0bea86f60be4bb"
+    },
+    "summaries": null
+   }
+  }
+ }
+}

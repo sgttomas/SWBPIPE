@@ -1574,6 +1574,50 @@
       }
     },
     {
+      "document": "fixtures/results/recorded_pre_688/connector_demo_001_sparse.envelope.json",
+      "eligible": false,
+      "findings": [
+        "SOURCE_SPRING_PRELOAD_RETIRED: This result was solved before spring hangers carried their preload and is no longer read. Solve the model again."
+      ],
+      "health": {
+        "cases": [
+          {
+            "case_id": "load:L-100",
+            "causes": [],
+            "code": "NUMERICAL_INTEGRITY_CHECKS_PASSED",
+            "conditioning_sensitive": false,
+            "integrity_diagnostic_id": "diagnostic:numerical-integrity:load:L-100",
+            "rcond": 0.000124374444241557,
+            "record_eligible": true,
+            "state": "checks_passed"
+          },
+          {
+            "case_id": "load:L-200",
+            "causes": [],
+            "code": "NUMERICAL_INTEGRITY_CHECKS_PASSED",
+            "conditioning_sensitive": false,
+            "integrity_diagnostic_id": "diagnostic:numerical-integrity:load:L-200",
+            "rcond": 0.000124374444241557,
+            "record_eligible": true,
+            "state": "checks_passed"
+          },
+          {
+            "case_id": "load:L-300",
+            "causes": [],
+            "code": "NUMERICAL_INTEGRITY_CHECKS_PASSED",
+            "conditioning_sensitive": false,
+            "integrity_diagnostic_id": "diagnostic:numerical-integrity:load:L-300",
+            "rcond": 0.000124374444241557,
+            "record_eligible": true,
+            "state": "checks_passed"
+          }
+        ],
+        "combinations": [],
+        "route": "generic",
+        "verdict_only": false
+      }
+    },
+    {
       "document": "C1",
       "eligible": false,
       "findings": [
